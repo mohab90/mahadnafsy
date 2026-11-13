@@ -19,11 +19,15 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/
 
 const CONFS = ['deploy/nginx/mahad-web.conf.example', 'deploy/docker/nginx-spa.conf.template'];
 
-const appSegments = () => {
+const segmentsOf = file => {
   const found = new Set();
-  for (const match of read('client/App.tsx').matchAll(/<Route path="\/([^"/:*]+)[^"]*"/g)) found.add(match[1]);
+  for (const match of read(file).matchAll(/<Route path="\/([^"/:*]+)[^"]*"/g)) found.add(match[1]);
   return [...found];
 };
+const appSegments = () => segmentsOf('client/App.tsx');
+// The Docker image is one template for both apps (the APP build arg picks which is served), so its list is the routes of both;
+// the site's server block in the example config serves the client alone.
+const routedBy = rel => (rel.includes('docker') ? [...new Set([...appSegments(), ...segmentsOf('admin/App.tsx')])] : appSegments());
 
 const listed = conf => {
   const match = conf.match(/location ~ \^\/\(([^)]+)\)\(\/\|\$\) \{/);
@@ -39,9 +43,10 @@ for (const rel of CONFS) {
   test(`${rel}: every first segment the app routes is listed, and nothing else is`, () => {
     const conf = read(rel);
     const known = listed(conf);
-    const missing = appSegments().filter(segment => !known.includes(segment));
-    assert.deepEqual(missing, [], `routes in client/App.tsx that nginx would answer 404: ${missing.join(', ')}`);
-    const extra = known.filter(segment => !appSegments().includes(segment));
+    const routed = routedBy(rel);
+    const missing = routed.filter(segment => !known.includes(segment));
+    assert.deepEqual(missing, [], `routes in client/App.tsx or admin/App.tsx that nginx would answer 404: ${missing.join(', ')}`);
+    const extra = known.filter(segment => !routed.includes(segment));
     assert.deepEqual(extra, [], `listed in nginx but not routed by the app: ${extra.join(', ')}`);
   });
 
