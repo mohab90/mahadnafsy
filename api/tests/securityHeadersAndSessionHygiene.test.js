@@ -35,7 +35,7 @@ test('the header snippet enforces what cannot break a page and reports the rest'
   assert.match(snippet, /add_header Content-Security-Policy "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" always/);
   const reportOnly = snippet.match(/Content-Security-Policy-Report-Only "([^"]+)"/);
   assert.ok(reportOnly, 'the full policy is report-only');
-  for (const needed of ['https://www.googletagmanager.com', 'https://connect.facebook.net', 'https://accept.paymob.com', 'https://www.youtube-nocookie.com', 'https://player.vimeo.com', 'report-uri /api/security/csp-report']) {
+  for (const needed of ['https://www.googletagmanager.com', 'https://connect.facebook.net', 'https://accept.paymob.com', 'https://www.youtube-nocookie.com', 'https://player.vimeo.com', 'https://www.youtube.com', 'https://analytics.google.com', 'report-uri /api/security/csp-report']) {
     assert.ok(reportOnly[1].includes(needed), `the report-only policy allows/names ${needed}`);
   }
 });
