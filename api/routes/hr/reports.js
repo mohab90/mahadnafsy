@@ -5,6 +5,7 @@ const { Router } = require('express');
 const router = Router();
 const { hrError, requirePermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
 const { getEffectiveHrPolicy } = require('../../lib/hrPolicy');
+const { leaveBalanceOf } = require('../../lib/leaveBalance');
 const { sqlCairoToday, cairoToday, cairoYearMonth } = require('../../lib/dates');
 
 router.get('/api/admin/hr/reports/summary', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
@@ -247,15 +248,8 @@ router.get('/api/staff/me/hr', requireAuth, async (req, res) => {
     `, [req.tenantId, staff.id]);
 
     const policy = await getEffectiveHrPolicy(pool, req.tenantId);
-    const annualEntitlement = Number(policy.annual_leave_days);
-    const [[annualUsage]] = await pool.query(
-      `SELECT COALESCE(SUM(total_days),0) AS used_days
-         FROM leaves
-        WHERE tenant_id=? AND staff_id=? AND type='ANNUAL' AND status='APPROVED'
-          AND YEAR(start_date)=?`,
-      [req.tenantId, staff.id, y]
-    );
-    const usedDays = Number(annualUsage?.used_days || 0);
+    // The same reading as the month detail and the approval check (lib/leaveBalance.js): annual leaves, free days and absences marked from the balance.
+    const balance = await leaveBalanceOf(pool, { tenantId: req.tenantId, staffId: staff.id, year: y, entitlement: Number(policy.annual_leave_days) || 21 });
     const attendanceSummary = attendance.reduce((summary, day) => {
       if (['PRESENT', 'LATE', 'REMOTE'].includes(day.status)) summary.present_days += 1;
       if (day.status === 'ABSENT') summary.absent_days += 1;
@@ -295,11 +289,7 @@ router.get('/api/staff/me/hr', requireAuth, async (req, res) => {
       salary,
       commission: { thisMonth: commission || null },
       attendance: attendanceSummary,
-      leaveBalance: {
-        annualEntitlement,
-        usedDays,
-        remaining: Math.max(0, annualEntitlement - usedDays),
-      },
+      leaveBalance: { annualEntitlement: balance.entitlement, usedDays: balance.used, remaining: balance.remaining },
       leaveHistory: leaves,
       kpi: {
         leads_assigned: Number(kpi?.leads_assigned || 0),
