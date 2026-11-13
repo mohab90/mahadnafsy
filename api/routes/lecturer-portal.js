@@ -31,7 +31,7 @@ const { LIVE_STREAM_COLS, mapLiveStream } = require('../lib/mappers');
 const { announceLiveStream } = require('../lib/liveStreams');
 const { integrationStatus, createMeeting, deleteMeeting } = require('../lib/meetingProvider');
 const { ensureConsultationMeeting } = require('../lib/consultationMeetings');
-const { onConsultationCompleted } = require('../lib/consultationCompletion');
+const { onConsultationCompleted, consultationAwaitsPayment } = require('../lib/consultationCompletion');
 const { saveConsultationRating, validRatingToken } = require('../lib/consultationRating');
 const { decideReschedule, humanAt, proposeReschedule, validRequestToken, validRespondToken } = require('../lib/consultationReschedule');
 const { consultationClock, consultationSettings } = require('../lib/consultationRequests');
@@ -364,6 +364,10 @@ router.patch('/api/staff/lecturer/consultations/:id', ...guard, async (req, res)
     const status = req.body?.status === undefined ? null : String(req.body.status).toUpperCase();
     if (status !== null) {
       if (!['CONFIRMED', 'COMPLETED', 'CANCELLED'].includes(status)) throw bad('حالة غير معروفة', 'CONSULTATION_STATUS');
+      // A session is confirmed or given only once it is paid for (cancelling is always open): a fee would otherwise be recorded on an unpaid amount.
+      if (status !== 'CANCELLED' && await consultationAwaitsPayment(pool, { tenantId: me.tenantId, consultationId: req.params.id })) {
+        throw bad('الاستشارة دي لسه مدفوعتش — مينفعش تتأكد أو تتقفل قبل ما الدفع يتأكد', 'CONSULTATION_UNPAID', 409);
+      }
       sets.push('status=?'); params.push(status);
     }
     if (req.body?.notes !== undefined) { sets.push('notes=?'); params.push(clean(req.body.notes, 4000)); }

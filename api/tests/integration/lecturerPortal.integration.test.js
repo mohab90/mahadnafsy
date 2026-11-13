@@ -37,7 +37,7 @@ async function call(method, path, { params = {}, body = {}, query = {}, who = LE
 }
 
 async function clean() {
-  for (const table of ['notifications', 'community_post_comments', 'community_post_likes', 'community_posts', 'instructor_fees', 'enrollments', 'courses', 'subscribers', 'therapists', 'staff']) {
+  for (const table of ['notifications', 'community_post_comments', 'community_post_likes', 'community_posts', 'instructor_fees', 'instructor_rates', 'consultations', 'orders', 'enrollments', 'courses', 'subscribers', 'therapists', 'staff']) {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
   }
 }
@@ -104,6 +104,44 @@ test('a payout request needs something approved, tells the accounts team once, a
   assert.equal(again.statusCode, 429);
   assert.equal(again.body.code, 'PAYOUT_RECENT');
   assert.equal((await pool.query("SELECT id FROM notifications WHERE tenant_id=? AND type='payroll'", [T]))[0].length, 1, 'and not told twice');
+});
+
+test('a lecturer cannot confirm or complete a consultation still waiting for its payment, and no fee is recorded for it', { skip }, async () => {
+  await pool.query(
+    `INSERT INTO therapists (id, tenant_id, name, specialty, image, staff_id, is_active) VALUES ('th-lp-1', ?, 'د. منى', 'x', '', 'st-lp-dr', 1)`, [T]);
+  await pool.query(
+    `INSERT INTO instructor_rates (id, tenant_id, staff_id, consultation_rate_type, consultation_rate_value, currency) VALUES (UUID(), ?, 'st-lp-dr', 'per_session', 100, 'EGP')`, [T]);
+  await pool.query(
+    `INSERT INTO orders (id, tenant_id, type, item_id, item_title, amount, currency, payment_method, customer_name, status) VALUES
+       ('ord-lp-wait', ?, 'CONSULTATION', 'th-lp-1', 'x', 300, 'EGP', 'TRANSFER', 'عميلة', 'PENDING'),
+       ('ord-lp-paid', ?, 'CONSULTATION', 'th-lp-1', 'x', 300, 'EGP', 'CARD', 'عميلة', 'PAID')`, [T, T]);
+  await pool.query(
+    `INSERT INTO consultations (id, tenant_id, therapist_id, client_name, session_date, status, amount, currency, order_id, paid_at, source) VALUES
+       ('cn-lp-wait', ?, 'th-lp-1', 'عميلة', NOW(), 'PENDING', 300, 'EGP', 'ord-lp-wait', NULL, 'site_regular'),
+       ('cn-lp-paid', ?, 'th-lp-1', 'عميلة', NOW(), 'PENDING', 300, 'EGP', 'ord-lp-paid', NOW(), 'site_regular'),
+       ('cn-lp-old', ?, 'th-lp-1', 'عميلة', NOW(), 'PENDING', 300, 'EGP', 'ord-lp-paid', NULL, 'site_regular')`, [T, T, T]);
+  const patch = (id, status) => call('patch', '/api/staff/lecturer/consultations/:id', { params: { id }, body: { status } });
+  const status = async id => (await pool.query('SELECT status FROM consultations WHERE id=?', [id]))[0][0].status;
+  const fees = async () => (await pool.query("SELECT id FROM instructor_fees WHERE tenant_id=? AND fee_type='consultation'", [T]))[0].length;
+
+  for (const next of ['CONFIRMED', 'COMPLETED']) {
+    const refused = await patch('cn-lp-wait', next);
+    assert.equal(refused.statusCode, 409, `${next}: ${JSON.stringify(refused.body)}`);
+    assert.equal(refused.body.code, 'CONSULTATION_UNPAID');
+  }
+  assert.equal(await status('cn-lp-wait'), 'PENDING', 'nothing changed');
+  assert.equal(await fees(), 0, 'no fee on an unpaid amount');
+  assert.equal((await patch('cn-lp-wait', 'CANCELLED')).statusCode, 200, 'cancelling is always allowed');
+
+  assert.equal((await patch('cn-lp-paid', 'COMPLETED')).statusCode, 200);
+  assert.equal(await fees(), 1, 'a paid consultation earns its fee');
+  assert.equal((await patch('cn-lp-old', 'CONFIRMED')).statusCode, 200, 'paid through an approved order whose paid time was never stamped');
+
+  // The follow-up itself refuses too, whoever completed it (the desk's and the therapist's routes call it directly).
+  await pool.query("UPDATE consultations SET status='COMPLETED' WHERE id='cn-lp-wait'");
+  const { onConsultationCompleted } = require('../../lib/consultationCompletion');
+  assert.deepEqual(await onConsultationCompleted(pool, { tenantId: T, consultationId: 'cn-lp-wait' }), { fee: false, invited: false });
+  assert.equal(await fees(), 1);
 });
 
 test('in the community the lecturer posts without review, takes down comments on their own posts or their own, and deletes only their own posts', { skip }, async () => {
