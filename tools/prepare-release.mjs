@@ -112,6 +112,10 @@ if (seo.status !== 0) {
 process.stdout.write(seo.stdout);
 }
 
+// Left out of the archive the server unpacks: the retired upload scripts (stubs that only refuse, and they load a file from tools/,
+// which is not shipped), the developer's SSH tunnel and a Windows launcher. They stay in the repository.
+const API_ONLY_FOR_DEVELOPERS = ['deploy_api.cjs', 'upload_and_restart.cjs', 'upload_env.cjs', 'upload_env_and_restart.cjs', 'tunnel.js', 'start-api.bat'];
+
 const artifact = path.join(artifactDir, `${release}-api.tgz`);
 const archive = spawnSync('git', [
   'archive',
@@ -119,6 +123,8 @@ const archive = spawnSync('git', [
   '--prefix=mahad-api/',
   `--output=${artifact}`,
   `${commit}:api`,
+  '--',
+  ...API_ONLY_FOR_DEVELOPERS.map(file => `:(exclude)${file}`),
 ], {
   cwd: root,
   encoding: 'utf8',
