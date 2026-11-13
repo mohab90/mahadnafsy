@@ -75,6 +75,8 @@ interface VideoSurfaceProps {
   /** Called about four times a second while playing. */
   onTimeUpdate?: (currentTime: number, duration: number) => void;
   onEnded?: () => void;
+  /** Called each time the video starts playing (not when it merely loads). */
+  onPlay?: () => void;
   className?: string;
   /**
    * Fill the box instead of fitting inside it: the frame is drawn 16:9 at the
@@ -86,7 +88,7 @@ interface VideoSurfaceProps {
 
 export const VideoSurface: React.FC<VideoSurfaceProps> = ({
   url, title, autoplay = false, startSeconds = 0, watermark,
-  onTimeUpdate, onEnded, className = '', cover = false,
+  onTimeUpdate, onEnded, onPlay, className = '', cover = false,
 }) => {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -195,7 +197,7 @@ export const VideoSurface: React.FC<VideoSurfaceProps> = ({
         : typeof info.playerState === 'number' ? info.playerState : null;
       if (playerState !== null && Number.isFinite(playerState)) {
         setState(playerState);
-        if (playerState === PLAYING) setStarted(true);
+        if (playerState === PLAYING) { setStarted(true); onPlay?.(); }
         if (playerState === ENDED) onEnded?.();
       }
 
@@ -213,7 +215,7 @@ export const VideoSurface: React.FC<VideoSurfaceProps> = ({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [listen, onEnded, onTimeUpdate]);
+  }, [listen, onEnded, onPlay, onTimeUpdate]);
 
   // A new video means a new frame, so the handshake has to happen again.
   //

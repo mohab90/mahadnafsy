@@ -62,8 +62,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         || msg.includes('Forbidden') || msg.includes('token') || msg.includes('expired');
     };
 
+    // The session cookie is httpOnly, so the page cannot see it — but every sign-in sets `authExpiresAt` beside it with the same
+    // lifetime (api/lib/token.js setAuthCookie), and that one is readable. A visitor with neither it nor the legacy token has no
+    // session to restore: asking anyway put a 401 in the console of every page of every anonymous visitor. When the API is on
+    // another origin the cookie is not ours to read, so the check is always made there.
+    const mayHaveSession = () => {
+      if (import.meta.env.VITE_API_URL) return true;
+      try { return /(?:^|;\s*)authExpiresAt=/.test(document.cookie) || !!localStorage.getItem('mahad-token'); } catch { return true; }
+    };
+
     let attempts = 0;
     const tryMe = () => {
+      if (!mayHaveSession()) { setAuthUser(null); return; }
       mysqlAuth.me()
         .then((user) => {
           setAuthUser(user);

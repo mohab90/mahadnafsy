@@ -17,6 +17,8 @@ interface LecturePlayerSectionProps {
   selectedLecture: LockedLecture | null;
   selectedLectureId: string;
   setSelectedLectureId: (id: string) => void;
+  /** The visitor played this lecture, or opened one whose player reports no play. */
+  onLectureViewed: (id: string) => void;
   resolvedLectureUrl: string;
   /** Why the access endpoint refused the selected lecture, if it did. */
   lectureAccessError: string;
@@ -36,6 +38,7 @@ export const LecturePlayerSection: React.FC<LecturePlayerSectionProps> = ({
   selectedLecture,
   selectedLectureId,
   setSelectedLectureId,
+  onLectureViewed,
   resolvedLectureUrl,
   lectureAccessError,
   lectureGateNotice,
@@ -43,6 +46,9 @@ export const LecturePlayerSection: React.FC<LecturePlayerSectionProps> = ({
   authUserEmail,
   onLockedLectureClick,
 }) => {
+  // A YouTube lecture reports its own play (VideoSurface). Vimeo, Drive and the like cannot, so a hosted player the visitor opened from
+  // the list and that has loaded is the nearest sign; the lecture picked for them on arrival is not.
+  const pickedByVisitor = React.useRef('');
   const handleLectureClick = (lecture: LockedLecture) => {
     if (lecture.locked) {
       setLectureGateNotice(content['courseDetails.player.lockedNotice'] || 'هذه المحاضرة غير متاحة في المعاينة المجانية.');
@@ -50,6 +56,7 @@ export const LecturePlayerSection: React.FC<LecturePlayerSectionProps> = ({
     }
     setLectureGateNotice('');
     setSelectedLectureId(lecture.id);
+    pickedByVisitor.current = lecture.id;
   };
 
 
@@ -133,6 +140,7 @@ export const LecturePlayerSection: React.FC<LecturePlayerSectionProps> = ({
                                 url={resolvedLectureUrl}
                                 title={selectedLecture.title}
                                 watermark={authUserEmail || 'معهد الدراسات النفسية'}
+                                onPlay={() => onLectureViewed(selectedLecture.id)}
                               />
                             ) : (
                               // Vimeo, Drive, any hosted player page. They
@@ -148,6 +156,7 @@ export const LecturePlayerSection: React.FC<LecturePlayerSectionProps> = ({
                                   allow={HOSTED_FRAME_ALLOW}
                                   allowFullScreen
                                   title={selectedLecture.title}
+                                  onLoad={() => { if (pickedByVisitor.current === selectedLecture.id) onLectureViewed(selectedLecture.id); }}
                                 />
                                 <div className="absolute inset-0 z-10 pointer-events-none select-none overflow-hidden" aria-hidden="true">
                                   {Array.from({ length: 3 }, (_, row) =>

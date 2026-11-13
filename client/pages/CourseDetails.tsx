@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useEscapeKey } from '../../shared/ui/useEscapeKey';
 import { useParams, useNavigate } from 'react-router-dom';
 import { LeadItem } from '../types';
@@ -307,14 +307,14 @@ const CourseDetails: React.FC = () => {
     return bundles.filter(b => (b.courses?.map(c => c.id) ?? []).includes(course.id) && !subscriber?.enrolledCourseIds?.some(eid => (b.courses?.map(c => c.id) ?? []).includes(eid) && eid !== course.id));
   }, [course, bundles, subscriber]);
 
-  // Track lecture view when a lecture is selected
-  const prevLectureRef = React.useRef<string>('');
-  useEffect(() => {
-    if (selectedLectureId && selectedLectureId !== prevLectureRef.current && !selectedLecture?.locked) {
-      prevLectureRef.current = selectedLectureId;
-      mysqlClient.trackLectureView(selectedLectureId).catch(() => {});
-    }
-  }, [selectedLectureId, selectedLecture?.locked]);
+  // A view is counted when the visitor plays a lecture (or, for a hosted player that reports nothing, opens it from the list) — not
+  // when the page picks the first open lecture for them, which put a view on every lecture of every course page anyone merely loaded.
+  const viewedLectureRef = React.useRef<string>('');
+  const recordLectureView = useCallback((lectureId: string) => {
+    if (!lectureId || lectureId === viewedLectureRef.current) return;
+    viewedLectureRef.current = lectureId;
+    mysqlClient.trackLectureView(lectureId).catch(() => {});
+  }, []);
 
   // ── SEO meta tags ───────────────────────────────────────────────────────
   // The same title and description the prerendered page was served with (lib/seoText.ts, api/lib/seoPages.js), and the canonical
@@ -425,6 +425,7 @@ const CourseDetails: React.FC = () => {
                     selectedLecture={selectedLecture}
                     selectedLectureId={selectedLectureId}
                     setSelectedLectureId={setSelectedLectureId}
+                    onLectureViewed={recordLectureView}
                     resolvedLectureUrl={resolvedLectureUrl}
                     lectureAccessError={lectureAccessError}
                     lectureGateNotice={lectureGateNotice}
