@@ -5,7 +5,7 @@ const router = express.Router();
 const logger = require('../../lib/logger');
 const { withStaffNames } = require('../../lib/staffNames');
 const { pool } = require('../../lib/db');
-const { tryJson } = require('../../lib/helpers');
+const { tryJson, parseLimit } = require('../../lib/helpers');
 const { isValidDateOnly, cairoDayOf, cairoToday } = require('../../lib/dates');
 const { toNumbers } = require('../../lib/mappers');
 const { postPaymentJournal, logPaymentAudit } = require('../../lib/finance');
@@ -401,7 +401,7 @@ router.get('/api/admin/finance-outbox', requireAuth, requireAdminOrStaff, requir
     }
     const allowedStatuses = new Set(['pending', 'processing', 'processed', 'failed', 'dead']);
     const status = allowedStatuses.has(String(req.query.status || '')) ? String(req.query.status) : null;
-    const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.limit || '50', 10)));
+    const limit = parseLimit(req.query.limit, 50, 200);
     const params = [req.tenantId];
     const statusSql = status ? ' AND status=?' : '';
     if (status) params.push(status);
@@ -436,8 +436,8 @@ router.post('/api/admin/finance-outbox/:id/retry', requireAuth, requireAdminOrSt
 router.get('/api/admin/payment-audit', requireAuth, requireAdmin, async (req, res) => {
   try {
     const tenantId = req.tenantId || req.user?.tenant_id || 'tenant-default';
-    const page = Math.max(1, Number.parseInt(req.query.page || '1', 10));
-    const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.limit || '50', 10)));
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = parseLimit(req.query.limit, 50, 200);
     const offset = (page - 1) * limit;
     const params = [tenantId];
     let filters = '';

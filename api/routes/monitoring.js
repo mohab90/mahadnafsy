@@ -13,6 +13,7 @@ const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = re
 const { bulkOperationLimiter, publicLimiter } = require('../middleware/rateLimits');
 const { verifyAuditRows } = require('../lib/auditTrail');
 const errorMonitor = require('../lib/errorMonitor');
+const { parseLimit } = require('../lib/helpers');
 const { sqlCairoDayStartUtc } = require('../lib/dates');
 
 // POST /api/security/csp-report — where browsers report what the site's
@@ -112,7 +113,7 @@ router.get('/api/admin/monitoring/performance', requireAuth, requireAdmin, (req,
 
 router.get('/api/admin/audit-logs', requireAuth, requireAdminOrStaff, requirePermission('view_security'), async (req, res) => {
   try {
-    const limit = Math.min(Number(req.query.limit || 100), 500);
+    const limit = parseLimit(req.query.limit, 100, 500);
     const severity = req.query.severity ? String(req.query.severity) : null;
     const params = [];
     let where = 'WHERE tenant_id = ?';
@@ -183,7 +184,7 @@ router.get(
 
 router.get('/api/admin/queue-dashboard', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const limit = Math.min(Number(req.query.limit || 100), 500);
+    const limit = parseLimit(req.query.limit, 100, 500);
     const [jobRows] = await pool.query(
       `SELECT id, tenant_id, job_type AS job_name, status, attempts, max_attempts,
               last_error AS error_message, run_at, locked_at, done_at, created_at,
@@ -257,7 +258,7 @@ router.get('/api/admin/reconcile-ledger', requireAuth, requireAdmin, async (req,
 
 router.get('/api/admin/financial-audit-dashboard', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const limit = Math.min(Number(req.query.limit || 50), 200);
+    const limit = parseLimit(req.query.limit, 50, 200);
     const tenantId = req.tenantId || 'tenant-default';
     const [[payments]] = await pool.query(
       `SELECT

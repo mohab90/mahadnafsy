@@ -141,8 +141,10 @@ function ymd(v) {
 }
 
 // ── Pagination helpers ────────────────────────────────────────────────────────
-const parseLimit  = (v, def = 100, max = 1000) => Math.min(parseInt(v) || def, max);
-const parseOffset = (v)                          => parseInt(v) || 0;
+// A limit or offset a caller sends can be anything: «-1» or «abc» must never reach SQL (LIMIT -1 is a syntax error, a 500).
+// Anything that is not a positive whole number falls back to the default (limit) or 0 (offset).
+const parseLimit  = (v, def = 100, max = 1000) => { const n = parseInt(v, 10); return Math.min(n > 0 ? n : def, max); };
+const parseOffset = (v)                          => { const n = parseInt(v, 10); return n > 0 ? n : 0; };
 
 /**
  * Answer a failed route, telling a lost database apart from anything else.

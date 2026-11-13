@@ -2,6 +2,7 @@
 // Monthly comparison and the accounting reports: P&L, trial balance, journal.
 // One part of routes/finance.js, which puts the parts back together in order.
 const { Router } = require('express');
+const { parseLimit } = require('../../lib/helpers');
 const {
   pool,
   getBrandSettings,
@@ -312,8 +313,8 @@ router.get('/api/admin/reports/journal', requireAuth, requireAdminOrStaff, requi
     if (!validDateRange(from, to)) return res.status(400).json({ error: 'Invalid date range' });
     const acct    = req.query.account_code || null;
     const refType = req.query.ref_type    || null;
-    const page    = Math.max(1, parseInt(req.query.page)  || 1);
-    const limit   = Math.min(200, parseInt(req.query.limit) || 50);
+    const page    = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit   = parseLimit(req.query.limit, 50, 200);
     const offset  = (page - 1) * limit;
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
 

@@ -12,6 +12,7 @@
  * the rep thinks about them.
  */
 const express = require('express');
+const { parseLimit } = require('../lib/helpers');
 const router = express.Router();
 
 const logger = require('../lib/logger').child({ module: 'messaging-inbox' });
@@ -63,7 +64,7 @@ function inboxScope(req) {
  */
 router.get('/api/admin/messaging/inbox', ...view, async (req, res) => {
   try {
-    const limit = Math.min(Number(req.query.limit) || 50, 200);
+    const limit = parseLimit(req.query.limit, 50, 200);
     const unansweredOnly = req.query.unanswered === '1';
     // Same ownership rule the CRM uses, so the inbox cannot become a way
     // around lead assignment.
