@@ -288,12 +288,14 @@
   border-left-color: #6366f1;
 }
 
-/* On a phone the course page pins its price and «احجز» to the foot of the
-   screen, and the client's account pins its tabs there. The two floating
-   buttons (WhatsApp, «استفسر الآن») sat on top of them — over the price and
-   over «سجل بياناتك». Where such a bar is on the page, they ride above it. */
+/* On a phone the course page pins its price and «احجز» to the foot of the screen, and the client's account pins its tabs there. The two
+   floating buttons (WhatsApp, «استفسر الآن») sat on top of them — and, lifted clear of them, over the trust badges under the first
+   button. Where such a bar is on the page, the course page's bar already carries «كلّموني», the same request, so «استفسر الآن» steps
+   aside and the WhatsApp button shrinks to the edge, resting just above the bar. */
 @media (max-width: 1023px) {
-  body:has([data-sticky-cta="lg"]) .floating-action { bottom: 9.25rem; }
+  body:has([data-sticky-cta="lg"]) .floating-action { bottom: 6.25rem; }
+  body:has([data-sticky-cta="lg"]) .floating-inquiry { display: none; }
+  body:has([data-sticky-cta="lg"]) .floating-wa { left: 0.75rem; width: 2.75rem; height: 2.75rem; }
 }
 @media (max-width: 767px) {
   body:has([data-sticky-cta="md"]) .floating-action { bottom: 5rem; }
