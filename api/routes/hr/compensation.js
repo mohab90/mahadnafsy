@@ -307,13 +307,20 @@ router.post('/api/admin/hr/employees/:staffId/bonuses', requireAuth, requireAdmi
       || (for_year != null && for_year !== '' && !(Number.isInteger(Number(for_year)) && Number(for_year) >= 2000 && Number(for_year) <= 2100))) {
       return res.status(400).json({ error: 'المبلغ أو العملة أو الشهر أو السنة مش صحيحة' });
     }
+    // Payroll reads only the rows whose month and year match the run, so a row without them would never be paid: neither given means this month, one without the other is refused.
+    const hasMonth = for_month != null && for_month !== '';
+    const hasYear = for_year != null && for_year !== '';
+    if (hasMonth !== hasYear) return res.status(400).json({ error: 'اكتب الشهر والسنة مع بعض' });
+    const now = cairoYearMonth();
+    const forMonth = hasMonth ? Number(for_month) : now.month;
+    const forYear = hasYear ? Number(for_year) : now.year;
     const id = uuidv4();
     const [created] = await pool.query(
       `INSERT INTO employee_bonuses
         (id,tenant_id,staff_id,type,amount,currency,reason,for_month,for_year,created_by,status)
        SELECT ?,?,?,?,?,?,?,?,?,?,'PENDING'
        FROM staff WHERE tenant_id=? AND id=? AND deleted_at IS NULL`,
-      [id, req.tenantId, req.params.staffId, type||'bonus', amount, String(currency || 'EGP').toUpperCase(), reason||null, for_month||null, for_year||null, req.staffRecord?.id||null,
+      [id, req.tenantId, req.params.staffId, type||'bonus', amount, String(currency || 'EGP').toUpperCase(), reason||null, forMonth, forYear, req.staffRecord?.id||null,
        req.tenantId, req.params.staffId]
     );
     if (!created.affectedRows) return res.status(404).json({ error: 'Staff record not found' });
