@@ -53,7 +53,11 @@ server {
         proxy_connect_timeout 2s;
         proxy_read_timeout 5s;
         proxy_intercept_errors on;
-        error_page 404 429 500 502 503 504 = @release_files;
+        # A page the API says it does not have (an unpublished or mistyped slug) is a 404 carrying the app, which draws its own
+        # «not found»; falling back to the release's files for it answered 200 to /c/no-such-course. Only an API that is down,
+        # slow or rate-limiting falls back, so the site is never worse off than before.
+        error_page 404 /index.html;
+        error_page 429 500 502 503 504 = @release_files;
         # HSTS, framing, sniffing, referrer and the report-only CSP
         # (mahad-security-headers.conf). /api/ keeps the API's own headers.
         include snippets/mahad-security-headers.conf;
@@ -157,8 +161,18 @@ server {
         include snippets/mahad-security-headers.conf;
     }
 
+    # The pages the admin has, as the site's block above does it: every other address answers 404 with the admin's own «not found»
+    # page instead of the dashboard (/.env and /wp-login.php answered 200). admin/App.tsx lists the routes;
+    # api/tests/anUnknownAddressIsA404.test.js fails when a route is added there and not here.
+    location ~ ^/(auth|dashboard|mahad|staff|client|lecturer-portal|therapist-portal|join|lead|subscriber)(/|$) {
+        try_files $uri $uri/index.html /index.html;
+        add_header Cache-Control "no-store" always;
+        include snippets/mahad-security-headers.conf;
+    }
+
     location / {
-        try_files $uri $uri/ /index.html;
+        try_files $uri $uri/index.html =404;
+        error_page 404 /index.html;
         add_header Cache-Control "no-store" always;
         include snippets/mahad-security-headers.conf;
     }

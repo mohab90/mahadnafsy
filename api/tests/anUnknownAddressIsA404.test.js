@@ -81,3 +81,34 @@ test('the sections of the site have their own title, description and canonical i
   assert.match(html, /og:type" content="website"/);
   assert.ok(html.includes(sections['/about'].title));
 });
+
+// A page the API does not have (an unpublished or mistyped slug) is a 404 carrying the app; only an API that is down falls back to the release's files.
+for (const [rel, fallback] of [['deploy/nginx/mahad-web.conf.example', '@release_files'], ['deploy/docker/nginx-spa.conf.template', '@build_files']]) {
+  test(`${rel}: an unknown course or bundle is a 404 with the app, and only a failing API falls back to the files`, () => {
+    const conf = read(rel);
+    const start = conf.indexOf('location ~ ^/(c|course|bundle)/');
+    const block = conf.slice(start, conf.indexOf('\n    }', start));
+    assert.match(block, /proxy_intercept_errors on;/);
+    assert.match(block, /error_page 404 \/index\.html;/);
+    assert.match(block, new RegExp(`error_page 429 500 502 503 504 = ${fallback};`));
+    assert.doesNotMatch(block, /error_page 404 429/, 'a 404 from the API must not be rescued into a 200');
+  });
+}
+
+// The admin is a second host with its own routes; it answered 200 to /.env and /wp-login.php.
+test('the admin host lists the pages the admin has and answers 404 for the rest', () => {
+  const conf = read('deploy/nginx/mahad-web.conf.example');
+  const admin = conf.slice(conf.indexOf('server_name your-admin-domain.example'));
+  const adminRoutes = [...new Set([...read('admin/App.tsx').matchAll(/<Route path="\/([^"/:*]+)[^"]*"/g)].map(match => match[1]))];
+  assert.ok(adminRoutes.length >= 8, 'the scan reads the admin routes');
+  const match = admin.match(/location ~ \^\/\(([^)]+)\)\(\/\|\$\) \{/);
+  assert.ok(match, 'the admin known-routes location');
+  assert.deepEqual(match[1].split('|').sort(), adminRoutes.sort(), 'the admin routes in nginx are the admin routes in admin/App.tsx');
+  const known = admin.slice(admin.indexOf(match[0]));
+  assert.match(known.slice(0, known.indexOf('\n    }')), /try_files \$uri \$uri\/index\.html \/index\.html;/);
+  const catchAll = admin.slice(admin.indexOf('location / {'));
+  const body = catchAll.slice(0, catchAll.indexOf('\n    }'));
+  assert.match(body, /try_files \$uri \$uri\/index\.html =404;/);
+  assert.match(body, /error_page 404 \/index\.html;/);
+  assert.doesNotMatch(admin, /try_files \$uri \$uri\/ \/index\.html/, 'no catch-all answering 200 to every address');
+});

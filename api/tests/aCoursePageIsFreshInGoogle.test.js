@@ -123,7 +123,9 @@ test('nginx asks the API first and falls back to the release, and the brand file
     assert.match(conf, /location ~ \^\/\(c\|course\|bundle\)\/\[\^\/\]\+\/\?\$ \{/, rel);
     assert.match(conf, /\/api\/seo\/page\$request_uri;/, `${rel}: the escaped path, as sent`);
     assert.match(conf, /location = \/sitemap\.xml \{/, rel);
-    assert.equal(conf.split('error_page 404 429 500 502 503 504 = @').length - 1, 2, rel);
+    // The sitemap falls back on anything; a course page does on anything but its own 404 (anUnknownAddressIsA404.test.js).
+    assert.equal(conf.split('error_page 404 429 500 502 503 504 = @').length - 1, 1, rel);
+    assert.equal(conf.split('error_page 429 500 502 503 504 = @').length - 1, 1, rel);
     assert.match(conf, /try_files \$uri @brand_fallback;/, rel);
   }
   assert.match(read('api/lib/registerRoutes.js'), /'\.\.\/routes\/seo-pages'/);

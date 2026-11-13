@@ -35,7 +35,10 @@ server {
         proxy_connect_timeout 2s;
         proxy_read_timeout 5s;
         proxy_intercept_errors on;
-        error_page 404 429 500 502 503 504 = @build_files;
+        # A page the API does not have is a 404 carrying the app (which draws its own «not found»); only an API that is down,
+        # slow or rate-limiting falls back to the build's files.
+        error_page 404 /index.html;
+        error_page 429 500 502 503 504 = @build_files;
         include /etc/nginx/snippets/mahad-security-headers.conf;
     }
 
