@@ -47,7 +47,7 @@ function deviceIdFor(req) {
  */
 function peekDeviceHash(req) {
   const carried = req?.mahadDeviceId
-    || String(req?.headers?.cookie || '').match(/(?:^|;s*)mahadDevice=([0-9a-f-]{36})(?:;|$)/i)?.[1];
+    || String(req?.headers?.cookie || '').match(/(?:^|;\s*)mahadDevice=([0-9a-f-]{36})(?:;|$)/i)?.[1];
   if (!carried) return null;
   try { return hashDeviceId(String(carried).toLowerCase()); } catch { return null; }
 }
