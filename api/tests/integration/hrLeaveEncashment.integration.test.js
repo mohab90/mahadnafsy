@@ -128,6 +128,16 @@ test('the owner may write his own row; the payslip names the line; the payroll r
   assert.deepEqual([next.used, next.remaining], [0, 21], 'nothing carries over, whatever was paid');
 });
 
+test('someone hired in December is owed a twelfth of the entitlement, not all of it', { skip }, async () => {
+  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, hire_date, base_salary) VALUES ('st-en-d', ?, 'د', 'd-en@example.test', '1012340955', 'SALES', 1, '2027-12-01', '2027-12-01', 3000)", [T]);
+  const list = await get(2027);
+  const hired = list.body.rows.find(row => row.staffId === 'st-en-d');
+  assert.deepEqual([hired.entitlement, hired.used, hired.remaining, hired.amount], [1.75, 0, 1.75, 175], '21 x 1/12 days at a hundred a day');
+  const veteran = list.body.rows.find(row => row.staffId === 'st-en-b');
+  assert.equal(veteran.entitlement, 21, 'a full year is the full entitlement');
+  await pool.query("DELETE FROM staff WHERE id='st-en-d' AND tenant_id=?", [T]);
+});
+
 test('a bad year or month is refused', { skip }, async () => {
   assert.equal((await post({ year: 1999 })).statusCode, 400);
   assert.equal((await post({ year: 2027, month: 13 })).statusCode, 400);

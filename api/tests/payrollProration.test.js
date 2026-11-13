@@ -47,3 +47,15 @@ test('the pay line: pro-rated basic and allowances, a day of absence at a thirti
   const whole = computePayrollLine({}, { baseSalary: 3000 });
   assert.equal(whole.paidBase, 3000, 'no paidDays given: the whole month');
 });
+
+test('the months of a year he belonged to: a whole year, a joiner of December, a half month, a leaver', () => {
+  const { monthsEmployedInYear } = require('../lib/payrollProration');
+  const months = (hireDate, terminationDate, isActive = 1) => monthsEmployedInYear({ hireDate, terminationDate, isActive, year: 2027 });
+  assert.equal(months('2024-01-01', null), 12);
+  assert.equal(months(null, null), 12, 'no hire date: the whole year, as payroll pays him the whole month');
+  assert.equal(months('2027-12-01', null), 1);
+  assert.equal(months('2027-12-17', null), 0.5, 'fifteen of thirty days of December');
+  assert.equal(months('2027-07-01', null), 6);
+  assert.equal(months('2027-01-01', '2027-03-31', 0), 3);
+  assert.equal(months('2028-01-01', null), 0, 'not hired yet');
+});

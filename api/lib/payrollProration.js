@@ -38,4 +38,11 @@ function employmentWindow({ hireDate, terminationDate, isActive = true, year, mo
   return result;
 }
 
-module.exports = { employmentWindow };
+/** The months of a calendar year he belonged to, counted as payroll counts them (a month part-worked is its paid days over thirty). */
+function monthsEmployedInYear({ hireDate, terminationDate, isActive = true, year }) {
+  let months = 0;
+  for (let month = 1; month <= 12; month += 1) months += employmentWindow({ hireDate, terminationDate, isActive, year, month }).factor;
+  return months;
+}
+
+module.exports = { employmentWindow, monthsEmployedInYear };

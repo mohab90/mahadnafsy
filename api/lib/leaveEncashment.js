@@ -9,6 +9,7 @@
 const { getEffectiveHrPolicy } = require('./hrPolicy');
 const { leaveBalances } = require('./leaveBalance');
 const { dayPayEgp } = require('./payrollSalary');
+const { monthsEmployedInYear } = require('./payrollProration');
 const { getFxToEgp } = require('./finance');
 
 const SOURCE = 'LEAVE_ENCASHMENT';
@@ -32,7 +33,7 @@ function periodOf({ year, month, payYear }) {
 async function encashmentList(db, { tenantId, year, month, payYear }) {
   const entitlement = Number((await getEffectiveHrPolicy(db, tenantId, `${year}-12-31`)).annual_leave_days) || 21;
   const [staff] = await db.query(
-    `SELECT id, name, role FROM staff WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL ORDER BY name`, [tenantId]);
+    `SELECT id, name, role, hire_date, termination_date, is_active FROM staff WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL ORDER BY name`, [tenantId]);
   const balances = await leaveBalances(db, { tenantId, year, entitlement });
   const fx = await getFxToEgp(tenantId);
   const [existing] = await db.query(
@@ -41,14 +42,16 @@ async function encashmentList(db, { tenantId, year, month, payYear }) {
   const saved = new Map(existing.map(row => [row.staff_id, row]));
   const rows = [];
   for (const person of staff) {
-    const balance = balances.get(person.id) || { entitlement, used: 0, remaining: entitlement };
+    const balance = balances.get(person.id) || { used: 0 };
+    // Someone who joined during the year earned the share of the entitlement for the months he belonged to, counted as payroll counts them.
+    const earned = round2(entitlement * monthsEmployedInYear({ hireDate: person.hire_date, terminationDate: person.termination_date, isActive: person.is_active, year }) / 12);
     const dayRate = await dayPayEgp(db, tenantId, person.id, payYear, month, fx);
-    const remaining = Number(balance.remaining) || 0;
+    const remaining = Math.max(0, round2(earned - (Number(balance.used) || 0)));
     const amount = dayRate > 0 ? round2(remaining * dayRate) : 0;
     const row = saved.get(person.id);
     rows.push({
       staffId: person.id, name: person.name, role: person.role,
-      entitlement: Number(balance.entitlement) || entitlement, used: Number(balance.used) || 0, remaining,
+      entitlement: earned, used: Number(balance.used) || 0, remaining,
       dayRate: dayRate > 0 ? round2(dayRate) : null, amount,
       noSalary: !(dayRate > 0),
       saved: row ? { status: row.status, amount: Number(row.amount) } : null,
