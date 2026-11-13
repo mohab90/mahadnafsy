@@ -61,10 +61,16 @@ function dropStaleStructuredData(path: string) {
   });
 }
 
+/**
+ * One spelling per page, the one the sitemap and the prerenderer write: no trailing slash (the home page keeps its own).
+ * A visitor who arrives at `/about/` must not leave a canonical that differs from the sitemap's `/about`.
+ */
+const withoutTrailingSlash = (pathname: string) => (pathname.length > 1 ? pathname.replace(/\/+$/, '') || '/' : pathname);
+
 export function useSeo({ title, description, path, image, type = 'website', noindex = false }: SeoInput): void {
   useEffect(() => {
     if (!title) return;
-    const pagePath = path ?? window.location.pathname;
+    const pagePath = withoutTrailingSlash(path ?? window.location.pathname);
     const url = `${SITE}${pagePath}`;
     const text = description || DEFAULT_DESCRIPTION;
     const picture = image || DEFAULT_IMAGE;
@@ -103,7 +109,7 @@ export function seoSummary(html: string | undefined | null, fallback: string, li
  * and is not worth rewriting. Same job as useSeo's first two lines.
  */
 export function setCanonical(pathname: string, noindex = false): void {
-  const url = `${SITE}${pathname}`;
+  const url = `${SITE}${withoutTrailingSlash(pathname)}`;
   setMeta('link[rel="canonical"]', 'href', url);
   setMeta('meta[property="og:url"]', 'content', url);
   // Either way, so a page that is out of the results does not leave its noindex on the next one.

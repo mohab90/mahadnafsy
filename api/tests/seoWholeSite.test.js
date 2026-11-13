@@ -151,6 +151,21 @@ test('the sitemap has a date only when it knows one', () => {
   
 });
 
+test('the sitemap, the canonical and og:url spell every page alike: no trailing slash, the home page apart', () => {
+  const pages = [seo.coursePage(course, SITE), seo.bundlePage({ id: 'b-1', title: 'مسار' }, SITE), seo.instructorPage({ id: 't-1', name: 'د. هند' }, SITE)];
+  const urls = [...seo.STATIC_PAGES.map(([loc]) => ({ loc, priority: '0.5', changefreq: 'weekly' })), ...pages.map(page => ({ loc: page.path, priority: '0.8', changefreq: 'weekly' }))];
+  const locs = [...seo.sitemapXml(urls, SITE).matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
+  assert.ok(locs.length > pages.length);
+  assert.deepEqual(locs.filter(loc => loc !== `${SITE}/` && loc.endsWith('/')), [], 'a sitemap address nginx would redirect');
+  for (const page of pages) {
+    const html = seo.render(SHELL, page);
+    assert.ok(html.includes(`<link rel="canonical" href="${page.url}"`) && html.includes(`og:url" content="${page.url}"`));
+    assert.ok(locs.includes(page.url), `${page.url} is the sitemap's address too`);
+  }
+  // The app follows suit when a visitor arrives with a slash, so a redirected address does not become its canonical.
+  assert.match(read('client/lib/useSeo.ts'), /pathname\.replace\(\/\\\/\+\$\/, ''\)/);
+});
+
 test('the app keeps the tags right from page to page: description, image and robots are set on every page', () => {
   const hook = read('client/lib/useSeo.ts');
   
