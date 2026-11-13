@@ -727,9 +727,11 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
     // override silently drops them from the net.
     const calcDet = (() => { try { return typeof item.calculation_details === 'string' ? JSON.parse(item.calculation_details) : (item.calculation_details || {}); } catch { return {}; } })();
     const instrEarn = parseFloat(calcDet.instructorEarnings) || 0;
+    // The worked weekly day off is part of the run's gross as well (payrollCalc's overtimePay).
+    const overtimePay = parseFloat(calcDet.overtimePay) || 0;
     const net = Math.max(0,
       parseFloat(item.base_salary) + parseFloat(item.total_allowances) +
-      parseFloat(item.commission) + instrEarn + b -
+      parseFloat(item.commission) + instrEarn + overtimePay + b -
       parseFloat(item.late_deductions) - parseFloat(item.absence_deductions) -
       parseFloat(item.advance_deductions) - od
     );
