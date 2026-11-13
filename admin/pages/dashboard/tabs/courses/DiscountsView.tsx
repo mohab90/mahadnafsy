@@ -7,6 +7,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { isExpiryActive, cairoDateOnly } from '../../../../../shared/cairoDate';
 import { EgyptianPricingCard } from './EgyptianPricingCard';
+import { MAX_DISCOUNT_PERCENT, enrollmentRates, percentLabel } from '../../../../../shared/enrollmentPricing';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type PromoCode = { id: string; code: string; discount_type: 'percent' | 'fixed'; discount_value: number; min_order_amount: number; max_uses: number | null; used_count: number; expires_at: string | null; active: number };
@@ -103,23 +104,27 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
               max="100"
               className="border border-gray-300 rounded-xl px-4 py-2.5 text-sm w-32"
               placeholder="0"
-              value={policyDrafts['checkout.cashDiscountPercent'] ?? content['checkout.cashDiscountPercent'] ?? ''}
-              onChange={(e) => setPolicyDrafts(prev => ({ ...prev, 'checkout.cashDiscountPercent': e.target.value }))}
+              value={policyDrafts['enroll.cashDiscountPercent'] ?? String(percentLabel(enrollmentRates(content).cash))}
+              onChange={(e) => setPolicyDrafts(prev => ({ ...prev, 'enroll.cashDiscountPercent': e.target.value }))}
             />
             <span className="text-gray-600 font-bold">%</span>
-            {policyDrafts['checkout.cashDiscountPercent'] !== undefined && (
+            {policyDrafts['enroll.cashDiscountPercent'] !== undefined && (
               <>
                 <button
                   onClick={() => {
-                    setContentValue('checkout.cashDiscountPercent', policyDrafts['checkout.cashDiscountPercent'] ?? '');
-                    setPolicyDrafts(prev => { const next = { ...prev }; delete next['checkout.cashDiscountPercent']; return next; });
+                    // The same limits as the offers panel and the server: a blank or a typo like 150 would otherwise fall back to the default discount.
+                    const typed = (policyDrafts['enroll.cashDiscountPercent'] ?? '').trim();
+                    const percent = Number(typed);
+                    if (typed === '' || !Number.isFinite(percent) || percent < 0 || percent > MAX_DISCOUNT_PERCENT) return notify('error', `خصم الكاش لازم يكون من 0 لـ ${MAX_DISCOUNT_PERCENT}%.`);
+                    void setContentValue('enroll.cashDiscountPercent', String(percent));
+                    setPolicyDrafts(prev => { const next = { ...prev }; delete next['enroll.cashDiscountPercent']; return next; });
                   }}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-sm"
                 >
                   حفظ
                 </button>
                 <button
-                  onClick={() => setPolicyDrafts(prev => { const next = { ...prev }; delete next['checkout.cashDiscountPercent']; return next; })}
+                  onClick={() => setPolicyDrafts(prev => { const next = { ...prev }; delete next['enroll.cashDiscountPercent']; return next; })}
                   className="px-4 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm"
                 >
                   إلغاء
