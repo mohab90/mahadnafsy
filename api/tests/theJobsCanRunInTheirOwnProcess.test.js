@@ -53,7 +53,11 @@ test('worker.js stays up with no HTTP server to hold it open', async () => {
   child.stderr.on('data', d => { out += d; });
   let exited = null;
   child.on('exit', code => { exited = code; });
-  await new Promise(resolve => setTimeout(resolve, 2500));
+  // Start-up takes 1 s on a warm machine and more than 6 s on a cold or busy one, so wait for the line that says it is up (a fixed 2.5 s wait failed
+  // on a slow runner), then give an exit that would follow it a moment to show.
+  const deadline = Date.now() + 30000;
+  while (exited === null && !/\[worker\] background jobs running/.test(out) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
+  await new Promise(resolve => setTimeout(resolve, 1000));
   const alive = exited === null;
   child.kill('SIGKILL');
   assert.ok(alive, `worker exited early (${exited}): ${out}`);
