@@ -32,7 +32,7 @@ test('a number that already has an account is told how to get in', () => {
 
 test('on a phone the floating buttons ride above a bar pinned to the foot of the screen', () => {
   const app = read('client/App.tsx');
-  assert.equal(app.split('className="floating-action fixed bottom-6').length - 1, 2, 'WhatsApp and «استفسر الآن»');
+  assert.equal(app.split('className="floating-action floating-').length - 1, 2, 'WhatsApp and «استفسر الآن»');
   
   
   const css = read('client/index.css');
