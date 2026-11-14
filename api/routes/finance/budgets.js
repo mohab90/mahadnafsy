@@ -20,6 +20,7 @@ const { requireAnyPermission } = require('../../middleware/auth');
 const { loadExpenseCategories, expenseCategoryLabel } = require('../../lib/expenseCategories');
 const { hasPermission } = require('../../constants/permissions');
 const { boxOf, loadBoxCatalog } = require('../../lib/boxCatalog');
+const { isDokkiCashBox } = require('../../lib/paymentApprovalPolicy');
 const { GENERAL, listBoxes, mergeBoxes, recentEvents, resetAll, resetBox, setBoxBalance, setTotalBalance, totalOf } = require('../../lib/boxBalances');
 const { PARTNERS, listWithdrawals, voidWithdrawal, withdraw } = require('../../lib/boxWithdrawals');
 
@@ -220,6 +221,13 @@ router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, require
         general: Object.fromEntries(currencies.map(currency => [currency, current.get(`${GENERAL}|${currency}`)?.opening || 0])),
       };
     }
+    // 14 Nov 2026, «لازم يظهر رصيد الخزنة في الدقي الآن»: the Dokki branch's view has no balances of the institute's other boxes, but cash is counted only at Dokki, so the
+    // balance of the cash box now — the figure the institute's screen shows for it, withdrawals and expenses taken off — is the branch's own and is carried here.
+    let cashBalances;
+    if (scope.branchId && scope.branch === 'DAQQI') {
+      const listed = await listBoxes(pool, { tenantId: req.tenantId, catalog });
+      cashBalances = listed.boxes.filter(box => isDokkiCashBox(box.method)).map(box => ({ method: box.method, currency: box.currency, balance: box.balance }));
+    }
     res.json({
       branch: scope.branch || null,
       today,
@@ -227,6 +235,7 @@ router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, require
       windows: Object.fromEntries(BOX_WINDOWS.map(days => [days, since(days)])),
       boxes: [...merged.values()].sort((a, b) => b.totals[30] - a.totals[30]),
       balances,
+      ...(cashBalances ? { cashBalances } : {}),
     });
   } catch (e) {
     logger.error('[finance/boxes]', e.message);

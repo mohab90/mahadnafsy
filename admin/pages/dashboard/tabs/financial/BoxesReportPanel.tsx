@@ -14,7 +14,9 @@ type Box = {
   yesterday: { total: number; count: number }; balance?: number; unlisted?: boolean;
 };
 type Balances = { canManage: boolean; totals: Record<string, number>; general: Record<string, number>; partners?: { key: string; name: string }[] };
-type BoxesReport = { branch: string | null; today: string; yesterday: string; windows: Record<Window, string>; boxes: Box[]; balances: Balances | null };
+type BoxesReport = { branch: string | null; today: string; yesterday: string; windows: Record<Window, string>; boxes: Box[]; balances: Balances | null;
+  /** The Dokki branch's view: the current balance of the cash box (cash is counted only there), the same figure the institute's screen shows. */
+  cashBalances?: { method: string; currency: string; balance: number }[] };
 type BoxEvent = { id: string; method: string; currency: string; kind: string; before: number; after: number; note: string; actor: string; at: string };
 
 const WINDOWS: Array<[Window, string]> = [[1, 'اليوم'], [7, 'آخر 7 أيام'], [15, 'آخر 15 يوم'], [30, 'آخر 30 يوم']];
@@ -121,6 +123,17 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
       </div>
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+
+      {!balances && report?.cashBalances && report.cashBalances.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {report.cashBalances.map(box => (
+            <div key={`${box.method}|${box.currency}`} className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+              <p className="text-xs font-bold text-emerald-800">رصيد {box.method} الآن ({unit(box.currency)})</p>
+              <p className={`mt-1 text-2xl font-extrabold ${box.balance < 0 ? 'text-red-600' : 'text-emerald-900'}`}>{num(box.balance)} {unit(box.currency)}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       {balances && Object.keys(balances.totals).length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
