@@ -33,7 +33,7 @@ const PERIOD = { period: 'custom', from: '2026-03-09', to: '2026-03-15' };
 let pool; let reports; let app; let who;
 
 async function clean() {
-  for (const table of ['installment_entries', 'installment_plans', 'communications', 'leads', 'expenses', 'payments', 'subscribers', 'courses', 'staff', 'users', 'tenant_settings', 'tenant_subscriptions']) {
+  for (const table of ['installment_entries', 'installment_plans', 'journal_entries', 'communications', 'leads', 'expenses', 'payments', 'subscribers', 'courses', 'staff', 'users', 'tenant_settings', 'tenant_subscriptions']) {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
   }
 }
@@ -89,6 +89,12 @@ before(async () => {
   await pay('Cons', { client: 'A', amount: 400, type: 'CONSULTATION', day: '2026-03-15' });
   await pay('For', { client: 'D', amount: 100, currency: 'SAR', egp: null, type: 'CARNEH', day: '2026-03-13' });
   await pay('Ref', { client: 'A', course: 'c1', amount: 900, status: 'refunded', day: '2026-03-12' });
+  // Refunded in full: the refund lands in the month of the refund, whenever the payment was made.
+  await pay('RefMar', { client: 'A', course: 'c1', amount: 250, status: 'refunded', day: '2026-02-20' });
+  await pay('RefLater', { client: 'A', course: 'c1', amount: 333, status: 'refunded', day: '2026-03-10' });
+  for (const [id, day] of [['RefMar', '2026-03-12'], ['RefLater', '2026-03-18']]) {
+    await pool.query("INSERT INTO journal_entries (id, tenant_id, ref_type, ref_id, entry_date, description, total_debit, total_credit, posted_by) VALUES (?, ?, 'refund', ?, ?, 'x', 1, 1, 'x')", [`je-${id}`, T, `mr-${id}`, day]);
+  }
   await pay('Del', { client: 'A', course: 'c2', amount: 5000, deleted: true, day: '2026-03-12' });
   await pay('Pend', { client: 'A', course: 'c2', amount: 777, status: 'pending', day: '2026-03-12' });
   await pay('After', { client: 'A', amount: 8888, type: 'CONSULTATION', day: '2026-03-16' });
@@ -164,8 +170,8 @@ test('branch income: four lines that add up to the total, by branch', { skip }, 
 
 test('a refunded, deleted or pending payment is not income; a foreign payment with no pound value is counted apart', { skip }, async () => {
   const report = await branches();
-  assert.equal(byKey(report, 'ONLINE').refundsEgp, 900);
-  assert.equal(report.total.refundsEgp, 900);
+  assert.equal(byKey(report, 'ONLINE').refundsEgp, 900 + 250, 'the 900 has no refund entry (dated by its payment); 250 was refunded inside the period, 333 after it');
+  assert.equal(report.total.refundsEgp, 900 + 250);
   assert.deepEqual(byKey(report, 'ONLINE').unconverted, { payments: 1, byCurrency: { SAR: 100 } });
   assert.deepEqual(report.total.unconverted, { payments: 1, byCurrency: { SAR: 100 } });
   assert.equal(byKey(report, 'DAQQI').unconverted.payments, 0);

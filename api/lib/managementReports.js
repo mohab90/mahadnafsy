@@ -209,11 +209,15 @@ async function branchFigures(db, tenantId, range, allowedFine) {
   }
 
   // Refunds are payments whose status became 'refunded': they are not in the income above (it counts paid money only), so net = income - expenses.
+  // A refund belongs to the month it was made (the date of its entry in the journal, as the accounts and the cockpit read it), not to the payment's own date;
+  // one with no entry (an old row) keeps the payment's date. A partial refund is a negative payment row and is already in the income of its own date.
   const [refunds] = await db.query(
     `SELECT COALESCE(p.branch, sub.branch) AS branch, SUM(${MONEY_EGP}) AS egp
        FROM payments p
        LEFT JOIN subscribers sub ON sub.id = p.subscriber_id AND sub.tenant_id = p.tenant_id
-      WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.status = 'refunded' AND p.date >= ? AND p.date < ?${pay.sql}
+      WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.status = 'refunded'
+        AND COALESCE((SELECT MIN(je.entry_date) FROM journal_entries je WHERE je.tenant_id = p.tenant_id AND je.ref_type = 'refund' AND je.ref_id = p.id), p.date) >= ?
+        AND COALESCE((SELECT MIN(je.entry_date) FROM journal_entries je WHERE je.tenant_id = p.tenant_id AND je.ref_type = 'refund' AND je.ref_id = p.id), p.date) < ?${pay.sql}
       GROUP BY branch`,
     [tenantId, b.from, b.dayAfter, ...pay.params]);
   for (const row of refunds) groups.get(groupOfBranch(row.branch)).refundsEgp += num(row.egp);
