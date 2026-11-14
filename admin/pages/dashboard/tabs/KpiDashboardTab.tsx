@@ -22,6 +22,8 @@ type Kpi = {
   // null for a viewer without view_hr: who is at work, and the leaves and bonuses waiting, are HR's.
   team: { staff: number; present: number; late: number; absent: number; onLeave: number; recorded: number } | null;
   waiting: { tickets: number; refunds: number; leaves: number | null; bonuses: number | null };
+  // False for an account whose financial reach is one branch or its own rows: the per-employee board is the whole institute's.
+  performance?: boolean;
   topCollectors: { id: string; name: string; role: string; revenue: number; payments: number }[];
   revenueByDay: { day: string; revenue: number }[];
   leadsByDay: { day: string; count: number }[];
@@ -148,7 +150,7 @@ export default function KpiDashboardTab({ notify }: { notify: NotifyFn }) {
         </div>
       </section>
 
-      <PerformanceSection />
+      {data.performance !== false && <PerformanceSection />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">

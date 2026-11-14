@@ -133,7 +133,12 @@ router.get('/api/admin/kpi/summary', requireAuth, requireAdminOrStaff, requirePe
     const kpi = await cached(`figures:kpi:${req.tenantId}`, 30 * 1000, () => build(req.tenantId));
     // The page opens for view_financial (the accountant, the collection desk too); who is at work today and the leaves and bonuses waiting for approval are HR's.
     const hr = Boolean(req.isSuperAdmin) || hasPermission(req.staffRecord, 'view_hr');
-    res.json(hr ? kpi : { ...kpi, team: null, waiting: { ...kpi.waiting, leaves: null, bonuses: null } });
+    // The per-employee and per-branch board answers only to the whole institute's financial reach (GET /api/admin/kpi/performance): the page asks it only for those who have it,
+    // instead of showing a collection desk a section that was always refused.
+    // resolveFinancialScope throws for a data scope that may not read aggregates at all: that is «not for you» too, never a failure of the summary.
+    let performance = false;
+    try { performance = resolveFinancialScope(req).kind === 'all'; } catch { performance = false; }
+    res.json({ ...(hr ? kpi : { ...kpi, team: null, waiting: { ...kpi.waiting, leaves: null, bonuses: null } }), performance });
   } catch (e) { logger.error('[kpi/summary]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
