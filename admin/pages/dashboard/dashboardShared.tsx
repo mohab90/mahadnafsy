@@ -676,8 +676,8 @@ const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffPermissi
   contacts:           'view_contacts',
   tickets:            'manage_inbox',
   faq_manager:        'manage_inbox',
-  // Customer service reads refunds on manage_inbox, as the list route does.
-  refund_requests:    ['manage_orders', 'manage_inbox'],
+  // The same two the list route asks (GET /api/admin/finance/refunds): whoever gets in has a panel to see. manage_orders let in the front desk and sales, whose panel was empty.
+  refund_requests:    ['view_financial', 'manage_inbox'],
   // Customer service reads satisfaction, as the route allows.
   nps_dashboard:      ['view_reports', 'manage_inbox'],
   notifications:      'manage_notifications',

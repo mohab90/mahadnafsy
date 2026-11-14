@@ -17417,7 +17417,7 @@
    {
     "file": "admin/pages/dashboard/DashboardCustomerServiceTabs.tsx",
     "must": {
-     "source": "activeTab === 'refund_requests' && \\(isCollectionRole \\|\\| isSupport \\|\\|",
+     "source": "if \\(activeTab === 'refund_requests'\\) \\{",
      "flags": ""
     }
    }

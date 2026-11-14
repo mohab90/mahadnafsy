@@ -13,10 +13,6 @@ type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 type Props = {
   activeTab: TabKey;
-  isCollectionRole: boolean;
-  isSupport: boolean;
-  isOnlineManager: boolean;
-  isAdmin: boolean;
   courses: Course[];
   bundles: Bundle[];
   updateSubscriber: (subscriber: SubscriberItem) => void;
@@ -33,13 +29,10 @@ const spinner = (color: string) => (
 
 export function DashboardCustomerServiceTabs({
   activeTab,
-  isCollectionRole,
-  isSupport,
-  isOnlineManager,
-  isAdmin,
   notify,
 }: Props) {
-  if (activeTab === 'refund_requests' && (isCollectionRole || isSupport || isOnlineManager || isAdmin)) {
+  // Who may open the tab is decided before this renders (the tab's permissions in dashboardShared.tsx, the same the list route asks); every one of them gets the panel.
+  if (activeTab === 'refund_requests') {
     return (
       <FinancialRefundsPanel
         notify={(message, tone) => notify(tone === 'error' ? 'error' : 'success', message)}

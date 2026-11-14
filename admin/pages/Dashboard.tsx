@@ -262,10 +262,6 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
               <Suspense fallback={<div className="flex items-center justify-center p-16"><span className="h-6 w-6 animate-spin rounded-full border-2 border-primary-500 border-t-transparent" /></div>}>
                 <DashboardCustomerServiceTabs
                   activeTab={activeTab}
-                  isCollectionRole={isCollectionRole}
-                  isSupport={isSupport}
-                  isOnlineManager={isOnlineManager}
-                  isAdmin={isAdmin}
                   courses={courses}
                   bundles={bundles}
                   updateSubscriber={updateSubscriber}
