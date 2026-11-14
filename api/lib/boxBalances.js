@@ -162,6 +162,20 @@ async function listBoxes(db, { tenantId, catalog: loaded = null }) {
 
 const totalOf = (balances, currency) => round2([...balances].filter(([key]) => key.endsWith(`|${currency}`)).reduce((sum, [, value]) => sum + value.balance, 0));
 
+/**
+ * An expense takes its amount out of a box (15 Nov 2026): refused as a withdrawal is when the box holds less, unless the desk confirms (`force`). `giveBack` is what an
+ * expense being edited already took from this same box. Runs inside the caller's transaction, with the tenant's box lock held, and reads the balances locked.
+ */
+async function assertBoxCovers(db, { tenantId, method, currency, amount, giveBack = 0, force = false }) {
+  const catalog = await loadBoxCatalog(db, tenantId);
+  const balances = await currentBalances(db, { tenantId, lock: true, catalog });
+  const held = round2((balances.get(keyOf(method, currency, catalog))?.balance ?? 0) + giveBack);
+  if (amount > held + 0.001 && !force) {
+    throw Object.assign(new Error(`الرصيد (${held}) أقل من المبلغ. لو الرصيد غلط عدّله الأول، أو أكّد المصروف.`), { status: 409, statusCode: 409, code: 'BOX_INSUFFICIENT' });
+  }
+  return held;
+}
+
 async function logEvent(db, { tenantId, method, currency, kind, before, after, note, actor }) {
   await db.query(
     `INSERT INTO box_balance_events (id, tenant_id, method, currency, kind, balance_before, balance_after, note, actor)
@@ -269,4 +283,4 @@ async function recentEvents(db, { tenantId, limit = 30 }) {
   }));
 }
 
-module.exports = { GENERAL, configuredBoxes, currencyOfName, currentBalances, listBoxes, logEvent, mergeBoxes, recentEvents, resetAll, resetBox, setBoxBalance, setTotalBalance, sumsByBox, totalOf, writeBox };
+module.exports = { GENERAL, assertBoxCovers, configuredBoxes, currencyOfName, currentBalances, listBoxes, logEvent, mergeBoxes, recentEvents, resetAll, resetBox, setBoxBalance, setTotalBalance, sumsByBox, totalOf, writeBox };

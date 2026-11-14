@@ -4,6 +4,17 @@ import type { ExpenseItem } from '../../types';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 
 type Track = (action: string, entity: string, label: string) => void;
+
+// The server refuses an expense the box cannot cover («الرصيد (…) أقل من المبلغ…», api/lib/boxBalances.js assertBoxCovers); the desk may confirm it, and it is sent again with force.
+async function sendConfirmingOverdraw<T>(send: (extra: { force?: true }) => Promise<T>): Promise<T> {
+  try { return await send({}); } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (!message.startsWith('الرصيد (') || !window.confirm(`${message}
+
+تأكيد المصروف رغم كده؟`)) throw error;
+    return send({ force: true });
+  }
+}
 export function useExpensesState(
   initialExpenses: ExpenseItem[],
   lastCRMWriteRef: MutableRefObject<number>,
@@ -14,7 +25,7 @@ export function useExpensesState(
   const addExpense = async (item: ExpenseItem) => {
     // The server names the row, its branch and who entered it: keeping the
     // screen's own id made editing or deleting a just-added expense «not found».
-    const saved = await mysqlAdmin.saveExpense(item as unknown as Record<string,unknown>) as unknown as Partial<ExpenseItem> & { id?: string };
+    const saved = await sendConfirmingOverdraw(extra => mysqlAdmin.saveExpense({ ...(item as unknown as Record<string,unknown>), ...extra })) as unknown as Partial<ExpenseItem> & { id?: string };
     lastCRMWriteRef.current = Date.now();
     const row: ExpenseItem = {
       ...item,
@@ -28,7 +39,7 @@ export function useExpensesState(
   };
 
   const updateExpense = async (item: ExpenseItem) => {
-    await mysqlAdmin.updateExpense(item as unknown as Record<string,unknown>);
+    await sendConfirmingOverdraw(extra => mysqlAdmin.updateExpense({ ...(item as unknown as Record<string,unknown>), ...extra }));
     lastCRMWriteRef.current = Date.now();
     setExpenses((prev) => prev.map((e) => (e.id === item.id ? { ...e, ...item, staffName: e.staffName, createdAt: e.createdAt } : e)));
     track('update', 'expense', item.description);
