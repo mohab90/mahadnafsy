@@ -7,6 +7,7 @@ const { createLeaveRequest, getEffectiveHrPolicy, leaveAllowance, HOUR_PERMITS, 
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { outOfReach, requireHr, staffInReach, staffReachSql, notifyBranchManagers } = require('../../lib/branchHr');
 const { toNumbers } = require('../../lib/mappers');
+const { readOtherAllowances } = require('../../lib/payrollCalc');
 const { sqlCairoToday, cairoToday, cairoYearMonth, cairoDayOf } = require('../../lib/dates');
 const { normalizePolicy, tierDays, toMinutes, monthDates, manualDayDeduction } = require('../../lib/attendancePolicy');
 const { leaveBalanceOf, leaveDaysInYear } = require('../../lib/leaveBalance');
@@ -426,6 +427,8 @@ router.post('/api/admin/hr/salary', requireAuth, requireAdminOrStaff, requirePer
     if (!Number.isFinite(Number(base_salary)) || Number(base_salary) < 0) {
       return res.status(400).json({ error: 'Invalid base salary' });
     }
+    const allowancesRead = readOtherAllowances(other_allowances_json);
+    if (allowancesRead.problems.length) return res.status(400).json({ error: allowancesRead.problems[0], code: 'SALARY_ALLOWANCES_INVALID' });
     const startsOn = effective_from || cairoToday();
     if (startsOn < cairoToday()) {
       return res.status(400).json({ error: 'Salary effective date cannot be in the past' });

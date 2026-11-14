@@ -42,6 +42,28 @@ const LATE_DEDUCTION_DAYS_SQL = `CASE WHEN a.status='ABSENT' OR (a.status='HALF_
 // the attendance summary (the month sheet's «حضور») sum this, so the sheet and the payslip's attendance days are the same number.
 const PRESENT_DAYS_SQL = `CASE WHEN a.status IN ('PRESENT','LATE','REMOTE') THEN 1 WHEN a.status='HALF_DAY' THEN 0.5 ELSE 0 END`;
 
+/**
+ * The «بدلات أخرى» a salary structure names (salary_structures.other_allowances_json): an object of name → amount, or a list of { name, amount (or value) }.
+ * @returns {{ items: {name: string, amount: number}[], problems: string[] }} items are the positive figures, which payroll pays; problems name what cannot be paid
+ *   (an unreadable shape, a figure that is not a number, a negative one) — the salary route refuses a structure that has any.
+ */
+function readOtherAllowances(raw) {
+  let value = raw;
+  if (typeof value === 'string') { try { value = JSON.parse(value); } catch { return { items: [], problems: ['القايمة مش JSON مقروء'] }; } }
+  if (value == null) return { items: [], problems: [] };
+  const entries = Array.isArray(value)
+    ? value.map((entry, index) => (entry && typeof entry === 'object' ? [entry.name ?? `#${index + 1}`, entry.amount ?? entry.value] : [`#${index + 1}`, undefined]))
+    : (typeof value === 'object' ? Object.entries(value) : null);
+  if (!entries) return { items: [], problems: ['القايمة لازم تكون اسم البدل ومبلغه'] };
+  const items = []; const problems = [];
+  for (const [name, figure] of entries) {
+    const amount = typeof figure === 'string' && figure.trim() === '' ? NaN : Number(figure);
+    if (figure == null || !Number.isFinite(amount) || amount < 0) problems.push(`بدل «${name}» مبلغه مش رقم صحيح`);
+    else if (amount > 0) items.push({ name: String(name), amount });
+  }
+  return { items, problems };
+}
+
 function computePayrollLine(emp = {}, ctx = {}) {
   const {
     salaryFx = 1,
@@ -60,7 +82,9 @@ function computePayrollLine(emp = {}, ctx = {}) {
   const housing    = (parseFloat(emp.housing_allowance) || 0) * salaryFx * paidFactor;
   const transport  = (parseFloat(emp.transport_allowance) || 0) * salaryFx * paidFactor;
   const food       = (parseFloat(emp.food_allowance) || 0) * salaryFx * paidFactor;
-  const otherFixed = (parseFloat(emp.other_fixed) || 0) * salaryFx * paidFactor;
+  // 15 Nov 2026: the structure's named «بدلات أخرى» are paid with the fixed «other» allowance; they were stored and never read.
+  const namedAllowances = readOtherAllowances(emp.other_allowances_json).items.reduce((total, item) => total + item.amount, 0);
+  const otherFixed = ((parseFloat(emp.other_fixed) || 0) + namedAllowances) * salaryFx * paidFactor;
   const dedSocial  = (parseFloat(emp.deduction_social_insurance) || 0) * salaryFx;
   const dedTax     = (parseFloat(emp.deduction_tax) || 0) * salaryFx;
   const totalAllowances = housing + transport + food + otherFixed;
@@ -136,4 +160,4 @@ function computePayrollLine(emp = {}, ctx = {}) {
   };
 }
 
-module.exports = { computePayrollLine, PAY_MONTH_DAYS, UNEXCUSED_ABSENCE_DAYS, HALF_DAY_CHARGED_DAYS, ABSENCE_CHARGED_DAYS_SQL, LATE_DEDUCTION_DAYS_SQL, PRESENT_DAYS_SQL };
+module.exports = { computePayrollLine, readOtherAllowances, PAY_MONTH_DAYS, UNEXCUSED_ABSENCE_DAYS, HALF_DAY_CHARGED_DAYS, ABSENCE_CHARGED_DAYS_SQL, LATE_DEDUCTION_DAYS_SQL, PRESENT_DAYS_SQL };
