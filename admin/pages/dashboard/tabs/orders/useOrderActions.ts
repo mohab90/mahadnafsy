@@ -65,7 +65,11 @@ export function useOrderActions(props: OrdersTabProps) {
         if (!method) { notify('error', 'اختار طريقة الدفع الأول من القايمة جنب الدفعة.'); return; }
         await mysqlAdmin.updatePaymentStatus(row.id, 'paid', undefined, method);
       } else {
-        await mysqlAdmin.adminPost(`/admin/orders/${row.id}/confirm-payment`, {});
+        const done = await mysqlAdmin.adminPost<{ pendingSecondApproval?: boolean }>(`/admin/orders/${row.id}/confirm-payment`, {});
+        if (done?.pendingSecondApproval) {
+          notify('info', `اتسجلت موافقتك على دفعة ${row.customerName} — المبلغ كبير ومحتاج موافقة موظف تاني قبل ما يتأكد.`);
+          return;
+        }
       }
       await Promise.all([reloadOrders(), reloadSubscribers()]);
       notify('success', `✅ تم تأكيد دفعة ${row.customerName} بنجاح`);

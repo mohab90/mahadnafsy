@@ -8,7 +8,8 @@ const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
 const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
 const { parseLimit } = require('../lib/helpers');
-const { logPaymentAudit } = require('../lib/finance');
+const { logFinancialAudit, logPaymentAudit } = require('../lib/finance');
+const { paymentProofReviewStep } = require('../lib/paymentProofReview');
 const { hasReason, notifyPaymentRejected, reasonOf, REASON_REQUIRED } = require('../lib/paymentRejection');
 const { notifyPaymentOutcome } = require('../lib/paymentNotices');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
@@ -265,6 +266,10 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
     const transferIds = [...new Set([...(Array.isArray(req.body?.linkedTransferIds) ? req.body.linkedTransferIds : []), req.body?.linkedTransferId]
       .map(id => String(id || '').trim()).filter(Boolean))].slice(0, 20);
     const linkedTransferId = transferIds[0] || null;
+    // As on a payment's own approval (routes/core/financepay.js): a collection officer approves nobody's money, the manager does.
+    if (!req.isSuperAdmin && String(req.staffRecord?.role || '').toLowerCase() === 'collection') {
+      return res.status(403).json({ error: 'اعتماد المدفوعات شغل المسئول', code: 'COLLECTION_CANNOT_APPROVE' });
+    }
     await conn.beginTransaction();
 
     const [[order]] = await conn.query(
@@ -306,6 +311,29 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
       await conn.rollback();
       return res.status(TRANSFER_REQUIRED.status).json(TRANSFER_REQUIRED.body);
     }
+    // The receipt waiting for this order carries the review rule it was uploaded under (routes/payment-proofs.js): from 50,000 EGP a second person must approve.
+    // Approving here is approving that receipt, so it takes the same step — the first approval is recorded and nothing is booked until a different person confirms.
+    const [[proof]] = await conn.query(
+      `SELECT id, amount, second_review_required, first_reviewer_id FROM payment_proofs
+        WHERE tenant_id=? AND order_id=? AND status='PENDING' ORDER BY submitted_at DESC LIMIT 1 FOR UPDATE`, [req.tenantId, order.id]);
+    const actorId = req.staffRecord?.id || req.user?.uid || req.user?.email || 'system';
+    if (proof) {
+      const step = paymentProofReviewStep({
+        action: 'approve', secondReviewRequired: Boolean(proof.second_review_required), firstReviewerId: proof.first_reviewer_id, actorId,
+      });
+      if (step === 'first_approve') {
+        await conn.query(
+          `UPDATE payment_proofs SET first_reviewer_id=?, first_reviewed_at=NOW() WHERE id=? AND tenant_id=? AND status='PENDING' AND first_reviewer_id IS NULL`,
+          [actorId, proof.id, req.tenantId]);
+        await logFinancialAudit({
+          entityType: 'payment_proof', entityId: proof.id, action: 'first_approved',
+          oldData: { status: 'PENDING', first_reviewer_id: null }, newData: { status: 'PENDING', first_reviewer_id: actorId, second_review_required: true },
+          amount: proof.amount, actor: req.user?.email || actorId, tenantId: req.tenantId, db: conn, strict: true,
+        });
+        await conn.commit();
+        return res.json({ ok: true, pendingSecondApproval: true });
+      }
+    }
 
     // The transfer is one on the ledger (lib/incomingTransfers.js). It was an
     // order of type «transfer», which the orders ENUM cannot hold — so no
@@ -329,6 +357,10 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
       staffId: req.staffRecord?.id, staffName: req.staffRecord?.name, actorEmail: req.user?.email,
     }, conn);
     if (transfer) await linkTransfer(conn, { tenantId: req.tenantId, paymentId, link: { transferIds }, actor: { id: req.staffRecord?.id, name: req.staffRecord?.name || req.user?.email } });
+    // The receipts waiting for this order are settled with it, so none is left pending to show as overdue.
+    await conn.query(
+      `UPDATE payment_proofs SET status='APPROVED', reviewer_id=?, reviewer_note=?, reviewed_at=NOW() WHERE tenant_id=? AND order_id=? AND status='PENDING'`,
+      [actorId, 'اتأكدت من شاشة الطلبات', req.tenantId, order.id]);
 
     await conn.commit();
     queuePaymentReceipt(req.tenantId, paymentId);
@@ -341,7 +373,7 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
     await conn.rollback().catch(() => {});
     // statusCode from the refusals of the order path, status from a closed accounting period (lib/periodLock.js).
     const refused = Number(e.statusCode || e.status);
-    if (refused >= 400 && refused < 500) return res.status(refused).json({ error: e.message, ...(/^TRANSFER/.test(e.code || '') ? { code: e.code } : {}) });
+    if (refused >= 400 && refused < 500) return res.status(refused).json({ error: e.message, ...(/^(TRANSFER|SECOND_REVIEWER)/.test(e.code || '') ? { code: e.code } : {}) });
     logger.error('[route]', e.message);
     res.status(500).json({ error: 'Internal server error' });
   } finally {
