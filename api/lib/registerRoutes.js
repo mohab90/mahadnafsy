@@ -57,6 +57,7 @@ const routeModules = [
   ['/', '../routes/lead-capture-crm'],
   ['/', '../routes/registrations'],
   ['/', '../routes/section-tabs'],
+  ['/', '../routes/table-layouts'],
   ['/', '../routes/collection-distribution'],
   ['/', '../routes/facebook-leads-webhook'],
   ['/', '../routes/whatsapp-webhook'],
