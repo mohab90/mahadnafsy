@@ -24,7 +24,7 @@ test('sensitive manual proof requires two distinct reviewers while rejection sta
   }), 'first_approve');
   assert.throws(() => paymentProofReviewStep({
     action: 'approve', secondReviewRequired: true, firstReviewerId: 'a', actorId: 'a',
-  }), /different reviewer/i);
+  }), /مراجع تاني/);
   assert.equal(paymentProofReviewStep({
     action: 'approve', secondReviewRequired: true, firstReviewerId: 'a', actorId: 'b',
   }), 'final_approve');

@@ -134,14 +134,15 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
 
     // Each half of the list is asked on its own, from its own table's indexes, and the two answers are put together here: the union as one derived table was
     // materialised in full (100,000 rows on the lab) for every query, 0.7 s a page.
-    const both = (select, tail, params) => Promise.all([halves.orders, halves.payments].map(half => pool.query(`${select} FROM (${half.sql}) d ${tail}`, [...half.params, ...params]).then(([result]) => result)));
+    // The placeholders run in the order they stand in the text: the SELECT list's (lead), the half's own (its tenant and scope), then the tail's (the filters).
+    const both = (select, tail, params, lead = []) => Promise.all([halves.orders, halves.payments].map(half => pool.query(`${select} FROM (${half.sql}) d ${tail}`, [...lead, ...half.params, ...params]).then(([result]) => result)));
     // «figures:» — kept 15 s and dropped by the first write after them (lib/db.js cached): the whole book's figures and the two drop-downs do not depend on the
     // filters, so a change of filter or page asks the database for the page and its counts only.
     const bookKey = `figures:orders-desk:${req.tenantId}:${JSON.stringify([scope.kind, scope.branchId || '', scope.staffId || '', today])}`;
     const book = cached(bookKey, 15_000, async () => {
       const [statuses, rangeRows, staffs, methods] = await Promise.all([
         both('SELECT status, type, currency, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount', 'GROUP BY status, type, currency', []),
-        both(`SELECT currency, ${rangeSelects.join(', ')}`, 'GROUP BY currency', rangeParams),
+        both(`SELECT currency, ${rangeSelects.join(', ')}`, 'GROUP BY currency', [], rangeParams),
         both('SELECT DISTINCT staff AS name', "WHERE staff <> '' LIMIT 200", []),
         both('SELECT DISTINCT payment_method AS method', "WHERE payment_method IS NOT NULL AND payment_method <> '' LIMIT 200", []),
       ]);
