@@ -24,7 +24,7 @@ async function call(router, method, route, { params = {}, body = {}, staff }) {
   const layer = router.stack.find(item => item.route?.path === route && item.route.methods[method]);
   assert.ok(layer, `${method} ${route}`);
   const res = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(payload) { this.body = payload; return this; }, set() { return this; } };
-  const req = { params, body, query: {}, headers: {}, tenantId: T, user: { uid: 'u', email: 'boss@example.test' }, staffRecord: staff, isSuperAdmin: false, ip: '127.0.0.1', get: () => undefined };
+  const req = { params, body, query: {}, headers: {}, tenantId: T, user: { uid: staff?.id || 'u', email: `${staff?.id || 'boss'}@example.test` }, staffRecord: staff, isSuperAdmin: false, ip: '127.0.0.1', get: () => undefined };
   for (const handle of layer.route.stack.map(entry => entry.handle).filter(fn => !['requireAuth', 'requireAdminOrStaff'].includes(fn.name))) {
     let advanced = false;
     await handle(req, res, () => { advanced = true; });

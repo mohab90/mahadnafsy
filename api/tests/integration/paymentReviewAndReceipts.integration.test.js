@@ -29,7 +29,7 @@ async function call(router, method, path, { who, params = {}, body = {} }) {
   const layer = router.stack.find(item => item.route?.path === path && item.route.methods[method]);
   assert.ok(layer, `${method} ${path}`);
   const res = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(payload) { this.body = payload; return this; }, set() { return this; } };
-  const req = { params, body, query: {}, headers: {}, tenantId: T, user: { uid: 'u', email: 'boss@example.test' }, ip: '127.0.0.1', get: () => undefined, ...who };
+  const req = { params, body, query: {}, headers: {}, tenantId: T, user: { uid: who?.staffRecord?.id || 'u', email: `${who?.staffRecord?.id || 'boss'}@example.test` }, ip: '127.0.0.1', get: () => undefined, ...who };
   for (const handle of layer.route.stack.map(entry => entry.handle).filter(fn => !['requireAuth', 'requireAdminOrStaff'].includes(fn.name))) {
     let advanced = false;
     await handle(req, res, () => { advanced = true; });
@@ -80,7 +80,8 @@ test('a collection officer approves nobody\'s payment, and nobody approves one t
   const byCollection = await approve(COLLECTION, made.body.id);
   assert.equal(byCollection.statusCode, 403, JSON.stringify(byCollection.body));
   assert.equal((await pool.query('SELECT status FROM payments WHERE id=?', [made.body.id]))[0][0].status, 'pending', 'it stays pending');
-  const own = await record(SUPPORT, 'sub-pr-1', { paymentMethod: 'كاش' });
+  // Asked as waiting (cash into the Dokki box is confirmed as it is typed, so a «paid» cash entry would not be waiting at all).
+  const own = await record(SUPPORT, 'sub-pr-1', { paymentMethod: 'كاش', status: 'pending' });
   assert.equal((await pool.query('SELECT status FROM payments WHERE id=?', [own.body.id]))[0][0].status, 'pending');
   const self = await approve(SUPPORT, own.body.id);
   assert.equal(self.statusCode, 403);

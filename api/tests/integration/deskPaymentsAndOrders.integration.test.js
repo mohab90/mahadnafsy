@@ -165,10 +165,11 @@ test('a reference used before is refused by name — and another institute\'s cl
 });
 
 test('an approver supplies a missing method, and it is kept', { skip }, async () => {
-  const bare = await setStatus(admin, 'pay-desk-pending', { status: 'paid' });
+  // By the accountant: nobody confirms what they typed themselves, the admin who recorded it included.
+  const bare = await setStatus(accountant, 'pay-desk-pending', { status: 'paid' });
   assert.equal(bare.status, 400, bare.text);
   assert.equal((await one("SELECT status FROM payments WHERE id='pay-desk-pending'")).status, 'pending');
-  const supplied = await setStatus(admin, 'pay-desk-pending', { status: 'paid', paymentMethod: 'cash' });
+  const supplied = await setStatus(accountant, 'pay-desk-pending', { status: 'paid', paymentMethod: 'cash' });
   assert.equal(supplied.status, 200, supplied.text);
   const row = await one("SELECT status, payment_method FROM payments WHERE id='pay-desk-pending'");
   assert.deepEqual({ ...row }, { status: 'paid', payment_method: 'cash' });

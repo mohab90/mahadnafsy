@@ -416,7 +416,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
         // branch carried their own onto a payment this desk took.
         branch: physicalBranch.key,
         at: daqqiPayDraft.date,
-        status: requirePaymentApproval ? 'pending' : 'paid',
+        status: 'paid',
       } as PaymentHistoryEntry,
       ...(daqqiPayDraft.extraItems || []).filter(i => i.amount && Number(i.amount) > 0).map((i, ix) => ({
         id: `dq-pay-${Date.now()}-x${ix}`,
@@ -429,15 +429,18 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
         source: 'daqqi' as const,
         branch: physicalBranch.key,
         at: daqqiPayDraft.date,
-        status: requirePaymentApproval ? 'pending' : ('paid' as 'paid'),
+        status: 'paid' as 'paid',
       } as PaymentHistoryEntry)),
     ];
+    // The server decides what is confirmed as it is typed: only cash into the Dokki box (14 Nov 2026). The message follows its answer, not the account's role.
+    let waitingForReview = false;
     try {
       for (const entry of entries) {
-        await recordSubscriberPayment(
+        const saved = await recordSubscriberPayment(
           daqqiPayModal.subscriberId,
           entry as unknown as Record<string, unknown>,
         );
+        if (saved?.approvalRequired) waitingForReview = true;
       }
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تسجيل الدفعة.');
@@ -452,8 +455,8 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     // same receipt from the same draft — including prevPaid, remaining and
     // the expected total — and calls onClose once it is dismissed. Closing
     // from this handler unmounted the modal before the receipt could show.
-    notify(requirePaymentApproval ? 'info' : 'success',
-      requirePaymentApproval ? 'تم إرسال الدفعة للمراجعة ✓ — بانتظار موافقة المدير' : 'تم تسجيل الدفعة بنجاح.'
+    notify(waitingForReview ? 'info' : 'success',
+      waitingForReview ? 'تم إرسال الدفعة للمراجعة ✓ — بانتظار تأكيد المحاسب أو خدمة العملاء' : 'تم تسجيل الدفعة بنجاح.'
     );
   };
 
