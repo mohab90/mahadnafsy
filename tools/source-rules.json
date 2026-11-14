@@ -9446,14 +9446,14 @@
    {
     "file": "client/components/Footer.tsx",
     "must": {
-     "source": "pt-3 pb-24 sm:pb-3",
+     "source": "pt-3 pb-40 sm:pb-3",
      "flags": ""
     }
    },
    {
     "file": "client/components/Footer.tsx",
     "must": {
-     "source": "pt-16 pb-28 sm:pb-8",
+     "source": "pt-16 pb-40 sm:pb-8",
      "flags": ""
     }
    },

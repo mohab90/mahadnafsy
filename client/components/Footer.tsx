@@ -55,7 +55,7 @@ const Footer: React.FC<{ mini?: boolean }> = ({ mini }) => {
     // unreadable on every page. Restored to the tight spacing from sm up,
     // where the buttons no longer sit over the content column.
     return (
-      <footer className="bg-ink border-t border-white/10 pt-3 pb-24 sm:pb-3 text-xs text-white/50 text-center" dir="rtl">
+      <footer className="bg-ink border-t border-white/10 pt-3 pb-40 sm:pb-3 text-xs text-white/50 text-center" dir="rtl">
         <p>&copy; {new Date().getFullYear()} معهد الدراسات النفسية — جميع الحقوق محفوظة.</p>
         <p className="mt-1 flex items-center justify-center gap-3 flex-wrap">
           <Link to="/policies" className="hover:text-white/75 transition">سياسات المعهد</Link>
@@ -78,7 +78,7 @@ const Footer: React.FC<{ mini?: boolean }> = ({ mini }) => {
   // Same clearance as the mini footer: the two fixed action buttons cover the
   // bottom 80px on a phone, and pb-8 left the copyright line under them.
   return (
-    <footer className="bg-ink text-white/75 pt-16 pb-28 sm:pb-8 border-t border-white/10">
+    <footer className="bg-ink text-white/75 pt-16 pb-40 sm:pb-8 border-t border-white/10">
       <div className="container mx-auto px-4">
         <CertificateCheck />
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
@@ -132,7 +132,7 @@ const Footer: React.FC<{ mini?: boolean }> = ({ mini }) => {
             <ul className="space-y-4 text-sm">
               <li className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-full bg-white/[.06] flex items-center justify-center text-gold-light flex-shrink-0"><Phone size={15} /></div>
-                <a href={`tel:${phone}`} className="hover:text-gold-light transition">{phone}</a>
+                <a href={`tel:${phone}`} dir="ltr" className="hover:text-gold-light transition">{phone}</a>
               </li>
               <li className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-full bg-white/[.06] flex items-center justify-center text-gold-light flex-shrink-0"><Mail size={15} /></div>
