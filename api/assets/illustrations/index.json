@@ -1,0 +1,191 @@
+{
+ "courses": [
+  {
+   "slug": "alarshad-alasra-w-aljlsa-alarshadya",
+   "file": "courses/alarshad-alasra-w-aljlsa-alarshadya.svg",
+   "palette": "rose"
+  },
+  {
+   "slug": "art-of-speaking-and-influencing",
+   "file": "courses/art-of-speaking-and-influencing.svg",
+   "palette": "rose"
+  },
+  {
+   "slug": "positive-parenting",
+   "file": "courses/positive-parenting.svg",
+   "palette": "rose"
+  },
+  {
+   "slug": "family-counseling",
+   "file": "courses/family-counseling.svg",
+   "palette": "rose"
+  },
+  {
+   "slug": "nzra-amyqa-fa-altrbya",
+   "file": "courses/nzra-amyqa-fa-altrbya.svg",
+   "palette": "indigo"
+  },
+  {
+   "slug": "mbti",
+   "file": "courses/mbti.svg",
+   "palette": "indigo"
+  },
+  {
+   "slug": "learning-difficulties",
+   "file": "courses/learning-difficulties.svg",
+   "palette": "indigo"
+  },
+  {
+   "slug": "schema",
+   "file": "courses/schema.svg",
+   "palette": "indigo"
+  },
+  {
+   "slug": "asasyat-alsha-alnfsya",
+   "file": "courses/asasyat-alsha-alnfsya.svg",
+   "palette": "teal"
+  },
+  {
+   "slug": "psychologicalbalance",
+   "file": "courses/psychologicalbalance.svg",
+   "palette": "teal"
+  },
+  {
+   "slug": "behavior-modification",
+   "file": "courses/behavior-modification.svg",
+   "palette": "teal"
+  },
+  {
+   "slug": "cbt",
+   "file": "courses/cbt.svg",
+   "palette": "teal"
+  },
+  {
+   "slug": "altshkhys-w-alalaj-almstwa-alawl",
+   "file": "courses/altshkhys-w-alalaj-almstwa-alawl.svg",
+   "palette": "sky"
+  },
+  {
+   "slug": "life-coach",
+   "file": "courses/life-coach.svg",
+   "palette": "sky"
+  },
+  {
+   "slug": "utism",
+   "file": "courses/utism.svg",
+   "palette": "sky"
+  },
+  {
+   "slug": "clinical-psychology",
+   "file": "courses/clinical-psychology.svg",
+   "palette": "sky"
+  },
+  {
+   "slug": "mdkhl-alm-alnfs-alayjabya",
+   "file": "courses/mdkhl-alm-alnfs-alayjabya.svg",
+   "palette": "sun"
+  },
+  {
+   "slug": "positive-psychology",
+   "file": "courses/positive-psychology.svg",
+   "palette": "sun"
+  },
+  {
+   "slug": "developing-childrens-skills",
+   "file": "courses/developing-childrens-skills.svg",
+   "palette": "sun"
+  },
+  {
+   "slug": "speecht-herapist",
+   "file": "courses/speecht-herapist.svg",
+   "palette": "sun"
+  },
+  {
+   "slug": "reparinganaddictiontherapist",
+   "file": "courses/reparinganaddictiontherapist.svg",
+   "palette": "green"
+  },
+  {
+   "slug": "special-education",
+   "file": "courses/special-education.svg",
+   "palette": "green"
+  },
+  {
+   "slug": "act",
+   "file": "courses/act.svg",
+   "palette": "green"
+  },
+  {
+   "slug": "mental-health",
+   "file": "courses/mental-health.svg",
+   "palette": "green"
+  },
+  {
+   "slug": "brnamj-alzkaaat-almtadda",
+   "file": "courses/brnamj-alzkaaat-almtadda.svg",
+   "palette": "purple"
+  },
+  {
+   "slug": "nlp",
+   "file": "courses/nlp.svg",
+   "palette": "purple"
+  },
+  {
+   "slug": "schema-therapy-2",
+   "file": "courses/schema-therapy-2.svg",
+   "palette": "purple"
+  },
+  {
+   "slug": "dbt",
+   "file": "courses/dbt.svg",
+   "palette": "purple"
+  },
+  {
+   "slug": "dark-psychology",
+   "file": "courses/dark-psychology.svg",
+   "palette": "night"
+  },
+  {
+   "slug": "tot",
+   "file": "courses/tot.svg",
+   "palette": "gold"
+  }
+ ],
+ "bundles": [
+  {
+   "slug": "b-1774278595776",
+   "file": "bundles/b-1774278595776.svg",
+   "palette": "indigo"
+  },
+  {
+   "slug": "b-1774353052042",
+   "file": "bundles/b-1774353052042.svg",
+   "palette": "teal"
+  },
+  {
+   "slug": "b-1774349853262",
+   "file": "bundles/b-1774349853262.svg",
+   "palette": "sky"
+  },
+  {
+   "slug": "b-1774358781323",
+   "file": "bundles/b-1774358781323.svg",
+   "palette": "sun"
+  },
+  {
+   "slug": "b-1776608174758",
+   "file": "bundles/b-1776608174758.svg",
+   "palette": "purple"
+  },
+  {
+   "slug": "b-1774356299214",
+   "file": "bundles/b-1774356299214.svg",
+   "palette": "night"
+  },
+  {
+   "slug": "b-1774367092041",
+   "file": "bundles/b-1774367092041.svg",
+   "palette": "gold"
+  }
+ ]
+}
