@@ -24,7 +24,7 @@ const { notifyPaymentOutcome } = require('../../lib/paymentNotices');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { getTenantSetting, setTenantSetting } = require('../../lib/tenantSettings');
 const { groupAccounts, loadAccounts, mergeAccounts } = require('../../lib/transferAccounts');
-const { mustLinkTransfer, TRANSFER_REQUIRED } = require('../../lib/paymentApprovalPolicy');
+const { mustLinkTransfer, confirmRefusal, TRANSFER_REQUIRED } = require('../../lib/paymentApprovalPolicy');
 
 // This is the only manual status transition endpoint for an existing payment.
 // Refunds are deliberately handled by the refund workflow because they require
@@ -97,17 +97,17 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
       return res.status(400).json({ error: 'لازم تحدد طريقة الدفع قبل ما تأكد السداد. من غيرها مش هيبقى معروف الفلوس وصلت إزاي.' });
     }
     if (becomingPaid) {
-      // Confirming money is somebody else's job than recording it. A collection
-      // officer approves nobody's — the manager does — and nobody approves a
-      // payment they recorded themselves.
+      // Confirming money is somebody else's job than recording it: the accountant's and customer service's (and the owner's), never the one who typed the
+      // payment, and a collection officer approves nobody's (lib/paymentApprovalPolicy.js).
       const approverRole = String(req.staffRecord?.role || '').toLowerCase();
       if (!req.isSuperAdmin && approverRole === 'collection') {
         await conn.rollback(); transactionStarted = false;
         return res.status(403).json({ error: 'اعتماد المدفوعات شغل المسئول', code: 'COLLECTION_CANNOT_APPROVE' });
       }
-      if (!req.isSuperAdmin && payment.staff_id && String(payment.staff_id) === String(req.staffRecord?.id || '')) {
+      const refusal = await confirmRefusal(conn, req, { tenantId, paymentId: id, staffId: payment.staff_id, method: settledMethod });
+      if (refusal) {
         await conn.rollback(); transactionStarted = false;
-        return res.status(403).json({ error: 'مينفعش تعتمد دفعة انت اللي سجلتها', code: 'PAYMENT_SELF_APPROVAL' });
+        return res.status(refusal.status).json(refusal.body);
       }
       // A collection booking is confirmed against the transfer that brought
       // it: «يتاكد من المدفوعات ويربطه بتحويل».

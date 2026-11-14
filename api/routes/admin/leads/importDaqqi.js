@@ -20,6 +20,7 @@ const {
 } = require('./_shared');
 const { toIdentity, cleanImportedPhone } = require('../../../lib/phoneNumber');
 const { spellingsOf } = require('../../../lib/phoneDuplicates');
+const { entryStatus } = require('../../../lib/paymentApprovalPolicy');
 
 const router = Router();
 
@@ -171,20 +172,22 @@ router.post('/api/admin/import/daqqi', requireAuth, requireAdminOrStaff, require
           if (!dryRun) {
             await assertWritable(payDate, conn, subscriberTenantId);
             const paymentId = uuidv4();
+            const importedStatus = entryStatus(req, payMethod, 'paid');
             await conn.query(
               `INSERT INTO payments (id,subscriber_id,course_id,amount,currency,payment_type,payment_method,transaction_id,is_installment,course_expected,date,note,status,tenant_id,branch,branch_id)
-               VALUES (?,?,?,?,?,'COURSE',?,?,?,?,?,?,'paid',?,?,?)`,
-              [paymentId,subscriberId,courseId||null,payAmount,payCurrency,payMethod,transactionId,isInstallment,courseExpected,payDate,payNote,subscriberTenantId,subscriberBranch,subscriberBranchId]
+               VALUES (?,?,?,?,?,'COURSE',?,?,?,?,?,?,?,?,?,?)`,
+              [paymentId,subscriberId,courseId||null,payAmount,payCurrency,payMethod,transactionId,isInstallment,courseExpected,payDate,payNote,importedStatus,subscriberTenantId,subscriberBranch,subscriberBranchId]
             );
-            const journalId = await postPaymentJournal({
-              paymentId, amount: payAmount, currency: payCurrency, payType: 'COURSE',
-              date: payDate, actor: req.user?.email || 'daqqi-import', tenantId: subscriberTenantId,
-            }, conn);
-            if (!journalId) throw new Error(`Payment journal failed for imported subscriber ${subscriberId}`);
-            // Imported money gets a trail like any other. A CSV is the least
-            // traceable way a payment can enter the system, so it is the last
-            // place the audit row should be optional.
-            await logPaymentAudit(paymentId, 'create', null, 'paid', payAmount, subscriberId,
+            // Only cash into the Dokki box is booked as it is imported; any other payment waits for the accounts, who confirm it and post it (lib/paymentApprovalPolicy.js).
+            if (importedStatus === 'paid') {
+              const journalId = await postPaymentJournal({
+                paymentId, amount: payAmount, currency: payCurrency, payType: 'COURSE',
+                date: payDate, actor: req.user?.email || 'daqqi-import', tenantId: subscriberTenantId,
+              }, conn);
+              if (!journalId) throw new Error(`Payment journal failed for imported subscriber ${subscriberId}`);
+            }
+            // Imported money gets a trail like any other. A CSV is the least traceable way a payment can enter the system, so it is the last place the audit row should be optional.
+            await logPaymentAudit(paymentId, 'create', null, importedStatus, payAmount, subscriberId,
               req.user?.email || 'daqqi-import', subscriberTenantId, conn, true);
           }
           stats.newPayments++;

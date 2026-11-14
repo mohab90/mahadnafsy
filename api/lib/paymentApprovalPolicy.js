@@ -1,6 +1,8 @@
 'use strict';
 
 const { isCashMethod } = require('./incomingTransfers');
+const { canonicalChannel, CASH_BOX } = require('./paymentChannels');
+const { hasPermission } = require('../constants/permissions');
 
 /**
  * Who may accept a payment outright, and who has to tie it to a transfer first.
@@ -34,4 +36,77 @@ const TRANSFER_REQUIRED = Object.freeze({
   body: { error: 'اربط الدفعة بالتحويل اللي وصل قبل الاعتماد', code: 'TRANSFER_REQUIRED' },
 });
 
-module.exports = { mustLinkTransfer, approverRoleOf, DIRECT_APPROVER_ROLES, TRANSFER_REQUIRED };
+// 14 Nov 2026, «ازاي مدير الدقي بيرفع أي دفعة تتقبل وتتأكد أوتوماتيك؟ لازم المحاسب أو خدمة العملاء اللي يأكدها. اللي بيتأكد أوتوماتيك فقط هو اللي خزنة الدقي الكاش».
+//
+// The rule, in one place:
+//   - a payment taken into the Dokki cash box (خزنة الدقي - كاش) is confirmed as it is entered, by whoever at a desk takes the cash;
+//   - every other payment — whatever the method (Instapay, a transfer, a card, a wallet, another box) and whoever types it, a branch manager, an admin or the
+//     owner included — is stored as waiting, and is confirmed by the accountant or customer service (the owner's own accounts keep that power too);
+//   - nobody confirms a payment they recorded.
+const CONFIRMER_ROLES = new Set(['admin', 'manager', 'accountant', 'support']);
+// The roles that hold the cash: the desk, the branch and online managers, the accounts. A rep's cash waits for the accounts like any other payment of theirs.
+const CASH_TAKER_ROLES = new Set([
+  'admin', 'manager', 'accountant', 'support', 'online_manager', 'sales_collection_manager',
+  'daqqi_manager', 'tagamoa_manager', 'reception_daqqi', 'reception_tagamoa',
+]);
+
+/** True when `method` is the Dokki cash box (every spelling the desk has typed for it: «كاش», «نقدي», «خزنة الدقي»…). */
+const isDokkiCashBox = method => canonicalChannel(method) === CASH_BOX;
+
+/** Does a payment this caller records into `method` become confirmed as it is entered? Only cash taken into the Dokki box does. */
+function confirmsOnEntry(req, method) {
+  if (!isDokkiCashBox(method)) return false;
+  return Boolean(req?.isSuperAdmin) || CASH_TAKER_ROLES.has(approverRoleOf(req));
+}
+
+/** The status a recorded payment is stored with, given the one asked for. A payment asked as anything but «paid» stays as asked. */
+function entryStatus(req, method, requested = 'paid') {
+  const asked = String(requested).toLowerCase();
+  return asked === 'paid' && !confirmsOnEntry(req, method) ? 'pending' : asked;
+}
+
+/**
+ * May this caller confirm a payment waiting in `method`? The accountant, customer service and the owner's accounts, for any box; a manager who holds the
+ * financial permission only where cash is counted — never a transfer, a wallet or a card.
+ */
+function mayConfirm(req, method) {
+  if (req?.isSuperAdmin) return true;
+  if (CONFIRMER_ROLES.has(approverRoleOf(req))) return true;
+  return isDokkiCashBox(method) && approverRoleOf(req) !== 'collection' && hasPermission(req?.staffRecord, 'manage_financial');
+}
+
+const CONFIRM_ROLE_REQUIRED = Object.freeze({
+  status: 403,
+  body: { error: 'تأكيد الدفعات غير النقدية شغل المحاسب أو خدمة العملاء', code: 'CONFIRM_ROLE_REQUIRED' },
+});
+const SELF_CONFIRM = Object.freeze({
+  status: 403,
+  body: { error: 'مينفعش تأكد دفعة انت اللي سجلتها', code: 'PAYMENT_SELF_APPROVAL' },
+});
+
+/**
+ * Did the caller record this payment? By the staff id it carries, or by the name the audit trail kept when it was created: an owner's or a manager's entry
+ * carries no staff id (or the id of the member of staff it was credited to), and only the trail says who typed it.
+ */
+async function recordedByCaller(db, req, { tenantId, paymentId, staffId = null }) {
+  const me = String(req?.staffRecord?.id || '');
+  if (me && staffId && String(staffId) === me) return true;
+  const names = [req?.user?.email, req?.user?.uid].filter(Boolean).map(String);
+  if (!names.length || !paymentId) return false;
+  const [rows] = await db.query(
+    `SELECT 1 FROM payment_audit_log WHERE tenant_id=? AND payment_id=? AND action='create' AND actor IN (${names.map(() => '?').join(',')}) LIMIT 1`,
+    [tenantId, paymentId, ...names]);
+  return rows.length > 0;
+}
+
+/** The refusal ({ status, body }) for confirming this waiting payment, or null when the caller may. */
+async function confirmRefusal(db, req, { tenantId, paymentId, staffId = null, method }) {
+  if (!mayConfirm(req, method)) return CONFIRM_ROLE_REQUIRED;
+  if (await recordedByCaller(db, req, { tenantId, paymentId, staffId })) return SELF_CONFIRM;
+  return null;
+}
+
+module.exports = {
+  mustLinkTransfer, approverRoleOf, DIRECT_APPROVER_ROLES, TRANSFER_REQUIRED,
+  CONFIRMER_ROLES, CASH_TAKER_ROLES, isDokkiCashBox, confirmsOnEntry, entryStatus, mayConfirm, confirmRefusal, recordedByCaller, CONFIRM_ROLE_REQUIRED, SELF_CONFIRM,
+};

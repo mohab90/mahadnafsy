@@ -42,6 +42,7 @@ const {
   cairoToday,
 } = require('./_shared');
 const { hrReach } = require('../../lib/branchHr');
+const { entryStatus } = require('../../lib/paymentApprovalPolicy');
 const { escapeHtml } = require('../../lib/html');
 const { requireAnyPermission, isOwnerRequest } = require('../../middleware/auth');
 
@@ -456,8 +457,8 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
       const currency = ['EGP', 'SAR', 'USD'].includes(firstPayment.currency) ? firstPayment.currency : 'EGP';
       const paymentBranch = paySub.branch || defaultBranch;
       const paymentBranchId = paySub.branch_id || branchIdForBranch(paymentBranch);
-      const canApproveFinancial = !!req.isSuperAdmin || hasPermission(req.staffRecord, 'manage_financial');
-      firstPaymentStatus = canApproveFinancial ? 'paid' : 'pending';
+      // Cash into the Dokki box is confirmed as it is typed; any other first payment waits for the accounts (lib/paymentApprovalPolicy.js).
+      firstPaymentStatus = entryStatus(req, paymentMethod, 'paid');
       firstPaymentId = paymentId;
       await assertWritable(paymentDate, conn, tenantId);
       await conn.execute(

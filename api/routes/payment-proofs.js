@@ -2,6 +2,7 @@
 const logger = require('../lib/logger');
 const express = require('express');
 const router  = express.Router();
+const { mayConfirm, CONFIRM_ROLE_REQUIRED } = require('../lib/paymentApprovalPolicy');
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
 const { queuePaymentReceipt } = require('../lib/paymentReceipt');
@@ -397,6 +398,11 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
       await conn.rollback();
       transactionStarted = false;
       return res.status(403).json({ error: 'Payment proof is outside your financial scope' });
+    }
+    // A client's receipt is a transfer (a wallet, Instapay, a bank): the accountant, customer service and the owner's accounts confirm it, not a branch or online manager.
+    if (action === 'approve' && !mayConfirm(req, proof.payment_method)) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(CONFIRM_ROLE_REQUIRED.status).json(CONFIRM_ROLE_REQUIRED.body);
     }
     if (proof.status !== 'PENDING') { await conn.rollback(); transactionStarted = false; return res.status(409).json({ error: 'Already reviewed' }); }
     if (!isPendingOrder(proof.order_status)) { await conn.rollback(); transactionStarted = false; return res.status(409).json({ error: 'Order is not pending' }); }

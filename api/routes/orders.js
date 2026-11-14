@@ -1,7 +1,7 @@
 'use strict';
 const logger = require('../lib/logger');
 const express = require('express');
-const { mustLinkTransfer, TRANSFER_REQUIRED } = require('../lib/paymentApprovalPolicy');
+const { mustLinkTransfer, mayConfirm, CONFIRM_ROLE_REQUIRED, TRANSFER_REQUIRED } = require('../lib/paymentApprovalPolicy');
 const router = express.Router();
 const { uuidv4 } = require('../lib/id');
 
@@ -292,6 +292,11 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
     if (order.staff_id && String(order.staff_id) === String(req.staffRecord?.id || '')) {
       await conn.rollback();
       return res.status(403).json({ error: 'The employee who recorded an order cannot approve its payment' });
+    }
+    // Only the accountant, customer service and the owner's accounts confirm money that is not counted cash (lib/paymentApprovalPolicy.js).
+    if (!mayConfirm(req, order.payment_method)) {
+      await conn.rollback();
+      return res.status(CONFIRM_ROLE_REQUIRED.status).json(CONFIRM_ROLE_REQUIRED.body);
     }
     // Nor the rep who earns the commission on it: the payment's commission goes
     // to the client's assigned sales rep (lib/orderPaymentConfirmation.js), so

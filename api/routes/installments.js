@@ -19,6 +19,7 @@ const { uuidv4 } = require('./../lib/id');
 const { pool } = require('../lib/db');
 const { syncPlanEntries } = require('../lib/installmentEntries');
 const { dateOnlyInTimeZone } = require('../lib/dates');
+const { mayConfirm, CONFIRM_ROLE_REQUIRED } = require('../lib/paymentApprovalPolicy');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { postPaymentJournal, logPaymentAudit } = require('../lib/finance');
 const { assertWritable } = require('../lib/periodLock');
@@ -134,6 +135,9 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
     // reconciled against the account it actually landed in.
     const method = String(paymentMethod || '').trim().slice(0, 100);
     if (!method) return res.status(400).json({ error: 'paymentMethod is required' });
+    // This books the instalment as paid on the spot, which is confirming it: the accountant's, customer service's and the owner's job — a branch or online manager
+    // confirms only counted cash (lib/paymentApprovalPolicy.js).
+    if (!mayConfirm(req, method)) return res.status(CONFIRM_ROLE_REQUIRED.status).json(CONFIRM_ROLE_REQUIRED.body);
     const paidAmount = Number(amount);
     // Cairo, not UTC. toISOString() takes the server's clock, and the server
     // runs in UTC — so an instalment confirmed at 01:30 Cairo was dated to the

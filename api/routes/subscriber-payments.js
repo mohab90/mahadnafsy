@@ -19,7 +19,7 @@ const { enqueueFinanceEvent } = require('../lib/financeOutbox');
 const { enqueueEmailSequence } = require('../lib/emailSequence');
 const { cleanPhotoLinks } = require('../lib/googleDrive');
 const { nextReceiptNo, receiptSeriesOf } = require('../lib/receiptNumbers');
-const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
+const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
 const { safeDateOnly, cairoDayOf, cairoToday } = require('../lib/dates');
 const { branchIdForBranch, branchForId } = require('../lib/branches');
 const { assertWritable } = require('../lib/periodLock');
@@ -40,7 +40,7 @@ const { clientHoldingPhone, phoneInUse, sharedPhoneSlot, recordSharedPhone } = r
 const { VALID_BRANCHES } = require('../constants/permissions');
 const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('../lib/paymentEntitlementAccess');
 const { isCashMethod, linkTransfer } = require('../lib/incomingTransfers');
-const { mustLinkTransfer } = require('../lib/paymentApprovalPolicy');
+const { mustLinkTransfer, entryStatus, mayConfirm, CONFIRM_ROLE_REQUIRED } = require('../lib/paymentApprovalPolicy');
 const { seatInOwnTransaction } = require('../lib/daqqiHousing');
 const { resolveTierPrice, PRICE_TIERS } = require('../lib/priceTiers');
 const { priceMatches } = require('../lib/catalogPrice');
@@ -163,7 +163,10 @@ async function recordSubscriberPayment(req, res) {
       req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'manage_financial'))
     );
     const approvingRequest = req.subscriberRequest || null;
-    const storedStatus = requestedStatus === 'paid' && !canApprovePayment ? 'pending' : requestedStatus;
+    // 14 Nov 2026: only cash into the Dokki box is confirmed as it is typed, whoever types it (lib/paymentApprovalPolicy.js). A booking the accounts approve (a collection
+    // officer's request) and a correction of a payment that was already confirmed keep the status they carry: the confirming was done by someone else, or earlier.
+    const enteredMethod = sanitize(payment.paymentMethod || payment.payment_method || '', 100);
+    const storedStatus = approvingRequest || req.isPaymentCorrection ? requestedStatus : entryStatus(req, enteredMethod, requestedStatus);
     const scope = resolveFinancialScope(req, {
       requestedBranch: payment.branch || req.body.branch || null,
       allowAssigned: true,
@@ -455,7 +458,8 @@ async function recordSubscriberPayment(req, res) {
     // Only a settled payment is held to it. A pending one is still being sorted
     // out, and that is exactly when the method may not be known yet.
     const resolvedMethod = sanitize(payment.paymentMethod || payment.payment_method || '', 100) || null;
-    if (isPaid && !resolvedMethod) {
+    // Asked as paid by someone who could settle it, the method is still required even though only cash is stored settled now.
+    if ((isPaid || (requestedStatus === 'paid' && canApprovePayment)) && !resolvedMethod) {
       return res.status(400).json({ error: 'لازم تحدد طريقة الدفع قبل ما تأكد السداد. من غيرها مش هيبقى معروف الفلوس وصلت إزاي.' });
     }
     const courseId = payment.courseId || payment.course_id || null;
@@ -1283,7 +1287,7 @@ router.get('/api/staff/subscriber-requests', requireAuth, requireAdminOrStaff, a
 });
 
 // The manager's queue.
-router.get('/api/admin/subscriber-requests', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.get('/api/admin/subscriber-requests', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
   try {
     const status = ['pending', 'approved', 'rejected'].includes(String(req.query.status)) ? String(req.query.status) : null;
     const [rows] = await pool.query(
@@ -1294,20 +1298,22 @@ router.get('/api/admin/subscriber-requests', requireAuth, requireAdminOrStaff, r
   } catch (e) { logger.error('[subscriber-requests/list]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-const refuseReviewer = (req, request) => {
+// Customer service and the accountant decide these (14 Nov 2026); a branch or online manager does not, unless the request is counted cash.
+const refuseReviewer = (req, request, method) => {
   if (reviewedByManager(req)) return 'اعتماد حجوزات التحصيل شغل المسئول';
+  if (method !== undefined && !mayConfirm(req, method)) return CONFIRM_ROLE_REQUIRED.body.error;
   if (request && String(request.requested_by) === String(req.staffRecord?.id || '')) return 'مينفعش تعتمد طلب انت اللي سجلته';
   return null;
 };
 
 // Approve: the booking goes through as the officer sent it, tied to the transfer.
-router.post('/api/admin/subscriber-requests/:id/approve', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/subscriber-requests/:id/approve', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
   try {
     const [[request]] = await pool.query(
       'SELECT * FROM subscriber_requests WHERE tenant_id=? AND id=? LIMIT 1', [req.tenantId, req.params.id]);
     if (!request) return res.status(404).json({ error: 'الطلب مش موجود' });
     if (request.status !== 'pending') return res.status(409).json({ error: 'الطلب ده اتراجع بالفعل' });
-    const refusal = refuseReviewer(req, request);
+    const refusal = refuseReviewer(req, request, JSON.parse(request.body_json || '{}').payment?.paymentMethod || req.body?.paymentMethod || '');
     if (refusal) return res.status(403).json({ error: refusal });
     const transfer = req.body?.transfer && typeof req.body.transfer === 'object' ? req.body.transfer : null;
     const suppliedMethod = req.body?.paymentMethod;
@@ -1333,7 +1339,7 @@ router.post('/api/admin/subscriber-requests/:id/approve', requireAuth, requireAd
 
 // Correct a request before deciding on it: the money's figure, box, operation number, sender and day, and the note. The client and the course stay as the
 // officer sent them (a different course is a different booking: refuse it and let them send it again).
-router.patch('/api/admin/subscriber-requests/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.patch('/api/admin/subscriber-requests/:id', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
   try {
     const [[request]] = await pool.query('SELECT * FROM subscriber_requests WHERE tenant_id=? AND id=? LIMIT 1', [req.tenantId, req.params.id]);
     if (!request) return res.status(404).json({ error: 'الطلب مش موجود' });
@@ -1372,7 +1378,7 @@ router.patch('/api/admin/subscriber-requests/:id', requireAuth, requireAdminOrSt
   } catch (e) { logger.error('[subscriber-requests/edit]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.post('/api/admin/subscriber-requests/:id/reject', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/subscriber-requests/:id/reject', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
   try {
     const [[request]] = await pool.query(
       'SELECT id, requested_by, status, name FROM subscriber_requests WHERE tenant_id=? AND id=? LIMIT 1', [req.tenantId, req.params.id]);
