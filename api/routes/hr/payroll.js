@@ -471,6 +471,21 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
       ORDER BY s.name
     `, [runId, tenantId]);
 
+    // Inactive with no leaving date is outside the run (it takes the active and those who left during the month), yet he may have worked days in it: named here, so HR sets his
+    // leaving date (or reactivates him) and calculates again instead of his month's pay silently never appearing.
+    const [inactiveRows] = await conn.query(
+      `SELECT s.id AS staff_id, s.name,
+              (SELECT COUNT(*) FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date >= ? AND a.date < ?) AS days
+         FROM staff s
+        WHERE s.tenant_id=? AND s.deleted_at IS NULL AND s.is_active=0 AND s.termination_date IS NULL AND (?='branch-all' OR s.branch_id=?)
+          AND (s.hire_date IS NULL OR s.hire_date < ?)
+          AND (EXISTS (SELECT 1 FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date >= ? AND a.date < ?)
+            OR EXISTS (SELECT 1 FROM employee_bonuses b WHERE b.tenant_id=s.tenant_id AND b.staff_id=s.id AND b.for_month=? AND b.for_year=? AND b.status='APPROVED')
+            OR EXISTS (SELECT 1 FROM instructor_fees f WHERE f.tenant_id=s.tenant_id AND f.staff_id=s.id AND f.period_month=? AND f.period_year=? AND f.status='approved'))
+        ORDER BY s.name`,
+      [monthStart, nextMonthStart, tenantId, branchId, branchId, nextMonthStart, monthStart, nextMonthStart, m, y, m, y]);
+    const inactiveWithActivity = inactiveRows.map(row => ({ staffId: row.staff_id, name: row.name, days: Number(row.days) || 0 }));
+
     await conn.commit();
     transactionStarted = false;
     res.json({
@@ -480,6 +495,8 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
       // on leave. Review them before approving: none of those days was deducted.
       attendanceWarnings,
       skippedNoSalary,
+      // Inactive, no leaving date, but with attendance or an approved bonus or fee in the month: not in this run. Set his leaving date (or reactivate him) and calculate again.
+      inactiveWithActivity,
       // Paid the full month because the file has no hire date: HR fills it in and calculates again if he did not work all of it.
       noHireDate,
     });

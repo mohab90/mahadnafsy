@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, UserRound, Wallet } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
-import { cairoMonthOnly } from '../../../../../shared/cairoDate';
+import { cairoDateOnly, cairoMonthOnly } from '../../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { newIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { fmtMoney } from '../hr-sections/hrFormat';
@@ -166,7 +166,7 @@ export function SalaryPayoutDialog({ payee: fixedPayee = null, staffId = null, s
                 {answer && answer.payouts.length > 0 && (
                   <ul className="space-y-1 rounded-xl border border-gray-200 p-2 text-[11px] text-gray-600">
                     {answer.payouts.map(payout => (
-                      <li key={payout.id} className={payout.voided ? 'line-through opacity-60' : ''}>{money(payout.amount, payout.currency)} من خزنة {payout.box} — {String(payout.paidAt).slice(0, 10)}{payout.paidBy ? ` — ${payout.paidBy}` : ''}</li>
+                      <li key={payout.id} className={payout.voided ? 'line-through opacity-60' : ''}>{money(payout.amount, payout.currency)} من خزنة {payout.box} — {cairoDateOnly(payout.paidAt)}{payout.paidBy ? ` — ${payout.paidBy}` : ''}</li>
                     ))}
                   </ul>
                 )}

@@ -91,11 +91,14 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
     const [y, m] = month.split('-');
     setCalculating(true);
     try {
-      const data = await mysqlAdmin.adminPost<{ skippedNoSalary?: { id: string; name: string }[]; attendanceWarnings?: { name: string; unmarkedDays: number }[]; noHireDate?: { name: string }[] }>(
+      const data = await mysqlAdmin.adminPost<{ skippedNoSalary?: { id: string; name: string }[]; attendanceWarnings?: { name: string; unmarkedDays: number }[]; noHireDate?: { name: string }[]; inactiveWithActivity?: { name: string; days: number }[] }>(
         '/admin/hr/payroll/calculate', { month: parseInt(m, 10), year: Number(y), branch_id: 'branch-all', skip_missing_salary: true });
       notify('success', 'اتحسب مسير الشهر');
       if (data.skippedNoSalary?.length) {
         notify('info', `${data.skippedNoSalary.length} موظف ما اتحسبلهمش مرتب لإن الراتب الأساسي بتاعهم فاضي: ${data.skippedNoSalary.slice(0, 8).map(s => s.name).join('، ')} — اكتب راتبهم من «تعديل» واحسب تاني`);
+      }
+      if (data.inactiveWithActivity?.length) {
+        notify('error', `${data.inactiveWithActivity.length} موظف غير نشط من غير تاريخ ترك وليهم شغل في الشهر ده ومش في المسير: ${data.inactiveWithActivity.slice(0, 8).map(s => `${s.name} (${s.days} يوم)`).join('، ')} — اكتب تاريخ ترك الخدمة أو فعّل الموظف واحسب تاني`);
       }
       if (data.noHireDate?.length) {
         notify('info', `${data.noHireDate.length} موظف ما عندهمش تاريخ تعيين فاتحسبلهم الشهر كامل: ${data.noHireDate.slice(0, 8).map(s => s.name).join('، ')} — اكتب تاريخ تعيينهم لو ما اشتغلوش الشهر كله واحسب تاني`);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Wallet } from 'lucide-react';
-import { cairoMonthOnly } from '../../../../../shared/cairoDate';
+import { cairoDateOnly, cairoMonthOnly } from '../../../../../shared/cairoDate';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { SalaryPayoutDialog } from './SalaryPayoutDialog';
 import { fmtMoney } from '../hr-sections/hrFormat';
@@ -31,7 +32,7 @@ export default function SalaryPayoutsPanel({ notify }: { notify: Notify }) {
 
   const total = rows.filter(row => !row.voided).reduce((sum, row) => sum + row.amount, 0);
   const cancel = async (row: Row) => {
-    if (!window.confirm(`إلغاء صرف ${row.name || ''} (${fmtMoney(row.amount)})؟ الفلوس هترجع للخزنة.`)) return;
+    if (!await confirmDialog(`إلغاء صرف ${row.name || ''} (${fmtMoney(row.amount)})؟ الفلوس هترجع للخزنة.`)) return;
     setVoiding(row.id);
     try { await mysqlAdmin.adminPost(`/admin/hr/payouts/${encodeURIComponent(row.id)}/void`, {}); notify('success', 'اتلغى الصرف'); await load(); }
     catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر الإلغاء'); } finally { setVoiding(''); }
@@ -56,7 +57,7 @@ export default function SalaryPayoutsPanel({ notify }: { notify: Notify }) {
             <tbody>
               {rows.map(row => (
                 <tr key={row.id} className={`border-b border-gray-100 ${row.voided ? 'text-gray-400 line-through' : ''}`}>
-                  <td className="px-2 py-2 tabular-nums">{String(row.paidAt).slice(0, 10)}</td>
+                  <td className="px-2 py-2 tabular-nums">{cairoDateOnly(row.paidAt)}</td>
                   <td className="px-2 py-2">{row.payee === 'employee' ? 'موظف' : 'محاضر'}</td>
                   <td className="px-2 py-2 font-bold">{row.name || row.staffId}</td>
                   <td className="px-2 py-2 tabular-nums">{row.currency === 'EGP' ? fmtMoney(row.amount) : `${row.amount} ${row.currency}`}</td>
