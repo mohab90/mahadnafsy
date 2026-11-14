@@ -26,6 +26,7 @@ function boxDb({ payments, expenses = [] }) {
       if (/^SELECT method, currency, opening_amount, baseline_at FROM box_balances/.test(text)) {
         return [[...state.balances].map(([key, value]) => ({ method: key.split('|')[0], currency: key.split('|')[1], opening_amount: value.opening, baseline_at: value.baseline }))];
       }
+      if (/p\.status = 'refunded'/.test(text)) return [[]];
       if (/^SELECT p\.payment_method AS method, p\.currency, SUM\(p\.amount\) AS total FROM payments p/.test(text)) {
         const since = /p\.created_at > \?/.test(text) ? params[1] : null;
         const sums = new Map();

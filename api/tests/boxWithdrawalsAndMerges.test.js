@@ -37,6 +37,7 @@ function world({ payments = [], chart = [] } = {}) {
         for (const k of [...state.balances.keys()]) if (k.startsWith(`${params[1]}|`)) state.balances.delete(k);
         return [{ affectedRows: 1 }];
       }
+      if (/p\.status = 'refunded'/.test(text)) return [[]];
       if (/^SELECT p\.payment_method AS method, p\.currency, SUM\(p\.amount\) AS total FROM payments p/.test(text)) {
         const since = /p\.created_at > \?/.test(text) ? params[1] : null;
         const sums = new Map();

@@ -42,6 +42,19 @@ async function sumsByBox(db, { tenantId, since = null, catalog = null }) {
     const key = keyOf(row.method, row.currency, boxes);
     sums.set(key, round2((sums.get(key) || 0) + Number(row.total)));
   }
+  // A payment refunded in full is flipped to «refunded», so it drops out of the sums above. Made after the baseline that is right (it came in and went out). Made
+  // before it, the opening already holds it, so what went back after the baseline (the refund's entry in the journal) is taken out here.
+  if (since) {
+    const [givenBack] = await db.query(
+      `SELECT p.payment_method AS method, p.currency, SUM(p.amount) AS total FROM payments p
+        WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.status = 'refunded' AND p.created_at <= ?
+          AND EXISTS (SELECT 1 FROM journal_entries je WHERE je.tenant_id = p.tenant_id AND je.ref_type = 'refund' AND je.ref_id = p.id AND je.created_at > ?)
+        GROUP BY p.payment_method, p.currency`, [tenantId, since, since]);
+    for (const row of givenBack) {
+      const key = keyOf(row.method, row.currency, boxes);
+      sums.set(key, round2((sums.get(key) || 0) - Number(row.total)));
+    }
+  }
   const [taken] = await db.query(
     `SELECT method, to_method, currency, kind, SUM(amount) AS total FROM box_withdrawals
       WHERE tenant_id = ? AND voided_at IS NULL${since ? ' AND created_at > ?' : ''}
