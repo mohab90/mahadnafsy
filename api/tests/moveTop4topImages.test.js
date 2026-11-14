@@ -47,8 +47,10 @@ test('a person\'s picture is a photo, anything else a cover', () => {
 });
 
 test('without --apply it is a dry run, and --only narrows the tables', () => {
-  assert.deepEqual(parseArgs([]), { apply: false, includeBig: false, only: null });
-  assert.deepEqual(parseArgs(['--apply', '--only=courses, bundles']), { apply: true, includeBig: false, only: ['courses', 'bundles'] });
+  assert.deepEqual(parseArgs([]), { apply: false, includeBig: false, only: null, photoPx: 480, photoQuality: 72, coverPx: 960, coverQuality: 75 });
+  assert.deepEqual(parseArgs(['--apply', '--only=courses, bundles']), { apply: true, includeBig: false, only: ['courses', 'bundles'], photoPx: 480, photoQuality: 72, coverPx: 960, coverQuality: 75 });
+  assert.equal(parseArgs(['--photo-px=360', '--photo-quality=60']).photoPx, 360);
+  assert.equal(parseArgs(['--photo-px=abc']).photoPx, 480);
 });
 
 test('the tool reads before it writes: the backup is written ahead of the first UPDATE, and every UPDATE is guarded by the value it read', () => {

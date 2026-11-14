@@ -35,15 +35,16 @@ function imageFromDataUrl(dataUrl) {
 }
 
 /** Store one picture; returns the address the site shows it at. */
-async function storeMediaImage({ tenantId, dataUrl, kind }) {
+// maxPx and quality are for a caller that wants a lighter file than the kind's usual (the move of old pictures does); an upload keeps the defaults.
+async function storeMediaImage({ tenantId, dataUrl, kind, maxPx: smallerPx, quality = 80 }) {
   const tenant = safeTenantSegment(tenantId);
-  const maxPx = KIND_PX[kind] || KIND_PX.cover;
+  const maxPx = Math.min(KIND_PX[kind] || KIND_PX.cover, Number(smallerPx) > 0 ? Number(smallerPx) : Infinity);
   let output;
   try {
     output = await sharp(imageFromDataUrl(dataUrl), { failOn: 'error', limitInputPixels: 40_000_000 })
       .rotate()
       .resize({ width: maxPx, height: maxPx, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 80, effort: 5 })
+      .webp({ quality: Math.min(95, Math.max(30, Math.round(Number(quality) || 80))), effort: 5 })
       .toBuffer();
   } catch (error) {
     if (error.statusCode) throw error;

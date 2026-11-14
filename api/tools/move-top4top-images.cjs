@@ -11,7 +11,8 @@
  *
  *   node tools/move-top4top-images.cjs                 # the report: where the addresses are, how many pictures. Nothing is written.
  *   node tools/move-top4top-images.cjs --apply         # download, store, rewrite
- *   node tools/move-top4top-images.cjs --apply --only=courses,bundles,therapists   # just those tables
+ *   node tools/move-top4top-images.cjs --apply --only=therapists   # just the people: a photo ends at most 480 px wide, quality 72 (~10-25 KB)
+ *                                                                  # --photo-px= --photo-quality= --cover-px= --cover-quality= change that
  *
  * It looks in EVERY text column of every table that has an `id` (so a picture in a content setting or a JSON column is found too),
  * except logs, audit trails, backups, outboxes, queues and sessions, and tables of more than 200,000 rows (--include-big to
@@ -58,12 +59,21 @@ function kindFor(table, column) {
   return /(^|_)(therapists?|testimonials?|instructors?|lecturers?|staff|employees?)$/i.test(table) || /avatar|photo/i.test(column) ? 'photo' : 'cover';
 }
 
+function numberFlag(argv, prefix, fallback) {
+  const given = argv.find(a => a.startsWith(prefix));
+  const n = given ? Number(given.slice(prefix.length)) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
 function parseArgs(argv) {
   const only = argv.find(a => a.startsWith('--only='));
   return {
     apply: argv.includes('--apply'),
     includeBig: argv.includes('--include-big'),
     only: only ? only.slice('--only='.length).split(',').map(s => s.trim()).filter(Boolean) : null,
+    // The lightest file that still looks right where it is shown: a person at most 500 px wide, a cover at most ~900.
+    photoPx: numberFlag(argv, '--photo-px=', 480), photoQuality: numberFlag(argv, '--photo-quality=', 72),
+    coverPx: numberFlag(argv, '--cover-px=', 960), coverQuality: numberFlag(argv, '--cover-quality=', 75),
   };
 }
 
@@ -101,7 +111,7 @@ function download(address, redirects = 0, lenient = false) {
 }
 
 async function main() {
-  const { apply, includeBig, only } = parseArgs(process.argv.slice(2));
+  const { apply, includeBig, only, photoPx, photoQuality, coverPx, coverQuality } = parseArgs(process.argv.slice(2));
   require('dotenv').config({ path: path.join(API_ROOT, '.env') });
   const mysql = require('mysql2/promise');
   const sharp = require('sharp');
@@ -174,7 +184,10 @@ async function main() {
           // Some of them are huge TIFFs named .jpg: sharp reads what the extension claims not to be.
           const webp = await sharp(raw, { failOn: 'error', limitInputPixels: 100_000_000 })
             .rotate().resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true }).webp({ quality: 88 }).toBuffer();
-          const stored = await storeMediaImage({ tenantId: tenant, dataUrl: `data:image/webp;base64,${webp.toString('base64')}`, kind });
+          const stored = await storeMediaImage({
+            tenantId: tenant, dataUrl: `data:image/webp;base64,${webp.toString('base64')}`, kind,
+            maxPx: kind === 'photo' ? photoPx : coverPx, quality: kind === 'photo' ? photoQuality : coverQuality,
+          });
           moved.set(key, stored.url);
           console.log(`ok   ${url} -> ${stored.url} (${Math.round(stored.size / 1024)} KB)`);
           return;
