@@ -38,7 +38,7 @@ function roundsFilter(req, alias = '') {
   return roundsScopeSql(req, alias);
 }
 const { writeAuditEvent } = require('../lib/auditTrail');
-const { getDaqqiAttendees } = require('../lib/daqqiAttendees');
+const { getDaqqiAttendees, presentBySession } = require('../lib/daqqiAttendees');
 const { attachAttendeeMoney } = require('../lib/daqqiAttendeeMoney');
 const { assignToRoundReception, seatSubscriberInRound } = require('../lib/daqqiHousing');
 const { ymd } = require('../lib/helpers');
@@ -303,6 +303,8 @@ router.get('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requireP
       if (!attendeesMap[a.round_id]) attendeesMap[a.round_id] = [];
       attendeesMap[a.round_id].push(a);
     }
+    // Who actually came to each lecture (the schedule shows it under the number registered).
+    const presentMap = await presentBySession(pool, req.tenantId, rounds.map(round => round.id));
 
     const tsMap = { MORNING: 'صباحاً', NOON: 'ظهراً', EVENING: 'مساءً' };
     const result = rounds.map(r => ({
@@ -331,6 +333,8 @@ router.get('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requireP
         try { return JSON.parse(r.held_weeks_json); } catch { return []; }
       })() : [],
       createdAt: isoDt(r.created_at),
+      // { lecture number: how many came }, from the attendance marks; a lecture nobody was marked on is absent.
+      presentByLecture: presentMap[r.id] || {},
       attendees: (attendeesMap[r.id] || []).map(a => ({
         subscriberId: a.subscriber_id,
         name: a.name,

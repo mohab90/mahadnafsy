@@ -205,15 +205,24 @@ export function DaqqiRoundRow({
                               : <span className="text-green-600 text-[11px] font-bold">مكتمل</span>}
                           </td>
                           <td className="px-2 py-2.5 text-xs">
-                            <span className="inline-block px-2 py-0.5 rounded-full bg-green-50 text-green-700 font-bold text-[11px] whitespace-nowrap">{round.attendees.length} حاضر</span>
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-green-50 text-green-700 font-bold text-[11px] whitespace-nowrap" title="المسجلين على الدبلومة">{round.attendees.length} مسجل</span>
+                            {status === 'active' && (() => {
+                              const lectureNum = calcCurrentLecture(round.startDate, round.postponedWeeks);
+                              const came = round.presentByLecture?.[String(lectureNum)];
+                              return (
+                                <div className="mt-0.5 whitespace-nowrap text-[10px] font-semibold text-gray-500" title={`اللي حضروا فعلًا المحاضرة ${lectureNum}`}>
+                                  الفعلي (م {lectureNum}): <span className={came ? 'font-extrabold text-blue-700' : 'text-gray-400'}>{came ?? '—'}</span>
+                                </div>
+                              );
+                            })()}
                           </td>
                           {/* Small icon buttons on one line; the week's two answers sit in the
                               same line as tiny ✓ / ✗ instead of a second full-width row. */}
                           <td className="px-1 py-2" onClick={e => e.stopPropagation()}>
                             <div className="flex flex-nowrap items-center justify-center gap-0.5 whitespace-nowrap">
-                              <button onClick={() => { setDaqqiAddClientsRoundId(round.id); setDaqqiAddClientsSel(new Set()); }} className="h-6 w-6 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-blue-50 hover:text-blue-600 flex items-center justify-center transition" title="+ عملاء"><UserPlus size={11} /></button>
-                              <button onClick={() => { setDaqqiEditRoundId(round.id); setDaqqiEditDraft({ courseId: round.courseId, instructorId: round.instructorId, receptionId: round.receptionId, roomId: round.room || round.roomName || round.roomId || '', dayOfWeek: round.dayOfWeek, startDate: round.startDate, timeSlot: round.timeSlot }); }} className="h-6 w-6 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-amber-50 hover:text-amber-600 flex items-center justify-center transition" title="تعديل"><Pencil size={11} /></button>
-                              <button onClick={() => setDaqqiPostponeModal({ roundId: round.id, newDate: round.startDate })} className="h-6 w-6 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-orange-50 hover:text-orange-600 flex items-center justify-center transition" title="تأجيل موعد"><CalendarDays size={11} /></button>
+                              <button onClick={() => { setDaqqiAddClientsRoundId(round.id); setDaqqiAddClientsSel(new Set()); }} className="h-5 w-5 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-blue-50 hover:text-blue-600 flex items-center justify-center transition" title="+ عملاء"><UserPlus size={10} /></button>
+                              <button onClick={() => { setDaqqiEditRoundId(round.id); setDaqqiEditDraft({ courseId: round.courseId, instructorId: round.instructorId, receptionId: round.receptionId, roomId: round.room || round.roomName || round.roomId || '', dayOfWeek: round.dayOfWeek, startDate: round.startDate, timeSlot: round.timeSlot }); }} className="h-5 w-5 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-amber-50 hover:text-amber-600 flex items-center justify-center transition" title="تعديل"><Pencil size={10} /></button>
+                              <button onClick={() => setDaqqiPostponeModal({ roundId: round.id, newDate: round.startDate })} className="h-5 w-5 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-orange-50 hover:text-orange-600 flex items-center justify-center transition" title="تأجيل موعد"><CalendarDays size={10} /></button>
                               {isAdmin && <button onClick={async () => {
                                 if (!confirm(`حذف روند ${course?.titleAr || round.code}؟`)) return;
                                 const deleted = await deleteDaqqiRound(round.id);
@@ -222,7 +231,7 @@ export function DaqqiRoundRow({
                                 // reason, and saying "تعذر حذف الروند" next to it put two
                                 // toasts on screen, the vaguer one on top.
                                 if (deleted) notify('success', 'تم حذف الروند.');
-                              }} className="h-6 w-6 shrink-0 rounded bg-gray-50 text-red-400 hover:bg-red-50 hover:text-red-600 flex items-center justify-center transition" title="حذف الروند"><X size={11} /></button>}
+                              }} className="h-5 w-5 shrink-0 rounded bg-gray-50 text-red-400 hover:bg-red-50 hover:text-red-600 flex items-center justify-center transition" title="حذف الروند"><X size={10} /></button>}
                               {/* «هل المحاضرة اشتغلت في موعدها او لاء»: this
                                   week's lecture, answered either way. */}
                               {status === 'active' && (() => {
@@ -233,11 +242,11 @@ export function DaqqiRoundRow({
                                   <>
                                     {/* The Dokki review (9 Oct 2026): eleven running rounds had no week
                                         answered — the lecturer's fee follows these — so they say what they are. */}
-                                    {!held && !postponed && <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 animate-pulse" title="محاضرة الأسبوع ده لسه متسجلتش — أجر المحاضر بيتحسب منها">الأسبوع ده؟</span>}
+                                    {!held && !postponed && <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 animate-pulse" title="محاضرة الأسبوع ده لسه متسجلتش — أجر المحاضر بيتحسب منها">؟</span>}
                                     <button onClick={() => handleDaqqiMarkWeek(round.id, true)} title="المحاضرة اشتغلت في ميعادها الأسبوع ده"
-                                      className={`h-6 shrink-0 rounded px-1.5 text-[10px] font-bold transition whitespace-nowrap ${held ? 'bg-green-600 text-white' : 'bg-green-50 text-green-700 hover:bg-green-100'}`}>✓ اشتغلت</button>
+                                      className={`h-6 shrink-0 rounded px-1.5 text-[10px] font-bold transition whitespace-nowrap ${held ? 'bg-green-600 text-white' : 'bg-green-50 text-green-700 hover:bg-green-100'}`}>✓</button>
                                     <button onClick={() => handleDaqqiMarkWeek(round.id, false)} title="ماشتغلتش — تتأجل للأسبوع الجاي"
-                                      className={`h-6 shrink-0 rounded px-1.5 text-[10px] font-bold transition whitespace-nowrap ${postponed ? 'bg-orange-500 text-white' : 'bg-orange-50 text-orange-600 hover:bg-orange-100'}`}>✗ اتأجلت</button>
+                                      className={`h-6 shrink-0 rounded px-1.5 text-[10px] font-bold transition whitespace-nowrap ${postponed ? 'bg-orange-500 text-white' : 'bg-orange-50 text-orange-600 hover:bg-orange-100'}`}>✗</button>
                                   </>
                                 );
                               })()}

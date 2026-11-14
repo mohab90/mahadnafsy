@@ -687,8 +687,8 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
             <table className="w-full table-fixed text-sm min-w-[1100px] xl:min-w-0">
               <colgroup>
                 {/* The last column is the widest: its icons and the week's two answers sit on one line. */}
-                <col className="w-[4%]" /><col className="w-[11%]" /><col className="w-[10%]" /><col className="w-[5%]" /><col className="w-[10%]" /><col className="w-[8%]" />
-                <col className="w-[6%]" /><col className="w-[9%]" /><col className="w-[7%]" /><col className="w-[6%]" /><col className="w-[24%]" />
+                <col className="w-[4%]" /><col className="w-[17%]" /><col className="w-[9%]" /><col className="w-[5%]" /><col className="w-[10%]" /><col className="w-[8%]" />
+                <col className="w-[6%]" /><col className="w-[9%]" /><col className="w-[7%]" /><col className="w-[8%]" /><col className="w-[17%]" />
               </colgroup>
               <thead>
                 <tr className="bg-gray-50 text-gray-700 text-xs">
@@ -701,7 +701,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
                   <th className="text-center px-1 py-2.5 border-b border-gray-200 font-semibold whitespace-nowrap">المحاضرة</th>
                   <th className="text-right px-2 py-2.5 border-b border-gray-200 font-semibold whitespace-nowrap">المحصّل</th>
                   <th className="text-right px-2 py-2.5 border-b border-gray-200 font-semibold whitespace-nowrap">المتبقي</th>
-                  <th className="text-right px-1 py-2.5 border-b border-gray-200 font-semibold whitespace-nowrap">الحاضرين</th>
+                  <th className="text-right px-1 py-2.5 border-b border-gray-200 font-semibold whitespace-nowrap" title="المسجلين على الدبلومة، وتحتهم الفعلي: اللي حضروا المحاضرة الحالية">المسجلين</th>
                   <th className="text-right px-2 py-2.5 border-b border-gray-200 font-semibold">إجراءات</th>
                 </tr>
               </thead>

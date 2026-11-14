@@ -160,4 +160,19 @@ const REVENUE_SQL = `-- What this round earned, for the reports. amount_paid abo
                         ))
                ) THEN 0 ELSE da.amount_paid END, 0) AS revenue_share,`;
 
-module.exports = { getDaqqiAttendees };
+/**
+ * How many clients actually came to each lecture of each round: { roundId: { lectureNumber: count } }. Only a PRESENT mark is an attendance (absent and excused are not), a round with no
+ * mark has no entry, and it is one grouped query for the whole list, so the schedule can show «الفعلي» beside the number registered.
+ */
+async function presentBySession(db, tenantId, roundIds = []) {
+  if (!roundIds.length) return {};
+  const [rows] = await db.query(
+    `SELECT round_id, session_number, COUNT(*) AS n FROM daqqi_attendance_events
+      WHERE tenant_id=? AND status='PRESENT' AND round_id IN (${roundIds.map(() => '?').join(',')})
+      GROUP BY round_id, session_number`, [tenantId, ...roundIds]);
+  const map = {};
+  for (const row of rows) (map[row.round_id] ||= {})[Number(row.session_number)] = Number(row.n);
+  return map;
+}
+
+module.exports = { getDaqqiAttendees, presentBySession };
