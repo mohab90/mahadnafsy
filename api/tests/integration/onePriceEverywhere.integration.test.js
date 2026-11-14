@@ -103,3 +103,13 @@ test('a code is quoted and charged by the same rule, and its uses are counted fr
   const again = await reserve({ orderId: 'o-money-once-2', amount: 1620, promoCode: 'ONCE50' });
   assert.equal(again.body?.code, 'PROMO_INVALID');
 });
+
+test('with the Egyptian / non-Egyptian prices on, a course is not reserved here at one audience\'s price: it is bought through the checkout that knows who the client is', { skip }, async () => {
+  const { setTenantSetting } = require('../../lib/tenantSettings');
+  await setTenantSetting('egyptian_pricing', { enabled: true }, { tenantId: TENANT });
+  const refused = await reserve({ orderId: 'o-money-tiers', amount: Math.round(2808 * 0.9) });
+  assert.equal(refused.statusCode, 409, JSON.stringify(refused.body));
+  assert.equal(refused.body.code, 'USE_CHECKOUT');
+  assert.equal((await pool.query("SELECT id FROM orders WHERE id='o-money-tiers'"))[0].length, 0);
+  await setTenantSetting('egyptian_pricing', { enabled: false }, { tenantId: TENANT });
+});

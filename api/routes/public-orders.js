@@ -7,6 +7,7 @@ const express = require('express');
 const router = express.Router();
 const { priceMatches } = require('../lib/catalogPrice');
 const { resolveEffectivePrice, cleanCode } = require('../lib/effectivePrice');
+const { loadSettings: loadEgyptianPricing } = require('../lib/egyptianPricing');
 const logger = require('../lib/logger').child({ module: 'public-orders-route' });
 const { pool } = require('../lib/db');
 const { getPaymentGatewaySettings, isPaymobActive } = require('../lib/saasSettings');
@@ -252,6 +253,12 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
     const kind = String(type).trim().toLowerCase();
     if (!['course', 'bundle', 'standalone_payment', 'standalone'].includes(kind)) {
       return res.status(400).json({ error: 'نوع الطلب ده بيتحجز من صفحته', code: 'ORDER_TYPE_NOT_RESERVABLE' });
+    }
+    // With the Egypt site's two prices on (lib/egyptianPricing.js) a course or path is priced by who the client is, which only checkout-intent knows (it reads the account and
+    // the national ID). Here every buyer would be quoted the non-Egyptian price, so an Egyptian would be charged more than the site shows him: bought through checkout instead.
+    if ((kind === 'course' || kind === 'bundle') && String(currency || 'EGP').trim().toUpperCase() === 'EGP'
+      && (await loadEgyptianPricing(pool, req.tenantId || DEFAULT_TENANT_ID)).enabled) {
+      return res.status(409).json({ error: 'احجز من صفحة الدفع بتاعة الكورس', code: 'USE_CHECKOUT' });
     }
     // An amount is a positive figure in a currency the site prices in. A
     // standalone order of -500 was stored as it came, and an unknown currency
