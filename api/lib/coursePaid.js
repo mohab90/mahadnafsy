@@ -65,4 +65,22 @@ async function hasPaidForBundle(db, { tenantId, subscriberId, bundleId }) {
   return !price || paid >= price * PAID_SHARE;
 }
 
-module.exports = { PAID_SHARE, hasPaidForBundle, hasPaidForCourse };
+/**
+ * Has this client paid ANYTHING for the item — a payment row that stands, or «مدفوع قبل السيستم»? The floor under a certificate added by hand without
+ * the 90% (routes/instituteCertificates.js): a certificate for a client who paid nothing at all is no one's decision to make.
+ */
+async function hasPaidAnythingFor(db, { tenantId, subscriberId, courseId = null, bundleId = null }) {
+  const prior = (await moneyOf(db, { tenantId, subscriberId })).priorPaid;
+  const [tracks] = bundleId ? [[]] : await db.query('SELECT bundle_id FROM bundle_courses WHERE tenant_id=? AND course_id=?', [tenantId, courseId]);
+  const keys = bundleId ? [`bundle:${bundleId}`] : [String(courseId), ...tracks.map(track => `bundle:${track.bundle_id}`)];
+  if (keys.some(key => Number(prior[key]) > 0)) return true;
+  const [[row]] = await db.query(
+    `SELECT COUNT(*) AS n FROM payments
+      WHERE tenant_id=? AND subscriber_id=? AND status='paid' AND deleted_at IS NULL AND amount > 0
+        AND COALESCE(payment_type, '') IN ('', 'COURSE', 'BUNDLE', 'OTHER')
+        AND ${bundleId ? 'bundle_id=?' : '(course_id=? OR bundle_id IN (SELECT bc.bundle_id FROM bundle_courses bc WHERE bc.tenant_id=? AND bc.course_id=?))'}`,
+    bundleId ? [tenantId, subscriberId, bundleId] : [tenantId, subscriberId, courseId, tenantId, courseId]);
+  return Number(row.n) > 0;
+}
+
+module.exports = { PAID_SHARE, hasPaidAnythingFor, hasPaidForBundle, hasPaidForCourse };

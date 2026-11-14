@@ -16,6 +16,7 @@ const { requireAuth, requireAdminOrStaff, requireAnyPermission, requirePermissio
 const { signerName } = require('../lib/staffNames');
 const { logClientEvent } = require('../lib/clientHistory');
 const { DELIVERY_STAGES, sweepInstituteCertificates } = require('../lib/instituteCertificates');
+const { hasPaidAnythingFor } = require('../lib/coursePaid');
 
 const desk = [requireAuth, requireAdminOrStaff, requirePermission('manage_certificates')];
 // Whoever prints a certificate from the client's page records the print: the certificates desk, collection, customer service.
@@ -169,6 +170,17 @@ router.post('/api/admin/institute-certificates', ...desk, async (req, res) => {
     const bundleId = String(req.body?.bundleId || '').trim();
     if (!subscriberId || (!courseId && !bundleId)) return res.status(400).json({ error: 'اختار العميل والكورس أو المسار', code: 'CERT_ITEM_REQUIRED' });
     const force = req.body?.force === true;
+    if (force) {
+      // 14 Nov 2026, «ازاي في شهادات مرفوعة ومش مدفوع منها أي جزء؟»: the desk may issue short of the 90%, never for a client who paid nothing; and a tenant that
+      // wants full payment before any certificate (content «certificates.full_payment_before_issue», off by default) has no forced one at all.
+      const content = await getTenantSetting('content', { tenantId: req.tenantId, fallback: {} });
+      if (/^(1|true|on|yes)$/i.test(String(content?.['certificates.full_payment_before_issue'] ?? ''))) {
+        return res.status(409).json({ error: 'الشهادة بتتطلع بعد السداد بس — العميل لسه مكمّلش الدفع، مينفعش تتضاف بالقوة', code: 'CERT_FULL_PAYMENT_REQUIRED' });
+      }
+      if (!await hasPaidAnythingFor(pool, { tenantId: req.tenantId, subscriberId, courseId: courseId || null, bundleId: bundleId || null })) {
+        return res.status(409).json({ error: 'العميل ده ماتدفعش منه أي مبلغ على الكورس أو المسار — مينفعش تتطلع له شهادة قبل ما يدفع', code: 'CERT_NOTHING_PAID' });
+      }
+    }
     let result;
     try {
       result = await completeCourse({

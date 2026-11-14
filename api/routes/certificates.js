@@ -635,11 +635,17 @@ router.patch('/api/admin/certificate-requests/:id',
         conn.release();
         conn = null;
         const due = priceDue(request, systemPrice, agreedPrice);
+        const paidSoFar = Number(request.paid_amount || 0);
+        // Nothing paid at all is said as that (14 Nov 2026, «شهادات مرفوعة ومش مدفوع منها أي جزء»); the amounts travel with the refusal for the screen to show.
         return res.status(409).json({
           error: due > 0
-            ? `الشهادة لسه مش مدفوعة كاملة — اتدفع ${Number(request.paid_amount || 0).toLocaleString('en-US')} من ${due.toLocaleString('en-US')}. سجّل الباقي الأول («دفع»).`
+            ? (paidSoFar > 0
+              ? `الشهادة لسه مش مدفوعة كاملة — اتدفع ${paidSoFar.toLocaleString('en-US')} من ${due.toLocaleString('en-US')}. سجّل الباقي الأول («دفع»).`
+              : `الشهادة ماتدفعش منها أي مبلغ (المطلوب ${due.toLocaleString('en-US')}) — مينفعش تتطلع قبل السداد. سجّل الدفعة الأول («دفع»).`)
             : 'الشهادة ملهاش سعر في السيستم — حدد سعرها الأول',
           code: 'CERTIFICATE_NOT_PAID',
+          nothingPaid: due > 0 && paidSoFar <= 0,
+          paid: paidSoFar, due, remaining: Math.max(0, due - paidSoFar),
         });
     }
     if ((linkedPayment || POST_PAYMENT_STATUSES.has(currentStatus))

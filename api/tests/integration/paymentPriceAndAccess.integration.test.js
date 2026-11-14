@@ -137,7 +137,7 @@ test('approving a pending booking measures it the same way: a deposit opens part
   const approve = async id => {
     const layer = approval.stack.find(item => item.route?.path === '/api/admin/payments/:id/status' && item.route.methods.patch);
     const res = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(payload) { this.body = payload; return this; }, set() { return this; } };
-    const req = { params: { id }, body: { status: 'paid' }, query: {}, headers: {}, tenantId: T, user: { uid: 'u', email: 'boss@example.test' }, ip: '127.0.0.1', get: () => undefined, ...OWNER };
+    const req = { params: { id }, body: { status: 'paid' }, query: {}, headers: {}, tenantId: T, user: { uid: 'u-approver', email: 'approver@example.test' }, ip: '127.0.0.1', get: () => undefined, ...OWNER };
     for (const handle of layer.route.stack.map(entry => entry.handle).filter(fn => !['requireAuth', 'requireAdminOrStaff'].includes(fn.name))) {
       let advanced = false;
       await handle(req, res, () => { advanced = true; });
