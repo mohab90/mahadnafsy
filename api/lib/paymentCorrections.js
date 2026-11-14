@@ -180,7 +180,7 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
   }
 
   // A certificate's paid amount follows the payments that are left, not the ones ever recorded.
-  if (pay.certificate_request_id) await syncCertificateRequest(conn, tenantId, pay.certificate_request_id);
+  if (pay.certificate_request_id) await syncCertificateRequest(conn, tenantId, pay.certificate_request_id, { takeBackUnpaid: true });
 
   await logPaymentAudit(paymentId, 'void', pay.status, null, pay.amount, pay.subscriber_id, actor, tenantId, conn, true);
   await logFinancialAudit({
