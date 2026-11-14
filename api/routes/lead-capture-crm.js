@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const logger = require('../lib/logger').child({ module: 'lead-capture-crm-route' });
 const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
+const { paymentLinkState } = require('../lib/paymentLinkSpent');
 const { getNextClientCode } = require('../lib/mappers');
 const { sqlCairoDayStartUtc, sqlCairoDayEndUtc } = require('../lib/dates');
 const { normalizePhone } = require('../lib/helpers');
@@ -462,13 +463,13 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
     let paymentLink = null;
     if (paymentLinkToken) {
       [[paymentLink]] = await conn.query(
-        `SELECT id,item_type,item_id,amount,currency,subscriber_id,expires_at,used_at
+        `SELECT id,item_type,item_id,amount,currency,subscriber_id,expires_at,used_at,used_by_order_id
            FROM payment_links
           WHERE tenant_id=? AND token=? LIMIT 1`,
         [tenantId, String(paymentLinkToken)]
       );
       if (!paymentLink) return res.status(404).json({ error: 'Payment link not found' });
-      if (paymentLink.used_at) return res.status(409).json({ error: 'Payment link already used' });
+      if ((await paymentLinkState(conn, { tenantId, link: paymentLink })).spent) return res.status(409).json({ error: 'Payment link already used' });
       if (new Date(paymentLink.expires_at).getTime() <= Date.now()) {
         return res.status(410).json({ error: 'Payment link expired' });
       }
@@ -692,13 +693,19 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
       }
       await storeNationalId(conn, { tenantId, subscriberId: subscriber.id, nationalId: audience.nationalId });
     }
+    // The order an unpaid link was last opened on: it is opened again on that same order.
+    let linkOrderId = null;
+    let linkStampedBy = null;
     if (paymentLink) {
       const [[lockedLink]] = await conn.query(
-        `SELECT id,subscriber_id,expires_at,used_at
+        `SELECT id,subscriber_id,expires_at,used_at,used_by_order_id
            FROM payment_links WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE`,
         [paymentLink.id, tenantId]
       );
-      if (!lockedLink || lockedLink.used_at || new Date(lockedLink.expires_at).getTime() <= Date.now()) {
+      const linkState = lockedLink ? await paymentLinkState(conn, { tenantId, link: lockedLink }) : { spent: true };
+      linkOrderId = linkState.reuseOrderId || null;
+      linkStampedBy = lockedLink?.used_by_order_id || null;
+      if (!lockedLink || linkState.spent || new Date(lockedLink.expires_at).getTime() <= Date.now()) {
         const error = new Error('Payment link is no longer available');
         error.status = 409;
         throw error;
@@ -773,7 +780,7 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
         [tenantId, ownerParam, normalizedType.toUpperCase(), itemId || normalizedType]
       );
     }
-    const orderId = pendingOrder?.id || uuidv4();
+    const orderId = pendingOrder?.id || linkOrderId || uuidv4();
     const notes = JSON.stringify({
       checkout: 'manual_transfer',
       therapistId: req.body?.therapistId || null,
@@ -821,8 +828,8 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
       const [consumed] = await conn.query(
         `UPDATE payment_links
             SET used_at=NOW(),used_by_order_id=?
-          WHERE id=? AND tenant_id=? AND used_at IS NULL AND expires_at>NOW()`,
-        [orderId, paymentLink.id, tenantId]
+          WHERE id=? AND tenant_id=? AND (used_at IS NULL OR used_by_order_id <=> ?) AND expires_at>NOW()`,
+        [orderId, paymentLink.id, tenantId, linkStampedBy]
       );
       if (Number(consumed.affectedRows) !== 1) throw new Error('Payment link redemption conflict');
     }

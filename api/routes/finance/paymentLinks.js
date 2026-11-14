@@ -19,6 +19,8 @@ const {
   crypto,
 } = require('./_shared');
 
+const { paymentLinkState } = require('../../lib/paymentLinkSpent');
+
 const router = Router();
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -125,7 +127,7 @@ router.get('/api/payment-links/:token', publicLimiter, async (req, res) => {
     );
     if (!pl) return res.status(404).json({ error: 'Link not found' });
     if (new Date(pl.expires_at) < new Date()) return res.status(410).json({ error: 'Link expired' });
-    if (pl.used_at) return res.status(409).json({ error: 'Link already used' });
+    if ((await paymentLinkState(pool, { tenantId: req.tenantId, link: pl })).spent) return res.status(409).json({ error: 'Link already used' });
     // Get item details
     let item = null;
     if (pl.item_type === 'course') {
