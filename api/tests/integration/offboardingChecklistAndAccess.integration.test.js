@@ -97,6 +97,23 @@ test('a closing is refused while the checklist is open, by the employee themself
   assert.equal(await events('hr.offboarding.completed'), 0);
 });
 
+test('an employee who is also a paying student keeps the student sign-in; only the staff side is closed and the old sessions end', { skip }, async () => {
+  await pool.query("INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active, session_version, active_session_id) VALUES ('us-oa-cs', ?, 'cs-oa@example.test', NULL, 'x', 'علا', 'user', 1, 1, 'sid-2')", [T]);
+  await pool.query(
+    `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('co-oa-1', ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 1000)`, [T]);
+  await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id) VALUES ('sub-oa-cs', ?, 'علا', '1019300204', 'cs-oa@example.test', 'ONLINE_EGYPT', 'branch-online-egypt')", [T]);
+  await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, status, access_type, enrolled_at) VALUES (UUID(), ?, 'sub-oa-cs', 'co-oa-1', 'active', 'full', NOW())", [T]);
+  const started = await start('st-oa-cs');
+  assert.equal(started.statusCode, 200, JSON.stringify(started.body));
+  const closed = await finish(started.body.id, { checklist: [{ task: 'تسليم الأجهزة', done: true }] });
+  assert.equal(closed.statusCode, 200, JSON.stringify(closed.body));
+  assert.equal(Number((await staffRow('st-oa-cs')).is_active), 0, 'the staff side is closed');
+  const [[user]] = await pool.query("SELECT is_active, session_version, active_session_id FROM users WHERE id='us-oa-cs'");
+  assert.deepEqual([Number(user.is_active), Number(user.session_version), user.active_session_id], [1, 2, null], 'the student keeps the account; every old session ended');
+  for (const table of ['enrollments', 'subscribers', 'courses']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]);
+  await pool.query("DELETE FROM audit_logs WHERE tenant_id=? AND action='hr.offboarding.completed'", [T]); // the next test counts its own
+});
+
 test('closing switches off the staff row, the sign-in and the therapist profile, moves the work, audits it, and the old token is refused at once', { skip }, async () => {
   await pool.query("INSERT INTO therapists (id, tenant_id, staff_id, name, specialty, image, price_egp, is_active, is_consultation_enabled, featured) VALUES ('th-oa-1', ?, 'st-oa-sales', 'منى', '', '', 400, 1, 1, 1)", [T]);
   const token = signAccessToken({ uid: 'us-oa-sales', email: 'sales-oa@example.test', tenantId: T, sessionVersion: 1, sessionId: 'sid-1', isStaff: true });

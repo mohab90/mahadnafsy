@@ -327,13 +327,20 @@ router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, re
       [lastDay, row.staff_id, req.tenantId]
     );
     if (users.length) {
+      // The staff side is closed by staff.is_active above. The sign-in itself stays open for a person who is also a client with a course of their own (one login
+      // serves both): only its sessions end, so the staff session is gone and the student signs in again.
+      const [[client]] = await conn.query(
+        `SELECT s.id FROM subscribers s JOIN enrollments en ON en.subscriber_id=s.id AND en.tenant_id=s.tenant_id AND en.status='active'
+          WHERE s.tenant_id=? AND s.deleted_at IS NULL AND LOWER(TRIM(s.email))=? LIMIT 1`,
+        [req.tenantId, String(row.email || '').toLowerCase().trim()]
+      );
       await conn.query(
         `UPDATE users
-            SET is_active=0,session_version=session_version+1,
+            SET is_active=IF(?,1,0),session_version=session_version+1,
                 active_session_id=NULL,active_session_ip_hash=NULL,
                 active_session_started_at=NULL,active_session_last_seen_at=NULL
           WHERE tenant_id=? AND LOWER(TRIM(email))=?`,
-        [req.tenantId, String(row.email || '').toLowerCase().trim()]
+        [client ? 1 : 0, req.tenantId, String(row.email || '').toLowerCase().trim()]
       );
     }
     await conn.query(
