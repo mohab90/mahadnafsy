@@ -6,7 +6,6 @@ import { PaymentCorrectionModal } from '../../../../components/PaymentCorrection
 import { paymentMethodLabel, normalizePaymentMethod } from '../../../../../shared/paymentMethods';
 import { BRANCH_LABELS_AR, normalizeBranch } from '../../../../constants/branches';
 import { AddTransferModal, IncomingTransfersTable, type IncomingTransfer } from './IncomingTransfers';
-import { useAccess } from '../../../../hooks/useAccess';
 import { ClientAgeBadge, useClientRequests } from './ClientRequestRows';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { TransferProofLink } from '../../../../components/TransferProofLink';
@@ -46,11 +45,10 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
   }, [transferToLink, linkQuery, desk.linkCandidates]); // eslint-disable-line react-hooks/exhaustive-deps
   // Wiping a payment or an order is the owner's list's: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).
   const canDelete = useCanDelete();
-  const access = useAccess();
   // The new clients a collection officer sent wait in this table's «قيد المراجعة» rows, not in a block above it.
   const clientRequests = useClientRequests({
-    // GET /api/admin/subscriber-requests needs manage_financial; canManageFinancial also holds confirm_transfers (the support desk), which it answers 403.
-    enabled: canManageFinancial && access.can('manage_financial'), notify, onChanged: () => { void reloadSubscribers(); },
+    // GET /api/admin/subscriber-requests takes manage_financial or confirm_transfers (the support desk decides these too, 14 Nov 2026).
+    enabled: canManageFinancial, notify, onChanged: () => { void reloadSubscribers(); },
     canAcceptDirectly, paymentBoxes,
     titleOf: (courseId, bundleId) => (bundleId ? bundles.find(bundle => bundle.id === bundleId)?.title : courses.find(course => course.id === courseId)?.title) || '—',
   });

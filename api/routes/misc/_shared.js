@@ -56,7 +56,7 @@ async function sendDailyReport(tenantId = DEFAULT_TENANT) {
     const [[{ new_clients }]] = await pool.query(
       `SELECT COUNT(*) AS new_clients FROM subscribers WHERE tenant_id=? AND created_at >= ? AND created_at < ?`, [tenantId, dayStart, dayEnd]);
     const [[{ pending_payments }]] = await pool.query(
-      `SELECT COUNT(*) AS pending_payments FROM payments WHERE tenant_id=? AND status='pending' AND deleted_at IS NULL`, [tenantId]);
+      `SELECT COUNT(*) AS pending_payments FROM payments WHERE tenant_id=? AND status='pending' AND amount > 0 AND deleted_at IS NULL`, [tenantId]);
     const [[{ failed_logins }]] = await pool.query(
       `SELECT COUNT(*) AS failed_logins FROM login_history WHERE tenant_id=? AND status='failed' AND created_at >= ? AND created_at < ?`, [tenantId, dayStart, dayEnd]).catch(() => [[{ failed_logins: 0 }]]);
     const [[{ month_revenue }]] = await pool.query(
