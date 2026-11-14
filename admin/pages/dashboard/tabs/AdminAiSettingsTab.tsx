@@ -371,8 +371,8 @@ export default function AdminAiSettingsTab({ notify }: Props) {
             <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 text-xs text-blue-800">
               <p className="font-bold mb-1">كيف يعمل؟</p>
               <ul className="list-disc list-inside space-y-0.5 text-blue-700">
-                <li>أول دفعة (مقدم): يُفتح <strong>{Math.max(1, Number(videoUnlockDraft.onDeposit) || 20)}</strong> فيديو</li>
-                <li>كل قسط بعده: تُضاف <strong>{Math.max(1, Number(videoUnlockDraft.perPayment) || 15)}</strong> فيديو</li>
+                <li>دول القيم الجاهزة لأزرار فتح الفيديوهات يدوياً في صفحة العميل: المقدم <strong>{Math.max(1, Number(videoUnlockDraft.onDeposit) || 20)}</strong> فيديو، وكل قسط بعده تُضاف <strong>{Math.max(1, Number(videoUnlockDraft.perPayment) || 15)}</strong> فيديو</li>
+                <li>تسجيل دفعة بيفتح الفيديوهات تلقائياً بنسبة اللي اتدفع من سعر الكورس، مش بالأعداد دي</li>
                 <li>عند سداد كامل المبلغ: يُفتح الكورس بالكامل تلقائياً</li>
               </ul>
             </div>

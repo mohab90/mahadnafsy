@@ -661,7 +661,6 @@ export function useDashboardModel() {
       subscribers,
       bundles,
       courses,
-      content,
       recordSubscriberPayment,
       reloadSubscribers,
       notify,

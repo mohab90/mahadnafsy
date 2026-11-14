@@ -1,12 +1,11 @@
 import type {
-  Bundle, Course, CourseAccessSetting,
+  Bundle, Course,
   ExtraCertificateRequest, ExtraCertificateType,
   LeadItem, PaymentHistoryEntry, StaffMember, SubscriberItem,
 } from '../../types';
 import type { PaymentDraft } from '../../components/PaymentModal';
 import type { TabKey } from './navigation';
 import { normBranchId } from './dashboardShared';
-import { isCollected } from '../../lib/money';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import { findLeadClient } from '../../lib/leadClients';
 import { priceForCurrency } from './dashboardHelpers';
@@ -15,17 +14,6 @@ import { bookingTierFields } from '../../lib/bookingIdentity';
 
 type Notify = (type: 'success' | 'error' | 'info', msg: string) => void;
 
-function normalizeAccessEntry(entry?: CourseAccessSetting | 'preview' | 'full'): CourseAccessSetting {
-  if (entry === 'full') return { mode: 'full' };
-  if (entry === 'preview') return { mode: 'preview' };
-  if (!entry) return { mode: 'preview' };
-  if (entry.mode === 'limited') {
-    const rawLimit = Number(entry.lectureLimit || 1);
-    return { mode: 'limited', lectureLimit: Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 1 };
-  }
-  return { mode: entry.mode };
-}
-
 // ── handleSubPayment ─────────────────────────────────────────────────────────
 
 interface HandleSubPaymentDeps {
@@ -33,7 +21,6 @@ interface HandleSubPaymentDeps {
   subscribers: SubscriberItem[];
   bundles: Bundle[];
   courses: Course[];
-  content: Record<string, string>;
   recordSubscriberPayment: (
     subscriberId: string,
     payment: Record<string, unknown>,
@@ -45,7 +32,7 @@ interface HandleSubPaymentDeps {
 
 export async function handleSubPaymentFn(draft: PaymentDraft, deps: HandleSubPaymentDeps): Promise<void> {
   const {
-    subPayRow, subscribers, bundles, courses, content,
+    subPayRow, subscribers, bundles, courses,
     recordSubscriberPayment, reloadSubscribers, notify, currentStaff,
   } = deps;
   if (!subPayRow) return;
@@ -264,78 +251,6 @@ export async function handleSubPaymentFn(draft: PaymentDraft, deps: HandleSubPay
         extraCertificateRequests: [...(updated.extraCertificateRequests || []), newCertReq],
       };
     }
-  }
-
-  if (subPayDraft.paymentType === 'course') {
-    const depositVids = Math.max(1, Number(content['access.videos_on_deposit'] || 20));
-    const perPayVids = Math.max(1, Number(content['access.videos_per_payment'] || 15));
-
-    const affectedCourseIds: string[] = [];
-    if (isMultiCourse) {
-      for (const item of subPayDraft.courseItems.filter(i => i.courseId && i.amount)) {
-        if (item.courseId.startsWith('bundle:')) {
-          const bId = item.courseId.replace('bundle:', '');
-          const bObj = bundles.find(b => b.id === bId);
-          if (bObj) bObj.courses.forEach((c: { id: string }) => affectedCourseIds.push(c.id));
-        } else {
-          affectedCourseIds.push(item.courseId);
-        }
-      }
-    } else if (subPayDraft.courseId) {
-      if (subPayDraft.courseId.startsWith('bundle:')) {
-        const bId = subPayDraft.courseId.replace('bundle:', '');
-        const bObj = bundles.find(b => b.id === bId);
-        if (bObj) bObj.courses.forEach((c: { id: string }) => affectedCourseIds.push(c.id));
-      } else {
-        affectedCourseIds.push(subPayDraft.courseId);
-      }
-    }
-
-    const isFirstPayment = subPayDraft.bookingType === 'new_booking';
-    let newCourseAccess = { ...(updated.courseAccess ?? {}) };
-
-    // A course booked new inside an instalment opens like any first payment: the
-    // deposit's videos, not the whole course.
-    if (!isMultiCourse) {
-      for (const item of subPayDraft.courseItems.filter(row => row.newBooking && row.courseId && row.amount)) {
-        const bundleRow = item.courseId.startsWith('bundle:') ? bundles.find(row => row.id === item.courseId.slice(7)) : null;
-        const ids = bundleRow ? bundleRow.courses.map((c: { id: string }) => c.id) : [item.courseId];
-        for (const id of ids) {
-          if (normalizeAccessEntry(newCourseAccess[id]).mode === 'full') continue;
-          newCourseAccess[id] = { mode: 'limited', lectureLimit: depositVids };
-        }
-      }
-    }
-
-    for (const cid of affectedCourseIds) {
-      const curAccess = normalizeAccessEntry(newCourseAccess[cid]);
-      if (curAccess.mode === 'full') continue;
-
-      const plan = (updated.installmentPlans || []).find(p => p.courseId === cid);
-      // isCollected first: this comparison decides whether the customer gets
-      // the whole course. Counting a refunded payment towards the plan total
-      // unlocks content they were given their money back for.
-      const totalPaid = (updated.paymentHistory || [])
-        .filter(p =>
-          isCollected(p)
-          && p.courseId === cid
-          && (p.paymentType === 'course' || !p.paymentType)
-          && (!plan || p.currency === plan.currency)
-        )
-        .reduce((s, p) => s + (Number(p.amount) || 0), 0);
-      const isFullyPaid = plan && plan.totalAmount > 0 && totalPaid >= plan.totalAmount;
-
-      if (isFullyPaid) {
-        newCourseAccess[cid] = { mode: 'full' };
-      } else if (isFirstPayment) {
-        const existingLimit = curAccess.mode === 'limited' ? (curAccess.lectureLimit || 0) : 0;
-        newCourseAccess[cid] = { mode: 'limited', lectureLimit: Math.max(depositVids, existingLimit) };
-      } else {
-        const currentLimit = curAccess.mode === 'limited' ? (curAccess.lectureLimit || depositVids) : depositVids;
-        newCourseAccess[cid] = { mode: 'limited', lectureLimit: currentLimit + perPayVids };
-      }
-    }
-    updated = { ...updated, courseAccess: newCourseAccess };
   }
 
   const subExtraEntries: PaymentHistoryEntry[] = (subPayDraft.extraItems || [])
