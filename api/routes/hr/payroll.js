@@ -223,7 +223,6 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
 
     // ── Batch-fetch all payroll metrics (avoid N+1 — one query per metric for ALL staff) ──
     const empIds = employees.map(e => e.staff_id);
-    let totalAmount = 0;
 
     // The automatic sales commission is off unless the owner switched it on (lib/payrollCommission.js): each employee's rule, and the month's figures only
     // for those a rule asks for — commission rows written at payment time, or course sales (certificate money is not course money) for a percentage.
@@ -388,7 +387,6 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
         instructorEarnings, grossSalary, totalDeductions, netSalary,
         unpaidLeaveDays, paidBase,
       } = line;
-      totalAmount += netSalary;
       // How the advances were taken on this payslip: which, how much, and what is still owed afterwards. A PAID run adds exactly this to the advances.
       const advanceSplit = allocateAdvances(advancesOf[emp.staff_id] || [], advanceApplied, fxRates);
 
@@ -448,10 +446,10 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
       );
     }
 
-    // Update totals
+    // The run's total is the sum of the payslips as stored (each net is kept to the piaster): summing the unrounded figures here made the total differ from its own lines.
     await conn.query(`
-      UPDATE payroll_runs SET total_amount=?, employee_count=? WHERE id=? AND tenant_id=?
-    `, [totalAmount, employees.length, runId, tenantId]);
+      UPDATE payroll_runs SET total_amount=(SELECT COALESCE(SUM(net_salary),0) FROM payroll_items WHERE payroll_run_id=? AND tenant_id=?), employee_count=? WHERE id=? AND tenant_id=?
+    `, [runId, tenantId, employees.length, runId, tenantId]);
 
     // Return run with items
     const [[updatedRun]] = await conn.query(
