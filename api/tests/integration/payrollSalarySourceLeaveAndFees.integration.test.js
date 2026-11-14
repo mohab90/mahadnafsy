@@ -33,7 +33,7 @@ async function call(method, path, { actor, params = {}, body = {}, from = router
   return res;
 }
 const calculate = (body = {}) => call('post', '/api/admin/hr/payroll/calculate', { actor: 'hr-calc', body: { month: MONTH, year: YEAR, ...body } });
-const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status } });
+const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status, ...(status === 'PAID' ? { box: 'خزنة الاختبار', currency: 'EGP', force: true } : {}) } });
 const line = (res, id) => res.body.items.find(entry => entry.staff_id === id);
 const fee = async () => (await pool.query("SELECT status, payroll_run_id FROM instructor_fees WHERE id='if-1'"))[0][0];
 
@@ -135,7 +135,7 @@ test('an instructor rate change is proposed once, never by the instructor, revie
   assert.equal(asked.body.status, 'PENDING');
   assert.equal((await propose('hr-1', { id: 'hr-1' })).body.code, 'RATE_CHANGE_PENDING', 'one proposal at a time');
   assert.equal((await pool.query("SELECT id FROM instructor_rates WHERE tenant_id=? AND staff_id='ps-a'", [T]))[0].length, 0, 'nothing applies before approval');
-  const review = (actor, status = 'APPROVED') => call('put', '/api/admin/hr/instructor-rate-proposals/:id/status', { from: compensation, actor, staff: { id: actor }, params: { id: asked.body.id }, body: { status } });
+  const review = (actor, status = 'APPROVED') => call('put', '/api/admin/hr/instructor-rate-proposals/:id/status', { from: compensation, actor, staff: { id: actor }, params: { id: asked.body.id }, body: { status, ...(status === 'PAID' ? { box: 'خزنة الاختبار', currency: 'EGP', force: true } : {}) } });
   assert.equal((await review('hr-1')).body.code, 'RATE_SOD', 'the proposer does not review');
   assert.equal((await review('hr-2', 'MAYBE')).statusCode, 400);
   assert.equal((await review('hr-2')).statusCode, 200);

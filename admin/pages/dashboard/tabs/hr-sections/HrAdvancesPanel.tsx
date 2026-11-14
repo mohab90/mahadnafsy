@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { cairoMonthStart } from '../../../../../shared/cairoDate';
+import PayFromBoxSelect from './PayFromBoxSelect';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Advance = {
@@ -36,6 +37,7 @@ export default function HrAdvancesPanel({
   const [deductPeriod, setDeductPeriod] = useState(() => cairoMonthStart(-1).slice(0, 7));
   const [rows, setRows] = useState<Advance[]>([]);
   const [busy, setBusy] = useState('');
+  const [payBox, setPayBox] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -75,13 +77,14 @@ export default function HrAdvancesPanel({
   };
 
   const disburse = async (advance: Advance) => {
+    if (!payBox) { notify('error', 'اختار الخزنة اللي السلفة هتتصرف منها'); return; }
     setBusy(advance.id);
     try {
       const response = await fetch(`/api/admin/hr/advances/${advance.id}/disburse`, {
         method: 'PUT',
         credentials: 'include',
         headers: adminAuthHeaders(true),
-        body: '{}',
+        body: JSON.stringify({ box: payBox, currency: advance.currency }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'تعذر صرف السلفة');
@@ -132,7 +135,10 @@ export default function HrAdvancesPanel({
                 </div>
               )}
               {advance.status === 'APPROVED' && canDisburse && (
-                <button disabled={busy === advance.id} onClick={() => disburse(advance)}
+                <PayFromBoxSelect currency={advance.currency} value={payBox} onChange={setPayBox} />
+              )}
+              {advance.status === 'APPROVED' && canDisburse && (
+                <button disabled={busy === advance.id || !payBox} onClick={() => disburse(advance)}
                   className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">صرف وترحيل القيد</button>
               )}
             </div>

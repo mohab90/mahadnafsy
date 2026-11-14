@@ -13,6 +13,7 @@ import { useAutoResizableColumns } from '../../../../components/useAutoResizable
 import HrFingerprintUpload from './HrFingerprintUpload';
 import HrMonthEditModal from './HrMonthEditModal';
 import HrPenaltyModal from './HrPenaltyModal';
+import PayFromBoxSelect from './PayFromBoxSelect';
 import HrBonusInlineEditor from './HrBonusInlineEditor';
 import { BonusRoundCells, BonusTotalCell, RoundOverrideEditor } from './HrBonusRoundCells';
 import { bonusTotal, estimatedMonthPay, netBasicSalary } from './bonusSheetCells';
@@ -60,6 +61,7 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
   const [editingBonus, setEditingBonus] = useState<string | null>(null);
   const [editingRound, setEditingRound] = useState<{ id: string; round: number } | null>(null);
   const [savingBonuses, setSavingBonuses] = useState(false);
+  const [payBox, setPayBox] = useState('');
   const tableRef = useAutoResizableColumns('hr-month-sheet');
 
   const load = useCallback(async () => {
@@ -121,8 +123,9 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
   };
   const setRunStatus = async (status: string) => {
     if (!run) return;
+    if (status === 'PAID' && !payBox) { notify('error', 'اختار الخزنة اللي المرتبات هتتصرف منها'); return; }
     try {
-      await mysqlAdmin.adminPut(`/admin/hr/payroll/${encodeURIComponent(run.id)}/status`, { status });
+      await mysqlAdmin.adminPut(`/admin/hr/payroll/${encodeURIComponent(run.id)}/status`, status === 'PAID' ? { status, box: payBox, currency: 'EGP' } : { status });
       notify('success', `المسير بقى «${PAYROLL_STATUS_LABELS[status] || status}»`);
       await load();
     } catch (error) { notify('error', error instanceof Error ? error.message : 'فشل التحديث'); }
@@ -188,7 +191,8 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
             {calculating ? <Loader2 size={13} className="animate-spin" /> : <Award size={13} />} {run ? 'أعد حساب المسير' : 'احسب المسير'}
           </button>
           {run?.status === 'CALCULATED' && canManageFinance && <button type="button" onClick={() => void setRunStatus('APPROVED')} className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">اعتماد</button>}
-          {run?.status === 'APPROVED' && canManageFinance && <button type="button" onClick={() => void setRunStatus('PAID')} className="rounded-xl bg-blue-700 px-3 py-1.5 text-xs font-bold text-white">تأكيد الصرف</button>}
+          {run?.status === 'APPROVED' && canManageFinance && <PayFromBoxSelect value={payBox} onChange={setPayBox} />}
+          {run?.status === 'APPROVED' && canManageFinance && <button type="button" onClick={() => void setRunStatus('PAID')} disabled={!payBox} className="rounded-xl bg-blue-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">تأكيد الصرف</button>}
           {run && canManagePayroll && (run.status === 'CALCULATED' || (run.status === 'APPROVED' && canManageFinance)) && (
             <button type="button" onClick={() => void setRunStatus('CANCELLED')} className="rounded-xl bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-red-50 hover:text-red-600">إلغاء المسير</button>
           )}

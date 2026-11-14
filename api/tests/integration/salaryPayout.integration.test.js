@@ -137,7 +137,7 @@ test('a run with payouts cannot be cancelled; paid, it books only what was not p
   assert.equal(cancelled.statusCode, 409);
   assert.equal(cancelled.body.code, 'PAYROLL_HAS_PAYOUTS');
   const cashBefore = await cash();
-  const paid = await call(payroll, 'put', '/api/admin/hr/payroll/:runId/status', { actor: 'pay-accountant', params: { runId: run.id }, body: { status: 'PAID' } });
+  const paid = await call(payroll, 'put', '/api/admin/hr/payroll/:runId/status', { actor: 'pay-accountant', params: { runId: run.id }, body: { status: 'PAID', box: BOX, currency: 'EGP', force: true } });
   assert.equal(paid.statusCode, 200, JSON.stringify(paid.body));
   const [[nets]] = await pool.query('SELECT SUM(net_salary) AS total FROM payroll_items WHERE tenant_id=? AND payroll_run_id=?', [T, run.id]);
   // Sara (6,000) was paid out; the others (Omar 4,000 and the lecturer-employee 3,000 + fees) are in this entry only.
@@ -145,6 +145,10 @@ test('a run with payouts cannot be cancelled; paid, it books only what was not p
   assert.equal(credited, Number(nets.total) - 6000, 'the run credits cash only for what was not paid out');
   const [[cost]] = await pool.query("SELECT COALESCE(SUM(l.debit),0) AS total FROM journal_entry_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE e.tenant_id=? AND l.account_code='5100'", [T]);
   assert.equal(Number(cost.total), Number(nets.total), 'the salary cost in the books is the slips\' total once, not twice');
+  // The run took the rest out of the box (forced: it held less); the lecturer tests below start from a funded box again.
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, status, payment_type, payment_method, date, branch_id, created_at)
+     VALUES ('sp-p-2', ?, 'sub-sp-1', 20000, 20000, 'EGP', 'paid', 'OTHER', ?, NOW(), 'branch-daqqi', NOW())`, [T, BOX]);
 });
 
 test('a lecturer is paid his approved fees whole; pending fees wait; a second payout finds nothing; the fees are marked paid', { skip }, async () => {

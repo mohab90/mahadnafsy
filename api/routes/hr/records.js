@@ -6,6 +6,8 @@ const { writeAuditEvent } = require('../../lib/auditTrail');
 const { financialRecordMatches, resolveFinancialScope } = require('../../lib/financialScope');
 const { dateOnlyInTimeZone } = require('../../lib/dates');
 const { requireHr, staffInReach, staffReachSql, outOfReach, notifyBranchManagers } = require('../../lib/branchHr');
+const { withdraw } = require('../../lib/boxWithdrawals');
+const { BOXES_BUSY, acquireBoxLock, mainBooksOnly, releaseBoxLock } = require('../../lib/boxLock');
 
 const CURRENCIES = new Set(['EGP', 'SAR', 'USD']);
 const DISCIPLINARY_TYPES = new Set(['warning', 'verbal_warning', 'written_warning', 'suspension', 'termination', 'other']);
@@ -215,8 +217,15 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
 router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
+  let boxLock = null;
   try {
     const scope = resolveFinancialScope(req);
+    // The money leaves a cash box (15 Nov 2026): it used to be booked as «cash» and leave every box as it was. Boxes are the main books', and a box change takes their lock.
+    const boxName = String(req.body?.box || req.body?.method || '').trim();
+    if (!mainBooksOnly(req)) return res.status(403).json({ error: 'صرف السلف من الخزن بيتم من الحسابات الرئيسية بس', code: 'BOXES_MAIN_BOOKS_ONLY' });
+    if (!boxName) return res.status(409).json({ error: 'اختار الخزنة اللي السلفة هتتصرف منها', code: 'ADVANCE_BOX_REQUIRED' });
+    boxLock = await acquireBoxLock(conn, req.tenantId);
+    if (!boxLock) return res.status(409).json(BOXES_BUSY);
     await conn.beginTransaction();
     transactionStarted = true;
     const [[advance]] = await conn.query(
@@ -249,20 +258,17 @@ router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOr
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'Valid FX rate is required before disbursement', code: 'FX_RATE_REQUIRED' });
     }
-    const journalId = await postJournalEntry(
-      'salary_advance',
-      advance.id,
-      dateOnlyInTimeZone(),
-      `Employee advance: ${advance.staff_name}`,
-      [
-        { account_code: '1300', account_name: 'Employee advances receivable', debit: amountEgp, credit: 0 },
-        { account_code: '1100', account_name: 'Cash and banks', debit: 0, credit: amountEgp },
-      ],
-      req.user?.email || 'system',
-      conn,
-      req.tenantId,
-      { branch: advance.branch || null, branchId: advance.branch_id || null },
-    );
+    // The box's withdrawal posts the entry (receivable 1300 against cash 1100) and takes the amount out of the box, refusing an empty one.
+    await conn.query(
+      "INSERT IGNORE INTO tenant_chart_of_accounts (tenant_id, code, name, type) VALUES (?, '1300', 'سلف موظفين مدينة', 'asset')", [req.tenantId]);
+    const taken = await withdraw(conn, {
+      tenantId: req.tenantId, actor: req.staffRecord?.name || req.user?.email || 'system', today: dateOnlyInTimeZone(),
+      input: {
+        kind: 'other', accountCode: '1300', method: boxName, currency: advance.currency, amount: Number(advance.amount),
+        note: `سلفة ${advance.staff_name}`, force: req.body?.force === true, idempotencyKey: `advance-${advance.id}`.slice(0, 64),
+      },
+    });
+    const journalId = taken.journalId;
     if (!journalId) throw new Error('Advance journal posting failed');
     await conn.query(
       `UPDATE salary_advances
@@ -296,9 +302,12 @@ router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOr
     res.json({ ok: true, status: 'DISBURSED', journal_entry_id: journalId, amount_egp: amountEgp });
   } catch (e) {
     if (transactionStarted) await conn.rollback().catch(() => {});
+    // A refusal of the box (an empty one, a period closed) is the box's own answer, not a crash.
+    if (e.statusCode && e.statusCode < 500 && e.code) return res.status(e.statusCode).json({ error: e.message, code: e.code });
     logger.error('[hr/advances/disburse]', e.message);
     hrError(res, e);
   } finally {
+    await releaseBoxLock(conn, boxLock);
     conn.release();
   }
 });
