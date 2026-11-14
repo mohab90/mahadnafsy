@@ -21,6 +21,8 @@ const { cairoToday, addDaysToDateOnly } = require('../../lib/dates');
 const { buildView, readFilters } = require('../../lib/staffClientsView');
 const { readBranchFacts, overviewOf, candidatesOf } = require('../../lib/dokkiClients');
 const { staffClientTools } = require('./stafflists');
+const { lecturerAccounts } = require('../../lib/lecturerAccounts');
+const { AUTOMATIC_BONUSES } = require('../../lib/paymentCompensation');
 
 const guards = [requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess];
 
@@ -126,6 +128,18 @@ router.get('/api/admin/dokki/installment-clients', requireAuth, requireAdminOrSt
     );
     res.json(await staffClientTools.loadShapedByIds(req.tenantId, rows.map(row => row.id)));
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/dokki/installment-clients]', e.message); sendRouteError(res, e); }
+});
+
+// «حسابات الدقي» ← «حسابات المحاضرين»: each lecturer of the branch for a month — every lecture with its basis, rate and fee, the retention lines, the totals and the warnings
+// (lib/lecturerAccounts.js). The same instructor_fees rows as the HR panel; read-only, approval stays in HR.
+router.get('/api/admin/dokki/lecturer-accounts', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+  try {
+    const branch = requestedBranch(req);
+    const month = Number(req.query.month);
+    const year = Number(req.query.year);
+    if (!(month >= 1 && month <= 12) || !(year >= 2000 && year <= 2100)) return res.status(400).json({ error: 'شهر أو سنة غير صالحة' });
+    res.json(await lecturerAccounts(pool, { tenantId: req.tenantId, year, month, branch, automaticRetention: AUTOMATIC_BONUSES }));
+  } catch (e) { if (!e.statusCode) logger.error('[/api/admin/dokki/lecturer-accounts]', e.message); sendRouteError(res, e); }
 });
 
 module.exports = router;
