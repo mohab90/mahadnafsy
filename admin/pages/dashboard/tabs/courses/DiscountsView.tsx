@@ -316,7 +316,7 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">قيمة الخصم *</label>
-                  <input type="number" min={1} value={promoForm.discount_value} onChange={e => setPromoForm(p => ({ ...p, discount_value: Number(e.target.value) }))}
+                  <input type="number" min={1} max={promoForm.discount_type === 'percent' ? 99 : 1000000} value={promoForm.discount_value} onChange={e => setPromoForm(p => ({ ...p, discount_value: Number(e.target.value) }))}
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400" />
                 </div>
                 <div>

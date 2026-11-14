@@ -4,6 +4,7 @@ const express = require('express');
 const router = express.Router();
 
 const logger = require('../lib/logger').child({ module: 'promo-codes-route' });
+const { parsePromoInput } = require('../lib/promoCodeInput');
 const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
 const { toNumbers } = require('../lib/mappers');
@@ -50,16 +51,16 @@ router.get('/api/admin/promo-codes', requireAuth, requireAdminOrStaff, requirePe
 });
 
 router.post('/api/admin/promo-codes', requireAuth, requireAdminOrStaff, requirePermission('manage_discounts'), async (req, res) => {
-  const { code, description, discount_type, discount_value, min_order_amount, max_uses, expires_at } = req.body || {};
-  if (!code || !discount_value) return res.status(400).json({ error: 'الكود والخصم مطلوبان' });
+  const { description } = req.body || {};
+  const parsed = parsePromoInput(req.body);
+  if (parsed.error) return res.status(parsed.error.status).json({ error: parsed.error.message, field: parsed.error.field });
+  const { code, type, discountValue, min, maxUses, expiresAt } = parsed.value;
   const id = uuidv4();
   try {
     await pool.query(
       `INSERT INTO promo_codes (id, tenant_id, code, description, discount_type, discount_value, min_order_amount, max_uses, expires_at, created_by)
        VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      [id, req.tenantId, String(code).toUpperCase().trim(), description || null, discount_type || 'percent',
-       Number(discount_value), Number(min_order_amount || 0), max_uses ? Number(max_uses) : null,
-       expires_at || null, req.user.email]
+      [id, req.tenantId, code, String(description || '').slice(0, 255) || null, type, discountValue, min, maxUses, expiresAt, req.user.email]
     );
     res.json({ ok: true, id });
   } catch (e) {
