@@ -89,3 +89,31 @@ test('a collection officer approves nobody\'s payment', { skip }, async () => {
   assert.equal(refused.body.code, 'COLLECTION_CANNOT_APPROVE');
   assert.equal(await statusOf('ord-fe-col'), 'pending');
 });
+
+test('an order over the threshold with no receipt uploaded is held to the same two people, by its own amount', { skip }, async () => {
+  await order('ord-fe-norcpt', 55000, false);
+  const firstTry = await confirm(first, 'ord-fe-norcpt');
+  assert.equal(firstTry.status, 200, firstTry.text);
+  assert.equal(firstTry.body.pendingSecondApproval, true, 'the first approval is recorded, nothing is booked');
+  assert.equal(await statusOf('ord-fe-norcpt'), 'pending');
+  assert.equal((await one("SELECT first_approver_id FROM orders WHERE id='ord-fe-norcpt'")).first_approver_id, 'st-fe-a');
+
+  const same = await confirm(first, 'ord-fe-norcpt');
+  assert.equal(same.status, 409, same.text);
+  assert.equal(same.body.code, 'SECOND_REVIEWER_REQUIRED');
+  assert.match(same.body.error, /[؀-ۿ]/, 'the refusal is written in Arabic like the other refusals on this screen');
+  assert.equal(await statusOf('ord-fe-norcpt'), 'pending');
+
+  const done = await confirm(second, 'ord-fe-norcpt');
+  assert.equal(done.status, 200, done.text);
+  assert.ok(done.body.paymentId);
+  assert.equal(await statusOf('ord-fe-norcpt'), 'paid');
+});
+
+test('an order under the threshold with no receipt is still confirmed by one person', { skip }, async () => {
+  await order('ord-fe-norcpt-small', 3000, false);
+  const done = await confirm(first, 'ord-fe-norcpt-small');
+  assert.equal(done.status, 200, done.text);
+  assert.equal(done.body.pendingSecondApproval, undefined);
+  assert.equal(await statusOf('ord-fe-norcpt-small'), 'paid');
+});

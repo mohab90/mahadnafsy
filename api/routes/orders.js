@@ -9,7 +9,8 @@ const { pool } = require('../lib/db');
 const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
 const { parseLimit } = require('../lib/helpers');
 const { logFinancialAudit, logPaymentAudit } = require('../lib/finance');
-const { paymentProofReviewStep } = require('../lib/paymentProofReview');
+const { classifyPaymentProof, paymentProofReviewStep } = require('../lib/paymentProofReview');
+const { getTenantSetting } = require('../lib/tenantSettings');
 const { hasReason, notifyPaymentRejected, reasonOf, REASON_REQUIRED } = require('../lib/paymentRejection');
 const { notifyPaymentOutcome } = require('../lib/paymentNotices');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
@@ -329,6 +330,24 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
           entityType: 'payment_proof', entityId: proof.id, action: 'first_approved',
           oldData: { status: 'PENDING', first_reviewer_id: null }, newData: { status: 'PENDING', first_reviewer_id: actorId, second_review_required: true },
           amount: proof.amount, actor: req.user?.email || actorId, tenantId: req.tenantId, db: conn, strict: true,
+        });
+        await conn.commit();
+        return res.json({ ok: true, pendingSecondApproval: true });
+      }
+    } else if (Number(order.amount) > 0) {
+      // No receipt was uploaded (a desk order, the old path): the same rule applies by the order's own amount, and the first approval is kept on the order.
+      const policy = await getTenantSetting('payment_review_policy', { tenantId: req.tenantId, fallback: {}, db: conn });
+      const review = classifyPaymentProof({ amount: order.amount, currency: order.currency || 'EGP', policy });
+      const step = paymentProofReviewStep({
+        action: 'approve', secondReviewRequired: review.secondReviewRequired, firstReviewerId: order.first_approver_id, actorId,
+      });
+      if (step === 'first_approve') {
+        await conn.query(
+          'UPDATE orders SET first_approver_id=?, first_approved_at=NOW() WHERE id=? AND tenant_id=? AND first_approver_id IS NULL', [actorId, order.id, req.tenantId]);
+        await logFinancialAudit({
+          entityType: 'order', entityId: order.id, action: 'first_approved',
+          oldData: { first_approver_id: null }, newData: { first_approver_id: actorId, second_review_required: true },
+          amount: order.amount, actor: req.user?.email || actorId, tenantId: req.tenantId, db: conn, strict: true,
         });
         await conn.commit();
         return res.json({ ok: true, pendingSecondApproval: true });

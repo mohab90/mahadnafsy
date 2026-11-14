@@ -3981,6 +3981,8 @@ CREATE TABLE `orders` (
   `price_tier` varchar(30) DEFAULT NULL COMMENT 'Migration 388: the price tier the site priced the order at (ONLINE_EGYPT / ONLINE_EGYPT_FOREIGN), when the two Egypt prices were on.',
   `list_price` decimal(12,2) DEFAULT NULL COMMENT 'Migration 388: the price the site showed (the non-Egyptian tier) when the two Egypt prices were on.',
   `egyptian_discount` decimal(12,2) DEFAULT NULL COMMENT 'Migration 388: what «خصم المصريين» took off list_price.',
+  `first_approver_id` varchar(64) DEFAULT NULL COMMENT 'Migration 389: who gave the first of the two approvals an order of 50,000 EGP or more needs when no receipt was uploaded.',
+  `first_approved_at` datetime DEFAULT NULL COMMENT 'Migration 389: when.',
   `discount_basis` varchar(20) DEFAULT NULL COMMENT 'Migration 388: national_id, or record when the client was already recorded as Egyptian.',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_orders_linked_transfer` (`linked_transfer_id`),

@@ -41,7 +41,7 @@ function paymentProofReviewStep({ action, secondReviewRequired, firstReviewerId,
   if (!secondReviewRequired) return 'final_approve';
   if (!firstReviewerId) return 'first_approve';
   if (String(firstReviewerId) === String(actorId)) {
-    const error = new Error('A different reviewer must provide the second approval');
+    const error = new Error('لازم مراجع تاني غير اللي وافق أول مرة يعتمد الدفعة دي');
     error.status = 409;
     error.code = 'SECOND_REVIEWER_REQUIRED';
     throw error;
