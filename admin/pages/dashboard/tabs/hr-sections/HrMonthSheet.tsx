@@ -19,7 +19,7 @@ import { bonusTotal, estimatedMonthPay, netBasicSalary } from './bonusSheetCells
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type AttendanceRow = {
-  id: string; name: string; department_name?: string | null; biometric_user_no?: string | null; base_salary?: number | null;
+  id: string; name: string; department_name?: string | null; biometric_user_no?: string | null; base_salary?: number | null; salary_source?: 'salary_structure' | 'staff_file' | null; file_base_salary?: number | null;
   present_days?: number; absent_days?: number; late_days?: number; total_late_minutes?: number;
   leave_days?: number; deduction_days?: number | string; overtime_days?: number | string; flagged_days?: number; free_days_used?: number; free_days_allowed?: number;
   excused_days?: number; absence_charged_days?: number | string; paid_days?: number; left_on?: string | null; hired_on?: string | null; leave_balance?: { entitlement: number; used: number; remaining: number };
@@ -260,13 +260,14 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
                         <tr className="group">
                           <td className={`${CELL} sticky right-0 z-10 border-l border-gray-200 bg-white group-hover:bg-slate-50`}>
                             <p className="font-bold text-gray-800">{row.name}</p>
+                            {row.file_base_salary != null && <p className="text-[10px] font-bold text-amber-700" title="الراتب المكتوب في ملف الموظف غير الراتب المعتمد في هيكل المرتب — المسير بيدفع المعتمد. اعتمد هيكل جديد لو الراتب اتغيّر.">ملف الموظف: {fmtMoney(row.file_base_salary)} · المعتمد: {fmtMoney(num(row.base_salary))}</p>}
                             <p className="text-[11px] text-gray-400">{row.biometric_user_no ? `بصمة #${row.biometric_user_no}` : 'بدون رقم بصمة'}</p>
                           </td>
                           <td className={`${CELL} tabular-nums text-gray-900`}>
                             {netBasic === null ? <span className="text-xs text-gray-400">من غير راتب أساسي</span> : (
                               <>
-                                <p className="text-sm font-bold">{item ? '' : '≈ '}{fmtMoney(Math.round(netBasic))}</p>
-                                {basic - netBasic >= 0.5 && <p className="text-[10px] text-red-600">من {fmtMoney(basic)} · غياب وتأخير −{fmtMoney(Math.round(basic - netBasic))}</p>}
+                                <p className="text-sm font-bold">{item ? '' : '≈ '}{fmtMoney(item ? netBasic : Math.round(netBasic))}</p>
+                                {basic - netBasic >= 0.5 && <p className="text-[10px] text-red-600">من {fmtMoney(basic)} · غياب وتأخير −{fmtMoney(item ? basic - netBasic : Math.round(basic - netBasic))}</p>}
                               </>
                             )}
                           </td>
@@ -292,7 +293,7 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
                             </div>
                           </td>
                           <td className={`${CELL} tabular-nums text-red-600`}>{deductions ? `−${fmtMoney(deductions)}` : '—'}</td>
-                          <td className={`${CELL} tabular-nums text-emerald-800`}>{gross !== null ? <span className={item ? 'font-semibold' : 'text-xs text-gray-500'}>{item ? '' : '≈ '}{fmtMoney(Math.round(gross))}</span> : <span className="text-gray-300">—</span>}</td>
+                          <td className={`${CELL} tabular-nums text-emerald-800`}>{gross !== null ? <span className={item ? 'font-semibold' : 'text-xs text-gray-500'}>{item ? '' : '≈ '}{fmtMoney(item ? gross : Math.round(gross))}</span> : <span className="text-gray-300">—</span>}</td>
                           <td className={`${CELL} tabular-nums`}>{row.base_salary ? fmtMoney(num(row.base_salary)) : <span className="text-xs font-bold text-red-600">فاضي</span>}</td>
                           <td className={`${CELL} tabular-nums ${num(row.deduction_days) ? 'font-bold text-amber-700' : 'text-gray-300'}`}>{num(row.deduction_days) ? n(num(row.deduction_days)) : '—'}</td>
                           <td className={`${CELL} tabular-nums text-emerald-700`}>{n(num(row.present_days))}</td>

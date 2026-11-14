@@ -1035,11 +1035,12 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
         COUNT(a.review_flag) AS flagged_days,
         COUNT(CASE WHEN a.permit_used='free_day' THEN 1 END) AS free_days_used,
         COUNT(CASE WHEN a.permit_used='leave_balance' THEN 1 END) AS balance_days_used,
-        s.biometric_user_no, s.base_salary, s.free_days_per_month, s.bonus_scheme, COALESCE(s.hire_date, s.joined_at) AS hired,
+        s.biometric_user_no, s.base_salary AS file_base_salary, MAX(ss.base_salary) AS structure_base_salary, s.free_days_per_month, s.bonus_scheme, COALESCE(s.hire_date, s.joined_at) AS hired,
         s.hire_date AS hire_date_raw, s.termination_date, s.is_active,
         COUNT(a.id) AS total_records
       FROM staff s
       LEFT JOIN hr_departments d ON d.id=s.department_id AND d.tenant_id=s.tenant_id
+      LEFT JOIN salary_structures ss ON ${STRUCTURE_FOR_MONTH_ON}
       LEFT JOIN attendance_logs a ON a.staff_id=s.id AND a.tenant_id=s.tenant_id
         AND a.date >= ? AND a.date < ? + INTERVAL 1 MONTH
         -- Days outside his employment are not read (the payroll run reads the same days).
@@ -1047,7 +1048,7 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
         AND (s.termination_date IS NULL OR (s.is_active=1 AND s.termination_date < ?) OR a.date <= s.termination_date)
       WHERE s.tenant_id=? AND s.deleted_at IS NULL AND (s.is_active=1 OR (s.termination_date >= ? AND s.termination_date < ? + INTERVAL 1 MONTH))${reach.sql}
       GROUP BY s.id ORDER BY s.name
-    `, [`${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, req.tenantId,
+    `, [...structureParams(y, m), `${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, req.tenantId,
       `${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, ...reach.params]);
     // The free days each employee has this month (the policy's once six months are worked, or the number HR typed on the employee).
     const monthKey = `${y}-${String(m).padStart(2, '0')}`;
@@ -1086,7 +1087,8 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
     const shown = rows
       .map(row => ({ row, window: employmentWindow({ hireDate: row.hire_date_raw, terminationDate: row.termination_date, isActive: row.is_active, year: y, month: m }) }))
       .filter(entry => entry.window.include);
-    res.json(shown.map(({ row: { hired, hire_date_raw: hireDate, ...row }, window }) => ({
+    const priced = full => (full.structure_base_salary != null ? full.structure_base_salary : (Number(full.file_base_salary) > 0 ? full.file_base_salary : null));
+    res.json(shown.map(({ row: full, window }) => { const { hired, hire_date_raw: hireDate, structure_base_salary: structureBase, ...row } = full; return {
       ...row,
       // The days of the month he belongs to, at most 30 (a full month is 30; fewer when he joined or left during it): the sheet's estimate pays only those.
       paid_days: window.paidDays,
@@ -1100,9 +1102,13 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
       leave_balance: balances.get(row.id) || { entitlement: Number(policy.annual_leave_days) || 21, annualLeaveDays: 0, freeDays: 0, balanceDays: 0, used: 0, remaining: Number(policy.annual_leave_days) || 21 },
       // HR has not filled departments in: the job says where the employee sits (lib/staffDepartment.js).
       department_name: departmentOf({ departmentName: row.department_name, role: row.role }),
-      base_salary: !seesPay || row.base_salary == null ? null : Number(row.base_salary),
+      // The salary the run will pay (an approved structure covering the month, else the file's figure — lib/payrollSalary.js), where it comes from, and the file's own figure when
+      // it differs, so a raise typed on the file under an older approved structure is seen as not yet paid.
+      base_salary: !seesPay || priced(full) == null ? null : Number(priced(full)),
+      salary_source: !seesPay || priced(full) == null ? null : (structureBase != null ? 'salary_structure' : 'staff_file'),
+      file_base_salary: seesPay && structureBase != null && row.file_base_salary != null && Number(row.file_base_salary) !== Number(structureBase) ? Number(row.file_base_salary) : null,
       free_days_allowed: freeDaysFor({ policy, month: monthKey, hired: hired ? String(hired instanceof Date ? hired.toISOString() : hired).slice(0, 10) : null, override: row.free_days_per_month }),
-    })));
+    }; }));
   } catch (e) { logger.error('[hr/payroll]', e.message); hrError(res, e); }
 });
 
