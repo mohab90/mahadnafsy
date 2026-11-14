@@ -203,10 +203,10 @@ export default function HrPolicyPanel({ notify }: { notify: Notify }) {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {numberField('annual_leave_days', 'الإجازة السنوية')}
             {numberField('sick_leave_days', 'الإجازة المرضية')}
-            {numberField('work_days_per_month', 'أيام العمل/الشهر', 0.5)}
+            {numberField('work_days_per_month', 'أيام العمل/الشهر (للتنبيه فقط، اليوم = المرتب ÷ 30)', 0.5)}
             {numberField('workday_minutes', 'دقائق يوم العمل')}
             {numberField('grace_minutes', 'دقائق السماح')}
-            {numberField('overtime_multiplier', 'معامل الإضافي', 0.1)}
+            {numberField('overtime_multiplier', 'معامل الإضافي (غير مستخدم في الحساب)', 0.1)}
             {numberField('audit_retention_days', 'حفظ سجلات التدقيق/يوم')}
             <label className="text-xs text-gray-600 col-span-2">
               تاريخ السريان
