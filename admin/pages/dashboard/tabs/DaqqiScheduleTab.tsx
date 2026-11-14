@@ -684,7 +684,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
               do the lecturer and the reception. «المحصّل» and «المتبقي» stay
               apart, as asked on 30 Sep. Only a screen under 1,280px, too narrow for eleven, still scrolls. */}
           <div className="overflow-x-auto rounded-xl border border-gray-200 xl:overflow-x-visible">
-            <table data-table-id="daqqi-schedule" className="w-full table-fixed text-sm min-w-[1100px] xl:min-w-0">
+            <table className="w-full table-fixed text-sm min-w-[1100px] xl:min-w-0" data-table-id="daqqi-schedule">
               <colgroup>
                 {/* The last column is the widest: its icons and the week's two answers sit on one line. */}
                 <col className="w-[4%]" /><col className="w-[17%]" /><col className="w-[9%]" /><col className="w-[5%]" /><col className="w-[10%]" /><col className="w-[8%]" />

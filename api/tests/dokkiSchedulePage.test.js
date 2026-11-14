@@ -91,7 +91,7 @@ test('the table is eleven columns at the page\'s width, not thirteen over 1,050p
   const page = read('admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx');
   const table = page.slice(page.indexOf('<table className="w-full table-fixed'), page.indexOf('</thead>', page.indexOf('<table className="w-full table-fixed')));
   // The last column holds the round's icons and the week's two answers on ONE line, so it is the widest.
-  assert.match(table, /^<table className="w-full table-fixed text-sm min-w-\[1100px\] xl:min-w-0">/);
+  assert.match(table, /^<table className="w-full table-fixed text-sm min-w-\[1100px\] xl:min-w-0" data-table-id="daqqi-schedule">/);
   assert.doesNotMatch(page, /min-w-\[1050px\]/);
   const shares = [...table.matchAll(/<col className="w-\[(\d+)%\]" \/>/g)].map(match => Number(match[1]));
   // Eleven since the hall got a column of its own («خلي عمود القاعه عمود لوحده»).

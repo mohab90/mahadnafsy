@@ -12,12 +12,13 @@ for (const key of ['HOST', 'PORT', 'USER', 'PASSWORD', 'NAME']) {
 }
 const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 const skip = !ENABLED && 'no DB_* configured';
-const { startApp, signInStaff, ensureTenant } = require('./support/http');
+const { startApp, signInStaff, signInCustomer, ensureTenant } = require('./support/http');
 
 const T = 'tenant-table-layouts-it';
-let pool; let app; let admin; let manager; let sales; let other;
+let pool; let app; let admin; let manager; let sales; let other; let customer;
 
 const URL = '/api/admin/table-layouts';
+const READ = '/api/staff/table-layouts';
 const tableUrl = id => `${URL}/${encodeURIComponent(id)}`;
 
 before(async () => {
@@ -29,6 +30,7 @@ before(async () => {
   manager = await signInStaff(pool, app, { tenantId: T, id: 'st-tl-mgr', role: 'MANAGER', name: 'مدير عام' });
   sales = await signInStaff(pool, app, { tenantId: T, id: 'st-tl-sales', role: 'SALES', name: 'مبيعات' });
   other = await signInStaff(pool, app, { tenantId: T, id: 'st-tl-acc', role: 'ACCOUNTANT', name: 'محاسب' });
+  customer = await signInCustomer(pool, app, { tenantId: T, id: 'cu-tl-1' });
 });
 after(async () => {
   if (!ENABLED) return;
@@ -37,10 +39,10 @@ after(async () => {
 });
 
 test('anyone signed in as staff reads the layouts; nobody else does', { skip }, async () => {
-  const read = await app.call('GET', URL, { session: sales });
+  const read = await app.call('GET', READ, { session: sales });
   assert.equal(read.status, 200, read.text);
   assert.deepEqual(read.body, {}, 'nothing approved yet is an empty map');
-  assert.equal((await app.call('GET', URL, { tenantId: T })).status, 401, 'without a session there is nothing to read');
+  assert.equal((await app.call('GET', READ, { tenantId: T })).status, 401, 'without a session there is nothing to read');
 });
 
 test('only the management saves or resets a table', { skip }, async () => {
@@ -50,7 +52,7 @@ test('only the management saves or resets a table', { skip }, async () => {
     const del = await app.call('DELETE', tableUrl('overview:0'), { session: who });
     assert.equal(del.status, 403);
   }
-  assert.deepEqual((await app.call('GET', URL, { session: sales })).body, {}, 'a refused save changed nothing');
+  assert.deepEqual((await app.call('GET', READ, { session: sales })).body, {}, 'a refused save changed nothing');
 });
 
 test('the admin saves, everybody reads it back, and a reset brings the table back to its defaults', { skip }, async () => {
@@ -59,27 +61,30 @@ test('the admin saves, everybody reads it back, and a reset brings the table bac
   assert.equal(put.status, 200, put.text);
   assert.deepEqual(put.body, { 'daqqi-schedule:0': columns });
 
-  const seen = await app.call('GET', URL, { session: sales });
+  const seen = await app.call('GET', READ, { session: sales });
   assert.deepEqual(seen.body['daqqi-schedule:0'], columns, 'the very next read by another member of staff has the saved sizes');
+
+  assert.deepEqual((await app.call('GET', READ, { session: customer })).body, {}, 'a signed-in client who is not staff is shown nothing');
+  assert.equal((await app.call('PUT', tableUrl('daqqi-schedule:0'), { session: customer, body: { columns: { a: 100 } } })).status, 403, 'nor may he save');
 
   const second = await app.call('PUT', tableUrl('leads:1'), { session: manager, body: { columns: { 'الهاتف': 140 } } });
   assert.equal(second.status, 200, second.text);
-  const both = (await app.call('GET', URL, { session: other })).body;
+  const both = (await app.call('GET', READ, { session: other })).body;
   assert.deepEqual(Object.keys(both).sort(), ['daqqi-schedule:0', 'leads:1'], 'a second table is added beside the first');
 
   const replaced = await app.call('PUT', tableUrl('daqqi-schedule:0'), { session: admin, body: { columns: { 'الاسم': 150 } } });
   assert.equal(replaced.status, 200);
-  assert.deepEqual((await app.call('GET', URL, { session: sales })).body['daqqi-schedule:0'], { 'الاسم': 150 }, 'a save replaces that table\'s sizes');
+  assert.deepEqual((await app.call('GET', READ, { session: sales })).body['daqqi-schedule:0'], { 'الاسم': 150 }, 'a save replaces that table\'s sizes');
 
   const del = await app.call('DELETE', tableUrl('daqqi-schedule:0'), { session: admin });
   assert.equal(del.status, 200, del.text);
-  const after = (await app.call('GET', URL, { session: sales })).body;
+  const after = (await app.call('GET', READ, { session: sales })).body;
   assert.equal(after['daqqi-schedule:0'], undefined, 'a reset removes the table');
   assert.deepEqual(after['leads:1'], { 'الهاتف': 140 }, 'and only that table');
 });
 
 test('what is not a table id, a column key or a sensible width is refused whole', { skip }, async () => {
-  const before = (await app.call('GET', URL, { session: sales })).body;
+  const before = (await app.call('GET', READ, { session: sales })).body;
   const bad = [
     [tableUrl('a b'), { 'x': 100 }, 'a space in the table id'],
     [tableUrl('x'.repeat(81)), { 'x': 100 }, 'a table id too long'],
@@ -97,7 +102,7 @@ test('what is not a table id, a column key or a sensible width is refused whole'
   }
   assert.equal((await app.call('PUT', tableUrl('t:0'), { session: admin, body: { columns: [100] } })).status, 400, 'an array is not a column map');
   assert.equal((await app.call('PUT', tableUrl('t:0'), { session: admin, body: {} })).status, 400, 'no columns key');
-  assert.deepEqual((await app.call('GET', URL, { session: sales })).body, before, 'none of them was stored');
+  assert.deepEqual((await app.call('GET', READ, { session: sales })).body, before, 'none of them was stored');
 });
 
 test('a save is in the audit log under the one who made it', { skip }, async () => {

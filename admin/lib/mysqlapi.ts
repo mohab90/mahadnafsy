@@ -1406,7 +1406,7 @@ export const mysqlAdmin = {
     apiFetch<SectionTabsWire>('/admin/section-tabs', { method: 'PUT', body: JSON.stringify(data) }, A),
 
   // ── Column widths of the tables, approved by the management for everybody ──
-  getTableLayouts: () => apiFetch<Record<string, Record<string, number>>>('/admin/table-layouts', {}, A),
+  getTableLayouts: () => apiFetch<Record<string, Record<string, number>>>('/staff/table-layouts', {}, A),
   saveTableLayout: (tableId: string, columns: Record<string, number>) =>
     apiFetch<Record<string, Record<string, number>>>(`/admin/table-layouts/${encodeURIComponent(tableId)}`, { method: 'PUT', body: JSON.stringify({ columns }) }, A),
   resetTableLayout: (tableId: string) =>

@@ -2,7 +2,7 @@
 /**
  * Column widths of the staff panel's tables, fixed by the management for everybody.
  *
- * Reading is open to any signed-in staff, because every screen draws its tables with these widths. Saving and
+ * Reading (/api/staff/table-layouts) is open to any signed-in staff, because every screen draws its tables with these widths. Saving and
  * resetting are the management's (the owner, and the admin and manager roles — requireSuperAdmin, the same people
  * the panel calls isAdmin): a width that changes under a colleague's hands is a decision, not a preference.
  * The rules for what may be stored are in lib/tableLayouts.js. The audit row is written by the admin middleware
@@ -11,9 +11,9 @@
 const express = require('express');
 const router = express.Router();
 
-const { requireAuth, requireSuperAdmin, requireAdminOrStaff } = require('../middleware/auth');
+const { requireAuth, requireSuperAdmin, isInstituteOwner } = require('../middleware/auth');
 const { getTenantSetting, setTenantSetting } = require('../lib/tenantSettings');
-const { cached, cacheInvalidate } = require('../lib/db');
+const { pool, cached, cacheInvalidate } = require('../lib/db');
 const { sendRouteError } = require('../lib/helpers');
 const { SECTION, MAX_TABLES, validKey, parseColumns, sanitizeLayouts } = require('../lib/tableLayouts');
 
@@ -24,8 +24,20 @@ async function write(req, layouts) {
   cacheInvalidate(cacheKey(req.tenantId));
 }
 
-router.get('/api/admin/table-layouts', requireAuth, requireAdminOrStaff, async (req, res) => {
+// The employee's own read, like the rest of /api/staff/...: whoever is not on the staff gets nothing, not an error.
+async function isStaffMember(req) {
+  const { uid, email } = req.user || {};
+  if (isInstituteOwner({ email, uid, tenantId: req.tenantId })) return true;
+  const address = String(email || '').toLowerCase().trim();
+  if (!address) return false;
+  const [[row]] = await pool.query(
+    'SELECT id FROM staff WHERE tenant_id=? AND LOWER(TRIM(email))=? AND is_active=1 AND deleted_at IS NULL LIMIT 1', [req.tenantId, address]);
+  return !!row;
+}
+
+router.get('/api/staff/table-layouts', requireAuth, async (req, res) => {
   try {
+    if (!await isStaffMember(req)) return res.json({});
     res.json(await cached(cacheKey(req.tenantId), 60 * 1000, () => readStored(req.tenantId)));
   } catch (error) { sendRouteError(res, error); }
 });
