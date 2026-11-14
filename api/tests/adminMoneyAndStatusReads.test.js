@@ -76,7 +76,8 @@ test('a refunded payment is never counted as money collected', () => {
   // over collected money only.
   // 10 since 3 Nov 2026: the collection officer's own client list («my-collection-clients», read by nothing) is gone.
   // 6 since 8 Nov 2026: what a client owes is the server's (api/lib/clientItems.js, `moneyItems` on every row); the admin's screens no longer sum rows for it.
-  assert.ok(paymentSums >= 6, `expected the admin's payment sums, found ${paymentSums}`);
+  // 5 since 14 Nov 2026: the payment dialog no longer works out a video-access map from the client's payments (it was never sent; the server opens lectures by what was paid).
+  assert.ok(paymentSums >= 5, `expected the admin's payment sums, found ${paymentSums}`);
   assert.deepEqual(unguarded, [],
     'these sum payments without asking whether the money was collected: ' + unguarded.join(', '));
 

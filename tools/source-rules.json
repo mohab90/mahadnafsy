@@ -2458,7 +2458,7 @@
    {
     "file": "api/routes/hr/reports.js",
     "must": {
-     "source": "SELECT COALESCE\\(SUM\\(total_days\\),0\\) AS used_days[\\s\\S]*type='ANNUAL' AND status='APPROVED'",
+     "source": "leaveBalanceOf\\(pool, \\{ tenantId: req\\.tenantId, staffId: staff\\.id",
      "flags": ""
     }
    },
@@ -14977,7 +14977,7 @@
    {
     "file": "api/routes/lead-capture-crm.js",
     "must": {
-     "source": "used_at IS NULL AND expires_at>NOW\\(\\)",
+     "source": "\\(used_at IS NULL OR used_by_order_id <=> \\?\\) AND expires_at>NOW\\(\\)",
      "flags": ""
     }
    }
@@ -22400,7 +22400,7 @@
      "admin/pages/dashboard/tabs/orders/usePaymentsDesk.ts"
     ],
     "must": {
-     "source": "adminPost\\(`\\/admin\\/orders\\/\\$\\{row\\.id\\}\\/confirm-payment`, \\{\\}\\)",
+     "source": "adminPost(<[^>]*>)?\\(`\\/admin\\/orders\\/\\$\\{row\\.id\\}\\/confirm-payment`, \\{\\}\\)",
      "flags": ""
     }
    },

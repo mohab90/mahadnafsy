@@ -152,7 +152,7 @@ test('confirming an order that has no client yet reaches the payment step instea
 });
 
 test('a transfer must be linked unless the caller is the manager or the box is cash; a linked transfer must exist and be free', async () => {
-  const collection = { ...ACCOUNTANT, id: 'st-coll', role: 'COLLECTION' };
+  const collection = { ...ACCOUNTANT, id: 'st-coll' }; // an accountant: not a manager, so a bank or wallet transfer must be linked (a collection officer approves nothing here)
   const base = [[/FROM orders WHERE id=\?/, [{ id: 'o-1', status: 'PENDING', subscriber_id: 'sub-1', staff_id: null, payment_method: 'Vodafone Cash', amount: '500.00', currency: 'EGP', branch_id: 'branch-daqqi' }]],
     [/FROM subscribers WHERE tenant_id=\?/, [{ id: 'sub-1', branch_id: 'branch-daqqi', assigned_sales_id: null, assigned_cs_id: null }]]];
   answerWith(base);
