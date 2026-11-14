@@ -76,6 +76,7 @@ const allPrimaries: Primary[] = [
       ['refunds', 'الاسترجاعات', XCircle],
       ['commissions', 'عمولات ومكافآت الفريق', Percent],
       ['advances', 'سلف الموظفين', HandCoins],
+      ['salaries', 'صرف مرتبات', Wallet],
     ],
   },
   {

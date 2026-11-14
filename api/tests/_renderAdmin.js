@@ -7,8 +7,8 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const nm = path.join(ROOT, 'admin', 'node_modules');
 
-/** Returns { module, React, markup(element) } or null where the admin's dependencies are not installed. */
-function renderAdmin(relativeFile) {
+/** Returns { module, React, markup(element) } or null where the admin's dependencies are not installed. automaticJsx: for a file that reaches shared/ui (written for the automatic JSX runtime, no React import). */
+function renderAdmin(relativeFile, { automaticJsx = false } = {}) {
   let esbuild; let React; let server;
   try {
     esbuild = require(path.join(nm, 'esbuild'));
@@ -16,7 +16,7 @@ function renderAdmin(relativeFile) {
     server = require(path.join(nm, 'react-dom', 'server'));
   } catch { return null; }
   const out = esbuild.buildSync({
-    entryPoints: [path.join(ROOT, relativeFile)], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'transform',
+    entryPoints: [path.join(ROOT, relativeFile)], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: automaticJsx ? 'automatic' : 'transform',
     logLevel: 'silent', nodePaths: [nm], define: { 'import.meta.env': '{}' }, external: ['react', 'react-dom'],
   });
   const module = { exports: {} };

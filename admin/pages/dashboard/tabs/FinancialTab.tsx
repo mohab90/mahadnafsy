@@ -21,6 +21,7 @@ import type { PaymentHistoryEntry, ExpenseItem, OrderItem, SubscriberItem } from
 import { useBranchAccounting } from './financial/useBranchAccounting';
 import { fetchClientsByIds } from '../useClientsByIds';
 import { BRANCH_SUB_TABS, branchMatches, type FinancialSubTab } from './financial/financialTabUtils';
+import SalaryPayoutsPanel from './financial/SalaryPayoutsPanel';
 import { useExpensesPage } from './financial/useExpensesPage';
 import { useAggregateFinance } from '../../../hooks/useAggregateFinance';
 import { blankPaymentDraft, type PaymentDraft } from '../../../components/PaymentModal';
@@ -475,6 +476,8 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
       {financialSubTab === 'refunds' && (
         <FinancialRefundsPanel notify={notifyLegacy} branch={branchFilter || undefined} />
       )}
+
+      {financialSubTab === 'salaries' && <SalaryPayoutsPanel notify={notify} />}
 
       {financialSubTab === 'advances' && (
         <FinanceAdvancesPanel notify={notify} canDisburse financeMode />

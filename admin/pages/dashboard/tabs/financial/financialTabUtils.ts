@@ -22,6 +22,7 @@ export type FinancialSubTab =
   | 'budget'
   | 'refunds'
   | 'advances'
+  | 'salaries'
   | 'operations';
 
 /**

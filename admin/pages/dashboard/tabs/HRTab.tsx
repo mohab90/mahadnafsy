@@ -21,6 +21,7 @@ import HrStaffBasicsPanel from './hr-sections/HrStaffBasicsPanel';
 import HrMonthSheet from './hr-sections/HrMonthSheet';
 import HrInstructorPayPanel from './hr-sections/HrInstructorPayPanel';
 import HrStaffCard, { type StaffBasics, type StaffMonth } from './hr-sections/HrStaffCard';
+import { SalaryPayoutDialog } from './financial/SalaryPayoutDialog';
 import { departmentOfRole, departmentRank, isLecturerRole } from '../../../../shared/staffDepartment';
 import { ROLE_LABELS, ROLE_COLORS } from './hr-sections/hrLabels';
 import { fmtMoney } from './hr-sections/hrFormat';
@@ -89,6 +90,8 @@ const HrTab: React.FC<Props> = ({ notify }) => {
   // report claimed one was visible to anyone holding view_hr; there is none in
   // this screen at all.
   const [showAddStaff, setShowAddStaff] = useState(false);
+  // «صرف»: the employee whose approved salary is being paid out of a box.
+  const [paying, setPaying] = useState<{ id: string; name: string } | null>(null);
   // The directory first; /dashboard/hr/<section> opens that section — the
   // settings hub links «سياسة الحضور والخصومات» straight to attendance.
   const { param: sectionParam } = useParams<{ param?: string }>();
@@ -333,7 +336,8 @@ const HrTab: React.FC<Props> = ({ notify }) => {
                     basics={basicsById.get(member.id)} month={monthById.get(member.id)}
                     performance={perfByStaff.get(member.id)} showPay={canManageFinance}
                     onOpen={() => navigate(`/staff/${member.id}`)}
-                    onEdit={() => navigate(`/staff/${member.id}?tab=settings`)} />
+                    onEdit={() => navigate(`/staff/${member.id}?tab=settings`)}
+                    onPay={canManageFinance ? () => setPaying({ id: member.id, name: member.name }) : undefined} />
                 </React.Fragment>
               );
             })}
@@ -500,6 +504,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
             : `تم إنشاء ${result.name} — بدون حساب دخول`);
         }}
       />
+      {paying && <SalaryPayoutDialog payee="employee" staffId={paying.id} staffName={paying.name} onClose={() => setPaying(null)} onDone={() => notify('success', `تم صرف مرتب ${paying.name}`)} />}
     </div>
   );
 };

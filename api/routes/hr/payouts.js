@@ -92,6 +92,22 @@ router.get('/api/admin/hr/payouts/due', ...readers, async (req, res) => {
   } catch (e) { logger.error('[hr/payouts/due]', e.message); hrError(res, e); }
 });
 
+// The month's payouts, newest first (the accounts' «صرف مرتبات» screen): who, how much, from which box, by whom; a voided one is listed and counts for nothing.
+router.get('/api/admin/hr/payouts', ...readers, async (req, res) => {
+  try {
+    const { year, month } = period(req.query);
+    if (!validPeriod({ year, month })) return res.status(400).json({ error: 'اختار الشهر' });
+    const [rows] = await pool.query(
+      `SELECT p.id, p.payee_type, p.staff_id, s.name, p.amount, p.currency, p.box_method, p.note, p.paid_by, p.paid_at, p.voided_at
+         FROM salary_payouts p LEFT JOIN staff s ON s.id = p.staff_id AND s.tenant_id = p.tenant_id
+        WHERE p.tenant_id = ? AND p.period_year = ? AND p.period_month = ? ORDER BY p.paid_at DESC LIMIT 500`, [req.tenantId, year, month]);
+    res.json(rows.map(row => ({
+      id: row.id, payee: row.payee_type, staffId: row.staff_id, name: row.name, amount: Number(row.amount), currency: row.currency, box: row.box_method,
+      note: row.note, paidBy: row.paid_by, paidAt: row.paid_at, voided: Boolean(row.voided_at),
+    })));
+  } catch (e) { logger.error('[hr/payouts/list]', e.message); hrError(res, e); }
+});
+
 router.post('/api/admin/hr/payouts', ...payers, async (req, res) => {
   const conn = await pool.getConnection();
   let lockName = null;
