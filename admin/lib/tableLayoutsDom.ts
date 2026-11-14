@@ -170,7 +170,7 @@ export function installTableLayouts(options: LayoutOptions): LayoutController {
     layer.className = 'tl-overlay';
     layer.style.cssText = cssText({ 'position': 'fixed', 'inset': '0', 'pointer-events': 'none', 'z-index': '70', 'font-family': 'inherit' });
     toggle = button('تعديل مقاسات الأعمدة', () => { editing = !editing; if (!editing) endEditing(); sync(); }, true);
-    toggle.style.cssText += `;position:fixed;left:16px;bottom:16px;pointer-events:auto;box-shadow:0 4px 14px rgb(0 0 0 / .2);padding:9px 14px;display:none`;
+    toggle.style.cssText += `;position:fixed;left:84px;bottom:24px;pointer-events:auto;box-shadow:0 4px 14px rgb(0 0 0 / .2);padding:9px 14px;display:none`;
     layer.appendChild(toggle);
     document.body.appendChild(layer);
   }
@@ -193,10 +193,14 @@ export function installTableLayouts(options: LayoutOptions): LayoutController {
       if (!handle) return;
       const box = cell.getBoundingClientRect();
       const rtl = getComputedStyle(managed.table).direction === 'rtl';
-      handle.style.display = visible ? 'block' : 'none';
+      const edge = rtl ? box.left : box.right;
+      // A column scrolled out of the card around the table has its edge out of sight: no handle floats over the page for it.
+      const frame = managed.table.parentElement?.getBoundingClientRect();
+      const inside = !frame || (edge >= frame.left - 1 && edge <= frame.right + 1);
+      handle.style.display = visible && inside ? 'block' : 'none';
       handle.style.top = `${box.top}px`;
       handle.style.height = `${box.height}px`;
-      handle.style.left = `${(rtl ? box.left : box.right) - HANDLE / 2}px`;
+      handle.style.left = `${edge - HANDLE / 2}px`;
     });
   }
 
@@ -206,7 +210,7 @@ export function installTableLayouts(options: LayoutOptions): LayoutController {
     if (edit.busy) return;
     edit.busy = true;
     say(edit, '…');
-    try { await task(); say(edit, done); } catch (error) { say(edit, error instanceof Error && error.message ? error.message : 'تعذر الحفظ'); }
+    try { await task(); sync(); say(edit, done); } catch (error) { say(edit, error instanceof Error && error.message ? error.message : 'تعذر الحفظ'); }
     edit.busy = false;
   }
 
@@ -241,7 +245,7 @@ export function installTableLayouts(options: LayoutOptions): LayoutController {
         delete layouts[edit.managed.id];
         edit.draft = freshDraft(edit.managed);
       }, 'رجع للمقاسات الأصلية')),
-      button('إلغاء', () => { edit.draft = freshDraft(edit.managed); say(edit, ''); }),
+      button('إلغاء', () => { edit.draft = freshDraft(edit.managed); sync(); say(edit, ''); }),
       message,
     );
     layer?.appendChild(toolbar);
