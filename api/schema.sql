@@ -2890,6 +2890,7 @@ CREATE TABLE `instructor_fees` (
   `paid_by` varchar(100) DEFAULT NULL,
   `paid_at` datetime DEFAULT NULL,
   `payroll_run_id` varchar(36) DEFAULT NULL,
+  `payout_id` varchar(36) DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
   PRIMARY KEY (`id`),
@@ -4945,6 +4946,37 @@ CREATE TABLE `salary_advances` (
   KEY `idx_advances_payroll_run` (`tenant_id`,`deducted_payroll_run_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `salary_payouts` (migration 390: a salary paid out of a cash box, for one person and one month)
+--
+
+CREATE TABLE `salary_payouts` (
+  `id` varchar(36) NOT NULL,
+  `tenant_id` varchar(64) NOT NULL,
+  `payee_type` enum('employee','lecturer') NOT NULL,
+  `staff_id` varchar(36) NOT NULL,
+  `payroll_run_id` varchar(36) DEFAULT NULL,
+  `payroll_item_id` varchar(36) DEFAULT NULL,
+  `period_month` tinyint(3) unsigned NOT NULL,
+  `period_year` smallint(5) unsigned NOT NULL,
+  `amount` decimal(14,2) NOT NULL,
+  `currency` varchar(3) NOT NULL DEFAULT 'EGP',
+  `box_method` varchar(191) NOT NULL,
+  `withdrawal_id` varchar(36) DEFAULT NULL,
+  `journal_entry_id` varchar(36) DEFAULT NULL,
+  `idempotency_key` varchar(64) DEFAULT NULL,
+  `note` varchar(500) DEFAULT NULL,
+  `paid_by` varchar(255) DEFAULT NULL,
+  `paid_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `voided_at` datetime DEFAULT NULL,
+  `voided_by` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_salary_payouts_idempotency` (`tenant_id`,`idempotency_key`),
+  KEY `idx_salary_payouts_person` (`tenant_id`,`staff_id`,`period_year`,`period_month`),
+  KEY `idx_salary_payouts_item` (`tenant_id`,`payroll_item_id`),
+  KEY `idx_salary_payouts_run` (`tenant_id`,`payroll_run_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Table structure for table `salary_structures`

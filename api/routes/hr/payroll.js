@@ -612,15 +612,17 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
            FROM payroll_items WHERE tenant_id=? AND payroll_run_id=?`,
         [tenantId, runId]
       );
-      const netTotal = Number(payrollTotals?.net_total || 0);
+      // What was already paid out of a box to these slips (routes/hr/payouts.js) booked its own entry (cost against cash); this entry books the rest.
+      const [[paidOut]] = await conn.query(
+        "SELECT COALESCE(SUM(amount), 0) AS total FROM salary_payouts WHERE tenant_id=? AND payroll_run_id=? AND payee_type='employee' AND voided_at IS NULL", [tenantId, runId]);
+      const paidOutTotal = Number(paidOut?.total || 0);
+      const netTotal = Math.max(0, Number((Number(payrollTotals?.net_total || 0) - paidOutTotal).toFixed(2)));
       const advanceTotal = Number(payrollTotals?.advance_total || 0);
       const statutoryTotal = Number(payrollTotals?.statutory_total || 0);
       const earnedExpense = Number((netTotal + advanceTotal + statutoryTotal).toFixed(2));
       if (earnedExpense > 0) {
-        const journalLines = [
-          { account_code: '5100', account_name: 'تكلفة رواتب الموظفين', debit: earnedExpense, credit: 0 },
-          { account_code: '1100', account_name: 'نقدية وبنوك', debit: 0, credit: netTotal },
-        ];
+        const journalLines = [{ account_code: '5100', account_name: 'تكلفة رواتب الموظفين', debit: earnedExpense, credit: 0 }];
+        if (netTotal > 0) journalLines.push({ account_code: '1100', account_name: 'نقدية وبنوك', debit: 0, credit: netTotal });
         if (advanceTotal > 0) {
           journalLines.push({ account_code: '1300', account_name: 'سلف موظفين مدينة', debit: 0, credit: advanceTotal });
         }
@@ -652,6 +654,11 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
       if (recovery.recovered > recovery.settled) logger.warn(`[payroll] ${recovery.recovered - recovery.settled} سلفة اتسدد جزء منها بس — الباقي هيتخصم من المرتبات الجاية`);
     }
     if (status === 'CANCELLED') {
+      const [[payouts]] = await conn.query("SELECT COUNT(*) AS n FROM salary_payouts WHERE tenant_id=? AND payroll_run_id=? AND voided_at IS NULL", [tenantId, runId]);
+      if (Number(payouts?.n) > 0) {
+        await conn.rollback(); transactionStarted = false;
+        return res.status(409).json({ error: 'في مرتبات اتصرفت من المسير ده من الخزن — الغي الصرف الأول', code: 'PAYROLL_HAS_PAYOUTS' });
+      }
       await conn.query(
         "UPDATE crm_commissions SET status='PENDING',payroll_run_id=NULL WHERE payroll_run_id=? AND tenant_id=? AND status='INCLUDED_IN_PAYROLL'",
         [runId, tenantId]

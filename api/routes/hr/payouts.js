@@ -1,0 +1,162 @@
+'use strict';
+// «صرف» — paying an employee's salary or a lecturer's fees out of a cash box (lib/salaryPayout.js). The HR employees list and the accounts' payout dialog both call this.
+const { Router } = require('express');
+const { createHash } = require('node:crypto');
+const router = Router();
+const { hrError, requirePermission, requireAnyPermission, logger, pool, requireAuth, requireAdminOrStaff, logFinancialAudit, uuidv4 } = require('./_shared');
+const { resolveFinancialScope } = require('../../lib/financialScope');
+const { writeAuditEvent } = require('../../lib/auditTrail');
+const { dateOnlyInTimeZone } = require('../../lib/dates');
+const { isSelfMutation } = require('../../lib/hrSelfMutation');
+const { employeeDue, lecturerDue, paySalary, voidSalaryPayout } = require('../../lib/salaryPayout');
+
+const readers = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'view_hr')];
+const payers = [requireAuth, requireAdminOrStaff, requirePermission('manage_financial')];
+const period = query => ({ year: Number(query.year), month: Number(query.month) });
+const validPeriod = ({ year, month }) => Number.isInteger(year) && year >= 2000 && year <= 2100 && Number.isInteger(month) && month >= 1 && month <= 12;
+const TEACHING_ROLES = "('INSTRUCTOR','TRAINER','EXPERT','CONSULTANT')";
+
+/** Salaries leave the institute's boxes, which only the main books touch (the same rule as every box change, routes/finance/budgets.js). */
+function mainBooksOnly(req) {
+  const scope = resolveFinancialScope(req, { requestedBranch: null });
+  return !scope.branchId && scope.kind === 'all';
+}
+
+// The people to choose from, with what is owed to each for the month: «موظف» is every employee who has a slip, «محاضر» every lecturer who has fees.
+router.get('/api/admin/hr/payouts/payees', ...readers, async (req, res) => {
+  try {
+    const { year, month } = period(req.query);
+    if (!validPeriod({ year, month })) return res.status(400).json({ error: 'اختار الشهر' });
+    const payee = req.query.payee === 'lecturer' ? 'lecturer' : 'employee';
+    const tenantId = req.tenantId;
+    if (payee === 'employee') {
+      const [rows] = await pool.query(
+        `SELECT s.id AS staff_id, s.name, s.role, s.is_active,
+                pi.net_salary, pr.status AS run_status,
+                (SELECT COALESCE(SUM(sp.amount), 0) FROM salary_payouts sp WHERE sp.tenant_id = pi.tenant_id AND sp.payroll_item_id = pi.id AND sp.voided_at IS NULL) AS paid
+           FROM staff s
+           LEFT JOIN payroll_items pi ON pi.staff_id = s.id AND pi.tenant_id = s.tenant_id
+                AND pi.payroll_run_id IN (SELECT id FROM payroll_runs WHERE tenant_id = ? AND year = ? AND month = ? AND status IN ('APPROVED', 'PAID'))
+           LEFT JOIN payroll_runs pr ON pr.id = pi.payroll_run_id AND pr.tenant_id = pi.tenant_id
+          WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND (s.is_active = 1 OR pi.id IS NOT NULL)
+          ORDER BY s.name`, [tenantId, year, month, tenantId]);
+      return res.json(rows.map(row => {
+        const net = Number(row.net_salary) || 0;
+        const paid = Number(row.paid) || 0;
+        return {
+          staffId: row.staff_id, name: row.name, role: row.role, hasSlip: row.run_status != null, runStatus: row.run_status || null,
+          net, paid, remaining: row.run_status === 'APPROVED' ? Math.max(0, Math.round((net - paid) * 100) / 100) : 0,
+        };
+      }));
+    }
+    const [rows] = await pool.query(
+      `SELECT s.id AS staff_id, s.name, s.role, ir.pay_basis,
+              COALESCE(SUM(CASE WHEN f.status = 'approved' THEN f.total_amount END), 0) AS remaining,
+              COALESCE(SUM(CASE WHEN f.status = 'pending' THEN f.total_amount END), 0) AS waiting,
+              COALESCE(SUM(CASE WHEN f.status = 'paid' THEN f.total_amount END), 0) AS paid,
+              COUNT(f.id) AS fees
+         FROM staff s
+         LEFT JOIN instructor_rates ir ON ir.staff_id = s.id AND ir.tenant_id = s.tenant_id
+         LEFT JOIN instructor_fees f ON f.staff_id = s.id AND f.tenant_id = s.tenant_id AND f.period_year = ? AND f.period_month = ?
+        WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND (s.is_active = 1 OR f.id IS NOT NULL)
+          AND (f.id IS NOT NULL OR ir.id IS NOT NULL OR UPPER(s.role) IN ${TEACHING_ROLES}
+               OR EXISTS (SELECT 1 FROM therapists t WHERE t.tenant_id = s.tenant_id AND t.staff_id = s.id)
+               OR EXISTS (SELECT 1 FROM courses c WHERE c.tenant_id = s.tenant_id AND c.instructor_id = s.id AND c.deleted_at IS NULL))
+        GROUP BY s.id, s.name, s.role, ir.pay_basis ORDER BY s.name`, [year, month, tenantId]);
+    res.json(rows.map(row => ({
+      staffId: row.staff_id, name: row.name, role: row.role, payBasis: row.pay_basis || null, hasSlip: Number(row.fees) > 0,
+      net: Math.round((Number(row.remaining) + Number(row.paid)) * 100) / 100, paid: Number(row.paid), remaining: Number(row.remaining), waiting: Number(row.waiting),
+    })));
+  } catch (e) { logger.error('[hr/payouts/payees]', e.message); hrError(res, e); }
+});
+
+// What is owed to one person for a month, what was already paid (each payout), and the box used last — for the dialog.
+router.get('/api/admin/hr/payouts/due', ...readers, async (req, res) => {
+  try {
+    const { year, month } = period(req.query);
+    if (!validPeriod({ year, month })) return res.status(400).json({ error: 'اختار الشهر' });
+    const staffId = String(req.query.staffId || '');
+    if (!staffId) return res.status(400).json({ error: 'اختار الشخص' });
+    const payee = req.query.payee === 'lecturer' ? 'lecturer' : 'employee';
+    const due = await (payee === 'lecturer' ? lecturerDue : employeeDue)(pool, { tenantId: req.tenantId, staffId, year, month });
+    const [payouts] = await pool.query(
+      `SELECT id, amount, currency, box_method, note, paid_by, paid_at, voided_at FROM salary_payouts
+        WHERE tenant_id = ? AND staff_id = ? AND payee_type = ? AND period_year = ? AND period_month = ? ORDER BY paid_at DESC`, [req.tenantId, staffId, payee, year, month]);
+    const [[last]] = await pool.query(
+      'SELECT box_method, currency FROM salary_payouts WHERE tenant_id = ? AND voided_at IS NULL ORDER BY paid_at DESC LIMIT 1', [req.tenantId]);
+    res.json({
+      due: { ...due, itemId: undefined, runId: undefined, approvedBy: undefined, feeIds: undefined },
+      payouts: payouts.map(row => ({ id: row.id, amount: Number(row.amount), currency: row.currency, box: row.box_method, note: row.note, paidBy: row.paid_by, paidAt: row.paid_at, voided: Boolean(row.voided_at) })),
+      lastBox: last ? { method: last.box_method, currency: last.currency } : null,
+    });
+  } catch (e) { logger.error('[hr/payouts/due]', e.message); hrError(res, e); }
+});
+
+router.post('/api/admin/hr/payouts', ...payers, async (req, res) => {
+  const conn = await pool.getConnection();
+  let lockName = null;
+  try {
+    if (!mainBooksOnly(req)) return res.status(403).json({ error: 'صرف المرتبات من الخزن بيتم من الحسابات الرئيسية بس', code: 'BOXES_MAIN_BOOKS_ONLY' });
+    const body = req.body || {};
+    if (isSelfMutation(req, body.staffId)) return res.status(409).json({ error: 'لا يجوز صرف مرتبك بنفسك', code: 'HR_SELF_MUTATION' });
+    // The same tenant-wide box lock every box change takes (routes/finance/budgets.js): a balance is read, checked and written, and two payouts must not read it together.
+    lockName = `boxes:${createHash('sha256').update(String(req.tenantId)).digest('hex').slice(0, 48)}`;
+    const [[lock]] = await conn.query('SELECT GET_LOCK(?, 10) AS acquired', [lockName]);
+    if (Number(lock?.acquired) !== 1) { lockName = null; return res.status(409).json({ error: 'في تعديل تاني على الخزائن شغال دلوقتي — استنى ثواني وجرّب تاني.', code: 'BOXES_BUSY' }); }
+    await conn.beginTransaction();
+    const actor = req.staffRecord?.name || req.user?.email || 'system';
+    const result = await paySalary(conn, { tenantId: req.tenantId, actor, actorId: req.staffRecord?.id || req.user?.uid || null, today: dateOnlyInTimeZone(), input: body });
+    if (!result.repeated) {
+      const who = result.due?.name || body.staffId;
+      const label = `صرف ${body.payee === 'lecturer' ? 'أتعاب المحاضر' : 'مرتب'} ${who} — ${body.month}/${body.year}: ${result.amount} ${result.due?.currency || 'EGP'} من خزنة ${body.method}`;
+      await conn.query(
+        'INSERT INTO activity_logs (id, tenant_id, action, entity, entity_id, label, actor) VALUES (?,?,?,?,?,?,?)',
+        [uuidv4(), req.tenantId, 'salary_payout', 'salary_payout', result.id, label.slice(0, 500), req.user?.email || actor]);
+      await writeAuditEvent({
+        action: 'hr.salary.payout', entityType: 'salary_payout', entityId: result.id, severity: 'critical', req, db: conn,
+        metadata: { payee: body.payee, staffId: body.staffId, month: Number(body.month), year: Number(body.year), amount: result.amount, box: body.method, journalEntryId: result.journalId },
+      });
+      await logFinancialAudit({
+        entityType: 'salary_payout', entityId: result.id, action: 'paid', oldData: { box_balance: result.before }, newData: { box_balance: result.after, staff_id: body.staffId },
+        amount: result.amount, actor: req.user?.email || actor, tenantId: req.tenantId, db: conn, strict: true,
+      });
+    }
+    await conn.commit();
+    res.json({ ok: true, id: result.id, amount: result.amount, repeated: Boolean(result.repeated), before: result.before ?? null, after: result.after ?? null });
+  } catch (e) {
+    await conn.rollback().catch(() => {});
+    const status = e.statusCode || e.status || 500;
+    if (status >= 500) { logger.error('[hr/payouts]', e.message); return hrError(res, e); }
+    res.status(status).json({ error: e.message, code: e.code });
+  } finally {
+    if (lockName) await conn.query('SELECT RELEASE_LOCK(?)', [lockName]).catch(() => {});
+    conn.release();
+  }
+});
+
+router.post('/api/admin/hr/payouts/:id/void', ...payers, async (req, res) => {
+  const conn = await pool.getConnection();
+  let lockName = null;
+  try {
+    if (!mainBooksOnly(req)) return res.status(403).json({ error: 'الصرف من الخزن بيتلغي من الحسابات الرئيسية بس', code: 'BOXES_MAIN_BOOKS_ONLY' });
+    lockName = `boxes:${createHash('sha256').update(String(req.tenantId)).digest('hex').slice(0, 48)}`;
+    const [[lock]] = await conn.query('SELECT GET_LOCK(?, 10) AS acquired', [lockName]);
+    if (Number(lock?.acquired) !== 1) { lockName = null; return res.status(409).json({ error: 'في تعديل تاني على الخزائن شغال دلوقتي — استنى ثواني وجرّب تاني.', code: 'BOXES_BUSY' }); }
+    await conn.beginTransaction();
+    const actor = req.staffRecord?.name || req.user?.email || 'system';
+    const result = await voidSalaryPayout(conn, { tenantId: req.tenantId, id: req.params.id, actor, today: dateOnlyInTimeZone() });
+    await writeAuditEvent({ action: 'hr.salary.payout_voided', entityType: 'salary_payout', entityId: req.params.id, severity: 'critical', req, db: conn, metadata: {} });
+    await conn.commit();
+    res.json({ ok: true, ...result });
+  } catch (e) {
+    await conn.rollback().catch(() => {});
+    const status = e.statusCode || e.status || 500;
+    if (status >= 500) { logger.error('[hr/payouts/void]', e.message); return hrError(res, e); }
+    res.status(status).json({ error: e.message, code: e.code });
+  } finally {
+    if (lockName) await conn.query('SELECT RELEASE_LOCK(?)', [lockName]).catch(() => {});
+    conn.release();
+  }
+});
+
+module.exports = router;
