@@ -13,6 +13,7 @@ import { DashboardClientTabs, DashboardCommunityAdminPanel, DashboardContentHubR
 import { isProfileTab } from './dashboard/my-profile/profileTabs';
 import { PhysicalBranchProvider } from '../lib/physicalBranch';
 import { useDashboardModel } from './dashboard/shell/useDashboardModel';
+import { DASHBOARD_CONTENT_ID, useTableLayouts } from './dashboard/shell/useTableLayouts';
 const LeadSalesNotificationsPanel = React.lazy(() => import('./dashboard/tabs/leads/LeadSalesNotificationsPanel').then(m => ({ default: m.LeadSalesNotificationsPanel })));
 
 // The shell: the menu, the screen the tab names and the overlays drawn over every screen. Its state and wiring —
@@ -52,6 +53,11 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
     hasPermission, canOpenTab, staffNavTab, ownBranch, visibleMenuGroups, overviewStats,
     exportFilteredOrdersCsv, contentHubSubTab, setContentHubSubTab, handleSubPayment, handleLeadPayment,
   } = useDashboardModel();
+
+  // The management's approved column widths on this screen's tables, and the editing of them for the management only (lib/tableLayoutsDom.ts).
+  // Not before the section is on screen: the early returns below draw a loader first.
+  const staffReady = !(!isAdmin && authUser && staffSelfLoading) && !(isAdmin && !remoteReady);
+  useTableLayouts(String(activeTab), isAdmin, staffReady);
 
   // -- Quick installment plan creator from Dashboard table ------------------
   // Show loading spinner while fetching staff permissions to avoid flash of AccessDenied
@@ -118,7 +124,7 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
 
         <div className="grid grid-cols-1 gap-6 items-start">
           {/* A page under the bar must not clip its own sticky headers (overflow-hidden would), and they stick below the bar, not behind it. */}
-          <section className={page ? 'space-y-6 min-w-0 [&_.sticky]:top-[84px]' : 'space-y-6 min-w-0 overflow-hidden'}>
+          <section id={DASHBOARD_CONTENT_ID} className={page ? 'space-y-6 min-w-0 [&_.sticky]:top-[84px]' : 'space-y-6 min-w-0 overflow-hidden'}>
             {page}
             {!page && <DashboardTabContainer
               activeTab={activeTab}

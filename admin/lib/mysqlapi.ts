@@ -1405,6 +1405,13 @@ export const mysqlAdmin = {
   saveSectionTabs: (data: SectionTabsWire) =>
     apiFetch<SectionTabsWire>('/admin/section-tabs', { method: 'PUT', body: JSON.stringify(data) }, A),
 
+  // ── Column widths of the tables, approved by the management for everybody ──
+  getTableLayouts: () => apiFetch<Record<string, Record<string, number>>>('/admin/table-layouts', {}, A),
+  saveTableLayout: (tableId: string, columns: Record<string, number>) =>
+    apiFetch<Record<string, Record<string, number>>>(`/admin/table-layouts/${encodeURIComponent(tableId)}`, { method: 'PUT', body: JSON.stringify({ columns }) }, A),
+  resetTableLayout: (tableId: string) =>
+    apiFetch<{ ok: boolean }>(`/admin/table-layouts/${encodeURIComponent(tableId)}`, { method: 'DELETE' }, A),
+
   // ── CRM Settings (sources, auto-assign, google sheets) ──
   getCrmSettings: () => apiFetch<Record<string, unknown>>('/admin/crm-settings', {}, A),
   saveCrmSettings: (data: Record<string, unknown>) =>

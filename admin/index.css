@@ -142,6 +142,10 @@ table.table-fixed td {
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
+/* Column widths the management fixed (lib/tableLayoutsDom.ts): a word longer than its column breaks instead of running into the next one, and the editing layer is not printed. */
+table[data-tl-fixed] th, table[data-tl-fixed] td { overflow-wrap: anywhere; }
+@media print { .tl-overlay { display: none !important; } }
+
 /* ── Phones ────────────────────────────────────────────────────────────────
  * lib/mobileTables.ts marks a plain table `rt-stack` on a phone and labels its cells from the header: each row
  * becomes a card, each cell «label: value». Any other table keeps its columns and scrolls inside itself, so
