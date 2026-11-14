@@ -37,7 +37,7 @@ function serviceLength(joinedAt: string) {
   return m > 0 ? `${y} سنة و${m} شهر` : `${y} سنة`;
 }
 
-export default function HrStaffCard({ member, basics, month, performance, showPay, onOpen, onEdit }: {
+export default function HrStaffCard({ member, basics, month, performance, showPay, onOpen, onEdit, onPay }: {
   member: StaffMember;
   basics?: StaffBasics;
   month?: StaffMonth;
@@ -45,6 +45,8 @@ export default function HrStaffCard({ member, basics, month, performance, showPa
   showPay: boolean;
   onOpen: () => void;
   onEdit: () => void;
+  /** «صرف»: pay this employee's approved salary out of a cash box (only for whoever holds the financial permission). */
+  onPay?: () => void;
 }) {
   const active = member.status === 'active';
   const branch = branchLabel(basics?.branchId);
@@ -73,6 +75,10 @@ export default function HrStaffCard({ member, basics, month, performance, showPa
             </span>
           </div>
         </div>
+        {onPay && (
+          <button type="button" onClick={onPay} title="صرف المرتب من خزنة" aria-label={`صرف مرتب ${member.name}`}
+            className="shrink-0 rounded-lg bg-red-50 px-2 py-1 text-[11px] font-extrabold text-red-700 hover:bg-red-100">صرف</button>
+        )}
         <button type="button" onClick={onEdit} title="تعديل بيانات الموظف" aria-label={`تعديل بيانات ${member.name}`}
           className="shrink-0 rounded-lg p-1.5 text-gray-400 hover:bg-slate-100 hover:text-slate-700"><Pencil size={14} /></button>
       </header>

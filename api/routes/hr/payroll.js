@@ -223,7 +223,6 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
 
     // ── Batch-fetch all payroll metrics (avoid N+1 — one query per metric for ALL staff) ──
     const empIds = employees.map(e => e.staff_id);
-    let totalAmount = 0;
 
     // The automatic sales commission is off unless the owner switched it on (lib/payrollCommission.js): each employee's rule, and the month's figures only
     // for those a rule asks for — commission rows written at payment time, or course sales (certificate money is not course money) for a percentage.
@@ -388,7 +387,6 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
         instructorEarnings, grossSalary, totalDeductions, netSalary,
         unpaidLeaveDays, paidBase,
       } = line;
-      totalAmount += netSalary;
       // How the advances were taken on this payslip: which, how much, and what is still owed afterwards. A PAID run adds exactly this to the advances.
       const advanceSplit = allocateAdvances(advancesOf[emp.staff_id] || [], advanceApplied, fxRates);
 
@@ -448,10 +446,10 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
       );
     }
 
-    // Update totals
+    // The run's total is the sum of the payslips as stored (each net is kept to the piaster): summing the unrounded figures here made the total differ from its own lines.
     await conn.query(`
-      UPDATE payroll_runs SET total_amount=?, employee_count=? WHERE id=? AND tenant_id=?
-    `, [totalAmount, employees.length, runId, tenantId]);
+      UPDATE payroll_runs SET total_amount=(SELECT COALESCE(SUM(net_salary),0) FROM payroll_items WHERE payroll_run_id=? AND tenant_id=?), employee_count=? WHERE id=? AND tenant_id=?
+    `, [runId, tenantId, employees.length, runId, tenantId]);
 
     // Return run with items
     const [[updatedRun]] = await conn.query(
@@ -473,6 +471,21 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
       ORDER BY s.name
     `, [runId, tenantId]);
 
+    // Inactive with no leaving date is outside the run (it takes the active and those who left during the month), yet he may have worked days in it: named here, so HR sets his
+    // leaving date (or reactivates him) and calculates again instead of his month's pay silently never appearing.
+    const [inactiveRows] = await conn.query(
+      `SELECT s.id AS staff_id, s.name,
+              (SELECT COUNT(*) FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date >= ? AND a.date < ?) AS days
+         FROM staff s
+        WHERE s.tenant_id=? AND s.deleted_at IS NULL AND s.is_active=0 AND s.termination_date IS NULL AND (?='branch-all' OR s.branch_id=?)
+          AND (s.hire_date IS NULL OR s.hire_date < ?)
+          AND (EXISTS (SELECT 1 FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date >= ? AND a.date < ?)
+            OR EXISTS (SELECT 1 FROM employee_bonuses b WHERE b.tenant_id=s.tenant_id AND b.staff_id=s.id AND b.for_month=? AND b.for_year=? AND b.status='APPROVED')
+            OR EXISTS (SELECT 1 FROM instructor_fees f WHERE f.tenant_id=s.tenant_id AND f.staff_id=s.id AND f.period_month=? AND f.period_year=? AND f.status='approved'))
+        ORDER BY s.name`,
+      [monthStart, nextMonthStart, tenantId, branchId, branchId, nextMonthStart, monthStart, nextMonthStart, m, y, m, y]);
+    const inactiveWithActivity = inactiveRows.map(row => ({ staffId: row.staff_id, name: row.name, days: Number(row.days) || 0 }));
+
     await conn.commit();
     transactionStarted = false;
     res.json({
@@ -482,6 +495,8 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
       // on leave. Review them before approving: none of those days was deducted.
       attendanceWarnings,
       skippedNoSalary,
+      // Inactive, no leaving date, but with attendance or an approved bonus or fee in the month: not in this run. Set his leaving date (or reactivate him) and calculate again.
+      inactiveWithActivity,
       // Paid the full month because the file has no hire date: HR fills it in and calculates again if he did not work all of it.
       noHireDate,
     });
@@ -614,15 +629,17 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
            FROM payroll_items WHERE tenant_id=? AND payroll_run_id=?`,
         [tenantId, runId]
       );
-      const netTotal = Number(payrollTotals?.net_total || 0);
+      // What was already paid out of a box to these slips (routes/hr/payouts.js) booked its own entry (cost against cash); this entry books the rest.
+      const [[paidOut]] = await conn.query(
+        "SELECT COALESCE(SUM(amount), 0) AS total FROM salary_payouts WHERE tenant_id=? AND payroll_run_id=? AND payee_type='employee' AND voided_at IS NULL", [tenantId, runId]);
+      const paidOutTotal = Number(paidOut?.total || 0);
+      const netTotal = Math.max(0, Number((Number(payrollTotals?.net_total || 0) - paidOutTotal).toFixed(2)));
       const advanceTotal = Number(payrollTotals?.advance_total || 0);
       const statutoryTotal = Number(payrollTotals?.statutory_total || 0);
       const earnedExpense = Number((netTotal + advanceTotal + statutoryTotal).toFixed(2));
       if (earnedExpense > 0) {
-        const journalLines = [
-          { account_code: '5100', account_name: 'تكلفة رواتب الموظفين', debit: earnedExpense, credit: 0 },
-          { account_code: '1100', account_name: 'نقدية وبنوك', debit: 0, credit: netTotal },
-        ];
+        const journalLines = [{ account_code: '5100', account_name: 'تكلفة رواتب الموظفين', debit: earnedExpense, credit: 0 }];
+        if (netTotal > 0) journalLines.push({ account_code: '1100', account_name: 'نقدية وبنوك', debit: 0, credit: netTotal });
         if (advanceTotal > 0) {
           journalLines.push({ account_code: '1300', account_name: 'سلف موظفين مدينة', debit: 0, credit: advanceTotal });
         }
@@ -654,6 +671,11 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
       if (recovery.recovered > recovery.settled) logger.warn(`[payroll] ${recovery.recovered - recovery.settled} سلفة اتسدد جزء منها بس — الباقي هيتخصم من المرتبات الجاية`);
     }
     if (status === 'CANCELLED') {
+      const [[payouts]] = await conn.query("SELECT COUNT(*) AS n FROM salary_payouts WHERE tenant_id=? AND payroll_run_id=? AND voided_at IS NULL", [tenantId, runId]);
+      if (Number(payouts?.n) > 0) {
+        await conn.rollback(); transactionStarted = false;
+        return res.status(409).json({ error: 'في مرتبات اتصرفت من المسير ده من الخزن — الغي الصرف الأول', code: 'PAYROLL_HAS_PAYOUTS' });
+      }
       await conn.query(
         "UPDATE crm_commissions SET status='PENDING',payroll_run_id=NULL WHERE payroll_run_id=? AND tenant_id=? AND status='INCLUDED_IN_PAYROLL'",
         [runId, tenantId]
@@ -1037,11 +1059,12 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
         COUNT(a.review_flag) AS flagged_days,
         COUNT(CASE WHEN a.permit_used='free_day' THEN 1 END) AS free_days_used,
         COUNT(CASE WHEN a.permit_used='leave_balance' THEN 1 END) AS balance_days_used,
-        s.biometric_user_no, s.base_salary, s.free_days_per_month, s.bonus_scheme, COALESCE(s.hire_date, s.joined_at) AS hired,
+        s.biometric_user_no, s.base_salary AS file_base_salary, MAX(ss.base_salary) AS structure_base_salary, s.free_days_per_month, s.bonus_scheme, COALESCE(s.hire_date, s.joined_at) AS hired,
         s.hire_date AS hire_date_raw, s.termination_date, s.is_active,
         COUNT(a.id) AS total_records
       FROM staff s
       LEFT JOIN hr_departments d ON d.id=s.department_id AND d.tenant_id=s.tenant_id
+      LEFT JOIN salary_structures ss ON ${STRUCTURE_FOR_MONTH_ON}
       LEFT JOIN attendance_logs a ON a.staff_id=s.id AND a.tenant_id=s.tenant_id
         AND a.date >= ? AND a.date < ? + INTERVAL 1 MONTH
         -- Days outside his employment are not read (the payroll run reads the same days).
@@ -1049,7 +1072,7 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
         AND (s.termination_date IS NULL OR (s.is_active=1 AND s.termination_date < ?) OR a.date <= s.termination_date)
       WHERE s.tenant_id=? AND s.deleted_at IS NULL AND (s.is_active=1 OR (s.termination_date >= ? AND s.termination_date < ? + INTERVAL 1 MONTH))${reach.sql}
       GROUP BY s.id ORDER BY s.name
-    `, [`${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, req.tenantId,
+    `, [...structureParams(y, m), `${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, req.tenantId,
       `${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, ...reach.params]);
     // The free days each employee has this month (the policy's once six months are worked, or the number HR typed on the employee).
     const monthKey = `${y}-${String(m).padStart(2, '0')}`;
@@ -1088,7 +1111,8 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
     const shown = rows
       .map(row => ({ row, window: employmentWindow({ hireDate: row.hire_date_raw, terminationDate: row.termination_date, isActive: row.is_active, year: y, month: m }) }))
       .filter(entry => entry.window.include);
-    res.json(shown.map(({ row: { hired, hire_date_raw: hireDate, ...row }, window }) => ({
+    const priced = full => (full.structure_base_salary != null ? full.structure_base_salary : (Number(full.file_base_salary) > 0 ? full.file_base_salary : null));
+    res.json(shown.map(({ row: full, window }) => { const { hired, hire_date_raw: hireDate, structure_base_salary: structureBase, ...row } = full; return {
       ...row,
       // The days of the month he belongs to, at most 30 (a full month is 30; fewer when he joined or left during it): the sheet's estimate pays only those.
       paid_days: window.paidDays,
@@ -1102,9 +1126,13 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
       leave_balance: balances.get(row.id) || { entitlement: Number(policy.annual_leave_days) || 21, annualLeaveDays: 0, freeDays: 0, balanceDays: 0, used: 0, remaining: Number(policy.annual_leave_days) || 21 },
       // HR has not filled departments in: the job says where the employee sits (lib/staffDepartment.js).
       department_name: departmentOf({ departmentName: row.department_name, role: row.role }),
-      base_salary: !seesPay || row.base_salary == null ? null : Number(row.base_salary),
+      // The salary the run will pay (an approved structure covering the month, else the file's figure — lib/payrollSalary.js), where it comes from, and the file's own figure when
+      // it differs, so a raise typed on the file under an older approved structure is seen as not yet paid.
+      base_salary: !seesPay || priced(full) == null ? null : Number(priced(full)),
+      salary_source: !seesPay || priced(full) == null ? null : (structureBase != null ? 'salary_structure' : 'staff_file'),
+      file_base_salary: seesPay && structureBase != null && row.file_base_salary != null && Number(row.file_base_salary) !== Number(structureBase) ? Number(row.file_base_salary) : null,
       free_days_allowed: freeDaysFor({ policy, month: monthKey, hired: hired ? String(hired instanceof Date ? hired.toISOString() : hired).slice(0, 10) : null, override: row.free_days_per_month }),
-    })));
+    }; }));
   } catch (e) { logger.error('[hr/payroll]', e.message); hrError(res, e); }
 });
 

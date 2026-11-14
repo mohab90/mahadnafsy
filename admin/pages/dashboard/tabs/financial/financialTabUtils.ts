@@ -22,6 +22,8 @@ export type FinancialSubTab =
   | 'budget'
   | 'refunds'
   | 'advances'
+  | 'salaries'
+  | 'lecturers'
   | 'operations';
 
 /**
@@ -30,7 +32,7 @@ export type FinancialSubTab =
  * budget, the P&L, the team's commissions and advances — are the main books'.
  */
 export const BRANCH_SUB_TABS: FinancialSubTab[] = [
-  'statement', 'boxes', 'orders', 'expenses', 'review', 'proofs', 'refunds', 'installments', 'aging',
+  'statement', 'boxes', 'orders', 'expenses', 'lecturers', 'review', 'proofs', 'refunds', 'installments', 'aging',
 ];
 
 export const paymentTypeLabels: Record<PaymentItemType, string> = {

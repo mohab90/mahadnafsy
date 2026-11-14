@@ -132,4 +132,4 @@ async function recordPaymentCompensation({ paymentId, tenantId, commissionStaffI
   }
 }
 
-module.exports = { paymentPeriod, recordPaymentCompensation };
+module.exports = { paymentPeriod, recordPaymentCompensation, AUTOMATIC_BONUSES };

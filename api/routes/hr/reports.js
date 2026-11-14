@@ -252,6 +252,8 @@ router.get('/api/staff/me/hr', requireAuth, async (req, res) => {
     const balance = await leaveBalanceOf(pool, { tenantId: req.tenantId, staffId: staff.id, year: y, entitlement: Number(policy.annual_leave_days) || 21 });
     const attendanceSummary = attendance.reduce((summary, day) => {
       if (['PRESENT', 'LATE', 'REMOTE'].includes(day.status)) summary.present_days += 1;
+      // A half day is half a day present, as on the month sheet and the payslip (PRESENT_DAYS_SQL in lib/payrollCalc.js).
+      if (day.status === 'HALF_DAY') summary.present_days += 0.5;
       if (day.status === 'ABSENT') summary.absent_days += 1;
       if (day.status === 'LATE') summary.late_days += 1;
       summary.total_late_minutes += Number(day.late_minutes || 0);

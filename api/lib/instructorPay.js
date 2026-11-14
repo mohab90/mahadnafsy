@@ -77,6 +77,17 @@ function lectureFee(rate, hours = null, kind = 'live') {
 }
 
 /**
+ * Why a delivered lecture earns this instructor nothing, or null when it earns a fee: no rate on file at all, the default revenue-share basis (paid from payments, not
+ * from lectures) with no hourly price for branch lectures, or a rate of zero. The accounts screens name it instead of leaving a lecturer's month silently empty.
+ */
+function lectureFeeProblem(rate, kind = 'live') {
+  if (!rate) return 'no_rate';
+  if (lectureFee(rate, null, kind)) return null;
+  if (rate.pay_basis === 'revenue_share' || !rate.pay_basis) return 'revenue_share';
+  return 'zero_rate';
+}
+
+/**
  * Record one delivered lecture. Idempotent on sourceKey.
  * @returns {Promise<{recorded: boolean, reason?: string}>}
  */
@@ -87,7 +98,7 @@ async function recordDeliveredLecture(db, {
   if (!staffId) return { recorded: false, reason: 'no_staff_account' };
   const rate = await instructorRate(db, { tenantId, staffId });
   const fee = lectureFee(rate, hours, kind);
-  if (!fee) return { recorded: false, reason: 'not_paid_by_lecture' };
+  if (!fee) return { recorded: false, reason: lectureFeeProblem(rate, kind) || 'not_paid_by_lecture' };
   const day = String(date || '').slice(0, 10);
   const [result] = await db.query(
     `INSERT IGNORE INTO instructor_fees
@@ -220,6 +231,8 @@ async function recordConsultationFee(db, { tenantId, consultation, actor = null 
 module.exports = {
   recordConsultationFee,
   DEFAULT_LECTURE_HOURS,
+  lectureFeeProblem,
+  parseWeeks,
   instructorStaffId,
   instructorRate,
   lectureFee,
