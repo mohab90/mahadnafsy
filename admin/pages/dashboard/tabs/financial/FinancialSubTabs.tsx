@@ -16,6 +16,7 @@ import {
   Landmark,
   Vault,
   FileBarChart,
+  GraduationCap,
 } from 'lucide-react';
 import type { FinancialSubTab } from './financialTabUtils';
 
@@ -77,6 +78,7 @@ const allPrimaries: Primary[] = [
       ['commissions', 'عمولات ومكافآت الفريق', Percent],
       ['advances', 'سلف الموظفين', HandCoins],
       ['salaries', 'صرف مرتبات', Wallet],
+      ['lecturers', 'حسابات المحاضرين', GraduationCap],
     ],
   },
   {

@@ -122,3 +122,21 @@ test('the route answers a branch accountant for a month, and refuses a bad month
   assert.ok(ok.body.lecturers.length >= 6);
   assert.equal((await call(dokki, '/api/admin/dokki/lecturer-accounts', { month: '13', year: '2026' })).statusCode, 400);
 });
+
+test('the backfill lists the held weeks that have no fee with what they would earn or why not, writes nothing until applied, and applying twice records once', { skip }, async () => {
+  const { backfillHeldWeeks } = require('../../lib/instructorFeeBackfill');
+  const count = async () => Number((await pool.query("SELECT COUNT(*) AS n FROM instructor_fees WHERE tenant_id=? AND fee_type='lecture'", [T]))[0][0].n);
+  const before = await count();
+  const dry = await backfillHeldWeeks(pool, { tenantId: T, branch: 'DAQQI' });
+  assert.deepEqual(dry.candidates.map(entry => [entry.roundCode, entry.week, entry.fee]), [['9001', '2026-10-12', 500]], 'Amal\'s second week, at her current rate');
+  assert.deepEqual(dry.skipped.map(entry => [entry.roundCode, entry.reason]).sort(), [['9002', 'revenue_share'], ['9003', 'no_rate'], ['9004', 'no_staff'], ['9005', 'no_rate']].sort());
+  assert.equal(await count(), before, 'a dry run writes nothing');
+  const applied = await backfillHeldWeeks(pool, { tenantId: T, branch: 'DAQQI', apply: true });
+  assert.equal(applied.recorded, 1);
+  assert.equal(await count(), before + 1);
+  const again = await backfillHeldWeeks(pool, { tenantId: T, branch: 'DAQQI', apply: true });
+  assert.equal(again.recorded, 0, 'the second run records nothing');
+  assert.equal(await count(), before + 1);
+  const [[fee]] = await pool.query("SELECT status, total_amount FROM instructor_fees WHERE tenant_id=? AND source_key='daqqi:lr-a:2026-10-12'", [T]);
+  assert.deepEqual([fee.status, Number(fee.total_amount)], ['pending', 500], 'pending for approval, like any lecture');
+});

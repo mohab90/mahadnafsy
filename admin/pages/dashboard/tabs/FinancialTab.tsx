@@ -22,6 +22,7 @@ import { useBranchAccounting } from './financial/useBranchAccounting';
 import { fetchClientsByIds } from '../useClientsByIds';
 import { BRANCH_SUB_TABS, branchMatches, type FinancialSubTab } from './financial/financialTabUtils';
 import SalaryPayoutsPanel from './financial/SalaryPayoutsPanel';
+import LecturerAccountsPanel from './financial/LecturerAccountsPanel';
 import { useExpensesPage } from './financial/useExpensesPage';
 import { useAggregateFinance } from '../../../hooks/useAggregateFinance';
 import { blankPaymentDraft, type PaymentDraft } from '../../../components/PaymentModal';
@@ -478,6 +479,8 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
       )}
 
       {financialSubTab === 'salaries' && <SalaryPayoutsPanel notify={notify} />}
+
+      {financialSubTab === 'lecturers' && <LecturerAccountsPanel notify={notify} branch={branchFilter || undefined} />}
 
       {financialSubTab === 'advances' && (
         <FinanceAdvancesPanel notify={notify} canDisburse financeMode />
