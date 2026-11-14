@@ -40,6 +40,7 @@ const { classifyPaymentProof, paymentProofReviewStep } = require('../lib/payment
 const { orderPlan, planAccess } = require('../lib/orderPlan');
 const { planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('../lib/planEntryPayment');
 const { storeTransferScreenshot } = require('../lib/transferScreenshot');
+const { applyCertificatePayment } = require('../lib/certificatePayments');
 
 function tenantIdFor(req) {
   return req.tenantId || req.user?.tenant_id || 'tenant-default';
@@ -557,12 +558,15 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
           autoConfirm: consultationSettings(content).autoConfirm,
         });
       } else if (paymentType === 'CERTIFICATE') {
-        const [result] = await conn.query(
-          `UPDATE certificate_requests SET status='PAID', paid_amount=?, currency=?
-            WHERE id=? AND subscriber_id=? AND tenant_id=? AND status IN ('PENDING','PRICED')`,
-          [proof.amount, proof.currency || 'EGP', proof.item_id, proof.subscriber_id, tenantId]
+        // The receipt is a payment towards the certificate like any other (lib/certificatePayments.js): what is paid adds up, and only the last part makes the request PAID.
+        const [[eligible]] = await conn.query(
+          `SELECT id FROM certificate_requests WHERE id=? AND subscriber_id=? AND tenant_id=? AND status IN ('PENDING','PRICED') LIMIT 1 FOR UPDATE`,
+          [proof.item_id, proof.subscriber_id, tenantId]
         );
-        if (!result.affectedRows) throw new Error('Certificate request is not eligible for payment');
+        if (!eligible) throw new Error('Certificate request is not eligible for payment');
+        await applyCertificatePayment({
+          certificate_request_id: proof.item_id, subscriber_id: proof.subscriber_id, amount: proof.amount, currency: proof.currency || 'EGP', date: paidDay,
+        }, conn, tenantId);
       }
 
       await conn.query('UPDATE subscribers SET is_active=1 WHERE id=? AND tenant_id=?', [proof.subscriber_id, tenantId]);
