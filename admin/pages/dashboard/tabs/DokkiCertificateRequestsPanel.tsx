@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
+import { cairoDateOnly } from '../../../../shared/cairoDate';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type RoundClient = { subscriberId: string; name: string; phone: string; paid: number; price: number; left: number; share: number; eligible: boolean; requestStatus: string | null };
@@ -13,7 +14,7 @@ export type DokkiRoundOption = { id: string; code: string; courseTitle?: string 
 const NEXT: Record<string, { to: string; label: string } | undefined> = {
   RECEIVED: { to: 'PRINTED', label: 'اتطبعت' }, PRINTED: { to: 'SHIPPED', label: 'اتشحنت للفرع' }, SHIPPED: { to: 'DELIVERED', label: 'اتسلمت في الفرع' },
 };
-const day = (value: string | null) => (value ? new Date(value).toLocaleDateString('ar-EG-u-nu-latn') : '');
+const day = (value: string | null) => (value ? cairoDateOnly(value) : '');
 const money = (value: number) => value.toLocaleString('ar-EG-u-nu-latn');
 
 /**
