@@ -3,6 +3,7 @@
 // rows, and is what the permission-matrix scan accepts as deliberate (tools/permission-matrix-scan.mjs).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'unit-test-jwt-secret-0123456789abcdef';
 const { requireSelfScope } = require('../middleware/auth');
 
 const run = req => {
