@@ -37,8 +37,31 @@ function cleanTransfer(input = {}) {
   };
 }
 
+/** The operation number as it is compared: no spaces or dashes, lower case. */
+const referenceKeyOf = reference => String(reference || '').replace(/[\s-]+/g, '').toLowerCase();
+
+/**
+ * «اي رقم عملية مكرر امسحه وامنع التكرار دا تاني» (16 Nov 2026): an operation number is recorded once in the institute, whatever box it arrived on — the
+ * same number typed on «انستا باي» and again on «فودافون كاش», or with a space, is the same transfer. Refused naming the one already there.
+ */
+async function assertReferenceFree(conn, { tenantId, reference, excludeId = null }) {
+  const key = referenceKeyOf(reference);
+  if (!key) return;
+  const [[owner]] = await conn.query(
+    `SELECT id, method, amount, currency, received_on, recorded_by_name, payment_id FROM incoming_transfers
+      WHERE tenant_id=? AND LOWER(REPLACE(REPLACE(REPLACE(REPLACE(reference, ' ', ''), '-', ''), '\\t', ''), '\\n', ''))=? AND id <> ? LIMIT 1`,
+    [tenantId, key, excludeId || '']);
+  if (!owner) return;
+  const day = owner.received_on instanceof Date ? owner.received_on.toISOString().slice(0, 10) : String(owner.received_on || '').slice(0, 10);
+  throw refused(
+    `رقم العملية ${reference} متسجل قبل كده على ${owner.method} بمبلغ ${money(owner.amount)} ${owner.currency || 'EGP'} يوم ${day}`
+      + `${owner.recorded_by_name ? ` (سجّله ${owner.recorded_by_name})` : ''}${owner.payment_id ? ' ومربوط بدفعة' : ''} — رقم العملية بيتسجل مرة واحدة بس`,
+    409, 'TRANSFER_DUPLICATE');
+}
+
 async function recordTransfer(conn, { tenantId, transfer, actor = {} }) {
   const t = cleanTransfer(transfer);
+  await assertReferenceFree(conn, { tenantId, reference: t.reference });
   const id = uuidv4();
   try {
     await conn.query(
@@ -258,6 +281,7 @@ async function updateTransfer(conn, { tenantId, transferId, transfer }) {
   const t = before.payment_id
     ? { ...cleanTransfer({ ...transfer, amount: before.amount, currency: before.currency, method: before.method, reference: before.reference }), receivedOn: before.received_on }
     : cleanTransfer(transfer);
+  if (referenceKeyOf(t.reference) !== referenceKeyOf(before.reference)) await assertReferenceFree(conn, { tenantId, reference: t.reference, excludeId: transferId });
   try {
     await conn.query(
       `UPDATE incoming_transfers
@@ -279,4 +303,4 @@ async function deleteTransfer(conn, { tenantId, transferId }) {
   return before;
 }
 
-module.exports = { cleanTransfer, recordTransfer, linkTransfer, planTransferCover, assertTransfersCover, tiedTransfers, releaseTransfer, importTransfers, updateTransfer, deleteTransfer, isCashMethod, IMPORT_LIMIT };
+module.exports = { assertReferenceFree, referenceKeyOf, cleanTransfer, recordTransfer, linkTransfer, planTransferCover, assertTransfersCover, tiedTransfers, releaseTransfer, importTransfers, updateTransfer, deleteTransfer, isCashMethod, IMPORT_LIMIT };
