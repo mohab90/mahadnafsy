@@ -775,8 +775,8 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
     }
     const parsedBonus = Number(bonus);
     const parsedDeductions = Number(other_deductions);
-    const b = Number.isFinite(parsedBonus) ? Math.max(0, parsedBonus) : Number(item.bonus) || 0;
-    const od = Number.isFinite(parsedDeductions) ? Math.max(0, parsedDeductions) : Number(item.other_deductions) || 0;
+    const b = bonus != null && bonus !== '' && Number.isFinite(parsedBonus) ? Math.max(0, parsedBonus) : Number(item.bonus) || 0;
+    const od = other_deductions != null && other_deductions !== '' && Number.isFinite(parsedDeductions) ? Math.max(0, parsedDeductions) : Number(item.other_deductions) || 0;
     // Include instructor earnings stored at calculation time — otherwise a manual
     // override silently drops them from the net.
     const calcDet = (() => { try { return typeof item.calculation_details === 'string' ? JSON.parse(item.calculation_details) : (item.calculation_details || {}); } catch { return {}; } })();

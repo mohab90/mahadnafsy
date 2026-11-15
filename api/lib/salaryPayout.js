@@ -49,7 +49,7 @@ async function employeeDue(db, { tenantId, staffId, year, month, lock = false })
 /** What is owed to one lecturer for a month, per currency: his approved fees; and what is still waiting for approval. */
 async function lecturerDue(db, { tenantId, staffId, year, month, lock = false }) {
   const [fees] = await db.query(
-    `SELECT f.id, f.fee_type, f.total_amount, f.currency, f.status, s.name
+    `SELECT f.id, f.fee_type, f.total_amount, f.currency, f.status, f.approved_by, s.name
        FROM instructor_fees f JOIN staff s ON s.id = f.staff_id AND s.tenant_id = f.tenant_id
       WHERE f.tenant_id = ? AND f.staff_id = ? AND f.period_year = ? AND f.period_month = ? AND f.status IN ('pending', 'approved', 'included_in_payroll', 'paid')${lock ? ' FOR UPDATE' : ''}`,
     [tenantId, staffId, year, month]);
@@ -64,6 +64,7 @@ async function lecturerDue(db, { tenantId, staffId, year, month, lock = false })
     paid: round2(sum('paid').reduce((total, fee) => total + Number(fee.total_amount), 0)), remaining,
     waitingApproval: round2(sum('pending').reduce((total, fee) => total + Number(fee.total_amount), 0)),
     inPayroll: round2(sum('included_in_payroll').reduce((total, fee) => total + Number(fee.total_amount), 0)),
+    approvers: sum('approved').map(fee => fee.approved_by).filter(Boolean),
     feeIds: sum('approved').filter(fee => fee.currency === currency).map(fee => fee.id),
     payable: remaining > 0,
     reason: remaining > 0 ? null : fees.length ? (sum('pending').length ? 'الأتعاب لسه مستنية اعتماد' : sum('included_in_payroll').length ? 'الأتعاب داخلة في مسير الموظف' : 'الأتعاب اتصرفت بالكامل') : 'مفيش أتعاب للمحاضر ده في الشهر ده',
@@ -92,6 +93,8 @@ async function paySalary(db, { tenantId, actor = null, actorId = null, today, in
   const due = await dueOf(db, { payee, tenantId, staffId, year, month, lock: true });
   if (!due.found) throw fail(due.reason, 'PAYOUT_NOTHING_DUE');
   if (payee === 'employee' && String(due.approvedBy || '') === String(actorId || '')) throw fail('فصل المهام يمنع نفس الشخص من اعتماد المسير وصرفه', 'PAYROLL_SOD');
+  // The person who approved a lecturer's fees does not also pay them out (15 Nov 2026), as for a payroll run.
+  if (payee === 'lecturer' && actorId && (due.approvers || []).map(String).includes(String(actorId))) throw fail('فصل المهام يمنع نفس الشخص من اعتماد الأتعاب وصرفها', 'PAYROLL_SOD');
   if (!due.payable) throw fail(`${due.reason}${due.paid > 0 ? ` (اتصرف ${due.paid} من ${due.net})` : ''}`, 'PAYOUT_NOTHING_DUE');
   const typed = input.amount === undefined || input.amount === null || input.amount === '' ? due.remaining : round2(input.amount);
   if (!(typed > 0)) throw fail('اكتب مبلغ صحيح', 'PAYOUT_AMOUNT', 400);

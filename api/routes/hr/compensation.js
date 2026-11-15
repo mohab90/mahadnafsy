@@ -390,7 +390,7 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
     await conn.beginTransaction();
     transactionStarted = true;
     const [[bonus]] = await conn.query(
-      `SELECT id,staff_id,status,created_by FROM employee_bonuses
+      `SELECT id,staff_id,status,created_by,for_month,for_year FROM employee_bonuses
         WHERE tenant_id=? AND id=? LIMIT 1 FOR UPDATE`,
       [req.tenantId, req.params.id]
     );
@@ -420,9 +420,11 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
       req,
       db: conn,
     });
+    // A month whose run is already approved or paid will not pick this up unless that run is cancelled and calculated again (15 Nov 2026).
+    const [[closed]] = status === 'APPROVED' ? await conn.query("SELECT status FROM payroll_runs WHERE tenant_id=? AND month=? AND year=? AND status IN ('APPROVED','PAID') LIMIT 1", [req.tenantId, bonus.for_month, bonus.for_year]) : [[null]];
     await conn.commit();
     transactionStarted = false;
-    res.json({ ok: true, status });
+    res.json({ ok: true, status, ...(closed ? { warning: 'مسير الشهر ده اتعتمد قبل كده — البند ده مش هيتحسب فيه إلا لو المسير اتلغى واتحسب من جديد', code: 'PAYROLL_ALREADY_CLOSED' } : {}) });
   } catch (error) {
     if (transactionStarted) await conn.rollback().catch(() => {});
     logger.error('[hr/bonuses/status]', error.message);
@@ -482,6 +484,11 @@ router.post('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, r
       return res.status(400).json({ error: 'نوع الأجر غير صحيح' });
     }
     if (!staff_id) return res.status(400).json({ error: 'staff_id required' });
+    // A currency payroll cannot convert, or no month, would leave the fee unpaid and unseen (15 Nov 2026).
+    if (!['EGP', 'SAR', 'USD'].includes(String(currency || 'EGP').toUpperCase())) return res.status(400).json({ error: 'العملة لازم تكون EGP أو SAR أو USD' });
+    if (!(Number.isInteger(Number(period_month)) && Number(period_month) >= 1 && Number(period_month) <= 12 && Number(period_year) >= 2000 && Number(period_year) <= 2100)) {
+      const now = cairoYearMonth(); period_month = now.month; period_year = now.year;
+    }
     const total = fixed_amount
       ? Number(fixed_amount)
       : (Number(hours || 0) * Number(rate_per_hour || 0));
@@ -498,7 +505,7 @@ router.post('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, r
          AND (? IS NULL OR EXISTS (SELECT 1 FROM courses c WHERE c.tenant_id=? AND c.id=?))`,
       [id, req.tenantId, staff_id, course_id||null, daqqi_round_id||null, fee_type||'lecture',
        hours||null, rate_per_hour||null, fixed_amount||null, total,
-       currency||'EGP', period_month||null, period_year||null, note||null, req.staffRecord?.id || req.user?.uid || null, lectureDate,
+       String(currency || 'EGP').toUpperCase(), period_month, period_year, note||null, req.staffRecord?.id || req.user?.uid || null, lectureDate,
        req.tenantId, staff_id, course_id||null, req.tenantId, course_id||null]
     );
     if (!created.affectedRows) return res.status(404).json({ error: 'Staff or course not found in tenant' });
