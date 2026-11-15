@@ -265,6 +265,7 @@ router.get('/api/staff/me/hr', requireAuth, async (req, res) => {
         WHERE tenant_id=? AND staff_id=? AND month=? AND year=? AND status<>'CANCELLED'`,
       [req.tenantId, staff.id, m, y]
     );
+    const [[schemeOf]] = await pool.query('SELECT bonus_scheme FROM staff WHERE tenant_id=? AND id=? LIMIT 1', [req.tenantId, staff.id]);
     const [[kpi]] = await pool.query(
       `SELECT
          (SELECT COUNT(*) FROM leads
@@ -289,7 +290,8 @@ router.get('/api/staff/me/hr', requireAuth, async (req, res) => {
       profile, leaves, attendanceLogs: attendance, payslips,
       staff: profile,
       salary,
-      commission: { thisMonth: commission || null },
+      // Staff on a bonus scheme are paid by the bonus plan (15 Nov 2026): no commission total for them.
+      commission: { thisMonth: schemeOf?.bonus_scheme && schemeOf.bonus_scheme !== 'NONE' ? null : (commission || null) },
       attendance: attendanceSummary,
       leaveBalance: { annualEntitlement: balance.entitlement, usedDays: balance.used, remaining: balance.remaining },
       leaveHistory: leaves,
