@@ -597,7 +597,7 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
       APPROVED:  ['DRAFT', 'CALCULATED'],
       PAID:      ['APPROVED'],
       CANCELLED: ['DRAFT', 'CALCULATED', 'APPROVED'],
-      CALCULATED: ['CANCELLED'],
+      CALCULATED: [], // a cancelled month is calculated again (POST /calculate): its old payslips no longer match the fees and commissions handed back
     };
     if (!transitions[status].includes(prevRun.status)) {
       await conn.rollback(); transactionStarted = false;
