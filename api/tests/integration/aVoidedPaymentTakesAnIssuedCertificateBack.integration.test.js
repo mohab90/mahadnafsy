@@ -48,13 +48,12 @@ after(async () => {
   await pool.end().catch(() => {});
 });
 
-test('an issued certificate whose only payment is voided goes back to waiting for payment', { skip }, async () => {
-  await certificate('cv-issued', 'ISSUED', [800]);
-  const voided = await voidPayment('cv-issued-p0');
-  assert.equal(voided.status, 200, voided.text);
-  const row = await request('cv-issued');
+test('a certificate still under review or with the responsible body goes back to waiting for payment when its only payment is voided', { skip }, async () => {
+  await certificate('cv-review', 'NOT_SENT', [800]);
+  assert.equal((await voidPayment('cv-review-p0')).status, 200);
+  const row = await request('cv-review');
   assert.equal(Number(row.paid_amount), 0);
-  assert.equal(String(row.status).toUpperCase(), 'PRICED', 'nothing is paid: it is not «موجودة في الشركة»');
+  assert.equal(String(row.status).toUpperCase(), 'PRICED');
 });
 
 test('voiding one of two payments takes a paid or issued certificate back; a payment that leaves it covered changes nothing', { skip }, async () => {
@@ -68,12 +67,15 @@ test('voiding one of two payments takes a paid or issued certificate back; a pay
   assert.equal((await voidPayment('cv-prog-p0')).status, 200);
   assert.equal(String((await request('cv-prog')).status).toUpperCase(), 'PRICED', 'in the responsible body with nothing paid: back too');
 
-  await certificate('cv-over', 'ISSUED', [800, 100]);
+  await certificate('cv-over', 'IN_PROGRESS', [800, 100]);
   assert.equal((await voidPayment('cv-over-p1')).status, 200);
-  assert.equal(String((await request('cv-over')).status).toUpperCase(), 'ISSUED', '800 of 800 still covers it');
+  assert.equal(String((await request('cv-over')).status).toUpperCase(), 'IN_PROGRESS', '800 of 800 still covers it');
 });
 
-test('a certificate that already left the institute keeps its stage', { skip }, async () => {
+test('a certificate already issued, printed or shipped keeps its stage', { skip }, async () => {
+  await certificate('cv-issued', 'ISSUED', [800]);
+  assert.equal((await voidPayment('cv-issued-p0')).status, 200);
+  assert.equal(String((await request('cv-issued')).status).toUpperCase(), 'ISSUED', 'printed: the manager answers for it');
   await certificate('cv-shipped', 'SHIPPED', [800]);
   assert.equal((await voidPayment('cv-shipped-p0')).status, 200);
   const row = await request('cv-shipped');

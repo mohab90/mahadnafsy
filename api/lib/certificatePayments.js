@@ -186,9 +186,10 @@ async function syncCertificateRequest(db, tenantId, requestId, { takeBackUnpaid 
     ? Number(request.price)
     : basePriceForCurrency(await certificatePricing(db, tenantId), request.type, currency, request.nationality);
   // Only the unpaid/paid pair is moved here: a certificate already on its way keeps its stage.
-  // A payment taken back (voided) also takes back a certificate still inside the institute that the payments left no longer cover (15 Nov 2026): «تحت المراجعة»,
-  // «في الجهة المسئولة» or «موجودة في الشركة» with nothing paid is a stage the desk cannot reach by hand. One already shipped, at the branch or delivered keeps its stage.
-  const takenBack = takeBackUnpaid && ['NOT_SENT', 'IN_PROGRESS', 'ISSUED'].includes(request.status) && due > 0 && paid < due;
+  // A payment taken back (voided) also takes back a certificate that is not yet printed and that the payments left no longer cover (15 Nov 2026): «تحت المراجعة»
+  // or «في الجهة المسئولة» with nothing paid is a stage the desk cannot reach by hand. One already issued/printed («موجودة في الشركة»), shipped, at the branch or delivered keeps its stage
+  // (the owner: «المسؤول يتحاسب»).
+  const takenBack = takeBackUnpaid && ['NOT_SENT', 'IN_PROGRESS'].includes(request.status) && due > 0 && paid < due;
   const movable = takenBack || ['PENDING', 'PRICED', 'PAID'].includes(request.status);
   const status = !movable ? request.status : (due > 0 && paid >= due ? 'PAID' : (request.status === 'PENDING' && paid === 0 ? 'PENDING' : 'PRICED'));
   const changed = Math.abs(paid - (Number(request.paid_amount) || 0)) > 0.001 || status !== request.status;
