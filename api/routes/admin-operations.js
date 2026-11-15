@@ -23,7 +23,9 @@ const { listEnv } = require('../lib/platformAccess');
 const { loadExpenseCategories, expenseCategory, expenseCategoryLabel } = require('../lib/expenseCategories');
 const { canonicalChannel } = require('../lib/paymentChannels');
 const { applyAlias } = require('../lib/boxAliases');
-const { loadBoxCatalog } = require('../lib/boxCatalog');
+const { keyOf, loadBoxCatalog } = require('../lib/boxCatalog');
+const { assertBoxCovers } = require('../lib/boxBalances');
+const { BOXES_BUSY, acquireBoxLock, releaseBoxLock } = require('../lib/boxLock');
 const { cleanIdempotencyKey, isDuplicateKey } = require('../lib/idempotency');
 const { advanceToInterview, convertJoinUs } = require('./hr/talent');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requireAnyPermission, requirePermission } = require('../middleware/auth');
@@ -215,6 +217,7 @@ async function savedExpenseAnswer(db, tenantId, key) {
 router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
+  let boxLock = null;
   try {
     const e2 = req.body;
     const id = uuidv4();
@@ -239,9 +242,13 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
     const boxMethod = await expenseBox(pool, tenantId, e2.boxMethod ?? e2.box_method);
     if (!boxMethod) return res.status(400).json({ error: 'اختار الخزنة اللي هتصرف منها المصروف', code: 'EXPENSE_BOX_REQUIRED' });
     const actorName = req.staffRecord?.name || req.user?.name || 'المدير';
+    // The box is read, checked and written: under the tenant's box lock like every box change (lib/boxLock.js).
+    boxLock = await acquireBoxLock(conn, tenantId);
+    if (!boxLock) return res.status(409).json(BOXES_BUSY);
     await conn.beginTransaction();
     transactionStarted = true;
     await assertWritable(expDate, conn, tenantId);
+    await assertBoxCovers(conn, { tenantId, method: boxMethod, currency, amount, force: e2.force === true });
     const expenseNo = await nextExpenseNo(conn, { tenantId, branchId });
     // Column is `note` (singular) in the real schema — inserting into `notes`
     // threw "Unknown column 'notes'" and silently broke ALL expense creation
@@ -277,18 +284,21 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
     }
     if (e.status) return res.status(e.status).json({ error: e.message, code: e.code });
     routeError(res, e);
-  } finally { conn.release(); }
+  } finally { await releaseBoxLock(conn, boxLock); conn.release(); }
 });
 
 router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
+  let boxLock = null;
   try {
     const e2 = req.body;
     const tenantId = scopedTenantId(req);
     const amount = Number(e2.amount);
     if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) return res.status(400).json({ error: 'Expense amount must be positive' });
     const category = expenseCategory(e2.category, await loadExpenseCategories(tenantId));
+    boxLock = await acquireBoxLock(conn, tenantId);
+    if (!boxLock) return res.status(409).json(BOXES_BUSY);
     await conn.beginTransaction();
     transactionStarted = true;
     // Fetch the old row (in tenant scope) so its ledger entry can be reversed.
@@ -320,6 +330,13 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
     // An expense moved to another branch takes that branch's next number (none for an online one);
     // the number it leaves behind is a gap the managers are shown.
     const expenseNo = targetBranchId === oldExp.branch_id ? oldExp.expense_no : await nextExpenseNo(conn, { tenantId, branchId: targetBranchId });
+    const newBox = (await expenseBox(conn, tenantId, e2.boxMethod ?? e2.box_method)) || oldExp.box_method || null;
+    // The edited expense must fit the box it now leaves, the old amount counted back when it is still the same box and currency (15 Nov 2026).
+    if (newBox) {
+      const catalog = await loadBoxCatalog(conn, tenantId);
+      const sameBox = oldExp.box_method && keyOf(oldExp.box_method, oldExp.currency, catalog) === keyOf(newBox, currency, catalog);
+      await assertBoxCovers(conn, { tenantId, method: newBox, currency, amount, giveBack: sameBox ? Number(oldExp.amount) || 0 : 0, force: e2.force === true });
+    }
     await conn.query(
       `UPDATE expenses
           SET description=?, amount=?, currency=?, category=?, date=?, receipt_url=?, note=?, branch_id=?, expense_no=?, box_method=?
@@ -327,7 +344,7 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
       [String(e2.description || '').trim().slice(0, 2000), amount, currency, category,
        newDate, String(e2.receiptUrl || e2.receipt_url || '').slice(0, 2000) || null,
        e2.note ?? e2.notes ?? oldExp.note ?? null, targetBranchId, expenseNo,
-       (await expenseBox(conn, tenantId, e2.boxMethod ?? e2.box_method)) || oldExp.box_method || null, req.params.id, tenantId]
+       newBox, req.params.id, tenantId]
     );
     const reversalId = await postExpenseJournal(oldExp, -1, req.user?.email, conn, tenantId);
     const journalId = await postExpenseJournal(
@@ -342,7 +359,7 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
     if (transactionStarted) await conn.rollback().catch(() => {});
     if (e.status) return res.status(e.status).json({ error: e.message, code: e.code });
     routeError(res, e);
-  } finally { conn.release(); }
+  } finally { await releaseBoxLock(conn, boxLock); conn.release(); }
 });
 
 router.delete('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {

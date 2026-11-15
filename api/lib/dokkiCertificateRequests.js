@@ -1,0 +1,135 @@
+'use strict';
+
+// «شهادات المعهد للدقي» (15 Nov 2026, the owner): the Dokki branch asks customer service for the institute certificates of a group of its clients.
+//
+//   - The branch picks a round and sees its clients with what each paid of the course's agreed price (lib/agreedPrice.js: course money only — never a certificate, a carnet or a
+//     book — plus «مدفوع قبل السيستم»). A client who paid at least 80% can be selected; the others are shown with what is paid and what is left, and the server refuses them.
+//   - One request holds the clients picked. The digital certificate of each is issued when the request is made (lib/courseCompletion.js), so customer service has something to
+//     print; it then moves RECEIVED → PRINTED → SHIPPED (to the branch) → DELIVERED (at the branch), each step dated and signed.
+//   - A Dokki client's institute certificate is issued by no other path: lib/instituteCertificates.js skips them in its sweep and the desk's «add» asks for this request first.
+//     A client asking for it from their own account on the site (routes/certificates.js POST /api/me/certificate-request) is not affected.
+
+const { uuidv4 } = require('./id');
+const { agreedPrice } = require('./agreedPrice');
+const { moneyOf } = require('./itemMoney');
+const { completeCourse } = require('./courseCompletion');
+const { insertNotification } = require('./notification');
+
+const DOKKI_BRANCH_ID = 'branch-daqqi';
+const REQUEST_SHARE = 0.8;
+const STEPS = Object.freeze(['RECEIVED', 'PRINTED', 'SHIPPED', 'DELIVERED']);
+const STATUS_AR = Object.freeze({ RECEIVED: 'اتستلمت', PRINTED: 'اتطبعت', SHIPPED: 'اتشحنت للفرع', DELIVERED: 'اتسلمت في الفرع' });
+// What the printed copy's own delivery stage (course_completions.delivery_status) becomes at each step.
+const DELIVERY_OF = Object.freeze({ PRINTED: 'PRINTED', SHIPPED: 'SHIPPED', DELIVERED: 'AT_BRANCH' });
+const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
+const fail = (message, code, statusCode = 409) => Object.assign(new Error(message), { statusCode, code });
+
+/** What a client paid of one course, against the price agreed for it: { paid, price, left, share, eligible }. */
+async function courseFigures(db, { tenantId, subscriberId, courseId }) {
+  const [rows] = await db.query(
+    `SELECT currency, SUM(amount) AS paid FROM payments
+      WHERE tenant_id=? AND subscriber_id=? AND status='paid' AND deleted_at IS NULL AND course_id=? AND bundle_id IS NULL
+        AND COALESCE(payment_type, '') IN ('', 'COURSE', 'OTHER')
+      GROUP BY currency ORDER BY paid DESC`, [tenantId, subscriberId, courseId]);
+  const currency = rows[0]?.currency || 'EGP';
+  const prior = Number((await moneyOf(db, { tenantId, subscriberId })).priorPaid[String(courseId)]) || 0;
+  const paid = round2((Number(rows[0]?.paid) || 0) + prior);
+  const price = round2(await agreedPrice(db, { tenantId, subscriberId, courseId, bundleId: null, currency }));
+  const share = price > 0 ? paid / price : 0;
+  return { paid, price, left: Math.max(0, round2(price - paid)), share: Math.round(share * 1000) / 1000, currency, eligible: price > 0 && paid + 0.005 >= price * REQUEST_SHARE };
+}
+
+async function loadRound(db, { tenantId, roundId }) {
+  const [[round]] = await db.query('SELECT id, code, course_id, branch FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [roundId, tenantId]);
+  if (!round) throw fail('الروند مش موجود', 'ROUND_NOT_FOUND', 404);
+  if (String(round.branch || '').toUpperCase() !== 'DAQQI') throw fail('الروند ده مش بتاع فرع الدقي', 'ROUND_NOT_DOKKI', 403);
+  return round;
+}
+
+/** The round's clients with their figures and any request they are already in: what the branch picks from. */
+async function roundClients(db, { tenantId, roundId }) {
+  const round = await loadRound(db, { tenantId, roundId });
+  const [attendees] = await db.query(
+    `SELECT a.subscriber_id, s.name, s.phone FROM daqqi_attendees a
+       JOIN subscribers s ON s.id=a.subscriber_id AND s.tenant_id=a.tenant_id AND s.deleted_at IS NULL
+      WHERE a.tenant_id=? AND a.round_id=? ORDER BY s.name`, [tenantId, roundId]);
+  const [requested] = await db.query(
+    `SELECT i.subscriber_id, r.status FROM dokki_certificate_request_items i JOIN dokki_certificate_requests r ON r.id=i.request_id AND r.tenant_id=i.tenant_id
+      WHERE i.tenant_id=? AND i.course_id=?`, [tenantId, round.course_id]);
+  const requestOf = new Map(requested.map(row => [row.subscriber_id, row.status]));
+  const clients = [];
+  for (const row of attendees) {
+    const figures = await courseFigures(db, { tenantId, subscriberId: row.subscriber_id, courseId: round.course_id });
+    clients.push({ subscriberId: row.subscriber_id, name: row.name, phone: row.phone, ...figures, requestStatus: requestOf.get(row.subscriber_id) || null });
+  }
+  return { round: { id: round.id, code: round.code, courseId: round.course_id }, clients };
+}
+
+/** Makes the request inside the caller's transaction: checks every client on the server, issues their digital certificates, tells customer service. */
+async function createRequest(db, { tenantId, roundId, subscriberIds, actor }) {
+  const ids = [...new Set((subscriberIds || []).map(String).filter(Boolean))];
+  if (!ids.length || ids.length > 200) throw fail('اختار عميل واحد على الأقل (لحد 200)', 'CLIENTS_REQUIRED', 400);
+  const round = await loadRound(db, { tenantId, roundId });
+  const { clients } = await roundClients(db, { tenantId, roundId });
+  const byId = new Map(clients.map(client => [client.subscriberId, client]));
+  for (const id of ids) {
+    const client = byId.get(id);
+    if (!client) throw fail('العميل ده مش في الروند', 'CLIENT_NOT_IN_ROUND', 400);
+    if (!client.eligible) throw fail(`${client.name}: دفع ${client.paid} من ${client.price} — لازم 80% على الأقل`, 'CLIENT_NOT_ELIGIBLE');
+    if (client.requestStatus) throw fail(`${client.name}: شهادته اتطلبت قبل كده`, 'ALREADY_REQUESTED');
+  }
+  const id = uuidv4();
+  await db.query(
+    `INSERT INTO dokki_certificate_requests (id, tenant_id, branch_id, round_id, round_code, course_id, requested_by, requested_by_name) VALUES (?,?,?,?,?,?,?,?)`,
+    [id, tenantId, DOKKI_BRANCH_ID, round.id, round.code, round.course_id, actor.id || null, String(actor.name || '').slice(0, 255) || null]);
+  for (const subscriberId of ids) {
+    const client = byId.get(subscriberId);
+    const completed = await completeCourse({
+      tenantId, subscriberId, courseId: round.course_id, actor: actor.name || 'فرع الدقي', requireFullProgress: false, requireEnrollment: false, sendEmail: false, requirePayment: false,
+      reason: `شهادة المعهد — طلب فرع الدقي (دفع ${Math.round(client.share * 100)}%)`,
+    }, db);
+    await db.query(
+      'INSERT INTO dokki_certificate_request_items (id, tenant_id, request_id, subscriber_id, course_id, paid_amount, price, completion_id) VALUES (?,?,?,?,?,?,?,?)',
+      [uuidv4(), tenantId, id, subscriberId, round.course_id, client.paid, client.price, completed.id || null]);
+  }
+  await insertNotification(db, 'certificate', 'طلب شهادات معهد من الدقي', `${ids.length} شهادة — روند ${round.code} — من ${actor.name || 'فرع الدقي'}`, { requestId: id, tab: 'certificates' }, tenantId, null);
+  return { id, count: ids.length };
+}
+
+/** The requests with their clients; `branchOnly` limits them to the Dokki branch's own view. */
+async function listRequests(db, { tenantId, status = null }) {
+  const [requests] = await db.query(
+    `SELECT r.*, c.title AS course_title FROM dokki_certificate_requests r LEFT JOIN courses c ON c.id=r.course_id AND c.tenant_id=r.tenant_id
+      WHERE r.tenant_id=? AND r.branch_id=?${status ? ' AND r.status=?' : ''} ORDER BY r.requested_at DESC LIMIT 300`, status ? [tenantId, DOKKI_BRANCH_ID, status] : [tenantId, DOKKI_BRANCH_ID]);
+  if (!requests.length) return [];
+  const [items] = await db.query(
+    `SELECT i.request_id, i.subscriber_id, i.paid_amount, i.price, s.name, s.client_code FROM dokki_certificate_request_items i
+       LEFT JOIN subscribers s ON s.id=i.subscriber_id AND s.tenant_id=i.tenant_id WHERE i.tenant_id=? AND i.request_id IN (?)`, [tenantId, requests.map(row => row.id)]);
+  return requests.map(row => ({
+    id: row.id, roundId: row.round_id, roundCode: row.round_code, courseId: row.course_id, courseTitle: row.course_title || '', status: row.status, statusAr: STATUS_AR[row.status],
+    requestedBy: row.requested_by_name, requestedAt: row.requested_at, printedAt: row.printed_at, printedBy: row.printed_by, shippedAt: row.shipped_at, shippedBy: row.shipped_by,
+    deliveredAt: row.delivered_at, deliveredBy: row.delivered_by,
+    clients: items.filter(item => item.request_id === row.id).map(item => ({ subscriberId: item.subscriber_id, name: item.name, clientCode: item.client_code, paid: Number(item.paid_amount), price: Number(item.price) })),
+  }));
+}
+
+/** Customer service moves a request one step forward (never back, never skipping). */
+async function advanceRequest(db, { tenantId, id, to, actor }) {
+  const [[request]] = await db.query('SELECT id, status FROM dokki_certificate_requests WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE', [id, tenantId]);
+  if (!request) throw fail('الطلب مش موجود', 'REQUEST_NOT_FOUND', 404);
+  if (STEPS.indexOf(to) !== STEPS.indexOf(request.status) + 1 || STEPS.indexOf(to) < 1) throw fail(`الطلب ${STATUS_AR[request.status]} — الخطوة اللي بعدها بس`, 'BAD_STEP');
+  const column = { PRINTED: 'printed', SHIPPED: 'shipped', DELIVERED: 'delivered' }[to];
+  await db.query(`UPDATE dokki_certificate_requests SET status=?, ${column}_at=NOW(), ${column}_by=? WHERE id=? AND tenant_id=?`, [to, String(actor || '').slice(0, 255), id, tenantId]);
+  await db.query(
+    `UPDATE course_completions SET delivery_status=? WHERE tenant_id=? AND id IN (SELECT completion_id FROM dokki_certificate_request_items WHERE tenant_id=? AND request_id=? AND completion_id IS NOT NULL)`,
+    [DELIVERY_OF[to], tenantId, tenantId, id]);
+  return { id, status: to };
+}
+
+/** True when this client's institute certificate for the course was asked for by the branch (the one path a Dokki client's certificate is issued by). */
+async function wasRequestedByBranch(db, { tenantId, subscriberId, courseId }) {
+  const [[row]] = await db.query('SELECT 1 AS ok FROM dokki_certificate_request_items WHERE tenant_id=? AND subscriber_id=? AND course_id=? LIMIT 1', [tenantId, subscriberId, courseId]);
+  return Boolean(row);
+}
+
+module.exports = { DOKKI_BRANCH_ID, REQUEST_SHARE, STATUS_AR, STEPS, advanceRequest, courseFigures, createRequest, listRequests, roundClients, wasRequestedByBranch };

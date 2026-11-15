@@ -99,7 +99,7 @@ test('an advance is approved by someone else, paid out by someone other than the
   assert.equal((await status(EMP, 'APPROVED')).body.code, 'HR_SELF_APPROVAL', 'not their own advance');
   assert.equal((await status(ONE, 'DEDUCTED')).body.code, 'PAYROLL_SETTLEMENT_REQUIRED', 'deduction is a payroll run\'s doing');
   assert.equal((await status(ONE, 'APPROVED')).statusCode, 200);
-  const payOut = staff => call(records, 'put', '/api/admin/hr/advances/:advId/disburse', { params: { advId: 'adv-sod-1' }, staff });
+  const payOut = staff => call(records, 'put', '/api/admin/hr/advances/:advId/disburse', { params: { advId: 'adv-sod-1' }, body: { box: 'خزنة الاختبار', currency: 'EGP', force: true }, staff });
   const same = await payOut(ONE);
   assert.equal(same.statusCode, 409);
   assert.equal(same.body.code, 'ADVANCE_SOD');

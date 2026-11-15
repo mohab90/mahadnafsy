@@ -263,11 +263,12 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
       }, conn);
     }
 
+    // The payment's own order: its id, or the transaction it carries, in this tenant. Not filtered by branch (15 Nov 2026): an order recorded under another branch's id
+    // than its payment's stayed «pending» in the orders page under a payment that was paid.
     await conn.query(
       `UPDATE orders SET status=?, updated_at=NOW()
-       WHERE (id=? OR transaction_id=?) AND tenant_id=? AND deleted_at IS NULL
-         AND branch_id <=> ?`,
-      [status, id, payment.transaction_id || id, tenantId, payment.branch_id || null]
+       WHERE (id=? OR transaction_id=?) AND tenant_id=? AND deleted_at IS NULL`,
+      [status, id, payment.transaction_id || id, tenantId]
     );
     await logPaymentAudit(id, 'update', oldStatus, status, payment.amount, payment.subscriber_id, actor, tenantId, conn, true);
     await conn.commit();

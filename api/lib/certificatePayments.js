@@ -169,7 +169,7 @@ function certificateNameOf(clientName) {
  * still there. A request with no payment row at all — the ones imported «مدفوعة» from the Dokki sheet —
  * keeps what it was imported with.
  */
-async function syncCertificateRequest(db, tenantId, requestId) {
+async function syncCertificateRequest(db, tenantId, requestId, { takeBackUnpaid = false } = {}) {
   const id = String(requestId || '').trim();
   if (!id) return null;
   const [[request]] = await db.query(
@@ -186,7 +186,11 @@ async function syncCertificateRequest(db, tenantId, requestId) {
     ? Number(request.price)
     : basePriceForCurrency(await certificatePricing(db, tenantId), request.type, currency, request.nationality);
   // Only the unpaid/paid pair is moved here: a certificate already on its way keeps its stage.
-  const movable = ['PENDING', 'PRICED', 'PAID'].includes(request.status);
+  // A payment taken back (voided) also takes back a certificate that is not yet printed and that the payments left no longer cover (15 Nov 2026): «تحت المراجعة»
+  // or «في الجهة المسئولة» with nothing paid is a stage the desk cannot reach by hand. One already issued/printed («موجودة في الشركة»), shipped, at the branch or delivered keeps its stage
+  // (the owner: «المسؤول يتحاسب»).
+  const takenBack = takeBackUnpaid && ['NOT_SENT', 'IN_PROGRESS'].includes(request.status) && due > 0 && paid < due;
+  const movable = takenBack || ['PENDING', 'PRICED', 'PAID'].includes(request.status);
   const status = !movable ? request.status : (due > 0 && paid >= due ? 'PAID' : (request.status === 'PENDING' && paid === 0 ? 'PENDING' : 'PRICED'));
   const changed = Math.abs(paid - (Number(request.paid_amount) || 0)) > 0.001 || status !== request.status;
   if (changed) await db.query('UPDATE certificate_requests SET paid_amount=?, status=? WHERE id=? AND tenant_id=?', [paid, status, id, tenantId]);

@@ -54,17 +54,20 @@ export default function HrCompensationApprovals({ notify }: { notify: Notify }) 
   const review = async (kind: Kind, item: Item, approve: boolean) => {
     setBusy(item.id);
     try {
+      let warning = '';
       if (kind === 'salaries') {
         await mysqlAdmin.adminPut(`/admin/hr/salary/${item.id}/status`, { status: approve ? 'APPROVED' : 'REJECTED' });
       } else if (kind === 'adjustments') {
-        await mysqlAdmin.adminPut(`/admin/hr/bonuses/${item.id}/status`, { status: approve ? 'APPROVED' : 'REJECTED' });
+        const answer = await mysqlAdmin.adminPut<{ warning?: string }>(`/admin/hr/bonuses/${item.id}/status`, { status: approve ? 'APPROVED' : 'REJECTED' });
+        warning = answer?.warning || '';
       } else if (kind === 'fees') {
         await mysqlAdmin.adminPatch(`/admin/hr/instructor-fees/${item.id}`, { status: approve ? 'approved' : 'rejected' });
       } else {
         await mysqlAdmin.adminPut(`/admin/hr/instructor-rate-proposals/${item.id}/status`, { status: approve ? 'APPROVED' : 'REJECTED' });
       }
       await load();
-      notify('success', approve ? 'تم الاعتماد' : 'تم الرفض');
+      if (warning) notify('info', warning);
+      else notify('success', approve ? 'تم الاعتماد' : 'تم الرفض');
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تنفيذ المراجعة');
     } finally { setBusy(''); }

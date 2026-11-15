@@ -25,6 +25,18 @@ const { uuidv4 } = require('./id');
 
 const DEFAULT_LECTURE_HOURS = 2;
 
+// Days after a week's Monday (the key of a held week) for each Arabic weekday name a round may carry.
+const DAYS_AFTER_MONDAY = { 'الاثنين': 0, 'الإثنين': 0, 'الثلاثاء': 1, 'الأربعاء': 2, 'الخميس': 3, 'الجمعة': 4, 'السبت': 5, 'الأحد': 6 };
+
+/** The lecture's own day inside a held week: the week's Monday plus the round's weekday (the Monday itself when the weekday is unknown). */
+function lectureDayOf(weekKey, dayOfWeek) {
+  const offset = DAYS_AFTER_MONDAY[String(dayOfWeek || '').trim()] || 0;
+  const date = new Date(`${String(weekKey).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return String(weekKey);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
 /** The staff account behind an instructor id that may be a staff id or a therapist id. */
 async function instructorStaffId(db, { tenantId, instructorId }) {
   if (!instructorId) return null;
@@ -125,17 +137,22 @@ const parseWeeks = value => {
 /**
  * A Dokki round's held weeks changed: a fee for each week newly held, and the
  * pending fee taken back for each week no longer held. Week keys are the
- * week's Saturday («YYYY-MM-DD», admin daqqiScheduleUtils getCurrentWeekKey).
+ * week's Monday («YYYY-MM-DD», admin daqqiScheduleUtils getCurrentWeekKey); the fee is dated the lecture's own day (lectureDayOf).
  */
 async function syncRoundLectures(db, { tenantId, round, previousHeld, actor = null }) {
   const before = new Set(parseWeeks(previousHeld));
   const after = new Set(parseWeeks(round.held_weeks_json ?? round.heldWeeks));
   const out = { recorded: 0, withdrawn: 0 };
+  let dayOfWeek = round.day_of_week ?? round.dayOfWeek;
+  if (dayOfWeek === undefined && round.id) {
+    const [[saved]] = await db.query('SELECT day_of_week FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [round.id, tenantId]);
+    dayOfWeek = saved?.day_of_week;
+  }
   for (const week of after) {
     if (before.has(week)) continue;
     const result = await recordDeliveredLecture(db, {
       tenantId, instructorId: round.instructor_id, courseId: round.course_id || null, roundId: round.id,
-      sourceKey: `daqqi:${round.id}:${week}`, date: week, actor, kind: 'branch',
+      sourceKey: `daqqi:${round.id}:${week}`, date: lectureDayOf(week, dayOfWeek), actor, kind: 'branch',
       note: `محاضرة روند ${round.code || ''} — أسبوع ${week}`.trim(),
     });
     if (result.recorded) out.recorded += 1;

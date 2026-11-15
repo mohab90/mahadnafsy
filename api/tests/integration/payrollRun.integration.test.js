@@ -33,7 +33,7 @@ let pool, router;
 
 async function clean() {
   await pool.query('DELETE FROM journal_entry_lines WHERE entry_id IN (SELECT id FROM journal_entries WHERE tenant_id=?)', [T]).catch(() => {});
-  for (const table of ['journal_entries', 'financial_audit_log', 'payroll_items', 'payroll_runs', 'payroll_period_locks',
+  for (const table of ['journal_entries', 'financial_audit_log', 'box_withdrawals', 'box_balance_events', 'payroll_items', 'payroll_runs', 'payroll_period_locks',
     'crm_commissions', 'payments', 'subscribers', 'salary_advances', 'employee_bonuses', 'salary_structures', 'attendance_logs', 'staff']) {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
   }
@@ -50,7 +50,7 @@ async function call(method, path, { actor, params = {}, body = {} }) {
   return res;
 }
 const calculate = (actor, body = {}) => call('post', '/api/admin/hr/payroll/calculate', { actor, body: { month: MONTH, year: YEAR, ...body } });
-const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status } });
+const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status, ...(status === 'PAID' ? { box: 'خزنة الاختبار', currency: 'EGP', force: true } : {}) } });
 const item = (res, staffId) => res.body.items.find(i => i.staff_id === staffId);
 
 before(async () => {
@@ -160,11 +160,13 @@ test('paying posts one balanced entry and settles commissions and the covered ad
        JOIN journal_entries e ON e.id = l.entry_id
       WHERE e.tenant_id=? AND e.ref_type='payroll' AND e.ref_id=? ORDER BY l.account_code`, [T, runId]);
   const by = Object.fromEntries(lines.map(l => [l.account_code, { debit: Number(l.debit), credit: Number(l.credit) }]));
-  // Net 6500 + 0 cash, 1000 + 2600 advances recovered, 300 insurance withheld.
-  assert.equal(by['1100'].credit, 6500);
+  // Net 6500 leaves the box through its own withdrawal (lib/boxWithdrawals.js: cost 5100 against cash 1100); this entry books 1000 + 2600 advances recovered and 300 insurance withheld.
+  assert.equal(by['1100'], undefined, 'the run itself credits no cash: the withdrawal did');
   assert.equal(by['1300'].credit, 3600);
   assert.equal(by['2200'].credit, 300);
-  assert.equal(by['5100'].debit, 10400);
+  assert.equal(by['5100'].debit, 3900);
+  const [[taken]] = await pool.query("SELECT amount FROM box_withdrawals WHERE tenant_id=? AND voided_at IS NULL", [T]);
+  assert.equal(Number(taken.amount), 6500, 'the net left the box');
   const debit = lines.reduce((s, l) => s + Number(l.debit), 0);
   const credit = lines.reduce((s, l) => s + Number(l.credit), 0);
   assert.equal(debit.toFixed(2), credit.toFixed(2), 'the entry balances');

@@ -79,7 +79,7 @@ router.post('/api/admin/payments/bulk-stub', requireAuth, requireAdminOrStaff, r
           `INSERT INTO payments
              (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type,
               payment_method, date, note, status, source, tenant_id, branch_id, created_at)
-           VALUES (?,?,?,?,0,'EGP','OTHER','historical',?,'تسجيل تاريخي بدون إثبات دفع','pending','reconciliation_stub',?,?,NOW())`,
+           VALUES (?,?,?,?,0,'EGP','OTHER','historical',?,'تسجيل تاريخي بدون إثبات دفع','failed','reconciliation_stub',?,?,NOW())`,
           [stubId, row.subscriber_id, row.course_id || null, row.bundle_id || null,
            row.enrolled_at, tenantId, row.branch_id || 'branch-other']
         );
@@ -87,7 +87,7 @@ router.post('/api/admin/payments/bulk-stub', requireAuth, requireAdminOrStaff, r
         // the rule is every payments row leaves a trail, not every row the alert
         // happens to look at. A stub that appears with no provenance is exactly
         // the kind of row someone later has to guess about.
-        await logPaymentAudit(stubId, 'create', null, 'pending', 0, row.subscriber_id,
+        await logPaymentAudit(stubId, 'create', null, 'failed', 0, row.subscriber_id,
           req.user?.email || 'reconciliation-stub', tenantId, conn, true);
       }
       await conn.commit();

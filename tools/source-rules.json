@@ -11587,7 +11587,7 @@
    {
     "file": "api/lib/paymentCorrections.js",
     "must": {
-     "source": "if \\(pay\\.certificate_request_id\\) await syncCertificateRequest\\(conn, tenantId, pay\\.certificate_request_id\\)",
+     "source": "if \\(pay\\.certificate_request_id\\) await syncCertificateRequest\\(conn, tenantId, pay\\.certificate_request_id, \\{ takeBackUnpaid: true \\}\\)",
      "flags": ""
     }
    },
@@ -14977,14 +14977,14 @@
    {
     "file": "admin/context/site-data-hooks/useExpensesState.ts",
     "must": {
-     "source": "await mysqlAdmin\\.saveExpense",
+     "source": "sendConfirmingOverdraw\\(extra => mysqlAdmin\\.saveExpense",
      "flags": ""
     }
    },
    {
     "file": "admin/context/site-data-hooks/useExpensesState.ts",
     "must": {
-     "source": "await mysqlAdmin\\.updateExpense",
+     "source": "sendConfirmingOverdraw\\(extra => mysqlAdmin\\.updateExpense",
      "flags": ""
     }
    },
@@ -16031,7 +16031,7 @@
    {
     "file": "api/lib/instructorPay.js",
     "must": {
-     "source": "sourceKey: `daqqi:\\$\\{round\\.id\\}:\\$\\{week\\}`, date: week, actor, kind: 'branch'",
+     "source": "sourceKey: `daqqi:\\$\\{round\\.id\\}:\\$\\{week\\}`, date: lectureDayOf\\(week, dayOfWeek\\), actor, kind: 'branch'",
      "flags": ""
     }
    },

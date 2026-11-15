@@ -23,6 +23,9 @@ const { sheetFiguresOf } = require('../../lib/roundProgress');
 const { employmentWindow } = require('../../lib/payrollProration');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
 const { dueAdvances, owedEgp, allocateAdvances, recoverAdvancesOfPaidRun } = require('../../lib/salaryAdvances');
+const { withdraw } = require('../../lib/boxWithdrawals');
+const { BOXES_BUSY, acquireBoxLock, payScopeRefusal, releaseBoxLock } = require('../../lib/boxLock');
+const { SALARY_ACCOUNT } = require('../../lib/salaryPayout');
 
 // Every money column on a payslip, including the aliases this file's SELECTs
 // add. The panel adds four deductions together and totals the column; against
@@ -556,6 +559,7 @@ router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, req
 router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'manage_financial'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
+  let boxLock = null;
   try {
     const { runId } = req.params;
     const { status } = req.body;
@@ -570,14 +574,22 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
       return res.status(403).json({ error: 'غير مصرح بإدارة مسير الرواتب' });
     }
     const tenantId = req.tenantId || req.user?.tenant_id || 'tenant-default';
+    // Paying the run takes the salaries out of a cash box: the same tenant-wide box lock as every box change, held until the run is committed.
+    if (status === 'PAID') {
+      boxLock = await acquireBoxLock(conn, tenantId);
+      if (!boxLock) return res.status(409).json(BOXES_BUSY);
+    }
     await conn.beginTransaction();
     transactionStarted = true;
     const [[prevRun]] = await conn.query(
-      `SELECT id,month,year,status,total_amount,currency,calculated_by,approved_by
+      `SELECT id,month,year,status,total_amount,currency,calculated_by,approved_by,branch_id
          FROM payroll_runs WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE`,
       [runId, tenantId]
     );
     if (!prevRun) { await conn.rollback(); transactionStarted = false; return res.status(404).json({ error: 'Not found' }); }
+    // A branch's accountant or manager moves the runs of their own branch only (15 Nov 2026); the whole-institute run is the main books'.
+    const outOfBranch = payScopeRefusal(req, { staffBranchId: prevRun.branch_id });
+    if (outOfBranch) { await conn.rollback(); transactionStarted = false; return res.status(outOfBranch.status).json(outOfBranch.body); }
     if (status === 'CANCELLED' && prevRun.status === 'APPROVED' && !canManageFinance) {
       await conn.rollback(); transactionStarted = false;
       return res.status(403).json({ error: 'إلغاء مسير معتمد يتطلب صلاحية الإدارة المالية' });
@@ -588,7 +600,7 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
       APPROVED:  ['DRAFT', 'CALCULATED'],
       PAID:      ['APPROVED'],
       CANCELLED: ['DRAFT', 'CALCULATED', 'APPROVED'],
-      CALCULATED: ['CANCELLED'],
+      CALCULATED: [], // a cancelled month is calculated again (POST /calculate): its old payslips no longer match the fees and commissions handed back
     };
     if (!transitions[status].includes(prevRun.status)) {
       await conn.rollback(); transactionStarted = false;
@@ -636,10 +648,32 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
       const netTotal = Math.max(0, Number((Number(payrollTotals?.net_total || 0) - paidOutTotal).toFixed(2)));
       const advanceTotal = Number(payrollTotals?.advance_total || 0);
       const statutoryTotal = Number(payrollTotals?.statutory_total || 0);
-      const earnedExpense = Number((netTotal + advanceTotal + statutoryTotal).toFixed(2));
+      // The net still owed leaves a cash box (15 Nov 2026): a run marked paid used to credit «cash» in the books and leave every box as it was. The withdrawal books that
+      // cash movement itself (cost 5100 against cash 1100), so the run's own entry below carries only the advances and the statutory withholdings.
+      if (netTotal > 0) {
+        const boxName = String(req.body?.box || req.body?.method || '').trim();
+        const wrongBox = payScopeRefusal(req, { staffBranchId: prevRun.branch_id, box: boxName });
+        if (wrongBox) {
+          await conn.rollback(); transactionStarted = false;
+          return res.status(wrongBox.status).json(wrongBox.body);
+        }
+        if (!boxName) {
+          await conn.rollback(); transactionStarted = false;
+          return res.status(409).json({ error: 'اختار الخزنة اللي المرتبات هتتصرف منها', code: 'PAYROLL_BOX_REQUIRED', remaining: netTotal });
+        }
+        await conn.query(
+          "INSERT IGNORE INTO tenant_chart_of_accounts (tenant_id, code, name, type) VALUES (?, ?, ?, 'expense')", [tenantId, SALARY_ACCOUNT.code, SALARY_ACCOUNT.name]);
+        await withdraw(conn, {
+          tenantId, actor: req.staffRecord?.name || req.user?.email || 'system', today: dateOnlyInTimeZone(),
+          input: {
+            kind: 'expense', accountCode: SALARY_ACCOUNT.code, method: boxName, currency: String(req.body?.currency || 'EGP').toUpperCase(), amount: netTotal,
+            note: `مرتبات شهر ${prevRun.month}/${prevRun.year}`, force: req.body?.force === true, idempotencyKey: `payroll-paid-${runId}`,
+          },
+        });
+      }
+      const earnedExpense = Number((advanceTotal + statutoryTotal).toFixed(2));
       if (earnedExpense > 0) {
         const journalLines = [{ account_code: '5100', account_name: 'تكلفة رواتب الموظفين', debit: earnedExpense, credit: 0 }];
-        if (netTotal > 0) journalLines.push({ account_code: '1100', account_name: 'نقدية وبنوك', debit: 0, credit: netTotal });
         if (advanceTotal > 0) {
           journalLines.push({ account_code: '1300', account_name: 'سلف موظفين مدينة', debit: 0, credit: advanceTotal });
         }
@@ -699,8 +733,10 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
     if (e.code === 'PAYROLL_ADVANCES_CHANGED') {
       return res.status(409).json({ error: 'سلفة في المسير ده اتسددت في مسير تاني بعد ما المسير اتحسب — إلغي المسير واحسبه من جديد', code: e.code, advance_id: e.advanceId });
     }
+    // A refusal of the box (an empty box, a period closed) is the box's own answer, not a crash.
+    if (e.statusCode && e.statusCode < 500 && e.code) return res.status(e.statusCode).json({ error: e.message, code: e.code });
     logger.error('[hr/payroll]', e.message); hrError(res, e);
-  } finally { conn.release(); }
+  } finally { await releaseBoxLock(conn, boxLock); conn.release(); }
 });
 
 // PUT /api/admin/hr/payroll/items/:itemId — override payroll item
@@ -743,8 +779,8 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
     }
     const parsedBonus = Number(bonus);
     const parsedDeductions = Number(other_deductions);
-    const b = Number.isFinite(parsedBonus) ? Math.max(0, parsedBonus) : Number(item.bonus) || 0;
-    const od = Number.isFinite(parsedDeductions) ? Math.max(0, parsedDeductions) : Number(item.other_deductions) || 0;
+    const b = bonus != null && bonus !== '' && Number.isFinite(parsedBonus) ? Math.max(0, parsedBonus) : Number(item.bonus) || 0;
+    const od = other_deductions != null && other_deductions !== '' && Number.isFinite(parsedDeductions) ? Math.max(0, parsedDeductions) : Number(item.other_deductions) || 0;
     // Include instructor earnings stored at calculation time — otherwise a manual
     // override silently drops them from the net.
     const calcDet = (() => { try { return typeof item.calculation_details === 'string' ? JSON.parse(item.calculation_details) : (item.calculation_details || {}); } catch { return {}; } })();

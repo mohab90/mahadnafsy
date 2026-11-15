@@ -118,6 +118,14 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
 
   const today = dateOnlyInTimeZone();
   const wasPaid = ['paid', 'confirmed'].includes(status);
+  // A fee or commission this payment earned that a payroll run already holds stays on its payslip when the payment goes: cancel the run first (15 Nov 2026).
+  if (wasPaid) {
+    const [[held]] = await conn.query(
+      `SELECT COUNT(*) AS n, MIN(r.month) AS month, MIN(r.year) AS year FROM payroll_runs r WHERE r.tenant_id=? AND r.status <> 'CANCELLED' AND r.id IN (
+        SELECT payroll_run_id FROM instructor_fees WHERE source_payment_id=? AND tenant_id=? AND status='included_in_payroll'
+        UNION SELECT payroll_run_id FROM crm_commissions WHERE payment_id=? AND tenant_id=? AND status='INCLUDED_IN_PAYROLL')`, [tenantId, paymentId, tenantId, paymentId, tenantId]);
+    if (Number(held.n) > 0) throw refuse(409, `عمولة أو أتعاب الدفعة دي داخلة في مسير مرتبات ${held.month}/${held.year} — الغي المسير الأول وبعدين امسح الدفعة`, 'IN_PAYROLL_RUN');
+  }
   let journalId = null;
   if (wasPaid) {
     await assertWritable(today, conn, tenantId);
@@ -180,7 +188,7 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
   }
 
   // A certificate's paid amount follows the payments that are left, not the ones ever recorded.
-  if (pay.certificate_request_id) await syncCertificateRequest(conn, tenantId, pay.certificate_request_id);
+  if (pay.certificate_request_id) await syncCertificateRequest(conn, tenantId, pay.certificate_request_id, { takeBackUnpaid: true });
 
   await logPaymentAudit(paymentId, 'void', pay.status, null, pay.amount, pay.subscriber_id, actor, tenantId, conn, true);
   await logFinancialAudit({
