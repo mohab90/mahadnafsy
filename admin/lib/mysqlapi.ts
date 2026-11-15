@@ -764,6 +764,9 @@ export const mysqlAdmin = {
     apiFetch<AR>(`/admin/payments/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({ reason }) }, A),
   correctPayment: (id: string, body: AR) =>
     apiFetch<AR & { mode?: string; id?: string }>(`/admin/payments/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }, A),
+  /** Is this operation number already on a payment of the institute? Asked by the payment dialog before it submits. */
+  checkTransactionReference: (ref: string, exclude?: string) =>
+    apiFetch<{ inUse: boolean; message?: string }>(`/admin/payments/transaction-reference?ref=${encodeURIComponent(ref)}${exclude ? `&exclude=${encodeURIComponent(exclude)}` : ''}`, {}, A),
   revokeCourseCompletion: (id: string, reason: string) =>
     apiFetch<AR>(`/admin/completions/${encodeURIComponent(id)}/revoke`, {
       method: 'POST', body: JSON.stringify({ reason }),

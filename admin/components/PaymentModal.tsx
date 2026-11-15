@@ -4,7 +4,9 @@
  */
 import type React from 'react';
 import { type PhotoNeed } from '../lib/drivePhotos';
+import { useEffect, useState } from 'react';
 import { CreditCard } from 'lucide-react';
+import { mysqlAdmin } from '../lib/mysqlapi';
 import type { PaymentItemType } from '../types';
 import { Modal } from '../../shared/ui/Modal';
 import { DISCOUNT_PERCENTS } from '../lib/catalogPricing';
@@ -36,6 +38,21 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
     upgradeCandidates, upgrading, payTotalExpected, payTotalPaid, payRemaining, paymentMethods, certificatesTyped,
     photoNeed, pickPhoto, isValid, handleSubmit, isCourse, isCert, extraOptions,
   } = m;
+
+  // The operation number is written once: say so while it is typed, not after the save is refused.
+  const [referenceTaken, setReferenceTaken] = useState('');
+  const typedReference = d.transactionId;
+  useEffect(() => {
+    const ref = String(typedReference || '').trim();
+    if (!ref) { setReferenceTaken(''); return undefined; }
+    let current = true;
+    const timer = window.setTimeout(() => {
+      mysqlAdmin.checkTransactionReference(ref)
+        .then(result => { if (current) setReferenceTaken(result.inUse ? (result.message || 'رقم العملية ده متسجل قبل كده') : ''); })
+        .catch(() => { if (current) setReferenceTaken(''); });
+    }, 400);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [typedReference]);
 
   // ── Show print receipt if needed ───────────────────────────────────────
   if (printData) {
@@ -314,8 +331,9 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
                   <input
                     type="text" dir={field.dir} value={d[field.key]}
                     onChange={e => set({ [field.key]: e.target.value } as Partial<PaymentDraft>)}
-                    className={`w-full border rounded-xl px-3 py-2 text-sm ${field.mono ? 'font-mono' : ''} border-gray-200`}
+                    className={`w-full border rounded-xl px-3 py-2 text-sm ${field.mono ? 'font-mono' : ''} ${field.key === 'transactionId' && referenceTaken ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}
                   />
+                  {field.key === 'transactionId' && referenceTaken && <p role="alert" className="mt-1 text-xs font-bold text-red-600">{referenceTaken}</p>}
                 </div>
               );
             })}

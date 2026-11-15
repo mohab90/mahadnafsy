@@ -39,6 +39,8 @@ function mockConn(responses) {
           assigned_sales_id: null,
         }]];
       }
+      // The operation number is looked up before the payment is written (lib/transactionReference.js): nobody holds it.
+      if (sql.includes('transaction_key')) return [[]];
       if (sql.includes('FROM commission_rules')) return [[null]];
       if (sql.includes('SELECT commission_rate FROM staff')) return [[null]];
       if (sql.includes('LEFT JOIN instructor_rates')) return [[null]];

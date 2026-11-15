@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const { assertReferenceFree } = require('../../lib/transactionReference');
 const router = express.Router();
 const logger = require('../../lib/logger');
 const { withStaffNames } = require('../../lib/staffNames');
@@ -62,6 +63,7 @@ router.post('/api/admin/backfill-payments', requireAuth, requireAdmin, async (re
         // item.at is an instant; its Cairo day, not its UTC one, is the payment's.
         const date = cairoDayOf(item.at || item.date) || cairoToday();
         await assertWritable(date, conn, tenantId);
+        await assertReferenceFree(conn, { tenantId, reference: item.transactionId });
         await conn.query(
           `INSERT INTO payments
              (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type,

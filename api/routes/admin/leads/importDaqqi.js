@@ -21,6 +21,7 @@ const {
 const { toIdentity, cleanImportedPhone } = require('../../../lib/phoneNumber');
 const { spellingsOf } = require('../../../lib/phoneDuplicates');
 const { entryStatus } = require('../../../lib/paymentApprovalPolicy');
+const { assertReferenceFree } = require('../../../lib/transactionReference');
 
 const router = Router();
 
@@ -169,6 +170,7 @@ router.post('/api/admin/import/daqqi', requireAuth, requireAdminOrStaff, require
         // Payment
         let payStatus = 'skipped';
         if (payAmount > 0) {
+          await assertReferenceFree(conn, { tenantId: subscriberTenantId, reference: transactionId });
           if (!dryRun) {
             await assertWritable(payDate, conn, subscriberTenantId);
             const paymentId = uuidv4();

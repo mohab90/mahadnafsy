@@ -20,7 +20,7 @@ const { enqueueEmailSequence } = require('../lib/emailSequence');
 const { cleanPhotoLinks } = require('../lib/googleDrive');
 const { nextReceiptNo, receiptSeriesOf } = require('../lib/receiptNumbers');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
-const { safeDateOnly, cairoDayOf, cairoToday } = require('../lib/dates');
+const { cairoDayOf, cairoToday } = require('../lib/dates');
 const { branchIdForBranch, branchForId } = require('../lib/branches');
 const { assertWritable } = require('../lib/periodLock');
 const { agreedPrice, agreedPriceDetail, isItemPaymentType, setAgreedPrice } = require('../lib/agreedPrice');
@@ -34,7 +34,7 @@ const { grantCourseSelections } = require('../lib/entitlements');
 const { getNextClientCode } = require('../lib/mappers');
 const { leadScope } = require('../lib/leadAccess');
 const { canBookAnyClient } = require('../lib/bookingAccess');
-const { cleanReference } = require('../lib/transactionReference');
+const { cleanReference, assertReferenceFree, findReferenceOwner, referenceInUseMessage } = require('../lib/transactionReference');
 const { completeForBranch, identitySpellings, isRealPhone, toIdentity } = require('../lib/phoneNumber');
 const { clientHoldingPhone, phoneInUse, sharedPhoneSlot, recordSharedPhone } = require('../lib/phoneDuplicates');
 const { VALID_BRANCHES } = require('../constants/permissions');
@@ -915,6 +915,8 @@ async function recordSubscriberPayment(req, res) {
 
     // The branch's own receipt number, taken in this transaction (lib/receiptNumbers.js): Dokki and
     // Tagamoa run 1, 2, 3…, and a payment that rolls back gives its number back. Online has none.
+    // A transfer's operation number is written once: refused here with the payment it is already on (lib/transactionReference.js).
+    await assertReferenceFree(conn, { tenantId: paymentTenantId, reference: payment.transactionId || payment.transaction_id });
     receiptNo = await nextReceiptNo(conn, { tenantId: paymentTenantId, branch: paymentBranch });
     await conn.query(
       `INSERT INTO payments
@@ -1223,21 +1225,9 @@ async function recordSubscriberPayment(req, res) {
     if (e?.code === 'ER_DUP_ENTRY') {
       const reference = cleanReference(sanitize(req.body?.payment?.transactionId || req.body?.payment?.transaction_id || '', 191));
       if (reference) {
-        // This institute's payment only. The reference is unique across every
-        // institute, so the row it collided with may be another's — whose
-        // client's name, amount and date are not this desk's to read.
-        const [[owner]] = await pool.query(
-          `SELECT p.date, p.amount, p.currency, s.name
-             FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
-            WHERE p.transaction_id = ? AND p.tenant_id = ? LIMIT 1`, [reference, req.tenantId]).catch(() => [[null]]);
-        const when = owner ? String(safeDateOnly(owner.date) || '') : '';
-        return res.status(409).json({
-          code: 'TRANSACTION_REFERENCE_IN_USE',
-          error: owner
-            ? `الرقم المرجعي «${reference}» متسجل قبل كده على دفعة ${Math.round(Number(owner.amount) || 0)} ${owner.currency || 'EGP'}`
-              + `${owner.name ? ` باسم ${owner.name}` : ''}${when ? ` بتاريخ ${when}` : ''}. غيّر الرقم أو سيبه فاضي.`
-            : `الرقم المرجعي «${reference}» متسجل قبل كده على دفعة تانية. غيّر الرقم أو سيبه فاضي.`,
-        });
+        // This institute's payment only: the unique index spans every institute, so the row it collided with may be another's.
+        const owner = await findReferenceOwner(pool, { tenantId: req.tenantId, reference }).catch(() => null);
+        return res.status(409).json({ code: 'TRANSACTION_REFERENCE_IN_USE', error: referenceInUseMessage(reference, owner) });
       }
       return res.status(409).json({ error: 'الدفعة دي متسجلة بالفعل.', code: 'PAYMENT_ALREADY_EXISTS' });
     }
@@ -1248,12 +1238,26 @@ async function recordSubscriberPayment(req, res) {
     const periodStatus = ['ACCOUNTING_PERIOD_CLOSED', 'ACCOUNTING_PERIOD_LOCK_UNAVAILABLE'].includes(e?.code) ? e.status : null;
     const status = e?.statusCode || periodStatus || (e instanceof FinancialScopeError ? e.status : null);
     res.status(status || 500).json(status
-      ? { error: e.message, ...(e instanceof FinancialScopeError || e?.code === 'PRICE_CHANGED' || periodStatus || /^TRANSFER/.test(e?.code || '') ? { code: e.code } : {}), ...(e?.code === 'PRICE_CHANGED' ? { price: e.price } : {}) }
+      ? { error: e.message, ...(e instanceof FinancialScopeError || e?.code === 'PRICE_CHANGED' || periodStatus || /^TRANSFER/.test(e?.code || '') || e?.code === 'TRANSACTION_REFERENCE_IN_USE' ? { code: e.code, ...(e.existing ? { existing: e.existing } : {}) } : {}), ...(e?.code === 'PRICE_CHANGED' ? { price: e.price } : {}) }
       : { error: 'Internal server error' });
   }
 }
 
 router.post('/api/admin/subscriber-payments', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), recordSubscriberPayment);
+
+// The payment dialog asks before it submits: is this operation number already on a payment of this institute?
+router.get('/api/admin/payments/transaction-reference', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), async (req, res) => {
+  try {
+    const reference = cleanReference(sanitize(String(req.query.ref || ''), 191));
+    if (!reference) return res.json({ inUse: false });
+    const owner = await findReferenceOwner(pool, { tenantId: req.tenantId, reference, excludePaymentId: String(req.query.exclude || '') || null });
+    if (!owner) return res.json({ inUse: false });
+    res.json({ inUse: true, message: referenceInUseMessage(reference, owner), existing: { paymentId: owner.id, clientName: owner.client_name || null, date: String(owner.date instanceof Date ? owner.date.toISOString() : owner.date || '').slice(0, 10), amount: Number(owner.amount) || 0, currency: owner.currency || 'EGP' } });
+  } catch (e) {
+    logger.error('[transaction-reference]', e.message);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 // ── New customers from collection accounts, waiting for the manager ─────────
 

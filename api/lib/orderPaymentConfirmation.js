@@ -22,6 +22,7 @@ const { grantCourseSelections } = require('./entitlements');
 const { recordPaymentCompensation } = require('./paymentCompensation');
 const { orderPlan, planAccess } = require('./orderPlan');
 const { cairoToday } = require('./dates');
+const { assertReferenceFree } = require('./transactionReference');
 
 async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId, staffId, staffName, actorEmail }, conn) {
   const orderType = String(order.type || '').toLowerCase();
@@ -44,6 +45,7 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
 
   const paymentMethod = transfer?.payment_method || order.payment_method || 'transfer';
   const payId = `manual-${uuidv4()}`;
+  await assertReferenceFree(conn, { tenantId, reference: transfer?.transaction_id || order.transaction_id });
   // An instalment pays towards its plan, not its own amount (lib/orderPlan.js).
   const plan = orderPlan(order.notes, order.amount);
   // The Cairo day it was confirmed, as a day (the desk's shape for payments.date): NOW()

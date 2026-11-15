@@ -17,4 +17,48 @@ function cleanReference(value, max = 191) {
   return text.slice(0, max);
 }
 
-module.exports = { cleanReference };
+/** The number as it is compared (what payments.transaction_key holds): no spaces or line breaks, lower case. */
+function referenceKey(value) {
+  const cleaned = cleanReference(value);
+  if (!cleaned) return null;
+  return cleaned.replace(/[ \t\r\n]+/g, '').toLowerCase() || null;
+}
+
+const dayOf = value => {
+  if (!value) return '';
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value).slice(0, 10) : date.toISOString().slice(0, 10);
+};
+
+/** The payment of this institute that already carries the number (other than `excludePaymentId`), or null. */
+async function findReferenceOwner(db, { tenantId, reference, excludePaymentId = null }) {
+  const key = referenceKey(reference);
+  if (!key) return null;
+  const [rows] = await db.query(
+    `SELECT p.id, p.date, p.amount, p.currency, p.status, s.name AS client_name, s.client_code
+       FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
+      WHERE p.tenant_id = ? AND p.transaction_key = ? AND p.id <> ?
+      ORDER BY p.date, p.created_at LIMIT 1`, [tenantId, key, excludePaymentId || '']);
+  return rows[0] || null;
+}
+
+function referenceInUseMessage(reference, owner) {
+  const shown = String(reference).trim();
+  if (!owner) return `رقم العملية «${shown}» متسجل قبل كده على دفعة تانية. غيّر الرقم أو سيبه فاضي.`;
+  const when = dayOf(owner.date);
+  return `رقم العملية «${shown}» متسجل قبل كده على دفعة ${Math.round(Number(owner.amount) || 0)} ${owner.currency || 'EGP'}`
+    + `${owner.client_name ? ` باسم ${owner.client_name}` : ''}${when ? ` بتاريخ ${when}` : ''}. رقم التحويل بيتسجل مرة واحدة بس — غيّر الرقم أو سيبه فاضي.`;
+}
+
+/** Refuses (409, code TRANSACTION_REFERENCE_IN_USE) a number another payment of the institute already carries. Zeros, dashes and «none» words are no number. */
+async function assertReferenceFree(db, { tenantId, reference, excludePaymentId = null }) {
+  const owner = await findReferenceOwner(db, { tenantId, reference, excludePaymentId });
+  if (!owner) return;
+  const error = new Error(referenceInUseMessage(reference, owner));
+  error.statusCode = 409;
+  error.code = 'TRANSACTION_REFERENCE_IN_USE';
+  error.existing = { paymentId: owner.id, clientName: owner.client_name || null, date: dayOf(owner.date), amount: Number(owner.amount) || 0, currency: owner.currency || 'EGP' };
+  throw error;
+}
+
+module.exports = { cleanReference, referenceKey, findReferenceOwner, referenceInUseMessage, assertReferenceFree };
