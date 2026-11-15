@@ -70,3 +70,21 @@ test('what is saved holds every column and is accepted by the server; what is re
   assert.deepEqual(model.readLayouts(null), {});
   assert.deepEqual(model.readLayouts([1]), {});
 });
+
+test('the editing control is a small ruler: its words are the tooltip and the accessible name, and it has no text of its own', { skip }, () => {
+  const idle = model.toggleFace(false);
+  assert.equal(idle.title, 'تعديل مقاسات الأعمدة');
+  assert.equal(idle.ariaLabel, idle.title);
+  assert.equal(idle.text, '');
+  const editing = model.toggleFace(true);
+  assert.equal(editing.title, 'إنهاء تعديل المقاسات');
+  assert.equal(editing.active, true);
+  assert.ok(model.RULER_ICON_PATHS.length >= 5 && model.RULER_ICON_PATHS.every(d => /^[Mm]/.test(d)), 'lucide Ruler paths');
+});
+
+test('the ruler drawn here is the one lucide-react ships', { skip }, () => {
+  const file = path.join(ROOT, 'admin', 'node_modules', 'lucide-react', 'dist', 'esm', 'icons', 'ruler.js');
+  if (!fs.existsSync(file)) return;
+  const shipped = [...fs.readFileSync(file, 'utf8').matchAll(/d:\s*"([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(model.RULER_ICON_PATHS, shipped);
+});

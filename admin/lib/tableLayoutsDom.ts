@@ -10,7 +10,7 @@
  * The rules of naming and of widths are in lib/tableLayoutModel.ts.
  */
 import {
-  MAX_COLUMNS, clampWidth, columnKeys, columnsOf, draggedWidth, tableIdFor, widthsFor,
+  MAX_COLUMNS, RULER_ICON_PATHS, clampWidth, columnKeys, columnsOf, draggedWidth, tableIdFor, toggleFace, widthsFor,
   type ColumnWidths, type TableLayouts,
 } from './tableLayoutModel';
 
@@ -153,6 +153,22 @@ function button(label: string, onClick: () => void, primary = false) {
   return element;
 }
 
+/** The ruler of lucide, as an SVG element (the layer is not React's). */
+function rulerIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [name, value] of Object.entries({ width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(name, value);
+  for (const d of RULER_ICON_PATHS) { const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); svg.appendChild(path); }
+  return svg;
+}
+
+function paintToggle(element: HTMLButtonElement, editing: boolean) {
+  const face = toggleFace(editing);
+  element.title = face.title;
+  element.setAttribute('aria-label', face.ariaLabel);
+  element.style.background = face.active ? '#16a34a' : BLUE;
+}
+
 export function installTableLayouts(options: LayoutOptions): LayoutController {
   const { root, tabKey, canManage } = options;
   let layouts = options.layouts;
@@ -169,8 +185,10 @@ export function installTableLayouts(options: LayoutOptions): LayoutController {
     layer = document.createElement('div');
     layer.className = 'tl-overlay';
     layer.style.cssText = cssText({ 'position': 'fixed', 'inset': '0', 'pointer-events': 'none', 'z-index': '70', 'font-family': 'inherit' });
-    toggle = button('تعديل مقاسات الأعمدة', () => { editing = !editing; if (!editing) endEditing(); sync(); }, true);
-    toggle.style.cssText += `;position:fixed;left:84px;bottom:24px;pointer-events:auto;box-shadow:0 4px 14px rgb(0 0 0 / .2);padding:9px 14px;display:none`;
+    toggle = button('', () => { editing = !editing; if (!editing) endEditing(); sync(); }, true);
+    toggle.appendChild(rulerIcon());
+    paintToggle(toggle, false);
+    toggle.style.cssText += `;position:fixed;left:84px;bottom:24px;pointer-events:auto;box-shadow:0 2px 8px rgb(0 0 0 / .2);padding:5px;width:26px;height:26px;display:none;align-items:center;justify-content:center`;
     layer.appendChild(toggle);
     document.body.appendChild(layer);
   }
@@ -284,8 +302,8 @@ export function installTableLayouts(options: LayoutOptions): LayoutController {
     const tables = phone.matches ? [] : managedTables(root, tabKey);
     if (phone.matches) { ours.forEach(clear); endEditing(); }
     if (toggle) {
-      toggle.style.display = tables.length ? 'block' : 'none';
-      toggle.textContent = editing ? 'إنهاء تعديل المقاسات' : 'تعديل مقاسات الأعمدة';
+      toggle.style.display = tables.length ? 'flex' : 'none';
+      paintToggle(toggle, editing);
     }
     const present = new Set(tables.map(entry => entry.table));
     edits.forEach((edit, table) => {
