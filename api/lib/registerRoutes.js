@@ -59,6 +59,7 @@ const routeModules = [
   ['/', '../routes/section-tabs'],
   ['/', '../routes/table-layouts'],
   ['/', '../routes/collection-distribution'],
+  ['/', '../routes/follow-up-pool'],
   ['/', '../routes/facebook-leads-webhook'],
   ['/', '../routes/whatsapp-webhook'],
   ['/', '../routes/messenger-webhook'],

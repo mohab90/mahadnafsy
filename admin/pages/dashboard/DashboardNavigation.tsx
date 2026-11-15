@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Activity, AlarmClock, Banknote, BarChart3, Bell, BookOpen, CalendarDays,
-  CalendarCheck, ChevronDown, CreditCard, FileText, FolderKanban, GraduationCap, Headphones, Image, ListOrdered,
+  CalendarCheck, ChevronDown, Database, CreditCard, FileText, FolderKanban, GraduationCap, Headphones, Image, ListOrdered,
   LogOut, Menu, Monitor, RotateCcw, Shield, Star, Tag, TrendingUp,
   UserCheck, UserCog, UserPlus, UserSearch, Users, Video, Wallet, MessageSquareText, MessageCircle, Inbox,
   type LucideIcon,
@@ -647,6 +647,7 @@ export function DashboardNavigation(props: Props) {
                   { group: 'sales', label: 'المبيعات', icon: TrendingUp, items: [
                     { key: 'sales_hub', label: 'أداء المبيعات', icon: TrendingUp },
                     { key: 'sales_daqqi_schedule', label: 'جدول الدقي', icon: CalendarDays },
+                    { key: 'sales_follow_up_pool', label: 'داتا متابعة', icon: Database },
                     { key: 'team_inbox', label: 'صندوق الرسائل', icon: Inbox },
                     { key: 'whatsapp_web', label: 'واتسابي', icon: MessageCircle },
                   ] },

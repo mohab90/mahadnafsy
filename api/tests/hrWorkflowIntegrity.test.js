@@ -38,7 +38,7 @@ const hrLeavesPanel = read('..', 'admin', 'pages', 'dashboard', 'tabs', 'hr-sect
 test('offboarding is atomic, requires completed checklist, transfers open work, and revokes both staff and user access', () => {
   
   
-  for (const table of ['tasks', 'leads', 'subscribers', 'consultations', 'support_tickets', 'inbox_conversations', 'courses']) {
+  for (const table of ['consultations', 'support_tickets', 'inbox_conversations', 'courses']) {
     assert.match(offboarding, new RegExp(`UPDATE ${table}`));
   }
   

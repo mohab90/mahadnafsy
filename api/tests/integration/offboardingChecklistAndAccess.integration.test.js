@@ -33,7 +33,7 @@ async function call(method, path, { params = {}, body = {}, staff = HR } = {}) {
 }
 
 async function clean() {
-  for (const table of ['staff_offboarding', 'tasks', 'leads', 'therapists', 'users', 'audit_logs', 'staff']) {
+  for (const table of ['staff_offboarding', 'tasks', 'support_tickets', 'leads', 'therapists', 'users', 'audit_logs', 'staff']) {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
   }
 }
@@ -60,6 +60,8 @@ before(async () => {
   await pool.query(
     `INSERT INTO leads (id, tenant_id, name, phone, source, status, assigned_sales_id, assigned_sales_name)
      VALUES ('ld-oa-1', ?, 'عميل مفتوح', '1019300101', 'test', 'new', 'st-oa-sales', 'منى المبيعات')`, [T]);
+  // A ticket on her name is work that needs one named person: leads, clients and tasks go back to the pool by themselves (followUpPool.integration.test.js).
+  await pool.query("INSERT INTO support_tickets (id, tenant_id, subject, assigned_to) VALUES ('tk-oa-1', ?, 'سؤال', 'st-oa-sales')", [T]);
 });
 after(async () => {
   if (!ENABLED) return;
@@ -134,7 +136,9 @@ test('closing switches off the staff row, the sign-in and the therapist profile,
   assert.deepEqual([Number(user.is_active), Number(user.session_version), user.active_session_id], [0, 2, null], 'the sign-in is off and its sessions ended');
   const [[therapist]] = await pool.query("SELECT is_active, is_consultation_enabled, featured FROM therapists WHERE id='th-oa-1'");
   assert.deepEqual([Number(therapist.is_active), Number(therapist.is_consultation_enabled), Number(therapist.featured)], [0, 0, 0], 'off the site and the consultations');
-  assert.equal((await pool.query("SELECT assigned_sales_id FROM leads WHERE id='ld-oa-1'"))[0][0].assigned_sales_id, 'st-oa-sales2');
+  assert.equal((await pool.query("SELECT assigned_to FROM support_tickets WHERE id='tk-oa-1'"))[0][0].assigned_to, 'st-oa-sales2', 'the ticket goes to the successor');
+  const [[lead]] = await pool.query("SELECT assigned_sales_id, followup_pool_at FROM leads WHERE id='ld-oa-1'");
+  assert.deepEqual([lead.assigned_sales_id, !!lead.followup_pool_at], [null, true], 'the lead goes back to sales, in the pool');
   assert.equal(await events('hr.offboarding.completed'), 1);
 
   const after = await authenticate();
