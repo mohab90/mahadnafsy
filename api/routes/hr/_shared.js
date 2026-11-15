@@ -28,6 +28,10 @@ async function _resolveStaffByUser(req) {
  * lib/writeErrors.js so it can be tested without standing up auth and the pool.
  */
 function hrError(res, error, message = 'HR route failed') {
+  // A data scope the books cannot be narrowed to (lib/financialScope.js, e.g. an «assigned clients» account) is a refusal, not a crash.
+  if (error && String(error.code || '').startsWith('FINANCIAL_SCOPE')) {
+    return res.status(error.status || 403).json({ error: 'البيانات دي مش متاحة لنطاق البيانات بتاعك', code: error.code });
+  }
   logger.error(message, error?.message || error);
   return sendWriteError(res, error);
 }
