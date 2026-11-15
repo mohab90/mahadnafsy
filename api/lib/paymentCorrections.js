@@ -121,9 +121,10 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
   // A fee or commission this payment earned that a payroll run already holds stays on its payslip when the payment goes: cancel the run first (15 Nov 2026).
   if (wasPaid) {
     const [[held]] = await conn.query(
-      `SELECT (SELECT COUNT(*) FROM instructor_fees WHERE source_payment_id=? AND tenant_id=? AND status IN ('included_in_payroll'))
-            + (SELECT COUNT(*) FROM crm_commissions WHERE payment_id=? AND tenant_id=? AND status='INCLUDED_IN_PAYROLL') AS n`, [paymentId, tenantId, paymentId, tenantId]);
-    if (Number(held.n) > 0) throw refuse(409, 'عمولة أو أتعاب الدفعة دي داخلة في مسير مرتبات — الغي المسير الأول وبعدين امسح الدفعة', 'IN_PAYROLL_RUN');
+      `SELECT COUNT(*) AS n, MIN(r.month) AS month, MIN(r.year) AS year FROM payroll_runs r WHERE r.tenant_id=? AND r.status <> 'CANCELLED' AND r.id IN (
+        SELECT payroll_run_id FROM instructor_fees WHERE source_payment_id=? AND tenant_id=? AND status='included_in_payroll'
+        UNION SELECT payroll_run_id FROM crm_commissions WHERE payment_id=? AND tenant_id=? AND status='INCLUDED_IN_PAYROLL')`, [tenantId, paymentId, tenantId, paymentId, tenantId]);
+    if (Number(held.n) > 0) throw refuse(409, `عمولة أو أتعاب الدفعة دي داخلة في مسير مرتبات ${held.month}/${held.year} — الغي المسير الأول وبعدين امسح الدفعة`, 'IN_PAYROLL_RUN');
   }
   let journalId = null;
   if (wasPaid) {

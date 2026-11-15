@@ -68,11 +68,12 @@ test('a bonus approved into a month whose run is approved says it will not be co
 });
 
 test('a payment whose fee a payroll run already holds is not voided until the run is cancelled', { skip }, async () => {
-  await pool.query("INSERT INTO instructor_fees (id, tenant_id, staff_id, fee_type, total_amount, currency, period_month, period_year, status, source_payment_id) VALUES ('lo-f2', ?, 'lo-lect', 'retention', 90, 'EGP', 8, 2026, 'included_in_payroll', 'lo-p-1')", [T]);
+  await pool.query("INSERT INTO payroll_runs (id, tenant_id, branch_id, month, year, status) VALUES ('lo-run2', ?, 'branch-daqqi', 8, 2026, 'CALCULATED')", [T]);
+  await pool.query("INSERT INTO instructor_fees (id, tenant_id, staff_id, fee_type, total_amount, currency, period_month, period_year, status, source_payment_id, payroll_run_id) VALUES ('lo-f2', ?, 'lo-lect', 'retention', 90, 'EGP', 8, 2026, 'included_in_payroll', 'lo-p-1', 'lo-run2')", [T]);
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    await assert.rejects(corrections.voidPayment(conn, { tenantId: T, paymentId: 'lo-p-1', actor: 'x', reason: 'غلط' }), error => error.code === 'IN_PAYROLL_RUN');
+    await assert.rejects(corrections.voidPayment(conn, { tenantId: T, paymentId: 'lo-p-1', actor: 'x', reason: 'غلط' }), error => error.code === 'IN_PAYROLL_RUN' && error.message.includes('8/2026'));
   } finally { await conn.rollback().catch(() => {}); conn.release(); }
   assert.equal((await pool.query("SELECT deleted_at FROM payments WHERE id='lo-p-1'"))[0][0].deleted_at, null);
 });
