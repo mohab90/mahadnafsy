@@ -52,6 +52,8 @@ before(async () => {
   app.use(express.json());
   app.use((req, res, next) => { req.tenantId = T; next(); });
   app.use('/api/customer-assistant', require('../../routes/customer-assistant'));
+  app.use(require('../../routes/public-pricing'));
+  app.use(require('../../routes/public'));
   await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -93,6 +95,28 @@ test('a signed-in client reads their own account and nobody else\'s, whatever th
   assert.deepEqual(account.payments.map(row => row.item), ['دفعة منى']);
   assert.ok(!JSON.stringify(account).includes('سلمى') && !JSON.stringify(account).includes('2222'), 'nothing of the other client');
   assert.equal(account.courses[0].course, 'العلاج المعرفي السلوكي');
+});
+
+test('the price the assistant gives is the price the site shows, in each site version, with the marketing discount applied', { skip }, async () => {
+  const { cacheInvalidate } = require('../../lib/db');
+  await setTenantSetting('discounts', [{ id: 'd1', active: true, type: 'course', targetId: 'ca-c1', discountPercent: 10, label: 'خصم' }], { tenantId: T, actorId: 'it' });
+  cacheInvalidate(`public-prices:${T}`);
+  const shown = await (await realFetch(`${base}/api/public/prices`)).json();
+  const listed = await (await realFetch(`${base}/api/courses`)).json();
+  const course = (Array.isArray(listed) ? listed : listed.courses || listed.items || []).find(row => row.id === 'ca-c1');
+  assert.ok(course, 'GET /api/courses lists the course');
+  for (const currency of ['EGP', 'SAR', 'USD']) {
+    const mine = (await as(null, currency).runTool('list_courses', {})).courses[0].price;
+    const site = shown.items['course:ca-c1'][currency];
+    assert.equal(mine.amount, site.price, `${currency}: what the site shows`);
+    assert.ok(site.price < site.base, 'a discount is running');
+    assert.equal(mine.before, site.base, `${currency}: the price before the discount`);
+    assert.equal(Number(course.price?.[currency]), site.base, `${currency}: /api/courses carries the same base`);
+    assert.equal((await as(null, currency).runTool('course_details', { courseId: 'ca-c1' })).price.amount, site.price);
+  }
+  assert.equal((await as(null, 'EGP').runTool('list_courses', {})).courses[0].price.amount, 2700);
+  await setTenantSetting('discounts', [], { tenantId: T, actorId: 'it' });
+  cacheInvalidate(`public-prices:${T}`);
 });
 
 test('hand-off: a visitor with a number becomes a lead, one without is asked for it, a client with a problem gets a ticket, and it happens twice at most', { skip }, async () => {

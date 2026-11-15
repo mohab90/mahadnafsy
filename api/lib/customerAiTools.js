@@ -24,12 +24,14 @@ const escapeLike = value => String(value).replace(/[\\%_]/g, match => `\\${match
 const clipText = (value, max) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const MAX_HANDOFFS_PER_CHAT = 2;
 
-const priceOf = (course, currency) => {
-  const amount = Number(course[`price_${currency.toLowerCase()}`]) || 0;
-  const original = Number(course[`orig_price_${currency.toLowerCase()}`]) || 0;
-  return amount > 0
-    ? { amount: Math.round(amount), currency, text: `${Math.round(amount).toLocaleString('en-US')} ${CURRENCY_NAME[currency]}`, ...(original > amount ? { before: Math.round(original) } : {}) }
-    : { amount: null, currency, text: 'السعر مع فريق المبيعات' };
+// The price the site shows for a course in a currency: the list price after the discounts running on it, from the same read as GET /api/public/prices (routes/public-pricing.js, which
+// applies the site-version prices, the Egypt tier and the marketing rules of lib/effectivePrice.js) — never the bare catalogue column.
+const priceOf = (prices, courseId, currency) => {
+  const entry = prices?.items?.[`course:${courseId}`]?.[currency];
+  const amount = Number(entry?.price) || 0;
+  if (!(amount > 0)) return { amount: null, currency, text: 'السعر مع فريق المبيعات' };
+  const before = Number(entry.base) || 0;
+  return { amount, currency, text: `${amount.toLocaleString('en-US')} ${CURRENCY_NAME[currency]}`, ...(before > amount ? { before } : {}) };
 };
 
 /**
@@ -41,10 +43,11 @@ function buildCustomerTools(ctx, { db = pool, today = cairoToday() } = {}) {
   let handoffs = 0;
   const handoffLog = [];
 
-  const courseRow = course => ({
+  const publicPrices = () => require('../routes/public-pricing').loadPublicPrices(tenantId);
+  const courseRow = (course, prices) => ({
     courseId: course.id, title: course.title_ar || course.title, type: { RECORDED: 'مسجّل', LIVE: 'لايف', MIX: 'مسجّل + لايف' }[course.type] || course.type,
     level: course.level || null, duration: course.duration || null, hours: course.hours || null, instructor: course.instructor || null,
-    summary: clipText(course.short_description, 220), price: priceOf(course, currency),
+    summary: clipText(course.short_description, 220), price: priceOf(prices, course.id, currency),
   });
 
   const definitions = [
@@ -60,7 +63,8 @@ function buildCustomerTools(ctx, { db = pool, today = cairoToday() } = {}) {
           `SELECT id, title, title_ar, short_description, type, level, duration, hours, instructor, price_egp, price_sar, price_usd, orig_price_egp, orig_price_sar, orig_price_usd
              FROM courses WHERE tenant_id = ? AND is_published = 1 AND deleted_at IS NULL
               ${q ? 'AND (title LIKE ? OR title_ar LIKE ? OR short_description LIKE ?)' : ''} ORDER BY sort_order, title LIMIT 25`, q ? [tenantId, like, like, like] : [tenantId]);
-        return { currency, courses: rows.map(courseRow) };
+        const prices = await publicPrices();
+        return { currency, courses: rows.map(row => courseRow(row, prices)) };
       },
     },
     {
@@ -77,7 +81,7 @@ function buildCustomerTools(ctx, { db = pool, today = cairoToday() } = {}) {
           `SELECT code, branch, day_of_week, time_slot, start_date FROM daqqi_rounds
             WHERE tenant_id = ? AND course_id = ? AND status <> 'FINISHED' AND start_date >= ? - INTERVAL 14 DAY ORDER BY start_date LIMIT 6`, [tenantId, course.id, today]);
         return {
-          ...courseRow(course), description: clipText(course.description, 1200),
+          ...courseRow(course, await publicPrices()), description: clipText(course.description, 1200),
           inPersonRounds: rounds.map(row => ({ branch: BRANCH_LABEL[row.branch] || row.branch, day: DAY_LABEL[row.day_of_week] || row.day_of_week, time: SLOT_LABEL[row.time_slot] || row.time_slot, startsOn: dayText(row.start_date) })),
         };
       },
