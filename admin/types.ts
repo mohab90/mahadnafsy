@@ -404,8 +404,7 @@ export type StaffPermission =
   | 'view_client_db'
   // AI
   | 'ask_ai'
-  | 'manage_ai_settings'
-  | 'ai_dev';
+  | 'manage_ai_settings';
 
 export interface StaffMember {
   id: string;

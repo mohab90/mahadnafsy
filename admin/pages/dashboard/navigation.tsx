@@ -89,7 +89,6 @@ export type TabKey =
   | 'contacts'
   | 'analytics'
   | 'ask_ai'
-  | 'ai_dev'
   // لوحة الأمان، قائمة IP، مراقبة السيرفر، ترحيل القاعدة — أقسام داخله الآن.
   | 'security_center'
   | 'quizzes'

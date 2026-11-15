@@ -1041,6 +1041,9 @@ export const mysqlAdmin = {
   listAllInbox:            ()             => apiFetch<AR[]>('/admin/inbox', {}, A),
   listAllAutomationWorkflows: ()          => apiFetch<AR[]>('/admin/automation-workflows', {}, A),
   getSettings:             ()             => apiFetch<AR>('/admin/settings', {}, A),
+  /** «اسأل AI»: the assistant that reads the system through functions on the server (api/routes/admin-ai-agent.js). */
+  askAdminAi: (body: { messages: Array<{ role: 'user' | 'assistant'; content: string }> }) =>
+    apiFetch<{ text: string; toolsUsed?: string[] }>('/admin/ai/ask', { method: 'POST', body: JSON.stringify(body) }, A),
   generateAdminAi: (body: { systemPrompt?: string; messages: Array<{ role: 'user' | 'assistant'; content: string }>; maxTokens?: number }) =>
     apiFetch<{ text: string }>('/admin/ai/generate', { method: 'POST', body: JSON.stringify(body) }, A),
   // The admin route needs manage_content, which no role holds, so a staff

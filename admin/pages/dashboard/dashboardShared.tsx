@@ -89,7 +89,6 @@ const PERMISSION_LABELS: Record<StaffPermission, string> = {
   view_client_db: 'عرض قاعدة العملاء الموحدة',
   // AI
   ask_ai: 'استخدام المساعد الذكي (AI)',
-  ai_dev: 'تبويب AI البرمجي',
   manage_ai_settings: 'إعدادات الذكاء الاصطناعي',
 };
 
@@ -588,7 +587,6 @@ const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffPermissi
   management_reports: 'manage_settings',
   analytics:          'view_reports',
   ask_ai:             'ask_ai',
-  ai_dev:             'ai_dev',
   // Stays on view_reports even though GET /api/admin/tasks asks only for
   // view_dashboard. This tab sits in the الإدارة group, and a group is shown
   // when any one of its items is — so view_dashboard here would put الإدارة in

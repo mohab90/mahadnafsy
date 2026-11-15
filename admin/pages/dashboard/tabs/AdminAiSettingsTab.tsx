@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { savedSecretPlaceholder } from '../../../lib/savedSecrets';
-import { Settings2, Bot, FileText, AlertCircle, Zap, Save, CheckCircle, Code2, Video } from 'lucide-react';
+import { Settings2, Bot, FileText, AlertCircle, Zap, Save, CheckCircle, Video } from 'lucide-react';
 import { useStaticData } from '../../../context/siteDataSlices';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { AiAutopilotPanel } from './ai/AiAutopilotPanel';
@@ -20,10 +20,6 @@ export default function AdminAiSettingsTab({ notify }: Props) {
   const [adminAiSaved, setAdminAiSaved] = useState(false);
   const [aiPromptSuggestion, setAiPromptSuggestion] = useState('');
   const [aiPromptImproving, setAiPromptImproving] = useState(false);
-
-  const [zaiDraft, setZaiDraft] = useState<{
-    apiKey: string; model: string; baseUrl: string; systemPrompt: string; autoContext: boolean;
-  }>({ apiKey: '', model: 'GLM-4.7', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', systemPrompt: '', autoContext: false });
 
   // ── Video unlock settings ──────────────────────────────────────────────────
   const [videoUnlockDraft, setVideoUnlockDraft] = useState({
@@ -268,70 +264,6 @@ export default function AdminAiSettingsTab({ notify }: Props) {
                 {aiTest.ok ? `✅ الاتصال شغال — الرد: ${aiTest.text}` : `❌ ${aiTest.text}`}
               </p>
             )}
-          </div>
-        </article>
-
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-          <p className="font-bold mb-1 flex items-center gap-2"><AlertCircle size={14} />الفرق بين المساعدَين</p>
-          <ul className="space-y-1 text-xs list-disc list-inside">
-            <li><strong>مساعد الإدارة (هذه الإعدادات)</strong> — يعمل في تبويب "اسأل AI"، يرى كل بيانات السيستم</li>
-            <li><strong>AI البرمجي (Z.AI في الأسفل)</strong> — تبويب "AI برمجي 💻"، مخصص لتطوير الكود</li>
-          </ul>
-        </div>
-
-        {/* ── Z.AI Dev Section ── */}
-        <article className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
-          <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2">
-            <Code2 size={16} className="text-emerald-600" />إعدادات AI البرمجي (Z.AI)
-          </h3>
-          <p className="text-xs text-gray-500 mb-4">يُستخدم في تبويب "AI برمجي 💻" — مربوط بـ Z.AI API لتطوير كود الموقع</p>
-          <div className="space-y-4">
-            <div>
-              <label className="text-xs font-bold text-gray-600 block mb-1">Z.AI API Key</label>
-              <input type="password" value={zaiDraft.apiKey}
-                onChange={e => setZaiDraft({ ...zaiDraft, apiKey: e.target.value })}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm font-mono"
-                placeholder="أدخل مفتاح Z.AI API هنا..." />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-bold text-gray-600 block mb-1">رابط الخادم (Base URL)</label>
-                <input type="text" value={zaiDraft.baseUrl}
-                  onChange={e => setZaiDraft({ ...zaiDraft, baseUrl: e.target.value })}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm font-mono"
-                  placeholder="https://open.bigmodel.cn/api/paas/v4" />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-gray-600 block mb-1">النموذج</label>
-                <select value={zaiDraft.model} onChange={e => setZaiDraft({ ...zaiDraft, model: e.target.value })}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm">
-                  <option value="GLM-4.7">GLM-4.7 (متوازن ✓)</option>
-                  <option value="GLM-4.6">GLM-4.6 (سريع)</option>
-                  <option value="GLM-4.6V-FlashX">GLM-4.6V-FlashX (سريع جداً)</option>
-                  <option value="GLM-5-Turbo">GLM-5-Turbo (أقوى)</option>
-                  <option value="GLM-5V-Turbo">GLM-5V-Turbo (أقوى + صور)</option>
-                  <option value="gpt-4o-mini">gpt-4o-mini (OpenAI)</option>
-                  <option value="gpt-4o">gpt-4o (OpenAI)</option>
-                </select>
-              </div>
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-600 block mb-1">System Prompt للبرمجة (اختياري)</label>
-              <textarea rows={4} value={zaiDraft.systemPrompt}
-                onChange={e => setZaiDraft({ ...zaiDraft, systemPrompt: e.target.value })}
-                placeholder={`الافتراضي: أنت مساعد برمجي خبير في React 19 + TypeScript + Tailwind + Firebase + Vite...`}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-mono resize-y" />
-            </div>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={zaiDraft.autoContext}
-                onChange={e => setZaiDraft({ ...zaiDraft, autoContext: e.target.checked })}
-                className="w-4 h-4 accent-emerald-600" />
-              <span className="text-xs text-gray-700">أضف معلومات بنية الموقع تلقائياً (Tech Stack Context)</span>
-            </label>
-            <button onClick={() => notify('info', 'إعدادات Z.AI مؤقتة داخل الجلسة ولا تُحفظ حتى ربطها بخادم أسرار آمن')}
-              className="w-full py-2.5 bg-gray-600 text-white rounded-xl text-sm font-bold hover:bg-gray-700 transition flex items-center justify-center gap-2">
-              <AlertCircle size={15} />إعدادات جلسة فقط — الحفظ معطّل
-            </button>
           </div>
         </article>
 

@@ -79,7 +79,6 @@ export const PERMISSION_LABELS: Record<StaffPermission, string> = {
   view_settings: 'عرض إعدادات النظام',
   manage_settings: 'إدارة إعدادات النظام',
   ask_ai: 'استخدام المساعد الذكي (AI)',
-  ai_dev: 'تبويب AI البرمجي',
   manage_ai_settings: 'إعدادات الذكاء الاصطناعي',
   view_client_db: 'عرض قاعدة العملاء الموحدة',
 };
@@ -146,6 +145,6 @@ export const PERM_CATEGORIES = [
   { key:'consult',     label:'الاستشارات والمواعيد',                   icon:'🤝', bg:'bg-teal-50',    border:'border-teal-200',    text:'text-teal-700',    perms:['view_consultations','manage_consultations','use_lecturer_portal'] as StaffPermission[] },
   { key:'comm',        label:'التواصل والمجتمع والرسائل',              icon:'💬', bg:'bg-purple-50',  border:'border-purple-200',  text:'text-purple-700',  perms:['view_community','manage_community','manage_inbox','manage_notifications','manage_channel_settings','bulk_whatsapp','view_join_us','manage_join_us','view_contacts','manage_contacts'] as StaffPermission[] },
   { key:'team',        label:'إدارة الفريق والعمليات',                 icon:'👔', bg:'bg-indigo-50',  border:'border-indigo-200',  text:'text-indigo-700',  perms:['view_staff','manage_staff','view_hr','manage_hr','manage_daqqi'] as StaffPermission[] },
-  { key:'system',      label:'الإعدادات والتطوير والذكاء الاصطناعي',  icon:'⚙️', bg:'bg-gray-50',    border:'border-gray-200',    text:'text-gray-700',    perms:['manage_content','manage_automation','ask_ai','ai_dev','manage_ai_settings','view_security','manage_security','view_settings','manage_settings'] as StaffPermission[] },
+  { key:'system',      label:'الإعدادات والتطوير والذكاء الاصطناعي',  icon:'⚙️', bg:'bg-gray-50',    border:'border-gray-200',    text:'text-gray-700',    perms:['manage_content','manage_automation','ask_ai','manage_ai_settings','view_security','manage_security','view_settings','manage_settings'] as StaffPermission[] },
 ];
 
