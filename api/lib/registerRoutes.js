@@ -93,6 +93,7 @@ const routeModules = [
   ['/', '../routes/funnel'],
   ['/', '../routes/lms'],
   ['/api/student-ai', '../routes/student-ai'],
+  ['/api/customer-assistant', '../routes/customer-assistant'],
   ['/', '../routes/gsheets'],
   ['/', '../routes/hr'],
   ['/', '../routes/docs'],
