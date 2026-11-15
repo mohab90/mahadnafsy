@@ -17,6 +17,7 @@ const { signerName } = require('../lib/staffNames');
 const { logClientEvent } = require('../lib/clientHistory');
 const { DELIVERY_STAGES, sweepInstituteCertificates } = require('../lib/instituteCertificates');
 const { hasPaidAnythingFor } = require('../lib/coursePaid');
+const { wasRequestedByBranch } = require('../lib/dokkiCertificateRequests');
 
 const desk = [requireAuth, requireAdminOrStaff, requirePermission('manage_certificates')];
 // Whoever prints a certificate from the client's page records the print: the certificates desk, collection, customer service.
@@ -169,6 +170,11 @@ router.post('/api/admin/institute-certificates', ...desk, async (req, res) => {
     const courseId = String(req.body?.courseId || '').trim();
     const bundleId = String(req.body?.bundleId || '').trim();
     if (!subscriberId || (!courseId && !bundleId)) return res.status(400).json({ error: 'اختار العميل والكورس أو المسار', code: 'CERT_ITEM_REQUIRED' });
+    // A Dokki client's institute certificate comes from the branch's request (tab «شهادات المعهد للدقي»), not from here (15 Nov 2026).
+    const [[client]] = await pool.query('SELECT branch_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
+    if (client?.branch_id === 'branch-daqqi' && !(await wasRequestedByBranch(pool, { tenantId: req.tenantId, subscriberId, courseId: courseId || bundleId }))) {
+      return res.status(409).json({ error: 'عميل الدقي شهادته بتتطلب من فرع الدقي (شهادات المعهد للدقي) — مش من هنا', code: 'DOKKI_CERT_VIA_BRANCH' });
+    }
     const force = req.body?.force === true;
     if (force) {
       // 14 Nov 2026, «ازاي في شهادات مرفوعة ومش مدفوع منها أي جزء؟»: the desk may issue short of the 90%, never for a client who paid nothing; and a tenant that

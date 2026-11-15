@@ -11,6 +11,7 @@ import { useCertificateCatalog } from '../../../lib/certificateCatalog';
 import { branchLabels, normBranchKey } from '../../unified-client/constants';
 import ExtraRequestsPanel from './ExtraRequestsPanel';
 import InstituteCertificatesPanel from './InstituteCertificatesPanel';
+import DokkiCertificateRequestsPanel from './DokkiCertificateRequestsPanel';
 import { CertDataModal, missingCertData } from './CertDataModal';
 import { CertificatePriceAudit } from './CertificatePriceAudit';
 import { useSiteData } from '../../../context/SiteDataContext';
@@ -163,7 +164,7 @@ export default function CertRequestsTab({
   // Editing a certificate stays the managers'; deleting one is the owner's
   // list's: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).
   const canDelete = useCanDelete();
-  const [innerTab, setInnerTab] = useState<'requests' | 'institute' | 'extras' | 'pricing'>(pricing ? initialTab : 'requests');
+  const [innerTab, setInnerTab] = useState<'requests' | 'institute' | 'dokki' | 'extras' | 'pricing'>(pricing ? initialTab : 'requests');
   const certCatalog = useCertificateCatalog();
   const [rows, setRows] = useState<CertRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -266,7 +267,7 @@ export default function CertRequestsTab({
   return (
     <article className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-4">
       <div className="flex flex-wrap gap-1.5 border-b border-gray-200 pb-2 -mt-1">
-          {([['requests', 'الطلبات'], ['institute', 'شهادات المعهد'], ['extras', 'طلبات إضافية'], ['pricing', 'الأسعار: شهادات وكارنيهات وكتب']] as const)
+          {([['requests', 'الطلبات'], ['institute', 'شهادات المعهد'], ['dokki', 'شهادات المعهد للدقي'], ['extras', 'طلبات إضافية'], ['pricing', 'الأسعار: شهادات وكارنيهات وكتب']] as const)
             .filter(([key]) => key !== 'pricing' || pricing).map(([key, label]) => (
             <button key={key} onClick={() => setInnerTab(key)}
               className={`px-4 py-2 rounded-xl text-sm font-bold transition ${innerTab === key ? 'bg-amber-500 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
@@ -275,7 +276,7 @@ export default function CertRequestsTab({
           ))}
       </div>
 
-      {innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : (<>
+      {innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'dokki' ? <DokkiCertificateRequestsPanel notify={notify} mode="service" /> : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : (<>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-bold text-gray-900 flex items-center gap-2">
             <Star size={18} className="text-amber-500" /> طلبات الشهادات

@@ -59,6 +59,10 @@ async function candidatePairs(db, tenantId) {
     if (archivedIds.has(row.subscriber_id)) continue;
     if (row.item_key.startsWith('bundle:')) addTrack(row.subscriber_id, row.item_key.slice(7)); else addCourse(row.subscriber_id, row.item_key);
   }
+  // 15 Nov 2026: a Dokki client's institute certificate is issued only when the branch asks for it (lib/dokkiCertificateRequests.js), never by this sweep.
+  const [dokki] = await db.query("SELECT id FROM subscribers WHERE tenant_id=? AND branch_id='branch-daqqi'", [tenantId]);
+  const dokkiIds = new Set(dokki.map(row => row.id));
+  for (const [key, pair] of [...pairs]) if (dokkiIds.has(pair.subscriberId)) pairs.delete(key);
   const [certified] = await db.query('SELECT subscriber_id, course_id FROM course_completions WHERE tenant_id=?', [tenantId]);
   certified.forEach(row => pairs.delete(`${row.subscriber_id}|${row.course_id}`));
   return [...pairs.values()];

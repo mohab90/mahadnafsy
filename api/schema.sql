@@ -4979,6 +4979,47 @@ CREATE TABLE `salary_payouts` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
+-- Table structure for tables `dokki_certificate_requests` and `dokki_certificate_request_items` (migration 393: the Dokki branch's requests for institute certificates)
+--
+
+CREATE TABLE dokki_certificate_requests (
+  id varchar(36) NOT NULL,
+  tenant_id varchar(64) NOT NULL,
+  branch_id varchar(36) NOT NULL DEFAULT 'branch-daqqi',
+  round_id varchar(36) NOT NULL,
+  round_code varchar(50) NULL DEFAULT NULL,
+  course_id varchar(36) NOT NULL,
+  status ENUM('RECEIVED','PRINTED','SHIPPED','DELIVERED') NOT NULL DEFAULT 'RECEIVED',
+  note varchar(500) NULL DEFAULT NULL,
+  requested_by varchar(36) NULL DEFAULT NULL,
+  requested_by_name varchar(255) NULL DEFAULT NULL,
+  requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  printed_at DATETIME NULL DEFAULT NULL,
+  printed_by varchar(255) NULL DEFAULT NULL,
+  shipped_at DATETIME NULL DEFAULT NULL,
+  shipped_by varchar(255) NULL DEFAULT NULL,
+  delivered_at DATETIME NULL DEFAULT NULL,
+  delivered_by varchar(255) NULL DEFAULT NULL,
+  PRIMARY KEY (id),
+  KEY idx_dokki_cert_req_tenant (tenant_id, status, requested_at),
+  KEY idx_dokki_cert_req_round (tenant_id, round_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE dokki_certificate_request_items (
+  id varchar(36) NOT NULL,
+  tenant_id varchar(64) NOT NULL,
+  request_id varchar(36) NOT NULL,
+  subscriber_id varchar(36) NOT NULL,
+  course_id varchar(36) NOT NULL,
+  paid_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+  price DECIMAL(14,2) NOT NULL DEFAULT 0,
+  completion_id varchar(36) NULL DEFAULT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_dokki_cert_item (tenant_id, request_id, subscriber_id),
+  KEY idx_dokki_cert_item_client (tenant_id, subscriber_id, course_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
 -- Table structure for table `salary_structures`
 --
 
