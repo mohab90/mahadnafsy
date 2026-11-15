@@ -28,6 +28,8 @@ const TYPE_AUDIENCE = Object.freeze({
   ticket_client_message: { perms: [], roles: ['support'] },
   // What the team escalates to the administration, in two kinds (lib/ticketEscalation.js).
   followup_team: { perms: MANAGEMENT },
+  // Clients who attended three Dokki lectures without paying an instalment (lib/dokkiLateAlert.js): the Dokki team's.
+  dokki_late: { perms: ['manage_daqqi'] },
   escalation_critical: { perms: MANAGEMENT },
   escalation_repeated: { perms: MANAGEMENT },
   lead: { perms: MANAGEMENT },

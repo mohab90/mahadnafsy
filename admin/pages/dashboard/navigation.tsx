@@ -101,6 +101,7 @@ export type TabKey =
   | 'refund_requests'
   | 'daqqi_accounting'
   | 'daqqi_stats'
+  | 'daqqi_reports'
   | 'daqqi_attendance'
   | 'sales_hub'
   | 'sales_daqqi_schedule'
@@ -233,6 +234,8 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
       { key: 'ratings', label: 'تقييمات العملاء', icon: Star },
       { key: 'daqqi_accounting', label: 'محاسبة الدقي', icon: CreditCard },
       { key: 'daqqi_stats', label: 'الإحصائيات والحضور', icon: BarChart3 },
+      // The period's collection figures and the clients who are late (api/lib/dokkiReports.js); a badge on it counts them.
+      { key: 'daqqi_reports', label: 'تقارير الدقي', icon: TrendingUp },
       { key: 'waitlist', label: 'انتظار الدقي', icon: Clock },
     ],
   },

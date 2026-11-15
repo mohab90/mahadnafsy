@@ -636,6 +636,7 @@ const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffPermissi
   daqqi_team:         ['manage_daqqi', 'view_perf_daqqi'],
   daqqi_accounting:   'view_financial',
   daqqi_stats:        'manage_daqqi',
+  daqqi_reports:      'manage_daqqi',
   daqqi_attendance:   'manage_daqqi',
   // The same screens at Tagamoa, behind the same permissions.
   tagamoa_schedule:   'manage_daqqi',
