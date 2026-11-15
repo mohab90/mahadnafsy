@@ -3,9 +3,7 @@ import { useAccess } from '../../../hooks/useAccess';
 import { copyText } from '../../../../shared/copyText';
 import { AlertCircle, Bot, RefreshCw, Send, Trash2, Users, Zap, Copy, Check, ChevronDown, ChevronUp, Sparkles, TrendingUp, DollarSign } from 'lucide-react';
 import { useSiteData } from '../../../context/SiteDataContext';
-import { useAnalyticsSummary } from '../hooks/useAnalyticsSummary';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
-import { CAIRO_TIME_ZONE, cairoDateOnly } from '../../../../shared/cairoDate';
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 // Module scope: a constant map and a pure function of its arguments. In the
@@ -16,11 +14,12 @@ const _aiBranchLabels: Record<string, string> = {
   'online-saudi': 'أون لاين - السعودية', 'online-abroad': 'خارج مصر', other: 'أخرى',
 };
 
+const TOOL_LABEL: Record<string, string> = {
+  search_system: 'بحث', find_employee: 'موظفين', employee_activity: 'نشاط موظف', client_history: 'ملف عميل', business_summary: 'ملخص الفلوس',
+};
+
 export default function AskAITab({ notify: _notify }: { notify: NotifyFn }) {
-  const {
-    courses, bundles, therapists, consultations,
-    adminAiConfig,
-  } = useSiteData();
+  const { adminAiConfig } = useSiteData();
 
   // Session-only by design: operational prompts and AI responses may contain
   // sensitive business data and must not survive in browser storage.
@@ -35,9 +34,6 @@ export default function AskAITab({ notify: _notify }: { notify: NotifyFn }) {
   const mayReadLeads = access.can('view_leads');
   const mayReadClients = access.can('view_subscribers');
   useEffect(() => { if (mayReadBooks) mysqlAdmin.getOverviewRevenue().then(setBooks).catch(() => setBooks(null)); }, [mayReadBooks]);
-  const { summary: orderSummary } = useAnalyticsSummary('all');
-  const paidOrdersCount = orderSummary?.orders ? orderSummary.orders.inRange.reduce((sum, row) => sum + row.count, 0) : null;
-  const pendingOrdersCount = orderSummary?.orders?.pending ?? null;
   // The leads, the clients and their money the AI is told are counted by the database, over what this account may see, not out of every lead and client downloaded
   // to the browser (it asked for up to 50,000 of each): GET /api/admin/leads/stats and /api/admin/subscribers/stats?branchFigures=1.
   const [leadFigures, setLeadFigures] = useState<Awaited<ReturnType<typeof mysqlAdmin.getLeadStats>> | null>(null);
@@ -64,9 +60,6 @@ export default function AskAITab({ notify: _notify }: { notify: NotifyFn }) {
   const adminAiDraft = adminAiConfig || { provider: 'gemini', apiKey: '', model: 'gemini-2.0-flash-lite', temperature: 0.7, maxTokens: 1500, systemPrompt: '' };
 
   // ═══ PRE-COMPUTE everything once at IIFE top ═══════════════════
-  const _now = new Date();
-  const _todayISO = cairoDateOnly(_now);
-  // Date filters
 
   // ── Daily stats (the database's) ───────────────────────────────
   const _todayLeads = leadFigures?.createdToday ?? 0;
@@ -77,49 +70,7 @@ export default function AskAITab({ notify: _notify }: { notify: NotifyFn }) {
   const _todayRev = books ? books.todayEgp : _branchStats.reduce((sum, branch) => sum + branch.todayRev, 0);
   const _totalRevEGP = books ? books.totalEgp : _branchStats.reduce((sum, branch) => sum + branch.allRev, 0);
 
-  // Only aggregate, non-identifying data crosses the third-party AI boundary.
-  // Customer names, phones, messages, health details and payment notes stay local.
-  const buildSystemContext = () => {
-    const totalRevEGP = _totalRevEGP;
-    // Whole-table figures, from the database. While an aggregate is still in flight (or this account may not read it) the line says «—», never a count of whatever happens to be loaded.
-    const leadTotal = leadFigures?.total ?? null;
-    const leadBy = (status: string) => leadFigures?.byStatus?.[status] ?? 0;
-    const convRate = leadTotal ? ((leadBy('converted') / leadTotal) * 100).toFixed(1) : '0';
-    const todayStr = _now.toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long', timeZone: CAIRO_TIME_ZONE });
-    const leadSources = Object.entries(leadFigures?.bySource ?? {}).map(([source, count]) => [source || 'غير محدد', count] as [string, number]).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    return `## دورك
-أنت مساعد إداري لمعهد الدراسات النفسية. أجب بالعربية المصرية المهنية وبالأرقام المرفقة فقط.
-لا تستنتج هوية أي شخص، ولا تطلب أو تعرض أسماء أو هواتف أو بريدًا أو رسائل أو بيانات صحية أو ملاحظات دفع.
-إذا طُلبت بيانات فردية، وضّح أن سياق AI آمن ومجمّع ووجّه المستخدم للشاشة التشغيلية المختصة.
-
-## التاريخ
-اليوم: ${todayStr} (${_todayISO})
-
-## اليوم
-Leads جدد: ${_todayLeads}
-مشتركون جدد: ${_todaySubs}
-دفعات: ${_todayPayments}
-إيراد اليوم: ${Math.round(_todayRev).toLocaleString('ar-EG-u-nu-latn')} ج.م
-
-## الإجماليات
-المشتركون: ${people?.stats.total ?? '—'} (نشط ${people?.byStatus.active ?? '—'}، موقوف ${people?.byStatus.paused ?? '—'})
-Leads: ${leadTotal ?? '—'} (جديد ${leadBy('new')}، تواصل ${leadBy('contacted')}، تحوّل ${leadBy('converted')}، ضائع ${leadBy('lost')})
-معدل التحويل: ${convRate}%
-الاستشارات: ${consultations.length} (انتظار ${consultations.filter(c => c.status === 'pending').length}، مؤكد ${consultations.filter(c => c.status === 'confirmed').length}، مكتمل ${consultations.filter(c => c.status === 'completed').length})
-الكورسات: ${courses.length} | المعالجون: ${therapists.length} | المسارات: ${bundles.length}
-الطلبات المدفوعة: ${paidOrdersCount ?? '—'} | المعلقة: ${pendingOrdersCount ?? '—'}
-إجمالي الإيراد التقريبي: ${Math.round(totalRevEGP).toLocaleString('ar-EG-u-nu-latn')} ج.م
-
-## الفروع (بيانات مجمعة)
-${_branchStats.map(branch => `${branch.label}: مشتركون ${branch.subs} | جديد اليوم ${branch.todayNew} | إيراد اليوم ${branch.todayRev.toLocaleString('ar-EG-u-nu-latn')} | الشهر ${branch.monthRev.toLocaleString('ar-EG-u-nu-latn')} ج.م`).join('\n') || 'لا توجد بيانات'}
-
-## مصادر Leads
-${leadSources.map(([source, count]) => `${source}: ${count}`).join('\n') || 'لا توجد بيانات'}
-
-## أكثر الكورسات تسجيلًا
-${[...courses].sort((a, b) => (b.students || 0) - (a.students || 0)).slice(0, 10).map(course => `${course.title}: ${course.students || 0} طالب`).join('\n') || 'لا توجد بيانات'}`;
-  };
-
+  // The assistant reads the system itself, through functions on the server (api/lib/adminAiTools.js) that check what this account may see: nothing is put into the prompt here.
   const handleAiSend = async () => {
     if (!aiInput.trim() || aiLoading) return;
     const userMsg = aiInput.trim();
@@ -130,27 +81,16 @@ ${[...courses].sort((a, b) => (b.students || 0) - (a.students || 0)).slice(0, 10
     setTimeout(() => { aiChatEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, 100);
 
     try {
-      const customPrompt = adminAiDraft.systemPrompt?.trim();
-      // Always include full data context; custom prompt is prepended as extra instructions
-      const dataCtx = buildSystemContext();
-      const systemCtx = customPrompt
-        ? `## تعليمات الأدمن (أولوية عليا)
-${customPrompt}
-
-` + dataCtx
-        : dataCtx;
-
-      // Keep last 8 turns of history for context
+      // The last 8 turns are the conversation; the server builds the instructions and runs the functions.
       const history = aiMessages.slice(-16);
-
-      const { text } = await mysqlAdmin.generateAdminAi({
-        systemPrompt: systemCtx,
-        messages: [...history, { role: 'user' as const, text: userMsg }]
-          .map(message => ({ role: message.role, content: message.text })),
+      const { text, toolsUsed } = await mysqlAdmin.askAdminAi({
+        messages: [...history, { role: 'user' as const, text: userMsg }].map(message => ({ role: message.role, content: message.text })),
       });
       setAiMessages(prev => [...prev, {
         role: 'assistant',
-        text: text || 'لم أتمكن من الحصول على إجابة. حاول مجدداً.',
+        text: (text || 'لم أتمكن من الحصول على إجابة. حاول مجدداً.') + (toolsUsed?.length ? `
+
+_(من بيانات السيستم: ${[...new Set(toolsUsed)].map(name => TOOL_LABEL[name] || name).join('، ')})_` : ''),
       }]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'حدث خطأ غير متوقع';
@@ -187,6 +127,17 @@ ${customPrompt}
   // ── Categorized questions ─────────────────────────────────────────────────
   type QCategory = { label: string; icon: React.ElementType; color: string; q: string[] };
   const qCategories: QCategory[] = [
+    {
+      label: 'موظفين وعملاء',
+      icon: Users,
+      color: 'text-rose-600',
+      q: [
+        'رودينا عملت ايه الشهر ده؟',
+        'ورّيني كل حاجة عن العميل ده (اكتب الاسم أو التليفون)',
+        'مين طلب إجازة أو سلفة الشهر ده؟',
+        'مبيعات أحمد وتحصيلاته هذا الأسبوع',
+      ],
+    },
     {
       label: 'اليوم',
       icon: Zap,

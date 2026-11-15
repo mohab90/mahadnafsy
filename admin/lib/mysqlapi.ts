@@ -764,6 +764,9 @@ export const mysqlAdmin = {
     apiFetch<AR>(`/admin/payments/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({ reason }) }, A),
   correctPayment: (id: string, body: AR) =>
     apiFetch<AR & { mode?: string; id?: string }>(`/admin/payments/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }, A),
+  /** Is this operation number already on a payment of the institute? Asked by the payment dialog before it submits. */
+  checkTransactionReference: (ref: string, exclude?: string) =>
+    apiFetch<{ inUse: boolean; message?: string }>(`/admin/payments/transaction-reference?ref=${encodeURIComponent(ref)}${exclude ? `&exclude=${encodeURIComponent(exclude)}` : ''}`, {}, A),
   revokeCourseCompletion: (id: string, reason: string) =>
     apiFetch<AR>(`/admin/completions/${encodeURIComponent(id)}/revoke`, {
       method: 'POST', body: JSON.stringify({ reason }),
@@ -1038,6 +1041,9 @@ export const mysqlAdmin = {
   listAllInbox:            ()             => apiFetch<AR[]>('/admin/inbox', {}, A),
   listAllAutomationWorkflows: ()          => apiFetch<AR[]>('/admin/automation-workflows', {}, A),
   getSettings:             ()             => apiFetch<AR>('/admin/settings', {}, A),
+  /** «اسأل AI»: the assistant that reads the system through functions on the server (api/routes/admin-ai-agent.js). */
+  askAdminAi: (body: { messages: Array<{ role: 'user' | 'assistant'; content: string }> }) =>
+    apiFetch<{ text: string; toolsUsed?: string[] }>('/admin/ai/ask', { method: 'POST', body: JSON.stringify(body) }, A),
   generateAdminAi: (body: { systemPrompt?: string; messages: Array<{ role: 'user' | 'assistant'; content: string }>; maxTokens?: number }) =>
     apiFetch<{ text: string }>('/admin/ai/generate', { method: 'POST', body: JSON.stringify(body) }, A),
   // The admin route needs manage_content, which no role holds, so a staff

@@ -27,7 +27,6 @@ const URL_TO_TAB: Record<string, TabKey> = {
   analytics: 'kpi_dashboard', analytics_hub: 'kpi_dashboard', retention: 'kpi_dashboard', cohort_analysis: 'kpi_dashboard', revenue_sources: 'kpi_dashboard', expense_analytics: 'kpi_dashboard',
   sales_planning: 'sales_hub', sales_reports: 'sales_hub', followup_reminders: 'sales_hub', lead_scoring: 'sales_hub', forecast: 'sales_hub', sales_goals: 'sales_hub', revenue_forecast: 'sales_hub',
   archived_clients: 'client', online_team: 'online_hub', installment_plans: 'online_clients',
-  ai_dev: 'ask_ai',
   hub_advanced: 'content_hub',
   site_design: 'content_hub',
 };

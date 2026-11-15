@@ -2,13 +2,14 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Activity, AlarmClock, Banknote, BarChart3, Bell, BookOpen, CalendarDays,
-  CalendarCheck, ChevronDown, CreditCard, FileText, FolderKanban, GraduationCap, Headphones, Image, ListOrdered,
+  CalendarCheck, ChevronDown, Database, CreditCard, FileText, FolderKanban, GraduationCap, Headphones, Image, ListOrdered,
   LogOut, Menu, Monitor, RotateCcw, Shield, Star, Tag, TrendingUp,
   UserCheck, UserCog, UserPlus, UserSearch, Users, Video, Wallet, MessageSquareText, MessageCircle, Inbox,
   type LucideIcon,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
+import { DokkiLateBadge } from './DokkiLateBadge';
 import { useSiteData } from '../../context/SiteDataContext';
 import MessagesBell from './MessagesBell';
 import { useAccess } from '../../hooks/useAccess';
@@ -349,6 +350,7 @@ export function DashboardNavigation(props: Props) {
       >
         <Icon size={14} className="flex-shrink-0" />
         <span className="truncate flex-1">{item.label}</span>
+        {item.key === 'daqqi_reports' && <DokkiLateBadge />}
         {item.key === 'financial' && pendingProofsCount > 0 && (
           <span className="bg-amber-500 text-white text-[10px] font-extrabold rounded-full px-1.5 leading-[18px] min-w-[18px] text-center flex-shrink-0">
             {pendingProofsCount}
@@ -619,6 +621,7 @@ export function DashboardNavigation(props: Props) {
                   { group: 'branch', label: `إدارة ${staffBranchLabel}`, icon: Wallet, items: [
                     { key: 'daqqi_accounting', label: `حسابات ${staffBranchLabel}`, icon: Wallet },
                     { key: 'daqqi_stats', label: `إحصائيات فريق ${staffBranchLabel}`, icon: BarChart3 },
+                    { key: 'daqqi_reports', label: `تقارير ${staffBranchLabel}`, icon: TrendingUp },
                     { key: 'ratings', label: 'التقييمات', icon: Star },
                   ] },
                   { group: 'people', label: 'الفريق والتوظيف', icon: Users, items: [
@@ -647,6 +650,7 @@ export function DashboardNavigation(props: Props) {
                   { group: 'sales', label: 'المبيعات', icon: TrendingUp, items: [
                     { key: 'sales_hub', label: 'أداء المبيعات', icon: TrendingUp },
                     { key: 'sales_daqqi_schedule', label: 'جدول الدقي', icon: CalendarDays },
+                    { key: 'sales_follow_up_pool', label: 'داتا متابعة', icon: Database },
                     { key: 'team_inbox', label: 'صندوق الرسائل', icon: Inbox },
                     { key: 'whatsapp_web', label: 'واتسابي', icon: MessageCircle },
                   ] },

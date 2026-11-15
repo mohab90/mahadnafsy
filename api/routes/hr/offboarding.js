@@ -9,6 +9,7 @@ const {
 } = require('./_shared');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { sqlCairoToday } = require('../../lib/dates');
+const { handBackWork } = require('../../lib/followUpPool');
 
 const DEFAULT_CHECKLIST = [
   { task: 'استلام العهدة والأصول', done: false },
@@ -166,36 +167,9 @@ async function assignedWork(conn, tenantId, staffId) {
   };
 }
 
+// What still needs one named person (consultations, tickets, conversations, courses). Leads, clients and tasks do not: they go to the follow-up pool and round-robin (lib/followUpPool.js).
 async function reassignWork(conn, tenantId, fromId, successor) {
   await Promise.all([
-    conn.query(
-      `UPDATE tasks SET assigned_to=?,assigned_name=?
-        WHERE tenant_id=? AND assigned_to=? AND status IN ('todo','in_progress')`,
-      [successor.id, successor.name, tenantId, fromId]
-    ),
-    conn.query(
-      `UPDATE leads
-          SET assigned_sales_name=IF(assigned_sales_id=?,?,assigned_sales_name),
-              assigned_sales_id=IF(assigned_sales_id=?,?,assigned_sales_id),
-              assigned_cs_name=IF(assigned_cs_id=?,?,assigned_cs_name),
-              assigned_cs_id=IF(assigned_cs_id=?,?,assigned_cs_id)
-        WHERE tenant_id=? AND deleted_at IS NULL
-          AND (assigned_sales_id=? OR assigned_cs_id=?)
-          AND status NOT IN (?)`,
-      [fromId, successor.name, fromId, successor.id, fromId, successor.name, fromId, successor.id,
-        tenantId, fromId, fromId, TERMINAL_LEAD_STATUSES]
-    ),
-    conn.query(
-      `UPDATE subscribers
-          SET assigned_sales_name=IF(assigned_sales_id=?,?,assigned_sales_name),
-              assigned_sales_id=IF(assigned_sales_id=?,?,assigned_sales_id),
-              assigned_cs_name=IF(assigned_cs_id=?,?,assigned_cs_name),
-              assigned_cs_id=IF(assigned_cs_id=?,?,assigned_cs_id)
-        WHERE tenant_id=? AND deleted_at IS NULL AND is_active=1
-          AND (assigned_sales_id=? OR assigned_cs_id=?)`,
-      [fromId, successor.name, fromId, successor.id, fromId, successor.name, fromId, successor.id,
-        tenantId, fromId, fromId]
-    ),
     conn.query(
       `UPDATE consultations SET assigned_staff_id=?
         WHERE tenant_id=? AND deleted_at IS NULL AND assigned_staff_id=?
@@ -284,7 +258,8 @@ router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, re
     }
     const work = await assignedWork(conn, req.tenantId, row.staff_id);
     let successor = null;
-    if (work.total > 0) {
+    const needsSuccessor = work.consultations + work.supportTickets + work.inbox + work.courses;
+    if (needsSuccessor > 0 || reassign_to) {
       if (!reassign_to || reassign_to === row.staff_id) {
         await conn.rollback(); transactionStarted = false;
         return res.status(409).json({
@@ -312,6 +287,9 @@ router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, re
       }
       await reassignWork(conn, req.tenantId, row.staff_id, successor);
     }
+    // Leads and clients back to sales (داتا متابعة), tasks to the colleagues left in the role and branch; each move is logged.
+    const [[leaver]] = await conn.query('SELECT id,name,role,branch_id FROM staff WHERE id=? AND tenant_id=? LIMIT 1', [row.staff_id, req.tenantId]);
+    const handedBack = await handBackWork(conn, { tenantId: req.tenantId, staff: leaver, actor: req.staffRecord?.name || req.user?.email || 'HR' });
     const [users] = await conn.query(
       'SELECT id,email FROM users WHERE tenant_id=? AND LOWER(TRIM(email))=? FOR UPDATE',
       [req.tenantId, String(row.email || '').toLowerCase().trim()]
@@ -362,14 +340,14 @@ router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, re
       entityType: 'staff',
       entityId: row.staff_id,
       severity: 'critical',
-      metadata: { successor_id: successor?.id || null, assigned_work: work },
+      metadata: { successor_id: successor?.id || null, assigned_work: work, handed_back: handedBack },
       req,
       db: conn,
     });
     await conn.commit();
     transactionStarted = false;
     for (const user of users) invalidateIdentity(req.tenantId, user.id, user.email);
-    res.json({ ok: true, reassigned: work });
+    res.json({ ok: true, reassigned: work, handedBack });
   } catch (error) {
     if (transactionStarted) await conn.rollback().catch(() => {});
     logger.error('[hr/offboarding]', error.message);

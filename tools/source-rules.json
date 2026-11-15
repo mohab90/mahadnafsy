@@ -3948,27 +3948,6 @@
   "class": "b"
  },
  {
-  "id": "salesDeskSixOctober: the student assistant reads what a student studies from enrollments",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "api/routes/student-ai.js",
-    "mustNot": {
-     "source": "'enrolled_courses'",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/student-ai.js",
-    "must": {
-     "source": "SELECT course_id FROM enrollments WHERE tenant_id=\\? AND subscriber_id=\\?",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
   "id": "saudiAndInternationalBooking: a rate that cannot be had is refused with what to do about it, not as an internal error",
   "why": "moved from a unit test that matched source text",
   "checks": [
@@ -20338,13 +20317,6 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/components/AiTutorWidget.tsx",
-    "must": {
-     "source": "body: JSON\\.stringify\\(\\{ message: text, history, topic, handoffId: handoff\\?\\.id \\|\\| undefined \\}\\)",
-     "flags": ""
-    }
-   },
-   {
     "file": "api/routes/support.js",
     "must": {
      "source": "const WEBSITE_CHANNELS = \\['web', 'web_contact', 'user_dashboard', 'ai_assistant'\\];",
@@ -28479,48 +28451,6 @@
     "file": "api/routes/public.js",
     "must": {
      "source": "\\[req\\.tenantId, like, like\\]",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
-  "id": "publicSearchTenant: student AI context cannot resolve subscriber or courses globally",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "api/routes/student-ai.js",
-    "must": {
-     "source": "resolveSubscriberRow\\(req, \\[",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/student-ai.js",
-    "must": {
-     "source": "const context = await loadContext\\(req\\);",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/student-ai.js",
-    "must": {
-     "source": "FROM courses WHERE tenant_id=\\? AND is_published=1 AND deleted_at IS NULL",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/student-ai.js",
-    "must": {
-     "source": "LIMIT 60`,\\s+\\[req\\.tenantId\\]\\);",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/student-ai.js",
-    "mustNot": {
-     "source": "loadContext\\(req\\.user",
      "flags": ""
     }
    }

@@ -94,6 +94,40 @@ function geminiCandidates(apiKey, model) {
   return [...new Set(list)];
 }
 
+/**
+ * One Gemini request, at whichever door and model answers (see above): the provider's raw JSON. `body` is the request object (contents, tools, systemInstruction…);
+ * generateAdminAi reads the text out of it, the tool loop (lib/aiToolLoop.js) reads the function calls too.
+ */
+async function geminiRaw(request, bodyObject, fetchImpl = fetch) {
+  const body = JSON.stringify(bodyObject);
+  let lastError = null;
+  let refusal = null;
+  const doors = geminiDoors(request.apiKey);
+  for (const door of doors) {
+    let refusedHere = false;
+    for (const model of geminiCandidates(request.apiKey, request.model)) {
+      try {
+        const data = await providerJson(GEMINI_DOORS[door](request.apiKey, model), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+        }, fetchImpl, request.apiKey);
+        workingGeminiModel.set(`${request.apiKey}|${request.model}`, model);
+        workingGeminiDoor.set(request.apiKey, door);
+        return data;
+      } catch (error) {
+        lastError = error;
+        // A missing model is worth another name. A key this door refuses is worth the other door, when there is one. Anything else — an
+        // exhausted quota, a bad request — fails the same way everywhere.
+        if (error.providerStatus === 404) continue;
+        if ([401, 403].includes(error.providerStatus) && doors.length > 1) { refusedHere = true; refusal = refusal || error; break; }
+        throw error;
+      }
+    }
+    if (!refusedHere && lastError) break;
+  }
+  // Both doors refused the key: the first door's reason is the one the admin can act on (it names the API to switch on).
+  throw refusal || lastError;
+}
+
 async function generateAdminAi(config, payload, fetchImpl = fetch) {
   const request = normalizeRequest(config, payload);
   if (request.provider === 'gemini') {
@@ -101,37 +135,12 @@ async function generateAdminAi(config, payload, fetchImpl = fetch) {
       role: message.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: message.content }],
     }));
-    const body = JSON.stringify({
+    const data = await geminiRaw(request, {
       ...(request.systemPrompt ? { systemInstruction: { parts: [{ text: request.systemPrompt }] } } : {}),
       contents,
       generationConfig: { temperature: request.temperature, maxOutputTokens: request.maxTokens },
-    });
-    let lastError = null;
-    let refusal = null;
-    const doors = geminiDoors(request.apiKey);
-    for (const door of doors) {
-      let refusedHere = false;
-      for (const model of geminiCandidates(request.apiKey, request.model)) {
-        try {
-          const data = await providerJson(GEMINI_DOORS[door](request.apiKey, model), {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
-          }, fetchImpl, request.apiKey);
-          workingGeminiModel.set(`${request.apiKey}|${request.model}`, model);
-          workingGeminiDoor.set(request.apiKey, door);
-          return cleanText((data?.candidates?.[0]?.content?.parts || []).map(part => part?.text || '').join(''), 100_000);
-        } catch (error) {
-          lastError = error;
-          // A missing model is worth another name. A key this door refuses is worth the other door, when there is one. Anything else — an
-          // exhausted quota, a bad request — fails the same way everywhere.
-          if (error.providerStatus === 404) continue;
-          if ([401, 403].includes(error.providerStatus) && doors.length > 1) { refusedHere = true; refusal = refusal || error; break; }
-          throw error;
-        }
-      }
-      if (!refusedHere && lastError) break;
-    }
-    // Both doors refused the key: the first door's reason is the one the admin can act on (it names the API to switch on).
-    throw refusal || lastError;
+    }, fetchImpl);
+    return cleanText((data?.candidates?.[0]?.content?.parts || []).map(part => part?.text || '').join(''), 100_000);
   }
   if (request.provider === 'claude') {
     const data = await providerJson('https://api.anthropic.com/v1/messages', {
@@ -170,4 +179,4 @@ function resolveAiConfig(settings = {}, purpose = 'admin') {
   return purpose === 'agent' ? { ...admin, systemPrompt: '' } : admin;
 }
 
-module.exports = { generateAdminAi, geminiEndpoint, normalizeRequest, resolveAiConfig, sanitizeProviderText };
+module.exports = { generateAdminAi, geminiEndpoint, geminiRaw, normalizeRequest, providerJson, resolveAiConfig, sanitizeProviderText };

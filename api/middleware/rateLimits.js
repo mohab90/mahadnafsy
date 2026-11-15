@@ -172,7 +172,12 @@ const eventRegistrationLimiter = limiter('event-registration', {
 const imageProxyLimiter = limiter('image-proxy', {
   windowMs: minute, max: 600, message: retryMinute,
 });
-const aiLimiter = limiter('student-ai', {
+// The customer-service assistant answers anyone who opens the site, so it is bounded per address, by the minute and by the hour (routes/customer-assistant.js).
+const customerAiLimiters = [
+  limiter('customer-ai', { windowMs: minute, max: 8, message: retryMinute }),
+  limiter('customer-ai-hour', { windowMs: hour, max: 60, message: 'عدد الأسئلة كبير، حاول بعد شوية أو كلّمنا على الواتساب' }),
+];
+const aiLimiter = limiter('admin-ai', {
   windowMs: minute, max: 12, mode: 'user', message: retryMinute,
 });
 
@@ -196,6 +201,7 @@ module.exports = {
   bulkOperationLimiter,
   imageProxyLimiter,
   aiLimiter,
+  customerAiLimiters,
   keyBy,
   normalizedAction,
   publicRequestMax,

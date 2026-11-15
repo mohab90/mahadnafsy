@@ -89,7 +89,6 @@ export type TabKey =
   | 'contacts'
   | 'analytics'
   | 'ask_ai'
-  | 'ai_dev'
   // لوحة الأمان، قائمة IP، مراقبة السيرفر، ترحيل القاعدة — أقسام داخله الآن.
   | 'security_center'
   | 'quizzes'
@@ -101,9 +100,11 @@ export type TabKey =
   | 'refund_requests'
   | 'daqqi_accounting'
   | 'daqqi_stats'
+  | 'daqqi_reports'
   | 'daqqi_attendance'
   | 'sales_hub'
   | 'sales_daqqi_schedule'
+  | 'sales_follow_up_pool'
   | 'marketing_hub'
   | 'online_hub'
   | 'staff_performance'
@@ -201,6 +202,8 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
       { key: 'whatsapp_web', label: 'واتسابي', icon: MessageCircle },
       // The Dokki courses a rep can still sell: not started, or on lecture 1–2.
       { key: 'sales_daqqi_schedule', label: 'جدول الدقي', icon: CalendarDays },
+      // What an employee who left handed back: nobody holds it until the sales manager distributes it.
+      { key: 'sales_follow_up_pool', label: 'داتا متابعة', icon: Database },
       // The team's numbers in one page: the leads screen's «أداء الفريق», this
       // hub and «أداء فريق المبيعات» (tabs/SalesPerformancePage.tsx).
       { key: 'sales_hub', label: 'أداء المبيعات', icon: TrendingUp },
@@ -230,6 +233,8 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
       { key: 'ratings', label: 'تقييمات العملاء', icon: Star },
       { key: 'daqqi_accounting', label: 'محاسبة الدقي', icon: CreditCard },
       { key: 'daqqi_stats', label: 'الإحصائيات والحضور', icon: BarChart3 },
+      // The period's collection figures and the clients who are late (api/lib/dokkiReports.js); a badge on it counts them.
+      { key: 'daqqi_reports', label: 'تقارير الدقي', icon: TrendingUp },
       { key: 'waitlist', label: 'انتظار الدقي', icon: Clock },
     ],
   },

@@ -31,7 +31,7 @@ async function close(body) {
 // Rows a run left behind (an interrupted run, a failed delete) must not
 // break the next one: cleared before as well as after.
 async function clean() {
-  for (const table of ['staff_offboarding', 'leads', 'staff', 'audit_events']) {
+  for (const table of ['staff_offboarding', 'support_tickets', 'leads', 'staff', 'audit_events']) {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [TENANT]).catch(() => {});
   }
 }
@@ -49,6 +49,7 @@ before(async () => {
     `INSERT INTO leads (id, tenant_id, name, phone, source, status, assigned_sales_id, assigned_sales_name) VALUES
        ('ld-open', ?, 'عميل مفتوح', '1012340001', 'test', 'new', 'st-leaving', 'منى المغادرة'),
        ('ld-won', ?, 'عميل مكسوب', '1012340002', 'test', 'won', 'st-leaving', 'منى المغادرة')`, [TENANT, TENANT]);
+  await pool.query("INSERT INTO support_tickets (id, tenant_id, subject, assigned_to) VALUES ('tk-1', ?, 'سؤال', 'st-leaving')", [TENANT]);
   await pool.query(
     `INSERT INTO staff_offboarding (id, tenant_id, staff_id, staff_name, reason, status, checklist)
      VALUES ('off-1', ?, 'st-leaving', 'منى المغادرة', 'resignation', 'in_progress', ?)`, [TENANT, DONE]);
@@ -64,15 +65,17 @@ test('an employee with open work cannot be switched off without a successor', { 
   assert.equal(res.statusCode, 409, JSON.stringify(res.body));
   assert.equal(res.body.code, 'SUCCESSOR_REQUIRED');
   assert.equal(res.body.assigned_work.leads, 1, 'the open lead is counted; the won one is not');
+  assert.equal(res.body.assigned_work.supportTickets, 1);
   const [[staff]] = await pool.query("SELECT is_active FROM staff WHERE id='st-leaving'");
   assert.equal(Number(staff.is_active), 1, 'nothing changed');
 });
 
-test('with a successor the open work moves and the account is switched off', { skip }, async () => {
+test('with a successor the ticket moves, the lead goes back to the pool, and the account is switched off', { skip }, async () => {
   const res = await close({ reassign_to: 'st-next' });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
-  const [leads] = await pool.query("SELECT id, assigned_sales_id FROM leads WHERE tenant_id=? ORDER BY id", [TENANT]);
-  assert.deepEqual(leads.map(l => [l.id, l.assigned_sales_id]), [['ld-open', 'st-next'], ['ld-won', 'st-leaving']]);
+  const [leads] = await pool.query("SELECT id, assigned_sales_id, followup_pool_at FROM leads WHERE tenant_id=? ORDER BY id", [TENANT]);
+  assert.deepEqual(leads.map(l => [l.id, l.assigned_sales_id, !!l.followup_pool_at]), [['ld-open', null, true], ['ld-won', 'st-leaving', false]], 'the open lead is in the pool, not on the successor; the won one stays');
+  assert.equal((await pool.query("SELECT assigned_to FROM support_tickets WHERE id='tk-1'"))[0][0].assigned_to, 'st-next');
   const [[staff]] = await pool.query("SELECT is_active FROM staff WHERE id='st-leaving'");
   assert.equal(Number(staff.is_active), 0);
 });

@@ -6,7 +6,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const publicRoute = fs.readFileSync(path.join(__dirname, '..', 'routes', 'public.js'), 'utf8');
-const studentAiRoute = fs.readFileSync(path.join(__dirname, '..', 'routes', 'student-ai.js'), 'utf8');
 
 
 

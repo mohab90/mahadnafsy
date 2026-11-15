@@ -109,7 +109,6 @@ export const PERMISSIONS = {
   VIEW_CLIENT_DB:           'view_client_db',
   ASK_AI:                   'ask_ai',
   MANAGE_AI_SETTINGS:       'manage_ai_settings',
-  AI_DEV:                   'ai_dev',
   MANAGE_AUTOMATION:        'manage_automation',
   VIEW_SECURITY:            'view_security',
   MANAGE_SECURITY:          'manage_security',
@@ -185,7 +184,6 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   view_client_db:          'قاعدة بيانات العملاء الموحدة',
   ask_ai:                  'استخدام الذكاء الاصطناعي',
   manage_ai_settings:      'إعدادات الذكاء الاصطناعي',
-  ai_dev:                  'وضع تطوير الذكاء الاصطناعي',
   manage_automation:       'إدارة الأتمتة',
   view_security:           'عرض الأمن والمراقبة',
   manage_security:         'إدارة الأمن والمراقبة',
@@ -256,7 +254,7 @@ export const PERMISSION_CATEGORIES: { label: string; perms: PermissionKey[] }[] 
   },
   {
     label: 'الذكاء الاصطناعي والأتمتة',
-    perms: ['ask_ai', 'manage_ai_settings', 'ai_dev', 'manage_automation', 'view_security', 'manage_security', 'view_settings', 'manage_settings'],
+    perms: ['ask_ai', 'manage_ai_settings', 'manage_automation', 'view_security', 'manage_security', 'view_settings', 'manage_settings'],
   },
 ];
 

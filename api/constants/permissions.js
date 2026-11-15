@@ -133,7 +133,6 @@ const PERMISSIONS = Object.freeze({
   // AI
   ASK_AI:                   'ask_ai',
   MANAGE_AI_SETTINGS:       'manage_ai_settings',
-  AI_DEV:                   'ai_dev',
   // Automation
   MANAGE_AUTOMATION:        'manage_automation',
   VIEW_SECURITY:            'view_security',

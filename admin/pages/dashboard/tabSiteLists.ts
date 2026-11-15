@@ -63,12 +63,14 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   sales_team: [], // the server's per-rep report alone; no lead table, no fallback to count from it
   staff_performance: [], // the server's per-rep figures alone (GET /api/admin/leads/staff-performance); no page of leads to count from
   sales_daqqi_schedule: [],
+  sales_follow_up_pool: [], // the pool is the server's (GET /api/admin/follow-up-pool); no page of leads or clients is read
   marketing_hub: ['discounts', 'automationWorkflows'], // the audiences («الشرائح») are the server's (GET /api/admin/leads/segments); the overview its own aggregate
   campaigns: [], // the messaging hub reads its own server routes
   online_hub: [],
   // AnalyticsTab, drawn whole here, with the branch's weekly panel.
   // The orders, leads and clients are counted by the server (GET /api/admin/analytics-summary).
   daqqi_stats: ['discounts', 'contactMessages'],
+  daqqi_reports: [], // the figures and the late list are the server's (GET /api/admin/dokki/reports, /late-collection)
   ask_ai: ['settings'], // everything it is told about the leads, clients and money is counted by the database (leads/stats, subscribers/stats?branchFigures=1, the books)
   // The Dokki screens: the rounds and their attendees. The clients a round's
   // pickers offer, and the few it looks up, come from the server

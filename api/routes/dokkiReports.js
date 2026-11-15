@@ -14,6 +14,9 @@ const { setTenantSetting } = require('../lib/tenantSettings');
 const { buildDokkiWeeklyReport, composeDokkiWeeklyReport } = require('../lib/dokkiWeeklyReport');
 const { SECTION, dokkiAutomationSettings } = require('../lib/dokkiAbsenceFollowUp');
 const { buildDokkiDailyBrief, composeDokkiDailyBrief } = require('../lib/dokkiDailyBrief');
+const { buildDokkiReport } = require('../lib/dokkiReports');
+const { lateClients } = require('../lib/dokkiLateCollection');
+const { lateCount } = require('../lib/dokkiLateAlert');
 
 const fail = (res, error, where) => {
   const statusCode = error.statusCode || 500;
@@ -34,6 +37,23 @@ router.get('/api/admin/daqqi/daily-brief', requireAuth, requireAdminOrStaff, req
     const brief = await buildDokkiDailyBrief(pool, { tenantId: req.tenantId, branch: requestedBranch(req) });
     res.json({ ...brief, message: brief.rounds.length ? composeDokkiDailyBrief(brief) : '' });
   } catch (error) { fail(res, error, 'daily'); }
+});
+
+// «تقارير الدقي»: the figures of a period (lib/dokkiReports.js), the late clients behind «التحصيل المتأخر», and the count the badge shows.
+const dokkiGuard = [requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess];
+router.get('/api/admin/dokki/reports', ...dokkiGuard, async (req, res) => {
+  try {
+    res.json(await buildDokkiReport(pool, { tenantId: req.tenantId, branch: requestedBranch(req), period: String(req.query.period || 'week'), from: req.query.from, to: req.query.to }));
+  } catch (error) { fail(res, error, 'report'); }
+});
+router.get('/api/admin/dokki/late-collection', ...dokkiGuard, async (req, res) => {
+  try {
+    const clients = await lateClients(pool, { tenantId: req.tenantId, branch: requestedBranch(req) });
+    res.json({ count: clients.length, amountDue: clients.reduce((sum, row) => sum + row.amountDue, 0), clients });
+  } catch (error) { fail(res, error, 'late'); }
+});
+router.get('/api/admin/dokki/late-count', ...dokkiGuard, async (req, res) => {
+  try { res.json({ count: await lateCount(pool, { tenantId: req.tenantId, branch: requestedBranch(req) }) }); } catch (error) { fail(res, error, 'late-count'); }
 });
 
 router.get('/api/admin/daqqi/automation', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, async (req, res) => {

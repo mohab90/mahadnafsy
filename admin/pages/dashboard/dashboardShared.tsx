@@ -89,7 +89,6 @@ const PERMISSION_LABELS: Record<StaffPermission, string> = {
   view_client_db: 'عرض قاعدة العملاء الموحدة',
   // AI
   ask_ai: 'استخدام المساعد الذكي (AI)',
-  ai_dev: 'تبويب AI البرمجي',
   manage_ai_settings: 'إعدادات الذكاء الاصطناعي',
 };
 
@@ -588,7 +587,6 @@ const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffPermissi
   management_reports: 'manage_settings',
   analytics:          'view_reports',
   ask_ai:             'ask_ai',
-  ai_dev:             'ai_dev',
   // Stays on view_reports even though GET /api/admin/tasks asks only for
   // view_dashboard. This tab sits in the الإدارة group, and a group is shown
   // when any one of its items is — so view_dashboard here would put الإدارة in
@@ -616,6 +614,7 @@ const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffPermissi
   sales_hub:          'manage_sales_team',
   // The schedule only — no client of any round — so the pipeline's key opens it.
   sales_daqqi_schedule: 'view_leads',
+  sales_follow_up_pool: 'view_leads',
   // Both live under التسويق. marketing_hub on view_leads and messaging_hub on
   // view_dashboard meant every sales rep — and every employee at all — saw a
   // marketing section they have no business in. Campaign tooling and channel
@@ -635,6 +634,7 @@ const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffPermissi
   daqqi_team:         ['manage_daqqi', 'view_perf_daqqi'],
   daqqi_accounting:   'view_financial',
   daqqi_stats:        'manage_daqqi',
+  daqqi_reports:      'manage_daqqi',
   daqqi_attendance:   'manage_daqqi',
   // The same screens at Tagamoa, behind the same permissions.
   tagamoa_schedule:   'manage_daqqi',

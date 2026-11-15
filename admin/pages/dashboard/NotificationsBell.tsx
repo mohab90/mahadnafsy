@@ -37,6 +37,7 @@ const TYPES: Record<string, { label: string; icon: LucideIcon; tone: string; tab
   escalation_critical: { label: 'مهم جدا', icon: Siren, tone: 'text-white bg-red-600', tab: 'customer_inbox', severity: 'critical' },
   escalation_repeated: { label: 'متكررة', icon: Repeat, tone: 'text-white bg-violet-600', tab: 'customer_inbox', severity: 'repeated' },
   followup: { label: 'متابعاتي', icon: AlarmClock, tone: 'text-amber-700 bg-amber-100', severity: 'followup' },
+  dokki_late: { label: 'متأخرين في الدقي', icon: AlertTriangle, tone: 'text-rose-700 bg-rose-100', tab: 'daqqi_reports', severity: 'important' },
   followup_team: { label: 'متابعات الفريق', icon: AlarmClock, tone: 'text-amber-700 bg-amber-100', severity: 'followup' },
   payment: { label: 'مدفوعات', icon: Banknote, tone: 'text-emerald-600 bg-emerald-50', tab: 'financial' },
   refund: { label: 'استرداد', icon: RotateCcw, tone: 'text-rose-600 bg-rose-50', tab: 'refund_requests' },
@@ -82,6 +83,8 @@ function destinationsOf(row: NotifRow): Destination[] {
   if (row.type === 'payment' && data.clientCode) {
     return [{ label: 'افتح العميل', path: `/client/${encodeURIComponent(data.clientCode)}` }, { label: 'المدفوعات', path: '/dashboard/orders' }];
   }
+  // Clients who attended three Dokki lectures without paying: straight to their list.
+  if (row.type === 'dokki_late') return [{ label: 'افتح القايمة', path: '/dashboard/daqqi_reports?view=late' }];
   const tab = metaFor(row.type).tab;
   return tab ? [{ label: 'افتح', path: `/dashboard/${tab === 'online_clients' ? 'my_clients' : tab}` }] : [];
 }

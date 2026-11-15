@@ -461,6 +461,7 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
       firstPaymentStatus = entryStatus(req, paymentMethod, 'paid');
       firstPaymentId = paymentId;
       await assertWritable(paymentDate, conn, tenantId);
+      await require('../../lib/transactionReference').assertReferenceFree(conn, { tenantId, reference: firstPayment.transactionId });
       await conn.execute(
         `INSERT INTO payments
            (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
@@ -563,6 +564,7 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
   } catch (e) {
     await conn.rollback().catch(() => {});
     logger.error('[create-account]', e.message);
+    if (e.code === 'TRANSACTION_REFERENCE_IN_USE') return res.status(409).json({ error: e.message, code: e.code, existing: e.existing });
     if (e.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ error: 'Duplicate email, phone, or payment transaction reference' });
     }
