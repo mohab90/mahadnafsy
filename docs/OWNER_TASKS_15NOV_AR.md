@@ -70,9 +70,8 @@
 - نصوص السياسات بتتقرا من محتوى المعهد المحفوظ؛ لو مفيش نص محفوظ (القيم الافتراضية في الموقع بس) المساعد بيحوّل لخدمة العملاء بدل ما يخترع. ممكن نعبّي النصوص في المحتوى أو في «قاعدة المعرفة».
 
 ## الجودة
-- `npm run lint:api` ✅، `npm run lint:admin` ✅، `npm run lint:client` ✅، وحدة 3103 (3064 نجح، **1 فاشل قديم**).
-- الفاشل القديم (موجود قبل شغلي): `permissionMatrix` — `GET /api/staff/subscriber-requests` في `subscriber-payments.js` من غير صلاحية (طلبات الموظف نفسه). ظاهر كمان في `npm run quality` (check «Permission matrix guard»). مش بتاعي فمالمستوش.
-- تكامل: كل الملفات اللي لمستها + `everyRoleOpensEveryScreen` و`adminScreensReadTheServer` ✅.
+- `npm run lint:api` ✅، `lint:admin` ✅، `lint:client` ✅، `npm run quality` 69/69 ✅، وحدة 3105 (3067 نجح، 0 فاشل).
+- بعد مراجعة Opus: (1) `GET /api/staff/subscriber-requests` اتسمّى `requireSelfScope` والماسح بيقبله (كان فاشل بسبب تغيير ترتيب الملف مش قديم). (2) سعر مساعد العملاء من نفس قراءة `/api/public/prices` (نسخة الموقع + الشريحة + الخصم) ومختبر قصاد `/api/courses` في الجنيه والريال والدولار. (3) رقم العملية بتمتلكه الدفعة الحيّة بس: الممسوحة/الفاشلة/المستردة بتتنازل عنه (بيتحفظ في ملاحظتها).
 
 ## اللي محتاج منك (الإنتاج)
 1. (مهمة 1) شغّل `node api/tools/duplicate-transaction-ids.cjs` على الإنتاج (قراءة بس)، ابعتلي الناتج.
