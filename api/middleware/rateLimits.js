@@ -177,7 +177,7 @@ const customerAiLimiters = [
   limiter('customer-ai', { windowMs: minute, max: 8, message: retryMinute }),
   limiter('customer-ai-hour', { windowMs: hour, max: 60, message: 'عدد الأسئلة كبير، حاول بعد شوية أو كلّمنا على الواتساب' }),
 ];
-const aiLimiter = limiter('student-ai', {
+const aiLimiter = limiter('admin-ai', {
   windowMs: minute, max: 12, mode: 'user', message: retryMinute,
 });
 

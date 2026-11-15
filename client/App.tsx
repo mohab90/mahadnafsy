@@ -38,7 +38,6 @@ const Enrollment = React.lazy(() => import('./pages/Enrollment'));
 const Courses = React.lazy(() => import('./pages/Courses'));
 const CertificateVerify = React.lazy(() => import('./pages/CertificateVerify'));
 const RateRound = React.lazy(() => import('./pages/RateRound'));
-const AiTutorWidget = React.lazy(() => import('./components/AiTutorWidget'));
 const CustomerAssistantWidget = React.lazy(() => import('./components/CustomerAssistantWidget'));
 const SpecialOffer = React.lazy(() => import('./components/SpecialOffer'));
 
@@ -577,7 +576,6 @@ const AppShell: React.FC = () => {
           </main>
           <Footer mini={miniFooter} />
           <LeadCaptureWidget />
-          <Suspense fallback={null}><AiTutorWidget /></Suspense>
           <Suspense fallback={null}><CustomerAssistantWidget /></Suspense>
           <Suspense fallback={null}><SpecialOffer /></Suspense>
           <WaFloat />

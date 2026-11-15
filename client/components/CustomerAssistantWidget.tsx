@@ -57,9 +57,9 @@ const CustomerAssistantWidget: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-24 left-6 z-50 md:bottom-24" dir="rtl">
+    <div className="fixed bottom-24 right-5 z-50 md:bottom-6" dir="rtl">
       {open && (
-        <div className="absolute bottom-16 left-0 flex h-[520px] max-h-[78vh] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-2xl">
+        <div className="absolute bottom-16 right-0 flex h-[520px] max-h-[78vh] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-2xl">
           <div className="flex items-center justify-between bg-primary-700 px-4 py-3 text-white">
             <div className="flex items-center gap-2"><Bot size={21} /><div><p className="text-sm font-bold">خدمة العملاء</p><p className="text-xs text-primary-100">مساعد ذكي — بيحوّلك لفريقنا لو احتجت</p></div></div>
             <div className="flex items-center gap-1">
