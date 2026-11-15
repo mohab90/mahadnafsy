@@ -566,6 +566,16 @@ function requirePermissionOrOwnRows(permission) {
   };
 }
 
+/**
+ * A route that answers only the signed-in employee's OWN rows (the handler filters on req.staffRecord.id), so it names no permission. The name is what the permission-matrix scan
+ * (tools/permission-matrix-scan.mjs) recognises as «this route is self-only on purpose». An account with no staff record gets an empty answer from the handler, never another's rows.
+ */
+function requireSelfScope(req, res, next) {
+  if (!req.staffRecord && !req.isSuperAdmin) return res.status(403).json({ error: 'Staff record not found' });
+  req.selfScopeOnly = true;
+  return next();
+}
+
 function requireAnyPermission(...permissions) {
   return async function(req, res, next) {
     if (req.isSuperAdmin) {
@@ -586,6 +596,6 @@ module.exports = {
   ROLE_DEFAULT_PERMISSIONS_BE, isInstituteOwner, isOwnerRequest, isPlatformAdminIdentity,
   hasSignedToken, optionalAuth, requireAuth, requireAdmin, requireSuperAdmin, requirePlatformAdmin,
   requireAdminOrOnlineManager, requireAdminOrOnlineManagerOrCollection,
-  requireAdminOrStaff, requirePermission, requirePermissionOrSelf, requirePermissionOrOwnRows, requireChannel,
+  requireAdminOrStaff, requirePermission, requirePermissionOrSelf, requirePermissionOrOwnRows, requireSelfScope, requireChannel,
   requireAnyPermission, enforceMfa, invalidateIdentity, applyPreview,
 };

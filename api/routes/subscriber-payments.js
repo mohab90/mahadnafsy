@@ -19,7 +19,7 @@ const { enqueueFinanceEvent } = require('../lib/financeOutbox');
 const { enqueueEmailSequence } = require('../lib/emailSequence');
 const { cleanPhotoLinks } = require('../lib/googleDrive');
 const { nextReceiptNo, receiptSeriesOf } = require('../lib/receiptNumbers');
-const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
+const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope } = require('../middleware/auth');
 const { cairoDayOf, cairoToday } = require('../lib/dates');
 const { branchIdForBranch, branchForId } = require('../lib/branches');
 const { assertWritable } = require('../lib/periodLock');
@@ -1280,7 +1280,7 @@ const requestRow = row => {
 };
 
 // The officer's own requests, with where each stands.
-router.get('/api/staff/subscriber-requests', requireAuth, requireAdminOrStaff, async (req, res) => {
+router.get('/api/staff/subscriber-requests', requireAuth, requireAdminOrStaff, requireSelfScope, async (req, res) => {
   try {
     if (!req.staffRecord?.id) return res.json([]);
     const [rows] = await pool.query(

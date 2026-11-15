@@ -18,7 +18,7 @@ function walk(dir) {
 
 // requireChannel: the inbox and «واتسابي» by job — manage_inbox, or the sales and
 // collection roles (api/constants/permissions.js canUseChannel).
-const GUARD_PATTERN = /requirePermission|requireAnyPermission|requireChannel|requireAdmin\b|requireSuperAdmin|requirePlatformAdmin|requireAdminOrOnlineManager/;
+const GUARD_PATTERN = /requireSelfScope|requirePermission|requireAnyPermission|requireChannel|requireAdmin\b|requireSuperAdmin|requirePlatformAdmin|requireAdminOrOnlineManager/;
 
 // Guard lists are frequently hoisted into a shared array and spread into the
 // route (`const view = [requireAuth, requireAdminOrStaff, requirePermission(..)]`
