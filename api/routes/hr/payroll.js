@@ -24,7 +24,7 @@ const { employmentWindow } = require('../../lib/payrollProration');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
 const { dueAdvances, owedEgp, allocateAdvances, recoverAdvancesOfPaidRun } = require('../../lib/salaryAdvances');
 const { withdraw } = require('../../lib/boxWithdrawals');
-const { BOXES_BUSY, acquireBoxLock, mainBooksOnly, releaseBoxLock } = require('../../lib/boxLock');
+const { BOXES_BUSY, acquireBoxLock, payScopeRefusal, releaseBoxLock } = require('../../lib/boxLock');
 const { SALARY_ACCOUNT } = require('../../lib/salaryPayout');
 
 // Every money column on a payslip, including the aliases this file's SELECTs
@@ -582,11 +582,14 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
     await conn.beginTransaction();
     transactionStarted = true;
     const [[prevRun]] = await conn.query(
-      `SELECT id,month,year,status,total_amount,currency,calculated_by,approved_by
+      `SELECT id,month,year,status,total_amount,currency,calculated_by,approved_by,branch_id
          FROM payroll_runs WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE`,
       [runId, tenantId]
     );
     if (!prevRun) { await conn.rollback(); transactionStarted = false; return res.status(404).json({ error: 'Not found' }); }
+    // A branch's accountant or manager moves the runs of their own branch only (15 Nov 2026); the whole-institute run is the main books'.
+    const outOfBranch = payScopeRefusal(req, { staffBranchId: prevRun.branch_id });
+    if (outOfBranch) { await conn.rollback(); transactionStarted = false; return res.status(outOfBranch.status).json(outOfBranch.body); }
     if (status === 'CANCELLED' && prevRun.status === 'APPROVED' && !canManageFinance) {
       await conn.rollback(); transactionStarted = false;
       return res.status(403).json({ error: 'إلغاء مسير معتمد يتطلب صلاحية الإدارة المالية' });
@@ -648,11 +651,12 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
       // The net still owed leaves a cash box (15 Nov 2026): a run marked paid used to credit «cash» in the books and leave every box as it was. The withdrawal books that
       // cash movement itself (cost 5100 against cash 1100), so the run's own entry below carries only the advances and the statutory withholdings.
       if (netTotal > 0) {
-        if (!mainBooksOnly(req)) {
-          await conn.rollback(); transactionStarted = false;
-          return res.status(403).json({ error: 'صرف المرتبات من الخزن بيتم من الحسابات الرئيسية بس', code: 'BOXES_MAIN_BOOKS_ONLY' });
-        }
         const boxName = String(req.body?.box || req.body?.method || '').trim();
+        const wrongBox = payScopeRefusal(req, { staffBranchId: prevRun.branch_id, box: boxName });
+        if (wrongBox) {
+          await conn.rollback(); transactionStarted = false;
+          return res.status(wrongBox.status).json(wrongBox.body);
+        }
         if (!boxName) {
           await conn.rollback(); transactionStarted = false;
           return res.status(409).json({ error: 'اختار الخزنة اللي المرتبات هتتصرف منها', code: 'PAYROLL_BOX_REQUIRED', remaining: netTotal });

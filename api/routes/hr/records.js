@@ -7,7 +7,7 @@ const { financialRecordMatches, resolveFinancialScope } = require('../../lib/fin
 const { dateOnlyInTimeZone } = require('../../lib/dates');
 const { requireHr, staffInReach, staffReachSql, outOfReach, notifyBranchManagers } = require('../../lib/branchHr');
 const { withdraw } = require('../../lib/boxWithdrawals');
-const { BOXES_BUSY, acquireBoxLock, mainBooksOnly, releaseBoxLock } = require('../../lib/boxLock');
+const { BOXES_BUSY, acquireBoxLock, payScopeRefusal, releaseBoxLock } = require('../../lib/boxLock');
 
 const CURRENCIES = new Set(['EGP', 'SAR', 'USD']);
 const DISCIPLINARY_TYPES = new Set(['warning', 'verbal_warning', 'written_warning', 'suspension', 'termination', 'other']);
@@ -222,7 +222,6 @@ router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOr
     const scope = resolveFinancialScope(req);
     // The money leaves a cash box (15 Nov 2026): it used to be booked as «cash» and leave every box as it was. Boxes are the main books', and a box change takes their lock.
     const boxName = String(req.body?.box || req.body?.method || '').trim();
-    if (!mainBooksOnly(req)) return res.status(403).json({ error: 'صرف السلف من الخزن بيتم من الحسابات الرئيسية بس', code: 'BOXES_MAIN_BOOKS_ONLY' });
     if (!boxName) return res.status(409).json({ error: 'اختار الخزنة اللي السلفة هتتصرف منها', code: 'ADVANCE_BOX_REQUIRED' });
     boxLock = await acquireBoxLock(conn, req.tenantId);
     if (!boxLock) return res.status(409).json(BOXES_BUSY);
@@ -244,6 +243,8 @@ router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOr
       await conn.rollback(); transactionStarted = false;
       return res.status(404).json({ error: 'Advance not found' });
     }
+    const wrongBranch = payScopeRefusal(req, { staffBranchId: advance.branch_id, box: boxName });
+    if (wrongBranch) { await conn.rollback(); transactionStarted = false; return res.status(wrongBranch.status).json(wrongBranch.body); }
     if (advance.status !== 'APPROVED') {
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'Only approved advances can be disbursed' });
