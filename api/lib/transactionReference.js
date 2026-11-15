@@ -30,14 +30,17 @@ const dayOf = value => {
   return Number.isNaN(date.getTime()) ? String(value).slice(0, 10) : date.toISOString().slice(0, 10);
 };
 
-/** The payment of this institute that already carries the number (other than `excludePaymentId`), or null. */
+// A number belongs to a LIVE payment: not voided (deleted_at), not failed, not refunded. A wrong entry that was voided, or an attempt that failed, must not stop the right one being entered.
+const LIVE_SQL = "p.deleted_at IS NULL AND p.status NOT IN ('failed', 'refunded')";
+
+/** The live payment of this institute that already carries the number (other than `excludePaymentId`), or null. */
 async function findReferenceOwner(db, { tenantId, reference, excludePaymentId = null }) {
   const key = referenceKey(reference);
   if (!key) return null;
   const [rows] = await db.query(
     `SELECT p.id, p.date, p.amount, p.currency, p.status, s.name AS client_name, s.client_code
        FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
-      WHERE p.tenant_id = ? AND p.transaction_key = ? AND p.id <> ?
+      WHERE p.tenant_id = ? AND p.transaction_key = ? AND p.id <> ? AND ${LIVE_SQL}
       ORDER BY p.date, p.created_at LIMIT 1`, [tenantId, key, excludePaymentId || '']);
   return rows[0] || null;
 }
@@ -53,7 +56,16 @@ function referenceInUseMessage(reference, owner) {
 /** Refuses (409, code TRANSACTION_REFERENCE_IN_USE) a number another payment of the institute already carries. Zeros, dashes and «none» words are no number. */
 async function assertReferenceFree(db, { tenantId, reference, excludePaymentId = null }) {
   const owner = await findReferenceOwner(db, { tenantId, reference, excludePaymentId });
-  if (!owner) return;
+  if (!owner) {
+    // The column is unique to the letter, so a dead payment (voided, failed, refunded) still holding the number would block the insert: it gives the number up, kept in its note.
+    const key = referenceKey(reference);
+    if (key) {
+      await db.query(
+        `UPDATE payments p SET p.note = LEFT(CONCAT_WS(' | ', NULLIF(p.note, ''), CONCAT('رقم العملية القديم: ', p.transaction_id, ' (اتشال لأنها دفعة ملغية)')), 2000), p.transaction_id = NULL
+          WHERE p.tenant_id = ? AND p.transaction_key = ? AND p.id <> ? AND NOT (${LIVE_SQL})`, [tenantId, key, excludePaymentId || '']);
+    }
+    return;
+  }
   const error = new Error(referenceInUseMessage(reference, owner));
   error.statusCode = 409;
   error.code = 'TRANSACTION_REFERENCE_IN_USE';

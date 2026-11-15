@@ -142,3 +142,25 @@ test('the duplicates tool reports numbers on several payments; --apply marks lat
   assert.match(byId['pay-old-c'].note, /OLD  77/);
   assert.equal(Number(byId['pay-old-b'].amount), 700);
 });
+
+test('a voided or failed payment does not own its number: the right entry can be made, and the dead one keeps the old number in its note', { skip }, async () => {
+  const wrong = await book('sub-tx-1', 'WRONG 55', 611);
+  assert.equal(wrong.statusCode, 200, JSON.stringify(wrong.body));
+  const [[row]] = await pool.query("SELECT id FROM payments WHERE tenant_id=? AND transaction_id='WRONG 55'", [T]);
+  // Voided (deleted_at): the correct entry with the same number is accepted.
+  await pool.query('UPDATE payments SET deleted_at=NOW() WHERE id=?', [row.id]);
+  const right = await book('sub-tx-2', 'wrong55', 612);
+  assert.equal(right.statusCode, 200, JSON.stringify(right.body));
+  const [[dead]] = await pool.query('SELECT transaction_id, note FROM payments WHERE id=?', [row.id]);
+  assert.equal(dead.transaction_id, null);
+  assert.match(dead.note, /WRONG 55/);
+  // A failed attempt: same.
+  await book('sub-tx-1', 'TRY 66', 613);
+  await pool.query("UPDATE payments SET status='failed' WHERE tenant_id=? AND transaction_id='TRY 66'", [T]);
+  assert.equal((await book('sub-tx-2', 'try66', 614)).statusCode, 200);
+  // But the live one still owns it.
+  const again = await book('sub-tx-1', 'WRONG55', 615);
+  assert.equal(again.statusCode, 409);
+  assert.equal(again.body.code, 'TRANSACTION_REFERENCE_IN_USE');
+  assert.equal((await call('/api/admin/payments/transaction-reference', 'get', { query: { ref: 'try 66' } })).body.inUse, true, 'the look-up counts only live payments (the right one now holds it)');
+});
