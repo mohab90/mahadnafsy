@@ -192,12 +192,16 @@ const totalOf = (balances, currency) => round2([...balances].filter(([key]) => k
  * An expense takes its amount out of a box (15 Nov 2026): refused as a withdrawal is when the box holds less, unless the desk confirms (`force`). `giveBack` is what an
  * expense being edited already took from this same box. Runs inside the caller's transaction, with the tenant's box lock held, and reads the balances locked.
  */
-async function assertBoxCovers(db, { tenantId, method, currency, amount, giveBack = 0, force = false }) {
+async function assertBoxCovers(db, { tenantId, method, currency, amount, giveBack = 0, force = false, reason = '' }) {
   const catalog = await loadBoxCatalog(db, tenantId);
   const balances = await currentBalances(db, { tenantId, lock: true, catalog });
   const held = round2((balances.get(keyOf(method, currency, catalog))?.balance ?? 0) + giveBack);
   if (amount > held + 0.001 && !force) {
     throw Object.assign(new Error(`الرصيد (${held}) أقل من المبلغ. لو الرصيد غلط عدّله الأول، أو أكّد المصروف.`), { status: 409, statusCode: 409, code: 'BOX_INSUFFICIENT' });
+  }
+  // Confirmed past the balance, it is a decision with a reason: kept on the expense, so the minus can be explained later.
+  if (force && amount > held + 0.001 && !String(reason || '').trim()) {
+    throw Object.assign(new Error('اكتب سبب صرف مصروف أكبر من رصيد الخزنة.'), { status: 400, statusCode: 400, code: 'BOX_OVERDRAW_REASON_REQUIRED' });
   }
   return held;
 }

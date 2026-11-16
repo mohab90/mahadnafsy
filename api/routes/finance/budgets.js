@@ -327,7 +327,11 @@ function boxChange(work, action) {
 router.post('/api/admin/finance/boxes/reset', ...mainBooks, boxChange((db, { tenantId, actor, body }) => resetBox(db, { tenantId, method: body.method, currency: body.currency, note: body.note, actor }), 'box_reset'));
 router.post('/api/admin/finance/boxes/balance', ...mainBooks, boxChange((db, { tenantId, actor, body }) => setBoxBalance(db, { tenantId, method: body.method, currency: body.currency, amount: body.amount, note: body.note, actor }), 'box_set_balance'));
 router.post('/api/admin/finance/boxes/total', ...mainBooks, boxChange((db, { tenantId, actor, body }) => setTotalBalance(db, { tenantId, currency: body.currency, amount: body.amount, note: body.note, actor }), 'box_set_total'));
-router.post('/api/admin/finance/boxes/reset-all', ...mainBooks, boxChange((db, { tenantId, actor, body }) => resetAll(db, { tenantId, currency: body.currency, note: body.note, actor }), 'box_reset_all'));
+// Every box of a currency back to zero: asked for only with the word typed on the screen (16 Nov 2026 full test: it was one click next to «تعديل الرصيد العام»).
+const RESET_ALL_WORD = 'تصفير';
+router.post('/api/admin/finance/boxes/reset-all', ...mainBooks, (req, res, next) => (String(req.body?.confirmWord || '').trim() === RESET_ALL_WORD
+  ? next() : res.status(400).json({ error: `اكتب كلمة «${RESET_ALL_WORD}» للتأكيد — ده بيصفّر كل الخزائن.`, code: 'RESET_CONFIRM_REQUIRED' })),
+boxChange((db, { tenantId, actor, body }) => resetAll(db, { tenantId, currency: body.currency, note: body.note, actor }), 'box_reset_all'));
 // «سحب من الرصيد»: money out of a box, directed to an account (a partner's drawings, an expense, any account) or to another box.
 router.post('/api/admin/finance/boxes/withdraw', ...mainBooks, boxChange((db, { tenantId, actor, body }) => withdraw(db, { tenantId, actor, today: dateOnlyInTimeZone(), input: body }), 'box_withdraw'));
 // «حذف خزنة»: no movement and no balance → deleted; any history → archived (hidden, never lost). The confirmation is the screen's.

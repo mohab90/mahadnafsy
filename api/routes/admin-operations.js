@@ -248,7 +248,10 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
     await conn.beginTransaction();
     transactionStarted = true;
     await assertWritable(expDate, conn, tenantId);
-    await assertBoxCovers(conn, { tenantId, method: boxMethod, currency, amount, force: e2.force === true });
+    const overdrawReason = String(e2.forceReason || '').trim().slice(0, 300);
+    const held = await assertBoxCovers(conn, { tenantId, method: boxMethod, currency, amount, force: e2.force === true, reason: overdrawReason });
+    const overdrew = e2.force === true && amount > held + 0.001;
+    const noteOut = overdrew ? [e2.note ?? e2.notes ?? null, `صُرف أكبر من رصيد الخزنة (${held}) — السبب: ${overdrawReason}`].filter(Boolean).join(' | ') : (e2.note ?? e2.notes ?? null);
     const expenseNo = await nextExpenseNo(conn, { tenantId, branchId });
     // Column is `note` (singular) in the real schema — inserting into `notes`
     // threw "Unknown column 'notes'" and silently broke ALL expense creation
@@ -258,7 +261,7 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
          (id, tenant_id, branch_id, date, description, amount, currency, category, receipt_url, note, staff_id, created_by_name, expense_no, box_method, idempotency_key, created_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())`,
       [id, tenantId, branchId, expDate, String(e2.description || '').trim().slice(0, 2000),
-       amount, currency, category, String(e2.receiptUrl || e2.receipt_url || '').slice(0, 2000) || null, e2.note ?? e2.notes ?? null,
+       amount, currency, category, String(e2.receiptUrl || e2.receipt_url || '').slice(0, 2000) || null, noteOut,
        req.staffRecord?.id || null, looksLikeAddress(actorName) ? 'المدير' : String(actorName).slice(0, 150), expenseNo, boxMethod, idempotencyKey]
     );
     const journalId = await postExpenseJournal(
@@ -335,7 +338,7 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
     if (newBox) {
       const catalog = await loadBoxCatalog(conn, tenantId);
       const sameBox = oldExp.box_method && keyOf(oldExp.box_method, oldExp.currency, catalog) === keyOf(newBox, currency, catalog);
-      await assertBoxCovers(conn, { tenantId, method: newBox, currency, amount, giveBack: sameBox ? Number(oldExp.amount) || 0 : 0, force: e2.force === true });
+      await assertBoxCovers(conn, { tenantId, method: newBox, currency, amount, giveBack: sameBox ? Number(oldExp.amount) || 0 : 0, force: e2.force === true, reason: String(e2.forceReason || '').trim() });
     }
     await conn.query(
       `UPDATE expenses
