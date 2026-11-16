@@ -551,6 +551,8 @@ const AppShell: React.FC = () => {
               <Route path="/staff/:id" element={<Navigate to="/" replace />} />
               <Route path="/client/:code" element={<Navigate to="/" replace />} />
               <Route path="/auth" element={lazyPage(<Auth />)} />
+              {/* «/login» is the address people type and old links carry: it is a page of the site, answered 200, that opens the sign-in (16 Nov 2026 full test: it answered 404). */}
+              <Route path="/login" element={<Navigate to="/auth" replace />} />
               <Route path="/my-account" element={lazyPage(<UserDashboard />)} />
               <Route path="/checkout" element={lazyPage(<Checkout />)} />
               <Route path="/pay" element={lazyPage(<StandalonePayment />)} />

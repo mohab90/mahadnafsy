@@ -41,7 +41,7 @@ async function clean() {
   }
 }
 const BOX = 'خزنة الدقي - كاش';
-const add = (body, staff) => call(expenses, 'post', '/api/admin/expenses', { body: { description: 'فاتورة', amount: 300, currency: 'EGP', category: 'OTHER', date: '2026-10-05', branchType: 'DAQQI', boxMethod: BOX, force: true, ...body }, staff });
+const add = (body, staff) => call(expenses, 'post', '/api/admin/expenses', { body: { force: true, forceReason: 'اختبار', description: 'فاتورة', amount: 300, currency: 'EGP', category: 'OTHER', date: '2026-10-05', branchType: 'DAQQI', boxMethod: BOX, force: true, ...body }, staff });
 const row = async id => (await pool.query('SELECT description, amount, branch_id, expense_no, category, deleted_at FROM expenses WHERE id=?', [id]))[0][0];
 const netCash = async () => (await call(analytics, 'get', '/api/admin/financial/cash-flow', { query: { from: '2026-10-01', to: '2026-10-31' } })).body.operating.netOperatingCashFlow;
 
@@ -85,7 +85,7 @@ test('create, edit, move and delete leave the books where the expense now stands
   assert.ok(made.body.expenseNo && state.expense_no, 'the branch\'s next number');
   assert.equal(await netCash(), 700, '1,000 in, 300 out');
 
-  const edited = await call(expenses, 'patch', '/api/admin/expenses/:id', { params: { id: made.body.id }, body: { force: true, description: 'فاتورة معدّلة', amount: 450, currency: 'EGP', category: 'OTHER', date: '2026-10-05', branchType: 'DAQQI', boxMethod: BOX } });
+  const edited = await call(expenses, 'patch', '/api/admin/expenses/:id', { params: { id: made.body.id }, body: { force: true, forceReason: 'اختبار', description: 'فاتورة معدّلة', amount: 450, currency: 'EGP', category: 'OTHER', date: '2026-10-05', branchType: 'DAQQI', boxMethod: BOX } });
   assert.equal(edited.statusCode, 200, JSON.stringify(edited.body));
   state = await row(made.body.id);
   assert.deepEqual([state.description, Number(state.amount)], ['فاتورة معدّلة', 450]);
@@ -95,7 +95,7 @@ test('create, edit, move and delete leave the books where the expense now stands
   const rate = vat.body.vat_rate_standard;
   assert.equal(vat.body.estimated_output_vat, Number((1000 - 1000 / (1 + rate / 100)).toFixed(2)), 'output VAT is estimated from the ledger\'s revenue, not from the expenses');
 
-  const moved = await call(expenses, 'patch', '/api/admin/expenses/:id', { params: { id: made.body.id }, body: { force: true, description: 'فاتورة معدّلة', amount: 450, currency: 'EGP', category: 'OTHER', date: '2026-10-05', branchType: 'ONLINE_EGYPT', boxMethod: BOX } });
+  const moved = await call(expenses, 'patch', '/api/admin/expenses/:id', { params: { id: made.body.id }, body: { force: true, forceReason: 'اختبار', description: 'فاتورة معدّلة', amount: 450, currency: 'EGP', category: 'OTHER', date: '2026-10-05', branchType: 'ONLINE_EGYPT', boxMethod: BOX } });
   assert.equal(moved.statusCode, 200, JSON.stringify(moved.body));
   state = await row(made.body.id);
   assert.equal(state.branch_id, 'branch-online-egypt');

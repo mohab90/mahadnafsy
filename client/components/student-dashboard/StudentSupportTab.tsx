@@ -74,6 +74,15 @@ export function StudentSupportTab() {
     loadTickets();
   }, [loadTickets]);
 
+  // The list asks again while it is in front of the customer, so a reply the team has just written shows on its card without a refresh (16 Nov 2026 full test).
+  const refreshTickets = React.useCallback(async () => {
+    try {
+      const response = await fetch(`${API_SUPPORT}/me/tickets`, { headers, credentials: 'include' });
+      if (response.ok) setTickets(await response.json());
+    } catch { /* the next tick tries again */ }
+  }, [headers]);
+  useVisibleInterval(() => { void refreshTickets(); }, 30_000, !openId);
+
   // The server has always served the thread and accepted a reply on it, both
   // ownership-checked. Nothing here ever called either, so a customer was shown
   // "3 ردود من الإدارة" on a card that did not open, and support was answering

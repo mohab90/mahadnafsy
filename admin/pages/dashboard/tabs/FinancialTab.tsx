@@ -30,6 +30,7 @@ import { blankPaymentDraft, type PaymentDraft } from '../../../components/Paymen
 import { usePaymentBoxesWithHistory } from '../../../lib/paymentMethods';
 import { normalizeOrders } from '../../../context/site-data-hooks/normalizeOrders';
 import { bookingTierFields } from '../../../lib/bookingIdentity';
+import { ledgerLoadFailed } from '../../../lib/ledgerNotice';
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 const AgingReportPanel = React.lazy(() => import('./financial/AgingReportPanel').then(module => ({ default: module.AgingReportPanel })));
@@ -580,7 +581,7 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
           exportCSV={exportCSV}
         />
       )}
-      {!ledgerLoading && (!ledgerAllPnl || !ledgerFilteredPnl) && (
+      {ledgerLoadFailed({ aggregate, loading: ledgerLoading, allLoaded: Boolean(ledgerAllPnl), filteredLoaded: Boolean(ledgerFilteredPnl) }) && (
         <div className="rounded-2xl border border-red-300 bg-red-50 px-5 py-3 text-sm text-red-800">
           تعذر تحميل الدفتر المحاسبي. تم إيقاف عرض الإجماليات الرسمية بدل استخدام أرقام محلية غير معتمدة. أعد المحاولة بعد استعادة اتصال الـAPI/قاعدة البيانات.
         </div>

@@ -14,6 +14,8 @@ import { attributeNextPayment } from '../../lib/paymentAttribution';
 import { forgetReceipts, takeReceiptLabel } from '../../lib/lastReceipt';
 import type { DaqqiRound } from '../../types';
 import { usePaymentBoxes } from '../../lib/paymentMethods';
+import { needsOperationNumber } from '../../../shared/paymentMethods';
+import { useSitePrice } from '../../lib/useSitePrice';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../constants/permissions';
 import { getCatalogPricing, tierForBranch, type CatalogPricing, type TierPrice } from '../../lib/catalogPricing';
@@ -218,6 +220,14 @@ export function usePaymentModalModel({
     : (_customExp > 0 ? _customExp : (_discPct > 0 && _basePx > 0 ? Math.round(_basePx * (1 - _discPct / 100)) : _basePx));
   const _hasDiscount = tierBooking ? Boolean(tierPct || (d.useDiscount && chosenTier?.discountPrice != null)) : (_effPx > 0 && _sysPx > 0 && _effPx < _sysPx);
   const _amtPaid = Number(d.amount) || 0;
+  // The price the site shows for this course, for cash and for instalments: the desk proposes it, and a price of its own needs a reason (16 Nov 2026 full test).
+  const sitePrice = useSitePrice(d.paymentType === 'course' ? d.courseId : '', d.currency);
+  const ownPrice = canSetPrice && d.customPriceOn && _clientPx > 0 && !!sitePrice
+    && _clientPx !== sitePrice.cash?.price && _clientPx !== sitePrice.installment?.price;
+  const priceReasonMissing = ownPrice && !String(d.priceReason || '').trim();
+  // The reason travels in the payment's note.
+  const withReason = (draft: PaymentDraft): PaymentDraft => (ownPrice && String(d.priceReason || '').trim()
+    ? { ...draft, note: [draft.note, `سبب السعر: ${String(d.priceReason).trim()}`].filter(Boolean).join(' | ') } : draft);
   const noteField = (
     <div>
       <label className="block text-xs font-bold text-gray-600 mb-1.5">ملاحظة <span className="text-gray-400 font-normal">(اختياري)</span></label>
@@ -331,9 +341,9 @@ export function usePaymentModalModel({
       setPhotoBusy(null);
     }
   };
-  // «رقم العملية واسم المحوّل ورقم المحوّل مينفعش يكونوا إجباري — سيبهم اختياري لكن لما الموظف يدخلهم يظهروا في صفحة المدفوعات»
-  // (20 Oct 2026): they never stop a booking; when typed, they travel with the payment to the payments page.
-  const isValid = !subjectChosen || !certificatesTyped || photoMissing || photoBusy !== null ? false : tierProblem || identityProblem ? false : mode === 'new'
+  // The sender's name and number stay optional (20 Oct 2026), but a transfer, a wallet or InstaPay needs its operation number (16 Nov 2026): it is what stops one transfer being recorded twice.
+  const referenceMissing = needsOperationNumber(d.paymentMethod) && !String(d.transactionId || '').trim();
+  const isValid = !subjectChosen || !certificatesTyped || photoMissing || photoBusy !== null || (referenceMissing && _amtPaid > 0) || priceReasonMissing ? false : tierProblem || identityProblem ? false : mode === 'new'
     ? hasIdentity && (_amtPaid === 0 || (!!d.paymentMethod && (d.paymentType !== 'course' || !!d.courseId)))
     : _amtPaid > 0 && !!d.paymentMethod && (mode === 'lead' ? !!d.branch : true)
       && (!upgrading || (!!upgradeFrom && d.courseId.startsWith('bundle:')));
@@ -421,33 +431,34 @@ export function usePaymentModalModel({
         await mysqlAdmin.adminPost(`/admin/subscribers/${encodeURIComponent(subject.id)}/course-upgrade`, {
           item: upgradeFrom, toItem: d.courseId, price: changedPrice ? Number(shownPrice) : null,
         });
-        await onSubmit({ ...d, bookingType: 'installment', customExpected: '' }, shouldPrint);
+        await onSubmit(withReason({ ...d, bookingType: 'installment', customExpected: '' }), shouldPrint);
         finishWith(printPayload);
         return;
       }
       if (tierBooking && tierPx != null) {
         // The catalogue's figure for the chosen tier; the server checks it against its own.
-        await onSubmit({
+        await onSubmit(withReason({
           ...d,
           // The price the client already holds for this course, else the branch's: the server holds the same figure and refuses any other.
-          customExpected: String(_agreedPx > 0 && !_clientPx ? _agreedPx : tierPx),
+          // A price the manager typed (or took from the site's two) is sent as it is: the tier's figure used to replace it, so «سعر مختلف» was recorded at the branch price.
+          customExpected: String(_clientPx > 0 ? _clientPx : _agreedPx > 0 ? _agreedPx : tierPx),
           discountPct: '',
           extraItems: (d.extraItems || []).map(item => {
             const price = extraTierPrice(item);
             return price == null ? item : { ...item, customExpected: String(price), discountPct: '' };
           }),
-        }, shouldPrint);
+        }), shouldPrint);
         finishWith(printPayload);
         return;
       }
-      await onSubmit({
+      await onSubmit(withReason({
         ...d,
         customExpected: d.bookingType === 'installment'
           ? (changedPrice ? shownPrice : '')
           : (changedPrice || (_effPx > 0 && _effPx !== _sysPx) ? shownPrice : d.customExpected),
         // A price typed or a discount chosen is a change of the client's price on purpose; the server takes it only so, from an account that may set one.
         customPriceOn: canSetPrice && changedPrice,
-      }, shouldPrint);
+      }), shouldPrint);
       finishWith(printPayload);
     } catch (error) {
       setSubmitError(arabicReason(error, 'تعذر حفظ الدفعة'));
@@ -469,7 +480,7 @@ export function usePaymentModalModel({
   const extraOptions = d.paymentType === 'carneh' ? extraItems.carnets : d.paymentType === 'book' ? extraItems.books : [];
 
   return {
-    mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, photoNeed, photoMissing, pickPhoto, isValid, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
+    mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, photoNeed, photoMissing, pickPhoto, isValid, referenceMissing, sitePrice, ownPrice, priceReasonMissing, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
   };
 }
 

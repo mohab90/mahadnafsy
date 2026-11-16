@@ -271,7 +271,8 @@ const Checkout: React.FC = () => {
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'تعذر التحقق من الكود');
+      // No price in this currency is not a wrong code: said as what it is, so the visitor does not retype codes (16 Nov 2026 full test).
+      if (!res.ok) throw new Error(data.code === 'PRICE_UNAVAILABLE' ? 'مش هنقدر نتحقق من الكود لأن سعر الخدمة دي لسه مش متحدد بعملتك — كلمنا على واتساب وهنساعدك.' : (data.error || 'تعذر التحقق من الكود'));
       if (data.discount?.code) {
         setPromo({ code: data.discount.code, price: Number(data.price) || itemPrice, label: data.discount.label || '' });
         setPromoMsg({ ok: true, text: `تم تطبيق الكود ${data.discount.code}` });
@@ -740,7 +741,7 @@ const Checkout: React.FC = () => {
                         >
                           {payLoading
                             ? <><Loader2 size={17} className="animate-spin" /> جارٍ الإرسال...</>
-                            : <>أرسل طلب الاشتراك — {finalAmount} {currencySymbol}</>
+                            : <>{type === 'consultation' ? 'أرسل طلب الحجز' : 'أرسل طلب الاشتراك'} — {finalAmount} {currencySymbol}</>
                           }
                         </button>
                       )}
@@ -832,7 +833,7 @@ const Checkout: React.FC = () => {
 
                     <div className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-muted">
                         <Check className="mt-0.5 flex-none text-green-600" size={14} />
-                        سيتم تفعيل حسابك فور تأكيد الدفع من فريقنا.
+                        {type === 'consultation' ? 'سيتم تأكيد موعدك فور تأكيد الدفع من فريقنا.' : 'سيتم تفعيل حسابك فور تأكيد الدفع من فريقنا.'}
                     </div>
                 </div>
             </div>

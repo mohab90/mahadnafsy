@@ -4,6 +4,7 @@ import type { SubscriberItem } from '../../../../types';
 import { waLink } from '../../../../lib/whatsappLink';
 import { WhatsAppIcon } from '../../../../components/WhatsAppIcon';
 import { SUB_STATUS_CFG, type SubStatus } from '../../dashboardShared';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 export type ClientCardAction = {
   key: string;
@@ -107,7 +108,7 @@ export default function ClientCard({
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-400">
             {row.phone
-              ? <a href={`tel:${row.phone}`} className="tabular-nums hover:text-sky-600" dir="ltr">{row.phone}</a>
+              ? <a href={`tel:${row.phone}`} className="tabular-nums hover:text-sky-600" dir="ltr">{phoneShown(row.phone)}</a>
               : <span className="font-bold leading-none text-red-400" title="مفيش رقم" aria-label="مفيش رقم">—</span>}
             <span className="truncate" title={[place, createdAt].filter(Boolean).join(' · ')}>{[place, createdAt].filter(Boolean).join(' · ')}</span>
           </div>

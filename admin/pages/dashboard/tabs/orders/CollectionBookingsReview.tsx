@@ -6,6 +6,7 @@ import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useStaticData } from '../../../../context/siteDataSlices';
 import { LinkTransferDialog, type TransferLink } from './LinkTransferDialog';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 
@@ -114,7 +115,7 @@ export function CollectionBookingsReview({ notify, onChanged }: { notify: Notify
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-extrabold text-gray-900">{row.name}</span>
                 <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-700">عميل جديد</span>
-                <span className="text-[11px] text-gray-400" dir="ltr">{row.phone}</span>
+                <span className="text-[11px] text-gray-400" dir="ltr">{phoneShown(row.phone)}</span>
               </div>
               <div className="text-[11px] text-gray-500">
                 {itemTitle(row.payment.courseId, row.payment.bundleId)} · {row.payment.paymentMethod || 'بدون وسيلة'}

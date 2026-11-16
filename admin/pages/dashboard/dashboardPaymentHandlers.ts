@@ -11,6 +11,7 @@ import { findLeadClient } from '../../lib/leadClients';
 import { priceForCurrency } from './dashboardHelpers';
 import { announceRoundsChanged, housingOutcome } from '../../lib/daqqiHousing';
 import { bookingTierFields } from '../../lib/bookingIdentity';
+import { branchNameAr } from '../../constants/branches';
 
 type Notify = (type: 'success' | 'error' | 'info', msg: string) => void;
 
@@ -348,7 +349,7 @@ export async function handleLeadPaymentFn(draft: PaymentDraft, deps: HandleLeadP
     leadPayDraft.transactionId,
     leadPayDraft.transferRef ? `تحويل: ${leadPayDraft.transferRef}` : '',
     leadPayDraft.nationalId ? `ر.ق: ${leadPayDraft.nationalId}` : '',
-    leadPayDraft.branch ? `فرع: ${branchLabelMap[leadPayDraft.branch] || leadPayDraft.branch}` : '',
+    leadPayDraft.branch ? `فرع: ${branchLabelMap[leadPayDraft.branch] || branchNameAr(leadPayDraft.branch)}` : '',
   ].filter(Boolean);
 
   // Whether the lead already is a client is asked of the server, not looked up in a list of every client the

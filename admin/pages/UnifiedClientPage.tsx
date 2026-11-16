@@ -43,6 +43,7 @@ import {
 import { LeadItem, SubscriberItem, CommunicationRecord, UserSessionData } from '../types';
 import { useToast } from '../../shared/ui/Toast';
 import { cairoDay } from '../../shared/cairoDate';
+import { phoneShown } from '../../shared/phoneDisplay';
 
 const UnifiedClientCertificatesPanel = React.lazy(() => import('./unified-client/UnifiedClientCertificatesPanel').then(module => ({ default: module.UnifiedClientCertificatesPanel })));
 const UnifiedClientCommunicationsPanel = React.lazy(() => import('./unified-client/UnifiedClientCommunicationsPanel').then(module => ({ default: module.UnifiedClientCommunicationsPanel })));
@@ -58,8 +59,6 @@ const UnifiedClientSubscriberPaymentsPanel = React.lazy(() => import('./unified-
 const ClientContactsPanel = React.lazy(() => import('./unified-client/ClientContactLog').then(module => ({ default: module.ClientContactsPanel })));
 const ClientContactDialog = React.lazy(() => import('./unified-client/ClientContactLog').then(module => ({ default: module.ClientContactDialog })));
 const UnifiedClientModalsHost = React.lazy(() => import('./unified-client/UnifiedClientModalsHost').then(module => ({ default: module.UnifiedClientModalsHost })));
-
-// ─── Main Component ───────────────────────────────────────────────────────────
 
 interface UnifiedClientPageProps {
   lead?: LeadItem;
@@ -246,7 +245,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
         linkedSub={linkedSub}
         isSub={isSub}
         clientName={clientName}
-        clientPhone={clientPhone}
+        clientPhone={phoneShown(clientPhone)}
         clientEmail={clientEmail}
         clientCode={clientCode}
         clientBranch={clientBranch}
@@ -317,7 +316,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
             subscriber={subscriber}
             linkedLead={linkedLead}
             clientName={clientName}
-            clientPhone={clientPhone}
+            clientPhone={phoneShown(clientPhone)}
             clientEmail={clientEmail}
             clientBranch={clientBranch}
           />

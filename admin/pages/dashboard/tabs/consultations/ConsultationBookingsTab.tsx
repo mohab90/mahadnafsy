@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
-import { CalendarDays, Check, ExternalLink, Link2, MessageCircle, Phone, RotateCcw, Search, StickyNote, Trash2, X } from 'lucide-react';
+import { CalendarDays, CalendarPlus, Check, ExternalLink, Link2, MessageCircle, Phone, RotateCcw, Search, StickyNote, Trash2, X } from 'lucide-react';
 import { useSiteData } from '../../../../context/SiteDataContext';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { ConsultationItem } from '../../../../types';
@@ -9,6 +9,7 @@ import { promptDialog } from '../../../../../shared/ui/promptDialog';
 import { waLink } from '../../../../lib/whatsappLink';
 import { ConsultationTimingBadge } from '../../../../components/ConsultationTimingBadge';
 import { webLink } from '../../../../lib/webLink';
+import { BookConsultationForClientModal } from './BookConsultationForClientModal';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -49,6 +50,9 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
   // Applied on top of the context list so a status change shows immediately
   // rather than waiting for the next full reload of the dashboard.
   const [localStatus, setLocalStatus] = useState<Record<string, string>>({});
+  // «حجز استشارة لعميل»: the bookings the desk took in this session, shown at once beside the loaded list.
+  const [booking, setBooking] = useState(false);
+  const [taken, setTaken] = useState<ConsultationItem[]>([]);
 
   const statusOf = useCallback(
     (item: ConsultationItem) => localStatus[item.id] ?? item.status,
@@ -58,7 +62,7 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
 
   const rows = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return consultations
+    return [...taken, ...consultations.filter(item => !taken.some(row => row.id === item.id))]
       .filter(item => {
         const status = statusOf(item);
         const date = bookingDate(item);
@@ -76,9 +80,9 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
       })
       .sort((a, b) => String(b.createdAt || bookingDate(b)).localeCompare(String(a.createdAt || bookingDate(a))));
     // localStatus participates through statusOf.
-  }, [consultations, view, search, therapistFilter, today, statusOf]);
+  }, [consultations, taken, view, search, therapistFilter, today, statusOf]);
 
-  const countFor = (filter: ViewFilter) => consultations.filter(item => {
+  const countFor = (filter: ViewFilter) => [...taken, ...consultations.filter(item => !taken.some(row => row.id === item.id))].filter(item => {
     const status = statusOf(item);
     const date = bookingDate(item);
     if (filter === 'upcoming') return BOOKED.includes(status) && (!date || date >= today);
@@ -167,6 +171,9 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
           </button>
         ))}
         <span className="flex-1" />
+        <button type="button" onClick={() => setBooking(true)} className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700">
+          <CalendarPlus size={13} /> حجز استشارة لعميل
+        </button>
         <div className="relative">
           <Search size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
           <input value={search} onChange={event => setSearch(event.target.value)} placeholder="بحث بالاسم أو الهاتف..."
@@ -178,6 +185,9 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
           {therapists.map(therapist => <option key={therapist.id} value={therapist.id}>{therapist.name}</option>)}
         </select>
       </div>
+
+      {booking && <BookConsultationForClientModal therapists={therapists} notify={notify} onClose={() => setBooking(false)}
+        onCreated={item => { setTaken(list => [item, ...list]); setView('pending'); }} />}
 
       {rows.length === 0 ? (
         <div className="border border-dashed border-gray-300 rounded-2xl py-14 text-center text-gray-400">

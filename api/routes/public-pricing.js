@@ -15,7 +15,7 @@ const router = express.Router();
 const logger = require('../lib/logger').child({ module: 'public-pricing-route' });
 const { pool, cached } = require('../lib/db');
 const { publicLimiter } = require('../middleware/rateLimits');
-const { optionalAuth } = require('../middleware/auth');
+const { optionalAuth, requireAuth, requireAdminOrStaff, requireAnyPermission } = require('../middleware/auth');
 const { loadTierPrices, resolveAudience } = require('../lib/egyptianPricing');
 const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
 const { maskNationalId } = require('../lib/egyptianNationalId');
@@ -79,6 +79,30 @@ router.get('/api/public/prices', publicLimiter, async (req, res) => {
     res.json(data);
   } catch (e) {
     logger.error('[public/prices]', e.message);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// GET /api/admin/site-price?itemType=course|bundle&itemId=…&currency=EGP — what the site charges for the item, for the staff booking dialogs: the list price, the cash price and the
+// instalment plan's total with its first payment. The very function checkout uses (resolveEffectivePrice), so the desk and the site cannot quote two prices (16 Nov 2026 full test).
+router.get('/api/admin/site-price', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_payments', 'manage_leads', 'manage_financial', 'manage_subscribers'), async (req, res) => {
+  try {
+    const tenantId = req.tenantId || DEFAULT_TENANT_ID;
+    const type = String(req.query.itemType || 'course').toLowerCase();
+    const itemId = String(req.query.itemId || '').trim();
+    const currency = String(req.query.currency || 'EGP').toUpperCase();
+    if (!['course', 'bundle'].includes(type) || !itemId || !CURRENCIES.includes(currency)) return res.status(400).json({ error: 'itemType, itemId and currency required' });
+    const context = await loadPricingContext(pool, tenantId);
+    const quote = mode => resolveEffectivePrice(pool, { type, itemId, currency, tenantId, payMode: mode, context });
+    const [cash, installment] = await Promise.all([quote('cash'), quote('installment')]);
+    if (!cash || !installment) return res.json({ list: null, cash: null, installment: null, currency });
+    res.json({
+      list: cash.base, currency,
+      cash: { price: cash.dueNow, discountPercent: Math.round(context.rates.cash * 100) },
+      installment: { price: installment.planTotal, firstPayment: installment.dueNow, discountPercent: Math.round(context.rates.install * 100) },
+    });
+  } catch (e) {
+    logger.error('[admin/site-price]', e.message);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

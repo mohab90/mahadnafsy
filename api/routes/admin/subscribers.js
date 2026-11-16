@@ -2,7 +2,7 @@
 const { signerName } = require('../../lib/staffNames');
 const { loadHoldings, loadCertificateRequests, loadPayments, loadCompletions } = require('../../lib/clientView');
 const { withOwned, takeOwned } = require('../../lib/crmColumns');
-const { completeForBranch, toIdentity } = require('../../lib/phoneNumber');
+const { completeForBranch, toIdentity, phoneProblem } = require('../../lib/phoneNumber');
 const { clientHoldingPhone, phoneInUse, spellingsOf, sharedPhoneSlot, recordSharedPhone } = require('../../lib/phoneDuplicates');
 const { findLeadByContact } = require('../../lib/leadMatching');
 const logger = require('../../lib/logger');
@@ -780,6 +780,9 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
       if (!safeName) {
         return res.status(400).json({ error: '\u0627\u0633\u0645 \u0627\u0644\u0639\u0645\u064a\u0644 \u0645\u0637\u0644\u0648\u0628.' });
       }
+      // A phone typed for a new client has to be a number: the payment would refuse the client later (16 Nov 2026 full test).
+      const badPhone = safePhone ? phoneProblem(phone, crmData.branch || s.branch) : null;
+      if (badPhone) return res.status(400).json(badPhone);
       if (!safePhone && !safeEmail) {
         return res.status(400).json({ error: '\u0644\u0627 \u064a\u0645\u0643\u0646 \u062d\u0641\u0638 \u0639\u0645\u064a\u0644 \u0628\u062f\u0648\u0646 \u0631\u0642\u0645 \u0647\u0627\u062a\u0641 \u0648\u0628\u062f\u0648\u0646 \u0628\u0631\u064a\u062f \u0625\u0644\u0643\u062a\u0631\u0648\u0646\u064a. \u0644\u0627\u0632\u0645 \u0648\u0627\u062d\u062f \u0645\u0646\u0647\u0645 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644\u060c \u0648\u0625\u0644\u0627 \u0627\u0644\u0639\u0645\u064a\u0644 \u0645\u0634 \u0647\u064a\u0642\u062f\u0631 \u064a\u0633\u062c\u0651\u0644 \u062f\u062e\u0648\u0644 \u0648\u0644\u0627 \u064a\u0633\u062a\u0642\u0628\u0644 \u0623\u064a \u0631\u0633\u0627\u0644\u0629.' });
       }

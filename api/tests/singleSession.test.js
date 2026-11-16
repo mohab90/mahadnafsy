@@ -16,6 +16,8 @@ function fakePool() {
       // A customer's sign-in records its device in the same transaction
       // (lib/customerDevices.js).
       if (sql.includes('FROM customer_devices')) return [[]];
+      // An account made long ago: the first-week allowance of devices is not in play (lib/customerDevices.js).
+      if (sql.includes('AS is_new FROM users')) return [[{ is_new: 0 }]];
       if (sql.includes('INSERT INTO customer_devices')) { state.devices += 1; return [{}]; }
       if (sql.includes('UPDATE users')) {
         state.version = params[0];

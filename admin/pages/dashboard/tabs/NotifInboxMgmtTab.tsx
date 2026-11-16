@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bell, Check, CheckCheck, Trash2, Search, Clock } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
+import { deliveryReasonInWords } from '../../../lib/deliveryReasons';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -18,6 +19,10 @@ const TYPE_LABEL: Record<string, string> = {
   system: 'النظام', lead: 'ليد', payment: 'دفع', subscriber: 'مشترك',
   staff: 'موظف', alert: 'تنبيه', reminder: 'تذكير', info: 'معلومة',
   ticket: 'تذكرة', hr: 'موارد بشرية', certificate: 'شهادة', warning: 'تحذير', broadcast: 'إعلان',
+  // Every kind the server writes (api/lib/notificationAudience.js): a kind with no name here was printed as its code.
+  delivery_failed: 'فشل إرسال', community: 'مجتمع', inbox: 'صندوق الرسائل', consultation: 'استشارة', refund: 'استرداد', payroll: 'مرتبات', management: 'الإدارة',
+  ticket_client_message: 'رسالة عميل', sales: 'مبيعات', whatsapp: 'واتساب', messenger: 'ماسنجر', dokki_late: 'تأخر الدقي', followup_team: 'متابعة الفريق',
+  escalation_critical: 'تصعيد مهم', escalation_repeated: 'تصعيد متكرر',
 };
 const TYPE_COLOR: Record<string, string> = {
   system: 'bg-gray-100 text-gray-600',
@@ -182,7 +187,7 @@ export default function NotifInboxMgmtTab({ notify }: { notify: NotifyFn }) {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         {n.title && <div className={`text-sm font-bold ${!isRead ? 'text-gray-900' : 'text-gray-600'}`}>{n.title}</div>}
-                        <div className={`text-sm ${!isRead ? 'text-gray-800' : 'text-gray-500'} mt-0.5`}>{n.message || '—'}</div>
+                        <div className={`text-sm ${!isRead ? 'text-gray-800' : 'text-gray-500'} mt-0.5`}>{deliveryReasonInWords(n.message) || '—'}</div>
                         <div className="flex items-center gap-2 mt-1 flex-wrap">
                           {n.type && (
                             <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${TYPE_COLOR[n.type] || 'bg-gray-100 text-gray-600'}`}>

@@ -1,6 +1,6 @@
 import React, { Suspense, type Dispatch, type SetStateAction } from 'react';
 import { ModalFallback } from '../../../shared/ui/ModalFallback';
-import { CreditCard, Pencil, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
+import { CreditCard, Pencil, Plus, Printer, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 
 import type { PaymentDraft } from '../../components/PaymentModal';
 import type { Course, PaymentHistoryEntry, PaymentProof, SubscriberItem } from '../../types';
@@ -14,6 +14,7 @@ import { TransferProofLink } from '../../components/TransferProofLink';
 import { cairoDay } from '../../../shared/cairoDate';
 
 const PaymentModal = React.lazy(() => import('../../components/PaymentModal'));
+const AddRefundModal = React.lazy(() => import('../dashboard/tabs/financial/AddRefundModal').then(module => ({ default: module.AddRefundModal })));
 const PaymentCorrectionModal = React.lazy(() => import('../../components/PaymentCorrectionModal').then(module => ({ default: module.PaymentCorrectionModal })));
 
 type PaidTotals = { EGP: number; SAR: number; USD: number };
@@ -100,6 +101,8 @@ export function UnifiedClientSubscriberPaymentsPanel({
 }: UnifiedClientSubscriberPaymentsPanelProps) {
   const awaitingCount = subHistory.filter(payment => payment.status === 'pending').length;
   const [correcting, setCorrecting] = React.useState<{ payment: PaymentHistoryEntry; mode: 'edit' | 'void' } | null>(null);
+  // «طلب استرداد جديد» from the client's own file (16 Nov 2026 full test: the file had no way to ask for a refund).
+  const [refundOpen, setRefundOpen] = React.useState(false);
   // This dialog opened with an empty branch dropdown: it was the one caller that
   // never passed branchOptions at all.
   const branchOptions = useBranches();
@@ -112,6 +115,18 @@ export function UnifiedClientSubscriberPaymentsPanel({
         className="w-full py-3 border-2 border-dashed border-emerald-200 rounded-xl text-emerald-600 hover:bg-emerald-50 text-sm flex items-center justify-center gap-2">
         <Plus size={18} /> حجز أو دفع جديد
       </button>
+      {subscriber && (
+        <button type="button" onClick={() => setRefundOpen(true)}
+          className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-rose-200 py-2.5 text-sm font-bold text-rose-600 hover:bg-rose-50">
+          <RotateCcw size={16} /> طلب استرداد جديد
+        </button>
+      )}
+      {refundOpen && subscriber && (
+        <Suspense fallback={<ModalFallback />}>
+          <AddRefundModal subscriber={subscriber} notify={notify} onClose={() => setRefundOpen(false)}
+            onCreated={() => { setRefundOpen(false); onPaymentsChanged(); }} />
+        </Suspense>
+      )}
       {showSubPayForm && subscriber && (
         <Suspense fallback={<ModalFallback />}>
           <PaymentModal

@@ -27,7 +27,7 @@ const record = (session, method, extra = {}) => app.call('POST', '/api/admin/sub
   session,
   body: {
     subscriber_id: 'sub-dc-dokki',
-    payment: { amount: 500 + (++n), currency: 'EGP', paymentType: 'COURSE', courseId: COURSE, note: `n${n}`, status: 'paid', paymentMethod: method, branch: 'DAQQI', ...extra },
+    payment: { amount: 500 + (++n), currency: 'EGP', paymentType: 'COURSE', courseId: COURSE, note: `n${n}`, status: 'paid', paymentMethod: method, transactionId: `TX-DK-${n}`, branch: 'DAQQI', ...extra },
   },
 });
 const statusOf = async id => (await one('SELECT status FROM payments WHERE id=?', [id])).status;

@@ -119,6 +119,16 @@ test('setting a box to what was counted and resetting it start it again; later p
   assert.ok(history.body.length >= 2, 'the history says what was changed');
 });
 
+test('«تصفير الكل» is refused until the confirmation word is typed (16 Nov 2026 full test: a red button next to «تعديل الرصيد العام»)', { skip }, async () => {
+  const before = await balanceOf('فودافون كاش');
+  const asked = await call('post', '/api/admin/finance/boxes/reset-all', { body: { currency: 'EGP', note: 'بداية جديدة' } });
+  assert.equal(asked.statusCode, 400, JSON.stringify(asked.body));
+  assert.equal(asked.body.code, 'RESET_CONFIRM_REQUIRED');
+  const wrong = await call('post', '/api/admin/finance/boxes/reset-all', { body: { currency: 'EGP', note: 'بداية جديدة', confirmWord: 'تمام' } });
+  assert.equal(wrong.statusCode, 400, JSON.stringify(wrong.body));
+  assert.equal(await balanceOf('فودافون كاش'), before, 'nothing was reset');
+});
+
 test('a withdrawal for a partner or an expense posts a balanced entry, a transfer posts none, more than the balance needs a confirmation, and a void reverses once', { skip }, async () => {
   const withdraw = body => call('post', '/api/admin/finance/boxes/withdraw', { body: { method: CASH, currency: 'EGP', ...body } });
   assert.equal((await withdraw({ kind: 'nonsense', amount: 10 })).statusCode, 400);

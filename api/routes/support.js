@@ -75,8 +75,9 @@ const ticketScope = (req, alias = 't') => {
   const escalated = categories.length
     ? ` OR (${alias}.escalated_at IS NOT NULL AND ${alias}.category IN (${categories.map(() => '?').join(',')}))` : '';
   return {
-    sql: `(${alias}.department IN (${departments.map(() => '?').join(',')}) OR ${alias}.assigned_to=?${unrouted}${escalated})`,
-    params: [...departments, req.staffRecord?.id || '', ...categories],
+    // The employee who opened a ticket keeps it in their list wherever it is routed (16 Nov 2026 full test: a refund problem went to the accounts and vanished from its opener's).
+    sql: `(${alias}.department IN (${departments.map(() => '?').join(',')}) OR ${alias}.assigned_to=? OR ${alias}.created_by_id=?${unrouted}${escalated})`,
+    params: [...departments, req.staffRecord?.id || '', req.staffRecord?.id || '', ...categories],
   };
 };
 // `ticket` is the row as the route read it, and it must carry department, assigned_to, category and
@@ -88,6 +89,7 @@ const canAccessTicket = (req, ticket) => {
   if (req.isSuperAdmin || ['manager', 'admin'].includes(String(req.staffRecord?.role || '').toLowerCase())) return true;
   const departments = departmentsForStaff(req.staffRecord);
   return ticket.assigned_to === req.staffRecord?.id
+    || (!!ticket.created_by_id && ticket.created_by_id === req.staffRecord?.id)
     || departments.includes(ticket.department)
     || (!ticket.department && departments.includes('support'))
     || (!!ticket.escalated_at && categoriesOf(departments).includes(ticket.category));
@@ -650,7 +652,7 @@ router.put('/api/admin/tickets/:id/route', requireAuth, requireAdminOrStaff, req
   try {
     const { category, priority } = req.body;
     conn = await pool.getConnection(); await conn.beginTransaction();
-    const [[t]] = await conn.query('SELECT category,department,priority,assigned_to,escalated_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
+    const [[t]] = await conn.query('SELECT category,department,priority,assigned_to,escalated_at,created_by_id FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
     if (!t) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     if (!canAccessTicket(req, t)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     const cat = CATEGORY_META[category] ? category : t.category;
@@ -726,7 +728,7 @@ router.put('/api/admin/tickets/:id/assign', requireAuth, requireAdminOrStaff, re
   try {
     const { staff_id } = req.body;
     conn = await pool.getConnection(); await conn.beginTransaction();
-    const [[ticket]] = await conn.query('SELECT id,department,assigned_to,category,escalated_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
+    const [[ticket]] = await conn.query('SELECT id,department,assigned_to,category,escalated_at,created_by_id FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
     if (!ticket) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     if (!canAccessTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     const [[st]] = staff_id ? await conn.query('SELECT id,name,role,data_scope,branch_id FROM staff WHERE id=? AND tenant_id=? AND is_active=1 AND deleted_at IS NULL LIMIT 1', [staff_id, req.tenantId]) : [[null]];
@@ -749,6 +751,9 @@ router.put('/api/admin/tickets/:id/assign', requireAuth, requireAdminOrStaff, re
   }
 });
 
+// The notifications row of a client's own (shown on the site, never to staff): staff lists match `recipient_staff_id` to a member of staff, and this is nobody's id.
+const CLIENT_ONLY = '__client__';
+
 // ── REPLY (records first response for SLA) ───────────────────────────────────
 router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
   let conn;
@@ -758,7 +763,7 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
     const actor = await actorOf(req);
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[t]] = await conn.query(
-      'SELECT id,status,department,assigned_to,category,escalated_at,subject,subscriber_id,subscriber_email,subscriber_name FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
+      'SELECT id,status,department,assigned_to,category,escalated_at,created_by_id,subject,subscriber_id,subscriber_email,subscriber_name FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]
     );
     if (!t) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
@@ -767,12 +772,8 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
       await conn.rollback(); conn.release(); conn = null;
       return res.status(409).json({ error: 'Reopen the closed ticket before replying' });
     }
-    // The chat is for a client who is there to read it; otherwise the team calls or writes on WhatsApp.
-    const chat = await clientChatState(conn, req.tenantId, t);
-    if (!chat.open) {
-      await conn.rollback(); conn.release(); conn = null;
-      return res.status(409).json({ error: 'العميل مش فاتح الشات دلوقتي — كلّمه تليفون أو واتساب وسجّل اللي اتقال', code: 'CLIENT_NOT_IN_CHAT' });
-    }
+    // A reply is always kept (16 Nov 2026 full test: it was refused while the client was away, though they read it on their next visit). The client is told — in the site's own
+    // notifications below, and by e-mail and WhatsApp — so it does not wait for them to open the page.
     const replyId = uuidv4();
     await conn.query('INSERT INTO ticket_replies (id, tenant_id, ticket_id, author_type, author_name, body) VALUES (?,?,?,?,?,?)',
       [replyId, req.tenantId, req.params.id, 'STAFF', actor.name, String(body)]);
@@ -791,6 +792,12 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
         payload: { html: `<div dir="rtl"><h2>مرحباً ${escapeHtml(t.subscriber_name || 'عزيزنا')}</h2><p>تم الرد على تذكرتك: <strong>${escapeHtml(t.subject)}</strong></p><div>${escapeHtml(body).replace(/\n/g, '<br>')}</div><p><a href="${escapeHtml(process.env.CLIENT_URL || 'https://mahadnafsy.com')}/dashboard">افتح لوحة التحكم</a></p></div>` },
         tenantId: req.tenantId, dedupeKey: `ticket-reply:${req.tenantId}:${replyId}`, refType: 'support_ticket', refId: req.params.id,
       }, conn);
+    }
+    if (t.subscriber_id) {
+      await conn.query(
+        `INSERT INTO notifications (id, tenant_id, subscriber_id, recipient_staff_id, type, title, message, data_json) VALUES (?,?,?,?,?,?,?,?)`,
+        [uuidv4(), req.tenantId, t.subscriber_id, CLIENT_ONLY, 'client_ticket_reply', `رد جديد على تذكرتك — ${t.subject || 'الدعم'}`,
+          String(body).slice(0, 300), JSON.stringify({ ticketId: req.params.id, replyId })]);
     }
     let phone = null;
     if (t.subscriber_id) { const [[subscriber]] = await conn.query('SELECT phone FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [t.subscriber_id, req.tenantId]); phone = subscriber?.phone || null; }
@@ -820,7 +827,7 @@ router.put('/api/admin/tickets/:id/status', requireAuth, requireAdminOrStaff, re
     if (status === 'closed' && !closedReason) return res.status(400).json({ error: 'closed_reason required when closing a ticket' });
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[prev]] = await conn.query(
-      'SELECT status,department,assigned_to,category,escalated_at,subject,subscriber_id,subscriber_email,subscriber_name,csat_requested_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
+      'SELECT status,department,assigned_to,category,escalated_at,created_by_id,subject,subscriber_id,subscriber_email,subscriber_name,csat_requested_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]);
     if (!prev) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     if (!canAccessTicket(req, prev)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
@@ -1219,7 +1226,7 @@ router.put('/api/admin/tickets/:id/priority', requireAuth, requireAdminOrStaff, 
     if (!VALID_PRIORITIES.has(priority)) return res.status(400).json({ error: 'invalid priority' });
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[ticket]] = await conn.query(
-      'SELECT id,priority,department,assigned_to,category,escalated_at,first_response_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
+      'SELECT id,priority,department,assigned_to,category,escalated_at,created_by_id,first_response_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]);
     if (!ticket) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     if (!canAccessTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
@@ -1273,7 +1280,7 @@ router.post('/api/admin/tickets/:id/contact', requireAuth, requireAdminOrStaff, 
     if (next === 'follow_up' && !nextDate) return res.status(400).json({ error: 'حدّد ميعاد التواصل الجاي', code: 'CONTACT_DATE_REQUIRED' });
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[ticket]] = await conn.query(
-      'SELECT status,department,assigned_to,category,escalated_at,subject,subscriber_id,id FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
+      'SELECT status,department,assigned_to,category,escalated_at,created_by_id,subject,subscriber_id,id FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]);
     if (!ticket || !canAccessTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     const actor = await actorOf(req);
@@ -1307,7 +1314,7 @@ router.post('/api/admin/tickets/:id/escalate', requireAuth, requireAdminOrStaff,
   try {
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[ticket]] = await conn.query(
-      'SELECT id,department,assigned_to,subject,category,subscriber_id,subscriber_email,subscriber_name,escalated_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
+      'SELECT id,department,assigned_to,subject,category,subscriber_id,subscriber_email,subscriber_name,escalated_at,created_by_id FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]);
     if (!ticket) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     if (!canAccessTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }

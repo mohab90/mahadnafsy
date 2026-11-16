@@ -138,7 +138,7 @@ test('the same payment entered twice on one day is refused as a double entry', {
 
 test('the sender and the sending account travel with the payment', { skip }, async () => {
   const res = await record(admin, {
-    id: 'pay-desk-sender', status: 'paid', paymentMethod: 'instapay', senderName: 'أحمد المحوّل', fromAccountNumber: '01099988877',
+    id: 'pay-desk-sender', status: 'paid', paymentMethod: 'instapay', transactionId: 'REF-DESK-SENDER', senderName: 'أحمد المحوّل', fromAccountNumber: '01099988877',
   });
   assert.equal(res.status, 200, res.text);
   const row = await one("SELECT sender_name, from_account FROM payments WHERE id='pay-desk-sender'");
@@ -187,7 +187,7 @@ test('a rejection needs a reason, and no method', { skip }, async () => {
 
 test('an accountant ties a transfer to the payment, and a transfer pays one payment only', { skip }, async () => {
   for (const id of ['pay-desk-t1', 'pay-desk-t2']) {
-    const res = await record(rep, { id, status: 'paid', paymentMethod: 'instapay' });
+    const res = await record(rep, { id, status: 'paid', paymentMethod: 'instapay', transactionId: `REF-${id}` });
     assert.equal(res.status, 200, res.text);
   }
   const untied = await setStatus(accountant, 'pay-desk-t1', { status: 'paid' });

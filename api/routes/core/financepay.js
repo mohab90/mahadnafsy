@@ -25,6 +25,8 @@ const { writeAuditEvent } = require('../../lib/auditTrail');
 const { getTenantSetting, setTenantSetting } = require('../../lib/tenantSettings');
 const { groupAccounts, loadAccounts, mergeAccounts } = require('../../lib/transferAccounts');
 const { mustLinkTransfer, confirmRefusal, TRANSFER_REQUIRED } = require('../../lib/paymentApprovalPolicy');
+const { itemRemaining, planFollowsMoney } = require('../../lib/planFollowsMoney');
+const { dateOnlyInTimeZone } = require('../../lib/dates');
 
 // This is the only manual status transition endpoint for an existing payment.
 // Refunds are deliberately handled by the refund workflow because they require
@@ -150,6 +152,11 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
       if (!journalId) throw new Error('Payment journal posting failed');
     }
 
+    // What was left on the item before the money counts: its open instalment plans follow it once the payment is paid (lib/planFollowsMoney.js), so a confirmed
+    // instalment is an instalment of its plan — not a payment beside a plan that still reads «قسط مستحق».
+    const planItem = becomingPaid && payment.subscriber_id && isItemPaymentType(payment.payment_type) && (payment.course_id || payment.bundle_id)
+      ? { tenantId, subscriberId: payment.subscriber_id, courseId: payment.course_id || null, bundleId: payment.bundle_id || null } : null;
+    const planBefore = planItem ? await itemRemaining(conn, planItem) : null;
     await conn.query(
       `UPDATE payments
        SET status=?, payment_method=?, note=CASE WHEN ?='' THEN note
@@ -159,6 +166,12 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
         String(rejectionReason || reviewNote || ''), String(rejectionReason || reviewNote || ''), id, tenantId]
     );
 
+    if (planItem) {
+      await planFollowsMoney(conn, {
+        ...planItem, before: planBefore,
+        payment: { id, amount: Number(payment.amount) || 0, currency: payment.currency, day: dateOnlyInTimeZone(payment.date || new Date()) },
+      });
+    }
     if (becomingPaid && payment.subscriber_id) {
       const courseIds = [];
       // Only course money opens a course: a carnet names one and is not it.

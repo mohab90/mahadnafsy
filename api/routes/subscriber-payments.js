@@ -34,7 +34,7 @@ const { grantCourseSelections } = require('../lib/entitlements');
 const { getNextClientCode } = require('../lib/mappers');
 const { leadScope } = require('../lib/leadAccess');
 const { canBookAnyClient } = require('../lib/bookingAccess');
-const { cleanReference, assertReferenceFree, findReferenceOwner, referenceInUseMessage } = require('../lib/transactionReference');
+const { cleanReference, assertReferenceFree, findReferenceOwner, referenceInUseMessage, referenceRequiredFor, REFERENCE_REQUIRED } = require('../lib/transactionReference');
 const { completeForBranch, identitySpellings, isRealPhone, toIdentity } = require('../lib/phoneNumber');
 const { clientHoldingPhone, phoneInUse, sharedPhoneSlot, recordSharedPhone } = require('../lib/phoneDuplicates');
 const { VALID_BRANCHES } = require('../constants/permissions');
@@ -461,6 +461,11 @@ async function recordSubscriberPayment(req, res) {
     // Asked as paid by someone who could settle it, the method is still required even though only cash is stored settled now.
     if ((isPaid || (requestedStatus === 'paid' && canApprovePayment)) && !resolvedMethod) {
       return res.status(400).json({ error: 'لازم تحدد طريقة الدفع قبل ما تأكد السداد. من غيرها مش هيبقى معروف الفلوس وصلت إزاي.' });
+    }
+    // A transfer, a wallet or InstaPay carries its operation number: it is what stops one transfer being recorded twice (16 Nov 2026 full test: the number was optional).
+    // A correction re-records a payment that already carries its number (moved onto the new row afterwards): the number is not asked for again.
+    if (resolvedMethod && !req.isPaymentCorrection && referenceRequiredFor(resolvedMethod) && !cleanReference(sanitize(payment.transactionId || payment.transaction_id || '', 191))) {
+      return res.status(REFERENCE_REQUIRED.status).json(REFERENCE_REQUIRED.body);
     }
     const courseId = payment.courseId || payment.course_id || null;
     const bundleId = payment.bundleId || payment.bundle_id || null;

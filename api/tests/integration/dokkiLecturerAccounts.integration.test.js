@@ -18,7 +18,7 @@ const T = 'tenant-dokki-lecturers-it';
 let pool; let pay; let accounts; let hrRouter; let dokki;
 
 async function clean() {
-  for (const table of ['instructor_fees', 'instructor_rate_change_requests', 'instructor_rates', 'daqqi_rounds', 'payments', 'enrollments', 'subscribers', 'courses', 'therapists', 'staff'])
+  for (const table of ['daqqi_attendees', 'instructor_fees', 'instructor_rate_change_requests', 'instructor_rates', 'daqqi_rounds', 'payments', 'enrollments', 'subscribers', 'courses', 'therapists', 'staff'])
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
 }
 const handler = (router, method, path) => router.stack.find(l => l.route?.path === path && l.route.methods[method]).route.stack.at(-1).handle;
@@ -73,6 +73,20 @@ before(async () => {
        ('lp-2', ?, 'ls-1', 'lc-2', 3000, 3000, 'EGP', 'paid', 'COURSE', 'كاش', '2026-10-15 10:00:00', NOW())`, [T, T]);
 });
 after(async () => { if (ENABLED) { await clean(); await pool.end(); } });
+
+// «نسبة التدوير» of a lecturer (16 Nov 2026, the owner): of the clients in his rounds, the share who booked another course.
+test('the rotation of a lecturer is the share of the clients of his rounds who paid for another course', { skip }, async () => {
+  await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone) VALUES ('ls-2', ?, 'عميل واحد', '1017900002')", [T]);
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, amount_egp, currency, status, payment_type, payment_method, date, created_at) VALUES
+       ('lp-3', ?, 'ls-2', 'lc-1', 2000, 2000, 'EGP', 'paid', 'COURSE', 'كاش', '2026-09-10 10:00:00', NOW())`, [T]);
+  await pool.query(
+    `INSERT INTO daqqi_attendees (round_id, subscriber_id, tenant_id, name, phone, booked_at, amount_paid) VALUES
+       ('lr-a', 'ls-1', ?, 'عميلة راجعة', '1017900001', NOW(), 2000), ('lr-a', 'ls-2', ?, 'عميل واحد', '1017900002', NOW(), 2000)`, [T, T]);
+  const answer = await accounts(pool, { tenantId: T, year: 2026, month: 10, branch: 'DAQQI' });
+  assert.deepEqual(lecturer(answer, 'أمل').rotation, { clients: 2, rotated: 1, ratePercent: 50 });
+  assert.deepEqual(lecturer(answer, 'باسم').rotation, { clients: 0, rotated: 0, ratePercent: 0 }, 'no clients, no rate');
+});
 
 test('what is paid by the lecture or the hour is listed per lecturer with its basis, rate, fee and status; the totals are the HR panel\'s', { skip }, async () => {
   const answer = await accounts(pool, { tenantId: T, year: 2026, month: 10, branch: 'DAQQI' });

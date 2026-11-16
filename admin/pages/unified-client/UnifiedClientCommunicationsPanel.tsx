@@ -1,5 +1,5 @@
 import { Activity, CheckCircle, Clock, MessageSquare, Phone, Plus, Trash2 } from 'lucide-react';
-import { cairoDateTime } from '../../../shared/cairoDate';
+import { cairoDateTime, cairoDay } from '../../../shared/cairoDate';
 import type { CommunicationRecord } from '../../types';
 import { commTypeMeta } from './constants';
 import { toDialable } from '../../lib/whatsappLink';
@@ -87,7 +87,7 @@ export function UnifiedClientCommunicationsPanel({
                     </div>
                     {comm.notes && <p className="text-sm text-gray-700 mt-2 leading-relaxed">{comm.notes}</p>}
                     {comm.outcome && <div className="mt-2 flex items-center gap-2 text-xs text-green-700 bg-green-50 px-3 py-1.5 rounded-lg"><CheckCircle size={12} />{comm.outcome}</div>}
-                    {comm.nextFollowUp && <div className="mt-1 flex items-center gap-2 text-xs text-orange-700 bg-orange-50 px-3 py-1.5 rounded-lg"><Clock size={12} />موعد المتابعة: {comm.nextFollowUp}</div>}
+                    {comm.nextFollowUp && <div className="mt-1 flex items-center gap-2 text-xs text-orange-700 bg-orange-50 px-3 py-1.5 rounded-lg"><Clock size={12} />موعد المتابعة: {cairoDay(comm.nextFollowUp) || String(comm.nextFollowUp).slice(0, 10)}</div>}
                   </div>
                 </div>
               );

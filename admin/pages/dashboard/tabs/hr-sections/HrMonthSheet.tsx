@@ -3,7 +3,7 @@
 // department, the net basic salary (basic less absence and lateness), the bonuses, the month's total pay (an estimate before the run), attendance, deductions
 // and an edit button that opens every part of the employee's month.
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { Award, CalendarCheck, Gavel, Loader2, Pencil, Save, Upload, Wallet } from 'lucide-react';
+import { Award, Banknote, CalendarCheck, Gavel, Loader2, Pencil, Save, Upload, Wallet } from 'lucide-react';
 import { cairoMonthOnly } from '../../../../../shared/cairoDate';
 import { departmentRank } from '../../../../../shared/staffDepartment';
 import { mysqlAdmin, type SheetBonusPlan } from '../../../../lib/mysqlapi';
@@ -17,6 +17,8 @@ import PayFromBoxSelect from './PayFromBoxSelect';
 import HrBonusInlineEditor from './HrBonusInlineEditor';
 import { BonusRoundCells, BonusTotalCell, RoundOverrideEditor } from './HrBonusRoundCells';
 import { bonusTotal, estimatedMonthPay, netBasicSalary } from './bonusSheetCells';
+import { SalaryPayoutDialog } from '../financial/SalaryPayoutDialog';
+import { useRememberedState } from '../../../../lib/rememberedState';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type AttendanceRow = {
@@ -41,13 +43,13 @@ type Item = {
 const num = (value: unknown) => Number(value) || 0;
 const n = (value: number) => value.toLocaleString('ar-EG-u-nu-latn');
 const PAY_MONTH_DAYS = 30; // a day's pay is the month's salary over thirty (api/lib/payrollCalc.js)
-const COLUMNS = 18;
+const COLUMNS = 17;
 const HEAD = 'sticky top-0 z-20 whitespace-nowrap border-b border-gray-200 bg-gray-50 px-3 py-2';
 const STICKY_HEAD = 'sticky top-0 whitespace-nowrap border-b border-gray-200 bg-gray-100 px-3 py-2';
 const CELL = 'whitespace-nowrap border-b border-gray-100 px-3 py-2';
 
 export default function HrMonthSheet({ notify, canManageFinance, canManagePayroll }: { notify: Notify; canManageFinance: boolean; canManagePayroll: boolean }) {
-  const [month, setMonth] = useState(cairoMonthOnly());
+  const [month, setMonth] = useRememberedState('hr.month', cairoMonthOnly());
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
   const [items, setItems] = useState<Map<string, Item>>(new Map());
   const [run, setRun] = useState<Run | null>(null);
@@ -57,6 +59,7 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
   const [calculating, setCalculating] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [paying, setPaying] = useState<{ id: string; name: string } | null>(null);
   const [penalising, setPenalising] = useState(false);
   const [editingBonus, setEditingBonus] = useState<string | null>(null);
   const [editingRound, setEditingRound] = useState<{ id: string; round: number } | null>(null);
@@ -240,7 +243,6 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
                 <th className={HEAD}>إجازات</th>
                 <th className={HEAD}>يوم مجاني</th>
                 <th className={HEAD}>رصيد الإجازات</th>
-                <th className={HEAD} />
               </tr>
             </thead>
             <tbody>
@@ -267,6 +269,11 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
                         <tr className="group">
                           <td className={`${CELL} sticky right-0 z-10 border-l border-gray-200 bg-white group-hover:bg-slate-50`}>
                             <p className="font-bold text-gray-800">{row.name}</p>
+                            {/* «تعديل» and «صرف» stand beside the name (16 Nov 2026, the owner): the same edit window, and the same payout dialog as the employee list. */}
+                            <div className="mt-1 flex gap-1">
+                              <button type="button" onClick={() => setEditing({ id: row.id, name: row.name })} className="flex items-center gap-1 rounded-lg bg-gray-100 px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-indigo-50 hover:text-indigo-700"><Pencil size={11} /> تعديل</button>
+                              {canManageFinance && <button type="button" onClick={() => setPaying({ id: row.id, name: row.name })} className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"><Banknote size={11} /> صرف</button>}
+                            </div>
                             {row.file_base_salary != null && <p className="text-[10px] font-bold text-amber-700" title="الراتب المكتوب في ملف الموظف غير الراتب المعتمد في هيكل المرتب — المسير بيدفع المعتمد. اعتمد هيكل جديد لو الراتب اتغيّر.">ملف الموظف: {fmtMoney(row.file_base_salary)} · المعتمد: {fmtMoney(num(row.base_salary))}</p>}
                             <p className="text-[11px] text-gray-400">{row.biometric_user_no ? `بصمة #${row.biometric_user_no}` : 'بدون رقم بصمة'}</p>
                           </td>
@@ -314,9 +321,6 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
                           <td className={`${CELL} tabular-nums text-sky-700`} title="٢١ يوم في السنة؛ اليوم المجاني والإجازة الاعتيادية والغياب «من رصيد الإجازات» كل واحد بيخصم يوم">
                             {row.leave_balance ? `${n(row.leave_balance.remaining)} من ${n(row.leave_balance.entitlement)}` : <span className="text-gray-300">—</span>}
                           </td>
-                          <td className={CELL}>
-                            <button type="button" onClick={() => setEditing({ id: row.id, name: row.name })} className="flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-bold text-gray-700 hover:bg-indigo-50 hover:text-indigo-700"><Pencil size={12} /> تعديل</button>
-                          </td>
                         </tr>
                         {roundOpen && (
                           <tr>
@@ -353,6 +357,7 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
         <HrMonthEditModal staffId={editing.id} name={editing.name} month={month} canEditSalary={canManageFinance} notify={notify}
           onClose={() => setEditing(null)} onSaved={() => void load()} />
       )}
+      {paying && <SalaryPayoutDialog payee="employee" staffId={paying.id} staffName={paying.name} onClose={() => setPaying(null)} onDone={() => { notify('success', `تم صرف مرتب ${paying.name}`); void load(); }} />}
     </section>
   );
 }

@@ -190,6 +190,24 @@ function isRealPhone(input) {
   return !/^(\d)\1+$/.test(dialable.slice(-9));
 }
 
+/** A number as a person reads it: an Egyptian mobile kept without its zero (1099161111) shown with it (01099161111); anything else as it is. The browser's copy is shared/phoneDisplay.ts. */
+function phoneShown(phone) {
+  const typed = String(phone == null ? '' : phone).trim();
+  const digits = typed.replace(/[\s-]/g, '');
+  return /^1[0125]\d{8}$/.test(digits) ? `0${digits}` : typed;
+}
+
+/**
+ * What is wrong with a phone a person typed where one is asked for (the site's lead form, «إضافة ليد», a new client), or null when it is fine or empty (the caller decides
+ * whether a phone is required). The same rule that stops a payment for a client («لازم رقم حقيقي», isRealPhone): «123» and «0102» are refused on entry, not discovered at the first payment.
+ */
+function phoneProblem(input, branch) {
+  const typed = String(input == null ? '' : input).trim();
+  if (!typed) return null;
+  if (isRealPhone(completeForBranch(typed, branch))) return null;
+  return { code: 'PHONE_INVALID', error: 'رقم الموبايل غير صحيح — اكتبه كامل (مثال 01012345678) أو برقم دولي ومعاه كود الدولة.' };
+}
+
 /**
  * A number from an imported file, in the one shape the system keeps, and what is wrong with it.
  *
@@ -216,6 +234,8 @@ module.exports = {
   DEFAULT_COUNTRY_CODE,
   latinDigits,
   isRealPhone,
+  phoneProblem,
+  phoneShown,
   toIdentity,
   toDialable,
   toDisplay,

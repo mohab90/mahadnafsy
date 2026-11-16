@@ -18,6 +18,9 @@ import { toDialable } from '../../../lib/whatsappLink';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { downloadCsv } from '../../../../shared/csv';
 import { cairoDay } from '../../../../shared/cairoDate';
+import { branchNameAr } from '../../../constants/branches';
+import { phoneShown } from '../../../../shared/phoneDisplay';
+import { useRememberedState } from '../../../lib/rememberedState';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -222,21 +225,21 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
     } finally { setRegBusy(null); }
   };
 
-  const [view, setView] = useState<'clients' | 'accounts' | 'archive'>('clients');
+  const [view, setView] = useRememberedState<'clients' | 'accounts' | 'archive'>('clients.view', 'clients');
   // «الأرشيف»: every client deleted from the system — deleting archives them,
   // payments and courses kept — with «استعادة». For whoever may delete (the
   // archive route asks the same permission).
   const canSeeArchive = isAdmin || authUser?.permissions === '*'
     || (Array.isArray(authUser?.permissions) && authUser.permissions.includes('delete_subscribers'));
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useRememberedState('clients.search', '');
   // One view of the database: this table, which asks the server for the search too (api/routes/misc/clientDbList.js). «البحث في قاعدة البيانات كاملة» above it showed the same
   // people a second time and is gone (4 Nov 2026).
   const emptyMessage = 'لا توجد نتائج';
-  const [typeFilter, setTypeFilter] = useState<'all' | 'subscriber' | 'subscriber_online' | 'subscriber_daqqi' | 'subscriber_regular' | 'lead' | 'lead_local' | 'lead_intl' | 'registration'>('all');
-  const [branchFilter, setBranchFilter] = useState('');
-  const [courseFilter, setCourseFilter] = useState('');
-  const [sort, setSort] = useState<'date_desc' | 'date_asc' | 'name_asc'>('date_desc');
-  const [page, setPage] = useState(0);
+  const [typeFilter, setTypeFilter] = useRememberedState<'all' | 'subscriber' | 'subscriber_online' | 'subscriber_daqqi' | 'subscriber_regular' | 'lead' | 'lead_local' | 'lead_intl' | 'registration'>('clients.type', 'all');
+  const [branchFilter, setBranchFilter] = useRememberedState('clients.branch', '');
+  const [courseFilter, setCourseFilter] = useRememberedState('clients.course', '');
+  const [sort, setSort] = useRememberedState<'date_desc' | 'date_asc' | 'name_asc'>('clients.sort', 'date_desc');
+  const [page, setPage] = useRememberedState('clients.page', 0);
   const PAGE_SIZE = 50;
 
   // Multi-select
@@ -295,13 +298,14 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
 
   // Always use settings branches; fall back to raw values only if settings empty
   const branchOptions = useMemo(
-    () => branches.map(b => ({ value: b.id.toUpperCase(), label: b.label })),
+    () => branches.map(b => ({ value: b.id.toUpperCase(), label: branchNameAr(b.label) })),
     [branches],
   );
 
   function branchLabel(branchRaw: string) {
     const up = (branchRaw || '').toUpperCase();
-    return branchOptions.find(b => b.value === up)?.label || branchRaw || '—';
+    // The branches table may hold the code itself as a branch's label: it is named in Arabic either way (16 Nov 2026 full test).
+    return branchNameAr(branchOptions.find(b => b.value === up)?.label || branchRaw);
   }
 
   function clearPicked() { setSelectedIds(new Set()); pickedRows.current.clear(); }
@@ -639,7 +643,7 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
                       </div>
                     </td>
                     {/* Phone */}
-                    <td className="px-3 py-3 text-gray-600 text-xs font-mono">{c.phone || '—'}</td>
+                    <td className="px-3 py-3 text-gray-600 text-xs font-mono">{phoneShown(c.phone) || '—'}</td>
                     {/* Branch */}
                     <td className="px-3 py-3 text-gray-500 text-xs">
                       {branchLabel(c.branch)}

@@ -10,7 +10,7 @@ import type { Bundle, Course } from '../../types';
 import type { ClientMoney } from '../../lib/clientMoney';
 import type { SubjectInfo } from './paymentModalTypes';
 
-interface HeldOption { cid: string; label: string; px: number; paid: number; remaining: number | null; isBnd: boolean }
+interface HeldOption { cid: string; label: string; px: number; paid: number; remaining: number | null; isBnd: boolean; dueNow?: number | null }
 
 type Priced = Record<string, number> | undefined;
 const priceIn = (price: unknown, currency: string): number => {
@@ -28,7 +28,7 @@ export function clientHoldings(subject: SubjectInfo, courses: Course[], bundles:
   // browser has no rule of its own: before the answer arrives, and for a client who does not exist yet, there is nothing held.
   const items = (money?.items || []).map(line => ({
     item: line.item, title: line.title, isTrack: line.kind === 'track', currency: line.currency, expected: line.agreed,
-    paid: line.paid + line.priorPaid, remaining: line.remaining,
+    paid: line.paid + line.priorPaid, remaining: line.remaining, dueNow: line.dueNow ?? null,
   }));
 
   const labelOf = (item: string): string => {
@@ -38,7 +38,7 @@ export function clientHoldings(subject: SubjectInfo, courses: Course[], bundles:
   };
   const enrolledOptions: HeldOption[] = items.map(row => ({
     cid: row.item, label: labelOf(row.item), px: row.expected, paid: row.paid,
-    remaining: row.expected > 0 ? row.remaining : null, isBnd: row.isTrack,
+    remaining: row.expected > 0 ? row.remaining : null, isBnd: row.isTrack, dueNow: row.dueNow,
   }));
 
   const tracksHeld = enrolledOptions.filter(option => option.isBnd).map(option => bundles.find(b => `bundle:${b.id}` === option.cid));

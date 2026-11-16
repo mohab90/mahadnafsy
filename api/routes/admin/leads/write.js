@@ -34,7 +34,7 @@ const {
   crypto,
   completeForBranch,
 } = require('./_shared');
-const { toIdentity } = require('../../../lib/phoneNumber');
+const { toIdentity, phoneProblem, phoneShown } = require('../../../lib/phoneNumber');
 const { clientHoldingPhone } = require('../../../lib/phoneDuplicates');
 
 const router = Router();
@@ -97,6 +97,9 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
     // «+20 101 234 5678», it never matched the client stored as 1012345678, so an
     // existing client came back as a new lead and «تحويل» then refused the number.
     const safePhone  = (toIdentity(completeForBranch(phone, crmData.branch)).substring(0, 30)) || null;
+    // A number typed for a new lead, or changed on one, has to be a number (16 Nov 2026 full test: «0102» was saved). An old lead keeps the number it has.
+    const badPhone = safePhone && (!existing || toIdentity(existing.phone) !== toIdentity(safePhone)) ? phoneProblem(phone, crmData.branch) : null;
+    if (badPhone) { await conn.rollback(); return res.status(400).json(badPhone); }
     const safeNotes  = sanitize(notes,  2000);
     // leads.source is NOT NULL: a lead added without one stood as «حقل مطلوب فاضي»
     // with no word on which field.
@@ -113,7 +116,7 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       if (existSub) {
         await conn.rollback();
         return res.status(409).json({
-          error: `رقم الهاتف ${safePhone} مسجل بالفعل كمشترك (${existSub.name || ''})`,
+          error: `رقم الهاتف ${phoneShown(safePhone)} مسجل بالفعل كمشترك (${existSub.name || ''})`,
           existingId: existSub.id,
           existingCode: existSub.client_code,
           type: 'subscriber',
@@ -125,7 +128,7 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       if (existLead) {
         await conn.rollback();
         return res.status(409).json({
-          error: `رقم الهاتف ${safePhone} مسجل بالفعل في العملاء المحتملين (${existLead.name || ''})`,
+          error: `رقم الهاتف ${phoneShown(safePhone)} مسجل بالفعل في العملاء المحتملين (${existLead.name || ''})`,
           existingId: existLead.id,
           type: 'lead',
         });
@@ -141,7 +144,7 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       if (holder) {
         await conn.rollback();
         return res.status(409).json({
-          error: `رقم الهاتف ${safePhone} مسجل بالفعل لليد ${holder.name || ''}`,
+          error: `رقم الهاتف ${phoneShown(safePhone)} مسجل بالفعل لليد ${holder.name || ''}`,
           existingId: holder.id,
           type: 'lead',
         });

@@ -9,6 +9,8 @@ export interface MoneyItem {
   item: string; kind: 'course' | 'track'; partOf?: string | null; title: string; currency: string;
   catalogue: number; agreed: number; source: 'client' | 'booking' | 'catalogue' | 'none';
   paid: number; priorPaid: number; remaining: number;
+  /** The instalment due now on the item's open plan (the earliest open one, what is still asked of it); null when it has no plan. */
+  dueNow?: number | null;
 }
 export interface MoneyCertificate {
   id: string; type: string; courseId: string | null; status: string; currency: string;

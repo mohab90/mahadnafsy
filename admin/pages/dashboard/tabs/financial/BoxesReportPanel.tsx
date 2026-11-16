@@ -121,9 +121,13 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
   };
   const resetAll = async (currency: string) => {
     if (!await confirmDialog(`تصفير كل خزائن ${unit(currency)}؟ الرصيد العام (${num(balances?.totals[currency] ?? 0)}) هيرجع صفر ويبدأ العد من دلوقتي.`)) return;
+    // The word is typed, so a stray click cannot zero every box (16 Nov 2026 full test).
+    const word = await promptDialog({ title: 'تأكيد تصفير كل الخزائن', message: 'اكتب كلمة «تصفير» عشان تتأكد إنك عايز تصفّر كل الخزائن.', placeholder: 'تصفير', confirmLabel: 'متابعة' });
+    if (word === null) return;
+    if (word.trim() !== 'تصفير') { setError('الكلمة غلط — اتلغى التصفير.'); return; }
     const note = await askNote();
     if (note === null) return;
-    await send(`a:${currency}`, 'reset-all', { currency, note });
+    await send(`a:${currency}`, 'reset-all', { currency, note, confirmWord: word.trim() });
   };
 
   const currencies = [...new Set((report?.boxes || []).map(box => box.currency))];

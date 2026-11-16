@@ -5,6 +5,7 @@ import { cairoDateTime, cairoDay } from '../../../../../shared/cairoDate';
 import { LEAD_STATUS_CFG, crmStatusLabels } from './LeadSubcomponents';
 import type { ReminderLead } from './useLeadRemindersData';
 import WhatsAppLink from './WhatsAppLink';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 /**
  * «المتابعات» — «صفحه المتابعات محتاج يتعملها اعاده تصميم وهيكله وتبقي ابسط
@@ -135,7 +136,7 @@ export function LeadFollowUpsPage({
                     </span>
                   </div>
                   <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-gray-500">
-                    <span dir="ltr" className="font-mono">{lead.phone}</span>
+                    <span dir="ltr" className="font-mono">{phoneShown(lead.phone)}</span>
                     {!isSalesOnly && lead.assignedSalesName && <span>👤 {lead.assignedSalesName}</span>}
                   </div>
                   {said && <p className="mt-0.5 line-clamp-1 text-xs text-gray-600">آخر تواصل: {said}</p>}

@@ -159,7 +159,7 @@ test('a collection officer\'s booking of a new client becomes a request for the 
   answerWith([[/SELECT name FROM staff WHERE id=\?/, [{ name: 'Coll' }]]]);
   const res = await record(COLLECTION, {
     subscriber: { name: 'New Client', phone: '01099998888', branch: 'DAQQI', password: 'hunter2-secret' },
-    payment: { amount: '2500.75', currency: 'egp', paymentMethod: 'Vodafone Cash', paymentType: 'OTHER', status: 'paid' },
+    payment: { amount: '2500.75', currency: 'egp', paymentMethod: 'Vodafone Cash', transactionId: 'VC-SPR-1', paymentType: 'OTHER', status: 'paid' },
   });
   assert.equal(res.status, 202, JSON.stringify(res.body));
   assert.equal(res.body.status, 'pending_review');

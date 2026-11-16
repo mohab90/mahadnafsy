@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStaticData } from '../context/siteDataSlices';
 import { mysqlCatalog } from '../lib/mysqlapi';
+import { branchNameAr } from '../constants/branches';
 
 export type BranchOption = { id: string; label: string };
 
@@ -18,7 +19,7 @@ async function loadBranches(): Promise<BranchOption[]> {
     inFlight = mysqlCatalog.listBranches()
       .then(rows => {
         const mapped = (Array.isArray(rows) ? rows : [])
-          .map((b: ApiBranch) => ({ id: String(b.branch_key || ''), label: String(b.label || b.branch_key || '') }))
+          .map((b: ApiBranch) => ({ id: String(b.branch_key || ''), label: branchNameAr(String(b.label || b.branch_key || '')) }))
           .filter(b => b.id);
         if (mapped.length) cachedBranches = mapped;
         return mapped;

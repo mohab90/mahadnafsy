@@ -68,8 +68,16 @@ test('an expense within the box goes through; one above it is refused with the b
   assert.equal(await count(), 1, 'nothing was written');
   assert.equal(await balance(), 600);
 
-  const forced = await add({ amount: 700, force: true });
+  // Confirming is a decision with a reason (16 Nov 2026 full test: a browser's confirm box let it through, and the box went to -334): without one, nothing is written.
+  const noReason = await add({ amount: 700, force: true });
+  assert.equal(noReason.statusCode, 400, JSON.stringify(noReason.body));
+  assert.equal(noReason.body.code, 'BOX_OVERDRAW_REASON_REQUIRED');
+  assert.equal(await count(), 1, 'nothing was written without a reason');
+
+  const forced = await add({ amount: 700, force: true, forceReason: 'العهدة اتسلمت قبل ما التحويل يتسجّل' });
   assert.equal(forced.statusCode, 200, JSON.stringify(forced.body));
+  const [[kept]] = await pool.query('SELECT note FROM expenses WHERE id=?', [forced.body.id]);
+  assert.match(kept.note, /العهدة اتسلمت/, 'the reason is kept on the expense');
   assert.equal(await balance(), -100, 'confirmed by the desk, as a withdrawal can be');
 });
 

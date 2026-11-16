@@ -32,7 +32,7 @@ const { maskNationalId } = require('../lib/egyptianNationalId');
 const { leadPhoneClause, findLeadByContact } = require('../lib/leadMatching');
 const { bringBackReturningLead } = require('../lib/leadReturn');
 const { handOutInChunks, notifyReps } = require('../lib/leadHandout');
-const { isRealPhone } = require('../lib/phoneNumber');
+const { isRealPhone, phoneProblem } = require('../lib/phoneNumber');
 const { capturePublicLead } = require('../lib/publicLead');
 const { bookingRuleError, consultationSettings, expressPrice, findSlot, openConsultationRequest } = require('../lib/consultationRequests');
 const { attributionFromRequest, attributionValues, fillAttributionSql } = require('../lib/visitAttribution');
@@ -90,6 +90,9 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
     if (!clientContext.locationResolved) {
       return res.status(503).json({ error: 'Customer location could not be verified', code: 'LOCATION_UNAVAILABLE' });
     }
+    // A number that is not a number is told at the form, not discovered at the first payment (16 Nov 2026 full test: «123» made a lead). A Saudi visitor's 05… is a number.
+    const badPhone = phoneProblem(phone, text(item.branch, 30) || clientContext.branch);
+    if (badPhone) return res.status(400).json(badPhone);
     conn = await pool.getConnection();
     const normPhone = normalizePhone(item.phone);
     registrationLock = `registration:${crypto.createHash('sha256').update(`${tenantId}:${normPhone || phone}`).digest('hex').slice(0, 40)}`;
@@ -232,6 +235,8 @@ router.post('/api/leads-public', publicLimiter, scalarFields('name', 'phone', 'n
     const source = text(body.source, 50);
     const branch = text(body.branch, 30);
     if (!name || !phone) return res.status(400).json({ error: 'name and phone required' });
+    const badPhone = phoneProblem(phone, branch);
+    if (badPhone) return res.status(400).json(badPhone);
     // Same customer submitting again (chatbot re-visit, double-click) must not create a
     // second lead row — match the number and append the note instead.
     // (owner requirement: no duplicate data)

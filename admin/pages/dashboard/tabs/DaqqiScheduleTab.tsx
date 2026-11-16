@@ -700,9 +700,9 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
           <div className="overflow-x-auto rounded-xl border border-gray-200 xl:overflow-x-visible">
             <table className="w-full table-fixed text-sm min-w-[1100px] xl:min-w-0" data-table-id="daqqi-schedule">
               <colgroup>
-                {/* The last column is the widest: its icons and the week's two answers sit on one line. */}
-                <col className="w-[4%]" /><col className="w-[17%]" /><col className="w-[9%]" /><col className="w-[5%]" /><col className="w-[10%]" /><col className="w-[8%]" />
-                <col className="w-[6%]" /><col className="w-[9%]" /><col className="w-[7%]" /><col className="w-[8%]" /><col className="w-[17%]" />
+                {/* The course is the wide column; the actions are small icons, so theirs is narrow (16 Nov 2026, the owner). */}
+                <col className="w-[4%]" /><col className="w-[22%]" /><col className="w-[9%]" /><col className="w-[5%]" /><col className="w-[10%]" /><col className="w-[8%]" />
+                <col className="w-[6%]" /><col className="w-[9%]" /><col className="w-[7%]" /><col className="w-[8%]" /><col className="w-[12%]" />
               </colgroup>
               <thead>
                 <tr className="bg-gray-50 text-gray-700 text-xs">

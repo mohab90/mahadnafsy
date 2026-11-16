@@ -7,6 +7,8 @@
 // was refused as «already used». A reference made only of zeros or dashes — or the words that mean «none» — names no
 // transaction, so it is stored as no reference at all, and any number of payments may carry it.
 
+const { canonicalChannel, CASH_BOX } = require('./paymentChannels');
+
 const NOTHING = /^[\s0٠\-_.،,/\\]*$/;
 const NONE_WORDS = new Set(['لا يوجد', 'لايوجد', 'لا', 'مفيش', 'بدون', 'n/a', 'na', 'none', 'null', 'undefined', 'no']);
 
@@ -17,12 +19,29 @@ function cleanReference(value, max = 191) {
   return text.slice(0, max);
 }
 
-/** The number as it is compared (what payments.transaction_key holds): no spaces or line breaks, lower case. */
+/** The number as it is compared (what payments.transaction_key holds): no spaces, dashes or line breaks, lower case — the rule an incoming transfer's number follows too. */
 function referenceKey(value) {
   const cleaned = cleanReference(value);
   if (!cleaned) return null;
-  return cleaned.replace(/[ \t\r\n]+/g, '').toLowerCase() || null;
+  return cleaned.replace(/[\s-]+/g, '').toLowerCase() || null;
 }
+
+/**
+ * Does a payment taken by this method have to carry its operation number? A transfer, a wallet (Vodafone Cash, Orange, WE, Etisalat…) or InstaPay does: the number is
+ * what stops one transfer being recorded twice. Cash is counted, a card or an online payment has its own provider reference, and no method yet is not known.
+ */
+function referenceRequiredFor(method) {
+  const text = String(method ?? '').trim();
+  if (!text) return false;
+  const channel = canonicalChannel(text);
+  if (channel === CASH_BOX || channel === 'غير محدد') return false;
+  return !['أونلاين', 'بطاقة بنكية'].includes(channel);
+}
+
+const REFERENCE_REQUIRED = Object.freeze({
+  status: 400,
+  body: { error: 'اكتب رقم العملية — من غيره مش هنقدر نتأكد إن التحويل وصل ولا نمنع تسجيله مرتين.', code: 'TRANSACTION_REFERENCE_REQUIRED' },
+});
 
 const dayOf = value => {
   if (!value) return '';
@@ -47,10 +66,10 @@ async function findReferenceOwner(db, { tenantId, reference, excludePaymentId = 
 
 function referenceInUseMessage(reference, owner) {
   const shown = String(reference).trim();
-  if (!owner) return `رقم العملية «${shown}» متسجل قبل كده على دفعة تانية. غيّر الرقم أو سيبه فاضي.`;
+  if (!owner) return `رقم العملية «${shown}» متسجل قبل كده على دفعة تانية. غيّر الرقم.`;
   const when = dayOf(owner.date);
   return `رقم العملية «${shown}» متسجل قبل كده على دفعة ${Math.round(Number(owner.amount) || 0)} ${owner.currency || 'EGP'}`
-    + `${owner.client_name ? ` باسم ${owner.client_name}` : ''}${when ? ` بتاريخ ${when}` : ''}. رقم التحويل بيتسجل مرة واحدة بس — غيّر الرقم أو سيبه فاضي.`;
+    + `${owner.client_name ? ` باسم ${owner.client_name}` : ''}${when ? ` بتاريخ ${when}` : ''}.` + ' رقم التحويل بيتسجل مرة واحدة بس — غيّر الرقم.';
 }
 
 /** Refuses (409, code TRANSACTION_REFERENCE_IN_USE) a number another payment of the institute already carries. Zeros, dashes and «none» words are no number. */
@@ -73,4 +92,4 @@ async function assertReferenceFree(db, { tenantId, reference, excludePaymentId =
   throw error;
 }
 
-module.exports = { cleanReference, referenceKey, findReferenceOwner, referenceInUseMessage, assertReferenceFree };
+module.exports = { REFERENCE_REQUIRED, referenceRequiredFor, cleanReference, referenceKey, findReferenceOwner, referenceInUseMessage, assertReferenceFree };

@@ -11,6 +11,7 @@ import { normalizeOrders } from '../../../context/site-data-hooks/normalizeOrder
 import { useAnalyticsSummary, type Money } from '../hooks/useAnalyticsSummary';
 import { toCsv, downloadCsvText, type CsvValue } from '../../../../shared/csv';
 import { CAIRO_TIME_ZONE, cairoDateOnly, cairoDaysAgo, cairoDay } from '../../../../shared/cairoDate';
+import { branchNameAr } from '../../../constants/branches';
 
 type Section   = 'all' | 'sales' | 'consultations' | 'courses' | 'bundles';
 type TimeRange = 'all' | 'today' | 'yesterday' | '7d' | '30d';
@@ -328,7 +329,7 @@ const AnalyticsTab: React.FC<Props> = () => {
           <div className="flex flex-wrap gap-2 pt-3 border-t border-gray-100">
             {Object.entries(subsByBranch).map(([branch, cnt]) => (
               <div key={branch} className="bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl px-3 py-1.5 text-xs font-bold">
-                {branch}: {cnt as number}
+                {branchNameAr(branch)}: {cnt as number}
               </div>
             ))}
           </div>

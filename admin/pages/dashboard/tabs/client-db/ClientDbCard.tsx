@@ -1,5 +1,6 @@
 import { BookOpen, CreditCard, ExternalLink, MessageSquare, Phone, Trash2, UserPlus } from 'lucide-react';
 import { cairoDay } from '../../../../../shared/cairoDate';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type ClientDbCardRow = {
   id: string;
@@ -50,7 +51,7 @@ export function ClientDbCard({
             {row.name}
           </button>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-400">
-            <span className="tabular-nums" dir="ltr">{row.phone || '—'}</span>
+            <span className="tabular-nums" dir="ltr">{phoneShown(row.phone) || '—'}</span>
             <span className={`rounded-full px-1.5 py-px text-[10px] font-bold ${typeColor}`}>{typeLabel}</span>
             {row.clientCode && <span className="rounded bg-indigo-50 px-1 font-mono text-[10px] text-indigo-500">#{row.clientCode}</span>}
           </div>

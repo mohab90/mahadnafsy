@@ -30,8 +30,8 @@ async function call(path, method, { body = {}, query = {} } = {}) {
   }
   return res;
 }
-const book = (subscriber, transactionId, amount = 500) => call('/api/admin/subscriber-payments', 'post', {
-  body: { subscriber_id: subscriber, payment: { amount, currency: 'EGP', paymentType: 'other', paymentMethod: 'تحويل', status: 'pending', transactionId } },
+const book = (subscriber, transactionId, amount = 500, paymentMethod = 'تحويل') => call('/api/admin/subscriber-payments', 'post', {
+  body: { subscriber_id: subscriber, payment: { amount, currency: 'EGP', paymentType: 'other', paymentMethod, status: 'pending', transactionId } },
 });
 const count = async sql => Number((await pool.query(sql, [T]))[0][0].n);
 
@@ -76,7 +76,7 @@ test('the same number, however it is spaced or cased, is refused and names the c
 
 test('a reference that says nothing is no number: any count of payments may carry zeros', { skip }, async () => {
   for (const [index, nothing] of ['0', '000', '-', 'لا يوجد'].entries()) {
-    assert.equal((await book('sub-tx-2', nothing, 100 + index)).statusCode, 200, nothing);
+    assert.equal((await book('sub-tx-2', nothing, 100 + index, 'كاش')).statusCode, 200, nothing);
   }
 });
 

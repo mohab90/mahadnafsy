@@ -16,6 +16,7 @@ import { TicketContactButtons } from './TicketContact';
 import { TicketEscalateDialog } from './TicketEscalateDialog';
 import { TicketToRefundModal } from './TicketToRefundModal';
 import { SupportBranchTabs, type SupportBranchQueue } from './SupportBranchTabs';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 // «محتاجين نطور صفحه تذاكر الدعم … تكون بخلاص صفحه الانبوكس اللى بتيجي المشاكل
 // من الموقع لان نفس المشاكل كدا بتتعرض مرتين … ازرار اجراءات لكل مشكله وللادارة
@@ -646,7 +647,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                   </td>
                   <td className="px-3 py-2">
                     <div className="whitespace-nowrap font-bold text-slate-800">{item.person}</div>
-                    {item.phone && <div className="text-right text-[11px] font-bold text-slate-600" dir="ltr">{item.phone}</div>}
+                    {item.phone && <div className="text-right text-[11px] font-bold text-slate-600" dir="ltr">{phoneShown(item.phone)}</div>}
                     {item.clientCode && <div className="text-[10px] text-slate-400">{item.clientCode}</div>}
                     {/* «تبع فرع ايه، وكمان مين المسئول في الفرع اللى رفعتها» (10 Oct 2026). */}
                     <div className="mt-0.5 flex flex-wrap gap-1">
@@ -688,7 +689,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         const working = busy === item.id;
         const closed = item.status === 'done' || item.status === 'closed';
         return (
-          <Modal open onClose={closeDetail} title={item.title} subtitle={`${item.person}${item.phone ? ` · ${item.phone}` : ''}`} align="drawer" size="lg" bodyClassName="p-0">
+          <Modal open onClose={closeDetail} title={item.title} subtitle={`${item.person}${item.phone ? ` · ${phoneShown(item.phone)}` : ''}`} align="drawer" size="lg" bodyClassName="p-0">
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_META[item.status].cls}`}>{STATUS_META[item.status].label}</span>
@@ -734,7 +735,8 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                       ))}
                     </div>
                   )}
-                  {chatOpen ? (
+                  {/* The reply is always kept, and the client is told by a notice on the site, e-mail and WhatsApp — whether or not they have the page open (16 Nov 2026 full test). */}
+                  {(chatOpen || !closed) && (
                     <div className="flex items-end gap-2 pt-1">
                       <button onClick={() => setShowCanned(v => !v)} title="ردود جاهزة"
                         className={`rounded-xl border px-2.5 py-2 text-xs ${showCanned ? 'border-indigo-300 bg-indigo-50 text-indigo-600' : 'border-slate-200 text-slate-500 hover:bg-slate-50'}`}>
@@ -747,25 +749,17 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                         <Send size={14} /> إرسال
                       </button>
                     </div>
-                  ) : (
-                    !closed && (
-                      <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-xs font-bold text-amber-800">🔒 الشات مقفول — {chatReason === 'no_account' ? 'العميل ده مالوش حساب على الموقع' : 'العميل مش فاتح المحادثة دلوقتي'}</p>
-                          <button type="button" onClick={refreshChat} className="rounded-lg border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100">🔄 اتأكد تاني</button>
-                        </div>
-                        {chatLastSeen && <p className="text-[11px] text-amber-700">آخر مرة كان فاتحها: {fmtDate(new Date(chatLastSeen).toISOString())}</p>}
-                        <p className="text-[11px] text-amber-700">
-                          {chatReason === 'no_account'
-                            ? 'مفيش شات مع زائر من غير حساب — كلّمه تليفون أو واتساب أو إيميل، وسجّل اللي قلته له.'
-                            : 'الشات بيتفتح أول ما العميل يفتح صفحة تذاكره. لحد وقتها كلّمه تليفون أو واتساب، وسجّل اللي قلته له.'}
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          {contactButtons(item)}
-                          
-                        </div>
-                      </div>
-                    )
+                  )}
+                  {!chatOpen && !closed && (
+                    <div className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                      <p className="text-[11px] font-bold text-amber-800">
+                        {chatReason === 'no_account'
+                          ? 'العميل ده مالوش حساب على الموقع — ردك هيتحفظ وهيوصله على الإيميل أو الواتساب لو متسجلين.'
+                          : 'العميل مش فاتح المحادثة دلوقتي — ردك هيتحفظ وهيوصله إشعار على الموقع وواتساب/إيميل لو متسجلين، وهيلاقيه أول ما يفتح تذكرته.'}
+                      </p>
+                      {chatLastSeen && <p className="text-[11px] text-amber-700">آخر مرة كان فاتحها: {fmtDate(new Date(chatLastSeen).toISOString())}</p>}
+                      <div className="flex flex-wrap gap-2">{contactButtons(item)}</div>
+                    </div>
                   )}
                   {timeline.length > 0 && (
                     <details className="rounded-xl border border-slate-100 bg-white p-3">

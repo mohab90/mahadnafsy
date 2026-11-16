@@ -36,7 +36,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
     chosenTier, tierPct, bookingBranch, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal,
     _remaining, moneyFor, enrolledOptions, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake,
     upgradeCandidates, upgrading, payTotalExpected, payTotalPaid, payRemaining, paymentMethods, certificatesTyped,
-    photoNeed, pickPhoto, isValid, handleSubmit, isCourse, isCert, extraOptions,
+    photoNeed, pickPhoto, isValid, referenceMissing, sitePrice, ownPrice, handleSubmit, isCourse, isCert, extraOptions,
   } = m;
 
   // The operation number is written once: say so while it is typed, not after the save is refused.
@@ -148,13 +148,14 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
                   }
                   setUpgradeFrom(null);
                   if (opt.v === 'installment' && enrolledOptions.length > 0) {
-                    let bestCid = ''; let bestRem = 0;
+                    let bestCid = ''; let bestRem = 0; let bestDue = 0;
                     for (const o of enrolledOptions) {
-                      if ((o.remaining ?? 0) > bestRem) { bestRem = o.remaining!; bestCid = o.cid; }
+                      if ((o.remaining ?? 0) > bestRem) { bestRem = o.remaining!; bestCid = o.cid; bestDue = o.dueNow ?? 0; }
                     }
+                    // The instalment that is due, when the client has a plan — not the whole remainder (16 Nov 2026 full test).
                     set({
                       bookingType: 'installment', paymentType: 'course',
-                      ...(bestCid ? { courseId: bestCid, amount: String(bestRem), customExpected: '', discountPct: '' } : {}),
+                      ...(bestCid ? { courseId: bestCid, amount: String(bestDue > 0 ? bestDue : bestRem), customExpected: '', discountPct: '' } : {}),
                     });
                   } else {
                     set({ bookingType: 'new_booking', courseId: '', amount: '', customExpected: '', discountPct: '' });
@@ -268,6 +269,39 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
             )}
           </div>
 
+          {/* The price the site shows for this course — cash and instalments — proposed here, so the desk and the site quote one price (16 Nov 2026 full test). A manager applies one with a click; a price of their own needs a reason. */}
+          {isCourse && d.courseId && sitePrice?.cash && sitePrice.installment && (
+            <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2.5" data-testid="site-price">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-extrabold text-emerald-800">🌐 سعر الموقع للكورس ده:</span>
+                {([
+                  { label: 'كاش', price: sitePrice.cash.price, pct: sitePrice.cash.discountPercent, note: 'سعر الموقع — كاش' },
+                  { label: 'تقسيط', price: sitePrice.installment.price, pct: sitePrice.installment.discountPercent, note: 'سعر الموقع — تقسيط' },
+                ]).map(option => (
+                  <span key={option.label} className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 font-bold text-emerald-900 ring-1 ring-emerald-200">
+                    {option.label} {option.price.toLocaleString('ar-EG-u-nu-latn')} {d.currency}
+                    <span className="font-normal text-emerald-700">(خصم {option.pct}%)</span>
+                    {canSetPrice && !lockPrice && (
+                      <button type="button" onClick={() => set({ customPriceOn: true, customExpected: String(option.price), priceReason: '', useDiscount: false, tierDiscountPct: 0, discountPct: '' })}
+                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${d.customPriceOn && Number(d.customExpected) === option.price ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'}`}>
+                        {d.customPriceOn && Number(d.customExpected) === option.price ? '✓ مطبّق' : 'طبّق'}
+                      </button>
+                    )}
+                  </span>
+                ))}
+                {sitePrice.installment.firstPayment > 0 && <span className="text-emerald-800">أول دفعة للتقسيط {sitePrice.installment.firstPayment.toLocaleString('ar-EG-u-nu-latn')}</span>}
+              </div>
+              {!canSetPrice && <p className="text-[11px] text-emerald-800">السعر ده اللي العميل شايفه على الموقع. تطبيقه على الحجز من المدير.</p>}
+              {ownPrice && (
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-red-700">سعر مختلف عن الموقع — اكتب السبب *</label>
+                  <input type="text" value={d.priceReason || ''} onChange={e => set({ priceReason: e.target.value })} placeholder="مثلاً: اتفاق خاص مع العميل / عرض لمدة محدودة"
+                    className={`w-full rounded-lg border px-2 py-1.5 text-sm ${d.priceReason?.trim() ? 'border-gray-200' : 'border-red-300 bg-red-50'}`} />
+                </div>
+              )}
+            </div>
+          )}
+
           {/* ── 4b: the pictures a certificate or a carnet asks for → Google Drive ── */}
           {(photoNeed.personal || photoNeed.id) && (
             <div className="border-2 border-sky-200 bg-sky-50/60 rounded-xl p-3 space-y-2">
@@ -315,8 +349,8 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               />
             </div>
           </div>
-          {/* The transfer: its operation number, who sent it and from which number — optional; when typed, the accounts desk
-              sees them on the payments page and matches the money by them. */}
+          {/* The transfer: its operation number (required for a transfer, a wallet or InstaPay), who sent it and from which number — optional;
+              the accounts desk sees them on the payments page and matches the money by them. */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {([
               { key: 'transactionId', label: 'رقم العملية', dir: 'ltr', mono: true },
@@ -326,7 +360,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               return (
                 <div key={field.key}>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    {field.label} <span className="text-gray-400 font-normal">(اختياري)</span>
+                    {field.label} {field.key === 'transactionId' && referenceMissing ? <span className="text-red-600 font-bold">(مطلوب)</span> : <span className="text-gray-400 font-normal">{field.key === 'transactionId' ? '(مطلوب للتحويل والمحافظ)' : '(اختياري)'}</span>}
                   </label>
                   <input
                     type="text" dir={field.dir} value={d[field.key]}

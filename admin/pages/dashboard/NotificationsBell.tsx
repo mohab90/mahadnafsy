@@ -9,6 +9,7 @@ import { mysqlAdmin } from '../../lib/mysqlapi';
 import { devicePushState, enableDevicePush, type DevicePushState } from '../../lib/devicePush';
 import type { TabKey } from './navigation';
 import { CAIRO_TIME_ZONE, cairoDateOnly, cairoDaysAgo, cairoDay, cairoStamp } from '../../../shared/cairoDate';
+import { deliveryReasonInWords } from '../../lib/deliveryReasons';
 
 export type NotifRow = {
   id: string;
@@ -308,7 +309,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                               <span className={`text-sm truncate ${row.read_at ? 'font-semibold text-gray-700' : 'font-extrabold text-gray-900'}`}>{row.title}</span>
                               {!row.read_at && <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />}
                             </span>
-                            <span className={`block text-xs text-gray-600 mt-0.5 whitespace-pre-wrap ${isOpen ? '' : 'line-clamp-2'}`}>{row.message}</span>
+                            <span className={`block text-xs text-gray-600 mt-0.5 whitespace-pre-wrap ${isOpen ? '' : 'line-clamp-2'}`}>{deliveryReasonInWords(row.message)}</span>
                             <span className="block text-[10px] text-gray-400 mt-1">{meta.label} · {timeAgo(row.created_at)}</span>
                           </span>
                           {isOpen ? <ChevronDown size={14} className="mt-1 shrink-0 text-gray-400" /> : <ChevronLeft size={14} className="mt-1 shrink-0 text-gray-300" />}

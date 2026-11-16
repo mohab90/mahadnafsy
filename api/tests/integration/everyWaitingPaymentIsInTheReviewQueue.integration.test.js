@@ -22,7 +22,7 @@ let n = 0;
 const one = async (sql, params) => (await pool.query(sql, params))[0][0];
 const book = (session, subscriber, payment) => app.call('POST', '/api/admin/subscriber-payments', {
   session,
-  body: { subscriber_id: subscriber, payment: { amount: 700 + (++n), currency: 'EGP', paymentType: 'COURSE', courseId: COURSE, note: `n${n}`, status: 'paid', paymentMethod: 'انستا باي', ...payment } },
+  body: { subscriber_id: subscriber, payment: { amount: 700 + (++n), currency: 'EGP', paymentType: 'COURSE', courseId: COURSE, note: `n${n}`, status: 'paid', paymentMethod: 'انستا باي', transactionId: `TX-WQ-${n}`, ...payment } },
 });
 const reviewTab = async session => {
   const rows = [];
@@ -137,7 +137,7 @@ test('the counters that say «waiting» agree with what the review tab lists', {
 test('customer service sees and decides a collection officer\'s new client', { skip }, async () => {
   const draft = await app.call('POST', '/api/admin/subscriber-payments', {
     session: who.collection,
-    body: { subscriber: { name: 'عميلة جديدة من التحصيل', phone: '01055500777', branch: 'ONLINE_EGYPT' }, payment: { amount: 1234, currency: 'EGP', paymentType: 'COURSE', courseId: COURSE, paymentMethod: 'انستا باي', status: 'paid' } },
+    body: { subscriber: { name: 'عميلة جديدة من التحصيل', phone: '01055500777', branch: 'ONLINE_EGYPT' }, payment: { amount: 1234, currency: 'EGP', paymentType: 'COURSE', courseId: COURSE, paymentMethod: 'انستا باي', transactionId: 'TX-WQ-DRAFT', status: 'paid' } },
   });
   assert.equal(draft.status, 202, draft.text);
   for (const key of ['support', 'accountant', 'admin']) {
