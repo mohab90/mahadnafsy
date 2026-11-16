@@ -11,7 +11,7 @@ const { Router } = require('express');
 
 const router = Router();
 
-const PARTS = ['documents', 'reports', 'paymentLinks', 'cockpit', 'budgets', 'refunds'];
+const PARTS = ['documents', 'reports', 'paymentLinks', 'cockpit', 'budgets', 'paymobSettlements', 'refunds'];
 for (const part of PARTS) router.stack.push(...require(`./finance/${part}`).stack);
 
 module.exports = router;

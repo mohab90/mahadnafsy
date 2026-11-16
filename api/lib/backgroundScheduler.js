@@ -122,6 +122,18 @@ function startBackgroundScheduler({ pool, logger, port }) {
     reminder();
     repeat(reminder, 60 * 60 * 1000);
   }, 3 * 60 * 1000);
+  // Paymob's settlements to the bank, recorded as transfers out of the Paymob box (lib/paymobSettlements.js), every six hours for the institutes that turned it on.
+  later(() => {
+    const settle = () => require('./scheduledTenants').forEachActiveTenant(async function paymobSettlements(tenantId) {
+      const paymob = require('./paymobSettlements');
+      const settings = await paymob.getSettings(tenantId);
+      if (!settings.auto_pull || !settings.bank_box) return;
+      const result = await paymob.pullFromPaymob(tenantId, { actor: 'Paymob (تلقائي)' });
+      if (!result.ok) logger.warn(`[jobs] paymob settlements: ${result.error}`);
+    }, pool).catch(error => logger.warn('[jobs] paymob settlements failed:', error.message));
+    settle();
+    repeat(settle, 6 * 60 * 60 * 1000);
+  }, 9 * 60 * 1000);
   // Leads left waiting once every rep reached the day's cap (lib/leadBacklog.js).
   later(() => {
     const backlog = lockedJob('lead_backlog', () => require('./leadBacklog').runLeadBacklog()

@@ -9,6 +9,7 @@ import { Modal } from '../../../../../shared/ui/Modal';
 import { BoxWithdrawDialog } from './BoxWithdrawDialog';
 import { BoxStatementDialog } from './BoxStatementDialog';
 import { PartnerWithdrawalsTable } from './PartnerWithdrawalsTable';
+import { PaymobSettlementsPanel } from './PaymobSettlementsPanel';
 
 type Window = 1 | 7 | 15 | 30;
 type Box = {
@@ -307,6 +308,7 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
         </Modal>
       )}
       {balances && <PartnerWithdrawalsTable canManage={canManage} refreshKey={refreshKey} onChanged={load} />}
+      {balances && <PaymobSettlementsPanel canManage={canManage} onChanged={() => { load(); setRefreshKey(key => key + 1); }} />}
 
       {balances && events.length > 0 && (
         <div className="rounded-2xl border border-gray-200 bg-white">
