@@ -18111,7 +18111,7 @@
    {
     "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
     "must": {
-     "source": "<ReceiptGapsAlert branch=\\{branchFilter \\? branchFilter\\.toUpperCase\\(\\) : undefined\\} \\/>",
+     "source": "<ReceiptSequencePanel branch=\\{branchFilter \\? branchFilter\\.toUpperCase\\(\\) : undefined\\} \\/>",
      "flags": ""
     }
    },

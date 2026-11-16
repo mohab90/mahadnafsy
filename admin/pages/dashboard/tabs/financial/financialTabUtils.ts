@@ -1,6 +1,7 @@
 import type { Currency, PaymentItemType } from '../../../../types';
 
 export type FinancialSubTab =
+  | 'sequence'
   | 'statement'
   | 'boxes'
   | 'cockpit'
@@ -32,7 +33,7 @@ export type FinancialSubTab =
  * budget, the P&L, the team's commissions and advances — are the main books'.
  */
 export const BRANCH_SUB_TABS: FinancialSubTab[] = [
-  'statement', 'boxes', 'orders', 'expenses', 'lecturers', 'review', 'proofs', 'refunds', 'installments', 'aging',
+  'statement', 'boxes', 'orders', 'expenses', 'lecturers', 'review', 'proofs', 'refunds', 'installments', 'aging', 'sequence',
 ];
 
 export const paymentTypeLabels: Record<PaymentItemType, string> = {

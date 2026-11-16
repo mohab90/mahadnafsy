@@ -17,6 +17,7 @@ import {
   Vault,
   FileBarChart,
   GraduationCap,
+  ListOrdered,
 } from 'lucide-react';
 import type { FinancialSubTab } from './financialTabUtils';
 
@@ -100,6 +101,7 @@ const allPrimaries: Primary[] = [
       ['operations', 'عمليات الحسابات', Landmark],
       ['reconciliation', 'المطابقة', CheckCircle2],
       ['period_closing', 'إقفال الفترة', CheckCircle2],
+      ['sequence', 'تسلسل الإيصالات والمصروفات', ListOrdered],
       ['audit', 'سجل التدقيق', AlertCircle],
     ],
   },
