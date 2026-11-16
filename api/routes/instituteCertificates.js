@@ -53,6 +53,8 @@ router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
          LEFT JOIN bundles b ON b.id = cc.course_id AND b.tenant_id = cc.tenant_id
          LEFT JOIN users u ON u.id = c.instructor_id AND u.tenant_id = cc.tenant_id
         WHERE cc.tenant_id = ? AND cc.status = 'active' AND cc.deleted_at IS NULL
+          -- «شهادات معهد الأونلاين»: the online clients only. A Dokki client's (and a Tagamoa client's) institute certificate is the branch's own request («شهادات المعهد للدقي»).
+          AND COALESCE(s.branch, '') NOT IN ('DAQQI', 'TAGAMOA')
         ORDER BY cc.completed_at DESC LIMIT 5000`, [req.tenantId]);
     res.json(rows.map(row => {
       // What the certificate prints: the desk's change on it, else the client's file and the course.

@@ -140,7 +140,7 @@ export default function InstituteCertificatesPanel({ notify }: { notify: NotifyF
   const downloadExcel = async () => {
     const chosen = picker.chosen.length ? picker.chosen : shown;
     if (!chosen.length) { notify('error', 'مفيش شهادات للتنزيل.'); return; }
-    await exportToExcel(chosen.map(exportRow), EXPORT_COLUMNS, { filename: `institute-certificates-${cairoDateOnly()}`, title: 'شهادات المعهد' });
+    await exportToExcel(chosen.map(exportRow), EXPORT_COLUMNS, { filename: `institute-certificates-${cairoDateOnly()}`, title: 'شهادات معهد الأونلاين' });
     notify('success', `تم تنزيل ${chosen.length} شهادة في ملف Excel${picker.chosen.length ? ' (المحدد فقط)' : ' (كل المعروض)'}.`);
   };
   const counts = useMemo(() => {
