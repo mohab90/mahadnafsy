@@ -53,7 +53,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   // loaded clients and leads (Dashboard.tsx handleClientDbBook).
   client: ['subscribers', 'leads'],
   refund_requests: [], // the refund desk searches the client on the server
-  subscriptions: ['subscribers'],
+  subscriptions: [], // the sign-up analytics are the database's (GET /admin/subscriptions-summary)
   // Every part of it reads the server: the table, the board and the pools a page at a time, the reminders, the
   // counts and the performance figures as aggregates (LeadsTab.tsx). The 500 newest leads and clients it asked for
   // were 1 MB on the lab, and only ever a fallback that counted the page as the table.

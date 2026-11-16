@@ -4,7 +4,8 @@
 //   GET /api/admin/nps-summary?period=month|quarter|year&courseId=   «الدعم والجودة» ← NPS
 //   GET /api/admin/course-enrollment-stats                          «الكورسات»: clients per course by access
 //   GET /api/admin/finance/rep-commissions?from=YYYY-MM&to=YYYY-MM   «الحسابات» ← العمولات: each rep's clients' payments per month
-// All three used to be counted in the browser over the first 500 clients the screen held.
+//   GET /api/admin/subscriptions-summary?range=&status=             «الاشتراكات»: sign-ups, revenue and courses of every client
+// All of them used to be counted in the browser over the first 500 clients the screen held.
 
 const express = require('express');
 const router = express.Router();
@@ -14,7 +15,7 @@ const logger = require('../../lib/logger');
 const { sendRouteError } = require('../../lib/helpers');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
 const { cairoToday } = require('../../lib/dates');
-const { npsSummary, courseEnrollmentStats, repRevenueByMonth } = require('../../lib/clientFigures');
+const { npsSummary, courseEnrollmentStats, repRevenueByMonth, subscriptionsSummary } = require('../../lib/clientFigures');
 const { staffClientTools } = require('./stafflists');
 
 const who = req => req.staffRecord?.id || req.user?.uid || 'admin';
@@ -46,6 +47,18 @@ router.get('/api/admin/finance/rep-commissions', requireAuth, requireAdminOrStaf
     const base = staffClientTools.activeClientsBase(req);
     res.json({ rows: base ? await cached(`figures:rep-revenue:${req.tenantId}:${who(req)}:${from}:${to}`, 30 * 1000, () => repRevenueByMonth(pool, req.tenantId, base, from, to)) : [] });
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/finance/rep-commissions]', e.message); sendRouteError(res, e); }
+});
+
+router.get('/api/admin/subscriptions-summary', requireAuth, requireAdminOrStaff, requireAnyPermission('view_subscribers', 'view_financial'), async (req, res) => {
+  try {
+    const base = staffClientTools.activeClientsBase(req);
+    const range = ['month', '3months', '6months', 'all'].includes(String(req.query.range)) ? String(req.query.range) : '6months';
+    const status = String(req.query.status || 'all');
+    const today = cairoToday();
+    res.json(base
+      ? await cached(`figures:subscriptions:${req.tenantId}:${who(req)}:${range}:${status}:${today}`, 30 * 1000, () => subscriptionsSummary(pool, req.tenantId, base, { range, status, today }))
+      : { total: 0, byStatus: {}, filtered: { count: 0, active: 0, revenue: 0 }, months: [], courses: [] });
+  } catch (e) { if (!e.statusCode) logger.error('[/api/admin/subscriptions-summary]', e.message); sendRouteError(res, e); }
 });
 
 module.exports = router;

@@ -77,3 +77,18 @@ test('a rep\'s revenue is every payment of every client the rep holds, month by 
   const bad = await app.call('GET', '/api/admin/finance/rep-commissions?from=2026-13&to=2026-01', { session: admin });
   assert.equal(bad.status, 400);
 });
+
+test('«الاشتراكات» is the database\'s: every client by status, the range\'s sign-ups and revenue, the busiest courses', { skip }, async () => {
+  const all = await app.call('GET', '/api/admin/subscriptions-summary?range=all&status=all', { session: admin });
+  assert.equal(all.status, 200, all.text);
+  assert.equal(all.body.total, CLIENTS);
+  assert.equal(all.body.byStatus.finished, FINISHED);
+  assert.equal(all.body.byStatus.active, CLIENTS - FINISHED);
+  assert.deepEqual(all.body.filtered, { count: CLIENTS, active: CLIENTS - FINISHED, revenue: CLIENTS * 100 });
+  const month = new Date().toISOString().slice(0, 7);
+  assert.deepEqual(all.body.months.at(-1), { month, subscriptions: CLIENTS, revenue: CLIENTS * 100 });
+  assert.deepEqual(all.body.courses, [{ courseId: 'co-fig-1', count: CLIENTS, revenue: CLIENTS * 100 * 1 }]);
+  const finished = await app.call('GET', '/api/admin/subscriptions-summary?range=month&status=finished', { session: admin });
+  assert.equal(finished.body.filtered.count, FINISHED);
+  assert.equal(finished.body.filtered.revenue, FINISHED * 100);
+});

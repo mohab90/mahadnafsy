@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react';
-import { cairoMonthOnly, cairoDay, cairoMonthStart } from '../../../../shared/cairoDate';
+import { useEffect, useState } from 'react';
 import { BookOpen, Users, DollarSign, BarChart3, Star } from 'lucide-react';
 import { useSiteData } from '../../../context/SiteDataContext';
-import { usePaidBySubscriber } from '../../../hooks/usePaidBySubscriber';
 import { useAccess } from '../../../hooks/useAccess';
+import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 
 type Range = 'month' | '3months' | '6months' | 'all';
@@ -12,88 +11,42 @@ const STATUS_LABEL: Record<string, string> = {
   active: 'نشط', finished: 'منتهي', paused: 'متوقف', refunded: 'مسترد', leads: 'ليد',
 };
 
-function getLastNMonths(n: number) {
-  return Array.from({ length: n }, (_, i) => cairoMonthStart(n - 1 - i).slice(0, 7));
+interface Summary {
+  total: number;
+  byStatus: Record<string, number>;
+  filtered: { count: number; active: number; revenue: number };
+  months: Array<{ month: string; subscriptions: number; revenue: number }>;
+  courses: Array<{ courseId: string; count: number; revenue: number }>;
 }
 
-// Chart month range now follows the same `range` filter as the KPI cards
-// below (PAY-18) — it was previously hardcoded to always show 6 months
-// regardless of the selected range.
-function getMonthsForRange(range: Range, earliestMonth: string) {
-  if (range === 'month') return getLastNMonths(1);
-  if (range === '3months') return getLastNMonths(3);
-  if (range === '6months') return getLastNMonths(6);
-  // 'all' — from the earliest subscriber's signup month through the current month
-  const thisMonth = cairoMonthOnly();
-  const start = earliestMonth && earliestMonth < thisMonth ? earliestMonth : thisMonth;
-  // The cursor was a local midnight read back in UTC, which in Cairo is the day
-  // before — so every month in «الكل» was labelled one month early.
-  const [startYear, startMonth] = start.split('-').map(Number);
-  const [endYear, endMonth] = thisMonth.split('-').map(Number);
-  const span = (endYear - startYear) * 12 + (endMonth - startMonth);
-  return getLastNMonths(span + 1);
-}
-
-// Takes `range` instead of closing over it, matching getMonthsForRange above.
-// As a closure it was rebuilt every render, so the memo below could not list it
-// as a dependency without recomputing every time.
-function getRangeStart(range: Range): string {
-  if (range === 'month') return cairoMonthStart(0);
-  if (range === '3months') return cairoMonthStart(3);
-  if (range === '6months') return cairoMonthStart(6);
-  return '2000-01-01';
-}
-
+/**
+ * The sign-up analytics, counted by the database over every client (GET /api/admin/subscriptions-summary): the screen used to download the whole client table with each
+ * client's total paid — 6 MB on the lab — to add it up here.
+ */
 export default function SubscriptionsTab() {
-  const { subscribers, courses } = useSiteData();
+  const { courses } = useSiteData();
   const mayReadClients = useAccess().can('view_subscribers');
-  // What each client paid (the list itself carries no total).
-  const paid = usePaidBySubscriber();
   const [range, setRange] = useState<Range>('6months');
   const [statusFilter, setStatusFilter] = useState('all');
-  const earliestMonth = useMemo(() => subscribers.reduce((min, s) => {
-    const m = cairoDay(s.createdAt).slice(0, 7);
-    return m && (!min || m < min) ? m : min;
-  }, ''), [subscribers]);
-  const months = useMemo(() => getMonthsForRange(range, earliestMonth), [range, earliestMonth]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!mayReadClients) return undefined;
+    let current = true;
+    setFailed(false);
+    mysqlAdmin.adminGet<Summary>(`/admin/subscriptions-summary?range=${range}&status=${statusFilter}`)
+      .then(answer => { if (current) setSummary(answer); })
+      .catch(() => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [mayReadClients, range, statusFilter]);
 
-  const filtered = useMemo(() => {
-    const start = getRangeStart(range);
-    return subscribers.filter(s =>
-      (statusFilter === 'all' || s.clientStatus === statusFilter) &&
-      (s.createdAt || '') >= start
-    );
-  }, [subscribers, statusFilter, range]);
-
-  // Monthly subscriptions
-  const monthlyData = useMemo(() =>
-    months.map(m => ({
-      month: m.slice(5),
-      اشتراكات: subscribers.filter(s => cairoDay(s.createdAt).slice(0, 7) === m).length,
-      إيراد: subscribers.filter(s => cairoDay(s.createdAt).slice(0, 7) === m)
-                        .reduce((acc, s) => acc + (paid?.[s.id] || 0), 0),
-    })),
-    [subscribers, months, paid]
-  );
-
-  // Course enrollment breakdown
-  const courseBreakdown = useMemo(() => {
-    const map: Record<string, { name: string; count: number; revenue: number }> = {};
-    subscribers.forEach(s => {
-      const ids = s.enrolledCourseIds || [];
-      ids.forEach((cid: string) => {
-        const c = courses.find(c => c.id === cid);
-        if (!map[cid]) map[cid] = { name: c?.title || cid, count: 0, revenue: 0 };
-        map[cid].count++;
-        map[cid].revenue += paid?.[s.id] || 0;
-      });
-    });
-    return Object.values(map).sort((a, b) => b.count - a.count).slice(0, 8);
-  }, [subscribers, courses, paid]);
-
-  const totalRevenue = useMemo(() => filtered.reduce((acc, s) => acc + (paid?.[s.id] || 0), 0), [filtered, paid]);
-  const avgRevenue = filtered.length > 0 ? Math.round(totalRevenue / filtered.length) : 0;
-  const activeCount = filtered.filter(s => s.clientStatus === 'active' || !s.clientStatus).length;
+  const total = summary?.total ?? 0;
+  const monthlyData = (summary?.months ?? []).map(row => ({ month: row.month.slice(5), اشتراكات: row.subscriptions, إيراد: row.revenue }));
+  const courseBreakdown = (summary?.courses ?? []).map(row => ({ name: courses.find(course => course.id === row.courseId)?.title || row.courseId, count: row.count, revenue: row.revenue }));
+  const filteredCount = summary?.filtered.count ?? 0;
+  const totalRevenue = summary?.filtered.revenue ?? 0;
+  const avgRevenue = filteredCount > 0 ? Math.round(totalRevenue / filteredCount) : 0;
+  const activeCount = summary?.filtered.active ?? 0;
 
   const statusOptions = ['all', 'active', 'finished', 'paused', 'refunded', 'leads'];
 
@@ -123,12 +76,14 @@ export default function SubscriptionsTab() {
         </div>
       </div>
 
+      {failed && <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">تعذر تحميل تحليل الاشتراكات — الأرقام أدناه غير محدّثة.</div>}
+
       {/* Filters */}
       <div className="bg-white border border-gray-200 rounded-2xl p-3 flex gap-2 flex-wrap">
         {statusOptions.map(s => (
           <button key={s} onClick={() => setStatusFilter(s)}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${statusFilter === s ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
-            {s === 'all' ? `الكل (${subscribers.length})` : `${STATUS_LABEL[s] || s} (${subscribers.filter(sub => sub.clientStatus === s).length})`}
+            {s === 'all' ? `الكل (${total.toLocaleString('ar-EG-u-nu-latn')})` : `${STATUS_LABEL[s] || s} (${(summary?.byStatus[s] ?? 0).toLocaleString('ar-EG-u-nu-latn')})`}
           </button>
         ))}
       </div>
@@ -136,7 +91,7 @@ export default function SubscriptionsTab() {
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: 'الاشتراكات', val: filtered.length, color: 'blue', icon: Users },
+          { label: 'الاشتراكات', val: filteredCount.toLocaleString('ar-EG-u-nu-latn'), color: 'blue', icon: Users },
           { label: 'النشطون', val: activeCount, color: 'emerald', icon: Star },
           { label: 'إجمالي الإيراد', val: `${(totalRevenue / 1000).toFixed(1)}ك ج`, color: 'violet', icon: DollarSign },
           { label: 'متوسط الاشتراك', val: `${avgRevenue.toLocaleString('ar-EG-u-nu-latn')} ج`, color: 'amber', icon: BarChart3 },
@@ -196,7 +151,7 @@ export default function SubscriptionsTab() {
                         <div className="h-1.5 rounded-full bg-blue-400"
                           style={{ width: `${(c.count / (courseBreakdown[0]?.count || 1)) * 100}%` }} />
                       </div>
-                      <span className="text-xs text-gray-500">{subscribers.length > 0 ? Math.round((c.count / subscribers.length) * 100) : 0}%</span>
+                      <span className="text-xs text-gray-500">{total > 0 ? Math.round((c.count / total) * 100) : 0}%</span>
                     </div>
                   </td>
                 </tr>

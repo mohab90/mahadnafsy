@@ -171,11 +171,8 @@ export const fullSubscriberTabs = new Set<string>([
   // loaded. It was in no loading set at all once, and read the 500-row bootstrap page: "500 إجمالي المشتركين" against 1,371.
   // online_hub is not here any more: each collection officer's overdue instalments, the team's collections and the
   // client counts come from GET /api/admin/online-team-summary, over every online client, whatever page is loaded.
-  // These two read every client's installment plans / subscription rows out of the
-  // subscribers array. Absent from every set they were counting the 500 newest
-  // clients — and plans and renewals owed by the older ones are exactly the ones a
-  // collection officer is looking for.
-  'subscriptions',
+  // «الاشتراكات المتكررة» and the instalments panel are not here any more (17 Nov 2026): the first reads GET /api/admin/subscriptions-summary and the second
+  // GET /api/admin/finance/installments, both counted by the database over every client — they used to count the 500 newest clients, or download the whole table.
 ]);
 
 /** Genuinely reads both tables. */
