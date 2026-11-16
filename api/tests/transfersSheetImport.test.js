@@ -133,8 +133,10 @@ test('importing: each row alone, an operation number already on the box counted,
   const seen = new Set();
   const db = {
     async query(sql, params) {
+      // The number is looked for first, whatever box it is on (lib/incomingTransfers.js assertReferenceFree).
+      if (/^\s*SELECT id, method, amount/.test(sql)) return [seen.has(params[1]) ? [{ id: 'x', method: 'فودافون كاش 7711', amount: 900, currency: 'EGP', received_on: '2026-09-01' }] : []];
       assert.match(sql, /INSERT INTO incoming_transfers/);
-      const key = `${params[4]}|${params[5]}`;
+      const key = String(params[5]);
       if (seen.has(key)) throw Object.assign(new Error('dup'), { code: 'ER_DUP_ENTRY' });
       seen.add(key);
       return [{ affectedRows: 1 }];
