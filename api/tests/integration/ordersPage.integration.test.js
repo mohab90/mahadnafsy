@@ -194,7 +194,7 @@ test('13 Nov 2026: what is waiting is listed as it was recorded, and is found by
   // Two more payments waiting: one taken long ago and typed in just now, one dated today but recorded yesterday.
   await pool.query(
     `INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, payment_type, payment_method, status, transaction_id, sender_name, from_account, date, created_at) VALUES
-       ('op-p8', ?, 'op-sub-1', 300, 300, 'EGP', 'COURSE', 'TRANSFER', 'pending', 'OPREF-88001', 'محمود المحوّل', '01055550001', '2026-08-01', NOW()),
+       ('op-p8', ?, 'op-sub-1', 300, 300, 'EGP', 'COURSE', 'TRANSFER', 'pending', 'OPREF-88001', 'محمود المحوّل', '01055550001', '2026-08-01', NOW() + INTERVAL 1 MINUTE),
        ('op-p9', ?, 'op-sub-2', 400, 400, 'EGP', 'COURSE', 'TRANSFER', 'pending', 'OPREF-99002', NULL, NULL, CURDATE(), NOW() - INTERVAL 1 DAY)`, [T, T]);
   const review = await page({ tab: 'review' });
   const order = review.rows.filter(row => row.source === 'crm').map(row => row.id);
