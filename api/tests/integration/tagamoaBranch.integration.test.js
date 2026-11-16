@@ -38,7 +38,7 @@ async function call(method, route, { params = {}, body = {}, query = {}, staff =
 }
 
 async function clean() {
-  for (const table of ['daqqi_attendees', 'daqqi_rounds', 'payments', 'subscribers', 'courses', 'activity_logs', 'audit_events']) {
+  for (const table of ['daqqi_attendees', 'daqqi_rounds', 'payments', 'subscribers', 'courses', 'activity_logs', 'audit_events', 'branches']) {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [TENANT]).catch(() => {});
   }
 }
@@ -49,6 +49,8 @@ before(async () => {
   await clean();
   router = require('../../routes/daqqi-rounds');
   await pool.query("INSERT IGNORE INTO tenants (id, slug, name, status) VALUES (?, ?, 'IT', 'active')", [TENANT, TENANT]).catch(() => {});
+  // Tagamoa is switched on in الإعدادات ← الفروع: a switched-off branch takes no new rounds (lib/enabledBranches.js).
+  await pool.query("INSERT INTO branches (id, tenant_id, branch_key, slug, label, branch_type, is_active, internal_only) VALUES ('tg-it-branch', ?, 'TAGAMOA', 'tagamoa', 'التجمع', 'physical', 1, 0)", [TENANT]);
   await pool.query(
     `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type)
      VALUES ('co-tg-1', ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED')`, [TENANT]);
