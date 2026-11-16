@@ -16,6 +16,7 @@ import { useCanDelete } from '../../../hooks/useCanDelete';
 import { MoveSelectedToLocalNew } from './leads/MoveToLocalNew';
 import { useLeadClients } from './leads/useLeadClients';
 import { phoneShown } from '../../../../shared/phoneDisplay';
+import { leadSourceLabel } from '../../../../shared/leadSourceLabel';
 
 const LEAD_STATUS_CFG = STATUS_CFG;
 
@@ -314,7 +315,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                       {sourceMeta
                         ? <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${sourceMeta.color}`}>{sourceMeta.label}</span>
                         : row.source
-                          ? <span className="text-[11px] text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full">{row.source}</span>
+                          ? <span className="text-[11px] text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full">{leadSourceLabel(row.source)}</span>
                           : <span className="text-gray-300 text-[11px]">—</span>
                       }
                       {row.fbLeadId && (
@@ -328,7 +329,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                         className="mt-1 block border-0 bg-transparent text-[10px] text-gray-400 cursor-pointer focus:ring-0 focus:outline-none w-full"
                       >
                         <option value="">تغيير المصدر...</option>
-                        {sources.map(src => <option key={src} value={src}>{src}</option>)}
+                        {sources.map(src => <option key={src} value={src}>{leadSourceLabel(src)}</option>)}
                       </select>
                     )}
                   </td>

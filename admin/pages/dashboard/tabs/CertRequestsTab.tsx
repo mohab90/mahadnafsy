@@ -6,6 +6,7 @@ import type { Course } from '../../../types';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { Modal } from '../../../../shared/ui/Modal';
 import { cairoDateOnly, cairoDay } from '../../../../shared/cairoDate';
+import { paymentMethodLabel } from '../../../../shared/paymentMethods';
 import { exportToExcel, type ExportColumn } from '../../../lib/exportUtils';
 import { useCertificateCatalog } from '../../../lib/certificateCatalog';
 import { branchLabels, normBranchKey } from '../../unified-client/constants';
@@ -121,7 +122,7 @@ function certificateExportRow(row: CertRow, typeLabel: string): Record<string, u
     nationality: row.nationality ? NATIONALITIES[row.nationality] || row.nationality : '',
     idNumber: row.idNumber || '', start: row.courseStartDate || row.suggestedStart || '', end: row.courseEndDate || row.suggestedEnd || '',
     price: row.due ?? row.systemPrice ?? row.price ?? '', paid: row.paid, remaining: row.remaining ?? '', currency: row.currency,
-    party: row.collectionParty || '', status: (STATUS_META[row.status] || STATUS_META.pending).label,
+    party: (row.collectionParty || '').split('، ').filter(Boolean).map(paymentMethodLabel).join('، '), status: (STATUS_META[row.status] || STATUS_META.pending).label,
     adminNote: row.adminNote || '', requestedAt: row.requestedAt ? cairoDay(row.requestedAt) : '', issuedAt: row.issuedAt ? cairoDay(row.issuedAt) : '',
     personalPhoto: row.personalPhotoUrl || '', idPhoto: row.idPhotoUrl || '',
   };
@@ -321,7 +322,7 @@ export default function CertRequestsTab({
           </select>
           <select value={partyFilter} onChange={e => setPartyFilter(e.target.value)} className={select} aria-label="جهة التحصيل">
             <option value="">كل جهات التحصيل</option>
-            {parties.map(party => <option key={party} value={party}>{party}</option>)}
+            {parties.map(party => <option key={party} value={party}>{paymentMethodLabel(party)}</option>)}
           </select>
           {hasFilters && (
             <button onClick={() => { setCertSearch(''); setCertTypeFilter('all'); setCertStatusFilter('all'); setBranchFilter(''); setOwnerFilter(''); setPartyFilter(''); }}
@@ -430,7 +431,7 @@ export default function CertRequestsTab({
                           ? <span className="font-extrabold text-red-600">{num(row.remaining)}</span>
                           : <span className="text-[11px] font-extrabold text-green-600">مكتمل ✓</span>}
                       </div>
-                      {row.collectionParty && <div className="line-clamp-2 text-[10px] text-gray-500" title={row.collectionParty}>التحصيل: {row.collectionParty}</div>}
+                      {row.collectionParty && <div className="line-clamp-2 text-[10px] text-gray-500" title={row.collectionParty}>التحصيل: {row.collectionParty.split('، ').map(paymentMethodLabel).join('، ')}</div>}
                     </div>
 
                     {/* Where it is, and what can be done */}
