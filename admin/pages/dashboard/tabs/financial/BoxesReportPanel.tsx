@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ArrowDownToLine, FileText, GitMerge, History, Loader2, Pencil, RefreshCw, RotateCcw, Trash2, Vault } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { cairoDateTime } from '../../../../../shared/cairoDate';
@@ -13,6 +14,8 @@ type Window = 1 | 7 | 15 | 30;
 type Box = {
   method: string; currency: string; totals: Record<Window, number>; counts: Record<Window, number>;
   yesterday: { total: number; count: number }; balance?: number; unlisted?: boolean;
+  /** Payments with no payment method at all: not a box, a list of payments to place. */
+  review?: boolean;
 };
 type Balances = { unboxedExpenses?: { currency: string; count: number; total: number }[]; canManage: boolean; totals: Record<string, number>; general: Record<string, number>; partners?: { key: string; name: string }[] };
 type BoxesReport = { branch: string | null; today: string; yesterday: string; windows: Record<Window, string>; boxes: Box[]; balances: Balances | null;
@@ -26,7 +29,10 @@ const KIND: Record<string, string> = {
   withdraw: 'سحب من خزنة', transfer: 'تحويل بين خزائن', merge: 'دمج خزنتين', void_withdrawal: 'إلغاء سحب', box_deleted: 'حذف خزنة', box_archived: 'أرشفة خزنة',
 };
 const num = (value: number) => value.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 });
-const unit = (currency: string) => (currency === 'EGP' ? 'ج.م' : currency);
+/** The brand box the system keeps itself reads in Arabic beside its name. */
+const boxName = (method: string) => (method === 'Paymob' ? 'Paymob (الدفع الإلكتروني بالكارت)' : method);
+const UNITS: Record<string, string> = { EGP: 'ج.م', SAR: 'ر.س', USD: '$' };
+const unit = (currency: string) => UNITS[currency] || currency;
 
 /**
  * «الخزائن — كل وسيلة دفع وفيها كام»: each box's CURRENT BALANCE beside what came in today, yesterday and over 7, 15 and 30
@@ -43,6 +49,7 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
   const [busy, setBusy] = useState('');
   const [withdrawing, setWithdrawing] = useState<Box | null>(null);
   const [merging, setMerging] = useState<Box | null>(null);
+  const navigate = useNavigate();
   const [statement, setStatement] = useState<Box | null>(null);
   const [info, setInfo] = useState('');
   const [mergeTarget, setMergeTarget] = useState('');
@@ -199,9 +206,26 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
                 const money = (value: number) => (
                   <span className={`font-bold ${value < 0 ? 'text-red-600' : value ? 'text-emerald-700' : 'text-gray-300'}`}>{num(value)} {unit(box.currency)}</span>
                 );
+                if (box.review) {
+                  return (
+                    <tr key={`${box.method}:${box.currency}`} className="border-t border-amber-200 bg-amber-50/70">
+                      <td className="px-3 py-2 font-bold text-amber-900">دفعات من غير وسيلة دفع
+                        <div className="text-[10px] font-normal text-amber-800">مش خزنة — دفعات اتسجلت من غير ما تتحدد وسيلة الدفع أو الخزنة، فمحتاجة مراجعة وتحديد.</div></td>
+                      {balances && (
+                        <td className="px-3 py-2 whitespace-nowrap">
+                          <span className="text-base font-extrabold text-amber-900">{num(box.balance ?? 0)} {unit(box.currency)}</span>
+                          <button type="button" onClick={() => navigate(`/dashboard/financial/orders?method=${encodeURIComponent(box.method)}`)} className="mr-2 rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100">اعرض الدفعات وراجعها</button>
+                        </td>
+                      )}
+                      <td className="px-3 py-2 whitespace-nowrap">{money(box.totals[1])}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{money(box.yesterday.total)}</td>
+                      {WINDOWS.filter(([days]) => days !== 1).map(([days]) => <td key={days} className="px-3 py-2 whitespace-nowrap">{money(box.totals[days])}</td>)}
+                    </tr>
+                  );
+                }
                 return (
                   <tr key={`${box.method}:${box.currency}`} className={`${index % 2 ? 'bg-gray-50' : 'bg-white'} border-t border-gray-100`}>
-                    <td className="px-3 py-2 font-bold text-gray-800">{box.method}{box.unlisted && <div className="text-[10px] font-normal text-amber-700">فلوس خزن مش مضافة في الإعدادات (أو دفعات قديمة)</div>}</td>
+                    <td className="px-3 py-2 font-bold text-gray-800">{boxName(box.method)}{box.unlisted && <div className="text-[10px] font-normal text-amber-700">فلوس خزن مش مضافة في الإعدادات (أو دفعات قديمة)</div>}</td>
                     {balances && (
                       <td className="px-3 py-2 whitespace-nowrap">
                         <span className={`text-base font-extrabold ${(box.balance ?? 0) < 0 ? 'text-red-600' : 'text-gray-900'}`}>{num(box.balance ?? 0)} {unit(box.currency)}</span>

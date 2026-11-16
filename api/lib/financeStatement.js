@@ -39,6 +39,19 @@ function previousPeriod(from, to) {
 }
 
 /** Rows of [key, amount, count] into the shape the report draws, largest first. */
+/** Payment methods typed over the years, read as one channel each (lib/paymentChannels.js): «TRANSFER» is «تحويل بنكي». */
+function mergeByChannel(rows) {
+  const { canonicalChannel } = require('./paymentChannels');
+  const merged = new Map();
+  for (const row of rows) {
+    const key = canonicalChannel(row.k);
+    const entry = merged.get(key) || { k: key, amount: 0, cnt: 0 };
+    entry.amount += Number(row.amount) || 0; entry.cnt += Number(row.cnt) || 0;
+    merged.set(key, entry);
+  }
+  return [...merged.values()];
+}
+
 const ranked = rows => rows
   .map(row => ({ key: row.k == null ? '' : String(row.k), amount: num(row.amount), count: Number(row.cnt) || 0 }))
   .filter(row => row.amount !== 0 || row.count)
@@ -199,7 +212,7 @@ async function buildFinanceStatement(db, { tenantId, from, to, scope = null, rat
     previous,
     byBranch: ranked(byBranch),
     byType: ranked(byType),
-    byMethod: ranked(byMethod),
+    byMethod: ranked(mergeByChannel(byMethod)),
     topItems: topItems.map(row => ({ name: String(row.k || ''), kind: row.kind, amount: num(row.amount), count: Number(row.cnt) || 0, clients: Number(row.clients) || 0 })),
     expensesByCategory: ranked(mergeByCategoryLabel(byCategory, await loadExpenseCategories(tenantId), 'k', ['amount', 'cnt'])),
     series: { unit: byDay ? 'day' : 'month', points: series },

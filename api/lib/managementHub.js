@@ -22,6 +22,7 @@ const { CONVERTED_SQL } = require('./leadStatuses');
 const { buildManagementReport } = require('./managementReport');
 const { buildDokkiReport } = require('./dokkiReports');
 const { listPresence, statusOf } = require('./staffPresence');
+const { leadSourceLabel } = require('./leadSourceLabels');
 const { listOnlineUsers } = require('./onlineUsers');
 
 const COURSE_MONEY = "(p.payment_type IS NULL OR UPPER(p.payment_type) <> 'CERTIFICATE')";
@@ -160,6 +161,19 @@ async function money(tenantId, r, branches, category = '') {
   };
 }
 
+/** The sources by their Arabic names: spellings of one source are added together, the biggest five kept. */
+function mergeSources(rows) {
+  const merged = new Map();
+  for (const row of rows) {
+    const label = leadSourceLabel(row.source);
+    const entry = merged.get(label) || { source: label, leads: 0, converted: 0 };
+    entry.leads += num(row.leads); entry.converted += num(row.converted);
+    merged.set(label, entry);
+  }
+  return [...merged.values()].sort((a, b) => b.leads - a.leads).slice(0, 5)
+    .map(entry => ({ ...entry, rate: entry.leads ? Math.round((entry.converted / entry.leads) * 1000) / 10 : 0 }));
+}
+
 // ── sales: leads, bookings, conversion and the team ──────────────────────────────────────────────────────────────────────────────────────────────────
 async function sales(tenantId, r, branches) {
   const lead = leadBranches(branches); const pay = paymentBranches(branches);
@@ -178,7 +192,7 @@ async function sales(tenantId, r, branches) {
     pool.query(
       `SELECT COALESCE(NULLIF(l.source, ''), 'غير محدد') AS source, COUNT(*) AS leads, COALESCE(SUM(l.status IN ${CONVERTED_SQL}), 0) AS converted
          FROM leads l WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND l.hidden = 0 AND l.created_at >= ? AND l.created_at < ?${lead.sql}
-        GROUP BY 1 ORDER BY leads DESC LIMIT 5`, [tenantId, curFrom, curTo, ...lead.params]),
+        GROUP BY 1 ORDER BY leads DESC LIMIT 40`, [tenantId, curFrom, curTo, ...lead.params]),
     // The sales team is the team report itself, so a figure here and on the team's own page are one figure (lib/teamDailyReport.js).
     cached(`figures:mgmt-hub-team:${tenantId}:${r.from}:${r.to}`, 60 * 1000, () => buildManagementReport({ tenantId, from: r.from, to: r.to, today: r.today })),
     pool.query(
@@ -194,7 +208,7 @@ async function sales(tenantId, r, branches) {
     leads: { total: newLeads, previous: num(leads.prev), change: pct(newLeads, num(leads.prev)), converted, conversionRate: newLeads ? Math.round((converted / newLeads) * 1000) / 10 : 0 },
     bookings: { total: num(bookings.cur), previous: num(bookings.prev), change: pct(num(bookings.cur), num(bookings.prev)), perLead: newLeads ? Math.round((num(bookings.cur) / newLeads) * 1000) / 10 : 0 },
     leadsByDay: days,
-    sources: sources.map(row => ({ source: row.source, leads: num(row.leads), converted: num(row.converted), rate: num(row.leads) ? Math.round((num(row.converted) / num(row.leads)) * 1000) / 10 : 0 })),
+    sources: mergeSources(sources),
     team: {
       totals: { bookings: num(salesTeam.team.bookings), installments: num(salesTeam.team.installments), moneyEgp: round(salesTeam.team.moneyEgp), calls: num(salesTeam.team.calls), followUpsOverdue: num(salesTeam.team.followUpsOverdue) },
       reps: salesTeam.reps.slice().sort((a, b) => num(b.moneyEgp) - num(a.moneyEgp)).slice(0, 10)
@@ -276,7 +290,7 @@ async function finance(tenantId, r, branches) {
     books: { unposted: num(unposted.n), unpostedEgp: round(unposted.egp) },
     boxes: listed ? {
       totalEgp: totalOf(listed.balances, 'EGP'),
-      top: listed.boxes.filter(box => box.currency === 'EGP').sort((a, b) => b.balance - a.balance).slice(0, 6).map(box => ({ method: box.method, balance: box.balance })),
+      top: listed.boxes.filter(box => box.currency === 'EGP' && !box.review).sort((a, b) => b.balance - a.balance).slice(0, 6).map(box => ({ method: box.method, balance: box.balance })),
     } : null,
   };
 }

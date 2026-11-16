@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, BarChart3, CalendarDays, CheckCircle2, GraduationCap, Landmark, RefreshCw, Users, Wallet } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { cairoDay } from '../../../../shared/cairoDate';
+import { DASHBOARD_MENU_GROUPS } from '../navigation';
 import type { NotifyFn } from '../../../types';
 
 /**
@@ -54,6 +55,9 @@ export const DEPARTMENT_OPTIONS: [string, string][] = [['', 'كل الأقسام
 const PAYROLL_LABEL: Record<string, string> = { DRAFT: 'مسودة', CALCULATED: 'اتحسب', APPROVED: 'معتمد', PAID: 'اتصرف', CANCELLED: 'ملغي' };
 const TONE: Record<string, string> = { red: 'border-red-200 bg-red-50 text-red-800', rose: 'border-rose-200 bg-rose-50 text-rose-800', amber: 'border-amber-200 bg-amber-50 text-amber-800', sky: 'border-sky-200 bg-sky-50 text-sky-800' };
 const STORAGE = 'mgmt-hub-filters';
+/** A screen key as the menu names it («management_hub» is «لوحة الإدارة»); a screen outside the menu reads «شاشة أخرى», never its key. */
+const SCREEN_LABELS: Record<string, string> = Object.fromEntries(DASHBOARD_MENU_GROUPS.flatMap(group => group.items.map(item => [item.key, item.label])));
+export const screenLabel = (key: string | null) => (key ? SCREEN_LABELS[key] || 'شاشة أخرى' : '');
 
 export const num = (value: number) => Math.round(value || 0).toLocaleString('ar-EG-u-nu-latn');
 export const egp = (value: number) => `${num(value)} ج.م`;
@@ -381,7 +385,7 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
               {live.data.staff.map(person => (
                 <span key={person.id} className="flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-xs">
                   <i className={`h-2 w-2 rounded-full ${person.status === 'online' ? 'bg-emerald-500' : 'bg-amber-400'}`} />
-                  <b className="text-gray-800">{person.name}</b>{person.screen && <span className="text-gray-400">{person.screen}</span>}
+                  <b className="text-gray-800">{person.name}</b>{person.screen && <span className="text-gray-400">{screenLabel(person.screen)}</span>}
                 </span>
               ))}
               {!live.data.staff.length && <p className="text-xs text-gray-400">مفيش حد فاتح دلوقتي</p>}

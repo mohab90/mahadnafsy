@@ -19,6 +19,7 @@ const { applyAlias, loadBoxAliases, registerAlias } = require('./boxAliases');
 const { CATCH_ALL, PAYMOB, currencyOfName, keyOf, loadBoxCatalog } = require('./boxCatalog');
 
 const GENERAL = '__general__';
+const UNSPECIFIED = 'غير محدد';
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const fail = (message, code, statusCode = 400) => Object.assign(new Error(message), { statusCode, code });
 
@@ -175,6 +176,8 @@ async function listBoxes(db, { tenantId, catalog: loaded = null }) {
   for (const box of boxes.values()) if (catalog.entries.some(entry => entry.key === box.method && entry.currency === box.currency)) box.listed = true;
   // An archived box (removeBox) is hidden while it holds nothing; money that comes into it again brings it back.
   const archived = await archivedKeys(db, tenantId);
+  // «غير محدد»: money from payments that carry no payment method at all. It is not a box anybody keeps — it is payments waiting for someone to say where they went.
+  for (const box of boxes.values()) if (box.method === UNSPECIFIED) box.review = true;
   return { boxes: [...boxes.values()].filter(box => !archived.has(`${box.method}|${box.currency}`) || Math.abs(box.balance) > 0.004), catalog, balances };
 }
 
@@ -403,4 +406,4 @@ async function recentEvents(db, { tenantId, limit = 30 }) {
   }));
 }
 
-module.exports = { GENERAL, archivedKeys, boxStatement, removeBox, assertBoxCovers, configuredBoxes, currencyOfName, currentBalances, listBoxes, logEvent, mergeBoxes, movementsByBox, recentEvents, resetAll, resetBox, setBoxBalance, setTotalBalance, sumsByBox, totalOf, writeBox };
+module.exports = { UNSPECIFIED, GENERAL, archivedKeys, boxStatement, removeBox, assertBoxCovers, configuredBoxes, currencyOfName, currentBalances, listBoxes, logEvent, mergeBoxes, movementsByBox, recentEvents, resetAll, resetBox, setBoxBalance, setTotalBalance, sumsByBox, totalOf, writeBox };

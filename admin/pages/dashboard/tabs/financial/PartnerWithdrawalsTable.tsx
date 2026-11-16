@@ -11,7 +11,7 @@ type PartnerSummary = { key: string; name: string; totals: Record<string, number
 type Report = { rows: Row[]; partners: PartnerSummary[] };
 
 const num = (value: number) => value.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 });
-const unit = (currency: string) => (currency === 'EGP' ? 'ج.م' : currency);
+const unit = (currency: string) => ({ EGP: 'ج.م', SAR: 'ر.س', USD: '$' } as Record<string, string>)[currency] || currency;
 const DIRECTION: Record<Row['kind'], string> = { partner: 'سحب شخصي', expense: 'مصروف', transfer: 'تحويل بين خزائن', other: 'حساب آخر' };
 
 /**

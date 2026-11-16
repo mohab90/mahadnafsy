@@ -11,7 +11,7 @@ type Statement = {
 };
 
 const num = (value: number) => value.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 });
-const unit = (currency: string) => (currency === 'EGP' ? 'ج.م' : currency);
+const unit = (currency: string) => ({ EGP: 'ج.م', SAR: 'ر.س', USD: '$' } as Record<string, string>)[currency] || currency;
 const KIND: Record<string, string> = {
   payment: 'دفعة', refund: 'مرتجع', withdraw: 'سحب', transfer_out: 'تحويل خارج', transfer_in: 'تحويل داخل', expense: 'مصروف',
 };

@@ -210,7 +210,7 @@ router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, require
       for (const box of listed.boxes) {
         const key = `${box.method}|${box.currency}`;
         if (!merged.has(key)) merged.set(key, emptyBox(box.method, box.currency));
-        Object.assign(merged.get(key), { balance: box.balance, listed: box.listed, unlisted: box.unlisted });
+        Object.assign(merged.get(key), { balance: box.balance, listed: box.listed, unlisted: box.unlisted, review: Boolean(box.review) });
       }
       // An archived box that holds nothing is not on the screen, whatever came into it in the last 30 days.
       const shown = new Set(listed.boxes.map(box => `${box.method}|${box.currency}`));
@@ -263,7 +263,8 @@ router.get('/api/admin/finance/box-options', requireAuth, requireAdminOrStaff, r
       seesBalances = scope.kind === 'all' && !scope.branchId;
     } catch { seesBalances = false; }
     const { boxes: every } = await listBoxes(pool, { tenantId: req.tenantId });
-    const options = every.map(box => ({ method: box.method, currency: box.currency, balance: seesBalances ? box.balance : null, unlisted: box.unlisted }));
+    // The review item is not a box money can be taken from.
+    const options = every.filter(box => !box.review).map(box => ({ method: box.method, currency: box.currency, balance: seesBalances ? box.balance : null, unlisted: box.unlisted }));
     res.json(options.sort((a, b) => a.method.localeCompare(b.method, 'ar') || a.currency.localeCompare(b.currency)));
   } catch (e) {
     logger.error('[finance/box-options]', e.message);

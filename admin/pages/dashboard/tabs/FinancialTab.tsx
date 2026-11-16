@@ -399,11 +399,15 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
           {/* FX Rates widget — the main books' only: a branch takes pounds,
               and «ليه بيظهرله فلوس بالريال» was this. */}
           {!branchFilter && <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs">
-            <span className="text-gray-500">ر.س =</span>
-            <span className={`font-bold ${fxFresh ? 'text-gray-800' : 'text-red-600'}`}>{fxFresh ? `${sarRate} ج.م` : 'غير متاح'}</span>
-            <span className="text-gray-400">|</span>
-            <span className="text-gray-500">$ =</span>
-            <span className={`font-bold ${fxFresh ? 'text-gray-800' : 'text-red-600'}`}>{fxFresh ? `${usdRate} ج.م` : 'غير متاح'}</span>
+            {fxFresh ? (
+              <>
+                <span className="text-gray-500">ر.س =</span>
+                <span className="font-bold text-gray-800">{sarRate} ج.م</span>
+                <span className="text-gray-400">|</span>
+                <span className="text-gray-500">$ =</span>
+                <span className="font-bold text-gray-800">{usdRate} ج.م</span>
+              </>
+            ) : <span className="font-bold text-red-600">سعر الصرف مش متسجل</span>}
             {canManageFinancial && <button onClick={refreshFxRates} disabled={fxRefreshing} title="تحديث أسعار الصرف من الإنترنت"
               className="mr-1 p-1 rounded-lg hover:bg-gray-200 transition disabled:opacity-50">
               {fxRefreshing
