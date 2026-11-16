@@ -7,6 +7,8 @@ class FinancialScopeError extends Error {
   constructor(message, status = 403, code = 'FINANCIAL_SCOPE_FORBIDDEN') {
     super(message);
     this.status = status;
+    // Routes read either name (e.statusCode in finance/budgets.js, e.status elsewhere): a scope refusal is a 403 whichever one a handler looks at.
+    this.statusCode = status;
     this.code = code;
   }
 }
