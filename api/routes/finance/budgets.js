@@ -216,6 +216,8 @@ router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, require
       const shown = new Set(listed.boxes.map(box => `${box.method}|${box.currency}`));
       for (const key of await archivedKeys(pool, req.tenantId)) if (!shown.has(key)) merged.delete(key);
       const current = listed.balances;
+      const unplaced = currency => round2(listed.boxes.filter(box => box.review && box.currency === currency).reduce((sum, box) => sum + box.balance, 0));
+      const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
       const currencies = [...new Set([...merged.values()].map(box => box.currency).concat([...current.keys()].map(currencyOf)))];
       // Expenses recorded with no box take nothing out of any box (15 Nov 2026: the form asks for one now) — said on the screen, so a box that reads too high is explained.
       const [unboxed] = await pool.query(
@@ -224,7 +226,9 @@ router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, require
         unboxedExpenses: unboxed.map(row => ({ currency: row.currency, count: Number(row.n) || 0, total: Math.round((Number(row.total) || 0) * 100) / 100 })),
         canManage: Boolean(req.isSuperAdmin || hasPermission(req.staffRecord, 'manage_financial')),
         partners: PARTNERS.map(({ key, name }) => ({ key, name })),
-        totals: Object.fromEntries(currencies.map(currency => [currency, totalOf(current, currency)])),
+        // The boxes' total leaves out the payments with no payment method (they are not in any box); they are said apart: «فلوس مستنية تحديد خزنة».
+        totals: Object.fromEntries(currencies.map(currency => [currency, round2(totalOf(current, currency) - unplaced(currency))])),
+        unplaced: Object.fromEntries(currencies.map(currency => [currency, unplaced(currency)]).filter(([, amount]) => amount)),
         general: Object.fromEntries(currencies.map(currency => [currency, current.get(`${GENERAL}|${currency}`)?.opening || 0])),
       };
     }

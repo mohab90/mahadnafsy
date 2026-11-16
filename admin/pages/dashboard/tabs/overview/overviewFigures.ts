@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { leadSourceLabel, namedSourceCounts } from '../../../../../shared/leadSourceLabel';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useAccess } from '../../../../hooks/useAccess';
 import type { Course, LeadItem, LeadStats, LeadStatus, StaffMember, SubscriberStats } from '../../../../types';
@@ -18,10 +19,7 @@ export type ModalRow = { label: string; sub?: string };
 
 /** «توزيع العملاء حسب المصدر»: the six biggest sources. */
 export function sourcesFromStats(bySource: Record<string, number>): [string, number][] {
-  return Object.entries(bySource)
-    .map(([source, count]): [string, number] => [source || 'غير محدد', Number(count) || 0])
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 6);
+  return namedSourceCounts(bySource).slice(0, 6);
 }
 
 /** «أداء فريق المبيعات»: each rep's leads and how many converted, whole table. */
@@ -86,7 +84,7 @@ export const cardRows = {
   },
   async leads(): Promise<ModalRow[]> {
     const rows = await mysqlAdmin.listLeadsPage(50, 0) as Array<{ name?: string; email?: string; source?: string; status?: string }>;
-    return rows.map(row => ({ label: row.name || row.email || '', sub: `${row.source || ''} · ${String(row.status || '').toLowerCase()}` }));
+    return rows.map(row => ({ label: row.name || row.email || '', sub: `${leadSourceLabel(row.source)} · ${String(row.status || '').toLowerCase()}` }));
   },
   async paidOrders(): Promise<ModalRow[]> {
     const rows = await mysqlAdmin.listAllOrders(100) as Array<{

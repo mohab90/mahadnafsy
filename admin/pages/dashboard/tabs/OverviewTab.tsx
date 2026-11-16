@@ -1,4 +1,5 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { leadSourceLabel, namedSourceCounts } from '../../../../shared/leadSourceLabel';
 import { cairoDateOnly, cairoMonthOnly, cairoDateTime, cairoDay, cairoDaysAgo, cairoWeekStart, cairoDaysAhead, cairoMonthProgress } from '../../../../shared/cairoDate';
 import {
   Activity, AlertCircle, BarChart3, BookOpen, Briefcase,
@@ -580,7 +581,7 @@ export default function OverviewTab({
               // ── End reception_daqqi overview ────────────────────────────
 
               const { newLeads, contactedLeads, convertedLeads } = statusCounts(leadStats, leads);
-              const sourceRows = leadStats?.bySource ? sourcesFromStats(leadStats.bySource) : leadsBySource;
+              const sourceRows = leadStats?.bySource ? sourcesFromStats(leadStats.bySource) : namedSourceCounts(leadsBySource).slice(0, 6);
               const salesRows = leadStats?.byOwner ? salesFromStats(staffMembers, leadStats.byOwner) : salesStats;
               const enrollmentRows = subscriberStats?.byCourse ? enrollmentsFromStats(courses, subscriberStats.byCourse) : courseEnrollments;
               const newestRows = newestLeads ?? recentLeads;
@@ -835,7 +836,7 @@ export default function OverviewTab({
                               <tr key={lead.id} className="border-b border-gray-50 hover:bg-gray-50 transition">
                                 <td className="py-2.5 pr-2 font-medium text-gray-800">{lead.name}</td>
                                 <td className="py-2.5 text-gray-500 text-xs">{lead.phone}</td>
-                                <td className="py-2.5 text-gray-500 text-xs">{lead.source}</td>
+                                <td className="py-2.5 text-gray-500 text-xs">{leadSourceLabel(lead.source)}</td>
                                 <td className="py-2.5">
                                   <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${lead.status === 'new' ? 'bg-blue-50 text-blue-700' : lead.status === 'contacted' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>
                                     {lead.status === 'new' ? 'جديد' : lead.status === 'contacted' ? 'تم التواصل' : 'محول'}

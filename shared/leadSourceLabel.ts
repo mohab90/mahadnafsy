@@ -1,0 +1,40 @@
+/**
+ * A lead's source as the screens name it — the twin of api/lib/leadSourceLabels.js (a test keeps the two lists equal). The stored text is free: the CRM's Arabic names and
+ * the codes forms and integrations write (website, contact_form, facebook…). A code reads as its Arabic name, never as itself.
+ */
+export const LEAD_SOURCE_NAMES: Record<string, string> = {
+  whatsapp: 'واتساب', whatsapp_inbound: 'واتساب (رسالة واردة)', facebook: 'فيسبوك', instagram: 'إنستغرام', tiktok: 'تيك توك', google: 'جوجل',
+  website: 'الموقع', contact_form: 'نموذج تواصل الموقع', referral: 'توصية', manual: 'إضافة يدوية', profile: 'الملف الشخصي', payment_method: 'تسجيل دفع',
+  ai_chat: 'شات الـAI', csv: 'استيراد CSV', google_sheet: 'جدول Google Sheet', login: 'تسجيل دخول', other: 'أخرى',
+};
+const ALIAS: Record<string, string> = {
+  'شات الai': 'ai_chat', 'استيراد csv': 'csv', 'google sheet': 'google_sheet', 'جدول google sheet': 'google_sheet', 'تسجيل دخول': 'login', 'توصيه': 'referral', 'توصية': 'referral',
+  'الموقع': 'website', 'واتساب': 'whatsapp', 'فيسبوك': 'facebook', 'انستغرام': 'instagram', 'إنستغرام': 'instagram', 'جوجل': 'google', 'اخري': 'other', 'أخرى': 'other',
+};
+
+function sourceCode(raw: string | null | undefined): string | null {
+  const text = String(raw ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (!text) return 'other';
+  if (LEAD_SOURCE_NAMES[text]) return text;
+  const plain = String(raw).trim().toLowerCase().replace(/\s+/g, ' ');
+  if (ALIAS[plain]) return ALIAS[plain];
+  if (/face ?book|fb|فيس/.test(plain)) return 'facebook';
+  if (/insta|انستا/.test(plain)) return 'instagram';
+  if (/whats|واتس/.test(plain)) return 'whatsapp';
+  return null;
+}
+
+/** The Arabic name of a source; Arabic text stays as typed, a Latin code nobody mapped reads «أخرى». */
+export function leadSourceLabel(raw: string | null | undefined): string {
+  const code = sourceCode(raw);
+  if (code) return LEAD_SOURCE_NAMES[code];
+  return /[\u0600-\u06FF]/.test(String(raw)) ? String(raw).trim() : LEAD_SOURCE_NAMES.other;
+}
+
+/** Counts by stored source, added up by name, biggest first. */
+export function namedSourceCounts(counts: Record<string, number> | [string, number][]): [string, number][] {
+  const entries: [string, number][] = Array.isArray(counts) ? counts : Object.entries(counts);
+  const merged = new Map<string, number>();
+  for (const [source, count] of entries) merged.set(leadSourceLabel(source), (merged.get(leadSourceLabel(source)) || 0) + (Number(count) || 0));
+  return [...merged].sort((a, b) => b[1] - a[1]);
+}

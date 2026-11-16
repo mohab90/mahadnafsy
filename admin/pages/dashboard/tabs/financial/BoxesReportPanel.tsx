@@ -17,7 +17,7 @@ type Box = {
   /** Payments with no payment method at all: not a box, a list of payments to place. */
   review?: boolean;
 };
-type Balances = { unboxedExpenses?: { currency: string; count: number; total: number }[]; canManage: boolean; totals: Record<string, number>; general: Record<string, number>; partners?: { key: string; name: string }[] };
+type Balances = { unplaced?: Record<string, number>; unboxedExpenses?: { currency: string; count: number; total: number }[]; canManage: boolean; totals: Record<string, number>; general: Record<string, number>; partners?: { key: string; name: string }[] };
 type BoxesReport = { branch: string | null; today: string; yesterday: string; windows: Record<Window, string>; boxes: Box[]; balances: Balances | null;
   /** The Dokki branch's view: the current balance of the cash box (cash is counted only there), the same figure the institute's screen shows. */
   cashBalances?: { method: string; currency: string; balance: number }[] };
@@ -162,6 +162,7 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
             <div key={currency} className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
               <p className="text-xs font-bold text-emerald-800">الرصيد العام الحالي ({unit(currency)})</p>
               <p className="mt-1 text-2xl font-extrabold text-emerald-900">{num(total)} {unit(currency)}</p>
+              {balances.unplaced?.[currency] ? <p className="text-[11px] font-bold text-amber-700">فلوس مستنية تحديد خزنة: {num(balances.unplaced[currency])} {unit(currency)} (مش داخلة في الرصيد ده)</p> : null}
               {balances.general[currency] ? <p className="text-[11px] text-emerald-700">منه تسوية عامة {num(balances.general[currency])}</p> : null}
               {canManage && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -257,7 +258,7 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
                 return (
                   <tr key={currency}>
                     <td className="px-3 py-2 text-emerald-900">الإجمالي{currencies.length > 1 ? ` (${currency})` : ''}</td>
-                    {balances && <td className="px-3 py-2 whitespace-nowrap text-emerald-900">{num(sum(box => box.balance ?? 0))} {unit(currency)}</td>}
+                    {balances && <td className="px-3 py-2 whitespace-nowrap text-emerald-900">{num(sum(box => (box.review ? 0 : box.balance ?? 0)))} {unit(currency)}</td>}
                     <td className="px-3 py-2 whitespace-nowrap text-emerald-800">{num(sum(box => box.totals[1]))} {unit(currency)}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-emerald-800">{num(sum(box => box.yesterday.total))} {unit(currency)}</td>
                     {WINDOWS.filter(([days]) => days !== 1).map(([days]) => (

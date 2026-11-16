@@ -18,7 +18,7 @@ type Finance = {
   byType: { label: string; egp: number; payments: number }[];
   waiting: { payments: { count: number; egp: number }; refunds: { count: number; egp: number } };
   books: { unposted: number; unpostedEgp: number };
-  boxes: { totalEgp: number; top: { method: string; balance: number }[] } | null;
+  boxes: { totalEgp: number; unplacedEgp: number; top: { method: string; balance: number }[] } | null;
 };
 const STORAGE = 'finance-summary-filters';
 
@@ -81,7 +81,7 @@ export function FinancialSummaryPanel() {
         <Kpi label="الداخل (تحصيل)" value={m ? egp(m.revenue.total) : '…'} change={m?.revenue.change} sub={m ? `${num(m.revenue.payments)} دفعة` : undefined} tone="text-emerald-700" onClick={() => go('/dashboard/financial/orders')} />
         <Kpi label="المصروفات" value={m ? egp(m.expenses.total) : '…'} change={m?.expenses.change} goodWhenUp={false} tone="text-rose-700" onClick={() => go('/dashboard/financial/expenses')} />
         <Kpi label="الصافي" value={m ? egp(net) : '…'} change={m?.net.change} sub={margin === null ? undefined : `هامش ${margin}%`} tone={net < 0 ? 'text-red-600' : 'text-gray-900'} onClick={() => go('/dashboard/financial/pl')} />
-        <Kpi label="رصيد الخزائن" value={f?.boxes ? egp(f.boxes.totalEgp) : f ? 'للحسابات الرئيسية' : '…'} tone="text-sky-700" onClick={() => go('/dashboard/financial/boxes')} />
+        <Kpi label="رصيد الخزائن" value={f?.boxes ? egp(f.boxes.totalEgp) : f ? 'للحسابات الرئيسية' : '…'} sub={f?.boxes?.unplacedEgp ? `فلوس مستنية تحديد خزنة: ${egp(f.boxes.unplacedEgp)}` : undefined} tone="text-sky-700" onClick={() => go('/dashboard/financial/boxes')} />
         <Kpi label="متأخر على العملاء" value={c ? egp(c.overdue.egp) : '…'} sub={c ? `${num(c.overdue.clients)} عميل` : undefined} tone="text-amber-700" onClick={() => go('/dashboard/financial/outstanding')} />
       </div>
 

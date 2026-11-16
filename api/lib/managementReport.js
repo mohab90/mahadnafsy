@@ -15,6 +15,7 @@ const { addDaysToDateOnly, cairoDayStartUtc } = require('./dates');
 const { buildTeamDailyReport } = require('./teamDailyReport');
 const { buildDaqqiTeamReport, buildTagamoaTeamReport, buildOnlineTeamReport, buildSupportTeamReport, MONEY_EGP } = require('./teamReports');
 const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
+const { leadSourceLabel } = require('./leadSourceLabels');
 
 const num = value => Number(value) || 0;
 
@@ -29,6 +30,19 @@ const TYPE_LABELS = {
   COURSE: 'كورسات ومسارات', BUNDLE: 'كورسات ومسارات', CERTIFICATE: 'شهادات', CONSULTATION: 'استشارات',
   BOOK: 'كتب', CARNEH: 'كارنيهات', OTHER: 'أخرى',
 };
+
+/** The sources by their Arabic names (lib/leadSourceLabels.js), spellings of one source added together. */
+function namedSources(rows) {
+  const merged = new Map();
+  for (const row of rows) {
+    const label = leadSourceLabel(row.source);
+    const entry = merged.get(label) || { source: label, leads: 0, converted: 0 };
+    entry.leads += num(row.leads); entry.converted += num(row.converted);
+    merged.set(label, entry);
+  }
+  return [...merged.values()].sort((a, b) => b.leads - a.leads)
+    .map(entry => ({ ...entry, rate: entry.leads ? Math.round((entry.converted / entry.leads) * 1000) / 10 : 0 }));
+}
 
 function groupInto(rows, labelOf) {
   const out = new Map();
@@ -124,10 +138,7 @@ async function buildManagementReport({ tenantId, from, to, today }, db = pool) {
       item: row.item, title: row.title || '—', kind: row.kind,
       bookings: num(row.bookings), clients: num(row.clients), moneyEgp: Math.round(num(row.moneyEgp)),
     })),
-    topSources: sources.map(row => ({
-      source: row.source, leads: num(row.leads), converted: num(row.converted),
-      rate: num(row.leads) ? Math.round((num(row.converted) / num(row.leads)) * 1000) / 10 : 0,
-    })),
+    topSources: namedSources(sources),
     leaders: {
       salesByMoney: top(sales.reps, 'moneyEgp'),
       salesByCalls: top(sales.reps, 'calls'),

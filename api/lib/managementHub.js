@@ -289,7 +289,8 @@ async function finance(tenantId, r, branches) {
     waiting: { payments: { count: num(waiting.n), egp: round(waiting.egp) }, refunds: { count: num(refunds.n), egp: round(refunds.egp) } },
     books: { unposted: num(unposted.n), unpostedEgp: round(unposted.egp) },
     boxes: listed ? {
-      totalEgp: totalOf(listed.balances, 'EGP'),
+      totalEgp: Math.round((totalOf(listed.balances, 'EGP') - listed.boxes.filter(box => box.review && box.currency === 'EGP').reduce((sum, box) => sum + box.balance, 0)) * 100) / 100,
+      unplacedEgp: listed.boxes.filter(box => box.review && box.currency === 'EGP').reduce((sum, box) => sum + box.balance, 0),
       top: listed.boxes.filter(box => box.currency === 'EGP' && !box.review).sort((a, b) => b.balance - a.balance).slice(0, 6).map(box => ({ method: box.method, balance: box.balance })),
     } : null,
   };

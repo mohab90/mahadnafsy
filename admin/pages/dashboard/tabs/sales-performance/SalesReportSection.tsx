@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { leadSourceLabel } from '../../../../../shared/leadSourceLabel';
 import { rangeStartDate } from '../../../../lib/rangeStart';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { STATUS_CFG } from '../leadUtils';
@@ -57,7 +58,7 @@ export default function SalesReportSection() {
     const total = rows.reduce((sum, row) => sum + row.n, 0);
     const count = (key: 'status' | 'source') => {
       const map = new Map<string, number>();
-      rows.forEach(row => map.set(row[key], (map.get(row[key]) || 0) + row.n));
+      rows.forEach(row => { const name = key === 'source' ? leadSourceLabel(row.source) : row[key]; map.set(name, (map.get(name) || 0) + row.n); });
       return [...map].map(([name, value]) => ({ name: key === 'status' ? statusLabel(name) : name, value })).sort((a, b) => b.value - a.value);
     };
     const converted = rows.filter(row => row.status === 'converted').reduce((sum, row) => sum + row.n, 0);
