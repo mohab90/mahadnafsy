@@ -21,7 +21,7 @@ const { loadExpenseCategories, expenseCategoryLabel } = require('../../lib/expen
 const { hasPermission } = require('../../constants/permissions');
 const { boxOf, loadBoxCatalog } = require('../../lib/boxCatalog');
 const { isDokkiCashBox } = require('../../lib/paymentApprovalPolicy');
-const { GENERAL, listBoxes, mergeBoxes, recentEvents, resetAll, resetBox, setBoxBalance, setTotalBalance, totalOf } = require('../../lib/boxBalances');
+const { GENERAL, archivedKeys, boxStatement, listBoxes, mergeBoxes, recentEvents, removeBox, resetAll, resetBox, setBoxBalance, setTotalBalance, totalOf } = require('../../lib/boxBalances');
 const { PARTNERS, listWithdrawals, voidWithdrawal, withdraw } = require('../../lib/boxWithdrawals');
 
 const router = Router();
@@ -212,9 +212,16 @@ router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, require
         if (!merged.has(key)) merged.set(key, emptyBox(box.method, box.currency));
         Object.assign(merged.get(key), { balance: box.balance, listed: box.listed, unlisted: box.unlisted });
       }
+      // An archived box that holds nothing is not on the screen, whatever came into it in the last 30 days.
+      const shown = new Set(listed.boxes.map(box => `${box.method}|${box.currency}`));
+      for (const key of await archivedKeys(pool, req.tenantId)) if (!shown.has(key)) merged.delete(key);
       const current = listed.balances;
       const currencies = [...new Set([...merged.values()].map(box => box.currency).concat([...current.keys()].map(currencyOf)))];
+      // Expenses recorded with no box take nothing out of any box (15 Nov 2026: the form asks for one now) — said on the screen, so a box that reads too high is explained.
+      const [unboxed] = await pool.query(
+        `SELECT currency, COUNT(*) AS n, SUM(amount) AS total FROM expenses WHERE tenant_id = ? AND deleted_at IS NULL AND (box_method IS NULL OR box_method = '') GROUP BY currency`, [req.tenantId]);
       balances = {
+        unboxedExpenses: unboxed.map(row => ({ currency: row.currency, count: Number(row.n) || 0, total: Math.round((Number(row.total) || 0) * 100) / 100 })),
         canManage: Boolean(req.isSuperAdmin || hasPermission(req.staffRecord, 'manage_financial')),
         partners: PARTNERS.map(({ key, name }) => ({ key, name })),
         totals: Object.fromEntries(currencies.map(currency => [currency, totalOf(current, currency)])),
@@ -318,6 +325,20 @@ router.post('/api/admin/finance/boxes/total', ...mainBooks, boxChange((db, { ten
 router.post('/api/admin/finance/boxes/reset-all', ...mainBooks, boxChange((db, { tenantId, actor, body }) => resetAll(db, { tenantId, currency: body.currency, note: body.note, actor }), 'box_reset_all'));
 // «سحب من الرصيد»: money out of a box, directed to an account (a partner's drawings, an expense, any account) or to another box.
 router.post('/api/admin/finance/boxes/withdraw', ...mainBooks, boxChange((db, { tenantId, actor, body }) => withdraw(db, { tenantId, actor, today: dateOnlyInTimeZone(), input: body }), 'box_withdraw'));
+// «حذف خزنة»: no movement and no balance → deleted; any history → archived (hidden, never lost). The confirmation is the screen's.
+router.post('/api/admin/finance/boxes/remove', ...mainBooks, boxChange((db, { tenantId, actor, body }) => removeBox(db, { tenantId, method: body.method, currency: body.currency, actor }), 'box_remove'));
+// One box's statement: opening, in, out, balance — and the movements behind them.
+router.get('/api/admin/finance/boxes/statement', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+  try {
+    const scope = resolveFinancialScope(req, { requestedBranch: null });
+    if (scope.branchId || scope.kind !== 'all') return res.status(403).json({ error: 'كشف الخزنة من الحسابات الرئيسية بس', code: 'BOXES_MAIN_BOOKS_ONLY' });
+    res.json(await boxStatement(pool, { tenantId: req.tenantId, method: String(req.query.method || ''), currency: req.query.currency }));
+  } catch (e) {
+    const status = e.statusCode || 500;
+    if (status >= 500) logger.error('[finance/boxes/statement]', e.message);
+    res.status(status).json({ error: status < 500 ? e.message : 'Internal server error', code: e.code });
+  }
+});
 router.post('/api/admin/finance/boxes/withdrawals/void', ...mainBooks, boxChange((db, { tenantId, actor, body }) => voidWithdrawal(db, { tenantId, id: String(body.id || ''), actor, today: dateOnlyInTimeZone() }), 'box_withdraw_void'));
 // «دمج»: one box is another's. The balances are added, nothing else changes.
 router.post('/api/admin/finance/boxes/merge', ...mainBooks, boxChange(async (db, { tenantId, actor, body }) => {

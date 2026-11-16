@@ -16,7 +16,7 @@
 const { uuidv4 } = require('./id');
 const { canonicalChannel } = require('./paymentChannels');
 const { applyAlias, loadBoxAliases, registerAlias } = require('./boxAliases');
-const { CATCH_ALL, currencyOfName, keyOf, loadBoxCatalog } = require('./boxCatalog');
+const { CATCH_ALL, PAYMOB, currencyOfName, keyOf, loadBoxCatalog } = require('./boxCatalog');
 
 const GENERAL = '__general__';
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
@@ -25,22 +25,34 @@ const fail = (message, code, statusCode = 400) => Object.assign(new Error(messag
 const PAID = "(p.status = 'paid' OR p.status IS NULL)";
 
 /**
- * What is in a box beyond its opening, by (box, currency): the paid payments merged from their raw spellings and read through the box aliases,
- * less what was withdrawn from it and the expenses recorded against it, and plus what was transferred in (lib/boxWithdrawals.js). `since` limits all of it
- * to what was entered after it.
+ * What moved in and out of each box beyond its opening, line by line: Map `${box}|${currency}` → Map(line → signed amount). The lines are the box statement's rows
+ * (payments in; refunds; money taken out by withdrawal kind and account — salaries, advances, a partner's drawings; transfers; expenses). `since` limits all of it to what was
+ * entered after it. sumsByBox adds the lines of a box up, so the statement and the balance can never disagree.
+ *   payments        the paid payments merged from their raw spellings and read through the box aliases (a refund of part of one is its own negative row, line «refunds»)
+ *   refunds         partial refunds (negative payment rows) and a payment refunded in full after the box's baseline that the opening already held
+ *   withdraw:…      what was withdrawn from the box and the expenses chosen as its direction (lib/boxWithdrawals.js)
+ *   transfer_out / transfer_in   between boxes of one currency
+ *   expenses        recorded against the box (expenses.box_method)
  */
-async function sumsByBox(db, { tenantId, since = null, catalog = null }) {
+async function movementsByBox(db, { tenantId, since = null, catalog = null }) {
   const boxes = catalog || await loadBoxCatalog(db, tenantId);
+  const lines = new Map();
+  const add = (key, line, amount) => {
+    if (!lines.has(key)) lines.set(key, new Map());
+    if (!amount) return;
+    const box = lines.get(key);
+    box.set(line, round2((box.get(line) || 0) + amount));
+  };
   const [rows] = await db.query(
-    `SELECT p.payment_method AS method, p.currency, SUM(p.amount) AS total
+    `SELECT p.payment_method AS method, p.currency, SUM(CASE WHEN p.amount >= 0 THEN p.amount ELSE 0 END) AS total, SUM(CASE WHEN p.amount < 0 THEN p.amount ELSE 0 END) AS refunded
        FROM payments p
       WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND ${PAID}${since ? ' AND p.created_at > ?' : ''}
       GROUP BY p.payment_method, p.currency`,
     since ? [tenantId, since] : [tenantId]);
-  const sums = new Map();
   for (const row of rows) {
     const key = keyOf(row.method, row.currency, boxes);
-    sums.set(key, round2((sums.get(key) || 0) + Number(row.total)));
+    add(key, 'payments', Number(row.total));
+    add(key, 'refunds', Number(row.refunded));
   }
   // A payment refunded in full is flipped to «refunded», so it drops out of the sums above. Made after the baseline that is right (it came in and went out). Made
   // before it, the opening already holds it, so what went back after the baseline (the refund's entry in the journal) is taken out here.
@@ -50,22 +62,20 @@ async function sumsByBox(db, { tenantId, since = null, catalog = null }) {
         WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.status = 'refunded' AND p.created_at <= ?
           AND EXISTS (SELECT 1 FROM journal_entries je WHERE je.tenant_id = p.tenant_id AND je.ref_type = 'refund' AND je.ref_id = p.id AND je.created_at > ?)
         GROUP BY p.payment_method, p.currency`, [tenantId, since, since]);
-    for (const row of givenBack) {
-      const key = keyOf(row.method, row.currency, boxes);
-      sums.set(key, round2((sums.get(key) || 0) - Number(row.total)));
-    }
+    for (const row of givenBack) add(keyOf(row.method, row.currency, boxes), 'refunds', -Number(row.total));
   }
   const [taken] = await db.query(
-    `SELECT method, to_method, currency, kind, SUM(amount) AS total FROM box_withdrawals
+    `SELECT method, to_method, currency, kind, account_name, SUM(amount) AS total FROM box_withdrawals
       WHERE tenant_id = ? AND voided_at IS NULL${since ? ' AND created_at > ?' : ''}
-      GROUP BY method, to_method, currency, kind`,
+      GROUP BY method, to_method, currency, kind, account_name`,
     since ? [tenantId, since] : [tenantId]);
   for (const row of taken) {
     const out = keyOf(row.method, row.currency, boxes, { stored: true });
-    sums.set(out, round2((sums.get(out) || 0) - Number(row.total)));
-    if (row.kind === 'transfer' && row.to_method) {
-      const into = keyOf(row.to_method, row.currency, boxes, { stored: true });
-      sums.set(into, round2((sums.get(into) || 0) + Number(row.total)));
+    if (row.kind === 'transfer') {
+      add(out, 'transfer_out', -Number(row.total));
+      if (row.to_method) add(keyOf(row.to_method, row.currency, boxes, { stored: true }), 'transfer_in', Number(row.total));
+    } else {
+      add(out, `withdraw:${row.kind}:${row.account_name || ''}`, -Number(row.total));
     }
   }
   // An expense leaves the box it was recorded against (expenses.box_method); a deleted one has already given it back.
@@ -74,9 +84,15 @@ async function sumsByBox(db, { tenantId, since = null, catalog = null }) {
       WHERE tenant_id = ? AND deleted_at IS NULL AND box_method IS NOT NULL AND box_method <> ''${since ? ' AND created_at > ?' : ''}
       GROUP BY box_method, currency`,
     since ? [tenantId, since] : [tenantId]);
-  for (const row of spent) {
-    const key = keyOf(row.method, row.currency, boxes);
-    sums.set(key, round2((sums.get(key) || 0) - Number(row.total)));
+  for (const row of spent) add(keyOf(row.method, row.currency, boxes), 'expenses', -Number(row.total));
+  return lines;
+}
+
+/** What is in each box beyond its opening, by (box, currency): the lines of movementsByBox added up. */
+async function sumsByBox(db, { tenantId, since = null, catalog = null }) {
+  const sums = new Map();
+  for (const [key, box] of await movementsByBox(db, { tenantId, since, catalog })) {
+    sums.set(key, round2([...box.values()].reduce((sum, amount) => sum + amount, 0)));
   }
   return sums;
 }
@@ -157,7 +173,14 @@ async function listBoxes(db, { tenantId, catalog: loaded = null }) {
   for (const entry of catalog.entries) put(entry.key, entry.currency, null, true);
   if (catalog.active) put(CATCH_ALL, 'EGP', null, false);
   for (const box of boxes.values()) if (catalog.entries.some(entry => entry.key === box.method && entry.currency === box.currency)) box.listed = true;
-  return { boxes: [...boxes.values()], catalog, balances };
+  // An archived box (removeBox) is hidden while it holds nothing; money that comes into it again brings it back.
+  const archived = await archivedKeys(db, tenantId);
+  return { boxes: [...boxes.values()].filter(box => !archived.has(`${box.method}|${box.currency}`) || Math.abs(box.balance) > 0.004), catalog, balances };
+}
+
+async function archivedKeys(db, tenantId) {
+  const [rows] = await db.query('SELECT method, currency FROM box_archive WHERE tenant_id = ?', [tenantId]).catch(() => [[]]);
+  return new Set(rows.map(row => `${row.method}|${row.currency}`));
 }
 
 const totalOf = (balances, currency) => round2([...balances].filter(([key]) => key.endsWith(`|${currency}`)).reduce((sum, [, value]) => sum + value.balance, 0));
@@ -206,6 +229,103 @@ async function mergeBoxes(db, { tenantId, from, into, note = '', actor = null })
     moved.push({ currency, balance: want });
   }
   return { into: survivor, balances: moved };
+}
+
+const LINE_LABEL = { payments: 'دفعات داخلة', refunds: 'مرتجعات', transfer_in: 'تحويلات داخلة من خزن تانية', transfer_out: 'تحويلات خارجة لخزن تانية', expenses: 'مصروفات' };
+const KIND_LABEL = { partner: 'سحب شريك', expense: 'سحب على مصروف', other: 'سحب على حساب' };
+const lineOf = line => {
+  if (LINE_LABEL[line]) return { key: line, label: LINE_LABEL[line] };
+  const [, kind, account] = line.split(':');
+  return { key: line, label: account ? `${account} (${KIND_LABEL[kind] || 'سحب'})` : (KIND_LABEL[kind] || 'سحب') };
+};
+
+/**
+ * One box's statement since its baseline: the opening, what came in, what went out, the balance — each line of movementsByBox by its name, so that
+ * opening + in - out is the very balance currentBalances reports (the test and the screen both check it). `rows` are the movements themselves, newest first.
+ */
+async function boxStatement(db, { tenantId, method, currency, limit = 200 }) {
+  const cur = cleanCurrency(currency);
+  const catalog = await loadBoxCatalog(db, tenantId);
+  const key = keyOf(method, cur, catalog, { stored: true });
+  const balances = await currentBalances(db, { tenantId, catalog });
+  const held = balances.get(key) || { balance: 0, opening: 0, since: null };
+  const lines = (await movementsByBox(db, { tenantId, since: held.since, catalog })).get(key) || new Map();
+  const entries = [...lines].map(([line, amount]) => ({ ...lineOf(line), amount }));
+  const incoming = entries.filter(entry => entry.amount > 0);
+  const outgoing = entries.filter(entry => entry.amount < 0).map(entry => ({ ...entry, amount: -entry.amount }));
+  const totalIn = round2(incoming.reduce((sum, entry) => sum + entry.amount, 0));
+  const totalOut = round2(outgoing.reduce((sum, entry) => sum + entry.amount, 0));
+  const computed = round2(held.opening + totalIn - totalOut);
+  return {
+    method: key.slice(0, key.lastIndexOf('|')), currency: cur, since: held.since, opening: held.opening, in: incoming, out: outgoing, totalIn, totalOut,
+    balance: held.balance, addsUp: Math.abs(computed - held.balance) < 0.005,
+    rows: await recentMovements(db, { tenantId, key, catalog, since: held.since, limit }),
+  };
+}
+
+/** The movements behind a statement, newest first: payments in, refunds, withdrawals, transfers and expenses of the box since its baseline. */
+async function recentMovements(db, { tenantId, key, catalog, since, limit }) {
+  const rows = [];
+  const mine = (method, currency, options) => keyOf(method, currency, catalog, options) === key;
+  const [payments] = await db.query(
+    `SELECT p.payment_method AS method, p.currency, p.amount, p.created_at AS at, p.receipt_no, p.transaction_id
+       FROM payments p WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND ${PAID}${since ? ' AND p.created_at > ?' : ''} ORDER BY p.created_at DESC LIMIT 20000`,
+    since ? [tenantId, since] : [tenantId]);
+  for (const row of payments) {
+    if (!mine(row.method, row.currency)) continue;
+    rows.push({ at: row.at, kind: Number(row.amount) < 0 ? 'refund' : 'payment', amount: Number(row.amount), note: row.receipt_no ? `إيصال ${row.receipt_no}` : (row.transaction_id || '') });
+    if (rows.length >= limit) break;
+  }
+  const [taken] = await db.query(
+    `SELECT method, to_method, currency, kind, account_name, amount, note, created_at AS at FROM box_withdrawals
+      WHERE tenant_id = ? AND voided_at IS NULL${since ? ' AND created_at > ?' : ''} ORDER BY created_at DESC LIMIT 5000`, since ? [tenantId, since] : [tenantId]);
+  for (const row of taken) {
+    if (mine(row.method, row.currency, { stored: true })) {
+      rows.push({ at: row.at, kind: row.kind === 'transfer' ? 'transfer_out' : 'withdraw', amount: -Number(row.amount), note: row.kind === 'transfer' ? `إلى ${row.to_method}` : `${row.account_name || ''} ${row.note || ''}`.trim() });
+    }
+    if (row.kind === 'transfer' && row.to_method && mine(row.to_method, row.currency, { stored: true })) rows.push({ at: row.at, kind: 'transfer_in', amount: Number(row.amount), note: `من ${row.method}` });
+  }
+  const [spent] = await db.query(
+    `SELECT box_method AS method, currency, amount, description, created_at AS at FROM expenses
+      WHERE tenant_id = ? AND deleted_at IS NULL AND box_method IS NOT NULL AND box_method <> ''${since ? ' AND created_at > ?' : ''} ORDER BY created_at DESC LIMIT 5000`, since ? [tenantId, since] : [tenantId]);
+  for (const row of spent) if (mine(row.method, row.currency)) rows.push({ at: row.at, kind: 'expense', amount: -Number(row.amount), note: row.description || '' });
+  return rows.sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, limit);
+}
+
+/**
+ * «حذف خزنة»: a box that holds nothing and never had a movement is deleted — off the institute's list (الإعدادات ← وسائل الدفع) and its zero opening row gone. One that has history is
+ * ARCHIVED: hidden from the boxes and the pickers while it is at zero, and nothing it recorded is touched. A box with a balance is refused: move it or count it to zero first.
+ * Paymob, which the system itself keeps, is only ever archived.
+ */
+async function removeBox(db, { tenantId, method, currency, actor = null }) {
+  const cur = cleanCurrency(currency);
+  const catalog = await loadBoxCatalog(db, tenantId);
+  const key = keyOf(method, cur, catalog, { stored: true });
+  const box = key.slice(0, key.lastIndexOf('|'));
+  if (box === CATCH_ALL) throw fail('«أخرى» مش خزنة تتحذف — هي بتجمع فلوس الخزن اللي اتشالت', 'BOX_PROTECTED');
+  const balances = await currentBalances(db, { tenantId, lock: true, catalog });
+  const held = balances.get(key) || { balance: 0, opening: 0 };
+  if (Math.abs(held.balance) > 0.004) throw fail(`الخزنة فيها رصيد (${held.balance}) — حوّله لخزنة تانية أو صفّره الأول`, 'BOX_NOT_EMPTY', 409);
+  const moved = (await movementsByBox(db, { tenantId, catalog })).get(key);
+  const [[events]] = await db.query('SELECT COUNT(*) AS n FROM box_balance_events WHERE tenant_id = ? AND method = ? AND currency = ?', [tenantId, box, cur]);
+  const hasHistory = Boolean((moved && moved.size) || Number(events.n) || Math.abs(held.opening) > 0.004);
+  const entry = catalog.entries.find(item => item.key === box && item.currency === cur);
+  const result = hasHistory || box === PAYMOB ? 'archived' : 'deleted';
+  if (result === 'archived') {
+    await db.query('INSERT INTO box_archive (tenant_id, method, currency, archived_by) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE archived_at = NOW(), archived_by = VALUES(archived_by)',
+      [tenantId, box, cur, actor ? String(actor).slice(0, 255) : null]);
+  } else {
+    await db.query('DELETE FROM box_balances WHERE tenant_id = ? AND method = ? AND currency = ?', [tenantId, box, cur]);
+  }
+  // Off the settings list in both cases — the list is what makes a box «listed»; the history stays readable under its name through the payments themselves.
+  if (entry && !entry.builtin) {
+    const { getTenantSetting, setTenantSetting } = require('./tenantSettings');
+    const content = await getTenantSetting('content', { tenantId, fallback: {}, db });
+    const kept = String(content?.['finance.payment_methods'] || '').split('||').map(name => name.trim()).filter(Boolean).filter(name => name !== entry.name);
+    await setTenantSetting('content', { ...content, 'finance.payment_methods': kept.join('||') }, { tenantId, db });
+  }
+  await logEvent(db, { tenantId, method: box, currency: cur, kind: result === 'deleted' ? 'box_deleted' : 'box_archived', before: 0, after: 0, note: result === 'deleted' ? 'حذف خزنة بدون حركة' : 'أرشفة خزنة ليها حركة', actor });
+  return { result, before: 0, after: 0 };
 }
 
 const cleanCurrency = value => {
@@ -283,4 +403,4 @@ async function recentEvents(db, { tenantId, limit = 30 }) {
   }));
 }
 
-module.exports = { GENERAL, assertBoxCovers, configuredBoxes, currencyOfName, currentBalances, listBoxes, logEvent, mergeBoxes, recentEvents, resetAll, resetBox, setBoxBalance, setTotalBalance, sumsByBox, totalOf, writeBox };
+module.exports = { GENERAL, archivedKeys, boxStatement, removeBox, assertBoxCovers, configuredBoxes, currencyOfName, currentBalances, listBoxes, logEvent, mergeBoxes, movementsByBox, recentEvents, resetAll, resetBox, setBoxBalance, setTotalBalance, sumsByBox, totalOf, writeBox };

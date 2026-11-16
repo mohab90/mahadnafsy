@@ -38,7 +38,7 @@ function world({ payments = [], chart = [] } = {}) {
         return [{ affectedRows: 1 }];
       }
       if (/p\.status = 'refunded'/.test(text)) return [[]];
-      if (/^SELECT p\.payment_method AS method, p\.currency, SUM\(p\.amount\) AS total FROM payments p/.test(text)) {
+      if (/^SELECT p\.payment_method AS method, p\.currency, SUM\(CASE WHEN p\.amount >= 0 THEN p\.amount ELSE 0 END\) AS total, SUM\(CASE WHEN p\.amount < 0 THEN p\.amount ELSE 0 END\) AS refunded FROM payments p/.test(text)) {
         const since = /p\.created_at > \?/.test(text) ? params[1] : null;
         const sums = new Map();
         for (const payment of payments.filter(row => since === null || row.at > since)) {
@@ -47,7 +47,7 @@ function world({ payments = [], chart = [] } = {}) {
         return [[...sums].map(([k, total]) => ({ method: k.split('|')[0], currency: k.split('|')[1], total }))];
       }
       if (/^SELECT box_method AS method, currency, SUM\(amount\) AS total FROM expenses/.test(text)) return [[]];
-      if (/^SELECT method, to_method, currency, kind, SUM\(amount\) AS total FROM box_withdrawals/.test(text)) {
+      if (/^SELECT method, to_method, currency, kind, account_name, SUM\(amount\) AS total FROM box_withdrawals/.test(text)) {
         const since = /created_at > \?/.test(text) ? params[1] : null;
         const groups = new Map();
         for (const row of state.withdrawals.filter(item => !item.voided && (since === null || item.at > since))) {

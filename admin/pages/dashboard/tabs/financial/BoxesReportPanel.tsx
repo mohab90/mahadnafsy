@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine, GitMerge, History, Loader2, Pencil, RefreshCw, RotateCcw, Vault } from 'lucide-react';
+import { ArrowDownToLine, FileText, GitMerge, History, Loader2, Pencil, RefreshCw, RotateCcw, Trash2, Vault } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { cairoDateTime } from '../../../../../shared/cairoDate';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { promptDialog } from '../../../../../shared/ui/promptDialog';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { BoxWithdrawDialog } from './BoxWithdrawDialog';
+import { BoxStatementDialog } from './BoxStatementDialog';
 import { PartnerWithdrawalsTable } from './PartnerWithdrawalsTable';
 
 type Window = 1 | 7 | 15 | 30;
@@ -13,7 +14,7 @@ type Box = {
   method: string; currency: string; totals: Record<Window, number>; counts: Record<Window, number>;
   yesterday: { total: number; count: number }; balance?: number; unlisted?: boolean;
 };
-type Balances = { canManage: boolean; totals: Record<string, number>; general: Record<string, number>; partners?: { key: string; name: string }[] };
+type Balances = { unboxedExpenses?: { currency: string; count: number; total: number }[]; canManage: boolean; totals: Record<string, number>; general: Record<string, number>; partners?: { key: string; name: string }[] };
 type BoxesReport = { branch: string | null; today: string; yesterday: string; windows: Record<Window, string>; boxes: Box[]; balances: Balances | null;
   /** The Dokki branch's view: the current balance of the cash box (cash is counted only there), the same figure the institute's screen shows. */
   cashBalances?: { method: string; currency: string; balance: number }[] };
@@ -22,7 +23,7 @@ type BoxEvent = { id: string; method: string; currency: string; kind: string; be
 const WINDOWS: Array<[Window, string]> = [[1, 'اليوم'], [7, 'آخر 7 أيام'], [15, 'آخر 15 يوم'], [30, 'آخر 30 يوم']];
 const KIND: Record<string, string> = {
   reset: 'تصفير خزنة', set_balance: 'تعديل رصيد خزنة', set_total: 'تعديل الرصيد العام', reset_all: 'تصفير كل الخزائن',
-  withdraw: 'سحب من خزنة', transfer: 'تحويل بين خزائن', merge: 'دمج خزنتين', void_withdrawal: 'إلغاء سحب',
+  withdraw: 'سحب من خزنة', transfer: 'تحويل بين خزائن', merge: 'دمج خزنتين', void_withdrawal: 'إلغاء سحب', box_deleted: 'حذف خزنة', box_archived: 'أرشفة خزنة',
 };
 const num = (value: number) => value.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 });
 const unit = (currency: string) => (currency === 'EGP' ? 'ج.م' : currency);
@@ -42,6 +43,8 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
   const [busy, setBusy] = useState('');
   const [withdrawing, setWithdrawing] = useState<Box | null>(null);
   const [merging, setMerging] = useState<Box | null>(null);
+  const [statement, setStatement] = useState<Box | null>(null);
+  const [info, setInfo] = useState('');
   const [mergeTarget, setMergeTarget] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -92,6 +95,16 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
     if (note === null) return;
     await send(`r:${box.method}:${box.currency}`, 'reset', { method: box.method, currency: box.currency, note });
   };
+  const removeBox = async (box: Box) => {
+    if (!await confirmDialog(`حذف خزنة «${box.method}»؟ لو معندهاش أي حركة هتتمسح من القايمة، ولو ليها حركة هتتخبّي بس وسجلها كله يفضل موجود (مفيش حاجة بتتمسح). الخزنة لازم يكون رصيدها صفر.`)) return;
+    setBusy(`d:${box.method}:${box.currency}`);
+    try {
+      const answer = await mysqlAdmin.adminPost<{ result: 'deleted' | 'archived' }>('/admin/finance/boxes/remove', { method: box.method, currency: box.currency });
+      setError('');
+      setInfo(answer.result === 'deleted' ? `اتحذفت خزنة «${box.method}» (مكانش ليها حركة).` : `خزنة «${box.method}» ليها حركة، فاتخبّت بدل ما تتمسح — سجلها محفوظ.`);
+      load();
+    } catch (err) { setError(err instanceof Error ? err.message : 'تعذر حذف الخزنة'); } finally { setBusy(''); }
+  };
   const editTotal = async (currency: string) => {
     const amount = await askAmount('تعديل الرصيد العام', `الرصيد العام بالـ${unit(currency)} — اكتب الرقم الصح. الخزائن نفسها مش هتتغير، بتتضاف تسوية عامة بالفرق.`, balances?.totals[currency] ?? 0);
     if (amount === null) return;
@@ -123,6 +136,7 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
       </div>
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+      {info && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{info}</div>}
 
       {!balances && report?.cashBalances && report.cashBalances.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -150,6 +164,12 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {balances?.unboxedExpenses?.some(item => item.count > 0) && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+          في مصروفات اتسجلت من غير ما تتحدد خزنة، فمتخصمتش من أي رصيد: {balances.unboxedExpenses.filter(item => item.count > 0).map(item => `${item.count.toLocaleString('ar-EG-u-nu-latn')} مصروف بقيمة ${num(item.total)} ${unit(item.currency)}`).join(' · ')}. الرصيد اللي فوق مش شايلها.
         </div>
       )}
 
@@ -187,10 +207,12 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
                         <span className={`text-base font-extrabold ${(box.balance ?? 0) < 0 ? 'text-red-600' : 'text-gray-900'}`}>{num(box.balance ?? 0)} {unit(box.currency)}</span>
                         {canManage && (
                           <span className="mr-2 inline-flex gap-1 align-middle">
+                            <button type="button" title="كشف الخزنة" aria-label="كشف الخزنة" onClick={() => setStatement(box)} className={`${iconButton} border-sky-200 text-sky-700 hover:bg-sky-50`}><FileText size={12} /></button>
                             <button type="button" title="تعديل الرصيد" aria-label="تعديل الرصيد" disabled={Boolean(busy)} onClick={() => void editBox(box)} className={`${iconButton} border-gray-200 text-gray-600 hover:bg-gray-100`}><Pencil size={12} /></button>
                             <button type="button" title="سحب من الرصيد" aria-label="سحب من الرصيد" disabled={Boolean(busy)} onClick={() => setWithdrawing(box)} className={`${iconButton} border-amber-200 text-amber-700 hover:bg-amber-50`}><ArrowDownToLine size={12} /></button>
                             <button type="button" title="دمج في خزنة تانية" aria-label="دمج في خزنة تانية" disabled={Boolean(busy)} onClick={() => { setMerging(box); setMergeTarget(''); }} className={`${iconButton} border-violet-200 text-violet-700 hover:bg-violet-50`}><GitMerge size={12} /></button>
                             <button type="button" title="تصفير" aria-label="تصفير" disabled={Boolean(busy)} onClick={() => void resetBox(box)} className={`${iconButton} border-red-200 text-red-600 hover:bg-red-50`}><RotateCcw size={12} /></button>
+                            {!box.unlisted && <button type="button" title="حذف الخزنة" aria-label="حذف الخزنة" disabled={Boolean(busy)} onClick={() => void removeBox(box)} className={`${iconButton} border-red-300 text-red-700 hover:bg-red-50`}><Trash2 size={12} /></button>}
                           </span>
                         )}
                       </td>
@@ -236,6 +258,7 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
           boxes={report?.boxes.filter(item => item.currency === withdrawing.currency).map(item => item.method) || []}
           partners={balances.partners || []} onClose={() => setWithdrawing(null)} onDone={() => { load(); setRefreshKey(key => key + 1); }} />
       )}
+      {statement && <BoxStatementDialog box={statement.method} currency={statement.currency} onClose={() => setStatement(null)} />}
       {merging && (
         <Modal open onClose={() => setMerging(null)} size="sm" title="دمج خزنة في خزنة تانية" subtitle={merging.method} icon={<GitMerge size={16} />}>
           <div className="space-y-3 text-sm" dir="rtl">

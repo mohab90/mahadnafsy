@@ -28,7 +28,7 @@ const db = {
         { method: 'فودافون كاش 4645', currency: 'SAR', total: 2316 },
         { method: 'نقدي', currency: 'EGP', total: 1000 },
         { method: 'فودافون كاش 7722', currency: 'EGP', total: 400 },
-        { method: 'Paymob', currency: 'EGP', total: 70 },
+        { method: 'تجربة', currency: 'EGP', total: 70 },
         { method: 'غير محدد', currency: 'EGP', total: 30 },
         { method: 'ويسترن', currency: 'USD', total: 25 },
       ]];
@@ -44,6 +44,6 @@ test('balances follow the list: riyals on the riyal box, an unlisted box under �
   assert.equal(balances.has('فودافون كاش 4645|SAR'), false, 'no Vodafone box in riyals');
   assert.equal(of('خزنة الدقي - كاش|EGP'), 1000);
   assert.equal(of('فودافون كاش 7722|EGP'), 450, 'the opening typed with two spaces and the payments are one box');
-  assert.equal(of('أخرى|EGP'), 105, 'Paymob 70 + undefined 30 + an unlisted wallet\'s opening 5');
+  assert.equal(of('أخرى|EGP'), 105, 'an unlisted method 70 + undefined 30 + an unlisted wallet\'s opening 5');
   assert.equal(of('ويسترن يونيون|USD'), 25);
 });

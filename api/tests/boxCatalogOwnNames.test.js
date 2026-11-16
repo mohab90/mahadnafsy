@@ -13,8 +13,8 @@ const { buildReport } = require('../tools/box-currency-audit.cjs');
 test('a box keeps the name it was typed under unless the spelling rules found its specific name', () => {
   const catalog = buildCatalog(['فودافون كاش مصري', 'فودافون كاش السعودية', 'بنك الراجحي', 'فودافون كاش 4645', 'تحويل لأحمد السعودية', 'خزنة الدقي', 'انستا باي'], new Map());
   assert.deepEqual(catalog.entries.map(entry => entry.key),
-    ['فودافون كاش مصري', 'فودافون كاش السعودية', 'بنك الراجحي', 'فودافون كاش 4645', 'أحمد السعودية', 'خزنة الدقي - كاش', 'انستا باي']);
-  assert.deepEqual(catalog.entries.map(entry => entry.currency), ['EGP', 'SAR', 'SAR', 'EGP', 'SAR', 'EGP', 'EGP']);
+    ['فودافون كاش مصري', 'فودافون كاش السعودية', 'بنك الراجحي', 'فودافون كاش 4645', 'أحمد السعودية', 'خزنة الدقي - كاش', 'انستا باي', 'Paymob']);
+  assert.deepEqual(catalog.entries.map(entry => entry.currency), ['EGP', 'SAR', 'SAR', 'EGP', 'SAR', 'EGP', 'EGP', 'EGP']);
 });
 
 test('the currency of a box comes from its name: Saudi banks by name, Latin «sar» and «usd» only as words', () => {

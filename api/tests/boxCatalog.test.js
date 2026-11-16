@@ -14,12 +14,13 @@ const LISTED = [
 ];
 const catalog = buildCatalog(LISTED, new Map());
 
-test('the sixteen boxes are the only boxes, each in the one currency its name says', () => {
-  assert.equal(catalog.entries.length, 16, 'the two bank transfers read alike but stay two boxes');
+test('the sixteen listed boxes plus Paymob (the one the system keeps itself) are the only boxes, each in the one currency its name says', () => {
+  assert.equal(catalog.entries.length, 17, 'the two bank transfers read alike but stay two boxes; Paymob is the built-in one');
+  assert.equal(catalog.entries.filter(entry => entry.builtin).length, 1);
   const currencies = Object.fromEntries(catalog.entries.map(entry => [entry.key, entry.currency]));
   assert.equal(currencies['أحمد السعودية'], 'SAR');
   assert.equal(currencies['ويسترن يونيون'], 'USD');
-  assert.equal(catalog.entries.filter(entry => entry.currency === 'EGP').length, 14);
+  assert.equal(catalog.entries.filter(entry => entry.currency === 'EGP').length, 15);
   assert.equal(currencyOfName('تحويل لأحمد السعودية'), 'SAR');
   assert.equal(currencyOfName('ويسترن يونيون'), 'USD');
   assert.equal(currencyOfName('فودافون كاش 4645'), 'EGP');
@@ -56,7 +57,7 @@ test('pounds go to the listed box their method is, however it was spelled', () =
 });
 
 test('anything not on the list is counted under «أخرى», old accounts included, and no box is invented', () => {
-  for (const method of ['فودافون كاش 9999', 'فودافون كاش', 'Paymob', 'غير محدد', '', 'فوري', 'فودافون كاش 1079']) {
+  for (const method of ['فودافون كاش 9999', 'فودافون كاش', 'تجربة', 'غير محدد', '', 'فوري', 'فودافون كاش 1079']) {
     assert.deepEqual(boxOf(method, 'EGP', catalog), { box: CATCH_ALL, currency: 'EGP' }, method || '(empty)');
   }
   // A currency with no listed box is not given one.
@@ -76,6 +77,6 @@ test('with no list the old reading stays: every spelling of a channel is its own
 
 test('the box merges still apply to a listed box', () => {
   const merged = buildCatalog(['فودافون كاش 1010'], new Map([['فودافون كاش 1010', 'فودافون كاش 1079']]));
-  assert.deepEqual(merged.entries.map(entry => entry.key), ['فودافون كاش 1079']);
+  assert.deepEqual(merged.entries.map(entry => entry.key), ['فودافون كاش 1079', 'Paymob']);
   assert.equal(boxOf('فودفوان كاس 1010', 'EGP', merged).box, 'فودافون كاش 1079');
 });

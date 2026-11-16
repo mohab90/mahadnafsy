@@ -18,6 +18,10 @@ const { canonicalChannel, INVISIBLE } = require('./paymentChannels');
 const { applyAlias, loadBoxAliases } = require('./boxAliases');
 
 const CATCH_ALL = 'أخرى';
+// «Paymob» is a box of its own (16 Nov 2026): every online card payment lands in it, and what Paymob settles to the bank leaves it as a transfer. The system adds this one
+// itself — it is not in the settings list, a card payment is not typed on a desk — and it holds pounds, as the gateway settles.
+const PAYMOB = 'Paymob';
+const isPaymobMethod = method => /paymob|باي ?موب/i.test(String(method ?? ''));
 const collapse = value => String(value ?? '').replace(INVISIBLE, ' ').replace(/\s+/g, ' ').trim();
 const fold = value => collapse(value).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
 
@@ -55,7 +59,10 @@ function buildCatalog(listed, aliases = new Map()) {
     seen.add(`${key}|${draft.currency}`);
     entries.push({ ...draft, key });
   }
-  return { active: entries.length > 0, aliases, entries };
+  // The active flag is about the institute's own list; the built-in Paymob box is an entry (it is listed and a transfer may go to it) but does not turn the list on.
+  const active = entries.length > 0;
+  entries.push({ key: PAYMOB, name: PAYMOB, currency: 'EGP', canonical: PAYMOB, folded: 'paymob', builtin: true });
+  return { active, aliases, entries };
 }
 
 async function loadBoxCatalog(db, tenantId) {
@@ -74,6 +81,7 @@ async function loadBoxCatalog(db, tenantId) {
  */
 function boxOf(method, currency, catalog, { stored = false } = {}) {
   const cur = String(currency || 'EGP').toUpperCase();
+  if (isPaymobMethod(method)) return { box: PAYMOB, currency: cur };
   // A name already stored as a box (an opening, a withdrawal) is only read through the merges; a payment's typed method also through the spelling rules.
   if (!catalog?.active) return { box: stored ? applyAlias(String(method), catalog?.aliases) : applyAlias(canonicalChannel(method), catalog?.aliases), currency: cur };
   if (cur !== 'EGP') {
@@ -109,4 +117,4 @@ const keyOf = (method, currency, catalog, options) => {
   return `${box}|${cur}`;
 };
 
-module.exports = { CATCH_ALL, boxOf, buildCatalog, currencyOfName, keyOf, loadBoxCatalog };
+module.exports = { PAYMOB, isPaymobMethod, CATCH_ALL, boxOf, buildCatalog, currencyOfName, keyOf, loadBoxCatalog };
