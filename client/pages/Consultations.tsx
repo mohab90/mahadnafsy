@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Therapist } from '../types';
 import { useSiteData } from '../context/SiteDataContext';
 import { useEscapeKey } from '../../shared/ui/useEscapeKey';
-import { expressPrice as expressPriceIn, formatAvailabilitySlot, getTherapistActiveSlots, getTherapistSessionPrice, isConsultationEnabled, meetingProviderLabels } from '../lib/consultations';
+import { expressBookable, expressPrice as expressPriceIn, formatAvailabilitySlot, getTherapistActiveSlots, getTherapistSessionPrice, isConsultationEnabled, meetingProviderLabels } from '../lib/consultations';
 import { cdnImg } from '../lib/img';
 import { cairoDateOnly } from '../../shared/cairoDate';
 import { useSeo } from '../lib/useSeo';
@@ -41,6 +41,8 @@ const Consultations: React.FC = () => {
         return tid ? therapists.find((t) => t.id === tid) ?? null : null;
     }, [content, therapists]);
     const expressPrice = expressPriceIn(content, currency);
+    // A service nobody can book is «قريباً», not a button that fails at checkout (16 Nov 2026 full test).
+    const expressReady = expressBookable(content, currency, therapists, expressTherapist);
 
     const handleBookExpress = () => {
         navigate(`/checkout?type=consultation&subtype=express&price=${expressPrice}${expressTherapist ? `&therapistId=${expressTherapist.id}` : ''}`);
@@ -230,7 +232,7 @@ const Consultations: React.FC = () => {
                         <div className="flex flex-col justify-center p-6 text-center sm:p-10 lg:p-12 lg:text-right">
                             <span className="mx-auto inline-flex w-fit items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1 text-xs font-extrabold text-primary-700 ring-1 ring-primary-100 lg:mx-0">
                                 <Zap size={14} fill="currentColor" />
-                                {content['consult.express.badge'] || 'متاح الآن 24/7'}
+                                {expressReady ? (content['consult.express.badge'] || 'متاح الآن 24/7') : 'قريباً'}
                             </span>
                             <h2 className="mt-3 text-3xl font-black leading-tight text-ink sm:text-4xl">جلسة استشارة سريعة (Express)</h2>
                             <p className="mt-3 text-base leading-relaxed text-muted-body sm:text-lg">
@@ -253,10 +255,12 @@ const Consultations: React.FC = () => {
                                 ))}
                             </div>
 
-                            <button onClick={handleBookExpress} className="mt-8 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-primary-700 px-8 text-lg font-black text-white shadow-[0_16px_30px_-12px_rgba(159,18,57,.8)] transition hover:bg-primary-800 sm:w-auto lg:self-start">
+                            {expressReady ? <button onClick={handleBookExpress} className="mt-8 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-primary-700 px-8 text-lg font-black text-white shadow-[0_16px_30px_-12px_rgba(159,18,57,.8)] transition hover:bg-primary-800 sm:w-auto lg:self-start">
                                 احجز جلستك الآن{expressPrice > 0 ? ` (${expressPrice.toLocaleString('ar-EG-u-nu-latn')} ${currencySymbol})` : ''}
                                 <ArrowLeft size={20} />
-                            </button>
+                            </button> : (
+                                <p className="mt-8 rounded-2xl bg-paper px-6 py-4 text-center text-base font-black text-muted-strong ring-1 ring-line">الجلسة السريعة قريباً — تابعنا أو كلّمنا على واتساب وهنحجزلك موعد مع أخصائي.</p>
+                            )}
                         </div>
                         <div className="relative flex flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-primary-700 via-primary-800 to-[#4c0519] px-6 py-10 text-center text-white sm:py-12">
                             <div aria-hidden="true" className="absolute inset-0 opacity-[.12]" style={{ backgroundImage: 'radial-gradient(rgba(255,255,255,.7) 1px, transparent 1px)', backgroundSize: '20px 20px' }} />
@@ -276,7 +280,7 @@ const Consultations: React.FC = () => {
                                 {expressTherapist ? (
                                     <span className="text-sm font-bold">{expressTherapist.name}</span>
                                 ) : (
-                                    <span className="text-sm font-bold">{consultationTherapists.length} معالجين متاحين</span>
+                                    <span className="text-sm font-bold">{consultationTherapists.length > 0 ? `${consultationTherapists.length} معالجين متاحين` : 'قريباً'}</span>
                                 )}
                             </span>
                         </div>
@@ -290,7 +294,7 @@ const Consultations: React.FC = () => {
                     <div className="mb-8 text-center lg:text-right">
                         <span className="text-sm font-extrabold text-gold-deep">احجز مع من يناسبك</span>
                         <h2 className="mt-2 text-3xl font-black leading-tight text-ink sm:text-4xl">نخبة المعالجين النفسيين</h2>
-                        <p className="mt-3 text-base leading-relaxed text-muted-body">المعروض هنا فقط هم المحاضرون الذين تم تفعيل خدمة الاستشارات لهم داخل لوحة الإدارة.</p>
+                        <p className="mt-3 text-base leading-relaxed text-muted-body">اختار الأخصائي المناسب لك وشوف المواعيد المتاحة واحجز جلستك.</p>
                     </div>
 
                     <div className="mb-8 space-y-3">

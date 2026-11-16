@@ -573,9 +573,20 @@ router.post('/api/admin/consultations', requireAuth, requireAdminOrStaff, requir
     if (!clientName || !therapistId || !sessionDate) return res.status(400).json({ error: 'Client, therapist and session date are required' });
     if (!['INDIVIDUAL', 'COUPLE', 'FAMILY'].includes(sessionType)) return res.status(400).json({ error: 'Invalid session type' });
     if (!['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED'].includes(status)) return res.status(400).json({ error: 'Invalid consultation status' });
+    // A booking the desk takes for a client is held to the rules of every booking (16 Nov 2026 full test): a real phone, a therapist who gives consultations, a day that has not passed.
+    const badPhone = !c.id && clientPhone ? require('../../lib/phoneNumber').phoneProblem(clientPhone) : null;
+    if (badPhone) return res.status(400).json(badPhone);
+    if (!c.id && String(sessionDate).slice(0, 10) < require('../../lib/dates').cairoToday()) {
+      return res.status(400).json({ error: 'اليوم ده عدّى — اختار النهارده أو يوم جاي.', code: 'SESSION_DATE_PAST' });
+    }
+    let listedFee = 0;
     {
-      const [[therapist]] = await conn.query('SELECT id, name FROM therapists WHERE id=? AND tenant_id=? AND is_active=1 LIMIT 1', [therapistId, req.tenantId]);
+      const [[therapist]] = await conn.query(
+        `SELECT id, name, price_egp, price_sar, price_usd FROM therapists WHERE id=? AND tenant_id=? AND is_active=1${c.id ? '' : ' AND is_consultation_enabled=1'} LIMIT 1`,
+        [therapistId, req.tenantId]);
       if (!therapist) return res.status(404).json({ error: 'Therapist not found' });
+      const feeCurrency = ['EGP', 'SAR', 'USD'].includes(c.currency) ? c.currency : 'EGP';
+      listedFee = Number(therapist[`price_${feeCurrency.toLowerCase()}`]) || 0;
     }
     let existing = null;
     if (c.id) {
@@ -602,7 +613,7 @@ router.post('/api/admin/consultations', requireAuth, requireAdminOrStaff, requir
         id, req.tenantId, therapistId, clientName, clientEmail || null, clientPhone || null,
         sessionDate, sessionType, c.slotId || c.slot_id || null, c.timezone || 'Africa/Cairo',
         status, String(c.notes || '').slice(0, 5000), c.meetingLink || c.meeting_link || null,
-        Number(c.amount) || 0, ['EGP', 'SAR', 'USD'].includes(c.currency) ? c.currency : 'EGP',
+        Number(c.amount) || (c.id ? 0 : listedFee), ['EGP', 'SAR', 'USD'].includes(c.currency) ? c.currency : 'EGP',
         Number(c.sessionDurationMinutes || c.session_duration_minutes) || null,
         String(c.createdAt || c.created_at || new Date().toISOString()).slice(0, 19).replace('T', ' '),
       ]

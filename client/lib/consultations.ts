@@ -71,6 +71,15 @@ export const expressPrice = (content: Record<string, string>, currency: Currency
   return currency === 'EGP' && Number.isFinite(legacy) && legacy > 0 ? legacy : 0;
 };
 
+/**
+ * Can the express session be booked now: it has a price in the visitor's currency and somebody to give it — the therapist the settings name, who must himself be
+ * active, or any active one. Otherwise the page says «قريباً» and offers nothing (16 Nov 2026 full test: a session at 300 with no therapist, refused at checkout).
+ */
+export const expressBookable = (content: Record<string, string>, currency: Currency, therapists: Therapist[], expressTherapist: Therapist | null): boolean => {
+  if (!(expressPrice(content, currency) > 0)) return false;
+  return expressTherapist ? isConsultationEnabled(expressTherapist) : therapists.some(isConsultationEnabled);
+};
+
 export const sortConsultationsByDate = (rows: ConsultationItem[]) =>
   [...rows].sort((left, right) => {
     const leftTime = new Date(left.sessionDate.replace(' ', 'T')).getTime();
