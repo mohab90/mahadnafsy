@@ -9,7 +9,7 @@ const { tryJson } = require('../lib/helpers');
 const { sendEmail } = require('../lib/email');
 const { sendWhatsApp } = require('../lib/whatsapp');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission, requireAdminOrOnlineManagerOrCollection, requireAdminOrOnlineManager } = require('../middleware/auth');
-const { financialScopeClause, resolveFinancialScope } = require('../lib/financialScope');
+const { financialRecordMatches, financialScopeClause, resolveFinancialScope } = require('../lib/financialScope');
 const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
 const { leadScope } = require('../lib/leadAccess');
@@ -677,10 +677,14 @@ async function createRefundByAdmin(req, res) {
     const actor = req.staffRecord?.name || req.user?.email || 'admin';
     const tenantId = req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
     const [[subInTenant]] = await pool.query(
-      'SELECT id, branch_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1',
+      'SELECT id, branch_id, assigned_cs_id, assigned_sales_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1',
       [subscriber_id, tenantId]
     );
     if (!subInTenant) return res.status(404).json({ error: 'Subscriber not found' });
+    // Whoever opens a request is held to their own clients' scope (the accounts and managers see all).
+    if (!financialRecordMatches(resolveFinancialScope(req, { allowAssigned: true }), subInTenant)) {
+      return res.status(404).json({ error: 'Subscriber not found' });
+    }
     let payment = null;
     if (payment_id) {
       [[payment]] = await pool.query(
@@ -765,7 +769,8 @@ async function createRefundByAdmin(req, res) {
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 }
 
-router.post('/api/admin/refund-requests/by-admin', requireAuth, requireAdminOrStaff, requirePermission('approve_refunds'), createRefundByAdmin);
+// Opening a request is customer service's too (manage_inbox): it waits PENDING, and deciding it stays with approve_refunds (16 Nov 2026 full test: the refunds page had no way in for them).
+router.post('/api/admin/refund-requests/by-admin', requireAuth, requireAdminOrStaff, requireAnyPermission('approve_refunds', 'manage_inbox'), createRefundByAdmin);
 router.createRefundByAdmin = createRefundByAdmin;
 
 // GET /api/admin/refund-requests — list all refund requests

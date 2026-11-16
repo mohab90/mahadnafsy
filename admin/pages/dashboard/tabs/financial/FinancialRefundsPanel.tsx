@@ -110,6 +110,8 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
   // paying out are approve_refunds, which the server asks for each of them.
   const canDecide = isAdmin || authUser?.permissions === '*'
     || (Array.isArray(authUser?.permissions) && authUser.permissions.includes('approve_refunds'));
+  // Opening a request is customer service's too (the server asks approve_refunds or manage_inbox); deciding it stays with those who hold approve_refunds.
+  const canOpen = canDecide || (Array.isArray(authUser?.permissions) && authUser.permissions.includes('manage_inbox'));
   const [addOpen, setAddOpen] = useState(false);
   const [rows, setRows] = useState<RefundRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -414,8 +416,8 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
         <button onClick={() => void load()} className="flex items-center gap-1 rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50">
           <RefreshCw size={12} /> تحديث
         </button>
-        {canDecide && <button onClick={() => setAddOpen(true)} className="flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-rose-700">
-          <Plus size={12} /> إضافة استرداد
+        {canOpen && <button onClick={() => setAddOpen(true)} className="flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-rose-700">
+          <Plus size={12} /> طلب استرداد جديد
         </button>}
       </div>
 
