@@ -477,11 +477,41 @@ function activeBroadcasts(items) {
   ));
 }
 
+/**
+ * The notices written to one client alone — a reply on their ticket (routes/support.js) — in the shape of a broadcast, newest first, with which of them are read.
+ * Only for a viewer who is a client of the institute: `subscriber:<id>`.
+ */
+async function personalNotices(req, viewerKey) {
+  const subscriberId = String(viewerKey).startsWith('subscriber:') ? String(viewerKey).slice('subscriber:'.length) : null;
+  if (!subscriberId) return { items: [], readIds: [] };
+  const [rows] = await pool.query(
+    `SELECT id, title, message, data_json, read_at, created_at FROM notifications
+      WHERE tenant_id=? AND subscriber_id=? AND type='client_ticket_reply' AND created_at >= NOW() - INTERVAL 30 DAY
+      ORDER BY created_at DESC LIMIT 20`, [req.tenantId, subscriberId]);
+  return {
+    items: rows.map(row => ({ id: row.id, type: 'info', title: row.title, message: row.message, active: true, createdAt: row.created_at, link: 'support' })),
+    readIds: rows.filter(row => row.read_at).map(row => row.id),
+  };
+}
+
+/** Marks one personal notice read (or all of this client's, with no id); true when there was one. */
+async function readPersonalNotice(req, viewerKey, id) {
+  const subscriberId = String(viewerKey).startsWith('subscriber:') ? String(viewerKey).slice('subscriber:'.length) : null;
+  if (!subscriberId) return false;
+  const [result] = await pool.query(
+    `UPDATE notifications SET read_at=COALESCE(read_at, NOW())
+      WHERE tenant_id=? AND subscriber_id=? AND type='client_ticket_reply'${id ? ' AND id=?' : ''}`,
+    id ? [req.tenantId, subscriberId, id] : [req.tenantId, subscriberId]);
+  return result.affectedRows > 0;
+}
+
 // Notification Settings (site_config JSON blob, separate from system notifications table)
 router.get('/api/notifications/broadcasts', requireAuth, async (req, res) => {
   try {
     const notifications = activeBroadcasts(await getTenantSetting('notifications', { tenantId: req.tenantId, fallback: [] }));
     const viewerKey = await customerNotificationViewer(req);
+    // What was written to this client alone (a reply on their ticket), beside the notices for everyone.
+    const personal = await personalNotices(req, viewerKey);
     const ids = notifications.map(item => String(item.id || '')).filter(id => id && id.length <= 36);
     let readIds = [];
     if (ids.length) {
@@ -493,7 +523,7 @@ router.get('/api/notifications/broadcasts', requireAuth, async (req, res) => {
       );
       readIds = reads.map(row => row.notification_id);
     }
-    res.json({ notifications, readIds });
+    res.json({ notifications: [...personal.items, ...notifications], readIds: [...personal.readIds, ...readIds] });
   } catch (e) {
     logger.error('[route]', e.message);
     res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error' });
@@ -505,8 +535,11 @@ router.patch('/api/notifications/broadcasts/:id/read', requireAuth, async (req, 
     const id = String(req.params.id || '').trim();
     if (!id || id.length > 36) return res.status(400).json({ error: 'Invalid notification id' });
     const notifications = activeBroadcasts(await getTenantSetting('notifications', { tenantId: req.tenantId, fallback: [] }));
-    if (!notifications.some(item => String(item.id) === id)) return res.status(404).json({ error: 'Notification not found' });
     const viewerKey = await customerNotificationViewer(req);
+    if (!notifications.some(item => String(item.id) === id)) {
+      const read = await readPersonalNotice(req, viewerKey, id);
+      return read ? res.json({ ok: true }) : res.status(404).json({ error: 'Notification not found' });
+    }
     await pool.query(
       `INSERT INTO notification_reads (notification_id, tenant_id, viewer_key, read_at)
        VALUES (?,?,?,NOW()) ON DUPLICATE KEY UPDATE read_at=VALUES(read_at)`,
@@ -523,8 +556,9 @@ router.patch('/api/notifications/broadcasts/read-all', requireAuth, async (req, 
   try {
     const notifications = activeBroadcasts(await getTenantSetting('notifications', { tenantId: req.tenantId, fallback: [] }));
     const ids = [...new Set(notifications.map(item => String(item.id || '')).filter(id => id && id.length <= 36))];
-    if (!ids.length) return res.json({ ok: true });
     const viewerKey = await customerNotificationViewer(req);
+    await readPersonalNotice(req, viewerKey, null);
+    if (!ids.length) return res.json({ ok: true });
     const values = ids.map(() => '(?,?,?,NOW())').join(',');
     await pool.query(
       `INSERT INTO notification_reads (notification_id, tenant_id, viewer_key, read_at)

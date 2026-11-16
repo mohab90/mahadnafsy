@@ -749,6 +749,9 @@ router.put('/api/admin/tickets/:id/assign', requireAuth, requireAdminOrStaff, re
   }
 });
 
+// The notifications row of a client's own (shown on the site, never to staff): staff lists match `recipient_staff_id` to a member of staff, and this is nobody's id.
+const CLIENT_ONLY = '__client__';
+
 // ── REPLY (records first response for SLA) ───────────────────────────────────
 router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
   let conn;
@@ -767,12 +770,8 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
       await conn.rollback(); conn.release(); conn = null;
       return res.status(409).json({ error: 'Reopen the closed ticket before replying' });
     }
-    // The chat is for a client who is there to read it; otherwise the team calls or writes on WhatsApp.
-    const chat = await clientChatState(conn, req.tenantId, t);
-    if (!chat.open) {
-      await conn.rollback(); conn.release(); conn = null;
-      return res.status(409).json({ error: 'العميل مش فاتح الشات دلوقتي — كلّمه تليفون أو واتساب وسجّل اللي اتقال', code: 'CLIENT_NOT_IN_CHAT' });
-    }
+    // A reply is always kept (16 Nov 2026 full test: it was refused while the client was away, though they read it on their next visit). The client is told — in the site's own
+    // notifications below, and by e-mail and WhatsApp — so it does not wait for them to open the page.
     const replyId = uuidv4();
     await conn.query('INSERT INTO ticket_replies (id, tenant_id, ticket_id, author_type, author_name, body) VALUES (?,?,?,?,?,?)',
       [replyId, req.tenantId, req.params.id, 'STAFF', actor.name, String(body)]);
@@ -791,6 +790,12 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
         payload: { html: `<div dir="rtl"><h2>مرحباً ${escapeHtml(t.subscriber_name || 'عزيزنا')}</h2><p>تم الرد على تذكرتك: <strong>${escapeHtml(t.subject)}</strong></p><div>${escapeHtml(body).replace(/\n/g, '<br>')}</div><p><a href="${escapeHtml(process.env.CLIENT_URL || 'https://mahadnafsy.com')}/dashboard">افتح لوحة التحكم</a></p></div>` },
         tenantId: req.tenantId, dedupeKey: `ticket-reply:${req.tenantId}:${replyId}`, refType: 'support_ticket', refId: req.params.id,
       }, conn);
+    }
+    if (t.subscriber_id) {
+      await conn.query(
+        `INSERT INTO notifications (id, tenant_id, subscriber_id, recipient_staff_id, type, title, message, data_json) VALUES (?,?,?,?,?,?,?,?)`,
+        [uuidv4(), req.tenantId, t.subscriber_id, CLIENT_ONLY, 'client_ticket_reply', `رد جديد على تذكرتك — ${t.subject || 'الدعم'}`,
+          String(body).slice(0, 300), JSON.stringify({ ticketId: req.params.id, replyId })]);
     }
     let phone = null;
     if (t.subscriber_id) { const [[subscriber]] = await conn.query('SELECT phone FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [t.subscriber_id, req.tenantId]); phone = subscriber?.phone || null; }
