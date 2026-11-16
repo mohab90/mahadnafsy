@@ -114,6 +114,31 @@ async function lecturerAccounts(db, { tenantId, year, month, branch, automaticRe
   const proposals = await retentionProposals(db, { tenantId, year, month, rates });
   const feeBySource = new Map(fees.filter(fee => fee.source_key).map(fee => [fee.source_key, fee]));
 
+  // «نسبة التدوير» (16 Nov 2026, the owner): of the clients in a lecturer's rounds, the share who also paid for another course. Every round of the branch the lecturer teaches counts, not only the month's.
+  const rotationOf = new Map();
+  if (roundIds.length) {
+    const [seated] = await db.query(
+      `SELECT a.subscriber_id, r.id AS round_id, r.instructor_id, r.instructor_name,
+              EXISTS (SELECT 1 FROM payments q WHERE q.tenant_id = a.tenant_id AND q.subscriber_id = a.subscriber_id AND q.course_id IS NOT NULL AND q.course_id <> r.course_id
+                        AND q.status = 'paid' AND q.deleted_at IS NULL AND q.amount > 0 AND COALESCE(q.payment_type, '') IN ('', 'COURSE')) AS rotated
+         FROM daqqi_attendees a JOIN daqqi_rounds r ON r.id = a.round_id AND r.tenant_id = a.tenant_id
+        WHERE a.tenant_id = ? AND a.round_id IN (?) AND a.subscriber_id IS NOT NULL`, [tenantId, roundIds]);
+    for (const row of seated) {
+      const staffId = staffOf.get(row.instructor_id || `name:${row.instructor_name}`) || (row.instructor_id ? await instructorStaffId(db, { tenantId, instructorId: row.instructor_id, instructorName: row.instructor_name }) : null);
+      if (!staffId) continue;
+      const entry = rotationOf.get(staffId) || { clients: new Set(), rotated: new Set() };
+      entry.clients.add(row.subscriber_id);
+      if (Number(row.rotated)) entry.rotated.add(row.subscriber_id);
+      rotationOf.set(staffId, entry);
+    }
+  }
+  const rotationFor = staffId => {
+    const entry = rotationOf.get(staffId);
+    const clients = entry ? entry.clients.size : 0;
+    const rotated = entry ? entry.rotated.size : 0;
+    return { clients, rotated, ratePercent: clients ? Math.round((rotated / clients) * 1000) / 10 : 0 };
+  };
+
   const lecturers = [];
   const feeLine = fee => {
     const basis = basisOfFee(fee);
@@ -141,7 +166,7 @@ async function lecturerAccounts(db, { tenantId, year, month, branch, automaticRe
       warnings.push({ code: 'retention_manual', text: 'مكافأة التدوير بتتسجل يدوي (قرار 4 نوفمبر) — اللي ظاهر «مقترح» محسوب من نسبة المحاضر ومش متسجل لسه' });
     }
     lecturers.push({
-      staffId: person.id, name: person.name, role: person.role,
+      staffId: person.id, name: person.name, role: person.role, rotation: rotationFor(person.id),
       rate: rate ? {
         basis: rate.pay_basis, lectureRate: Number(rate.lecture_rate) || null, perHour: Number(rate.lecture_rate_per_hour) || null, trainingPerHour: Number(rate.training_rate_per_hour) || null,
         revenueSharePct: Number(rate.revenue_share_pct) || null, retentionType: rate.retention_bonus_type || null, retentionValue: Number(rate.retention_bonus_value) || null, currency: rate.currency || 'EGP',

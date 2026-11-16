@@ -10,6 +10,7 @@ type Proposal = { date: string; subscriberName: string; courseTitle: string; amo
 type Missing = { roundCode: string; courseTitle: string; week: string; date: string };
 type Lecturer = {
   staffId: string | null; name: string; role: string | null;
+  rotation?: { clients: number; rotated: number; ratePercent: number };
   rate: { basis: string; lectureRate: number | null; perHour: number | null; trainingPerHour: number | null; revenueSharePct: number | null; retentionType: string | null; retentionValue: number | null; currency: string } | null;
   lectures: Line[]; retention: Line[]; retentionProposed: Proposal[]; missing: Missing[]; warnings: { code: string; text: string }[];
   totals: { lectures: number; retention: number; total: number; approved: number; pending: number; paid: number; retentionProposed: number; hours: number };
@@ -85,7 +86,8 @@ export default function LecturerAccountsPanel({ notify, branch }: { notify: Noti
                       <Fragment key={key}>
                         <tr className="cursor-pointer border-b border-gray-100 hover:bg-slate-50" onClick={() => setOpen(expanded ? '' : key)}>
                           <td className={cell}>{expanded ? <ChevronDown size={14} /> : <ChevronLeft size={14} />}</td>
-                          <td className={`${cell} font-bold text-gray-900`}>{lecturer.name}{lecturer.warnings.length > 0 && <AlertTriangle size={12} className="mr-1 inline text-amber-600" />}</td>
+                          <td className={`${cell} font-bold text-gray-900`}>{lecturer.name}{lecturer.warnings.length > 0 && <AlertTriangle size={12} className="mr-1 inline text-amber-600" />}
+                            {lecturer.rotation && lecturer.rotation.clients > 0 && <span className="mt-0.5 block text-[10px] font-semibold text-violet-700" title="من عملاء الرواندات بتاعته، كام واحد دفع لكورس تاني">نسبة التدوير {lecturer.rotation.ratePercent}% ({lecturer.rotation.rotated} من {lecturer.rotation.clients})</span>}</td>
                           <td className={cell}>{rateText(lecturer.rate)}</td>
                           <td className={`${cell} tabular-nums`}>{lecturer.lectures.length}</td>
                           <td className={`${cell} tabular-nums`}>{lecturer.totals.hours || '—'}</td>
