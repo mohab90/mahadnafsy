@@ -15,8 +15,8 @@ test('the same number typed with other spaces, dashes or case is the same key', 
   assert.equal(referenceKey('0'), null, 'zero is no number');
 });
 
-test('the stored key (migration 395) strips dashes the way the code does', () => {
-  const migration = fs.readdirSync(path.join(__dirname, '..', 'migrations')).filter(name => /^395_.*payment.*key.*\.sql$/i.test(name));
+test('the stored key (migration 397) strips dashes the way the code does', () => {
+  const migration = fs.readdirSync(path.join(__dirname, '..', 'migrations')).filter(name => /^397_.*payment.*key.*\.sql$/i.test(name));
   assert.equal(migration.length, 1, 'one migration re-defines payments.transaction_key');
   const sql = fs.readFileSync(path.join(__dirname, '..', 'migrations', migration[0]), 'utf8');
   assert.match(sql, /'-'/, 'the dash is taken out of the stored key');

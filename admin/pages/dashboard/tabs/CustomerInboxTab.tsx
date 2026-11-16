@@ -16,6 +16,7 @@ import { TicketContactButtons } from './TicketContact';
 import { TicketEscalateDialog } from './TicketEscalateDialog';
 import { TicketToRefundModal } from './TicketToRefundModal';
 import { SupportBranchTabs, type SupportBranchQueue } from './SupportBranchTabs';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 // «محتاجين نطور صفحه تذاكر الدعم … تكون بخلاص صفحه الانبوكس اللى بتيجي المشاكل
 // من الموقع لان نفس المشاكل كدا بتتعرض مرتين … ازرار اجراءات لكل مشكله وللادارة
@@ -646,7 +647,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                   </td>
                   <td className="px-3 py-2">
                     <div className="whitespace-nowrap font-bold text-slate-800">{item.person}</div>
-                    {item.phone && <div className="text-right text-[11px] font-bold text-slate-600" dir="ltr">{item.phone}</div>}
+                    {item.phone && <div className="text-right text-[11px] font-bold text-slate-600" dir="ltr">{phoneShown(item.phone)}</div>}
                     {item.clientCode && <div className="text-[10px] text-slate-400">{item.clientCode}</div>}
                     {/* «تبع فرع ايه، وكمان مين المسئول في الفرع اللى رفعتها» (10 Oct 2026). */}
                     <div className="mt-0.5 flex flex-wrap gap-1">
@@ -688,7 +689,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         const working = busy === item.id;
         const closed = item.status === 'done' || item.status === 'closed';
         return (
-          <Modal open onClose={closeDetail} title={item.title} subtitle={`${item.person}${item.phone ? ` · ${item.phone}` : ''}`} align="drawer" size="lg" bodyClassName="p-0">
+          <Modal open onClose={closeDetail} title={item.title} subtitle={`${item.person}${item.phone ? ` · ${phoneShown(item.phone)}` : ''}`} align="drawer" size="lg" bodyClassName="p-0">
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_META[item.status].cls}`}>{STATUS_META[item.status].label}</span>

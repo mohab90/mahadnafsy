@@ -34,7 +34,7 @@ const {
   crypto,
   completeForBranch,
 } = require('./_shared');
-const { toIdentity, phoneProblem } = require('../../../lib/phoneNumber');
+const { toIdentity, phoneProblem, phoneShown } = require('../../../lib/phoneNumber');
 const { clientHoldingPhone } = require('../../../lib/phoneDuplicates');
 
 const router = Router();
@@ -116,7 +116,7 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       if (existSub) {
         await conn.rollback();
         return res.status(409).json({
-          error: `رقم الهاتف ${safePhone} مسجل بالفعل كمشترك (${existSub.name || ''})`,
+          error: `رقم الهاتف ${phoneShown(safePhone)} مسجل بالفعل كمشترك (${existSub.name || ''})`,
           existingId: existSub.id,
           existingCode: existSub.client_code,
           type: 'subscriber',
@@ -128,7 +128,7 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       if (existLead) {
         await conn.rollback();
         return res.status(409).json({
-          error: `رقم الهاتف ${safePhone} مسجل بالفعل في العملاء المحتملين (${existLead.name || ''})`,
+          error: `رقم الهاتف ${phoneShown(safePhone)} مسجل بالفعل في العملاء المحتملين (${existLead.name || ''})`,
           existingId: existLead.id,
           type: 'lead',
         });
@@ -144,7 +144,7 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       if (holder) {
         await conn.rollback();
         return res.status(409).json({
-          error: `رقم الهاتف ${safePhone} مسجل بالفعل لليد ${holder.name || ''}`,
+          error: `رقم الهاتف ${phoneShown(safePhone)} مسجل بالفعل لليد ${holder.name || ''}`,
           existingId: holder.id,
           type: 'lead',
         });

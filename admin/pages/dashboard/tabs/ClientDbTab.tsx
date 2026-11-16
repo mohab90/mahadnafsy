@@ -18,6 +18,7 @@ import { toDialable } from '../../../lib/whatsappLink';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { downloadCsv } from '../../../../shared/csv';
 import { cairoDay } from '../../../../shared/cairoDate';
+import { branchNameAr } from '../../../constants/branches';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -301,7 +302,7 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
 
   function branchLabel(branchRaw: string) {
     const up = (branchRaw || '').toUpperCase();
-    return branchOptions.find(b => b.value === up)?.label || branchRaw || '—';
+    return branchOptions.find(b => b.value === up)?.label || branchNameAr(branchRaw);
   }
 
   function clearPicked() { setSelectedIds(new Set()); pickedRows.current.clear(); }

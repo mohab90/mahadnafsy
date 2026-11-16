@@ -4,7 +4,7 @@ import { Activity, BookOpen, CheckCircle, Clock, CreditCard, Info, MessageSquare
 
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import type { Bundle, CommunicationRecord, Course, CustomerTimelineEvent, InstallmentPlan, LeadItem, SubscriberCertificate, SubscriberItem } from '../../types';
-import { commTypeMeta } from './constants';
+import { commTypeMeta, statusLabels } from './constants';
 import type { SettlementCurrency } from '../../lib/branchCurrency';
 import { normalizeInterestLevel } from '../dashboard/tabs/leadUtils';
 import { moneyItemsOf, moneyLineTitle } from '../../lib/agreedPrice';
@@ -280,7 +280,7 @@ export function UnifiedClientOverviewTab({
     
                                   ({ new: 'عميل جديد', contacted: 'تم التواصل', interested: 'مهتم', interested_followup: 'مهتم ومتابعة',
     
-                                    not_interested: 'غير مهتم', lost: 'خسرنا', converted: 'تم الحجز / التحويل' } as Record<string, string>)[lead.status] || lead.status
+                                    not_interested: 'غير مهتم', lost: 'خسرنا', converted: 'تم الحجز / التحويل' } as Record<string, string>)[lead.status] || statusLabels[lead.status] || lead.status
     
                                 }</p>
     

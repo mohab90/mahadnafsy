@@ -4,7 +4,7 @@ import { CheckCircle, Clock, CreditCard, Download, Pencil, Plus, Search, Trendin
 import { useEffect, useState } from 'react';
 import { PaymentCorrectionModal } from '../../../../components/PaymentCorrectionModal';
 import { paymentMethodLabel, normalizePaymentMethod } from '../../../../../shared/paymentMethods';
-import { BRANCH_LABELS_AR, normalizeBranch } from '../../../../constants/branches';
+import { BRANCH_LABELS_AR, normalizeBranch, withoutBranchCodes } from '../../../../constants/branches';
 import { AddTransferModal, IncomingTransfersTable, type IncomingTransfer } from './IncomingTransfers';
 import { ClientAgeBadge, useClientRequests } from './ClientRequestRows';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
@@ -18,6 +18,7 @@ import type { OrderItem } from '../../../../types';
 import type { OrderActions } from './useOrderActions';
 import { ORDERS_PAGE_SIZE, type OrdersDesk } from './useOrdersDesk';
 import { weekdayLabel } from './ordersDeskMath';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProps; actions: OrderActions; desk: OrdersDesk }) {
   const { isAdmin, canManageFinancial, notify, courses, bundles, orderSearch, setOrderSearch, setOrderStatusFilter, orderTypeFilter, setOrderTypeFilter, orderMethodFilter, setOrderMethodFilter, orderDateFrom, setOrderDateFrom, orderDateTo, setOrderDateTo, orderStaffFilter, setOrderStaffFilter, orderReviewTab, setOrderReviewTab, showAddTransfer, setShowAddTransfer, linkTransferModal, setLinkTransferModal, linkOrderModal, setLinkOrderModal, deleteOrder, reloadOrders, reloadSubscribers, exportFilteredOrdersCsv } = props;
@@ -355,7 +356,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                     ? <button onClick={() => navigate(`/client/${row.subscriberId}`)}
                                         className="font-semibold text-gray-800 hover:text-emerald-700 text-[11px] text-right block hover:underline underline-offset-2">{row.customerName || '—'}</button>
                                     : <span className="text-gray-600 text-[11px]">{row.customerName || '—'}</span>}
-                                  {row.customerPhone && <div className="text-[10px] text-gray-400" dir="ltr">{String(row.customerPhone)}</div>}
+                                  {row.customerPhone && <div className="text-[10px] text-gray-400" dir="ltr">{phoneShown(row.customerPhone)}</div>}
                                 </td>
                                 <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] whitespace-nowrap">
                                   <span className="rounded px-1.5 py-0.5 bg-gray-100 text-gray-600">{branchText}</span>
@@ -368,7 +369,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                   {(row.isInstallment || row.note) && (
                                     <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-gray-500">
                                       {row.isInstallment && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 font-bold text-blue-700 border border-blue-200">قسط</span>}
-                                      {row.note && <span className="line-clamp-1" title={String(row.note)}>{String(row.note)}</span>}
+                                      {row.note && <span className="line-clamp-1" title={withoutBranchCodes(String(row.note))}>{withoutBranchCodes(String(row.note))}</span>}
                                     </div>
                                   )}
                                 </td>

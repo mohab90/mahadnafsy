@@ -18,6 +18,13 @@ type BranchWorkspace = {
 
 const MODULES = ['clients', 'leads', 'schedule', 'payments', 'installments', 'reports', 'staff'];
 const TAB_OPTIONS: TabKey[] = ['online_clients', 'leads', 'daqqi_schedule', 'orders', 'financial', 'hr'];
+// What each function and screen is called, as the menu calls it — the checkboxes showed the codes (16 Nov 2026 full test).
+const MODULE_LABEL: Record<string, string> = {
+  clients: 'العملاء', leads: 'العملاء المحتملين', schedule: 'الجدول', payments: 'المدفوعات', installments: 'الأقساط', reports: 'التقارير', staff: 'الموظفين',
+};
+const TAB_LABEL: Partial<Record<TabKey, string>> = {
+  online_clients: 'عملاء الأونلاين', leads: 'العملاء المحتملون', daqqi_schedule: 'جدول الدقي', orders: 'الطلبات والمدفوعات', financial: 'الحسابات', hr: 'الموارد البشرية',
+};
 
 export default function BranchWorkspacesTab({ notify }: { notify: NotifyFn }) {
   const [items, setItems] = useState<BranchWorkspace[]>([]);
@@ -122,7 +129,7 @@ export default function BranchWorkspacesTab({ notify }: { notify: NotifyFn }) {
                   {MODULES.map(module => (
                     <label key={module} className="rounded-xl border border-gray-200 px-3 py-2 text-xs">
                       <input className="ml-2" type="checkbox" checked={item.modules.includes(module)} onChange={event => update(index, { modules: event.target.checked ? [...item.modules, module] : item.modules.filter(m => m !== module) })} />
-                      {module}
+                      {MODULE_LABEL[module] || module}
                     </label>
                   ))}
                 </div>
@@ -133,7 +140,7 @@ export default function BranchWorkspacesTab({ notify }: { notify: NotifyFn }) {
                   {TAB_OPTIONS.map(tab => (
                     <label key={tab} className="rounded-xl border border-gray-200 px-3 py-2 text-xs">
                       <input className="ml-2" type="checkbox" checked={item.tabs.includes(tab)} onChange={event => update(index, { tabs: event.target.checked ? [...item.tabs, tab] : item.tabs.filter(t => t !== tab) })} />
-                      {tab}
+                      {TAB_LABEL[tab] || tab}
                     </label>
                   ))}
                 </div>

@@ -21,7 +21,7 @@
 const fs = require('fs');
 const { execFileSync } = require('child_process');
 
-const SITE_ROUTES = 'eg|sa|usd|new|about|courses|course|c|bundles|bundle|consultations|community|institute-gallery|instructors|instructor|therapist-portal|lead|subscriber|dashboard|staff|client|auth|my-account|checkout|pay|payments|standalone-payment|success|policies|privacy|terms|contact|faq|ticket-rating|consultation-rating|consultation-reschedule|join|join-us|enroll|certificate|rate';
+const SITE_ROUTES = 'eg|sa|usd|new|about|courses|course|c|bundles|bundle|consultations|community|institute-gallery|instructors|instructor|therapist-portal|lead|subscriber|dashboard|staff|client|auth|login|my-account|checkout|pay|payments|standalone-payment|success|policies|privacy|terms|contact|faq|ticket-rating|consultation-rating|consultation-reschedule|join|join-us|enroll|certificate|rate';
 const ADMIN_ROUTES = 'auth|dashboard|mahad|staff|client|lecturer-portal|therapist-portal|join|lead|subscriber';
 const API = 'http://127.0.0.1:3001';
 

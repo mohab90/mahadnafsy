@@ -43,6 +43,7 @@ import {
 import { LeadItem, SubscriberItem, CommunicationRecord, UserSessionData } from '../types';
 import { useToast } from '../../shared/ui/Toast';
 import { cairoDay } from '../../shared/cairoDate';
+import { phoneShown } from '../../shared/phoneDisplay';
 
 const UnifiedClientCertificatesPanel = React.lazy(() => import('./unified-client/UnifiedClientCertificatesPanel').then(module => ({ default: module.UnifiedClientCertificatesPanel })));
 const UnifiedClientCommunicationsPanel = React.lazy(() => import('./unified-client/UnifiedClientCommunicationsPanel').then(module => ({ default: module.UnifiedClientCommunicationsPanel })));
@@ -85,6 +86,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
 
   const isSub = !!subscriber;
   const clientName   = subscriber?.name   ?? lead?.name   ?? '';
+
   const clientPhone  = subscriber?.phone  ?? lead?.phone  ?? '';
   const clientEmail  = subscriber?.email  ?? lead?.email  ?? '';
   const clientCode   = subscriber?.clientCode ?? subscriber?.id ?? lead?.clientCode ?? lead?.id ?? '';
@@ -246,7 +248,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
         linkedSub={linkedSub}
         isSub={isSub}
         clientName={clientName}
-        clientPhone={clientPhone}
+        clientPhone={phoneShown(clientPhone)}
         clientEmail={clientEmail}
         clientCode={clientCode}
         clientBranch={clientBranch}
@@ -317,7 +319,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
             subscriber={subscriber}
             linkedLead={linkedLead}
             clientName={clientName}
-            clientPhone={clientPhone}
+            clientPhone={phoneShown(clientPhone)}
             clientEmail={clientEmail}
             clientBranch={clientBranch}
           />

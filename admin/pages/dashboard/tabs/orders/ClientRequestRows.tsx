@@ -7,6 +7,7 @@ import { BRANCH_LABELS_AR, normalizeBranch } from '../../../../constants/branche
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { askRejectionReason } from '../../../../lib/rejectionReason';
 import { LinkTransferDialog, type TransferLink } from './LinkTransferDialog';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 
@@ -102,7 +103,7 @@ export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcce
         <td className="px-3 py-2.5 font-mono text-gray-400 border-l border-gray-100 whitespace-nowrap"><span className="text-[9px]">#{row.id.slice(-6)}</span></td>
         <td className="px-3 py-2.5 border-l border-gray-100">
           <span className="text-gray-800 font-semibold text-[11px]">{row.name || '—'}</span>
-          {row.phone && <div className="text-[10px] text-gray-400" dir="ltr">{row.phone}</div>}
+          {row.phone && <div className="text-[10px] text-gray-400" dir="ltr">{phoneShown(row.phone)}</div>}
         </td>
         <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] whitespace-nowrap">
           <span className="rounded px-1.5 py-0.5 bg-gray-100 text-gray-600">{branchKey ? BRANCH_LABELS_AR[branchKey] : '—'}</span>

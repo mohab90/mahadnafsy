@@ -49,6 +49,17 @@ export const statusLabels: Record<string, string> = {
   no_answer: 'لا يرد',
   closed: 'مغلق',
   converted: 'تحول لمشترك',
+  // The rest of the lead statuses (the CRM's own list, dashboardShared.tsx): the profile printed the code for any of them (16 Nov 2026 full test: «interested_booking» three times).
+  interested_booking: 'مهتم بالحجز',
+  interested_followup: 'مهتم ومتابعة',
+  postpone_month: 'هيأجل أكثر من شهر',
+  no_answer_wa: 'لا يرد وبعتله واتس',
+  no_answer_nowa: 'لا يرد ومفيش واتس',
+  wrong_number: 'الرقم غلط/مقفول دائماً',
+  with_colleague: 'مع زميل آخر',
+  not_interested_hidden: 'مش مهتم ومخفي',
+  lost: 'مفقود',
+  other: 'أخرى',
 };
 
 export const normalizeAccess = (entry?: CourseAccessSetting | 'preview' | 'full'): CourseAccessSetting => {

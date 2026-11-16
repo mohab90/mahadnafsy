@@ -4,6 +4,7 @@ import {
   FileText, Percent, Receipt, TrendingDown, TrendingUp, Wallet,
 } from 'lucide-react';
 import type { FinancialSubTab } from './financialTabUtils';
+import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 
 type RevenueByType = {
   course: number;
@@ -205,7 +206,7 @@ export function FinancialOverviewPanel({
                   <button key={method}
                     onClick={() => onOpenBox(method)}
                     className="bg-emerald-50 border border-emerald-200 hover:border-emerald-400 hover:bg-emerald-100 rounded-2xl p-4 text-right transition group">
-                    <p className="text-xs text-emerald-600 font-bold mb-1">{method}</p>
+                    <p className="text-xs text-emerald-600 font-bold mb-1">{paymentMethodLabel(method)}</p>
                     <p className="text-xl font-extrabold text-emerald-800">{Math.round(total).toLocaleString('ar-EG-u-nu-latn')} ج.م</p>
                     <p className="text-[10px] text-emerald-500 mt-1 group-hover:text-emerald-700">اضغط لعرض التفاصيل ←</p>
                   </button>
@@ -230,7 +231,7 @@ export function FinancialOverviewPanel({
                 {paymentMethods.length === 0 ? (
                   <span className="text-sm text-gray-400">لم تُضبط وسائل دفع بعد — أضفها من الإعدادات.</span>
                 ) : paymentMethods.map(m => (
-                  <div key={m} className="bg-gray-100 rounded-xl px-3 py-1.5 text-sm font-bold text-gray-700">{m}</div>
+                  <div key={m} className="bg-gray-100 rounded-xl px-3 py-1.5 text-sm font-bold text-gray-700">{paymentMethodLabel(m)}</div>
                 ))}
               </div>
             </article>

@@ -33,3 +33,10 @@ test('it agrees with the rule that blocks the payment', () => {
 test('the answer says what to do, in words', () => {
   assert.match(phoneProblem('123').error, /رقم الموبايل غير صحيح/);
 });
+
+test('a number named in a message carries its zero, as the browser shows it', () => {
+  const { phoneShown } = require('../lib/phoneNumber');
+  assert.equal(phoneShown('1099161101'), '01099161101');
+  assert.equal(phoneShown('01099161101'), '01099161101');
+  assert.equal(phoneShown('966501234567'), '966501234567');
+});
