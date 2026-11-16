@@ -571,12 +571,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       })();
     }
 
-    // Load inbox for admin
-    if (isAdmin && authUser) {
-      mysqlAdmin.listAllInbox().then((list) => {
-        setInboxConversations((list as unknown as InboxConversation[]).sort((a, b) => (b.lastMessageAt || '').localeCompare(a.lastMessageAt || '')));
-      }).catch(() => {});
-    }
+    // The inbox is not loaded at sign-in any more (17 Nov 2026): no screen reads `inboxConversations` from here — the inbox screens ask the server for their own page.
     // The catalogue bootstrap: runs once per signed-in identity. Everything else
     // it reads is a state setter (stable, but supplied by a custom state hook
     // the rule cannot see through). Depending on those, or on the authUser

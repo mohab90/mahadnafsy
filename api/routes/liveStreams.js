@@ -55,10 +55,10 @@ router.get('/api/live/:id/join', publicLimiter, async (req, res) => {
   try {
     const [[stream]] = await pool.query('SELECT id, tenant_id, stream_url, recording_url, status FROM live_streams WHERE id=? LIMIT 1', [req.params.id]);
     if (!stream) return res.status(404).send('<h3 dir="rtl">اللايف ده مش موجود</h3>');
+    // The link in the message carries the client's own token; the stream's id alone (it is in other places too) opens nothing.
     const subscriberId = String(req.query.s || '');
-    if (subscriberId && validJoin(stream.id, subscriberId, req.query.t)) {
-      await recordAttendance(pool, { tenantId: stream.tenant_id, streamId: stream.id, subscriberId, via: 'link' });
-    }
+    if (!subscriberId || !validJoin(stream.id, subscriberId, req.query.t)) return res.status(403).send('<h3 dir="rtl">الرابط ده مش صالح — افتح اللايف من الرسالة اللي وصلتك</h3>');
+    await recordAttendance(pool, { tenantId: stream.tenant_id, streamId: stream.id, subscriberId, via: 'link' });
     const target = stream.status === 'ENDED' && stream.recording_url ? stream.recording_url : stream.stream_url;
     if (!/^https?:\/\//i.test(String(target || ''))) return res.status(404).send('<h3 dir="rtl">رابط اللايف لسه متحطش</h3>');
     res.redirect(302, target);

@@ -1057,7 +1057,6 @@ export const mysqlAdmin = {
       operating: { inflows: number; outflows: number; refunds: number; netOperatingCashFlow: number };
       monthly: Array<{ month: string; revenue: number; refunds: number; expenses: number; netCashFlow: number }>;
     }>(`/admin/financial/cash-flow?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {}, A),
-  listAllInbox:            ()             => apiFetch<AR[]>('/admin/inbox', {}, A),
   listAllAutomationWorkflows: ()          => apiFetch<AR[]>('/admin/automation-workflows', {}, A),
   getSettings:             ()             => apiFetch<AR>('/admin/settings', {}, A),
   /** «اسأل AI»: the assistant that reads the system through functions on the server (api/routes/admin-ai-agent.js). */
