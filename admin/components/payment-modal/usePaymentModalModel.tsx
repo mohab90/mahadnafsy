@@ -14,6 +14,7 @@ import { attributeNextPayment } from '../../lib/paymentAttribution';
 import { forgetReceipts, takeReceiptLabel } from '../../lib/lastReceipt';
 import type { DaqqiRound } from '../../types';
 import { usePaymentBoxes } from '../../lib/paymentMethods';
+import { needsOperationNumber } from '../../../shared/paymentMethods';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../constants/permissions';
 import { getCatalogPricing, tierForBranch, type CatalogPricing, type TierPrice } from '../../lib/catalogPricing';
@@ -331,9 +332,9 @@ export function usePaymentModalModel({
       setPhotoBusy(null);
     }
   };
-  // «رقم العملية واسم المحوّل ورقم المحوّل مينفعش يكونوا إجباري — سيبهم اختياري لكن لما الموظف يدخلهم يظهروا في صفحة المدفوعات»
-  // (20 Oct 2026): they never stop a booking; when typed, they travel with the payment to the payments page.
-  const isValid = !subjectChosen || !certificatesTyped || photoMissing || photoBusy !== null ? false : tierProblem || identityProblem ? false : mode === 'new'
+  // The sender's name and number stay optional (20 Oct 2026), but a transfer, a wallet or InstaPay needs its operation number (16 Nov 2026): it is what stops one transfer being recorded twice.
+  const referenceMissing = needsOperationNumber(d.paymentMethod) && !String(d.transactionId || '').trim();
+  const isValid = !subjectChosen || !certificatesTyped || photoMissing || photoBusy !== null || (referenceMissing && _amtPaid > 0) ? false : tierProblem || identityProblem ? false : mode === 'new'
     ? hasIdentity && (_amtPaid === 0 || (!!d.paymentMethod && (d.paymentType !== 'course' || !!d.courseId)))
     : _amtPaid > 0 && !!d.paymentMethod && (mode === 'lead' ? !!d.branch : true)
       && (!upgrading || (!!upgradeFrom && d.courseId.startsWith('bundle:')));
@@ -469,7 +470,7 @@ export function usePaymentModalModel({
   const extraOptions = d.paymentType === 'carneh' ? extraItems.carnets : d.paymentType === 'book' ? extraItems.books : [];
 
   return {
-    mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, photoNeed, photoMissing, pickPhoto, isValid, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
+    mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, photoNeed, photoMissing, pickPhoto, isValid, referenceMissing, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
   };
 }
 

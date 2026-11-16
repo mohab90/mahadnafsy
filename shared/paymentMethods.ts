@@ -113,6 +113,12 @@ const SAME_AS_PAYMENT = 'same_as_payment';
  */
 export const isCashBox = (box?: string | null): boolean =>
   /نقد|خزن/.test(String(box || '')) || /^\s*(cash|كاش)\s*$/i.test(String(box || ''));
+/**
+ * A transfer, a wallet (Vodafone Cash, Orange, WE…) or InstaPay is entered with its operation number — the number is what stops one transfer being recorded twice.
+ * Cash is counted, a card or an online payment has its provider's own reference. The server's rule is api/lib/transactionReference.js referenceRequiredFor.
+ */
+export const needsOperationNumber = (box?: string | null): boolean =>
+  String(box || '').trim() !== '' && !isCashBox(box) && !/أونلاين|اونلاين|بطاق|card|paymob|online/i.test(String(box));
 export const REFUND_METHOD_CODES = [...PAYMENT_METHOD_CODES, SAME_AS_PAYMENT] as const;
 
 /**

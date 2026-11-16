@@ -36,7 +36,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
     chosenTier, tierPct, bookingBranch, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal,
     _remaining, moneyFor, enrolledOptions, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake,
     upgradeCandidates, upgrading, payTotalExpected, payTotalPaid, payRemaining, paymentMethods, certificatesTyped,
-    photoNeed, pickPhoto, isValid, handleSubmit, isCourse, isCert, extraOptions,
+    photoNeed, pickPhoto, isValid, referenceMissing, handleSubmit, isCourse, isCert, extraOptions,
   } = m;
 
   // The operation number is written once: say so while it is typed, not after the save is refused.
@@ -148,13 +148,14 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
                   }
                   setUpgradeFrom(null);
                   if (opt.v === 'installment' && enrolledOptions.length > 0) {
-                    let bestCid = ''; let bestRem = 0;
+                    let bestCid = ''; let bestRem = 0; let bestDue = 0;
                     for (const o of enrolledOptions) {
-                      if ((o.remaining ?? 0) > bestRem) { bestRem = o.remaining!; bestCid = o.cid; }
+                      if ((o.remaining ?? 0) > bestRem) { bestRem = o.remaining!; bestCid = o.cid; bestDue = o.dueNow ?? 0; }
                     }
+                    // The instalment that is due, when the client has a plan — not the whole remainder (16 Nov 2026 full test).
                     set({
                       bookingType: 'installment', paymentType: 'course',
-                      ...(bestCid ? { courseId: bestCid, amount: String(bestRem), customExpected: '', discountPct: '' } : {}),
+                      ...(bestCid ? { courseId: bestCid, amount: String(bestDue > 0 ? bestDue : bestRem), customExpected: '', discountPct: '' } : {}),
                     });
                   } else {
                     set({ bookingType: 'new_booking', courseId: '', amount: '', customExpected: '', discountPct: '' });
@@ -315,8 +316,8 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               />
             </div>
           </div>
-          {/* The transfer: its operation number, who sent it and from which number — optional; when typed, the accounts desk
-              sees them on the payments page and matches the money by them. */}
+          {/* The transfer: its operation number (required for a transfer, a wallet or InstaPay), who sent it and from which number — optional;
+              the accounts desk sees them on the payments page and matches the money by them. */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {([
               { key: 'transactionId', label: 'رقم العملية', dir: 'ltr', mono: true },
@@ -326,7 +327,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               return (
                 <div key={field.key}>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    {field.label} <span className="text-gray-400 font-normal">(اختياري)</span>
+                    {field.label} {field.key === 'transactionId' && referenceMissing ? <span className="text-red-600 font-bold">(مطلوب)</span> : <span className="text-gray-400 font-normal">{field.key === 'transactionId' ? '(مطلوب للتحويل والمحافظ)' : '(اختياري)'}</span>}
                   </label>
                   <input
                     type="text" dir={field.dir} value={d[field.key]}

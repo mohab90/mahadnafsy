@@ -67,6 +67,26 @@ async function clientMoney(db, { tenantId, subscriberId }) {
     agreed: line.expected, source: line.source, paid: fromCents(cents(line.paid) - cents(line.priorPaid)), priorPaid: line.priorPaid, remaining: line.remaining,
   }));
 
+  // The instalment due now on each item: the earliest open instalment of its active plans, what is still asked of it (null when there is no plan).
+  const [plans] = await db.query(
+    `SELECT course_id, bundle_id, currency, total_amount, installments_count, installment_amounts, due_dates, paid_dates, paid_amounts, payment_ids, id
+       FROM installment_plans WHERE tenant_id=? AND subscriber_id=? AND status='active'`, [tenantId, subscriberId]);
+  const { shapeOf } = require('./planFollowsMoney');
+  for (const line of items) {
+    let best = null;
+    for (const plan of plans) {
+      if ((plan.bundle_id ? `bundle:${plan.bundle_id}` : String(plan.course_id || '')) !== line.item) continue;
+      if (String(plan.currency || 'EGP').toUpperCase() !== String(line.currency || 'EGP').toUpperCase()) continue;
+      const shape = shapeOf(plan);
+      shape.amounts.forEach((amount, i) => {
+        if (shape.paidDates[i] || !shape.dueDates[i]) return;
+        const open = amount - (shape.paidAmounts[i] || 0);
+        if (open > 0 && (!best || String(shape.dueDates[i]) < best.due)) best = { due: String(shape.dueDates[i]), open };
+      });
+    }
+    line.dueNow = best ? Math.min(fromCents(best.open), line.remaining) : null;
+  }
+
   // Certificates: each request is its own line, at the price agreed for this client's certificate, else the price list's, else the request's own.
   const pricing = await certificatePricing(db, tenantId);
   const agreedCertificates = await certificatePrices(db, { tenantId, subscriberIds: [subscriberId] });

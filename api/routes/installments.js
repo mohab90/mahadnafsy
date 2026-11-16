@@ -19,7 +19,7 @@ const { uuidv4 } = require('./../lib/id');
 const { pool } = require('../lib/db');
 const { syncPlanEntries } = require('../lib/installmentEntries');
 const { dateOnlyInTimeZone } = require('../lib/dates');
-const { mayConfirm, CONFIRM_ROLE_REQUIRED } = require('../lib/paymentApprovalPolicy');
+const { mayConfirm } = require('../lib/paymentApprovalPolicy');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { postPaymentJournal, logPaymentAudit } = require('../lib/finance');
 const { assertWritable } = require('../lib/periodLock');
@@ -33,6 +33,8 @@ const { grantCourseEntitlement } = require('../lib/entitlements');
 const { queuePaymentReceipt } = require('../lib/paymentReceipt');
 const { isRealPhone } = require('../lib/phoneNumber');
 const { recordPaymentCompensation } = require('../lib/paymentCompensation');
+const { itemRemaining } = require('../lib/planFollowsMoney');
+const { cleanReference, assertReferenceFree, referenceRequiredFor, REFERENCE_REQUIRED } = require('../lib/transactionReference');
 
 async function requireScopedSubscriber(req, subscriberId, db = pool) {
   const [[subscriber]] = await db.query(
@@ -147,9 +149,12 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
     // reconciled against the account it actually landed in.
     const method = String(paymentMethod || '').trim().slice(0, 100);
     if (!method) return res.status(400).json({ error: 'paymentMethod is required' });
-    // This books the instalment as paid on the spot, which is confirming it: the accountant's, customer service's and the owner's job — a branch or online manager
-    // confirms only counted cash (lib/paymentApprovalPolicy.js).
-    if (!mayConfirm(req, method)) return res.status(CONFIRM_ROLE_REQUIRED.status).json(CONFIRM_ROLE_REQUIRED.body);
+    // Booking the instalment as paid on the spot is confirming it: the accountant's, customer service's and the owner's job (a branch or online manager confirms only counted
+    // cash — lib/paymentApprovalPolicy.js). Anyone else, a collection officer first, records it as waiting for them, and it pays the plan when it is confirmed (16 Nov 2026 full test:
+    // «تسديد» refused every method).
+    const confirming = mayConfirm(req, method);
+    const reference = cleanReference(String(req.body?.transactionId || req.body?.transaction_id || '').trim().slice(0, 191));
+    if (referenceRequiredFor(method) && !reference) return res.status(REFERENCE_REQUIRED.status).json(REFERENCE_REQUIRED.body);
     const paidAmount = Number(amount);
     // Cairo, not UTC. toISOString() takes the server's clock, and the server
     // runs in UTC — so an instalment confirmed at 01:30 Cairo was dated to the
@@ -182,6 +187,18 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
       });
     }
 
+    // What the client still owes on the item: no instalment is taken beyond it.
+    const owed = await itemRemaining(conn, { tenantId: req.tenantId, subscriberId: plan.subscriber_id, courseId: plan.course_id || null, bundleId: plan.bundle_id || null });
+    if (owed && Number(paidAmount) > Number(owed.remaining) + 0.005) {
+      await conn.rollback();
+      return res.status(400).json({
+        error: `المبلغ أكبر من الباقي على العميل في الكورس ده (${owed.remaining} ${owed.currency}) — اكتب مبلغ أقل أو يساويه.`,
+        code: 'AMOUNT_EXCEEDS_REMAINING', remaining: owed.remaining,
+      });
+    }
+    // The operation number is written once, however it is typed (lib/transactionReference.js).
+    await assertReferenceFree(conn, { tenantId: req.tenantId, reference });
+
     const payId = `inst-${uuidv4()}`;
     let update;
     try {
@@ -192,6 +209,25 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
     }
 
     await assertWritable(effectiveDate, conn, req.tenantId);
+
+    if (!confirming) {
+      const waitingReceipt = await nextReceiptNo(conn, { tenantId: req.tenantId, branch: plan.branch || 'ONLINE_EGYPT' });
+      await conn.query(
+        `INSERT INTO payments
+           (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method, transaction_id,
+            is_installment, course_expected, note, date, status, source, item_title, branch, branch_id,
+            tenant_id, staff_id, staff_name, created_at, receipt_no)
+         VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,'pending','installment',?,?,?,?,?,?,NOW(),?)`,
+        [payId, plan.subscriber_id, plan.course_id || null, plan.bundle_id || null, paidAmount, plan.currency || 'EGP',
+          plan.course_id ? 'COURSE' : (plan.bundle_id ? 'BUNDLE' : 'OTHER'), method, reference,
+          Number(plan.total_amount), `قسط رقم ${index + 1} من ${update.installmentAmounts.length} — خطة ${plan.title || planId} (بانتظار تأكيد المحاسب)`,
+          effectiveDate, plan.title || null, plan.branch || 'ONLINE_EGYPT', plan.branch_id || branchIdForBranch(plan.branch || 'ONLINE_EGYPT'),
+          req.tenantId, req.staffRecord?.id || null, req.user?.email || req.staffRecord?.name || 'system', waitingReceipt]);
+      await logPaymentAudit(payId, 'create', null, 'pending', paidAmount, plan.subscriber_id,
+        req.user?.email || req.staffRecord?.name || 'system', req.tenantId, conn, true);
+      await conn.commit();
+      return res.json({ ok: true, paymentId: payId, status: 'pending', awaitingConfirmation: true, partial: update.partial, remaining: update.remaining });
+    }
 
     // The price agreed for the course, when the booking recorded one: a plan is
     // often made for what is left, and its total then is not the course's
@@ -212,8 +248,8 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
       `INSERT INTO payments
          (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
           is_installment, course_expected, note, date, status, source, item_title, branch, branch_id,
-          tenant_id, staff_name, created_at, receipt_no)
-       VALUES (?,?,?,?,?,?,?,?,1,?,?,?,'paid','installment',?,?,?,?,?,NOW(),?)`,
+          tenant_id, staff_name, created_at, receipt_no, transaction_id)
+       VALUES (?,?,?,?,?,?,?,?,1,?,?,?,'paid','installment',?,?,?,?,?,NOW(),?,?)`,
       [payId, plan.subscriber_id, plan.course_id || null, plan.bundle_id || null, paidAmount, plan.currency || 'EGP',
        payType, method,
        // The course's agreed price (the plan's total when none is on file),
@@ -230,7 +266,7 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
        courseExpected, `${update.partial ? `جزء من القسط (الباقي ${update.remaining}) — ` : ''}قسط رقم ${index + 1} من ${update.installmentAmounts.length} — خطة ${plan.title || planId}`,
        effectiveDate,
        plan.title || null, branch, plan.branch_id || branchIdForBranch(branch),
-       req.tenantId, req.user?.email || req.staffRecord?.name || 'system', receiptNo]
+       req.tenantId, req.user?.email || req.staffRecord?.name || 'system', receiptNo, reference]
     );
     const journalId = await postPaymentJournal({
       paymentId: payId, amount: paidAmount, currency: plan.currency || 'EGP',
@@ -304,7 +340,7 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
     await conn.rollback().catch(() => {});
     // A closed period (lib/periodLock, 409) is the desk's to know, in words.
     const refused = e.status || e.statusCode;
-    if (refused >= 400 && refused < 500) return res.status(refused).json({ error: e.message });
+    if (refused >= 400 && refused < 500) return res.status(refused).json({ error: e.message, ...(e.code ? { code: e.code } : {}) });
     logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' });
   } finally { conn.release(); }
 });
