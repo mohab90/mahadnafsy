@@ -8,6 +8,7 @@
 // clients screen, the schedule, and a booking («حجز ودفع») that names the round.
 
 const { branchIdForBranch } = require('./branches');
+const { isBranchDisabled } = require('./enabledBranches');
 const { writeAuditEvent } = require('./auditTrail');
 
 /**
@@ -80,7 +81,8 @@ async function seatSubscriberInRound(conn, { tenantId, roundId, subscriberId, re
   // A client housed in a round is a client of its branch — «عملاء الدقي» (and the
   // Tagamoa list) read the branch.
   const roundBranch = round.branch || 'DAQQI';
-  await conn.query(
+  // …unless that branch is switched off in الإعدادات: the seat stands, the client keeps the branch they have.
+  if (!(await isBranchDisabled(roundBranch, tenantId, conn))) await conn.query(
     `UPDATE subscribers SET branch=?, branch_id=?, updated_at=NOW()
       WHERE id=? AND tenant_id=? AND (branch IS NULL OR branch<>?)`,
     [roundBranch, branchIdForBranch(roundBranch), subscriberId, tenantId, roundBranch]

@@ -23,6 +23,7 @@ const { phoneIdentityClause } = require('../lib/leadMatching');
 const { ensureLeadForUser } = require('../lib/registrationLead');
 const { branchIdForBranch } = require('../lib/branches');
 const { normalizeBranch, isBranch } = require('../constants/branches');
+const { isBranchDisabled, DISABLED_BRANCH_MESSAGE } = require('../lib/enabledBranches');
 const { toIdentity } = require('../lib/phoneNumber');
 
 /**
@@ -185,6 +186,7 @@ router.post('/api/admin/registrations/:userId/convert-online', requireAuth, requ
     const { userId } = req.params;
     const branch = requestedBranch(req.body);
     if (!branch) return res.status(400).json({ error: 'فرع غير معروف' });
+    if (await isBranchDisabled(branch, tenantId, conn)) return res.status(400).json({ error: DISABLED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
     await conn.beginTransaction();
     const [[user]] = await conn.query(
       'SELECT id, email, phone, name FROM users WHERE id=? AND tenant_id=? AND is_active=1 LIMIT 1 FOR UPDATE',
@@ -249,6 +251,7 @@ router.post('/api/admin/registrations/:userId/convert-lead', requireAuth, requir
     const { userId } = req.params;
     const branch = requestedBranch(req.body);
     if (!branch) return res.status(400).json({ error: 'فرع غير معروف' });
+    if (await isBranchDisabled(branch, tenantId, conn)) return res.status(400).json({ error: DISABLED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
     await conn.beginTransaction();
     const [[user]] = await conn.query(
       'SELECT id, email, phone, name FROM users WHERE id=? AND tenant_id=? AND is_active=1 LIMIT 1 FOR UPDATE',

@@ -49,6 +49,7 @@ const { inviteToRate } = require('../lib/selfRating');
 
 const { mysqlWeekdayFromArabic } = require('../lib/daqqiSchedule');
 const { sqlCairoToday, cairoToday } = require('../lib/dates');
+const { isBranchDisabled, DISABLED_BRANCH_MESSAGE } = require('../lib/enabledBranches');
 
 function sendRouteError(res, err) {
   if (res.headersSent) return;
@@ -418,6 +419,12 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
       error.statusCode = 404;
       throw error;
     }
+    // A switched-off branch gets no new round (one it already has can still be edited).
+    if (!known && await isBranchDisabled(roundBranch, req.tenantId, conn)) {
+      const error = new Error(DISABLED_BRANCH_MESSAGE);
+      error.statusCode = 400;
+      throw error;
+    }
     // A hall can hold one round per weekday slot. Checked here, before any
     // write, so a clash is refused rather than half-saved. Finished rounds are
     // excluded — they have released the room — and so is this round itself, so
@@ -683,7 +690,7 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
         // filed under «أخرى») was on the round's roster and nowhere on the clients
         // screen — and the desk, whose scope is the branch, could not open them. The
         // booking moves them; their payments keep the branch they were taken in.
-        if (!alreadyBooked) {
+        if (!alreadyBooked && !(await isBranchDisabled(roundBranch, req.tenantId, conn))) {
           await conn.query(
             `UPDATE subscribers SET branch=?, branch_id=?, updated_at=NOW()
               WHERE id=? AND tenant_id=? AND (branch IS NULL OR branch<>?)`,

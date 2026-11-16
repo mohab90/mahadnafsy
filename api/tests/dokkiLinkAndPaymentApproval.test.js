@@ -90,13 +90,13 @@ test('the Dokki clients table has no branch column, the online one keeps its mar
 test('a client booked into a Dokki round becomes a Dokki client, in the booking\'s own transaction', () => {
   const route = read('api/routes/daqqi-rounds.js');
   
-  const booked = route.slice(route.indexOf('if (!alreadyBooked) {'));
+  const booked = route.slice(route.indexOf('if (!alreadyBooked && !(await isBranchDisabled(roundBranch'));
   // A client of the round's branch — Dokki's rounds make Dokki clients.
   assert.match(booked.slice(0, 500), /UPDATE subscribers SET branch=\?, branch_id=\?/);
   assert.match(booked.slice(0, 500), /AND \(branch IS NULL OR branch<>\?\)/);
   assert.match(booked.slice(0, 500), /\[roundBranch, branchIdForBranch\(roundBranch\)/);
   // Before the commit.
-  assert.ok(route.indexOf('if (!alreadyBooked) {') < route.indexOf("await writeAuditEvent({\n      action: existing ? 'DAQQI_ROUND_UPDATED'"));
+  assert.ok(route.indexOf('if (!alreadyBooked && !(await isBranchDisabled(roundBranch') < route.indexOf("await writeAuditEvent({\n      action: existing ? 'DAQQI_ROUND_UPDATED'"));
 });
 
 

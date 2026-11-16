@@ -36,6 +36,7 @@ const {
 } = require('./_shared');
 const { toIdentity, phoneProblem, phoneShown } = require('../../../lib/phoneNumber');
 const { clientHoldingPhone } = require('../../../lib/phoneDuplicates');
+const { movesOntoDisabledBranch, DISABLED_BRANCH_MESSAGE } = require('../../../lib/enabledBranches');
 
 const router = Router();
 
@@ -186,6 +187,11 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
     if (branchVal && !VALID_BRANCHES.has(branchVal)) {
       await conn.rollback();
       return res.status(400).json({ error: 'Invalid lead branch' });
+    }
+    // A switched-off branch takes no new leads, and nobody moves one onto it (a lead already there may still be edited).
+    if (await movesOntoDisabledBranch(branchVal, existing?.branch, tenantId, conn)) {
+      await conn.rollback();
+      return res.status(400).json({ error: DISABLED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
     }
     // Auto-assign to sales on new lead if not already assigned.
     // `skipAutoAssign` lets a caller opt out and land the lead in the

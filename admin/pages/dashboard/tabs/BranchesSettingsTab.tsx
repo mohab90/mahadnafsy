@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Building2, Plus, EyeOff, Eye, Save } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { promptDialog } from '../../../../shared/ui/promptDialog';
+import DisabledBranchRecordsPanel from './DisabledBranchRecordsPanel';
+import { branchNameAr } from '../../../constants/branches';
 
 // Branches drive the pickers on booking, payment, lead capture and course
 // interest, and until now they could only be changed in the database: the API
@@ -21,6 +23,9 @@ type Branch = {
   is_active: number | boolean;
   internal_only: number | boolean;
 };
+
+// The keys a client or lead can be filed under (the records' branch column).
+const MOVABLE = new Set(['DAQQI', 'TAGAMOA', 'ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD']);
 
 const TYPE_LABEL: Record<string, string> = {
   physical: 'فرع بمقر',
@@ -177,6 +182,9 @@ export default function BranchesSettingsTab({ notify }: { notify: Notify }) {
           </table>
         </div>
       )}
+      <DisabledBranchRecordsPanel notify={notify} targets={rows
+        .filter(r => Boolean(Number(r.is_active)) && !Boolean(Number(r.internal_only)) && MOVABLE.has(String(r.branch_key).toUpperCase()))
+        .map(r => ({ key: String(r.branch_key).toUpperCase(), label: branchNameAr(r.branch_key, r.label) }))} />
     </div>
   );
 }

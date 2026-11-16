@@ -37,6 +37,7 @@ const { safeIsoString } = require('../../lib/dates');
 const { canBookAnyClient } = require('../../lib/bookingAccess');
 const { keyset } = require('../../lib/pagination');
 const { branchIdForBranch } = require('../../lib/branches');
+const { movesOntoDisabledBranch, DISABLED_BRANCH_MESSAGE } = require('../../lib/enabledBranches');
 const { syncCourseEntitlements } = require('../../lib/entitlements');
 const { listCustomerTimeline } = require('../../lib/customerTimeline');
 const { staffOwnsEmail, STAFF_EMAIL_REFUSAL } = require('../../lib/staffEmailGuard');
@@ -850,7 +851,7 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
     // ───────────────────────────────────────────────────────────────────────────
     // Detect if this is a new insert (for auto-assign)
     const [[existingSub]] = await conn.query(
-      'SELECT id, email, assigned_cs_id FROM subscribers WHERE id = ? AND tenant_id=? LIMIT 1 FOR UPDATE',
+      'SELECT id, email, assigned_cs_id, branch FROM subscribers WHERE id = ? AND tenant_id=? LIMIT 1 FOR UPDATE',
       [id, tenantId]
     );
     const isNewSub = !existingSub;
@@ -881,6 +882,10 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
     const rawBranch = crmData.branch || null;
     const normBranch = rawBranch ? rawBranch.toUpperCase().replace(/[-\s]/g,'_') : null;
     const branchVal = (normBranch && VALID_BRANCHES.has(normBranch)) ? normBranch : null;
+    // A switched-off branch takes no new clients (a client already there may still be edited, or moved away).
+    if (await movesOntoDisabledBranch(branchVal, existingSub?.branch, req.tenantId, conn)) {
+      return res.status(400).json({ error: DISABLED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
+    }
     const branchIdVal = branchIdForBranch(branchVal || 'ONLINE_EGYPT');
     const VALID_CLIENT_TYPES = new Set([
       'ONLINE_LOCAL_NEW','ONLINE_LOCAL_OLD','ONLINE_SAUDI_NEW','ONLINE_SAUDI_OLD',

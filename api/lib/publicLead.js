@@ -9,7 +9,8 @@ const crypto = require('crypto');
 const { pool } = require('./db');
 const { getNextClientCode } = require('./mappers');
 const { normalizePhone } = require('./helpers');
-const { branchIdForBranch, normalizeBranch } = require('./branches');
+const { branchIdForBranch } = require('./branches');
+const { chooseEnabledBranch } = require('./enabledBranches');
 const { logLeadEvent } = require('./crm');
 const { getNextSalesRep, SINGLE_LEAD_LOADS_TTL_MS } = require('./leadAssignment');
 const { leadPhoneClause } = require('./leadMatching');
@@ -71,7 +72,7 @@ async function fileLead({ tenantId, name, phone, notes, source, branch, attribut
         // A hidden or closed lead that fills a form again is interested again: back to its rep (lib/leadReturn.js).
         await bringBackReturningLead(conn, {
           tenantId, lead: existing, via: 'نموذج الموقع',
-          pickRep: () => getNextSalesRep(tenantId, conn, { branch: normalizeBranch(branch, 'OTHER'), lead: { source: origin, courseIds: [] }, loadsTtlMs: SINGLE_LEAD_LOADS_TTL_MS }),
+          pickRep: async () => getNextSalesRep(tenantId, conn, { branch: await chooseEnabledBranch(branch, 'OTHER', tenantId, conn), lead: { source: origin, courseIds: [] }, loadsTtlMs: SINGLE_LEAD_LOADS_TTL_MS }),
         });
         await conn.commit();
         transactionStarted = false;
@@ -99,7 +100,8 @@ async function fileLead({ tenantId, name, phone, notes, source, branch, attribut
     const id = `lead-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     let code = null;
     try { code = await getNextClientCode(conn, tenantId); } catch (_) { /* a lead without a code is still a lead */ }
-    const normalizedBranch = normalizeBranch(branch, 'OTHER');
+    // A branch switched off in الإعدادات is never chosen, whatever the form asked for (lib/enabledBranches.js).
+    const normalizedBranch = await chooseEnabledBranch(branch, 'OTHER', tenantId, conn);
     const rep = await getNextSalesRep(tenantId, conn, { branch: normalizedBranch, lead: { source: origin, courseIds: [] }, loadsTtlMs: SINGLE_LEAD_LOADS_TTL_MS });
     await conn.execute(
       `INSERT INTO leads (id, tenant_id, client_code, name, phone, notes, status, interest_level, source, lead_type, branch, branch_id, assigned_sales_id, assigned_sales_name,
