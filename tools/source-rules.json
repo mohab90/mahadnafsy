@@ -8054,23 +8054,9 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/financial/PaymentsRegister.tsx",
+    "file": "admin/lib/printReceipt.ts",
     "must": {
-     "source": "escapeHtml\\(row\\.client\\.name \\|\\| '—'\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/financial/PaymentsRegister.tsx",
-    "must": {
-     "source": "escapeHtml\\(row\\.service\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/unified-client/UnifiedClientSubscriberPaymentsPanel.tsx",
-    "must": {
-     "source": "escapeHtml\\(clientName\\)",
+     "source": "escapeHtml\\(l\\.value\\)",
      "flags": ""
     }
    }

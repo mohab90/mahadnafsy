@@ -4,7 +4,7 @@ import { CreditCard, Pencil, Plus, Printer, RefreshCw, Trash2 } from 'lucide-rea
 
 import type { PaymentDraft } from '../../components/PaymentModal';
 import type { Course, PaymentHistoryEntry, PaymentProof, SubscriberItem } from '../../types';
-import { escapeHtml } from '../../lib/safeHtml';
+import { printReceipt } from '../../lib/printReceipt';
 import { ptLabels } from './constants';
 import { UnifiedClientPaymentSummaryPanel } from './UnifiedClientPaymentSummaryPanel';
 import type { SettlementCurrency } from '../../lib/branchCurrency';
@@ -214,11 +214,18 @@ export function UnifiedClientSubscriberPaymentsPanel({
                   {isConfirmed(p) && <button
                     title="طباعة إيصال"
                     onClick={() => {
-                      const w = window.open('', '_blank', 'width=700,height=900');
-                      if (!w) return;
+                      // Straight from the button, one 80 mm slip (lib/printReceipt.ts).
                       const courseName = p.itemTitle || courses.find(c => c.id === p.courseId)?.title || '';
-                      w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="utf-8"><title>إيصال دفع</title><style>body{font-family:Arial,sans-serif;padding:40px;direction:rtl;color:#111}.header{text-align:center;border-bottom:3px solid #d97706;padding-bottom:20px;margin-bottom:30px}h1{color:#d97706;margin:0;font-size:24px}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{padding:12px 16px;border:1px solid #e5e7eb;text-align:right}th{background:#fffbeb;font-weight:700}tfoot td{font-weight:700;background:#f0fdf4}.footer{margin-top:40px;text-align:center;color:#888;font-size:12px;border-top:1px solid #e5e7eb;padding-top:16px}</style></head><body><div class="header"><h1>معهد الدراسات النفسية</h1><p style="color:#888;font-size:12px">إيصال دفع — ${escapeHtml(cairoDay(p.at) || '')}</p></div><h3>العميل: ${escapeHtml(clientName)}${p.staffName ? ` | بواسطة: ${escapeHtml(p.staffName)}` : ''}</h3><table><thead><tr><th>الخدمة</th><th>النوع</th><th>وسيلة الدفع</th><th>المبلغ</th></tr></thead><tbody><tr><td>${escapeHtml(courseName || ptLabels[p.paymentType || ''] || 'دفعة')}</td><td>${escapeHtml(ptLabels[p.paymentType || ''] || '—')}</td><td>${escapeHtml(p.paymentMethod || '—')}</td><td>${escapeHtml(Number(p.amount).toLocaleString('ar-EG-u-nu-latn'))} ${escapeHtml(p.currency || 'EGP')}</td></tr></tbody><tfoot><tr><td colspan="3">الإجمالي</td><td>${escapeHtml(Number(p.amount).toLocaleString('ar-EG-u-nu-latn'))} ${escapeHtml(p.currency || 'EGP')}</td></tr></tfoot></table>${p.transactionId ? `<p style="margin-top:16px;font-size:12px;color:#888;">رقم المعاملة: ${escapeHtml(p.transactionId)}</p>` : ''}<div class="footer">معهد الدراسات النفسية — mahadnafsy.com</div></body></html>`);
-                      w.document.close(); setTimeout(() => w.print(), 500);
+                      printReceipt({
+                        institute: 'معهد الدراسات النفسية', title: 'إيصال دفع', date: cairoDay(p.at) || '',
+                        sections: [
+                          [{ label: 'العميل:', value: clientName }],
+                          [{ label: 'الخدمة:', value: courseName || ptLabels[p.paymentType || ''] || 'دفعة' }, { label: 'النوع:', value: ptLabels[p.paymentType || ''] || '—' },
+                            { label: 'وسيلة الدفع:', value: p.paymentMethod || '—' }, ...(p.transactionId ? [{ label: 'رقم العملية:', value: p.transactionId }] : [])],
+                          [{ label: 'المبلغ:', value: `${Number(p.amount).toLocaleString('ar-EG-u-nu-latn')} ${p.currency || 'EGP'}`, strong: true }, ...(p.staffName ? [{ label: 'بواسطة:', value: p.staffName }] : [])],
+                        ],
+                        footer: ['mahadnafsy.com'],
+                      });
                     }}
                     className="text-amber-500 hover:text-amber-700 hover:bg-amber-50 p-1 rounded-lg transition">
                     <Printer size={14} />
