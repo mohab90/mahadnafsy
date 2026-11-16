@@ -104,6 +104,7 @@ const allPrimaries: Primary[] = [
       ['reconciliation', 'المطابقة', CheckCircle2],
       ['period_closing', 'إقفال الفترة', CheckCircle2],
       ['sequence', 'تسلسل الإيصالات والمصروفات', ListOrdered],
+      ['no_box', 'مصروفات من غير خزنة', Wallet],
       ['audit', 'سجل التدقيق', AlertCircle],
     ],
   },
