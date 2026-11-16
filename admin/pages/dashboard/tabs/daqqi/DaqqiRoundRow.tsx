@@ -20,6 +20,7 @@ import { ClientRatingModal } from './ClientRatingModal';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { satisfactionOf } from '../../../../lib/clientRatings';
 import { riskOf } from '../../../../lib/clientsAtRisk';
+import { latestPresent } from '../../../../lib/daqqiAttendance';
 
 type RoundRatings = Record<string, { average: number; count: number; at: string; note: string | null }>;
 
@@ -206,12 +207,12 @@ export function DaqqiRoundRow({
                           </td>
                           <td className="px-2 py-2.5 text-xs">
                             <span className="inline-block px-2 py-0.5 rounded-full bg-green-50 text-green-700 font-bold text-[11px] whitespace-nowrap" title="المسجلين على الدبلومة">{round.attendees.length} مسجل</span>
-                            {status === 'active' && (() => {
-                              const lectureNum = calcCurrentLecture(round.startDate, round.postponedWeeks);
-                              const came = round.presentByLecture?.[String(lectureNum)];
+                            {/* «حاضر فعلي»: the latest lecture of the round with attendance written, whatever the round's status (16 Nov 2026, the owner). */}
+                            {(() => {
+                              const latest = latestPresent(round.presentByLecture);
                               return (
-                                <div className="mt-0.5 whitespace-nowrap text-[10px] font-semibold text-gray-500" title={`اللي حضروا فعلًا المحاضرة ${lectureNum}`}>
-                                  الفعلي (م {lectureNum}): <span className={came ? 'font-extrabold text-blue-700' : 'text-gray-400'}>{came ?? '—'}</span>
+                                <div className="mt-0.5 whitespace-nowrap text-[10px] font-semibold text-gray-500" title={latest ? `اللي حضروا فعلًا المحاضرة ${latest.lecture}` : 'مفيش حضور اتسجل لسه'}>
+                                  حاضر فعلي <span className={latest ? 'font-extrabold text-blue-700' : 'text-gray-400'}>{latest ? latest.present : '—'}</span>{latest && <span className="text-gray-400"> (م {latest.lecture})</span>}
                                 </div>
                               );
                             })()}
@@ -220,9 +221,9 @@ export function DaqqiRoundRow({
                               same line as tiny ✓ / ✗ instead of a second full-width row. */}
                           <td className="px-1 py-2" onClick={e => e.stopPropagation()}>
                             <div className="flex flex-nowrap items-center justify-center gap-0.5 whitespace-nowrap">
-                              <button onClick={() => { setDaqqiAddClientsRoundId(round.id); setDaqqiAddClientsSel(new Set()); }} className="h-5 w-5 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-blue-50 hover:text-blue-600 flex items-center justify-center transition" title="+ عملاء"><UserPlus size={10} /></button>
-                              <button onClick={() => { setDaqqiEditRoundId(round.id); setDaqqiEditDraft({ courseId: round.courseId, instructorId: round.instructorId, receptionId: round.receptionId, roomId: round.room || round.roomName || round.roomId || '', dayOfWeek: round.dayOfWeek, startDate: round.startDate, timeSlot: round.timeSlot }); }} className="h-5 w-5 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-amber-50 hover:text-amber-600 flex items-center justify-center transition" title="تعديل"><Pencil size={10} /></button>
-                              <button onClick={() => setDaqqiPostponeModal({ roundId: round.id, newDate: round.startDate })} className="h-5 w-5 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-orange-50 hover:text-orange-600 flex items-center justify-center transition" title="تأجيل موعد"><CalendarDays size={10} /></button>
+                              <button onClick={() => { setDaqqiAddClientsRoundId(round.id); setDaqqiAddClientsSel(new Set()); }} className="h-4 w-4 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-blue-50 hover:text-blue-600 flex items-center justify-center transition" title="+ عملاء"><UserPlus size={9} /></button>
+                              <button onClick={() => { setDaqqiEditRoundId(round.id); setDaqqiEditDraft({ courseId: round.courseId, instructorId: round.instructorId, receptionId: round.receptionId, roomId: round.room || round.roomName || round.roomId || '', dayOfWeek: round.dayOfWeek, startDate: round.startDate, timeSlot: round.timeSlot }); }} className="h-4 w-4 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-amber-50 hover:text-amber-600 flex items-center justify-center transition" title="تعديل"><Pencil size={9} /></button>
+                              <button onClick={() => setDaqqiPostponeModal({ roundId: round.id, newDate: round.startDate })} className="h-4 w-4 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-orange-50 hover:text-orange-600 flex items-center justify-center transition" title="تأجيل موعد"><CalendarDays size={10} /></button>
                               {isAdmin && <button onClick={async () => {
                                 if (!confirm(`حذف روند ${course?.titleAr || round.code}؟`)) return;
                                 const deleted = await deleteDaqqiRound(round.id);
@@ -231,7 +232,7 @@ export function DaqqiRoundRow({
                                 // reason, and saying "تعذر حذف الروند" next to it put two
                                 // toasts on screen, the vaguer one on top.
                                 if (deleted) notify('success', 'تم حذف الروند.');
-                              }} className="h-5 w-5 shrink-0 rounded bg-gray-50 text-red-400 hover:bg-red-50 hover:text-red-600 flex items-center justify-center transition" title="حذف الروند"><X size={10} /></button>}
+                              }} className="h-4 w-4 shrink-0 rounded bg-gray-50 text-red-400 hover:bg-red-50 hover:text-red-600 flex items-center justify-center transition" title="حذف الروند"><X size={10} /></button>}
                               {/* «هل المحاضرة اشتغلت في موعدها او لاء»: this
                                   week's lecture, answered either way. */}
                               {status === 'active' && (() => {
