@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import { CoursesTab } from './dashboard/lazyTabs';
+import { WhatsAppBubble } from './dashboard/WhatsAppBubble';
 import { AdminBootstrapLoading, StaffPermissionsLoading } from './dashboard/DashboardGuards';
 import { DashboardTabContainer } from './dashboard/DashboardTabContainer';
 import { DashboardNavigation } from './dashboard/DashboardNavigation';
@@ -506,6 +507,9 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
           navigate={navigate}
         />
       </Suspense>
+
+      {/* «واتسابي» in a drawer over any screen, above the round search button. */}
+      <WhatsAppBubble notify={notify} />
 
       {/* A message from the administration, over whatever the employee is doing (components/StaffAnnouncementPopup.tsx). */}
       <StaffAnnouncementPopup />

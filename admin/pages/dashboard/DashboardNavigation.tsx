@@ -16,7 +16,6 @@ import { useAccess } from '../../hooks/useAccess';
 import { LECTURER_ROLES } from '../../constants/permissions';
 import { NotificationsBell, type NotificationsBellProps } from './NotificationsBell';
 import { GlobalSearch, canUseGlobalSearch } from './GlobalSearch';
-import { QuickWhatsApp, canUseQuickWhatsApp } from './QuickWhatsApp';
 import type { StaffMember } from '../../types';
 import type { TabKey } from './navigation';
 import { isProfileTab } from './my-profile/profileTabs';
@@ -247,7 +246,6 @@ function CompactRoleNav({
           <div className="flex items-center gap-1.5 flex-shrink-0">
             {salesDataLoading && <span className="w-4 h-4 border-2 border-t-transparent border-primary-400 rounded-full animate-spin" />}
             {canUseGlobalSearch(false, currentStaff) && <GlobalSearch className={iconButtonClass} />}
-            {canUseQuickWhatsApp(false, currentStaff) && <QuickWhatsApp className={iconButtonClass} setActiveTab={setActiveTab} />}
             <ProfileIconButton activeTab={activeTab} setActiveTab={setActiveTab} />
             <RoleBell />
             <button onClick={() => setSalesNotifOpen(true)} className={iconButtonClass} title="متابعاتي — اليوم والمتأخرة">
@@ -448,9 +446,6 @@ export function DashboardNavigation(props: Props) {
                 )}
                 {canUseGlobalSearch(isAdmin, currentStaff) && (
                   <GlobalSearch className="w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 grid place-items-center transition" />
-                )}
-                {canUseQuickWhatsApp(isAdmin, currentStaff) && (
-                  <QuickWhatsApp className="w-8 h-8 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 grid place-items-center transition" setActiveTab={setActiveTab} />
                 )}
                 <ProfileIconButton activeTab={activeTab} setActiveTab={setActiveTab} />
                 {/* Staff messages used to be visible one employee at a time,

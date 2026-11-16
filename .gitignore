@@ -77,3 +77,4 @@ deploy/release.local.env
 # the question bank of the course whose slug is «schema» (api/tools/course-quiz-bank/schema.json)
 !api/tools/course-quiz-bank/schema.json
 docs/screens-16nov/
+docs/screens-16nov-b/
