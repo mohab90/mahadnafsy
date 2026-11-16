@@ -19,6 +19,8 @@ const T = 'tenant-payreview-it';
 let pool; let payments; let approval; let corrections;
 
 const OWNER = { isSuperAdmin: true, staffRecord: null };
+// Voiding a receipt is the owner's and the admin's (16 Nov 2026, lib/deleteRights.js): the admin account voids in these tests.
+const ADMIN_DELETER = { isSuperAdmin: false, staffRecord: { id: 'st-pr-adm', name: 'الأدمن', role: 'admin', permissions_json: '["manage_financial"]' } };
 const staff = (id, role, permissions) => ({ isSuperAdmin: false, staffRecord: { id, name: id, role, permissions_json: JSON.stringify(permissions) } });
 const COLLECTION = staff('st-pr-col', 'collection', ['manage_payments', 'manage_financial']);
 const SUPPORT = staff('st-pr-sup', 'support', ['manage_payments', 'confirm_transfers']);
@@ -125,7 +127,7 @@ test('a desk payment takes the next receipt number of its branch, an online one 
   const online = await record(OWNER, 'sub-pr-1', { paymentMethod: 'كاش' });
   assert.equal((await pool.query('SELECT receipt_no FROM payments WHERE id=?', [online.body.id]))[0][0].receipt_no, null, 'an online payment is not on a branch\'s series');
 
-  const voided = await call(corrections, 'delete', '/api/admin/payments/:id', { who: OWNER, params: { id: first.body.id }, body: { reason: 'اتسجلت بالغلط' } });
+  const voided = await call(corrections, 'delete', '/api/admin/payments/:id', { who: ADMIN_DELETER, params: { id: first.body.id }, body: { reason: 'اتسجلت بالغلط' } });
   assert.equal(voided.statusCode, 200, JSON.stringify(voided.body));
   const [notices] = await pool.query("SELECT title FROM notifications WHERE tenant_id=? AND title LIKE '%إيصال اتمسح%'", [T]);
   assert.ok(notices.length >= 1, 'the managers are told which receipt left a hole in the sequence');

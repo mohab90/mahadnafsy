@@ -19,6 +19,8 @@ const T = 'tenant-expense-life-it';
 let pool; let expenses; let analytics;
 
 const ACCOUNTANT = { id: 'st-el-acc', name: 'محاسب', role: 'accountant', permissions_json: '["view_financial","manage_financial"]' };
+// Deleting an expense is the owner's and the admin's (16 Nov 2026, lib/deleteRights.js): the accountant who records it is refused.
+const ADMIN_DELETER = { id: 'st-el-adm', name: 'الأدمن', role: 'admin', permissions_json: '["manage_financial"]' };
 const VIEWER = { id: 'st-el-view', name: 'مشاهد', role: 'sales', permissions_json: '["view_financial"]' };
 
 async function call(router, method, route, { params = {}, body = {}, query = {}, staff = ACCOUNTANT } = {}) {
@@ -105,14 +107,17 @@ test('create, edit, move and delete leave the books where the expense now stands
   assert.equal((await call(expenses, 'patch', '/api/admin/expenses/:id', { params: { id: made.body.id }, body: { amount: -1 } })).statusCode, 400);
 
   assert.equal((await call(expenses, 'delete', '/api/admin/expenses/:id', { params: { id: made.body.id }, staff: VIEWER })).statusCode, 403);
-  assert.equal((await call(expenses, 'delete', '/api/admin/expenses/:id', { params: { id: made.body.id } })).statusCode, 200);
+  const refused = await call(expenses, 'delete', '/api/admin/expenses/:id', { params: { id: made.body.id } });
+  assert.equal(refused.statusCode, 403, 'the accountant records expenses, the admin deletes them');
+  assert.equal(refused.body.code, 'MONEY_DELETE_ADMIN_ONLY');
+  assert.equal((await call(expenses, 'delete', '/api/admin/expenses/:id', { params: { id: made.body.id }, staff: ADMIN_DELETER })).statusCode, 200);
   assert.ok((await row(made.body.id)).deleted_at, 'soft: the row stays, marked deleted');
   assert.equal(await netCash(), 1000, 'and the books are as if it never was');
   const vatAfter = await call(analytics, 'get', '/api/admin/financial/vat-summary', { query: { from: '2026-10-01', to: '2026-10-31' } });
   assert.equal(vatAfter.body.total_expenses, 0);
   const list = await call(expenses, 'get', '/api/admin/expenses');
   assert.ok(!list.body.some(item => item.id === made.body.id), 'off the list');
-  assert.equal((await call(expenses, 'delete', '/api/admin/expenses/:id', { params: { id: made.body.id } })).statusCode, 404, 'a deleted expense is not found again');
+  assert.equal((await call(expenses, 'delete', '/api/admin/expenses/:id', { params: { id: made.body.id }, staff: ADMIN_DELETER })).statusCode, 404, 'a deleted expense is not found again');
 });
 
 test('a recurring expense is validated, keeps its branch, is audited, and is deleted softly', { skip }, async () => {

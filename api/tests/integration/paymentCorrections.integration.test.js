@@ -17,6 +17,8 @@ const TENANT = 'tenant-paycorr-it';
 let pool; let payments; let corrections;
 
 const SALES = { id: 'st-pc-rep', name: 'مندوب', role: 'sales', permissions: '["manage_payments"]' };
+// Deleting or voiding a receipt is the owner's and the admin's (16 Nov 2026, lib/deleteRights.js); a manager still CORRECTS a payment (amount, method, date, course).
+const ADMIN = { id: 'st-pc-adm', name: 'الأدمن', role: 'admin', permissions: '["manage_payments","manage_financial"]' };
 const MANAGER = { id: 'st-pc-mgr', name: 'المدير', role: 'manager', permissions: '["manage_payments","manage_financial"]' };
 
 async function call(router, method, route, { params = {}, body = {}, staff = null } = {}) {
@@ -101,14 +103,17 @@ test('only a manager may delete or change a payment', { skip }, async () => {
   const id = await record();
   const byRep = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id }, body: { reason: 'غلط' }, staff: SALES });
   assert.equal(byRep.statusCode, 403);
-  const noReason = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id }, body: {}, staff: MANAGER });
+  const noReason = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id }, body: {}, staff: ADMIN });
   assert.equal(noReason.statusCode, 400);
+  const byManager = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id }, body: { reason: 'غلط' }, staff: MANAGER });
+  assert.equal(byManager.statusCode, 403, 'a manager corrects, he does not delete');
+  assert.equal(byManager.body.code, 'MONEY_DELETE_ADMIN_ONLY');
 });
 
 test('deleting reverses the books, cancels the commission and closes the course', { skip }, async () => {
   const [[pay]] = await pool.query("SELECT id FROM payments WHERE tenant_id=? AND deleted_at IS NULL", [TENANT]);
   assert.equal(await journalNet(), 1000);
-  const res = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id: pay.id }, body: { reason: 'اتسجلت بالغلط' }, staff: MANAGER });
+  const res = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id: pay.id }, body: { reason: 'اتسجلت بالغلط' }, staff: ADMIN });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.equal(await journalNet(), 0, 'the cash the payment put in the books is taken out');
   const [[row]] = await pool.query('SELECT deleted_at, note FROM payments WHERE id=?', [pay.id]);
@@ -118,7 +123,7 @@ test('deleting reverses the books, cancels the commission and closes the course'
   assert.ok(commissions.every(c => c.status === 'CANCELLED'));
   const [[enrolment]] = await pool.query("SELECT status FROM enrollments WHERE tenant_id=? AND subscriber_id='sub-pc-1' AND course_id='co-pc-1'", [TENANT]);
   assert.notEqual(enrolment?.status, 'active');
-  const again = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id: pay.id }, body: { reason: 'تاني' }, staff: MANAGER });
+  const again = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id: pay.id }, body: { reason: 'تاني' }, staff: ADMIN });
   assert.equal(again.statusCode, 404);
 });
 
@@ -171,7 +176,7 @@ test('deleting from the payments page by an order id voids that order\'s payment
   await pool.query(
     `INSERT INTO orders (id, tenant_id, type, item_id, item_title, amount, currency, customer_name, status, transaction_id)
      VALUES ('ord-pc-1', ?, 'course', 'co-pc-2', 'كورس تاني', 1000, 'EGP', 'عميل', 'PAID', 'TX-PC-ORDER')`, [TENANT]);
-  const res = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id: 'ord-pc-1' }, body: { reason: 'اتكررت' }, staff: MANAGER });
+  const res = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id: 'ord-pc-1' }, body: { reason: 'اتكررت' }, staff: ADMIN });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   const [[pay]] = await pool.query('SELECT deleted_at FROM payments WHERE id=?', [id]);
   const [[order]] = await pool.query("SELECT deleted_at FROM orders WHERE id='ord-pc-1'");
@@ -203,7 +208,7 @@ test('voiding one of two instalments leaves the share the other paid for', { ski
   const first = await record({ courseId: 'co-pc-4', amount: 2500, courseExpected: 5000, isInstallment: true, transactionId: 'TX-PC-I1' });
   await record({ courseId: 'co-pc-4', amount: 2500, courseExpected: 5000, isInstallment: true, transactionId: 'TX-PC-I2' });
   assert.equal((await accessOf('co-pc-4')).access_type, 'full');
-  const res = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id: first }, body: { reason: 'اتسجل مرتين' }, staff: MANAGER });
+  const res = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id: first }, body: { reason: 'اتسجل مرتين' }, staff: ADMIN });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   const access = await accessOf('co-pc-4');
   assert.deepEqual([access.status, access.access_type, Number(access.lecture_limit)], ['active', 'limited', 5]);
