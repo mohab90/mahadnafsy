@@ -258,7 +258,7 @@ const Auth: React.FC = () => {
         }
         setNotice({ type: 'success', text: 'تم تسجيل الدخول بنجاح.' });
       } else {
-        await mysqlAuth.register({
+        const registered = await mysqlAuth.register({
           email: email.trim(),
           password,
           name: fullName.trim(),
@@ -270,7 +270,8 @@ const Auth: React.FC = () => {
           ...(referralCode ? { ref: referralCode } : {}),
         });
         trackCompleteRegistration();
-        setNotice({ type: 'success', text: 'تم إنشاء الحساب وتسجيل الدخول.' });
+        // The address is waiting for proof: say so now, with the number as the way in meanwhile (16 Nov 2026 full test).
+        setNotice({ type: 'success', text: registered.notice ? `تم إنشاء الحساب وتسجيل الدخول. ${registered.notice}` : 'تم إنشاء الحساب وتسجيل الدخول.' });
       }
       // Refresh auth state so isAdmin and authUser update immediately
       refreshAuth();
@@ -290,7 +291,7 @@ const Auth: React.FC = () => {
       // The account's own rules — a third device, or a freeze for use
       // from many networks — arrive in Arabic and say what to do; the
       // generic «تعذر إتمام العملية» hid them.
-      const isAccountRule = ['DEVICE_LIMIT', 'ACCOUNT_SHARING_LOCKED'].includes(code);
+      const isAccountRule = ['DEVICE_LIMIT', 'ACCOUNT_SHARING_LOCKED', 'EMAIL_NOT_VERIFIED'].includes(code);
       // A sign-up that meets an account or a client already on file says so in Arabic and says how to get in; a generic line sent people round in circles.
       const isSignupRule = ['PHONE_ALREADY_REGISTERED', 'EMAIL_BELONGS_TO_CLIENT', 'STAFF_INVITATION_REQUIRED'].includes(code);
       const showsServerText = isAccountRule || isSignupRule || msg.includes('لم يتم تعيين كلمة مرور');

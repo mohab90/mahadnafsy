@@ -82,6 +82,8 @@ const Enrollment: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  // What the server said about the address just typed: it is not a way in until it is proven, and the number is meanwhile.
+  const [accountNotice, setAccountNotice] = useState('');
   const [registeredWhatsapp, setRegisteredWhatsapp] = useState('');
 
   // A signed-in customer was still asked to invent an email and a password
@@ -170,6 +172,7 @@ const Enrollment: React.FC = () => {
           interest: chosenCourses.map(item => item.title).join('، '),
         });
         uid = result.user.uid;
+        setAccountNotice(result.notice || '');
       } catch (authErr) {
         const msg = authErr instanceof Error ? authErr.message : '';
         if (msg === 'Email already registered') {
@@ -518,6 +521,7 @@ const Enrollment: React.FC = () => {
                     ? 'حسابك جاهز. ادفع الآن — محفظة أو بطاقة أو فوري ويتفعّل وصولك فوراً، أو راسلنا واتساب.'
                     : 'حسابك جاهز. أرسل لنا واتساب لإتمام الدفع وتفعيل الكورسات.'}
                 </p>
+                {accountNotice && <p className="mx-auto max-w-md rounded-xl bg-amber-50 px-4 py-3 text-[14px] font-bold leading-relaxed text-amber-900 ring-1 ring-amber-200">{accountNotice}</p>}
 
                 {/* The page used to end at a WhatsApp link: the customer had an
                     account, a chosen course and a price, and still had to open

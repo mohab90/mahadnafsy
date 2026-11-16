@@ -219,7 +219,14 @@ async function signup(req, res) {
       uid: id, email: normalizedEmail, tenantId, sessionVersion: 1, sessionId: session.sessionId,
     });
     setAuthCookie(res, token);
-    res.json({ ok: true, user: { uid: id, email: normalizedEmail, displayName: (name || '').trim() } });
+    // An address typed at sign-up is not a way in until it is proven: said here, so the first sign-in by e-mail is no surprise (16 Nov 2026 full test).
+    res.json({
+      ok: true, user: { uid: id, email: normalizedEmail, displayName: (name || '').trim() },
+      ...(normalizedEmail ? {
+        emailVerificationPending: true,
+        notice: 'بعتنالك رسالة تأكيد على إيميلك. لحد ما تأكد الإيميل ادخل برقم الموبايل اللي سجلت بيه.',
+      } : {}),
+    });
     // An account made with the number of a client already on the system is that client (lib/autoLinkAccounts.js; an e-mail links once it is proven).
     require('../../lib/autoLinkAccounts').autoLinkAccounts(pool, { tenantId, userIds: [id] }).catch(error => logger.warn('[auto-link-accounts]', error.message));
 

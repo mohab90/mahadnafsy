@@ -16,6 +16,10 @@ const { getClientIp } = require('./clientContext');
 
 const DEVICE_COOKIE = 'mahadDevice';
 const MAX_CUSTOMER_DEVICES = Math.max(1, Number(process.env.CUSTOMER_MAX_DEVICES) || 2);
+// An account in its first week — a new client trying the site from the phone, the laptop and another screen — may use more places; the two-device rule is for the account
+// that is being shared. Both numbers are the owner's to set (16 Nov 2026 full test: three browsers in the first hour locked a new account).
+const NEW_ACCOUNT_DAYS = Math.max(0, Number(process.env.CUSTOMER_NEW_ACCOUNT_DAYS) || 7);
+const NEW_ACCOUNT_MAX_DEVICES = Math.max(MAX_CUSTOMER_DEVICES, Number(process.env.CUSTOMER_NEW_ACCOUNT_MAX_DEVICES) || 5);
 const STALE_DEVICE_DAYS = Math.max(1, Number(process.env.CUSTOMER_DEVICE_STALE_DAYS) || 30);
 const COOKIE_MAX_AGE_SECONDS = 5 * 365 * 24 * 60 * 60;
 const DEVICE_LIMIT_MESSAGE = `انت فتحت حسابك من أكتر من جهاز. الحساب مسموح عليه ${MAX_CUSTOMER_DEVICES === 2 ? 'جهازين' : `${MAX_CUSTOMER_DEVICES} أجهزة`} بس — `
@@ -73,7 +77,10 @@ async function registerCustomerDevice(conn, { tenantId, userId, req }) {
       [ip, userAgent, known.id]);
     return { deviceCount: devices.length, known: true };
   }
-  if (devices.length >= MAX_CUSTOMER_DEVICES) {
+  const [[account]] = await conn.query(
+    'SELECT created_at >= UTC_TIMESTAMP() - INTERVAL ? DAY AS is_new FROM users WHERE tenant_id=? AND id=? LIMIT 1', [NEW_ACCOUNT_DAYS, tenantId, userId]);
+  const allowed = Number(account?.is_new) ? NEW_ACCOUNT_MAX_DEVICES : MAX_CUSTOMER_DEVICES;
+  if (devices.length >= allowed) {
     // A place not used for STALE_DEVICE_DAYS is a phone the customer has moved on from (or a browser whose cookies were cleared, which
     // is a new «device» every time): the new device takes it. Measured over 14 days on production, 32 customers were refused 305 times
     // with «تواصل مع الدعم» (2 Nov 2026). Two devices in use together are still two, so account sharing is not made easier.
@@ -106,6 +113,6 @@ async function clearCustomerDevices(db, { tenantId, userId }) {
 }
 
 module.exports = {
-  DEVICE_COOKIE, DEVICE_LIMIT_MESSAGE, MAX_CUSTOMER_DEVICES,
+  DEVICE_COOKIE, DEVICE_LIMIT_MESSAGE, MAX_CUSTOMER_DEVICES, NEW_ACCOUNT_MAX_DEVICES, NEW_ACCOUNT_DAYS,
   clearCustomerDevices, deviceIdFor, hashDeviceId, listCustomerDevices, peekDeviceHash, registerCustomerDevice,
 };

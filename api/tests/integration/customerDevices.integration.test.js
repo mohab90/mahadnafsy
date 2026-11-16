@@ -45,7 +45,7 @@ before(async () => {
   await clean();
   await pool.query("INSERT IGNORE INTO tenants (id, slug, name, status) VALUES (?, ?, 'IT', 'active'), (?, ?, 'IT2', 'active')", [T, T, OTHER, OTHER]);
   for (const [tenant, id, email] of [[T, 'us-dv-1', 'one-dv@example.test'], [T, 'us-dv-2', 'two-dv@example.test'], [OTHER, 'us-dv-o', 'one-dv@example.test']]) {
-    await pool.query("INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active) VALUES (?, ?, ?, NULL, 'x', 'عميلة', 'user', 1)", [id, tenant, email]);
+    await pool.query("INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active, created_at) VALUES (?, ?, ?, NULL, 'x', 'عميلة', 'user', 1, UTC_TIMESTAMP() - INTERVAL 60 DAY)", [id, tenant, email]);
   }
 });
 after(async () => {

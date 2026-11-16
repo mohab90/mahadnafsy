@@ -377,7 +377,7 @@ export const mysqlAuth = {
       resendAfterSeconds?: number;
     }>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   register: (data: { email: string; password: string; name?: string; phone?: string; country?: string; interest?: string; ref?: string }) =>
-    apiFetch<{ ok: boolean; user: AuthUser }>('/user/signup', { method: 'POST', body: JSON.stringify({ ...data, attribution: visitAttribution() }) }, true),
+    apiFetch<{ ok: boolean; user: AuthUser; emailVerificationPending?: boolean; notice?: string }>('/user/signup', { method: 'POST', body: JSON.stringify({ ...data, attribution: visitAttribution() }) }, true),
   me: () => apiFetch<AuthUser>('/auth/me?include=isStaff', {}, true),
   // The email given at sign-up is proven by the link or the six-digit code in
   // the email sent then (api/lib/emailVerification.js).

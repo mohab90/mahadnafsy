@@ -102,6 +102,23 @@ router.post('/api/auth/login', loginLimiter, requireDb,
             LIMIT 1`,
           [req.tenantId, ...spellings]);
       })();
+    let triedUnproven = false;
+    if (rows.length === 0 && identifierIsEmail) {
+      // An address typed at sign-up and not yet proven is no way in; with the right password the person is told so, and that the number they signed up with is (16 Nov 2026 full test:
+      // «الإيميل أو كلمة المرور غير صحيحة» for a password that was right). Only after the password matches, so a stranger learns nothing about which addresses exist.
+      const [[unproven]] = await conn.execute(
+        'SELECT id, password_hash FROM users WHERE tenant_id=? AND email = ? AND is_active = 1 AND email_unverified = 1 LIMIT 1', [req.tenantId, email]);
+      if (unproven) triedUnproven = true;
+      if (unproven && await bcrypt.compare(password, unproven.password_hash)) {
+        conn.release();
+        conn = null;
+        await logLoginAttempt({ userId: unproven.id, email, req, status: 'failed', failureReason: 'email_not_verified' });
+        return res.status(401).json({
+          error: 'ادخل برقم الموبايل لحد ما تأكد إيميلك — بعتنالك رسالة تأكيد على الإيميل، وبعد ما تأكده تقدر تدخل بيه.',
+          code: 'EMAIL_NOT_VERIFIED',
+        });
+      }
+    }
     if (rows.length === 0) {
       // No users record — check whether they exist as a subscriber (a client the
       // desk added). Looked up by phone as well as by email now: a client with
@@ -129,7 +146,7 @@ router.post('/api/auth/login', loginLimiter, requireDb,
       conn.release();
       conn = null;
       // Same cost as checking a real password, so the time taken says nothing either.
-      await bcrypt.compareDummy(password);
+      if (!triedUnproven) await bcrypt.compareDummy(password); // an unproven address already paid for one compare above
       // The log keeps the difference (a client the desk added, with no
       // password yet); the answer does not.
       logger.info('[login] %s for:', subExists ? 'no password set (subscriber only)' : 'no active account', logIdentifier);
