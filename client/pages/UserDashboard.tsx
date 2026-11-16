@@ -24,6 +24,7 @@ import { adminDashboardUrl } from '../lib/adminDashboard';
 import { cairoDateOnly } from '../../shared/cairoDate';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
 import { useSeo } from '../lib/useSeo';
+import { paidTotals } from '../lib/paidTotals';
 import { balancesByCourse, moneySuffix, type InstallmentModalState } from '../lib/itemBalance';
 import { cdnImg } from '../../shared/img';
 
@@ -202,12 +203,13 @@ const UserDashboard: React.FC = () => {
      (finishing the last lecture, passing the quiz) shows up without a full
      page reload */
   const [completions, setCompletions] = useState<CompletionRow[]>([]);
+  const [completionsFailed, setCompletionsFailed] = useState(false);
   const completionOf = (code: string) => completions.find(row => row.certificate_code === code);
   useEffect(() => {
     if (!authUser?.uid || !(activeTab === 'learning' && learningSection === 'certificates')) return;
     mysqlClient.getMyCompletions()
-      .then(rows => setCompletions(rows as unknown as CompletionRow[]))
-      .catch(() => {});
+      .then(rows => { setCompletions(rows as unknown as CompletionRow[]); setCompletionsFailed(false); })
+      .catch(() => setCompletionsFailed(true));
   }, [authUser?.uid, activeTab, learningSection]);
 
   /* payment proof upload */
@@ -764,9 +766,7 @@ const UserDashboard: React.FC = () => {
 
           {/* ════ OVERVIEW ════ */}
           {activeTab === 'overview' && (() => {
-            const totalPaidEGP = (subscriber?.paymentHistory ?? []).filter(p => p.currency === 'EGP').reduce((s, p) => s + p.amount, 0);
-            const totalPaidSAR = (subscriber?.paymentHistory ?? []).filter(p => p.currency === 'SAR').reduce((s, p) => s + p.amount, 0);
-            const totalPaidUSD = (subscriber?.paymentHistory ?? []).filter(p => p.currency === 'USD').reduce((s, p) => s + p.amount, 0);
+            const { EGP: totalPaidEGP, SAR: totalPaidSAR, USD: totalPaidUSD } = paidTotals(subscriber?.paymentHistory);
             const earnedCertsCount = (subscriber?.extraCertificateRequests?.filter(r => isCertificateEarned(r.status)).length || 0)
               + completions.length;
             return (
@@ -964,6 +964,9 @@ const UserDashboard: React.FC = () => {
           {/* ════ CONSULTATIONS ════ */}
           {activeTab === 'consultations' && <StudentConsultationsTab consultations={userConsultations} />}
           {/* Certificates */}
+          {activeTab === 'learning' && learningSection === 'certificates' && completionsFailed && (
+            <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">تعذر تحميل شهاداتك الآن. أعد فتح الصفحة بعد قليل — قد تكون شهادة حصلت عليها غير ظاهرة.</div>
+          )}
           {activeTab === 'learning' && learningSection === 'certificates' && subscriber && (
             <StudentCertificatesTab
               subscriber={subscriber}
