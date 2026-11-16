@@ -20,7 +20,8 @@ const { branchIdForBranch } = require('./branches');
 const { loadExpenseCategories, mergeByCategoryLabel } = require('./expenseCategories');
 const { CONVERTED_SQL } = require('./leadStatuses');
 const { buildManagementReport } = require('./managementReport');
-const { buildDokkiReport } = require('./dokkiReports');
+const { buildDokkiReport, rotationFor } = require('./dokkiReports');
+const { disabledBranchKeys } = require('./enabledBranches');
 const { listPresence, statusOf } = require('./staffPresence');
 const { leadSourceLabel } = require('./leadSourceLabels');
 const { listOnlineUsers } = require('./onlineUsers');
@@ -388,7 +389,91 @@ async function alerts(tenantId, r) {
   return { items, collectionPace: board.collection };
 }
 
+// ── branches: each department apart — what it sold, what it collected, how its clients rotate, the certificates ───────────────────────────────────────
+// Online and Dokki (and Tagamoa once it is switched on) side by side, whatever the page's branch filter says: the point of the block is to compare them.
+const DEPARTMENT_LABELS = { online: 'الأونلاين', dokki: 'الدقي', tagamoa: 'التجمع' };
+async function branchBoard(tenantId, r) {
+  const off = await disabledBranchKeys(tenantId);
+  const [curFrom, curTo] = bounds(r.from, r.to); const [prevFrom, prevTo] = bounds(r.prevFrom, r.prevTo);
+  const shown = ['online', 'dokki', 'tagamoa'].map(key => [key, DEPARTMENTS[key]]).filter(([, keys]) => keys.some(key => !off.has(key)));
+  const departments = await Promise.all(shown.map(async ([key, keys]) => {
+    const pay = paymentBranches(keys); const lead = leadBranches(keys);
+    const ids = keys.map(branchKey => branchIdForBranch(branchKey));
+    const [[[sums]], [[leads]], collected, rotation, requests] = await Promise.all([
+      pool.query(
+        `SELECT COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS course,
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS prev_course,
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} AND p.is_installment = 0 THEN 1 END), 0) AS bookings,
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND UPPER(p.payment_type) = 'CERTIFICATE' THEN 1 END), 0) AS cert_count,
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS cert_egp
+           FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql}`,
+        [curFrom, curTo, prevFrom, prevTo, curFrom, curTo, curFrom, curTo, curFrom, curTo, tenantId, prevFrom, curTo, ...pay.params]),
+      pool.query(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(l.status IN ${CONVERTED_SQL}), 0) AS converted FROM leads l
+          WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND l.hidden = 0 AND l.created_at >= ? AND l.created_at < ?${lead.sql}`, [tenantId, curFrom, curTo, ...lead.params]),
+      collection(tenantId, r, keys),
+      rotationFor(pool, { tenantId, branchIds: ids, from: r.from, to: r.to }),
+      openCertificateRequests(tenantId, key, keys),
+    ]);
+    const revenue = num(sums.course); const newLeads = num(leads.n); const converted = num(leads.converted);
+    return {
+      key, label: DEPARTMENT_LABELS[key],
+      sales: { revenue: round(revenue), previous: round(sums.prev_course), change: pct(revenue, num(sums.prev_course)), bookings: num(sums.bookings), leads: newLeads, converted, conversionRate: newLeads ? Math.round((converted / newLeads) * 1000) / 10 : 0 },
+      collection: { due: collected.due, overdue: collected.overdue },
+      rotation,
+      certificates: { count: num(sums.cert_count), amount: round(sums.cert_egp), openRequests: requests },
+    };
+  }));
+  return { departments };
+}
+
+/** The certificate requests a department's clients still have open: Dokki's own desk, or the external requests of the online clients. Null when the table is not there. */
+async function openCertificateRequests(tenantId, department, keys) {
+  try {
+    if (department === 'dokki') {
+      const [[row]] = await pool.query("SELECT COUNT(*) AS n FROM dokki_certificate_requests WHERE tenant_id = ? AND status <> 'DELIVERED'", [tenantId]);
+      return num(row.n);
+    }
+    const [[row]] = await pool.query(
+      `SELECT COUNT(*) AS n FROM certificate_requests cr JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id = cr.tenant_id
+        WHERE cr.tenant_id = ? AND cr.status IN ('PENDING','PRICED','PAID','IN_PROGRESS','NOT_SENT') AND COALESCE(s.branch, 'OTHER') IN (${inList(keys)})`, [tenantId, ...keys]);
+    return num(row.n);
+  } catch { return null; }
+}
+
+// ── company: every person of every department, grouped — what each was handed, how many they reached, what they booked, instalments and collection ─────
+// The people are the team reports' own rows (lib/teamReports.js, lib/teamDailyReport.js), so a figure here and on the department's page are one figure. A figure a
+// department has no record of is null («—» on the page), not a zero.
+const COMPANY_GROUPS = [
+  { key: 'sales', label: 'السيلز', online: true }, { key: 'collection', label: 'التحصيل (الأونلاين)', online: true }, { key: 'support', label: 'خدمة العملاء', online: true },
+  { key: 'dokki', label: 'الدقي', branch: 'DAQQI' }, { key: 'tagamoa', label: 'التجمع', branch: 'TAGAMOA' },
+];
+const sumOrNull = (people, key) => (people.every(person => person[key] === null) ? null : people.reduce((total, person) => total + num(person[key]), 0));
+async function company(tenantId, r, branches) {
+  const report = await cached(`figures:mgmt-hub-team:${tenantId}:${r.from}:${r.to}`, 60 * 1000, () => buildManagementReport({ tenantId, from: r.from, to: r.to, today: r.today }));
+  const off = await disabledBranchKeys(tenantId);
+  const person = (row, fields) => ({ id: row.id, name: row.name, leadsReceived: null, contacts: null, bookings: null, installments: null, collectedEgp: null, detail: null, ...fields });
+  const built = {
+    sales: report.teams.sales.reps.map(row => person(row, { leadsReceived: num(row.newLeads), contacts: num(row.contacts), bookings: num(row.bookings), installments: num(row.installments), collectedEgp: round(row.moneyEgp), detail: num(row.followUpsOverdue) ? `${num(row.followUpsOverdue)} متابعة متأخرة` : null })),
+    collection: report.teams.online.rows.map(row => person(row, { leadsReceived: num(row.received), contacts: num(row.calls) + num(row.whatsapp) + num(row.followUps), bookings: Math.max(0, num(row.payments) - num(row.installments)), installments: num(row.installments), collectedEgp: round(row.collectedEgp), detail: num(row.pendingReview) ? `${num(row.pendingReview)} دفعة مستنية مراجعة` : null })),
+    support: report.teams.support.rows.map(row => person(row, { contacts: num(row.calls) + num(row.whatsapp) + num(row.replies), detail: `حلّ ${num(row.problemsResolved)} مشكلة` })),
+    dokki: report.teams.daqqi.rows.map(row => person(row, { leadsReceived: num(row.leadsReceived), contacts: num(row.calls) + num(row.whatsapp), bookings: num(row.bookings), installments: num(row.installments), collectedEgp: round(row.moneyEgp) })),
+    tagamoa: report.teams.tagamoa.rows.map(row => person(row, { leadsReceived: num(row.leadsReceived), contacts: num(row.calls) + num(row.whatsapp), bookings: num(row.bookings), installments: num(row.installments), collectedEgp: round(row.moneyEgp) })),
+  };
+  const wanted = group => (group.branch ? !off.has(group.branch) && (!branches || branches.includes(group.branch)) : !branches || branches.some(key => DEPARTMENTS.online.includes(key)));
+  const groups = COMPANY_GROUPS.filter(wanted).map(group => {
+    const people = built[group.key].sort((a, b) => num(b.collectedEgp) - num(a.collectedEgp) || num(b.contacts) - num(a.contacts));
+    return {
+      key: group.key, label: group.label, people,
+      totals: { leadsReceived: sumOrNull(people, 'leadsReceived'), contacts: sumOrNull(people, 'contacts'), bookings: sumOrNull(people, 'bookings'), installments: sumOrNull(people, 'installments'), collectedEgp: sumOrNull(people, 'collectedEgp') },
+    };
+  });
+  return { from: r.from, to: r.to, groups, note: 'الأرقام من تقارير الأقسام نفسها. فلتر الفرع بيأثر على الأقسام اللي بتظهر بس.' };
+}
+
 const SECTIONS = {
+  branches: (tenantId, r) => branchBoard(tenantId, r),
+  company: (tenantId, r, b) => company(tenantId, r, b),
   money: (tenantId, r, b, category) => money(tenantId, r, b, category),
   finance: (tenantId, r, b) => finance(tenantId, r, b),
   sales: (tenantId, r, b) => sales(tenantId, r, b),

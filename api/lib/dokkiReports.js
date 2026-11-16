@@ -41,6 +41,24 @@ function resolvePeriod(period = 'week', { from, to, today = cairoToday() } = {})
   return { period: 'custom', from, to };
 }
 
+/**
+ * Rotation («معدل التدوير»): of the clients who paid for a course in the period at these branches, those who had already paid for another course
+ * of them before. One rule for the Dokki report and for every other branch's block on the management page.
+ */
+async function rotationFor(db, { tenantId, branchIds, from, to }) {
+  const [[row]] = await db.query(
+    `SELECT COUNT(DISTINCT p.subscriber_id) AS bookers,
+            COUNT(DISTINCT CASE WHEN EXISTS (
+              SELECT 1 FROM payments q
+               WHERE q.tenant_id = p.tenant_id AND q.subscriber_id = p.subscriber_id AND q.branch_id IN (?) AND q.course_id IS NOT NULL
+                 AND q.course_id <> p.course_id AND q.status = 'paid' AND q.deleted_at IS NULL AND q.amount > 0 AND q.date < p.date) THEN p.subscriber_id END) AS rotated
+       FROM payments p
+      WHERE p.tenant_id = ? AND p.branch_id IN (?) AND p.date BETWEEN ? AND ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.amount > 0
+        AND p.course_id IS NOT NULL AND ${ITEM_PAYMENT_SQL}`, [branchIds, tenantId, branchIds, from, to]);
+  const bookers = num(row.bookers);
+  return { clients: bookers, rotated: num(row.rotated), ratePercent: bookers ? Math.round((num(row.rotated) / bookers) * 1000) / 10 : 0 };
+}
+
 async function buildDokkiReport(db, { tenantId, branch = 'DAQQI', period = 'week', from, to, today = cairoToday() }) {
   const span = resolvePeriod(period, { from, to, today });
   const branchId = branchIdForBranch(branch);
@@ -67,30 +85,20 @@ async function buildDokkiReport(db, { tenantId, branch = 'DAQQI', period = 'week
       WHERE p.tenant_id = ? AND p.branch_id = ? AND p.date BETWEEN ? AND ? AND p.status = 'paid' AND p.deleted_at IS NULL
         AND UPPER(COALESCE(p.payment_type, '')) = 'CERTIFICATE'`, [tenantId, branchId, span.from, span.to]);
 
-  // Rotation («معدل التدوير»): of the clients who paid for a course in the period, those who had already paid for another course of the branch before.
-  const [[rotation]] = await db.query(
-    `SELECT COUNT(DISTINCT p.subscriber_id) AS bookers,
-            COUNT(DISTINCT CASE WHEN EXISTS (
-              SELECT 1 FROM payments q
-               WHERE q.tenant_id = p.tenant_id AND q.subscriber_id = p.subscriber_id AND q.branch_id = p.branch_id AND q.course_id IS NOT NULL
-                 AND q.course_id <> p.course_id AND q.status = 'paid' AND q.deleted_at IS NULL AND q.amount > 0 AND q.date < p.date) THEN p.subscriber_id END) AS rotated
-       FROM payments p
-      WHERE p.tenant_id = ? AND p.branch_id = ? AND p.date BETWEEN ? AND ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.amount > 0
-        AND p.course_id IS NOT NULL AND ${ITEM_PAYMENT_SQL}`, [tenantId, branchId, span.from, span.to]);
+  const rotation = await rotationFor(db, { tenantId, branchIds: [branchId], from: span.from, to: span.to });
 
   // Late: clients who attended three lectures without paying an instalment — as of now, whatever the period.
   const late = await lateClients(db, { tenantId, branch, today });
   const lateAmount = late.reduce((sum, row) => sum + row.amountDue, 0);
 
-  const bookers = num(rotation.bookers);
   return {
     branch, ...span,
     expectedCollection: { amount: Math.round(num(expected.amount)), instalments: num(expected.n) },
     actualCollection: { amount: Math.round(num(actual.amount)), payments: num(actual.n) },
     lateCollection: { clients: late.length, amountDue: Math.round(lateAmount), overdueInstalments: num(expected.overdue_n), overdueInstalmentsAmount: Math.round(num(expected.overdue_amount)) },
-    rotation: { clients: bookers, rotated: num(rotation.rotated), ratePercent: bookers ? Math.round((num(rotation.rotated) / bookers) * 1000) / 10 : 0 },
+    rotation,
     certificates: { count: num(certificates.n), amount: Math.round(num(certificates.amount)) },
   };
 }
 
-module.exports = { buildDokkiReport, resolvePeriod, PERIODS };
+module.exports = { buildDokkiReport, resolvePeriod, rotationFor, PERIODS };

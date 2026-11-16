@@ -266,7 +266,10 @@ async function buildBranchTeamReport({ tenantId, from, to, today, branch = 'DAQQ
     [def.key, tenantId, b.startUtc, b.endUtc]
   );
   const [recorded] = await db.query(
-    `SELECT p.staff_id AS rep, COUNT(*) AS payments, SUM(${MONEY_EGP}) AS moneyEgp
+    // Bookings and instalments are the course's: a certificate is the branch's own money, counted apart.
+    `SELECT p.staff_id AS rep, COUNT(*) AS payments, SUM(${MONEY_EGP}) AS moneyEgp,
+            SUM(p.is_installment=0 AND UPPER(COALESCE(p.payment_type,''))<>'CERTIFICATE') AS bookings,
+            SUM(p.is_installment=1 AND UPPER(COALESCE(p.payment_type,''))<>'CERTIFICATE') AS installments
        FROM payments p
       WHERE p.tenant_id=? AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status='paid') AND p.date >= ? AND p.date < ?
       GROUP BY p.staff_id`,
@@ -306,7 +309,7 @@ async function buildBranchTeamReport({ tenantId, from, to, today, branch = 'DAQQ
       id, name: member.name, role: member.role,
       calls: num(c.calls), whatsapp: num(c.whatsapp), reached: num(c.reached),
       newClients: num(createdBy.get(String(member.email || '').toLowerCase())?.n),
-      payments: num(r.payments), moneyEgp: Math.round(num(r.moneyEgp)),
+      payments: num(r.payments), moneyEgp: Math.round(num(r.moneyEgp)), bookings: num(r.bookings), installments: num(r.installments),
       leadsReceived: num(l.received), leadsConverted: num(l.converted),
     };
   });

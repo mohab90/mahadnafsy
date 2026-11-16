@@ -6,6 +6,8 @@ import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { cairoDay } from '../../../../shared/cairoDate';
 import { DASHBOARD_MENU_GROUPS } from '../navigation';
 import type { NotifyFn } from '../../../types';
+import BranchDetailsCard, { type BranchBoard } from './management/BranchDetailsCard';
+import CompanyTeamCard, { type CompanyTeam } from './management/CompanyTeamCard';
 
 /**
  * «لوحة الإدارة»: the owner's one page (api/lib/managementHub.js). Replaces «نظرة عامة», «تقارير الإدارة», «لوحة KPI» and «مين فاتح السيستم دلوقتي», which stay reachable
@@ -191,6 +193,8 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
   const hr = useSection<Hr>('hr', query, refresh);
   const live = useSection<Live>('live', query, refresh);
   const alerts = useSection<Alerts>('alerts', query, refresh);
+  const branchBoard = useSection<BranchBoard>('branches', query, refresh);
+  const companyTeam = useSection<CompanyTeam>('company', query, refresh);
   const go = useCallback((to: string) => navigate(to), [navigate]);
 
   const m = money.data; const s = sales.data; const c = collection.data;
@@ -205,7 +209,7 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
         <button type="button" onClick={() => setRefresh(value => value + 1)} className="flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50"><RefreshCw size={12} /> تحديث</button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white p-2.5 shadow-sm">
+      <div className="sticky top-[84px] z-30 flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white/95 p-2.5 shadow-md backdrop-blur" data-testid="hub-filters">
         <div className="flex flex-wrap gap-1">
           {RANGES.map(([key, label]) => (
             <button key={key} type="button" onClick={() => set({ range: key })}
@@ -295,35 +299,9 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
         )}
       </Card>
 
-      <Card title="أداء فريق السيلز" icon={<Users size={16} className="text-indigo-600" />} loading={sales.loading} error={sales.error}
-        action={<button type="button" onClick={() => go('/dashboard/staff_performance')} className="text-[11px] font-bold text-indigo-600 hover:underline">تفاصيل الأداء</button>}>
-        {s && (
-          <>
-            <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-5">
-              <Stat label="دخل الفريق" value={egp(s.team.totals.moneyEgp)} tone="text-emerald-700" />
-              <Stat label="حجوزات" value={num(s.team.totals.bookings)} />
-              <Stat label="أقساط" value={num(s.team.totals.installments)} />
-              <Stat label="مكالمات" value={num(s.team.totals.calls)} />
-              <Stat label="متابعات متأخرة" value={num(s.team.totals.followUpsOverdue)} tone="text-red-600" />
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] text-xs">
-                <thead className="text-gray-500"><tr><th className="py-1.5 text-right">الموظف</th><th className="text-right">الدخل</th><th className="text-right">حجوزات</th><th className="text-right">أقساط</th><th className="text-right">مكالمات</th><th className="text-right">متابعات متأخرة</th></tr></thead>
-                <tbody>
-                  {s.team.reps.map(rep => (
-                    <tr key={rep.id} className="border-t border-gray-100">
-                      <td className="py-1.5 font-bold text-gray-800">{rep.name}</td><td className="text-emerald-700">{egp(rep.moneyEgp)}</td><td>{num(rep.bookings)}</td><td>{num(rep.installments)}</td><td>{num(rep.calls)}</td>
-                      <td className={rep.followUpsOverdue ? 'text-red-600' : 'text-gray-400'}>{num(rep.followUpsOverdue)}</td>
-                    </tr>
-                  ))}
-                  {!s.team.reps.length && <tr><td colSpan={6} className="py-4 text-center text-gray-400">مفيش أداء متسجل في الفترة دي</td></tr>}
-                </tbody>
-              </table>
-            </div>
-            <p className="mt-2 text-[10px] text-gray-400">{s.team.note}</p>
-          </>
-        )}
-      </Card>
+      <CompanyTeamCard team={companyTeam.data} loading={companyTeam.loading} error={companyTeam.error} onOpen={go} />
+
+      <BranchDetailsCard board={branchBoard.data} loading={branchBoard.loading} error={branchBoard.error} onOpen={go} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         {!(dokki.data?.hidden) && (
