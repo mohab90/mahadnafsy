@@ -12630,15 +12630,7 @@
     "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
     "code": true,
     "must": {
-     "source": "subjectOptions=\\{branchFilter \\? undefined : incomeSubjectOptions\\}",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
-    "code": true,
-    "must": {
-     "source": "subjectSearch=\\{branchFilter \\? searchIncomeClients : undefined\\}",
+     "source": "subjectSearch={searchIncomeClients}",
      "flags": ""
     }
    },

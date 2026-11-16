@@ -20,7 +20,7 @@ import type { PermissionKey, RoleKey } from '../../../constants/permissions';
 import { useSubscriberStats } from '../hooks/useSubscriberStats';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import type { PaymentHistoryEntry, ExpenseItem, OrderItem, SubscriberItem } from '../../../types';
-import { useBranchAccounting } from './financial/useBranchAccounting';
+import { usePendingReviewCount } from './financial/usePendingReviewCount';
 import { fetchClientsByIds } from '../useClientsByIds';
 import { BRANCH_SUB_TABS, branchMatches, type FinancialSubTab } from './financial/financialTabUtils';
 import SalaryPayoutsPanel from './financial/SalaryPayoutsPanel';
@@ -58,7 +58,7 @@ const FinancialStatementPanel = React.lazy(() => import('./financial/FinancialSt
 /**
  * The books. The lists it reads — the clients — are handed in (the orders and the expenses come from the server, a page or a sum at a time): «الحسابات» (FinancialMainTab)
  * reads the context's, «حسابات الدقي» (FinancialBranchTab) holds no list of clients at all and asks the server for
- * what it shows of them (useBranchAccounting, the payment search).
+ * what it shows of them (usePendingReviewCount, the payment search).
  */
 export default function FinancialTab({ notify, branchFilter, subscribers: _allSubscribers }: {
   notify: NotifyFn; branchFilter?: string; subscribers: SubscriberItem[];
@@ -68,8 +68,8 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
     addExpense, updateExpense, deleteExpense, content, setContentValue, courses,
     authUser, isAdmin, currentStaff,
   } = useSiteData();
-  // The branch's books ask the server for the few clients they show: the plans, the payments waiting for review.
-  const branchAccounting = useBranchAccounting(branchFilter);
+  // The payments waiting for review, counted by the server.
+  const pendingReview = usePendingReviewCount(branchFilter);
 
   // POST /api/admin/fx-rates/refresh is requirePermission('manage_financial'),
   // and محاسبة الدقي opens on manage_daqqi — so reception_daqqi was shown a
@@ -232,9 +232,6 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
     catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تصدير المصروفات.'); }
   };
 
-  const pendingReviewCount = branchFilter
-    ? branchAccounting.pendingReview
-    : subscribers.flatMap(s => s.paymentHistory ?? []).filter(p => p.status === 'pending').length;
   const [isIncomeFormOpen, setIsIncomeFormOpen] = useState(false);
   const [commissionMonth, setCommissionMonth] = useState(cairoMonthOnly());
   const [commissionFrom, setCommissionFrom] = useState(() => cairoMonthStart(2).slice(0, 7));
@@ -245,8 +242,7 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
 
   // Who the money is for. The picker lives inside the shared screen now, so
   // this is just the chosen row.
-  const incomeSubjectOptions = subscribers.map(sub => ({ id: sub.id, name: sub.name, clientCode: sub.clientCode }));
-  // The branch's books search the server for the client while the person types, and read the one picked.
+  // The client is searched on the server while the person types (any of the thousands, not the first 500 the screen held), and the one picked is read.
   const [incomeClient, setIncomeClient] = useState<SubscriberItem | null>(null);
   const searchIncomeClients = useCallback(async (term: string) => {
     const query = new URLSearchParams({ limit: '30', branch: branchFilter || '' });
@@ -260,8 +256,8 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
     if (id) fetchClientsByIds([id]).then(rows => setIncomeClient(rows[0] ?? null)).catch(() => setIncomeClient(null));
   };
   const incomeSubject = (() => {
-    const sub = branchFilter ? incomeClient : subscribers.find(candidate => candidate.id === incomeSubjectId);
-    if (!sub) return { id: branchFilter ? incomeSubjectId : '', name: '' };
+    const sub = incomeClient;
+    if (!sub) return { id: incomeSubjectId, name: '' };
     return {
       id: sub.id, name: sub.name, phone: sub.phone, email: sub.email, branch: sub.branch,
       enrolledCourseIds: sub.enrolledCourseIds,
@@ -272,7 +268,7 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
 
   // PaymentModal owns closing and the receipt; this only saves.
   const handleAddIncome = async (draft: PaymentDraft) => {
-    const sub = branchFilter ? incomeClient : subscribers.find(candidate => candidate.id === incomeSubjectId);
+    const sub = incomeClient;
     if (!sub) throw new Error('اختر العميل أولاً');
     const entry: PaymentHistoryEntry = {
       id: `inc-${Date.now()}`,
@@ -304,7 +300,6 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
   };
 
   const today = cairoDateOnly();
-  const subscribersWithPlans = branchFilter ? branchAccounting.clientsWithPlans : subscribers.filter(s => (s.installmentPlans?.length ?? 0) > 0);
 
   const fxUpdatedAt = new Date(content['exchange.updated_at'] || '').getTime();
   const fxFresh = Number.isFinite(fxUpdatedAt)
@@ -433,7 +428,7 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
         activeTab={financialSubTab}
         allowed={aggregate ? (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS.filter(screen => screen !== 'overview')) : (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS).filter(screen => screen !== 'cockpit' && screen !== 'boxes')}
         pendingProofsCount={pendingProofsCount}
-        pendingReviewCount={pendingReviewCount}
+        pendingReviewCount={pendingReview}
         onChange={setFinancialSubTab}
         onOpenProofs={() => { if (!allProofs) loadAllProofs(); }}
       />
@@ -446,9 +441,8 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
         <PaymentModal
           mode="subscriber"
           subject={incomeSubject}
-          subjectOptions={branchFilter ? undefined : incomeSubjectOptions}
-          subjectSearch={branchFilter ? searchIncomeClients : undefined}
-          onSubjectChange={(id) => (branchFilter ? pickIncomeClient(id) : setIncomeSubjectId(id))}
+          subjectSearch={searchIncomeClients}
+          onSubjectChange={pickIncomeClient}
           draft={incomeDraft}
           setDraft={setIncomeDraft}
           onSubmit={handleAddIncome}
@@ -577,7 +571,8 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
 
       {financialSubTab === 'installments' && (
         <FinancialInstallmentsPanel
-          subscribersWithPlans={subscribersWithPlans}
+          branch={branchFilter || undefined}
+          notify={notify}
           today={today}
           toEGP={toEGP}
           exportCSV={exportCSV}
@@ -641,7 +636,7 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
       {/* ── Audit Log ─────────────────────────────────────────────────── */}
       {financialSubTab === 'audit' && <AuditLogPanel />}
 
-      {financialSubTab === 'review' && <PaymentReviewPanel notify={notify} branchFilter={branchFilter} subscribers={subscribers} reloadSubscribers={reloadSubscribers} actorEmail={authUser?.email} sarRate={sarRate} usdRate={usdRate} />}
+      {financialSubTab === 'review' && <PaymentReviewPanel notify={notify} branchFilter={branchFilter} reloadSubscribers={reloadSubscribers} actorEmail={authUser?.email} sarRate={sarRate} usdRate={usdRate} />}
 
       {/* ── Period Closing ──────────────────────────────────────────────── */}
       {financialSubTab === 'period_closing' && (

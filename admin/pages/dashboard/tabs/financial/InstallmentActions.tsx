@@ -2,20 +2,24 @@ import { Download, Plus } from 'lucide-react';
 import type { SubscriberItem } from '../../../../types';
 
 interface InstallmentActionsProps {
-  subscribersWithPlans: SubscriberItem[];
+  /** every client with a plan, read from the server when the file is asked for; null when it could not be read (nothing is exported) */
+  loadClients: () => Promise<SubscriberItem[] | null>;
   exportCSV: (filename: string, rows: string[][], headers: string[]) => void;
   onNewPlan?: () => void;
 }
 
 export function InstallmentActions({
-  subscribersWithPlans,
+  loadClients,
   exportCSV,
   onNewPlan,
 }: InstallmentActionsProps) {
   return (
     <div className="flex gap-2 justify-end flex-wrap">
       <button
-        onClick={() => exportCSV(
+        onClick={async () => {
+          const subscribersWithPlans = await loadClients();
+          if (!subscribersWithPlans) return;
+          exportCSV(
           'installment-debts.csv',
           subscribersWithPlans.flatMap((subscriber) =>
             (subscriber.installmentPlans ?? []).map((plan) => {
@@ -25,7 +29,8 @@ export function InstallmentActions({
             })
           ),
           ['الاسم', 'الهاتف', 'الكورس', 'الإجمالي', 'العملة', 'المدفوع', 'المتبقي']
-        )}
+          );
+        }}
         className="flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-xl px-3 py-2 text-sm font-bold transition">
         <Download size={14} /> تصدير ديون CSV
       </button>

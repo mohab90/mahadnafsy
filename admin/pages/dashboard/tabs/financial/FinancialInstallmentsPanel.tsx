@@ -1,70 +1,76 @@
+import { useState } from 'react';
 import { CalendarDays } from 'lucide-react';
-import type { SubscriberItem } from '../../../../types';
 import { InstallmentActions } from './InstallmentActions';
 import { InstallmentPlansList } from './InstallmentPlansList';
+import { INSTALLMENTS_PAGE, fetchAllInstallmentClients, useInstallmentsOverview } from './useInstallmentsOverview';
 
 interface Props {
-  subscribersWithPlans: SubscriberItem[];
+  /** 'daqqi' | 'tagamoa' for a branch's accounts; nothing for every branch. */
+  branch?: string;
   today: string;
   toEGP: (amount: number, currency: string) => number;
   exportCSV: (filename: string, rows: string[][], headers: string[]) => void;
+  notify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
-export function FinancialInstallmentsPanel({
-  subscribersWithPlans,
-  today,
-  toEGP,
-  exportCSV,
-}: Props) {
-  const allPlanEntries = subscribersWithPlans.flatMap(s =>
-    (s.installmentPlans || []).flatMap(plan =>
-      plan.entries.map(e => ({ ...e, subId: s.id, planId: plan.id }))
-    )
-  );
-  const overdueEntries = allPlanEntries.filter(e => !e.paidAt && e.dueDate < today);
-  const totalOutstanding = allPlanEntries.filter(e => !e.paidAt).reduce((sum, e) => sum + toEGP(e.amount, e.currency), 0);
-  const totalOverdue = overdueEntries.reduce((sum, e) => sum + toEGP(e.amount, e.currency), 0);
+/**
+ * Every figure here is the database's, over all the clients with a plan (api/lib/installmentsOverview.js); the list is a page of them at a time.
+ * The totals used to be added up in the browser from the first 500 clients it held.
+ */
+export function FinancialInstallmentsPanel({ branch, today, toEGP, exportCSV, notify }: Props) {
+  const [page, setPage] = useState(0);
+  const { summary, rows, total, loading, failed } = useInstallmentsOverview(branch, page);
+  const sum = (pick: (row: NonNullable<typeof summary>['byCurrency'][number]) => number) => (summary?.byCurrency ?? []).reduce((all, row) => all + toEGP(pick(row), row.currency), 0);
+  const totalOutstanding = sum(row => row.outstanding);
+  const totalOverdue = sum(row => row.overdue);
+  const overdueCount = (summary?.byCurrency ?? []).reduce((all, row) => all + row.overdueEntries, 0);
+  const pages = Math.max(1, Math.ceil(total / INSTALLMENTS_PAGE));
+  const exportDebts = async () => {
+    try { return await fetchAllInstallmentClients(branch); } catch { notify('error', 'تعذر تحميل كل خطط الأقساط للتصدير — لم يتم إنشاء ملف.'); return null; }
+  };
   return (
   <div className="space-y-4">
     <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       إنشاء خطط الأقساط وتسجيل دفعاتها موقوفان مؤقتًا لحين اعتماد نموذج الدفع. البيانات القديمة متاحة للقراءة والتصدير فقط.
     </div>
+    {failed && (
+      <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">تعذر تحميل الأقساط. أعد فتح الشاشة بعد قليل — لا نعرض أرقامًا ناقصة.</div>
+    )}
     {/* Summary */}
     <div className="grid grid-cols-3 gap-4">
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
         <p className="text-xs text-amber-700 font-bold mb-1">إجمالي المديونيات</p>
-        <p className="text-xl font-extrabold text-amber-900">{totalOutstanding.toLocaleString('ar-EG-u-nu-latn')} ج.م</p>
+        <p className="text-xl font-extrabold text-amber-900">{summary ? `${totalOutstanding.toLocaleString('ar-EG-u-nu-latn')} ج.م` : '…'}</p>
       </div>
       <div className="bg-red-50 border border-red-200 rounded-xl p-4">
         <p className="text-xs text-red-700 font-bold mb-1">متأخر السداد</p>
-        <p className="text-xl font-extrabold text-red-900">{totalOverdue.toLocaleString('ar-EG-u-nu-latn')} ج.م</p>
-        <p className="text-xs text-red-500 mt-0.5">{overdueEntries.length} دفعة متأخرة</p>
+        <p className="text-xl font-extrabold text-red-900">{summary ? `${totalOverdue.toLocaleString('ar-EG-u-nu-latn')} ج.م` : '…'}</p>
+        <p className="text-xs text-red-500 mt-0.5">{overdueCount} دفعة متأخرة</p>
       </div>
       <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
         <p className="text-xs text-emerald-700 font-bold mb-1">خطط الأقساط</p>
-        <p className="text-xl font-extrabold text-emerald-900">
-          {subscribersWithPlans.reduce((s, sub) => s + (sub.installmentPlans?.length || 0), 0)}
-        </p>
-        <p className="text-xs text-emerald-600 mt-0.5">{subscribersWithPlans.length} عميل</p>
+        <p className="text-xl font-extrabold text-emerald-900">{summary ? summary.plans.toLocaleString('ar-EG-u-nu-latn') : '…'}</p>
+        <p className="text-xs text-emerald-600 mt-0.5">{summary ? summary.clients.toLocaleString('ar-EG-u-nu-latn') : '…'} عميل</p>
       </div>
     </div>
 
-    <InstallmentActions
-      subscribersWithPlans={subscribersWithPlans}
-      exportCSV={exportCSV}
-    />
+    <InstallmentActions loadClients={exportDebts} exportCSV={exportCSV} />
 
     {/* Plans list */}
-    {subscribersWithPlans.length === 0 ? (
+    {!loading && rows.length === 0 ? (
       <div className="bg-gray-50 border border-gray-200 rounded-xl py-12 text-center text-gray-400">
         <CalendarDays size={32} className="mx-auto mb-2 opacity-40" />
-        <p>لا توجد خطط أقساط مسجلة بعد</p>
+        <p>{failed ? 'تعذر تحميل خطط الأقساط' : 'لا توجد خطط أقساط مسجلة بعد'}</p>
       </div>
     ) : (
-      <InstallmentPlansList
-        subscribersWithPlans={subscribersWithPlans}
-        today={today}
-      />
+      <InstallmentPlansList subscribersWithPlans={rows} today={today} />
+    )}
+    {pages > 1 && (
+      <div className="flex items-center justify-center gap-3 text-sm">
+        <button type="button" disabled={page === 0 || loading} onClick={() => setPage(page - 1)} className="px-3 py-1.5 rounded-lg border border-gray-200 disabled:opacity-40">السابق</button>
+        <span className="text-gray-600">صفحة {(page + 1).toLocaleString('ar-EG-u-nu-latn')} من {pages.toLocaleString('ar-EG-u-nu-latn')} · {total.toLocaleString('ar-EG-u-nu-latn')} عميل</span>
+        <button type="button" disabled={page + 1 >= pages || loading} onClick={() => setPage(page + 1)} className="px-3 py-1.5 rounded-lg border border-gray-200 disabled:opacity-40">التالي</button>
+      </div>
     )}
   </div>
   );

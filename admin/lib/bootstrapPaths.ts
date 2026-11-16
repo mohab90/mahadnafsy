@@ -11,7 +11,7 @@ export function accountingPaths(branch: string, today = cairoDateOnly(), month =
   if (branch) {
     return [
       '/admin/receipts/gaps', `/admin/finance/boxes?branch=${branch}`,
-      `/admin/payments/review?status=pending&limit=1&branch=${branch}`, `/admin/dokki/installment-clients?branch=${branch}`, '/admin/subscribers/stats',
+      `/admin/payments/review?status=pending&limit=1&branch=${branch}`, '/admin/subscribers/stats',
       '/admin/expense-categories', `/admin/payment-proofs?branch=${branch}`, `/admin/financial/pnl?from=2000-01-01&to=${today}&branch=${branch}`,
     ];
   }

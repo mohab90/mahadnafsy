@@ -29,14 +29,13 @@ const paymentTypeLabels: Record<PaymentItemType, string> = {
 interface Props {
   notify: NotifyFn;
   branchFilter?: string;
-  subscribers: SubscriberItem[];
   reloadSubscribers: () => Promise<void>;
   actorEmail?: string | null;
   sarRate: number;
   usdRate: number;
 }
 
-export function PaymentReviewPanel({ notify, branchFilter, subscribers, reloadSubscribers, actorEmail, sarRate, usdRate }: Props) {
+export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, actorEmail, sarRate, usdRate }: Props) {
   const toEGP = (amt: number, cur: string) => cur === 'EGP' ? amt : cur === 'SAR' ? amt * sarRate : amt * usdRate;
 
   const [reviewStatusFilter, setReviewStatusFilter] = useState<'all' | 'pending' | 'paid' | 'failed'>('all');
@@ -106,33 +105,9 @@ export function PaymentReviewPanel({ notify, branchFilter, subscribers, reloadSu
     return () => { cancelled = true; window.clearTimeout(t); };
   }, [reviewStatusFilter, reviewTypeFilter, reviewDateFrom, reviewDateTo, reviewSearch, branchFilter]);
 
-  const localReview: ReviewPayment[] = subscribers.flatMap(s =>
-    (s.paymentHistory ?? []).map(p => ({
-      ...p,
-      subscriberName: s.name,
-      subscriberCode: s.clientCode || '',
-      subscriberId: s.id,
-    }))
-  ).sort((a, b) => (b.at || '').localeCompare(a.at || ''));
-
-  const allReview: ReviewPayment[] = serverReviewRows.length > 0 ? serverReviewRows : localReview;
-
-  const filtered = serverReviewRows.length > 0 ? allReview : allReview.filter(p => {
-    if (reviewStatusFilter !== 'all' && (p.status || 'paid') !== reviewStatusFilter) return false;
-    if (reviewTypeFilter && p.paymentType !== reviewTypeFilter) return false;
-    if (reviewDateFrom && cairoDay(p.at) < reviewDateFrom) return false;
-    if (reviewDateTo && cairoDay(p.at) > reviewDateTo) return false;
-    if (reviewSearch) {
-      const q = reviewSearch.toLowerCase();
-      if (
-        !p.subscriberName.toLowerCase().includes(q) &&
-        !p.subscriberCode.toLowerCase().includes(q) &&
-        !(p.itemTitle || '').toLowerCase().includes(q) &&
-        !(p.transactionId || '').toLowerCase().includes(q)
-      ) return false;
-    }
-    return true;
-  });
+  // The server filters and pages (GET /admin/payments/review); the clients' own payment lists, held for the first 500 clients, are no longer a fallback for it.
+  const allReview: ReviewPayment[] = serverReviewRows;
+  const filtered = allReview;
 
   const pendingItems = allReview.filter(p => p.status === 'pending');
   const pendingAmt = pendingItems.reduce((s, p) => s + toEGP(p.amount, p.currency), 0);

@@ -60,7 +60,6 @@ const ACCOUNTING = (today, month, branch) => (branch ? [
   ['/admin/receipts/gaps', '../routes/misc/receiptGaps', '/api/admin/receipts/gaps', {}],
   [`/admin/finance/boxes?branch=${branch}`, '../routes/finance/budgets', '/api/admin/finance/boxes', { branch }],
   [`/admin/payments/review?status=pending&limit=1&branch=${branch}`, '../routes/payments', '/api/admin/payments/review', { status: 'pending', limit: '1', branch }],
-  [`/admin/dokki/installment-clients?branch=${branch}`, '../routes/admin/dokkiclients', '/api/admin/dokki/installment-clients', { branch }],
   ['/admin/subscribers/stats', '../routes/admin/stafflists', '/api/admin/subscribers/stats', {}],
   ['/admin/expense-categories', '../routes/admin-operations', '/api/admin/expense-categories', {}],
   [`/admin/payment-proofs?branch=${branch}`, '../routes/payment-proofs', '/api/admin/payment-proofs', { branch }],
