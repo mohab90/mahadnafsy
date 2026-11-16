@@ -39,7 +39,7 @@ function boxDb({ payments, expenses = [] }) {
       if (/^SELECT alias, target FROM box_aliases/.test(text)) return [[]];
       if (/FROM box_withdrawals/.test(text)) return [[]];
       if (/^SELECT box_method AS method, currency, SUM\(amount\) AS total FROM expenses/.test(text)) {
-        const since = /created_at > \?/.test(text) ? params[1] : null;
+        const since = /created_at\)? > \?/.test(text) ? params[1] : null;
         const sums = new Map();
         for (const expense of expenses.filter(row => since === null || row.at > since)) {
           const key = `${expense.method}|${expense.currency}`;

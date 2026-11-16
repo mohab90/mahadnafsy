@@ -22,7 +22,7 @@ const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
 const isDay = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
 
 function filterClause({ from, to, branch, category }) {
-  let sql = " WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND (e.box_method IS NULL OR e.box_method = '')";
+  let sql = '';
   const params = [];
   if (isDay(from)) { sql += ' AND e.date >= ?'; params.push(from); }
   // expenses.date is a DATETIME: the last day is included whole.
@@ -37,10 +37,10 @@ async function listUnboxed(tenantId, filters = {}, { limit = 100, offset = 0, db
   const { sql, params } = filterClause(filters);
   const categories = await loadExpenseCategories(tenantId);
   const [rows] = await db.query(
-    `SELECT e.id, e.date, e.description, e.amount, e.currency, e.category, e.branch_id, e.expense_no, e.created_by_name FROM expenses e${sql}
+    `SELECT e.id, e.date, e.description, e.amount, e.currency, e.category, e.branch_id, e.expense_no, e.created_by_name FROM expenses e WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND (e.box_method IS NULL OR e.box_method = '')${sql}
       ORDER BY e.date DESC, e.created_at DESC LIMIT ? OFFSET ?`,
     [tenantId, ...params, Math.min(Math.max(Number(limit) || 100, 1), 500), Math.max(Number(offset) || 0, 0)]);
-  const [totals] = await db.query(`SELECT e.currency, COUNT(*) AS n, SUM(e.amount) AS total FROM expenses e${sql} GROUP BY e.currency`, [tenantId, ...params]);
+  const [totals] = await db.query(`SELECT e.currency, COUNT(*) AS n, SUM(e.amount) AS total FROM expenses e WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND (e.box_method IS NULL OR e.box_method = '')${sql} GROUP BY e.currency`, [tenantId, ...params]);
   return {
     rows: rows.map(row => ({
       id: row.id, date: safeDateOnly(row.date), description: row.description || '',
@@ -75,7 +75,7 @@ async function assignBox(tenantId, { ids = null, all = false, filters = {}, box:
     let selected;
     if (all) {
       const { sql, params } = filterClause(filters);
-      [selected] = await conn.query(`SELECT e.id, e.currency, e.amount FROM expenses e${sql} LIMIT ${MAX_ASSIGN + 1} FOR UPDATE`, [tenantId, ...params]);
+      [selected] = await conn.query(`SELECT e.id, e.currency, e.amount FROM expenses e WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND (e.box_method IS NULL OR e.box_method = '')${sql} LIMIT ${MAX_ASSIGN + 1} FOR UPDATE`, [tenantId, ...params]);
     } else {
       const wanted = [...new Set((Array.isArray(ids) ? ids : []).map(id => String(id)))];
       if (!wanted.length) throw fail('اختار مصروف واحد على الأقل', 'NOTHING_CHOSEN');

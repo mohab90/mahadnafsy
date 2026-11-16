@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CloudDownload, FileUp, Loader2, Save } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { readSheetFile } from '../../../../../shared/sheetImport';
+import { cairoDateTime } from '../../../../../shared/cairoDate';
 
 /**
  * «تسويات Paymob»: what Paymob pays out to the bank is recorded by itself as a transfer from the Paymob box to the bank box chosen here
@@ -117,7 +118,7 @@ export function PaymobSettlementsPanel({ canManage, onChanged }: { canManage: bo
       {!overview.settings.bank_box && canManage && <p className="text-[11px] text-amber-700">اختار خزنة البنك واحفظ الأول.</p>}
       {overview.settings.last_pull_at && (
         <p className={`text-[11px] ${overview.settings.last_pull_status === 'error' ? 'text-red-600' : 'text-gray-500'}`}>
-          آخر سحب {new Date(overview.settings.last_pull_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })} — {overview.settings.last_pull_message}
+          آخر سحب {cairoDateTime(overview.settings.last_pull_at)} — {overview.settings.last_pull_message}
         </p>
       )}
       {message && <p className={`rounded-lg p-2 text-xs font-bold ${message.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{message.text}</p>}

@@ -68,6 +68,7 @@ test('a whole run has no problem; a number with no payment is missing, a deleted
 test('the gaps are read per branch, from the payments that carry a number', async () => {
   const asked = [];
   const db = { query: async (sql, params) => {
+    if (/FROM sequence_exemptions/.test(sql)) return [[]];
     asked.push({ sql: String(sql).replace(/\s+/g, ' '), params });
     return [params[1] === 'DAQQI'
       ? [{ id: 'a', receipt_no: 1, deleted_at: null, amount: 100, currency: 'EGP' }, { id: 'c', receipt_no: 3, deleted_at: null, amount: 50, currency: 'EGP' }]
@@ -89,7 +90,7 @@ test('the endpoint answers the managers, a branch’s manager sees only their br
   const askedBranches = [];
   stub('../lib/db', { pool: { query: async (sql, params) => {
     // The receipts' run is the one asked about here; the expenses' run (its own query) is whole.
-    if (/FROM expenses/.test(sql)) return [[]];
+    if (/FROM expenses/.test(sql) || /FROM sequence_exemptions/.test(sql)) return [[]];
     askedBranches.push(params[1]);
     return [[{ id: 'a', receipt_no: 1, deleted_at: null, amount: 1, currency: 'EGP' }, { id: 'c', receipt_no: 3, deleted_at: null, amount: 1, currency: 'EGP' }]];
   } } });

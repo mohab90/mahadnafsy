@@ -18,6 +18,7 @@ const { applyAlias, loadBoxAliases } = require('./boxAliases');
 const { withdraw } = require('./boxWithdrawals');
 const { acquireBoxLock, releaseBoxLock } = require('./boxLock');
 const { logFinancialAudit } = require('./finance');
+const { cairoToday } = require('./dates');
 
 const SETTINGS_KEY = 'sys_paymob_settlements';
 const DEFAULT_SETTINGS = { bank_box: '', auto_pull: false, settlements_path: '/api/acceptance/settlements', last_pull_at: null, last_pull_status: null, last_pull_message: '', last_pull_recorded: 0 };
@@ -229,7 +230,7 @@ async function previewSettlements(tenantId, settlements, { db = pool } = {}) {
  * Record each «new» settlement as a transfer Paymob → the bank box. One transaction per settlement under the institute's box lock, so one failing leaves the rest.
  * Resolves { recorded, already, failed: [{ id, reason }] }.
  */
-async function recordSettlements(tenantId, settlements, { actor = 'Paymob', today = new Date().toISOString().slice(0, 10), db = pool, settings = null } = {}) {
+async function recordSettlements(tenantId, settlements, { actor = 'Paymob', today = cairoToday(), db = pool, settings = null } = {}) {
   const config = settings || await getSettings(tenantId, db);
   const bank = await resolveBankBox(db, tenantId, config);
   const result = { recorded: 0, already: 0, failed: [] };
