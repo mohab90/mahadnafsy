@@ -32,9 +32,7 @@ const NOT_A_DIALOG = {
   // The «واتسابي» drawer: a side panel that keeps the page behind it usable and keeps its chat mounted while hidden — Modal unmounts on close.
   'admin/pages/dashboard/WhatsAppBubble.tsx': 'a side drawer that stays mounted while hidden',
 
-  // The receipt's markup is load-bearing for the @media print rules, which hide
-  // body's children and position #payModalPrintReceipt at the page origin.
-  // Modal's extra wrappers are exactly what breaks that.
+  // The receipt preview: an 80 mm slip on a dark ground, not a form; it prints through admin/lib/printReceipt.ts.
   'admin/components/payment-modal/PrintReceiptModal.tsx': 'the printed receipt the payment dialog shows',
 
   // Media and documents on a dark ground. Modal gives a white panel with a

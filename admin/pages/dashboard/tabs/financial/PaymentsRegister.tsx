@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDown01, Download, Receipt, Search, X } from 'lucide-react';
-import { escapeHtml } from '../../../../lib/safeHtml';
+import { printReceipt } from '../../../../lib/printReceipt';
 import { useNavigate } from 'react-router-dom';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { cairoDateOnly, cairoDay, cairoDaysAgo } from '../../../../../shared/cairoDate';
@@ -46,14 +46,20 @@ const STATUS_LABEL: Record<string, string> = { paid: 'مؤكدة', pending: 'ق�
 const fmt = (value: number) => Math.round(value).toLocaleString('ar-EG-u-nu-latn');
 const paymentNumber = (n: number | null, branch?: string | null) => (n == null ? '—' : branch ? `${branch} #${n}` : `#${n}`);
 
-/** A printable receipt carrying the operation number. Every value is escaped. */
-function printReceipt(row: RegisterRow) {
-  const w = window.open('', '_blank', 'width=700,height=900');
-  if (!w) return;
-  const amount = `${escapeHtml(row.amount)} ${escapeHtml(row.currency)}`;
-  w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="utf-8"><title>إيصال ${escapeHtml(paymentNumber(row.number, row.receiptBranch))}</title><style>body{font-family:Arial,sans-serif;padding:40px;direction:rtl;color:#111}.header{text-align:center;border-bottom:3px solid #059669;padding-bottom:20px;margin-bottom:30px}h1{color:#059669;margin:0;font-size:24px}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{padding:12px 16px;border:1px solid #e5e7eb;text-align:right}th{background:#f0fdf4;font-weight:700}tfoot td{font-weight:700;background:#f0fdf4}.footer{margin-top:40px;text-align:center;color:#888;font-size:12px;border-top:1px solid #e5e7eb;padding-top:16px}</style></head><body><div class="header"><h1>معهد الدراسات النفسية</h1><p style="color:#888;font-size:12px">إيصال رقم ${escapeHtml(paymentNumber(row.number, row.receiptBranch))} — ${escapeHtml(cairoDay(row.date))}</p></div><h3>العميل: ${escapeHtml(row.client.name || '—')}${row.client.code ? ` (${escapeHtml(row.client.code)})` : ''}${row.recordedBy ? ` | بواسطة: ${escapeHtml(row.recordedBy)}` : ''}</h3><table><thead><tr><th>الخدمة</th><th>النوع</th><th>وسيلة الدفع</th><th>المبلغ</th></tr></thead><tbody><tr><td>${escapeHtml(row.service)}</td><td>${escapeHtml(row.typeLabel)}</td><td>${escapeHtml(row.channel)}</td><td>${amount}</td></tr></tbody><tfoot><tr><td colspan="3">الإجمالي</td><td>${amount}</td></tr></tfoot></table><div class="footer">معهد الدراسات النفسية — mahadnafsy.com</div></body></html>`);
-  w.document.close();
-  setTimeout(() => w.print(), 500);
+/** The receipt carrying the operation number, printed straight from the button on the 80 mm slip (lib/printReceipt.ts). */
+function printRegisterReceipt(row: RegisterRow) {
+  printReceipt({
+    institute: 'معهد الدراسات النفسية',
+    title: `إيصال رقم ${paymentNumber(row.number, row.receiptBranch)}`,
+    date: cairoDay(row.date),
+    sections: [
+      [{ label: 'العميل:', value: `${row.client.name || '—'}${row.client.code ? ` (${row.client.code})` : ''}` }],
+      [{ label: 'الخدمة:', value: row.service }, { label: 'النوع:', value: row.typeLabel }, { label: 'وسيلة الدفع:', value: row.channel },
+        ...(row.transactionId ? [{ label: 'رقم العملية:', value: row.transactionId }] : [])],
+      [{ label: 'المبلغ:', value: `${fmt(row.amount)} ${row.currency}`, strong: true }, ...(row.recordedBy ? [{ label: 'بواسطة:', value: row.recordedBy }] : [])],
+    ],
+    footer: ['mahadnafsy.com'],
+  });
 }
 
 /**
@@ -260,7 +266,7 @@ export function PaymentsRegister({ branch, initialMethod, initialFrom, initialTo
                   </td>
                   <td className="px-3 py-2.5 text-xs text-gray-400 max-w-[180px] truncate" title={row.note || ''}>{row.note || ''}</td>
                   <td className="px-3 py-2.5">
-                    <button type="button" onClick={() => printReceipt(row)} title="طباعة إيصال"
+                    <button type="button" onClick={() => printRegisterReceipt(row)} title="طباعة إيصال"
                       className="text-[11px] bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 text-gray-600 px-2 py-1 rounded-lg"><Receipt size={11} /></button>
                   </td>
                 </tr>

@@ -1,6 +1,7 @@
 // The receipt the payment dialog prints after a payment is recorded.
 import React from 'react';
 import { X } from 'lucide-react';
+import { printReceipt } from '../../lib/printReceipt';
 
 // ── PrintReceipt sub-component ─────────────────────────────────────────────
 export interface PrintData {
@@ -20,13 +21,37 @@ export interface PrintData {
   receiptNo?: string;
 }
 
+const money = (value: number, currency: string) => `${value.toLocaleString('ar-EG-u-nu-latn')} ${currency}`;
+
+/** The slip the button prints (lib/printReceipt.ts): the same lines as the preview below, on one 80 mm slip, from a hidden frame. */
+export function printPaymentReceipt(data: PrintData) {
+  printReceipt({
+    institute: data.instituteName,
+    subtitle: data.branchLabel,
+    title: data.receiptNo ? `إيصال رقم ${data.receiptNo}` : 'وصل دفعة',
+    date: data.date,
+    sections: [
+      [{ label: 'الاسم:', value: data.subName }, ...(data.phone ? [{ label: 'الهاتف:', value: data.phone }] : []), { label: 'الكورس:', value: data.courseName },
+        { label: 'نوع الدفع:', value: data.bookingType === 'new_booking' ? 'حجز جديد' : 'قسط' }],
+      data.items.length > 1 ? data.items.map(item => ({ label: item.label, value: money(item.amount, item.currency) })) : [],
+      [...(data.courseExpected > 0 ? [{ label: 'إجمالي الكورس:', value: money(data.courseExpected, data.currency) }] : []),
+        ...(data.prevPaid > 0 ? [{ label: 'مدفوع سابقاً:', value: money(data.prevPaid, data.currency) }] : []),
+        { label: 'المدفوع الآن:', value: money(data.total, data.currency), strong: true },
+        ...(data.courseExpected > 0 ? [{ label: 'المتبقي:', value: data.remaining === 0 ? 'مكتمل' : money(data.remaining, data.currency) }] : [])],
+      [{ label: 'وسيلة الدفع:', value: data.method }, ...(data.transactionId ? [{ label: 'رقم العملية:', value: data.transactionId }] : []),
+        ...(data.note ? [{ label: 'ملاحظة:', value: data.note }] : []), { label: 'بواسطة:', value: data.staffName }],
+    ],
+    footer: [data.instituteName, 'mahadnafsy.com', 'شكراً لثقتكم'],
+  });
+}
+
 export const PrintReceiptModal: React.FC<{ data: PrintData; onClose: () => void }> = ({ data, onClose }) => (
   <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4" onClick={onClose}>
     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[320px]" dir="rtl" onClick={e => e.stopPropagation()}>
       <div className="bg-gray-800 text-white rounded-t-2xl px-4 py-3 flex items-center justify-between">
         <span className="font-bold text-sm">وصل دفعة{data.branchLabel ? ` — ${data.branchLabel}` : ''}</span>
         <div className="flex items-center gap-2">
-          <button onClick={() => window.print()} className="px-3 py-1.5 bg-white text-gray-800 rounded-lg text-xs font-bold hover:bg-gray-100 transition">🖨️ طباعة</button>
+          <button onClick={() => printPaymentReceipt(data)} className="px-3 py-1.5 bg-white text-gray-800 rounded-lg text-xs font-bold hover:bg-gray-100 transition">🖨️ طباعة</button>
           <button onClick={onClose} className="p-1.5 rounded-lg bg-white/20 hover:bg-white/30 transition"><X size={14} /></button>
         </div>
       </div>
@@ -93,31 +118,5 @@ export const PrintReceiptModal: React.FC<{ data: PrintData; onClose: () => void 
         </div>
       </div>
     </div>
-    {/* Hidden by visibility, not display.
-      *
-      * This rule was `body > *:not(#payModalPrintReceipt) { display: none }`,
-      * and the receipt is not a child of body — the modal renders inside the
-      * React tree, so it sits under div#root. The rule therefore matched
-      * #root, set it to display:none, and took the receipt down with it: every
-      * printed receipt was a blank page. Nothing on screen showed it, because
-      * the rule only applies to print.
-      *
-      * display:none on an ancestor cannot be undone by a descendant.
-      * visibility:hidden can, which is why this shape survives being nested at
-      * any depth. Kept out of the template literal so the explanation stays in
-      * the source instead of shipping to every browser. */}
-    <style>{`
-      @media print {
-        body * { visibility: hidden !important; }
-        #payModalPrintReceipt, #payModalPrintReceipt * { visibility: visible !important; }
-        #payModalPrintReceipt {
-          position: absolute !important; top: 0 !important; right: 0 !important; left: auto !important;
-          display: block !important; width: 80mm !important; max-width: 80mm !important;
-          margin: 0 !important; padding: 3mm !important; font-size: 10px !important;
-          font-family: monospace !important; line-height: 1.4 !important; color: #000 !important;
-        }
-        @page { margin: 0; }
-      }
-    `}</style>
   </div>
 );

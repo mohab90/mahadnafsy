@@ -1,70 +1,61 @@
 'use strict';
-// A print stylesheet must not hide the thing it is trying to print.
+// «الطباعة بمجرد الزر … نسخة واحدة مش 2 … نقلل حجم الإيصال 1 سم من الشمال لانه مش كل الكلام بيظهر» (the owner, 16 Nov 2026).
 //
-// Both receipts used `body > *:not(#theReceipt) { display: none }`. Neither
-// receipt is a child of body — both modals render inside the React tree, under
-// div#root — so the rule matched #root, set it to display:none, and took the
-// receipt down with it. Every printed receipt was a blank page.
-//
-// Nothing showed it. The rule only applies to print, so the screen looked
-// right; the button said «تسجيل وطباعة» and the payment really was recorded;
-// only the paper was empty. Confirmed in the live DOM before fixing:
-// document.getElementById('root').matches('body > *:not(#payModalPrintReceipt)')
-// is true, and the receipt's parent is not body.
-//
-// display:none on an ancestor cannot be undone by a descendant. visibility can,
-// which is why the replacement survives being nested at any depth.
+// Every receipt is one 80 mm slip built by admin/lib/printReceipt.ts and printed from a hidden frame in the page:
+//   - the paper is the roll's width with no margin, and the slip as long as its text, so one copy comes out, not a second empty one;
+//   - the text is 70 mm wide against the right edge: a centimetre less on the left, where the roll cut it off;
+//   - every value is escaped (a client's name is typed by people);
+//   - no screen prints by opening a window or by printing the whole page any more.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { ROOT } = require('./support/repo');
 
-const ADMIN = path.join(__dirname, '..', '..', 'admin');
+function loadReceiptModule() {
+  let esbuild;
+  try { esbuild = require(path.join(ROOT, 'admin', 'node_modules', 'esbuild')); } catch { return null; }
+  const out = esbuild.buildSync({
+    entryPoints: [path.join(ROOT, 'admin/lib/printReceipt.ts')], bundle: true, write: false, format: 'cjs', platform: 'node',
+    logLevel: 'silent', nodePaths: [path.join(ROOT, 'admin', 'node_modules')], define: { 'import.meta.env': '{}' },
+  });
+  const module = { exports: {} };
+  new Function('module', 'exports', 'require', out.outputFiles[0].text)(module, module.exports, require);
+  return module.exports;
+}
 
-// Comments are blanked, not removed. Both fixes explain themselves by quoting
-// the selector they replaced, so an assertion that the selector is gone fails
-// on the explanation of why it went. That is the fifth time in this suite a
-// comment has answered an assertion about code; it is cheap to prevent and
-// expensive to debug.
-const codeOnly = source => source
-  .replace(/\/\*[\s\S]*?\*\//g, ' ')
-  .split('\n')
-  .map(line => (/^\s*(\/\/|\*)/.test(line) ? '' : line.split('//')[0]))
-  .join('\n');
-const RECEIPTS = [
-  ['components/payment-modal/PrintReceiptModal.tsx', 'payModalPrintReceipt'],
-];
+const slip = {
+  institute: 'معهد الدراسات النفسية', title: 'إيصال رقم 57', subtitle: 'الدقي', date: '2026-11-16',
+  sections: [[{ label: 'الاسم:', value: '<b>منى</b> & أحمد' }], [], [{ label: 'المدفوع الآن:', value: '1,500 EGP', strong: true }]],
+  footer: ['mahadnafsy.com'],
+};
 
-test('no print rule hides the receipt by hiding body\'s children', () => {
-  for (const [rel, id] of RECEIPTS) {
-    const src = codeOnly(fs.readFileSync(path.join(ADMIN, ...rel.split('/')), 'utf8'));
-    assert.ok(src.includes(id), `${rel} no longer contains ${id}`);
-    assert.doesNotMatch(src, new RegExp(`body > \\*:not\\(#${id}\\)`),
-      `${rel} is back to hiding body's children, which hides #root and blanks the printout`);
-  }
+test('the slip is the 80 mm roll with no page margin, its text 70 mm wide against the right edge', (t) => {
+  const lib = loadReceiptModule();
+  if (!lib) return t.skip('admin esbuild not installed');
+  const html = lib.receiptHtml(slip);
+  assert.match(html, /@page \{ size: 80mm auto; margin: 0; \}/);
+  assert.match(html, /body \{ width: 80mm;/);
+  assert.match(html, /\.slip \{ width: 70mm; margin: 0 0 0 auto;/, 'the text loses a centimetre on the left, not the right');
+  assert.equal((html.match(/class="slip"/g) || []).length, 1, 'one slip, one copy');
 });
 
-test('each receipt is revealed by visibility, which a descendant can override', () => {
-  for (const [rel, id] of RECEIPTS) {
-    const src = fs.readFileSync(path.join(ADMIN, ...rel.split('/')), 'utf8');
-    assert.match(src, /body \* \{ visibility: hidden !important; \}/,
-      `${rel} lost the visibility-based hide`);
-    assert.match(src, new RegExp(`#${id}, #${id} \\* \\{ visibility: visible !important; \\}`),
-      `${rel} does not make the receipt and its contents visible again`);
-    // Taken out of the flow so the hidden page above it does not push it down.
-    assert.match(src, new RegExp(`#${id} \\{[\\s\\S]{0,220}position: absolute !important`),
-      `${rel} does not position the receipt at the page origin`);
-  }
+test('what people typed is escaped and empty sections leave no stray divider', (t) => {
+  const lib = loadReceiptModule();
+  if (!lib) return t.skip('admin esbuild not installed');
+  const html = lib.receiptHtml(slip);
+  assert.ok(html.includes('&lt;b&gt;منى&lt;/b&gt; &amp; أحمد'));
+  assert.ok(!html.includes('<b>منى</b>'));
+  // header cut + one between the two non-empty sections + the footer cut
+  assert.equal((html.match(/class="cut"/g) || []).length, 3);
+  assert.match(html, /class="row strong"/);
 });
 
-test('the scan is reading the receipt', () => {
-  // An empty RECEIPTS list would pass every assertion above.
-  //
-  // There were two: PaymentModal's and the Daqqi desk's own, printed by its own
-  // copy of the payment screen. That copy is gone — every booking anywhere
-  // opens PaymentModal now, so there is one receipt to check.
-  assert.equal(RECEIPTS.length, 1);
-  for (const [rel] of RECEIPTS) {
-    assert.ok(fs.existsSync(path.join(ADMIN, ...rel.split('/'))), `${rel} is missing`);
+test('no receipt is printed by opening a window or by printing the whole page', () => {
+  for (const rel of ['admin/components/payment-modal/PrintReceiptModal.tsx', 'admin/pages/dashboard/tabs/financial/PaymentsRegister.tsx',
+    'admin/pages/unified-client/UnifiedClientSubscriberPaymentsPanel.tsx']) {
+    const source = fs.readFileSync(path.join(ROOT, ...rel.split('/')), 'utf8');
+    assert.ok(source.includes('printReceipt') || source.includes('printPaymentReceipt'), `${rel} does not print through lib/printReceipt.ts`);
+    assert.doesNotMatch(source, /window\.print\(\)|window\.open\('', '_blank'/, `${rel} still prints through a window or the whole page`);
   }
 });
