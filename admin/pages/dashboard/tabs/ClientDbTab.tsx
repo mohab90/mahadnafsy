@@ -20,6 +20,7 @@ import { downloadCsv } from '../../../../shared/csv';
 import { cairoDay } from '../../../../shared/cairoDate';
 import { branchNameAr } from '../../../constants/branches';
 import { phoneShown } from '../../../../shared/phoneDisplay';
+import { useRememberedState } from '../../../lib/rememberedState';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -224,21 +225,21 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
     } finally { setRegBusy(null); }
   };
 
-  const [view, setView] = useState<'clients' | 'accounts' | 'archive'>('clients');
+  const [view, setView] = useRememberedState<'clients' | 'accounts' | 'archive'>('clients.view', 'clients');
   // «الأرشيف»: every client deleted from the system — deleting archives them,
   // payments and courses kept — with «استعادة». For whoever may delete (the
   // archive route asks the same permission).
   const canSeeArchive = isAdmin || authUser?.permissions === '*'
     || (Array.isArray(authUser?.permissions) && authUser.permissions.includes('delete_subscribers'));
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useRememberedState('clients.search', '');
   // One view of the database: this table, which asks the server for the search too (api/routes/misc/clientDbList.js). «البحث في قاعدة البيانات كاملة» above it showed the same
   // people a second time and is gone (4 Nov 2026).
   const emptyMessage = 'لا توجد نتائج';
-  const [typeFilter, setTypeFilter] = useState<'all' | 'subscriber' | 'subscriber_online' | 'subscriber_daqqi' | 'subscriber_regular' | 'lead' | 'lead_local' | 'lead_intl' | 'registration'>('all');
-  const [branchFilter, setBranchFilter] = useState('');
-  const [courseFilter, setCourseFilter] = useState('');
-  const [sort, setSort] = useState<'date_desc' | 'date_asc' | 'name_asc'>('date_desc');
-  const [page, setPage] = useState(0);
+  const [typeFilter, setTypeFilter] = useRememberedState<'all' | 'subscriber' | 'subscriber_online' | 'subscriber_daqqi' | 'subscriber_regular' | 'lead' | 'lead_local' | 'lead_intl' | 'registration'>('clients.type', 'all');
+  const [branchFilter, setBranchFilter] = useRememberedState('clients.branch', '');
+  const [courseFilter, setCourseFilter] = useRememberedState('clients.course', '');
+  const [sort, setSort] = useRememberedState<'date_desc' | 'date_asc' | 'name_asc'>('clients.sort', 'date_desc');
+  const [page, setPage] = useRememberedState('clients.page', 0);
   const PAGE_SIZE = 50;
 
   // Multi-select

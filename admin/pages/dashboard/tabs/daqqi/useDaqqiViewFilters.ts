@@ -1,13 +1,14 @@
 import { useState } from 'react';
+import { useRememberedState } from '../../../../lib/rememberedState';
 
 export const useDaqqiViewFilters = () => {
-  const [daqqiView, setDaqqiView] = useState<'table' | 'calendar'>('table');
-  const [daqqiFilterCourse, setDaqqiFilterCourse] = useState('');
-  const [daqqiFilterInstructor, setDaqqiFilterInstructor] = useState('');
-  const [daqqiFilterDay, setDaqqiFilterDay] = useState('');
-  const [daqqiFilterTimeSlot, setDaqqiFilterTimeSlot] = useState('');
-  const [daqqiFilterStatus, setDaqqiFilterStatus] = useState('');
-  const [daqqiFilterReception, setDaqqiFilterReception] = useState('');
+  const [daqqiView, setDaqqiView] = useRememberedState<'table' | 'calendar'>('dokki.view', 'table');
+  const [daqqiFilterCourse, setDaqqiFilterCourse] = useRememberedState('dokki.course', '');
+  const [daqqiFilterInstructor, setDaqqiFilterInstructor] = useRememberedState('dokki.instructor', '');
+  const [daqqiFilterDay, setDaqqiFilterDay] = useRememberedState('dokki.day', '');
+  const [daqqiFilterTimeSlot, setDaqqiFilterTimeSlot] = useRememberedState('dokki.slot', '');
+  const [daqqiFilterStatus, setDaqqiFilterStatus] = useRememberedState('dokki.status', '');
+  const [daqqiFilterReception, setDaqqiFilterReception] = useRememberedState('dokki.reception', '');
 
   const hasDaqqiFilters = Boolean(
     daqqiFilterCourse ||

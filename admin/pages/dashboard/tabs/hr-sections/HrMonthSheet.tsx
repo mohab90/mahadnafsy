@@ -18,6 +18,7 @@ import HrBonusInlineEditor from './HrBonusInlineEditor';
 import { BonusRoundCells, BonusTotalCell, RoundOverrideEditor } from './HrBonusRoundCells';
 import { bonusTotal, estimatedMonthPay, netBasicSalary } from './bonusSheetCells';
 import { SalaryPayoutDialog } from '../financial/SalaryPayoutDialog';
+import { useRememberedState } from '../../../../lib/rememberedState';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type AttendanceRow = {
@@ -48,7 +49,7 @@ const STICKY_HEAD = 'sticky top-0 whitespace-nowrap border-b border-gray-200 bg-
 const CELL = 'whitespace-nowrap border-b border-gray-100 px-3 py-2';
 
 export default function HrMonthSheet({ notify, canManageFinance, canManagePayroll }: { notify: Notify; canManageFinance: boolean; canManagePayroll: boolean }) {
-  const [month, setMonth] = useState(cairoMonthOnly());
+  const [month, setMonth] = useRememberedState('hr.month', cairoMonthOnly());
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
   const [items, setItems] = useState<Map<string, Item>>(new Map());
   const [run, setRun] = useState<Run | null>(null);

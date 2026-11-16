@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { OrderItem } from '../../../types';
 import type { IncomingTransfer } from '../tabs/orders/IncomingTransfers';
+import { useRememberedState } from '../../../lib/rememberedState';
 
 /**
  * Orders/finance tab state: the order-list search/status/type/method/staff/
@@ -13,14 +14,14 @@ import type { IncomingTransfer } from '../tabs/orders/IncomingTransfers';
  * useState lines.
  */
 export function useOrdersFinanceState() {
-  const [orderSearch, setOrderSearch] = useState('');
-  const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | 'paid' | 'failed' | 'refunded'>('all');
-  const [orderTypeFilter, setOrderTypeFilter] = useState<'all' | 'course' | 'bundle' | 'consultation'>('all');
-  const [orderMethodFilter, setOrderMethodFilter] = useState<string>('all');
-  const [orderDateFrom, setOrderDateFrom] = useState('');
-  const [orderDateTo, setOrderDateTo] = useState('');
-  const [orderReviewTab, setOrderReviewTab] = useState<'review' | 'accepted' | 'failed' | 'transfers'>('review');
-  const [orderStaffFilter, setOrderStaffFilter] = useState<string>('all');
+  const [orderSearch, setOrderSearch] = useRememberedState('orders.search', '');
+  const [orderStatusFilter, setOrderStatusFilter] = useRememberedState<'all' | 'paid' | 'failed' | 'refunded'>('orders.status', 'all');
+  const [orderTypeFilter, setOrderTypeFilter] = useRememberedState<'all' | 'course' | 'bundle' | 'consultation'>('orders.type', 'all');
+  const [orderMethodFilter, setOrderMethodFilter] = useRememberedState<string>('orders.method', 'all');
+  const [orderDateFrom, setOrderDateFrom] = useRememberedState('orders.from', '');
+  const [orderDateTo, setOrderDateTo] = useRememberedState('orders.to', '');
+  const [orderReviewTab, setOrderReviewTab] = useRememberedState<'review' | 'accepted' | 'failed' | 'transfers'>('orders.tab', 'review');
+  const [orderStaffFilter, setOrderStaffFilter] = useRememberedState<string>('orders.staff', 'all');
   const [omOrdReviewTab, setOmOrdReviewTab] = useState<'review' | 'accepted' | 'failed'>('review');
   // -- Add Transfer Modal --
   const [showAddTransfer, setShowAddTransfer] = useState(false);
