@@ -21,6 +21,9 @@ import { SelectionExportBar, useRowPicker } from './SelectionExportBar';
 import { webLink } from '../../../lib/webLink';
 import { UnpaidCertificatesPanel } from './UnpaidCertificatesPanel';
 
+/** How many requests the screen asks for; when that many come back, it says that older ones are not shown. */
+const CERT_REQUESTS_LIMIT = 3000;
+
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 interface Props {
@@ -181,7 +184,7 @@ export default function CertRequestsTab({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setRows(await mysqlAdmin.listAllCertificateRequests() as unknown as CertRow[]);
+      setRows(await mysqlAdmin.listAllCertificateRequests(CERT_REQUESTS_LIMIT) as unknown as CertRow[]);
     } catch (error) {
       notify('error', error instanceof Error ? `تعذر تحميل الشهادات: ${error.message}` : 'تعذر تحميل الشهادات');
     } finally { setLoading(false); }
@@ -334,6 +337,11 @@ export default function CertRequestsTab({
 
         <SelectionExportBar picker={picker} shown={filtered.length} onDownload={downloadExcel} notify={notify} />
 
+        {rows.length >= CERT_REQUESTS_LIMIT && (
+          <div role="alert" className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            الشاشة بتعرض أحدث {CERT_REQUESTS_LIMIT.toLocaleString('ar-EG-u-nu-latn')} طلب بس — فيه طلبات أقدم مش ظاهرة هنا ولا في الأرقام والتصدير.
+          </div>
+        )}
         {loading && !rows.length ? (
           <div className="py-16 text-center text-gray-400"><Loader2 size={20} className="mx-auto animate-spin" /></div>
         ) : filtered.length === 0 ? (
