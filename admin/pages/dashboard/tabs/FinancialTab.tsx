@@ -13,23 +13,22 @@ import { PaymentsRegister } from './financial/PaymentsRegister';
 import { useFinancialCommissionsData } from './financial/useFinancialCommissionsData';
 import { useRevenueBreakdown } from './financial/useRevenueBreakdown';
 import { usePaymentProofsReview } from './financial/usePaymentProofsReview';
-import { exportCSV, exportExpensesPdfReport, exportFullFinancialReport, exportPaymentsExcelReport } from './financial/financialExports';
+import { exportCSV, exportExpensesPdfReport, exportFullFinancialReport, exportPaymentsCsv } from './financial/financialExports';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { hasPermission } from '../../../constants/permissions';
 import type { PermissionKey, RoleKey } from '../../../constants/permissions';
 import { useSubscriberStats } from '../hooks/useSubscriberStats';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
-import type { PaymentHistoryEntry, ExpenseItem, OrderItem, SubscriberItem } from '../../../types';
+import type { PaymentHistoryEntry, ExpenseItem, SubscriberItem } from '../../../types';
 import { usePendingReviewCount } from './financial/usePendingReviewCount';
 import { fetchClientsByIds } from '../useClientsByIds';
-import { BRANCH_SUB_TABS, branchMatches, type FinancialSubTab } from './financial/financialTabUtils';
+import { BRANCH_SUB_TABS, type FinancialSubTab } from './financial/financialTabUtils';
 import SalaryPayoutsPanel from './financial/SalaryPayoutsPanel';
 import LecturerAccountsPanel from './financial/LecturerAccountsPanel';
 import { useExpensesPage } from './financial/useExpensesPage';
 import { useAggregateFinance } from '../../../hooks/useAggregateFinance';
 import { blankPaymentDraft, type PaymentDraft } from '../../../components/PaymentModal';
 import { usePaymentBoxesWithHistory } from '../../../lib/paymentMethods';
-import { normalizeOrders } from '../../../context/site-data-hooks/normalizeOrders';
 import { bookingTierFields } from '../../../lib/bookingIdentity';
 import { ledgerLoadFailed } from '../../../lib/ledgerNotice';
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -56,12 +55,11 @@ const FinanceOperationsPanel = React.lazy(() => import('./financial/FinanceOpera
 const FinancialStatementPanel = React.lazy(() => import('./financial/FinancialStatementPanel'));
 
 /**
- * The books. The lists it reads — the clients — are handed in (the orders and the expenses come from the server, a page or a sum at a time): «الحسابات» (FinancialMainTab)
- * reads the context's, «حسابات الدقي» (FinancialBranchTab) holds no list of clients at all and asks the server for
- * what it shows of them (usePendingReviewCount, the payment search).
+ * The books: «الحسابات» (FinancialMainTab) and «حسابات الدقي» / «حسابات التجمع» (FinancialBranchTab). It holds no list of clients: the orders, expenses, instalments, the payments
+ * waiting for review, the person a payment is for and the exports all come from the server.
  */
-export default function FinancialTab({ notify, branchFilter, subscribers: _allSubscribers }: {
-  notify: NotifyFn; branchFilter?: string; subscribers: SubscriberItem[];
+export default function FinancialTab({ notify, branchFilter }: {
+  notify: NotifyFn; branchFilter?: string;
 }) {
   const {
     recordSubscriberPayment, reloadSubscribers, staffMembers,
@@ -88,8 +86,6 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
   // reported the first page — 500 against a real 1,361.
   const subscriberStats = useSubscriberStats();
 
-  // Apply branch filter: daqqi_accounting passes branchFilter='daqqi' to restrict data to that branch only
-  const subscribers = branchFilter ? _allSubscribers.filter(s => branchMatches(s.branch, branchFilter)) : _allSubscribers;
   // Expense management state
   const [expenseCategories, setExpenseCategories] = useState<string[]>(['أخرى']);
   useEffect(() => {
@@ -213,18 +209,18 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
     return () => { active = false; };
   }, [branchFilter, globalDateFrom, globalDateTo, aggregate]);
 
-  // The online orders the two reports list are asked for when a report is asked for, not downloaded with the screen. A branch's books hold none.
-  const ordersForExport = async () => (branchFilter ? [] : normalizeOrders(await mysqlAdmin.listAllOrders(2000)));
+  // Every payment on the books, from the server (the whole table, or the branch's own); a failed read makes no file.
+  const paymentsFile = () => mysqlAdmin.adminDownloadCsv(`/admin/export/payments${branchFilter ? `?branch=${encodeURIComponent(branchFilter.toUpperCase())}` : ''}`);
   const exportFullReport = async () => {
     if (!ledgerAllPnl) return notify('error', 'تعذر التصدير: دفتر الأستاذ غير متاح.');
     try {
-      exportFullFinancialReport({ content, orders: await ordersForExport(), subscribers, expenses: await expensePage.all(true), officialTotals: ledgerAllPnl });
+      exportFullFinancialReport({ content, paymentsCsv: await paymentsFile(), expenses: await expensePage.all(true), officialTotals: ledgerAllPnl });
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تصدير التقرير المالي.');
     }
   };
   const exportPaymentsExcel = async () => {
-    try { exportPaymentsExcelReport({ content, orders: await ordersForExport(), subscribers }); }
+    try { exportPaymentsCsv(await paymentsFile()); }
     catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تصدير المدفوعات.'); }
   };
   const exportExpensesPDF = async () => {
@@ -356,14 +352,7 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
   // the last twelve months, newest first, online and desk (the database's)
   const monthlyRevenue: Array<[string, { online: number; manual: number }]> = (breakdown?.monthly ?? []).map(row => [row.month, { online: row.online, manual: row.manual }] as [string, { online: number; manual: number }]).reverse();
 
-  const { commissionsData, rangeMonths, rangeCommissionsData } = useFinancialCommissionsData(
-    staffMembers,
-    subscribers,
-    commissionMonth,
-    commissionFrom,
-    commissionTo,
-    toEGP,
-  );
+  const { commissionsData, rangeMonths, rangeCommissionsData, failed: commissionsFailed } = useFinancialCommissionsData(staffMembers, commissionMonth, commissionFrom, commissionTo);
 
   // One function for the life of the screen. Written inline it was new on every
   // render, and the panels below reload when their notify changes: a refused
@@ -383,7 +372,7 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
             <p className="font-bold text-amber-800 text-sm">محاسبة فرع {branchName} فقط</p>
             <p className="text-xs text-amber-600">البيانات مفلترة على المشتركين المسجلين في فرع {branchName} · المدفوعات اليدوية فقط (الأونلاين يُحسب في النظام المحاسبي الرئيسي)</p>
           </div>
-          <span className="mr-auto text-xs font-bold text-amber-700 bg-amber-100 border border-amber-200 px-3 py-1 rounded-lg">{subscriberStats?.total ?? subscribers.length} مشترك</span>
+          <span className="mr-auto text-xs font-bold text-amber-700 bg-amber-100 border border-amber-200 px-3 py-1 rounded-lg">{subscriberStats?.total ?? '…'} مشترك</span>
         </div>
       )}
       {/* Title and quick actions, then the section tabs on their own row */}
@@ -587,6 +576,9 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
       {financialSubTab === 'monthly' && <MonthlyRevenuePanel monthlyRevenue={monthlyRevenue} />}
 
       {/* ─── Commissions sub-tab ─── */}
+      {financialSubTab === 'commissions' && commissionsFailed && (
+        <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">تعذر تحميل أرقام العمولات — الأرقام أدناه غير مكتملة.</div>
+      )}
       {financialSubTab === 'commissions' && (
         <FinancialCommissionsPanel
           commissionViewMode={commissionViewMode}

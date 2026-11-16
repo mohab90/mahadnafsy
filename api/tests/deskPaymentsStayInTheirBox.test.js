@@ -83,6 +83,6 @@ test('the vault and the export ask the same question', () => {
   assert.ok(tab.includes('breakdown?.online'), 'the vault takes the online money from the server');
   assert.ok(!tab.includes("!== 'crm'"), 'FinancialTab still tests the mark inline');
   const exported = read('admin/pages/dashboard/tabs/financial/financialExports.ts');
-  assert.ok(exported.includes('isOnlinePaidOrder'), 'the export decides "online" with the shared rule');
+  assert.ok(exported.includes('paymentsCsv'), 'the export takes every payment from the servers file and decides nothing about online money itself');
   assert.ok(!exported.includes("!== 'crm'"), 'the export still tests the mark inline');
 });

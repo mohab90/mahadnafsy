@@ -5,7 +5,8 @@ const router  = express.Router();
 const { uuidv4 } = require('../lib/id');
 
 const { pool } = require('../lib/db');
-const { tryJson } = require('../lib/helpers');
+const { tryJson, sendRouteError } = require('../lib/helpers');
+const { streamCsv } = require('../lib/csvExport');
 const { sendEmail } = require('../lib/email');
 const { sendWhatsApp } = require('../lib/whatsapp');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission, requireAdminOrOnlineManagerOrCollection, requireAdminOrOnlineManager } = require('../middleware/auth');
@@ -236,130 +237,82 @@ router.get('/api/admin/forecast', requireAuth, requireAdminOrStaff, requirePermi
 // ── FEATURE: CSV Export ───────────────────────────────────────────────────
 // ═══════════════════════════════════════════════════════════════════════════
 
-// Helper: convert array of objects to CSV string
-function toCSV(rows, columns) {
-  if (!rows.length) return columns.map(c => c.label).join(',') + '\n';
-  const escape = v => {
-    if (v === null || v === undefined) return '';
-    const s = String(v).replace(/"/g, '""');
-    return /[",\n\r]/.test(s) ? `"${s}"` : s;
-  };
-  const header = columns.map(c => escape(c.label)).join(',');
-  const body = rows.map(r => columns.map(c => escape(r[c.key])).join(',')).join('\n');
-  return header + '\n' + body;
-}
+// The whole table, streamed (lib/csvExport.js): the exports below were cut at 10,000 / 10,000 / 20,000 rows without a word.
+const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
-// GET /api/admin/export/subscribers — export subscribers as CSV
+// GET /api/admin/export/subscribers — every client as CSV
 router.get('/api/admin/export/subscribers', requireAuth, requireAdmin, bulkOperationLimiter, async (req, res) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT s.id, s.name, s.email, s.phone, s.is_active, s.source, s.created_at,
-              IF(s.is_active=1,'نشط','موقوف') AS status,
-              COUNT(DISTINCT e.course_id) AS courses_count,
-              COALESCE((
-                SELECT SUM(p.amount_egp) FROM payments p
-                 WHERE p.subscriber_id=s.id AND p.tenant_id=s.tenant_id
-                   AND p.status='paid' AND p.deleted_at IS NULL
-              ),0) AS total_paid
-       FROM subscribers s
-       LEFT JOIN enrollments e ON e.subscriber_id = s.id AND e.tenant_id=s.tenant_id AND e.status='active'
-       WHERE s.tenant_id=?
-       GROUP BY s.id ORDER BY s.created_at DESC LIMIT 10000`, [req.tenantId]
-    );
-    const cols = [
-      { key: 'id', label: 'ID' },
-      { key: 'name', label: 'الاسم' },
-      { key: 'email', label: 'الإيميل' },
-      { key: 'phone', label: 'الهاتف' },
-      { key: 'status', label: 'الحالة' },
-      { key: 'source', label: 'المصدر' },
-      { key: 'courses_count', label: 'عدد الكورسات' },
-      { key: 'total_paid', label: 'إجمالي المدفوعات' },
-      { key: 'created_at', label: 'تاريخ التسجيل' },
-    ];
-    const csv = toCSV(rows, cols);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="subscribers-${cairoToday()}.csv"`);
-    res.send('\uFEFF' + csv); // BOM for Excel Arabic support
-  } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+    await streamCsv(res, {
+      filename: `subscribers-${cairoToday()}.csv`,
+      columns: [
+        { label: 'ID', value: r => r.id }, { label: 'الاسم', value: r => r.name }, { label: 'الإيميل', value: r => r.email }, { label: 'الهاتف', value: r => r.phone },
+        { label: 'الحالة', value: r => (r.is_active ? 'نشط' : 'موقوف') }, { label: 'المصدر', value: r => r.source },
+        { label: 'عدد الكورسات', value: r => r.courses_count }, { label: 'إجمالي المدفوعات', value: r => r.total_paid }, { label: 'تاريخ التسجيل', value: r => r.created_at },
+      ],
+      fetchPage: async (after, size) => (await pool.query(
+        `SELECT s.id, s.name, s.email, s.phone, s.is_active, s.source, s.created_at,
+                (SELECT COUNT(DISTINCT e.course_id) FROM enrollments e WHERE e.subscriber_id = s.id AND e.tenant_id = s.tenant_id AND e.status = 'active') AS courses_count,
+                COALESCE((SELECT SUM(p.amount_egp) FROM payments p WHERE p.subscriber_id = s.id AND p.tenant_id = s.tenant_id AND p.status = 'paid' AND p.deleted_at IS NULL), 0) AS total_paid
+           FROM subscribers s
+          WHERE s.tenant_id = ?${after ? ' AND (s.created_at < ? OR (s.created_at = ? AND s.id < ?))' : ''}
+          ORDER BY s.created_at DESC, s.id DESC LIMIT ?`,
+        after ? [req.tenantId, after.created_at, after.created_at, after.id, size] : [req.tenantId, size]))[0],
+    });
+  } catch (e) { logger.error('[route]', e.message); if (!res.headersSent) res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// GET /api/admin/export/leads — export leads as CSV
+// GET /api/admin/export/leads — every lead the person may see as CSV
 router.get('/api/admin/export/leads', requireAuth, requireAdminOrStaff, requirePermission('export_leads'), bulkOperationLimiter, async (req, res) => {
   try {
-    // `export_leads` is granted to the sales role by default, and this query
-    // used to be tenant-wide — so any rep could export up to 10,000 of the
-    // whole CRM's leads (colleagues' clients, phones, deal values). The export
-    // must obey exactly the same row-level scope as the on-screen lists:
-    // assigned_sales for a rep, the branch set for a branch role, everything
-    // for admins/managers.
+    // `export_leads` is granted to the sales role by default, so the export obeys exactly the row-level scope of the on-screen lists: assigned_sales for a rep,
+    // the branch set for a branch role, everything for admins/managers.
     const scope = leadScope(req, 'leads');
-    if (scope.none) {
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="leads-${cairoToday()}.csv"`);
-      return res.send('﻿');
-    }
-    const [rows] = await pool.query(
-      `SELECT id, name, email, phone, status, source, assigned_sales_name AS assigned_to_name, deal_value, next_follow_up_date AS follow_up_date, created_at
-       FROM leads WHERE tenant_id=? AND hidden=0${scope.sql} ORDER BY created_at DESC LIMIT 10000`,
-      [req.tenantId, ...scope.params]
-    );
-    const cols = [
-      { key: 'id', label: 'ID' },
-      { key: 'name', label: 'الاسم' },
-      { key: 'email', label: 'الإيميل' },
-      { key: 'phone', label: 'الهاتف' },
-      { key: 'status', label: 'المرحلة' },
-      { key: 'source', label: 'المصدر' },
-      { key: 'assigned_to_name', label: 'المسؤول' },
-      { key: 'deal_value', label: 'قيمة الصفقة' },
-      { key: 'follow_up_date', label: 'تاريخ المتابعة' },
-      { key: 'created_at', label: 'تاريخ الإضافة' },
-    ];
-    const csv = toCSV(rows, cols);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="leads-${cairoToday()}.csv"`);
-    res.send('\uFEFF' + csv);
-  } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+    await streamCsv(res, {
+      filename: `leads-${cairoToday()}.csv`,
+      columns: [
+        { label: 'ID', value: r => r.id }, { label: 'الاسم', value: r => r.name }, { label: 'الإيميل', value: r => r.email }, { label: 'الهاتف', value: r => r.phone },
+        { label: 'المرحلة', value: r => r.status }, { label: 'المصدر', value: r => r.source }, { label: 'المسؤول', value: r => r.assigned_to_name },
+        { label: 'قيمة الصفقة', value: r => r.deal_value }, { label: 'تاريخ المتابعة', value: r => r.follow_up_date }, { label: 'تاريخ الإضافة', value: r => r.created_at },
+      ],
+      fetchPage: async (after, size) => (scope.none ? [] : (await pool.query(
+        `SELECT id, name, email, phone, status, source, assigned_sales_name AS assigned_to_name, deal_value, next_follow_up_date AS follow_up_date, created_at
+           FROM leads WHERE tenant_id = ? AND hidden = 0${scope.sql}${after ? ' AND (created_at < ? OR (created_at = ? AND id < ?))' : ''}
+          ORDER BY created_at DESC, id DESC LIMIT ?`,
+        [req.tenantId, ...scope.params, ...(after ? [after.created_at, after.created_at, after.id] : []), size]))[0]),
+    });
+  } catch (e) { logger.error('[route]', e.message); if (!res.headersSent) res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// GET /api/admin/export/payments — export payments as CSV
-router.get('/api/admin/export/payments', requireAuth, requireAdmin, bulkOperationLimiter, async (req, res) => {
+// GET /api/admin/export/payments?dateFrom=&dateTo=&status=&branch= — every payment as CSV (all of them, or the Cairo days asked for), in the pounds the books count
+router.get('/api/admin/export/payments', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), bulkOperationLimiter, async (req, res) => {
   try {
-    const { dateFrom, dateTo } = req.query;
-    let where = 'p.tenant_id=?';
+    const { dateFrom, dateTo, status } = req.query;
+    const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
+    let where = 'p.tenant_id = ? AND p.deleted_at IS NULL';
     const params = [req.tenantId];
     // Cairo days, to the end of the last one (`<= '2026-10-31'` stopped at its first second).
-    if (/^d{4}-d{2}-d{2}/.test(String(dateFrom || ''))) { where += ' AND p.date >= ?'; params.push(cairoDayStartUtc(String(dateFrom).slice(0, 10))); }
-    if (/^d{4}-d{2}-d{2}/.test(String(dateTo || '')))   { where += ' AND p.date < ?';  params.push(cairoDayStartUtc(addDaysToDateOnly(String(dateTo).slice(0, 10), 1))); }
-    const [rows] = await pool.query(
-      `SELECT p.id, s.name AS subscriber_name, s.email AS subscriber_email,
-              p.amount, p.currency, p.payment_type, p.payment_method, p.status,
-              p.date, p.transaction_id, p.staff_name, p.note
-       FROM payments p
-       LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id=p.tenant_id
-       WHERE p.deleted_at IS NULL AND ${where} ORDER BY p.date DESC LIMIT 20000`,
-      params
-    );
-    const cols = [
-      { key: 'id', label: 'ID' },
-      { key: 'subscriber_name', label: 'اسم العميل' },
-      { key: 'subscriber_email', label: 'الإيميل' },
-      { key: 'amount', label: 'المبلغ' },
-      { key: 'currency', label: 'العملة' },
-      { key: 'payment_type', label: 'نوع الدفع' },
-      { key: 'payment_method', label: 'طريقة الدفع' },
-      { key: 'status', label: 'الحالة' },
-      { key: 'date', label: 'التاريخ' },
-      { key: 'transaction_id', label: 'رقم المعاملة' },
-      { key: 'staff_name', label: 'الموظف' },
-      { key: 'note', label: 'ملاحظة' },
-    ];
-    const csv = toCSV(rows, cols);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="payments-${cairoToday()}.csv"`);
-    res.send('\uFEFF' + csv);
-  } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+    if (DAY.test(String(dateFrom || ''))) { where += ' AND p.date >= ?'; params.push(cairoDayStartUtc(String(dateFrom))); }
+    if (DAY.test(String(dateTo || ''))) { where += ' AND p.date < ?'; params.push(cairoDayStartUtc(addDaysToDateOnly(String(dateTo), 1))); }
+    if (['paid', 'pending', 'failed', 'refunded'].includes(String(status || ''))) { where += ' AND p.status = ?'; params.push(String(status)); }
+    if (scope.branchId) { where += ' AND p.branch_id = ?'; params.push(scope.branchId); }
+    await streamCsv(res, {
+      filename: `payments-${cairoToday()}.csv`,
+      columns: [
+        { label: 'ID', value: r => r.id }, { label: 'التاريخ', value: r => r.date }, { label: 'اسم العميل', value: r => r.subscriber_name }, { label: 'الإيميل', value: r => r.subscriber_email },
+        { label: 'البند', value: r => r.item_title }, { label: 'المبلغ', value: r => r.amount }, { label: 'العملة', value: r => r.currency }, { label: 'بالجنيه', value: r => r.amount_egp },
+        { label: 'نوع الدفع', value: r => r.payment_type }, { label: 'طريقة الدفع', value: r => r.payment_method }, { label: 'الحالة', value: r => r.status },
+        { label: 'رقم المعاملة', value: r => r.transaction_id }, { label: 'الموظف', value: r => r.staff_name }, { label: 'ملاحظة', value: r => r.note },
+      ],
+      fetchPage: async (after, size) => (await pool.query(
+        `SELECT p.id, p.date, s.name AS subscriber_name, s.email AS subscriber_email, p.item_title, p.amount, p.currency, p.amount_egp, p.payment_type, p.payment_method,
+                p.status, p.transaction_id, p.staff_name, p.note
+           FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
+          WHERE ${where}${after ? ' AND (p.date < ? OR (p.date = ? AND p.id < ?))' : ''}
+          ORDER BY p.date DESC, p.id DESC LIMIT ?`,
+        [...params, ...(after ? [after.date, after.date, after.id] : []), size]))[0],
+    });
+  } catch (e) { if (!e.statusCode) logger.error('[route]', e.message); if (!res.headersSent) sendRouteError(res, e); }
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

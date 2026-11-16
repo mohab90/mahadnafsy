@@ -4,7 +4,7 @@ import {
   Plus, Radio, Save, Upload, Users, Video, X,
 } from 'lucide-react';
 import { Course } from '../../../types';
-import { useSiteData, useEnsureLectures, useEnsureSiteLists } from '../../../context/SiteDataContext';
+import { useSiteData, useEnsureLectures } from '../../../context/SiteDataContext';
 import { SafeHtml } from '../../../../shared/ui/SafeHtml';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { uploadImage } from '../../../lib/uploadImage';
@@ -18,6 +18,7 @@ import CatalogPricingPanel from './courses/CatalogPricingPanel';
 import SeoScorePanel from './courses/SeoScorePanel';
 import type { SeoInput } from '../../../lib/seoScore';
 import LecturesPanel from './courses/LecturesPanel';
+import { useCourseEnrollmentStats } from './courses/useCourseEnrollmentStats';
 import { cdnImg } from '../../../../shared/img';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -77,17 +78,15 @@ export default function CoursesTab({
     chapters,
     therapists,
     
-    subscribers,
-    
     content,
     isAdmin,
   } = useSiteData();
 
   // Lectures are not loaded at login any more — the course cards count lectures, and the editor lists the recorded ones.
   useEnsureLectures();
-  // The course list counts the enrolled clients; the other views of this screen
+  // The course list counts the enrolled clients — the database does (GET /api/admin/course-enrollment-stats), over every client; the other views of this screen
   // (bundles, testimonials, discounts) do not read them, so only it asks.
-  useEnsureSiteLists(['subscribers'], activeTab === 'courses');
+  const { stats: enrollmentStats, failed: enrollmentFailed } = useCourseEnrollmentStats(activeTab === 'courses');
 
   // The same content key Dashboard used to parse and hand down. Parsed where it
   // is read instead, so the value has one owner per reader rather than a prop
@@ -586,7 +585,7 @@ const saveCourse = async () => {
                   className="px-3 py-2 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-sm font-bold"
                 >
                   <Users size={14} className="inline ml-1" />
-                  العملاء المسجلين: {courseDraft.id ? subscribers.filter((sub) => sub.enrolledCourseIds.includes(courseDraft.id)).length : 0}
+                  العملاء المسجلين: {courseDraft.id ? (() => { const held = enrollmentStats.byCourse[courseDraft.id]; return held ? held.full + held.preview + held.limited : 0; })() : 0}
                 </button>
               </div>
             </div>
@@ -793,7 +792,7 @@ const saveCourse = async () => {
           courses={courses}
           filteredCourses={filteredCourses}
           lecturesCount={lectures.length}
-          subscribers={subscribers}
+          enrollment={enrollmentFailed ? null : enrollmentStats}
           search={courseListSearch}
           onSearchChange={setCourseListSearch}
           getCourseLectures={getCourseLectures}

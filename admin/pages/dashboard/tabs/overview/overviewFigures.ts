@@ -86,13 +86,11 @@ export const cardRows = {
     const rows = await mysqlAdmin.listLeadsPage(50, 0) as Array<{ name?: string; email?: string; source?: string; status?: string }>;
     return rows.map(row => ({ label: row.name || row.email || '', sub: `${leadSourceLabel(row.source)} · ${String(row.status || '').toLowerCase()}` }));
   },
+  // The newest 50 collected payments, from the server's own filtered page (GET /admin/payments/review) — not the newest 100 orders with the paid ones picked out here.
   async paidOrders(): Promise<ModalRow[]> {
-    const rows = await mysqlAdmin.listAllOrders(100) as Array<{
-      status?: string; amount?: number; currency?: string; subscriberName?: string; subscriber_name?: string;
-      name?: string; customerName?: string; customer_name?: string;
-    }>;
-    return rows.filter(row => String(row.status || '').toLowerCase() === 'paid').slice(0, 50).map(row => ({
-      label: row.subscriberName || row.subscriber_name || row.name || row.customerName || row.customer_name || '',
+    const answer = await mysqlAdmin.adminGet<{ rows: Array<{ subscriberName?: string; amount?: number; currency?: string }> }>('/admin/payments/review?status=paid&page=1&limit=50');
+    return (answer.rows || []).map(row => ({
+      label: row.subscriberName || '',
       sub: `${Number(row.amount || 0).toLocaleString('ar-EG-u-nu-latn')} ${row.currency || 'EGP'}`,
     }));
   },

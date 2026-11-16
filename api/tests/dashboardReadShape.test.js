@@ -150,8 +150,7 @@ test('deleted rows and unpaid money stay out of the admin reads that ignored the
     'failed and refunded payments were training the revenue forecast');
 
   const exportRoute = utils.slice(utils.indexOf("router.get('/api/admin/export/subscribers'"));
-  const query = exportRoute.slice(0, exportRoute.indexOf('const cols'));
-  assert.ok(query.includes("AS status"), 'the CSV asked for a column the query never returned');
+  const query = exportRoute.slice(0, exportRoute.indexOf("router.get('/api/admin/export/leads'"));
   assert.ok(!query.includes('LEFT JOIN payments p'),
     'summing across the enrolments join multiplied every total by the enrolment count');
 });
