@@ -55,6 +55,8 @@ export interface PaymentDraft {
   tierDiscountPct?: number;
   /** «سعر مختلف»: the client's own price, in customExpected — set_client_price only. */
   customPriceOn?: boolean;
+  /** Why the price differs from the one the site shows — asked of whoever types a price of their own (16 Nov 2026), kept in the payment's note. */
+  priceReason?: string;
   /** «اسم العميل الحقيقي عربي ثلاثي … بالانجليزي … تاكيد علي رقم التليفون». */
   nameAr?: string;
   nameEn?: string;
