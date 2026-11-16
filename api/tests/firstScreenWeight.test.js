@@ -48,7 +48,7 @@ test('the student dashboard draws course pictures resized too', () => {
     'client/components/student-dashboard/StudentCoursesTab.tsx',
     'client/components/student-dashboard/StudentMaterialsTab.tsx',
     'client/components/student-dashboard/StudentQuizTab.tsx',
-    'client/pages/UserDashboard.tsx',
+    'client/components/student-dashboard/StudentOverviewTab.tsx',
   ]) assert.ok(read(file).includes('<img src={cdnImg(course.thumbnail, '), file);
 });
 

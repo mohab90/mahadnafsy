@@ -5726,7 +5726,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/pages/UserDashboard.tsx",
+    "file": "client/components/student-dashboard/StudentOverviewTab.tsx",
     "must": {
      "source": "paymentHistory \\?\\? \\[\\]\\)\\.slice\\(0, 5\\)",
      "flags": ""
@@ -5734,7 +5734,7 @@
     "code": true
    },
    {
-    "file": "client/pages/UserDashboard.tsx",
+    "file": "client/components/student-dashboard/StudentOverviewTab.tsx",
     "mustNot": {
      "source": "slice\\(-5\\)",
      "flags": ""
@@ -33120,7 +33120,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/pages/UserDashboard.tsx",
+    "file": "client/components/student-dashboard/StudentOverviewTab.tsx",
     "count": {
      "source": "inline-flex min-h-\\[36px\\] items-center text-xs",
      "flags": "g",

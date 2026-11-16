@@ -108,8 +108,8 @@ test('a client in no round still gets their certificates, and nothing else', asy
 });
 
 test('the card sits at the top of the portal, in its own file, and pays through the existing flow', () => {
-  const page = fs.readFileSync(path.join(__dirname, '../../client/pages/UserDashboard.tsx'), 'utf8');
-  const overview = page.slice(page.indexOf("activeTab === 'overview'"));
+  const page = fs.readFileSync(path.join(__dirname, '../../client/components/student-dashboard/StudentOverviewTab.tsx'), 'utf8');
+  const overview = page;
   assert.ok(overview.indexOf('<StudentNextStepCard') < overview.indexOf('Welcome + summary cards'));
   
   const card = fs.readFileSync(path.join(__dirname, '../../client/components/student-dashboard/StudentNextStepCard.tsx'), 'utf8');
