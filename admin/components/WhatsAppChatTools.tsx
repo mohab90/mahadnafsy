@@ -25,8 +25,8 @@ export function SuggestReplyButton({ jid, disabled, onReply, notify }: { jid: st
   };
   return (
     <button type="button" onClick={() => void run()} disabled={disabled || busy} title="الذكاء الاصطناعي يقترح رد على آخر رسالة — بتراجعه وتبعته بنفسك"
-      className="flex h-[42px] items-center gap-1 rounded-xl border border-violet-200 bg-violet-50 px-2.5 text-xs font-bold text-violet-700 hover:bg-violet-100 disabled:opacity-40">
-      {busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} اقترح رد
+      aria-label="اقترح رد" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-violet-600 transition hover:bg-violet-100 disabled:opacity-40">
+      {busy ? <Loader2 size={20} className="animate-spin" /> : <Sparkles size={20} />}
     </button>
   );
 }

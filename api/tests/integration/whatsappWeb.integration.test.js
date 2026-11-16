@@ -138,3 +138,40 @@ test('counts: a rep sees their own; a manager sees everyone\'s; chats are never 
   const other = (await call('get', '/api/staff/whatsapp-web/chats', { staffId: 'wa-rep-2' })).body.chats;
   assert.deepEqual(other.map(c => c.lastMessage), ['مرحبا'], 'rep 2 does not see rep 1\'s conversation');
 });
+
+// 17 Nov 2026: the drawer's composer has an attach button — a picture or a file goes out from the rep's own WhatsApp like a text does.
+test('an attachment goes out as an image or a document with its caption, is stored, counted, and refused when too big or of an unknown type', { skip }, async () => {
+  const sent = [];
+  const fakeSock = {
+    async sendMessage(jid, content) {
+      const id = `MEDIA-${sent.length + 1}`;
+      const message = content.image
+        ? { imageMessage: { caption: content.caption || '' } }
+        : { documentMessage: { fileName: content.fileName } };
+      sent.push({ jid, content });
+      return { key: { id, remoteJid: jid, fromMe: true }, message, messageTimestamp: Math.floor(Date.now() / 1000) };
+    },
+    async onWhatsApp() { return [{ exists: true }]; },
+  };
+  wa._testing.attach(TENANT, 'wa-rep-1', fakeSock);
+  const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
+  const image = await call('post', '/api/staff/whatsapp-web/send', { staffId: 'wa-rep-1', body: { jid: LEAD_JID, text: 'صورة الإيصال', media: { fileName: 'receipt.png', mimeType: 'image/png', base64: png } } });
+  assert.equal(image.statusCode, 200, JSON.stringify(image.body));
+  assert.ok(Buffer.isBuffer(sent[0].content.image));
+  assert.equal(sent[0].content.caption, 'صورة الإيصال');
+  assert.equal(image.body.message.kind, 'image');
+
+  const pdf = await call('post', '/api/staff/whatsapp-web/send', { staffId: 'wa-rep-1', body: { jid: LEAD_JID, media: { fileName: 'تفاصيل الكورس.pdf', mimeType: 'application/pdf', base64: Buffer.from('%PDF-1.4').toString('base64') } } });
+  assert.equal(pdf.statusCode, 200, 'a file needs no caption');
+  assert.ok(Buffer.isBuffer(sent[1].content.document));
+  assert.equal(sent[1].content.fileName, 'تفاصيل الكورس.pdf');
+  assert.equal(sent[1].content.mimetype, 'application/pdf');
+  const [[stored]] = await pool.query("SELECT kind, sent_by_system FROM wa_web_messages WHERE tenant_id=? AND wa_id='MEDIA-2'", [TENANT]);
+  assert.deepEqual([stored.kind, stored.sent_by_system], ['document', 1]);
+
+  const big = await call('post', '/api/staff/whatsapp-web/send', { staffId: 'wa-rep-1', body: { jid: LEAD_JID, media: { fileName: 'big.pdf', mimeType: 'application/pdf', base64: Buffer.alloc(6 * 1024 * 1024).toString('base64') } } });
+  assert.equal(big.statusCode, 400);
+  const odd = await call('post', '/api/staff/whatsapp-web/send', { staffId: 'wa-rep-1', body: { jid: LEAD_JID, media: { fileName: 'run.exe', mimeType: 'application/x-msdownload', base64: png } } });
+  assert.equal(odd.statusCode, 400);
+  assert.equal(sent.length, 2, 'the refused ones were never sent');
+});

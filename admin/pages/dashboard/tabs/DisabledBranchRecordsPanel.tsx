@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
+import { cairoDateLabel } from '../../../../shared/cairoDate';
 
 // «سجلات فرع مقفول»: the leads and clients still filed under a branch that is switched off.
 // Turning a branch off hides it from the pickers but never deletes what is under it; this is where
@@ -19,7 +20,6 @@ type Report = {
 };
 
 const CURRENCY_AR: Record<string, string> = { EGP: 'جنيه', SAR: 'ريال', USD: 'دولار' };
-const day = (value?: string) => (value ? new Date(value).toLocaleDateString('ar-EG') : '');
 
 export default function DisabledBranchRecordsPanel({ targets, notify }: { targets: Target[]; notify: Notify }) {
   const [report, setReport] = useState<Report | null>(null);
@@ -37,7 +37,7 @@ export default function DisabledBranchRecordsPanel({ targets, notify }: { target
   if (!report || !report.branches.length || (!report.counts.leads && !report.counts.clients && !report.counts.payments)) return null;
   const labelOf = (key: string) => report.branches.find(b => b.key === key)?.label || '';
   const rows: Array<LeadRow | ClientRow> = kind === 'clients' ? report.clients : report.leads;
-  const money = Object.entries(report.paidByCurrency).map(([c, v]) => `${v.toLocaleString('ar-EG')} ${CURRENCY_AR[c] || ''}`).join(' + ');
+  const money = Object.entries(report.paidByCurrency).map(([c, v]) => `${v.toLocaleString('ar-EG-u-nu-latn')} ${CURRENCY_AR[c] || ''}`).join(' + ');
 
   const toggle = (id: string) => setPicked(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const move = async () => {
@@ -97,7 +97,7 @@ export default function DisabledBranchRecordsPanel({ targets, notify }: { target
                 <td className="px-3 py-1.5 text-gray-600" dir="ltr">{row.phone || ''}</td>
                 <td className="px-3 py-1.5 text-gray-600">{labelOf(row.branch)}</td>
                 <td className="px-3 py-1.5 text-gray-600">{('assigned_cs_name' in row && row.assigned_cs_name) || row.assigned_sales_name || 'من غير مسؤول'}</td>
-                <td className="px-3 py-1.5 text-xs text-gray-500">{day(row.created_at)}</td>
+                <td className="px-3 py-1.5 text-xs text-gray-500">{cairoDateLabel(row.created_at)}</td>
               </tr>
             ))}
             {!rows.length && <tr><td colSpan={6} className="px-3 py-6 text-center text-gray-400">مفيش سجلات</td></tr>}

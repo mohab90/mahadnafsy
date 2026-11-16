@@ -134,8 +134,8 @@ router.get('/api/staff/whatsapp-web/context', ...guard, async (req, res) => {
 
 router.post('/api/staff/whatsapp-web/send', ...guard, async (req, res) => {
   try {
-    const { jid, phone, text } = req.body || {};
-    res.json({ ok: true, message: await wa.sendText(tenant(req), me(req), { jid, phone, text }) });
+    const { jid, phone, text, media } = req.body || {};
+    res.json({ ok: true, message: await wa.sendText(tenant(req), me(req), { jid, phone, text, media }) });
   } catch (error) { fail(res, error, '[wa-web send]'); }
 });
 

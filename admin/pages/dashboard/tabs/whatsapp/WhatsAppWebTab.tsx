@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChart3, BookmarkPlus, Clock, Flame, Loader2, LogOut, Megaphone, MessageCircle, Plus, Search, Send, Smartphone, UserCheck, UserPlus, UserRound, X } from 'lucide-react';
+import { BarChart3, BookmarkPlus, Clock, ExternalLink, FileText, Flame, Loader2, LogOut, Megaphone, MessageCircle, Paperclip, Plus, Search, Send, Smartphone, Smile, UserCheck, UserPlus, UserRound, X } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { NotifyFn } from '../../../../types';
 import { useVisibleInterval } from '../../../../../shared/useVisibleInterval';
@@ -12,6 +12,7 @@ import { useSiteData } from '../../../../context/SiteDataContext';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../../../constants/permissions';
 import { WhatsAppContextCard, type WaContext } from '../../../../components/WhatsAppContextCard';
 import { toDialable } from '../../../../lib/whatsappLink';
+import type { WhatsAppOpenRequest } from '../../../../lib/whatsappBubbleBus';
 import {
   CampaignDialog, HandOverDialog, LeadStatusControl, ScheduleDialog, ScheduledList, SuggestReplyButton,
 } from '../../../../components/WhatsAppChatTools';
@@ -71,13 +72,18 @@ const timeOf = (iso: string | null) => {
     ? { hour: 'numeric', minute: '2-digit', timeZone: CAIRO_TIME_ZONE }
     : { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: CAIRO_TIME_ZONE });
 };
+const COMPOSER_ICON = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition';
+const ATTACH_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx';
+const ATTACH_MAX_BYTES = 5 * 1024 * 1024;
+const EMOJIS = ['😀', '😊', '😂', '🙏', '👍', '👋', '🌿', '❤️', '🎉', '✅', '⭐', '📚', '📞', '💬', '🕐', '💳', '🤝', '😍', '🙌', '👏', '🔔', '📌', '✨', '💡'];
+const HEADER_ICON = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100';
 const chatTitle = (chat: Chat) => chat.crmName || chat.name || (chat.phone ? `+${chat.phone}` : 'محادثة');
 
 /**
  * `embedded`: inside the floating «واتسابي» drawer (pages/dashboard/WhatsAppBubble.tsx) —
  * it fills the drawer instead of the page and shows the list OR the chat, never both side by side.
  */
-export default function WhatsAppWebTab({ notify, embedded = false }: { notify: NotifyFn; embedded?: boolean }) {
+export default function WhatsAppWebTab({ notify, embedded = false, openTarget = null }: { notify: NotifyFn; embedded?: boolean; openTarget?: WhatsAppOpenRequest | null }) {
   const [state, setState] = useState<WaState | null>(null);
   const [busy, setBusy] = useState(false);
   const [showStats, setShowStats] = useState(false);
@@ -114,7 +120,18 @@ export default function WhatsAppWebTab({ notify, embedded = false }: { notify: N
 
   return (
     <div className={embedded ? 'flex h-full min-h-0 flex-col gap-3 p-3' : 'space-y-4'} dir="rtl">
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+      {embedded && (
+        <div className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-3 py-2 text-xs shadow-sm">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${state.status === 'connected' ? 'bg-green-500' : 'bg-amber-400'}`} />
+          <span className="min-w-0 flex-1 truncate text-gray-600">
+            {state.status === 'connected' ? <>مربوط على <span dir="ltr" className="font-semibold">+{state.phone}</span></> : state.status === 'reconnecting' ? 'بيرجع يتصل…' : 'مش مربوط'}
+          </span>
+          {state.status === 'connected' && <span className="shrink-0 text-green-700">النهارده <b>{state.sentToday ?? 0}</b>/{state.dailyLimit}</span>}
+          <button type="button" onClick={() => setShowStats(v => !v)} title="عدّاد الرسايل" aria-label="عدّاد الرسايل" className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100"><BarChart3 size={16} /></button>
+          {state.status === 'connected' && <button type="button" onClick={logout} disabled={busy} title="فصل الربط" aria-label="فصل الربط" className="rounded-lg p-1.5 text-red-500 hover:bg-red-50 disabled:opacity-50"><LogOut size={16} /></button>}
+        </div>
+      )}
+      {!embedded && <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-600"><MessageCircle size={22} /></div>
         <div className="min-w-0 flex-1">
           <div className="font-bold text-gray-800">واتساب</div>
@@ -140,12 +157,12 @@ export default function WhatsAppWebTab({ notify, embedded = false }: { notify: N
             <LogOut size={15} /> فصل الربط
           </button>
         )}
-      </div>
+      </div>}
 
       {showStats && <StatsPanel notify={notify} />}
 
       {state.status === 'connected' || state.status === 'reconnecting'
-        ? <ChatsView notify={notify} onSent={loadState} disabled={state.status !== 'connected'} embedded={embedded} />
+        ? <ChatsView notify={notify} onSent={loadState} disabled={state.status !== 'connected'} embedded={embedded} openTarget={openTarget} />
         : <LinkPanel state={state} busy={busy} onConnect={connect} />}
     </div>
   );
@@ -187,7 +204,7 @@ function LinkPanel({ state, busy, onConnect }: { state: WaState; busy: boolean; 
   );
 }
 
-function ChatsView({ notify, onSent, disabled, embedded }: { notify: NotifyFn; onSent: () => void; disabled: boolean; embedded: boolean }) {
+function ChatsView({ notify, onSent, disabled, embedded, openTarget }: { notify: NotifyFn; onSent: () => void; disabled: boolean; embedded: boolean; openTarget: WhatsAppOpenRequest | null }) {
   const navigate = useNavigate();
   const [chats, setChats] = useState<Chat[]>([]);
   const [search, setSearch] = useState('');
@@ -217,6 +234,9 @@ function ChatsView({ notify, onSent, disabled, embedded }: { notify: NotifyFn; o
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [scheduledVersion, setScheduledVersion] = useState(0);
+  const [showEmoji, setShowEmoji] = useState(false);
+  const [attachment, setAttachment] = useState<{ fileName: string; mimeType: string; base64: string; size: number } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const lastCount = useRef(0);
 
@@ -285,11 +305,13 @@ function ChatsView({ notify, onSent, disabled, embedded }: { notify: NotifyFn; o
 
   // «واتساب» buttons elsewhere in the system open this page with the number (and a message to start from):
   // /dashboard/whatsapp_web?phone=…&name=…&text=… — the chat with them if there is one, a new one if there is not.
-  const wantedPhone = params.get('phone');
+  // From the drawer: the same, asked by a «واتساب» button on the page behind it (lib/whatsappBubbleBus.ts).
+  const wantedPhone = openTarget ? openTarget.phone : params.get('phone');
+  const requestKey = openTarget?.nonce ?? 0;
   useEffect(() => {
     if (!wantedPhone) return undefined;
     let alive = true;
-    const text = params.get('text') || '';
+    const text = (openTarget ? openTarget.text : params.get('text')) || '';
     const dialable = toDialable(wantedPhone) || wantedPhone.replace(/\D/g, '');
     (async () => {
       try {
@@ -301,12 +323,12 @@ function ChatsView({ notify, onSent, disabled, embedded }: { notify: NotifyFn; o
         if (text) setDraft(current => current || text);
       } catch (error) { notify('error', errorText(error)); }
       finally {
-        if (alive) setParams(previous => { const next = new URLSearchParams(previous); ['phone', 'name', 'text'].forEach(key => next.delete(key)); return next; }, { replace: true });
+        if (alive && !openTarget) setParams(previous => { const next = new URLSearchParams(previous); ['phone', 'name', 'text'].forEach(key => next.delete(key)); return next; }, { replace: true });
       }
     })();
     return () => { alive = false; };
     // The link is read once per arrival; the params are cleared as soon as it has been used.
-  }, [wantedPhone]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wantedPhone, requestKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The card above the chat follows the number: the chat's own, or the one being typed for a new chat.
   const contextPhone = active ? (active.phone || '') : (newPhone && toDialable(newPhone) ? toDialable(newPhone) : '');
@@ -334,14 +356,27 @@ function ChatsView({ notify, onSent, disabled, embedded }: { notify: NotifyFn; o
     lastCount.current = messages.length;
   }, [messages]);
 
+  const pickFile = async (file: File | null) => {
+    if (!file) return;
+    if (file.size > ATTACH_MAX_BYTES) { notify('error', 'الملف أكبر من 5 ميجا'); return; }
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    }).catch(() => '');
+    if (!base64) { notify('error', 'تعذّر قراءة الملف'); return; }
+    setAttachment({ fileName: file.name, mimeType: file.type || 'application/octet-stream', base64, size: file.size });
+  };
+
   const send = async () => {
     const text = draft.trim();
-    if (!text || sending) return;
+    if ((!text && !attachment) || sending) return;
     setSending(true);
     try {
-      const body = active ? { jid: active.jid, text } : { phone: newPhone, text };
+      const body = { ...(active ? { jid: active.jid } : { phone: newPhone }), text, ...(attachment ? { media: { fileName: attachment.fileName, mimeType: attachment.mimeType, base64: attachment.base64 } } : {}) };
       const { message } = await mysqlAdmin.adminPost<{ message: { jid: string } }>(`${API}/send`, body);
-      setDraft('');
+      setDraft(''); setAttachment(null); setShowEmoji(false);
       if (!active) {
         setNewPhone(null);
         await loadChats();
@@ -359,8 +394,8 @@ function ChatsView({ notify, onSent, disabled, embedded }: { notify: NotifyFn; o
   };
 
   return (
-    <div className={`grid grid-cols-1 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm ${embedded ? 'min-h-0 flex-1' : 'h-[calc(100vh-260px)] min-h-[480px] md:grid-cols-[320px_1fr]'}`}>
-      <aside className={`flex min-h-0 flex-col border-l border-gray-100 ${active || newPhone !== null ? (embedded ? 'hidden' : 'hidden md:flex') : 'flex'}`}>
+    <div className={`grid grid-cols-1 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm ${embedded ? 'min-h-0 flex-1 md:grid-cols-[300px_1fr]' : 'h-[calc(100vh-260px)] min-h-[480px] md:grid-cols-[320px_1fr]'}`}>
+      <aside className={`flex min-h-0 flex-col border-l border-gray-100 ${active || newPhone !== null ? 'hidden md:flex' : 'flex'}`}>
         <div className="flex gap-2 border-b border-gray-100 p-3">
           <div className="relative flex-1">
             <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -423,12 +458,13 @@ function ChatsView({ notify, onSent, disabled, embedded }: { notify: NotifyFn; o
         </div>
       </aside>
 
-      <section className={`min-h-0 flex-col ${active || newPhone !== null ? 'flex' : (embedded ? 'hidden' : 'hidden md:flex')}`}>
+      <section className={`min-h-0 flex-col ${active || newPhone !== null ? 'flex' : 'hidden md:flex'}`}>
         {active || newPhone !== null ? (
           <>
             <header className="flex items-center gap-3 border-b border-gray-100 px-4 py-3">
-              <button type="button" className={`text-sm text-gray-500 ${embedded ? '' : 'md:hidden'}`} onClick={() => { setActive(null); setNewPhone(null); }}>رجوع</button>
+              <button type="button" className="text-sm text-gray-500 md:hidden" onClick={() => { setActive(null); setNewPhone(null); }}>رجوع</button>
               {active ? (<>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500"><UserRound size={20} /></div>
                 <div className="min-w-0 flex-1">
                   {active.leadId || active.subscriberId
                     ? <button type="button" onClick={() => openProfile(active)} className="font-bold text-primary-700 hover:underline">{chatTitle(active)}</button>
@@ -445,15 +481,13 @@ function ChatsView({ notify, onSent, disabled, embedded }: { notify: NotifyFn; o
                   <LeadStatusControl leadId={context.lead.id} status={context.lead.status} notify={notify}
                     onChanged={next => setContext(current => (current && current.lead ? { ...current, lead: { ...current.lead, status: next } } : current))} />
                 )}
-                <button type="button" onClick={() => setShowHandOver(true)} title="حوّل المحادثة لزميل"
-                  className="flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100">
-                  <UserCheck size={13} /> حوّل لزميل
-                </button>
+                {(active.leadId || active.subscriberId) && (
+                  <button type="button" onClick={() => openProfile(active)} title="افتح ملف العميل" aria-label="افتح ملف العميل" className={HEADER_ICON}><ExternalLink size={18} /></button>
+                )}
+                <button type="button" onClick={() => setShowHandOver(true)} title="حوّل المحادثة لزميل" aria-label="حوّل المحادثة لزميل" className={HEADER_ICON}><UserCheck size={18} /></button>
                 {canRegisterLead && !active.leadId && !active.subscriberId && !registering && (
                   <button type="button" onClick={() => setRegistering({ name: active.crmName || active.name || '', branch: '' })}
-                    className="flex items-center gap-1 rounded-xl border border-primary-200 bg-primary-50 px-3 py-1.5 text-xs font-bold text-primary-700 hover:bg-primary-100">
-                    <UserPlus size={13} /> سجّله عميل محتمل
-                  </button>
+                    title="سجّله عميل محتمل" aria-label="سجّله عميل محتمل" className={HEADER_ICON}><UserPlus size={18} /></button>
                 )}
               </>) : (
                 <input autoFocus value={newPhone || ''} onChange={e => setNewPhone(e.target.value)} placeholder="رقم الموبايل — مثلاً 01012345678 أو 9665…"
@@ -515,26 +549,44 @@ function ChatsView({ notify, onSent, disabled, embedded }: { notify: NotifyFn; o
               </div>
             )}
             {active && <ScheduledList jid={active.jid} version={scheduledVersion} notify={notify} onChanged={() => setScheduledVersion(value => value + 1)} />}
-            <footer className="flex items-end gap-2 border-t border-gray-100 p-3">
+            {attachment && (
+              <div className="flex items-center gap-2 border-t border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-700">
+                <Paperclip size={14} className="shrink-0 text-gray-500" />
+                <span className="min-w-0 flex-1 truncate font-semibold">{attachment.fileName}</span>
+                <span className="shrink-0 text-gray-400">{Math.max(1, Math.round(attachment.size / 1024))} ك.ب</span>
+                <button type="button" onClick={() => setAttachment(null)} aria-label="شيل المرفق" className="rounded-full p-1 text-gray-500 hover:bg-gray-200"><X size={14} /></button>
+              </div>
+            )}
+            {showEmoji && (
+              <div className="grid grid-cols-8 gap-1 border-t border-gray-100 bg-white px-3 py-2 text-xl" role="listbox" aria-label="الإيموجي">
+                {EMOJIS.map(emoji => (
+                  <button key={emoji} type="button" onClick={() => setDraft(current => current + emoji)} className="rounded-lg p-1 hover:bg-gray-100">{emoji}</button>
+                ))}
+              </div>
+            )}
+            <footer className="flex items-end gap-1.5 border-t border-gray-100 bg-[#f0f2f5] p-2.5">
+              <input ref={fileInput} type="file" hidden accept={ATTACH_ACCEPT} onChange={e => { void pickFile(e.target.files?.[0] || null); e.target.value = ''; }} />
+              <button type="button" onClick={() => setShowEmoji(value => !value)} title="إيموجي" aria-label="إيموجي" aria-expanded={showEmoji}
+                className={`${COMPOSER_ICON} ${showEmoji ? 'bg-green-100 text-green-700' : 'text-gray-500 hover:bg-gray-200'}`}><Smile size={20} /></button>
+              <button type="button" onClick={() => fileInput.current?.click()} disabled={disabled} title="إرفاق صورة أو ملف" aria-label="إرفاق صورة أو ملف"
+                className={`${COMPOSER_ICON} text-gray-500 hover:bg-gray-200 disabled:opacity-40`}><Paperclip size={20} /></button>
+              <button type="button" onClick={() => setShowTemplates(value => !value)} title="قوالب جاهزة" aria-label="قوالب جاهزة" aria-expanded={showTemplates}
+                className={`${COMPOSER_ICON} ${showTemplates ? 'bg-green-100 text-green-700' : 'text-gray-500 hover:bg-gray-200'}`}><FileText size={20} /></button>
               {active && <SuggestReplyButton jid={active.jid} disabled={disabled} notify={notify} onReply={reply => setDraft(reply)} />}
-              <button type="button" onClick={() => setShowTemplates(value => !value)} title="قوالب جاهزة" aria-expanded={showTemplates}
-                className={`flex h-[42px] items-center rounded-xl border px-3 text-xs font-bold ${showTemplates ? 'border-green-600 bg-green-600 text-white' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
-                قوالب
-              </button>
               <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={1} placeholder={disabled ? 'بيرجع يتصل…' : 'اكتب رسالة'}
                 disabled={disabled}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }}
-                className="max-h-32 min-h-[42px] flex-1 resize-y rounded-xl border border-gray-200 px-3 py-2 text-sm focus:border-green-400 focus:outline-none disabled:bg-gray-50" />
+                className="max-h-32 min-h-[40px] flex-1 resize-y rounded-2xl border border-transparent bg-white px-4 py-2 text-sm focus:border-green-400 focus:outline-none disabled:bg-gray-50" />
               <button type="button" onClick={() => setShowSchedule(true)} disabled={!draft.trim() || (!active && !toDialable(newPhone || ''))} title="جدولة الرسالة لوقت لاحق" aria-label="جدولة"
-                className="flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 disabled:opacity-40"><Clock size={17} /></button>
-              <button type="button" onClick={send} disabled={disabled || sending || !draft.trim() || (!active && !(newPhone || '').trim())}
-                className="flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-green-600 text-white hover:bg-green-700 disabled:opacity-40">
-                {sending ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} className="rotate-180" />}
+                className={`${COMPOSER_ICON} text-violet-600 hover:bg-violet-100 disabled:opacity-40`}><Clock size={20} /></button>
+              <button type="button" onClick={send} disabled={disabled || sending || (!draft.trim() && !attachment) || (!active && !(newPhone || '').trim())} title="إرسال" aria-label="إرسال"
+                className={`${COMPOSER_ICON} bg-green-600 text-white hover:bg-green-700 disabled:opacity-40`}>
+                {sending ? <Loader2 className="animate-spin" size={20} /> : <Send size={20} className="rotate-180" />}
               </button>
             </footer>
           </>
         ) : (
-          <div className="flex flex-1 items-center justify-center text-sm text-gray-400">اختار محادثة أو ابدأ واحدة جديدة</div>
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-[#f0f2f5] text-sm text-gray-400"><MessageCircle size={40} className="text-gray-300" />اختار محادثة أو ابدأ واحدة جديدة</div>
         )}
       </section>
       {showSchedule && (active || toDialable(newPhone || '')) && (

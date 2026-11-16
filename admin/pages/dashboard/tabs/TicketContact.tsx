@@ -6,6 +6,7 @@ import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../../constants/permissions';
 import { toDialable, waLink } from '../../../lib/whatsappLink';
+import { openWhatsAppBubble } from '../../../lib/whatsappBubbleBus';
 
 // «زر التواصل … كان ايه سبب المشكلة الحقيقي عمل ايه؟ يختار من قايمة: المشكلة انتهت ولا لسه فى تواصل
 // تانى ولا هيرجع للادارة ولا هيسترد» (15 Oct 2026). Calling, WhatsApp or e-mail opens the channel, then asks what
@@ -64,6 +65,8 @@ export function TicketContactButtons({ ticketId, subscriberId, personName, phone
     setChannel(picked); setOutcome(picked === 'email' ? 'sent' : 'answered'); setCause(''); setSaid(''); setNext(''); setNextDate(cairoDaysAhead(1));
     // The phone, WhatsApp or mail opens on its own; the form waits for what was said.
     const url = picked === 'whatsapp' ? waLink(number) : picked === 'call' ? `tel:+${dialable}` : `mailto:${mail}`;
+    // WhatsApp opens in the drawer over this page when the account has one (lib/whatsappBubbleBus.ts).
+    if (picked === 'whatsapp' && number && openWhatsAppBubble({ phone: number })) return;
     if (url) window.open(url, picked === 'whatsapp' ? '_blank' : '_self', 'noopener');
   };
 

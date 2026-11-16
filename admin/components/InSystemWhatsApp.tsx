@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toDialable } from '../lib/whatsappLink';
+import { openWhatsAppBubble } from '../lib/whatsappBubbleBus';
 import { canUseChannel, type PermissionKey, type RoleKey } from '../constants/permissions';
 import { useSiteData } from '../context/SiteDataContext';
 
@@ -10,6 +11,7 @@ import { useSiteData } from '../context/SiteDataContext';
 // Every «واتساب» button in the admin was a plain link to wa.me, which opens WhatsApp Web or the phone app — outside the
 // system, with nothing recorded. For an employee whose own WhatsApp is linked to the system (tabs/whatsapp/WhatsAppWebTab),
 // those links now open that chat instead, and a message written in the system goes out from the system.
+// 17 Nov 2026: the chat opens in the floating «واتسابي» drawer on the page you are on (lib/whatsappBubbleBus.ts), not on the «واتسابي» page.
 
 const IN_SYSTEM_WHATSAPP_PATH = '/dashboard/whatsapp_web';
 
@@ -63,7 +65,8 @@ export function InSystemWhatsAppLinks() {
       const target = parseWhatsAppHref(link.getAttribute('href') || '');
       if (!target) return;
       event.preventDefault();
-      navigate(inSystemChatUrl({ phone: target.phone, text: target.text }));
+      // The drawer over this page, with the chat ready; the page itself only where no drawer is on screen.
+      if (!openWhatsAppBubble({ phone: toDialable(target.phone) || target.phone, text: target.text })) navigate(inSystemChatUrl({ phone: target.phone, text: target.text }));
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);

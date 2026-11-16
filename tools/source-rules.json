@@ -15712,7 +15712,7 @@
    {
     "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
     "must": {
-     "source": "const wantedPhone = params\\.get\\('phone'\\)",
+     "source": "const wantedPhone = openTarget \\? openTarget\\.phone : params\\.get\\('phone'\\)",
      "flags": ""
     }
    },

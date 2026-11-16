@@ -123,7 +123,7 @@ test('the screen\'s buttons exist: timeline, hand-over, lead status, schedule, c
   const tools = read('admin/components/WhatsAppChatTools.tsx');
   
   
-  for (const label of ['اقترح رد', 'جدولة', 'حوّل لزميل', 'حملة']) assert.ok(page.includes(label) || tools.includes(label), label);
+  for (const label of ['اقترح رد', 'جدولة', 'حوّل المحادثة لزميل', 'حملة']) assert.ok(page.includes(label) || tools.includes(label), label);
   
   
   
