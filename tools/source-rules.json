@@ -9642,7 +9642,7 @@
    {
     "file": "admin/components/payment-modal/usePaymentModalModel.tsx",
     "must": {
-     "source": "String\\(_agreedPx > 0 && !_clientPx \\? _agreedPx : tierPx\\)",
+     "source": "String\\(_clientPx > 0 \\? _clientPx : _agreedPx > 0 \\? _agreedPx : tierPx\\)",
      "flags": ""
     }
    },
@@ -17417,7 +17417,7 @@
    {
     "file": "admin/pages/dashboard/tabs/financial/FinancialRefundsPanel.tsx",
     "must": {
-     "source": "\\{canDecide && <button onClick=\\{\\(\\) => setAddOpen\\(true\\)\\}",
+     "source": "\\{canOpen && <button onClick=\\{\\(\\) => setAddOpen\\(true\\)\\}",
      "flags": ""
     }
    }
@@ -21089,7 +21089,7 @@
    {
     "file": "client/pages/Auth.tsx",
     "must": {
-     "source": "\\['DEVICE_LIMIT', 'ACCOUNT_SHARING_LOCKED'\\]\\.includes",
+     "source": "\\['DEVICE_LIMIT', 'ACCOUNT_SHARING_LOCKED', 'EMAIL_NOT_VERIFIED'\\]\\.includes",
      "flags": ""
     }
    },
@@ -24945,7 +24945,7 @@
      "admin/components/payment-modal/PaymentPersonSection.tsx"
     ],
     "must": {
-     "source": "field\\.label\\} <span className=\"text-gray-400 font-normal\">\\(اختياري\\)<\\/span>",
+     "source": "\\(مطلوب للتحويل والمحافظ\\)",
      "flags": ""
     }
    }
@@ -25197,13 +25197,14 @@
   "class": "b"
  },
  {
-  "id": "aChatIsOpenOnlyWhileTheClientIsThere: staff can write in the chat only when it is open, and the drawer offers call and WhatsApp instead",
-  "why": "moved from a unit test that matched source text",
+  "id": "aChatIsOpenOnlyWhileTheClientIsThere: a reply is always kept, and the drawer says the client is away instead of locking the box",
+  "why": "16 Nov 2026 full test: customer service could not answer a ticket while the client was away, though the reply is saved and the client is told",
   "checks": [
    {
     "file": "api/routes/support.js",
     "from": "router.post('/api/admin/tickets/:id/reply'",
-    "must": {
+    "to": "router.put('/api/admin/tickets/:id/status'",
+    "mustNot": {
      "source": "CLIENT_NOT_IN_CHAT",
      "flags": ""
     }
@@ -25211,7 +25212,7 @@
    {
     "file": "admin/pages/dashboard/tabs/CustomerInboxTab.tsx",
     "must": {
-     "source": "chatOpen \\? \\(",
+     "source": "\\(chatOpen \\|\\| !closed\\) && \\(",
      "flags": ""
     }
    }

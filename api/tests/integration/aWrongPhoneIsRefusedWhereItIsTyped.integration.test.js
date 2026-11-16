@@ -35,7 +35,7 @@ const count = async table => Number((await pool.query(`SELECT COUNT(*) AS n FROM
 test('the site\'s forms refuse «123» before saving anything', { skip }, async () => {
   const leads = await count('leads');
   for (const path of ['/api/registrations', '/api/leads-public']) {
-    const res = await app.call('POST', path, { tenantId: T, body: { name: 'تجربة', phone: '123', source: 'site' } });
+    const res = await app.call('POST', path, { tenantId: T, headers: { 'cf-ipcountry': 'EG' }, body: { name: 'تجربة', phone: '123', source: 'site' } });
     assert.equal(res.status, 400, `${path}: ${res.text}`);
     assert.equal(res.body.code, 'PHONE_INVALID', path);
   }

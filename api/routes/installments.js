@@ -247,11 +247,11 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
     await conn.query(
       `INSERT INTO payments
          (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
-          is_installment, course_expected, note, date, status, source, item_title, branch, branch_id,
-          tenant_id, staff_name, created_at, receipt_no, transaction_id)
-       VALUES (?,?,?,?,?,?,?,?,1,?,?,?,'paid','installment',?,?,?,?,?,NOW(),?,?)`,
+          transaction_id, is_installment, course_expected, note, date, status, source, item_title, branch, branch_id,
+          tenant_id, staff_name, created_at, receipt_no)
+       VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,'paid','installment',?,?,?,?,?,NOW(),?)`,
       [payId, plan.subscriber_id, plan.course_id || null, plan.bundle_id || null, paidAmount, plan.currency || 'EGP',
-       payType, method,
+       payType, method, reference,
        // The course's agreed price (the plan's total when none is on file),
        // not this instalment's amount.
        //
@@ -266,7 +266,7 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
        courseExpected, `${update.partial ? `جزء من القسط (الباقي ${update.remaining}) — ` : ''}قسط رقم ${index + 1} من ${update.installmentAmounts.length} — خطة ${plan.title || planId}`,
        effectiveDate,
        plan.title || null, branch, plan.branch_id || branchIdForBranch(branch),
-       req.tenantId, req.user?.email || req.staffRecord?.name || 'system', receiptNo, reference]
+       req.tenantId, req.user?.email || req.staffRecord?.name || 'system', receiptNo]
     );
     const journalId = await postPaymentJournal({
       paymentId: payId, amount: paidAmount, currency: plan.currency || 'EGP',

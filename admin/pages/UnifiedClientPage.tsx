@@ -60,8 +60,6 @@ const ClientContactsPanel = React.lazy(() => import('./unified-client/ClientCont
 const ClientContactDialog = React.lazy(() => import('./unified-client/ClientContactLog').then(module => ({ default: module.ClientContactDialog })));
 const UnifiedClientModalsHost = React.lazy(() => import('./unified-client/UnifiedClientModalsHost').then(module => ({ default: module.UnifiedClientModalsHost })));
 
-// ─── Main Component ───────────────────────────────────────────────────────────
-
 interface UnifiedClientPageProps {
   lead?: LeadItem;
   subscriber?: SubscriberItem;
@@ -86,7 +84,6 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
 
   const isSub = !!subscriber;
   const clientName   = subscriber?.name   ?? lead?.name   ?? '';
-
   const clientPhone  = subscriber?.phone  ?? lead?.phone  ?? '';
   const clientEmail  = subscriber?.email  ?? lead?.email  ?? '';
   const clientCode   = subscriber?.clientCode ?? subscriber?.id ?? lead?.clientCode ?? lead?.id ?? '';

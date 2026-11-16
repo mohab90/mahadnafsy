@@ -16,7 +16,7 @@ const matching = fs.readFileSync(path.join(root, 'api/lib/leadMatching.js'), 'ut
 const createBlock = (() => {
   const start = route.indexOf('A new client needs a way to be reached');
   assert.ok(start > -1, 'the contact guard must exist');
-  return route.slice(start, start + 2200);
+  return route.slice(start, start + 3600);
 })();
 
 test('a new subscriber must carry a phone or an email', () => {

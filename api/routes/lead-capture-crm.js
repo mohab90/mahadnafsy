@@ -85,14 +85,14 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
     const name = text(item.name, 120);
     const phone = text(item.phone, 30);
     if (!name || !phone) return res.status(400).json({ error: 'name and phone required' });
-    // A number that is not a number is told at the form, not discovered at the first payment (16 Nov 2026 full test: «123» made a lead).
-    const badPhone = phoneProblem(phone, text(item.branch, 30));
-    if (badPhone) return res.status(400).json(badPhone);
     const tenantId = scopedTenantId(req);
     const clientContext = await resolveClientContext(req);
     if (!clientContext.locationResolved) {
       return res.status(503).json({ error: 'Customer location could not be verified', code: 'LOCATION_UNAVAILABLE' });
     }
+    // A number that is not a number is told at the form, not discovered at the first payment (16 Nov 2026 full test: «123» made a lead). A Saudi visitor's 05… is a number.
+    const badPhone = phoneProblem(phone, text(item.branch, 30) || clientContext.branch);
+    if (badPhone) return res.status(400).json(badPhone);
     conn = await pool.getConnection();
     const normPhone = normalizePhone(item.phone);
     registrationLock = `registration:${crypto.createHash('sha256').update(`${tenantId}:${normPhone || phone}`).digest('hex').slice(0, 40)}`;

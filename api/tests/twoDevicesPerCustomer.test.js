@@ -25,6 +25,8 @@ function fakeConn() {
     rows,
     async query(sql, params) {
       if (/^SELECT id, device_hash FROM customer_devices/.test(sql)) return [rows.filter(row => row.user_id === params[1])];
+      // An account made long ago: the first-week allowance of devices is not in play (lib/customerDevices.js).
+      if (/AS is_new FROM users/.test(sql)) return [[{ is_new: 0 }]];
       if (/^SELECT id FROM customer_devices WHERE tenant_id=\? AND user_id=\? AND last_seen_at </.test(sql)) {
         const [, userId, before] = params;
         return [rows.filter(row => row.user_id === userId && row.last_seen_at < before).sort((x, y) => x.last_seen_at - y.last_seen_at).slice(0, 1).map(row => ({ id: row.id }))];

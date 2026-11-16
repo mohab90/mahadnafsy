@@ -19,6 +19,7 @@ import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { downloadCsv } from '../../../../shared/csv';
 import { cairoDay } from '../../../../shared/cairoDate';
 import { branchNameAr } from '../../../constants/branches';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -296,13 +297,14 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
 
   // Always use settings branches; fall back to raw values only if settings empty
   const branchOptions = useMemo(
-    () => branches.map(b => ({ value: b.id.toUpperCase(), label: b.label })),
+    () => branches.map(b => ({ value: b.id.toUpperCase(), label: branchNameAr(b.label) })),
     [branches],
   );
 
   function branchLabel(branchRaw: string) {
     const up = (branchRaw || '').toUpperCase();
-    return branchOptions.find(b => b.value === up)?.label || branchNameAr(branchRaw);
+    // The branches table may hold the code itself as a branch's label: it is named in Arabic either way (16 Nov 2026 full test).
+    return branchNameAr(branchOptions.find(b => b.value === up)?.label || branchRaw);
   }
 
   function clearPicked() { setSelectedIds(new Set()); pickedRows.current.clear(); }
@@ -640,7 +642,7 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
                       </div>
                     </td>
                     {/* Phone */}
-                    <td className="px-3 py-3 text-gray-600 text-xs font-mono">{c.phone || '—'}</td>
+                    <td className="px-3 py-3 text-gray-600 text-xs font-mono">{phoneShown(c.phone) || '—'}</td>
                     {/* Branch */}
                     <td className="px-3 py-3 text-gray-500 text-xs">
                       {branchLabel(c.branch)}

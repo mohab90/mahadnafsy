@@ -3,6 +3,7 @@ import { Activity, BookOpen, CreditCard, FileBadge, Headphones, MessageCircle, P
 import type { CustomerTimelineEvent } from '../../types';
 import { RATING_QUESTIONS, ratingAverage, satisfactionOf, type RatingScores } from '../../lib/clientRatings';
 import { CAIRO_TIME_ZONE, isDateOnly } from '../../../shared/cairoDate';
+import { paymentMethodLabel } from '../../../shared/paymentMethods';
 
 /**
  * «رحلة العميل» (8 Oct 2026: «محتاجه اشبه بالتايم لاين ويبقي فيه تفاصيل اكتر»):
@@ -80,7 +81,7 @@ function describe(event: CustomerTimelineEvent): { head: string; sub: string[] }
     const type = String(detail.type || '');
     const title = PAYMENT_TYPE[event.title] ? '' : event.title;
     const head = `${Number(detail.installment) ? 'قسط' : label}${type && type !== 'COURSE' && PAYMENT_TYPE[type] ? ` — ${PAYMENT_TYPE[type]}` : ''}${title ? ` · ${title}` : ''}`;
-    if (detail.method) sub.push(`طريقة الدفع: ${String(detail.method).trim()}`);
+    if (detail.method) sub.push(`طريقة الدفع: ${paymentMethodLabel(String(detail.method).trim())}`);
     if (Number(detail.expected) > 0) sub.push(`سعر الكورس ${money(detail.expected)}`);
     if (detail.note) sub.push(String(detail.note));
     if (event.status && event.status !== 'paid') sub.push(EVENT_LABEL[`payment_${event.status}`] || event.status);
@@ -126,7 +127,7 @@ function describe(event: CustomerTimelineEvent): { head: string; sub: string[] }
     if (detail.note) sub.push(`ملاحظة: ${detail.note}`);
     return { head: `${label}${detail.round ? ` روند ${detail.round}` : ''}${event.title ? ` · ${event.title}` : ''}`, sub };
   }
-  if (event.category === 'order') return { head: `${label} · ${event.title}`, sub: detail.method ? [`طريقة الدفع: ${detail.method}`] : [] };
+  if (event.category === 'order') return { head: `${label} · ${event.title}`, sub: detail.method ? [`طريقة الدفع: ${paymentMethodLabel(String(detail.method))}`] : [] };
   return { head: event.title || label, sub: [] };
 }
 

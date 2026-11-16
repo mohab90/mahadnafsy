@@ -4,6 +4,7 @@
 // routes write to login_history.failure_reason; the log used to show them raw («wrong_password»).
 const REASONS = Object.freeze({
   wrong_password: 'كلمة المرور غلط',
+  email_not_verified: 'كلمة المرور صح بس الإيميل لسه مش متأكد — يدخل برقم الموبايل',
   account_not_found: 'مفيش حساب بالبيانات دي',
   password_not_set: 'الحساب ملوش كلمة مرور — يدخل بكود الواتساب أو «نسيت كلمة المرور»',
   sharing_locked: 'الحساب موقوف مؤقتاً (دخول من أجهزة أو شبكات كتير)',
