@@ -43,10 +43,9 @@ async function installmentsSummary(pool, tenantId, base, branch, today) {
 // the ids of one page of them (their count is the summary's `clients`)
 async function installmentClientIds(pool, tenantId, base, branch, limit, offset) {
   const scope = scopeOf(base, branch);
-  const where = `WHERE s.tenant_id = ? AND ${scope.where}
-          AND EXISTS (SELECT 1 FROM installment_plans ip WHERE ip.tenant_id = s.tenant_id AND ip.subscriber_id = s.id)`;
   const [rows] = await pool.query(
-    `SELECT s.id FROM subscribers s ${where} ORDER BY s.created_at DESC, s.id DESC LIMIT ? OFFSET ?`,
+    `SELECT s.id FROM subscribers s WHERE s.tenant_id = ? AND ${scope.where}
+        AND EXISTS (SELECT 1 FROM installment_plans ip WHERE ip.tenant_id = s.tenant_id AND ip.subscriber_id = s.id) ORDER BY s.created_at DESC, s.id DESC LIMIT ? OFFSET ?`,
     [tenantId, ...scope.params, Math.min(Math.max(limit, 1), PAGE_MAX), Math.max(offset, 0)]);
   return rows.map(row => row.id);
 }

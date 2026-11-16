@@ -17,11 +17,10 @@ const bump = (target, kind, n) => { target[`${kind}s`] += Number(n) || 0; };
 async function npsSummary(pool, tenantId, base, { period = 'month', courseId = '', today }) {
   const days = PERIOD_DAYS[period] || PERIOD_DAYS.month;
   const cutoff = new Date(new Date(`${today}T00:00:00Z`).getTime() - days * 86400000).toISOString().slice(0, 10);
-  const scopeSql = `s.tenant_id = ? AND (${base.where})`;
   const scopeParams = [tenantId, ...base.params];
   const [overallRows] = await pool.query(
     `SELECT ${NPS_CLASS} AS kind, COUNT(*) AS n FROM subscribers s
-      WHERE ${scopeSql} AND s.created_at >= ?${courseId ? ' AND EXISTS (SELECT 1 FROM enrollments e WHERE e.subscriber_id = s.id AND e.course_id = ? AND e.tenant_id = s.tenant_id)' : ''}
+      WHERE s.tenant_id = ? AND (${base.where}) AND s.created_at >= ?${courseId ? ' AND EXISTS (SELECT 1 FROM enrollments e WHERE e.subscriber_id = s.id AND e.course_id = ? AND e.tenant_id = s.tenant_id)' : ''}
       GROUP BY kind`, [...scopeParams, cutoff, ...(courseId ? [courseId] : [])]);
   const [courseRows] = await pool.query(
     `SELECT e.course_id AS course_id, ${NPS_CLASS} AS kind, COUNT(DISTINCT s.id) AS n
@@ -32,7 +31,7 @@ async function npsSummary(pool, tenantId, base, { period = 'month', courseId = '
   first.setUTCMonth(first.getUTCMonth() - 5);
   const [trendRows] = await pool.query(
     `SELECT DATE_FORMAT(s.created_at, '%Y-%m') AS month, ${NPS_CLASS} AS kind, COUNT(*) AS n FROM subscribers s
-      WHERE ${scopeSql} AND s.created_at >= ? GROUP BY month, kind`, [...scopeParams, first.toISOString().slice(0, 10)]);
+      WHERE s.tenant_id = ? AND (${base.where}) AND s.created_at >= ? GROUP BY month, kind`, [...scopeParams, first.toISOString().slice(0, 10)]);
 
   const overall = empty();
   for (const row of overallRows) bump(overall, row.kind, row.n);
@@ -106,10 +105,9 @@ const STATUSES = ['active', 'finished', 'paused', 'refunded', 'leads'];
 async function subscriptionsSummary(pool, tenantId, base, { range = '6months', status = 'all', today }) {
   const monthStart = back => { const [year, month] = today.slice(0, 7).split('-').map(Number); return new Date(Date.UTC(year, month - 1 - back, 1)).toISOString().slice(0, 10); };
   const paidPerClient = `(SELECT p.subscriber_id AS id, SUM(${MONEY_EGP}) AS egp FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL GROUP BY p.subscriber_id)`;
-  const scope = `s.tenant_id = ? AND (${base.where})`;
   const scopeParams = [tenantId, ...base.params];
 
-  const [statusRows] = await pool.query(`SELECT s.client_status AS status, COUNT(*) AS n FROM subscribers s WHERE ${scope} GROUP BY s.client_status`, scopeParams);
+  const [statusRows] = await pool.query(`SELECT s.client_status AS status, COUNT(*) AS n FROM subscribers s WHERE s.tenant_id = ? AND (${base.where}) GROUP BY s.client_status`, scopeParams);
   const byStatus = Object.fromEntries(STATUSES.map(name => [name, 0]));
   let total = 0;
   for (const row of statusRows) { total += Number(row.n) || 0; if (row.status in byStatus) byStatus[row.status] += Number(row.n) || 0; }
@@ -119,15 +117,15 @@ async function subscriptionsSummary(pool, tenantId, base, { range = '6months', s
   const [[kpi]] = await pool.query(
     `SELECT COUNT(*) AS n, COALESCE(SUM(s.client_status = 'active' OR s.client_status IS NULL), 0) AS active, COALESCE(SUM(pd.egp), 0) AS revenue
        FROM subscribers s LEFT JOIN ${paidPerClient} pd ON pd.id = s.id
-      WHERE ${scope} AND s.created_at >= ?${statusSql}`, [tenantId, ...scopeParams, start, ...(statusSql ? [status] : [])]);
+      WHERE s.tenant_id = ? AND (${base.where}) AND s.created_at >= ?${statusSql}`, [tenantId, ...scopeParams, start, ...(statusSql ? [status] : [])]);
 
-  const [[first]] = await pool.query(`SELECT DATE_FORMAT(MIN(s.created_at), '%Y-%m') AS month FROM subscribers s WHERE ${scope}`, scopeParams);
+  const [[first]] = await pool.query(`SELECT DATE_FORMAT(MIN(s.created_at), '%Y-%m') AS month FROM subscribers s WHERE s.tenant_id = ? AND (${base.where})`, scopeParams);
   const thisMonth = today.slice(0, 7);
   const earliest = range in CHART_MONTHS ? monthStart(CHART_MONTHS[range] - 1).slice(0, 7) : (first.month && first.month < thisMonth ? first.month : thisMonth);
   const [monthRows] = await pool.query(
     `SELECT DATE_FORMAT(s.created_at, '%Y-%m') AS month, COUNT(*) AS n, COALESCE(SUM(pd.egp), 0) AS revenue
        FROM subscribers s LEFT JOIN ${paidPerClient} pd ON pd.id = s.id
-      WHERE ${scope} AND s.created_at >= ? GROUP BY month`, [tenantId, ...scopeParams, `${earliest}-01`]);
+      WHERE s.tenant_id = ? AND (${base.where}) AND s.created_at >= ? GROUP BY month`, [tenantId, ...scopeParams, `${earliest}-01`]);
   const byMonth = new Map(monthRows.map(row => [row.month, row]));
   const months = [];
   for (let at = new Date(`${earliest}-01T00:00:00Z`); at.toISOString().slice(0, 7) <= thisMonth; at.setUTCMonth(at.getUTCMonth() + 1)) {

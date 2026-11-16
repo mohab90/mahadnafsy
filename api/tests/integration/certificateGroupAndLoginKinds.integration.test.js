@@ -118,7 +118,7 @@ test('a login is read as the client the institute already has, with the branch, 
   assert.equal(kinds.get('b').kind, 'lead');
   assert.equal(kinds.get('b').branch_label, 'محتمل');
   assert.equal(kinds.get('c').kind, 'client');
-  assert.equal(kinds.get('c').branch_label, 'الدقي');
+  assert.equal(kinds.get('c').branch_label, 'فرع الدقي');
   assert.equal(kinds.get('d').kind, 'none');
 });
 
