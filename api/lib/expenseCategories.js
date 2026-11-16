@@ -80,7 +80,25 @@ function expenseCategoryLabel(code, categories = null) {
   return categories?.find(item => item.code === key)?.label || EXPENSE_CATEGORY_LABEL[key] || 'أخرى';
 }
 
+/**
+ * Rows grouped by a stored category code, read back under the category's Arabic
+ * name (codes and settings-made ids alike). Rows that share a name are added
+ * together — «أخرى» is one line however many codes fall into it. The sum keys
+ * are numbers; the code key is replaced by the label.
+ */
+function mergeByCategoryLabel(rows, categories, codeKey = 'category', sumKeys = ['total']) {
+  const merged = new Map();
+  for (const row of rows || []) {
+    const label = expenseCategoryLabel(row[codeKey], categories);
+    const into = merged.get(label) || { ...Object.fromEntries(sumKeys.map(key => [key, 0])), [codeKey]: label };
+    for (const key of sumKeys) into[key] += Number(row[key]) || 0;
+    merged.set(label, into);
+  }
+  return [...merged.values()];
+}
+
 module.exports = {
+  mergeByCategoryLabel,
   DEFAULT_EXPENSE_CATEGORIES, EXPENSE_CATEGORY_DB, EXPENSE_CATEGORY_LABEL,
   normaliseCategories, loadExpenseCategories, expenseCategory, expenseCategoryLabel,
 };

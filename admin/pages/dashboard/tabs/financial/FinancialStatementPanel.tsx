@@ -37,10 +37,6 @@ const TYPE_LABEL: Record<string, string> = {
   COURSE: 'كورسات', BUNDLE: 'مسارات', CERTIFICATE: 'شهادات', CONSULTATION: 'استشارات',
   BOOK: 'كتب', CARNEH: 'كارنيهات', OTHER: 'أخرى',
 };
-const EXPENSE_LABEL: Record<string, string> = {
-  SALARIES: 'رواتب', RENT: 'إيجار', UTILITIES: 'مرافق', SOFTWARE: 'برمجيات', MARKETING: 'تسويق',
-  EQUIPMENT: 'معدات', MAINTENANCE: 'صيانة', TRAVEL: 'سفر وانتقالات', OTHER: 'أخرى',
-};
 const branchLabel = (key: string) => BRANCH_LABELS_AR[key as BranchKey] || key || 'بدون فرع';
 
 // `|| 0` turns -0 into 0: a period with no refunds read «-0 ج.م».
@@ -317,7 +313,7 @@ export default function FinancialStatementPanel({ branchFilter, onOpen }: {
             </section>
             <section className="rounded-2xl border border-gray-200 bg-white p-5">
               <h3 className="mb-3 text-sm font-extrabold text-gray-900">المصروفات حسب البند</h3>
-              <ShareBars rows={data.expensesByCategory} label={key => EXPENSE_LABEL[key] || key} tone="bg-red-400" />
+              <ShareBars rows={data.expensesByCategory} label={key => key} tone="bg-red-400" />
             </section>
           </div>
 

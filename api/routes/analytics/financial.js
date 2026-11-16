@@ -477,7 +477,10 @@ router.get('/api/admin/export/expenses', requireAuth, requireAdminOrStaff, requi
     if (from) { sql += ' AND date >= ?'; params.push(from); }
     if (to)   { sql += ' AND date <= ?'; params.push(to); }
     sql += ' ORDER BY date DESC LIMIT 50000';
-    const [rows] = await pool.query(sql, params);
+    const [rawRows] = await pool.query(sql, params);
+    const { loadExpenseCategories, expenseCategoryLabel } = require('../../lib/expenseCategories');
+    const categoryList = await loadExpenseCategories(req.tenantId);
+    const rows = rawRows.map(row => ({ ...row, category: expenseCategoryLabel(row.category, categoryList) }));
     const cols = [
       { key: 'id', label: 'ID' },
       { key: 'description', label: 'البند' },

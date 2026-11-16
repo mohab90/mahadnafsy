@@ -24,6 +24,7 @@
 
 const { addDaysToDateOnly, cairoDayBoundsUtc, sqlCairoWall } = require('./dates');
 const { loadOutstandingBalances } = require('./outstandingBalances');
+const { loadExpenseCategories, mergeByCategoryLabel } = require('./expenseCategories');
 
 const num = value => Math.round((Number(value) || 0) * 100) / 100;
 
@@ -200,7 +201,7 @@ async function buildFinanceStatement(db, { tenantId, from, to, scope = null, rat
     byType: ranked(byType),
     byMethod: ranked(byMethod),
     topItems: topItems.map(row => ({ name: String(row.k || ''), kind: row.kind, amount: num(row.amount), count: Number(row.cnt) || 0, clients: Number(row.clients) || 0 })),
-    expensesByCategory: ranked(byCategory),
+    expensesByCategory: ranked(mergeByCategoryLabel(byCategory, await loadExpenseCategories(tenantId), 'k', ['amount', 'cnt'])),
     series: { unit: byDay ? 'day' : 'month', points: series },
     ledger: { revenue: num(ledger.revenue), expenses: num(ledger.expenses), net: num(Number(ledger.revenue) - Number(ledger.expenses)) },
     receivables,

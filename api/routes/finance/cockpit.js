@@ -2,6 +2,7 @@
 // The finance cockpit's live figures.
 // One part of routes/finance.js, which puts the parts back together in order.
 const { Router } = require('express');
+const { loadExpenseCategories, mergeByCategoryLabel, expenseCategoryLabel } = require('../../lib/expenseCategories');
 const {
   pool,
   requireAuth,
@@ -152,6 +153,7 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
       SELECT category, budgeted_amount AS limit_amount
       FROM budgets WHERE tenant_id=? AND branch_id=? AND month = ?
     `, [req.tenantId, budgetBranchId, curMonthLabel]);
+    const categoryList = await loadExpenseCategories(req.tenantId);
 
     // ── Cross-section: Leads ───────────────────────────────────────────
     const [[leadsConverted]] = await pool.query(`
@@ -270,14 +272,14 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
       },
       expenses: {
         month: mExp,
-        byCategory: byCategory.map(r => ({ category: r.category, total: parseFloat(r.total) || 0 })),
+        byCategory: mergeByCategoryLabel(byCategory, categoryList).sort((a, b) => b.total - a.total),
       },
       netProfit: { month: mRev - mExp, margin: mRev > 0 ? Math.round(((mRev - mExp) / mRev) * 100) : 0 },
       trend12: trend12.map(r => ({ month: r.month, revenue: parseFloat(r.revenue) || 0, txnCount: r.txn_count })),
       topCourses: topCourses.map(r => ({ name: r.name, revenue: parseFloat(r.revenue) || 0, cnt: r.cnt })),
       topStaff: topStaff.map(r => ({ name: r.name, collected: parseFloat(r.collected) || 0, deals: r.deals })),
       byMethod: byMethod.map(r => ({ method: r.method, revenue: parseFloat(r.revenue) || 0 })),
-      budgets: budgets.map(r => ({ category: r.category, limit: parseFloat(r.limit_amount) || 0 })),
+      budgets: budgets.map(r => ({ category: expenseCategoryLabel(r.category, categoryList), limit: parseFloat(r.limit_amount) || 0 })),
       books: {
         paymentsMonth: byMethod.reduce((sum, r) => sum + (parseFloat(r.revenue) || 0), 0),
         unpostedCount: Number(unposted.n) || 0,
