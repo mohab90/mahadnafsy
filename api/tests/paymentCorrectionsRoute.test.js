@@ -100,14 +100,23 @@ test('voiding archives the payment with the reason and the signer, scoped to the
     [/FOR UPDATE/, [payment({ status: 'pending' })]],
     [/COUNT\(\*\) AS n FROM refunds/, [{ n: 0 }]],
   ]);
-  const res = await run(router, 'DELETE', PATH, { as: MANAGER, params: { id: 'pay-1' }, body: { reason: 'entered twice' }, harness: h });
+  const res = await run(router, 'DELETE', PATH, { as: 'owner', params: { id: 'pay-1' }, body: { reason: 'entered twice' }, harness: h });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const archive = statements(/UPDATE payments SET deleted_at=NOW\(\)/)[0];
   assert.ok(archive, 'the payment is archived');
   assert.equal(statements(/DELETE FROM payments/).length, 0);
-  assert.match(archive.params[0], /Mona: entered twice/);
+  assert.match(archive.params[0], /: entered twice/);
   assert.deepEqual(archive.params.slice(1), ['pay-1', TENANT]);
   assert.deepEqual(settled(), ['begin', 'commit']);
+});
+
+test('only the owner and an admin-role account void a payment: a manager and an accountant are refused (16 Nov 2026)', async () => {
+  for (const as of [MANAGER, ACCOUNTANT]) {
+    const res = await run(router, 'DELETE', PATH, { as, params: { id: 'pay-1' }, body: { reason: 'entered twice' }, harness: h });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.code, 'MONEY_DELETE_ADMIN_ONLY');
+  }
+  assert.equal(statements(/UPDATE payments SET deleted_at/).length, 0);
 });
 
 test('voiding without a reason rolls back and answers 400 REASON_REQUIRED', async () => {

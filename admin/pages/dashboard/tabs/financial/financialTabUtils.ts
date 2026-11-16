@@ -2,6 +2,7 @@ import type { Currency, PaymentItemType } from '../../../../types';
 
 export type FinancialSubTab =
   | 'sequence'
+  | 'no_box'
   | 'statement'
   | 'boxes'
   | 'cockpit'

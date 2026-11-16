@@ -16,6 +16,8 @@ export interface AuthUser {
   canDelete?: boolean;
   /** The owner, who alone sets that list. */
   canManageDeleteRights?: boolean;
+  /** May delete a receipt or an expense: the owner and an admin-role account only (api/lib/deleteRights.js canDeleteMoneyRecords). */
+  canDeleteMoney?: boolean;
 }
 
 export type MeetingProvider = 'zoom' | 'google_meet' | 'custom';

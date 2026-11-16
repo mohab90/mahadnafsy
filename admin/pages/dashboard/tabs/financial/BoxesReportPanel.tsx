@@ -9,6 +9,7 @@ import { Modal } from '../../../../../shared/ui/Modal';
 import { BoxWithdrawDialog } from './BoxWithdrawDialog';
 import { BoxStatementDialog } from './BoxStatementDialog';
 import { PartnerWithdrawalsTable } from './PartnerWithdrawalsTable';
+import { PaymobSettlementsPanel } from './PaymobSettlementsPanel';
 
 type Window = 1 | 7 | 15 | 30;
 type Box = {
@@ -182,6 +183,7 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
       {balances?.unboxedExpenses?.some(item => item.count > 0) && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
           في مصروفات اتسجلت من غير ما تتحدد خزنة، فمتخصمتش من أي رصيد: {balances.unboxedExpenses.filter(item => item.count > 0).map(item => `${item.count.toLocaleString('ar-EG-u-nu-latn')} مصروف بقيمة ${num(item.total)} ${unit(item.currency)}`).join(' · ')}. الرصيد اللي فوق مش شايلها.
+          <button type="button" onClick={() => navigate('/dashboard/financial/no_box')} className="mr-2 font-bold text-amber-900 underline">حدد لها خزنة</button>
         </div>
       )}
 
@@ -311,6 +313,7 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
         </Modal>
       )}
       {balances && <PartnerWithdrawalsTable canManage={canManage} refreshKey={refreshKey} onChanged={load} />}
+      {balances && <PaymobSettlementsPanel canManage={canManage} onChanged={() => { load(); setRefreshKey(key => key + 1); }} />}
 
       {balances && events.length > 0 && (
         <div className="rounded-2xl border border-gray-200 bg-white">

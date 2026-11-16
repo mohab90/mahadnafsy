@@ -66,8 +66,9 @@ async function nextExpenseNo(conn, { tenantId, branchId }) {
  * `rows` are { receiptNo, deleted } for every row with a number (a deleted one included).
  * missing   a number below the highest with no row at all
  * removed   a number whose payment was deleted
+ * `exempt` are the numbers that are not a problem: an expense that moved to another branch and was renumbered, a record deleted by the owner/admin (sequence_exemptions).
  */
-function sequenceProblems(rows) {
+function sequenceProblems(rows, exempt = new Set()) {
   const present = new Map();
   for (const row of rows) present.set(Number(row.receiptNo), row);
   const highest = Math.max(0, ...present.keys());
@@ -75,10 +76,28 @@ function sequenceProblems(rows) {
   const removed = [];
   for (let number = 1; number <= highest; number += 1) {
     const row = present.get(number);
+    if (exempt.has(number)) continue;
     if (!row) missing.push(number);
     else if (row.deleted) removed.push({ ...row, receiptNo: number });
   }
   return { highest, count: present.size, missing, removed };
+}
+
+/**
+ * A number that is no longer a problem (16 Nov 2026): kind is 'receipt' | 'expense', branch the series (DAQQI / TAGAMOA), reason 'moved' | 'deleted_by_admin'.
+ * Written when it happens, inside the caller's transaction; a deletion by anyone else writes nothing, so it stays flagged.
+ */
+async function exemptSequenceNumber(db, { tenantId, kind, branch, number, reason, actor = null }) {
+  const series = receiptSeriesOf(branch);
+  if (!series || !Number.isInteger(Number(number)) || Number(number) < 1) return;
+  await db.query(
+    'INSERT IGNORE INTO sequence_exemptions (tenant_id, kind, branch, number, reason, created_by) VALUES (?,?,?,?,?,?)',
+    [tenantId, kind, series, Number(number), String(reason).slice(0, 32), actor ? String(actor).slice(0, 255) : null]);
+}
+
+async function exemptNumbers(db, { tenantId, kind, branch }) {
+  const [rows] = await db.query('SELECT number FROM sequence_exemptions WHERE tenant_id = ? AND kind = ? AND branch = ?', [tenantId, kind, branch]).catch(() => [[]]);
+  return new Set(rows.map(row => Number(row.number)));
 }
 
 /** The problems of each physical branch's sequence (one tenant), for the managers' alert. */
@@ -92,7 +111,7 @@ async function findReceiptGaps(db, { tenantId, branches }) {
     const problems = sequenceProblems(rows.map(row => ({
       receiptNo: row.receipt_no, deleted: Boolean(row.deleted_at), paymentId: row.id,
       amount: Number(row.amount) || 0, currency: row.currency, date: row.date, staffName: row.staff_name || null,
-    })));
+    })), await exemptNumbers(db, { tenantId, kind: 'receipt', branch }));
     out.push({ branch, ...problems });
   }
   return out;
@@ -110,10 +129,10 @@ async function findExpenseGaps(db, { tenantId, branches }) {
     const problems = sequenceProblems(rows.map(row => ({
       receiptNo: row.expense_no, deleted: Boolean(row.deleted_at), paymentId: row.id,
       amount: Number(row.amount) || 0, currency: row.currency, date: row.date, staffName: row.created_by_name || null,
-    })));
+    })), await exemptNumbers(db, { tenantId, kind: 'expense', branch }));
     out.push({ branch, ...problems });
   }
   return out;
 }
 
-module.exports = { receiptSeriesOf, expenseSeriesOf, nextReceiptNo, nextExpenseNo, sequenceProblems, findReceiptGaps, findExpenseGaps };
+module.exports = { exemptSequenceNumber, receiptSeriesOf, expenseSeriesOf, nextReceiptNo, nextExpenseNo, sequenceProblems, findReceiptGaps, findExpenseGaps };

@@ -6154,6 +6154,18 @@ CREATE TABLE `box_archive` (
   PRIMARY KEY (`tenant_id`,`method`,`currency`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- migration 395: numbers the receipts/expenses sequence check does not warn about (a moved expense, a deletion by the owner/admin)
+CREATE TABLE `sequence_exemptions` (
+  `tenant_id` varchar(64) NOT NULL,
+  `kind` enum('receipt','expense') NOT NULL,
+  `branch` varchar(32) NOT NULL,
+  `number` int(11) NOT NULL,
+  `reason` varchar(32) NOT NULL,
+  `created_by` varchar(255) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`tenant_id`,`kind`,`branch`,`number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 --
 -- Table structure for table `therapists`
 --

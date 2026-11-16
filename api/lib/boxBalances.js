@@ -33,7 +33,7 @@ const PAID = "(p.status = 'paid' OR p.status IS NULL)";
  *   refunds         partial refunds (negative payment rows) and a payment refunded in full after the box's baseline that the opening already held
  *   withdraw:…      what was withdrawn from the box and the expenses chosen as its direction (lib/boxWithdrawals.js)
  *   transfer_out / transfer_in   between boxes of one currency
- *   expenses        recorded against the box (expenses.box_method)
+ *   expenses        recorded against the box (expenses.box_method), from created_at — or from box_effective_at, the expense's own day, when the box was given later (lib/expenseBoxAssignment.js)
  */
 async function movementsByBox(db, { tenantId, since = null, catalog = null }) {
   const boxes = catalog || await loadBoxCatalog(db, tenantId);
@@ -82,7 +82,7 @@ async function movementsByBox(db, { tenantId, since = null, catalog = null }) {
   // An expense leaves the box it was recorded against (expenses.box_method); a deleted one has already given it back.
   const [spent] = await db.query(
     `SELECT box_method AS method, currency, SUM(amount) AS total FROM expenses
-      WHERE tenant_id = ? AND deleted_at IS NULL AND box_method IS NOT NULL AND box_method <> ''${since ? ' AND created_at > ?' : ''}
+      WHERE tenant_id = ? AND deleted_at IS NULL AND box_method IS NOT NULL AND box_method <> ''${since ? ' AND COALESCE(box_effective_at, created_at) > ?' : ''}
       GROUP BY box_method, currency`,
     since ? [tenantId, since] : [tenantId]);
   for (const row of spent) add(keyOf(row.method, row.currency, boxes), 'expenses', -Number(row.total));
@@ -293,8 +293,8 @@ async function recentMovements(db, { tenantId, key, catalog, since, limit }) {
     if (row.kind === 'transfer' && row.to_method && mine(row.to_method, row.currency, { stored: true })) rows.push({ at: row.at, kind: 'transfer_in', amount: Number(row.amount), note: `من ${row.method}` });
   }
   const [spent] = await db.query(
-    `SELECT box_method AS method, currency, amount, description, created_at AS at FROM expenses
-      WHERE tenant_id = ? AND deleted_at IS NULL AND box_method IS NOT NULL AND box_method <> ''${since ? ' AND created_at > ?' : ''} ORDER BY created_at DESC LIMIT 5000`, since ? [tenantId, since] : [tenantId]);
+    `SELECT box_method AS method, currency, amount, description, COALESCE(box_effective_at, created_at) AS at FROM expenses
+      WHERE tenant_id = ? AND deleted_at IS NULL AND box_method IS NOT NULL AND box_method <> ''${since ? ' AND COALESCE(box_effective_at, created_at) > ?' : ''} ORDER BY COALESCE(box_effective_at, created_at) DESC LIMIT 5000`, since ? [tenantId, since] : [tenantId]);
   for (const row of spent) if (mine(row.method, row.currency)) rows.push({ at: row.at, kind: 'expense', amount: -Number(row.amount), note: row.description || '' });
   return rows.sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, limit);
 }

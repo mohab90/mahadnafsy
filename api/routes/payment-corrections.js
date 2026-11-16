@@ -19,6 +19,8 @@ const { pool } = require('../lib/db');
 const { canCorrectPayments, voidPayment, editPaymentDetails } = require('../lib/paymentCorrections');
 const { normalizeBranch } = require('../lib/branches');
 const { assertTransfersCover, linkTransfer } = require('../lib/incomingTransfers');
+const { requireMoneyDeleteRight } = require('../lib/deleteRights');
+const { exemptSequenceNumber } = require('../lib/receiptNumbers');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 
 const actorOf = req => signerName(req);
@@ -61,11 +63,14 @@ async function paymentIdFor(conn, tenantId, id) {
   return twin ? twin.id : id;
 }
 
-router.delete('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), managersOnly, async (req, res) => {
+router.delete('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireMoneyDeleteRight, async (req, res) => {
   try {
     const result = await inTransaction(async conn => {
       const paymentId = await paymentIdFor(conn, req.tenantId, req.params.id);
       const voided = await voidPayment(conn, { tenantId: req.tenantId, paymentId, actor: actorOf(req), reason: req.body?.reason });
+      // Only the owner/admin reach this route (requireMoneyDeleteRight): a receipt they delete is not a gap to warn about (16 Nov 2026).
+      const [[gone]] = await conn.query('SELECT branch, receipt_no FROM payments WHERE id=? AND tenant_id=? LIMIT 1', [paymentId, req.tenantId]);
+      if (gone?.receipt_no) await exemptSequenceNumber(conn, { tenantId: req.tenantId, kind: 'receipt', branch: gone.branch, number: gone.receipt_no, reason: 'deleted_by_admin', actor: req.user?.email });
       if (paymentId !== req.params.id) {
         await conn.query('UPDATE orders SET deleted_at=NOW() WHERE id=? AND tenant_id=? AND deleted_at IS NULL', [req.params.id, req.tenantId]);
       }

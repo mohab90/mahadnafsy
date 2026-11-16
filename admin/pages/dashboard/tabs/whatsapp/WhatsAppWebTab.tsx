@@ -73,7 +73,11 @@ const timeOf = (iso: string | null) => {
 };
 const chatTitle = (chat: Chat) => chat.crmName || chat.name || (chat.phone ? `+${chat.phone}` : 'محادثة');
 
-export default function WhatsAppWebTab({ notify }: { notify: NotifyFn }) {
+/**
+ * `embedded`: inside the floating «واتسابي» drawer (pages/dashboard/WhatsAppBubble.tsx) —
+ * it fills the drawer instead of the page and shows the list OR the chat, never both side by side.
+ */
+export default function WhatsAppWebTab({ notify, embedded = false }: { notify: NotifyFn; embedded?: boolean }) {
   const [state, setState] = useState<WaState | null>(null);
   const [busy, setBusy] = useState(false);
   const [showStats, setShowStats] = useState(false);
@@ -109,7 +113,7 @@ export default function WhatsAppWebTab({ notify }: { notify: NotifyFn }) {
   }
 
   return (
-    <div className="space-y-4" dir="rtl">
+    <div className={embedded ? 'flex h-full min-h-0 flex-col gap-3 p-3' : 'space-y-4'} dir="rtl">
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-600"><MessageCircle size={22} /></div>
         <div className="min-w-0 flex-1">
@@ -141,7 +145,7 @@ export default function WhatsAppWebTab({ notify }: { notify: NotifyFn }) {
       {showStats && <StatsPanel notify={notify} />}
 
       {state.status === 'connected' || state.status === 'reconnecting'
-        ? <ChatsView notify={notify} onSent={loadState} disabled={state.status !== 'connected'} />
+        ? <ChatsView notify={notify} onSent={loadState} disabled={state.status !== 'connected'} embedded={embedded} />
         : <LinkPanel state={state} busy={busy} onConnect={connect} />}
     </div>
   );
@@ -183,7 +187,7 @@ function LinkPanel({ state, busy, onConnect }: { state: WaState; busy: boolean; 
   );
 }
 
-function ChatsView({ notify, onSent, disabled }: { notify: NotifyFn; onSent: () => void; disabled: boolean }) {
+function ChatsView({ notify, onSent, disabled, embedded }: { notify: NotifyFn; onSent: () => void; disabled: boolean; embedded: boolean }) {
   const navigate = useNavigate();
   const [chats, setChats] = useState<Chat[]>([]);
   const [search, setSearch] = useState('');
@@ -355,8 +359,8 @@ function ChatsView({ notify, onSent, disabled }: { notify: NotifyFn; onSent: () 
   };
 
   return (
-    <div className="grid h-[calc(100vh-260px)] min-h-[480px] grid-cols-1 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm md:grid-cols-[320px_1fr]">
-      <aside className={`flex min-h-0 flex-col border-l border-gray-100 ${active || newPhone !== null ? 'hidden md:flex' : 'flex'}`}>
+    <div className={`grid grid-cols-1 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm ${embedded ? 'min-h-0 flex-1' : 'h-[calc(100vh-260px)] min-h-[480px] md:grid-cols-[320px_1fr]'}`}>
+      <aside className={`flex min-h-0 flex-col border-l border-gray-100 ${active || newPhone !== null ? (embedded ? 'hidden' : 'hidden md:flex') : 'flex'}`}>
         <div className="flex gap-2 border-b border-gray-100 p-3">
           <div className="relative flex-1">
             <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -419,11 +423,11 @@ function ChatsView({ notify, onSent, disabled }: { notify: NotifyFn; onSent: () 
         </div>
       </aside>
 
-      <section className={`min-h-0 flex-col ${active || newPhone !== null ? 'flex' : 'hidden md:flex'}`}>
+      <section className={`min-h-0 flex-col ${active || newPhone !== null ? 'flex' : (embedded ? 'hidden' : 'hidden md:flex')}`}>
         {active || newPhone !== null ? (
           <>
             <header className="flex items-center gap-3 border-b border-gray-100 px-4 py-3">
-              <button type="button" className="text-sm text-gray-500 md:hidden" onClick={() => { setActive(null); setNewPhone(null); }}>رجوع</button>
+              <button type="button" className={`text-sm text-gray-500 ${embedded ? '' : 'md:hidden'}`} onClick={() => { setActive(null); setNewPhone(null); }}>رجوع</button>
               {active ? (<>
                 <div className="min-w-0 flex-1">
                   {active.leadId || active.subscriberId

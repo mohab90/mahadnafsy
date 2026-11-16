@@ -268,6 +268,28 @@ function requireDeleteRight(req, res, next) {
   return decideOrRefuse(req, res, next);
 }
 
+/**
+ * Receipts and expenses (16 Nov 2026, the owner): only the owner and an ADMIN-role account delete them — not the people on the delete list, not a manager.
+ * Whatever the list says, this asks too; a deletion by anyone else is refused here and the screens do not draw the button.
+ */
+async function canDeleteMoneyRecords(req, { db = pool } = {}) {
+  if (!req?.user) return false;
+  if (await isDeleteOwner(req, db)) return true;
+  const staff = await callerStaff(req, db);
+  return String(staff?.role || '').toLowerCase() === 'admin';
+}
+
+const MONEY_DELETE_REFUSAL = { error: 'حذف الإيصالات والمصروفات للمالك والأدمن بس', code: 'MONEY_DELETE_ADMIN_ONLY' };
+async function requireMoneyDeleteRight(req, res, next) {
+  try {
+    if (await canDeleteMoneyRecords(req)) return next();
+    return res.status(403).json(MONEY_DELETE_REFUSAL);
+  } catch (error) {
+    logger.error('[delete-rights money]', error.message);
+    return res.status(503).json({ error: 'مش قادرين نتأكد من صلاحية الحذف دلوقتي — جرّب تاني', code: 'DELETE_RIGHTS_UNAVAILABLE' });
+  }
+}
+
 /** requireDeleteRight only when the body asks for the deleting variant. */
 function requireDeleteRightWhen(predicate) {
   return function requireDeleteRightWhenAsked(req, res, next) {
@@ -282,12 +304,14 @@ module.exports = {
   REFUSAL_CODE,
   SETTING_KEY,
   canDelete,
+  canDeleteMoneyRecords,
   createDeleteRightsGuard,
   deleteRightsGuard,
   exemptionFor,
   invalidateDeleteRights,
   isDeleteOwner,
   refusalMessage,
+  requireMoneyDeleteRight,
   requireDeleteRight,
   requireDeleteRightWhen,
   resolveDeleteRights,

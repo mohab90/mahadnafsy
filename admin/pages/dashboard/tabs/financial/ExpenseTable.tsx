@@ -1,5 +1,6 @@
 import { Download } from 'lucide-react';
 import { useState } from 'react';
+import { useCanDeleteMoney } from '../../../../hooks/useCanDelete';
 import type { ExpenseItem } from '../../../../types';
 import { BRANCH_LABELS_AR, normalizeBranch } from '../../../../constants/branches';
 
@@ -24,6 +25,7 @@ interface ExpenseTableProps {
 
 export function ExpenseTable({ filteredExpenses, matchingCount, totalEGP, loadMore, loadAllMatching, exportCSV, onEdit, onDelete, deletingId }: ExpenseTableProps) {
   const [busy, setBusy] = useState(false);
+  const canDeleteMoney = useCanDeleteMoney();
   const hidden = Math.max(0, matchingCount - filteredExpenses.length);
   const step = async (action: () => Promise<unknown>) => { setBusy(true); try { await action(); } finally { setBusy(false); } };
   const downloadCsv = () => step(async () => {
@@ -60,9 +62,11 @@ export function ExpenseTable({ filteredExpenses, matchingCount, totalEGP, loadMo
               <td className="py-2.5 text-gray-500 text-xs">{expense.date}</td>
               <td className="py-2.5 flex gap-2">
                 <button onClick={() => onEdit(expense)} className="text-primary-600 text-xs font-bold">تعديل</button>
-                <button disabled={deletingId === expense.id} onClick={() => void onDelete(expense.id)} className="text-red-500 disabled:opacity-50 text-xs">
-                  {deletingId === expense.id ? 'جاري...' : 'حذف'}
-                </button>
+                {canDeleteMoney && (
+                  <button disabled={deletingId === expense.id} onClick={() => void onDelete(expense.id)} className="text-red-500 disabled:opacity-50 text-xs">
+                    {deletingId === expense.id ? 'جاري...' : 'حذف'}
+                  </button>
+                )}
               </td>
             </tr>
           ))}

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { FINANCIAL_SCREENS, FinancialSubTabs } from './financial/FinancialSubTabs';
 import { ReceiptSequencePanel } from './financial/ReceiptSequencePanel';
+import { ExpensesWithoutBoxPanel } from './financial/ExpensesWithoutBoxPanel';
 import { FinancialSummaryPanel } from './financial/FinancialSummaryPanel';
 import { PaymobPaymentsPanel } from './financial/PaymobPaymentsPanel';
 import { PaymentsRegister } from './financial/PaymentsRegister';
@@ -455,6 +456,7 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
         />
       )}
 
+      {financialSubTab === 'no_box' && <ExpensesWithoutBoxPanel />}
       {financialSubTab === 'sequence' && <ReceiptSequencePanel branch={branchFilter ? branchFilter.toUpperCase() : undefined} />}
       {financialSubTab === 'boxes' && <BoxesReportPanel branch={branchFilter || undefined} />}
       {financialSubTab === 'statement' && <FinancialStatementPanel branchFilter={branchFilter} onOpen={tab => setFinancialSubTab(branchFilter && !BRANCH_SUB_TABS.includes(tab) ? 'aging' : tab)} />}
