@@ -90,12 +90,6 @@ interface Props {
   currentStaff: StaffMember | null;
   staffSelf: StaffMember | null;
   onlineTeamMembers: StaffMember[];
-  subCsDistributing: boolean;
-  setSubCsDistributing: (v: boolean) => void;
-  daqqiOldDistribPlan: {staffId: string; count: string}[];
-  setDaqqiOldDistribPlan: React.Dispatch<React.SetStateAction<{staffId: string; count: string}[]>>;
-  daqqiOldDistributing: boolean;
-  setDaqqiOldDistributing: (v: boolean) => void;
   setSubPayRow: (row: SubscriberItem | null) => void;
   setSubPayDraft: React.Dispatch<React.SetStateAction<PaymentDraft>>;
   branchFilter?: string;
@@ -106,8 +100,7 @@ export default function OnlineClientsTab({
   courses, bundles, staffMembers, content, salesOwnDaqqiRounds, setSalesOwnDaqqiRounds,
   updateSubscriber: updateSubscriberProp, addSubscriber, reloadSubscribers: reloadSubscribersProp, reloadLeads, deleteSubscriber: deleteSubscriberProp, notify,
   isDaqqiManager, canDeleteSubscriber, isReceptionDaqqi, isAdmin, isOnlineManager, currentStaff,
-  staffSelf, onlineTeamMembers, subCsDistributing, setSubCsDistributing,
-  daqqiOldDistribPlan, setDaqqiOldDistribPlan, daqqiOldDistributing, setDaqqiOldDistributing,
+  staffSelf, onlineTeamMembers,
   setSubPayRow, setSubPayDraft,
   branchFilter,
 }: Props) {
@@ -122,6 +115,12 @@ export default function OnlineClientsTab({
   // Both client screens read a page at a time from the server, which filters and counts (useStaffClientsPage), for
   // every account — the administration's online screen held the whole client table and filtered it here.
   const paged = staffClientsArePaged(activeTab);
+
+  // The distribution of clients between the customer-service team and of the old Dokki data: the screen's own, nobody else reads it (it lived in the panel's frame and came down
+  // as three values with their setters).
+  const [subCsDistributing, setSubCsDistributing] = useState(false);
+  const [daqqiOldDistribPlan, setDaqqiOldDistribPlan] = useState<{ staffId: string; count: string }[]>([{ staffId: '', count: '' }]);
+  const [daqqiOldDistributing, setDaqqiOldDistributing] = useState(false);
 
   // Collection role — online clients tab state
   const [collOnlineSearch, setCollOnlineSearch] = useState('');

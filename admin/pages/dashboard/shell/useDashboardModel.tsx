@@ -175,10 +175,6 @@ export function useDashboardModel() {
   const [daqqiSubSearch, setDaqqiSubSearch] = useState('');
   const [daqqiAccDateFrom, setDaqqiAccDateFrom] = useState('');
   const [daqqiAccDateTo, setDaqqiAccDateTo] = useState('');
-  const [subCsDistributing, setSubCsDistributing] = useState(false);
-  // Daqqi old-data distribution
-  const [daqqiOldDistribPlan, setDaqqiOldDistribPlan] = useState<{staffId:string;count:string}[]>([{staffId:'',count:''}]);
-  const [daqqiOldDistributing, setDaqqiOldDistributing] = useState(false);
   // Refund requests section state (shared with refund_requests tab)
   const {
     
@@ -712,8 +708,7 @@ export function useDashboardModel() {
     isSalesCollectionManager, salesOwnDaqqiRounds, setSalesOwnDaqqiRounds, onlineTeamMembers, salesDataLoading,
     fetchSalesData, staffNotifBadge, onlineMgrFollowupBadge, onlineMgrNewEventsBadge, branchQueryFilter,
     inboxUnreadCount, instituteBranches, notify, lectureCourseId, setLectureCourseId, daqqiSubSearch,
-    setDaqqiSubSearch, daqqiAccDateFrom, setDaqqiAccDateFrom, daqqiAccDateTo, setDaqqiAccDateTo, subCsDistributing,
-    setSubCsDistributing, daqqiOldDistribPlan, setDaqqiOldDistribPlan, daqqiOldDistributing, setDaqqiOldDistributing,
+    setDaqqiSubSearch, daqqiAccDateFrom, setDaqqiAccDateFrom, daqqiAccDateTo, setDaqqiAccDateTo,
     navigate, activeTabState, setActiveTabState, pendingProofsCount, onlineMgrAcademyOpen, setOnlineMgrAcademyOpen,
     activeDropdownGroup, setActiveDropdownGroup, dropdownRect, setDropdownRect, onlineUsers, kpiModal, setKpiModal,
     physicalBranch, setActiveTab, navigateToTab, activeTab, communityAdminTab, setCommunityAdminTab, filteredContent,
