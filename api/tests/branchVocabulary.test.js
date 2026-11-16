@@ -83,7 +83,7 @@ test('the admin enum matches the API', () => {
     'the admin and the API disagree about which branches exist');
 
   // And every one of them has an Arabic label, or a filter renders `undefined`.
-  const labels = /BRANCH_LABELS_AR: Record<BranchKey, string> = \{([\s\S]*?)\};/.exec(adminSrc)[1];
+  const labels = /BRANCH_LABELS_AR = [{]([^]*?)[}] as const;/.exec(read('shared/branchLabels.ts'))[1];
   for (const branch of adminBranches) {
     assert.match(labels, new RegExp(`${branch}:`), `${branch} has no Arabic label`);
   }

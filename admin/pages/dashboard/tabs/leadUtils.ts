@@ -1,6 +1,7 @@
 import type { LeadItem, LeadStatus } from '../../../types';
 import { cairoDay } from '../../../../shared/cairoDate';
 import { isOpenLeadStatus } from '../../../../shared/leadStatuses';
+import { BRANCH_LABELS_AR } from '../../../../shared/branchLabels';
 
 /**
  * How long a lead has gone without a follow-up, in tiers.
@@ -194,14 +195,7 @@ export const isContactedStatus = (status?: string | null): boolean => {
 export const interestLevelLabel = (value?: string | null): string =>
   IL_LABEL[normalizeInterestLevel(value)] || '';
 
-export const BRANCH_ENUM_LABELS: Record<string, string> = {
-  DAQQI: 'الدقي',
-  TAGAMOA: 'التجمع',
-  ONLINE_EGYPT: 'أونلاين - مصر',
-  ONLINE_SAUDI: 'أونلاين - السعودية',
-  ONLINE_ABROAD: 'أونلاين - خارج مصر',
-  OTHER: 'أخرى',
-};
+export const BRANCH_ENUM_LABELS: Record<string, string> = BRANCH_LABELS_AR;
 
 export const PIE_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#84cc16', '#f97316'];
 

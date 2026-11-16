@@ -122,7 +122,7 @@ export function FinancialOverviewPanel({
               </button>
               <button onClick={exportPaymentsExcel}
                 className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-900 border border-emerald-300 hover:bg-emerald-50 rounded-lg px-3 py-1.5 transition">
-                <FileText size={13} /> Excel — المدفوعات
+                <Download size={13} /> CSV — كل المدفوعات
               </button>
               <button onClick={exportExpensesPDF}
                 className="flex items-center gap-1.5 text-xs font-bold text-red-600 hover:text-red-800 border border-red-300 hover:bg-red-50 rounded-lg px-3 py-1.5 transition">

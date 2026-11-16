@@ -41,7 +41,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   // The accounts: the orders, and the clients the ?branch= filter and the
   // refund popup match them against. The expenses are not here: the screen asks the server for them a page at a time (useExpensesPage).
   orders: [], // the administration's desk is a page of the server's list (GET /api/admin/orders/page); an employee who keeps the accounts reads their own payments (GET /staff/payments)
-  financial: ['subscribers'], // the revenue breakdown and the expenses come from the server; the reports ask for the orders when they are asked for
+  financial: [], // every figure, list and export comes from the server
   // The branch's books: its expenses come from the server a page at a time (useExpensesPage); its clients' plans, the payments waiting for review and the person a payment is for
   // come from the server (FinancialBranchTab).
   daqqi_accounting: [],
@@ -52,8 +52,8 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   // قاعدة العملاء searches the server; «حجز» finds the row it booked among the
   // loaded clients and leads (Dashboard.tsx handleClientDbBook).
   client: ['subscribers', 'leads'],
-  refund_requests: ['subscribers'],
-  subscriptions: ['subscribers'],
+  refund_requests: [], // the refund desk searches the client on the server
+  subscriptions: [], // the sign-up analytics are the database's (GET /admin/subscriptions-summary)
   // Every part of it reads the server: the table, the board and the pools a page at a time, the reminders, the
   // counts and the performance figures as aggregates (LeadsTab.tsx). The 500 newest leads and clients it asked for
   // were 1 MB on the lab, and only ever a fallback that counted the page as the table.
@@ -98,8 +98,8 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   notifications: [],
   cx_team: [],
   consultation_calendar: [],
-  service_hub: ['contactMessages', 'subscribers'],
-  nps_dashboard: ['subscribers'],
+  service_hub: ['contactMessages'],
+  nps_dashboard: [], // the figures are the database's (GET /admin/nps-summary)
   contacts: ['contactMessages'],
   // Both applications pages read their own 50 from the server (join-us/ApplicationsBoard.tsx),
   // not the shared list — it is what the analytics screens count, and nothing here asks for it.
@@ -107,10 +107,10 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   lecturer_applications: [],
   // سجل النظام searches the log on the server; the full backup it offers
   // writes out the loaded lists.
-  activity: ['testimonials', 'subscribers', 'leads', 'discounts'], // the backup asks for the orders when it is clicked
+  activity: ['testimonials', 'discounts'], // the content backup's own lists; the clients, leads and payments files are written by the server when asked for
   // The academy (CoursesTab): each view asks for what it reads as well.
-  courses: ['subscribers'],
-  lectures: ['subscribers'],
+  courses: [], // client counts per course are the database's (GET /admin/course-enrollment-stats)
+  lectures: [],
   instructors: [],
   bundles: [],
   testimonials: ['testimonials'],

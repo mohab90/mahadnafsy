@@ -611,6 +611,12 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <article className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm flex flex-col gap-5">
+      {/* The server sends the newest 500 rounds (api/routes/daqqi-rounds.js); when that many are here, older ones exist and are not on this screen. */}
+      {ctxRounds.length >= 500 && (
+        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          الجدول بيعرض أحدث 500 روند بس — فيه رواندات أقدم مش ظاهرة هنا.
+        </div>
+      )}
       {/* Header */}
       <DaqqiScheduleHeader
         view={daqqiView}

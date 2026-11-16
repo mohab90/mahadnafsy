@@ -3,6 +3,7 @@ import { Award, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
 import { ROLE_LABELS, type RoleKey } from '../../../../constants/permissions';
+import { BRANCH_LABELS_AR } from '../../../../../shared/branchLabels';
 
 /**
  * «الأداء لكل موظف وكل فرع» on «لوحة KPI — المدير»: the period picker and the server's figures (GET /api/admin/kpi/performance, api/lib/performanceBoard.js).
@@ -23,9 +24,7 @@ type Performance = { from: string; to: string; employees: Person[]; branches: Br
 
 const RANGES = [['today', 'النهارده'], ['week', 'آخر 7 أيام'], ['month', 'الشهر'], ['custom', 'فترة محددة']] as const;
 type RangeKey = typeof RANGES[number][0];
-const BRANCHES: Record<string, string> = {
-  DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع', ONLINE_EGYPT: 'أونلاين مصر', ONLINE_SAUDI: 'أونلاين السعودية', ONLINE_ABROAD: 'أونلاين دولي', OTHER: 'أخرى',
-};
+const BRANCHES: Record<string, string> = BRANCH_LABELS_AR;
 const n = (value: number) => Math.round(value).toLocaleString('ar-EG-u-nu-latn');
 const minutes = (value: number | null) => (value === null ? '—' : value < 60 ? `${n(value)} د` : `${n(Math.round(value / 60))} س`);
 const roleLabel = (role: string) => ROLE_LABELS[role.toLowerCase() as RoleKey] || role || '—';

@@ -1,33 +1,21 @@
-import { useMemo } from 'react';
-import type { StaffMember, SubscriberItem } from '../../../../types';
-import { isCollected } from '../../../../lib/money';
-import { cairoDay } from '../../../../../shared/cairoDate';
+import { useEffect, useMemo, useState } from 'react';
+import type { StaffMember } from '../../../../types';
+import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { CRM_CHANGED_EVENT } from '../../../../lib/crmChanged';
 
-type ToEGP = (amount: number, currency: string) => number;
+interface RepRevenue { staffId: string; month: string; revenue: number }
 
+/**
+ * What each sales rep's clients paid per month comes from the server (GET /api/admin/finance/rep-commissions: the database adds up every client the rep holds);
+ * the commission is that revenue at the rep's rate. It used to add up the payments of the reps' clients among the first 500 the screen held.
+ * `failed` is true when the figures could not be read — the panel then says so instead of showing zeros.
+ */
 export function useFinancialCommissionsData(
   staffMembers: StaffMember[],
-  subscribers: SubscriberItem[],
   commissionMonth: string,
   commissionFrom: string,
   commissionTo: string,
-  toEGP: ToEGP,
 ) {
-  const commissionsData = useMemo(() =>
-    staffMembers
-      .filter((staff) => (staff.commissionRate || 0) > 0 && staff.status === 'active')
-      .map((rep) => {
-        const repSubs = subscribers.filter((subscriber) => subscriber.assignedSalesId === rep.id);
-        const revenue = repSubs
-          .flatMap((subscriber) => subscriber.paymentHistory || [])
-          .filter((payment) => cairoDay(payment.at).startsWith(commissionMonth)
-            && (!payment.status || payment.status === 'paid'))
-          .reduce((sum, payment) => sum + toEGP(payment.amount, payment.currency), 0);
-        const commission = Math.round(revenue * (rep.commissionRate || 0) / 100);
-        return { rep, revenue, commission };
-      }),
-  [staffMembers, subscribers, commissionMonth, toEGP]);
-
   const rangeMonths = useMemo(() => {
     const months: string[] = [];
     const [fromYear, fromMonth] = commissionFrom.split('-').map(Number);
@@ -46,22 +34,44 @@ export function useFinancialCommissionsData(
     return months;
   }, [commissionFrom, commissionTo]);
 
-  const rangeCommissionsData = useMemo(() => {
-    const reps = staffMembers.filter((staff) => (staff.commissionRate || 0) > 0 && staff.status === 'active');
-    return reps.map((rep) => {
-      const repSubs = subscribers.filter((subscriber) => subscriber.assignedSalesId === rep.id);
-      const allPayments = repSubs.flatMap((subscriber) => (subscriber.paymentHistory || []).filter(isCollected));
-      const byMonth = rangeMonths.map((month) => {
-        const revenue = allPayments
-          .filter((payment) => cairoDay(payment.at).startsWith(month))
-          .reduce((sum, payment) => sum + toEGP(payment.amount, payment.currency), 0);
-        return { month, revenue, commission: Math.round(revenue * (rep.commissionRate || 0) / 100) };
-      });
-      const totalRevenue = byMonth.reduce((sum, item) => sum + item.revenue, 0);
-      const totalCommission = byMonth.reduce((sum, item) => sum + item.commission, 0);
-      return { rep, byMonth, totalRevenue, totalCommission };
-    });
-  }, [staffMembers, subscribers, rangeMonths, toEGP]);
+  const [revenue, setRevenue] = useState<RepRevenue[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [stamp, setStamp] = useState(0);
+  const first = [commissionMonth, rangeMonths[0] ?? commissionMonth].sort()[0];
+  const last = [commissionMonth, rangeMonths[rangeMonths.length - 1] ?? commissionMonth].sort().reverse()[0];
+  useEffect(() => {
+    let current = true;
+    setFailed(false);
+    mysqlAdmin.adminGet<{ rows: RepRevenue[] }>(`/admin/finance/rep-commissions?from=${first}&to=${last}`)
+      .then(answer => { if (current) setRevenue(answer.rows); })
+      .catch(() => { if (current) { setRevenue([]); setFailed(true); } });
+    return () => { current = false; };
+  }, [first, last, stamp]);
+  useEffect(() => {
+    const onChanged = () => setStamp(value => value + 1);
+    window.addEventListener(CRM_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(CRM_CHANGED_EVENT, onChanged);
+  }, []);
 
-  return { commissionsData, rangeMonths, rangeCommissionsData };
+  const reps = useMemo(() => staffMembers.filter((staff) => (staff.commissionRate || 0) > 0 && staff.status === 'active'), [staffMembers]);
+  const revenueOf = (staffId: string, month: string) => revenue.filter(row => row.staffId === staffId && row.month === month).reduce((sum, row) => sum + row.revenue, 0);
+
+  const commissionsData = useMemo(() => reps.map((rep) => {
+    const repRevenue = revenueOf(rep.id, commissionMonth);
+    return { rep, revenue: repRevenue, commission: Math.round(repRevenue * (rep.commissionRate || 0) / 100) };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [reps, revenue, commissionMonth]);
+
+  const rangeCommissionsData = useMemo(() => reps.map((rep) => {
+    const byMonth = rangeMonths.map((month) => {
+      const monthRevenue = revenueOf(rep.id, month);
+      return { month, revenue: monthRevenue, commission: Math.round(monthRevenue * (rep.commissionRate || 0) / 100) };
+    });
+    const totalRevenue = byMonth.reduce((sum, item) => sum + item.revenue, 0);
+    const totalCommission = byMonth.reduce((sum, item) => sum + item.commission, 0);
+    return { rep, byMonth, totalRevenue, totalCommission };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [reps, revenue, rangeMonths]);
+
+  return { commissionsData, rangeMonths, rangeCommissionsData, failed };
 }

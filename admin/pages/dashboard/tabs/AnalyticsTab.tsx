@@ -7,7 +7,6 @@ import {
 import { useSiteData, useEnsureSiteLists } from '../../../context/SiteDataContext';
 import { fxRates } from '../../../lib/money';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
-import { normalizeOrders } from '../../../context/site-data-hooks/normalizeOrders';
 import { useAnalyticsSummary, type Money } from '../hooks/useAnalyticsSummary';
 import { toCsv, downloadCsvText, type CsvValue } from '../../../../shared/csv';
 import { CAIRO_TIME_ZONE, cairoDateOnly, cairoDaysAgo, cairoDay } from '../../../../shared/cairoDate';
@@ -21,6 +20,7 @@ interface Props { notify: NotifyFn; }
 const AnalyticsTab: React.FC<Props> = () => {
   const [section,   setSection]   = useState<Section>('all');
   const [timeRange, setTimeRange] = useState<TimeRange>('all');
+  const [exportError, setExportError] = useState('');
 
   const {
     courses, bundles, therapists, consultations,
@@ -155,12 +155,14 @@ const AnalyticsTab: React.FC<Props> = () => {
   const downloadReport = async () => {
     let csv = ''; let filename = `تقرير-${timeLabel}-${todayStr}`;
     if (section === 'all' || section === 'sales') {
-      // The rows are read when the file is asked for — the newest 2,000 orders and payments — not held on the screen.
-      const rows = normalizeOrders(await mysqlAdmin.listAllOrders(2000).catch(() => []));
-      const filteredOrders = rows.filter(o => o.status === 'paid' && inRange(o.paidAt || o.createdAt));
-      const h = ['رقم الطلب', 'العميل', 'المبلغ', 'العملة', 'بالجنيه', 'النوع', 'البند', 'التاريخ'];
-      const r = filteredOrders.map(o => [o.id?.slice(-8) || '', o.customerName || '', o.amount, o.currency, Math.round(toEGP(o.amount, o.currency)), o.type || '', o.itemTitle || '', cairoDay(o.paidAt || o.createdAt)]);
-      csv += toCsv([h, ...r] as CsvValue[][]);
+      // Every paid payment of the period, written by the server when the file is asked for (the whole table, not the newest 2,000 orders). A failed read stops the report:
+      // no file is made without the sales part.
+      const from = timeRange === 'today' ? todayStr : timeRange === 'yesterday' ? yesterdayStr : timeRange === '7d' ? days7Ago : timeRange === '30d' ? days30Ago : '';
+      const to = timeRange === 'yesterday' ? yesterdayStr : timeRange === 'all' ? '' : todayStr;
+      const query = new URLSearchParams({ status: 'paid' });
+      if (from) query.set('dateFrom', from);
+      if (to) query.set('dateTo', to);
+      csv += (await mysqlAdmin.adminDownloadCsv(`/admin/export/payments?${query.toString()}`)).trimEnd();
       if (section === 'sales') filename = `مبيعات-${timeLabel}-${todayStr}`;
     }
     if (section === 'all' || section === 'consultations') {
@@ -192,12 +194,13 @@ const AnalyticsTab: React.FC<Props> = () => {
 
   return (
     <div className="space-y-6 animate-fade-in" dir="rtl">
+      {exportError && <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{exportError}</div>}
 
       {/* HEADER: section tabs + time filter + KPIs */}
       <div className="bg-gradient-to-r from-primary-600 to-violet-600 rounded-2xl p-6 text-white">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h2 className="text-2xl font-extrabold flex items-center gap-2"><BarChart3 size={22} />تقارير وإحصاءات تفصيلية</h2>
-          <button onClick={() => { void downloadReport(); }} className="border border-white/30 bg-white/10 hover:bg-white/20 text-white rounded-xl px-4 py-2 text-sm font-bold flex items-center gap-2 transition">
+          <button onClick={() => { setExportError(''); downloadReport().catch(error => setExportError(error instanceof Error ? error.message : 'تعذر تصدير التقرير.')); }} className="border border-white/30 bg-white/10 hover:bg-white/20 text-white rounded-xl px-4 py-2 text-sm font-bold flex items-center gap-2 transition">
             <Download size={15} />تحميل التقرير CSV
           </button>
         </div>

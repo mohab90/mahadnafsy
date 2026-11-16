@@ -4,7 +4,7 @@
 //   GET /api/admin/dokki/overview    { clients, waiting } — the strip above «جدول الدقي»
 //   GET /api/admin/dokki/candidates  the clients a round's pickers offer, a page at a time, with every matching id
 //   GET /api/admin/dokki/clients     «عملاء الدقي» a page at a time: { rows, total, tabCounts, followCounts, figures }
-//   GET /api/admin/dokki/installment-clients  «حسابات الدقي» ← الأقساط: the branch's clients who hold an instalment plan
+//   GET /api/admin/finance/installments  «الحسابات» ← الأقساط: what is owed over every client with a plan, and a page of those clients
 // The schedule and «عملاء الدقي» used to stream the branch's whole client list with payments into the browser.
 
 const express = require('express');
@@ -15,7 +15,8 @@ const logger = require('../../lib/logger');
 const { parseLimit, parseOffset, sendRouteError, ymd } = require('../../lib/helpers');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../../middleware/auth');
 const { requireDaqqiAccess } = require('../../lib/daqqiAccess');
-const { requestedBranch, roundsScopeSql } = require('../../lib/physicalBranches');
+const { requestedBranch, roundsScopeSql, boundBranch } = require('../../lib/physicalBranches');
+const { installmentsSummary, installmentClientIds } = require('../../lib/installmentsOverview');
 const { ownOrPlaced } = require('../../lib/coursePlacement');
 const { cairoToday, addDaysToDateOnly } = require('../../lib/dates');
 const { buildView, readFilters } = require('../../lib/staffClientsView');
@@ -112,22 +113,24 @@ router.get('/api/admin/dokki/clients', ...guards, async (req, res) => {
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/dokki/clients]', e.message); sendRouteError(res, e); }
 });
 
-// «حسابات الدقي» ← «الأقساط»: the branch's clients with an instalment plan, in full (the plans, the payments), for the
-// screen's lists and its due-date exports. The accounts screen held the branch's whole client list to find them.
-router.get('/api/admin/dokki/installment-clients', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+// «الحسابات» ← «الأقساط» (every branch, or ?branch=): what is owed, counted by the database over all the clients with a plan, and a page of those clients in
+// full (?limit=&offset=). The screen added up the plans of the first 500 clients it held.
+router.get('/api/admin/finance/installments', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
   try {
-    const branch = requestedBranch(req);
+    const branch = req.query.branch ? requestedBranch(req) : (boundBranch(req) || null);
     const base = staffClientTools.activeClientsBase(req);
-    if (!base) return res.json([]);
-    const [rows] = await pool.query(
-      `SELECT s.id FROM subscribers s
-        WHERE s.tenant_id = ? AND (${base.where}) AND s.branch = ?
-          AND EXISTS (SELECT 1 FROM installment_plans ip WHERE ip.tenant_id = s.tenant_id AND ip.subscriber_id = s.id)
-        ORDER BY s.created_at DESC, s.id DESC LIMIT 1000`,
-      [req.tenantId, ...base.params, branch]
-    );
-    res.json(await staffClientTools.loadShapedByIds(req.tenantId, rows.map(row => row.id)));
-  } catch (e) { if (!e.statusCode) logger.error('[/api/admin/dokki/installment-clients]', e.message); sendRouteError(res, e); }
+    if (!base) return res.json({ summary: { byCurrency: [], plans: 0, clients: 0 }, rows: [], total: 0 });
+    const limit = parseLimit(req.query.limit, 25, 100);
+    const offset = parseOffset(req.query.offset || 0);
+    const today = cairoToday();
+    const who = req.staffRecord?.id || req.user?.uid || 'admin';
+    // held 15 s and dropped by the next write (the `figures:` family, lib/httpApp.js)
+    const [summary, ids] = await Promise.all([
+      cached(`figures:installments:${req.tenantId}:${branch || 'all'}:${who}:${today}`, 15 * 1000, () => installmentsSummary(pool, req.tenantId, base, branch, today)),
+      installmentClientIds(pool, req.tenantId, base, branch, limit, offset),
+    ]);
+    res.json({ summary, rows: await staffClientTools.loadShapedByIds(req.tenantId, ids), total: summary.clients });
+  } catch (e) { if (!e.statusCode) logger.error('[/api/admin/finance/installments]', e.message); sendRouteError(res, e); }
 });
 
 // «حسابات الدقي» ← «حسابات المحاضرين»: each lecturer of the branch for a month — every lecture with its basis, rate and fee, the retention lines, the totals and the warnings

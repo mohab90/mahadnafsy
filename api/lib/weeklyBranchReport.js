@@ -16,16 +16,13 @@
 
 const { pool } = require('./db');
 const { addDaysToDateOnly, cairoClock, cairoDayStartUtc, cairoToday, isValidDateOnly } = require('./dates');
-const { branchForId, normalizeBranch } = require('./branches');
+const { branchForId, normalizeBranch, BRANCH_LABELS_AR } = require('./branches');
 const { priorPaidTotalSql } = require('./itemMoney');
 const { getTenantSetting } = require('./tenantSettings');
 const outbox = require('./outbox');
 
 const BRANCHES = Object.freeze(['DAQQI', 'TAGAMOA', 'ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD']);
-const BRANCH_LABELS = Object.freeze({
-  DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع', ONLINE_EGYPT: 'أونلاين مصر',
-  ONLINE_SAUDI: 'أونلاين السعودية', ONLINE_ABROAD: 'أونلاين دولي', OTHER: 'من غير فرع',
-});
+const BRANCH_LABELS = Object.freeze({ ...BRANCH_LABELS_AR, OTHER: 'من غير فرع' });
 const AGING_BUCKETS = Object.freeze([
   ['0-30', 'من 0 لـ 30 يوم', 0, 30], ['31-60', 'من 31 لـ 60 يوم', 31, 60],
   ['61-90', 'من 61 لـ 90 يوم', 61, 90], ['90+', 'أكتر من 90 يوم', 91, Infinity],

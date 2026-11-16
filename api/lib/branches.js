@@ -89,8 +89,21 @@ function branchForId(value, fallback = 'OTHER') {
   return map[String(value || '')] || fallback;
 }
 
+// The wording of each branch for people — the same as shared/branchLabels.ts (a test holds the two equal).
+const BRANCH_LABELS_AR = Object.freeze({
+  DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع', ONLINE_EGYPT: 'أونلاين محلي (مصر)', ONLINE_SAUDI: 'أونلاين سعودي', ONLINE_ABROAD: 'أونلاين دولي', OTHER: 'أخرى',
+});
+
+/** A branch as a person reads it, whatever spelling the data carries; a value that is no branch comes back as it is, nothing as `fallback`. */
+function branchNameAr(value, fallback = '—') {
+  const key = normalizeBranch(String(value || '').replace(/^branch[-_]/i, ''));
+  return key ? BRANCH_LABELS_AR[key] : (String(value || '').trim() || fallback);
+}
+
 module.exports = {
   BRANCH_ALIASES,
+  BRANCH_LABELS_AR,
+  branchNameAr,
   branchForId,
   branchIdForBranch,
   defaultDigitalBranch,

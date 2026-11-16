@@ -753,6 +753,25 @@ export const mysqlAdmin = {
   },
   removeCourseDocument: (courseId: string, tier: CourseDocumentTier) => apiFetch<{ ok: boolean }>(`/admin/courses/${encodeURIComponent(courseId)}/documents/${tier}`, { method: 'DELETE' }, A),
   // ── Generic helpers (for ad-hoc admin endpoints) ──
+  /**
+   * A file the server writes row by row (api/lib/csvExport.js): the CSV text of the whole table or the days asked for. It throws — «تعذر التصدير» with the reason — when the server
+   * refuses, when the download breaks half-way (the server ends it on an error) or when what came back is not a CSV file, so no screen can save an empty or short file as if it were whole.
+   */
+  adminDownloadCsv: async (path: string): Promise<string> => {
+    const headers: Record<string, string> = {};
+    const token = getToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    let res: Response;
+    try { res = await fetch(`${API_BASE}${path}`, { headers, credentials: 'include', cache: 'no-store' }); }
+    catch { throw new Error('تعذر التصدير: لا يوجد اتصال بالخادم.'); }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({} as { error?: string }));
+      throw new Error(`تعذر التصدير: ${res.status === 403 ? 'ليس لديك صلاحية على هذا التصدير' : (body.error || `HTTP ${res.status}`)}`);
+    }
+    if (!(res.headers.get('content-type') || '').toLowerCase().includes('text/csv')) throw new Error('تعذر التصدير: رد الخادم ليس ملف CSV.');
+    try { return await res.text(); }
+    catch { throw new Error('تعذر التصدير: انقطع التحميل قبل اكتمال الملف — لم يتم إنشاء ملف.'); }
+  },
   adminGet: <T = AR>(path: string) => apiFetch<T>(path, {}, A),
   adminPost: <T = AR>(path: string, body: AR) => apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body) }, A),
   adminPatch: <T = AR>(path: string, body: AR) => apiFetch<T>(path, { method: 'PATCH', body: JSON.stringify(body) }, A),
@@ -1038,7 +1057,6 @@ export const mysqlAdmin = {
       operating: { inflows: number; outflows: number; refunds: number; netOperatingCashFlow: number };
       monthly: Array<{ month: string; revenue: number; refunds: number; expenses: number; netCashFlow: number }>;
     }>(`/admin/financial/cash-flow?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {}, A),
-  listAllInbox:            ()             => apiFetch<AR[]>('/admin/inbox', {}, A),
   listAllAutomationWorkflows: ()          => apiFetch<AR[]>('/admin/automation-workflows', {}, A),
   getSettings:             ()             => apiFetch<AR>('/admin/settings', {}, A),
   /** «اسأل AI»: the assistant that reads the system through functions on the server (api/routes/admin-ai-agent.js). */

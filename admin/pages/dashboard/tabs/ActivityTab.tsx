@@ -6,7 +6,7 @@ import type { ActivityLogItem } from '../../../types';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { promptDialog } from '../../../../shared/ui/promptDialog';
-import { downloadCsv as writeCsv } from '../../../../shared/csv';
+import { downloadCsv as writeCsv, downloadCsvText as writeCsvText } from '../../../../shared/csv';
 import { cairoDateTime } from '../../../../shared/cairoDate';
 
 interface Props {
@@ -76,7 +76,7 @@ function downloadCsv(filename: string, rows: LogRow[]) {
 const ActivityTab: React.FC<Props> = ({ isSalesOnly }) => {
   const {
     isAdmin, clearAllData, courses, bundles, lectures, chapters, therapists, testimonials,
-    subscribers, leads, staffMembers, consultations, communityPosts, communityLibraryItems,
+    staffMembers, consultations, communityPosts, communityLibraryItems,
     communityVideos, communityEvents, discounts, content,
   } = useSiteData();
 
@@ -89,6 +89,8 @@ const ActivityTab: React.FC<Props> = ({ isSalesOnly }) => {
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [exporting, setExporting] = useState('');
 
   // The search box waits for the typing to stop; the dropdowns apply at once.
   useEffect(() => {
@@ -112,6 +114,15 @@ const ActivityTab: React.FC<Props> = ({ isSalesOnly }) => {
   }, [filters]);
 
   useEffect(() => { void load(0); }, [load]);
+
+  // The whole table, written by the server a row at a time (GET /api/admin/export/…); a failed or broken download shows the reason and makes no file.
+  const exportAll = async (kind: 'subscribers' | 'leads' | 'payments', name: string) => {
+    setExporting(kind);
+    setExportError('');
+    try { writeCsvText(`${name}_${stamp}`, await mysqlAdmin.adminDownloadCsv(`/admin/export/${kind}`)); }
+    catch (err) { setExportError(err instanceof Error ? err.message : 'تعذر التصدير.'); }
+    finally { setExporting(''); }
+  };
 
   const actors = useMemo(() => ['المالك', ...staffMembers.map(member => member.name).filter(Boolean)], [staffMembers]);
 
@@ -190,26 +201,36 @@ const ActivityTab: React.FC<Props> = ({ isSalesOnly }) => {
             onClick={() => downloadCsv(`activity_logs_${stamp}.csv`, rows)}
             className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50"
           >
-            <Download size={14} /> CSV
+            <Download size={14} /> CSV — الصفوف المعروضة ({rows.length})
           </button>
           {isAdmin && (
             <button
               type="button"
               onClick={async () => {
-                // the orders are asked for now, for the file, instead of being downloaded every time this page opens
-                const orders = await mysqlAdmin.listAllOrders(2000).catch(() => []);
-                downloadJson(`backup_full_site_${stamp}.json`, {
-                _meta: { createdAt: new Date().toISOString(), version: '1.0' },
-                courses, bundles, lectures, chapters, therapists, testimonials, subscribers, leads,
-                staffMembers, consultations, orders, communityPosts, communityLibraryItems,
+                // The catalogue and the site's content only. The clients, leads and payments are tables of tens of thousands of rows: they are the three buttons beside this one,
+                // which the server writes in full — this file used to hold the newest 500 clients, 500 leads and 2,000 orders under the name «full backup».
+                downloadJson(`backup_site_content_${stamp}.json`, {
+                _meta: { createdAt: new Date().toISOString(), version: '2.0', excludes: ['subscribers', 'leads', 'orders', 'payments'] },
+                courses, bundles, lectures, chapters, therapists, testimonials,
+                staffMembers, consultations, communityPosts, communityLibraryItems,
                 communityVideos, communityEvents, discounts, content,
                 });
               }}
               className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
             >
-              <Database size={14} /> نسخة احتياطية
+              <Database size={14} /> نسخة المحتوى والكتالوج (JSON)
             </button>
           )}
+          {isAdmin && ([
+            ['subscribers', 'clients', 'كل العملاء'],
+            ['leads', 'leads', 'كل الليدز'],
+            ['payments', 'payments', 'كل المدفوعات'],
+          ] as const).map(([kind, name, label]) => (
+            <button key={kind} type="button" disabled={!!exporting} onClick={() => void exportAll(kind, name)}
+              className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
+              {exporting === kind ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {label} (CSV)
+            </button>
+          ))}
           {!isSalesOnly && (
             <button
               type="button"
@@ -226,6 +247,7 @@ const ActivityTab: React.FC<Props> = ({ isSalesOnly }) => {
         </div>
       </div>
 
+      {exportError && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{exportError}</div>}
       <div className="rounded-lg border border-gray-200 bg-white p-4">
         <div className="grid gap-3 md:grid-cols-4">
           <label className="relative md:col-span-2">

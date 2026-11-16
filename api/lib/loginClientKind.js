@@ -11,15 +11,9 @@
  * One query for the clients and one for the leads, for a whole page of rows.
  */
 const { matchingSpellings } = require('./phoneNumber');
+const { BRANCH_LABELS_AR } = require('./branches');
 
-const BRANCH_LABELS = {
-  ONLINE_EGYPT: 'أونلاين محلي',
-  ONLINE_ABROAD: 'أونلاين دولي',
-  ONLINE_SAUDI: 'أونلاين سعودي',
-  DAQQI: 'الدقي',
-  TAGAMOA: 'التجمع',
-};
-const branchLabel = branch => BRANCH_LABELS[String(branch || '').toUpperCase()] || 'أونلاين محلي';
+const branchLabel = branch => BRANCH_LABELS_AR[String(branch || '').toUpperCase()] || BRANCH_LABELS_AR.ONLINE_EGYPT;
 
 /**
  * @param db  pool
@@ -100,4 +94,4 @@ async function clientKinds(db, { tenantId, people }) {
   return result;
 }
 
-module.exports = { BRANCH_LABELS, branchLabel, clientKinds };
+module.exports = { branchLabel, clientKinds };

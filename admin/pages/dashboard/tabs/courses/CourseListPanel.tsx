@@ -1,6 +1,7 @@
 import React from 'react';
 import { BarChart3, BookOpen, Eye, Radio, Search, TrendingUp, Users, Video } from 'lucide-react';
-import type { Course, CourseLectureItem, SubscriberItem } from '../../../../types';
+import type { Course, CourseLectureItem } from '../../../../types';
+import type { CourseEnrollmentStats } from './useCourseEnrollmentStats';
 import { cdnImg } from '../../../../../shared/img';
 
 type AccessStats = {
@@ -13,7 +14,8 @@ interface Props {
   courses: Course[];
   filteredCourses: Course[];
   lecturesCount: number;
-  subscribers: SubscriberItem[];
+  /** counted by the database over every client; null while it loads or when it could not be read */
+  enrollment: CourseEnrollmentStats | null;
   search: string;
   onSearchChange: (value: string) => void;
   getCourseLectures: (courseId: string) => CourseLectureItem[];
@@ -32,27 +34,11 @@ const safeStoredImageSrc = (image: string | undefined) => {
   return value;
 };
 
-const countAccessMode = (subscribers: SubscriberItem[], mode: keyof AccessStats) => (
-  subscribers
-    .flatMap((subscriber) => Object.values(subscriber.courseAccess || {}))
-    .filter((entry) => {
-      if (entry === 'full') return mode === 'full';
-      if (entry === 'preview' || !entry) return mode === 'preview';
-      return entry.mode === mode;
-    }).length
-);
-
-const normalizeAccessMode = (entry?: NonNullable<SubscriberItem['courseAccess']>[string]) => {
-  if (entry === 'full') return 'full';
-  if (entry === 'preview' || !entry) return 'preview';
-  return entry.mode || 'preview';
-};
-
 export function CourseListPanel({
   courses,
   filteredCourses,
   lecturesCount,
-  subscribers,
+  enrollment,
   search,
   onSearchChange,
   getCourseLectures,
@@ -64,25 +50,8 @@ export function CourseListPanel({
   onDeleteCourse,
   notifyMissingLiveUrl,
 }: Props) {
-  const courseAccessStatsMap = React.useMemo(() => {
-    const map = new Map<string, AccessStats>();
-    courses.forEach((course) => {
-      map.set(course.id, { full: 0, preview: 0, limited: 0 });
-    });
-    subscribers.forEach((subscriber) => {
-      (subscriber.enrolledCourseIds || []).forEach((courseId) => {
-        const stats = map.get(courseId);
-        if (!stats) return;
-        const mode = normalizeAccessMode(subscriber.courseAccess?.[courseId]);
-        if (mode === 'full') stats.full++;
-        else if (mode === 'limited') stats.limited++;
-        else stats.preview++;
-      });
-    });
-    return map;
-  }, [courses, subscribers]);
-
-  const getCourseAccessStats = (courseId: string) => courseAccessStatsMap.get(courseId) ?? { full: 0, preview: 0, limited: 0 };
+  const getCourseAccessStats = (courseId: string) => enrollment?.byCourse[courseId] ?? { full: 0, preview: 0, limited: 0 };
+  const totalOf = (mode: keyof AccessStats) => (enrollment ? enrollment.totals[mode].toLocaleString('ar-EG-u-nu-latn') : '…');
 
   return (
     <>
@@ -97,15 +66,15 @@ export function CourseListPanel({
         </div>
         <div className="bg-gray-50 border border-gray-200 rounded-xl p-3">
           <p className="text-xs text-gray-500">مشتركين Full</p>
-          <p className="text-2xl font-extrabold text-green-700">{countAccessMode(subscribers, 'full')}</p>
+          <p className="text-2xl font-extrabold text-green-700">{totalOf('full')}</p>
         </div>
         <div className="bg-gray-50 border border-gray-200 rounded-xl p-3">
           <p className="text-xs text-gray-500">مشتركين Preview</p>
-          <p className="text-2xl font-extrabold text-amber-700">{countAccessMode(subscribers, 'preview')}</p>
+          <p className="text-2xl font-extrabold text-amber-700">{totalOf('preview')}</p>
         </div>
         <div className="bg-gray-50 border border-gray-200 rounded-xl p-3">
           <p className="text-xs text-gray-500">مشتركين Limited</p>
-          <p className="text-2xl font-extrabold text-blue-700">{countAccessMode(subscribers, 'limited')}</p>
+          <p className="text-2xl font-extrabold text-blue-700">{totalOf('limited')}</p>
         </div>
       </div>
 
@@ -124,8 +93,8 @@ export function CourseListPanel({
       <div className="space-y-3 max-h-[560px] overflow-auto">
         {filteredCourses.map((course) => {
           const lectureCount = getCourseLectures(course.id).length;
-          const enrolled = subscribers.filter((subscriber) => subscriber.enrolledCourseIds.includes(course.id)).length;
           const accessStats = getCourseAccessStats(course.id);
+          const enrolled = accessStats.full + accessStats.preview + accessStats.limited;
           const thumbnailSrc = safeStoredImageSrc(course.thumbnail);
 
           return (

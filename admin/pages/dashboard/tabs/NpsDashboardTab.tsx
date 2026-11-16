@@ -1,65 +1,55 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Star, TrendingUp, Users, Award } from 'lucide-react';
 import { useSiteData } from '../../../context/SiteDataContext';
+import { mysqlAdmin } from '../../../lib/mysqlapi';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
 type NpsPeriod = 'month' | 'quarter' | 'year';
 
-// NPS Score from subscriber status distribution
-// Active/paid = promoters (score 9-10), late/paused = passives (7-8), blocked/refunded = detractors (0-6)
+// NPS Score from the clients' lifecycle: finished = promoters (score 9-10), learning or paused = passives (7-8), refunded = detractors (0-6)
 function calcNPS(promoters: number, passives: number, detractors: number) {
   const total = promoters + passives + detractors;
   if (total === 0) return 0;
   return Math.round(((promoters - detractors) / total) * 100);
 }
 
+interface Split { promoters: number; passives: number; detractors: number }
+interface NpsAnswer extends Split { courses: Array<Split & { courseId: string }>; trend: Array<Split & { month: string }> }
+
 const NpsDashboardTab: React.FC<Props> = () => {
-  const { subscribers, courses } = useSiteData();
+  const { courses } = useSiteData();
   const [selectedCourse, setSelectedCourse] = useState<string>('all');
   const [period, setPeriod] = useState<NpsPeriod>('month');
+  const [answer, setAnswer] = useState<NpsAnswer | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  // Frozen at mount. As a bare Date.now() this moved every render, so `cutoff`
-  // was a new millisecond-precision string every render too — and since the memo
-  // below depends on cutoff, it recomputed the whole NPS breakdown every render
-  // instead of only when the filters change.
-  const NOW = useMemo(() => Date.now(), []);
-  const periodMs = period === 'month' ? 30 : period === 'quarter' ? 90 : 365;
-  const cutoff = new Date(NOW - periodMs * 86400000).toISOString();
+  // Counted by the database over every client (GET /api/admin/nps-summary), not over the first 500 the screen used to hold.
+  useEffect(() => {
+    let current = true;
+    setFailed(false);
+    const query = new URLSearchParams({ period });
+    if (selectedCourse !== 'all') query.set('courseId', selectedCourse);
+    mysqlAdmin.adminGet<NpsAnswer>(`/admin/nps-summary?${query.toString()}`)
+      .then(result => { if (current) setAnswer(result); })
+      .catch(() => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [period, selectedCourse]);
 
   const { nps, promoters, passives, detractors, total, courseBreakdown, trend } = useMemo(() => {
-    let filtered = subscribers.filter(s => s.createdAt >= cutoff);
-    if (selectedCourse !== 'all') filtered = filtered.filter(s => s.enrolledCourseIds.includes(selectedCourse));
-
-    const pro = filtered.filter(s => s.status === 'active_paid' || s.status === 'finished').length;
-    const pas = filtered.filter(s => s.status === 'active' || s.status === 'active_new' || s.status === 'active_late' || s.status === 'paused').length;
-    const det = filtered.filter(s => s.status === 'blocked' || s.status === 'refunded').length;
-    const tot = pro + pas + det;
-
-    // Course breakdown
+    const split = answer ?? { promoters: 0, passives: 0, detractors: 0, courses: [], trend: [] };
+    const tot = split.promoters + split.passives + split.detractors;
     const breakdown = courses.slice(0, 8).map(c => {
-      const csubs = subscribers.filter(s => s.enrolledCourseIds.includes(c.id) && s.createdAt >= cutoff);
-      const cp = csubs.filter(s => s.status === 'active_paid' || s.status === 'finished').length;
-      const ca = csubs.filter(s => ['active', 'active_new', 'active_late', 'paused'].includes(s.status)).length;
-      const cd = csubs.filter(s => s.status === 'blocked' || s.status === 'refunded').length;
-      return { course: c, nps: calcNPS(cp, ca, cd), count: csubs.length, promoters: cp, detractors: cd };
-    }).filter(b => b.count > 0).sort((a, b) => b.nps - a.nps);
-
-    // 6-month trend (simulated from cohorts)
-    const months = Array.from({ length: 6 }, (_, i) => {
-      const d = new Date(NOW - (5 - i) * 30 * 86400000);
-      const label = `${d.getMonth() + 1}/${d.getFullYear().toString().slice(2)}`;
-      const start = new Date(d.getFullYear(), d.getMonth(), 1).toISOString();
-      const end = new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString();
-      const msubs = subscribers.filter(s => s.createdAt >= start && s.createdAt <= end);
-      const mp = msubs.filter(s => s.status === 'active_paid' || s.status === 'finished').length;
-      const ma = msubs.filter(s => ['active', 'active_new', 'active_late', 'paused'].includes(s.status)).length;
-      const md = msubs.filter(s => s.status === 'blocked' || s.status === 'refunded').length;
-      return { label, nps: calcNPS(mp, ma, md), count: msubs.length };
-    });
-
-    return { nps: calcNPS(pro, pas, det), promoters: pro, passives: pas, detractors: det, total: tot, courseBreakdown: breakdown, trend: months };
-  }, [subscribers, courses, selectedCourse, cutoff, NOW]);
+      const found = split.courses.find(row => row.courseId === c.id);
+      const cp = found?.promoters ?? 0; const ca = found?.passives ?? 0; const cd = found?.detractors ?? 0;
+      return { course: c, nps: calcNPS(cp, ca, cd), count: cp + ca + cd, promoters: cp, detractors: cd };
+    }).filter(row => row.count > 0).sort((x, y) => y.nps - x.nps);
+    const months = split.trend.map(row => ({
+      label: `${Number(row.month.slice(5))}/${row.month.slice(2, 4)}`,
+      nps: calcNPS(row.promoters, row.passives, row.detractors), count: row.promoters + row.passives + row.detractors,
+    }));
+    return { nps: calcNPS(split.promoters, split.passives, split.detractors), promoters: split.promoters, passives: split.passives, detractors: split.detractors, total: tot, courseBreakdown: breakdown, trend: months };
+  }, [answer, courses]);
 
   const npsColor = nps >= 50 ? 'text-green-600' : nps >= 20 ? 'text-yellow-600' : nps >= 0 ? 'text-orange-600' : 'text-red-600';
   const npsBg = nps >= 50 ? 'from-green-600 to-emerald-500' : nps >= 20 ? 'from-yellow-600 to-amber-500' : nps >= 0 ? 'from-orange-600 to-amber-500' : 'from-red-700 to-rose-600';
@@ -72,6 +62,7 @@ const NpsDashboardTab: React.FC<Props> = () => {
 
   return (
     <div className="space-y-5" dir="rtl">
+      {failed && <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">تعذر تحميل لوحة NPS — الأرقام المعروضة غير محدّثة.</div>}
       {/* Header */}
       <div className={`bg-gradient-to-l ${npsBg} rounded-2xl p-5 text-white`}>
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -142,7 +133,7 @@ const NpsDashboardTab: React.FC<Props> = () => {
           {courses.slice(0, 20).map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>
         <div className="mr-auto flex items-center gap-2 text-sm text-gray-500">
-          <Users size={14} /> {total} مشترك محلل
+          <Users size={14} /> {total.toLocaleString('ar-EG-u-nu-latn')} مشترك محلل
         </div>
       </div>
 

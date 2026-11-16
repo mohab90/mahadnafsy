@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Send, Check, CheckCircle, Users, Award, Star, Heart, Briefcase, GraduationCap, MapPin, Clock } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
+import { BRANCH_LABELS_AR } from '../../shared/branchLabels';
 import { useSeo } from '../lib/useSeo';
 
 type JobPosting = {
@@ -12,8 +13,8 @@ type JobPosting = {
 
 const EMP_LABEL: Record<string, string> = { full_time: 'دوام كامل', part_time: 'دوام جزئي', contract: 'عقد', remote: 'عن بُعد', internship: 'تدريب' };
 const BRANCH_LABEL: Record<string, string> = {
-  DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع', ONLINE_EGYPT: 'أونلاين محلي (مصر)', ONLINE_SAUDI: 'أونلاين سعودي', ONLINE_ABROAD: 'أونلاين دولي', OTHER: 'أخرى',
-  daqqi: 'فرع الدقي', tagamoa: 'فرع التجمع', online_egypt: 'أونلاين محلي (مصر)', online_saudi: 'أونلاين سعودي', online_abroad: 'أونلاين دولي', other: 'أخرى',
+  ...BRANCH_LABELS_AR,
+  ...Object.fromEntries(Object.entries(BRANCH_LABELS_AR).map(([key, label]) => [key.toLowerCase(), label])),
   tanta_admin: 'الفرع الإداري - طنطا',
 };
 

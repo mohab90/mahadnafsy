@@ -15,17 +15,30 @@ type Member = { subscriberId: string; name: string; email: string; status: strin
 interface Props {
   courseId: string;
   courses: Course[];
-  subscribers: SubscriberItem[];
   notify: Notify;
 }
 
 const emptyDraft = { title: '', startsAt: '', endsAt: '', maxStudents: '' };
 
-export function CourseCohortsPanel({ courseId, courses, subscribers, notify }: Props) {
+export function CourseCohortsPanel({ courseId, courses, notify }: Props) {
   const [cohorts, setCohorts] = useState<Cohort[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
   const [subscriberId, setSubscriberId] = useState('');
+  // Who can be added is searched on the server while the person types (any client, not the first 500 the screen held).
+  const [clientSearch, setClientSearch] = useState('');
+  const [candidates, setCandidates] = useState<SubscriberItem[]>([]);
+  useEffect(() => {
+    const term = clientSearch.trim();
+    if (term.length < 2) { setCandidates([]); return undefined; }
+    let current = true;
+    const timer = window.setTimeout(() => {
+      mysqlAdmin.adminGet<SubscriberItem[]>(`/staff/subscribers?limit=30&q=${encodeURIComponent(term)}`)
+        .then(rows => { if (current) setCandidates(rows); })
+        .catch(() => { if (current) setCandidates([]); });
+    }, 300);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [clientSearch]);
   const [draft, setDraft] = useState(emptyDraft);
   const [busy, setBusy] = useState(false);
 
@@ -121,9 +134,10 @@ export function CourseCohortsPanel({ courseId, courses, subscribers, notify }: P
             <>
               <CoursePrerequisitesPanel subjectType="cohort" subjectId={selectedId} courses={courses} notify={notify} compact />
               <div className="flex flex-col md:flex-row gap-2 mb-3">
+                <input className="flex-1 border rounded-lg px-3 py-2 text-sm" placeholder="ابحث عن عميل بالاسم أو الهاتف أو البريد" value={clientSearch} onChange={event => { setClientSearch(event.target.value); setSubscriberId(''); }} />
                 <select className="flex-1 border rounded-lg px-3 py-2 text-sm" value={subscriberId} onChange={event => setSubscriberId(event.target.value)}>
-                  <option value="">اختر عميلًا لإضافته</option>
-                  {subscribers.filter(subscriber => !memberIds.has(subscriber.id)).map(subscriber => (
+                  <option value="">{clientSearch.trim().length < 2 ? 'اكتب حرفين على الأقل للبحث' : candidates.length ? 'اختر عميلًا لإضافته' : 'لا يوجد عميل بهذا البحث'}</option>
+                  {candidates.filter(subscriber => !memberIds.has(subscriber.id)).map(subscriber => (
                     <option key={subscriber.id} value={subscriber.id}>{subscriber.name} — {subscriber.email}</option>
                   ))}
                 </select>

@@ -6,6 +6,7 @@ const router = Router();
 router.use(require('./admin/catalog'));
 router.use(require('./admin/stafflists'));
 router.use(require('./admin/dokkiclients'));
+router.use(require('./admin/clientFigures'));
 router.use(require('./admin/analyticssummary'));
 router.use(require('./admin/analyticsscreens'));
 router.use(require('./admin/subscribers'));

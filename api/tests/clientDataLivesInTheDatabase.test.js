@@ -48,7 +48,7 @@ test('the Dokki screens ask the server for their clients; none streams the branc
   assert.doesNotMatch(runtime, /loadBranchSubscribers|streamSubscribers/);
   assert.doesNotMatch(read('admin/lib/mysqlapi.ts'), /streamSubscribers|streamPages|countSubscribers/);
   const routes = read('api/routes/admin/dokkiclients.js');
-  for (const path of ['overview', 'candidates', 'clients', 'installment-clients']) {
+  for (const path of ['overview', 'candidates', 'clients']) {
     assert.ok(routes.includes(`/api/admin/dokki/${path}'`), path);
   }
   assert.ok(read('api/routes/admin/analyticssummary.js').includes("'/api/admin/analytics-summary'"));

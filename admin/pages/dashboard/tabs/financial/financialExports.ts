@@ -1,7 +1,6 @@
-import { exportToExcel, exportToPDF, fmtCurrency, fmtDate } from '../../../../lib/exportUtils';
-import { cairoDateOnly, cairoDay } from '../../../../../shared/cairoDate';
-import type { ExpenseItem, OrderItem, SubscriberItem } from '../../../../types';
-import { isOnlinePaidOrder } from '../../../../context/site-data-hooks/normalizeOrders';
+import { exportToPDF, fmtCurrency, fmtDate } from '../../../../lib/exportUtils';
+import { cairoDateOnly } from '../../../../../shared/cairoDate';
+import type { ExpenseItem } from '../../../../types';
 import { toCsv, downloadCsv, downloadCsvText, type CsvValue } from '../../../../../shared/csv';
 
 type ContentMap = Record<string, string>;
@@ -26,84 +25,36 @@ const toEgpWith = (content: ContentMap) => {
 export const exportCSV = (filename: string, rows: string[][], headers: string[]) =>
   downloadCsv(filename, [headers, ...rows]);
 
+/**
+ * «CSV شامل»: the ledger's official totals, EVERY payment on the books (the server's file — GET /api/admin/export/payments, all of it, not the last 2,000 orders and
+ * the first 500 clients' payments it was made of) and the expenses.
+ */
 export function exportFullFinancialReport(params: {
   content: ContentMap;
-  orders: OrderItem[];
-  subscribers: SubscriberItem[];
+  paymentsCsv: string;
   expenses: ExpenseItem[];
   officialTotals: { totalRevenue: number; totalExpenses: number; netProfit: number; margin: number };
 }) {
-  const { content, orders, subscribers, expenses, officialTotals } = params;
+  const { content, paymentsCsv, expenses, officialTotals } = params;
   const toEGP = toEgpWith(content);
   const sections: string[] = [];
   // Several tables stacked in one file, separated by a blank line — so the
   // rows are turned into text here and handed over as text.
   const row = (...cols: CsvValue[]) => toCsv([cols]);
 
+  expenses.forEach(expense => { toEGP(expense.amount, expense.currency); });
   sections.push('=== ملخص مالي ===');
   sections.push(row('الإيرادات الإجمالية (ج.م)', 'المصروفات الإجمالية (ج.م)', 'صافي الربح (ج.م)', 'هامش الربح %'));
-
-  const paidOnlineOrders = orders.filter(isOnlinePaidOrder);
-  const manualPayments = subscribers.flatMap(subscriber =>
-    (subscriber.paymentHistory ?? []).filter(payment =>
-      (!payment.status || payment.status === 'paid') &&
-      (payment.paymentMethod || '') !== 'online_paymob' &&
-      !(payment.paymentMethod || '').includes('Paymob')
-    )
-  );
-
-  paidOnlineOrders.forEach(order => { toEGP(order.amount, order.currency); });
-  manualPayments.forEach(payment => { toEGP(payment.amount, payment.currency); });
-  expenses.forEach(expense => { toEGP(expense.amount, expense.currency); });
-  const totalRevenue = officialTotals.totalRevenue;
-  const totalExpenses = officialTotals.totalExpenses;
-  const netProfit = officialTotals.netProfit;
   sections.push(row(
-    Math.round(totalRevenue),
-    Math.round(totalExpenses),
-    Math.round(netProfit),
+    Math.round(officialTotals.totalRevenue),
+    Math.round(officialTotals.totalExpenses),
+    Math.round(officialTotals.netProfit),
     `${officialTotals.margin}%`,
   ));
   sections.push('');
 
-  sections.push('=== المدفوعات ===');
-  sections.push(row('التاريخ', 'العميل', 'الخدمة', 'المبلغ (ج.م)', 'العملة', 'المبلغ المحوّل (ج.م)', 'القناة', 'الموظف', 'ملاحظة', 'النوع'));
-  for (const order of paidOnlineOrders) {
-    sections.push(row(
-      cairoDay(order.paidAt || order.createdAt),
-      order.customerName || '—',
-      order.itemTitle || '—',
-      order.amount,
-      order.currency,
-      Math.round(toEGP(order.amount, order.currency)),
-      'أونلاين Paymob',
-      (order as unknown as Record<string, unknown>).staffName as string || '—',
-      order.transactionId ? `#${order.transactionId}` : '—',
-      'أونلاين',
-    ));
-  }
-
-  for (const subscriber of subscribers) {
-    const rows = (subscriber.paymentHistory ?? []).filter(payment =>
-      (!payment.status || payment.status === 'paid') &&
-      (payment.paymentMethod || '') !== 'online_paymob' &&
-      !(payment.paymentMethod || '').includes('Paymob')
-    );
-    for (const payment of rows) {
-      sections.push(row(
-        cairoDay(payment.at),
-        subscriber.name,
-        payment.paymentType || 'دفعة',
-        payment.amount,
-        payment.currency || 'EGP',
-        Math.round(toEGP(payment.amount, payment.currency || 'EGP')),
-        payment.paymentMethod || 'غير محدد',
-        payment.staffName || '—',
-        payment.note || '—',
-        'يدوي',
-      ));
-    }
-  }
+  sections.push('=== المدفوعات (كل الدفعات) ===');
+  sections.push(paymentsCsv.trimEnd());
   sections.push('');
 
   sections.push('=== المصروفات ===');
@@ -112,61 +63,12 @@ export function exportFullFinancialReport(params: {
     sections.push(row(expense.date, expense.category, expense.description, expense.amount, expense.currency, Math.round(toEGP(expense.amount, expense.currency))));
   }
 
-  downloadCsvText(`تقرير-مالي-شامل-${cairoDateOnly()}`, sections.join('\n'));
+  downloadCsvText(`تقرير-مالي-شامل-${cairoDateOnly()}`, sections.join(String.fromCharCode(10)));
 }
 
-export function exportPaymentsExcelReport(params: {
-  content: ContentMap;
-  orders: OrderItem[];
-  subscribers: SubscriberItem[];
-}) {
-  const { content, orders, subscribers } = params;
-  const toEGP = toEgpWith(content);
-  type PaymentRow = { date: string; client: string; service: string; amount: string; currency: string; egp: string; channel: string; staff: string; note: string };
-  const rows: PaymentRow[] = [];
-
-  for (const subscriber of subscribers) {
-    for (const payment of (subscriber.paymentHistory ?? []).filter(payment => !payment.status || payment.status === 'paid')) {
-      rows.push({
-        date: cairoDay(payment.at),
-        client: subscriber.name,
-        service: payment.paymentType || 'دفعة',
-        amount: String(payment.amount),
-        currency: payment.currency || 'EGP',
-        egp: String(Math.round(toEGP(payment.amount, payment.currency || 'EGP'))),
-        channel: payment.paymentMethod || '—',
-        staff: payment.staffName || '—',
-        note: payment.note || '',
-      });
-    }
-  }
-
-  for (const order of orders.filter(item => item.status === 'paid')) {
-    rows.push({
-      date: cairoDay(order.paidAt || order.createdAt),
-      client: order.customerName || '—',
-      service: order.itemTitle || '—',
-      amount: String(order.amount),
-      currency: order.currency,
-      egp: String(Math.round(toEGP(order.amount, order.currency))),
-      channel: 'Paymob',
-      staff: '—',
-      note: order.transactionId ? `#${order.transactionId}` : '',
-    });
-  }
-
-  rows.sort((a, b) => b.date.localeCompare(a.date));
-  void exportToExcel(rows, [
-    { header: 'التاريخ', key: 'date', width: 12 },
-    { header: 'العميل', key: 'client', width: 25 },
-    { header: 'الخدمة', key: 'service', width: 20 },
-    { header: 'المبلغ', key: 'amount', width: 12 },
-    { header: 'العملة', key: 'currency', width: 8 },
-    { header: 'بالجنيه', key: 'egp', width: 14 },
-    { header: 'القناة', key: 'channel', width: 14 },
-    { header: 'الموظف', key: 'staff', width: 18 },
-    { header: 'ملاحظة', key: 'note', width: 25 },
-  ], { filename: `المدفوعات-${cairoDateOnly()}`, title: 'تقرير المدفوعات' });
+/** «CSV — كل المدفوعات»: the server's file of every payment, as it came. */
+export function exportPaymentsCsv(paymentsCsv: string) {
+  downloadCsvText(`المدفوعات-${cairoDateOnly()}`, paymentsCsv);
 }
 
 export function exportExpensesPdfReport(expenses: ExpenseItem[]) {

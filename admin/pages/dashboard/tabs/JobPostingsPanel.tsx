@@ -3,6 +3,7 @@ import { Briefcase, ChevronDown, Plus, Trash2, Pencil, X, Loader2, ExternalLink,
 import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
 import { JobApplicantsPanel } from './JobApplicantsPanel';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
+import { BRANCH_LABELS_AR } from '../../../../shared/branchLabels';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Job { id: string; title: string; branch: string | null; employment_type: string; description: string | null; requirements: string | null; salary_min: number | null; salary_max: number | null; status: string; applicant_count?: number; created_at?: string; }
@@ -12,10 +13,7 @@ const blank = (): Partial<Job> => ({ title: '', branch: null, employment_type: '
 // Static fallback only — kept in case the branches table is ever empty
 // (should not happen once seeded, but a job posting UI showing zero branch
 // options with no explanation would be a confusing regression).
-const FALLBACK_BRANCH_LABELS: Record<string, string> = {
-  DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع', ONLINE_EGYPT: 'أونلاين محلي (مصر)',
-  ONLINE_SAUDI: 'أونلاين سعودي', ONLINE_ABROAD: 'أونلاين دولي', OTHER: 'أخرى',
-};
+const FALLBACK_BRANCH_LABELS: Record<string, string> = BRANCH_LABELS_AR;
 
 export default function JobPostingsPanel({ notify }: { notify: Notify }) {
   const [jobs, setJobs] = useState<Job[]>([]);
