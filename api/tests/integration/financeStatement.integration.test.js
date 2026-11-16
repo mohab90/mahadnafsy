@@ -94,7 +94,7 @@ test('September: collected, less refunds and expenses, and what the team is stil
   assert.equal(s.current.afterTeam, 2850);
   assert.equal(s.previous.collected, 2000);
   assert.deepEqual(s.byBranch.map(r => [r.key, r.amount]), [['DAQQI', 3000], ['ONLINE_EGYPT', 1500]]);
-  assert.deepEqual(s.expensesByCategory.map(r => r.key), ['RENT', 'MARKETING']);
+  assert.deepEqual(s.expensesByCategory.map(r => r.key), ['إيجار', 'تسويق']); // the category's Arabic name, never its code
   assert.equal(s.topItems[0].name, 'دبلومة العلاج المعرفي');
   assert.equal(s.series.unit, 'day');
   assert.equal(s.series.points.length, 30);
