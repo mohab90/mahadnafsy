@@ -644,8 +644,6 @@ const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffPermissi
   tagamoa_accounting: 'view_financial',
   tagamoa_stats:      'manage_daqqi',
   tagamoa_attendance: 'manage_daqqi',
-  waitlist:           'manage_daqqi',
-  tagamoa_waitlist:   'manage_daqqi',
   courses:            'view_courses',
   lectures:           'manage_lectures',
   instructors:        'manage_instructors',

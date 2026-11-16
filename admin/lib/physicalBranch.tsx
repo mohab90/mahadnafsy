@@ -33,11 +33,9 @@ export function PhysicalBranchProvider({ branch, children }: { branch: PhysicalB
 export const usePhysicalBranch = () => useContext(Context);
 
 /**
- * A Tagamoa tab and the Dokki screen it shows: tagamoa_schedule → daqqi_schedule,
- * tagamoa_waitlist → waitlist. Any other tab is itself, at Dokki.
+ * A Tagamoa tab and the Dokki screen it shows: tagamoa_schedule → daqqi_schedule. Any other tab is itself, at Dokki.
  */
 export function screenForTab(tab: string): { screen: string; branch: PhysicalBranchKey } {
-  if (tab === 'tagamoa_waitlist') return { screen: 'waitlist', branch: 'TAGAMOA' };
   if (tab.startsWith('tagamoa_')) return { screen: `daqqi_${tab.slice('tagamoa_'.length)}`, branch: 'TAGAMOA' };
   return { screen: tab, branch: 'DAQQI' };
 }
@@ -45,7 +43,6 @@ export function screenForTab(tab: string): { screen: string; branch: PhysicalBra
 /** The tab a Dokki screen's own link should open while showing `branch`. */
 export function tabForScreen(screen: string, branch: PhysicalBranchKey): string {
   if (branch !== 'TAGAMOA') return screen;
-  if (screen === 'waitlist') return 'tagamoa_waitlist';
   if (screen.startsWith('daqqi_')) return `tagamoa_${screen.slice('daqqi_'.length)}`;
   return screen;
 }

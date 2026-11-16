@@ -350,7 +350,7 @@ export function DashboardNavigation(props: Props) {
       >
         <Icon size={14} className="flex-shrink-0" />
         <span className="truncate flex-1">{item.label}</span>
-        {item.key === 'daqqi_reports' && <DokkiLateBadge />}
+        {item.key === 'daqqi_team' && <DokkiLateBadge />}
         {item.key === 'financial' && pendingProofsCount > 0 && (
           <span className="bg-amber-500 text-white text-[10px] font-extrabold rounded-full px-1.5 leading-[18px] min-w-[18px] text-center flex-shrink-0">
             {pendingProofsCount}
@@ -621,7 +621,7 @@ export function DashboardNavigation(props: Props) {
                   { group: 'branch', label: `إدارة ${staffBranchLabel}`, icon: Wallet, items: [
                     { key: 'daqqi_accounting', label: `حسابات ${staffBranchLabel}`, icon: Wallet },
                     { key: 'daqqi_stats', label: `إحصائيات فريق ${staffBranchLabel}`, icon: BarChart3 },
-                    { key: 'daqqi_reports', label: `تقارير ${staffBranchLabel}`, icon: TrendingUp },
+                    { key: 'daqqi_team', label: `فريق وتقارير ${staffBranchLabel}`, icon: TrendingUp },
                     { key: 'ratings', label: 'التقييمات', icon: Star },
                   ] },
                   { group: 'people', label: 'الفريق والتوظيف', icon: Users, items: [

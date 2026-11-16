@@ -29,7 +29,7 @@ test('a Tagamoa tab loads what the Dokki screen it draws loads, not every list',
   const { SITE_LISTS, listsForTab } = loadLists();
   const pairs = [
     ['tagamoa_schedule', 'daqqi_schedule'], ['tagamoa_clients', 'daqqi_clients'], ['tagamoa_team', 'daqqi_team'],
-    ['tagamoa_accounting', 'daqqi_accounting'], ['tagamoa_stats', 'daqqi_stats'], ['tagamoa_waitlist', 'waitlist'],
+    ['tagamoa_accounting', 'daqqi_accounting'], ['tagamoa_stats', 'daqqi_stats'],
   ];
   for (const [tagamoa, dokki] of pairs) {
     assert.deepEqual([...listsForTab(tagamoa)], [...listsForTab(dokki)], tagamoa);

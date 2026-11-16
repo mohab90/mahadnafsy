@@ -39,42 +39,7 @@ router.post('/api/waitlist', publicLimiter, scalarFields('name', 'phone', 'email
   } catch (e) { logger.error('[waitlist]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// Admin: list waitlist
-router.get('/api/admin/waitlist', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), async (req, res) => {
-  try {
-    // A branch's own staff see their branch's waiting list only.
-    const bound = boundBranch(req);
-    const branch = bound || req.query.branch || '';
-    const status = req.query.status || '';
-    let sql = 'SELECT * FROM daqqi_waitlist WHERE tenant_id=?';
-    const params = [req.tenantId];
-    if (branch) { sql += ' AND branch=?'; params.push(branch); }
-    if (status) { sql += ' AND status=?'; params.push(status); }
-    // Unresolved first: a work queue that is cut at 500 must cut off the finished ones, not the oldest open ones.
-    sql += " ORDER BY (status = 'waiting') DESC, created_at DESC LIMIT 500";
-    const [rows] = await pool.query(sql, params);
-    res.json(rows);
-  } catch (e) { logger.error('[waitlist]', e.message); res.status(500).json({ error: 'Internal server error' }); }
-});
-
-// Admin: update waitlist entry status
-router.patch('/api/admin/waitlist/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { status, notes } = req.body || {};
-    const allowed = ['waiting','contacted','enrolled','converted','cancelled'];
-    if (status && !allowed.includes(status)) return res.status(400).json({ error: 'Invalid status' });
-    const sets = [];
-    const params = [];
-    if (status) { sets.push('status=?'); params.push(status); }
-    if (notes !== undefined) { sets.push('notes=?'); params.push(notes); }
-    if (!sets.length) return res.status(400).json({ error: 'Nothing to update' });
-    params.push(id, req.tenantId);
-    const [r] = await pool.query(`UPDATE daqqi_waitlist SET ${sets.join(', ')} WHERE id=? AND tenant_id=?`, params);
-    if (!r.affectedRows) return res.status(404).json({ error: 'Waitlist entry not found' });
-    res.json({ ok: true });
-  } catch (e) { logger.error('[waitlist]', e.message); res.status(500).json({ error: 'Internal server error' }); }
-});
+// The admin screen «انتظار الدقي» and its two routes were taken away (17 Nov 2026, the owner); the public form above and the daqqi_waitlist rows stay.
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ── Accounting Periods (Period Closing) ──────────────────────────────────────

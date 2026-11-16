@@ -127,7 +127,6 @@ export type TabKey =
   | 'tagamoa_accounting'
   | 'tagamoa_stats'
   | 'tagamoa_attendance'
-  | 'tagamoa_waitlist'
   | 'recurring_expenses'
   | 'hr'
   | 'my_hr'
@@ -148,7 +147,6 @@ export type TabKey =
   | 'hub_advanced'
   // «تصميم الموقع» — a page of صفحات الموقع (content_hub/site_design), like hub_advanced.
   | 'site_design'
-  | 'waitlist'
   | 'staff_home';
 
 type DashboardMenuItem = {
@@ -236,13 +234,11 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
     items: [
       { key: 'daqqi_schedule', label: 'الجدول والعملاء', icon: CalendarDays },
       { key: 'daqqi_clients', label: 'عملاء الدقي', icon: Users },
-      { key: 'daqqi_team', label: 'فريق الدقي', icon: Users },
+      // «فريق الدقي» and «تقارير الدقي» are one page (17 Nov 2026): the period's figures, the team, the late clients, the rotation and the certificates; a badge counts the late ones.
+      { key: 'daqqi_team', label: 'فريق وتقارير الدقي', icon: Users },
       { key: 'ratings', label: 'تقييمات العملاء', icon: Star },
       { key: 'daqqi_accounting', label: 'محاسبة الدقي', icon: CreditCard },
       { key: 'daqqi_stats', label: 'الإحصائيات والحضور', icon: BarChart3 },
-      // The period's collection figures and the clients who are late (api/lib/dokkiReports.js); a badge on it counts them.
-      { key: 'daqqi_reports', label: 'تقارير الدقي', icon: TrendingUp },
-      { key: 'waitlist', label: 'انتظار الدقي', icon: Clock },
     ],
   },
   {
@@ -254,10 +250,9 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
     items: [
       { key: 'tagamoa_schedule', label: 'الجدول والعملاء', icon: CalendarDays },
       { key: 'tagamoa_clients', label: 'عملاء التجمع', icon: Users },
-      { key: 'tagamoa_team', label: 'فريق التجمع', icon: Users },
+      { key: 'tagamoa_team', label: 'فريق وتقارير التجمع', icon: Users },
       { key: 'tagamoa_accounting', label: 'محاسبة التجمع', icon: CreditCard },
       { key: 'tagamoa_stats', label: 'الإحصائيات والحضور', icon: BarChart3 },
-      { key: 'tagamoa_waitlist', label: 'انتظار التجمع', icon: Clock },
     ],
   },
   {

@@ -480,6 +480,7 @@ export interface PaymentHistoryEntry {
   discount?: number;            // Discount applied on this new_booking
   certId?: string;              // Certificate request ID (if paymentType=certificate)
   certType?: string;            // Certificate type name (e.g. شهادة حضور، شهادة معتمدة)
+  nameEn?: string;              // The client's English name, required with a new certificate request (api/lib/certificatePayments.js)
   itemTitle?: string;           // Human-readable item name (course title / cert name / etc.)
   // Where the payment originated. 'paymob'/'web' came through the gateway,
   // 'manual_transfer' is an approved customer receipt, and the rest were typed

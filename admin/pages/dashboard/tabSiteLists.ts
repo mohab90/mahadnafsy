@@ -71,7 +71,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   // AnalyticsTab, drawn whole here, with the branch's weekly panel.
   // The orders, leads and clients are counted by the server (GET /api/admin/analytics-summary).
   daqqi_stats: ['discounts', 'contactMessages'],
-  daqqi_reports: [], // the figures and the late list are the server's (GET /api/admin/dokki/reports, /late-collection)
+  daqqi_reports: ['daqqiRounds'], // the same page as daqqi_team (17 Nov 2026): the figures and the late list are the server's (GET /api/admin/dokki/reports, /late-collection); its second tab reads the rounds
   ask_ai: ['settings'], // everything it is told about the leads, clients and money is counted by the database (leads/stats, subscribers/stats?branchFigures=1, the books)
   // The Dokki screens: the rounds and their attendees. The clients a round's
   // pickers offer, and the few it looks up, come from the server
@@ -91,7 +91,6 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   ratings: [],
   tasks_board: [],
   registrations: [],
-  waitlist: [],
   course_waitlist: [],
   faq_manager: [],
   notif_inbox: [],
@@ -158,7 +157,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
  * leads, clients, orders, expenses and logs of a branch whose screens read none of them.
  */
 const dokkiScreenOf = (tab: string): string =>
-  tab === 'tagamoa_waitlist' ? 'waitlist' : tab.startsWith('tagamoa_') ? `daqqi_${tab.slice('tagamoa_'.length)}` : tab;
+  tab.startsWith('tagamoa_') ? `daqqi_${tab.slice('tagamoa_'.length)}` : tab;
 
 /** The lists to load when `tab` opens: its own, or all of them for a screen nobody has listed. */
 export function listsForTab(tab: string): readonly SiteList[] {

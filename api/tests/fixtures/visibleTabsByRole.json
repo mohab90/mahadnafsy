@@ -18,7 +18,6 @@
    "cx_team",
    "daqqi_accounting",
    "daqqi_clients",
-   "daqqi_reports",
    "daqqi_schedule",
    "daqqi_stats",
    "daqqi_team",
@@ -62,10 +61,8 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "tagamoa_waitlist",
    "tasks_board",
    "team_inbox",
-   "waitlist",
    "whatsapp_web"
   ],
   "gate": [
@@ -164,12 +161,10 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "tagamoa_waitlist",
    "tasks_board",
    "team_inbox",
    "testimonials",
    "tickets",
-   "waitlist",
    "whatsapp_web"
   ],
   "bar": null
@@ -193,7 +188,6 @@
    "cx_team",
    "daqqi_accounting",
    "daqqi_clients",
-   "daqqi_reports",
    "daqqi_schedule",
    "daqqi_stats",
    "daqqi_team",
@@ -237,10 +231,8 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "tagamoa_waitlist",
    "tasks_board",
    "team_inbox",
-   "waitlist",
    "whatsapp_web"
   ],
   "gate": [
@@ -339,12 +331,10 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "tagamoa_waitlist",
    "tasks_board",
    "team_inbox",
    "testimonials",
    "tickets",
-   "waitlist",
    "whatsapp_web"
   ],
   "bar": null
@@ -460,7 +450,6 @@
    "cx_team",
    "daqqi_accounting",
    "daqqi_clients",
-   "daqqi_reports",
    "daqqi_schedule",
    "daqqi_stats",
    "daqqi_team",
@@ -485,7 +474,6 @@
    "subscriptions",
    "tasks_board",
    "team_inbox",
-   "waitlist",
    "whatsapp_web"
   ],
   "gate": [
@@ -537,16 +525,15 @@
    "tasks_board",
    "team_inbox",
    "tickets",
-   "waitlist",
    "whatsapp_web"
   ],
   "bar": [
    "branch_hr",
    "daqqi_accounting",
    "daqqi_clients",
-   "daqqi_reports",
    "daqqi_schedule",
    "daqqi_stats",
+   "daqqi_team",
    "interviews",
    "join_us",
    "leads",
@@ -765,7 +752,6 @@
    "customer_inbox",
    "cx_team",
    "daqqi_clients",
-   "daqqi_reports",
    "daqqi_schedule",
    "daqqi_stats",
    "daqqi_team",
@@ -779,9 +765,7 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "tagamoa_waitlist",
    "team_inbox",
-   "waitlist",
    "whatsapp_web"
   ],
   "gate": [
@@ -816,10 +800,8 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "tagamoa_waitlist",
    "team_inbox",
    "tickets",
-   "waitlist",
    "whatsapp_web"
   ],
   "bar": [
@@ -843,7 +825,6 @@
    "customer_inbox",
    "cx_team",
    "daqqi_clients",
-   "daqqi_reports",
    "daqqi_schedule",
    "daqqi_stats",
    "daqqi_team",
@@ -858,7 +839,6 @@
    "service_hub",
    "staff_performance",
    "team_inbox",
-   "waitlist",
    "whatsapp_web"
   ],
   "gate": [
@@ -890,7 +870,6 @@
    "staff_settings",
    "team_inbox",
    "tickets",
-   "waitlist",
    "whatsapp_web"
   ],
   "bar": [
@@ -1096,7 +1075,6 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "tagamoa_waitlist",
    "tasks_board",
    "team_inbox",
    "whatsapp_web"
@@ -1153,20 +1131,18 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "tagamoa_waitlist",
    "tasks_board",
    "team_inbox",
    "tickets",
-   "waitlist",
    "whatsapp_web"
   ],
   "bar": [
    "branch_hr",
    "daqqi_accounting",
    "daqqi_clients",
-   "daqqi_reports",
    "daqqi_schedule",
    "daqqi_stats",
+   "daqqi_team",
    "interviews",
    "join_us",
    "leads",
@@ -1195,7 +1171,6 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "tagamoa_waitlist",
    "team_inbox",
    "whatsapp_web"
   ],
@@ -1231,10 +1206,8 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "tagamoa_waitlist",
    "team_inbox",
    "tickets",
-   "waitlist",
    "whatsapp_web"
   ],
   "bar": [
