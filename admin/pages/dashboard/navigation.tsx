@@ -43,6 +43,7 @@ export type TabKey =
   | 'campaigns'
   | 'overview'
   | 'kpi_dashboard'
+  | 'management_hub'
   | 'management_reports'
   | 'policies'
   | 'about_page'
@@ -175,12 +176,10 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
     items: [
       // «تقارير الإدارة»: money per branch and department, the best sellers,
       // the leaders and every team's report, over one period.
-      { key: 'management_reports', label: 'تقارير الإدارة', icon: BarChart3 },
-      { key: 'kpi_dashboard', label: 'لوحة KPI للمدير', icon: BarChart3 },
-      { key: 'overview', label: 'نظرة عامة', icon: BarChart3 },
+      // «صفحة إدارة واحدة قوية» (16 Nov 2026): one page for what «نظرة عامة», «تقارير الإدارة», «لوحة KPI» and «مين فاتح السيستم دلوقتي» each showed a piece of.
+      // The four are off the menu but still open from their own addresses (/dashboard/overview, /management_reports, /kpi_dashboard, /presence_now) until the owner confirms.
+      { key: 'management_hub', label: 'لوحة الإدارة', icon: BarChart3 },
       { key: 'activity', label: 'سجل النشاط', icon: Activity },
-      // «مين فاتح السيستم دلوقتي»: the employees and clients in the system now.
-      { key: 'presence_now', label: 'مين فاتح السيستم دلوقتي', icon: Users },
       { key: 'tasks_board', label: 'لوحة المهام', icon: FileText },
       // Sits under الإدارة by request. It previously had its own heading
       // because ask_ai is also granted to sales and support, so for those roles

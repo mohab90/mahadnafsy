@@ -129,4 +129,4 @@ async function cachedBoard(tenantId, options, who = null) {
   return options.canSeePresence ? { ...board, live: await liveOf(tenantId, Date.now(), who) } : board;
 }
 
-module.exports = { buildOverviewBoard, cachedBoard, SLOW_P95_MS };
+module.exports = { alertsOf, buildOverviewBoard, cachedBoard, SLOW_P95_MS };

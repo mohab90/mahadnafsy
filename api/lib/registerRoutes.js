@@ -17,6 +17,7 @@ const routeModules = [
   ['/', '../routes/analytics'],
   ['/', '../routes/crm-advanced'],
   ['/', '../routes/management-reports'],
+  ['/', '../routes/management-hub'],
   ['/', '../routes/ai-autopilot'],
   ['/', '../routes/crm-sequences'],
   ['/', '../routes/crm-quotes'],

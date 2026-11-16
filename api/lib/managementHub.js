@@ -1,0 +1,371 @@
+'use strict';
+
+/**
+ * «صفحة الإدارة»: one page for the owner and the managers (16 Nov 2026) that replaces «نظرة عامة», «تقارير الإدارة», «لوحة KPI» and «مين فاتح السيستم دلوقتي».
+ * It is answered in sections — money, sales, collection, dokki, certificates, hr, live, alerts — each its own aggregate over indexed columns, so the page fills in as
+ * the answers arrive and none of them waits for another; every section reads under the same filters:
+ *
+ *   range        today · yesterday · week (the last 7 days) · 15 (the last 15) · month (this month so far) · custom (from, to)
+ *   branch       one of the six branches the payments carry
+ *   department   الدقي · التجمع · الأونلاين (the online branches together)
+ *
+ * A day is a Cairo day (its UTC bounds, as every other money screen reads it). Money is payments.amount_egp of paid, undeleted payments by payments.date; course money
+ * and certificate money are kept apart as everywhere (lib/overviewBoard.js); a booking is the first payment for an item, not an instalment. The previous period is
+ * the stretch of the same length just before this one, so every card reads against something.
+ */
+
+const { pool, cached } = require('./db');
+const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, sqlCairoWall } = require('./dates');
+const { branchIdForBranch } = require('./branches');
+const { loadExpenseCategories, mergeByCategoryLabel } = require('./expenseCategories');
+const { CONVERTED_SQL } = require('./leadStatuses');
+const { buildManagementReport } = require('./managementReport');
+const { buildDokkiReport } = require('./dokkiReports');
+const { listPresence, statusOf } = require('./staffPresence');
+const { listOnlineUsers } = require('./onlineUsers');
+
+const COURSE_MONEY = "(p.payment_type IS NULL OR UPPER(p.payment_type) <> 'CERTIFICATE')";
+const PAID = "p.status = 'paid' AND p.deleted_at IS NULL";
+const num = value => Number(value) || 0;
+const round = value => Math.round(num(value));
+const pct = (now, before) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
+const ttl = 20 * 1000;
+
+/**
+ * The backlogs (120,000 overdue instalments, 150,000 leads with no follow-up date) cost 1-2 s to add up on the production-size lab and move by a few percent a day, so they are
+ * answered from the last figure at once and re-added in the background when it is older than `ttlMs` (the very first ask after a start waits for it). One re-adding per key at a time.
+ */
+const held = new Map();
+async function stale(key, ttlMs, build) {
+  const entry = held.get(key);
+  if (entry?.value !== undefined) {
+    if (Date.now() - entry.at > ttlMs && !entry.running) {
+      entry.running = build().then(value => { held.set(key, { value, at: Date.now() }); }).catch(() => { entry.running = null; });
+    }
+    return entry.value;
+  }
+  if (entry?.running) return entry.running;
+  const running = build().then(value => { held.set(key, { value, at: Date.now() }); return value; }).catch(error => { held.delete(key); throw error; });
+  held.set(key, { running, at: Date.now() });
+  return running;
+}
+
+const RANGES = ['today', 'yesterday', 'week', '15', 'month', 'custom'];
+const BRANCHES = {
+  DAQQI: 'الدقي', TAGAMOA: 'التجمع', ONLINE_EGYPT: 'أونلاين مصر', ONLINE_SAUDI: 'أونلاين السعودية', ONLINE_ABROAD: 'أونلاين دولي', OTHER: 'أخرى',
+};
+const DEPARTMENTS = { dokki: ['DAQQI'], tagamoa: ['TAGAMOA'], online: ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD'] };
+const MAX_DAYS = 400;
+const isDay = text => /^\d{4}-\d{2}-\d{2}$/.test(String(text || '')) && new Date(`${text}T00:00:00Z`).toISOString().slice(0, 10) === text;
+const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+
+/** The period asked for, and the one before it of the same length. Throws a 400 for a custom span that is not two real days in order. */
+function resolveRange(query = {}, today = cairoToday()) {
+  const name = RANGES.includes(String(query.range)) ? String(query.range) : 'month';
+  let from = today; let to = today;
+  if (name === 'yesterday') { from = addDaysToDateOnly(today, -1); to = from; }
+  else if (name === 'week') from = addDaysToDateOnly(today, -6);
+  else if (name === '15') from = addDaysToDateOnly(today, -14);
+  else if (name === 'month') from = `${today.slice(0, 7)}-01`;
+  else if (name === 'custom') {
+    if (!isDay(query.from) || !isDay(query.to) || query.from > query.to) throw Object.assign(new Error('اختار تاريخين صح للفترة (من ≤ إلى)'), { statusCode: 400 });
+    if (daysBetween(query.from, query.to) > MAX_DAYS) throw Object.assign(new Error('الفترة أطول من اللازم (أقصاها 13 شهر)'), { statusCode: 400 });
+    from = query.from; to = query.to;
+  }
+  const days = daysBetween(from, to);
+  const prevTo = addDaysToDateOnly(from, -1);
+  return { range: name, from, to, days, prevFrom: addDaysToDateOnly(prevTo, -(days - 1)), prevTo, today };
+}
+
+/** The branches the filters leave in (null = all). A branch and a department together keep what both name. */
+function branchesOf({ branch, department } = {}) {
+  const byDepartment = DEPARTMENTS[String(department || '')] || null;
+  const one = BRANCHES[String(branch || '')] ? [String(branch)] : null;
+  if (byDepartment && one) return one.filter(key => byDepartment.includes(key));
+  return one || byDepartment || null;
+}
+
+const inList = list => (list.length ? list.map(() => '?').join(',') : 'NULL'); // an empty set (a branch outside the department) matches nothing
+/** SQL narrowing payments to the branches (the column is nullable: none is «أخرى»). */
+const paymentBranches = branches => (branches ? { sql: ` AND COALESCE(p.branch, 'OTHER') IN (${inList(branches)})`, params: branches } : { sql: '', params: [] });
+const expenseBranches = branches => {
+  if (!branches) return { sql: '', params: [] };
+  const ids = branches.map(key => branchIdForBranch(key));
+  return { sql: ` AND (e.branch_id IN (${inList(ids)})${branches.includes('OTHER') ? ' OR e.branch_id IS NULL' : ''})`, params: ids };
+};
+const leadBranches = branches => (branches ? { sql: ` AND COALESCE(l.branch, 'OTHER') IN (${inList(branches)})`, params: branches } : { sql: '', params: [] });
+const bounds = (from, to) => [cairoDayStartUtc(from), cairoDayStartUtc(addDaysToDateOnly(to, 1))];
+
+// ── money: what came in, what went out, the net, the days, the branches, the best courses ─────────────────────────────────────────────────────────────
+async function money(tenantId, r, branches) {
+  const pay = paymentBranches(branches); const exp = expenseBranches(branches);
+  const [curFrom, curTo] = bounds(r.from, r.to); const [prevFrom, prevTo] = bounds(r.prevFrom, r.prevTo);
+  const byDay = r.days <= 62;
+  const bucket = column => (byDay ? `DATE_FORMAT(${sqlCairoWall(column)}, '%Y-%m-%d')` : `DATE_FORMAT(${sqlCairoWall(column)}, '%Y-%m')`);
+  const inRange = (column, from, to) => `(${column} >= '${from}' AND ${column} < '${to}')`; // bound values are our own UTC instants, never user text
+  const [[[sums]], [[spent]], [series], [spentSeries], [perBranch], [perCategory], [courses], categories] = await Promise.all([
+    pool.query(
+      `SELECT COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS course,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS cert,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${COURSE_MONEY} AND p.is_installment = 0 THEN 1 END), 0) AS bookings,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND p.amount > 0 THEN 1 END), 0) AS payments,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS prev_course,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS prev_cert
+         FROM payments p WHERE p.tenant_id = ? AND ${PAID} AND p.date >= ? AND p.date < ?${pay.sql}`,
+      [tenantId, prevFrom, curTo, ...pay.params]),
+    pool.query(
+      `SELECT COALESCE(SUM(CASE WHEN ${inRange('e.date', curFrom, curTo)} THEN COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0)) END), 0) AS cur,
+              COALESCE(SUM(CASE WHEN ${inRange('e.date', prevFrom, prevTo)} THEN COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0)) END), 0) AS prev
+         FROM expenses e WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND e.date >= ? AND e.date < ?${exp.sql}`, [tenantId, prevFrom, curTo, ...exp.params]),
+    pool.query(`SELECT ${bucket('p.date')} AS k, SUM(p.amount_egp) AS egp FROM payments p WHERE p.tenant_id = ? AND ${PAID} AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY k`,
+      [tenantId, curFrom, curTo, ...pay.params]),
+    pool.query(`SELECT ${bucket('e.date')} AS k, SUM(COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0))) AS egp FROM expenses e WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND e.date >= ? AND e.date < ?${exp.sql} GROUP BY k`,
+      [tenantId, curFrom, curTo, ...exp.params]),
+    pool.query(`SELECT COALESCE(p.branch, 'OTHER') AS branch, SUM(p.amount_egp) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND ${PAID} AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY 1 ORDER BY egp DESC`,
+      [tenantId, curFrom, curTo, ...pay.params]),
+    pool.query(`SELECT e.category, SUM(COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0))) AS total FROM expenses e WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND e.date >= ? AND e.date < ?${exp.sql} GROUP BY e.category`,
+      [tenantId, curFrom, curTo, ...exp.params]),
+    pool.query(
+      `SELECT COALESCE(c.title_ar, c.title, NULLIF(p.item_title, ''), 'غير محدد') AS title, COUNT(*) AS bookings, SUM(p.amount_egp) AS egp
+         FROM payments p LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id = p.tenant_id
+        WHERE p.tenant_id = ? AND ${PAID} AND p.course_id IS NOT NULL AND ${COURSE_MONEY} AND p.date >= ? AND p.date < ?${pay.sql}
+        GROUP BY p.course_id, title ORDER BY egp DESC LIMIT 5`, [tenantId, curFrom, curTo, ...pay.params]),
+    loadExpenseCategories(tenantId),
+  ]);
+  const inMap = new Map(series.map(row => [row.k, num(row.egp)]));
+  const outMap = new Map(spentSeries.map(row => [row.k, num(row.egp)]));
+  const keys = [];
+  if (byDay) for (let day = r.from; day <= r.to; day = addDaysToDateOnly(day, 1)) keys.push(day);
+  else {
+    for (let month = r.from.slice(0, 7); month <= r.to.slice(0, 7);) {
+      keys.push(month);
+      const [y, m] = month.split('-').map(Number);
+      month = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+    }
+  }
+  const course = num(sums.course); const cert = num(sums.cert);
+  const revenue = course + cert; const prevRevenue = num(sums.prev_course) + num(sums.prev_cert);
+  const expenses = num(spent.cur); const prevExpenses = num(spent.prev);
+  return {
+    range: { from: r.from, to: r.to, days: r.days, prevFrom: r.prevFrom, prevTo: r.prevTo },
+    revenue: { total: round(revenue), course: round(course), certificates: round(cert), previous: round(prevRevenue), change: pct(revenue, prevRevenue), payments: num(sums.payments), average: num(sums.payments) ? round(revenue / num(sums.payments)) : 0 },
+    expenses: { total: round(expenses), previous: round(prevExpenses), change: pct(expenses, prevExpenses) },
+    net: { total: round(revenue - expenses), previous: round(prevRevenue - prevExpenses), change: pct(revenue - expenses, prevRevenue - prevExpenses) },
+    bookings: num(sums.bookings),
+    byDay: byDay ? 'day' : 'month',
+    series: keys.map(key => ({ key, revenue: round(inMap.get(key)), expenses: round(outMap.get(key)) })),
+    byBranch: perBranch.map(row => ({ branch: row.branch, label: BRANCHES[row.branch] || row.branch, egp: round(row.egp), payments: num(row.n) })),
+    expensesByCategory: mergeByCategoryLabel(perCategory, categories).map(row => ({ label: row.category, egp: round(row.total) })).sort((a, b) => b.egp - a.egp).slice(0, 8),
+    topCourses: courses.map(row => ({ title: row.title, bookings: num(row.bookings), egp: round(row.egp) })),
+  };
+}
+
+// ── sales: leads, bookings, conversion and the team ──────────────────────────────────────────────────────────────────────────────────────────────────
+async function sales(tenantId, r, branches) {
+  const lead = leadBranches(branches); const pay = paymentBranches(branches);
+  const [curFrom, curTo] = bounds(r.from, r.to); const [prevFrom, prevTo] = bounds(r.prevFrom, r.prevTo);
+  const [[[leads]], [[bookings]], [sources], report, [byDay]] = await Promise.all([
+    pool.query(
+      `SELECT COALESCE(SUM(l.created_at >= ? AND l.created_at < ?), 0) AS cur,
+              COALESCE(SUM(l.created_at >= ? AND l.created_at < ?), 0) AS prev,
+              COALESCE(SUM(l.created_at >= ? AND l.created_at < ? AND l.status IN ${CONVERTED_SQL}), 0) AS converted
+         FROM leads l WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND l.hidden = 0 AND l.created_at >= ? AND l.created_at < ?${lead.sql}`,
+      [curFrom, curTo, prevFrom, prevTo, curFrom, curTo, tenantId, prevFrom, curTo, ...lead.params]),
+    pool.query(
+      `SELECT COALESCE(SUM(p.date >= ? AND p.date < ?), 0) AS cur, COALESCE(SUM(p.date >= ? AND p.date < ?), 0) AS prev
+         FROM payments p WHERE p.tenant_id = ? AND ${PAID} AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.date >= ? AND p.date < ?${pay.sql}`,
+      [curFrom, curTo, prevFrom, prevTo, tenantId, prevFrom, curTo, ...pay.params]),
+    pool.query(
+      `SELECT COALESCE(NULLIF(l.source, ''), 'غير محدد') AS source, COUNT(*) AS leads, COALESCE(SUM(l.status IN ${CONVERTED_SQL}), 0) AS converted
+         FROM leads l WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND l.hidden = 0 AND l.created_at >= ? AND l.created_at < ?${lead.sql}
+        GROUP BY 1 ORDER BY leads DESC LIMIT 5`, [tenantId, curFrom, curTo, ...lead.params]),
+    // The sales team is the team report itself, so a figure here and on the team's own page are one figure (lib/teamDailyReport.js).
+    cached(`figures:mgmt-hub-team:${tenantId}:${r.from}:${r.to}`, 60 * 1000, () => buildManagementReport({ tenantId, from: r.from, to: r.to, today: r.today })),
+    pool.query(
+      `SELECT DATE_FORMAT(${sqlCairoWall('l.created_at')}, '%Y-%m-%d') AS k, COUNT(*) AS n FROM leads l
+        WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND l.hidden = 0 AND l.created_at >= ? AND l.created_at < ?${lead.sql} GROUP BY k`, [tenantId, curFrom, curTo, ...lead.params]),
+  ]);
+  const newLeads = num(leads.cur); const converted = num(leads.converted);
+  const dayMap = new Map(byDay.map(row => [row.k, num(row.n)]));
+  const days = [];
+  if (r.days <= 62) for (let day = r.from; day <= r.to; day = addDaysToDateOnly(day, 1)) days.push({ key: day, leads: dayMap.get(day) || 0 });
+  const salesTeam = report.teams.sales;
+  return {
+    leads: { total: newLeads, previous: num(leads.prev), change: pct(newLeads, num(leads.prev)), converted, conversionRate: newLeads ? Math.round((converted / newLeads) * 1000) / 10 : 0 },
+    bookings: { total: num(bookings.cur), previous: num(bookings.prev), change: pct(num(bookings.cur), num(bookings.prev)), perLead: newLeads ? Math.round((num(bookings.cur) / newLeads) * 1000) / 10 : 0 },
+    leadsByDay: days,
+    sources: sources.map(row => ({ source: row.source, leads: num(row.leads), converted: num(row.converted), rate: num(row.leads) ? Math.round((num(row.converted) / num(row.leads)) * 1000) / 10 : 0 })),
+    team: {
+      totals: { bookings: num(salesTeam.team.bookings), installments: num(salesTeam.team.installments), moneyEgp: round(salesTeam.team.moneyEgp), calls: num(salesTeam.team.calls), followUpsOverdue: num(salesTeam.team.followUpsOverdue) },
+      reps: salesTeam.reps.slice().sort((a, b) => num(b.moneyEgp) - num(a.moneyEgp)).slice(0, 10)
+        .map(row => ({ id: row.id, name: row.name, bookings: num(row.bookings), installments: num(row.installments), moneyEgp: round(row.moneyEgp), calls: num(row.calls), contacts: num(row.contacts), followUpsOverdue: num(row.followUpsOverdue) })),
+      note: 'أداء السيلز بيتحسب لكل الفروع — فلتر الفرع بيأثر على باقي الأرقام',
+    },
+  };
+}
+
+// ── collection: what fell due in the period, who is late, how late ───────────────────────────────────────────────────────────────────────────────────
+async function collection(tenantId, r, branches) {
+  const today = r.today;
+  const sub = branches ? { join: ' JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id', sql: ` AND COALESCE(s.branch, 'OTHER') IN (${inList(branches)})`, params: branches } : { join: '', sql: '', params: [] };
+  const backlog = () => stale(`mgmt-hub-overdue:${tenantId}:${today}:${(branches || ['all']).join(',')}`, 5 * 60 * 1000, async () => {
+    const [[[late]], [aging], [top]] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*) AS n, COUNT(DISTINCT e.subscriber_id) AS clients, COALESCE(SUM(e.amount), 0) AS amount
+           FROM installment_entries e${sub.join} WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ?${sub.sql}`, [tenantId, today, ...sub.params]),
+      pool.query(
+        `SELECT CASE WHEN DATEDIFF(?, e.due_date) <= 7 THEN 'd7' WHEN DATEDIFF(?, e.due_date) <= 30 THEN 'd30' WHEN DATEDIFF(?, e.due_date) <= 60 THEN 'd60' ELSE 'older' END AS bucket,
+                COUNT(*) AS n, COALESCE(SUM(e.amount), 0) AS amount
+           FROM installment_entries e${sub.join} WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ?${sub.sql} GROUP BY bucket`, [today, today, today, tenantId, today, ...sub.params]),
+      pool.query(
+        `SELECT e.subscriber_id AS id, COUNT(*) AS entries, SUM(e.amount) AS amount, MIN(e.due_date) AS oldest
+           FROM installment_entries e${sub.join} WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ?${sub.sql}
+          GROUP BY e.subscriber_id ORDER BY amount DESC LIMIT 8`, [tenantId, today, ...sub.params]),
+    ]);
+    let names = new Map();
+    if (top.length) {
+      const [rows] = await pool.query('SELECT id, name, client_code, phone FROM subscribers WHERE tenant_id = ? AND id IN (?)', [tenantId, top.map(row => row.id)]);
+      names = new Map(rows.map(row => [row.id, row]));
+    }
+    const buckets = Object.fromEntries(aging.map(row => [row.bucket, { count: num(row.n), egp: round(row.amount) }]));
+    return {
+      overdue: { count: num(late.n), clients: num(late.clients), egp: round(late.amount) },
+      aging: ['d7', 'd30', 'd60', 'older'].map(key => ({ key, label: { d7: 'لحد أسبوع', d30: '8–30 يوم', d60: '31–60 يوم', older: 'أكتر من 60 يوم' }[key], ...(buckets[key] || { count: 0, egp: 0 }) })),
+      topLate: top.map(row => ({ id: row.id, name: names.get(row.id)?.name || '—', code: names.get(row.id)?.client_code || null, entries: num(row.entries), egp: round(row.amount), oldest: row.oldest instanceof Date ? row.oldest.toISOString().slice(0, 10) : String(row.oldest || '').slice(0, 10) })),
+    };
+  });
+  const [[[due]], overdue] = await Promise.all([
+    pool.query(
+      `SELECT COUNT(*) AS n, COALESCE(SUM(e.amount), 0) AS amount, COALESCE(SUM(CASE WHEN e.paid = 1 THEN e.amount END), 0) AS paid_amount, COALESCE(SUM(e.paid = 1), 0) AS paid_n
+         FROM installment_entries e${sub.join} WHERE e.tenant_id = ? AND e.due_date >= ? AND e.due_date <= ?${sub.sql}`, [tenantId, r.from, r.to, ...sub.params]),
+    backlog(),
+  ]);
+  return {
+    due: { count: num(due.n), egp: round(due.amount), paidEgp: round(due.paid_amount), paidCount: num(due.paid_n), rate: num(due.amount) ? Math.round((num(due.paid_amount) / num(due.amount)) * 100) : null },
+    ...overdue,
+  };
+}
+
+// ── dokki: the branch's own report over the same dates ───────────────────────────────────────────────────────────────────────────────────────────────
+async function dokki(tenantId, r, branches) {
+  if (branches && !branches.includes('DAQQI')) return { hidden: true };
+  const report = await buildDokkiReport(pool, { tenantId, branch: 'DAQQI', period: 'custom', from: r.from, to: r.to, today: r.today });
+  let requests = null;
+  try {
+    const [[row]] = await pool.query("SELECT COUNT(*) AS n FROM dokki_certificate_requests WHERE tenant_id = ? AND status <> 'DELIVERED'", [tenantId]);
+    requests = num(row.n);
+  } catch { requests = null; }
+  return { expected: report.expectedCollection, actual: report.actualCollection, late: report.lateCollection, rotation: report.rotation, certificates: report.certificates, openCertificateRequests: requests };
+}
+
+// ── certificates: the requests on their way and what was issued ──────────────────────────────────────────────────────────────────────────────────────
+async function certificates(tenantId, r) {
+  const [curFrom, curTo] = bounds(r.from, r.to);
+  const [[byStatus], [[inRange]], [[issued]]] = await Promise.all([
+    pool.query('SELECT status, COUNT(*) AS n FROM certificate_requests WHERE tenant_id = ? GROUP BY status', [tenantId]),
+    pool.query('SELECT COUNT(*) AS n FROM certificate_requests WHERE tenant_id = ? AND requested_at >= ? AND requested_at < ?', [tenantId, curFrom, curTo]),
+    pool.query('SELECT COUNT(*) AS n FROM certificate_requests WHERE tenant_id = ? AND issued_at >= ? AND issued_at < ?', [tenantId, curFrom, curTo]),
+  ]);
+  const counts = Object.fromEntries(byStatus.map(row => [row.status, num(row.n)]));
+  const sum = (...keys) => keys.reduce((total, key) => total + num(counts[key]), 0);
+  return {
+    requested: num(inRange.n), issued: num(issued.n),
+    pipeline: [
+      { key: 'waiting', label: 'مستنية سعر أو دفع', count: sum('PENDING', 'PRICED') },
+      { key: 'working', label: 'اتدفعت وتحت التنفيذ', count: sum('PAID', 'IN_PROGRESS', 'NOT_SENT') },
+      { key: 'shipping', label: 'اتصدرت وفي الشحن', count: sum('ISSUED', 'SHIPPED', 'AT_BRANCH') },
+      { key: 'delivered', label: 'اتسلمت', count: sum('DELIVERED') },
+    ],
+  };
+}
+
+// ── hr: attendance today, leaves, payroll ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+async function hr(tenantId, r, branches) {
+  const today = r.today;
+  const att = branches ? { sql: ` AND a.branch IN (${inList(branches)})`, params: branches } : { sql: '', params: [] };
+  const [[attendance], [[staff]], [[pending]], [[onLeave]], [runs]] = await Promise.all([
+    pool.query(`SELECT a.status, COUNT(*) AS n FROM attendance_logs a WHERE a.tenant_id = ? AND a.date = ?${att.sql} GROUP BY a.status`, [tenantId, today, ...att.params]),
+    pool.query('SELECT COUNT(*) AS n FROM staff WHERE tenant_id = ? AND is_active = 1 AND deleted_at IS NULL', [tenantId]),
+    pool.query("SELECT COUNT(*) AS n FROM leaves WHERE tenant_id = ? AND status = 'PENDING'", [tenantId]),
+    pool.query("SELECT COUNT(*) AS n FROM leaves WHERE tenant_id = ? AND status = 'APPROVED' AND start_date <= ? AND end_date >= ?", [tenantId, today, today]),
+    pool.query(
+      `SELECT month, year, status, total_amount, employee_count, currency FROM payroll_runs
+        WHERE tenant_id = ? AND status <> 'CANCELLED' ORDER BY year DESC, month DESC, created_at DESC LIMIT 3`, [tenantId]),
+  ]);
+  const status = Object.fromEntries(attendance.map(row => [row.status, num(row.n)]));
+  const present = num(status.PRESENT) + num(status.LATE) + num(status.HALF_DAY) + num(status.REMOTE);
+  const recorded = attendance.reduce((sum, row) => sum + num(row.n), 0);
+  return {
+    today: { staff: num(staff.n), present, late: num(status.LATE), absent: num(status.ABSENT), onLeave: num(status.LEAVE), recorded },
+    leaves: { pending: num(pending.n), onLeaveToday: num(onLeave.n) },
+    payroll: runs.map(row => ({ month: num(row.month), year: num(row.year), status: row.status, totalAmount: round(row.total_amount), employees: num(row.employee_count), currency: row.currency })),
+  };
+}
+
+// ── live: who is in the system now ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+async function live(tenantId) {
+  const now = Date.now();
+  const [presence, clients] = await Promise.all([listPresence(tenantId, { now }), listOnlineUsers(tenantId)]);
+  const rows = presence.map(row => ({ ...row, status: statusOf(row.lastSeenAt, now) }));
+  return {
+    online: rows.filter(row => row.status === 'online').length,
+    idle: rows.filter(row => row.status === 'idle').length,
+    clientsOnline: clients.length,
+    staff: rows.filter(row => row.status !== 'offline').slice(0, 12)
+      .map(row => ({ id: row.staffKey, name: row.name, role: row.role, status: row.status, screen: row.screen || null, lastSeenAt: row.lastSeenAt })),
+  };
+}
+
+// ── alerts: what wants somebody now ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+async function alerts(tenantId, r) {
+  const { alertsOf } = require('./overviewBoard');
+  const board = await stale(`mgmt-hub-alerts:${tenantId}:${r.today}`, 60 * 1000, () => alertsOf(tenantId, r.today, { canSeeMonitor: false }));
+  const [[[pendingPayments]], [[tickets]], [[refunds]]] = await Promise.all([
+    pool.query("SELECT COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'pending' AND p.deleted_at IS NULL", [tenantId]),
+    pool.query("SELECT COUNT(*) AS n FROM support_tickets WHERE tenant_id = ? AND status IN ('open', 'in_progress')", [tenantId]),
+    pool.query("SELECT COUNT(*) AS n FROM refund_requests WHERE tenant_id = ? AND status = 'PENDING' AND deleted_at IS NULL", [tenantId]),
+  ]);
+  const items = [];
+  const add = (key, tone, text, to) => items.push({ key, tone, text, to });
+  const late = board.overdueInstallments;
+  if (late.count) add('overdue', 'red', `${late.count.toLocaleString('en-US')} قسط متأخر عند ${late.clients.toLocaleString('en-US')} عميل`, '/dashboard/financial/outstanding');
+  if (board.collection.belowTarget) add('pace', 'amber', `التحصيل ${board.collection.pctOfPace}% من المفروض يكون لحد النهارده`, '/dashboard/financial/statement');
+  if (board.leadsWithoutFollowUp.count) add('followups', 'amber', `${board.leadsWithoutFollowUp.count.toLocaleString('en-US')} ليد مفتوح من غير موعد متابعة`, '/dashboard/leads');
+  const pending = num(pendingPayments.n);
+  if (pending) add('payments', 'amber', `${pending.toLocaleString('en-US')} دفعة مستنية مراجعة`, '/dashboard/financial/review');
+  if (num(refunds.n)) add('refunds', 'rose', `${num(refunds.n)} طلب استرداد مستني قرار`, '/dashboard/refund_requests');
+  if (num(tickets.n)) add('tickets', 'sky', `${num(tickets.n).toLocaleString('en-US')} تذكرة دعم مفتوحة`, '/dashboard/customer_inbox');
+  return { items, collectionPace: board.collection };
+}
+
+const SECTIONS = {
+  money: (tenantId, r, b) => money(tenantId, r, b),
+  sales: (tenantId, r, b) => sales(tenantId, r, b),
+  collection: (tenantId, r, b) => collection(tenantId, r, b),
+  dokki: (tenantId, r, b) => dokki(tenantId, r, b),
+  certificates: (tenantId, r) => certificates(tenantId, r),
+  hr: (tenantId, r, b) => hr(tenantId, r, b),
+  live: tenantId => live(tenantId),
+  alerts: (tenantId, r) => alerts(tenantId, r),
+};
+
+/** One section under the filters, held 20 s per tenant and filter set (dropped by the next write like every figure; «live» is always fresh). */
+async function buildSection(section, { tenantId, query = {} }) {
+  const build = SECTIONS[section];
+  if (!build) return null;
+  const r = resolveRange(query);
+  const branches = branchesOf(query);
+  if (section === 'live') return build(tenantId, r, branches);
+  const key = `figures:mgmt-hub:${tenantId}:${section}:${r.range}:${r.from}:${r.to}:${(branches || ['all']).join(',')}`;
+  return cached(key, ttl, () => build(tenantId, r, branches));
+}
+
+/** Called when the page opens: the two backlog answers are read in the background so the sections that need them find them ready. */
+function warm(tenantId) {
+  const r = resolveRange({});
+  SECTIONS.alerts(tenantId, r, null).catch(() => {});
+  // The overdue figures of every department as well: a filtered one is a join over the clients and costs about two seconds the first time.
+  for (const branches of [null, ...Object.values(DEPARTMENTS), ...Object.keys(BRANCHES).map(key => [key])]) SECTIONS.collection(tenantId, r, branches).catch(() => {});
+}
+
+module.exports = { warm, BRANCHES, DEPARTMENTS, RANGES, branchesOf, buildSection, resolveRange, SECTIONS };
