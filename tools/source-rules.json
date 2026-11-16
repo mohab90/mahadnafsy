@@ -10244,22 +10244,6 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
-    "must": {
-     "source": "branch: true,",
-     "flags": ""
-    },
-    "code": true
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/online-clients-sections/ClientsTable.tsx",
-    "must": {
-     "source": "vc\\.branch && !isDaqqiClientsTab && <td[^\\n]*\\{placeLabel\\(row\\)\\}",
-     "flags": ""
-    },
-    "code": true
-   },
-   {
     "file": "admin/pages/dashboard/tabs/online-clients-sections/ClientsTable.tsx",
     "must": {
      "source": "isOnlineClient\\(row\\) \\? MARKET_LABELS\\[subscriberMarket\\(row\\)\\] : branchLabel\\(row\\.branch\\)",

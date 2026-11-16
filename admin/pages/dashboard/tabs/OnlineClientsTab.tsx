@@ -141,9 +141,7 @@ export default function OnlineClientsTab({
   const [collOnlineRemainingFilter, setCollOnlineRemainingFilter] = useState<'all'|'has_remaining'|'paid'>('all');
   const [collOnlineCourseFilter, setCollOnlineCourseFilter] = useState('');
   const [collOnlineVisibleCols, setCollOnlineVisibleCols] = useState<Record<string,boolean>>({
-    // branch: the list holds every branch now, so which one a client belongs to
-    // has to be readable on the row rather than implied by the tab you opened.
-    branch: true,
+    // No «السوق» / «الفرع» column: the department column is gone (17 Nov 2026); the filter above still narrows by market.
     courses: true, value: true, paid: true, remaining: true, installments: true,
     status: true, sales: true, followup: true, contact: true, createdAt: true, certificates: true,
   });

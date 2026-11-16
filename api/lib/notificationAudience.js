@@ -30,6 +30,8 @@ const TYPE_AUDIENCE = Object.freeze({
   followup_team: { perms: MANAGEMENT },
   // Clients who attended three Dokki lectures without paying an instalment (lib/dokkiLateAlert.js): the Dokki team's.
   dokki_late: { perms: ['manage_daqqi'] },
+  // Instalments not paid within 28 days of the last payment (lib/installmentLateAlert.js): management; the responsible employee gets their own, addressed to them.
+  installment_late: { perms: MANAGEMENT },
   escalation_critical: { perms: MANAGEMENT },
   escalation_repeated: { perms: MANAGEMENT },
   lead: { perms: MANAGEMENT },

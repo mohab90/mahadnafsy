@@ -8,6 +8,7 @@ import { DASHBOARD_MENU_GROUPS } from '../navigation';
 import type { NotifyFn } from '../../../types';
 import BranchDetailsCard, { type BranchBoard } from './management/BranchDetailsCard';
 import CompanyTeamCard, { type CompanyTeam } from './management/CompanyTeamCard';
+import LateInstalmentsCard, { type LateInstalments } from './management/LateInstalmentsCard';
 
 /**
  * «لوحة الإدارة»: the owner's one page (api/lib/managementHub.js). Replaces «نظرة عامة», «تقارير الإدارة», «لوحة KPI» and «مين فاتح السيستم دلوقتي», which stay reachable
@@ -195,6 +196,7 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
   const alerts = useSection<Alerts>('alerts', query, refresh);
   const branchBoard = useSection<BranchBoard>('branches', query, refresh);
   const companyTeam = useSection<CompanyTeam>('company', query, refresh);
+  const lateInstalments = useSection<LateInstalments>('late', query, refresh);
   const go = useCallback((to: string) => navigate(to), [navigate]);
 
   const m = money.data; const s = sales.data; const c = collection.data;
@@ -298,6 +300,8 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
           </div>
         )}
       </Card>
+
+      <LateInstalmentsCard late={lateInstalments.data} loading={lateInstalments.loading} error={lateInstalments.error} onOpen={go} />
 
       <CompanyTeamCard team={companyTeam.data} loading={companyTeam.loading} error={companyTeam.error} onOpen={go} />
 

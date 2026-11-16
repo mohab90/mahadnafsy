@@ -22,6 +22,7 @@ const { CONVERTED_SQL } = require('./leadStatuses');
 const { buildManagementReport } = require('./managementReport');
 const { buildDokkiReport, rotationFor } = require('./dokkiReports');
 const { disabledBranchKeys } = require('./enabledBranches');
+const { lateInstalmentPlans, lateInstalmentSummary } = require('./installmentLate');
 const { listPresence, statusOf } = require('./staffPresence');
 const { leadSourceLabel } = require('./leadSourceLabels');
 const { listOnlineUsers } = require('./onlineUsers');
@@ -471,7 +472,22 @@ async function company(tenantId, r, branches) {
   return { from: r.from, to: r.to, groups, note: 'الأرقام من تقارير الأقسام نفسها. فلتر الفرع بيأثر على الأقسام اللي بتظهر بس.' };
 }
 
+// ── late: the 28-day rule — every client whose instalment is not paid within 28 days of the last payment (or of the plan's start) ────────────────────────
+// The list the page follows: who, what they owe, how many days late, when they last paid, who is responsible. Read as of today whatever the period is (a backlog), so it is
+// kept for a few minutes like the other backlogs.
+async function late(tenantId, r, branches) {
+  const { summary, rows } = await stale(`mgmt-hub-late28:${tenantId}:${r.today}:${(branches || ['all']).join(',')}`, 5 * 60 * 1000, async () => {
+    const [counted, listed] = await Promise.all([lateInstalmentSummary(pool, { tenantId, today: r.today, branches }), lateInstalmentPlans(pool, { tenantId, today: r.today, branches, limit: 100 })]);
+    return { summary: counted, rows: listed };
+  });
+  return {
+    count: summary.count, clients: summary.clients, byCurrency: summary.byCurrency, withoutOwner: summary.withoutOwner,
+    rows: rows.map(plan => ({ ...plan, branchLabel: BRANCHES[plan.branch] || BRANCHES.OTHER })),
+  };
+}
+
 const SECTIONS = {
+  late: (tenantId, r, b) => late(tenantId, r, b),
   branches: (tenantId, r) => branchBoard(tenantId, r),
   company: (tenantId, r, b) => company(tenantId, r, b),
   money: (tenantId, r, b, category) => money(tenantId, r, b, category),
@@ -503,6 +519,8 @@ function warm(tenantId) {
   SECTIONS.alerts(tenantId, r, null).catch(() => {});
   // The overdue figures of every department as well: a filtered one is a join over the clients and costs about two seconds the first time.
   for (const branches of [null, ...Object.values(DEPARTMENTS), ...Object.keys(BRANCHES).map(key => [key])]) SECTIONS.collection(tenantId, r, branches).catch(() => {});
+  // And the 28-day late list, which adds up every plan.
+  SECTIONS.late(tenantId, r, null).catch(() => {});
 }
 
 module.exports = { loadExpenseCategories, warm, BRANCHES, DEPARTMENTS, RANGES, branchesOf, buildSection, resolveRange, SECTIONS };

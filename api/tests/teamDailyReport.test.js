@@ -79,8 +79,11 @@ test('«أداء المبيعات» opens on the report; the quality review is a
   assert.ok(tab.indexOf('if (performanceOnly) {') < tab.indexOf('<LeadPerformanceOverview'));
   assert.doesNotMatch(read('admin/pages/dashboard/tabs/leads/LeadSubTabs.tsx'), /'أداء الفريق'/);
   assert.doesNotMatch(tab, /<CrmCoachingPanel/);
+  // 17 Nov 2026: the period buttons are the management page's (tabs/management/reportKit.tsx), so «لوحة الإدارة» and the sales report are one system.
   const report = read('admin/pages/dashboard/tabs/leads/TeamDailyReport.tsx');
-  for (const label of ['النهارده', 'أمس', '7 أيام', '15 يوم', '30 يوم']) assert.ok(report.includes(`'${label}'`), label);
+  assert.ok(report.includes('<ReportFilterBar'), 'the sales report uses the shared period bar');
+  const hub = read('admin/pages/dashboard/tabs/ManagementHubTab.tsx');
+  for (const label of ['النهارده', 'امبارح', 'الأسبوع', '15 يوم', 'الشهر']) assert.ok(hub.includes(`'${label}'`), label);
 });
 
 test('«مصادر الليدز» lists its sources beside the pie instead of on it', () => {

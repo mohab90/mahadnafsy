@@ -331,6 +331,8 @@ function scheduleDokkiAutomation() {
     runAbsenceFollowUp(pool, { tenantId }).catch(error => logger.warn('[dokki-absence-follow-up]', error.message)),
     sendDueDokkiDailyBriefs(pool, { tenantId }).catch(error => logger.warn('[dokki-daily-brief]', error.message)),
     require('../../lib/dokkiLateAlert').alertDokkiLate(pool, { tenantId }).catch(error => logger.warn('[dokki-late-alert]', error.message)),
+    // The 28-day rule's late instalments, to the responsible employee and to management (lib/installmentLateAlert.js).
+    require('../../lib/installmentLateAlert').alertLateInstalments(pool, { tenantId }).catch(error => logger.warn('[installment-late-alert]', error.message)),
   ]);
   setTimeout(() => {
     forEachActiveTenant(tick);
