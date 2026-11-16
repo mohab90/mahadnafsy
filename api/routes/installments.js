@@ -87,6 +87,18 @@ router.post('/api/admin/subscribers/:subscriberId/installment-plans', requireAut
       }
     }
 
+    // One open plan per course: a second one would ask for the same money twice (the plan form kept offering the same course after a plan was saved).
+    if (courseId || bundleId) {
+      const [[open]] = await pool.query(
+        "SELECT id FROM installment_plans WHERE tenant_id=? AND subscriber_id=? AND course_id <=> ? AND bundle_id <=> ? AND status='active' LIMIT 1",
+        [req.tenantId, subscriberId, bundleId ? null : courseId, bundleId || null]);
+      if (open) {
+        return res.status(409).json({
+          error: 'فيه خطة أقساط مفتوحة للكورس ده على العميل — عدّلها أو اقفلها بدل ما تعمل خطة تانية.',
+          code: 'PLAN_ALREADY_OPEN', planId: open.id,
+        });
+      }
+    }
     // installment_plans.id is varchar(36): a prefixed uuid (39) is refused under strict SQL mode.
     const id = uuidv4();
     const amounts = entries.map(e => Number(e.amount) || 0);

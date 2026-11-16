@@ -95,6 +95,9 @@ test('an entry is paid once', { skip }, async () => {
 });
 
 test('a collection officer plans only what is left of the agreed price', { skip }, async () => {
+  // The plan the first test made is still open, and a course has one open plan.
+  await pool.query('DELETE FROM installment_entries WHERE tenant_id=?', [T]);
+  await pool.query('DELETE FROM installment_plans WHERE tenant_id=?', [T]);
   await pool.query('UPDATE subscribers SET assigned_cs_id=? WHERE id=? AND tenant_id=?', [COLLECTION.staffRecord.id, SUB, T]);
   const wrong = await makePlan(COLLECTION, 1500);
   assert.equal(wrong.statusCode, 403);
