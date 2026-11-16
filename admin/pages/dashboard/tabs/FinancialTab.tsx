@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { FINANCIAL_SCREENS, FinancialSubTabs } from './financial/FinancialSubTabs';
 import { ReceiptSequencePanel } from './financial/ReceiptSequencePanel';
+import { FinancialSummaryPanel } from './financial/FinancialSummaryPanel';
 import { PaymobPaymentsPanel } from './financial/PaymobPaymentsPanel';
 import { PaymentsRegister } from './financial/PaymentsRegister';
 import { useFinancialCommissionsData } from './financial/useFinancialCommissionsData';
@@ -34,7 +35,6 @@ type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 const AgingReportPanel = React.lazy(() => import('./financial/AgingReportPanel').then(module => ({ default: module.AgingReportPanel })));
 const AuditLogPanel = React.lazy(() => import('./financial/AuditLogPanel').then(module => ({ default: module.AuditLogPanel })));
 const FinancialBudgetPanel = React.lazy(() => import('./financial/FinancialBudgetPanel'));
-const FinancialCockpitPanel = React.lazy(() => import('./financial/FinancialCockpitPanel'));
 const FinancialCommissionsPanel = React.lazy(() => import('./financial/FinancialCommissionsPanel').then(module => ({ default: module.FinancialCommissionsPanel })));
 const FinancialExpensesPanel = React.lazy(() => import('./financial/FinancialExpensesPanel').then(module => ({ default: module.FinancialExpensesPanel })));
 const FinancialInstallmentsPanel = React.lazy(() => import('./financial/FinancialInstallmentsPanel').then(module => ({ default: module.FinancialInstallmentsPanel })));
@@ -425,7 +425,7 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
       </div>
       <FinancialSubTabs
         activeTab={financialSubTab}
-        allowed={aggregate ? (branchFilter ? BRANCH_SUB_TABS : undefined) : (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS).filter(screen => screen !== 'cockpit' && screen !== 'boxes')}
+        allowed={aggregate ? (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS.filter(screen => screen !== 'overview')) : (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS).filter(screen => screen !== 'cockpit' && screen !== 'boxes')}
         pendingProofsCount={pendingProofsCount}
         pendingReviewCount={pendingReviewCount}
         onChange={setFinancialSubTab}
@@ -454,16 +454,7 @@ export default function FinancialTab({ notify, branchFilter, subscribers: _allSu
       {financialSubTab === 'boxes' && <BoxesReportPanel branch={branchFilter || undefined} />}
       {financialSubTab === 'statement' && <FinancialStatementPanel branchFilter={branchFilter} onOpen={tab => setFinancialSubTab(branchFilter && !BRANCH_SUB_TABS.includes(tab) ? 'aging' : tab)} />}
 
-      {financialSubTab === 'cockpit' && (
-        <FinancialCockpitPanel
-          notify={notifyLegacy}
-          branch={branchFilter || undefined}
-          onNavigate={(tab) => {
-            if (tab === 'proofs' && !allProofs) loadAllProofs();
-            setFinancialSubTab(tab as typeof financialSubTab);
-          }}
-        />
-      )}
+      {financialSubTab === 'cockpit' && <FinancialSummaryPanel />}
 
       {financialSubTab === 'budget' && (
         <FinancialBudgetPanel notify={notifyLegacy} branch={branchFilter || undefined} />

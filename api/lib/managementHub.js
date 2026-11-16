@@ -88,17 +88,18 @@ function branchesOf({ branch, department } = {}) {
 const inList = list => (list.length ? list.map(() => '?').join(',') : 'NULL'); // an empty set (a branch outside the department) matches nothing
 /** SQL narrowing payments to the branches (the column is nullable: none is «أخرى»). */
 const paymentBranches = branches => (branches ? { sql: ` AND COALESCE(p.branch, 'OTHER') IN (${inList(branches)})`, params: branches } : { sql: '', params: [] });
-const expenseBranches = branches => {
-  if (!branches) return { sql: '', params: [] };
+const expenseBranches = (branches, category = '') => {
+  const only = category ? { sql: ' AND e.category = ?', params: [category] } : { sql: '', params: [] };
+  if (!branches) return only;
   const ids = branches.map(key => branchIdForBranch(key));
-  return { sql: ` AND (e.branch_id IN (${inList(ids)})${branches.includes('OTHER') ? ' OR e.branch_id IS NULL' : ''})`, params: ids };
+  return { sql: ` AND (e.branch_id IN (${inList(ids)})${branches.includes('OTHER') ? ' OR e.branch_id IS NULL' : ''})${only.sql}`, params: [...ids, ...only.params] };
 };
 const leadBranches = branches => (branches ? { sql: ` AND COALESCE(l.branch, 'OTHER') IN (${inList(branches)})`, params: branches } : { sql: '', params: [] });
 const bounds = (from, to) => [cairoDayStartUtc(from), cairoDayStartUtc(addDaysToDateOnly(to, 1))];
 
 // ── money: what came in, what went out, the net, the days, the branches, the best courses ─────────────────────────────────────────────────────────────
-async function money(tenantId, r, branches) {
-  const pay = paymentBranches(branches); const exp = expenseBranches(branches);
+async function money(tenantId, r, branches, category = '') {
+  const pay = paymentBranches(branches); const exp = expenseBranches(branches, category);
   const [curFrom, curTo] = bounds(r.from, r.to); const [prevFrom, prevTo] = bounds(r.prevFrom, r.prevTo);
   const byDay = r.days <= 62;
   const bucket = column => (byDay ? `DATE_FORMAT(${sqlCairoWall(column)}, '%Y-%m-%d')` : `DATE_FORMAT(${sqlCairoWall(column)}, '%Y-%m')`);
@@ -246,6 +247,41 @@ async function collection(tenantId, r, branches) {
   };
 }
 
+// ── finance: the accounts summary — how the money came, what waits for a decision, the books and the boxes ──────────────────────────────────────────────
+async function finance(tenantId, r, branches) {
+  const pay = paymentBranches(branches);
+  const [curFrom, curTo] = bounds(r.from, r.to);
+  const { canonicalChannel } = require('./paymentChannels');
+  const { listBoxes, totalOf } = require('./boxBalances');
+  const [[byMethod], [byType], [[waiting]], [[refunds]], [[unposted]], listed] = await Promise.all([
+    pool.query(`SELECT p.payment_method AS method, SUM(p.amount_egp) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND ${PAID} AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY p.payment_method`, [tenantId, curFrom, curTo, ...pay.params]),
+    pool.query(`SELECT COALESCE(p.payment_type, 'OTHER') AS type, SUM(p.amount_egp) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND ${PAID} AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY 1 ORDER BY egp DESC`, [tenantId, curFrom, curTo, ...pay.params]),
+    pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(p.amount_egp), 0) AS egp FROM payments p WHERE p.tenant_id = ? AND p.status = 'pending' AND p.deleted_at IS NULL${pay.sql}`, [tenantId, ...pay.params]),
+    pool.query("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS egp FROM refund_requests WHERE tenant_id = ? AND status = 'PENDING' AND deleted_at IS NULL", [tenantId]),
+    pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(p.amount_egp), 0) AS egp FROM payments p WHERE p.tenant_id = ? AND ${PAID} AND p.date >= ? AND p.date < ?${pay.sql}
+        AND NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.tenant_id = p.tenant_id AND je.ref_type = 'payment' AND je.ref_id = p.id)`, [tenantId, curFrom, curTo, ...pay.params]),
+    branches ? null : listBoxes(pool, { tenantId }),
+  ]);
+  const channels = new Map();
+  for (const row of byMethod) {
+    const label = canonicalChannel(row.method) || 'غير محدد';
+    const entry = channels.get(label) || { label, egp: 0, payments: 0 };
+    entry.egp += num(row.egp); entry.payments += num(row.n);
+    channels.set(label, entry);
+  }
+  const TYPE = { COURSE: 'كورسات', BUNDLE: 'مسارات', CERTIFICATE: 'شهادات', CONSULTATION: 'استشارات', BOOK: 'كتب', CARNEH: 'كارنيهات', OTHER: 'أخرى' };
+  return {
+    byMethod: [...channels.values()].map(row => ({ ...row, egp: round(row.egp) })).sort((a, b) => b.egp - a.egp).slice(0, 8),
+    byType: byType.map(row => ({ label: TYPE[row.type] || row.type, egp: round(row.egp), payments: num(row.n) })),
+    waiting: { payments: { count: num(waiting.n), egp: round(waiting.egp) }, refunds: { count: num(refunds.n), egp: round(refunds.egp) } },
+    books: { unposted: num(unposted.n), unpostedEgp: round(unposted.egp) },
+    boxes: listed ? {
+      totalEgp: totalOf(listed.balances, 'EGP'),
+      top: listed.boxes.filter(box => box.currency === 'EGP').sort((a, b) => b.balance - a.balance).slice(0, 6).map(box => ({ method: box.method, balance: box.balance })),
+    } : null,
+  };
+}
+
 // ── dokki: the branch's own report over the same dates ───────────────────────────────────────────────────────────────────────────────────────────────
 async function dokki(tenantId, r, branches) {
   if (branches && !branches.includes('DAQQI')) return { hidden: true };
@@ -339,7 +375,8 @@ async function alerts(tenantId, r) {
 }
 
 const SECTIONS = {
-  money: (tenantId, r, b) => money(tenantId, r, b),
+  money: (tenantId, r, b, category) => money(tenantId, r, b, category),
+  finance: (tenantId, r, b) => finance(tenantId, r, b),
   sales: (tenantId, r, b) => sales(tenantId, r, b),
   collection: (tenantId, r, b) => collection(tenantId, r, b),
   dokki: (tenantId, r, b) => dokki(tenantId, r, b),
@@ -353,11 +390,12 @@ const SECTIONS = {
 async function buildSection(section, { tenantId, query = {} }) {
   const build = SECTIONS[section];
   if (!build) return null;
+  const category = String(query.category || '').toUpperCase().replace(/[^A-Z0-9_]/g, '').slice(0, 40);
   const r = resolveRange(query);
   const branches = branchesOf(query);
   if (section === 'live') return build(tenantId, r, branches);
-  const key = `figures:mgmt-hub:${tenantId}:${section}:${r.range}:${r.from}:${r.to}:${(branches || ['all']).join(',')}`;
-  return cached(key, ttl, () => build(tenantId, r, branches));
+  const key = `figures:mgmt-hub:${tenantId}:${section}:${r.range}:${r.from}:${r.to}:${(branches || ['all']).join(',')}:${category}`;
+  return cached(key, ttl, () => build(tenantId, r, branches, category));
 }
 
 /** Called when the page opens: the two backlog answers are read in the background so the sections that need them find them ready. */
@@ -368,4 +406,4 @@ function warm(tenantId) {
   for (const branches of [null, ...Object.values(DEPARTMENTS), ...Object.keys(BRANCHES).map(key => [key])]) SECTIONS.collection(tenantId, r, branches).catch(() => {});
 }
 
-module.exports = { warm, BRANCHES, DEPARTMENTS, RANGES, branchesOf, buildSection, resolveRange, SECTIONS };
+module.exports = { loadExpenseCategories, warm, BRANCHES, DEPARTMENTS, RANGES, branchesOf, buildSection, resolveRange, SECTIONS };

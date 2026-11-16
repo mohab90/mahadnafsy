@@ -10906,13 +10906,6 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/financial/FinancialCockpitPanel.tsx",
-    "must": {
-     "source": "\\}, \\[branch, notify\\]\\);",
-     "flags": ""
-    }
-   },
-   {
     "file": "admin/pages/dashboard/tabs/financial/FinancialBudgetPanel.tsx",
     "must": {
      "source": "\\}, \\[branch, month, notify\\]\\);",
@@ -13046,7 +13039,7 @@
    {
     "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
     "must": {
-     "source": "allowed=\\{aggregate \\? \\(branchFilter \\? BRANCH_SUB_TABS : undefined\\) : \\(branchFilter \\? BRANCH_SUB_TABS : FINANCIAL_SCREENS\\)\\.filter\\(screen => screen !== 'cockpit' && screen !== 'boxes'\\)\\}",
+     "source": "allowed=\\{aggregate \\? \\(branchFilter \\? BRANCH_SUB_TABS : FINANCIAL_SCREENS\\.filter\\(screen => screen !== 'overview'\\)\\) : \\(branchFilter \\? BRANCH_SUB_TABS : FINANCIAL_SCREENS\\)\\.filter\\(screen => screen !== 'cockpit' && screen !== 'boxes'\\)\\}",
      "flags": ""
     }
    },
@@ -16472,7 +16465,7 @@
    {
     "file": "admin/pages/dashboard/navigation.tsx",
     "must": {
-     "source": "\\{ key: 'management_reports', label: 'تقارير الإدارة'",
+     "source": "\\{ key: 'management_hub', label: 'لوحة الإدارة'",
      "flags": ""
     }
    },

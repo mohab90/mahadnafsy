@@ -6096,7 +6096,7 @@ CREATE TABLE `box_balance_events` (
   `tenant_id` varchar(64) NOT NULL,
   `method` varchar(191) NOT NULL,
   `currency` varchar(3) NOT NULL DEFAULT 'EGP',
-  `kind` enum('reset','set_balance','set_total','reset_all','withdraw','transfer','merge','void_withdrawal') NOT NULL,
+  `kind` enum('reset','set_balance','set_total','reset_all','withdraw','transfer','merge','void_withdrawal','box_deleted','box_archived') NOT NULL,
   `balance_before` decimal(14,2) NOT NULL DEFAULT 0.00,
   `balance_after` decimal(14,2) NOT NULL DEFAULT 0.00,
   `note` varchar(500) DEFAULT NULL,
@@ -6142,6 +6142,16 @@ CREATE TABLE `box_aliases` (
   `created_by` varchar(255) DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`tenant_id`,`alias`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- migration 394: a box with history that was "deleted" is archived here, hidden while it holds nothing
+CREATE TABLE `box_archive` (
+  `tenant_id` varchar(64) NOT NULL,
+  `method` varchar(191) NOT NULL,
+  `currency` varchar(8) NOT NULL DEFAULT 'EGP',
+  `archived_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `archived_by` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`tenant_id`,`method`,`currency`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --

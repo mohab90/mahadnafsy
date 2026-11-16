@@ -11,10 +11,10 @@ import type { NotifyFn } from '../../../types';
  * from the old addresses until the owner confirms. Every block is its own answer under the same filters, so the page fills in as they arrive and one slow answer never
  * blanks the others.
  */
-type RangeKey = 'today' | 'yesterday' | 'week' | '15' | 'month' | 'custom';
-type Filters = { range: RangeKey; from: string; to: string; branch: string; department: string };
+export type RangeKey = 'today' | 'yesterday' | 'week' | '15' | 'month' | 'custom';
+export type Filters = { range: RangeKey; from: string; to: string; branch: string; department: string };
 type Change = number | null;
-type Money = {
+export type Money = {
   range: { from: string; to: string; days: number; prevFrom: string; prevTo: string };
   revenue: { total: number; course: number; certificates: number; previous: number; change: Change; payments: number; average: number };
   expenses: { total: number; previous: number; change: Change };
@@ -33,7 +33,7 @@ type Sales = {
   team: { totals: { bookings: number; installments: number; moneyEgp: number; calls: number; followUpsOverdue: number };
     reps: { id: string; name: string; bookings: number; installments: number; moneyEgp: number; calls: number; contacts: number; followUpsOverdue: number }[]; note: string };
 };
-type Collection = {
+export type Collection = {
   due: { count: number; egp: number; paidEgp: number; paidCount: number; rate: number | null };
   overdue: { count: number; clients: number; egp: number };
   aging: { key: string; label: string; count: number; egp: number }[];
@@ -48,24 +48,25 @@ type Hr = { today: { staff: number; present: number; late: number; absent: numbe
 type Live = { online: number; idle: number; clientsOnline: number; staff: { id: string; name: string; role: string; status: string; screen: string | null; lastSeenAt: number }[] };
 type Alerts = { items: { key: string; tone: string; text: string; to: string }[] };
 
-const RANGES: [RangeKey, string][] = [['today', 'النهارده'], ['yesterday', 'امبارح'], ['week', 'الأسبوع'], ['15', '15 يوم'], ['month', 'الشهر'], ['custom', 'فترة معينة']];
-const BRANCH_OPTIONS: [string, string][] = [['', 'كل الفروع'], ['DAQQI', 'الدقي'], ['TAGAMOA', 'التجمع'], ['ONLINE_EGYPT', 'أونلاين مصر'], ['ONLINE_SAUDI', 'أونلاين السعودية'], ['ONLINE_ABROAD', 'أونلاين دولي'], ['OTHER', 'أخرى']];
-const DEPARTMENT_OPTIONS: [string, string][] = [['', 'كل الأقسام'], ['dokki', 'الدقي'], ['tagamoa', 'التجمع'], ['online', 'الأونلاين']];
+export const RANGES: [RangeKey, string][] = [['today', 'النهارده'], ['yesterday', 'امبارح'], ['week', 'الأسبوع'], ['15', '15 يوم'], ['month', 'الشهر'], ['custom', 'فترة معينة']];
+export const BRANCH_OPTIONS: [string, string][] = [['', 'كل الفروع'], ['DAQQI', 'الدقي'], ['TAGAMOA', 'التجمع'], ['ONLINE_EGYPT', 'أونلاين مصر'], ['ONLINE_SAUDI', 'أونلاين السعودية'], ['ONLINE_ABROAD', 'أونلاين دولي'], ['OTHER', 'أخرى']];
+export const DEPARTMENT_OPTIONS: [string, string][] = [['', 'كل الأقسام'], ['dokki', 'الدقي'], ['tagamoa', 'التجمع'], ['online', 'الأونلاين']];
 const PAYROLL_LABEL: Record<string, string> = { DRAFT: 'مسودة', CALCULATED: 'اتحسب', APPROVED: 'معتمد', PAID: 'اتصرف', CANCELLED: 'ملغي' };
 const TONE: Record<string, string> = { red: 'border-red-200 bg-red-50 text-red-800', rose: 'border-rose-200 bg-rose-50 text-rose-800', amber: 'border-amber-200 bg-amber-50 text-amber-800', sky: 'border-sky-200 bg-sky-50 text-sky-800' };
 const STORAGE = 'mgmt-hub-filters';
 
-const num = (value: number) => Math.round(value || 0).toLocaleString('ar-EG-u-nu-latn');
-const egp = (value: number) => `${num(value)} ج.م`;
-const short = (value: number) => (Math.abs(value) >= 1_000_000 ? `${(value / 1_000_000).toFixed(1)}M` : Math.abs(value) >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(Math.round(value)));
+export const num = (value: number) => Math.round(value || 0).toLocaleString('ar-EG-u-nu-latn');
+export const egp = (value: number) => `${num(value)} ج.م`;
+export const short = (value: number) => (Math.abs(value) >= 1_000_000 ? `${(value / 1_000_000).toFixed(1)}M` : Math.abs(value) >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(Math.round(value)));
 const today = () => cairoDay(new Date());
 
 function loadFilters(): Filters {
   const base: Filters = { range: 'month', from: today(), to: today(), branch: '', department: '' };
   try { return { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}') }; } catch { return base; }
 }
-const queryOf = (filters: Filters) => {
+export const queryOf = (filters: Filters, category = '') => {
   const params = new URLSearchParams({ range: filters.range });
+  if (category) params.set('category', category);
   if (filters.range === 'custom') { params.set('from', filters.from); params.set('to', filters.to); }
   if (filters.branch) params.set('branch', filters.branch);
   if (filters.department) params.set('department', filters.department);
@@ -73,23 +74,23 @@ const queryOf = (filters: Filters) => {
 };
 
 /** One block's answer under the filters, with its own loading and failure. */
-function useSection<T>(section: string, query: string, refresh: number) {
+export function useSection<T>(section: string, query: string, refresh: number, base = '/admin/management/hub') {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let current = true;
     setLoading(true);
-    mysqlAdmin.adminGet<T>(`/admin/management/hub/${section}?${query}`)
+    mysqlAdmin.adminGet<T>(`${base}/${section}?${query}`)
       .then(answer => { if (current) { setData(answer); setError(''); } })
       .catch(err => { if (current) setError(err instanceof Error ? err.message : 'تعذر التحميل'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [section, query, refresh]);
+  }, [section, query, refresh, base]);
   return { data, error, loading };
 }
 
-function Card({ title, icon, children, loading, error, className = '', action }: { title: string; icon?: ReactNode; children?: ReactNode; loading?: boolean; error?: string; className?: string; action?: ReactNode }) {
+export function Card({ title, icon, children, loading, error, className = '', action }: { title: string; icon?: ReactNode; children?: ReactNode; loading?: boolean; error?: string; className?: string; action?: ReactNode }) {
   return (
     <section className={`rounded-2xl border border-gray-200 bg-white p-4 shadow-sm ${className}`}>
       <div className="mb-3 flex items-center gap-2">
@@ -103,13 +104,13 @@ function Card({ title, icon, children, loading, error, className = '', action }:
   );
 }
 
-function ChangeBadge({ change, goodWhenUp = true }: { change: Change; goodWhenUp?: boolean }) {
+export function ChangeBadge({ change, goodWhenUp = true }: { change: Change; goodWhenUp?: boolean }) {
   if (change === null || change === undefined) return <span className="text-[11px] text-gray-400">—</span>;
   const good = goodWhenUp ? change >= 0 : change <= 0;
   return <span className={`text-[11px] font-bold ${change === 0 ? 'text-gray-400' : good ? 'text-emerald-600' : 'text-red-600'}`} dir="ltr">{change > 0 ? '▲' : change < 0 ? '▼' : '='} {Math.abs(change)}%</span>;
 }
 
-function Kpi({ label, value, change, sub, tone = 'text-gray-900', goodWhenUp, onClick }: { label: string; value: string; change?: Change; sub?: string; tone?: string; goodWhenUp?: boolean; onClick?: () => void }) {
+export function Kpi({ label, value, change, sub, tone = 'text-gray-900', goodWhenUp, onClick }: { label: string; value: string; change?: Change; sub?: string; tone?: string; goodWhenUp?: boolean; onClick?: () => void }) {
   const body = (
     <>
       <p className="text-[11px] font-bold text-gray-500">{label}</p>
@@ -122,7 +123,7 @@ function Kpi({ label, value, change, sub, tone = 'text-gray-900', goodWhenUp, on
 }
 
 /** Revenue and expenses side by side per day (or month): plain bars, scaled to the biggest. */
-function Trend({ series, unit }: { series: Money['series']; unit: 'day' | 'month' }) {
+export function Trend({ series, unit }: { series: Money['series']; unit: 'day' | 'month' }) {
   const top = Math.max(1, ...series.flatMap(row => [row.revenue, row.expenses]));
   const label = (key: string) => (unit === 'day' ? key.slice(8) : key.slice(5));
   const step = Math.ceil(series.length / 16);
@@ -146,7 +147,7 @@ function Trend({ series, unit }: { series: Money['series']; unit: 'day' | 'month
   );
 }
 
-function Bars({ rows, tone = 'bg-indigo-500', format = egp }: { rows: { label: string; value: number; sub?: string }[]; tone?: string; format?: (value: number) => string }) {
+export function Bars({ rows, tone = 'bg-indigo-500', format = egp }: { rows: { label: string; value: number; sub?: string }[]; tone?: string; format?: (value: number) => string }) {
   const top = Math.max(1, ...rows.map(row => row.value));
   if (!rows.length) return <p className="py-3 text-center text-xs text-gray-400">مفيش بيانات في الفترة دي</p>;
   return (
@@ -161,7 +162,7 @@ function Bars({ rows, tone = 'bg-indigo-500', format = egp }: { rows: { label: s
   );
 }
 
-const Stat = ({ label, value, tone = 'text-gray-900' }: { label: string; value: string; tone?: string }) => (
+export const Stat = ({ label, value, tone = 'text-gray-900' }: { label: string; value: string; tone?: string }) => (
   <div className="rounded-xl bg-gray-50 p-2.5"><p className="text-[10px] font-bold text-gray-500">{label}</p><p className={`text-base font-extrabold ${tone}`}>{value}</p></div>
 );
 

@@ -54,7 +54,9 @@ const allPrimaries: Primary[] = [
     label: 'الملخص',
     icon: BarChart3,
     leaves: [
-      ['cockpit', 'لوحة القيادة', BarChart3],
+      // «لوحة القيادة» and «نظرة مالية» are one summary now (FinancialSummaryPanel) for the main books; /overview still opens its old screen, and is the one an account
+      // that sees only its own clients' money gets (it has no books for the summary).
+      ['cockpit', 'الملخص المالي', BarChart3],
       ['overview', 'نظرة مالية', PieChart],
     ],
   },
@@ -119,7 +121,7 @@ const allPrimaries: Primary[] = [
 ];
 
 /** Every screen, in menu order — for checking a screen named in the URL. */
-export const FINANCIAL_SCREENS: FinancialSubTab[] = allPrimaries.flatMap(primary => primary.leaves.map(([key]) => key));
+export const FINANCIAL_SCREENS: FinancialSubTab[] = [...allPrimaries.flatMap(primary => primary.leaves.map(([key]) => key))];
 
 interface FinancialSubTabsProps {
   activeTab: FinancialSubTab;
