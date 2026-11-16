@@ -191,6 +191,17 @@ function isRealPhone(input) {
 }
 
 /**
+ * What is wrong with a phone a person typed where one is asked for (the site's lead form, «إضافة ليد», a new client), or null when it is fine or empty (the caller decides
+ * whether a phone is required). The same rule that stops a payment for a client («لازم رقم حقيقي», isRealPhone): «123» and «0102» are refused on entry, not discovered at the first payment.
+ */
+function phoneProblem(input, branch) {
+  const typed = String(input == null ? '' : input).trim();
+  if (!typed) return null;
+  if (isRealPhone(completeForBranch(typed, branch))) return null;
+  return { code: 'PHONE_INVALID', error: 'رقم الموبايل غير صحيح — اكتبه كامل (مثال 01012345678) أو برقم دولي ومعاه كود الدولة.' };
+}
+
+/**
  * A number from an imported file, in the one shape the system keeps, and what is wrong with it.
  *
  * «وقت استيراد داتا … لو الرقم غلط او مش كامل بيرفض يرفع العميل … لما العميل يكون اوله 5 دا معناه انه سعودي حط انت
@@ -216,6 +227,7 @@ module.exports = {
   DEFAULT_COUNTRY_CODE,
   latinDigits,
   isRealPhone,
+  phoneProblem,
   toIdentity,
   toDialable,
   toDisplay,
