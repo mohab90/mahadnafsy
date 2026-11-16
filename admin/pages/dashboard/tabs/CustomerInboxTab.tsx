@@ -17,6 +17,7 @@ import { TicketEscalateDialog } from './TicketEscalateDialog';
 import { TicketToRefundModal } from './TicketToRefundModal';
 import { SupportBranchTabs, type SupportBranchQueue } from './SupportBranchTabs';
 import { phoneShown } from '../../../../shared/phoneDisplay';
+import { BRANCH_LABELS_AR } from '../../../../shared/branchLabels';
 
 // «محتاجين نطور صفحه تذاكر الدعم … تكون بخلاص صفحه الانبوكس اللى بتيجي المشاكل
 // من الموقع لان نفس المشاكل كدا بتتعرض مرتين … ازرار اجراءات لكل مشكله وللادارة
@@ -72,9 +73,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   billing: 'مدفوعات', refund: 'استرداد', certificate: 'شهادات', consultation: 'استشارة',
   sales_inquiry: 'استفسار مبيعات', hr_inquiry: 'موارد بشرية', general: 'عام',
 };
-const BRANCH_LABEL: Record<string, string> = {
-  DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع', ONLINE_EGYPT: 'أونلاين مصر', ONLINE_SAUDI: 'أونلاين السعودية', ONLINE_ABROAD: 'أونلاين دولي', ONLINE: 'أونلاين',
-};
+const BRANCH_LABEL: Record<string, string> = { ...BRANCH_LABELS_AR, ONLINE: 'أونلاين' };
 const CONTACT_SUBJECT: Record<string, string> = {
   general: 'استفسار عام', courses: 'الكورسات', course: 'الكورسات', prices: 'الأسعار', payment: 'الدفع', complaint: 'شكوى', consultation: 'استشارة', partnership: 'تعاون',
 };

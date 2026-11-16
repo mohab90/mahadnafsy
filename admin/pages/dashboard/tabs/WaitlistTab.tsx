@@ -6,6 +6,7 @@ import { useSiteData } from '../../../context/SiteDataContext';
 import type { LeadItem } from '../../../types';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { usePhysicalBranch } from '../../../lib/physicalBranch';
+import { BRANCH_LABELS_AR } from '../../../../shared/branchLabels';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -39,10 +40,7 @@ const STATUS_COLORS: Record<WaitlistEntry['status'], string> = {
   cancelled: 'bg-gray-100 text-gray-500',
 };
 
-const BRANCH_LABELS: Record<string, string> = {
-  DAQQI: 'الدقي', TAGAMOA: 'التجمع', ONLINE_EGYPT: 'أونلاين مصر',
-  ONLINE_SAUDI: 'أونلاين السعودية', ONLINE_ABROAD: 'أونلاين الخارج', OTHER: 'أخرى',
-};
+const BRANCH_LABELS: Record<string, string> = BRANCH_LABELS_AR;
 
 export default function WaitlistTab({ notify }: { notify: NotifyFn }) {
   const { addLead, issueClientCodeAsync } = useSiteData();

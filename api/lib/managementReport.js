@@ -16,16 +16,13 @@ const { buildTeamDailyReport } = require('./teamDailyReport');
 const { buildDaqqiTeamReport, buildTagamoaTeamReport, buildOnlineTeamReport, buildSupportTeamReport, MONEY_EGP } = require('./teamReports');
 const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
 const { leadSourceLabel } = require('./leadSourceLabels');
+const { BRANCH_LABELS_AR } = require('./branches');
 
 const num = value => Number(value) || 0;
 
-const BRANCH_LABELS = {
-  DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع', ONLINE_EGYPT: 'أونلاين مصر',
-  ONLINE_SAUDI: 'أونلاين السعودية', ONLINE_ABROAD: 'أونلاين دولي', OTHER: 'أخرى',
-};
-const DEPARTMENT_OF = {
-  DAQQI: 'الدقي', TAGAMOA: 'التجمع', ONLINE_EGYPT: 'الأونلاين', ONLINE_SAUDI: 'الأونلاين', ONLINE_ABROAD: 'الأونلاين',
-};
+const BRANCH_LABELS = BRANCH_LABELS_AR;
+// the department a branch belongs to (the three online branches are one department)
+const DEPARTMENT_OF = { DAQQI: 'الدقي', TAGAMOA: 'التجمع', ...Object.fromEntries(['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD'].map(key => [key, 'الأونلاين'])) };
 const TYPE_LABELS = {
   COURSE: 'كورسات ومسارات', BUNDLE: 'كورسات ومسارات', CERTIFICATE: 'شهادات', CONSULTATION: 'استشارات',
   BOOK: 'كتب', CARNEH: 'كارنيهات', OTHER: 'أخرى',

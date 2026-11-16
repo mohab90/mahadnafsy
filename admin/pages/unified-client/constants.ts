@@ -1,13 +1,7 @@
 import type { CourseAccessSetting } from '../../types';
+import { BRANCH_LABELS_AR } from '../../../shared/branchLabels';
 
-export const branchLabels: Record<string, string> = {
-  DAQQI: 'فرع الدقي',
-  TAGAMOA: 'فرع التجمع',
-  ONLINE_EGYPT: 'أونلاين محلي (مصر)',
-  ONLINE_SAUDI: 'أونلاين سعودي',
-  ONLINE_ABROAD: 'أونلاين دولي',
-  OTHER: 'أخرى',
-};
+export const branchLabels: Record<string, string> = BRANCH_LABELS_AR;
 
 export const normBranchKey = (v?: string | null) => (v || '').toUpperCase().replace(/[-\s]/g, '_');
 

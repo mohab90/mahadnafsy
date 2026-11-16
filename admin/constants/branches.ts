@@ -14,16 +14,11 @@ export const BRANCHES = [
 
 export type BranchKey = (typeof BRANCHES)[number];
 
+import { BRANCH_LABELS_AR as SHARED_LABELS } from '../../shared/branchLabels';
+
 export const BRANCH_FILTERS = ['ALL', ...BRANCHES] as const;
 
-export const BRANCH_LABELS_AR: Record<BranchKey, string> = {
-  DAQQI: 'فرع الدقي',
-  TAGAMOA: 'فرع التجمع',
-  ONLINE_EGYPT: 'أونلاين محلي (مصر)',
-  ONLINE_SAUDI: 'أونلاين سعودي',
-  ONLINE_ABROAD: 'أونلاين دولي',
-  OTHER: 'أخرى',
-};
+export const BRANCH_LABELS_AR: Record<BranchKey, string> = SHARED_LABELS;
 
 export function normalizeBranch(v?: string | null): BranchKey | null {
   if (!v) return null;

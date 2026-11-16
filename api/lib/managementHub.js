@@ -16,7 +16,7 @@
 
 const { pool, cached } = require('./db');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, sqlCairoWall } = require('./dates');
-const { branchIdForBranch } = require('./branches');
+const { branchIdForBranch, BRANCH_LABELS_AR } = require('./branches');
 const { loadExpenseCategories, mergeByCategoryLabel } = require('./expenseCategories');
 const { CONVERTED_SQL } = require('./leadStatuses');
 const { buildManagementReport } = require('./managementReport');
@@ -51,9 +51,7 @@ async function stale(key, ttlMs, build) {
 }
 
 const RANGES = ['today', 'yesterday', 'week', '15', 'month', 'custom'];
-const BRANCHES = {
-  DAQQI: 'الدقي', TAGAMOA: 'التجمع', ONLINE_EGYPT: 'أونلاين مصر', ONLINE_SAUDI: 'أونلاين السعودية', ONLINE_ABROAD: 'أونلاين دولي', OTHER: 'أخرى',
-};
+const BRANCHES = BRANCH_LABELS_AR;
 const DEPARTMENTS = { dokki: ['DAQQI'], tagamoa: ['TAGAMOA'], online: ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD'] };
 const MAX_DAYS = 400;
 const isDay = text => /^\d{4}-\d{2}-\d{2}$/.test(String(text || '')) && new Date(`${text}T00:00:00Z`).toISOString().slice(0, 10) === text;
