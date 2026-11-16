@@ -20009,7 +20009,7 @@
    {
     "file": "api/lib/certificatePayments.js",
     "must": {
-     "source": "SELECT name, nationality FROM subscribers",
+     "source": "SELECT name, name_en, nationality FROM subscribers",
      "flags": ""
     }
    }

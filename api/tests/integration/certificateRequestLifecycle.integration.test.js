@@ -90,6 +90,11 @@ test('a request reaches the delivery stages only when paid in full, along allowe
   assert.equal((await row(request.id)).status, 'PRICED', 'nothing moved');
 
   await pool.query('UPDATE certificate_requests SET paid_amount=600 WHERE id=?', [request.id]);
+  // The certificate's own fee is in, but the work starts only when the COURSE is paid 90% (17 Nov 2026): nothing of the course is paid yet.
+  const noCourseMoney = await patch(request.id, { status: 'SHIPPED' });
+  assert.equal(noCourseMoney.statusCode, 409);
+  assert.equal(noCourseMoney.body.code, 'COURSE_NOT_PAID_ENOUGH');
+  await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, amount_egp, currency, status, payment_type, date) VALUES ('p-cr-course-a', ?, 'sub-cr-a', 'co-cr-1', 2800, 2800, 'EGP', 'paid', 'COURSE', NOW())", [T]);
   assert.equal((await patch(request.id, { status: 'SHIPPED' })).statusCode, 200, 'paid in full');
   assert.equal((await row(request.id)).status, 'SHIPPED');
   const [events] = await pool.query("SELECT label FROM activity_logs WHERE tenant_id=? AND action='certificate_status'", [T]);

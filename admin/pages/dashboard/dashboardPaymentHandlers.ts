@@ -149,6 +149,7 @@ export async function handleSubPaymentFn(draft: PaymentDraft, deps: HandleSubPay
       bundleId: bundleId || undefined,
       certId: subPayDraft.certReqId || undefined,
       certType: subPayDraft.certType || undefined,
+      nameEn: subPayDraft.paymentType === 'certificate' && subPayDraft.nameEn ? subPayDraft.nameEn : undefined,
       itemTitle: subPayDraft.itemTitle || undefined,
       note: [noteParts.join(' | '), isBundleSelection && bundle ? `مسار تعليمي: ${bundle.title}` : undefined].filter(Boolean).join(' | ') || undefined,
       ...txnFields,

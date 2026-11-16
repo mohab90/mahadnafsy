@@ -49,6 +49,9 @@ type CertRow = {
   courseStartDate: string | null; courseEndDate: string | null; suggestedStart: string | null; suggestedEnd: string | null;
   /** The price list's figure for this type and currency; «مكتمل» is against it. */
   systemPrice: number | null; complete: boolean;
+  /** «رسوم الشهادة اتدفعت ✓/✗» (the certificate's own fee) and «الكورس اتدفع ✓/✗ بنسبة» (the course's share; the work starts at 90%). */
+  feePaid?: boolean;
+  coursePaid?: { met: boolean; percent: number | null; paid: number; price: number | null } | null;
   /** What this certificate costs this client (the agreed price, else the list's, else its own): the figure shown, and the one «المتبقي» is worked out from. */
   due?: number | null;
   /** The client's own name when it is three names or more and none was typed. */
@@ -380,7 +383,14 @@ export default function CertRequestsTab({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="rounded-lg bg-amber-100 px-2 py-0.5 font-extrabold text-amber-800">{certCatalog.label(row.type, row.customName)}</span>
                         {row.nationality && <span className="text-[10px] text-gray-500">{NATIONALITIES[row.nationality] || row.nationality}</span>}
-                        {row.courseTitle && <span className="truncate font-bold text-gray-600">{row.courseTitle}</span>}
+                        {row.courseTitle ? <span className="truncate font-bold text-gray-600">{row.courseTitle}</span> : <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-600">من غير كورس</span>}
+                      </div>
+                      {/* The two things the work waits for, apart: the course (90% of its price) and the certificate's own fee. */}
+                      <div className="flex flex-wrap gap-1.5 text-[10px] font-extrabold" data-testid="cert-indicators">
+                        {row.coursePaid
+                          ? <span className={`rounded-full px-2 py-0.5 ${row.coursePaid.met ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}`} title="الشغل بيبدأ لما العميل يدفع 90% من سعر الكورس">{row.coursePaid.met ? '✓' : '✗'} الكورس {row.coursePaid.percent === null ? (row.coursePaid.met ? 'اتدفع منه' : 'مدفوعش') : `${row.coursePaid.percent}%`}</span>
+                          : <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-500">الكورس —</span>}
+                        <span className={`rounded-full px-2 py-0.5 ${row.feePaid ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}`}>{row.feePaid ? '✓' : '✗'} رسوم الشهادة</span>
                       </div>
                       {!row.nameAr && !row.nameEn && row.nameSuggested ? (
                         <div className="text-gray-800">{row.nameSuggested} <span className="text-[10px] text-gray-400">(من اسم العميل)</span></div>

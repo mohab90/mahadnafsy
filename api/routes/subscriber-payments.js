@@ -906,6 +906,8 @@ async function recordSubscriberPayment(req, res) {
         id,
         subscriber_id,
         course_id: courseId,
+        bundle_id: bundleId,
+        name_en: sanitize(payment.nameEn || payment.name_en || '', 120) || null,
         amount: paymentAmount,
         currency: paymentCurrency,
         date: resolvedDate,
@@ -913,7 +915,7 @@ async function recordSubscriberPayment(req, res) {
         cert_type: certType,
         certificate_request_id: certificateRequestId,
         price: decided.price,
-      }, conn, paymentTenantId, { settle: isPaid });
+      }, conn, paymentTenantId, { settle: isPaid, requireDetails: true });
       if (decided.own && !decided.existing) await setCertificatePrice(conn, { tenantId: paymentTenantId, requestId: certificateRequestId, price: decided.price, actor: certActor });
       if (decided.price) resolvedExpected = decided.price;
     }

@@ -13,6 +13,7 @@ const { publishRealtimeEvent } = require('../lib/realtime');
 const { getTenantSetting } = require('../lib/tenantSettings');
 const { basePriceForCurrency, certificateDue, certificateSource, certificateTypeCodes, resolveCertificatePrice } = require('../lib/certificatePricing');
 const { certificatePrices } = require('../lib/itemMoney');
+const { courseShareFor } = require('../lib/certificateCourseShare');
 const { certificateNameOf, certificatePrice, setCertificatePrice, syncCertificateRequest } = require('../lib/certificatePayments');
 const { withFreshCode } = require('../lib/certificateCodes');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
@@ -40,6 +41,9 @@ const loadPricing = async tenantId => {
   try { return JSON.parse(content.extra_cert_pricing || '{}') || {}; } catch { return {}; }
 };
 const CERT_NATS  = ['EGYPTIAN','NON_EGYPTIAN_EGYPT','SAUDI_RESIDENT','INTERNATIONAL'];
+// The statuses before the work starts, and the ones that start it (or come after): moving from the first to the second needs the course 90% paid.
+const PRE_START_STATUSES = new Set(['PENDING', 'PRICED', 'PAID', 'NOT_SENT']);
+const STARTS_THE_WORK = new Set(['IN_PROGRESS', 'ISSUED', 'SHIPPED', 'AT_BRANCH', 'DELIVERED', 'RETURNED']);
 const POST_PAYMENT_STATUSES = new Set(['PAID','IN_PROGRESS','NOT_SENT','ISSUED','SHIPPED','AT_BRANCH','DELIVERED','RETURNED']);
 // «الحالات هتكون كالاتي فقط: في انتظار تأكيد الدفعه، تحت المراجعه، في الجهه
 // المسئوله، موجودة في الشركة، في الفرع، اتشحنت، العميل استلم، مرتجع … ويبقي للكل
@@ -208,17 +212,35 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
                        (SELECT MAX(e.completed_at) FROM enrollments e
                          WHERE e.tenant_id=cr.tenant_id AND e.subscriber_id=cr.subscriber_id AND e.course_id=cr.course_id)) AS suggested_end,
               COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner_name,
-              COALESCE(NULLIF(c.title_ar, ''), c.title) AS course_title,
+              -- The course this certificate is for: its own, else the track it was paid on, else what its payment names (the requests a payment opened carried none).
+              COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, lp.item_course_title) AS course_title,
+              COALESCE(cr.course_id, cr.bundle_id, lp.item_id) AS item_id,
               (SELECT MAX(p.payment_method) FROM payments p
                 WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id
                   AND p.status='paid' AND p.deleted_at IS NULL) AS linked_method
          FROM certificate_requests cr
          LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id=cr.tenant_id AND s.deleted_at IS NULL
          LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id=cr.tenant_id AND c.deleted_at IS NULL
+         LEFT JOIN bundles b ON b.id = cr.bundle_id AND b.tenant_id=cr.tenant_id
+         LEFT JOIN (
+           SELECT p.certificate_request_id, p.tenant_id, COALESCE(MAX(p.course_id), MAX(p.bundle_id)) AS item_id,
+                  COALESCE(MAX(NULLIF(c2.title_ar, '')), MAX(c2.title), MAX(b2.title), MAX(NULLIF(p.item_title, ''))) AS item_course_title
+             FROM payments p
+             LEFT JOIN courses c2 ON c2.id = p.course_id AND c2.tenant_id = p.tenant_id
+             LEFT JOIN bundles b2 ON b2.id = p.bundle_id AND b2.tenant_id = p.tenant_id
+            WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.certificate_request_id IS NOT NULL
+              AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL OR NULLIF(p.item_title, '') IS NOT NULL)
+            GROUP BY p.certificate_request_id, p.tenant_id
+         ) lp ON lp.certificate_request_id = cr.id AND lp.tenant_id = cr.tenant_id
         WHERE cr.tenant_id=?${req.query.subscriber_id ? ' AND cr.subscriber_id=?' : ''}
-        ORDER BY cr.requested_at DESC LIMIT ?`, [req.tenantId, ...(req.query.subscriber_id ? [String(req.query.subscriber_id)] : []), limit]);
+        ORDER BY cr.requested_at DESC LIMIT ?`, [req.tenantId, req.tenantId, ...(req.query.subscriber_id ? [String(req.query.subscriber_id)] : []), limit]);
     const pricing = await loadPricing(req.tenantId);
     const agreedPrices = await certificatePrices(pool, { tenantId: req.tenantId, subscriberIds: req.query.subscriber_id ? [String(req.query.subscriber_id)] : null });
+    // «الكورس اتدفع ✓/✗»: on the newest 300 requests (a figure each costs a few queries), measured the way the clients' tables measure the course.
+    const shares = new Map();
+    for (const row of rows.slice(0, 300)) {
+      shares.set(String(row.id), await courseShareFor(pool, { tenantId: req.tenantId, subscriberId: row.subscriber_id, courseId: row.item_id }));
+    }
     res.json(rows.map(row => {
       const price = row.price != null ? Number(row.price) : null;
       const paid = Number(row.paid_amount) || 0;
@@ -233,7 +255,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         clientCode: row.client_code || null,
         branch: row.branch || null,
         ownerName: row.owner_name || null,
-        courseId: row.course_id || null,
+        courseId: row.item_id || null,
         courseTitle: row.course_title || null,
         type: String(row.type || 'OTHER').toLowerCase(),
         customName: row.custom_name || null,
@@ -258,6 +280,10 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         paid,
         remaining: due > 0 ? Math.max(0, due - paid) : null,
         complete: due > 0 && paid >= due,
+        // The certificate's own fee, apart from the course: ✓ when the whole of it is in.
+        feePaid: due > 0 && paid >= due,
+        // The course's share: { met, percent, paid, price } (null beyond the newest 300, or when the request has no course to measure).
+        coursePaid: shares.has(String(row.id)) && shares.get(String(row.id)).known ? shares.get(String(row.id)) : null,
         // The name the certificate will carry when none was typed: the client's, if it is three names or more.
         nameSuggested: row.name_ar ? null : certificateNameOf(row.subscriber_name),
         currency: row.currency || 'EGP',
@@ -647,6 +673,25 @@ router.patch('/api/admin/certificate-requests/:id',
           nothingPaid: due > 0 && paidSoFar <= 0,
           paid: paidSoFar, due, remaining: Math.max(0, due - paidSoFar),
         });
+    }
+    // The work starts only when the client has paid 90% of the COURSE (the agreed price; the certificate's fee is separate).
+    if (PRE_START_STATUSES.has(currentStatus) && STARTS_THE_WORK.has(normalizedStatus)) {
+      const share = await courseShareFor(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, courseId: request.course_id || request.bundle_id });
+      if (!share.known || !share.met) {
+        await conn.rollback();
+        conn.release();
+        conn = null;
+        const money = value => Number(value).toLocaleString('en-US');
+        return res.status(409).json({
+          error: !share.known
+            ? 'الشهادة دي مش مربوطة بكورس — حدد الكورس بتاعها الأول («تعديل») عشان نقدر نتأكد إن العميل دفع 90% من الكورس.'
+            : share.price
+              ? `العميل دفع ${share.percent}% بس من سعر الكورس (${money(share.paid)} من ${money(share.price)}) — لازم يدفع 90% على الأقل قبل ما نبدأ شغل الشهادة.`
+              : 'العميل مدفعش أي مبلغ من الكورس — لازم يدفع 90% على الأقل قبل ما نبدأ شغل الشهادة.',
+          code: 'COURSE_NOT_PAID_ENOUGH',
+          coursePaid: share.paid, coursePrice: share.price, percent: share.percent,
+        });
+      }
     }
     if ((linkedPayment || POST_PAYMENT_STATUSES.has(currentStatus))
       && ((normalizedPrice !== undefined && Number(normalizedPrice) !== Number(request.price))

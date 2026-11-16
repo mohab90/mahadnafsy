@@ -29,6 +29,8 @@ stub('../lib/db', {
   cached: async (_k, _t, fn) => fn(), cacheInvalidate() {}, requireDb: (_q, _s, n) => n(), isDbDown: () => false,
   getStaffIdByEmail: async () => null,
 });
+// The course's share (lib/certificateCourseShare.js, 17 Nov 2026) is its own test; here the course is paid, so these tests are about the certificate's own fee.
+stub('../lib/certificateCourseShare', { courseShareFor: async () => ({ known: true, met: true, paid: 1000, price: 1000, percent: 100 }) });
 // The price list: the American Board is 1,800.
 stub('../lib/tenantSettings', {
   getTenantSetting: async () => ({ extra_cert_pricing: JSON.stringify({ american_board: { egyptianEGP: 1800 } }) }),

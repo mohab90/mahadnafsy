@@ -19,8 +19,9 @@ function fakeDb(initialRequest = null) {
         // params[1] is the certificate code the helper allocated (MAHAD + 6 letters or digits).
         assert.match(params[1], /^MAHAD[A-Z2-9]{6}$/, 'the request carries its own short code');
         state.request = {
-          id: params[0], subscriber_id: params[2], course_id: params[3], type: params[4],
-          status: params[5], price: params[6], paid_amount: params[7], currency: params[8],
+          // (id, code, subscriber, course, bundle, type, status, price, paid, currency, …)
+          id: params[0], subscriber_id: params[2], course_id: params[3], type: params[5],
+          status: params[6], price: params[7], paid_amount: params[8], currency: params[9],
         };
         state.inserts += 1;
         return [{ affectedRows: 1 }];

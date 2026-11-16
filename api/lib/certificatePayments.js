@@ -6,6 +6,7 @@ const { basePriceForCurrency, certificateDue, certificateTypeCodes } = require('
 const { certificateKey, certificatePrices, setItemMoney } = require('./itemMoney');
 const { logClientEvent } = require('./clientHistory');
 const { withFreshCode } = require('./certificateCodes');
+const { certificateName, isEnglish } = require('./certificateEnglish');
 
 // What a certificate costs: the figure the desk typed (the dialog fills in the
 // price list's), else the price list's own — never the payment. A request
@@ -24,6 +25,13 @@ async function certificatePrice(db, tenantId, { stated, type, currency, national
 function conflict(message) {
   const error = new Error(message);
   error.statusCode = 409;
+  return error;
+}
+
+function needed(message, code) {
+  const error = new Error(message);
+  error.statusCode = 400;
+  error.code = code;
   return error;
 }
 
@@ -77,24 +85,38 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
     // it one. A payment not marked as an instalment is the whole of it, and is its price.
     const isInstallment = Boolean(Number(payment.is_installment) || payment.isInstallment === true);
     // The client's own nationality prices it and is kept on the request, so the price list is read the same way afterwards.
-    const [[client]] = await db.query('SELECT name, nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [payment.subscriber_id, tenantId]).catch(() => [[]]);
+    const [[client]] = await db.query('SELECT name, name_en, nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [payment.subscriber_id, tenantId]).catch(() => [[]]);
     const nationality = client?.nationality || null;
+    // A request opened by an EMPLOYEE (17 Nov 2026, the owner): the certificate prints in English, so the client's English name is required — typed here, or already on the
+    // client's file — and the request says which course (or track) it is for. A request opened by the system (an old payment, the client's own proof) is not held to it.
+    const courseId = payment.course_id || null;
+    const bundleId = courseId ? null : (payment.bundle_id || null);
+    const courseOrTrack = courseId || bundleId;
+    const nameEn = certificateName(payment.name_en) || certificateName(client?.name_en);
+    if (options.requireDetails) {
+      if (!courseOrTrack) throw needed('اختار الكورس (أو المسار) اللي الشهادة بتاعته', 'CERTIFICATE_COURSE_REQUIRED');
+      if (!nameEn) throw needed('اكتب اسم العميل بالإنجليزي — الشهادة بتتطبع بالإنجليزي', 'ENGLISH_NAME_REQUIRED');
+    }
     const price = await certificatePrice(db, tenantId, { stated: payment.price, type: requestedType, currency, nationality }) || (isInstallment ? null : amount);
     await withFreshCode(code => db.query(
       `INSERT INTO certificate_requests
-         (id, certificate_code, subscriber_id, course_id, type, status, price, paid_amount, currency, note, tenant_id, requested_at, name_ar, nationality)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         (id, certificate_code, subscriber_id, course_id, bundle_id, type, status, price, paid_amount, currency, note, tenant_id, requested_at, name_ar, name_en, nationality)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
-        requestId, code, payment.subscriber_id, payment.course_id || null, requestedType,
+        // The course, or the track when it was paid on one (course_id is a foreign key to courses, so a track has its own column).
+        requestId, code, payment.subscriber_id, courseId, bundleId, requestedType,
         settle && price > 0 && amount >= price ? 'PAID' : 'PRICED', price || null, settle ? amount : 0, currency,
         payment.note || null, tenantId,
         // payment.date is a DATETIME — a Date — when the payment comes from its
         // row, and String(Date).slice(0, 10) is «Mon Oct 12», not a date.
         cairoDayOf(payment.date) || cairoToday(),
         certificateNameOf(client?.name),
+        nameEn,
         nationality,
       ]
     ));
+    // The name goes to the client's file too when it has none, as the certificate form does.
+    if (nameEn && !isEnglish(client?.name_en)) await db.query("UPDATE subscribers SET name_en=? WHERE id=? AND tenant_id=? AND (name_en IS NULL OR name_en='')", [nameEn, payment.subscriber_id, tenantId]);
   }
 
   return requestId;

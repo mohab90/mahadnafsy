@@ -10,7 +10,7 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
     courses, bundles, certCatalog, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, pricingError, tracksOnly,
     tierBooking, tierOptions, chosenTier, tierPct, tierPx, chooseTier, pickCourse, _effPx, _hasDiscount, _amtPaid,
     enrolledOptions, tracksHolding, upgradeCandidates, upgrading, upgradeSource, certRequests, certBasePrice,
-    tierProblem, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
+    tierProblem, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions, certificateDetailsProblem,
   } = m;
   return (
     <>
@@ -304,6 +304,16 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
                           <option value="NON_EGYPTIAN_EGYPT">👤 غير مصري مقيم في مصر</option>
                         </select>
                       </label>
+                    )}
+                    {/* «اسم العميل بالإنجليزي إجباري» (17 Nov 2026): the certificate prints in English, and the request says which course it is for. */}
+                    {d.certType && (
+                      <div className="mt-2 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/60 p-2.5">
+                        <label className="block text-[11px] font-bold text-amber-900">اسم العميل بالإنجليزي <span className="text-red-500">*</span>
+                          <input type="text" dir="ltr" value={d.nameEn || ''} placeholder="Ahmed Mohamed Ali" onChange={e => set({ nameEn: e.target.value })}
+                            className={`mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal ${certificateDetailsProblem ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white'}`} />
+                        </label>
+                        {certificateDetailsProblem && <p className="text-[11px] font-bold text-red-600">{certificateDetailsProblem}</p>}
+                      </div>
                     )}
                     {d.certType && (
                       certBasePrice(d.certType, d.currency) > 0 ? (
