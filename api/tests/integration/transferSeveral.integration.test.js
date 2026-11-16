@@ -18,6 +18,8 @@ const T = 'tenant-severaltr-it';
 let pool; let payments; let approval; let corrections; let orders; let incoming;
 
 const OWNER = { isSuperAdmin: true, staffRecord: null };
+// Voiding a receipt is the owner's and the admin's (16 Nov 2026, lib/deleteRights.js): the admin account voids here.
+const ADMIN_DELETER = { isSuperAdmin: false, staffRecord: { id: 'st-sv-adm', name: 'الأدمن', role: 'admin', permissions_json: '["manage_financial"]' } };
 const ACCOUNTS = { isSuperAdmin: false, staffRecord: { id: 'st-sv-acc', name: 'محاسب', role: 'accountant', permissions_json: JSON.stringify(['manage_financial', 'manage_payments', 'confirm_transfers', 'manage_orders']) } };
 
 async function call(router, method, path, { who = OWNER, params = {}, body = {} } = {}) {
@@ -229,7 +231,7 @@ test('voiding a payment frees all its transfers; a transfer tied to a payment ca
   await incoming.updateTransfer(pool, { tenantId: T, transferId: a, transfer: { amount: 1, currency: 'USD', method: 'x', reference: 'zzz' } });
   const kept = (await pool.query('SELECT amount, currency, reference FROM incoming_transfers WHERE id=?', [a]))[0][0];
   assert.deepEqual([Number(kept.amount), kept.currency], [1000, 'EGP'], 'amount and currency stay');
-  const voided = await call(corrections, 'delete', '/api/admin/payments/:id', { params: { id }, body: { reason: 'اتسجلت بالغلط' } });
+  const voided = await call(corrections, 'delete', '/api/admin/payments/:id', { who: ADMIN_DELETER, params: { id }, body: { reason: 'اتسجلت بالغلط' } });
   assert.equal(voided.statusCode, 200, JSON.stringify(voided.body));
   assert.equal((await tiedTo(id)).length, 0);
   const free = (await pool.query('SELECT payment_id FROM incoming_transfers WHERE id IN (?, ?)', [a, b]))[0];

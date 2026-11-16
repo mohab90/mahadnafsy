@@ -35,7 +35,7 @@ async function call(router, method, route, { params = {}, body = {} } = {}, who)
   return res;
 }
 const asStaff = role => ({ user: { uid: `u-${role}`, email: `${role}-sd@example.test` }, staffRecord: staff(role), isSuperAdmin: role === 'admin' || role === 'manager' });
-const addExpense = (branchType, who) => call(expenses, 'post', '/api/admin/expenses', { body: { description: 'فاتورة', amount: 10, currency: 'EGP', category: 'OTHER', date: '2026-10-05', branchType, boxMethod: BOX, force: true } }, who);
+const addExpense = (branchType, who) => call(expenses, 'post', '/api/admin/expenses', { body: { description: 'فاتورة', amount: 10, currency: 'EGP', category: 'OTHER', date: '2026-10-05', branchType, boxMethod: BOX, force: true, forceReason: 'اختبار' } }, who);
 const expenseGaps = async branch => (await gaps.findExpenseGaps(pool, { tenantId: T, branches: [branch] }))[0];
 const receiptGaps = async branch => (await gaps.findReceiptGaps(pool, { tenantId: T, branches: [branch] }))[0];
 
@@ -79,7 +79,7 @@ test('only the owner and an admin-role account delete an expense; the others are
   const afterAdmin = await expenseGaps('DAQQI');
   assert.deepEqual([afterAdmin.missing, afterAdmin.removed], [[], []]);
   // an expense moved to Tagamoa takes Tagamoa's next number; the Dokki number it leaves is not a gap
-  const moved = await call(expenses, 'patch', '/api/admin/expenses/:id', { params: { id: made[3].id }, body: { description: 'فاتورة', amount: 10, category: 'OTHER', date: '2026-10-05', branchType: 'TAGAMOA', boxMethod: BOX, force: true } }, OWNER);
+  const moved = await call(expenses, 'patch', '/api/admin/expenses/:id', { params: { id: made[3].id }, body: { description: 'فاتورة', amount: 10, category: 'OTHER', date: '2026-10-05', branchType: 'TAGAMOA', boxMethod: BOX, force: true, forceReason: 'اختبار' } }, OWNER);
   assert.equal(moved.statusCode, 200, JSON.stringify(moved.body));
   const afterMove = await expenseGaps('DAQQI');
   assert.deepEqual([afterMove.missing, afterMove.removed], [[], []]);
