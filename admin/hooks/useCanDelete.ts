@@ -17,3 +17,12 @@ export function useCanDelete(): boolean {
   const { authUser } = useAuth();
   return authUser?.canDelete !== false;
 }
+
+/**
+ * May the signed-in account delete a receipt or an expense? The owner and an admin-role account only (16 Nov 2026) — not the people on the delete list, not a manager.
+ * Hides the button; the server refuses the deletion regardless (MONEY_DELETE_ADMIN_ONLY).
+ */
+export function useCanDeleteMoney(): boolean {
+  const { authUser } = useAuth();
+  return authUser?.canDeleteMoney === true;
+}

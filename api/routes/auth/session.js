@@ -332,10 +332,12 @@ router.get('/api/auth/me', requireAuth, requireDb, async (req, res) => {
     // offering a button that would answer 403. A customer is neither.
     let canDelete = false;
     let canManageDeleteRights = false;
+    let canDeleteMoney = false;
     if (isAdmin || staffPermissions) {
       try {
         canDelete = await deleteRights.canDelete(req);
         canManageDeleteRights = await deleteRights.isDeleteOwner(req);
+        canDeleteMoney = await deleteRights.canDeleteMoneyRecords(req);
       } catch (error) { logger.warn('[auth/me] delete rights unavailable', { error: error.message }); }
     }
     // «Is this account a member of staff?» — what GET /api/me/is-staff answers, by the same rule (an active staff row of this institute by id or address, or the
@@ -352,7 +354,7 @@ router.get('/api/auth/me', requireAuth, requireDb, async (req, res) => {
     }
     res.json({ uid: u.id, email: u.email, emailVerified: Boolean(u.email) && Number(u.email_unverified) !== 1,
       displayName: u.name || '', phone, isAdmin,
-      permissions: isAdmin ? '*' : staffPermissions, canDelete, canManageDeleteRights,
+      permissions: isAdmin ? '*' : staffPermissions, canDelete, canManageDeleteRights, canDeleteMoney,
       ...(isStaff === undefined ? {} : { isStaff }) });
   } catch (err) {
     logger.error('[auth/me]', err);

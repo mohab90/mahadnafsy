@@ -11,8 +11,8 @@ const { parseLimit, parseOffset } = require('../lib/helpers');
 const { branchForId, branchIdForBranch, defaultDigitalBranch } = require('../lib/branches');
 const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
 const { postExpenseJournal } = require('../lib/finance');
-const { nextExpenseNo, expenseSeriesOf } = require('../lib/receiptNumbers');
-const { insertNotification } = require('../lib/notification');
+const { nextExpenseNo, expenseSeriesOf, exemptSequenceNumber } = require('../lib/receiptNumbers');
+const { requireMoneyDeleteRight } = require('../lib/deleteRights');
 const { financialRecordMatches, resolveFinancialScope } = require('../lib/financialScope');
 const { assertWritable } = require('../lib/periodLock');
 const { writeAuditEvent } = require('../lib/auditTrail');
@@ -337,6 +337,10 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
       const sameBox = oldExp.box_method && keyOf(oldExp.box_method, oldExp.currency, catalog) === keyOf(newBox, currency, catalog);
       await assertBoxCovers(conn, { tenantId, method: newBox, currency, amount, giveBack: sameBox ? Number(oldExp.amount) || 0 : 0, force: e2.force === true });
     }
+    // The number an expense leaves behind when it moves to another branch is not a gap to warn about (16 Nov 2026).
+    if (oldExp.expense_no && targetBranchId !== oldExp.branch_id) {
+      await exemptSequenceNumber(conn, { tenantId, kind: 'expense', branch: expenseSeriesOf(oldExp.branch_id), number: oldExp.expense_no, reason: 'moved', actor: req.user?.email });
+    }
     await conn.query(
       `UPDATE expenses
           SET description=?, amount=?, currency=?, category=?, date=?, receipt_url=?, note=?, branch_id=?, expense_no=?, box_method=?
@@ -362,7 +366,7 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
   } finally { await releaseBoxLock(conn, boxLock); conn.release(); }
 });
 
-router.delete('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.delete('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireMoneyDeleteRight, async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -399,12 +403,8 @@ router.delete('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requi
     if (!del.affectedRows) throw new Error('Expense deletion failed');
     const reversalId = await postExpenseJournal(oldExp, -1, req.user?.email, conn, tenantId);
     if (!reversalId) throw new Error('Expense reversal posting failed');
-    // A numbered expense that is deleted leaves a hole in the branch's run: the managers are told which.
-    if (oldExp.expense_no) {
-      await insertNotification(conn, 'payment', '⚠️ مصروف اتمسح من التسلسل',
-        `مصروف رقم ${oldExp.expense_no} (${oldExp.branch_id === 'branch-tagamoa' ? 'التجمع' : 'الدقي'}) — ${Number(oldExp.amount)} ${oldExp.currency || 'EGP'} اتمسح بواسطة ${req.staffRecord?.name || req.user?.email || 'المدير'}`,
-        { expenseNo: oldExp.expense_no, branchId: oldExp.branch_id, expenseId: oldExp.id, tab: 'financial' }, tenantId, null).catch(() => {});
-    }
+    // Only the owner/admin reach this point (requireMoneyDeleteRight), and what they delete on purpose is not a gap to warn about (16 Nov 2026).
+    if (oldExp.expense_no) await exemptSequenceNumber(conn, { tenantId, kind: 'expense', branch: expenseSeriesOf(oldExp.branch_id), number: oldExp.expense_no, reason: 'deleted_by_admin', actor: req.user?.email });
     await conn.commit();
     transactionStarted = false;
     res.json({ ok: true });

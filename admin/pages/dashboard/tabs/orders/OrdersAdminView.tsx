@@ -9,7 +9,7 @@ import { AddTransferModal, IncomingTransfersTable, type IncomingTransfer } from 
 import { ClientAgeBadge, useClientRequests } from './ClientRequestRows';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { TransferProofLink } from '../../../../components/TransferProofLink';
-import { useCanDelete } from '../../../../hooks/useCanDelete';
+import { useCanDelete, useCanDeleteMoney } from '../../../../hooks/useCanDelete';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { transferMatch } from '../../../../../shared/transferSheet';
 import { ORDER_METHOD_FILTERS } from './ordersTypes';
@@ -45,6 +45,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
   }, [transferToLink, linkQuery, desk.linkCandidates]); // eslint-disable-line react-hooks/exhaustive-deps
   // Wiping a payment or an order is the owner's list's: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).
   const canDelete = useCanDelete();
+  const canDeleteMoney = useCanDeleteMoney();
   // The new clients a collection officer sent wait in this table's «قيد المراجعة» rows, not in a block above it.
   const clientRequests = useClientRequests({
     // GET /api/admin/subscriber-requests takes manage_financial or confirm_transfers (the support desk decides these too, 14 Nov 2026).
@@ -448,12 +449,14 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                         <Pencil size={11} />
                                       </button>
                                     )}
-                                    {!canDelete ? null : canAcceptDirectly && (isDeskPayment(row) || row.status === 'paid') && row.status !== 'refunded' ? (
-                                      <button type="button" onClick={() => setCorrecting({ row, mode: 'void' })}
-                                        className="text-red-400 hover:text-red-600 p-1 rounded-md hover:bg-red-50 transition" title="مسح الدفعة" aria-label="مسح الدفعة">
-                                        <Trash2 size={11} />
-                                      </button>
-                                    ) : isAdmin && row.status !== 'paid' && row.status !== 'refunded' && (
+                                    {canAcceptDirectly && (isDeskPayment(row) || row.status === 'paid') && row.status !== 'refunded' ? (
+                                      canDeleteMoney && (
+                                        <button type="button" onClick={() => setCorrecting({ row, mode: 'void' })}
+                                          className="text-red-400 hover:text-red-600 p-1 rounded-md hover:bg-red-50 transition" title="مسح الدفعة" aria-label="مسح الدفعة">
+                                          <Trash2 size={11} />
+                                        </button>
+                                      )
+                                    ) : canDelete && isAdmin && row.status !== 'paid' && row.status !== 'refunded' && (
                                       <button type="button" onClick={() => deleteOrder(row.id)}
                                         className="text-red-400 hover:text-red-600 p-1 rounded-md hover:bg-red-50 transition" title="حذف" aria-label="حذف">
                                         <Trash2 size={11} />
