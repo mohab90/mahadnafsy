@@ -1,7 +1,9 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { CalendarDays, RefreshCw } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
-import { cairoDateOnly, cairoDateTime, cairoDaysAgo } from '../../../../../shared/cairoDate';
+import { cairoDateTime } from '../../../../../shared/cairoDate';
+import { Kpi } from '../ManagementHubTab';
+import { ReportFilterBar, useReportRange } from '../management/reportKit';
 
 /**
  * «أداء الفريق» opens on the day: per rep, what they did and what came of it —
@@ -32,39 +34,28 @@ type Report = {
   unattributed: { bookings: number; installments: number; moneyEgp: number } | null;
 };
 
-const RANGES = [
-  { key: 'today', label: 'النهارده', days: 1, offset: 0 },
-  { key: 'yesterday', label: 'أمس', days: 1, offset: 1 },
-  { key: '7', label: '7 أيام', days: 7, offset: 0 },
-  { key: '15', label: '15 يوم', days: 15, offset: 0 },
-  { key: '30', label: '30 يوم', days: 30, offset: 0 },
-] as const;
-type RangeKey = typeof RANGES[number]['key'];
-
 const n = (value: number) => value.toLocaleString('ar-EG-u-nu-latn');
 const when = (value: string) => cairoDateTime(value);
 
 export function TeamDailyReport({ notify }: { notify: (type: 'success' | 'error' | 'info', text: string) => void }) {
-  const [range, setRange] = useState<RangeKey>('today');
+  const period = useReportRange();
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   // The rep whose received leads are open under their row, and those leads.
   const [openRep, setOpenRep] = useState<string | null>(null);
   const [received, setReceived] = useState<ReceivedLead[] | null>(null);
 
-  const load = useCallback(async (key: RangeKey) => {
-    const preset = RANGES.find(item => item.key === key) || RANGES[0];
-    const to = preset.offset ? cairoDaysAgo(preset.offset) : cairoDateOnly();
-    const from = cairoDaysAgo(preset.offset + preset.days - 1);
+  const { from, to } = period.dates;
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       setReport(await mysqlAdmin.adminGet<Report>(`/admin/crm/team-report?from=${from}&to=${to}`));
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذّر تحميل التقرير');
     } finally { setLoading(false); }
-  }, [notify]);
-  useEffect(() => { void load(range); }, [load, range]);
-  useEffect(() => { setOpenRep(null); setReceived(null); }, [range]);
+  }, [notify, from, to]);
+  useEffect(() => { void load(); }, [load, period.refresh]);
+  useEffect(() => { setOpenRep(null); setReceived(null); }, [from, to]);
 
   const toggleReceived = async (repId: string) => {
     if (openRep === repId) { setOpenRep(null); return; }
@@ -89,38 +80,21 @@ export function TeamDailyReport({ notify }: { notify: (type: 'success' | 'error'
     ['الفلوس', `${n(team.moneyEgp)} ج.م`, 'اللي اتحصّل في الفترة'],
     ['متابعات', n(team.followUpsDue), `${n(team.followUpsOverdue)} متأخرة لحد النهارده`],
   ] : [];
-  const period = report ? (report.from === report.to ? report.from : `${report.from} → ${report.to}`) : '';
+  const shown = report ? (report.from === report.to ? report.from : `${report.from} → ${report.to}`) : '';
 
   return (
-    <section className="space-y-3 rounded-2xl border border-indigo-200 bg-white p-4" dir="rtl">
+    <section className="space-y-3" dir="rtl">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 font-bold text-gray-900">
-          <CalendarDays size={17} className="text-indigo-600" /> التقرير اليومي للفريق
-          {period && <span className="text-xs font-normal text-gray-500">({period})</span>}
+        <h3 className="flex items-center gap-2 font-extrabold text-gray-900">
+          <CalendarDays size={17} className="text-indigo-600" /> تقرير الفريق — المبيعات
+          {shown && <span className="text-xs font-normal text-gray-500">({shown})</span>}
         </h3>
-        <div className="flex flex-wrap items-center gap-1">
-          {RANGES.map(item => (
-            <button key={item.key} type="button" onClick={() => setRange(item.key)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                range === item.key ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-indigo-50'}`}>
-              {item.label}
-            </button>
-          ))}
-          <button type="button" onClick={() => { void load(range); }} className="rounded-lg p-2 text-gray-500" aria-label="تحديث">
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          </button>
-        </div>
       </header>
+      <ReportFilterBar range={period.range} from={period.from} to={period.to} set={period.set} reload={period.reload} loading={loading} />
 
       {team && (
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-          {cards.map(([label, value, hint]) => (
-            <div key={label} className="rounded-xl bg-indigo-50/70 p-3">
-              <div className="text-[11px] font-bold text-gray-600">{label}</div>
-              <div className="mt-0.5 text-xl font-black text-indigo-700">{value}</div>
-              <div className="text-[10px] text-gray-500">{hint}</div>
-            </div>
-          ))}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" data-testid="team-totals">
+          {cards.map(([label, value, hint]) => <Kpi key={label} label={label} value={value} sub={hint} />)}
         </div>
       )}
 

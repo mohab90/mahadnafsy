@@ -15,6 +15,9 @@ import { isProfileTab } from './dashboard/my-profile/profileTabs';
 import { PhysicalBranchProvider } from '../lib/physicalBranch';
 import { useDashboardModel } from './dashboard/shell/useDashboardModel';
 import { DASHBOARD_CONTENT_ID, useTableLayouts } from './dashboard/shell/useTableLayouts';
+
+/** The pages whose period buttons stay in view while scrolling: «لوحة الإدارة» and the department report pages (tabs/management/reportKit.tsx). */
+const KEEPS_FILTER_IN_VIEW = new Set<string>(['management_hub', 'online_hub', 'cx_team', 'daqqi_team', 'tagamoa_team', 'daqqi_reports', 'tagamoa_reports', 'sales_team', 'sales_hub']);
 const LeadSalesNotificationsPanel = React.lazy(() => import('./dashboard/tabs/leads/LeadSalesNotificationsPanel').then(m => ({ default: m.LeadSalesNotificationsPanel })));
 
 // The shell: the menu, the screen the tab names and the overlays drawn over every screen. Its state and wiring —
@@ -125,7 +128,7 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
 
         <div className="grid grid-cols-1 gap-6 items-start">
           {/* A page under the bar must not clip its own sticky headers (overflow-hidden would), and they stick below the bar, not behind it. «لوحة الإدارة» keeps its date filter in view the same way (overflow-x-clip clips sideways without making a scroll box). */}
-          <section id={DASHBOARD_CONTENT_ID} className={page ? 'space-y-6 min-w-0 [&_.sticky]:top-[84px]' : activeTab === 'management_hub' ? 'space-y-6 min-w-0 overflow-x-clip [&_.sticky]:top-[84px]' : 'space-y-6 min-w-0 overflow-hidden'}>
+          <section id={DASHBOARD_CONTENT_ID} className={page ? 'space-y-6 min-w-0 [&_.sticky]:top-[84px]' : KEEPS_FILTER_IN_VIEW.has(activeTab) ? 'space-y-6 min-w-0 overflow-x-clip [&_.sticky]:top-[84px]' : 'space-y-6 min-w-0 overflow-hidden'}>
             {page}
             {!page && <DashboardTabContainer
               activeTab={activeTab}

@@ -1,3 +1,4 @@
+import { Kpi } from '../ManagementHubTab';
 import { REPORT_NOTE, TEAM_COLUMNS, TEAM_TOTAL_LABELS, type TeamKey } from './teamReportColumns';
 
 type Row = Record<string, string | number | null>;
@@ -13,9 +14,9 @@ export function TeamReportTable({ team, rows, totals }: {
   return (
     <div className="space-y-3">
       {totals && (
-        <div className="flex flex-wrap gap-2 text-[11px]">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" data-testid="team-totals">
           {Object.entries(TEAM_TOTAL_LABELS[team]).map(([key, label]) => (
-            <span key={key} className="rounded-lg bg-gray-50 px-2 py-1 text-gray-700">{label}: <strong>{n(totals[key])}</strong></span>
+            <Kpi key={key} label={label.replace(' (ج.م)', '')} value={/Egp$/.test(key) ? egp(Number(totals[key] || 0)) : n(totals[key])} />
           ))}
         </div>
       )}
