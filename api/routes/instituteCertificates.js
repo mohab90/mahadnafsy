@@ -26,6 +26,16 @@ const STAGE_AR = {
   READY: 'جاهزة', PRINTED: 'اتطبعت', AT_BRANCH: 'في الفرع', SHIPPED: 'اتشحنت', DELIVERED: 'العميل استلم', RETURNED: 'مرتجع',
 };
 
+// What went out with nothing or only part paid, by cause — the audit's own queries (tools/certificates-unpaid-audit.cjs) behind a screen for the certificates desk and customer service.
+router.get('/api/admin/certificates/unpaid', ...desk, async (req, res) => {
+  try {
+    const all = require('../tools/certificates-unpaid-audit.cjs').queries(req.tenantId, 300);
+    const found = {};
+    for (const key of Object.keys(all)) [found[key]] = await pool.query(all[key].sql, all[key].params);
+    res.json({ summary: Object.fromEntries(Object.entries(found).map(([key, rows]) => [key, rows.length])), ...found });
+  } catch (e) { logger.error('[certificates/unpaid]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
 router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
   try {
     const [rows] = await pool.query(
