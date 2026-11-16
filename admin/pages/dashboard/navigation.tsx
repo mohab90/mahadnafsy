@@ -155,6 +155,8 @@ type DashboardMenuItem = {
   key: TabKey;
   label: string;
   icon: LucideIcon;
+  /** The screen that replaced this one: whoever may open it is shown that one instead; everyone else keeps this entry. */
+  supersededBy?: TabKey;
 };
 
 type DashboardMenuGroup = {
@@ -177,9 +179,15 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
       // «تقارير الإدارة»: money per branch and department, the best sellers,
       // the leaders and every team's report, over one period.
       // «صفحة إدارة واحدة قوية» (16 Nov 2026): one page for what «نظرة عامة», «تقارير الإدارة», «لوحة KPI» and «مين فاتح السيستم دلوقتي» each showed a piece of.
-      // The four are off the menu but still open from their own addresses (/dashboard/overview, /management_reports, /kpi_dashboard, /presence_now) until the owner confirms.
+      // Whoever may open it (the owner and the admins) sees it in their place; the four still open from their own addresses until the owner confirms, and stay in the
+      // menu of the roles that may read them but not the new page (the accountant's KPI board, the presence viewer).
       { key: 'management_hub', label: 'لوحة الإدارة', icon: BarChart3 },
+      { key: 'management_reports', label: 'تقارير الإدارة', icon: BarChart3, supersededBy: 'management_hub' },
+      { key: 'kpi_dashboard', label: 'لوحة KPI للمدير', icon: BarChart3, supersededBy: 'management_hub' },
+      { key: 'overview', label: 'نظرة عامة', icon: BarChart3, supersededBy: 'management_hub' },
       { key: 'activity', label: 'سجل النشاط', icon: Activity },
+      // «مين فاتح السيستم دلوقتي»: the employees and clients in the system now.
+      { key: 'presence_now', label: 'مين فاتح السيستم دلوقتي', icon: Users, supersededBy: 'management_hub' },
       { key: 'tasks_board', label: 'لوحة المهام', icon: FileText },
       // Sits under الإدارة by request. It previously had its own heading
       // because ask_ai is also granted to sales and support, so for those roles

@@ -98,9 +98,10 @@ export function canOpenTab(viewer: Viewer, tab: string): boolean {
 }
 
 /** The menu groups with only the screens the viewer may open, and no empty group. */
-export function visibleMenu<G extends { items: Array<{ key: string }> }>(groups: readonly G[], viewer: Viewer): G[] {
-  if (viewer.isAdmin) return [...groups];
+export function visibleMenu<G extends { items: Array<{ key: string; supersededBy?: string }> }>(groups: readonly G[], viewer: Viewer): G[] {
+  // An entry that a newer screen replaced is not offered to whoever may open the newer one.
+  const current = (item: { key: string; supersededBy?: string }) => !item.supersededBy || !canOpenTab(viewer, item.supersededBy);
   return groups
-    .map(group => ({ ...group, items: group.items.filter(item => canOpenTab(viewer, item.key)) }))
+    .map(group => ({ ...group, items: group.items.filter(item => current(item) && (viewer.isAdmin || canOpenTab(viewer, item.key))) }))
     .filter(group => group.items.length > 0);
 }
