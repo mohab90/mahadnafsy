@@ -16,6 +16,9 @@ import { useSiteData } from '../context/SiteDataContext';
 import { usePaymentAvailability } from '../lib/usePaymentAvailability';
 import { StudentJourneyTimeline } from '../components/student-dashboard/StudentJourneyTimeline';
 import StudentEngagementHero from '../components/student-dashboard/StudentEngagementHero';
+import { useReferralCode } from '../components/student-dashboard/useReferralCode';
+import { useStudentPaymentProof } from '../components/student-dashboard/useStudentPaymentProof';
+import { useStudentAccountSettings } from '../components/student-dashboard/useStudentAccountSettings';
 import { StudentOverviewTab } from '../components/student-dashboard/StudentOverviewTab';
 import { StudentDashboardSectionNav } from '../components/student-dashboard/StudentDashboardSectionNav';
 import { instituteWhatsApp } from '../lib/whatsappLink';
@@ -173,26 +176,7 @@ const UserDashboard: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subscribers, mySubscriberId]);
 
-  /* referral */
-  const [referralCode, setReferralCode] = useState<string | null>(null);
-  const [referralStats, setReferralStats] = useState<{ uses: number; earnings: number } | null>(null);
-  const [referralCopied, setReferralCopied] = useState(false);
-  useEffect(() => {
-    if (!authUser?.uid) return;
-    // only for non-admin subscribers
-    const sub = findMine();
-    if (!sub) return;
-    mysqlClient.getMyReferralCode().then(r => {
-      setReferralCode(r.code);
-      setReferralStats({ uses: r.uses, earnings: r.earnings });
-    }).catch(() => {});
-    // One referral-code fetch per signed-in customer, once their record is
-    // known. Keyed on the uid alone it ran before the record had loaded on a
-    // direct visit to /my-account, found nothing, and never ran again — the
-    // referral tab stayed empty. subscribers itself is not a dependency: every
-    // list refresh would re-request the code.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authUser?.uid, mySubscriberId]);
+  const { referralCode, referralStats, referralCopied, setReferralCopied } = useReferralCode(authUser?.uid, mySubscriberId, () => Boolean(findMine()));
 
   /* certificate modal — certCode/completedAt come from the real course_completions
      row (LMS-03), never a client-side "all lectures watched" guess */
@@ -213,23 +197,11 @@ const UserDashboard: React.FC = () => {
   }, [authUser?.uid, activeTab, learningSection]);
 
   /* payment proof upload */
-  const [showProofForm, setShowProofForm] = useState(false);
-  const [proofAmount, setProofAmount] = useState('');
-  const [proofCurrency, setProofCurrency] = useState<'EGP' | 'SAR' | 'USD'>('EGP');
-  // Which channels exist is the admin's setting, read by the tab that renders
-  // the picker; this only carries the customer's pick. It was a fixed union
-  // that had to be kept in step with a second hardcoded list on /checkout, and
-  // was not.
-  const [proofMethod, setProofMethod] = useState('');
-  const [proofCourseId, setProofCourseId] = useState('');
-  const [proofNote, setProofNote] = useState('');
-  const [proofImage, setProofImage] = useState<string | null>(null);
-  const [proofImageName, setProofImageName] = useState('');
-  const [proofSubmitting, setProofSubmitting] = useState(false);
-  const [proofSuccess, setProofSuccess] = useState(false);
-  const [proofError, setProofError] = useState('');
-  const [myProofs, setMyProofs] = useState<PaymentProof[]>([]);
-  const [proofsLoaded, setProofsLoaded] = useState(false);
+  const {
+    showProofForm, setShowProofForm, proofAmount, setProofAmount, proofCurrency, setProofCurrency, proofMethod, setProofMethod, proofCourseId, setProofCourseId,
+    proofNote, setProofNote, proofImage, setProofImage, proofImageName, setProofImageName, proofSubmitting, proofSuccess, proofError, setProofError, myProofs, proofsLoaded,
+    loadMyProofs, handleProofImageChange, handleSubmitProof,
+  } = useStudentPaymentProof();
 
   /* installment payment modal */
   const [installModal, setInstallModal] = useState<InstallmentModalState | null>(null);
@@ -237,46 +209,18 @@ const UserDashboard: React.FC = () => {
   const [installIframeUrl, setInstallIframeUrl] = useState('');
   const [installError, setInstallError] = useState('');
 
-  /* profile editing */
-  const [editingName, setEditingName] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [nameSaving, setNameSaving] = useState(false);
-  const [nameMsg, setNameMsg] = useState('');
-
-  /* English name for certificate */
-  const [newNameEn, setNewNameEn] = useState('');
-  const [nameEnMsg, setNameEnMsg] = useState('');
-
-  /* password change */
-  const [pwCurrent, setPwCurrent] = useState('');
-  const [pwNew, setPwNew] = useState('');
-  const [pwConfirm, setPwConfirm] = useState('');
-  const [pwSaving, setPwSaving] = useState(false);
-  const [pwMsg, setPwMsg] = useState('');
-  const [showPw, setShowPw] = useState(false);
+  /* profile, English name, password */
+  const {
+    editingName, setEditingName, newName, setNewName, nameSaving, nameMsg, newNameEn, setNewNameEn, nameEnMsg,
+    pwCurrent, setPwCurrent, pwNew, setPwNew, pwConfirm, setPwConfirm, pwSaving, pwMsg, showPw, setShowPw,
+    handleSaveName, handleSaveNameEn, handleChangePassword,
+  } = useStudentAccountSettings({ authUser, subscribers, findMine, refreshMySubscriber });
 
   /* quiz taking state */
   const [quizModal, setQuizModal] = useState<{ courseId: string; quizId: string } | null>(null);
   const [quizAnswers, setQuizAnswers] = useState<number[]>([]);
   const [quizSubmitted, setQuizSubmitted] = useState(false);
   const [quizScore, setQuizScore] = useState(0);
-
-  useEffect(() => {
-    if (authUser) {
-      setNewName(authUser.displayName || '');
-    }
-  }, [authUser]);
-
-  // Keep nameEn in sync when subscriber loads
-  useEffect(() => {
-    const sub = findMine();
-    if (sub?.nameEn) setNewNameEn(sub.nameEn);
-  // Deliberately keyed on subscribers alone: this seeds the English-name field
-  // when the subscriber record arrives. authUser is only read to find the row,
-  // and re-running on every token refresh would overwrite what the user has
-  // typed into that field.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subscribers]);
 
   // ── Heartbeat: report online presence ────────────────────────────────────
   //
@@ -454,33 +398,6 @@ const UserDashboard: React.FC = () => {
   const coursePayMap = balancesByCourse(balances, bundles);
 
   /* ── handlers ── */
-  const handleSaveName = async () => {
-    if (!newName.trim()) return;
-    setNameSaving(true);
-    try {
-      await mysqlAuth.updateProfile(newName.trim());
-      setNameMsg('تم تحديث الاسم بنجاح ✓');
-      setEditingName(false);
-    } catch {
-      setNameMsg('فشل التحديث، حاول مرة أخرى');
-    }
-    setNameSaving(false);
-    setTimeout(() => setNameMsg(''), 3000);
-  };
-
-  const handleSaveNameEn = async () => {
-    const value = newNameEn.trim();
-    if (!value) return;
-    try {
-      await mysqlAuth.updateProfile(undefined, value);
-      await refreshMySubscriber();
-      setNameEnMsg('Saved ✓');
-    } catch {
-      setNameEnMsg('Save failed — try again');
-    }
-    setTimeout(() => setNameEnMsg(''), 3000);
-  };
-
   const handleInstallPay = () => {
     const amt = Number(installAmount);
     if (!amt || amt <= 0 || !installModal || !subscriber) return;
@@ -492,76 +409,6 @@ const UserDashboard: React.FC = () => {
     );
     window.open(`https://wa.me/${instituteWhatsApp(content)}?text=${msg}`, '_blank', 'noopener,noreferrer');
     setInstallIframeUrl('whatsapp_sent');
-  };
-
-  const handleChangePassword = async () => {
-    if (pwNew.length < 8) { setPwMsg('كلمة المرور لازم تكون 8 حروف على الأقل'); return; }
-    if (pwNew !== pwConfirm) { setPwMsg('كلمتا المرور غير متطابقتين'); return; }
-    setPwSaving(true);
-    try {
-      await mysqlAuth.updatePassword(pwCurrent, pwNew);
-      setPwMsg('تم تغيير كلمة المرور بنجاح ✓');
-      setPwCurrent(''); setPwNew(''); setPwConfirm('');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('Current password incorrect')) {
-        setPwMsg('كلمة المرور الحالية غير صحيحة');
-      } else {
-        setPwMsg('فشل تغيير كلمة المرور، حاول مرة أخرى');
-      }
-    }
-    setPwSaving(false);
-    setTimeout(() => setPwMsg(''), 4000);
-  };
-
-  const loadMyProofs = () => {
-    mysqlClient.getMyPaymentProofs().then(rows => {
-      setMyProofs(rows as unknown as PaymentProof[]);
-      setProofsLoaded(true);
-    }).catch(() => setProofsLoaded(true));
-  };
-
-  const handleProofImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setProofImageName(file.name);
-    try { setProofImage(await compressImage(file, 'receipt')); setProofError(''); }
-    catch { setProofError('تعذّر قراءة الصورة — جرّب صورة تانية'); }
-  };
-
-  const handleSubmitProof = async () => {
-    if (!proofAmount || parseFloat(proofAmount) <= 0) { setProofError('أدخل المبلغ المدفوع'); return; }
-    setProofSubmitting(true);
-    setProofError('');
-    try {
-      const orders = await mysqlClient.getMyOrders();
-      const pendingOrder = orders.find(order =>
-        ['PENDING', 'PAYMENT_PENDING', 'AWAITING_PAYMENT'].includes(String(order.status).toUpperCase()) &&
-        (!proofCourseId || String(order.item_id) === String(proofCourseId)) &&
-        Number(order.amount) === Number(proofAmount) &&
-        String(order.currency).toUpperCase() === proofCurrency
-      );
-      if (!pendingOrder) throw new Error('لا يوجد طلب معلّق مطابق. ابدأ الطلب من صفحة الكورس أولاً.');
-      const intent = await mysqlClient.createPaymentIntent({
-        order_id: pendingOrder.id,
-        provider: 'manual',
-        idempotency_key: `dashboard:${pendingOrder.id}`,
-      });
-      await mysqlClient.submitPaymentProof({
-        order_id: pendingOrder.id,
-        payment_intent_id: intent.id,
-        payment_method: proofMethod,
-        proof_image: proofImage,
-        note: proofNote || undefined,
-      });
-      setProofSuccess(true);
-      setShowProofForm(false);
-      setProofAmount(''); setProofNote(''); setProofImage(null); setProofImageName(''); setProofCourseId('');
-      loadMyProofs();
-      setTimeout(() => setProofSuccess(false), 5000);
-    } catch (err: unknown) {
-      setProofError(err instanceof Error ? err.message : 'حدث خطأ، حاول مرة أخرى');
-    } finally { setProofSubmitting(false); }
   };
 
   /* ── Tabs ── */

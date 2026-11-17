@@ -127,7 +127,7 @@ test('every upload screen compresses, and the public pictures go to files', () =
     assert.match(read(file), /uploadImage\(file, '(cover|gallery|certificate|photo)'\)/, file);
   }
   assert.match(read('admin/pages/staff-profile/StaffSettingsPanel.tsx'), /compressImage\(file, 'avatar'\)/);
-  for (const file of ['client/pages/Checkout.tsx', 'client/pages/UserDashboard.tsx']) {
+  for (const file of ['client/pages/Checkout.tsx', 'client/components/student-dashboard/useStudentPaymentProof.ts']) {
     const source = read(file);
     assert.match(source, /compressImage\(file, 'receipt'\)/, file);
     assert.doesNotMatch(source, /readAsDataURL\(file\)/, `${file}: the receipt went up uncompressed`);

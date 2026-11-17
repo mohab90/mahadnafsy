@@ -30095,14 +30095,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/pages/UserDashboard.tsx",
+    "file": "client/components/student-dashboard/useStudentAccountSettings.ts",
     "must": {
      "source": "await mysqlAuth\\.updateProfile\\(undefined, value\\)",
      "flags": ""
     }
    },
    {
-    "file": "client/pages/UserDashboard.tsx",
+    "file": "client/components/student-dashboard/useStudentAccountSettings.ts",
     "must": {
      "source": "await refreshMySubscriber\\(\\)",
      "flags": ""
