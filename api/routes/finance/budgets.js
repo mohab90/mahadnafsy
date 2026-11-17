@@ -17,6 +17,7 @@ const {
   logger,
 } = require('./_shared');
 const { requireAnyPermission } = require('../../middleware/auth');
+const { cairoDayStartUtc } = require('../../lib/dates');
 const { loadExpenseCategories, expenseCategoryLabel } = require('../../lib/expenseCategories');
 const { hasPermission } = require('../../constants/permissions');
 const { boxOf, loadBoxCatalog } = require('../../lib/boxCatalog');
@@ -165,6 +166,8 @@ router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, require
     const yesterday = addDaysToDateOnly(today, -1);
     // payments.date is a DATETIME and most writers store NOW(): «أمس» is the day's range (>= yesterday, < today), and the window ends BEFORE tomorrow —
     // `= yesterday` matched only a payment at exactly 00:00:00 and `<= today` dropped today's own payments (5 Nov 2026).
+    // NOW() is UTC, so every bound is the UTC instant its Cairo day begins: the bare date put a payment taken between midnight and 02:00 in «أمس» (17 Nov 2026).
+    const at = cairoDayStartUtc;
     const [rows] = await pool.query(
       `SELECT COALESCE(NULLIF(REGEXP_REPLACE(TRIM(p.payment_method), ' {2,}', ' '), ''), 'غير محدد') AS method, p.currency,
               ${BOX_WINDOWS.map(days => `SUM(CASE WHEN p.date >= ? THEN p.amount ELSE 0 END) AS total_${days},
@@ -177,7 +180,8 @@ router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, require
           AND p.date >= ? AND p.date < ?${scope.branchId ? ' AND p.branch_id = ? AND (s.id IS NULL OR s.branch_id = p.branch_id)' : ''}
         GROUP BY method, p.currency
         ORDER BY total_30 DESC`,
-      [...BOX_WINDOWS.flatMap(days => [since(days), since(days)]), yesterday, today, yesterday, today, req.tenantId, since(30), addDaysToDateOnly(today, 1),
+      [...BOX_WINDOWS.flatMap(days => [at(since(days)), at(since(days))]), at(yesterday), at(today), at(yesterday), at(today), req.tenantId, at(since(30)),
+        at(addDaysToDateOnly(today, 1)),
         ...(scope.branchId ? [scope.branchId] : [])]);
     // One box per channel: «فودافون كاش 7722» typed two ways is one box (lib/paymentChannels.js); two numbers the desk says are one box are read
     // as one through the aliases (lib/boxAliases.js).

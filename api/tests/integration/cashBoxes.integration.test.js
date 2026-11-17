@@ -188,3 +188,22 @@ test('merging a box into another adds the balances and reads its payments under 
   await payment('محفظة قديمة', 5, { later: true });
   assert.equal(await balanceOf('انستا باي'), before + 75, 'a payment still typed with the old name lands in the new box');
 });
+
+test('a payment taken just after midnight in Cairo is today\'s, not yesterday\'s (payments.date is stored in UTC)', { skip }, async () => {
+  const { cairoDayStartUtc, cairoToday } = require('../../lib/dates');
+  // 00:30 in Cairo is 22:30 or 21:30 UTC of the day before: the bare date put it in «أمس» (17 Nov 2026).
+  const halfPastMidnight = new Date(new Date(cairoDayStartUtc(cairoToday()).replace(' ', 'T') + 'Z').getTime() + 30 * 60000)
+    .toISOString().slice(0, 19).replace('T', ' ');
+  if (new Date(halfPastMidnight.replace(' ', 'T') + 'Z') > new Date()) return; // between 00:00 and 00:30 in Cairo the moment is still to come
+  const box = 'بوكس منتصف الليل';
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, status, payment_type, payment_method, date, branch_id, created_at)
+     VALUES ('bx-p-midnight', ?, 'sub-bx-1', 70, 70, 'EGP', 'paid', 'OTHER', ?, ?, 'branch-online-egypt', ?)`, [T, box, halfPastMidnight, halfPastMidnight]);
+  try {
+    const row = (await list()).boxes.find(item => item.method === box);
+    assert.deepEqual([row.totals[1], row.counts[1]], [70, 1], 'counted today');
+    assert.deepEqual([row.yesterday.total, row.yesterday.count], [0, 0], 'not yesterday');
+  } finally {
+    await pool.query("DELETE FROM payments WHERE id='bx-p-midnight' AND tenant_id=?", [T]);
+  }
+});

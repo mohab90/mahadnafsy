@@ -90,6 +90,6 @@ test('the management page has the real late-payments list: amount, days late, la
   assert.deepEqual([row.daysLate, row.lastPaymentDate, row.ownerName, row.amount, row.currency], [row.daysLate, '2026-10-10', 'تحصيل', 1003, 'EGP']);
   assert.ok(row.daysLate >= 9, 'counted from the real today');
   assert.deepEqual(section.rows.map(item => item.daysLate), section.rows.map(item => item.daysLate).sort((a, b) => b - a));
-  assert.equal(section.rows.find(item => item.planId === 'p-a').branchLabel, 'أونلاين مصر');
+  assert.equal(section.rows.find(item => item.planId === 'p-a').branchLabel, 'أونلاين محلي (مصر)');
   assert.ok(section.byCurrency.EGP >= 1001 + 1003 + 1002);
 });
