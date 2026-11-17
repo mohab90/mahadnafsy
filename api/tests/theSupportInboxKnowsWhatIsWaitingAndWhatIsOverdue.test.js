@@ -40,7 +40,8 @@ test('a website message is late after a day; a ticket is late when its own SLA s
   assert.equal(isOverdue({ status: 'done', createdAt: hoursAgo(500) }), false);
   assert.equal(isWaiting({ status: 'pending' }), true);
   assert.equal(isWaiting({ status: 'closed' }), false);
-  assert.match(waitedFor({ createdAt: hoursAgo(0.1) }), /دلوقتي/);
+  assert.match(waitedFor({ createdAt: hoursAgo(0.05) }), /دلوقتي/, 'under five minutes');
+  assert.match(waitedFor({ createdAt: hoursAgo(0.5) }), /30 دقيقة/, 'under an hour it says the minutes');
   assert.match(waitedFor({ createdAt: hoursAgo(5) }), /5 ساعة/);
   assert.match(waitedFor({ createdAt: hoursAgo(50) }), /2 يوم/);
 });
