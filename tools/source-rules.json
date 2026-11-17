@@ -3571,7 +3571,7 @@
    {
     "file": "api/routes/lead-capture-crm.js",
     "must": {
-     "source": "const branchVal = await chooseEnabledBranch\\(pickedBranch, null, tenantId, conn\\) \\|\\| clientContext\\.branch;",
+     "source": "const branchVal = normalizeBranch\\(pickedBranch, null\\) \\|\\| clientContext\\.branch;",
      "flags": ""
     },
     "code": true
@@ -9341,7 +9341,7 @@
    {
     "file": "admin/pages/dashboard/tabs/online-clients-sections/ClientsTable.tsx",
     "must": {
-     "source": "onClick=\\{\\(\\) => logContact\\(row, 'whatsapp'\\)\\}",
+     "source": "onClick=\\{\\(\\) => \\{ if \\(!whatsAppBubbleMounted\\(\\)\\) logContact\\(row, 'whatsapp'\\); \\}\\}",
      "flags": ""
     }
    },
