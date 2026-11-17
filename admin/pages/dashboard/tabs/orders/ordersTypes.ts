@@ -36,8 +36,8 @@ export interface OrdersTabProps {
   setOmOrdReviewTab: (v: 'review' | 'accepted' | 'failed') => void;
 
   // Admin view
-  /** An employee who keeps the accounts holds their clients' newest payments here and the desk is drawn from them; the administration's desk is the server's (orders/useOrdersDesk.ts). */
-  localOrders?: OrderItem[];
+  /** An employee who keeps the accounts reads their own clients' payments (GET /staff/payments); the administration's desk is the institute's list (orders/useOrdersDesk.ts). */
+  ownPayments?: boolean;
   /** The branch workspace the screen was opened in (?branch=), asked of the server. */
   branchFilter?: string;
   orderSearch: string;

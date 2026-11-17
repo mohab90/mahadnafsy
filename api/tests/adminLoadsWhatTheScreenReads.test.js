@@ -420,8 +420,8 @@ const NOT_READ = {
   // «عملاء الدقي» pages from the server (GET /api/admin/dokki/clients); the shared clients screen is handed the
   // context's clients for its online half and holds none on this one.
   daqqi_clients: new Set(['subscribers']),
-  // «الطلبات والمدفوعات»: the administration's desk is the server's page of the list (GET /api/admin/orders/page); what it is handed (`localOrders`) is the staff path's
-  // own payments, which the model reads from GET /staff/payments. This walk takes the model's «'orders'» tab name for the context's list.
+  // «الطلبات والمدفوعات»: the administration's desk is the server's page of the list (GET /api/admin/orders/page); an employee's own clients' payments are a page of
+  // GET /staff/payments (useOrdersDesk `ownPayments`). This walk takes the model's «'orders'» tab name for the context's list.
   orders: new Set(['orders']),
 };
 

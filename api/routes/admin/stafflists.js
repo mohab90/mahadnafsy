@@ -1392,6 +1392,12 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
         pending: Number(row.pending) || 0, accepted: Number(row.accepted) || 0, declined: Number(row.declined) || 0,
         groupSumEgp: Number(row.groupSum) || 0, acceptedTodayEgp: Number(row.acceptedToday) || 0, acceptedMonthEgp: Number(row.acceptedMonth) || 0,
       };
+      // The week's accepted money day by day (the desk's chart), over the person's clients whatever the filters say.
+      const weekStart = cairoDayStartUtc(addDaysToDateOnly(today, -6));
+      const [days] = await pool.query(
+        `SELECT DATE(${sqlCairoWall('p.date')}) AS day, COALESCE(SUM(${egp}), 0) AS egp ${base} AND ${GROUPS.paid} AND p.date >= ? AND p.date < ? GROUP BY day`,
+        [...baseParams, weekStart, tomorrowStart]);
+      out.tabs.daily = days.map(day => ({ day: safeDateOnly(day.day), egp: Number(day.egp) || 0 }));
     }
     if (String(req.query.summary || '') === '1') {
       const today = cairoToday();

@@ -28,7 +28,6 @@ import { exportOrdersCsv } from '../dashboardExports';
 import { tabForUrl, urlForTab, urlToTabAlias } from '../tabUrlAliases';
 import { useDashboardBadges } from '../useDashboardBadges';
 import { useOnlineManagerSummary } from '../useOnlineManagerSummary';
-import { useStaffOrders } from '../useStaffOrders';
 import { useNotificationsBell } from '../useNotificationsBell';
 import { useStaffOwnData } from '../useStaffOwnData';
 import { staffClientsArePaged, staffScreenPagesFromServer, staffSkipsSiteLists } from '../staffListTabs';
@@ -418,7 +417,7 @@ export function useDashboardModel() {
   const isNonAdminStaff = !isAdmin && !!staffSelf;
   const usesStaffScopedData = isNonAdminStaff || isOnlineManager;
   // «حساب هنا شايف: قيد المراجعة 0، مؤكدة 500، التحويلات 0»: an employee's payments screen was the 500 newest payments of THEIR clients, every one
-  // marked paid (hooks useStaffOrders), so a pending payment never showed and 500 was only the size of the list. Whoever confirms transfers
+  // marked paid, so a pending payment never showed and 500 was only the size of the list. Whoever confirms transfers
   // reads the institute's real list on that screen, with its real statuses, like the administration.
   const confirmsTransfers = access.can('confirm_transfers') || access.can('manage_financial');
   const readsOwnPayments = usesStaffScopedData && !(confirmsTransfers && activeTab === 'orders' && !isOnlineManager);
@@ -523,12 +522,8 @@ export function useDashboardModel() {
     };
   }, [fetchSalesData, fetchSalesDataIfStale]);
 
-  // An employee who keeps the accounts (customer service) reads the 500 newest payments of their clients from the server;
-  // the online manager has his own desk (usePaymentsDesk).
-  const staffOrders = useStaffOrders(readsOwnPayments && activeTab === 'orders' && !isOnlineManager && access.can('view_subscribers'), courses, bundles);
-  // The administration's «الطلبات والمدفوعات» is a page of the server's list, counted by the database (tabs/orders/useOrdersDesk.ts); only the employee who keeps the accounts
-  // holds rows here — their own clients' newest payments — and the screen is drawn from those.
-  const effectiveOrders = useMemo(() => (readsOwnPayments ? staffOrders : []), [readsOwnPayments, staffOrders]);
+  // «الطلبات والمدفوعات» is a page of the server's list, counted by the database (tabs/orders/useOrdersDesk.ts): the institute's for the administration, the person's own clients'
+  // (GET /staff/payments) for an employee who keeps the accounts; the online manager has his own desk (usePaymentsDesk).
 
   // -- Permission helpers -------------------------------------------------
   // One rule for the gate, the menu and the role bars (lib/access.ts), over the permissions the server resolved for
@@ -699,7 +694,7 @@ export function useDashboardModel() {
     navigate, activeTabState, setActiveTabState, pendingProofsCount, onlineMgrAcademyOpen, setOnlineMgrAcademyOpen,
     activeDropdownGroup, setActiveDropdownGroup, dropdownRect, setDropdownRect, onlineUsers, kpiModal, setKpiModal,
     physicalBranch, setActiveTab, navigateToTab, activeTab, communityAdminTab, setCommunityAdminTab, filteredContent,
-    isNonAdminStaff, onlineManagerSummary, handleClientDbBook, effectiveOrders, readsOwnPayments,
+    isNonAdminStaff, onlineManagerSummary, handleClientDbBook, readsOwnPayments,
     hasPermission, canOpenTab, staffNavTab, ownBranch, visibleMenuGroups, overviewStats,
     exportFilteredOrdersCsv, contentHubSubTab, setContentHubSubTab, handleSubPayment, handleLeadPayment,
   };

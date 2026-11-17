@@ -82,11 +82,14 @@ test('customer service confirms transfers even when its saved grid never had the
 test('whoever confirms transfers reads the real payments list with its statuses, not their own 500 paid rows', () => {
   const model = read('admin/pages/dashboard/shell/useDashboardModel.tsx');
   assert.match(model, /const confirmsTransfers = access\.can\('confirm_transfers'\) \|\| access\.can\('manage_financial'\);/);
-  // only the employee who keeps their own accounts holds rows in the browser; the administration's desk and the confirmers' are the server's page of the real list, statuses included
-  assert.ok(model.includes('const effectiveOrders = useMemo(() => (readsOwnPayments ? staffOrders : [])'));
-  assert.ok(read('admin/pages/dashboard/tabs/orders/useOrdersDesk.ts').includes('mysqlAdmin.getOrdersPage('));
-  // the hook that fed the screen marks every row paid, which is why «قيد المراجعة» read 0 and «مؤكدة» read 500
-  assert.match(read('admin/pages/dashboard/useStaffOrders.ts'), /status: 'paid' as const/);
+  // the administration's desk and the confirmers' are the server's page of the real list, statuses included; the employee who keeps their own accounts reads a page of their
+  // own clients' payments with the database's counts (no 500 rows held in the browser, none of them forced to «paid»)
+  const desk = read('admin/pages/dashboard/tabs/orders/useOrdersDesk.ts');
+  assert.ok(desk.includes('mysqlAdmin.getOrdersPage('));
+  assert.ok(desk.includes('/staff/payments?'));
+  assert.ok(!model.includes('useStaffOrders'));
+  assert.ok(!fs.existsSync(path.join(ROOT, 'admin/pages/dashboard/useStaffOrders.ts')), 'the 500-row hook is gone');
+  assert.match(desk, /p\.status === 'pending' \|\| p\.status === 'failed' \|\| p\.status === 'refunded' \? p\.status : 'paid'/);
 });
 
 test('customer service has the manager\'s hands on the pages it sees, and still cannot delete (2 Nov 2026)', () => {

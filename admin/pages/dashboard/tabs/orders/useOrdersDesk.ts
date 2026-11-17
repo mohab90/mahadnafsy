@@ -2,16 +2,38 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { mysqlAdmin, type OrdersPage } from '../../../../lib/mysqlapi';
 import { CRM_CHANGED_EVENT } from '../../../../lib/crmChanged';
 import { toEgp } from '../../../../lib/money';
-import { cairoDateOnly } from '../../../../../shared/cairoDate';
+import { cairoDateOnly, cairoDaysAgo } from '../../../../../shared/cairoDate';
 import { normalizeOrders } from '../../../../context/site-data-hooks/normalizeOrders';
 import type { OrderItem } from '../../../../types';
-import { filterOrders, ordersKpi, sameMethod, tabOf, type OrdersFilters, type OrdersKpi, type ReviewTab } from './ordersDeskMath';
+import { sameMethod, type OrdersFilters, type OrdersKpi, type ReviewTab } from './ordersDeskMath';
 
 export const ORDERS_PAGE_SIZE = 100;
 /** The most rows an export asks for, so a click cannot download the book without end. */
 const EXPORT_CAP = 20_000;
 /** Separates the stored spellings of a method in the `methods` parameter (a character no spelling holds). */
 const SPELLING_SEPARATOR = String.fromCharCode(31);
+
+/** The group of GET /staff/payments each tab of the desk reads. */
+const OWN_GROUP: Record<ReviewTab, string> = { review: 'pending', accepted: 'paid', failed: 'declined' };
+type OwnPayment = {
+  id: string; clientId: string; clientName: string; clientEmail?: string; courseId: string | null; bundleId: string | null;
+  amount: number; currency: string; paymentType: string; paymentMethod: string | null; at: string; status?: string;
+  staffId: string | null; staffName: string | null;
+};
+type OwnPage = {
+  rows: OwnPayment[]; total: number;
+  tabs?: { pending: number; accepted: number; declined: number; groupSumEgp: number; acceptedTodayEgp: number; acceptedMonthEgp: number; daily?: { day: string; egp: number }[] };
+};
+const ownOrders = (rows: OwnPayment[], titleOf?: (courseId: string | null, bundleId: string | null) => string): OrderItem[] => rows.map(p => ({
+  id: p.id, type: 'course' as const, itemId: p.courseId || p.bundleId || '', subscriberId: p.clientId,
+  itemTitle: titleOf?.(p.courseId, p.bundleId) || p.paymentType || '',
+  amount: Number(p.amount) || 0, currency: (p.currency || 'EGP') as 'EGP' | 'SAR' | 'USD',
+  paymentMethod: (p.paymentMethod || 'other') as OrderItem['paymentMethod'],
+  customerName: p.clientName, customerEmail: p.clientEmail,
+  status: (p.status === 'pending' || p.status === 'failed' || p.status === 'refunded' ? p.status : 'paid') as OrderItem['status'],
+  createdAt: p.at, transactionId: p.id,
+  staffId: p.staffId || undefined, staffName: p.staffName || undefined,
+}));
 
 export interface OrdersDesk {
   /** The current tab's rows on this page (at most ORDERS_PAGE_SIZE). */
@@ -41,20 +63,24 @@ const egp = (totals: Partial<Record<'EGP' | 'SAR' | 'USD', number>>) => toEgp(to
 /**
  * «الطلبات والمدفوعات» (6 Nov 2026): the administration's desk is a page of the server's list (GET /api/admin/orders/page) with the counts, the totals and the head of
  * the screen computed by the database; it used to be the newest 500 orders and 500 payments merged by the server and then searched, counted and added up here.
- * An employee who keeps the accounts has only their own clients' newest payments (`localRows`, GET /staff/payments) and the same screen is drawn from those.
+ * An employee who keeps the accounts reads their own clients' payments (`ownPayments`, GET /staff/payments) the same way: a page of the group asked for, the three groups' counts and the
+ * money from the database. It was their 500 newest payments, every one marked paid, counted in the browser (the head said «مؤكدة 500»).
  */
 export function useOrdersDesk(options: {
   tab: ReviewTab | 'transfers';
   filters: OrdersFilters;
   branch?: string;
-  /** Rows held in the browser: the desk is then computed here and the server is not asked. */
-  localRows?: OrderItem[];
+  /** The person's own clients' payments (GET /staff/payments) instead of the institute's list. */
+  ownPayments?: boolean;
+  /** The title of a course or bundle, for the payments of an employee's own clients. */
+  titleOf?: (courseId: string | null, bundleId: string | null) => string;
   enabled?: boolean;
 }): OrdersDesk {
-  const { tab, filters, branch, localRows, enabled = true } = options;
+  const { tab, filters, branch, ownPayments = false, titleOf, enabled = true } = options;
   const activeTab: ReviewTab = tab === 'transfers' ? 'review' : tab;
   const [page, setPageState] = useState(0);
   const [data, setData] = useState<OrdersPage | null>(null);
+  const [own, setOwn] = useState<OwnPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [version, setVersion] = useState(0);
   const [search, setSearch] = useState(filters.search.trim());
@@ -82,7 +108,23 @@ export function useOrdersDesk(options: {
   const filterKey = `${activeTab}|${search}|${filters.type}|${filters.staff}|${filters.from}|${filters.to}|${filters.method}|${branch || ''}`;
   useEffect(() => { setPageState(0); }, [filterKey]);
 
-  const remote = !localRows && enabled;
+  const remote = enabled && !ownPayments;
+  const ownRemote = enabled && ownPayments;
+  useEffect(() => {
+    if (!ownRemote) return undefined;
+    let alive = true;
+    setLoading(true);
+    const params = new URLSearchParams({ status: OWN_GROUP[activeTab], tabs: '1', limit: String(ORDERS_PAGE_SIZE), offset: String(page * ORDERS_PAGE_SIZE) });
+    if (search) params.set('q', search);
+    if (filters.from) params.set('from', filters.from);
+    if (filters.to) params.set('to', filters.to);
+    mysqlAdmin.adminGet<OwnPage>(`/staff/payments?${params}`)
+      .then(answer => { if (alive) setOwn(answer); })
+      .catch(() => { /* the screen keeps what it shows */ })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [ownRemote, activeTab, search, filters.from, filters.to, page, version]);
+
   useEffect(() => {
     if (!remote) return undefined;
     let alive = true;
@@ -95,56 +137,67 @@ export function useOrdersDesk(options: {
   }, [remote, query, page, search, version]);
 
   useEffect(() => {
-    if (!remote) return undefined;
+    if (!remote && !ownRemote) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onChanged = () => { clearTimeout(timer); timer = setTimeout(() => setVersion(v => v + 1), 600); };
     window.addEventListener(CRM_CHANGED_EVENT, onChanged);
     return () => { clearTimeout(timer); window.removeEventListener(CRM_CHANGED_EVENT, onChanged); };
-  }, [remote]);
+  }, [remote, ownRemote]);
 
   const reload = useCallback(() => setVersion(v => v + 1), []);
 
-  // ── The same figures from rows held here ──
-  const local = useMemo(() => {
-    if (!localRows) return null;
-    const filtered = filterOrders(localRows, { search, status: 'all', type: filters.type, method: filters.method, staff: filters.staff, from: filters.from, to: filters.to });
-    return {
-      inTab: tabOf(filtered, activeTab),
-      counts: { review: tabOf(filtered, 'review').length, accepted: tabOf(filtered, 'accepted').length, failed: tabOf(filtered, 'failed').length },
-      kpi: ordersKpi(localRows),
-      staffNames: Array.from(new Set(localRows.map(r => r.staffName).filter(Boolean))) as string[],
-    };
-  }, [localRows, search, filters.type, filters.method, filters.staff, filters.from, filters.to, activeTab]);
-
   const fetchAll = useCallback(async (): Promise<OrderItem[]> => {
-    if (local) return local.inTab;
     const rows: OrderItem[] = [];
+    if (ownPayments) {
+      for (let at = 0; at * 100 < EXPORT_CAP; at++) {
+        const params = new URLSearchParams({ status: OWN_GROUP[activeTab], limit: '100', offset: String(at * 100) });
+        if (search) params.set('q', search);
+        if (filters.from) params.set('from', filters.from);
+        if (filters.to) params.set('to', filters.to);
+        const answer = await mysqlAdmin.adminGet<OwnPage>(`/staff/payments?${params}`);
+        rows.push(...ownOrders(answer.rows, titleOf));
+        if (rows.length >= answer.total || answer.rows.length === 0) break;
+      }
+      return rows;
+    }
     for (let at = 0; at * 100 < EXPORT_CAP; at++) {
       const answer = await mysqlAdmin.getOrdersPage(query({ page: String(at), pageSize: '100', ...(search ? { q: search } : {}) }));
       rows.push(...normalizeOrders(answer.rows));
       if (rows.length >= answer.total || answer.rows.length === 0) break;
     }
     return rows;
-  }, [local, query, search]);
+  }, [ownPayments, activeTab, filters.from, filters.to, titleOf, query, search]);
 
   const linkCandidates = useCallback(async ({ amount, query: text }: { amount?: number; query?: string }): Promise<OrderItem[]> => {
-    if (localRows) return tabOf(filterOrders(localRows, { search: text || '', status: 'all', type: 'all', method: 'all', staff: 'all', from: '', to: '' }), 'review');
+    if (ownPayments) {
+      const params = new URLSearchParams({ status: 'pending', limit: '100', offset: '0' });
+      if (text) params.set('q', text);
+      return ownOrders((await mysqlAdmin.adminGet<OwnPage>(`/staff/payments?${params}`)).rows, titleOf);
+    }
     const asked = new URLSearchParams({ tab: 'review', page: '0', pageSize: '100' });
     if (amount !== undefined) asked.set('amount', String(amount));
     if (text) asked.set('q', text);
     if (branch) asked.set('branch', branch.toUpperCase());
     return normalizeOrders((await mysqlAdmin.getOrdersPage(asked)).rows);
-  }, [localRows, branch]);
+  }, [ownPayments, titleOf, branch]);
 
   const setPage = useCallback((next: number) => setPageState(Math.max(0, next)), []);
 
-  if (local) {
+  if (ownPayments) {
+    const tabs = own?.tabs;
+    const counts = { review: tabs?.pending ?? 0, accepted: tabs?.accepted ?? 0, failed: tabs?.declined ?? 0 };
     return {
-      rows: local.inTab.slice(page * ORDERS_PAGE_SIZE, (page + 1) * ORDERS_PAGE_SIZE),
-      total: local.inTab.length,
-      totalEgp: local.inTab.reduce((sum, row) => sum + toEgp(row.amount, row.currency), 0),
-      counts: local.counts, kpi: local.kpi, staffNames: local.staffNames,
-      page, pageCount: Math.max(1, Math.ceil(local.inTab.length / ORDERS_PAGE_SIZE)), setPage, loading: false, reload, fetchAll, linkCandidates,
+      rows: own ? ownOrders(own.rows, titleOf) : [],
+      total: own?.total ?? 0,
+      totalEgp: tabs?.groupSumEgp ?? 0,
+      counts,
+      kpi: {
+        ...EMPTY_KPI, total: counts.review + counts.accepted + counts.failed, paid: counts.accepted, pending: counts.review, failedOrRefunded: counts.failed,
+        last7: Array.from({ length: 7 }, (_, at) => { const day = cairoDaysAgo(6 - at); return { ds: day, rev: tabs?.daily?.find(row => row.day === day)?.egp ?? 0 }; }),
+        todayEgp: tabs?.acceptedTodayEgp ?? 0, monthEgp: tabs?.acceptedMonthEgp ?? 0,
+      },
+      staffNames: [],
+      page, pageCount: Math.max(1, Math.ceil((own?.total ?? 0) / ORDERS_PAGE_SIZE)), setPage, loading, reload, fetchAll, linkCandidates,
     };
   }
   const stats = data?.stats;
