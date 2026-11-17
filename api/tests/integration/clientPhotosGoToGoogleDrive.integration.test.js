@@ -9,6 +9,7 @@
  */
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 
 for (const key of ['HOST', 'PORT', 'USER', 'PASSWORD', 'NAME']) {
   if (process.env[`TEST_DB_${key}`]) process.env[`DB_${key}`] = process.env[`TEST_DB_${key}`];
@@ -239,6 +240,43 @@ test('the Drive API switched off in the project is said so', { skip }, async () 
   fake.state.apiDisabled = true;
   const res = await app.call('POST', '/api/admin/drive/test', { session: admin, body: {} });
   assert.match(res.body.steps.find(step => !step.ok).message, /Google Drive API/);
+});
+
+test('the move tool: a dry run writes nothing; --apply puts a kept-inline transfer screenshot on Drive and keeps only the link', { skip }, async () => {
+  const { execFile } = require('node:child_process');
+  const path = require('node:path');
+  const os = require('node:os');
+  await pool.query(
+    `INSERT INTO payment_proofs (id, tenant_id, subscriber_id, amount, currency, payment_method, proof_image, status)
+     VALUES ('pp-dp-inline', ?, 'sub-dp-2', 500, 'EGP', 'instapay', ?, 'APPROVED')`, [T, PNG]);
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, payment_type, payment_method, transaction_id, status, date)
+     VALUES ('pay-dp-inline', ?, 'sub-dp-2', 500, 'EGP', 'COURSE', 'instapay', 'pp-dp-inline', 'paid', CURDATE())`, [T]);
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'move-photos-'));
+  const run = extra => new Promise(resolve => execFile(process.execPath,
+    [path.join(__dirname, '../../tools/move-inline-photos-to-drive.cjs'), T, ...extra],
+    { cwd, env: { ...process.env } }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, out: `${stdout}${stderr}` })));
+
+  const dry = await run([]);
+  assert.equal(dry.code, 0, dry.out);
+  assert.match(dry.out, /Transfer screenshots kept in the row: 1/);
+  const [[untouched]] = await pool.query("SELECT proof_image, proof_url FROM payment_proofs WHERE id='pp-dp-inline'");
+  assert.equal(untouched.proof_image, PNG);
+  assert.equal(untouched.proof_url, null);
+
+  const applied = await run(['--apply']);
+  assert.equal(applied.code, 0, applied.out);
+  assert.match(applied.out, /Moved 1 picture/);
+  const [[proof]] = await pool.query("SELECT proof_image, proof_url FROM payment_proofs WHERE id='pp-dp-inline'");
+  assert.equal(proof.proof_image, null, 'the picture left the row');
+  assert.match(proof.proof_url, /^https:\/\/drive\.google\.com\/file\/d\//);
+  const [[payment]] = await pool.query("SELECT proof_url FROM payments WHERE id='pay-dp-inline'");
+  assert.equal(payment.proof_url, proof.proof_url, 'the approved payment opens the same link');
+  const file = fake.files.get(/\/d\/([^/]+)\//.exec(proof.proof_url)[1]);
+  assert.ok(file.data.equals(TEST_PIXEL));
+  const backup = fs.readdirSync(cwd).find(name => name.startsWith('move-inline-photos-backup-'));
+  assert.ok(backup, 'the old values were backed up first');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(cwd, backup), 'utf8')).payment_proofs[0].proof_image, PNG);
 });
 
 test('the settings and the test are the administration\'s only', { skip }, async () => {
