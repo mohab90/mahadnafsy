@@ -26,20 +26,23 @@ router.get('/api/admin/subscribers/duplicate-phones', requireAuth, requireAdminO
     if (!req.isSuperAdmin && !VIEWERS.has(String(req.staffRecord?.role || '').toLowerCase())) {
       return res.status(403).json({ error: 'غير مصرح', code: 'MANAGERS_ONLY' });
     }
-    const [rows] = await pool.query(
-      `SELECT x.phone_key, s.id, s.client_code, s.name, s.phone, s.phone2, s.branch, s.created_at,
-              COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner_name
-         FROM (
-           SELECT tenant_id, phone_key FROM (
+    // The groups are counted by the database; the list below is the first 2,000 clients of them, so `count` says how many groups there are and `shown` how many are listed.
+    const dupKeys = `SELECT tenant_id, phone_key FROM (
              SELECT tenant_id, ${KEY('phone')} AS phone_key, id FROM subscribers WHERE tenant_id = ? AND deleted_at IS NULL AND phone_slot = 0 AND phone IS NOT NULL AND phone <> ''
              UNION ALL
              SELECT tenant_id, ${KEY('phone2')} AS phone_key, id FROM subscribers WHERE tenant_id = ? AND deleted_at IS NULL AND phone_slot = 0 AND phone2 IS NOT NULL AND phone2 <> ''
-           ) keyed GROUP BY tenant_id, phone_key HAVING COUNT(DISTINCT id) > 1
-         ) x
+           ) keyed GROUP BY tenant_id, phone_key HAVING COUNT(DISTINCT id) > 1`;
+    const [[[counted]], [rows]] = await Promise.all([
+      pool.query(`SELECT COUNT(*) AS n FROM (${dupKeys}) groups_of_clients`, [req.tenantId, req.tenantId]),
+      pool.query(
+      `SELECT x.phone_key, s.id, s.client_code, s.name, s.phone, s.phone2, s.branch, s.created_at,
+              COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner_name
+         FROM (${dupKeys}) x
          JOIN subscribers s ON s.tenant_id = x.tenant_id AND s.deleted_at IS NULL AND s.phone_slot = 0
           AND (${KEY('s.phone')} = x.phone_key OR ${KEY('s.phone2')} = x.phone_key)
         ORDER BY x.phone_key, s.created_at LIMIT 2000`,
-      [req.tenantId, req.tenantId]);
+      [req.tenantId, req.tenantId]),
+    ]);
     const groups = new Map();
     for (const row of rows) {
       if (!groups.has(row.phone_key)) groups.set(row.phone_key, []);
@@ -48,7 +51,7 @@ router.get('/api/admin/subscribers/duplicate-phones', requireAuth, requireAdminO
         branch: row.branch || null, owner: row.owner_name || null, createdAt: row.created_at,
       });
     }
-    res.json({ groups: [...groups].map(([key, clients]) => ({ key, clients })), count: groups.size });
+    res.json({ groups: [...groups].map(([key, clients]) => ({ key, clients })), count: Number(counted.n) || 0, shown: groups.size });
   } catch (error) {
     logger.error('[duplicate-phones]', error.message);
     res.status(500).json({ error: 'تعذّر فحص الأرقام المكررة' });
