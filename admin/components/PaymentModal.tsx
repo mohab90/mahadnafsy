@@ -22,6 +22,7 @@ import { usePaymentModalModel } from './payment-modal/usePaymentModalModel';
 import { PaymentItemSection } from './payment-modal/PaymentItemSection';
 import { PaymentExtrasSection } from './payment-modal/PaymentExtrasSection';
 import { PaymentPersonSection } from './payment-modal/PaymentPersonSection';
+import { OperationNumberNote } from './payment-modal/OperationNumberNote';
 // The draft, the receipt, the tiles, the pickers, the caller's types and the dialog's state (usePaymentModalModel) live
 // beside this file in payment-modal/; the draft is re-exported, since every screen that opens the dialog imports it here.
 export type { ExtraPayItem, PaymentDraft } from './payment-modal/paymentDraft';
@@ -349,7 +350,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               />
             </div>
           </div>
-          {/* The transfer: its operation number (required for a transfer, a wallet or InstaPay), who sent it and from which number — optional;
+          {/* The transfer: its operation number, who sent it and from which number — all optional (a transfer or wallet without its number gets a reminder);
               the accounts desk sees them on the payments page and matches the money by them. */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {([
@@ -360,7 +361,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               return (
                 <div key={field.key}>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    {field.label} {field.key === 'transactionId' && referenceMissing ? <span className="text-red-600 font-bold">(مطلوب)</span> : <span className="text-gray-400 font-normal">{field.key === 'transactionId' ? '(مطلوب للتحويل والمحافظ)' : '(اختياري)'}</span>}
+                    {field.label} <span className="text-gray-400 font-normal">(اختياري)</span>
                   </label>
                   <input
                     type="text" dir={field.dir} value={d[field.key]}
@@ -368,6 +369,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
                     className={`w-full border rounded-xl px-3 py-2 text-sm ${field.mono ? 'font-mono' : ''} ${field.key === 'transactionId' && referenceTaken ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}
                   />
                   {field.key === 'transactionId' && referenceTaken && <p role="alert" className="mt-1 text-xs font-bold text-red-600">{referenceTaken}</p>}
+                  {field.key === 'transactionId' && referenceMissing && !referenceTaken && <OperationNumberNote className="mt-1" />}
                 </div>
               );
             })}

@@ -6,6 +6,7 @@ import { isCashBox } from '../../../../../shared/paymentMethods';
 import { foldText } from '../../../../../shared/sheetImport';
 import { transferMatch } from '../../../../../shared/transferSheet';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { OperationNumberNote } from '../../../../components/payment-modal/OperationNumberNote';
 import { usePaymentBoxes } from '../../../../lib/paymentMethods';
 import { useStaticData } from '../../../../context/siteDataSlices';
 
@@ -77,7 +78,7 @@ export function LinkTransferDialog({ title, customerName, amount, currency, meth
       .slice(0, 100);
   }, [ledger, query, amount, currency, method, reference, customerName, date]);
   const cash = isCashBox(method);
-  const draftReady = Number(draft.amount) > 0 && !!draft.method.trim() && !!draft.reference.trim();
+  const draftReady = Number(draft.amount) > 0 && !!draft.method.trim();
   // The typed-in transfer counts only while its tab is open; the ticked ones always do.
   const useDraft = mode === 'new' && draftReady;
   const chosenRows = ledger.filter(transfer => picked.includes(transfer.id));
@@ -145,7 +146,8 @@ export function LinkTransferDialog({ title, customerName, amount, currency, meth
                 {[...new Set([...(method ? [method] : []), ...boxes])].map(box => <option key={box} value={box}>{box}</option>)}
               </select></label>
             <label className="col-span-2 block"><span className="mb-1 block text-xs font-bold text-gray-600">رقم العملية</span>
-              <input dir="ltr" value={draft.reference} onChange={e => setDraft(d => ({ ...d, reference: e.target.value }))} className="w-full rounded-xl border border-gray-200 px-3 py-2 font-mono" /></label>
+              <input dir="ltr" value={draft.reference} onChange={e => setDraft(d => ({ ...d, reference: e.target.value }))} className="w-full rounded-xl border border-gray-200 px-3 py-2 font-mono" />
+              {!draft.reference.trim() && <OperationNumberNote className="mt-1" />}</label>
             <label className="block"><span className="mb-1 block text-xs font-bold text-gray-600">تاريخ الوصول</span>
               <input type="date" value={draft.receivedOn} onChange={e => setDraft(d => ({ ...d, receivedOn: e.target.value }))} className="w-full rounded-xl border border-gray-200 px-3 py-2" /></label>
             <label className="block"><span className="mb-1 block text-xs font-bold text-gray-600">اسم المحوِّل</span>

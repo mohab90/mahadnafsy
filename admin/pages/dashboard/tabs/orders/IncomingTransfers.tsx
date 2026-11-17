@@ -7,6 +7,7 @@ import { foldText } from '../../../../../shared/sheetImport';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { toEgp } from '../../../../lib/money';
 import { TransferAccountsMerge } from './TransferAccountsMerge';
+import { OperationNumberNote } from '../../../../components/payment-modal/OperationNumberNote';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -193,8 +194,8 @@ export function IncomingTransfersTable({ transfers, loading, canLink, onLink, on
 
 /**
  * «إضافة تحويل» — money that arrived, before (or without) the payment it
- * confirms. The operation number is required: it is what stops the same
- * transfer being counted twice on one box.
+ * confirms. The operation number is optional (owner, 17 Nov 2026) but asked for
+ * beside the field: it is what stops the same transfer being counted twice.
  */
 export function AddTransferModal({ boxes: allBoxes, notify, onClose, onSaved, transfer }: {
   boxes: string[]; notify: Notify; onClose: () => void; onSaved: () => void | Promise<void>;
@@ -215,7 +216,7 @@ export function AddTransferModal({ boxes: allBoxes, notify, onClose, onSaved, tr
   const set = (patch: Partial<typeof form>) => setForm(current => ({ ...current, ...patch }));
   const field = 'w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200';
   const label = 'mb-1 block text-xs font-semibold text-gray-700';
-  const ready = Number(form.amount) > 0 && !!form.method && !!form.reference.trim();
+  const ready = Number(form.amount) > 0 && !!form.method;
 
   const save = async () => {
     if (!ready) return;
@@ -255,8 +256,9 @@ export function AddTransferModal({ boxes: allBoxes, notify, onClose, onSaved, tr
           <select value={form.method} disabled={locked} onChange={e => set({ method: e.target.value })} className={field}>
             {boxes.map(box => <option key={box} value={box}>{box}</option>)}
           </select></div>
-        <div><label className={label}>رقم العملية *</label>
-          <input value={form.reference} disabled={locked} onChange={e => set({ reference: e.target.value })} dir="ltr" placeholder="مثال: 123456789" className={`${field} font-mono`} /></div>
+        <div><label className={label}>رقم العملية <span className="font-normal text-gray-400">(اختياري)</span></label>
+          <input value={form.reference} disabled={locked} onChange={e => set({ reference: e.target.value })} dir="ltr" placeholder="مثال: 123456789" className={`${field} font-mono`} />
+          {!form.reference.trim() && <OperationNumberNote className="mt-1" />}</div>
         <div className="grid grid-cols-2 gap-2">
           <div><label className={label}>اسم المُحوِّل</label><input value={form.senderName} onChange={e => set({ senderName: e.target.value })} className={field} /></div>
           <div><label className={label}>رقم المُحوِّل</label><input type="tel" value={form.senderPhone} onChange={e => set({ senderPhone: e.target.value })} dir="ltr" className={`${field} font-mono`} /></div>

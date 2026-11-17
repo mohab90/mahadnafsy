@@ -1,7 +1,7 @@
 'use strict';
 /**
- * 16 Nov 2026 full test, over HTTP on a real MariaDB: a payment by transfer, wallet or InstaPay is refused without its operation number, and the same number typed another
- * way (lower case, a space for the dash) is refused as the transfer already on the books. Cash needs no number. Runs only with DB_* (or TEST_DB_*).
+ * Over HTTP on a real MariaDB: a payment by transfer, wallet or InstaPay may leave its operation number out (owner, 17 Nov 2026 — it was required on 16 Nov), and the same
+ * number typed another way (lower case, a space for the dash) is refused as the transfer already on the books. Cash needs no number. Runs only with DB_* (or TEST_DB_*).
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -41,12 +41,10 @@ after(async () => {
   await pool.end().catch(() => {});
 });
 
-test('a transfer, a wallet and InstaPay are refused without the operation number; cash is not', { skip }, async () => {
+test('a transfer, a wallet and InstaPay are taken without the operation number (owner, 17 Nov 2026), like cash', { skip }, async () => {
   for (const method of ['تحويل بنكي', 'فودافون كاش', 'انستا باي']) {
     const res = await record({ paymentMethod: method });
-    assert.equal(res.status, 400, `${method}: ${res.text}`);
-    assert.equal(res.body.code, 'TRANSACTION_REFERENCE_REQUIRED');
-    assert.doesNotMatch(res.body.error, /سيبه فاضي/);
+    assert.equal(res.status, 200, `${method}: ${res.text}`);
   }
   const cash = await record({ paymentMethod: 'خزنة الدقي - كاش' });
   assert.equal(cash.status, 200, cash.text);

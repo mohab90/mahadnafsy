@@ -345,9 +345,9 @@ export function usePaymentModalModel({
       setPhotoBusy(null);
     }
   };
-  // The sender's name and number stay optional (20 Oct 2026), but a transfer, a wallet or InstaPay needs its operation number (16 Nov 2026): it is what stops one transfer being recorded twice.
+  // The sender's name and number and the operation number are optional (owner, 17 Nov 2026); a transfer, a wallet or InstaPay without its number gets the reminder that it is what stops one transfer being recorded twice.
   const referenceMissing = needsOperationNumber(d.paymentMethod) && !String(d.transactionId || '').trim();
-  const isValid = !subjectChosen || !certificatesTyped || !!certificateDetailsProblem || photoMissing || photoBusy !== null || (referenceMissing && _amtPaid > 0) || priceReasonMissing ? false : tierProblem || identityProblem ? false : mode === 'new'
+  const isValid = !subjectChosen || !certificatesTyped || !!certificateDetailsProblem || photoMissing || photoBusy !== null || priceReasonMissing ? false : tierProblem || identityProblem ? false : mode === 'new'
     ? hasIdentity && (_amtPaid === 0 || (!!d.paymentMethod && (d.paymentType !== 'course' || !!d.courseId)))
     : _amtPaid > 0 && !!d.paymentMethod && (mode === 'lead' ? !!d.branch : true)
       && (!upgrading || (!!upgradeFrom && d.courseId.startsWith('bundle:')));

@@ -5,7 +5,7 @@
  */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { referenceKey, referenceRequiredFor, referenceInUseMessage } = require('../lib/transactionReference');
+const { referenceKey, referenceInUseMessage } = require('../lib/transactionReference');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -22,13 +22,8 @@ test('the stored key (migration 397) strips dashes the way the code does', () =>
   assert.match(sql, /'-'/, 'the dash is taken out of the stored key');
 });
 
-test('a transfer, a wallet or InstaPay needs an operation number; cash and the card do not', () => {
-  for (const method of ['تحويل بنكي', 'فودافون كاش', 'فودافون كاش 7722', 'انستا باي', 'instapay', 'اورانج كاش', 'وي باي', 'محفظة إلكترونية', 'تحويل لأحمد السعودية']) {
-    assert.equal(referenceRequiredFor(method), true, method);
-  }
-  for (const method of ['كاش', 'نقدي', 'خزنة الدقي - كاش', '', null, 'أونلاين']) {
-    assert.equal(referenceRequiredFor(method), false, String(method));
-  }
+test('the operation number is optional again (owner, 17 Nov 2026): no method asks for it on the server', () => {
+  assert.equal(require('../lib/transactionReference').referenceRequiredFor, undefined);
 });
 
 test('the refusal no longer tells the desk to leave the number empty', () => {
