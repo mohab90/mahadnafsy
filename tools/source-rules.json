@@ -3980,9 +3980,9 @@
     }
    },
    {
-    "file": "api/routes/misc/messaging.js",
+    "file": "api/lib/whatsappCampaigns.js",
     "must": {
-     "source": "FROM leads WHERE tenant_id=\\? AND phone IS NOT NULL AND phone != ''",
+     "source": "l\\.phone IS NOT NULL",
      "flags": ""
     }
    },
@@ -11179,7 +11179,7 @@
    {
     "file": "admin/pages/dashboard/tabs/ClientDbTab.tsx",
     "must": {
-     "source": "if \\(onBook && loaded\\) onBook\\(",
+     "source": "if \\(onBook\\) onBook\\(c\\.id, c\\.type as",
      "flags": ""
     }
    },
@@ -20925,7 +20925,7 @@
    {
     "file": "admin/pages/dashboard/tabs/orders/IncomingTransfers.tsx",
     "must": {
-     "source": "adminGet<IncomingTransfer\\[\\]>\\('\\/admin\\/incoming-transfers'\\)",
+     "source": "adminGet<\\{ rows: IncomingTransfer\\[\\]; total: number; figures: TransferFigures; boxes: string\\[\\] \\}>\\(`\\/admin\\/incoming-transfers\\?\\$\\{params\\}`\\)",
      "flags": ""
     }
    },
@@ -20953,7 +20953,7 @@
    {
     "file": "api/routes/core/financepay.js",
     "must": {
-     "source": "ORDER BY t\\.received_on DESC, t\\.created_at DESC LIMIT 3000",
+     "source": "ORDER BY t\\.received_on DESC, t\\.created_at DESC LIMIT \\? OFFSET \\?",
      "flags": ""
     }
    },
@@ -24935,7 +24935,7 @@
      "admin/pages/dashboard/tabs/orders/usePaymentsDesk.ts"
     ],
     "must": {
-     "source": "const availableTransfers = ledger\\.transfers\\.filter\\(transfer => !transfer\\.paymentId\\);",
+     "source": "const availableTransfers = linkCandidates\\.rows;",
      "flags": ""
     }
    }
@@ -32021,14 +32021,14 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/useStaffOrders.ts",
+    "file": "admin/pages/dashboard/tabs/orders/useOrdersDesk.ts",
     "must": {
      "source": "window\\.addEventListener\\(CRM_CHANGED_EVENT, onChanged\\);",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/useStaffOrders.ts",
+    "file": "admin/pages/dashboard/tabs/orders/useOrdersDesk.ts",
     "must": {
      "source": "clearTimeout\\(timer\\); timer = setTimeout\\(",
      "flags": ""
