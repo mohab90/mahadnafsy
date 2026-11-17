@@ -21,6 +21,7 @@ import InstructorsCarousel from '../components/home/InstructorsCarousel';
 import TestimonialsSection from '../components/home/TestimonialsSection';
 import PathsSection from '../components/home/PathsSection';
 import ConsultationSection from '../components/home/ConsultationSection';
+import { expressBookable } from '../lib/consultations';
 import GoalFinder from '../components/home/GoalFinder';
 import HomeFaq from '../components/home/HomeFaq';
 
@@ -192,7 +193,8 @@ const Home: React.FC = () => {
       <PathsSection content={content} bundles={bundles} currency={currency} />
 
       {/* ── Express consultation — «اعرض قسم الاستشارة في الرئيسية» ── */}
-      {content['consultation.show_on_home'] !== 'false' && <ConsultationSection content={content} therapists={therapists} currency={currency} />}
+      {/* «متاح الآن — جلسة فورية» only for a session somebody can book: priced in this currency, with an active therapist (the consultations page's rule). */}
+      {content['consultation.show_on_home'] !== 'false' && expressBookable(content, currency, therapists, therapists.find(t => t.id === content['express.therapistId']) ?? null) && <ConsultationSection content={content} therapists={therapists} currency={currency} />}
 
       {/* ── «مش عارف تبدأ منين؟» and the questions people ask — right above the closing slide ── */}
       <section id="find" className="cv-auto scroll-mt-24 bg-white py-16 sm:py-24">

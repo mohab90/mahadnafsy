@@ -31456,7 +31456,7 @@
    {
     "file": "client/pages/Home.tsx",
     "must": {
-     "source": "content\\['consultation\\.show_on_home'\\] !== 'false' && <ConsultationSection",
+     "source": "content\\['consultation\\.show_on_home'\\] !== 'false' && expressBookable\\(",
      "flags": ""
     }
    },

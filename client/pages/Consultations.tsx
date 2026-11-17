@@ -136,7 +136,11 @@ const Consultations: React.FC = () => {
                         <div className="space-y-6 overflow-y-auto p-5 sm:p-8">
                             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                                 <div className="flex gap-4">
-                                    <img loading="lazy" decoding="async" width={64} height={64} src={cdnImg(selectedTherapist.image, 160)} className="h-16 w-16 flex-none rounded-2xl bg-sand object-cover object-top ring-1 ring-line" alt={selectedTherapist.name} />
+                                    {selectedTherapist.image ? (
+                                      <img loading="lazy" decoding="async" width={64} height={64} src={cdnImg(selectedTherapist.image, 160)} className="h-16 w-16 flex-none rounded-2xl bg-sand object-cover object-top ring-1 ring-line" alt={selectedTherapist.name} />
+                                    ) : (
+                                      <span aria-hidden="true" className="h-16 w-16 rounded-2xl flex flex-none items-center justify-center bg-primary-50 text-2xl font-black text-primary-700 ring-1 ring-line">{selectedTherapist.name.replace(/^د\.\s*/, '').trim().charAt(0)}</span>
+                                    )}
                                     <div className="min-w-0">
                                         <p className="font-extrabold text-primary-700">{selectedTherapist.specialty}</p>
                                         <p className="text-sm text-muted">سعر الجلسة: <span className="font-black tabular-nums text-ink">{getTherapistSessionPrice(selectedTherapist, currency)} {currencySymbol}</span></p>
@@ -323,7 +327,11 @@ const Consultations: React.FC = () => {
                             <article key={therapist.id} className="flex flex-col rounded-[24px] border border-line bg-white p-5 transition duration-300 hover:-translate-y-1 hover:shadow-[0_30px_50px_-25px_rgba(26,15,18,.35)] sm:p-6">
                                 <div className="mb-4 flex items-start gap-4">
                                     <div className="relative flex-none">
-                                        <img loading="lazy" decoding="async" width={80} height={80} src={cdnImg(therapist.image, 160)} className="h-20 w-20 rounded-[20px] bg-sand object-cover object-top ring-1 ring-line" alt={therapist.name} />
+                                        {therapist.image ? (
+                                          <img loading="lazy" decoding="async" width={80} height={80} src={cdnImg(therapist.image, 160)} className="h-20 w-20 rounded-[20px] bg-sand object-cover object-top ring-1 ring-line" alt={therapist.name} />
+                                        ) : (
+                                          <span aria-hidden="true" className="h-20 w-20 rounded-[20px] flex flex-none items-center justify-center bg-primary-50 text-2xl font-black text-primary-700 ring-1 ring-line">{therapist.name.replace(/^د\.\s*/, '').trim().charAt(0)}</span>
+                                        )}
                                         <span aria-hidden="true" className="absolute -bottom-1 -left-1 h-5 w-5 rounded-full border-[3px] border-white bg-green-500" />
                                     </div>
                                     <div className="min-w-0">

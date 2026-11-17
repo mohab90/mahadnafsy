@@ -39,3 +39,16 @@ test('the express therapist named in the settings must himself be active', { ski
   assert.equal(rule.expressBookable({ 'express.price.EGP': '300' }, 'EGP', [enabled, disabled], disabled), false);
   assert.equal(rule.expressBookable({ 'express.price.EGP': '300' }, 'EGP', [enabled, disabled], enabled), true);
 });
+
+// 17 Nov 2026 on staging: the site's built-in content priced the express session at 300 / 100 / 20 when the institute had set none, so the page offered it and the
+// checkout (api/lib/consultationRequests.js, which has no such fallback) refused it. Unset by the institute is «قريباً» on the site too.
+test('the site invents no express price: unset by the institute, it is not bookable', { skip }, () => {
+  const esbuild = require(path.join(ROOT, 'admin', 'node_modules', 'esbuild'));
+  const out = esbuild.buildSync({ entryPoints: [path.join(ROOT, 'shared', 'siteContentDefaults.ts')], bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent' });
+  const module_ = { exports: {} };
+  new Function('module', 'exports', 'require', out.outputFiles[0].text)(module_, module_.exports, require);
+  const defaults = Object.values(module_.exports).find(value => value && typeof value === 'object' && 'express.therapistId' in value);
+  assert.ok(defaults, 'the built-in content is found');
+  for (const currency of ['EGP', 'SAR', 'USD']) assert.equal(rule.expressPrice(defaults, currency), 0, currency);
+  assert.equal(rule.expressBookable(defaults, 'EGP', [enabled], null), false);
+});
