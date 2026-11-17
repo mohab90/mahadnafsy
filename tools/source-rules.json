@@ -14175,7 +14175,7 @@
     "file": "admin/pages/dashboard/navigation.tsx",
     "code": true,
     "must": {
-     "source": "key: 'sales_hub', label: 'أداء المبيعات'",
+     "source": "key: 'sales_hub', label: 'فريق وتقارير المبيعات'",
      "flags": ""
     }
    },
@@ -18582,27 +18582,6 @@
     "file": "api/migrations/251_v26_assignment_turns_to_the_millisecond.sql",
     "must": {
      "source": "MODIFY COLUMN last_assigned_at DATETIME\\(3\\) NULL",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
-  "id": "salesDeskSixOctober: «ليدز استلمها» says how many were new and lists the leads behind it",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "admin/pages/dashboard/tabs/leads/TeamDailyReport.tsx",
-    "must": {
-     "source": "\\/admin\\/crm\\/team-report\\/received\\?rep=",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/leads/TeamDailyReport.tsx",
-    "must": {
-     "source": "جديدة · \\{n\\(rep\\.newLeads - rep\\.freshLeads\\)\\} من القديم",
      "flags": ""
     }
    }

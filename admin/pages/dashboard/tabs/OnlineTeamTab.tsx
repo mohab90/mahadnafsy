@@ -57,6 +57,7 @@ type OnlineTeamSummary = {
   paid: { total: number; count: number };
   activeClients: number;
   overdue: { count: number; byCurrency: Record<string, number> };
+  team?: { collection: { id: string; name: string }[]; online: { id: string; name: string }[] };
   weekly: Array<{ day: string; value: number }>;
   collectionWeekly: Array<{ day: string; value: number }>;
   staff: Record<string, {
@@ -132,10 +133,14 @@ const OnlineTeamTab: React.FC<Props> = ({ notify }) => {
   const [editMode, setEditMode] = useState(false);
 
   // ── Teams ──────────────────────────────────────────────────────────────
-  const onlineTeam = useMemo(() =>
-    staffMembers.filter(s => s.role === 'support' && s.status === 'active'), [staffMembers]);
-  const collectionTeam = useMemo(() =>
-    staffMembers.filter(s => s.role === 'collection' && s.status === 'active'), [staffMembers]);
+  // The browser's staff list is empty for the roles that cannot read it, and its role/status spellings vary, so the server names the two teams too (18 Nov 2026) and the two are joined.
+  const teamOf = (role: string, named?: { id: string; name: string }[]) => {
+    const have = staffMembers.filter(s => String(s.role || '').toLowerCase() === role && (!s.status || String(s.status).toLowerCase() === 'active'));
+    const ids = new Set(have.map(s => s.id));
+    return [...have, ...(named || []).filter(member => !ids.has(member.id)).map(member => ({ id: member.id, name: member.name, role, status: 'active' }) as unknown as (typeof staffMembers)[number])];
+  };
+  const onlineTeam = useMemo(() => teamOf('support', summary?.team?.online), [staffMembers, summary]); // eslint-disable-line react-hooks/exhaustive-deps
+  const collectionTeam = useMemo(() => teamOf('collection', summary?.team?.collection), [staffMembers, summary]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!seesMoney) return;

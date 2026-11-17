@@ -11,7 +11,7 @@ import {
 import type { TabKey } from './navigation';
 import { TabErrorBoundary } from '../../../shared/ui/TabErrorBoundary';
 import type { DaqqiRound, LeadItem, SalesTarget, StaffMember, SubscriberItem } from '../../types';
-import { TeamReportPanel } from './tabs/reports/TeamReportPanel';
+import TeamHubPage from './tabs/management/TeamHubPage';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -126,7 +126,7 @@ export function DashboardGrowthOpsTabs({
       <Suspense fallback={fallback('border-teal-500')}>
         <TabErrorBoundary>
           <div className="space-y-6">
-            <TeamReportPanel team="online" notify={notify} />
+            <TeamHubPage dept="online" />
             <OnlineTeamTab notify={notify} />
           </div>
         </TabErrorBoundary>

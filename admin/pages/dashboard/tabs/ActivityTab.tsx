@@ -45,7 +45,7 @@ const DEPARTMENTS = ['الإدارة', 'الأونلاين', 'المبيعات',
 const SECTIONS = ['العملاء المحتملين', 'العملاء', 'الحسابات والمدفوعات', 'الشهادات', 'الاستردادات', 'الاستشارات', 'الدقي', 'الموظفين', 'الكورسات', 'محتوى الموقع', 'الإعدادات', 'الدعم وخدمة العملاء', 'التقارير والذكاء الاصطناعي', 'عام'];
 const PAGE = 200;
 
-type LogRow = ActivityLogItem & { details?: string | null; department?: string };
+type LogRow = ActivityLogItem & { details?: string | null; department?: string; sentence?: string; facts?: { label: string; value: string }[] };
 type Filters = { q: string; actor: string; department: string; section: string; from: string; to: string };
 const NO_FILTERS: Filters = { q: '', actor: '', department: '', section: '', from: '', to: '' };
 
@@ -63,7 +63,7 @@ function downloadCsv(filename: string, rows: LogRow[]) {
   const header = ['التوقيت', 'المسئول', 'القسم', 'الجزء', 'الإجراء', 'التفاصيل', 'بيانات الطلب'];
   writeCsv(filename, [header, ...rows.map(row => [
     cairoDateTime(row.at), row.actorName || row.actor || '', row.department || '', row.section || '',
-    ACTION_LABELS[row.action] || row.action, row.label || '', row.details || '',
+    ACTION_LABELS[row.action] || 'إجراء', row.sentence || row.label || '', (row.facts || []).map(fact => `${fact.label}: ${fact.value}`).join(' · '),
   ])]);
 }
 
@@ -153,19 +153,21 @@ const ActivityTab: React.FC<Props> = ({ isSalesOnly }) => {
       header: 'الإجراء',
       render: row => (
         <span className={`inline-flex rounded-full border px-2 py-1 text-xs font-bold ${ACTION_CLASS[row.action] || 'border-gray-200 bg-gray-50 text-gray-700'}`}>
-          {ACTION_LABELS[row.action] || row.action || 'إجراء'}
+          {ACTION_LABELS[row.action] || 'إجراء'}
         </span>
       ),
     },
     {
       key: 'label',
-      header: 'التفاصيل',
-      className: 'min-w-[280px]',
+      header: 'عمل إيه',
+      className: 'min-w-[320px]',
       render: row => (
         <div>
-          <p className="text-sm font-semibold text-gray-800">{row.label || row.entity || '—'}</p>
-          {row.details && (
-            <p className="mt-0.5 whitespace-pre-wrap break-all text-[11px] leading-5 text-gray-400" dir="auto">{row.details}</p>
+          <p className="text-sm font-semibold text-gray-800" data-testid="activity-sentence">{row.sentence || row.label || '—'}</p>
+          {!!row.facts?.length && (
+            <p className="mt-1 flex flex-wrap gap-1 text-[11px] leading-5 text-gray-500">
+              {row.facts.map(fact => <span key={`${fact.label}-${fact.value}`} className="rounded-md bg-gray-100 px-1.5 py-0.5">{fact.label}: <b className="font-semibold text-gray-700">{fact.value}</b></span>)}
+            </p>
           )}
         </div>
       ),

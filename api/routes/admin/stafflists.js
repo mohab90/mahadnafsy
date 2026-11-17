@@ -1247,11 +1247,15 @@ router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, r
             UNION
             SELECT p.staff_id, p.id, ${egp} FROM payments p WHERE p.tenant_id=? AND ${paidOnline} AND p.date >= ? AND p.subscriber_id IS NULL AND p.staff_id IS NOT NULL
           ) x GROUP BY x.id`, [tenantId, ONLINE_BRANCHES, from, tenantId, ONLINE_BRANCHES, from, tenantId, ONLINE_BRANCHES, from]),
+      // The instalments overdue, from the instalments themselves (installment_entries — what the plan screens and the late list read), not from the plan's JSON copies,
+      // which came back empty for plans made through the newer screens: the page showed zero late instalments (18 Nov 2026).
       pool.query(
-        `SELECT ip.id, ip.course_id, ip.bundle_id, ip.title, ip.total_amount, ip.currency, ip.installments_count, ip.installment_amounts,
-                ip.due_dates, ip.paid_dates, ip.paid_amounts, ip.created_at, s.assigned_cs_id AS cs_id
-           FROM installment_plans ip JOIN subscribers s ON s.id=ip.subscriber_id AND s.tenant_id=ip.tenant_id
-          WHERE s.tenant_id=? AND ${clientsOnline}`, [tenantId, ONLINE_BRANCHES]),
+        `SELECT s.assigned_cs_id AS cs_id, COALESCE(NULLIF(ip.currency, ''), 'EGP') AS currency, COUNT(*) AS n, COALESCE(SUM(e.amount), 0) AS amount
+           FROM installment_entries e
+           JOIN installment_plans ip ON ip.id=e.plan_id AND ip.tenant_id=e.tenant_id AND ip.status IN ('active', 'overdue')
+           JOIN subscribers s ON s.id=ip.subscriber_id AND s.tenant_id=ip.tenant_id
+          WHERE e.tenant_id=? AND e.paid=0 AND e.due_date < ? AND ${clientsOnline}
+          GROUP BY s.assigned_cs_id, currency`, [tenantId, today, ONLINE_BRANCHES]),
       pool.query(
         `SELECT COUNT(*) AS n FROM subscribers s WHERE s.tenant_id=? AND ${clientsOnline}
             AND CASE WHEN JSON_VALID(s.crm_json) THEN COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.crm_json,'$.status')),'') ELSE '' END = 'active'`, [tenantId, ONLINE_BRANCHES]),
@@ -1265,17 +1269,15 @@ router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, r
     const overdue = { count: 0, byCurrency: { EGP: 0, SAR: 0, USD: 0 } };
     const staff = {};
     const row = id => (staff[id] ||= { subs: 0, csSubs: 0, paymentsCount: 0, revenue: 0, collected: 0, overdueCount: 0, overdueByCurrency: { EGP: 0, SAR: 0, USD: 0 } });
-    for (const plan of plans) {
-      for (const entry of mapInstallmentPlan(plan).entries) {
-        if (entry.paidAt || !entry.dueDate || entry.dueDate >= today) continue;
-        const code = String(entry.currency || 'EGP').toUpperCase();
-        overdue.count += 1;
-        if (code in overdue.byCurrency) overdue.byCurrency[code] += entry.amount;
-        if (plan.cs_id) {
-          const mine = row(plan.cs_id);
-          mine.overdueCount += 1;
-          if (code in mine.overdueByCurrency) mine.overdueByCurrency[code] += entry.amount;
-        }
+    for (const group of plans) {
+      const code = String(group.currency || 'EGP').toUpperCase();
+      const n = Number(group.n) || 0; const amount = Number(group.amount) || 0;
+      overdue.count += n;
+      if (code in overdue.byCurrency) overdue.byCurrency[code] += amount;
+      if (group.cs_id) {
+        const mine = row(group.cs_id);
+        mine.overdueCount += n;
+        if (code in mine.overdueByCurrency) mine.overdueByCurrency[code] += amount;
       }
     }
     for (const r of subsCount) { const mine = row(r.id); mine.subs = Number(r.any_n) || 0; mine.csSubs = Number(r.cs_n) || 0; }
@@ -1283,7 +1285,10 @@ router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, r
     for (const r of byCollector) row(r.id).collected = Number(r.total) || 0;
     const days = Array.from({ length: 7 }, (_, i) => addDaysToDateOnly(today, i - 6));
     const byDay = new Map(weekly.map(r => [safeDateOnly(r.day), r]));
+    // The two teams, named by the server: a role that cannot read the staff list (support, collection…) has an empty list in the browser and saw no team at all.
+    const [teamRows] = await pool.query("SELECT id, name, UPPER(role) AS role FROM staff WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL AND UPPER(role) IN ('COLLECTION', 'SUPPORT') ORDER BY name", [tenantId]);
     res.json({
+      team: { collection: teamRows.filter(r => r.role === 'COLLECTION').map(r => ({ id: r.id, name: r.name })), online: teamRows.filter(r => r.role === 'SUPPORT').map(r => ({ id: r.id, name: r.name })) },
       range, paid: { total: Number(paid.total) || 0, count: Number(paid.n) || 0 }, activeClients: Number(active.n) || 0, overdue,
       weekly: days.map(day => ({ day, value: Number(byDay.get(day)?.total) || 0 })),
       collectionWeekly: days.map(day => ({ day, value: Number(byDay.get(day)?.installments) || 0 })),

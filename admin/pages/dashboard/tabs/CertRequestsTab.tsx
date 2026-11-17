@@ -1,3 +1,4 @@
+import Pager from './management/Pager';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CreditCard, ExternalLink, Loader2, Pencil, RefreshCw, Search, ShieldCheck, Star, Trash2, X } from 'lucide-react';
@@ -83,6 +84,12 @@ const STATUS_META: Record<CertStatus, { label: string; badge: string }> = {
   returned:    { label: 'مرتجع',                 badge: 'bg-rose-100 text-rose-700' },
 };
 const UNPAID: CertStatus[] = ['pending', 'priced'];
+// The way a paid request goes, ending at «العميل استلم»; «رجوع خطوة» takes it one step back along it (a returned one goes back to delivered).
+const FLOW: CertStatus[] = ['paid', 'in_progress', 'issued', 'at_branch', 'shipped', 'delivered'];
+const stepBack = (status: CertStatus): CertStatus | null => {
+  const at = status === 'returned' ? FLOW.length - 1 : FLOW.indexOf(status === 'not_sent' ? 'paid' : status);
+  return at > 0 ? FLOW[at - 1] : status === 'returned' ? 'delivered' : null;
+};
 const PAID_STAGES: CertStatus[] = ['paid', 'in_progress', 'issued', 'at_branch', 'shipped', 'delivered', 'returned'];
 // The filter: the eight, «في انتظار تأكيد الدفعة» standing for both unpaid ones.
 const STATUS_FILTERS: Array<{ key: string; label: string; match: CertStatus[] }> = [
@@ -172,7 +179,7 @@ export default function CertRequestsTab({
   // Editing a certificate stays the managers'; deleting one is the owner's
   // list's: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).
   const canDelete = useCanDelete();
-  const [innerTab, setInnerTab] = useState<'requests' | 'institute' | 'dokki' | 'extras' | 'unpaid' | 'pricing'>(pricing ? initialTab : 'requests');
+  const [innerTab, setInnerTab] = useState<'requests' | 'old' | 'institute' | 'dokki' | 'extras' | 'unpaid' | 'pricing'>(pricing ? initialTab : 'requests');
   const certCatalog = useCertificateCatalog();
   const [rows, setRows] = useState<CertRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -184,14 +191,34 @@ export default function CertRequestsTab({
   const [completing, setCompleting] = useState<CertRow | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
 
+  // Fifty a page, from the server (18 Nov 2026): it filters, searches and counts over everything. «شهادات إضافية قديمة» holds the requests made before 1 Oct 2026.
+  const [page, setPage] = useState(1);
+  const [paging, setPaging] = useState({ total: 0, pages: 1, otherEraCount: 0 });
+  const [serverCounts, setServerCounts] = useState<Record<string, number>>({});
+  const [serverOwners, setServerOwners] = useState<string[]>([]);
+  const [serverBranches, setServerBranches] = useState<string[]>([]);
+  const [searchText, setSearchText] = useState('');
+  const era = innerTab === 'old' ? 'old' : 'new';
+  useEffect(() => { const timer = setTimeout(() => { setSearchText(certSearch.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [certSearch]);
+  useEffect(() => { setPage(1); }, [certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter, era]);
   const load = useCallback(async () => {
+    if (innerTab !== 'requests' && innerTab !== 'old') return;
     setLoading(true);
     try {
-      setRows(await mysqlAdmin.listAllCertificateRequests(CERT_REQUESTS_LIMIT) as unknown as CertRow[]);
+      const params = new URLSearchParams({ page: String(page), era });
+      if (searchText) params.set('q', searchText);
+      if (certTypeFilter !== 'all') params.set('type', certTypeFilter);
+      if (certStatusFilter !== 'all') params.set('statuses', (STATUS_FILTERS.find(item => item.key === certStatusFilter)?.match || [certStatusFilter]).join(','));
+      if (branchFilter) params.set('branch', branchFilter);
+      if (ownerFilter) params.set('owner', ownerFilter);
+      if (partyFilter) params.set('party', partyFilter);
+      const reply = await mysqlAdmin.adminGet<{ rows: CertRow[]; total: number; pages: number; otherEraCount: number; counts: Record<string, number>; owners: string[]; branches: string[] }>(`/admin/certificate-requests?${params}`);
+      setRows(reply.rows); setPaging({ total: reply.total, pages: reply.pages, otherEraCount: reply.otherEraCount });
+      setServerCounts(reply.counts); setServerOwners(reply.owners); setServerBranches(reply.branches);
     } catch (error) {
       notify('error', error instanceof Error ? `تعذر تحميل الشهادات: ${error.message}` : 'تعذر تحميل الشهادات');
     } finally { setLoading(false); }
-  }, [notify]);
+  }, [notify, innerTab, page, era, searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter]);
   useEffect(() => { void load(); }, [load]);
 
   const changeStatus = async (row: CertRow, status: CertStatus) => {
@@ -234,23 +261,11 @@ export default function CertRequestsTab({
     } finally { setBusyId(null); }
   };
 
-  const branches = useMemo(() => [...new Set(rows.map(row => normBranchKey(row.branch)).filter(Boolean))], [rows]);
-  const owners = useMemo(() => [...new Set(rows.map(row => row.ownerName || '').filter(Boolean))].sort(), [rows]);
+  const branches = useMemo(() => [...new Set(serverBranches.map(key => normBranchKey(key)).filter(Boolean))], [serverBranches]);
+  const owners = serverOwners;
   const parties = useMemo(() => [...new Set(rows.flatMap(row => String(row.collectionParty || '').split('، ')).filter(Boolean))].sort(), [rows]);
 
-  const filtered = rows.filter(row => {
-    const q = certSearch.trim().toLowerCase();
-    if (q) {
-      const haystack = `${row.subscriberName} ${row.subscriberPhone} ${row.clientCode || ''} ${row.nameAr || ''} ${row.nameEn || ''} ${row.courseTitle || ''}`.toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
-    if (certTypeFilter !== 'all' && row.type !== certTypeFilter.toLowerCase()) return false;
-    if (certStatusFilter !== 'all' && !(STATUS_FILTERS.find(item => item.key === certStatusFilter)?.match || [certStatusFilter as CertStatus]).includes(row.status)) return false;
-    if (branchFilter && normBranchKey(row.branch) !== branchFilter) return false;
-    if (ownerFilter && (row.ownerName || '') !== ownerFilter) return false;
-    if (partyFilter && !String(row.collectionParty || '').split('، ').includes(partyFilter)) return false;
-    return true;
-  });
+  const filtered = rows;
 
   const downloadExcel = async () => {
     const chosen = picker.chosen.length ? picker.chosen : filtered;
@@ -264,7 +279,8 @@ export default function CertRequestsTab({
   };
 
   const picker = useRowPicker(filtered);
-  const countOf = (match: CertStatus[]) => rows.filter(row => match.includes(row.status)).length;
+  const countOf = (match: CertStatus[]) => match.reduce((sum, status) => sum + (serverCounts[status] || 0), 0);
+  const everything = Object.values(serverCounts).reduce((sum, n) => sum + n, 0);
   const hasFilters = certSearch || certTypeFilter !== 'all' || certStatusFilter !== 'all' || branchFilter || ownerFilter || partyFilter;
   // «صغر كل الفلاتر تكون علي صف واحد».
   const select = 'border border-gray-300 rounded-lg px-2 py-1.5 text-xs max-w-[150px] focus:outline-none focus:ring-2 focus:ring-primary-400';
@@ -275,7 +291,7 @@ export default function CertRequestsTab({
   return (
     <article className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-4">
       <div className="flex flex-wrap gap-1.5 border-b border-gray-200 pb-2 -mt-1">
-          {([['requests', 'طلبات الشهادات الخارجية'], ['institute', 'شهادات معهد الأونلاين'], ['dokki', 'شهادات المعهد للدقي'], ['extras', 'طلبات إضافية'], ['unpaid', 'من غير سداد'], ['pricing', 'الأسعار: شهادات وكارنيهات وكتب']] as const)
+          {([['requests', 'طلبات الشهادات الخارجية'], ['institute', 'شهادات معهد الأونلاين'], ['dokki', 'شهادات المعهد للدقي'], ['extras', 'طلبات إضافية'], ['old', 'شهادات إضافية قديمة'], ['unpaid', 'من غير سداد'], ['pricing', 'الأسعار: شهادات وكارنيهات وكتب']] as const)
             .filter(([key]) => key !== 'pricing' || pricing).map(([key, label]) => (
             <button key={key} onClick={() => setInnerTab(key)}
               className={`px-4 py-2 rounded-xl text-sm font-bold transition ${innerTab === key ? 'bg-amber-500 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
@@ -290,7 +306,7 @@ export default function CertRequestsTab({
             <Star size={18} className="text-amber-500" /> طلبات الشهادات
           </h3>
           <div className="flex items-center gap-2">
-            <span className="text-sm text-gray-500">{filtered.length} / {rows.length} طلب</span>
+            <span className="text-sm text-gray-500">{paging.total} طلب{era === 'old' ? ' قديم (قبل 1 أكتوبر)' : ''}</span>
             {canManage && (
               <button onClick={() => setAuditOpen(true)} title="مقارنة السعر والمدفوع بالدفعات وقايمة الأسعار"
                 className="flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100">
@@ -315,7 +331,7 @@ export default function CertRequestsTab({
             {certCatalog.types.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
           </select>
           <select value={certStatusFilter} onChange={e => setCertStatusFilter(e.target.value)} className={select} aria-label="الحالة">
-            <option value="all">كل الحالات ({rows.length})</option>
+            <option value="all">كل الحالات ({everything})</option>
             {STATUS_FILTERS.map(item => <option key={item.key} value={item.key}>{item.label} ({countOf(item.match)})</option>)}
           </select>
           <select value={branchFilter} onChange={e => setBranchFilter(e.target.value)} className={select} aria-label="الفرع">
@@ -472,6 +488,11 @@ export default function CertRequestsTab({
                           {PAID_STAGES.map(stage => <option key={stage} value={stage}>{STATUS_META[stage].label}</option>)}
                         </select>
                       )}
+                      {!UNPAID.includes(row.status) && stepBack(row.status) && (
+                        <button type="button" disabled={busy} onClick={() => { const back = stepBack(row.status); if (back) void changeStatus(row, back); }}
+                          title={`رجّع الطلب خطوة لـ «${STATUS_META[stepBack(row.status) as CertStatus].label}»`} data-testid="cert-step-back"
+                          className="rounded-lg border border-gray-200 px-2 py-1 text-[10px] font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-50">رجوع خطوة</button>
+                      )}
                       <div className="flex items-center gap-1">
                         {canManage && (
                           <button onClick={() => setEditing({ row, draft: draftOf(row) })} disabled={busy} title="تعديل الشهادة (للمديرين)" aria-label="تعديل الشهادة"
@@ -495,6 +516,7 @@ export default function CertRequestsTab({
                 </div>
               );
             })}
+            <Pager page={page} pages={paging.pages} total={paging.total} onPage={setPage} />
           </div>
         )}
       </>)}

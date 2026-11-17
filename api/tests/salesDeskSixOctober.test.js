@@ -175,7 +175,6 @@ test('«ليدز استلمها» says how many were new and lists the leads beh
   assert.deepEqual(rows.map(row => [row.id, row.fresh, row.how]), [['l1', false, 'تعيين لـ: Sama Shosha']]);
   const sql = db.calls[0].sql;
   assert.match(sql, /l\.assigned_sales_id=\? AND l\.assigned_at >= \? AND l\.assigned_at < \?/);
-  const ui = read('admin/pages/dashboard/tabs/leads/TeamDailyReport.tsx');
   
   
 });

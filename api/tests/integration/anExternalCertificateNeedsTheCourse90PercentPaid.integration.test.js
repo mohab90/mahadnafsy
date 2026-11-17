@@ -113,3 +113,16 @@ test('an old request with no course shows the course its payment names, else the
      VALUES ('c90-old2-pay', ?, 'c90-a', 'ONLINE_EGYPT', 'branch-online-egypt', 500, 500, 'EGP', 'CERTIFICATE', 'c90-track', 'c90-old2', 0, NOW(), 'paid')`, [T]);
   assert.equal((await listed('c90-old2')).courseTitle, 'مسار العلاج');
 });
+
+// 18 Nov 2026 (stage-2 suggestion 15): «رجوع خطوة» takes a started request one step back, and «العميل استلم» is the last step.
+test('a request can be taken back a step along the flow up to «العميل استلم», and going back is never held to the 90%', { skip }, async () => {
+  await request('c90-back', 'c90-a', { status: 'DELIVERED', type: 'BACK' });
+  for (const [to, expected] of [['shipped', 'SHIPPED'], ['at_branch', 'AT_BRANCH'], ['issued', 'ISSUED'], ['in_progress', 'IN_PROGRESS'], ['paid', 'PAID']]) {
+    const moved = await call('patch', '/api/admin/certificate-requests/:id', { params: { id: 'c90-back' }, body: { status: to } });
+    assert.equal(moved.statusCode, 200, `${to}: ${JSON.stringify(moved.body)}`);
+    assert.equal((await pool.query("SELECT status FROM certificate_requests WHERE id='c90-back'"))[0][0].status, expected);
+  }
+  // …but starting it again from «تحت المراجعة» asks the course share again: this client has paid 80%.
+  const again = await call('patch', '/api/admin/certificate-requests/:id', { params: { id: 'c90-back' }, body: { status: 'delivered' } });
+  assert.equal(again.body.code, 'COURSE_NOT_PAID_ENOUGH');
+});

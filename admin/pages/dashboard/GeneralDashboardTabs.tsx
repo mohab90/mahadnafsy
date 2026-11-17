@@ -8,6 +8,7 @@ import { TabErrorBoundary } from '../../../shared/ui/TabErrorBoundary';
 import type { TabKey } from './navigation';
 import type { NotifyFn } from '../../types';
 import { TeamReportPanel } from './tabs/reports/TeamReportPanel';
+import TeamHubPage from './tabs/management/TeamHubPage';
 import { usePhysicalBranch } from '../../lib/physicalBranch';
 import { DokkiWeeklyPanel } from './tabs/daqqi/DokkiWeeklyPanel';
 import { useSiteData } from '../../context/SiteDataContext';
@@ -74,8 +75,23 @@ const spinnerClassByTone: Record<NonNullable<NotifyTabEntry['spinner']>, string>
 function CxTeamWithReport({ notify }: { notify: NotifyFn }) {
   return (
     <div className="space-y-6">
-      <TeamReportPanel team="support" notify={notify} />
+      <TeamHubPage dept="support" />
       <CxTeamTab notify={notify} />
+    </div>
+  );
+}
+
+// «فريق وتقارير الموارد البشرية» (18 Nov 2026): the same team page as every department, one switch away from the HR system, which stays what the page opens on.
+function HrWithTeamPage({ notify }: { notify: NotifyFn }) {
+  const [view, setView] = React.useState<'system' | 'team'>('system');
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-1">
+        {([['system', 'نظام HR والموظفون'], ['team', 'فريق وتقارير الموارد البشرية']] as const).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setView(key)} className={`rounded-xl px-3 py-1.5 text-xs font-bold ${view === key ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>{label}</button>
+        ))}
+      </div>
+      {view === 'team' ? <TeamHubPage dept="hr" /> : <HrTab notify={notify} />}
     </div>
   );
 }
@@ -115,7 +131,7 @@ const notifyTabs: NotifyTabEntry[] = [
   { key: 'daqqi_reports', Component: DokkiTeamAndReportsTab, spinner: 'blue' },
   { key: 'financial_reports', Component: FinancialReportsHub, spinner: 'amber' },
   { key: 'recurring_expenses', Component: RecurringExpensesTab, spinner: 'primary' },
-  { key: 'hr', Component: HrTab, spinner: 'primary' },
+  { key: 'hr', Component: HrWithTeamPage, spinner: 'primary' },
   { key: 'staff_performance', Component: StaffPerformanceHubTab, spinner: 'indigo' },
   { key: 'sales_daqqi_schedule', Component: SalesDaqqiScheduleTab, spinner: 'amber' },
   { key: 'sales_follow_up_pool', Component: FollowUpPoolTab, spinner: 'indigo' },

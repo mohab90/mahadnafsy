@@ -36,8 +36,39 @@ router.get('/api/admin/certificates/unpaid', ...desk, async (req, res) => {
   } catch (e) { logger.error('[certificates/unpaid]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
+// The list is served a page at a time (17 Nov 2026, 18 Nov: «أقصى 50 شهادة»): the server filters, counts over everything and cuts the page, so the screen stays light.
+const PAGE_SIZE = 50;
+const instituteFilters = query => {
+  const where = []; const params = [];
+  const stage = String(query.stage || '').toUpperCase();
+  if (stage) { where.push("COALESCE(cc.delivery_status, 'READY') = ?"); params.push(stage); }
+  if (query.printed === 'yes') where.push('cc.printed_at IS NOT NULL'); else if (query.printed === 'no') where.push('cc.printed_at IS NULL');
+  if (query.downloaded === 'yes') where.push('cc.downloaded_at IS NOT NULL'); else if (query.downloaded === 'no') where.push('cc.downloaded_at IS NULL');
+  const branch = String(query.branch || '').toUpperCase().replace(/[^A-Z_]/g, '');
+  if (branch) { where.push('s.branch = ?'); params.push(branch); }
+  const q = String(query.q || '').trim().slice(0, 80);
+  if (q) {
+    const like = `%${q.replace(/[%_]/g, ch => `\\${ch}`)}%`;
+    where.push("(s.name LIKE ? OR s.name_en LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ? OR cc.certificate_code LIKE ? OR COALESCE(c.title_ar, c.title, b.title) LIKE ?)");
+    params.push(like, like, like, like, like, like);
+  }
+  return { sql: where.length ? ` AND ${where.join(' AND ')}` : '', params };
+};
+
 router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
   try {
+    const filter = instituteFilters(req.query);
+    const base = `FROM course_completions cc
+         JOIN subscribers s ON s.id = cc.subscriber_id AND s.tenant_id = cc.tenant_id AND s.deleted_at IS NULL
+         LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id = cc.tenant_id
+         LEFT JOIN bundles b ON b.id = cc.course_id AND b.tenant_id = cc.tenant_id
+        WHERE cc.tenant_id = ? AND cc.status = 'active' AND cc.deleted_at IS NULL AND COALESCE(s.branch, '') NOT IN ('DAQQI', 'TAGAMOA')`;
+    const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${base}${filter.sql}`, [req.tenantId, ...filter.params]);
+    const [[all]] = await pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(cc.downloaded_at IS NOT NULL), 0) AS downloaded, COALESCE(SUM(cc.printed_at IS NOT NULL), 0) AS printed ${base}`, [req.tenantId]);
+    const [stages] = await pool.query(`SELECT COALESCE(cc.delivery_status, 'READY') AS stage, COUNT(*) AS n ${base} GROUP BY 1`, [req.tenantId]);
+    const [branchRows] = await pool.query(`SELECT DISTINCT s.branch AS branch ${base}`, [req.tenantId]);
+    const pages = Math.max(1, Math.ceil(Number(total.n) / PAGE_SIZE));
+    const page = Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
     const [rows] = await pool.query(
       `SELECT cc.id, cc.certificate_code, cc.completed_at, cc.delivery_status, cc.delivery_updated_at, cc.delivery_updated_by,
               cc.downloaded_at, cc.download_count, cc.printed_at, cc.printed_by, cc.print_count,
@@ -54,9 +85,9 @@ router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
          LEFT JOIN users u ON u.id = c.instructor_id AND u.tenant_id = cc.tenant_id
         WHERE cc.tenant_id = ? AND cc.status = 'active' AND cc.deleted_at IS NULL
           -- «شهادات معهد الأونلاين»: the online clients only. A Dokki client's (and a Tagamoa client's) institute certificate is the branch's own request («شهادات المعهد للدقي»).
-          AND COALESCE(s.branch, '') NOT IN ('DAQQI', 'TAGAMOA')
-        ORDER BY cc.completed_at DESC LIMIT 5000`, [req.tenantId]);
-    res.json(rows.map(row => {
+          AND COALESCE(s.branch, '') NOT IN ('DAQQI', 'TAGAMOA')${filter.sql}
+        ORDER BY cc.completed_at DESC LIMIT ? OFFSET ?`, [req.tenantId, ...filter.params, PAGE_SIZE, (page - 1) * PAGE_SIZE]);
+    const items = rows.map(row => {
       // What the certificate prints: the desk's change on it, else the client's file and the course.
       const printed = effectiveCertificate({
         cert_name_en: row.cert_name_en, name_en: row.name_en, request_name_en: row.request_name_en,
@@ -79,7 +110,12 @@ router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
       printed,
       edits: { nameEn: row.cert_name_en || null, courseEn: row.cert_course_en || null, duration: row.cert_duration || null, trainer: row.cert_trainer || null },
       };
-    }));
+    });
+    res.json({
+      rows: items, total: Number(total.n), page, pages, pageSize: PAGE_SIZE,
+      counts: { all: Number(all.n), downloaded: Number(all.downloaded), printed: Number(all.printed), byStage: Object.fromEntries(stages.map(row => [row.stage, Number(row.n)])) },
+      branches: branchRows.map(row => row.branch).filter(Boolean),
+    });
   } catch (e) { logger.error('[institute-certificates/list]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 

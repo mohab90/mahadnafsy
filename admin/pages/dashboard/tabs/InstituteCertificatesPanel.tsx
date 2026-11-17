@@ -4,6 +4,7 @@ import { Download, ExternalLink, FileText, Pencil, Plus, Printer, RefreshCw, Rul
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { waLink } from '../../../lib/whatsappLink';
 import { cairoDateOnly, cairoDay } from '../../../../shared/cairoDate';
+import Pager from './management/Pager';
 import { branchLabels, normBranchKey } from '../../unified-client/constants';
 import { exportToExcel, type ExportColumn } from '../../../lib/exportUtils';
 import { SelectionExportBar, useRowPicker } from './SelectionExportBar';
@@ -81,15 +82,33 @@ export default function InstituteCertificatesPanel({ notify }: { notify: NotifyF
   const [adding, setAdding] = useState(false);
   const [printed, setPrinted] = useState('');
 
+  // The list is the server's, fifty a page: it filters, searches and counts over everything.
+  const [page, setPage] = useState(1);
+  const [paging, setPaging] = useState({ total: 0, pages: 1 });
+  const [serverCounts, setServerCounts] = useState<Record<string, number>>({});
+  const [serverBranches, setServerBranches] = useState<string[]>([]);
+  const [searchText, setSearchText] = useState('');
+  useEffect(() => { const timer = setTimeout(() => { setSearchText(query.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [query]);
+  useEffect(() => { setPage(1); }, [stage, branch, downloaded, printed]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await mysqlAdmin.adminGet<Row[]>('/admin/institute-certificates');
-      setRows(Array.isArray(list) ? list : []);
+      const params = new URLSearchParams({ page: String(page) });
+      if (searchText) params.set('q', searchText);
+      if (stage) params.set('stage', stage);
+      if (branch) params.set('branch', branch);
+      if (printed) params.set('printed', printed);
+      if (downloaded) params.set('downloaded', downloaded);
+      const reply = await mysqlAdmin.adminGet<{ rows: Row[]; total: number; pages: number; counts: { all: number; downloaded: number; printed: number; byStage: Record<string, number> }; branches: string[] }>(`/admin/institute-certificates?${params}`);
+      setRows(Array.isArray(reply.rows) ? reply.rows : []);
+      setPaging({ total: reply.total, pages: reply.pages });
+      setServerCounts({ all: reply.counts.all, downloaded: reply.counts.downloaded, printed: reply.counts.printed, ...reply.counts.byStage });
+      setServerBranches(reply.branches || []);
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل شهادات المعهد');
     } finally { setLoading(false); }
-  }, [notify]);
+  }, [notify, page, searchText, stage, branch, printed, downloaded]);
   useEffect(() => { void load(); }, [load]);
 
   const sync = async () => {
@@ -124,18 +143,7 @@ export default function InstituteCertificatesPanel({ notify }: { notify: NotifyF
     } catch { /* the print is already open; the mark can be missed, the paper cannot */ }
   };
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return rows.filter(row => {
-      if (stage && row.status !== stage) return false;
-      if (branch && normBranchKey(row.branch || '') !== branch) return false;
-      if (printed === 'yes' ? !row.printedAt : printed === 'no' ? !!row.printedAt : false) return false;
-      if (downloaded === 'yes' ? !row.downloadedAt : downloaded === 'no' ? !!row.downloadedAt : false) return false;
-      if (!q) return true;
-      return [row.subscriberName, row.nameEn, row.phone, row.clientCode, row.courseTitle, row.code]
-        .some(value => String(value || '').toLowerCase().includes(q));
-    });
-  }, [rows, query, stage, branch, downloaded, printed]);
+  const shown = rows;
   const picker = useRowPicker(shown);
   const downloadExcel = async () => {
     const chosen = picker.chosen.length ? picker.chosen : shown;
@@ -143,12 +151,8 @@ export default function InstituteCertificatesPanel({ notify }: { notify: NotifyF
     await exportToExcel(chosen.map(exportRow), EXPORT_COLUMNS, { filename: `institute-certificates-${cairoDateOnly()}`, title: 'شهادات معهد الأونلاين' });
     notify('success', `تم تنزيل ${chosen.length} شهادة في ملف Excel${picker.chosen.length ? ' (المحدد فقط)' : ' (كل المعروض)'}.`);
   };
-  const counts = useMemo(() => {
-    const out: Record<string, number> = { all: rows.length, downloaded: rows.filter(row => row.downloadedAt).length, printed: rows.filter(row => row.printedAt).length };
-    rows.forEach(row => { out[row.status] = (out[row.status] || 0) + 1; });
-    return out;
-  }, [rows]);
-  const branches = useMemo(() => [...new Set(rows.map(row => normBranchKey(row.branch || '')).filter(Boolean))], [rows]);
+  const counts = serverCounts;
+  const branches = useMemo(() => [...new Set(serverBranches.map(key => normBranchKey(key || '')).filter(Boolean))], [serverBranches]);
   const selectCls = 'rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-bold text-gray-700';
   const iconBtn = 'inline-flex h-7 w-7 items-center justify-center rounded-md transition';
 
@@ -259,11 +263,11 @@ export default function InstituteCertificatesPanel({ notify }: { notify: NotifyF
                       {row.statusBy && <div className="mt-0.5 text-[10px] text-gray-400">{row.statusBy}{row.statusAt ? ` · ${cairoDay(row.statusAt)}` : ''}</div>}
                       <div className="mt-1 space-y-0.5">
                         {row.printedAt
-                          ? <span className="block rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700"><Printer size={10} className="inline" /> اتطبعت {cairoDay(row.printedAt)}{row.printCount > 1 ? ` · ${row.printCount}×` : ''}{row.printedBy ? ` · ${row.printedBy}` : ''}</span>
-                          : <span className="block text-[10px] text-gray-300">لسه ما اتطبعتش</span>}
+                          ? <span className="block rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700"><Printer size={10} className="inline" /> اتطبعت من الشركة {cairoDay(row.printedAt)}{row.printCount > 1 ? ` · ${row.printCount}×` : ''}{row.printedBy ? ` · ${row.printedBy}` : ''}</span>
+                          : <span className="block text-[10px] text-gray-300">لسه ما اتطبعتش من الشركة</span>}
                         {row.downloadedAt
-                          ? <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700"><Download size={10} className="inline" /> حمّلها {cairoDay(row.downloadedAt)}{row.downloads > 1 ? ` · ${row.downloads}×` : ''}</span>
-                          : <span className="text-[10px] text-gray-300">لسه محمّلهاش</span>}
+                          ? <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700"><Download size={10} className="inline" /> العميل نزّلها {cairoDay(row.downloadedAt)}{row.downloads > 1 ? ` · ${row.downloads}×` : ''}</span>
+                          : <span className="text-[10px] text-gray-300">العميل لسه منزّلهاش</span>}
                       </div>
                     </td>
                     <td className="px-1 py-2">
@@ -300,6 +304,7 @@ export default function InstituteCertificatesPanel({ notify }: { notify: NotifyF
           </table>
         </div>
       )}
+      <Pager page={page} pages={paging.pages} total={paging.total} onPage={setPage} />
       {layoutOpen && <FormLayoutModal sampleCode={rows.find(row => !row.missing?.length)?.code} notify={notify} onClose={() => setLayoutOpen(false)} />}
       {adding && <AddInstituteCertificateModal notify={notify} onClose={() => setAdding(false)} onChanged={() => void load()} />}
       {editing && (
