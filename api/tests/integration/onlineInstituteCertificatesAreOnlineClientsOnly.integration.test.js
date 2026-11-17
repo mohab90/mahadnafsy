@@ -37,5 +37,5 @@ after(async () => { if (ENABLED) { await clean(); await pool.end(); } });
 test('the online institute-certificates list holds the online clients only — never a Dokki or Tagamoa client', { skip }, async () => {
   const res = { body: null, json(value) { this.body = value; return this; }, status() { return this; } };
   await handler('/api/admin/institute-certificates')({ tenantId: T, query: {}, params: {}, body: {} }, res);
-  assert.deepEqual(res.body.map(row => row.subscriberId).sort(), ['oi-abroad', 'oi-egypt', 'oi-saudi']);
+  assert.deepEqual(res.body.rows.map(row => row.subscriberId).sort(), ['oi-abroad', 'oi-egypt', 'oi-saudi']);
 });

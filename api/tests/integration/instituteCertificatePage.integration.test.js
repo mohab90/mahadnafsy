@@ -83,7 +83,7 @@ test("the desk's copy has the name, the course and its line, at 16 and 22.6 cm, 
 });
 
 test("the desk's list says what prints, and an edit changes this certificate only", { skip }, async () => {
-  const listed = (await run(deskRouter, 'get', '/api/admin/institute-certificates')).body.find(row => row.code === CODE);
+  const listed = (await run(deskRouter, 'get', '/api/admin/institute-certificates')).body.rows.find(row => row.code === CODE);
   assert.equal(listed.printed.name, 'MONA AHMED ALI');
   assert.equal(listed.printed.duration, '40 Hours');
   assert.equal(listed.printed.trainer, 'Dr Sara Adel');

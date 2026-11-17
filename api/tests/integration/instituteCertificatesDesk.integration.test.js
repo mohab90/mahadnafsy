@@ -76,7 +76,7 @@ test('a certificate is added for a client who paid 90%; a short payer is refused
   const forced = await add('sub-cd-short', { force: true });
   assert.equal(forced.statusCode, 200, JSON.stringify(forced.body));
   const list = await call(desk, 'get', '/api/admin/institute-certificates');
-  assert.deepEqual(list.body.map(item => item.subscriberId).sort(), ['sub-cd-paid', 'sub-cd-short']);
+  assert.deepEqual(list.body.rows.map(item => item.subscriberId).sort(), ['sub-cd-paid', 'sub-cd-short']);
 });
 
 test('printing records who and when and moves a READY certificate on; the delivery stage is one of the known ones', { skip }, async () => {
@@ -111,6 +111,6 @@ test('a wrong certificate is revoked first and then deleted softly; a deleted on
   assert.equal((await call(lms, 'delete', '/api/admin/completions/:id', { params: { id: cert.id } })).statusCode, 200);
   assert.ok((await rowOf(cert.id)).deleted_at, 'the row stays, marked deleted, so the sweep does not issue it again');
   const list = await call(desk, 'get', '/api/admin/institute-certificates');
-  assert.ok(!list.body.some(item => item.id === cert.id));
+  assert.ok(!list.body.rows.some(item => item.id === cert.id));
   assert.equal((await call(desk, 'post', '/api/admin/institute-certificates/:id/printed', { params: { id: cert.id }, body: {} })).statusCode, 404);
 });
