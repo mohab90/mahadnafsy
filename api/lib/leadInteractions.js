@@ -48,7 +48,9 @@ async function appendLeadInteraction({
     }
     const type = interactionType(interaction?.type);
     const fallbackId = `li-${crypto.createHash('sha256').update(
-      `${tenantId}|${leadId}|${interaction?.date || ''}|${type}|${notes}`
+      // The result and the next follow-up are part of what was said: the same note sent again with a corrected follow-up date in the same minute
+      // was taken for the first one and dropped (16 Nov 2026 full test: 5 entries instead of 6). An exact double-click is still one entry.
+      `${tenantId}|${leadId}|${interaction?.date || ''}|${type}|${notes}|${interaction?.outcome || ''}|${interaction?.nextFollowUp || ''}`
     ).digest('hex').slice(0, 33)}`;
     const id = String(interaction?.id || fallbackId).slice(0, 36);
     const at = interaction?.date && !Number.isNaN(Date.parse(interaction.date))

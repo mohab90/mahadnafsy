@@ -633,7 +633,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                     <span className="mr-1 text-red-500">⚠️ مطلوب عند التحديد كمهتم</span>
                   )}
                 </label>
-                <input type="date" value={contactDraft.nextFollowUp} onChange={(e) => setContactDraft({...contactDraft, nextFollowUp: e.target.value})}
+                <input type="date" min={cairoDateOnly()} value={contactDraft.nextFollowUp} onChange={(e) => setContactDraft({...contactDraft, nextFollowUp: e.target.value})}
                   className={`w-full border rounded-lg px-3 py-2 text-sm ${
                     contactDraft.newStatus === 'interested' && !contactDraft.nextFollowUp
                       ? 'border-red-400 bg-red-50 focus:border-red-500'

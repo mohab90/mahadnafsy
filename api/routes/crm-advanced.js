@@ -234,6 +234,10 @@ router.post('/api/admin/crm/leads/:id/interactions', requireAuth, requireAdminOr
     const nextFollowUp = req.body?.nextFollowUp || null;
     const closeFollowUp = req.body?.closeFollowUp === true;
     if (!notes) return res.status(400).json({ error: 'notes required' });
+    // A follow-up is for later: one days in the past went straight into «متأخر» (16 Nov 2026 full test).
+    if (nextFollowUp && String(nextFollowUp).slice(0, 10) < require('../lib/dates').cairoToday()) {
+      return res.status(400).json({ error: 'ميعاد المتابعة الجاية لازم يكون النهارده أو بعد كده', code: 'FOLLOW_UP_IN_THE_PAST' });
+    }
 
     await conn.beginTransaction();
     const loaded = await loadAccessibleLead(req, req.params.id, conn, true);

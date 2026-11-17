@@ -196,3 +196,20 @@ test('«التسجيلات» drops the accounts a lead already holds — hidden 
   const leadReads = seen.filter(sql => /FROM leads/i.test(sql));
   assert.ok(leadReads.length > 0 && leadReads.every(sql => /\bIN \(/i.test(sql)), `every read of leads is narrowed to the accounts' own identities: ${leadReads.join(' | ')}`);
 });
+
+// 16 Nov 2026 full test (stage 2): a follow-up three days back was accepted, and the same note sent again with the corrected date was dropped as the same entry.
+test('a follow-up in the past is refused in words; the same note with a new follow-up date is a new entry', { skip }, async () => {
+  const router = require('../../routes/crm-advanced');
+  await lead('au-past', { phone: '1019990377', status: 'contacted', assigned_sales_id: 'au-rep-a' });
+  const { cairoToday, addDaysToDateOnly } = require('../../lib/dates');
+  const today = cairoToday();
+  const send = nextFollowUp => call(router, 'post', '/api/admin/crm/leads/:id/interactions',
+    { params: { id: 'au-past' }, body: { type: 'call', notes: 'مهتم — هيكلمنا', outcome: 'interested_follow', date: '2026-11-16T10:00:00.000Z', nextFollowUp } });
+  const past = await send(addDaysToDateOnly(today, -3));
+  assert.equal(past.statusCode, 400, JSON.stringify(past.body));
+  assert.equal(past.body.code, 'FOLLOW_UP_IN_THE_PAST');
+  assert.equal((await send(addDaysToDateOnly(today, 1))).statusCode, 200);
+  assert.equal((await send(addDaysToDateOnly(today, 2))).statusCode, 200);
+  const [[row]] = await pool.query("SELECT COUNT(*) AS n FROM communications WHERE tenant_id=? AND lead_id='au-past'", [TENANT]);
+  assert.equal(Number(row.n), 2, 'the corrected one is kept beside the first');
+});
