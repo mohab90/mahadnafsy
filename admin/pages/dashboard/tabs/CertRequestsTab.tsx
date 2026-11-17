@@ -84,6 +84,12 @@ const STATUS_META: Record<CertStatus, { label: string; badge: string }> = {
   returned:    { label: 'مرتجع',                 badge: 'bg-rose-100 text-rose-700' },
 };
 const UNPAID: CertStatus[] = ['pending', 'priced'];
+// The way a paid request goes, ending at «العميل استلم»; «رجوع خطوة» takes it one step back along it (a returned one goes back to delivered).
+const FLOW: CertStatus[] = ['paid', 'in_progress', 'issued', 'at_branch', 'shipped', 'delivered'];
+const stepBack = (status: CertStatus): CertStatus | null => {
+  const at = status === 'returned' ? FLOW.length - 1 : FLOW.indexOf(status === 'not_sent' ? 'paid' : status);
+  return at > 0 ? FLOW[at - 1] : status === 'returned' ? 'delivered' : null;
+};
 const PAID_STAGES: CertStatus[] = ['paid', 'in_progress', 'issued', 'at_branch', 'shipped', 'delivered', 'returned'];
 // The filter: the eight, «في انتظار تأكيد الدفعة» standing for both unpaid ones.
 const STATUS_FILTERS: Array<{ key: string; label: string; match: CertStatus[] }> = [
@@ -481,6 +487,11 @@ export default function CertRequestsTab({
                           className={`max-w-full rounded-lg border-0 px-2 py-1 text-[11px] font-bold ${meta.badge} disabled:opacity-50`} aria-label="حالة الشهادة">
                           {PAID_STAGES.map(stage => <option key={stage} value={stage}>{STATUS_META[stage].label}</option>)}
                         </select>
+                      )}
+                      {!UNPAID.includes(row.status) && stepBack(row.status) && (
+                        <button type="button" disabled={busy} onClick={() => { const back = stepBack(row.status); if (back) void changeStatus(row, back); }}
+                          title={`رجّع الطلب خطوة لـ «${STATUS_META[stepBack(row.status) as CertStatus].label}»`} data-testid="cert-step-back"
+                          className="rounded-lg border border-gray-200 px-2 py-1 text-[10px] font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-50">رجوع خطوة</button>
                       )}
                       <div className="flex items-center gap-1">
                         {canManage && (
