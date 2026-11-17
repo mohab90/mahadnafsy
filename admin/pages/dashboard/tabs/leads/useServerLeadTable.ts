@@ -97,15 +97,21 @@ export function useServerLeadTable(enabled: boolean, filters: LeadTableFilters, 
     setError('');
     const countKey = `${query}#${refreshToken}`;
     const withTotal = countedFor.current !== countKey;
-    const path = `/admin/leads/table?${query}${query ? '&' : ''}page=${page}&pageSize=${pageSize}${withTotal ? '' : '&withTotal=0'}`;
-    mysqlAdmin.adminGet<{ rows: LeadItem[]; total: number | null }>(path).then(
+    const path = `/admin/leads/table?${query}${query ? '&' : ''}page=${page}&pageSize=${pageSize}&withTotal=0`;
+    mysqlAdmin.adminGet<{ rows: LeadItem[] }>(path).then(
       result => {
         if (!alive) return;
         setRows(result.rows.map(lead => ({ ...lead, _score: calcLeadScore(lead) })));
-        if (result.total !== null) { setTotal(result.total); countedFor.current = countKey; }
       },
       err => { if (alive) setError(err instanceof Error ? err.message : 'تعذر تحميل الليدز'); },
     ).finally(() => { if (alive) setLoading(false); });
+    // The count is the slow half (every matching lead is read), so it is its own request: the page is drawn when its rows arrive and the total fills in after.
+    if (withTotal) {
+      mysqlAdmin.adminGet<{ total: number | null }>(`/admin/leads/table?${query}${query ? '&' : ''}page=0&pageSize=1&countOnly=1`).then(
+        result => { if (alive && result.total !== null) { setTotal(result.total); countedFor.current = countKey; } },
+        () => { /* the rows above already say if the table cannot be read; the total stays as it was */ },
+      );
+    }
     return () => { alive = false; };
   }, [enabled, query, page, pageSize, refreshToken]);
 
