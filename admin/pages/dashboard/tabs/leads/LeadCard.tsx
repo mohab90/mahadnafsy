@@ -22,6 +22,7 @@ import {
   STALE_BADGES_SHOWN,
   STATUS_CFG,
   getLeadBranchRaw,
+  communicationsNewestFirst,
   getRottenLevel,
   interestLevelLabel,
 } from '../leadUtils';
@@ -73,7 +74,7 @@ function LeadCardView({ lead, score, onSelect, onStatusChange, onBook, onContact
     ? Math.floor((Date.now() - new Date(lead.nextFollowUpDate!).getTime()) / 86_400_000)
     : 0;
   const lastComm = (lead.communications && lead.communications.length > 0)
-    ? [...lead.communications].sort((a, b) => b.date.localeCompare(a.date))[0]
+    ? communicationsNewestFirst(lead.communications)[0]
     : null;
   const rotLevel = STALE_BADGES_SHOWN ? getRottenLevel(lead) : 0;
   const cfg = STATUS_CFG[lead.status];
