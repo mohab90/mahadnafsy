@@ -5,6 +5,7 @@ import { Modal } from '../../../../../shared/ui/Modal';
 import { BRANCH_LABELS_AR, BRANCHES, normalizeBranch } from '../../../../constants/branches';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { PHOTO_ACCEPT, uploadExpenseReceipt, useDriveConfigured } from '../../../../lib/drivePhotos';
+import { webLink } from '../../../../lib/webLink';
 
 interface BoxOption { method: string; currency: 'EGP' | 'SAR' | 'USD'; balance: number | null }
 
@@ -135,15 +136,17 @@ export function ExpenseForm({
         </label>
         <div className="space-y-1.5 text-xs font-bold text-gray-600 sm:col-span-2">
           <span>صورة الإيصال (اختياري)</span>
-          {expenseDraft.receiptUrl ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
-              <a href={expenseDraft.receiptUrl} target="_blank" rel="noopener noreferrer" className="font-bold text-emerald-700 hover:underline">✓ الإيصال متسجّل — افتحه</a>
-              <button type="button" onClick={() => set('receiptUrl', '')} className="text-[11px] font-bold text-red-600 hover:underline">شيل الإيصال</button>
-            </div>
-          ) : driveOn === false ? (
+          {driveOn === false ? (
             <div className="space-y-1.5">
               <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 font-medium text-amber-800">رفع الصور على جوجل درايف لسه ما اتفعّلش على السيستم، فصورة الإيصال مش هتترفع دلوقتي. المصروف هيتسجل عادي، وتقدر تلصق رابط الإيصال لو عندك.</p>
               <input className={field} dir="ltr" placeholder="رابط الإيصال (اختياري)" value={expenseDraft.receiptUrl || ''} onChange={e => set('receiptUrl', e.target.value)} />
+            </div>
+          ) : expenseDraft.receiptUrl ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+              {webLink(expenseDraft.receiptUrl)
+                ? <a href={webLink(expenseDraft.receiptUrl)} target="_blank" rel="noopener noreferrer" className="font-bold text-emerald-700 hover:underline">✓ الإيصال متسجّل — افتحه</a>
+                : <span className="font-bold text-emerald-700">✓ الإيصال متسجّل</span>}
+              <button type="button" onClick={() => set('receiptUrl', '')} className="text-[11px] font-bold text-red-600 hover:underline">شيل الإيصال</button>
             </div>
           ) : (
             <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-gray-300 px-3 py-2 font-medium text-gray-600 hover:border-red-300">
