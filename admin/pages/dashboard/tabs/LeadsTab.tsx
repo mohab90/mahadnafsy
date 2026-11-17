@@ -683,6 +683,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
               overdue: overdueFiltered, today: todayFiltered, week: upcomingFiltered,
               promised: promisedFiltered, untouched: untouchedFiltered,
             }}
+            totals={crmInsights?.reminderTotals}
             isSalesOnly={isSalesOnly}
             salesReps={salesReps}
             staffFilter={reminderStaffFilter}

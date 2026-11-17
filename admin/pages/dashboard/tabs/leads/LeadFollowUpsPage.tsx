@@ -59,10 +59,12 @@ function lastContact(lead: ReminderLead): string {
 }
 
 export function LeadFollowUpsPage({
-  groups, isSalesOnly, salesReps, staffFilter, setStaffFilter, refreshing, onRefresh,
+  groups, totals, isSalesOnly, salesReps, staffFilter, setStaffFilter, refreshing, onRefresh,
   onLogContact, onSnooze, onDone, onOpenLead,
 }: {
   groups: Record<FollowUpGroup, ReminderLead[]>;
+  /** Each group's count over every lead (the server's); the lists are a day's work. */
+  totals?: Partial<Record<FollowUpGroup, number>> | null;
   isSalesOnly: boolean;
   salesReps: StaffMember[];
   staffFilter: string;
@@ -110,7 +112,7 @@ export function LeadFollowUpsPage({
             <button key={item.key} type="button" role="tab" aria-selected={group === item.key}
               onClick={() => { setGroup(item.key); setChosen(true); }}
               className={`rounded-xl border px-4 py-2 text-sm font-bold transition ${group === item.key ? tone.on : tone.off}`}>
-              {item.label} <span className="mr-1 text-base">{n(groups[item.key].length)}</span>
+              {item.label} <span className="mr-1 text-base">{n(staffFilter ? groups[item.key].length : Math.max(totals?.[item.key] ?? 0, groups[item.key].length))}</span>
             </button>
           );
         })}

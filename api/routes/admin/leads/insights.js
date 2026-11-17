@@ -306,6 +306,26 @@ router.get('/api/admin/leads/crm-insights', requireAuth, requireAdminOrStaff, re
         LIMIT 500`, [req.tenantId, ...scopeParams]),
     ]);
 
+    // Each group's count over every lead in scope: the lists are a day's work (500 / 50), the numbers on the tabs are the database's (18 Nov 2026).
+    let reminderTotals = null;
+    if (wantReminders) {
+      const today = cairoToday();
+      // «محدش كلمهم» keeps its count off: it is the oldest 50, a day's work, and counting it walks every new lead (0.8 s at 550,000).
+      const [[[dated]], [[promisedCount]]] = await Promise.all([
+        pool.query(
+          `SELECT COALESCE(SUM(l.next_follow_up_date < ?), 0) AS overdue,
+                  COALESCE(SUM(l.next_follow_up_date >= ? AND l.next_follow_up_date < ?), 0) AS today,
+                  COALESCE(SUM(l.next_follow_up_date >= ? AND l.next_follow_up_date < ?), 0) AS week
+             FROM leads l WHERE l.tenant_id = ?${scopeClause} AND ${FOLLOW_UP_OPEN} AND l.next_follow_up_date < ?`,
+          [today, today, addDaysToDateOnly(today, 1), addDaysToDateOnly(today, 1), addDaysToDateOnly(today, 8), req.tenantId, ...scopeParams, addDaysToDateOnly(today, 8)]),
+        pool.query(`SELECT COUNT(*) AS n FROM leads l WHERE l.tenant_id = ? AND l.hidden = 0${scopeClause} AND l.status = 'interested_booking'`, [req.tenantId, ...scopeParams]),
+      ]);
+      reminderTotals = {
+        overdue: Number(dated.overdue) || 0, today: Number(dated.today) || 0, week: Number(dated.week) || 0,
+        promised: Number(promisedCount.n) || 0,
+      };
+    }
+
     const commsByLead = await communicationsByLead({
       tenantId: req.tenantId,
       leadIds: [...reminderRows, ...untouchedRows, ...promisedRows].map(row => row.id),
@@ -569,6 +589,7 @@ router.get('/api/admin/leads/crm-insights', requireAuth, requireAdminOrStaff, re
       reminders,
       untouched,
       promised,
+      reminderTotals,
       remindersCompletionRate: totalDue > 0 ? Math.round((completedDue / totalDue) * 100) : 0,
       scorecard: [...scorecardById.values()],
       redistCandidates,
