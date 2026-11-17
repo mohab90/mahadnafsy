@@ -165,6 +165,11 @@ export function LeadFollowUpsPage({
           })}
         </ul>
       )}
+      {!staffFilter && (totals?.[group] ?? 0) > rows.length && rows.length > 0 && (
+        <p className="text-center text-xs text-gray-500">
+          معروض أول {n(rows.length)} من {n(totals?.[group] ?? 0)} — خلّص دول والباقي بيظهر بعدهم.
+        </p>
+      )}
     </section>
   );
 }

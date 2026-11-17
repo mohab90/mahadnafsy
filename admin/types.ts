@@ -1525,7 +1525,7 @@ export interface CrmInsights {
   promised?: LeadItem[];
   remindersCompletionRate: number;
   /** Each follow-up group's count over every lead in scope (the lists are a day's work). */
-  reminderTotals?: { overdue: number; today: number; week: number; promised: number } | null;
+  reminderTotals?: { overdue: number; today: number; week: number; promised: number; untouched: number } | null;
   scorecard: CrmScorecardRow[];
   redistCandidates: CrmRedistCandidate[];
   /** Open (non-closed) lead count per rep, used to suggest the least-loaded
