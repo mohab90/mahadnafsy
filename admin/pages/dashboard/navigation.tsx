@@ -211,7 +211,7 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
       { key: 'sales_follow_up_pool', label: 'داتا متابعة', icon: Database },
       // The team's numbers in one page: the leads screen's «أداء الفريق», this
       // hub and «أداء فريق المبيعات» (tabs/SalesPerformancePage.tsx).
-      { key: 'sales_hub', label: 'أداء المبيعات', icon: TrendingUp },
+      { key: 'sales_hub', label: 'فريق وتقارير المبيعات', icon: TrendingUp },
     ],
   },
   {

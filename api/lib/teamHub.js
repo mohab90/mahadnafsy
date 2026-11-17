@@ -89,7 +89,7 @@ async function salesHub({ tenantId, from, to, today }) {
       kpi('contacted', 'اتكلمنا مع', t.leadsContacted, 'int', { before: b.leadsContacted, sub: `${t.calls} مكالمة · ${t.whatsapp} واتساب` }),
       kpi('contactRate', 'نسبة التواصل', pct(t.leadsContacted, t.newLeads), 'pct', { before: pct(b.leadsContacted, b.newLeads) }),
       kpi('bookings', 'حجوزات', t.bookings, 'int', { before: b.bookings, sub: t.installments ? `+ ${t.installments} قسط` : 'بدون أقساط' }),
-      kpi('conversion', 'نسبة التحويل', pct(t.bookings, t.newLeads), 'pct', { before: pct(b.bookings, b.newLeads), tone: 'indigo' }),
+      kpi('conversion', 'حجوزات لكل 100 ليد', pct(t.bookings, t.newLeads), 'pct', { before: pct(b.bookings, b.newLeads), tone: 'indigo' }),
       kpi('salesEgp', 'مبيعات (حجوزات)', totalSales, 'egp', { tone: 'emerald' }),
       kpi('collectedEgp', 'اتحصّل', t.moneyEgp, 'egp', { before: b.moneyEgp, tone: 'emerald', sub: 'حجوزات وأقساط' }),
       kpi('avgDeal', 'متوسط الحجز', t.bookings > 0 ? Math.round(totalSales / t.bookings) : null, 'egp'),
@@ -98,12 +98,12 @@ async function salesHub({ tenantId, from, to, today }) {
     ],
     columns: [
       { key: 'leadsReceived', label: 'ليدز استلمها', format: 'int', trend: true }, { key: 'contacted', label: 'اتكلم مع', format: 'int' }, { key: 'contactRate', label: 'نسبة التواصل', format: 'pct' },
-      { key: 'bookings', label: 'حجوزات', format: 'int', trend: true }, { key: 'conversion', label: 'التحويل', format: 'pct' }, { key: 'salesEgp', label: 'المبيعات', format: 'egp' },
+      { key: 'bookings', label: 'حجوزات', format: 'int', trend: true }, { key: 'conversion', label: 'حجوزات لكل 100 ليد', format: 'pct' }, { key: 'salesEgp', label: 'المبيعات', format: 'egp' },
       { key: 'collectedEgp', label: 'اتحصّل', format: 'egp', trend: true }, { key: 'avgDeal', label: 'متوسط الحجز', format: 'egp' },
       { key: 'responseMinutes', label: 'سرعة الرد', format: 'minutes' }, { key: 'followUpsOverdue', label: 'متابعات متأخرة', format: 'int', bad: true },
     ],
     rows,
-    note: 'نسبة التواصل = الليدز اللي اتكلمنا معاها ÷ اللي استلمها. التحويل = الحجوزات ÷ الليدز. سرعة الرد بالدقايق من تسليم الليد لأول مكالمة أو رسالة مسجلة. المكالمات من «سجل التواصل» اللي الموظف بيسجله.',
+    note: 'نسبة التواصل = الليدز اللي اتكلمنا معاها ÷ اللي استلمها. حجوزات لكل 100 ليد = الحجوزات ÷ الليدز اللي دخلت في الفترة (ممكن تعدّي 100 لو الحجوزات من ليدز أقدم). سرعة الرد بالدقايق من تسليم الليد لأول مكالمة أو رسالة مسجلة. المكالمات من «سجل التواصل» اللي الموظف بيسجله.',
     previous,
   };
 }

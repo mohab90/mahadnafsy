@@ -4,7 +4,7 @@ import { BarChart3, CalendarDays, FileText, Target, Trophy, TrendingUp } from 'l
 import { useAccess } from '../../../hooks/useAccess';
 import type { SalesTarget } from '../../../types';
 
-const TeamDailyReport = lazy(() => import('./leads/TeamDailyReport').then(module => ({ default: module.TeamDailyReport })));
+const TeamHubPage = lazy(() => import('./management/TeamHubPage'));
 const CrmCoachingButton = lazy(() => import('./leads/CrmCoachingPanel').then(module => ({ default: module.CrmCoachingButton })));
 const LeadsTab = lazy(() => import('./LeadsTab'));
 const SalesHubTab = lazy(() => import('./SalesHubTab'));
@@ -68,7 +68,7 @@ export default function SalesPerformancePage({ notify, salesTargets, onOpenStaff
     <div className="space-y-4" dir="rtl">
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-l from-indigo-600 to-violet-700 p-4 text-white">
         <div>
-          <h2 className="flex items-center gap-2 text-xl font-bold"><TrendingUp size={22} /> أداء المبيعات</h2>
+          <h2 className="flex items-center gap-2 text-xl font-bold"><TrendingUp size={22} /> فريق وتقارير المبيعات</h2>
           <p className="mt-0.5 text-sm text-indigo-100">النهارده، الأهداف، الترتيب والشهر — كل السيلز في صفحة واحدة</p>
         </div>
         <Suspense fallback={null}><CrmCoachingButton notify={notify} /></Suspense>
@@ -86,7 +86,7 @@ export default function SalesPerformancePage({ notify, salesTargets, onOpenStaff
       </nav>
 
       <Suspense fallback={fallback}>
-        {section === 'today' && <TeamDailyReport notify={notify} />}
+        {section === 'today' && <TeamHubPage dept="sales" />}
         {section === 'performance' && <LeadsTab notify={notify} {...leadsTabProps} performanceOnly />}
         {section === 'board' && <SalesHubTab notify={notify} salesTargets={salesTargets} onOpenStaffProfile={onOpenStaffProfile} />}
         {section === 'month' && <SalesTeamTab notify={notify} salesTargets={salesTargets} onOpenStaffProfile={onOpenStaffProfile} />}

@@ -73,15 +73,15 @@ test('«أداء المبيعات» opens on the report; the quality review is a
   // The leads screen's «أداء الفريق» tab is a page of its own now.
   const page = read('admin/pages/dashboard/tabs/SalesPerformancePage.tsx');
   assert.match(page, /const section: SectionKey = sections\.some\(item => item\.key === requested\) \? requested as SectionKey : 'today';/);
-  assert.match(page, /\{section === 'today' && <TeamDailyReport notify=\{notify\} \/>\}/);
+  assert.match(page, /\{section === 'today' && <TeamHubPage dept="sales" \/>\}/);
   assert.match(page, /<CrmCoachingButton notify=\{notify\} \/>/);
   const tab = read('admin/pages/dashboard/tabs/LeadsTab.tsx');
   assert.ok(tab.indexOf('if (performanceOnly) {') < tab.indexOf('<LeadPerformanceOverview'));
   assert.doesNotMatch(read('admin/pages/dashboard/tabs/leads/LeadSubTabs.tsx'), /'أداء الفريق'/);
   assert.doesNotMatch(tab, /<CrmCoachingPanel/);
   // 17 Nov 2026: the period buttons are the management page's (tabs/management/reportKit.tsx), so «لوحة الإدارة» and the sales report are one system.
-  const report = read('admin/pages/dashboard/tabs/leads/TeamDailyReport.tsx');
-  assert.ok(report.includes('<ReportFilterBar'), 'the sales report uses the shared period bar');
+  const report = read('admin/pages/dashboard/tabs/management/TeamHubPage.tsx');
+  assert.ok(report.includes('<ReportFilterBar'), 'the team pages use the shared period bar');
   const hub = read('admin/pages/dashboard/tabs/ManagementHubTab.tsx');
   for (const label of ['النهارده', 'امبارح', 'الأسبوع', '15 يوم', 'الشهر']) assert.ok(hub.includes(`'${label}'`), label);
 });

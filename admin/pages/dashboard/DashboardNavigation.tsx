@@ -648,7 +648,7 @@ export function DashboardNavigation(props: Props) {
                   { key: 'online_clients', label: 'عملاء الأونلاين', icon: UserCheck },
                   { key: 'orders', label: 'الطلبات والمدفوعات', icon: CreditCard },
                   { group: 'sales', label: 'المبيعات', icon: TrendingUp, items: [
-                    { key: 'sales_hub', label: 'أداء المبيعات', icon: TrendingUp },
+                    { key: 'sales_hub', label: 'فريق وتقارير المبيعات', icon: TrendingUp },
                     { key: 'sales_daqqi_schedule', label: 'جدول الدقي', icon: CalendarDays },
                     { key: 'sales_follow_up_pool', label: 'داتا متابعة', icon: Database },
                     { key: 'team_inbox', label: 'صندوق الرسائل', icon: Inbox },
