@@ -5,7 +5,7 @@ import { toEgp } from '../../../../lib/money';
 import { cairoDateOnly, cairoDaysAgo } from '../../../../../shared/cairoDate';
 import { normalizeOrders } from '../../../../context/site-data-hooks/normalizeOrders';
 import type { OrderItem } from '../../../../types';
-import { sameMethod, type OrdersFilters, type OrdersKpi, type ReviewTab } from './ordersDeskMath';
+import { filterOrders, sameMethod, type OrdersFilters, type OrdersKpi, type ReviewTab } from './ordersDeskMath';
 
 export const ORDERS_PAGE_SIZE = 100;
 /** The most rows an export asks for, so a click cannot download the book without end. */
@@ -25,7 +25,7 @@ type OwnPage = {
   tabs?: { pending: number; accepted: number; declined: number; groupSumEgp: number; acceptedTodayEgp: number; acceptedMonthEgp: number; daily?: { day: string; egp: number }[] };
 };
 const ownOrders = (rows: OwnPayment[], titleOf?: (courseId: string | null, bundleId: string | null) => string): OrderItem[] => rows.map(p => ({
-  id: p.id, type: 'course' as const, itemId: p.courseId || p.bundleId || '', subscriberId: p.clientId,
+  id: p.id, type: (p.paymentType === 'bundle' || p.paymentType === 'consultation' ? p.paymentType : 'course') as OrderItem['type'], itemId: p.courseId || p.bundleId || '', subscriberId: p.clientId,
   itemTitle: titleOf?.(p.courseId, p.bundleId) || p.paymentType || '',
   amount: Number(p.amount) || 0, currency: (p.currency || 'EGP') as 'EGP' | 'SAR' | 'USD',
   paymentMethod: (p.paymentMethod || 'other') as OrderItem['paymentMethod'],
@@ -187,7 +187,8 @@ export function useOrdersDesk(options: {
     const tabs = own?.tabs;
     const counts = { review: tabs?.pending ?? 0, accepted: tabs?.accepted ?? 0, failed: tabs?.declined ?? 0 };
     return {
-      rows: own ? ownOrders(own.rows, titleOf) : [],
+      // The type and the way it was paid narrow the page on screen (the server's page is by group, search and dates).
+      rows: own ? filterOrders(ownOrders(own.rows, titleOf), { search: '', status: 'all', type: filters.type, method: filters.method, staff: 'all', from: '', to: '' }) : [],
       total: own?.total ?? 0,
       totalEgp: tabs?.groupSumEgp ?? 0,
       counts,
