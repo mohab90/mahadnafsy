@@ -3571,7 +3571,7 @@
    {
     "file": "api/routes/lead-capture-crm.js",
     "must": {
-     "source": "const branchVal = await chooseEnabledBranch\\(pickedBranch, null, tenantId, conn\\) \\|\\| clientContext\\.branch;",
+     "source": "const branchVal = normalizeBranch\\(pickedBranch, null\\) \\|\\| clientContext\\.branch;",
      "flags": ""
     },
     "code": true
