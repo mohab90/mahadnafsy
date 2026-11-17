@@ -112,7 +112,7 @@ export default function FinancialTab({ notify, branchFilter }: {
   const navigate = useNavigate();
   const { tab: routeTab, param: routeScreen } = useParams<{ tab?: string; param?: string }>();
   // A box opened from «الخزائن» travels in the address (?method=&from=&to=): every step through the panel rebuilds the screen (App.tsx keys its error boundary on the path), so state set here would be gone before the register drew.
-  const [registerQuery] = useSearchParams();
+  const [registerQuery, setRegisterQuery] = useSearchParams();
   const orderMethodFilter = registerQuery.get('method') || '';
   const registerRange = { from: registerQuery.get('from') || undefined, to: registerQuery.get('to') || undefined };
   const screenAllowed = useCallback((screen?: string): screen is FinancialSubTab =>
@@ -351,6 +351,15 @@ export default function FinancialTab({ notify, branchFilter }: {
   // الإعدادات › فئات المصاريف — the list was saved there and never read here.
   const EXPENSE_CATS = expenseCategories;
   const expenseBranch = branchFilter === 'tagamoa' ? 'TAGAMOA' : branchFilter ? 'DAQQI' : null;
+  const blankExpense = (): Omit<ExpenseItem, 'id' | 'createdAt'> => ({ category: EXPENSE_CATS[0] || 'أخرى', description: '', amount: 0, currency: 'EGP', date: cairoDateOnly(), receiptUrl: '', branchType: expenseBranch || 'ONLINE_EGYPT' });
+  // «إضافة مصروف» at the top of the books: from another screen it moves to «المصروفات», which rebuilds this component (the address is the only thing that survives, see above), so the request
+  // travels in the address as ?add=expense and the form opens here, once, when the screen has been rebuilt.
+  const addExpenseRequested = registerQuery.get('add') === 'expense';
+  useEffect(() => {
+    if (!addExpenseRequested) return;
+    setEditingExpenseId(''); setExpenseDraft(blankExpense()); setIsExpenseFormOpen(true);
+    const rest = new URLSearchParams(registerQuery); rest.delete('add'); setRegisterQuery(rest, { replace: true });
+  }, [addExpenseRequested]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the last twelve months, newest first, online and desk (the database's)
   const monthlyRevenue: Array<[string, { online: number; manual: number }]> = (breakdown?.monthly ?? []).map(row => [row.month, { online: row.online, manual: row.manual }] as [string, { online: number; manual: number }]).reverse();
@@ -410,7 +419,10 @@ export default function FinancialTab({ notify, branchFilter }: {
             <Plus size={14} /> إضافة دخل
           </button>
           <button
-            onClick={() => { setFinancialSubTab('expenses'); setIsExpenseFormOpen(true); setEditingExpenseId(''); setExpenseDraft({ category: EXPENSE_CATS[0] || 'أخرى', description: '', amount: 0, currency: 'EGP', date: cairoDateOnly(), receiptUrl: '', branchType: expenseBranch || 'ONLINE_EGYPT' }); }}
+            onClick={() => {
+              setEditingExpenseId(''); setExpenseDraft(blankExpense()); setIsExpenseFormOpen(true);
+              if (routeTab && subTabRef.current !== 'expenses') { setFinancialSubTabState('expenses'); navigate(`/dashboard/${routeTab}/expenses?add=expense`); }
+            }}
             className="flex items-center gap-1.5 bg-red-600 text-white px-3 py-2 rounded-xl text-sm font-bold hover:bg-red-700 transition">
             <Plus size={14} /> إضافة مصروف
           </button>
