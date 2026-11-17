@@ -312,7 +312,7 @@ router.get('/api/admin/leads/crm-insights', requireAuth, requireAdminOrStaff, re
       const today = cairoToday();
       // «محدش كلمهم»: the new leads with no follow-up date, less those with a recorded contact. Counted as the two plain numbers (0.3 s at 600,000 leads, from the follow-up index) instead
       // of asking every new lead whether it has a contact (NOT EXISTS: 1.8 s), so the tab says how many wait, not only the oldest 50.
-      const untouchedBase = `l.tenant_id = ? AND l.hidden = 0${scopeClause} AND l.status = 'new' AND l.next_follow_up_date IS NULL`;
+      const untouchedBase = `l.hidden = 0${scopeClause} AND l.status = 'new' AND l.next_follow_up_date IS NULL`;
       const [[[dated]], [[promisedCount]], [[undated]], [[contacted]]] = await Promise.all([
         pool.query(
           `SELECT COALESCE(SUM(l.next_follow_up_date < ?), 0) AS overdue,
@@ -321,8 +321,8 @@ router.get('/api/admin/leads/crm-insights', requireAuth, requireAdminOrStaff, re
              FROM leads l WHERE l.tenant_id = ?${scopeClause} AND ${FOLLOW_UP_OPEN} AND l.next_follow_up_date < ?`,
           [today, today, addDaysToDateOnly(today, 1), addDaysToDateOnly(today, 1), addDaysToDateOnly(today, 8), req.tenantId, ...scopeParams, addDaysToDateOnly(today, 8)]),
         pool.query(`SELECT COUNT(*) AS n FROM leads l WHERE l.tenant_id = ? AND l.hidden = 0${scopeClause} AND l.status = 'interested_booking'`, [req.tenantId, ...scopeParams]),
-        pool.query(`SELECT COUNT(*) AS n FROM leads l WHERE ${untouchedBase}`, [req.tenantId, ...scopeParams]),
-        pool.query(`SELECT COUNT(DISTINCT c.lead_id) AS n FROM communications c JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id WHERE ${untouchedBase} AND c.tenant_id = l.tenant_id`, [req.tenantId, ...scopeParams]),
+        pool.query(`SELECT COUNT(*) AS n FROM leads l WHERE l.tenant_id = ? AND ${untouchedBase}`, [req.tenantId, ...scopeParams]),
+        pool.query(`SELECT COUNT(DISTINCT c.lead_id) AS n FROM communications c JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id WHERE c.tenant_id = ? AND ${untouchedBase}`, [req.tenantId, ...scopeParams]),
       ]);
       reminderTotals = {
         overdue: Number(dated.overdue) || 0, today: Number(dated.today) || 0, week: Number(dated.week) || 0,
