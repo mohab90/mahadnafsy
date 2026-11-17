@@ -26,7 +26,8 @@ export function DaqqiOverviewStrip({ overview, clients, waiting }: {
     },
     {
       label: 'روندات شغالة', value: num(overview.rounds.active),
-      note: `${num(overview.rounds.fresh)} جديد · ${num(overview.rounds.finished)} منتهي`,
+      // What the running count does not include, said as that: «2 شغالة» above «2 منتهي» read as the same two rounds.
+      note: `مش محسوبين: ${num(overview.rounds.fresh)} لسه ما بدأتش · ${num(overview.rounds.finished)} خلصت`,
     },
     {
       label: 'محاضرات الأسبوع ده', value: `${num(overview.week.held)} اشتغلت`,

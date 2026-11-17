@@ -54,3 +54,20 @@ test('a lead whose payment waits for review leaves «جديد», and one further
   assert.equal(third.toStatus, 'interested_booking', 'a contacted lead moves up');
   assert.equal(await markLeadPaymentSent({ tenantId: T, leadId: 'ld-missing', db: pool }), null);
 });
+
+test('a round with no usable day shows its first lecture\'s weekday, and one with no lecturer name shows the lecturer of its id', { skip }, async () => {
+  const { roundDayName, instructorNamesFor } = require('../../lib/daqqiSchedule');
+  assert.equal(roundDayName('الثلاثاء', '2026-11-18'), 'الثلاثاء', 'a real weekday is kept as written');
+  assert.equal(roundDayName('', '2026-11-18'), 'الأربعاء');
+  assert.equal(roundDayName('?????', '2026-11-15'), 'الأحد');
+  assert.equal(roundDayName('', ''), '');
+  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES ('st-lect', ?, 'د. المحاضر', 'lect@open.t', '01000000009', 'instructor', 1, '2025-01-01')", [T]);
+  try {
+    const names = await instructorNamesFor(pool, T, [
+      { instructor_id: 'st-lect', instructor_name: '' }, { instructor_id: 'st-lect', instructor_name: '  ' }, { instructor_id: 'st-other', instructor_name: 'بالاسم' }, { instructor_id: null, instructor_name: '' },
+    ]);
+    assert.equal(names.get('st-lect'), 'د. المحاضر');
+    assert.equal(names.has('st-other'), false, 'a round that names its lecturer is not looked up');
+    assert.equal((await instructorNamesFor(pool, T, [{ instructor_id: 'st-lect', instructor_name: 'مكتوب' }])).size, 0);
+  } finally { await pool.query("DELETE FROM staff WHERE tenant_id=?", [T]); }
+});

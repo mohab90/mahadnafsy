@@ -47,7 +47,7 @@ const { markRoundAttendance, unmarkRoundAttendance } = require('../lib/daqqiAtte
 const { branchIdForBranch } = require('../lib/branches');
 const { inviteToRate } = require('../lib/selfRating');
 
-const { mysqlWeekdayFromArabic } = require('../lib/daqqiSchedule');
+const { instructorNamesFor, mysqlWeekdayFromArabic, roundDayName } = require('../lib/daqqiSchedule');
 const { sqlCairoToday, cairoToday } = require('../lib/dates');
 const { isBranchDisabled, DISABLED_BRANCH_MESSAGE } = require('../lib/enabledBranches');
 
@@ -236,16 +236,17 @@ router.get('/api/admin/daqqi-rounds/for-booking', requireAuth, requireAdminOrSta
   try {
     const branch = String(req.query.branch || 'DAQQI').toUpperCase() === 'TAGAMOA' ? 'TAGAMOA' : 'DAQQI';
     const [rounds] = await pool.query(
-      `SELECT r.id, r.code, r.branch, r.course_id, r.instructor_name, r.day_of_week, r.start_date, r.time_slot, r.status, r.room,
+      `SELECT r.id, r.code, r.branch, r.course_id, r.instructor_id, r.instructor_name, r.day_of_week, r.start_date, r.time_slot, r.status, r.room,
               (SELECT COUNT(*) FROM daqqi_attendees a WHERE a.round_id = r.id AND a.tenant_id = r.tenant_id) AS seated
          FROM daqqi_rounds r
         WHERE r.tenant_id=? AND COALESCE(r.branch,'DAQQI')=? AND LOWER(COALESCE(r.status,'new')) NOT IN ('finished','cancelled')
         ORDER BY r.start_date DESC, r.created_at DESC LIMIT 300`,
       [req.tenantId, branch]);
     const slots = { MORNING: 'صباحاً', NOON: 'ظهراً', EVENING: 'مساءً' };
+    const lecturers = await instructorNamesFor(pool, req.tenantId, rounds);
     res.json(rounds.map(r => ({
       id: r.id, code: r.code, branch: r.branch || 'DAQQI', courseId: r.course_id,
-      instructorName: r.instructor_name, dayOfWeek: r.day_of_week, room: r.room || '',
+      instructorName: String(r.instructor_name || '').trim() || lecturers.get(r.instructor_id) || '', dayOfWeek: roundDayName(r.day_of_week, ymd(r.start_date)), room: r.room || '',
       startDate: ymd(r.start_date), timeSlot: slots[r.time_slot] || 'مساءً', status: (r.status || 'NEW').toLowerCase(),
       attendees: Array.from({ length: Number(r.seated) || 0 }, () => ({})),
     })));
@@ -269,6 +270,7 @@ router.get('/api/admin/daqqi-rounds/sales-schedule', requireAuth, requireAdminOr
       [req.tenantId]);
     const slots = { MORNING: 'صباحاً', NOON: 'ظهراً', EVENING: 'مساءً' };
     const today = cairoToday();
+    const lecturers = await instructorNamesFor(pool, req.tenantId, rounds);
     res.json(rounds
       .map(r => {
         const startDate = ymd(r.start_date);
@@ -276,8 +278,8 @@ router.get('/api/admin/daqqi-rounds/sales-schedule', requireAuth, requireAdminOr
         try { postponed = JSON.parse(r.postponed_weeks_json || '[]') || []; } catch { postponed = []; }
         return {
           id: r.id, code: r.code, branch: r.branch || 'DAQQI', courseId: r.course_id,
-          courseTitle: r.course_title || '', instructorId: r.instructor_id || '', instructorName: r.instructor_name || '', receptionName: r.reception_name || '',
-          dayOfWeek: r.day_of_week, timeSlot: slots[r.time_slot] || 'مساءً', room: r.room || '',
+          courseTitle: r.course_title || '', instructorId: r.instructor_id || '', instructorName: String(r.instructor_name || '').trim() || lecturers.get(r.instructor_id) || '', receptionName: r.reception_name || '',
+          dayOfWeek: roundDayName(r.day_of_week, startDate), timeSlot: slots[r.time_slot] || 'مساءً', room: r.room || '',
           startDate, lecture: lectureToday(startDate, postponed, today), nextSession: nextSessionDate(startDate, today),
         };
       })
@@ -315,16 +317,17 @@ router.get('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requireP
     const presentMap = await presentBySession(pool, req.tenantId, rounds.map(round => round.id));
 
     const tsMap = { MORNING: 'صباحاً', NOON: 'ظهراً', EVENING: 'مساءً' };
+    const lecturers = await instructorNamesFor(pool, req.tenantId, rounds);
     const result = rounds.map(r => ({
       id: r.id,
       code: r.code,
       branch: r.branch || 'DAQQI',
       courseId: r.course_id,
       instructorId: r.instructor_id || '',
-      instructorName: r.instructor_name,
+      instructorName: String(r.instructor_name || '').trim() || lecturers.get(r.instructor_id) || '',
       receptionId: r.reception_id || '',
       receptionName: r.reception_name,
-      dayOfWeek: r.day_of_week,
+      dayOfWeek: roundDayName(r.day_of_week, ymd(r.start_date)),
       room: r.room || '',
       startDate: ymd(r.start_date),
       timeSlot: tsMap[r.time_slot] || 'مساءً',
