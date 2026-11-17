@@ -47,7 +47,7 @@ test('every table that shows a stamp goes through the one formatter', () => {
   for (const [rel, expect] of [
     ['admin/pages/dashboard/tabs/orders/OrdersAdminView.tsx', /const fmtDate = cairoStamp\(row\.createdAt\)/],
     ['admin/pages/dashboard/tabs/client-db/loginUi.ts', /return cairoStamp\(value\) \|\| String\(value\);/],
-    ['admin/pages/dashboard/tabs/CustomerInboxTab.tsx', /return cairoStamp\(value\)/],
+    ['admin/pages/dashboard/tabs/inbox/inboxModel.ts', /return cairoStamp\(value\)/],
     ['admin/pages/staff-profile/StaffMessagesPanel.tsx', /\{cairoStamp\(message\.created_at\)\}/],
     ['admin/pages/dashboard/NotificationsBell.tsx', /const exactTime = \(iso: string\) => cairoStamp\(iso\);/],
     ['admin/pages/unified-client/ClientJourneyTimeline.tsx', /isDateOnly\(at\) \? ''/],

@@ -20279,7 +20279,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CustomerInboxTab.tsx",
+    "file": "admin/pages/dashboard/tabs/inbox/inboxModel.ts",
     "must": {
      "source": "type InboxSource = 'ticket' \\| 'contact';",
      "flags": ""
@@ -29677,7 +29677,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CustomerInboxTab.tsx",
+    "file": "admin/pages/dashboard/tabs/inbox/inboxModel.ts",
     "must": {
      "source": "item\\.sla \\? item\\.sla === 'overdue'",
      "flags": ""

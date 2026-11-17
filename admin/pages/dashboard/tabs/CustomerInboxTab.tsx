@@ -17,7 +17,8 @@ import { TicketEscalateDialog } from './TicketEscalateDialog';
 import { TicketToRefundModal } from './TicketToRefundModal';
 import { SupportBranchTabs, type SupportBranchQueue } from './SupportBranchTabs';
 import { phoneShown } from '../../../../shared/phoneDisplay';
-import { BRANCH_LABELS_AR } from '../../../../shared/branchLabels';
+import { STATUS_META, CATEGORY_LABEL, BRANCH_LABEL, CONTACT_SUBJECT, PRIORITY_META, mapStatus, fmtDate, ageHours, isWaiting, isOverdue, waitedFor, EVENT_LABEL, type InboxSource, type InboxStatus, type InboxItem, type TicketReply, type TimelineRow, type CannedResponse } from './inbox/inboxModel';
+import { useCannedResponses } from './inbox/useCannedResponses';
 
 // «محتاجين نطور صفحه تذاكر الدعم … تكون بخلاص صفحه الانبوكس اللى بتيجي المشاكل
 // من الموقع لان نفس المشاكل كدا بتتعرض مرتين … ازرار اجراءات لكل مشكله وللادارة
@@ -27,95 +28,6 @@ import { BRANCH_LABELS_AR } from '../../../../shared/branchLabels';
 // «تذاكر الدعم» screen read the same tickets a second time; it is gone, and its
 // links open this page.
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
-type InboxSource = 'ticket' | 'contact';
-type InboxStatus = 'open' | 'pending' | 'done' | 'closed';
-
-type InboxItem = {
-  id: string;
-  source: InboxSource;
-  title: string;
-  person: string;
-  phone?: string;
-  email?: string;
-  clientCode?: string;
-  subscriberId?: string;
-  rootCause?: string;
-  nextContactAt?: string;
-  detail?: string;
-  status: InboxStatus;
-  category?: string;
-  priority: string;
-  department?: string;
-  assignedTo?: string;
-  assigneeName?: string;
-  branch?: string;
-  raisedBy?: string;
-  fromWebsite?: boolean;
-  sla?: string;
-  escalated: boolean;
-  /** The refund request this problem was handed to, once «تحويل لاسترداد» was used. */
-  refundRequestId?: string;
-  /** «مهم جدا» or «متكررة» — what the administration was told it is. */
-  escalationKind?: string;
-  replies: number;
-  resolution?: string;
-  createdAt?: string;
-};
-
-const STATUS_META: Record<InboxStatus, { label: string; cls: string }> = {
-  open: { label: 'جديدة', cls: 'bg-amber-100 text-amber-800' },
-  pending: { label: 'تحت المتابعة', cls: 'bg-blue-100 text-blue-800' },
-  done: { label: 'اتحلت', cls: 'bg-emerald-100 text-emerald-800' },
-  closed: { label: 'مقفولة', cls: 'bg-slate-100 text-slate-600' },
-};
-const CATEGORY_LABEL: Record<string, string> = {
-  client_problem: 'مشكلة عميل', complaint: 'شكوى', technical: 'مشكلة تقنية', course_access: 'وصول للكورس',
-  billing: 'مدفوعات', refund: 'استرداد', certificate: 'شهادات', consultation: 'استشارة',
-  sales_inquiry: 'استفسار مبيعات', hr_inquiry: 'موارد بشرية', general: 'عام',
-};
-const BRANCH_LABEL: Record<string, string> = { ...BRANCH_LABELS_AR, ONLINE: 'أونلاين' };
-const CONTACT_SUBJECT: Record<string, string> = {
-  general: 'استفسار عام', courses: 'الكورسات', course: 'الكورسات', prices: 'الأسعار', payment: 'الدفع', complaint: 'شكوى', consultation: 'استشارة', partnership: 'تعاون',
-};
-const PRIORITY_META: Record<string, { label: string; cls: string }> = {
-  urgent: { label: 'عاجلة', cls: 'text-red-700' },
-  high: { label: 'عالية', cls: 'text-orange-700' },
-  medium: { label: 'متوسطة', cls: 'text-slate-600' },
-  low: { label: 'منخفضة', cls: 'text-slate-400' },
-};
-
-function mapStatus(raw?: string): InboxStatus {
-  const value = String(raw || '').toLowerCase();
-  if (['resolved', 'replied', 'done'].includes(value)) return 'done';
-  if (value === 'closed') return 'closed';
-  if (['in_progress', 'inprogress', 'pending', 'read'].includes(value)) return 'pending';
-  return 'open';
-}
-
-function fmtDate(value?: string) {
-  if (!value) return '';
-  return cairoStamp(value) || String(value).slice(0, 16);
-}
-
-const ageHours = (item: InboxItem) =>
-  item.createdAt ? Math.max(0, (Date.now() - new Date(item.createdAt).getTime()) / 3600000) : 0;
-const isWaiting = (item: InboxItem) => item.status === 'open' || item.status === 'pending';
-// The ticket's own SLA (api/lib/ticketRouting.js) when it has one; a website
-// message has none, so a full day unanswered is late.
-const isOverdue = (item: InboxItem) => isWaiting(item) && (item.sla ? item.sla === 'overdue' : ageHours(item) > 24);
-const waitedFor = (item: InboxItem) => {
-  const hours = Math.round(ageHours(item));
-  return hours < 1 ? 'وصلت دلوقتي' : hours < 24 ? `مستنية ${hours} ساعة` : `مستنية ${Math.round(hours / 24)} يوم`;
-};
-
-type TicketReply = { id: string; text: string; author: string; isStaff: boolean; at: string };
-type TimelineRow = { event_type: string; actor_name?: string; to_value?: string; detail?: string; created_at: string };
-type CannedResponse = { id: string; title: string; body: string; category: string };
-const EVENT_LABEL: Record<string, string> = {
-  created: 'اتفتحت', routed: 'اتوجهت', assigned: 'اتسلمت', replied: 'رد', status_changed: 'الحالة اتغيرت',
-  escalated: 'اتصعدت للإدارة', converted: 'اتحولت من رسالة', priority_changed: 'الأولوية اتغيرت', archived: 'اتحذفت', note: 'ملاحظة', contacted: 'تواصل مع العميل',
-};
-
 const btn = 'inline-flex items-center gap-0.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold disabled:opacity-50';
 
 export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
@@ -147,25 +59,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const [chatLastSeen, setChatLastSeen] = useState<number | null>(null);
   const [replyText, setReplyText] = useState('');
 
-  const [canned, setCanned] = useState<CannedResponse[]>([]);
-  const [showCanned, setShowCanned] = useState(false);
-  const [cannedManageOpen, setCannedManageOpen] = useState(false);
-  const [cannedDraft, setCannedDraft] = useState<{ id?: string; title: string; body: string }>({ title: '', body: '' });
-  const loadCanned = useCallback(() => {
-    mysqlAdmin.adminGet<CannedResponse[]>('/admin/support/canned-responses').then(rows => setCanned(Array.isArray(rows) ? rows : [])).catch(() => {});
-  }, []);
-  useEffect(() => { loadCanned(); }, [loadCanned]);
-  const saveCanned = async () => {
-    if (!cannedDraft.title.trim() || !cannedDraft.body.trim()) { notify('error', 'العنوان والنص مطلوبين'); return; }
-    try {
-      if (cannedDraft.id) await mysqlAdmin.adminPut(`/admin/support/canned-responses/${cannedDraft.id}`, { title: cannedDraft.title, body: cannedDraft.body });
-      else await mysqlAdmin.adminPost('/admin/support/canned-responses', { title: cannedDraft.title, body: cannedDraft.body });
-      setCannedDraft({ title: '', body: '' }); loadCanned(); notify('success', 'اتحفظ');
-    } catch { notify('error', 'تعذر الحفظ'); }
-  };
-  const deleteCanned = async (id: string) => {
-    try { await mysqlAdmin.adminDelete(`/admin/support/canned-responses/${id}`); loadCanned(); } catch { notify('error', 'تعذر الحذف'); }
-  };
+  const { canned, showCanned, setShowCanned, cannedManageOpen, setCannedManageOpen, cannedDraft, setCannedDraft, saveCanned, deleteCanned } = useCannedResponses(notify);
 
   // «اي مشكله قديمه بتتحل المفروض بتتمسح من الشاشه الرئيسية لكن لازم يكون في تاب داخلي لكل المشاكل القديمه ومتتمسحش»:
   // the screen is the work in hand; every solved or closed problem is in the archive tab, paged and searchable.
