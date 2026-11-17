@@ -217,7 +217,8 @@ async function finalizeCampaign(row, sent, dead, { skipReason = null } = {}) {
   );
   if (Number(remaining?.remaining || 0) === 0) {
     await pool.query(
-      `UPDATE ${table} SET status=?,sent_at=NOW() WHERE id=? AND tenant_id=?`,
+      // A WhatsApp campaign whose audience is still being queued a page at a time is not done because the pages so far are.
+      `UPDATE ${table} SET status=?,sent_at=NOW() WHERE id=? AND tenant_id=?${table === 'whatsapp_campaigns' ? ' AND audience_done=1' : ''}`,
       [Number(remaining?.dead_count || 0) ? 'failed' : 'sent', row.ref_id, row.tenant_id]
     );
   }

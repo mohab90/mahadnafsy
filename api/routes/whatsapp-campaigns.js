@@ -242,18 +242,21 @@ router.post('/api/admin/whatsapp-campaigns/:id/preview', ...view, bulkOperationL
     );
     if (!campaign) return res.status(404).json({ error: 'الحملة غير موجودة' });
 
+    // The first page shows the samples and the reasons; past it, the count is the database's over the whole audience (before duplicates and
+    // opt-outs, so «about»): the send walks every page (lib/whatsappCampaigns.js continueQueuedCampaigns), nobody is cut off.
+    const filter = tryJson(campaign.audience_filter, {});
     const { recipients, skipped, capReached } = await campaigns.buildAudience({
-      tenantId: req.tenantId,
-      audience: campaign.audience,
-      filter: tryJson(campaign.audience_filter, {}),
+      tenantId: req.tenantId, audience: campaign.audience, filter, limit: campaigns.PAGE_SIZE,
     });
+    const count = capReached ? await campaigns.countAudience({ tenantId: req.tenantId, audience: campaign.audience, filter }) : recipients.length;
 
     const perMinute = campaign.throttle_per_minute || 60;
     res.json({
-      recipientCount: recipients.length,
+      recipientCount: count,
       skippedCount: skipped.length,
+      // true: the count is the whole audience before duplicates and opt-outs are taken out (it is sent to in batches)
       capReached,
-      estimatedMinutes: Math.ceil(recipients.length / perMinute),
+      estimatedMinutes: Math.ceil(count / perMinute),
       // A handful of rendered examples — enough to catch a broken placeholder
       // without shipping the whole customer list into the browser.
       samples: recipients.slice(0, 5).map(person => ({
@@ -306,21 +309,21 @@ router.post('/api/admin/whatsapp-campaigns/:id/send', ...manage, bulkOperationLi
       });
     }
 
-    const { recipients, skipped } = await campaigns.buildAudience({
-      tenantId: req.tenantId,
-      audience: campaign.audience,
-      filter: tryJson(campaign.audience_filter, {}),
+    // The first page now; the rest a page at a time while the queue runs (continueQueuedCampaigns) — everyone in the audience, not the
+    // newest 20,000 (18 Nov 2026).
+    const filter = tryJson(campaign.audience_filter, {});
+    const page = await campaigns.queueCampaignPage({
+      tenantId: req.tenantId, campaign: { ...campaign, filter }, channelId: campaign.channel_id,
     }, conn);
-
-    if (!recipients.length) {
+    if (!page.queued && !page.nextCursor) {
       await conn.rollback(); transactionStarted = false;
-      return res.status(409).json({ error: 'لا يوجد مستقبلون لهذه الحملة', skippedCount: skipped.length });
+      return res.status(409).json({ error: 'لا يوجد مستقبلون لهذه الحملة', skippedCount: page.skipped });
     }
-
-    const { queued, estimatedMinutes } = await campaigns.queueCampaign({
-      tenantId: req.tenantId, campaign, recipients, channelId: campaign.channel_id,
-    }, conn);
-    await campaigns.recordSkipped({ tenantId: req.tenantId, campaignId: campaign.id, skipped }, conn);
+    const queued = page.queued;
+    const total = page.nextCursor ? await campaigns.countAudience({ tenantId: req.tenantId, audience: campaign.audience, filter }, conn) : queued;
+    const estimatedMinutes = Math.ceil(total / page.perMinute);
+    await conn.query('UPDATE whatsapp_campaigns SET audience_cursor=?, audience_done=? WHERE id=? AND tenant_id=?',
+      [page.nextCursor, page.nextCursor ? 0 : 1, campaign.id, req.tenantId]);
 
     // Queued messages sit in the outbox until scheduled_at, so saying "sending"
     // now would have the screen claim messages are going out hours before any
@@ -330,13 +333,13 @@ router.post('/api/admin/whatsapp-campaigns/:id/send', ...manage, bulkOperationLi
       `UPDATE whatsapp_campaigns
           SET status=?, recipient_count=?, skipped_count=?, sent_at=?
         WHERE id=? AND tenant_id=?`,
-      [startsLater ? 'scheduled' : 'sending', queued, skipped.length,
+      [startsLater ? 'scheduled' : 'sending', queued, page.skipped,
        startsLater ? null : new Date(), campaign.id, req.tenantId]
     );
     await conn.commit();
     transactionStarted = false;
     res.json({
-      ok: true, queued, skipped: skipped.length, estimatedMinutes,
+      ok: true, queued, total, skipped: page.skipped, estimatedMinutes,
       scheduled: Boolean(startsLater), startsAt: startsLater ? campaign.scheduled_at : null,
     });
   } catch (error) {
@@ -375,7 +378,7 @@ router.post('/api/admin/whatsapp-campaigns/:id/cancel', ...manage, async (req, r
       [req.tenantId, campaign.id]
     ).catch(() => {});
     await pool.query(
-      "UPDATE whatsapp_campaigns SET status='cancelled' WHERE id=? AND tenant_id=?",
+      "UPDATE whatsapp_campaigns SET status='cancelled', audience_done=1 WHERE id=? AND tenant_id=?",
       [campaign.id, req.tenantId]
     );
     res.json({ ok: true, stopped: stopped.affectedRows });

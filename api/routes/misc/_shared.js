@@ -680,6 +680,14 @@ function startSharedRouteJobs() {
   schedulePaymentReviewSweep();
   schedulePaymentReminders();
   scheduleConsultationReminders();
+  scheduleCampaignPages();
+}
+
+// A WhatsApp campaign's next page of recipients, every minute, while its queue is less than half an hour ahead (lib/whatsappCampaigns.js).
+function scheduleCampaignPages() {
+  const { continueQueuedCampaigns } = require('../../lib/whatsappCampaigns');
+  setInterval(() => { continueQueuedCampaigns().catch(error => logger.warn('[wa-campaign-pages]', error.message)); }, 60 * 1000);
+  logger.info('[wa-campaign-pages] scheduled — every 1m');
 }
 
 module.exports = { startSharedRouteJobs, logLogin, sendDailyReport, scheduleDailyReport, runFollowUpReminders, scheduleFollowUpReminders, runPaymentDueReminders, schedulePaymentReminders, getSysConfig, setSysConfig, SYS_DEFAULTS, KV_ALLOWED_KEYS };

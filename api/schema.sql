@@ -6566,6 +6566,8 @@ CREATE TABLE `whatsapp_campaigns` (
   `template_name` varchar(512) DEFAULT NULL,
   `template_language` varchar(16) DEFAULT NULL,
   `template_params_json` varchar(2000) DEFAULT NULL,
+  `audience_cursor` varchar(255) DEFAULT NULL,
+  `audience_done` tinyint(1) NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`),
   KEY `idx_wacamp_tenant_status` (`tenant_id`,`status`,`created_at`),
   KEY `idx_wacamp_channel` (`tenant_id`,`channel_id`)

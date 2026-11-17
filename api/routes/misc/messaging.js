@@ -112,12 +112,11 @@ router.post('/api/admin/sms/bulk', requireAuth, requireAdmin, bulkOperationLimit
     const { audience, message, filter } = req.body;
     if (!message) return res.status(400).json({ error: 'message required' });
 
+    // Everyone in the audience, a page at a time (it stopped at the first 5,000 rows: 30,000 clients and 550,000 leads — 18 Nov 2026).
+    let source = null; // { table, where, params }: read page by page in the background
     let phones = [];
     if (audience === 'subscribers') {
-      // subscribers has no `status` column — is_active carries the state, the
-      // same confusion that used to make the churn report answer 500. Asking for
-      // status here threw, so a filtered send to subscribers never went out and
-      // the caller saw a server error instead of a reason.
+      // subscribers has no `status` column — is_active carries the state.
       const wanted = String(filter?.status || '').toLowerCase();
       if (wanted && !['active', 'inactive'].includes(wanted)) {
         return res.status(400).json({
@@ -125,25 +124,31 @@ router.post('/api/admin/sms/bulk', requireAuth, requireAdmin, bulkOperationLimit
           code: 'UNSUPPORTED_SUBSCRIBER_STATUS',
         });
       }
-      const [rows] = await pool.query(
-        `SELECT phone FROM subscribers
-          WHERE tenant_id=? AND phone IS NOT NULL AND phone != '' AND deleted_at IS NULL
-                ${wanted ? 'AND is_active=?' : ''} LIMIT 5000`,
-        wanted ? [req.tenantId, wanted === 'active' ? 1 : 0] : [req.tenantId]);
-      phones = rows.map(r => r.phone);
+      source = { table: 'subscribers', where: `tenant_id=? AND phone IS NOT NULL AND phone != '' AND deleted_at IS NULL${wanted ? ' AND is_active=?' : ''}`,
+        params: wanted ? [req.tenantId, wanted === 'active' ? 1 : 0] : [req.tenantId] };
     } else if (audience === 'leads') {
-      const [rows] = await pool.query(`SELECT phone FROM leads WHERE tenant_id=? AND phone IS NOT NULL AND phone != '' ${filter?.status ? 'AND status=?' : ''} LIMIT 5000`,
-        filter?.status ? [req.tenantId, filter.status] : [req.tenantId]);
-      phones = rows.map(r => r.phone);
+      source = { table: 'leads', where: `tenant_id=? AND phone IS NOT NULL AND phone != ''${filter?.status ? ' AND status=?' : ''}`,
+        params: filter?.status ? [req.tenantId, filter.status] : [req.tenantId] };
     } else if (Array.isArray(req.body.phones)) {
       phones = req.body.phones;
     }
+    let total = phones.length;
+    if (source) {
+      const [[row]] = await pool.query(`SELECT COUNT(*) AS n FROM ${source.table} WHERE ${source.where}`, source.params);
+      total = Number(row.n) || 0;
+    }
 
-    if (!phones.length) return res.status(400).json({ error: 'No recipients found' });
+    if (!total) return res.status(400).json({ error: 'No recipients found' });
 
     // Queue — send in background, return count immediately
-    res.json({ ok: true, queued: phones.length });
+    res.json({ ok: true, queued: total });
 
+    // One page of numbers after the last id read.
+    const pageAfter = async lastId => {
+      if (!source) return lastId ? [] : phones.map(phone => ({ id: '', phone }));
+      const [rows] = await pool.query(`SELECT id, phone FROM ${source.table} WHERE ${source.where} AND id > ? ORDER BY id LIMIT 2000`, [...source.params, lastId || '']);
+      return rows;
+    };
     // Background send
     const tenantId = req.tenantId;
     setImmediate(async () => {
@@ -153,7 +158,9 @@ router.post('/api/admin/sms/bulk', requireAuth, requireAdmin, bulkOperationLimit
       ).catch(() => [[]]);
       if (!rows.length) return;
       const cfg = rows[0];
-      for (const phone of phones) {
+      let page = await pageAfter(null);
+      while (page.length) {
+       for (const { phone } of page) {
         try {
           await new Promise(r => setTimeout(r, 200)); // throttle
           if (cfg.provider === 'vonage') {
@@ -168,6 +175,9 @@ router.post('/api/admin/sms/bulk', requireAuth, requireAdmin, bulkOperationLimit
             });
           }
         } catch (_) {}
+       }
+        const lastId = page[page.length - 1].id;
+        page = lastId ? await pageAfter(lastId) : [];
       }
     });
   } catch (e) { res.status(500).json({ error: 'Internal server error' }); }

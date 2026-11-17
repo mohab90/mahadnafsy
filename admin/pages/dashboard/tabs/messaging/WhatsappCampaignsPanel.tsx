@@ -138,8 +138,8 @@ export function WhatsappCampaignsPanel({ notify }: { notify: NotifyFn }) {
     try {
       const result = await mysqlAdmin.sendWhatsappCampaign(id);
       notify('success', result.scheduled
-        ? `اتجدولت ${result.queued} رسالة — هتبدأ في الموعد المحدد وتاخد ${result.estimatedMinutes} دقيقة تقريباً`
-        : `تم جدولة ${result.queued} رسالة — هتخلص خلال ${result.estimatedMinutes} دقيقة تقريباً`);
+        ? `اتجدولت لـ ${(result.total ?? result.queued).toLocaleString('ar-EG-u-nu-latn')} شخص على دفعات — هتبدأ في الموعد المحدد وتاخد ${result.estimatedMinutes} دقيقة تقريباً`
+        : `بتتبعت لـ ${(result.total ?? result.queued).toLocaleString('ar-EG-u-nu-latn')} شخص على دفعات — هتخلص خلال ${result.estimatedMinutes} دقيقة تقريباً`);
       setPreview(null);
       await load();
     } catch (error) {
@@ -347,8 +347,8 @@ export function WhatsappCampaignsPanel({ notify }: { notify: NotifyFn }) {
             </div>
             {preview.data.capReached && (
               <div className="bg-amber-50 rounded-xl p-3">
-                <p className="text-[11px] text-amber-700">تنبيه</p>
-                <p className="text-xs font-bold text-amber-800 mt-1">وصلنا للحد الأقصى</p>
+                <p className="text-[11px] text-amber-700">العدد تقريبي</p>
+                <p className="text-xs font-bold text-amber-800 mt-1">قبل شيل المكرر واللي لغوا الاشتراك — هتتبعت للكل على دفعات</p>
               </div>
             )}
           </div>
