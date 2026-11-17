@@ -3438,6 +3438,7 @@ CREATE TABLE `leads` (
   KEY `idx_leads_tenant_hidden_created_id` (`tenant_id`,`hidden`,`created_at`,`id`),
   KEY `idx_leads_tenant_merged` (`tenant_id`,`merged_into_lead_id`),
   KEY `idx_leads_tenant_branch_created` (`tenant_id`,`branch_id`,`created_at`),
+  KEY `idx_leads_tenant_branchkey_created` (`tenant_id`,`branch`,`created_at`),
   KEY `idx_leads_tenant_sales_created` (`tenant_id`,`assigned_sales_id`,`created_at`),
   KEY `idx_leads_tenant_sales_branch_status` (`tenant_id`,`assigned_sales_id`,`branch`,`status`),
   KEY `idx_leads_tenant_sales_updated` (`tenant_id`,`assigned_sales_id`,`updated_at`),
