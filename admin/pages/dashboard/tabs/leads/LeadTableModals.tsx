@@ -7,6 +7,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { Bundle, LeadItem, LeadStatus } from '../../../../types';
 import { toDialable } from '../../../../lib/whatsappLink';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
+import { communicationsNewestFirst } from '../leadUtils';
 
 
 export type LeadContactDraft = { type: 'call' | 'whatsapp' | 'email' | 'meeting' | 'note'; date: string; notes: string; outcome: string; nextFollowUp: string; newStatus: LeadStatus | ''; lostReason: string };
@@ -165,7 +166,7 @@ export function LeadTableModals({
               <p className="text-gray-400 text-sm text-center py-8">لا توجد سجلات تواصل بعد</p>
             ) : (
               <div className="space-y-3 max-h-[420px] overflow-y-auto pl-1">
-                {[...(liveHistoryRow.communications || [])].sort((a, b) => b.date.localeCompare(a.date)).map(c => {
+                {communicationsNewestFirst(liveHistoryRow.communications).map(c => {
                   const meta = typeMeta[c.type] || { label: c.type, icon: '📌', color: 'bg-gray-50 border-gray-200 text-gray-700' };
                   return (
                     <div key={c.id} className={`border rounded-xl p-3 ${meta.color}`}>

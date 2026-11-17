@@ -10,8 +10,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Fingerprint, Save, Search } from 'lucide-react';
 import { mysqlAdmin, type BonusLevel } from '../../../../lib/mysqlapi';
-import { ROLE_LABELS } from './hrLabels';
 import { CollectionLevels, FirstStepField, SchemeSelect, schemeDraftOf, schemePayload, type SchemeDraft } from './BonusSchemeFields';
+import { roleLabel } from '../../../../constants/permissions';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Row = {
@@ -104,7 +104,7 @@ export default function HrStaffBasicsPanel({ notify, canEditSalary }: { notify: 
                 <tr key={row.id} className={drafts[row.id] ? 'bg-indigo-50/40' : ''}>
                   <td className="px-3 py-2 align-top">
                     <div className="font-bold text-gray-800">{row.name}</div>
-                    <div className="text-[11px] text-gray-400">{ROLE_LABELS[row.role?.toLowerCase?.()] || ROLE_LABELS[row.role] || row.role}</div>
+                    <div className="text-[11px] text-gray-400">{roleLabel(row.role)}</div>
                   </td>
                   <td className="px-3 py-2 align-top"><input dir="ltr" className={cell} value={value(row, 'biometricNo') ?? ''} onChange={e => change(row.id, { biometricNo: e.target.value.trim() })} placeholder="مثلاً 7" /></td>
                   <td className="px-3 py-2 align-top"><input type="number" min={0} className={cell} disabled={!canEditSalary} value={value(row, 'baseSalary') ?? ''} onChange={e => change(row.id, { baseSalary: num(e.target.value) })} /></td>

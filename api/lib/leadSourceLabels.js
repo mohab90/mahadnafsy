@@ -6,7 +6,7 @@
 const NAMES = {
   whatsapp: 'واتساب', whatsapp_inbound: 'واتساب (رسالة واردة)', facebook: 'فيسبوك', instagram: 'إنستغرام', tiktok: 'تيك توك', google: 'جوجل',
   website: 'الموقع', contact_form: 'نموذج تواصل الموقع', referral: 'توصية', manual: 'إضافة يدوية', profile: 'الملف الشخصي', payment_method: 'تسجيل دفع',
-  ai_chat: 'شات الـAI', csv: 'استيراد CSV', google_sheet: 'جدول Google Sheet', login: 'تسجيل دخول', other: 'أخرى',
+  ai_chat: 'شات الـAI', checkout_intent: 'دخل صفحة الدفع ولم يكمل', messenger_inbound: 'ماسنجر (رسالة واردة)', instagram_inbound: 'إنستغرام (رسالة واردة)', whatsapp_reply: 'واتساب (رد)', lead_import: 'استيراد ليدز', csv: 'استيراد CSV', google_sheet: 'جدول Google Sheet', login: 'تسجيل دخول', other: 'أخرى',
 };
 const ALIAS = { 'شات الai': 'ai_chat', 'استيراد csv': 'csv', 'google sheet': 'google_sheet', 'جدول google sheet': 'google_sheet', 'تسجيل دخول': 'login', 'توصيه': 'referral', 'توصية': 'referral', 'الموقع': 'website', 'واتساب': 'whatsapp', 'فيسبوك': 'facebook', 'انستغرام': 'instagram', 'إنستغرام': 'instagram', 'جوجل': 'google', 'اخري': 'other', 'أخرى': 'other' };
 

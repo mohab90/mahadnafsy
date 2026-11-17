@@ -4,6 +4,7 @@ import type { BranchType, ExpenseItem } from '../../../../types';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { BRANCH_LABELS_AR, BRANCHES, normalizeBranch } from '../../../../constants/branches';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
+import { PHOTO_ACCEPT, uploadExpenseReceipt, useDriveConfigured } from '../../../../lib/drivePhotos';
 
 interface BoxOption { method: string; currency: 'EGP' | 'SAR' | 'USD'; balance: number | null }
 
@@ -46,9 +47,24 @@ export function ExpenseForm({
       .catch(() => { if (alive) setBoxes([]); });
     return () => { alive = false; };
   }, []);
+  // The receipt is a picture sent to Google Drive; the expense keeps its link. Where Drive is not set up yet the form says so and still saves (the link can be pasted).
+  const driveOn = useDriveConfigured();
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const pickReceipt = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true); setUploadError('');
+    try { set('receiptUrl', await uploadExpenseReceipt(file, expenseDraft.description)); }
+    catch (error) { setUploadError(error instanceof Error ? error.message : 'تعذّر رفع الإيصال — جرّب تاني.'); }
+    finally { setUploading(false); }
+  };
   const boxKey = (box: Pick<BoxOption, 'method' | 'currency'>) => `${box.method}|${box.currency}`;
   const chosenBox = boxes?.find(box => box.method === expenseDraft.boxMethod && box.currency === expenseDraft.currency)
     || boxes?.find(box => box.method === expenseDraft.boxMethod);
+  // The Daqqi cash box pays Daqqi's expenses: an expense of another branch taken from it leaves Daqqi short for a bill that is not its own.
+  const spendingBranch = fixedBranch || expenseDraft.branchType || 'ONLINE_EGYPT';
+  const fromDaqqiBox = /خزنة +الدقي/.test(expenseDraft.boxMethod || '');
+  const crossBranch = fromDaqqiBox && spendingBranch !== 'DAQQI';
   // An expense recorded before boxes were asked for has none, and may be saved without one.
   const needsBox = !editingExpenseId || !!expenseDraft.boxMethod;
   const ready = expenseDraft.description.trim().length > 0 && expenseDraft.amount > 0 && !!expenseDraft.date
@@ -107,6 +123,9 @@ export function ExpenseForm({
               <option key={boxKey(box)} value={boxKey(box)}>{box.method} ({box.currency}){box.balance === null ? '' : ` — الرصيد ${box.balance.toLocaleString('ar-EG-u-nu-latn')}`}</option>
             ))}
           </select>
+          {crossBranch && (
+            <span className="block rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800">تنبيه: المصروف ده على {branchName(spendingBranch)} وهيتخصم من خزنة الدقي. اتأكد إن ده المقصود، أو غيّر الفرع أو الخزنة.</span>
+          )}
           {chosenBox && chosenBox.balance !== null && Number(expenseDraft.amount) > chosenBox.balance && (
             <span className="block text-[11px] font-bold text-amber-700">المبلغ أكبر من رصيد الخزنة الحالي ({chosenBox.balance.toLocaleString('ar-EG-u-nu-latn')} {chosenBox.currency}).</span>
           )}
@@ -114,9 +133,27 @@ export function ExpenseForm({
         <label className="space-y-1 text-xs font-bold text-gray-600">التاريخ
           <input type="date" className={field} value={expenseDraft.date} onChange={e => set('date', e.target.value)} />
         </label>
-        <label className="space-y-1 text-xs font-bold text-gray-600 sm:col-span-2">رابط الإيصال (اختياري)
-          <input className={field} dir="ltr" value={expenseDraft.receiptUrl || ''} onChange={e => set('receiptUrl', e.target.value)} />
-        </label>
+        <div className="space-y-1.5 text-xs font-bold text-gray-600 sm:col-span-2">
+          <span>صورة الإيصال (اختياري)</span>
+          {expenseDraft.receiptUrl ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+              <a href={expenseDraft.receiptUrl} target="_blank" rel="noopener noreferrer" className="font-bold text-emerald-700 hover:underline">✓ الإيصال متسجّل — افتحه</a>
+              <button type="button" onClick={() => set('receiptUrl', '')} className="text-[11px] font-bold text-red-600 hover:underline">شيل الإيصال</button>
+            </div>
+          ) : driveOn === false ? (
+            <div className="space-y-1.5">
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 font-medium text-amber-800">رفع الصور على جوجل درايف لسه ما اتفعّلش على السيستم، فصورة الإيصال مش هتترفع دلوقتي. المصروف هيتسجل عادي، وتقدر تلصق رابط الإيصال لو عندك.</p>
+              <input className={field} dir="ltr" placeholder="رابط الإيصال (اختياري)" value={expenseDraft.receiptUrl || ''} onChange={e => set('receiptUrl', e.target.value)} />
+            </div>
+          ) : (
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-gray-300 px-3 py-2 font-medium text-gray-600 hover:border-red-300">
+              {uploading ? <Loader2 size={14} className="animate-spin" /> : <Receipt size={14} />}
+              {uploading ? 'بيترفع على جوجل درايف…' : 'اختار صورة الإيصال'}
+              <input type="file" accept={PHOTO_ACCEPT} className="hidden" disabled={uploading} onChange={event => { void pickReceipt(event.target.files?.[0]); event.target.value = ''; }} />
+            </label>
+          )}
+          {uploadError && <p className="font-bold text-red-600">{uploadError}</p>}
+        </div>
       </div>
     </Modal>
   );

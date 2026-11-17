@@ -15,7 +15,7 @@ const { redactSecrets, preserveStoredSecrets } = require('../lib/configSecrets')
 const { dateOnlyInTimeZone } = require('../lib/dates');
 const { loadTenantContext } = require('../lib/tenantScope');
 const { publicLimiter, aiLimiter } = require('../middleware/rateLimits');
-const { generateAdminAi } = require('../lib/adminAi');
+const { describeAiFailure, generateAdminAi } = require('../lib/adminAi');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { invalidateConfig: invalidateMetaCapiConfig } = require('../lib/metaCapi');
 
@@ -398,21 +398,25 @@ router.post('/api/admin/ai/generate', requireAuth, requireAdminOrStaff, requireP
       },
       req,
     });
-    const text = await generateAdminAi(settings.adminAiConfig, req.body || {});
-    if (!text) return res.status(502).json({ error: 'AI provider returned an empty response' });
+    const info = {};
+    const text = await generateAdminAi(settings.adminAiConfig, req.body || {}, undefined, info);
+    if (!text) {
+      const failure = describeAiFailure(null, info.emptyReason || 'EMPTY');
+      logger.warn('[admin-ai] empty answer', { tenantId: req.tenantId, cause: failure.cause, model: settings.adminAiConfig?.model });
+      return res.status(failure.status).json({ error: failure.message, code: failure.cause });
+    }
     res.json({ text });
   } catch (error) {
-    const status = Number(error.status);
-    if (status >= 400 && status < 500) return res.status(status).json({ error: error.message });
-    logger.error('[admin-ai]', { tenantId: req.tenantId, message: error.message });
+    const failure = describeAiFailure(error);
+    // The cause is what the production log is searched for: provider_timeout, provider_busy_503, provider_quota, empty_max_tokens, not_configured…
+    logger.error('[admin-ai]', { tenantId: req.tenantId, cause: failure.cause, providerStatus: error.providerStatus || null, message: error.message });
+    if (failure.message) return res.status(failure.status).json({ error: failure.message, code: failure.cause });
     // The provider's own reason — a key of the wrong kind, a retired model, an
     // exhausted quota — is what lets the admin fix it; lib/adminAi.js has
     // already taken anything resembling a key out of it.
     res.status(502).json({
-      error: error.providerMessage
-        // 12 Nov 2026: a Google Cloud key (it starts «AQ.») answers 403 until one API is switched on in its project; say what to do, not only Google's sentence.
-        ? `مزود الذكاء الاصطناعي رفض الطلب (${error.providerStatus}): ${/has not been used in project|aiplatform.googleapis.com/i.test(error.providerMessage) ? 'مفتاح Google ده محتاج خدمة «Agent Platform API» تتفعّل في مشروعه: افتح اللينك اللي في الرسالة ودوس Enable واستنى 5 دقايق، أو استخدم مفتاح من Google AI Studio (بيبدأ بـ AIza). — ' : ''}${error.providerMessage}`
-        : 'تعذر الوصول لمزود الذكاء الاصطناعي',
+      error: `مزود الذكاء الاصطناعي رفض الطلب (${error.providerStatus}): ${/has not been used in project|aiplatform.googleapis.com/i.test(error.providerMessage) ? 'مفتاح Google ده محتاج خدمة «Agent Platform API» تتفعّل في مشروعه: افتح اللينك اللي في الرسالة ودوس Enable واستنى 5 دقايق، أو استخدم مفتاح من Google AI Studio (بيبدأ بـ AIza). — ' : ''}${error.providerMessage}`,
+      code: failure.cause,
     });
   }
 });

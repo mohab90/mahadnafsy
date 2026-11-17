@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CalendarClock, Loader2 } from 'lucide-react';
 import { CAIRO_TIME_ZONE, cairoMonthOnly } from '../../../../shared/cairoDate';
 import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
+import { leaveTypeLabel } from '../tabs/hr-sections/hrLabels';
 
 // «خلي كل موظف يشوف كل التفاصيل بتاعت الراتب بتاعه غيابات واذونات وغيره»: the signed-in employee's own month
 // (GET /api/staff/me/month-detail) — the days the fingerprint judged, the permissions and leave of the month,
@@ -34,10 +35,6 @@ type MonthDetail = {
 const STATUS_AR: Record<string, [string, string]> = {
   PRESENT: ['حاضر', 'bg-emerald-50 text-emerald-700'], LATE: ['متأخر', 'bg-amber-50 text-amber-700'], ABSENT: ['غايب', 'bg-red-50 text-red-700'],
   HALF_DAY: ['نص يوم', 'bg-amber-50 text-amber-700'], LEAVE: ['إجازة', 'bg-sky-50 text-sky-700'], HOLIDAY: ['عطلة', 'bg-gray-100 text-gray-600'], REMOTE: ['عن بعد', 'bg-indigo-50 text-indigo-700'],
-};
-const LEAVE_AR: Record<string, string> = {
-  ANNUAL: 'إجازة سنوية', SICK: 'إجازة مرضية', UNPAID: 'إجازة بدون راتب', MATERNITY: 'إجازة أمومة', EMERGENCY: 'إجازة طارئة', PERMISSION: 'إذن نصف يوم',
-  OTHER: 'إجازة', LATE_PERMIT: 'إذن صباحي (تأخير)', EARLY_LEAVE: 'إذن مسائي (انصراف مبكر)',
 };
 const REQUEST_AR: Record<string, string> = { PENDING: 'مستني الرد', APPROVED: 'معتمد', REJECTED: 'مرفوض' };
 const FLAG_AR: Record<string, string> = { missing_check_out: 'بصمة حضور بس', missing_check_in: 'بصمة انصراف بس' };
@@ -164,7 +161,7 @@ export function MyMonthDetail() {
                   <h4 className="mb-2 text-sm font-extrabold text-gray-900">الإجازات والأذونات</h4>
                   {detail.leaves.map(l => (
                     <Row key={l.id}
-                      label={`${LEAVE_AR[l.type] || l.type} — ${l.from === l.to ? dayLabel(l.from) : `${dayLabel(l.from)} إلى ${dayLabel(l.to)}`}${l.startTime ? ` (${l.startTime}–${l.endTime || ''})` : ''}`}
+                      label={`${leaveTypeLabel(l.type)} — ${l.from === l.to ? dayLabel(l.from) : `${dayLabel(l.from)} إلى ${dayLabel(l.to)}`}${l.startTime ? ` (${l.startTime}–${l.endTime || ''})` : ''}`}
                       value={REQUEST_AR[l.status] || l.status} tone={l.status === 'REJECTED' ? 'text-red-600' : l.status === 'PENDING' ? 'text-amber-700' : 'text-emerald-700'} />
                   ))}
                 </div>

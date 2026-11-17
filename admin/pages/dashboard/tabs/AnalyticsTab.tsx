@@ -8,6 +8,7 @@ import { useSiteData, useEnsureSiteLists } from '../../../context/SiteDataContex
 import { fxRates } from '../../../lib/money';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useAnalyticsSummary, type Money } from '../hooks/useAnalyticsSummary';
+import { namedSourceCounts } from '../../../../shared/leadSourceLabel';
 import { toCsv, downloadCsvText, type CsvValue } from '../../../../shared/csv';
 import { CAIRO_TIME_ZONE, cairoDateOnly, cairoDaysAgo, cairoDay } from '../../../../shared/cairoDate';
 import { branchNameAr } from '../../../constants/branches';
@@ -105,9 +106,7 @@ const AnalyticsTab: React.FC<Props> = () => {
     { label: 'تحولوا لمشتركين',  count: leadsWith('converted'),  color: 'bg-emerald-500', light: 'bg-emerald-50 text-emerald-700' },
     { label: 'ضائعون',           count: leadsWith('lost'),       color: 'bg-red-400',     light: 'bg-red-50 text-red-700' },
   ];
-  const leadsBySource: [string, number][] = (
-    Object.entries(leadRows.reduce((acc: Record<string, number>, row) => { acc[row.source] = (acc[row.source] || 0) + row.n; return acc; }, {})) as [string, number][]
-  ).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const leadsBySource = namedSourceCounts(leadRows.map(row => [row.source, row.n] as [string, number])).slice(0, 8);
   const maxSrc = Math.max(...leadsBySource.map(([, n]) => n), 1);
 
   // ── Subscriber growth ─────────────────────────────────────────

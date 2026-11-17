@@ -10,16 +10,6 @@
 // status that gains a label almost always needs a colour in the same change,
 // and separating them is how the two drift apart.
 
-export const ROLE_LABELS: Record<string, string> = {
-  instructor: 'مدرب', trainer: 'مدرب', expert: 'خبير', sales: 'مبيعات',
-  manager: 'مدير', admin: 'مسؤول', support: 'دعم فني', reception_daqqi: 'استقبال دقي',
-  daqqi_manager: 'مدير دقي', collection: 'تحصيل', accountant: 'محاسب',
-  consultant: 'مستشار', other: 'أخرى',
-  // staff.role has sixteen members; these three had no label, so the online
-  // manager — a role the dashboard branches on all over — showed as an empty
-  // pill on the performance table and as raw English in the directory.
-  online_manager: 'مدير أونلاين', sales_collection_manager: 'مدير مبيعات وتحصيل', hr: 'موارد بشرية',
-};
 export const ROLE_COLORS: Record<string, string> = {
   manager: 'bg-purple-100 text-purple-700', admin: 'bg-gray-100 text-gray-700',
   sales: 'bg-blue-100 text-blue-700', support: 'bg-teal-100 text-teal-700',
@@ -40,6 +30,8 @@ export const LEAVE_TYPE_LABELS: Record<string, string> = {
   PERMISSION: 'إذن نصف يوم', OTHER: 'أخرى',
   LATE_PERMIT: 'إذن صباحي (تأخير)', EARLY_LEAVE: 'إذن مسائي (انصراف مبكر)',
 };
+/** A leave or permit type as people read it: the stored code (any case) reads as its name, a type nobody named reads «إجازة», never the code. */
+export const leaveTypeLabel = (type: unknown): string => LEAVE_TYPE_LABELS[String(type ?? '').trim().toUpperCase()] || 'إجازة';
 export const LEAVE_TYPE_COLORS: Record<string, string> = {
   ANNUAL: 'bg-blue-100 text-blue-700', SICK: 'bg-amber-100 text-amber-700',
   UNPAID: 'bg-gray-100 text-gray-600', MATERNITY: 'bg-pink-100 text-pink-700',

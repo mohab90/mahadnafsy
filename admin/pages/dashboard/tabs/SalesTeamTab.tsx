@@ -3,14 +3,10 @@ import { Users } from 'lucide-react';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import type { SalesPerformanceRow, SalesTarget } from '../../../types';
+import { roleLabel } from '../../../constants/permissions';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
-const ROLE_LABEL: Record<string, string> = {
-  sales: 'سيلز', collection: 'تحصيل', support: 'خدمة عملاء',
-  manager: 'مدير', online_manager: 'مدير أونلاين', sales_collection_manager: 'مدير مبيعات',
-  consultant: 'استشاري',
-};
 
 const STATUS_COLOR: Record<string, string> = {
   active: 'bg-emerald-100 text-emerald-700',
@@ -90,7 +86,7 @@ export default function SalesTeamTab({ salesTargets = [], onOpenStaffProfile }: 
         <select value={roleFilter} onChange={e => setRoleFilter(e.target.value)} className="border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white">
           <option value="all">كل الأدوار ({staffMembers.length})</option>
           {roles.map(r => (
-            <option key={r} value={r}>{ROLE_LABEL[r] || r} ({staffMembers.filter(s => s.role === r).length})</option>
+            <option key={r} value={r}>{roleLabel(r)} ({staffMembers.filter(s => s.role === r).length})</option>
           ))}
         </select>
       </div>
@@ -125,7 +121,7 @@ export default function SalesTeamTab({ salesTargets = [], onOpenStaffProfile }: 
                     {s.status === 'active' ? 'نشط' : 'غير نشط'}
                   </span>
                 </div>
-                <div className="text-xs text-gray-500 mt-0.5">{ROLE_LABEL[s.role] || s.role}</div>
+                <div className="text-xs text-gray-500 mt-0.5">{roleLabel(s.role)}</div>
                 {s.email && <div className="text-xs text-gray-400 truncate mt-0.5">{s.email}</div>}
               </div>
               {onOpenStaffProfile && (

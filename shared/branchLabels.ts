@@ -8,5 +8,5 @@ export const BRANCH_LABELS_AR = {
   ONLINE_EGYPT: 'أونلاين محلي (مصر)',
   ONLINE_SAUDI: 'أونلاين سعودي',
   ONLINE_ABROAD: 'أونلاين دولي',
-  OTHER: 'أخرى',
+  OTHER: 'فرع عام',
 } as const;

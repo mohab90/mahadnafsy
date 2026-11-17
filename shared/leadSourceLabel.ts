@@ -5,7 +5,7 @@
 export const LEAD_SOURCE_NAMES: Record<string, string> = {
   whatsapp: 'واتساب', whatsapp_inbound: 'واتساب (رسالة واردة)', facebook: 'فيسبوك', instagram: 'إنستغرام', tiktok: 'تيك توك', google: 'جوجل',
   website: 'الموقع', contact_form: 'نموذج تواصل الموقع', referral: 'توصية', manual: 'إضافة يدوية', profile: 'الملف الشخصي', payment_method: 'تسجيل دفع',
-  ai_chat: 'شات الـAI', csv: 'استيراد CSV', google_sheet: 'جدول Google Sheet', login: 'تسجيل دخول', other: 'أخرى',
+  ai_chat: 'شات الـAI', checkout_intent: 'دخل صفحة الدفع ولم يكمل', messenger_inbound: 'ماسنجر (رسالة واردة)', instagram_inbound: 'إنستغرام (رسالة واردة)', whatsapp_reply: 'واتساب (رد)', lead_import: 'استيراد ليدز', csv: 'استيراد CSV', google_sheet: 'جدول Google Sheet', login: 'تسجيل دخول', other: 'أخرى',
 };
 const ALIAS: Record<string, string> = {
   'شات الai': 'ai_chat', 'استيراد csv': 'csv', 'google sheet': 'google_sheet', 'جدول google sheet': 'google_sheet', 'تسجيل دخول': 'login', 'توصيه': 'referral', 'توصية': 'referral',
@@ -29,6 +29,12 @@ export function leadSourceLabel(raw: string | null | undefined): string {
   const code = sourceCode(raw);
   if (code) return LEAD_SOURCE_NAMES[code];
   return /[\u0600-\u06FF]/.test(String(raw)) ? String(raw).trim() : LEAD_SOURCE_NAMES.other;
+}
+
+/** The Arabic name of a source the system knows (a code, or the CRM's own name for one), null for free text nobody mapped. */
+export function knownSourceName(raw: string | null | undefined): string | null {
+  const code = sourceCode(raw);
+  return code ? LEAD_SOURCE_NAMES[code] : null;
 }
 
 /** Counts by stored source, added up by name, biggest first. */

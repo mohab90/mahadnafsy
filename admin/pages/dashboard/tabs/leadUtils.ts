@@ -39,7 +39,7 @@ export function getRottenLevel(lead: LeadItem): 0 | 1 | 2 | 3 | 4 {
   if (!isOpenLeadStatus(lead.status)) return 0;
   const comms = lead.communications || [];
   const lastComm = comms.length
-    ? [...comms].sort((a, b) => b.date.localeCompare(a.date))[0]
+    ? communicationsNewestFirst(comms)[0]
     : null;
   const refDate = lastComm ? cairoDay(lastComm.date) : (lead.createdAt ? cairoDay(lead.createdAt) : null);
   if (!refDate) return 0;
@@ -247,3 +247,7 @@ export function getLeadBranchRaw(lead: LeadItem): string {
   }
   return '';
 }
+
+/** A lead's contacts, newest first. The server sends them oldest first (a tie on the date keeps the order they were saved in), so a tie is reversed before the sort: contacts logged in the same minute used to show the oldest as the latest. */
+export const communicationsNewestFirst = <T extends { date: string }>(list: readonly T[] | undefined | null): T[] =>
+  [...(list || [])].reverse().sort((a, b) => b.date.localeCompare(a.date));

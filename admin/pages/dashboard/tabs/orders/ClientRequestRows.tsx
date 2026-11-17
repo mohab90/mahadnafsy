@@ -3,7 +3,7 @@ import { Pencil } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { cairoDateOnly, cairoStamp } from '../../../../../shared/cairoDate';
 import { isCashBox, paymentMethodLabel } from '../../../../../shared/paymentMethods';
-import { BRANCH_LABELS_AR, normalizeBranch } from '../../../../constants/branches';
+import { BRANCH_LABELS_AR, normalizeBranch, plainNote } from '../../../../constants/branches';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { askRejectionReason } from '../../../../lib/rejectionReason';
 import { LinkTransferDialog, type TransferLink } from './LinkTransferDialog';
@@ -110,10 +110,10 @@ export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcce
         </td>
         <td className="px-3 py-2.5 border-l border-gray-100 max-w-[200px]">
           <span className="text-[11px] font-semibold text-gray-800 line-clamp-2">{titleOf(row.payment.courseId, row.payment.bundleId)}</span>
-          {(row.payment.isInstallment || row.payment.note) && (
+          {(row.payment.isInstallment || plainNote(row.payment.note)) && (
             <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-gray-500">
               {row.payment.isInstallment && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 font-bold text-blue-700 border border-blue-200">قسط</span>}
-              {row.payment.note && <span className="line-clamp-1" title={row.payment.note}>{row.payment.note}</span>}
+              {plainNote(row.payment.note) && <span className="line-clamp-1" title={plainNote(row.payment.note)}>{plainNote(row.payment.note)}</span>}
             </div>
           )}
         </td>

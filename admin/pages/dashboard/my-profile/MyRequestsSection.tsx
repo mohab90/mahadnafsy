@@ -6,7 +6,7 @@ import { cairoDateOnly, cairoDay } from '../../../../shared/cairoDate';
 import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
 import {
   ADVANCE_STATUS_COLORS, ADVANCE_STATUS_LABELS, HOUR_PERMIT_TYPES,
-  LEAVE_STATUS_COLORS, LEAVE_STATUS_LABELS, LEAVE_TYPE_LABELS,
+  LEAVE_STATUS_COLORS, LEAVE_STATUS_LABELS, LEAVE_TYPE_LABELS, leaveTypeLabel,
 } from '../tabs/hr-sections/hrLabels';
 import type { MyAdvance, MyHrSnapshot, MyLeave } from './useMyHr';
 
@@ -109,7 +109,7 @@ export function MyRequestsSection({ hr, leaves, advances, reload, notify }: {
   const rows = useMemo<Row[]>(() => [
     ...leaves.map(leave => ({
       id: leave.id, kind: 'leave' as const,
-      title: LEAVE_TYPE_LABELS[leave.type] || leave.type,
+      title: leaveTypeLabel(leave.type),
       when: leave.start_time
         ? `${cairoDay(leave.start_date)} · من ${leave.start_time} لـ ${leave.end_time}`
         : cairoDay(leave.start_date) === cairoDay(leave.end_date)

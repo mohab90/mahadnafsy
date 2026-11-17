@@ -4,7 +4,7 @@ import { ExternalLink, Eye, EyeOff, Phone, Trash2, Wallet } from 'lucide-react';
 import { useResizableCols } from '../../../components/useResizableCols';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import type { BranchType, Bundle, LeadItem, LeadStatus, SubscriberItem } from '../../../types';
-import { BRANCH_ENUM_LABELS, ROTTEN_CFG, STALE_BADGES_SHOWN, STATUS_CFG, getRottenLevel } from './leadUtils';
+import { BRANCH_ENUM_LABELS, ROTTEN_CFG, STALE_BADGES_SHOWN, STATUS_CFG, getRottenLevel, communicationsNewestFirst } from './leadUtils';
 import { crmStatusLabels } from '../dashboardShared';
 import { courseBadgeLabel, isRawCourse } from './leads/leadCourseLabel';
 import { isOpenLeadStatus } from '../../../../shared/leadStatuses';
@@ -257,7 +257,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                 ? Math.floor((Date.now() - new Date(row.createdAt.replace(/\//g, '-').replace(' ', 'T')).getTime()) / 86_400_000)
                 : 0;
               const lastCommEntry = row.communications?.length
-                ? [...row.communications].sort((a, b) => b.date.localeCompare(a.date))[0]
+                ? communicationsNewestFirst(row.communications)[0]
                 : null;
               const daysSinceContact = lastCommEntry
                 ? Math.floor((Date.now() - new Date(cairoDay(lastCommEntry.date)).getTime()) / 86_400_000)
@@ -467,7 +467,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                   {/* ── Notes (last communication) ── */}
                   <td className="px-3 py-2 border border-gray-200 text-xs max-w-[160px]">
                     {(() => {
-                      const lastComm = [...(row.communications || [])].sort((a, b) => b.date.localeCompare(a.date))[0];
+                      const lastComm = communicationsNewestFirst(row.communications)[0];
                       const display = lastComm ? `${cairoDay(lastComm.date)}: ${lastComm.notes}` : (row.notes || row.lastContactNote || '');
                       return display
                         ? <p className="text-gray-600 text-[11px] leading-snug line-clamp-3 whitespace-pre-wrap break-words">{display}</p>

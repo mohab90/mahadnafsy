@@ -6,6 +6,7 @@
 //
 //   GET  /api/admin/drive/status                 is Drive set up? (the payment dialog asks)
 //   POST /api/admin/drive/photo                  one picture → Drive → its link (saved with the payment)
+//   POST /api/admin/drive/receipt                an expense's receipt → Drive → its link (saved with the expense)
 //   GET  /api/admin/subscribers/:id/photos       the links on a client's file
 //   POST /api/admin/subscribers/:id/photos       one picture → Drive → saved on the client's file now
 //   GET  /api/admin/drive/settings               the settings panel (admin): set up, how, which folder
@@ -39,6 +40,16 @@ router.post('/api/admin/drive/photo', ...GUARD, async (req, res) => {
     res.json({ ok: true, url });
   } catch (error) {
     sendPhotoError(res, error, logger, '[drive-photo]');
+  }
+});
+
+// An expense's receipt (the accounts' «إضافة مصروف»): the picture to Drive, its link back for the expense to keep. Whoever may record an expense may send it.
+router.post('/api/admin/drive/receipt', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'manage_payments'), async (req, res) => {
+  try {
+    const url = await uploadClientPhoto({ kind: 'receipt', dataUrl: req.body?.dataUrl, who: req.body?.label || '' });
+    res.json({ ok: true, url });
+  } catch (error) {
+    sendPhotoError(res, error, logger, '[drive-receipt]');
   }
 });
 

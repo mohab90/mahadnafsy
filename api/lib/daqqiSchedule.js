@@ -49,7 +49,33 @@ function arabicWeekdaysForDate(value) {
   return MYSQL_WEEKDAY_TO_ARABIC[date.getUTCDay() + 1] || [];
 }
 
+const ARABIC_DAY_OF_UTC_WEEKDAY = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+/**
+ * The day a round meets, for the schedule: the day written on the round when it is a real weekday, else the weekday of its first lecture (the day text is free text and a round
+ * came in with none — round 3001 showed no day on 17 Nov 2026). `startDate` is the Cairo date 'YYYY-MM-DD'. '' only when neither says.
+ */
+function roundDayName(dayOfWeek, startDate) {
+  const written = String(dayOfWeek || '').trim();
+  if (mysqlWeekdayFromArabic(written)) return written;
+  const date = new Date(`${String(startDate || '').slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? '' : ARABIC_DAY_OF_UTC_WEEKDAY[date.getUTCDay()];
+}
+
+/**
+ * The lecturers' names for rounds that carry an instructor id and no name (the name is a copy typed at creation; a round made another way has the id alone): Map(id → name).
+ * One query for all of them; an empty map when every round names its lecturer.
+ */
+async function instructorNamesFor(db, tenantId, rounds) {
+  const ids = [...new Set(rounds.filter(round => round.instructor_id && !String(round.instructor_name || '').trim()).map(round => round.instructor_id))];
+  if (!ids.length) return new Map();
+  const [rows] = await db.query('SELECT id, name FROM staff WHERE tenant_id=? AND id IN (?)', [tenantId, ids]);
+  return new Map(rows.map(row => [row.id, row.name]));
+}
+
 module.exports = {
+  roundDayName,
+  instructorNamesFor,
   ARABIC_WEEKDAY_TO_MYSQL,
   MYSQL_WEEKDAY_TO_ARABIC,
   mysqlWeekdayFromArabic,

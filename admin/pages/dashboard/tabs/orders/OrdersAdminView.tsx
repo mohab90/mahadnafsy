@@ -4,8 +4,8 @@ import { CheckCircle, Clock, CreditCard, Download, Pencil, Plus, Search, Trendin
 import { useEffect, useState } from 'react';
 import { PaymentCorrectionModal } from '../../../../components/PaymentCorrectionModal';
 import { paymentMethodLabel, normalizePaymentMethod } from '../../../../../shared/paymentMethods';
-import { BRANCH_LABELS_AR, normalizeBranch, withoutBranchCodes } from '../../../../constants/branches';
-import { AddTransferModal, IncomingTransfersTable, useFreeTransfers, type IncomingTransfer } from './IncomingTransfers';
+import { BRANCH_LABELS_AR, normalizeBranch, plainNote } from '../../../../constants/branches';
+import { AddTransferModal, IncomingTransfersTable, transferSenderLabel, useFreeTransfers, type IncomingTransfer } from './IncomingTransfers';
 import { ClientAgeBadge, useClientRequests } from './ClientRequestRows';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { TransferProofLink } from '../../../../components/TransferProofLink';
@@ -152,7 +152,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                     {[
                       { label: 'إجمالي الطلبات', value: kpi.total, icon: CreditCard, bg: 'bg-slate-50', border: 'border-slate-200', text: 'text-slate-700', itext: 'text-slate-400' },
                       { label: 'مدفوعات مؤكدة',  value: kpi.paid,         icon: CheckCircle, bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', itext: 'text-emerald-400' },
-                      { label: 'قيد المراجعة',   value: kpi.pending,      icon: Clock,       bg: 'bg-amber-50',   border: 'border-amber-200',   text: 'text-amber-700',   itext: 'text-amber-400' },
+                      { label: 'قيد المراجعة',   value: kpi.pending,      hint: 'كل طلب لسه ما اتأكدش، منها اللي ما اتدفعش — مش نفس «دفعات مستنية مراجعة» في الحسابات', icon: Clock,       bg: 'bg-amber-50',   border: 'border-amber-200',   text: 'text-amber-700',   itext: 'text-amber-400' },
                       { label: 'فاشلة / مرتجع',  value: kpi.failedOrRefunded,       icon: XCircle,     bg: 'bg-red-50',     border: 'border-red-200',     text: 'text-red-700',     itext: 'text-red-400' },
                       { label: 'إيراد EGP',       value: `${kpi.revenueEGP.toLocaleString('ar-EG-u-nu-latn')} ج`, icon: Wallet, bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', itext: 'text-blue-400' },
                       { label: 'إيراد SAR',       value: `${kpi.revenueSAR.toLocaleString('ar-EG-u-nu-latn')} ر.س`, icon: TrendingUp, bg: 'bg-violet-50', border: 'border-violet-200', text: 'text-violet-700', itext: 'text-violet-400' },
@@ -165,6 +165,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                             <Icon size={14} className={k.itext} />
                           </div>
                           <div className={`text-lg font-extrabold ${k.text}`}>{k.value}</div>
+                          {'hint' in k && k.hint && <p className="text-[9px] leading-snug text-gray-400">{k.hint}</p>}
                         </div>
                       );
                     })}
@@ -350,8 +351,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                             const heldCourse = row.courseId ? courses.find(course => course.id === row.courseId) : undefined;
                             const heldBundle = row.bundleId ? bundles.find(bundle => bundle.id === row.bundleId) : undefined;
                             // An order from the site keeps its checkout details as JSON in its notes ({"checkout":"manual_transfer",…}): that is not a note to show.
-                            const noteText = row.note ? withoutBranchCodes(String(row.note)).trim() : '';
-                            const shownNote = /^[{[]/.test(noteText) ? '' : noteText;
+                            const shownNote = plainNote(row.note);
                             const forTitle = heldBundle ? `📌 ${heldBundle.title}` : (heldCourse?.titleAr || heldCourse?.title || productTitle);
                             const branchKey = normalizeBranch(String(row.branchId || '').replace(/^branch-/i, '').replace(/-/g, '_'));
                             const branchText = branchKey ? BRANCH_LABELS_AR[branchKey] : '—';
@@ -535,7 +535,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                           </div>
                           <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-sm flex-shrink-0">
                             <div className="font-bold text-blue-800">التحويل المحدد</div>
-                            <div className="text-blue-600 text-xs mt-1">{transfer.senderName || 'غير محدد'} — {transfer.method}{transfer.reference ? ` · #${transfer.reference}` : ''} — {Number(transfer.amount).toLocaleString('ar-EG-u-nu-latn')} {transfer.currency}</div>
+                            <div className="text-blue-600 text-xs mt-1">{transferSenderLabel(transfer)} — {transfer.method}{transfer.reference ? ` · #${transfer.reference}` : ''} — {Number(transfer.amount).toLocaleString('ar-EG-u-nu-latn')} {transfer.currency}</div>
                           </div>
                           <p className="text-xs text-gray-500 flex-shrink-0">اختر دفعة عميل قيد المراجعة لربطها بهذا التحويل وتأكيدها تلقائياً.</p>
                           {pendingOrders.length > 0 && (
@@ -635,7 +635,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                   onChange={() => setPickedTransferIds(list => (list.includes(transfer.id) ? list.filter(id => id !== transfer.id) : [...list, transfer.id]))} />
                                 <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
                                   <div className="min-w-0">
-                                    <div className="font-semibold text-gray-800 text-sm group-hover:text-violet-700 truncate">{transfer.senderName || transfer.senderPhone || 'غير محدد'}</div>
+                                    <div className="font-semibold text-gray-800 text-sm group-hover:text-violet-700 truncate">{transferSenderLabel(transfer)}</div>
                                     <div className="text-xs text-gray-500 mt-0.5 truncate">{transfer.method}{transfer.reference ? ` · #${transfer.reference}` : ''}</div>
                                     {transfer.note && <div className="text-[10px] text-gray-400 mt-0.5 truncate">{transfer.note}</div>}
                                     {reasons.length > 0 && (

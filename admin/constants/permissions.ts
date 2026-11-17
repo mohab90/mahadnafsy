@@ -53,6 +53,13 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
   other:                    'موظف',
 };
 
+/** A staff role as people read it. The stored role is lower-case on the staff row and upper-case in some HR and branch payloads; a role nobody named reads «موظف», never its code. */
+export function roleLabel(role: unknown): string {
+  const key = String(role ?? '').trim().toLowerCase();
+  if (key === 'owner') return 'المالك';
+  return ROLE_LABELS[key as RoleKey] || ROLE_LABELS.other;
+}
+
 // ── 3. PERMISSIONS ────────────────────────────────────────────────────────────
 /** The jobs that get the lecturer's portal (mirrors api/lib/lecturerPortal.js LECTURER_ROLES): where they land after signing in. */
 export const LECTURER_ROLES: readonly string[] = ['instructor', 'trainer', 'consultant', 'expert'];

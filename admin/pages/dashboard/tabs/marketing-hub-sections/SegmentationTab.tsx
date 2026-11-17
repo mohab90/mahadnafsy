@@ -3,6 +3,7 @@ import { Layers, MessageSquare, Send, X } from 'lucide-react';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { mysqlAdmin, type LeadSegment } from '../../../../lib/mysqlapi';
 import { cairoDay } from '../../../../../shared/cairoDate';
+import { leadSourceLabel } from '../../../../../shared/leadSourceLabel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -128,7 +129,7 @@ export function SegmentationTab({ notify }: { notify: NotifyFn }) {
           <select value={srcFilter} onChange={e => { setSrcFilter(e.target.value); setActivePreset(null); }}
             className="border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white">
             <option value="all">كل المصادر</option>
-            {sources.map(s => <option key={s} value={s}>{s}</option>)}
+            {sources.map(s => <option key={s} value={s}>{leadSourceLabel(s)}</option>)}
           </select>
           <div className="flex items-center gap-2 col-span-2">
             <span className="text-xs text-gray-500 whitespace-nowrap">أضيفوا خلال:</span>
@@ -189,7 +190,7 @@ export function SegmentationTab({ notify }: { notify: NotifyFn }) {
                   <td className="px-4 py-3 font-semibold text-gray-800">{l.name || '—'}</td>
                   <td className="px-4 py-3 text-gray-600 font-mono text-xs">{l.phone || '—'}</td>
                   <td className="px-4 py-3"><span className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded-lg text-xs">{STATUS_LABEL_SEG[l.status] || l.status}</span></td>
-                  <td className="px-4 py-3 text-gray-500 text-xs capitalize">{l.source || '—'}</td>
+                  <td className="px-4 py-3 text-gray-500 text-xs">{l.source ? leadSourceLabel(l.source) : '—'}</td>
                   <td className="px-4 py-3 text-center">
                     <span className={`font-bold text-sm ${l.score >= 70 ? 'text-red-600' : l.score >= 50 ? 'text-orange-600' : 'text-blue-600'}`}>{l.score}</span>
                   </td>

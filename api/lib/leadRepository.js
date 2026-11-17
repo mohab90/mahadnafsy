@@ -49,13 +49,13 @@ async function listLeadCommunications({ tenantId, leadIds, limitPerLead = 20, db
   const [rows] = await db.query(
     `SELECT id,lead_id,type,date,notes,outcome,next_follow_up,staff_id
        FROM (
-         SELECT id,lead_id,type,date,notes,outcome,next_follow_up,staff_id,
-                ROW_NUMBER() OVER (PARTITION BY lead_id ORDER BY date DESC,id DESC) AS row_num
+         SELECT id,lead_id,type,date,notes,outcome,next_follow_up,staff_id,created_at,
+                ROW_NUMBER() OVER (PARTITION BY lead_id ORDER BY date DESC,created_at DESC,id DESC) AS row_num
            FROM communications
           WHERE tenant_id=? AND lead_id IN (${ids.map(() => '?').join(',')})
        ) recent
       WHERE row_num<=${safeLimit}
-      ORDER BY lead_id,date ASC,id ASC`,
+      ORDER BY lead_id,date ASC,created_at ASC,id ASC`,
     [tenantId, ...ids]
   );
   return rows;

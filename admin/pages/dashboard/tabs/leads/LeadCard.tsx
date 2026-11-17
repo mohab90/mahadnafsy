@@ -22,12 +22,14 @@ import {
   STALE_BADGES_SHOWN,
   STATUS_CFG,
   getLeadBranchRaw,
+  communicationsNewestFirst,
   getRottenLevel,
   interestLevelLabel,
 } from '../leadUtils';
 import { ScoreBadge } from './LeadScoreAndTimeline';
 import LeadOutcomeButtons from './LeadOutcomeButtons';
 import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
+import { leadSourceLabel } from '../../../../../shared/leadSourceLabel';
 import { TERMINAL_LEAD_STATUSES } from '../../../../../shared/leadStatuses';
 
 // A lead in one of these is finished; offering "did they answer" on it would
@@ -72,7 +74,7 @@ function LeadCardView({ lead, score, onSelect, onStatusChange, onBook, onContact
     ? Math.floor((Date.now() - new Date(lead.nextFollowUpDate!).getTime()) / 86_400_000)
     : 0;
   const lastComm = (lead.communications && lead.communications.length > 0)
-    ? [...lead.communications].sort((a, b) => b.date.localeCompare(a.date))[0]
+    ? communicationsNewestFirst(lead.communications)[0]
     : null;
   const rotLevel = STALE_BADGES_SHOWN ? getRottenLevel(lead) : 0;
   const cfg = STATUS_CFG[lead.status];
@@ -121,9 +123,9 @@ function LeadCardView({ lead, score, onSelect, onStatusChange, onBook, onContact
 
       {/* The facts, one quiet line each. */}
       <div className="mt-1.5 space-y-0.5 px-3 text-[11px] text-gray-500">
-        <p className="flex items-center gap-1 truncate" title={[lead.assignedSalesName, branchLabel, lead.source].filter(Boolean).join(' · ')}>
+        <p className="flex items-center gap-1 truncate" title={[lead.assignedSalesName, branchLabel, lead.source ? leadSourceLabel(lead.source) : ''].filter(Boolean).join(' · ')}>
           <UserRound size={11} className="shrink-0 text-gray-300" />
-          <span className="truncate">{[lead.assignedSalesName || 'غير معيّن', branchLabel, lead.source, dateLabel].filter(Boolean).join(' · ')}</span>
+          <span className="truncate">{[lead.assignedSalesName || 'غير معيّن', branchLabel, lead.source ? leadSourceLabel(lead.source) : '', dateLabel].filter(Boolean).join(' · ')}</span>
         </p>
         {lead.adSource && <p className="truncate text-indigo-500" title={`جاي من إعلان: ${lead.adSource}`}>إعلان: {lead.adSource}</p>}
         {courseTitle && <p className="truncate text-gray-400" title={courseTitle}>🎓 {courseTitle}</p>}

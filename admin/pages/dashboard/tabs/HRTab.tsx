@@ -23,8 +23,9 @@ import HrInstructorPayPanel from './hr-sections/HrInstructorPayPanel';
 import HrStaffCard, { type StaffBasics, type StaffMonth } from './hr-sections/HrStaffCard';
 import { SalaryPayoutDialog } from './financial/SalaryPayoutDialog';
 import { departmentOfRole, departmentRank, isLecturerRole } from '../../../../shared/staffDepartment';
-import { ROLE_LABELS, ROLE_COLORS } from './hr-sections/hrLabels';
+import { ROLE_COLORS } from './hr-sections/hrLabels';
 import { fmtMoney } from './hr-sections/hrFormat';
+import { roleLabel } from '../../../constants/permissions';
 
 // «خلي الاساسي لما افتح هو دليل الموظفين … الحضور مع كشف المرتبات في تاب واحدة
 // … الاجازات مع طلبات الموظفين». Six tabs; the old addresses still open the tab
@@ -299,7 +300,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
             </div>
             <select value={roleFilter} onChange={e => setRoleFilter(e.target.value)} className="border border-gray-200 rounded-xl px-3 py-2 text-sm">
               <option value="all">كل الأدوار</option>
-              {uniqueRoles.map(r => <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>)}
+              {uniqueRoles.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
             </select>
             <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="border border-gray-200 rounded-xl px-3 py-2 text-sm">
               <option value="all">كل الحالات</option>
@@ -400,7 +401,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center text-slate-700 font-bold text-xs shrink-0">{p.member.name.charAt(0)}</div>
-                          <div><p className="font-bold text-gray-800 text-xs">{p.member.name}</p><span className={`text-[10px] px-1.5 py-0.5 rounded-full ${ROLE_COLORS[p.member.role] || 'bg-gray-100 text-gray-600'}`}>{ROLE_LABELS[p.member.role]}</span></div>
+                          <div><p className="font-bold text-gray-800 text-xs">{p.member.name}</p><span className={`text-[10px] px-1.5 py-0.5 rounded-full ${ROLE_COLORS[p.member.role] || 'bg-gray-100 text-gray-600'}`}>{roleLabel(p.member.role)}</span></div>
                         </div>
                       </td>
                       <td className="px-4 py-3 font-bold text-green-700 text-xs">{fmtMoney(p.revenue)}</td>

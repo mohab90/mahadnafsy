@@ -3,13 +3,11 @@ import { Users } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { OnlinePerformance } from '../../../../types';
+import { roleLabel } from '../../../../constants/permissions';
 
 // «توزيع العملاء»: who carries how many online clients and leads, and what they turn into — the part of «إدارة فريق الأونلاين» worth keeping (that page was
 // removed on 5 Nov 2026). Counted by the server (GET /api/admin/online-performance); nothing here names a client.
 
-const ROLE_LABEL: Record<string, string> = {
-  online_manager: 'مدير أونلاين', sales: 'سيلز', collection: 'تحصيل', support: 'خدمة عملاء', sales_collection_manager: 'مدير سيلز وتحصيل',
-};
 
 export default function OnlineLoadSection() {
   const [perf, setPerf] = useState<OnlinePerformance | null | undefined>(undefined);
@@ -56,7 +54,7 @@ export default function OnlineLoadSection() {
             {perf.byStaff.map(row => (
               <tr key={row.id}>
                 <td className="py-2 font-bold text-gray-800">{row.name}</td>
-                <td className="text-gray-500">{ROLE_LABEL[row.role] || row.role}</td>
+                <td className="text-gray-500">{roleLabel(row.role)}</td>
                 <td className="tabular-nums">{row.clients.toLocaleString('ar-EG-u-nu-latn')}</td>
                 <td className="tabular-nums">{row.leads.toLocaleString('ar-EG-u-nu-latn')}</td>
                 <td className="tabular-nums text-emerald-700">{row.converted.toLocaleString('ar-EG-u-nu-latn')}</td>

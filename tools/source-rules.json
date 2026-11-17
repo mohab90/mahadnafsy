@@ -33143,7 +33143,7 @@
    {
     "file": "admin/pages/UnifiedClientPage.tsx",
     "must": {
-     "source": "status: subscriber!\\.status === 'active' \\? 'paused' : 'active' \\}, \\['status'\\]\\)",
+     "source": "status: clientStanding\\(subscriber!\\)\\.active \\? 'paused' : 'active' \\}, \\['status'\\]\\)",
      "flags": ""
     }
    }

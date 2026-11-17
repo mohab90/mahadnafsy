@@ -166,4 +166,18 @@ async function reconvertLeadOfRestoredClient({ tenantId, subscriberId, actor = n
 /** The lead a payment came from becomes «converted» — hidden or gone, the money is never refused for it. */
 const convertLeadOfPayment = args => transitionLead({ ...args, toStatus: 'converted', includeHidden: true, missingOk: true });
 
-module.exports = { LEAD_STATUSES, convertLeadOfPayment, normalizeLeadStatus, reconvertLeadOfRestoredClient, reopenLeadOfArchivedClient, transitionLead };
+/**
+ * A payment sent to the manager for review (a collection account's new client: routes/subscriber-payments.js) is not a sale yet — the lead cannot be «converted» before the
+ * client exists — but it is not «جديد» any more either: it showed under «المتابعات» as if nobody had touched it. A lead still at «جديد» or «تم التواصل» reads
+ * «مهتم — حجز» until the review ends one way or the other; a lead already further along is left where it is.
+ */
+async function markLeadPaymentSent({ tenantId, leadId, actor = null, requestId = null, db }) {
+  const [[lead]] = await db.query('SELECT status FROM leads WHERE id=? AND tenant_id=? LIMIT 1', [leadId, tenantId]);
+  if (!lead || !['new', 'contacted'].includes(String(lead.status || '').toLowerCase())) return null;
+  return transitionLead({
+    tenantId, leadId, toStatus: 'interested_booking', actor, db, force: true,
+    reason: 'Payment sent to the manager for review', metadata: { requestId },
+  });
+}
+
+module.exports = { LEAD_STATUSES, convertLeadOfPayment, markLeadPaymentSent, normalizeLeadStatus, reconvertLeadOfRestoredClient, reopenLeadOfArchivedClient, transitionLead };
