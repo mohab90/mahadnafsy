@@ -8448,7 +8448,7 @@
    {
     "file": "client/components/CourseCertificate.tsx",
     "must": {
-     "source": "const certName  = \\(englishOnly\\(edits\\?\\.nameEn\\) \\|\\| englishOnly\\(studentNameEn\\)\\)\\.toUpperCase\\(\\);",
+     "source": ": \\(englishOnly\\(edits\\?\\.nameEn\\) \\|\\| englishOnly\\(studentNameEn\\)\\)\\.toUpperCase\\(\\);",
      "flags": ""
     }
    },
