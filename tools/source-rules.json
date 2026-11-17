@@ -15686,21 +15686,21 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatsView.tsx",
     "must": {
      "source": "const wantedPhone = openTarget \\? openTarget\\.phone : params\\.get\\('phone'\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatHeader.tsx",
     "must": {
      "source": "<WhatsAppContextCard context=\\{context\\} \\/>",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatListPanel.tsx",
     "must": {
      "source": "chat\\.courseLabel",
      "flags": ""
@@ -18929,21 +18929,21 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatsView.tsx",
     "must": {
      "source": "await loadMessages\\(active\\.jid, true\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/useReplyTemplates.ts",
     "must": {
      "source": "`\\$\\{API\\}\\/templates`",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/MessageThread.tsx",
     "must": {
      "source": "<Ticks status=\\{message\\.status\\} \\/>",
      "flags": ""
@@ -21259,28 +21259,28 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatHeader.tsx",
     "must": {
      "source": "<LeadStatusControl leadId=\\{context\\.lead\\.id\\}",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ComposerBar.tsx",
     "must": {
      "source": "<SuggestReplyButton jid=\\{active\\.jid\\}",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatsView.tsx",
     "must": {
      "source": "<ScheduledList jid=\\{active\\.jid\\}",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatsView.tsx",
     "must": {
      "source": "<CampaignDialog jids=\\{\\[\\.\\.\\.picked\\]\\}",
      "flags": ""

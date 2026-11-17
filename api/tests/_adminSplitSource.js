@@ -35,4 +35,11 @@ function dashboardSource() {
   return ['admin/pages/Dashboard.tsx', ...parts].map(read).join('\n');
 }
 
-module.exports = { PAYMENT_MODAL, paymentModalSource, dashboardSource };
+/** «واتساب» (the rep's own WhatsApp): WhatsAppWebTab.tsx and the parts it was split into (whatsapp/web/), as one text. */
+function whatsappWebSource() {
+  const dir = path.join(ROOT, 'admin', 'pages', 'dashboard', 'tabs', 'whatsapp', 'web');
+  const parts = fs.readdirSync(dir).filter(name => /\.tsx?$/.test(name)).sort().map(name => `admin/pages/dashboard/tabs/whatsapp/web/${name}`);
+  return ['admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx', ...parts].map(read).join('\n');
+}
+
+module.exports = { PAYMENT_MODAL, paymentModalSource, dashboardSource, whatsappWebSource };
