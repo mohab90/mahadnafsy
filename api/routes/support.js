@@ -17,6 +17,7 @@ const outbox = require('../lib/outbox');
 const { createNotification, insertNotification } = require('../lib/notification');
 const { clientChatState, markConversationOpen } = require('../lib/ticketChat');
 const { notifyClientMessage } = require('../lib/ticketAlerts');
+const { checkTicketImage, attachTicketImage, ticketAttachmentList, ticketAttachmentImage, discardObject } = require('../lib/ticketAttachments');
 const { KINDS: ESCALATION_KINDS, repeatsOf, kindOf, notificationFor } = require('../lib/ticketEscalation');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
 const { hasPermission, PERMISSIONS } = require('../constants/permissions');
@@ -544,8 +545,20 @@ router.get('/api/admin/tickets/:id', requireAuth, requireAdminOrStaff, requirePe
         title: row.title || '', date: row.date, courseItem: row.bundle_id ? `bundle:${row.bundle_id}` : (row.course_id || ''),
       }));
     }
-    res.json({ ...t, sla: slaFlag(t), replies, timeline, linked, chat, refundablePayments });
+    const attachments = await ticketAttachmentList(pool, { tenantId: req.tenantId, ticketId: t.id });
+    res.json({ ...t, sla: slaFlag(t), replies, timeline, linked, chat, refundablePayments, attachments });
   } catch (e) { logger.error('[cs/detail]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
+// The picture a client attached, for the inbox drawer (asked on click, never in a list).
+router.get('/api/admin/tickets/:id/attachments/:attachmentId', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+  try {
+    const [[t]] = await pool.query('SELECT * FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [req.params.id, req.tenantId]);
+    if (!canAccessTicket(req, t)) return res.status(404).json({ error: 'Not found' });
+    const image = await ticketAttachmentImage(pool, { tenantId: req.tenantId, ticketId: t.id, attachmentId: req.params.attachmentId });
+    if (!image) return res.status(404).json({ error: 'الصورة مش موجودة' });
+    res.json({ image });
+  } catch (e) { logger.error('[cs/attachment]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 // ── CREATE (staff, e.g. phone/whatsapp intake) ───────────────────────────────
@@ -1366,12 +1379,14 @@ router.delete('/api/admin/tickets/:id', requireAuth, requireAdmin, async (req, r
 
 // ── CLIENT: submit + list own tickets (auto-routed) ──────────────────────────
 router.post('/api/me/tickets', requireAuth, async (req, res) => {
-  let conn;
+  let conn; let bucketKey = null;
   try {
     const subject = cleanText(req.body.subject, TEXT_LIMITS.subject);
     const body = cleanText(req.body.body, TEXT_LIMITS.body);
     const { category } = req.body;
     if (!subject || !body) return res.status(400).json({ error: 'subject and body required' });
+    let image;
+    try { image = checkTicketImage(req.body.image); } catch (error) { return res.status(error.statusCode).json({ error: error.message, code: error.code }); }
     conn = await pool.getConnection(); await conn.beginTransaction();
     const sub = await findSubscriberForIdentity(req.tenantId, req.user, conn, true);
     const email = sub?.email || req.user.email;
@@ -1379,10 +1394,11 @@ router.post('/api/me/tickets', requireAuth, async (req, res) => {
       tenantId: req.tenantId, subscriberId: sub?.id, email, name: sub?.name || req.user.name,
       subject, body, category, channel: 'user_dashboard', actor: { id: null, name: sub?.name || email },
     });
+    bucketKey = await attachTicketImage(conn, { tenantId: req.tenantId, ticketId: r.id, dataUrl: image });
     await conn.commit(); conn.release(); conn = null;
     notifyClientMessage({ tenantId: req.tenantId, ticketId: r.id, subject, who: sub?.name || req.user.name || email, text: body, isNew: true, assigneeId: r.assignee?.id }).catch(() => {});
     res.json({ ok: true, id: r.id });
-  } catch (e) { if (conn) { await conn.rollback().catch(() => {}); conn.release(); } logger.error('[me/tickets create]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+  } catch (e) { if (conn) { await conn.rollback().catch(() => {}); conn.release(); } await discardObject(bucketKey); logger.error('[me/tickets create]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 router.get('/api/me/tickets', requireAuth, async (req, res) => {
@@ -1415,8 +1431,22 @@ router.get('/api/me/tickets/:id', requireAuth, async (req, res) => {
     if (req.query.live === '1') await markConversationOpen(pool, req.tenantId, t.id).catch(() => {});
     const [replies] = await pool.query(
       'SELECT author_type, author_name, body, created_at FROM ticket_replies WHERE ticket_id=? AND tenant_id=? AND is_internal=0 ORDER BY created_at ASC', [req.params.id, req.tenantId]);
-    res.json({ id: t.id, subject: t.subject, body: t.body, status: t.status, category: t.category, priority: t.priority, created_at: t.created_at, replies });
+    const attachments = await ticketAttachmentList(pool, { tenantId: req.tenantId, ticketId: t.id });
+    res.json({ id: t.id, subject: t.subject, body: t.body, status: t.status, category: t.category, priority: t.priority, created_at: t.created_at, replies, attachments });
   } catch (e) { logger.error('[me/ticket detail]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
+// Client: the picture they attached to their own ticket.
+router.get('/api/me/tickets/:id/attachments/:attachmentId', requireAuth, async (req, res) => {
+  try {
+    const subscriber = await findSubscriberForIdentity(req.tenantId, req.user);
+    const email = normalizedEmail(subscriber?.email || req.user.email);
+    const [[t]] = await pool.query('SELECT id, subscriber_id, subscriber_email FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [req.params.id, req.tenantId]);
+    if (!ownsTicket(t, subscriber, email)) return res.status(404).json({ error: 'Not found' });
+    const image = await ticketAttachmentImage(pool, { tenantId: req.tenantId, ticketId: t.id, attachmentId: req.params.attachmentId });
+    if (!image) return res.status(404).json({ error: 'الصورة مش موجودة' });
+    res.json({ image });
+  } catch (e) { logger.error('[me/ticket attachment]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 // Client: reply to own ticket (re-opens it + notifies the assigned agent).
