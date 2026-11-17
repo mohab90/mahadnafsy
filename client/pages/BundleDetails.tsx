@@ -201,7 +201,7 @@ const BundleDetails: React.FC = () => {
             <WhyPathSection content={content} separateTotal={separateTotal} pathPrice={priceAvailable ? currentPrice : 0} currencySymbol={currencySymbol} count={stations.length} />
 
             <CertificateShowcase
-              course={{ titleEn: bundle.titleEn, instructor: content['bundleDetails.cert.instructorName'] || 'معهد الدراسات النفسية' }}
+              course={{ title: bundle.title, titleEn: bundle.titleEn, instructor: content['bundleDetails.cert.instructorName'] || 'معهد الدراسات النفسية' }}
               content={{ ...content, 'courseDetails.cert.previewBtn': content['bundleDetails.cert.previewBtn'] || 'معاينة الشهادة' }}
               subtitle="شهادة لكل دبلومة تخلصها، وفي آخر المسار شهادة مجمعة باسمك — ودي شكلها بالظبط."
               onPreview={() => setCertModalOpen(true)}
@@ -266,7 +266,7 @@ const BundleDetails: React.FC = () => {
           courseName={bundle.title}
           courseNameEn={bundle.titleEn}
           instructorName={content['bundleDetails.cert.instructorName'] || 'معهد الدراسات النفسية'}
-          certNumber="SAMPLE-2025"
+          certNumber="نموذج"
           issuedAt={new Date().toLocaleDateString('ar-EG-u-nu-latn', { timeZone: CAIRO_TIME_ZONE })}
           onClose={() => setCertModalOpen(false)}
           sample

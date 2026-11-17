@@ -39,9 +39,9 @@ const CourseCertificate: React.FC<CourseCertificateProps> = ({
   useEscapeKey(onClose);
   // Never the Arabic name or title: a certificate lacking either is not shown. The desk's
   // own change on this certificate comes first, as it does on the server's page.
-  const certName  = (englishOnly(edits?.nameEn) || englishOnly(studentNameEn)).toUpperCase();
-  // A sample for a course with no English title yet still shows the sheet, with a stand-in title.
-  const certCourse = englishOnly(edits?.courseEn) || englishOnly(courseNameEn) || englishOnly(courseName) || (sample ? 'Course Title' : '');
+  // A sample stands in for the visitor in Arabic («اسمك هنا», the course's own title — 16 Nov 2026 report, suggestion 17).
+  const certName  = sample ? 'اسمك هنا' : (englishOnly(edits?.nameEn) || englishOnly(studentNameEn)).toUpperCase();
+  const certCourse = englishOnly(edits?.courseEn) || englishOnly(courseNameEn) || englishOnly(courseName) || (sample ? (String(courseName || '').trim() || 'اسم الكورس') : '');
   const typedDuration = String(edits?.duration ?? '').replace(/\s+/g, ' ').trim();
   const duration = typedDuration
     ? (/[\u0600-\u06FF]/.test(typedDuration) ? '' : typedDuration)
@@ -106,7 +106,7 @@ const CourseCertificate: React.FC<CourseCertificateProps> = ({
         {/* Toolbar */}
         <div className="flex justify-between items-center gap-3 mb-3">
           {sample ? (
-            <p dir="rtl" className="text-sm font-bold text-white">نموذج الشهادة — اسمك بالإنجليزي بيتكتب مكان «STUDENT NAME»</p>
+            <p dir="rtl" className="text-sm font-bold text-white">نموذج الشهادة — شهادتك بتطلع باسمك واسم الكورس بالإنجليزي مكان «اسمك هنا»</p>
           ) : (
             <button
               onClick={handlePrint}

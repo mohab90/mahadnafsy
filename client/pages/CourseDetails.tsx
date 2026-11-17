@@ -525,7 +525,7 @@ const CourseDetails: React.FC = () => {
           courseName={course.title}
           courseNameEn={course.titleEn}
           instructorName={course.instructor || globalContent['courseDetails.cert.instructorName'] || 'معهد الدراسات النفسية'}
-          certNumber="SAMPLE-2025"
+          certNumber="نموذج"
           issuedAt={new Date().toLocaleDateString('ar-EG-u-nu-latn', { timeZone: CAIRO_TIME_ZONE })}
           onClose={() => setCertModalOpen(false)}
           sample

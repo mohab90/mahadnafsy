@@ -127,8 +127,10 @@ export const InstructorSection: React.FC<{ course: Course; therapists: Therapist
 };
 
 /** The certificate itself, as the graduate receives it — with this course's name on it. */
-export const CertificateShowcase: React.FC<{ course: { titleEn?: string; hours?: number; instructor?: string }; content: Content; onPreview: () => void; subtitle?: string }> = ({ course, content, onPreview, subtitle }) => {
-  const english = /[A-Za-z]/.test(course.titleEn || '') && !/[؀-ۿ]/.test(course.titleEn || '') ? course.titleEn!.trim() : 'Course Title';
+// The sample speaks Arabic where it stands in for the visitor (16 Nov 2026 report, suggestion 17: «STUDENT NAME / Course Title / SAMPLE» in English cost trust):
+// «اسمك هنا», the course's own name, «نموذج». The certificate itself is issued with the English name and title.
+export const CertificateShowcase: React.FC<{ course: { title?: string; titleEn?: string; hours?: number; instructor?: string }; content: Content; onPreview: () => void; subtitle?: string }> = ({ course, content, onPreview, subtitle }) => {
+  const english = /[A-Za-z]/.test(course.titleEn || '') && !/[؀-ۿ]/.test(course.titleEn || '') ? course.titleEn!.trim() : (course.title || '').trim() || 'اسم الكورس';
   const scale = 0.42;
   const points = [
     { icon: QrCode, title: 'كود تحقق على كل شهادة', text: 'أي جهة شغل تقدر تتأكد من شهادتك من موقع المعهد في ثواني.' },
@@ -155,7 +157,7 @@ export const CertificateShowcase: React.FC<{ course: { titleEn?: string; hours?:
         <button type="button" onClick={onPreview} aria-label={content['courseDetails.cert.previewBtn'] || 'معاينة الشهادة'} className="group relative mx-auto block rotate-[-2.5deg] rounded-md shadow-[0_40px_70px_-30px_rgba(0,0,0,.8)] ring-4 ring-white/10 transition hover:rotate-0">
           <span dir="ltr" className="block overflow-hidden rounded-md" style={{ width: CERT_W * scale, height: CERT_H * scale }}>
             <span className="block" style={{ width: CERT_W, height: CERT_H, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-              <CertificateSheet lazy certName="STUDENT NAME" certCourse={english} duration={course.hours ? `${course.hours} Hours` : ''} trainer={course.instructor || ''} certNumber="SAMPLE" issuedAt="" qrUrl="" />
+              <CertificateSheet lazy certName="اسمك هنا" certCourse={english} duration={course.hours ? `${course.hours} Hours` : ''} trainer={course.instructor || ''} certNumber="نموذج" issuedAt="" qrUrl="" />
             </span>
           </span>
           <span className="absolute inset-x-3 bottom-3 rounded-xl bg-ink/85 px-3 py-2 text-center text-xs font-black text-white opacity-0 backdrop-blur transition group-hover:opacity-100 group-focus-visible:opacity-100">اضغط للمعاينة بالحجم الكامل</span>
