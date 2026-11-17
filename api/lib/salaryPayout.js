@@ -32,7 +32,7 @@ async function employeeDue(db, { tenantId, staffId, year, month, lock = false })
       WHERE pi.tenant_id = ? AND pi.staff_id = ? AND pr.year = ? AND pr.month = ? AND pr.status IN ('APPROVED', 'PAID')
       ORDER BY pr.status = 'APPROVED' DESC LIMIT 1${lock ? ' FOR UPDATE' : ''}`,
     [tenantId, staffId, year, month]);
-  if (!slip) return { payee: 'employee', staffId, year, month, found: false, net: 0, paid: 0, remaining: 0, currency: 'EGP', payable: false, reason: 'مفيش مرتب معتمد للموظف ده في الشهر ده' };
+  if (!slip) return { payee: 'employee', staffId, year, month, found: false, net: 0, paid: 0, remaining: 0, currency: 'EGP', payable: false, reason: `مفيش مرتب معتمد للموظف ده في شهر ${month}/${year} — HR يحسب المسير ويعتمده الأول` };
   const [[paid]] = await db.query(
     "SELECT COALESCE(SUM(amount), 0) AS total FROM salary_payouts WHERE tenant_id = ? AND payee_type = 'employee' AND payroll_item_id = ? AND voided_at IS NULL", [tenantId, slip.item_id]);
   const net = round2(slip.net_salary);

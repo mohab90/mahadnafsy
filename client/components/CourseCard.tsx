@@ -64,7 +64,7 @@ const CourseCard: React.FC<CourseCardProps> = ({ course, currency, topSeller, cl
           )}
           {students > 0 && <span className="inline-flex items-center gap-1"><Users size={14} className="text-primary-700" />{students.toLocaleString('ar-EG-u-nu-latn')} متدرب</span>}
           {course.duration && <span className="inline-flex items-center gap-1"><BookOpen size={14} className="text-primary-700" />{course.duration}</span>}
-          <span className="rounded-full bg-paper px-2.5 py-0.5 text-[12px] text-muted-strong ring-1 ring-line">{course.type === 'Mix' ? 'مسجل + لايف' : course.type === 'Live' ? 'بث مباشر' : 'مسجل'}</span>
+          <span className="rounded-full bg-paper px-2.5 py-0.5 text-[12px] text-muted-strong ring-1 ring-line">{course.type === 'Mix' ? 'محاضرات مسجلة + لايف' : course.type === 'Live' ? 'بث مباشر' : 'محاضرات مسجلة'}</span>
         </div>
         <h3 className="text-[19px] font-black leading-snug text-ink"><Link to={href} className="hover:text-primary-700">{course.title.trim()}</Link></h3>
         {blurb && <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted">{blurb}</p>}
