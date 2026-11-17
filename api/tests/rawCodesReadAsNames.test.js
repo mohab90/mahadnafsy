@@ -51,3 +51,17 @@ test('an order note that is the checkout details leaves the note empty, a typed 
   assert.equal(branches.plainNote(null), '');
   assert.match(branches.plainNote('تحويل لفرع DAQQI'), /فرع الدقي/);
 });
+
+test('a source reads as its name when the system knows it, and free text nobody mapped stays null so a screen can show what was typed', { skip }, () => {
+  assert.equal(sources.knownSourceName('referral'), 'توصية');
+  assert.equal(sources.knownSourceName('checkout_intent'), sources.LEAD_SOURCE_NAMES.checkout_intent);
+  assert.equal(sources.knownSourceName('ci-burst-smoke'), null);
+});
+
+test('a lead\'s contacts come newest first, a tie on the date broken by the order the server sent them (oldest first)', { skip }, () => {
+  const { communicationsNewestFirst } = load('admin/pages/dashboard/tabs/leadUtils.ts');
+  const sent = [{ id: 'a', date: '2026-11-10T12:00:00Z' }, { id: 'b', date: '2026-11-10T12:00:00Z' }, { id: 'c', date: '2026-11-09T12:00:00Z' }];
+  assert.deepEqual(communicationsNewestFirst(sent).map(item => item.id), ['b', 'a', 'c']);
+  assert.deepEqual(communicationsNewestFirst(undefined), []);
+  assert.deepEqual(sent.map(item => item.id), ['a', 'b', 'c'], 'the list the screen holds is not reordered');
+});
