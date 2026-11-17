@@ -139,6 +139,9 @@ export default function FinancialTab({ notify, branchFilter }: {
   const branchName = branchFilter === 'tagamoa' ? 'التجمع' : 'الدقي';
   const {
     allProofs,
+    proofCounts,
+    moreProofs,
+    loadOlderProofs,
     proofsLoading,
     proofFilter,
     setProofFilter,
@@ -603,6 +606,9 @@ export default function FinancialTab({ notify, branchFilter }: {
           proofFilter={proofFilter}
           setProofFilter={setProofFilter}
           pendingProofsCount={pendingProofsCount}
+          proofCounts={proofCounts}
+          moreProofs={moreProofs}
+          loadOlderProofs={loadOlderProofs}
           loadAllProofs={loadAllProofs}
           proofImages={proofImages}
           loadProofImg={loadProofImg}

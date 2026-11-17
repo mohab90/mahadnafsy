@@ -13,6 +13,8 @@ interface UsePaymentProofsReviewArgs {
   branchFilter?: string;
 }
 
+const PROOF_PAGE = 200;
+
 export function usePaymentProofsReview({
   notify,
   reloadSubscribers,
@@ -26,11 +28,19 @@ export function usePaymentProofsReview({
   const [proofsReviewLoading, setProofsReviewLoading] = useState(false);
   const [proofImages, setProofImages] = useState<Record<string, string>>({});
 
+  // A page at a time, the open ones first (the server held the newest 500); the counts are the database's over every receipt.
+  const [proofCounts, setProofCounts] = useState<Record<string, number>>({});
+  const [moreProofs, setMoreProofs] = useState(false);
   const loadAllProofs = useCallback(async () => {
     setProofsLoading(true);
     try {
-      const rows = await mysqlAdmin.listPaymentProofs(undefined, branchFilter) as unknown as PaymentProof[];
+      const [rows, counts] = await Promise.all([
+        mysqlAdmin.listPaymentProofs({ branch: branchFilter, limit: PROOF_PAGE }) as unknown as Promise<PaymentProof[]>,
+        mysqlAdmin.countPaymentProofs(branchFilter),
+      ]);
       setAllProofs(rows);
+      setMoreProofs(rows.length === PROOF_PAGE);
+      setProofCounts(counts.byStatus || {});
     } catch {
       notify('error', 'تعذر تحميل إيصالات الدفع من السيرفر.');
     } finally {
@@ -41,6 +51,18 @@ export function usePaymentProofsReview({
   useEffect(() => {
     loadAllProofs();
   }, [loadAllProofs]);
+  const loadOlderProofs = useCallback(async () => {
+    setProofsLoading(true);
+    try {
+      const rows = await mysqlAdmin.listPaymentProofs({ branch: branchFilter, limit: PROOF_PAGE, offset: allProofs?.length || 0 }) as unknown as PaymentProof[];
+      setAllProofs(previous => [...(previous || []), ...rows]);
+      setMoreProofs(rows.length === PROOF_PAGE);
+    } catch {
+      notify('error', 'تعذر تحميل إيصالات أقدم.');
+    } finally {
+      setProofsLoading(false);
+    }
+  }, [allProofs, branchFilter, notify]);
 
   const loadProofImg = (id: string) => {
     if (proofImages[id]) return;
@@ -88,12 +110,15 @@ export function usePaymentProofsReview({
   };
 
   const pendingProofsCount = useMemo(
-    () => allProofs ? allProofs.filter((proof) => proof.status === 'PENDING').length : 0,
-    [allProofs],
+    () => Number(proofCounts.PENDING) || 0,
+    [proofCounts],
   );
 
   return {
     allProofs,
+    proofCounts,
+    moreProofs,
+    loadOlderProofs,
     proofsLoading,
     proofFilter,
     setProofFilter,

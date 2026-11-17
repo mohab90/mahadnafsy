@@ -105,17 +105,23 @@ const AUDIT_PROBLEMS = Object.freeze({
 async function auditRequests(tenantId) {
   const pricing = await loadPricing(tenantId);
   const agreedPrices = await certificatePrices(pool, { tenantId });
-  const [rows] = await pool.query(
-    `SELECT cr.id, cr.type, cr.custom_name, cr.status, cr.price, cr.paid_amount, cr.currency, cr.nationality, cr.course_id, cr.requested_at,
-            s.name AS subscriber_name, s.client_code,
-            (SELECT COUNT(*) FROM payments p WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id) AS payment_rows,
-            (SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id
-               AND p.status='paid' AND p.deleted_at IS NULL AND UPPER(p.currency)=UPPER(COALESCE(cr.currency,'EGP'))) AS linked_paid,
-            (SELECT COUNT(*) FROM payments p WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id
-               AND p.status='paid' AND p.deleted_at IS NULL AND UPPER(p.currency)<>UPPER(COALESCE(cr.currency,'EGP'))) AS other_currency
-       FROM certificate_requests cr
-       LEFT JOIN subscribers s ON s.id=cr.subscriber_id AND s.tenant_id=cr.tenant_id
-      WHERE cr.tenant_id=? ORDER BY cr.requested_at DESC LIMIT 5000`, [tenantId]);
+  // Every request, a page of 2,000 at a time (it checked the newest 5,000 and called that all — 18 Nov 2026).
+  const rows = [];
+  for (let offset = 0; ; offset += 2000) {
+    const [page] = await pool.query(
+      `SELECT cr.id, cr.type, cr.custom_name, cr.status, cr.price, cr.paid_amount, cr.currency, cr.nationality, cr.course_id, cr.requested_at,
+              s.name AS subscriber_name, s.client_code,
+              (SELECT COUNT(*) FROM payments p WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id) AS payment_rows,
+              (SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id
+                 AND p.status='paid' AND p.deleted_at IS NULL AND UPPER(p.currency)=UPPER(COALESCE(cr.currency,'EGP'))) AS linked_paid,
+              (SELECT COUNT(*) FROM payments p WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id
+                 AND p.status='paid' AND p.deleted_at IS NULL AND UPPER(p.currency)<>UPPER(COALESCE(cr.currency,'EGP'))) AS other_currency
+         FROM certificate_requests cr
+         LEFT JOIN subscribers s ON s.id=cr.subscriber_id AND s.tenant_id=cr.tenant_id
+        WHERE cr.tenant_id=? ORDER BY cr.requested_at DESC, cr.id DESC LIMIT 2000 OFFSET ?`, [tenantId, offset]);
+    rows.push(...page);
+    if (page.length < 2000) break;
+  }
   const issues = [];
   for (const row of rows) {
     const currency = String(row.currency || 'EGP').toUpperCase();

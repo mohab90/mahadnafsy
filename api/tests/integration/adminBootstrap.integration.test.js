@@ -127,7 +127,7 @@ test('an account that may read only the receipts gets only those pieces: null ex
   for (const key of ['/admin/staff', '/admin/courses?limit=500', '/admin/therapists', '/admin/content', '/admin/community/posts']) {
     assert.equal(boot.body.pieces[key], null, `${key}: no permission for it`);
   }
-  assert.notEqual(boot.body.pieces['/admin/payment-proofs?status=PENDING'], null, 'view_financial opens the receipts');
+  assert.notEqual(boot.body.pieces['/admin/payment-proofs?countOnly=1'], null, 'view_financial opens the receipts');
 });
 
 test('a signed-in account that is not staff is given only what its own routes give anybody, and a signed-out request is refused', { skip }, async () => {
@@ -143,7 +143,7 @@ test('a signed-in account that is not staff is given only what its own routes gi
       if (own.status >= 400) assert.equal(piece, null, `${set} ${key}`);
       else assert.deepEqual(plain(piece), plain(own.body), `${set} ${key}`);
     }
-    for (const key of ['/admin/staff', '/admin/courses?limit=500', '/admin/content', '/admin/payment-proofs?status=PENDING', '/admin/leads/stats', '/admin/overview/revenue']) {
+    for (const key of ['/admin/staff', '/admin/courses?limit=500', '/admin/content', '/admin/payment-proofs?countOnly=1', '/admin/leads/stats', '/admin/overview/revenue']) {
       if (key in boot.body.pieces) assert.equal(boot.body.pieces[key], null, key);
     }
   }

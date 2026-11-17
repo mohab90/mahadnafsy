@@ -72,7 +72,7 @@ const canRetry = (options: RequestInit): boolean => {
 const BOOTSTRAP_CORE = [
   '/admin/staff', '/admin/content', '/admin/consultations?limit=500', '/admin/courses?limit=500', '/admin/bundles?limit=500', '/admin/therapists',
   '/admin/notification-settings', '/admin/community/posts', '/community/library', '/community/videos', '/community/events', '/admin/inbox', '/branches',
-  '/staff/announcements/pending', '/admin/hr/staff-messages/inbox', '/admin/notifications', '/admin/payment-proofs?status=PENDING', '/admin/online-users',
+  '/staff/announcements/pending', '/admin/hr/staff-messages/inbox', '/admin/notifications', '/admin/payment-proofs?countOnly=1', '/admin/online-users',
 ];
 const BOOTSTRAP_OVERVIEW = ['/admin/leads/stats', '/admin/leads/followups-due', '/admin/subscribers/stats?overview=1', '/admin/overview/revenue', '/admin/overview/board'];
 const BOOTSTRAP_MAX_AGE_MS = 10_000;
@@ -1373,13 +1373,20 @@ export const mysqlAdmin = {
   getNotificationSettings: () => apiFetch<AR[]>('/admin/notification-settings', {}, A),
 
   // ── Payment Proofs ──
-  listPaymentProofs: (status?: 'PENDING' | 'APPROVED' | 'REJECTED', branch?: string) => {
+  /** A page of receipts, the open ones first; or one client's (subscriberId). */
+  listPaymentProofs: (opts: { status?: 'PENDING' | 'APPROVED' | 'REJECTED'; branch?: string; subscriberId?: string; limit?: number; offset?: number } = {}) => {
     const params = new URLSearchParams();
-    if (status) params.set('status', status);
-    if (branch) params.set('branch', branch);
+    if (opts.status) params.set('status', opts.status);
+    if (opts.branch) params.set('branch', opts.branch);
+    if (opts.subscriberId) params.set('subscriber_id', opts.subscriberId);
+    if (opts.limit) params.set('limit', String(opts.limit));
+    if (opts.offset) params.set('offset', String(opts.offset));
     const query = params.toString();
     return apiFetch<AR[]>(`/admin/payment-proofs${query ? `?${query}` : ''}`, {}, A);
   },
+  /** How many receipts in each state, over all of them in reach. */
+  countPaymentProofs: (branch?: string) =>
+    apiFetch<{ count: number; byStatus: Record<string, number> }>(`/admin/payment-proofs?countOnly=1${branch ? `&branch=${encodeURIComponent(branch)}` : ''}`, {}, A),
   getPaymentProofImage: (id: string, branch?: string) =>
     apiFetch<{ image: string | null; url?: string | null }>(`/admin/payment-proofs/${id}/image${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`, {}, A),
   reviewPaymentProof: (id: string, action: 'approve' | 'reject', reviewer_note?: string, branch?: string) =>

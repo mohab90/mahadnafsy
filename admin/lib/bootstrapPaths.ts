@@ -12,11 +12,11 @@ export function accountingPaths(branch: string, today = cairoDateOnly(), month =
     return [
       '/admin/receipts/gaps', `/admin/finance/boxes?branch=${branch}`,
       `/admin/payments/review?status=pending&limit=1&branch=${branch}`, '/admin/subscribers/stats',
-      '/admin/expense-categories', `/admin/payment-proofs?branch=${branch}`, `/admin/financial/pnl?from=2000-01-01&to=${today}&branch=${branch}`,
+      '/admin/expense-categories', `/admin/payment-proofs?branch=${branch}&limit=200`, `/admin/payment-proofs?countOnly=1&branch=${branch}`, `/admin/financial/pnl?from=2000-01-01&to=${today}&branch=${branch}`,
     ];
   }
   return [
-    '/admin/receipts/gaps', '/admin/subscribers/stats', '/admin/expense-categories', '/admin/expenses/page?limit=1&offset=0', '/admin/payment-proofs',
+    '/admin/receipts/gaps', '/admin/subscribers/stats', '/admin/expense-categories', '/admin/expenses/page?limit=1&offset=0', '/admin/payment-proofs?limit=200', '/admin/payment-proofs?countOnly=1',
     `/admin/finance/revenue-breakdown?month=${month}`, `/admin/financial/pnl?from=2000-01-01&to=${today}`,
   ];
 }

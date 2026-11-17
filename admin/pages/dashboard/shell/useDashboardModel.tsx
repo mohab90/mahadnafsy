@@ -291,8 +291,8 @@ export function useDashboardModel() {
   // Fetch pending payment proofs count once on mount (for sidebar badge)
   useEffect(() => {
     if (!isAdmin) return;
-    mysqlAdmin.listPaymentProofs('PENDING').then(rows => {
-      setPendingProofsCount(Array.isArray(rows) ? rows.length : 0);
+    mysqlAdmin.countPaymentProofs().then(counts => {
+      setPendingProofsCount(Number(counts?.byStatus?.PENDING) || 0);
     }).catch(() => {});
   }, [isAdmin]);
   const setRouteTab = useCallback((tab: TabKey) => {

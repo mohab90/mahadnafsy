@@ -39,7 +39,7 @@ const CORE = period => [
   ['/staff/announcements/pending', '../routes/staff-announcements', '/api/staff/announcements/pending', {}],
   ['/admin/hr/staff-messages/inbox', '../routes/hr/staffprofile', '/api/admin/hr/staff-messages/inbox', {}],
   ['/admin/notifications', '../routes/notifications', '/api/admin/notifications', {}],
-  ['/admin/payment-proofs?status=PENDING', '../routes/payment-proofs', '/api/admin/payment-proofs', { status: 'PENDING' }],
+  ['/admin/payment-proofs?countOnly=1', '../routes/payment-proofs', '/api/admin/payment-proofs', { countOnly: '1' }],
   ['/admin/online-users', '../routes/admin/catalog', '/api/admin/online-users', {}],
   ...(period ? [[`/admin/sales-targets?period=${encodeURIComponent(period)}`, '../routes/analytics/sales', '/api/admin/sales-targets', { period }]] : []),
 ];
@@ -62,14 +62,16 @@ const ACCOUNTING = (today, month, branch) => (branch ? [
   [`/admin/payments/review?status=pending&limit=1&branch=${branch}`, '../routes/payments', '/api/admin/payments/review', { status: 'pending', limit: '1', branch }],
   ['/admin/subscribers/stats', '../routes/admin/stafflists', '/api/admin/subscribers/stats', {}],
   ['/admin/expense-categories', '../routes/admin-operations', '/api/admin/expense-categories', {}],
-  [`/admin/payment-proofs?branch=${branch}`, '../routes/payment-proofs', '/api/admin/payment-proofs', { branch }],
+  [`/admin/payment-proofs?branch=${branch}&limit=200`, '../routes/payment-proofs', '/api/admin/payment-proofs', { branch, limit: '200' }],
+  [`/admin/payment-proofs?countOnly=1&branch=${branch}`, '../routes/payment-proofs', '/api/admin/payment-proofs', { countOnly: '1', branch }],
   [`/admin/financial/pnl?from=2000-01-01&to=${today}&branch=${branch}`, '../routes/analytics/financial', '/api/admin/financial/pnl', { from: '2000-01-01', to: today, branch }],
 ] : [
   ['/admin/receipts/gaps', '../routes/misc/receiptGaps', '/api/admin/receipts/gaps', {}],
   ['/admin/subscribers/stats', '../routes/admin/stafflists', '/api/admin/subscribers/stats', {}],
   ['/admin/expense-categories', '../routes/admin-operations', '/api/admin/expense-categories', {}],
   ['/admin/expenses/page?limit=1&offset=0', '../routes/admin-operations', '/api/admin/expenses/page', { limit: '1', offset: '0' }],
-  ['/admin/payment-proofs', '../routes/payment-proofs', '/api/admin/payment-proofs', {}],
+  ['/admin/payment-proofs?limit=200', '../routes/payment-proofs', '/api/admin/payment-proofs', { limit: '200' }],
+  ['/admin/payment-proofs?countOnly=1', '../routes/payment-proofs', '/api/admin/payment-proofs', { countOnly: '1' }],
   [`/admin/finance/revenue-breakdown?month=${month}`, '../routes/finance-payments-register', '/api/admin/finance/revenue-breakdown', { month }],
   [`/admin/financial/pnl?from=2000-01-01&to=${today}`, '../routes/analytics/financial', '/api/admin/financial/pnl', { from: '2000-01-01', to: today }],
 ]);

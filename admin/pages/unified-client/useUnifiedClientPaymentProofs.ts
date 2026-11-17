@@ -27,11 +27,9 @@ export function useUnifiedClientPaymentProofs({
 
   const loadClientProofs = () => {
     if (!subscriber) return;
-    mysqlAdmin.listPaymentProofs()
+    mysqlAdmin.listPaymentProofs({ subscriberId: subscriber.id, limit: 500 })
       .then(rows => {
-        const filtered = (rows as unknown as PaymentProof[])
-          .filter(proof => proof.subscriber_id === subscriber.id);
-        setClientProofs(filtered);
+        setClientProofs(rows as unknown as PaymentProof[]);
         setClientProofsLoaded(true);
       })
       .catch(() => setClientProofsLoaded(true));
@@ -45,10 +43,11 @@ export function useUnifiedClientPaymentProofs({
     setClientProofsLoaded(false);
     if (!isSubscriber || !subscriberId) return undefined;
     let alive = true;
-    mysqlAdmin.listPaymentProofs()
+    // This client's receipts, asked of the server (they were looked for in the newest 500 of everyone's).
+    mysqlAdmin.listPaymentProofs({ subscriberId, limit: 500 })
       .then(rows => {
         if (!alive) return;
-        setClientProofs((rows as unknown as PaymentProof[]).filter(proof => proof.subscriber_id === subscriberId));
+        setClientProofs(rows as unknown as PaymentProof[]);
         setClientProofsLoaded(true);
       })
       .catch(() => { if (alive) setClientProofsLoaded(true); });

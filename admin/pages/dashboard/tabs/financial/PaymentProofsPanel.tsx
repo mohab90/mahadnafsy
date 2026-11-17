@@ -12,6 +12,10 @@ interface PaymentProofsPanelProps {
   proofFilter: ProofFilter;
   setProofFilter: React.Dispatch<React.SetStateAction<ProofFilter>>;
   pendingProofsCount: number;
+  /** Each state's count over every receipt (the server's). */
+  proofCounts: Record<string, number>;
+  moreProofs: boolean;
+  loadOlderProofs: () => void;
   loadAllProofs: () => void;
   proofImages: Record<string, string>;
   loadProofImg: (id: string) => void;
@@ -49,6 +53,9 @@ export function PaymentProofsPanel({
   proofFilter,
   setProofFilter,
   pendingProofsCount,
+  proofCounts,
+  moreProofs,
+  loadOlderProofs,
   loadAllProofs,
   proofImages,
   loadProofImg,
@@ -66,7 +73,7 @@ export function PaymentProofsPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-bold text-gray-800">إيصالات التحويل المرسلة من العملاء</p>
-          <p className="text-xs text-gray-500">{visible.length} إيصال ظاهر</p>
+          <p className="text-xs text-gray-500">{visible.length.toLocaleString('ar-EG-u-nu-latn')} إيصال ظاهر من {(proofFilter === 'ALL' ? Object.values(proofCounts).reduce((sum, n) => sum + n, 0) : Number(proofCounts[proofFilter]) || 0).toLocaleString('ar-EG-u-nu-latn')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {(['PENDING', 'APPROVED', 'REJECTED', 'ALL'] as const).map((filter) => (
@@ -80,7 +87,7 @@ export function PaymentProofsPanel({
                   : 'border-gray-200 bg-white text-gray-500 hover:bg-gray-50'
               }`}
             >
-              {FILTER_LABELS[filter]}{filter === 'PENDING' && pendingProofsCount > 0 ? ` (${pendingProofsCount})` : ''}
+              {FILTER_LABELS[filter]}{filter === 'PENDING' && pendingProofsCount > 0 ? ` (${pendingProofsCount.toLocaleString('ar-EG-u-nu-latn')})` : filter !== 'PENDING' && filter !== 'ALL' && proofCounts[filter] ? ` (${Number(proofCounts[filter]).toLocaleString('ar-EG-u-nu-latn')})` : ''}
             </button>
           ))}
           <button
@@ -235,6 +242,12 @@ export function PaymentProofsPanel({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+      {allProofs && moreProofs && (
+        <div className="text-center">
+          <button type="button" onClick={loadOlderProofs} disabled={proofsLoading}
+            className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-60">عرض إيصالات أقدم</button>
         </div>
       )}
     </div>

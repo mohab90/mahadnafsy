@@ -21,7 +21,7 @@ const REP = 'st-audit-rep';
 let pool;
 
 async function clean() {
-  for (const table of ['communications', 'payments', 'subscribers', 'leads', 'users', 'staff']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
+  for (const table of ['payment_proofs', 'communications', 'payments', 'subscribers', 'leads', 'users', 'staff']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
 }
 const call = async (routerPath, path, { query = {}, params = {}, staffRecord = null, isSuperAdmin = true } = {}) => {
   const router = require(routerPath);
@@ -98,4 +98,28 @@ test("a staff profile's figures count every lead and client the employee holds",
   assert.equal(body.bookings[0].subName, 'عميل المندوب');
   const missing = await call('../../routes/hr/staffprofile', '/api/admin/hr/staff/:id/activity', { params: { id: 'nobody' } });
   assert.equal(missing.statusCode, 404);
+});
+
+test("a client's receipts are theirs from the server, and the counts are of every receipt", { skip }, async () => {
+  // 600 receipts (past the 500 the list held): 550 approved, 50 pending; the oldest is cl-a's, the rest another client's.
+  await pool.query("INSERT INTO subscribers (id, tenant_id, client_code, name, phone, branch) VALUES ('cl-b', ?, 'B1', 'عميل تاني', '10700000002', 'ONLINE_EGYPT')", [T]);
+  const rows = [];
+  for (let i = 0; i < 600; i += 1) {
+    rows.push([`pp-a-${i}`, T, i === 0 ? 'cl-a' : 'cl-b', 'course', 100, 'EGP', 'instapay', i < 550 ? 'APPROVED' : 'PENDING',
+      new Date(Date.UTC(2026, 0, 1) + i * 3600 * 1000), 'standard', 0, 'branch-online']);
+  }
+  await pool.query(`INSERT INTO payment_proofs (id, tenant_id, subscriber_id, item_type, amount, currency, payment_method, status, submitted_at, risk_level, second_review_required, branch_id) VALUES ?`, [rows]);
+  try {
+    const counts = await call('../../routes/payment-proofs', '/api/admin/payment-proofs', { query: { countOnly: '1' } });
+    assert.deepEqual(counts.body.byStatus, { APPROVED: 550, PENDING: 50 });
+    const own = await call('../../routes/payment-proofs', '/api/admin/payment-proofs', { query: { subscriber_id: 'cl-a' } });
+    assert.equal(own.body.length, 1, 'the oldest receipt of the client, which the newest 500 left out');
+    const first = await call('../../routes/payment-proofs', '/api/admin/payment-proofs', { query: { limit: '200' } });
+    assert.equal(first.body.length, 200);
+    assert.ok(first.body.slice(0, 50).every(row => row.status === 'PENDING'), 'the open ones first');
+    const last = await call('../../routes/payment-proofs', '/api/admin/payment-proofs', { query: { limit: '200', offset: '400' } });
+    assert.equal(last.body.length, 200, 'the rest a page at a time');
+  } finally {
+    await pool.query('DELETE FROM payment_proofs WHERE tenant_id=?', [T]);
+  }
 });

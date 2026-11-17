@@ -313,10 +313,21 @@ router.get('/api/admin/payment-proofs', requireAuth, requireAdminOrStaff, requir
     const params = [tenantId];
     const within = financialScopeClause(scope, { branchColumn: 'pp.branch_id', subscriberAlias: 's' });
     sql += within.sql; params.push(...within.params);
+    // One client's receipts (their page looked for them in the newest 500 of everyone's — 18 Nov 2026).
+    if (req.query.subscriber_id) { sql += ' AND pp.subscriber_id = ?'; params.push(String(req.query.subscriber_id)); }
+    // ?countOnly=1: how many in each state, over every receipt in reach (the menu badge counted the rows of the 500-row list).
+    if (req.query.countOnly === '1') {
+      const from = sql.slice(sql.indexOf('FROM payment_proofs pp'));
+      const [rows] = await pool.query(`SELECT pp.status, COUNT(*) AS n ${from} GROUP BY pp.status`, params);
+      const byStatus = Object.fromEntries(rows.map(row => [String(row.status), Number(row.n) || 0]));
+      return res.json({ count: rows.reduce((sum, row) => sum + (Number(row.n) || 0), 0), byStatus });
+    }
     if (normalizedStatus) { sql += ' AND pp.status = ?'; params.push(normalizedStatus); }
-    // Unresolved first: a work queue that is cut at 500 must cut off the finished ones, not the oldest open ones.
-    sql += " ORDER BY (pp.status = 'PENDING') DESC, pp.submitted_at DESC LIMIT 500";
-    const [rows] = await pool.query(sql, params);
+    // Unresolved first, a page at a time (?limit=&offset=, «عرض أقدم» on the screen asks for the next).
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 200, 1), 500);
+    const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+    sql += " ORDER BY (pp.status = 'PENDING') DESC, pp.submitted_at DESC, pp.id DESC LIMIT ? OFFSET ?";
+    const [rows] = await pool.query(sql, [...params, limit, offset]);
     res.json(rows);
   } catch (e) {
     logger.error('[route]', e.message);
