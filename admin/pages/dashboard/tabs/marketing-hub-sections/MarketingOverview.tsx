@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Loader2, Minus, RefreshCw } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { leadSourceLabel } from '../../../../../shared/leadSourceLabel';
 import { isContactedStatus, isInterestedStatus } from '../leadUtils';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -79,10 +80,11 @@ export function MarketingOverview({ notify }: { notify: NotifyFn }) {
     const prevConverted = previous ? sum(previous.leads, isConverted) : null;
     const sources = new Map<string, { total: number; converted: number }>();
     for (const row of current.leads) {
-      const entry = sources.get(row.source) || { total: 0, converted: 0 };
+      const name = leadSourceLabel(row.source);
+      const entry = sources.get(name) || { total: 0, converted: 0 };
       entry.total += row.n;
       if (isConverted(row.status)) entry.converted += row.n;
-      sources.set(row.source, entry);
+      sources.set(name, entry);
     }
     return {
       total, converted, contacted, interested, prevTotal, prevConverted,

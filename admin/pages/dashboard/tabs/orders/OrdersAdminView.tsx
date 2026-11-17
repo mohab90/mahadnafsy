@@ -4,7 +4,7 @@ import { CheckCircle, Clock, CreditCard, Download, Pencil, Plus, Search, Trendin
 import { useEffect, useState } from 'react';
 import { PaymentCorrectionModal } from '../../../../components/PaymentCorrectionModal';
 import { paymentMethodLabel, normalizePaymentMethod } from '../../../../../shared/paymentMethods';
-import { BRANCH_LABELS_AR, normalizeBranch, withoutBranchCodes } from '../../../../constants/branches';
+import { BRANCH_LABELS_AR, normalizeBranch, plainNote } from '../../../../constants/branches';
 import { AddTransferModal, IncomingTransfersTable, useFreeTransfers, type IncomingTransfer } from './IncomingTransfers';
 import { ClientAgeBadge, useClientRequests } from './ClientRequestRows';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
@@ -350,8 +350,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                             const heldCourse = row.courseId ? courses.find(course => course.id === row.courseId) : undefined;
                             const heldBundle = row.bundleId ? bundles.find(bundle => bundle.id === row.bundleId) : undefined;
                             // An order from the site keeps its checkout details as JSON in its notes ({"checkout":"manual_transfer",…}): that is not a note to show.
-                            const noteText = row.note ? withoutBranchCodes(String(row.note)).trim() : '';
-                            const shownNote = /^[{[]/.test(noteText) ? '' : noteText;
+                            const shownNote = plainNote(row.note);
                             const forTitle = heldBundle ? `📌 ${heldBundle.title}` : (heldCourse?.titleAr || heldCourse?.title || productTitle);
                             const branchKey = normalizeBranch(String(row.branchId || '').replace(/^branch-/i, '').replace(/-/g, '_'));
                             const branchText = branchKey ? BRANCH_LABELS_AR[branchKey] : '—';

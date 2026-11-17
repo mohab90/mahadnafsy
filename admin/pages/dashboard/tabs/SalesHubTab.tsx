@@ -13,6 +13,7 @@ import { mysqlAdmin } from '../../../lib/mysqlapi';
 import type { SalesTarget, StaffLeadPerformance } from '../../../types';
 import { CAIRO_TIME_ZONE } from '../../../../shared/cairoDate';
 import { isOpenLeadStatus } from '../../../../shared/leadStatuses';
+import { roleLabel } from '../../../constants/permissions';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type TimeRange = 'today' | '7d' | '30d' | 'month' | 'all';
@@ -27,12 +28,6 @@ interface Props {
 const MONTH = cairoMonthOnly();
 const TODAY = cairoDateOnly();
 
-const ROLE_LABEL: Record<string, string> = {
-  sales: 'سيلز',
-  collection: 'تحصيل',
-  support: 'خدمة عملاء',
-  manager: 'مدير',
-};
 
 const STATUS_COLOR: Record<string, string> = {
   new: 'bg-blue-100 text-blue-700',
@@ -454,7 +449,7 @@ const SalesHubTab: React.FC<Props> = ({ notify, salesTargets, onOpenStaffProfile
                         {stat.staff.name}
                       </button>
                       <div className="text-xs text-gray-400 mt-0.5 flex items-center gap-2">
-                        <span className="bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-full">{ROLE_LABEL[stat.staff.role] || stat.staff.role}</span>
+                        <span className="bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-full">{roleLabel(stat.staff.role)}</span>
                         {stat.staff.commissionRate && (
                           <span className="bg-green-50 text-green-600 px-2 py-0.5 rounded-full">{stat.staff.commissionRate}% عمولة</span>
                         )}

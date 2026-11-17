@@ -4,6 +4,8 @@ import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { Modal } from '../../../../shared/ui/Modal';
 import { usePhysicalBranch } from '../../../lib/physicalBranch';
 import { cairoDay, cairoMonthOnly } from '../../../../shared/cairoDate';
+import { leaveTypeLabel } from './hr-sections/hrLabels';
+import { roleLabel } from '../../../constants/permissions';
 
 // «نضيف لحساب مدير الدقي نظام الموارد البشريه ولكن فقط علي موظفين الدقي يقدر
 // ينشأ حساب ويقدر يشوف الاذونات والغيابات» (9 Oct 2026). The branch's staff, a new
@@ -14,14 +16,6 @@ type Employee = { id: string; name: string; email: string; phone: string; role: 
 type Leave = { id: string; staff_name: string; type: string; start_date: string; end_date: string; total_days: number; reason: string | null; status: string };
 type Advance = { id: string; staff_name: string; amount: number; currency: string; reason: string | null; status: string; deduct_month: number | null; deduct_year: number | null; created_at: string };
 type Summary = { id: string; name: string; present_days: number; absent_days: number; late_days: number; total_late_minutes: number; leave_days: number };
-
-const LEAVE_TYPE: Record<string, string> = {
-  ANNUAL: 'إجازة سنوية', SICK: 'مرضي', UNPAID: 'بدون مرتب', EMERGENCY: 'طارئة', MORNING_PERMIT: 'إذن صباحي', EVENING_PERMIT: 'إذن مسائي',
-};
-const ROLE_LABEL: Record<string, string> = {
-  RECEPTION_DAQQI: 'استقبال الدقي', DAQQI_MANAGER: 'مدير الدقي', RECEPTION_TAGAMOA: 'استقبال التجمع', TAGAMOA_MANAGER: 'مدير التجمع',
-  SALES: 'سيلز', COLLECTION: 'تحصيل', SUPPORT: 'خدمة العملاء', ACCOUNTANT: 'محاسب', INSTRUCTOR: 'محاضر', TRAINER: 'مدرب', HR: 'موارد بشرية', OTHER: 'موظف',
-};
 
 export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
   const branch = usePhysicalBranch();
@@ -91,7 +85,7 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
                     <span className="font-bold text-gray-800">{employee.name} {!Number(employee.is_active) && <span className="text-[10px] text-gray-400">(موقوف)</span>}</span>
                     {waiting > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800">{waiting} طلب مستني</span>}
                   </div>
-                  <div className="text-gray-500">{ROLE_LABEL[String(employee.role).toUpperCase()] || employee.role}</div>
+                  <div className="text-gray-500">{roleLabel(String(employee.role).toUpperCase())}</div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2 text-gray-500" dir="ltr">
                     {employee.phone && <span>{employee.phone}</span>}
                     {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" className="font-bold text-emerald-700 hover:underline">WhatsApp</a>}
@@ -122,7 +116,7 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
                 {leaves.slice(0, 60).map(leave => (
                   <tr key={leave.id} className="border-t border-gray-100">
                     <td className="px-2 py-1.5 font-bold">{leave.staff_name}</td>
-                    <td className="px-2 py-1.5">{LEAVE_TYPE[leave.type] || leave.type}</td>
+                    <td className="px-2 py-1.5">{leaveTypeLabel(leave.type)}</td>
                     <td className="px-2 py-1.5">{cairoDay(leave.start_date)}</td>
                     <td className="px-2 py-1.5">{cairoDay(leave.end_date)}</td>
                     <td className="px-2 py-1.5">{leave.total_days}</td>
@@ -220,7 +214,7 @@ function NewBranchAccount({ role, notify, onClose, onSaved }: { role: string; no
     } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر إنشاء الحساب'); } finally { setSaving(false); }
   };
   return (
-    <Modal open onClose={onClose} title="حساب موظف جديد" subtitle={ROLE_LABEL[role]} size="sm">
+    <Modal open onClose={onClose} title="حساب موظف جديد" subtitle={roleLabel(role)} size="sm">
       <div className="space-y-2 text-sm" dir="rtl">
         <input value={form.name} onChange={set('name')} placeholder="الاسم" className={field} />
         <input value={form.phone} onChange={set('phone')} placeholder="الموبايل" dir="ltr" className={field} />

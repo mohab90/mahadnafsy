@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Save, ShieldAlert } from 'lucide-react';
 import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
 import type { NotifyFn } from '../../../types';
+import { roleLabel } from '../../../constants/permissions';
 
 /**
  * «صلاحية الحذف» — who, besides the owner, may delete anything.
@@ -18,11 +19,6 @@ import type { NotifyFn } from '../../../types';
 type StaffRow = { id: string; name: string; role: string; allowed: boolean };
 type View = { saved: boolean; staffIds: string[]; staff: StaffRow[] };
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: 'مدير النظام', manager: 'مدير عام', online_manager: 'مدير الأونلاين', daqqi_manager: 'مدير الدقي',
-  tagamoa_manager: 'مدير التجمع', sales_collection_manager: 'مدير المبيعات والتحصيل', hr: 'موارد بشرية',
-  accountant: 'محاسب', sales: 'مبيعات', collection: 'تحصيل', support: 'خدمة عملاء',
-};
 
 export default function DeleteRightsPanel({ notify }: { notify: NotifyFn }) {
   const [view, setView] = useState<View | null>(null);
@@ -103,7 +99,7 @@ export default function DeleteRightsPanel({ notify }: { notify: NotifyFn }) {
             <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-gray-50">
               <input type="checkbox" checked={chosen.has(row.id)} onChange={() => toggle(row.id)} className="h-4 w-4 accent-red-600" />
               <span className="flex-1 text-sm font-semibold text-gray-800">{row.name}</span>
-              <span className="text-xs text-gray-400">{ROLE_LABELS[row.role] || row.role}</span>
+              <span className="text-xs text-gray-400">{roleLabel(row.role)}</span>
             </label>
           </li>
         ))}

@@ -4,6 +4,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BarChart3, Pencil, Plus, Tag, Trash2, X, Zap } from 'lucide-react';
+import { leadSourceLabel } from '../../../../../shared/leadSourceLabel';
+import { crmStatusLabels } from '../../dashboardShared';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
@@ -124,8 +126,8 @@ export function ContactPanel({ threadId, onOpenProfile, onClose }: { threadId: s
           <section className="rounded-xl border border-gray-200 bg-white p-3">
             <p className="mb-1 text-[11px] font-bold text-sky-700">ليد</p>
             <button type="button" onClick={() => onOpenProfile(data.lead!.id)} className="text-sm font-extrabold text-primary-700 hover:underline">{data.lead.name}</button>
-            {row('الحالة', data.lead.status)}
-            {row('المصدر', data.lead.source)}
+            {row('الحالة', crmStatusLabels[data.lead.status] || 'حالة غير معروفة')}
+            {row('المصدر', data.lead.source ? leadSourceLabel(data.lead.source) : '—')}
             {row('الكورس', data.lead.course_title)}
             {row('السيلز', data.lead.assigned_sales_name)}
             {row('المتابعة الجاية', data.lead.next_follow_up_date ? dateOf(data.lead.next_follow_up_date) : null)}

@@ -186,7 +186,6 @@ const crmStatusColors: Record<LeadStatus | string, string> = {
   closed: 'text-gray-700',
   converted: 'text-emerald-700',
 };
-const crmRoleLabels: Record<string, string> = { instructor: 'محاضر', trainer: 'مدرب', expert: 'خبير', sales: 'مسئول مبيعات', manager: 'مدير', admin: 'أدمن', support: 'مسئول خدمة عملاء', reception_daqqi: 'ريسبشن الدقي', daqqi_manager: 'مدير الدقي', reception_tagamoa: 'ريسبشن التجمع', tagamoa_manager: 'مدير التجمع', online_manager: 'مدير أونلاين', collection: 'مسئول تحصيل', accountant: 'محاسب', consultant: 'استشاري', sales_collection_manager: 'مدير المبيعات والتحصيل', hr: 'موارد بشرية', other: 'أخرى' };
 
 // Role default permissions — derived from master constants (admin/constants/permissions.ts)
 // getDefaultPermsArray converts '*' (full access) → full list, so this is always StaffPermission[]
@@ -486,7 +485,6 @@ function BranchAddForm({ instituteBranches, setContentValue }: {
               <div className="flex items-center justify-between bg-gray-50 px-3 py-2">
                 <button type="button" onClick={() => setExpandedBranchId(isExpanded ? '' : b.id)} className="flex items-center gap-2 flex-1 text-right">
                   <span className="font-semibold text-gray-800 text-sm">{b.label}</span>
-                  <span className="text-xs text-gray-400" dir="ltr">{b.id}</span>
                   {rooms.length > 0 && <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold">{rooms.length} قاعة</span>}
                   <span className="mr-auto text-gray-400 text-xs">{isExpanded ? '▲' : '▼'}</span>
                 </button>
@@ -784,7 +782,6 @@ export {
   crmInterestLabels,
   crmStatusLabels,
   crmStatusColors,
-  crmRoleLabels,
   ROLE_DEFAULT_PERMISSIONS,
   paymentTypeLabels,
   formatWaPhone,

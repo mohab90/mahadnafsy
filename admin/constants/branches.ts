@@ -45,3 +45,9 @@ export function branchNameAr(raw?: string | null, fallback = '—'): string {
 export function withoutBranchCodes(text: string | null | undefined): string {
   return String(text ?? '').replace(/\b(DAQQI|TAGAMOA|ONLINE_EGYPT|ONLINE_SAUDI|ONLINE_ABROAD)\b/g, code => BRANCH_LABELS_AR[code as BranchKey]);
 }
+
+/** A payment or order note as a person reads it: the branch codes written as names, and the checkout details the site stores as JSON ({"checkout":"manual_transfer",…}) left out, as they are not a note. */
+export function plainNote(text: string | null | undefined): string {
+  const note = withoutBranchCodes(text).trim();
+  return /^[{[]/.test(note) ? '' : note;
+}

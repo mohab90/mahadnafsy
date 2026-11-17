@@ -5,9 +5,10 @@
 import { CalendarDays, ChevronLeft, Fingerprint, Mail, MapPin, Pencil, Phone, Wallet } from 'lucide-react';
 import type { StaffMember } from '../../../../types';
 import { BRANCH_LABELS_AR, normalizeBranch } from '../../../../constants/branches';
-import { ROLE_LABELS, ROLE_COLORS } from './hrLabels';
+import { ROLE_COLORS } from './hrLabels';
 import { fmtMoney } from './hrFormat';
 import { cdnImg } from '../../../../../shared/img';
+import { roleLabel } from '../../../../constants/permissions';
 
 export type StaffBasics = { id: string; branchId?: string | null; baseSalary?: number | null; biometricNo?: string };
 export type StaffMonth = {
@@ -69,7 +70,7 @@ export default function HrStaffCard({ member, basics, month, performance, showPa
           <button type="button" onClick={onOpen} className="block w-full truncate text-right font-extrabold text-gray-900 hover:text-indigo-700">{member.name}</button>
           <p className="truncate text-xs text-gray-500">{[member.specialization, member.department || month?.department_name].filter(Boolean).join(' · ') || ' '}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${ROLE_COLORS[member.role] || 'bg-gray-100 text-gray-600'}`}>{ROLE_LABELS[member.role] || member.role}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${ROLE_COLORS[member.role] || 'bg-gray-100 text-gray-600'}`}>{roleLabel(member.role)}</span>
             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${active ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-amber-500'}`} />{active ? 'نشط' : 'غير نشط'}
             </span>

@@ -4,18 +4,11 @@ import { useSiteData } from '../../../context/SiteDataContext';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import type { DaqqiPerformance, DaqqiRound } from '../../../types';
 import { usePhysicalBranch } from '../../../lib/physicalBranch';
+import { roleLabel } from '../../../constants/permissions';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
 
-const ROLE_LABELS: Record<string, string> = {
-  reception_daqqi: 'استقبال دقي',
-  daqqi_manager: 'مدير دقي',
-  reception_tagamoa: 'استقبال التجمع',
-  tagamoa_manager: 'مدير التجمع',
-  instructor: 'مدرب',
-  trainer: 'مدرب',
-};
 
 // Only when the server's figures did not arrive. A client's money is what they paid toward the
 // course — a track's money shows on each of its courses — so each client counts once per track.
@@ -180,7 +173,7 @@ const DaqqiTeamTab: React.FC<Props> = () => {
                       </div>
                       <div className="flex-1 text-right">
                         <p className="font-bold text-gray-800 text-sm">{member.name}</p>
-                        <p className="text-xs text-gray-400">{ROLE_LABELS[member.role] || member.role} · {member.phone}</p>
+                        <p className="text-xs text-gray-400">{roleLabel(member.role)} · {member.phone}</p>
                       </div>
                       <div className="flex items-center gap-4 text-xs shrink-0">
                         <div className="text-center">

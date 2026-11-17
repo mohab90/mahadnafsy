@@ -3,9 +3,10 @@ import { Banknote, CalendarDays, CheckCircle, Inbox, RefreshCw, Sunrise, Sunset,
 import { cairoDay, cairoMonthStart } from '../../../../../shared/cairoDate';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { roleLabel } from '../../../../constants/permissions';
 import {
   ADVANCE_STATUS_COLORS, ADVANCE_STATUS_LABELS, LEAVE_STATUS_COLORS, LEAVE_STATUS_LABELS,
-  LEAVE_TYPE_COLORS, LEAVE_TYPE_LABELS, ROLE_LABELS,
+  LEAVE_TYPE_COLORS, leaveTypeLabel,
 } from './hrLabels';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
@@ -149,7 +150,7 @@ export default function HrRequestsInbox({ notify, canManage, onCount }: {
           {shown.map(item => {
             const { row } = item;
             const isLeave = item.kind === 'leave';
-            const title = item.kind === 'leave' ? (LEAVE_TYPE_LABELS[item.row.type] || item.row.type) : 'طلب سلفة';
+            const title = item.kind === 'leave' ? leaveTypeLabel(item.row.type) : 'طلب سلفة';
             const tone = item.kind === 'leave' ? (LEAVE_TYPE_COLORS[item.row.type] || 'bg-gray-100 text-gray-600') : 'bg-emerald-100 text-emerald-700';
             const when = item.kind === 'leave'
               ? (item.row.start_time
@@ -169,7 +170,7 @@ export default function HrRequestsInbox({ notify, canManage, onCount }: {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-extrabold text-gray-900">{row.staff_name}</span>
-                      <span className="text-[11px] text-gray-400">{ROLE_LABELS[String(row.role || '').toLowerCase()] || row.role}</span>
+                      <span className="text-[11px] text-gray-400">{roleLabel(String(row.role || '').toLowerCase())}</span>
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${tone}`}>{title}</span>
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusTone || 'bg-gray-100 text-gray-600'}`}>{statusLabel || row.status}</span>
                     </div>

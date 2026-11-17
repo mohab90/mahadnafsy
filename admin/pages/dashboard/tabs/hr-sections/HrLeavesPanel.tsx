@@ -8,7 +8,7 @@ import { X, Plus, Calendar, CheckCircle, XCircle } from 'lucide-react';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import type { StaffMember } from '../../../../types';
 import HrLeaveEncashmentModal from './HrLeaveEncashmentModal';
-import { LEAVE_TYPE_LABELS, LEAVE_TYPE_COLORS, LEAVE_STATUS_LABELS, LEAVE_STATUS_COLORS } from './hrLabels';
+import { LEAVE_TYPE_LABELS, leaveTypeLabel, LEAVE_TYPE_COLORS, LEAVE_STATUS_LABELS, LEAVE_STATUS_COLORS } from './hrLabels';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type LeaveRecord = {
@@ -111,7 +111,7 @@ export default function HrLeavesPanel({ notify, staff }: {
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-0.5">
                     <span className="font-bold text-sm text-gray-800">{leave.staff_name || 'موظف'}</span>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${LEAVE_TYPE_COLORS[leave.type] || 'bg-gray-100 text-gray-600'}`}>{LEAVE_TYPE_LABELS[leave.type] || leave.type}</span>
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${LEAVE_TYPE_COLORS[leave.type] || 'bg-gray-100 text-gray-600'}`}>{leaveTypeLabel(leave.type)}</span>
                     <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${LEAVE_STATUS_COLORS[leave.status] || ''}`}>{LEAVE_STATUS_LABELS[leave.status] || leave.status}</span>
                   </div>
                   <p className="text-xs text-gray-500">{leave.start_date?.slice(0, 10)} — {leave.end_date?.slice(0, 10)} · <strong>{leave.total_days}</strong> {leave.total_days === 1 ? 'يوم' : 'أيام'}</p>

@@ -7,6 +7,7 @@ import { mysqlAdmin } from '../../../lib/mysqlapi';
 import type { StaffLeadPerformance } from '../../../types';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import MySalesPulse from './staff-performance/MySalesPulse';
+import { roleLabel } from '../../../constants/permissions';
 
 type TimeRange = 'week' | 'month' | '3months' | 'all';
 
@@ -18,11 +19,6 @@ function inRange(ds: string | undefined, range: TimeRange) {
   return cairoDay(ds) >= rangeStartDate(range);
 }
 
-const ROLE_LABEL: Record<string, string> = {
-  sales: 'سيلز', collection: 'تحصيل', support: 'خدمة عملاء',
-  manager: 'مدير', online_manager: 'مدير أونلاين', sales_collection_manager: 'مدير مبيعات وتحصيل',
-  consultant: 'استشاري', hr: 'موارد بشرية',
-};
 
 const RANK_ICONS = [Trophy, Award, Star];
 const RANK_COLORS = ['text-yellow-500', 'text-slate-400', 'text-amber-600'];
@@ -145,7 +141,7 @@ export default function StaffPerformanceTab() {
             {!selfOnly && (
               <select value={roleFilter} onChange={e => setRoleFilter(e.target.value)} className="bg-white/20 text-white border-0 rounded-xl px-3 py-2 text-sm">
                 <option value="all" className="text-gray-800">كل الأدوار</option>
-                {roles.map(r => <option key={r} value={r} className="text-gray-800">{ROLE_LABEL[r] || r}</option>)}
+                {roles.map(r => <option key={r} value={r} className="text-gray-800">{roleLabel(r)}</option>)}
               </select>
             )}
           </div>
@@ -229,7 +225,7 @@ export default function StaffPerformanceTab() {
                         <span className="font-semibold text-gray-800">{s.name}</span>
                       </div>
                     </td>
-                    <td className="px-4 py-3"><span className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded-lg text-xs">{ROLE_LABEL[s.role] || s.role}</span></td>
+                    <td className="px-4 py-3"><span className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded-lg text-xs">{roleLabel(s.role)}</span></td>
                     <td className="px-4 py-3 font-bold text-blue-700">{s.myLeads}</td>
                     <td className="px-4 py-3 font-bold text-emerald-700">{s.myConverted}</td>
                     <td className="px-4 py-3">

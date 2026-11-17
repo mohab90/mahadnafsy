@@ -20,6 +20,7 @@ import LeadOutcomeButtons from './leads/LeadOutcomeButtons';
 import { announceCrmChanged } from '../../../lib/crmChanged';
 import { useStaffHomeSummary } from '../useStaffHomeSummary';
 import { useAccess } from '../../../hooks/useAccess';
+import { roleLabel } from '../../../constants/permissions';
 
 type TabKey = string;
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -40,22 +41,6 @@ interface StaffHomeTabProps {
   hideHeader?: boolean;
 }
 
-const ROLE_LABEL: Record<string, string> = {
-  sales:                    'مندوب مبيعات',
-  collection:               'موظف تحصيل',
-  support:                  'خدمة عملاء',
-  manager:                  'مدير',
-  online_manager:           'مدير أونلاين',
-  consultant:               'استشاري',
-  admin:                    'مدير النظام',
-  hr:                       'موارد بشرية',
-  sales_collection_manager: 'مدير مبيعات وتحصيل',
-  instructor:               'مدرب',
-  trainer:                  'مدرب',
-  accountant:               'محاسب',
-  daqqi_manager:            'مدير الدقي',
-  reception_daqqi:          'استقبال الدقي',
-};
 
 const STATUS_LABEL: Record<string, string> = {
   new: 'جديد', contacted: 'تم التواصل', interested: 'مهتم',
@@ -281,7 +266,7 @@ export default function StaffHomeTab({ staff, notify, onNavigate, hideHeader = f
           <div className="flex-1 min-w-0">
             <p className="text-indigo-100 text-sm">{greeting} 👋</p>
             <h3 className="text-xl font-extrabold truncate">{staff.name}</h3>
-            <p className="text-indigo-200 text-sm">{ROLE_LABEL[staff.role || ''] || staff.role}</p>
+            <p className="text-indigo-200 text-sm">{roleLabel(staff.role || '')}</p>
           </div>
           {stats.commissionRate > 0 && (
             <div className="bg-white/20 border border-white/30 rounded-xl px-3 py-2 text-center flex-shrink-0">
