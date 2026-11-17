@@ -1,6 +1,9 @@
 'use strict';
 /**
- * Which branches may be given NEW clients and leads.
+ * Which branches may be given NEW clients and bookings.
+ *
+ * Leads are not limited: «الليدز سيبها عادي انما ميبقاش في عملاء تروح… بنجمع ليدز عشان لما يفتح نكلمهم ونديهم خصومات» (the owner,
+ * 18 Nov 2026). A lead asking for a closed branch keeps it; a client, a conversion to a client and a round booking do not.
  *
  * «فرع التجمع متقفل في الإعدادات وعملاء بيتسجلوا عليه». Turning a branch off in
  * الإعدادات ← الفروع (branches.is_active = 0) only hid it from the pickers: the
@@ -45,15 +48,6 @@ async function isBranchDisabled(branch, tenantId = DEFAULT_TENANT, db = pool) {
   return (await disabledBranchKeys(tenantId, db)).has(key);
 }
 
-/**
- * The branch to file a new record under: the one asked for when it is on,
- * else the fallback (the visitor's own country branch, ONLINE_EGYPT…).
- */
-async function chooseEnabledBranch(asked, fallback, tenantId = DEFAULT_TENANT, db = pool) {
-  const key = normalizeBranch(asked, null);
-  if (!key) return fallback;
-  return (await disabledBranchKeys(tenantId, db)).has(key) ? fallback : key;
-}
 
 /**
  * For a STAFF save: true when the record is being put on a switched-off branch.
@@ -68,4 +62,4 @@ async function movesOntoDisabledBranch(newBranch, currentBranch, tenantId = DEFA
 
 const DISABLED_BRANCH_MESSAGE = 'الفرع ده متقفل في الإعدادات — اختار فرع شغال';
 
-module.exports = { disabledBranchKeys, isBranchDisabled, chooseEnabledBranch, movesOntoDisabledBranch, DISABLED_BRANCH_MESSAGE };
+module.exports = { disabledBranchKeys, isBranchDisabled, movesOntoDisabledBranch, DISABLED_BRANCH_MESSAGE };
