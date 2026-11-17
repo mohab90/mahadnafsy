@@ -190,9 +190,56 @@ router.post('/api/admin/certificate-requests/audit/fix', requireAuth, requireAdm
 // The certificates screen reads this, not the clients it happens to have
 // loaded: that list is paged, so requests of clients past the first page never
 // showed, and a desk without the whole client book saw none.
+// «أقصى 50 شهادة» (18 Nov 2026): asked with ?page= the list is served a page of 50 — filtered, counted and cut by the database — and `era=old` is the requests made before
+// 1 Oct 2026 («شهادات إضافية قديمة»), `era=new` the rest. Without ?page= it answers the whole list as before (the client's own page reads it).
+const CERT_PAGE_SIZE = 50;
+const OLD_CERTIFICATES_BEFORE = '2026-10-01';
+function pagedCertificateFilters(query) {
+  const where = []; const params = [];
+  if (query.era === 'old') { where.push('cr.requested_at < ?'); params.push(OLD_CERTIFICATES_BEFORE); }
+  else if (query.era === 'new') { where.push('cr.requested_at >= ?'); params.push(OLD_CERTIFICATES_BEFORE); }
+  return { where, params };
+}
+function pagedCertificateSearch(query) {
+  const where = []; const params = [];
+  const q = String(query.q || '').trim().slice(0, 80);
+  if (q) {
+    const like = `%${q.replace(/[%_]/g, ch => `\\${ch}`)}%`;
+    where.push("(s.name LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ? OR cr.name_ar LIKE ? OR cr.name_en LIKE ? OR s.name_en LIKE ? OR COALESCE(NULLIF(c.title_ar, ''), c.title) LIKE ?)");
+    params.push(like, like, like, like, like, like, like);
+  }
+  const type = String(query.type || '').toUpperCase().replace(/[^A-Z0-9_]/g, '');
+  if (type) { where.push('cr.type = ?'); params.push(type); }
+  const statuses = String(query.statuses || '').toUpperCase().split(',').filter(item => CERT_STATUSES.includes(item));
+  if (statuses.length) { where.push(`cr.status IN (${statuses.map(() => '?').join(',')})`); params.push(...statuses); }
+  const branch = String(query.branch || '').toUpperCase().replace(/[^A-Z_]/g, '');
+  if (branch) { where.push('s.branch = ?'); params.push(branch); }
+  if (query.owner) { where.push("COALESCE(s.assigned_cs_name, s.assigned_sales_name) = ?"); params.push(String(query.owner).slice(0, 120)); }
+  if (query.party) { where.push('(cr.collection_party LIKE ? OR cr.note LIKE ?)'); const like = `%${String(query.party).slice(0, 80)}%`; params.push(like, like); }
+  return { where, params };
+}
+
 router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
-    const limit = parseLimit(req.query.limit, 3000, 5000);
+    const paged = req.query.page !== undefined;
+    const limit = paged ? CERT_PAGE_SIZE : parseLimit(req.query.limit, 3000, 5000);
+    const era = pagedCertificateFilters(req.query); const search = pagedCertificateSearch(req.query);
+    const extraWhere = paged ? [...era.where, ...search.where] : [];
+    const extraParams = paged ? [...era.params, ...search.params] : [];
+    let offset = 0; let paging = null;
+    if (paged) {
+      const joins = "FROM certificate_requests cr LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id=cr.tenant_id AND s.deleted_at IS NULL LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id=cr.tenant_id AND c.deleted_at IS NULL";
+      const scope = ['cr.tenant_id=?', ...era.where]; const scopeParams = [req.tenantId, ...era.params];
+      const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${joins} WHERE ${[...scope, ...search.where].join(' AND ')}`, [...scopeParams, ...search.params]);
+      const [byStatus] = await pool.query(`SELECT cr.status, COUNT(*) AS n ${joins} WHERE ${scope.join(' AND ')} GROUP BY cr.status`, scopeParams);
+      const [owners] = await pool.query(`SELECT DISTINCT COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner ${joins} WHERE ${scope.join(' AND ')} LIMIT 200`, scopeParams);
+      const [branches] = await pool.query(`SELECT DISTINCT s.branch AS branch ${joins} WHERE ${scope.join(' AND ')}`, scopeParams);
+      const [otherEra] = await pool.query(`SELECT COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id=? AND cr.requested_at ${req.query.era === 'old' ? '>=' : '<'} ?`, [req.tenantId, OLD_CERTIFICATES_BEFORE]);
+      const pages = Math.max(1, Math.ceil(Number(total.n) / CERT_PAGE_SIZE));
+      const page = Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
+      offset = (page - 1) * CERT_PAGE_SIZE;
+      paging = { total: Number(total.n), page, pages, pageSize: CERT_PAGE_SIZE, counts: Object.fromEntries(byStatus.map(row => [String(row.status).toLowerCase(), Number(row.n)])), owners: owners.map(row => row.owner).filter(Boolean).sort(), branches: branches.map(row => row.branch).filter(Boolean), otherEraCount: Number(otherEra[0].n) };
+    }
     const [rows] = await pool.query(
       `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.type, cr.custom_name, cr.name_ar, cr.name_en, cr.nationality,
               cr.id_number, cr.status, cr.price, cr.paid_amount, cr.currency, cr.note, cr.admin_note,
@@ -232,16 +279,16 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
               AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL OR NULLIF(p.item_title, '') IS NOT NULL)
             GROUP BY p.certificate_request_id, p.tenant_id
          ) lp ON lp.certificate_request_id = cr.id AND lp.tenant_id = cr.tenant_id
-        WHERE cr.tenant_id=?${req.query.subscriber_id ? ' AND cr.subscriber_id=?' : ''}
-        ORDER BY cr.requested_at DESC LIMIT ?`, [req.tenantId, req.tenantId, ...(req.query.subscriber_id ? [String(req.query.subscriber_id)] : []), limit]);
+        WHERE cr.tenant_id=?${req.query.subscriber_id ? ' AND cr.subscriber_id=?' : ''}${extraWhere.length ? ` AND ${extraWhere.join(' AND ')}` : ''}
+        ORDER BY cr.requested_at DESC LIMIT ? OFFSET ?`, [req.tenantId, req.tenantId, ...(req.query.subscriber_id ? [String(req.query.subscriber_id)] : []), ...extraParams, limit, offset]);
     const pricing = await loadPricing(req.tenantId);
-    const agreedPrices = await certificatePrices(pool, { tenantId: req.tenantId, subscriberIds: req.query.subscriber_id ? [String(req.query.subscriber_id)] : null });
+    const agreedPrices = await certificatePrices(pool, { tenantId: req.tenantId, subscriberIds: req.query.subscriber_id ? [String(req.query.subscriber_id)] : (paged ? [...new Set(rows.map(row => row.subscriber_id).filter(Boolean))] : null) });
     // «الكورس اتدفع ✓/✗»: on the newest 300 requests (a figure each costs a few queries), measured the way the clients' tables measure the course.
     const shares = new Map();
     for (const row of rows.slice(0, 300)) {
       shares.set(String(row.id), await courseShareFor(pool, { tenantId: req.tenantId, subscriberId: row.subscriber_id, courseId: row.item_id }));
     }
-    res.json(rows.map(row => {
+    const items = rows.map(row => {
       const price = row.price != null ? Number(row.price) : null;
       const paid = Number(row.paid_amount) || 0;
       const systemPrice = systemPriceOfRow(pricing, row);
@@ -293,7 +340,8 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         requestedAt: row.requested_at,
         issuedAt: row.issued_at,
       };
-    }));
+    });
+    res.json(paging ? { rows: items, ...paging } : items);
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
