@@ -10582,7 +10582,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/system-settings/useSystemSettings.ts",
     "must": {
      "source": "if \\(!Object\\.keys\\(patch\\)\\.length\\) \\{",
      "flags": ""
@@ -10597,7 +10597,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/system-settings/CustomerPaymentChannels.tsx",
     "must": {
      "source": "const CustomerPaymentChannels",
      "flags": ""
@@ -10607,13 +10607,13 @@
    {
     "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
     "must": {
-     "source": "active === 'payment_methods' && \\(",
+     "source": "active === 'payment_methods' && <CustomerPaymentChannels",
      "flags": ""
     },
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/system-settings/useSystemSettings.ts",
     "must": {
      "source": "sys-config\\?section=payment_gateway",
      "flags": ""
@@ -10621,7 +10621,7 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/system-settings/useSystemSettings.ts",
     "must": {
      "source": "const merged: GatewayConfig = \\{",
      "flags": ""
@@ -10629,7 +10629,7 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/system-settings/useSystemSettings.ts",
     "must": {
      "source": "\\.\\.\\.\\(current\\?\\.manual \\|\\| \\{\\}\\),",
      "flags": ""
