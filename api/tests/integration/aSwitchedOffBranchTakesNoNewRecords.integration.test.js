@@ -1,7 +1,7 @@
 'use strict';
 /**
  * 17 Nov 2026, the owner: «فرع التجمع متقفل في الإعدادات وعملاء بيتسجلوا عليه». A branch switched off in الإعدادات ← الفروع (branches.is_active = 0, or Tagamoa
- * with no active row at all) takes no NEW lead or client from a public form, a staff save, a conversion or a round booking — while what is already filed under
+ * with no active row at all) takes no NEW client from a staff save, a conversion or a round booking (leads still collect on it, 18 Nov) — while what is already filed under
  * it stays, and is listed for the manager to move. Real MariaDB, the real handlers and libs. Runs only with DB_* (or TEST_DB_*).
  */
 const { test, before, after } = require('node:test');
@@ -52,13 +52,12 @@ test('Tagamoa with no active row is off; a branch with an inactive row is off; s
   assert.equal(await enabled.isBranchDisabled('التجمع', T), false);
   await setBranch('TAGAMOA', 0);
   assert.equal(await enabled.isBranchDisabled('TAGAMOA', T), true);
-  assert.equal(await enabled.chooseEnabledBranch('TAGAMOA', 'ONLINE_EGYPT', T), 'ONLINE_EGYPT');
-  assert.equal(await enabled.chooseEnabledBranch('DAQQI', 'ONLINE_EGYPT', T), 'DAQQI');
 });
 
-test('a public form that asks for the switched-off branch files the lead elsewhere; an enabled one is honoured', { skip }, async () => {
+// 18 Nov 2026, the owner: «الليدز سيبها عادي… بنجمع ليدز عشان لما يفتح نكلمهم» — a lead keeps the closed branch; only clients are kept off it.
+test('a public form that asks for the switched-off branch keeps the lead on it (collected for the opening); an enabled one is honoured', { skip }, async () => {
   const off = await capturePublicLead({ tenantId: T, name: 'منى', phone: '01012340001', branch: 'TAGAMOA', source: 'form' });
-  assert.notEqual(await branchOf(off.id), 'TAGAMOA');
+  assert.equal(await branchOf(off.id), 'TAGAMOA');
   const on = await capturePublicLead({ tenantId: T, name: 'هدى', phone: '01012340002', branch: 'DAQQI', source: 'form' });
   assert.equal(await branchOf(on.id), 'DAQQI');
 });

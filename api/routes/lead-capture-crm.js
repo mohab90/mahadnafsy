@@ -13,8 +13,7 @@ const { getNextClientCode } = require('../lib/mappers');
 const { sqlCairoDayStartUtc, sqlCairoDayEndUtc } = require('../lib/dates');
 const { normalizePhone } = require('../lib/helpers');
 const { LEAD_STATUSES, isOpenLeadStatus } = require('../lib/leadStatuses');
-const { branchIdForBranch } = require('../lib/branches');
-const { chooseEnabledBranch } = require('../lib/enabledBranches');
+const { branchIdForBranch, normalizeBranch } = require('../lib/branches');
 const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { publicLimiter } = require('../middleware/rateLimits');
@@ -146,8 +145,8 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
     // Geo remains the fallback for a visitor who picked nothing, and still
     // decides currency and pricing — which are resolved from clientContext
     // elsewhere and are not touched by this.
-    // A branch switched off in الإعدادات is not taken from the form (lib/enabledBranches.js).
-    const branchVal = await chooseEnabledBranch(pickedBranch, null, tenantId, conn) || clientContext.branch;
+    // A lead keeps a switched-off branch (it is collected for when the branch opens); clients and bookings do not (lib/enabledBranches.js).
+    const branchVal = normalizeBranch(pickedBranch, null) || clientContext.branch;
     let salesId = existing?.assigned_sales_id || null;
     let salesName = existing?.assigned_sales_name || null;
     const pickRep = () => getNextSalesRep(tenantId, conn, {

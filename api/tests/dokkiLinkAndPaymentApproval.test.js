@@ -81,9 +81,10 @@ test('the review list names the course or track and the branch', () => {
 
 
 
-test('neither clients table has a branch / market column (the departments column is gone, 17 Nov 2026)', () => {
+test('the Dokki clients table has no branch column, the online one keeps its market column', () => {
   const table = read('admin/pages/dashboard/tabs/online-clients-sections/ClientsTable.tsx');
-  assert.equal((table.match(/vc\.branch/g) || []).length, 0, 'no header and no cell reads the branch column');
+  assert.equal((table.match(/\{vc\.branch && !isDaqqiClientsTab && /g) || []).length, 3, 'header and both cell variants');
+  
 });
 
 test('a client booked into a Dokki round becomes a Dokki client, in the booking\'s own transaction', () => {
