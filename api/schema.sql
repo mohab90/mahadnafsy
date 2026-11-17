@@ -4818,6 +4818,25 @@ CREATE TABLE `retargeting_log` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `page_views`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `page_views` (
+  `day` date NOT NULL,
+  `tenant_id` varchar(64) NOT NULL,
+  `page` varchar(64) NOT NULL,
+  `staff_key` varchar(100) NOT NULL,
+  `role` varchar(40) NOT NULL DEFAULT '',
+  `opens` int(10) unsigned NOT NULL DEFAULT 0,
+  `last_seen` datetime DEFAULT NULL,
+  PRIMARY KEY (`day`,`tenant_id`,`page`,`staff_key`),
+  KEY `idx_page_views_page` (`tenant_id`,`page`,`day`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `route_usage`
 --
 

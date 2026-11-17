@@ -12,6 +12,7 @@ const { pool } = require('../../lib/db');
 const { requireAuth, requireAdminOrStaff, requirePermission, requirePermissionOrOwnRows } = require('../../middleware/auth');
 const { listOnlineUsers } = require('../../lib/onlineUsers');
 const { statusOf, whoIs, notePresence, listPresence, ONLINE_MS, IDLE_MS } = require('../../lib/staffPresence');
+const { recordPageView } = require('../../lib/pageViews');
 
 const SCREEN = /^[a-z0-9_-]{1,64}$/i;
 const STATUS_RANK = { online: 0, idle: 1, offline: 2 };
@@ -20,7 +21,11 @@ const CLIENTS_SHOWN = 200;
 // The panel's beat: which screen is open, and `opened` when it has just been opened (that counts as an action).
 router.post('/api/staff/presence', requireAuth, requireAdminOrStaff, requirePermissionOrOwnRows('view_presence'), async (req, res) => {
   const screen = SCREEN.test(String(req.body?.screen || '')) ? String(req.body.screen) : null;
-  await notePresence(whoIs(req), { screen, action: screen && req.body?.opened === true ? { kind: 'screen', label: screen } : null });
+  const opened = Boolean(screen && req.body?.opened === true);
+  const who = whoIs(req);
+  await notePresence(who, { screen, action: opened ? { kind: 'screen', label: screen } : null });
+  // Each opening counts towards «which screens does nobody open» (lib/pageViews.js); a failed count never fails the beat.
+  if (opened && who) await recordPageView(pool, { ...who, page: screen }).catch(error => logger.warn('[page-views]', error.message));
   res.json({ ok: true });
 });
 
