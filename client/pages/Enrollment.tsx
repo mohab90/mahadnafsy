@@ -11,6 +11,7 @@ import { instituteWhatsApp } from '../lib/whatsappLink';
 // applies exactly the same ones. They used to be defined here only, which is
 // how a customer could be shown a discount the server had never heard of.
 import { amountDueNow, enrollmentRates, installmentTotal, percentLabel } from '../../shared/enrollmentPricing';
+import { enrollmentChoices } from '../lib/enrollmentOptions';
 import { useSeo } from '../lib/useSeo';
 import { trackLead } from '../lib/tracking';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
@@ -40,16 +41,8 @@ const Enrollment: React.FC = () => {
   const installText = rates.install > 0 ? `خصم ${installPct}%` : 'بدون خصم';
   const onlinePayEnabled = usePaymentAvailability();
 
-  // Available courses with a price
-  const availableCourses = useMemo(
-    () => courses.filter(c => c.price && (c.price.EGP > 0 || c.price.SAR > 0 || c.price.USD > 0)),
-    [courses]
-  );
-  // Available bundles/paths with a price
-  const availableBundles = useMemo(
-    () => bundles.filter(b => b.price && (b.price.EGP > 0 || b.price.SAR > 0 || b.price.USD > 0)),
-    [bundles]
-  );
+  // The courses and tracks with a price, each offered once (lib/enrollmentOptions.ts)
+  const { courses: availableCourses, bundles: availableBundles } = useMemo(() => enrollmentChoices(courses, bundles), [courses, bundles]);
 
   // Unified selectable item type: bundles (key="bundle:ID") then courses (key="course:ID")
   type SelItem = { key: string; kind: 'bundle' | 'course'; title: string; price: { EGP: number; SAR: number; USD: number }; courseIds: string[]; thumbnail?: string; instructor?: string };
