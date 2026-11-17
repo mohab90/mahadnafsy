@@ -384,7 +384,7 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
     const tsMap = { 'صباحاً': 'MORNING', 'ظهراً': 'NOON', 'مساءً': 'EVENING' };
     const stMap = { new: 'NEW', active: 'ACTIVE', finished: 'FINISHED' };
     const timeSlot = tsMap[d.timeSlot] || tsMap[d.time_slot] || 'EVENING';
-    const status = stMap[(d.status || '').toLowerCase()] || 'NEW';
+    let status = stMap[(d.status || '').toLowerCase()] || 'NEW';
     const startDate = toMysqlDt(d.startDate || d.start_date || null);
     // The schedule form has always sent roomName/roomId — there was simply no
     // column to put them in, so every room the desk picked was dropped on save.
@@ -541,6 +541,18 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
       [id, req.tenantId]
     );
     const transitions = { NEW: ['NEW', 'ACTIVE'], ACTIVE: ['ACTIVE', 'FINISHED'], FINISHED: ['FINISHED'] };
+    // Starting and finishing a round is the manager's: the reception desk edits the room, the day and the
+    // instructor with the status as it stands (stage-2 report, suggestion 15). A NEW round whose date has come
+    // is listed as active (see the GET), so the edit form sends that back; it stays NEW.
+    if (existing && status !== existing.status && /^RECEPTION/.test(role) && !req.isSuperAdmin) {
+      if (existing.status === 'NEW' && status === 'ACTIVE' && String(startDate || '').slice(0, 10) <= cairoToday()) {
+        status = 'NEW';
+      } else {
+        const error = new Error('تغيير حالة الروند من صلاحية المدير، مش الريسبشن');
+        error.statusCode = 403;
+        throw error;
+      }
+    }
     if (existing && !transitions[existing.status]?.includes(status)) {
       const error = new Error(`Invalid round status transition: ${existing.status} -> ${status}`);
       error.statusCode = 409;

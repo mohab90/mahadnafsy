@@ -87,6 +87,8 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
       .then(paths => setCoursePaths(paths || {}))
       .catch(() => setCoursePaths({}));
   }, [physicalBranch.key]);
+  // The reception desk edits a round and houses clients; it does not start or finish one.
+  const canChangeStatus = isAdmin || !String(currentStaff?.role || '').toLowerCase().startsWith('reception');
   const canChoosePath = isAdmin || currentStaff?.role === 'daqqi_manager' || currentStaff?.role === 'tagamoa_manager';
   const chooseCoursePath = async (courseId: string, bundleId: string) => {
     try {
@@ -458,7 +460,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     // the expected total — and calls onClose once it is dismissed. Closing
     // from this handler unmounted the modal before the receipt could show.
     notify(waitingForReview ? 'info' : 'success',
-      waitingForReview ? 'تم إرسال الدفعة للمراجعة ✓ — بانتظار تأكيد المحاسب أو خدمة العملاء' : 'تم تسجيل الدفعة بنجاح.'
+      waitingForReview ? 'تم إرسال الدفعة للمراجعة ✓ — بانتظار تأكيد المحاسب أو خدمة العملاء' : 'تم تسجيل الدفعة واتأكدت على طول.'
     );
   };
 
@@ -488,6 +490,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     // A subscriber already housed in a DIFFERENT active/new round for this same course
     // getting silently double-booked into a second one was the other half of "تسكين
     // بيعمل مشاكل" — warn instead of allowing a silent double-placement.
+    if (round.status === 'finished' && !await confirmDialog(`روند ${round.code} منتهي. تسكين ${sub.name} فيه؟`)) return;
     const otherRound = daqqiRounds.find(r =>
       r.id !== round.id && r.courseId === round.courseId && r.status !== 'finished' &&
       r.attendees.some(a => a.subscriberId === daqqiToskeenSubId)
@@ -744,6 +747,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
                         index={index}
                         coursePath={coursePaths[round.courseId] || ''}
                         canChoosePath={canChoosePath}
+                        canChangeStatus={canChangeStatus}
                         onChoosePath={bundleId => void chooseCoursePath(round.courseId, bundleId)}
                         round={round}
                         isAdmin={isAdmin}

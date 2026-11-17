@@ -45,6 +45,7 @@ export function DaqqiRoundRow({
   index,
   coursePath,
   canChoosePath,
+  canChangeStatus,
   onChoosePath,
   round,
   isAdmin,
@@ -77,6 +78,8 @@ export function DaqqiRoundRow({
   /** The path chosen to show under this course, '' when none is. */
   coursePath: string;
   canChoosePath: boolean;
+  /** Starting and finishing a round is the manager's; the reception desk sees the status and cannot change it (the server refuses too). */
+  canChangeStatus: boolean;
   onChoosePath: (bundleId: string) => void;
   isAdmin: boolean;
   resetDaqqiPayDraft: (overrides?: Partial<PaymentDraft>) => void;
@@ -171,7 +174,9 @@ export function DaqqiRoundRow({
                             {round.receptionName && <div className="text-gray-500 text-[11px] break-words">ريسبشن: {round.receptionName}</div>}
                           </td>
                           <td className="px-2 py-2.5" onClick={e => e.stopPropagation()}>
-                            <select
+                            {!canChangeStatus ? (
+                              <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-full ${statusColorsMap[status] || ''}`}>{status === 'active' ? 'شغال' : status === 'finished' ? 'منتهي' : 'جديد'}</span>
+                            ) : <select
                               value={status}
                               onChange={async e => {
                                 if (!await doUpdateRound({ ...round, status: e.target.value as DaqqiRound['status'], ...(e.target.value === 'active' && { currentLecture: round.currentLecture || 1 }) })) {
@@ -183,7 +188,7 @@ export function DaqqiRoundRow({
                               <option value="new">جديد</option>
                               <option value="active">شغال</option>
                               <option value="finished">منتهي</option>
-                            </select>
+                            </select>}
                           </td>
                           <td className="px-1 py-2.5 text-center">
                             {status === 'active' ? (() => {
