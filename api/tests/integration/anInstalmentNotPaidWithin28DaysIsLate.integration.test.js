@@ -93,3 +93,20 @@ test('the management page has the real late-payments list: amount, days late, la
   assert.equal(section.rows.find(item => item.planId === 'p-a').branchLabel, 'أونلاين محلي (مصر)');
   assert.ok(section.byCurrency.EGP >= 1001 + 1003 + 1002);
 });
+
+test('the one-pass figures are the summary and the list the two separate reads give, whole and under a branch filter', { skip }, async () => {
+  for (const branches of [null, ['ONLINE_EGYPT'], ['DAQQI']]) {
+    const [summary, rows, both] = await Promise.all([
+      late.lateInstalmentSummary(pool, { tenantId: T, today: TODAY, branches }),
+      late.lateInstalmentPlans(pool, { tenantId: T, today: TODAY, branches, limit: 100 }),
+      late.lateInstalmentFigures(pool, { tenantId: T, today: TODAY, branches, limit: 100 }),
+    ]);
+    const byOwner = items => items.slice().sort((a, b) => String(a.ownerId).localeCompare(String(b.ownerId)));
+    assert.deepEqual({ ...both.summary, owners: byOwner(both.summary.owners) }, { ...summary, owners: byOwner(summary.owners) });
+    assert.deepEqual(both.rows.map(row => row.planId).sort(), rows.map(row => row.planId).sort());
+    assert.deepEqual(both.rows.find(row => row.planId === 'p-c') || null, rows.find(row => row.planId === 'p-c') || null);
+  }
+  const limited = await late.lateInstalmentFigures(pool, { tenantId: T, today: TODAY, limit: 1 });
+  assert.deepEqual(limited.rows.map(row => row.planId), ['p-a'], 'the oldest first, and only as many as asked');
+  assert.equal(limited.summary.count, 3, 'the counts cover every late plan, not the listed ones');
+});

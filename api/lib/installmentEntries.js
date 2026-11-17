@@ -1,7 +1,7 @@
 'use strict';
 
 // installment_entries (migration 369): one row per instalment of a plan, kept in step with installment_plans' parallel JSON arrays, so «what is overdue / due soon» is a range read
-// on idx_entry_due (tenant_id, due_date, paid) instead of every plan's arrays walked in JavaScript. The plan is the source; the table can always be rebuilt from it.
+// on idx_entry_due_cover (tenant_id, due_date, paid, ...) instead of every plan's arrays walked in JavaScript. The plan is the source; the table can always be rebuilt from it.
 //
 // An entry is a plan's i-th instalment that has a due date (lib/installmentMath.js planEntries): paid when its paid date is set; a part-payment leaves it unpaid, as the plan does.
 

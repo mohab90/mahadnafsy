@@ -2822,7 +2822,8 @@ CREATE TABLE `installment_entries` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_entry_plan_seq` (`plan_id`,`seq`),
   KEY `idx_entry_plan` (`plan_id`),
-  KEY `idx_entry_due` (`tenant_id`,`due_date`,`paid`)
+  KEY `idx_entry_due_cover` (`tenant_id`,`due_date`,`paid`,`subscriber_id`,`amount`,`plan_id`),
+  KEY `idx_entry_plan_cover` (`tenant_id`,`plan_id`,`seq`,`paid`,`paid_at`,`amount`,`due_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

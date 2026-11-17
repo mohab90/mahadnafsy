@@ -22,7 +22,7 @@ const { CONVERTED_SQL } = require('./leadStatuses');
 const { buildManagementReport } = require('./managementReport');
 const { buildDokkiReport, rotationFor } = require('./dokkiReports');
 const { disabledBranchKeys } = require('./enabledBranches');
-const { lateInstalmentPlans, lateInstalmentSummary } = require('./installmentLate');
+const { lateInstalmentFigures } = require('./installmentLate');
 const { listPresence, statusOf } = require('./staffPresence');
 const { leadSourceLabel } = require('./leadSourceLabels');
 const { listOnlineUsers } = require('./onlineUsers');
@@ -474,10 +474,8 @@ async function company(tenantId, r, branches) {
 // The list the page follows: who, what they owe, how many days late, when they last paid, who is responsible. Read as of today whatever the period is (a backlog), so it is
 // kept for a few minutes like the other backlogs.
 async function late(tenantId, r, branches) {
-  const { summary, rows } = await stale(`mgmt-hub-late28:${tenantId}:${r.today}:${(branches || ['all']).join(',')}`, 5 * 60 * 1000, async () => {
-    const [counted, listed] = await Promise.all([lateInstalmentSummary(pool, { tenantId, today: r.today, branches }), lateInstalmentPlans(pool, { tenantId, today: r.today, branches, limit: 100 })]);
-    return { summary: counted, rows: listed };
-  });
+  const { summary, rows } = await stale(`mgmt-hub-late28:${tenantId}:${r.today}:${(branches || ['all']).join(',')}`, 5 * 60 * 1000,
+    () => lateInstalmentFigures(pool, { tenantId, today: r.today, branches, limit: 100 }));
   return {
     count: summary.count, clients: summary.clients, byCurrency: summary.byCurrency, withoutOwner: summary.withoutOwner,
     rows: rows.map(plan => ({ ...plan, branchLabel: BRANCHES[plan.branch] || BRANCHES.OTHER })),
