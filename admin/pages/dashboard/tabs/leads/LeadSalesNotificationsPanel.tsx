@@ -150,7 +150,7 @@ export function LeadSalesNotificationsPanel({
       open
       onClose={onClose}
       title="🔔 متابعات السيلز"
-      subtitle={isSalesOnly ? `قائمتك — ${openTotal} عميل` : `جميع السيلز — ${openTotal} عميل`}
+      subtitle={`${isSalesOnly ? 'عندك' : 'عند السيلز'} ${openTotal} عميل مفتوح — المطلوب منهم دلوقتي ${overdueCount + todayCount + noFollowupCount}`}
       align="drawer"
       bodyClassName="p-0"
     >
@@ -236,8 +236,8 @@ export function LeadSalesNotificationsPanel({
           {panel && overdueCount === 0 && todayCount === 0 && noFollowupCount === 0 && (
             <div className="text-center py-20">
               <div className="text-5xl mb-3">✅</div>
-              <p className="text-gray-500 font-bold">كل شيء على ما يرام!</p>
-              <p className="text-gray-400 text-sm mt-1">لا توجد متابعات معلّقة</p>
+              <p className="text-gray-500 font-bold">مفيش متابعة متأخرة ولا النهارده</p>
+              <p className="text-gray-400 text-sm mt-1">{openTotal > 0 ? `باقي ${openTotal} عميل مفتوح ميعاد متابعتهم لسه جاي` : 'مفيش عملاء مفتوحين دلوقتي'}</p>
             </div>
           )}
         </div>
