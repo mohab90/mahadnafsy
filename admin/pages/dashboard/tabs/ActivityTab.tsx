@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, Database, Download, Loader2, RefreshCw, Search, Trash2 } from 'lucide-react';
-import { useSiteData, useEnsureLectures } from '../../../context/SiteDataContext';
+import { useSiteData, useEnsureLectures, useEnsureSiteLists } from '../../../context/SiteDataContext';
 import { DataTable, type Column } from '../../../components/shared/DataTable';
 import type { ActivityLogItem } from '../../../types';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
@@ -82,6 +82,7 @@ const ActivityTab: React.FC<Props> = ({ isSalesOnly }) => {
 
   // Lectures are not loaded at login any more — the backup export writes the lectures and chapters into the file.
   useEnsureLectures();
+  useEnsureSiteLists(['consultations', 'community']); // the export lists them
 
   const [draft, setDraft] = useState<Filters>(NO_FILTERS);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);

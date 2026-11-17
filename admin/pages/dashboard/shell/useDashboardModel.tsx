@@ -76,7 +76,6 @@ export function useDashboardModel() {
     daqqiRounds: siteDaqqiRounds,
     bulkSetDaqqiRounds,
     staffMembers,
-    consultations,
     orders,
     communityPosts,
     communityLibraryItems,
@@ -596,7 +595,7 @@ export function useDashboardModel() {
   }, [authUser, financialScope]);
   useVisibleInterval(refreshBooksRevenue, 5 * 60 * 1000);
 
-  const { overviewStats } = useOverviewDerived(orders, subscribers, leads, courses, staffMembers, consultations, content, leadStats, booksRevenue);
+  const { overviewStats } = useOverviewDerived(orders, subscribers, leads, courses, staffMembers, content, leadStats, booksRevenue);
 
   const exportFilteredOrdersCsv = (rows: OrderItem[]) => exportOrdersCsv(rows);
 
@@ -668,7 +667,7 @@ export function useDashboardModel() {
   };
 
   return {
-    courses, bundles, therapists, subscribers, leads, siteDaqqiRounds, staffMembers, consultations, communityPosts,
+    courses, bundles, therapists, subscribers, leads, siteDaqqiRounds, staffMembers, communityPosts,
     communityLibraryItems, communityVideos, communityEvents, content, isAdmin, addSubscriber, updateSubscriber,
     deleteSubscriber, addCommunityPost, updateCommunityPost, deleteCommunityPost, addCommunityLibraryItem,
     updateCommunityLibraryItem, deleteCommunityLibraryItem, addCommunityVideo, updateCommunityVideo,

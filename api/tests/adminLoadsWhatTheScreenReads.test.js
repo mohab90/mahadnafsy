@@ -134,11 +134,11 @@ test('the sign-in loads none of the on-demand lists, and every one has a loader'
   const boot = runtime.slice(runtime.indexOf('void (async () => {'), runtime.indexOf('const fetchList = useCallback'));
   for (const call of ['listSubscribersPage(', 'listLeadsPage(', 'listAllOrders(', 'listActivityLogs(', 'listAllExpenses(',
     'listAllJoinUs(', 'listAllContactMessages(', 'listAllDaqqiRounds(', 'listAllAutomationWorkflows(', 'getDiscounts(',
-    'getSettings(', 'listTestimonials(', 'listQuizzes(', 'listLiveStreams(']) {
+    'getSettings(', 'listTestimonials(', 'listQuizzes(', 'listLiveStreams(', 'listAllConsultations(', 'listCommunityPosts(']) {
     assert.ok(!boot.includes(call), `the sign-in fetches ${call}) again, for every screen`);
   }
   // What the landing screen and every screen's chrome draw from still comes.
-  for (const call of ['listAllStaff(', 'listAllConsultations(', 'getContent(', 'listAllCourses(', 'getNotificationSettings(']) {
+  for (const call of ['listAllStaff(', 'getContent(', 'listAllCourses(', 'getNotificationSettings(']) {
     assert.ok(boot.includes(call), `${call}) left the sign-in`);
   }
   const loader = runtime.slice(runtime.indexOf('const fetchList = useCallback'), runtime.indexOf('const ensureSiteLists'));

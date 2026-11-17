@@ -115,7 +115,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   discounts: ['discounts'],
   quizzes: ['courseQuizzes'],
   live_streams: ['liveStreams'],
-  community: [],
+  community: ['community'], // the posts, the library, the videos and the events are one on-demand list (siteLists.ts)
   // The site's pages and settings: content, which comes with the panel.
   content_hub: [],
   footer_settings: [],

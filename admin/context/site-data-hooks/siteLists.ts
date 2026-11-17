@@ -8,8 +8,8 @@
  * shows counts the database already answers (leads/stats, subscribers/stats,
  * overview/revenue), so every one of those rows was carried for nothing.
  *
- * The small lists every screen leans on — staff, the catalogue, content, the
- * consultations and the broadcast settings behind the menu's badge — still come
+ * The small lists every screen leans on — staff, the catalogue, content and the
+ * broadcast settings behind the menu's badge — still come
  * with the panel. Everything here comes when a screen asks: Dashboard.tsx asks
  * for the lists of the tab on screen (pages/dashboard/tabSiteLists.ts), and a
  * page or a popup outside the tabs asks with useEnsureSiteLists().
@@ -21,6 +21,9 @@ export const SITE_LISTS = [
   'testimonials', 'courseQuizzes', 'liveStreams',
   'joinUsApplications', 'contactMessages', 'daqqiRounds',
   'automationWorkflows', 'discounts', 'settings',
+  // 18 Nov 2026: 204 KB (the newest 500 consultations) and 110 KB (the posts, the library, the videos and the events) were in every sign-in's start-up. The overview counts them
+  // in the database (GET /api/admin/overview/content-counts); the screens that list them ask for them here.
+  'consultations', 'community',
 ] as const;
 
 export type SiteList = typeof SITE_LISTS[number];
@@ -44,6 +47,8 @@ export const SITE_LIST_KEYS: Readonly<Record<SiteList, readonly string[]>> = {
   daqqiRounds: ['daqqiRounds'],
   automationWorkflows: ['automationWorkflows'],
   discounts: ['discounts'],
+  consultations: ['consultations'],
+  community: ['communityPosts', 'communityLibraryItems', 'communityVideos', 'communityEvents'],
   // One request (/admin/settings) answers all four.
   settings: ['adminAiConfig', 'aiAgentConfig', 'messagingChannels', 'fbLeadAdsConfig'],
 };

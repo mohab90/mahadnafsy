@@ -3,7 +3,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { mysqlAdmin, mysqlCatalog } from '../../lib/mysqlapi';
 import type {
   ActivityLogItem, AdminAiConfig, AiAgentConfig, AutomationWorkflow, Bundle,
-  ConsultationItem, ContactMessage, Course,
+  CommunityEventItem, CommunityLibraryItem, CommunityPostItem, CommunityVideoItem, ConsultationItem, ContactMessage, Course,
   CourseQuiz, DaqqiRound, DiscountRule, ExpenseItem, FacebookLeadAdsConfig,
   JoinUsApplication, LeadItem, LiveStream, MessagingChannelsConfig,
   NotificationBroadcast, OrderItem, StaffMember, SubscriberItem, TestimonialItem,
@@ -40,6 +40,10 @@ interface RuntimeState {
   setLeads: Setter<LeadItem[]>;
   setStaffMembers: Setter<StaffMember[]>;
   setConsultations: Setter<ConsultationItem[]>;
+  setCommunityPosts: Setter<CommunityPostItem[]>;
+  setCommunityLibraryItems: Setter<CommunityLibraryItem[]>;
+  setCommunityVideos: Setter<CommunityVideoItem[]>;
+  setCommunityEvents: Setter<CommunityEventItem[]>;
   setContent: Setter<Record<string, string>>;
   setCourses: Setter<Course[]>;
   setBundles: Setter<Bundle[]>;
@@ -120,6 +124,7 @@ export function useAdminDataRuntime(state: RuntimeState): {
     authUser, isHydratingRef, dbContentLoadedRef, lastCRMWriteRef,
     subscribersRef, leadsRef, wholeTablesRef, staffMembersRef, contentRef,
     setRemoteReady, setSubscribers, setLeads, setStaffMembers, setConsultations,
+    setCommunityPosts, setCommunityLibraryItems, setCommunityVideos, setCommunityEvents,
     setContent, setCourses, setBundles, setTherapists,
     setTestimonials, setCourseQuizzes, setLiveStreams, setExpenses, setActivityLogs,
     setOrders, setJoinUsApplications, setContactMessages, setDaqqiRounds,
@@ -157,9 +162,7 @@ export function useAdminDataRuntime(state: RuntimeState): {
         // pulled — for a landing screen that counts them from the database.
         // They are on-demand lists now (siteLists.ts, ensureSiteLists below).
         //
-        // The consultations (up to 500 rows) are the second wave's now: the first screen waited
-        // for them, and the only things that read them before their own screen asks are the
-        // menu's badges, which fill in a moment later.
+        // The consultations and the community are on-demand lists (siteLists.ts), loaded by the screens that list them.
         const [staffRes, contentRes] = await Promise.allSettled([
           withTimeout(permitted('view_staff') ? mysqlAdmin.listAllStaff() : refused('view_staff')),
           withTimeout(mysqlAdmin.getContent(isAdmin)),
@@ -198,8 +201,7 @@ export function useAdminDataRuntime(state: RuntimeState): {
         // half a megabyte, for every account on every page load. Five screens
         // read them. Those five call ensureLectures() now; see
         // useLecturesChaptersState.
-        const [consultsRes, coursesRes, bundlesRes, therapistsRes, notificationsRes] = await Promise.allSettled([
-          withTimeout(permitted('view_consultations') ? mysqlAdmin.listAllConsultations() : refused('view_consultations')),
+        const [coursesRes, bundlesRes, therapistsRes, notificationsRes] = await Promise.allSettled([
           permitted('view_courses') ? mysqlAdmin.listAllCourses() : refused('view_courses'),
           permitted('view_courses') ? mysqlAdmin.listAllBundles(500) : refused('view_courses'),
           permitted('view_consultations') ? mysqlAdmin.listAllTherapists() : refused('view_consultations'),
@@ -207,7 +209,6 @@ export function useAdminDataRuntime(state: RuntimeState): {
           permitted('manage_notifications') ? mysqlAdmin.getNotificationSettings() : refused('manage_notifications'),
         ]);
         if (disposed) return;
-        if (consultsRes.status === 'fulfilled') setConsultations(consultsRes.value as unknown as ConsultationItem[]);
         if (coursesRes.status === 'fulfilled' && coursesRes.value.length > 0) {
           setCourses((coursesRes.value as unknown as Course[])
             .sort((a, b) => (b.createdAt || b.id || '').localeCompare(a.createdAt || a.id || '')));
@@ -261,6 +262,23 @@ export function useAdminDataRuntime(state: RuntimeState): {
         const leads = normalizeLeads(rows);
         leadsRef.current = leads;
         setLeads(leads);
+        return;
+      }
+      case 'consultations': {
+        const rows = await (permitted('view_consultations') ? mysqlAdmin.listAllConsultations() : refused('view_consultations'));
+        setConsultations(rows as unknown as ConsultationItem[]);
+        return;
+      }
+      case 'community': {
+        // The four lists are the community screens'; one that fails does not take the others with it.
+        const [posts, library, videos, events] = await Promise.allSettled([
+          mysqlCatalog.listCommunityPosts(), mysqlCatalog.listCommunityLibrary(), mysqlCatalog.listCommunityVideos(), mysqlCatalog.listCommunityEvents(),
+        ]);
+        if (posts.status === 'fulfilled') setCommunityPosts((posts.value as unknown as CommunityPostItem[]).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')));
+        if (library.status === 'fulfilled') setCommunityLibraryItems(library.value as unknown as CommunityLibraryItem[]);
+        if (videos.status === 'fulfilled') setCommunityVideos(videos.value as unknown as CommunityVideoItem[]);
+        if (events.status === 'fulfilled') setCommunityEvents((events.value as unknown as CommunityEventItem[]).sort((a, b) => (b.eventDate || b.dateLabel || '').localeCompare(a.eventDate || a.dateLabel || '')));
+        if (posts.status === 'rejected' && library.status === 'rejected' && videos.status === 'rejected' && events.status === 'rejected') throw new Error('community not readable');
         return;
       }
       case 'orders': {

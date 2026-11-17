@@ -1,4 +1,4 @@
-import type { ConsultationItem, Course, LeadItem, StaffMember, SubscriberItem } from '../../../../types';
+import type { Course, LeadItem, StaffMember, SubscriberItem } from '../../../../types';
 import type { TabKey } from '../../navigation';
 import type { useStaffOverview } from '../../useStaffOverview';
 import type { ModalRow } from './overviewFigures';
@@ -20,7 +20,6 @@ export interface OverviewContext {
   onlineUsers: OnlineUser[];
   courses: Course[];
   leads: LeadItem[];
-  consultations: ConsultationItem[];
   notify: (type: 'success' | 'error' | 'info', text: string) => void;
   setActiveTab: (tab: TabKey) => void;
   navigate: (path: string) => void;

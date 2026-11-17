@@ -6,7 +6,7 @@ import type { CommunityEventItem, CommunityLibraryItem, CommunityPostItem, Commu
 import { useCommunityDrafts } from './hooks/useCommunityDrafts';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { CommunityEventsAdmin } from './CommunityEventsAdmin';
-import { useSiteData } from '../../context/SiteDataContext';
+import { useSiteData, useEnsureSiteLists } from '../../context/SiteDataContext';
 import { cdnImg } from '../../../shared/img';
 
 type CommunityAdminTab = 'pending' | 'posts' | 'library' | 'videos' | 'events' | 'comments';
@@ -77,6 +77,7 @@ export function DashboardCommunityAdminPanel({
     setEditingCommunityVideoId,
   } = useCommunityDrafts();
   const { therapists, refreshCommunityPosts } = useSiteData();
+  useEnsureSiteLists(['community']);
   // Posts written while this screen is open reach it: read again on opening
   // and every minute while it stays open and in view.
   useVisibleInterval(() => { void refreshCommunityPosts(); }, 60_000, activeTab === 'community');

@@ -72,8 +72,8 @@ const canRetry = (options: RequestInit): boolean => {
 // back null (a permission the account lacks, a failure) is asked of the network as before, and so gets its own answer or its own refusal. It is for the start-up
 // only: nothing is served after 10 seconds, and any write drops what is left, so no screen is shown what an earlier action has changed.
 const BOOTSTRAP_CORE = [
-  '/admin/staff', '/admin/content', '/admin/consultations?limit=500', '/admin/courses?limit=500', '/admin/bundles?limit=500', '/admin/therapists',
-  '/admin/notification-settings', '/admin/community/posts', '/community/library', '/community/videos', '/community/events', '/branches',
+  '/admin/staff', '/admin/content', '/admin/courses?limit=500', '/admin/bundles?limit=500', '/admin/therapists',
+  '/admin/notification-settings', '/branches',
   '/staff/announcements/pending', '/admin/hr/staff-messages/inbox', '/admin/notifications', '/admin/payment-proofs?countOnly=1', '/admin/online-users',
 ];
 const BOOTSTRAP_OVERVIEW = ['/admin/leads/stats', '/admin/leads/followups-due', '/admin/subscribers/stats?overview=1', '/admin/overview/revenue', '/admin/overview/board'];

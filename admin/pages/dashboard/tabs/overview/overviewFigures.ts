@@ -72,8 +72,29 @@ export function useNewestLeads(loaded: LeadItem[], active: boolean): LeadItem[] 
   return empty ? rows : null;
 }
 
+/** «الاستشارات» by status and «منشورات المجتمع» as the database counts them (GET /api/admin/overview/content-counts); null until it answers, or when the account may not read them. */
+export interface ContentCounts { consultations: { total: number; byStatus: Record<string, number> } | null; communityPosts: number | null }
+export function useContentCounts(active: boolean): ContentCounts | null {
+  const [counts, setCounts] = useState<ContentCounts | null>(null);
+  useEffect(() => {
+    if (!active) return undefined;
+    let cancelled = false;
+    mysqlAdmin.adminGet<ContentCounts>('/admin/overview/content-counts').then(answer => { if (!cancelled) setCounts(answer); }).catch(() => { /* the cards read 0 */ });
+    return () => { cancelled = true; };
+  }, [active]);
+  return counts;
+}
+
 /** Fetched when a card is clicked: the list behind it, from the server's own pages. */
 export const cardRows = {
+  async consultations(): Promise<ModalRow[]> {
+    const rows = await mysqlAdmin.adminGet<Array<{ clientName?: string; sessionDate?: string; status?: string }>>('/admin/consultations?limit=50');
+    return rows.slice(0, 50).map(row => ({ label: row.clientName || '', sub: `${row.sessionDate || ''} · ${row.status || ''}` }));
+  },
+  async communityPosts(): Promise<ModalRow[]> {
+    const rows = await mysqlAdmin.adminGet<Array<{ author?: string; title?: string; body?: string }>>('/admin/community/posts?limit=30');
+    return rows.map(row => ({ label: row.author || 'مجهول', sub: String(row.title || row.body || '').slice(0, 60) }));
+  },
   async subscribers(branch?: string): Promise<ModalRow[]> {
     const rows = await mysqlAdmin.listSubscribersPage(50, 0, branch ? { branch } : undefined) as Array<{
       name?: string; email?: string; phone?: string; branch?: string; enrolledCourseIds?: string[];

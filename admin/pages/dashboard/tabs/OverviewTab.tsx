@@ -6,7 +6,7 @@ import {
   CalendarCheck2, Clock, CreditCard, MessageSquareText, Percent,
   Settings2, TrendingUp, UserCheck, UserPlus, Users, Wallet, X,
 } from 'lucide-react';
-import type { ConsultationItem, Course, LeadItem, OrderItem, StaffMember, SubscriberItem, Therapist } from '../../../types';
+import type { Course, LeadItem, OrderItem, StaffMember, SubscriberItem, Therapist } from '../../../types';
 import { Navigate } from 'react-router-dom';
 import { AnalyticsTab } from '../lazyTabs';
 import { useStaffOverview } from '../useStaffOverview';
@@ -23,7 +23,7 @@ import CollectionOverview from './overview/CollectionOverview';
 import OnlineManagerOverview from './overview/OnlineManagerOverview';
 import type { OverviewContext } from './overview/overviewContext';
 import ManagementReportsSection from './overview/ManagementReportsSection';
-import { cardRows, enrollmentsFromStats, salesFromStats, sourcesFromStats, statusCounts, useNewestLeads, type ModalRow } from './overview/overviewFigures';
+import { cardRows, enrollmentsFromStats, salesFromStats, sourcesFromStats, statusCounts, useContentCounts, useNewestLeads, type ModalRow } from './overview/overviewFigures';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -31,7 +31,6 @@ type OverviewStats = {
   totalRevenue: number;
   leadsBySource: [string, number][];
   courseEnrollments: { id: string; title: string; count: number }[];
-  consultsByStatus: Record<string, number>;
   salesStats: { name: string; total: number; converted: number; rate: number }[];
   recentLeads: LeadItem[];
   paidOrders: OrderItem[];
@@ -45,7 +44,6 @@ type OverviewStats = {
 
 type KpiModal = { title: string; rows: { label: string; sub?: string }[] } | null;
 type OnlineUser = { uid: string; email?: string; displayName?: string; lastActiveAt: string };
-type CommunityPostSummary = { id: string; authorName?: string; author_name?: string; content?: string };
 type OverviewOrder = OrderItem & { subscriberName?: string; subscriber_name?: string; name?: string; date?: string };
 
 interface Props {
@@ -56,9 +54,7 @@ interface Props {
   courses: Course[];
   staffMembers: StaffMember[];
   leads: LeadItem[];
-  consultations: ConsultationItem[];
   therapists: Therapist[];
-  communityPosts: { id: string }[];
   content: Record<string, string>;
   isAdmin: boolean;
   isOnlineManager: boolean;
@@ -75,7 +71,7 @@ interface Props {
 
 export default function OverviewTab({
   overviewStats, isSalesOnly, currentStaff,
-  subscribers, courses, staffMembers, leads, consultations, therapists, communityPosts, 
+  subscribers, courses, staffMembers, leads, therapists,
   isAdmin, isOnlineManager, isCollectionRole, isReceptionDaqqi,
   onlineTeamMembers, onlineUsers, kpiModal, setKpiModal,
   notify, setActiveTab, navigate,
@@ -129,7 +125,9 @@ export default function OverviewTab({
                 });
               }, [needsCollectionTarget, targetPeriod]);
 
-              const { totalRevenue, leadsBySource, courseEnrollments, consultsByStatus, salesStats, recentLeads, paidOrders, todayRevenue, todayNewSubscribers, todayNewLeads, monthRevenue } = overviewStats;
+              const { totalRevenue, leadsBySource, courseEnrollments, salesStats, recentLeads, paidOrders, todayRevenue, todayNewSubscribers, todayNewLeads, monthRevenue } = overviewStats;
+              const contentCounts = useContentCounts(true);
+              const consultsByStatus = contentCounts?.consultations?.byStatus ?? {};
 
               // The 500 newest leads, clients and orders are not loaded for this
               // screen any more (admin siteLists.ts, 11 Oct 2026). Its figures come
@@ -148,7 +146,7 @@ export default function OverviewTab({
               };
 
               const overviewContext: OverviewContext = {
-                currentStaff, staffOverview, collectionMonthlyTarget, setCollectionMonthlyTarget, targetPeriod, isAdmin, isOnlineManager, subscribers, staffMembers, onlineTeamMembers, onlineUsers, courses, leads, consultations, notify, setActiveTab, navigate, setKpiModal, openFetched,
+                currentStaff, staffOverview, collectionMonthlyTarget, setCollectionMonthlyTarget, targetPeriod, isAdmin, isOnlineManager, subscribers, staffMembers, onlineTeamMembers, onlineUsers, courses, leads, notify, setActiveTab, navigate, setKpiModal, openFetched,
               };
               // ── A sales rep's own figures are his landing page (StaffHomeTab) ──
               if (isSalesOnly && currentStaff) return <Navigate to="/dashboard/staff_home" replace />;
@@ -237,8 +235,8 @@ export default function OverviewTab({
                   onDetail: () => openFetched('العملاء المحتملون (آخر 50)', () => cardRows.leads()),
                 },
                 {
-                  title: 'الاستشارات', value: consultations.length, icon: CalendarCheck2, bg: 'bg-blue-50', text: 'text-blue-600', border: 'border-blue-200',
-                  onDetail: () => setKpiModal({ title: 'الاستشارات', rows: consultations.slice(0, 50).map(c => ({ label: c.clientName || '', sub: `${c.sessionDate || ''} · ${c.status || ''}` })) }),
+                  title: 'الاستشارات', value: contentCounts?.consultations?.total ?? 0, icon: CalendarCheck2, bg: 'bg-blue-50', text: 'text-blue-600', border: 'border-blue-200',
+                  onDetail: () => openFetched('الاستشارات (آخر 50)', () => cardRows.consultations()),
                 },
                 {
                   title: 'الطلبات المكتملة', value: paidCount, icon: CreditCard, bg: 'bg-violet-50', text: 'text-violet-600', border: 'border-violet-200',
@@ -253,8 +251,8 @@ export default function OverviewTab({
                   onDetail: () => setKpiModal({ title: 'المحاضرون', rows: therapists.map(t => ({ label: t.name || '', sub: t.specialty || '' })) }),
                 },
                 {
-                  title: 'منشورات المجتمع', value: communityPosts.length, icon: MessageSquareText, bg: 'bg-pink-50', text: 'text-pink-600', border: 'border-pink-200',
-                  onDetail: () => setKpiModal({ title: 'منشورات المجتمع', rows: (communityPosts as CommunityPostSummary[]).slice(0, 30).map(p => ({ label: p.authorName || p.author_name || 'مجهول', sub: String(p.content || '').slice(0, 60) })) }),
+                  title: 'منشورات المجتمع', value: contentCounts?.communityPosts ?? 0, icon: MessageSquareText, bg: 'bg-pink-50', text: 'text-pink-600', border: 'border-pink-200',
+                  onDetail: () => openFetched('منشورات المجتمع (آخر 30)', () => cardRows.communityPosts()),
                 },
                 {
                   title: 'إجمالي المتحصَّل من أول يوم (ج.م)', value: totalRevenue.toLocaleString('ar-EG-u-nu-latn'), icon: BarChart3, bg: 'bg-green-50', text: 'text-green-600', border: 'border-green-200',

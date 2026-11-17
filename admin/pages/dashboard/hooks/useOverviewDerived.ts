@@ -16,7 +16,6 @@ export function useOverviewDerived(
   leads: LeadItem[],
   courses: Course[],
   staffMembers: StaffMember[],
-  consultations: ConsultationItem[],
   content: Record<string, string>,
   /** Whole-table lead figures. Optional so a caller that has not been updated
    *  still compiles and falls back to counting the array. */
@@ -52,7 +51,6 @@ export function useOverviewDerived(
       title: c.title.length > 26 ? c.title.slice(0, 26) + '…' : c.title,
       count: subscribers.filter(s => (s.enrolledCourseIds || []).includes(c.id)).length,
     })).sort((a, b) => b.count - a.count).slice(0, 6);
-    const consultsByStatus = consultations.reduce((acc: Record<string, number>, c) => { acc[c.status] = (acc[c.status] || 0) + 1; return acc; }, {});
     const salesStatsCalc = staffMembers.filter(s => s.role === 'sales').map(s => {
       const myLeads = leads.filter(l => l.assignedSalesId === s.id);
       const converted = myLeads.filter(l => l.status === 'converted').length;
@@ -87,8 +85,8 @@ export function useOverviewDerived(
     // The books' count of paid payments: the orders array, when a screen loaded
     // it at all, is capped at 500.
     const paidCount = books?.payments ?? null;
-    return { paidCount, totalRevenue: books ? books.totalEgp : totalRevenue, leadsBySource, courseEnrollments, consultsByStatus, salesStats: salesStatsCalc, recentLeads, paidOrders, todayRevenue, todayNewSubscribers, todayNewLeads, monthRevenue: books ? books.monthEgp : monthRevenue };
-  }, [orders, subscribers, leads, courses, staffMembers, consultations, content, leadStats, serverRevenue]);
+    return { paidCount, totalRevenue: books ? books.totalEgp : totalRevenue, leadsBySource, courseEnrollments, salesStats: salesStatsCalc, recentLeads, paidOrders, todayRevenue, todayNewSubscribers, todayNewLeads, monthRevenue: books ? books.monthEgp : monthRevenue };
+  }, [orders, subscribers, leads, courses, staffMembers, content, leadStats, serverRevenue]);
 
   return { overviewStats };
 }

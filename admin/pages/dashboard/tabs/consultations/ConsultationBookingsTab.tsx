@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
 import { CalendarDays, CalendarPlus, Check, ExternalLink, Link2, MessageCircle, Phone, RotateCcw, Search, StickyNote, Trash2, X } from 'lucide-react';
-import { useSiteData } from '../../../../context/SiteDataContext';
+import { useSiteData, useEnsureSiteLists } from '../../../../context/SiteDataContext';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { ConsultationItem } from '../../../../types';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
@@ -41,6 +41,7 @@ const bookingDate = (item: ConsultationItem) =>
 
 export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
   const { consultations, therapists } = useSiteData();
+  useEnsureSiteLists(['consultations']);
   // New requests first: they are what needs the desk, and «القادمة» holds
   // only bookings already confirmed.
   const [view, setView] = useState<ViewFilter>('pending');
