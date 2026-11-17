@@ -10,7 +10,7 @@
  *   - a full Drive → 403 storageQuotaExceeded for anyone.
  * Files are kept in memory; a read gives back the same bytes.
  *
- * Lab: node api/tests/_fakeDrive.js --port 4599 --env-file <file>   writes the GOOGLE_* lines to use,
+ * Lab: node api/tests/_fakeDrive.js --port 4599 --write-env <file>   writes the GOOGLE_* lines to use,
  * and POST /__state {"folder":{"shared":false}} changes the folder's case while it runs.
  */
 const http = require('node:http');
@@ -180,7 +180,7 @@ if (require.main === module) {
       `GOOGLE_PRIVATE_KEY=${pem.replace(/\n/g, '\\n')}`,
       `GOOGLE_DRIVE_FOLDER_ID=${FOLDER_ID}`,
     ].join('\n');
-    if (arg('env-file')) require('node:fs').writeFileSync(arg('env-file'), `${lines}\n`);
+    if (arg('write-env')) require('node:fs').writeFileSync(arg('write-env'), `${lines}\n`);
     console.log(`fake Google Drive on ${fake.url}`);
   });
 }
