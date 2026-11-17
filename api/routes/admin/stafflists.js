@@ -1230,7 +1230,8 @@ router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, r
     const egp = "COALESCE(p.amount_egp, CASE WHEN p.currency='EGP' THEN p.amount ELSE 0 END)";
     const paidOnline = "p.deleted_at IS NULL AND p.status='paid' AND p.branch IN (?)";
     const clientsOnline = 's.deleted_at IS NULL AND s.branch IN (?)';
-    const [[[paid]], [weekly], [byCollector], [viaClients], [plans], [[active]], [subsCount]] = await Promise.all([
+    // The six sums read every online payment and every overdue instalment (1.4 s on the lab): held 30 s per period, dropped by the next write like the other figures.
+    const [[[paid]], [weekly], [byCollector], [viaClients], [plans], [[active]], [subsCount]] = await cached(`figures:online-team-summary:${tenantId}:${range}:${today}`, 30 * 1000, () => Promise.all([
       pool.query(`SELECT COALESCE(SUM(${egp}), 0) AS total, COUNT(*) AS n FROM payments p WHERE p.tenant_id=? AND ${paidOnline} AND p.date >= ?`, [tenantId, ONLINE_BRANCHES, from]),
       pool.query(
         `SELECT DATE(${sqlCairoWall('p.date')}) AS day, SUM(${egp}) AS total, SUM(CASE WHEN p.is_installment=1 THEN ${egp} ELSE 0 END) AS installments
@@ -1265,7 +1266,7 @@ router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, r
             UNION ALL
             SELECT s.assigned_sales_id, s.id, 'sales' FROM subscribers s WHERE s.tenant_id=? AND ${clientsOnline} AND s.assigned_sales_id IS NOT NULL
           ) y GROUP BY id`, [tenantId, ONLINE_BRANCHES, tenantId, ONLINE_BRANCHES]),
-    ]);
+    ]));
     const overdue = { count: 0, byCurrency: { EGP: 0, SAR: 0, USD: 0 } };
     const staff = {};
     const row = id => (staff[id] ||= { subs: 0, csSubs: 0, paymentsCount: 0, revenue: 0, collected: 0, overdueCount: 0, overdueByCurrency: { EGP: 0, SAR: 0, USD: 0 } });
