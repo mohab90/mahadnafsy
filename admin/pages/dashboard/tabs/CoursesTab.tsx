@@ -19,6 +19,7 @@ import SeoScorePanel from './courses/SeoScorePanel';
 import type { SeoInput } from '../../../lib/seoScore';
 import LecturesPanel from './courses/LecturesPanel';
 import { useCourseEnrollmentStats } from './courses/useCourseEnrollmentStats';
+import { slugify, stripHtmlTags, cleanWordHtml } from './courses/courseText';
 import { cdnImg } from '../../../../shared/img';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -42,10 +43,7 @@ const LessonAnalyticsModal = React.lazy(() => import('./courses/LessonAnalyticsM
 // was saved unpublished and simply never appeared on the site \u2014 "I added the
 // course and it doesn't work". A course someone has just filled in and priced is
 // meant to be sold; the toggle in the form below can still hold one back.
-const slugify = (text: string): string => {
-  const arabicToLatin: Record<string, string> = { '\u0623':'a','\u0625':'a','\u0622':'a','\u0627':'a','\u0628':'b','\u062a':'t','\u062b':'th','\u062c':'j','\u062d':'h','\u062e':'kh','\u062f':'d','\u0630':'z','\u0631':'r','\u0632':'z','\u0633':'s','\u0634':'sh','\u0635':'s','\u0636':'d','\u0637':'t','\u0638':'z','\u0639':'a','\u063a':'g','\u0641':'f','\u0642':'q','\u0643':'k','\u0644':'l','\u0645':'m','\u0646':'n','\u0647':'h','\u0648':'w','\u064a':'y','\u0649':'a','\u0629':'a','\u0621':'a' };
-  return text.split('').map(c => arabicToLatin[c] ?? c).join('').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
-};
+// slugify, stripHtmlTags and cleanWordHtml: ./courses/courseText.ts
 
 const blankCourse = (): Course => ({ id: '', slug: '', title: '', description: '', shortDescription: '', instructor: '', thumbnail: '', category: 'General', type: 'Recorded', price: { EGP: 0, SAR: 0, USD: 0 }, originalPrice: { EGP: 0, SAR: 0, USD: 0 }, rating: 4.8, students: 0, modules: [], courseModules: [], duration: '', level: '\u0645\u0628\u062a\u062f\u0626', detailsContent: {}, promoVideoUrl: '', liveSessionUrl: '', galleryImages: [], certificateTemplateUrl: '', certificateTemplateName: '', isPublished: true });
 
@@ -236,24 +234,6 @@ const startEditCourse = (course: Course) => {
 };
 
 const saveCourse = async () => {
-  // Use DOM to reliably extract plain text (handles spans, encoded entities, br tags, etc.)
-  const stripHtmlTags = (html: string): string => {
-    try {
-      const el = document.createElement('div');
-      el.innerHTML = sanitizeRichHtml(html);
-      return (el.textContent ?? el.innerText ?? '').replace(/\s+/g, ' ').trim();
-    } catch {
-      return html.replace(/<[^>]*>/g, '').trim();
-    }
-  };
-  const cleanWordHtml = (html: string) =>
-    html
-      .replace(/\s+style="[^"]*"/gi, '')
-      .replace(/\s+lang="[^"]*"/gi, '')
-      .replace(/\s+dir="[^"]*"/gi, '')
-      .replace(/\s+class="[^"]*mso[^"]*"/gi, '')
-      .replace(/<span[^>]*>/gi, '')
-      .replace(/<\/span>/gi, '');
   if (!courseDraft.title.trim()) {
     notify('error', 'لا يمكن حفظ الكورس بدون عنوان.');
     return;
