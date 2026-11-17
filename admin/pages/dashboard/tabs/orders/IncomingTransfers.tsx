@@ -309,3 +309,7 @@ export function AddTransferModal({ boxes: allBoxes, notify, onClose, onSaved, tr
     </Modal>
   );
 }
+
+/** Who sent a transfer, as the desk can tell: the name, else the phone, else that nobody wrote it down (a bank message often carries neither). */
+export const transferSenderLabel = (transfer: { senderName?: string | null; senderPhone?: string | null }): string =>
+  String(transfer.senderName || '').trim() || String(transfer.senderPhone || '').trim() || 'اسم المحوّل مش مسجّل';
