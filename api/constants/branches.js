@@ -28,7 +28,7 @@ const BRANCH_LABELS_AR = Object.freeze({
   ONLINE_EGYPT: 'أونلاين محلي (مصر)',
   ONLINE_SAUDI: 'أونلاين سعودي',
   ONLINE_ABROAD: 'أونلاين دولي',
-  OTHER: 'أخرى',
+  OTHER: 'فرع عام',
 });
 
 // Canonicalise: uppercase, collapse spaces/hyphens to underscore. Maps the

@@ -91,7 +91,7 @@ function branchForId(value, fallback = 'OTHER') {
 
 // The wording of each branch for people — the same as shared/branchLabels.ts (a test holds the two equal).
 const BRANCH_LABELS_AR = Object.freeze({
-  DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع', ONLINE_EGYPT: 'أونلاين محلي (مصر)', ONLINE_SAUDI: 'أونلاين سعودي', ONLINE_ABROAD: 'أونلاين دولي', OTHER: 'أخرى',
+  DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع', ONLINE_EGYPT: 'أونلاين محلي (مصر)', ONLINE_SAUDI: 'أونلاين سعودي', ONLINE_ABROAD: 'أونلاين دولي', OTHER: 'فرع عام',
 });
 
 /** A branch as a person reads it, whatever spelling the data carries; a value that is no branch comes back as it is, nothing as `fallback`. */
