@@ -1,6 +1,5 @@
-import React from 'react';
-import type { SubscriberItem } from '../../../../types';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { announceCrmChanged } from '../../../../lib/crmChanged';
 import OldDataImportPanel from '../online/OldDataImportPanel';
 import type { SheetClientRow } from '../../../../../shared/sheetImport';
 
@@ -12,15 +11,7 @@ interface Props {
   collOnlineViewTab: ViewTabKey;
   isDaqqiClientsTab: boolean;
   notify: NotifyFn;
-  setSalesOwnSubscribers: React.Dispatch<React.SetStateAction<SubscriberItem[]>>;
 }
-
-const mergeFreshSubscribers = (fresh: SubscriberItem[], setSalesOwnSubscribers: React.Dispatch<React.SetStateAction<SubscriberItem[]>>) => {
-  setSalesOwnSubscribers(prev => {
-    const ids = new Set(prev.map(item => item.id));
-    return [...prev, ...fresh.filter(item => !ids.has(item.id))];
-  });
-};
 
 /**
  * The file's rows through the server's import (api/lib/collectionSheets.js),
@@ -37,7 +28,6 @@ export function OldDataImportSection({
   collOnlineViewTab,
   isDaqqiClientsTab,
   notify,
-  setSalesOwnSubscribers,
 }: Props) {
   if (collOnlineViewTab === 'old_data' && isDaqqiClientsTab) {
     return (
@@ -51,14 +41,10 @@ export function OldDataImportSection({
           accent="indigo"
           showAttendanceCol
           importRows={importOldData('daqqi')}
-          onImported={async created => {
+          onImported={created => {
             notify('success', `تم استيراد ${created} عميل`);
-            try {
-              const fresh = await mysqlAdmin.listMyDaqqiClients() as unknown as SubscriberItem[];
-              mergeFreshSubscribers(fresh, setSalesOwnSubscribers);
-            } catch {
-              // The import itself succeeded; refresh can be retried by re-opening the tab.
-            }
+            // The client lists page from the server and ask again on this (it downloaded every client of the branch — 18 Nov 2026).
+            announceCrmChanged();
           }}
         />
       </div>
@@ -79,14 +65,9 @@ export function OldDataImportSection({
             defaultSource="داتا قديمة أونلاين"
             accent="violet"
             importRows={importOldData(collOnlineViewTab)}
-            onImported={async created => {
+            onImported={created => {
               notify('success', `تم استيراد ${created} عميل`);
-              try {
-                const fresh = await mysqlAdmin.listStaffSubscribers() as unknown as SubscriberItem[];
-                mergeFreshSubscribers(fresh, setSalesOwnSubscribers);
-              } catch {
-                // The import itself succeeded; refresh can be retried by re-opening the tab.
-              }
+              announceCrmChanged();
             }}
           />
         </div>

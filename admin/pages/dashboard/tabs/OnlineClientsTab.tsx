@@ -663,7 +663,6 @@ export default function OnlineClientsTab({
                     collOnlineViewTab={collOnlineViewTab}
                     isDaqqiClientsTab={isDaqqiClientsTab}
                     notify={notify}
-                    setSalesOwnSubscribers={setSalesOwnSubscribers}
                   />
                   {paged && !serverData ? (
                     <p className="py-10 text-center text-sm text-gray-500" role="status">

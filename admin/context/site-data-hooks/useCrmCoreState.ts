@@ -160,11 +160,17 @@ export function useCrmCoreState(
   // mutates status/linked_transfer_id server-side, so the client refetches
   // rather than trying to hand-roll the same normalization as an optimistic
   // update for a moderately complex financial state change.
+  // The orders desk pages from the server (GET /admin/orders/page) and answers the announcement; only a session that holds the
+  // orders list (the database move) downloads it again — every confirmation re-read the newest 500 orders and 2,000 payments for nothing.
+  const ordersHeldRef = useRef(initialOrders.length > 0);
+  ordersHeldRef.current = orders.length > 0;
   const reloadOrders = useCallback(async () => {
+    if (!ordersHeldRef.current) { announceCrmChanged(); return; }
     try {
       const fresh = await mysqlAdmin.listAllOrders();
       setOrders(normalizeOrders(fresh));
     } catch { /* caller keeps current state on a transient refresh failure */ }
+    announceCrmChanged();
   }, []);
 
   const addSubscriber = async (item: SubscriberItem): Promise<boolean> => {

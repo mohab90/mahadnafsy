@@ -912,10 +912,6 @@ export const mysqlAdmin = {
   // parts: 'reminders' (the follow-ups, the two queues, the completion rate) or 'ops' (the weekly scorecard, the redistribution suggestions, the open load per rep); each screen asks for its own half.
   getCrmInsights:          (idleDays = 14, parts?: 'reminders' | 'ops'): Promise<CrmInsights> =>
     apiFetch(`/admin/leads/crm-insights?idleDays=${idleDays}${parts ? `&parts=${parts}` : ''}`, {}, A),
-  // Unified endpoint — server auto-scopes by role (replaces my-subscribers / my-collection-clients / my-daqqi-clients)
-  listStaffSubscribers:    (pageSize = 2000): Promise<AR[]> =>
-    fetchAllPages(offset => `/staff/subscribers?limit=${pageSize}&offset=${offset}`, pageSize, Number.POSITIVE_INFINITY),
-  listMyDaqqiClients:      () => apiFetch<AR[]>('/staff/subscribers', {}, A),
   assignSubscriberCollection: (subId: string, collectionId: string | null, collectionName: string | null) =>
     apiFetch<AR>(`/admin/subscribers/${subId}/assign-collection`, { method: 'PUT', body: JSON.stringify({ collectionId, collectionName }) }, A),
   bulkAssignCollection: () =>
