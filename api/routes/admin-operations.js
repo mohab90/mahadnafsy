@@ -4,6 +4,7 @@ const express = require('express');
 const router = express.Router();
 
 const logger = require('../lib/logger').child({ module: 'admin-operations-route' });
+const { explainRows } = require('../lib/activitySentence');
 const { looksLikeAddress } = require('../lib/staffNames');
 const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
@@ -472,7 +473,7 @@ router.get('/api/admin/activity-logs', requireAuth, requireAdminOrStaff, require
       // carry neither), so those filters read a wider page and keep `limit`.
       [req.tenantId, ...params, department || section ? Math.min(limit * 6, 3000) : limit, offset]);
     const owners = new Set(listEnv('ADMIN_EMAILS').map(email => email.toLowerCase()));
-    res.json(rows.map(row => {
+    const shaped = rows.map(row => {
       const described = describeLabel(row.label, row.entity);
       const isOwner = owners.has(String(row.actor || '').toLowerCase());
       return {
@@ -489,7 +490,10 @@ router.get('/api/admin/activity-logs', requireAuth, requireAdminOrStaff, require
         section: described.area,
         at: row.at,
       };
-    }).filter(row => (!department || row.department === department) && (!section || row.section === section)).slice(0, limit));
+    }).filter(row => (!department || row.department === department) && (!section || row.section === section)).slice(0, limit);
+    // «الموظف عمل إيه» (18 Nov 2026): a sentence and the details in words; the request line and the field names are not sent on.
+    const explained = await explainRows(pool, req.tenantId, shaped);
+    res.json(explained.map(row => ({ ...row, details: null })));
   } catch (e) { routeError(res, e); }
 });
 
