@@ -103,7 +103,8 @@ test('the list is scoped to the tenant, filtered by a valid status only, and a b
 
   const pending = await run(router, 'GET', LIST, { as: ACCOUNTANT, query: { status: 'pending' }, harness: h });
   assert.equal(pending.status, 200);
-  assert.deepEqual(h.calls[0].params, [TENANT, 'PENDING']);
+  // a page at a time (200 from the first by default), unresolved first
+  assert.deepEqual(h.calls[0].params, [TENANT, 'PENDING', 200, 0]);
   assert.match(h.calls[0].sql, /ORDER BY \(pp\.status = 'PENDING'\) DESC/);
 
   h.calls.length = 0;

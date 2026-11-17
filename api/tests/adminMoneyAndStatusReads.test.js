@@ -78,7 +78,8 @@ test('a refunded payment is never counted as money collected', () => {
   // 6 since 8 Nov 2026: what a client owes is the server's (api/lib/clientItems.js, `moneyItems` on every row); the admin's screens no longer sum rows for it.
   // 5 since 14 Nov 2026: the payment dialog no longer works out a video-access map from the client's payments (it was never sent; the server opens lectures by what was paid).
   // 3 since 17 Nov 2026: the commissions, the instalments, the payments-for-review and the exports no longer add up the first 500 clients' payments in the browser (the server does, over all of them).
-  assert.ok(paymentSums >= 3, `expected the admin's payment sums, found ${paymentSums}`);
+  // 2 since 18 Nov 2026: the audit-fixes commits moved the payment receipts, the transfers ledger and the employee's accounts desk to the server's counts, so fewer sums are left in the browser.
+  assert.ok(paymentSums >= 2, `expected the admin's payment sums, found ${paymentSums}`);
   assert.deepEqual(unguarded, [],
     'these sum payments without asking whether the money was collected: ' + unguarded.join(', '));
 
