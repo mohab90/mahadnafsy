@@ -48,8 +48,26 @@ function providerMessage(body, apiKey) {
   return sanitizeProviderText(text, 300);
 }
 
-async function providerJson(url, options, fetchImpl, apiKey = '') {
-  const response = await fetchImpl(url, { ...options, signal: AbortSignal.timeout(30_000) });
+// A reply of several thousand tokens (lecture notes, a quiz) takes 20-40 s, so the wait for one request is 40 s; the page waits 70 s, and nginx
+// answers for a minute (deploy/nginx/mahad-api-multi.conf.example). A request that fails in a moment with an answer worth asking again
+// (a 5xx, the connection cut; a 429 is a quota, and waiting a second does not refill it) is asked once more; one that took the whole wait is not, or the page would give up first.
+const PROVIDER_TIMEOUT_MS = 40_000;
+const TRANSIENT_STATUS = new Set([500, 502, 503, 504]);
+const RETRY_ONLY_IF_FASTER_THAN_MS = 10_000;
+const RETRY_PAUSE_MS = 1_500;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function providerAttempt(url, options, fetchImpl, apiKey) {
+  let response;
+  try {
+    response = await fetchImpl(url, { ...options, signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
+  } catch (error) {
+    // The wait ran out, or the connection never reached the provider: no answer to read, and no status to tell them apart by.
+    const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+    throw Object.assign(new Error(timedOut ? 'AI provider did not answer in time' : 'AI provider could not be reached'), {
+      status: 502, providerStatus: timedOut ? 'timeout' : 'network', timedOut, providerMessage: '',
+    });
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     const detail = providerMessage(body, apiKey);
@@ -58,6 +76,18 @@ async function providerJson(url, options, fetchImpl, apiKey = '') {
     });
   }
   return response.json();
+}
+
+async function providerJson(url, options, fetchImpl, apiKey = '') {
+  const started = Date.now();
+  try {
+    return await providerAttempt(url, options, fetchImpl, apiKey);
+  } catch (error) {
+    const transient = TRANSIENT_STATUS.has(error.providerStatus) || error.providerStatus === 'network';
+    if (!transient || Date.now() - started > RETRY_ONLY_IF_FASTER_THAN_MS) throw error;
+    await sleep(RETRY_PAUSE_MS);
+    return providerAttempt(url, options, fetchImpl, apiKey);
+  }
 }
 
 // Google has two doors for Gemini. A key made in AI Studio («AIza…») opens
@@ -128,7 +158,8 @@ async function geminiRaw(request, bodyObject, fetchImpl = fetch) {
   throw refusal || lastError;
 }
 
-async function generateAdminAi(config, payload, fetchImpl = fetch) {
+/** The text of one generation. `info` is told why an empty answer was empty (info.emptyReason) when the caller wants to say so. */
+async function generateAdminAi(config, payload, fetchImpl = fetch, info = {}) {
   const request = normalizeRequest(config, payload);
   if (request.provider === 'gemini') {
     const contents = request.messages.map(message => ({
@@ -140,7 +171,10 @@ async function generateAdminAi(config, payload, fetchImpl = fetch) {
       contents,
       generationConfig: { temperature: request.temperature, maxOutputTokens: request.maxTokens },
     }, fetchImpl);
-    return cleanText((data?.candidates?.[0]?.content?.parts || []).map(part => part?.text || '').join(''), 100_000);
+    const text = cleanText((data?.candidates?.[0]?.content?.parts || []).map(part => part?.text || '').join(''), 100_000);
+    // A model that thinks first spends the token allowance on the thinking and answers nothing (finishReason MAX_TOKENS); a refused prompt answers nothing too (SAFETY).
+    if (!text) info.emptyReason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || 'EMPTY';
+    return text;
   }
   if (request.provider === 'claude') {
     const data = await providerJson('https://api.anthropic.com/v1/messages', {
@@ -179,4 +213,26 @@ function resolveAiConfig(settings = {}, purpose = 'admin') {
   return purpose === 'agent' ? { ...admin, systemPrompt: '' } : admin;
 }
 
-module.exports = { generateAdminAi, geminiEndpoint, geminiRaw, normalizeRequest, providerJson, resolveAiConfig, sanitizeProviderText };
+/**
+ * What to tell the person when a generation failed, and the cause for the server log (the screen gets Arabic; «cause» is what to grep for).
+ * 40 requests in 12 days, 12 of them failed on production: the likeliest causes, from the code, are a wait that ran out (the page gave up after 15 s on replies of
+ * 5-8 thousand tokens), a provider that answered 429/503, and a model that spent its token allowance thinking and answered nothing.
+ */
+function describeAiFailure(error, emptyReason = '') {
+  const status = Number(error?.status);
+  if (error?.timedOut) return { status: 504, cause: 'provider_timeout', message: 'الذكاء الاصطناعي اتأخر في الرد أكتر من اللازم — اطلب نص أقصر أو قسّم الطلب لأجزاء وجرّب تاني' };
+  if (error?.providerStatus === 'network') return { status: 502, cause: 'provider_unreachable', message: 'مش قادرين نوصل لمزود الذكاء الاصطناعي دلوقتي — جرّب بعد دقيقة' };
+  if (error?.providerStatus === 429) return { status: 429, cause: 'provider_quota', message: 'مزود الذكاء الاصطناعي رفض لأن الحصة أو عدد الطلبات خلص — استنى دقيقة وجرّب تاني' };
+  if ([500, 502, 503, 504].includes(error?.providerStatus)) return { status: 502, cause: 'provider_busy_' + error.providerStatus, message: 'مزود الذكاء الاصطناعي مشغول مؤقتًا — جرّب تاني بعد شوية' };
+  if (emptyReason) {
+    if (emptyReason === 'MAX_TOKENS') return { status: 502, cause: 'empty_max_tokens', message: 'الرد اتقطع قبل ما يتكتب — النموذج خلّص الحد الأقصى من الكلمات في التفكير. اطلب نص أقصر أو كرّر الطلب' };
+    if (/SAFETY|BLOCK|PROHIBITED|RECITATION/i.test(emptyReason)) return { status: 502, cause: 'empty_blocked', message: 'مزود الذكاء الاصطناعي رفض يرد على النص ده — غيّر الصياغة وجرّب تاني' };
+    return { status: 502, cause: 'empty_' + emptyReason, message: 'مزود الذكاء الاصطناعي رجّع رد فاضي — جرّب تاني' };
+  }
+  if (status === 409) return { status: 409, cause: 'not_configured', message: 'الذكاء الاصطناعي لسه ما اتظبطش — افتح إعدادات AI وحط المفتاح والموديل' };
+  if (status === 400) return { status: 400, cause: 'no_message', message: 'اكتب الطلب الأول وبعدين جرّب' };
+  if (error?.providerMessage) return { status: 502, cause: 'provider_refused_' + error.providerStatus, message: null };
+  return { status: 502, cause: 'unknown', message: 'تعذر الوصول لمزود الذكاء الاصطناعي' };
+}
+
+module.exports = { describeAiFailure, generateAdminAi, geminiEndpoint, geminiRaw, normalizeRequest, providerJson, resolveAiConfig, sanitizeProviderText };

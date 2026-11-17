@@ -33,6 +33,8 @@ function getToken(): string | null {
 // leads/subscribers tables), so this compounded worst — added a bound + shortened
 // the retry storm the same way as the client (see client/lib/mysqlapi.ts).
 const REQUEST_TIMEOUT_MS = 15_000; // admin payloads are larger than client's, allow more
+// A generation of lecture notes or a quiz is 20-40 s of the provider's own time (api/lib/adminAi.js waits 40 s): at 15 s the page gave up on a reply that was coming.
+const timeoutFor = (path: string) => (path.startsWith('/admin/ai/') ? 70_000 : REQUEST_TIMEOUT_MS);
 const MAX_RETRIES = 1;
 const RETRY_BACKOFF_MS = 1_000;
 const MAX_RATE_LIMIT_WAITS = 3;
@@ -265,7 +267,7 @@ async function apiFetchInner<T>(path: string, options: RequestInit = {}, auth = 
   };
   if (auth) { const t = getToken(); if (t) headers['Authorization'] = `Bearer ${t}`; }
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutFor(path));
   try {
     const res = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include', cache: 'no-store', signal: controller.signal });
     clearTimeout(timeoutId);
@@ -1064,7 +1066,11 @@ export const mysqlAdmin = {
   askAdminAi: (body: { messages: Array<{ role: 'user' | 'assistant'; content: string }> }) =>
     apiFetch<{ text: string; toolsUsed?: string[] }>('/admin/ai/ask', { method: 'POST', body: JSON.stringify(body) }, A),
   generateAdminAi: (body: { systemPrompt?: string; messages: Array<{ role: 'user' | 'assistant'; content: string }>; maxTokens?: number }) =>
-    apiFetch<{ text: string }>('/admin/ai/generate', { method: 'POST', body: JSON.stringify(body) }, A),
+    apiFetch<{ text: string }>('/admin/ai/generate', { method: 'POST', body: JSON.stringify(body) }, A).catch((error: unknown) => {
+      // A POST is not asked again, so the page's own wait running out is the end of it: said as a sentence, not as «signal is aborted».
+      if (error instanceof DOMException && error.name === 'AbortError') throw new Error('الذكاء الاصطناعي اتأخر في الرد أكتر من اللازم — اطلب نص أقصر أو قسّم الطلب لأجزاء وجرّب تاني');
+      throw error;
+    }),
   // The admin route needs manage_content, which no role holds, so a staff
   // account gets 403 and would otherwise run with no content at all. The public
   // route returns the same object to anonymous callers, so this loses nothing —
