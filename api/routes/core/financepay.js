@@ -339,29 +339,75 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
 
 // ── Incoming transfers — what arrived, and which payment each one confirmed ──
 
-// The transfers on the ledger; ?unlinked=1 for the ones still free to confirm a payment.
+// The transfers on the ledger, a page at a time, with the ledger's own counts (they were the newest 3,000, counted in the browser — 18 Nov 2026):
+//   ?q=&box=&state=free|linked&limit=&offset=   → { rows, total, figures: { count, linked, free, byCurrency }, boxes }
+//   ?unlinked=1&q=&amount=&reference=&method=&date=   → { rows, total }: the free transfers, the likeliest for that payment first
+//     (same operation number, same amount, same account, nearest day) — what the «ربط» dialogs offer.
+const TRANSFER_COLUMNS = `t.id, t.amount, t.currency, t.method, t.reference, t.sender_name, t.sender_phone, t.received_on,
+        t.note, t.recorded_by_name, t.payment_id, t.linked_at, t.created_at, s.name AS customer_name,
+        t.parent_transfer_id, t.original_amount, p.amount AS payment_amount`;
+const TRANSFER_FROM = `FROM incoming_transfers t
+   LEFT JOIN payments p ON p.id=t.payment_id AND p.tenant_id=t.tenant_id
+   LEFT JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=t.tenant_id`;
+const transferRow = row => ({
+  id: row.id, amount: Number(row.amount) || 0, currency: row.currency, method: row.method, reference: row.reference,
+  senderName: row.sender_name, senderPhone: row.sender_phone, receivedOn: row.received_on, note: row.note,
+  recordedByName: row.recorded_by_name, paymentId: row.payment_id, linkedAt: row.linked_at,
+  customerName: row.customer_name || null, createdAt: row.created_at,
+  // «باقي ربط من تحويل 3,000»: a remainder, and what the whole transfer was.
+  parentTransferId: row.parent_transfer_id || null,
+  originalAmount: row.original_amount != null ? Number(row.original_amount) : null,
+  paymentAmount: row.payment_amount != null ? Number(row.payment_amount) : null,
+});
+/** Every word of the search in the number, the sender, their phone, the note, the client or the amount. */
+function transferSearch(q) {
+  const words = String(q || '').trim().slice(0, 80).split(/\s+/).filter(Boolean).slice(0, 5);
+  return {
+    sql: words.map(() => " AND CONCAT_WS(' ', t.reference, t.sender_name, t.sender_phone, t.note, s.name, t.amount) LIKE ?").join(''),
+    params: words.map(word => `%${word.replace(/[\\%_]/g, ch => `\\${ch}`)}%`),
+  };
+}
+
 router.get('/api/admin/incoming-transfers', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
   try {
-    const unlinked = String(req.query.unlinked || '') === '1';
-    const [rows] = await pool.query(
-      `SELECT t.id, t.amount, t.currency, t.method, t.reference, t.sender_name, t.sender_phone, t.received_on,
-              t.note, t.recorded_by_name, t.payment_id, t.linked_at, t.created_at, s.name AS customer_name,
-              t.parent_transfer_id, t.original_amount, p.amount AS payment_amount
-         FROM incoming_transfers t
-         LEFT JOIN payments p ON p.id=t.payment_id AND p.tenant_id=t.tenant_id
-         LEFT JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=t.tenant_id
-        WHERE t.tenant_id=?${unlinked ? ' AND t.payment_id IS NULL' : ''}
-        ORDER BY t.received_on DESC, t.created_at DESC LIMIT 3000`, [req.tenantId]);
-    res.json(rows.map(row => ({
-      id: row.id, amount: Number(row.amount) || 0, currency: row.currency, method: row.method, reference: row.reference,
-      senderName: row.sender_name, senderPhone: row.sender_phone, receivedOn: row.received_on, note: row.note,
-      recordedByName: row.recorded_by_name, paymentId: row.payment_id, linkedAt: row.linked_at,
-      customerName: row.customer_name || null, createdAt: row.created_at,
-      // «باقي ربط من تحويل 3,000»: a remainder, and what the whole transfer was.
-      parentTransferId: row.parent_transfer_id || null,
-      originalAmount: row.original_amount != null ? Number(row.original_amount) : null,
-      paymentAmount: row.payment_amount != null ? Number(row.payment_amount) : null,
-    })));
+    const search = transferSearch(req.query.q);
+    if (String(req.query.unlinked || '') === '1') {
+      const amount = Number(req.query.amount) || 0;
+      const reference = String(req.query.reference || '').replace(/\s+/g, '');
+      const method = String(req.query.method || '');
+      const day = /^\d{4}-\d{2}-\d{2}/.test(String(req.query.date || '')) ? String(req.query.date).slice(0, 10) : dateOnlyInTimeZone();
+      const where = `WHERE t.tenant_id=? AND t.payment_id IS NULL${search.sql}`;
+      const [[[count]], [rows]] = await Promise.all([
+        pool.query(`SELECT COUNT(*) AS n ${TRANSFER_FROM} ${where}`, [req.tenantId, ...search.params]),
+        pool.query(
+          `SELECT ${TRANSFER_COLUMNS} ${TRANSFER_FROM} ${where}
+            ORDER BY (t.reference <> '' AND t.reference = ?) DESC, (t.amount = ?) DESC, (t.method = ?) DESC,
+                     ABS(DATEDIFF(t.received_on, ?)) ASC, t.received_on DESC LIMIT 150`,
+          [req.tenantId, ...search.params, reference, amount, method, day]),
+      ]);
+      return res.json({ rows: rows.map(transferRow), total: Number(count.n) || 0 });
+    }
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+    const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+    const state = String(req.query.state || '');
+    const box = String(req.query.box || '');
+    const where = `WHERE t.tenant_id=?${box ? ' AND t.method = ?' : ''}${state === 'free' ? ' AND t.payment_id IS NULL' : state === 'linked' ? ' AND t.payment_id IS NOT NULL' : ''}${search.sql}`;
+    const params = [req.tenantId, ...(box ? [box] : []), ...search.params];
+    const [[rows], [[count]], [figures], [byCurrency], [boxes]] = await Promise.all([
+      pool.query(`SELECT ${TRANSFER_COLUMNS} ${TRANSFER_FROM} ${where} ORDER BY t.received_on DESC, t.created_at DESC LIMIT ? OFFSET ?`, [...params, limit, offset]),
+      pool.query(`SELECT COUNT(*) AS n ${TRANSFER_FROM} ${where}`, params),
+      // The cards: the whole ledger, whatever the filters.
+      pool.query('SELECT COUNT(*) AS count, COALESCE(SUM(payment_id IS NOT NULL), 0) AS linked FROM incoming_transfers WHERE tenant_id=?', [req.tenantId]),
+      pool.query('SELECT currency, SUM(amount) AS amount FROM incoming_transfers WHERE tenant_id=? GROUP BY currency', [req.tenantId]),
+      pool.query("SELECT DISTINCT method FROM incoming_transfers WHERE tenant_id=? AND method <> '' ORDER BY method", [req.tenantId]),
+    ]);
+    const all = Number(figures[0]?.count) || 0;
+    const linked = Number(figures[0]?.linked) || 0;
+    res.json({
+      rows: rows.map(transferRow), total: Number(count.n) || 0,
+      figures: { count: all, linked, free: all - linked, byCurrency: Object.fromEntries(byCurrency.map(row => [row.currency, Number(row.amount) || 0])) },
+      boxes: boxes.map(row => row.method),
+    });
   } catch (error) {
     logger.error('[incoming-transfers/list]', error.message);
     res.status(500).json({ error: 'Internal server error' });

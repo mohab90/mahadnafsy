@@ -33,28 +33,68 @@ function TransferSplitBadge({ transfer }: { transfer: IncomingTransfer }) {
     : <span className="mt-0.5 block text-[9px] text-gray-500">جزء من تحويل {money(whole)}</span>;
 }
 
+/** The ledger's counts over every transfer (the server's), whatever page is shown. */
+export type TransferFigures = { count: number; linked: number; free: number; byCurrency: Record<string, number> };
+const PAGE = 50;
+
 /**
- * «التحويلات» in الحسابات reads the ledger of money that arrived. It used to
- * write each transfer as an order with type='transfer' — a type the orders
- * table cannot hold — so none was ever saved and «🔗 ربط» could never succeed.
+ * «التحويلات» in الحسابات reads the ledger of money that arrived, a page at a time from the server with its search and filters, and the
+ * counts over the whole ledger (GET /api/admin/incoming-transfers). It held the newest 3,000 and counted those (18 Nov 2026).
  */
 export function useIncomingTransfers(enabled: boolean) {
   const [transfers, setTransfers] = useState<IncomingTransfer[]>([]);
+  const [total, setTotal] = useState(0);
+  const [figures, setFigures] = useState<TransferFigures>({ count: 0, linked: 0, free: 0, byCurrency: {} });
+  const [boxes, setBoxes] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState('');
+  const [box, setBox] = useState('');
+  const [state, setState] = useState<'' | 'free' | 'linked'>('');
+  const [page, setPage] = useState(0);
+  const [debounced, setDebounced] = useState('');
+  useEffect(() => { const timer = setTimeout(() => setDebounced(query.trim()), 300); return () => clearTimeout(timer); }, [query]);
+  useEffect(() => { setPage(0); }, [debounced, box, state]);
   const reload = useCallback(async () => {
     if (!enabled) return;
     setLoading(true);
     try {
-      const rows = await mysqlAdmin.adminGet<IncomingTransfer[]>('/admin/incoming-transfers');
-      setTransfers(Array.isArray(rows) ? rows : []);
-    } catch { setTransfers([]); } finally { setLoading(false); }
-  }, [enabled]);
+      const params = new URLSearchParams({ limit: String(PAGE), offset: String(page * PAGE) });
+      if (debounced) params.set('q', debounced);
+      if (box) params.set('box', box);
+      if (state) params.set('state', state);
+      const answer = await mysqlAdmin.adminGet<{ rows: IncomingTransfer[]; total: number; figures: TransferFigures; boxes: string[] }>(`/admin/incoming-transfers?${params}`);
+      setTransfers(answer.rows || []); setTotal(answer.total || 0); setFigures(answer.figures); setBoxes(answer.boxes || []);
+    } catch { /* what is on screen stays */ } finally { setLoading(false); }
+  }, [enabled, page, debounced, box, state]);
   useEffect(() => { void reload(); }, [reload]);
-  return { transfers, loading, reload };
+  return { transfers, total, figures, boxes, loading, reload, query, setQuery, box, setBox, state, setState, page, setPage, pageSize: PAGE };
+}
+export type TransferLedger = ReturnType<typeof useIncomingTransfers>;
+
+/** The free transfers for one payment, the likeliest first (the server ranks them by its number, amount, account and day). */
+export function useFreeTransfers(payment: { amount: number; reference?: string | null; method?: string | null; date?: string | null } | null, query: string) {
+  const [rows, setRows] = useState<IncomingTransfer[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const key = payment ? JSON.stringify([payment.amount, payment.reference, payment.method, payment.date]) : '';
+  useEffect(() => {
+    if (!key) return undefined;
+    const [amount, reference, method, date] = JSON.parse(key) as [number, string | null, string | null, string | null];
+    let alive = true;
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ unlinked: '1', amount: String(amount || 0), reference: reference || '', method: method || '', date: date || '' });
+      if (query.trim()) params.set('q', query.trim());
+      mysqlAdmin.adminGet<{ rows: IncomingTransfer[]; total: number }>(`/admin/incoming-transfers?${params}`)
+        .then(answer => { if (alive) { setRows(answer.rows || []); setTotal(answer.total || 0); setLoaded(true); } })
+        .catch(() => { if (alive) setLoaded(true); });
+    }, query ? 300 : 0);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [key, query]);
+  return { rows, total, loaded };
 }
 
-export function IncomingTransfersTable({ transfers, loading, canLink, onLink, onAdd, canManage = false, onEdit, onDelete, notify, onMerged }: {
-  transfers: IncomingTransfer[]; loading: boolean; canLink: boolean;
+export function IncomingTransfersTable({ ledger, canLink, onLink, onAdd, canManage = false, onEdit, onDelete, notify, onMerged }: {
+  ledger: TransferLedger; canLink: boolean;
   onLink: (transfer: IncomingTransfer) => void; onAdd: () => void;
   /** «عند المديرين صلاحيه تعديل او حذف لتحويل معين موظف رفعه غلط». */
   canManage?: boolean;
@@ -64,35 +104,19 @@ export function IncomingTransfersTable({ transfers, loading, canLink, onLink, on
   notify?: Notify;
   onMerged?: () => void | Promise<void>;
 }) {
-  const linked = transfers.filter(transfer => transfer.paymentId);
-  const totalEgp = transfers.reduce((sum, transfer) => sum + toEgp(transfer.amount, transfer.currency), 0);
+  const { transfers: shown, loading, figures, boxes, query, setQuery, box, setBox, state, setState, page, setPage, pageSize, total } = ledger;
+  const totalEgp = Object.entries(figures.byCurrency).reduce((sum, [currency, amount]) => sum + toEgp(amount, currency), 0);
   const cell = 'px-3 py-2.5 border-l border-gray-100';
-  // A month of the accounts team's sheet is hundreds of rows: find one by its
-  // number, who sent it, the customer the sheet names, or the amount.
-  const [query, setQuery] = useState('');
-  const [box, setBox] = useState('');
-  const [state, setState] = useState<'' | 'free' | 'linked'>('');
-  const boxes = useMemo(() => [...new Set(transfers.map(transfer => transfer.method))], [transfers]);
-  const shown = useMemo(() => {
-    const words = foldText(query).split(' ').filter(Boolean);
-    return transfers.filter(transfer => {
-      if (box && transfer.method !== box) return false;
-      if (state === 'free' && transfer.paymentId) return false;
-      if (state === 'linked' && !transfer.paymentId) return false;
-      if (!words.length) return true;
-      const text = foldText([transfer.reference, transfer.senderName, transfer.senderPhone, transfer.note, transfer.customerName, transfer.amount].join(' '));
-      return words.every(word => text.includes(word));
-    });
-  }, [transfers, query, box, state]);
+  const filtered = Boolean(query.trim() || box || state);
   const field = 'rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-200';
   return (
     <div className="space-y-3">
       {canManage && notify && onMerged && <TransferAccountsMerge notify={notify} onMerged={onMerged} />}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { label: 'إجمالي التحويلات', value: transfers.length, cls: 'bg-blue-50 border-blue-200 text-blue-700' },
-          { label: 'مربوطة بدفعة', value: linked.length, cls: 'bg-emerald-50 border-emerald-200 text-emerald-700' },
-          { label: 'متاحة للربط', value: transfers.length - linked.length, cls: 'bg-amber-50 border-amber-200 text-amber-700' },
+          { label: 'إجمالي التحويلات', value: figures.count.toLocaleString('ar-EG-u-nu-latn'), cls: 'bg-blue-50 border-blue-200 text-blue-700' },
+          { label: 'مربوطة بدفعة', value: figures.linked.toLocaleString('ar-EG-u-nu-latn'), cls: 'bg-emerald-50 border-emerald-200 text-emerald-700' },
+          { label: 'متاحة للربط', value: figures.free.toLocaleString('ar-EG-u-nu-latn'), cls: 'bg-amber-50 border-amber-200 text-amber-700' },
           { label: 'إجمالي الوارد', value: `${Math.round(totalEgp).toLocaleString('ar-EG-u-nu-latn')} ج`, cls: 'bg-violet-50 border-violet-200 text-violet-700' },
         ].map(card => (
           <div key={card.label} className={`rounded-xl border px-3 py-3 ${card.cls}`}>
@@ -101,7 +125,7 @@ export function IncomingTransfersTable({ transfers, loading, canLink, onLink, on
           </div>
         ))}
       </div>
-      {transfers.length > 0 && (
+      {(figures.count > 0 || filtered) && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[200px] flex-1">
             <Search size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -115,7 +139,14 @@ export function IncomingTransfersTable({ transfers, loading, canLink, onLink, on
           <select value={state} onChange={event => setState(event.target.value as typeof state)} className={field}>
             <option value="">الكل</option><option value="free">متاح للربط</option><option value="linked">مربوط</option>
           </select>
-          <span className="text-[11px] text-gray-500">{shown.length} تحويل{shown.length > 500 ? ' (أول 500 معروضين)' : ''}</span>
+          <span className="text-[11px] text-gray-500">{total.toLocaleString('ar-EG-u-nu-latn')} تحويل</span>
+          {total > pageSize && (
+            <span className="flex items-center gap-1 text-[11px] text-gray-600">
+              <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className="rounded-lg border border-gray-200 px-2 py-1 disabled:opacity-40">السابق</button>
+              {page + 1} من {Math.ceil(total / pageSize)}
+              <button type="button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)} className="rounded-lg border border-gray-200 px-2 py-1 disabled:opacity-40">التالي</button>
+            </span>
+          )}
         </div>
       )}
       <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
@@ -129,7 +160,7 @@ export function IncomingTransfersTable({ transfers, loading, canLink, onLink, on
               </tr>
             </thead>
             <tbody>
-              {shown.slice(0, 500).map(transfer => (
+              {shown.map(transfer => (
                 <tr key={transfer.id} className={`border-b border-gray-100 transition-colors ${transfer.paymentId ? 'hover:bg-emerald-50/30' : 'bg-amber-50/30 hover:bg-amber-50/60'}`}>
                   <td className={`${cell} font-mono text-[10px] text-blue-600`} dir="ltr">#{transfer.reference || '—'}</td>
                   <td className={cell}>
@@ -168,10 +199,10 @@ export function IncomingTransfersTable({ transfers, loading, canLink, onLink, on
                   </td>
                 </tr>
               ))}
-              {transfers.length > 0 && shown.length === 0 && (
+              {filtered && shown.length === 0 && !loading && (
                 <tr><td colSpan={9} className="py-8 text-center text-xs text-gray-400">مفيش تحويل بالبحث ده</td></tr>
               )}
-              {transfers.length === 0 && (
+              {!filtered && shown.length === 0 && (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-gray-400">
                     <div className="flex flex-col items-center gap-2">

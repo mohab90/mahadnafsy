@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { PaymentCorrectionModal } from '../../../../components/PaymentCorrectionModal';
 import { paymentMethodLabel, normalizePaymentMethod } from '../../../../../shared/paymentMethods';
 import { BRANCH_LABELS_AR, normalizeBranch, withoutBranchCodes } from '../../../../constants/branches';
-import { AddTransferModal, IncomingTransfersTable, type IncomingTransfer } from './IncomingTransfers';
+import { AddTransferModal, IncomingTransfersTable, useFreeTransfers, type IncomingTransfer } from './IncomingTransfers';
 import { ClientAgeBadge, useClientRequests } from './ClientRequestRows';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { TransferProofLink } from '../../../../components/TransferProofLink';
@@ -31,6 +31,8 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
   // The transfers ticked in the «ربط الدفعة بتحويل» dialog: a payment may need several (their sum must cover it).
   const [pickedTransferIds, setPickedTransferIds] = useState<string[]>([]);
   useEffect(() => { setPickedTransferIds([]); }, [linkOrderModal]);
+  const orderToLink = linkOrderModal?.row;
+  const linkCandidates = useFreeTransfers(orderToLink ? { amount: Number(orderToLink.amount), reference: orderToLink.transactionId, method: orderToLink.paymentMethod, date: orderToLink.createdAt } : null, linkQuery);
   const transferToLink = linkTransferModal?.row;
   useEffect(() => {
     if (!transferToLink) { setLinkRows([]); return undefined; }
@@ -204,7 +206,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                       { key: 'review'    as const, label: 'قيد المراجعة',   count: desk.counts.review + clientRequests.count,   color: 'amber' },
                       { key: 'accepted'  as const, label: 'مدفوعات مؤكدة', count: desk.counts.accepted, color: 'green' },
                       { key: 'failed'    as const, label: 'فاشلة / مرتجع', count: desk.counts.failed, color: 'red' },
-                      { key: 'transfers' as const, label: 'التحويلات',      count: ledger.transfers.length, color: 'blue' },
+                      { key: 'transfers' as const, label: 'التحويلات',      count: ledger.figures.count, color: 'blue' },
                     ]).map(({ key, label, count, color }) => {
                       const active = orderReviewTab === key;
                       const cls: Record<string, string> = {
@@ -303,7 +305,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
 
                   {/* ── Transfers Table (separate view) ── */}
                   {orderReviewTab === 'transfers' ? (
-                    <IncomingTransfersTable transfers={ledger.transfers} loading={ledger.loading} canLink={canManageFinancial}
+                    <IncomingTransfersTable ledger={ledger} canLink={canManageFinancial}
                       onLink={row => { setLinkQuery(''); setLinkTransferModal({ row }); }} onAdd={() => setShowAddTransfer(true)}
                       canManage={canManageFinancial && canAcceptDirectly} notify={notify} onMerged={ledger.reload} onEdit={setEditingTransfer} onDelete={transfer => { void deleteTransfer(transfer); }} />
                   ) : (
@@ -594,13 +596,12 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                   ══════════════════════════════════════════ */}
                   {linkOrderModal && (() => {
                     const order = linkOrderModal.row;
-                    const availableTransfers = ledger.transfers.filter(transfer => !transfer.paymentId);
+                    // The free transfers are the server's, the likeliest for this payment first (useFreeTransfers); the reasons are drawn here.
+                    const availableTransfers = linkCandidates.rows;
                     const payment = { amount: Number(order.amount), currency: order.currency, method: order.paymentMethod, reference: order.transactionId, customerName: order.customerName, date: order.createdAt };
                     const rankedTransfers = availableTransfers
-                      .filter(transfer => matchesQuery([transfer.reference, transfer.senderName, transfer.senderPhone, transfer.note, transfer.amount].join(' ')))
                       .map(transfer => ({ transfer, ...transferMatch(payment, transfer) }))
-                      .sort((a, b) => b.score - a.score)
-                      .slice(0, 100);
+                      .sort((a, b) => b.score - a.score);
                     return (
                       <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4" dir="rtl">
                         <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setLinkOrderModal(null)} />
@@ -618,12 +619,12 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                             <div className="text-amber-600 text-xs mt-1">{order.customerName} — {order.itemTitle} — {order.amount?.toLocaleString('ar-EG-u-nu-latn')} {order.currency}</div>
                           </div>
                           <p className="text-xs text-gray-500 flex-shrink-0">علّم على تحويل أو أكتر من القائمة (الدفعة ممكن تتدفع بأكتر من تحويل) لحد ما يغطوها، وبعدين اعتمدها. الأقرب (نفس الرقم/المبلغ/الاسم) فوق.</p>
-                          {availableTransfers.length > 0 && (
+                          {(linkCandidates.total > 0 || linkQuery) && (
                             <input value={linkQuery} onChange={e => setLinkQuery(e.target.value)} placeholder="بحث برقم العملية أو المحوِّل أو الاسم أو المبلغ…"
                               className="flex-shrink-0 w-full border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-violet-200" />
                           )}
                           <div className="overflow-y-auto flex-1 space-y-2 min-h-0">
-                            {availableTransfers.length === 0 ? (
+                            {availableTransfers.length === 0 && !linkQuery ? (
                               <div className="text-center py-8 text-gray-400 text-sm">لا توجد تحويلات متاحة — أضف تحويلاً أولاً من تبويب "التحويلات"</div>
                             ) : rankedTransfers.length === 0 ? (
                               <div className="text-center py-8 text-gray-400 text-sm">مفيش تحويل بالبحث ده</div>

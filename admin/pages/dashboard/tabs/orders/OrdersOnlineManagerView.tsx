@@ -62,12 +62,12 @@ export function OrdersOnlineManagerView({ props, actions }: { props: OrdersTabPr
                     <div className="flex flex-wrap items-center gap-2">
                       <button type="button" onClick={() => setShowTransfers(value => !value)}
                         className={`px-4 py-1.5 rounded-full text-sm font-bold border transition ${showTransfers ? 'bg-violet-600 text-white border-violet-600' : 'text-violet-700 border-violet-200 hover:bg-violet-50'}`}>
-                        🏦 سجل التحويلات ({ledger.transfers.length})
+                        🏦 سجل التحويلات ({ledger.figures.count.toLocaleString('ar-EG-u-nu-latn')})
                       </button>
                     </div>
                   )}
                   {showTransfers && canManageFinancial && (
-                    <IncomingTransfersTable transfers={ledger.transfers} loading={ledger.loading} canLink={false}
+                    <IncomingTransfersTable ledger={ledger} canLink={false}
                       onLink={() => undefined} onAdd={() => setAddingTransfer(true)} notify={notify} />
                   )}
                   {addingTransfer && (

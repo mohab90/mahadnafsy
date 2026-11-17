@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link2 } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { cairoDateOnly, cairoDay } from '../../../../../shared/cairoDate';
 import { isCashBox } from '../../../../../shared/paymentMethods';
-import { foldText } from '../../../../../shared/sheetImport';
 import { transferMatch } from '../../../../../shared/transferSheet';
-import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { useFreeTransfers } from './IncomingTransfers';
 import { OperationNumberNote } from '../../../../components/payment-modal/OperationNumberNote';
 import { usePaymentBoxes } from '../../../../lib/paymentMethods';
 import { useStaticData } from '../../../../context/siteDataSlices';
@@ -44,7 +43,6 @@ export function LinkTransferDialog({ title, customerName, amount, currency, meth
   const { content } = useStaticData();
   const boxes = usePaymentBoxes(content['finance.payment_methods']);
   const [mode, setMode] = useState<'new' | 'ledger'>('new');
-  const [ledger, setLedger] = useState<LedgerTransfer[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState({
@@ -52,36 +50,37 @@ export function LinkTransferDialog({ title, customerName, amount, currency, meth
     receivedOn: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : cairoDateOnly(), senderName: '', senderPhone: '', note: '',
   });
 
+  // The free transfers are the server's, the likeliest for this payment first (useFreeTransfers): it held the newest 3,000 (18 Nov 2026).
+  const free = useFreeTransfers({ amount, reference, method, date }, query);
+  const ledger = free.rows as LedgerTransfer[];
+  const [opened, setOpened] = useState(false);
   useEffect(() => {
-    mysqlAdmin.adminGet<LedgerTransfer[]>('/admin/incoming-transfers?unlinked=1')
-      .then(rows => {
-        const list = Array.isArray(rows) ? rows : [];
-        setLedger(list);
-        if (list.length) setMode('ledger');
-        // The payment's own operation number on the ledger is the one.
-        const typed = String(reference || '').replace(/\s+/g, '');
-        const same = typed ? list.find(transfer => transfer.reference === typed) : undefined;
-        if (same) setPicked([same.id]);
-      })
-      .catch(() => setLedger([]));
-  }, [reference]);
+    if (opened || !free.loaded) return;
+    setOpened(true);
+    if (free.total) setMode('ledger');
+    // The payment's own operation number on the ledger is the one.
+    const typed = String(reference || '').replace(/\s+/g, '');
+    const same = typed ? ledger.find(transfer => transfer.reference === typed) : undefined;
+    if (same) setPicked([same.id]);
+  }, [opened, free.loaded, free.total, ledger, reference]);
 
   // The likeliest first — its operation number, the amount, the customer the
-  // accounts sheet names, the box, the day — and the person's search over the rest.
+  // accounts sheet names, the box, the day — among what the server offers for the search.
   const sorted = useMemo(() => {
-    const words = foldText(query).split(' ').filter(Boolean);
     const payment = { amount, currency, method, reference, customerName, date };
     return ledger
-      .filter(transfer => !words.length || words.every(word => foldText([transfer.reference, transfer.senderName, transfer.senderPhone, transfer.note, transfer.amount].join(' ')).includes(word)))
       .map(transfer => ({ transfer, ...transferMatch(payment, transfer) }))
       .sort((a, b) => b.score - a.score)
       .slice(0, 100);
-  }, [ledger, query, amount, currency, method, reference, customerName, date]);
+  }, [ledger, amount, currency, method, reference, customerName, date]);
   const cash = isCashBox(method);
   const draftReady = Number(draft.amount) > 0 && !!draft.method.trim();
   // The typed-in transfer counts only while its tab is open; the ticked ones always do.
   const useDraft = mode === 'new' && draftReady;
-  const chosenRows = ledger.filter(transfer => picked.includes(transfer.id));
+  // A ticked transfer stays chosen when a later search no longer lists it.
+  const seenRows = useRef(new Map<string, LedgerTransfer>());
+  for (const transfer of ledger) seenRows.current.set(transfer.id, transfer);
+  const chosenRows = picked.map(id => seenRows.current.get(id)).filter((row): row is LedgerTransfer => Boolean(row));
   const otherCurrency = chosenRows.find(transfer => transfer.currency !== currency) || (useDraft && draft.currency !== currency ? draft : null);
   const cents = (value: number) => Math.round(Number(value) * 100);
   const chosenCents = chosenRows.reduce((sum, transfer) => sum + cents(transfer.amount), 0) + (useDraft ? cents(Number(draft.amount)) : 0);
@@ -94,14 +93,14 @@ export function LinkTransferDialog({ title, customerName, amount, currency, meth
     <Modal open onClose={onClose} size="sm" title="ربط بتحويل واعتماد" icon={<Link2 size={16} />} subtitle={title}>
       <div className="space-y-3 text-sm">
         <div className="flex gap-1 rounded-xl bg-gray-100 p-1 text-xs font-bold">
-          {([['ledger', `تحويل متسجل (${ledger.length})`], ['new', 'تحويل وصل دلوقتي']] as const).map(([key, label]) => (
+          {([['ledger', `تحويل متسجل (${free.total.toLocaleString('ar-EG-u-nu-latn')})`], ['new', 'تحويل وصل دلوقتي']] as const).map(([key, label]) => (
             <button key={key} type="button" onClick={() => setMode(key)}
               className={`flex-1 rounded-lg px-3 py-1.5 transition ${mode === key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}>{label}</button>
           ))}
         </div>
 
         {mode === 'ledger' ? (
-          ledger.length === 0 ? (
+          ledger.length === 0 && !query ? (
             <p className="rounded-xl bg-gray-50 py-6 text-center text-xs text-gray-400">مفيش تحويلات متسجلة لسه — سجّل اللي وصل من «تحويل وصل دلوقتي».</p>
           ) : (
             <div className="space-y-1.5">
