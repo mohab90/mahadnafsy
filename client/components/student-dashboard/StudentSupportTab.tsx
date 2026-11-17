@@ -1,6 +1,7 @@
 import React from 'react';
 import { Camera, Image as ImageIcon, MessageSquare, X } from 'lucide-react';
 import { compressImage } from '../../../shared/imageCompress';
+import { Modal } from '../../../shared/ui/Modal';
 import { CAIRO_TIME_ZONE } from '../../../shared/cairoDate';
 import { useVisibleInterval } from '../../../shared/useVisibleInterval';
 
@@ -203,11 +204,9 @@ export function StudentSupportTab() {
 
   return (
     <div className="max-w-2xl space-y-5">
-      {shownImage && (
-        <div role="dialog" aria-label="الصورة" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setShownImage('')}>
-          <img src={shownImage} alt="الصورة المرفقة" className="max-h-full max-w-full rounded-xl" />
-        </div>
-      )}
+      <Modal open={Boolean(shownImage)} onClose={() => setShownImage('')} title="الصورة اللي بعتها" size="lg">
+        {shownImage && <img src={shownImage} alt="الصورة المرفقة" className="mx-auto max-h-[70vh] max-w-full rounded-xl" />}
+      </Modal>
       {toast && (
         <div className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-gray-200 bg-white px-6 py-3 text-sm font-medium shadow-lg">
           {toast}
