@@ -15,6 +15,7 @@ import {
   CreditCard, 
 } from 'lucide-react';
 import { useSiteData, useEnsureLectures, useEnsureSiteLists } from '../context/SiteDataContext';
+import { clientStanding } from './unified-client/constants';
 import { useLinkedRecords } from './unified-client/useLinkedRecords';
 import { confirmDialog } from '../../shared/ui/confirmDialog';
 import { useUnifiedClientActiveTab, type UnifiedClientTab } from './unified-client/useUnifiedClientActiveTab';
@@ -273,7 +274,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
         onOpenInstallmentPlan={() => setActiveTab('installments')}
         onOpenAccess={() => setShowAccessModal(true)}
         onEdit={() => { setEditing(true); setActiveTab('edit'); }}
-        onToggleSubscriberStatus={() => updateSubscriber({ ...subscriber!, status: subscriber!.status === 'active' ? 'paused' : 'active' }, ['status'])}
+        onToggleSubscriberStatus={() => updateSubscriber({ ...subscriber!, status: clientStanding(subscriber!).active ? 'paused' : 'active' }, ['status'])}
         onDeleteClient={async () => {
           // In-app: window.confirm can be suppressed by the browser, and a
           // suppressed dialog answers "no" without ever reaching the person —

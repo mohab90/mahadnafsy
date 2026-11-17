@@ -3,7 +3,7 @@ import { Activity, Award, BookOpen, CalendarDays, CheckCircle, Clock, Copy, Cred
 import type { BranchType, Bundle, CommunicationRecord, Course, ExtraCertificateRequest, InstallmentPlan, LeadItem, SubscriberCertificate, SubscriberItem, UserSessionData } from '../../types';
 import type { SettlementCurrency } from '../../lib/branchCurrency';
 import { moneyItemsOf, moneyLineTitle } from '../../lib/agreedPrice';
-import { branchLabels, normBranchKey, statusLabels } from './constants';
+import { branchLabels, clientStanding, normBranchKey, statusLabels } from './constants';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { toDialable } from '../../lib/whatsappLink';
 import { normalizeInterestLevel } from '../dashboard/tabs/leadUtils';
@@ -32,16 +32,16 @@ export function UnifiedClientSidebarProfileCard({
 }: ProfileCardProps) {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-      <div className={`h-1.5 ${isSub ? (subscriber!.status === 'active' ? 'bg-gradient-to-r from-emerald-400 to-teal-500' : 'bg-gradient-to-r from-amber-400 to-orange-500') : 'bg-gradient-to-r from-blue-400 to-indigo-500'}`} />
+      <div className={`h-1.5 ${isSub ? (clientStanding(subscriber!).active ? 'bg-gradient-to-r from-emerald-400 to-teal-500' : 'bg-gradient-to-r from-amber-400 to-orange-500') : 'bg-gradient-to-r from-blue-400 to-indigo-500'}`} />
       <div className="p-4">
         <div className="flex items-center gap-3 mb-4">
-          <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-black text-xl shadow flex-shrink-0 ${isSub ? (subscriber!.status === 'active' ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white' : 'bg-gradient-to-br from-amber-400 to-orange-500 text-white') : 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white'}`}>
+          <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-black text-xl shadow flex-shrink-0 ${isSub ? (clientStanding(subscriber!).active ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white' : 'bg-gradient-to-br from-amber-400 to-orange-500 text-white') : 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white'}`}>
             {clientName.charAt(0)}
           </div>
           <div className="min-w-0 flex-1">
             <p className="font-extrabold text-gray-900 leading-tight truncate">{clientName}</p>
-            <span className={`inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${isSub ? (subscriber!.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700') : 'bg-blue-100 text-blue-700'}`}>
-              {isSub ? (subscriber!.status === 'active' ? '● مشترك نشط' : '● متوقف') : (lead ? (statusLabels[lead.status] || lead.status) : 'عميل محتمل')}
+            <span className={`inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${isSub ? (clientStanding(subscriber!).active ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700') : 'bg-blue-100 text-blue-700'}`}>
+              {isSub ? `● ${clientStanding(subscriber!).label}` : (lead ? (statusLabels[lead.status] || lead.status) : 'عميل محتمل')}
             </span>
           </div>
         </div>

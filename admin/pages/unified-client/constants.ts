@@ -3,6 +3,19 @@ import { BRANCH_LABELS_AR } from '../../../shared/branchLabels';
 
 export const branchLabels: Record<string, string> = BRANCH_LABELS_AR;
 
+/**
+ * Whether a client is on the books and the word for it. A client is stopped only when the record says so (paused, finished, refunded…): the Daqqi list sends `clientStatus` and no
+ * `status`, and a paid client seated in a round read «متوقف» because the profile asked for the one spelling `status === 'active'`.
+ */
+const STOPPED_CLIENT: Record<string, string> = { paused: 'متوقف', blocked: 'محظور', finished: 'منتهي', refunded: 'مسترد', refund_pending: 'استرداد معلق', inactive: 'متوقف' };
+export function clientStanding(subscriber: { status?: string | null; clientStatus?: string | null; isActive?: boolean | null }): { active: boolean; label: string } {
+  // The record's own `status` (what the stop/start button writes) wins; the lifecycle field answers when it is absent.
+  const own = String(subscriber.status || '').toLowerCase();
+  const key = own === 'active' || STOPPED_CLIENT[own] ? own : String(subscriber.clientStatus || '').toLowerCase();
+  const stopped = STOPPED_CLIENT[key] || (own !== 'active' && subscriber.isActive === false ? 'متوقف' : '');
+  return stopped ? { active: false, label: stopped } : { active: true, label: 'مشترك نشط' };
+}
+
 export const normBranchKey = (v?: string | null) => (v || '').toUpperCase().replace(/[-\s]/g, '_');
 
 export const commTypeMeta: Record<string, { label: string; color: string; icon: string }> = {
