@@ -101,6 +101,8 @@ export default function RatingsTab({ notify }: { notify: NotifyFn }) {
         <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-9">
           <div className={`rounded-xl border px-3 py-2 lg:col-span-2 ${shown.length ? overall.cls : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
             <p className="text-[11px] font-bold">المتوسط العام ({shown.length} تقييم)</p>
+            {/* The server sends the newest 2,000 of the period: past that the averages are of those, and the period says so. */}
+            {rows.length >= 2000 && <p className="text-[10px] font-bold text-amber-700">أحدث 2,000 تقييم بس — ضيّق الفترة عشان المتوسط يبقى للفترة كلها</p>}
             <p className="text-2xl font-black">{shown.length ? `${overall.emoji} ${summary.average}` : '—'}</p>
           </div>
           {summary.byQuestion.map(item => (
