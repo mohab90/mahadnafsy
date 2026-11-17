@@ -67,7 +67,7 @@ const CLIENT_TYPE_INFO: Record<string, { label: string; entity: string; color: s
   ONLINE_ABROAD:    { label: 'أونلاين دولي',         entity: 'مشترك',       color: 'bg-cyan-100 text-cyan-700'     },
   DAQQI_NEW:        { label: 'دقي جديد',             entity: 'مشترك',       color: 'bg-violet-100 text-violet-700' },
   DAQQI_OLD:        { label: 'دقي قديم',             entity: 'مشترك',       color: 'bg-violet-100 text-violet-700' },
-  QATAMIYA:         { label: 'القطامية',             entity: 'مشترك',       color: 'bg-emerald-100 text-emerald-700'},
+  QATAMIYA:         { label: 'التجمع',             entity: 'مشترك',       color: 'bg-emerald-100 text-emerald-700'},
   LEAD_LOCAL_NEW:   { label: 'محلي جديد',            entity: 'عميل محتمل',  color: 'bg-amber-100 text-amber-700'   },
   LEAD_LOCAL_OLD:   { label: 'محلي قديم',            entity: 'عميل محتمل',  color: 'bg-amber-100 text-amber-700'   },
   LEAD_INTL_NEW:    { label: 'داتا سعودي',            entity: 'عميل محتمل',  color: 'bg-orange-100 text-orange-700' },
@@ -463,7 +463,7 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
             <option value="subscriber">مشتركون (كل)</option>
             <option value="subscriber_online">مشتركون أونلاين</option>
             <option value="subscriber_daqqi">مشتركو الدقي</option>
-            <option value="subscriber_regular">مشتركو القطامية</option>
+            <option value="subscriber_regular">مشتركو التجمع</option>
             <option value="lead">عملاء محتملون (كل)</option>
             <option value="lead_local">عملاء محتملون محليون</option>
             <option value="lead_intl">عملاء محتملون دوليون</option>

@@ -20372,7 +20372,7 @@
    {
     "file": "admin/pages/dashboard/tabs/financial/FinancialRefundsPanel.tsx",
     "must": {
-     "source": "row\\.course_title \\|\\| 'كورس غير محدد'",
+     "source": "row\\.course_title \\|\\| 'مش مربوط بكورس'",
      "flags": ""
     }
    },
