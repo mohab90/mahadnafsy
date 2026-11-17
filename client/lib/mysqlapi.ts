@@ -322,6 +322,10 @@ export const mysqlClient = {
   // Certificate request — writes to the certificate_requests table (single source of truth)
   createCertificateRequest: (o: AR) =>
     apiFetch<{ ok: boolean; id: string; status: string; price: number | null; currency: 'EGP' | 'SAR' | 'USD' | null }>('/me/certificate-request', { method: 'POST', body: JSON.stringify(o) }, true),
+  // The client's own photo and identity card → the institute's Google Drive; the file keeps the link only.
+  getMyPhotos: () => apiFetch<{ driveOn: boolean; personal: boolean; id: boolean }>('/me/photos', {}, true),
+  uploadMyPhoto: (kind: 'personal' | 'id', dataUrl: string) =>
+    apiFetch<{ ok: boolean }>('/me/photos', { method: 'POST', body: JSON.stringify({ kind, dataUrl }) }, true),
   // Lecture view tracking
   trackLectureView: (lectureId: string) =>
     apiFetch<{ ok: boolean }>(`/lectures/${encodeURIComponent(lectureId)}/view`, { method: 'POST' }, true),

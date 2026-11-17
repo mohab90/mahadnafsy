@@ -1,83 +1,96 @@
 'use strict';
 
-// The pictures asked for with a certificate or a carnet go to Google Drive; the
-// system keeps their LINKS on the client (subscribers.personal_photo_url /
-// id_photo_url), saved with the payment that asked for them.
+// A client's pictures — personal photo and identity card — go to Google Drive; the system keeps
+// their LINKS on the client (subscribers.personal_photo_url / id_photo_url). lib/clientPhotos.js
+// is the one path; the client's own upload from the site is routes/me-photos.js.
 //
-//   GET  /api/admin/drive/status                 is Drive set up?
-//   POST /api/admin/drive/photo                  one picture → Drive → its link
-//   GET  /api/admin/subscribers/:id/photos       the links already on a client's file
+//   GET  /api/admin/drive/status                 is Drive set up? (the payment dialog asks)
+//   POST /api/admin/drive/photo                  one picture → Drive → its link (saved with the payment)
+//   GET  /api/admin/subscribers/:id/photos       the links on a client's file
+//   POST /api/admin/subscribers/:id/photos       one picture → Drive → saved on the client's file now
+//   GET  /api/admin/drive/settings               the settings panel (admin): set up, how, which folder
+//   POST /api/admin/drive/test                   «اختبار الاتصال» (admin): upload, read back, bin a 1-pixel file
 //
 // «لما نرفع صورة اتوماتيك تروح لجوجل درايف ويبقى على السيستم لينك الصورة فقط».
 
 const express = require('express');
 const { pool } = require('../../lib/db');
 const logger = require('../../lib/logger');
-const { requireAuth, requireAdminOrStaff, requirePermission } = require('../../middleware/auth');
-const { inspectProofImageDataUrl } = require('../../lib/uploadSafety');
-const { isConfigured, uploadImage } = require('../../lib/googleDrive');
-const { cairoToday } = require('../../lib/dates');
+const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
+const { isConfigured, publicStatus, testConnection } = require('../../lib/googleDrive');
+const { uploadClientPhoto, storeClientPhoto, clientPhotoLinks, sendPhotoError } = require('../../lib/clientPhotos');
 const { financialRecordMatches, resolveFinancialScope } = require('../../lib/financialScope');
 
 const router = express.Router();
-const KINDS = { personal: 'صورة-شخصية', id: 'صورة-الهوية' };
-const EXTENSION = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
 const GUARD = [requireAuth, requireAdminOrStaff, requirePermission('manage_payments')];
+// The client's file: whoever opens «بيانات الشهادة» (routes/misc/clientCertificateData.js).
+const FILE_GUARD = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_certificates', 'manage_financial', 'manage_payments')];
 
-router.get('/api/admin/drive/status', ...GUARD, (req, res) => {
+router.get('/api/admin/drive/status', requireAuth, requireAdminOrStaff, (req, res) => {
   res.json({ configured: isConfigured() });
 });
 
 router.post('/api/admin/drive/photo', ...GUARD, async (req, res) => {
   try {
-    const kind = String(req.body?.kind || '');
-    if (!KINDS[kind]) return res.status(400).json({ error: 'نوع الصورة غير معروف — صورة شخصية أو صورة هوية.', code: 'PHOTO_KIND_INVALID' });
-    if (!isConfigured()) {
-      return res.status(503).json({
-        error: 'رفع الصور على جوجل درايف غير مُفعّل بعد — اطلب من المسئول إضافة GOOGLE_SERVICE_ACCOUNT_EMAIL و GOOGLE_PRIVATE_KEY و GOOGLE_DRIVE_FOLDER_ID في إعدادات السيرفر.',
-        code: 'DRIVE_NOT_CONFIGURED',
-      });
-    }
-    let checked;
-    try { checked = inspectProofImageDataUrl(req.body?.dataUrl, 8 * 1024 * 1024); } catch (error) {
-      const message = /large/i.test(error.message) ? 'الصورة كبيرة جداً — صوّرها بجودة أقل (حتى 8 ميجا).' : 'الملف لازم يكون صورة (JPEG أو PNG أو WebP).';
-      return res.status(400).json({ error: message, code: 'PHOTO_INVALID' });
-    }
-    const base64 = String(req.body.dataUrl).split(',')[1] || '';
-    const who = String(req.body?.clientCode || req.body?.clientName || '').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 40);
-    const stamp = cairoToday();
-    const file = await uploadImage({
-      name: `${KINDS[kind]}-${who || 'عميل'}-${stamp}.${EXTENSION[checked.declaredMime]}`,
-      mimeType: checked.declaredMime,
-      buffer: Buffer.from(base64.replace(/\s/g, ''), 'base64'),
+    const url = await uploadClientPhoto({
+      kind: String(req.body?.kind || ''), dataUrl: req.body?.dataUrl,
+      who: req.body?.clientCode || req.body?.clientName || '',
     });
-    res.json({ ok: true, url: file.url, fileId: file.id });
+    res.json({ ok: true, url });
   } catch (error) {
-    logger.error('[drive-photo]', error.code || '', error.message);
-    const reasons = {
-      DRIVE_AUTH_FAILED: 'جوجل رفض حساب الخدمة — راجع GOOGLE_SERVICE_ACCOUNT_EMAIL والمفتاح الخاص.',
-      DRIVE_UPLOAD_FAILED: error.status === 404 || error.status === 403
-        ? 'جوجل درايف رفض الرفع — تأكد إن فولدر الصور متشارك مع حساب الخدمة بصلاحية «محرر».'
-        : 'تعذّر رفع الصورة على جوجل درايف — حاول مرة أخرى.',
-    };
-    res.status(502).json({ error: reasons[error.code] || 'تعذّر رفع الصورة على جوجل درايف — حاول مرة أخرى.', code: error.code || 'DRIVE_FAILED' });
+    sendPhotoError(res, error, logger, '[drive-photo]');
   }
 });
 
-router.get('/api/admin/subscribers/:id/photos', ...GUARD, async (req, res) => {
+/** The client, if inside this member of staff's scope; else null. */
+async function clientInScope(req) {
+  const [[row]] = await pool.query(
+    `SELECT id, branch_id, assigned_cs_id, assigned_sales_id
+       FROM subscribers WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL LIMIT 1`,
+    [req.tenantId, req.params.id]);
+  if (!row) return null;
+  let scope = null;
+  try { scope = resolveFinancialScope(req, { allowAssigned: true }); } catch { scope = null; }
+  return scope && financialRecordMatches(scope, row) ? row : null;
+}
+
+router.get('/api/admin/subscribers/:id/photos', ...FILE_GUARD, async (req, res) => {
   try {
-    const [[row]] = await pool.query(
-      `SELECT id, branch_id, assigned_cs_id, assigned_sales_id, personal_photo_url, id_photo_url
-         FROM subscribers WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL LIMIT 1`,
-      [req.tenantId, req.params.id]);
-    if (!row) return res.json({ personal: null, id: null });
-    let scope = null;
-    try { scope = resolveFinancialScope(req, { allowAssigned: true }); } catch { scope = null; }
-    if (!scope || !financialRecordMatches(scope, row)) return res.json({ personal: null, id: null });
-    res.json({ personal: row.personal_photo_url || null, id: row.id_photo_url || null });
+    const row = await clientInScope(req);
+    if (!row) return res.json({ personal: null, id: null, driveOn: isConfigured() });
+    res.json({ ...await clientPhotoLinks({ tenantId: req.tenantId, subscriberId: row.id }), driveOn: isConfigured() });
   } catch (error) {
     logger.error('[drive-photo/links]', error.message);
     res.status(500).json({ error: 'تعذّر قراءة صور العميل' });
+  }
+});
+
+router.post('/api/admin/subscribers/:id/photos', ...FILE_GUARD, async (req, res) => {
+  try {
+    const row = await clientInScope(req);
+    if (!row) return res.status(403).json({ error: 'العميل ده خارج نطاق صلاحياتك', code: 'OUT_OF_SCOPE' });
+    const stored = await storeClientPhoto({
+      tenantId: req.tenantId, subscriberId: row.id, kind: String(req.body?.kind || ''), dataUrl: req.body?.dataUrl,
+      actor: req.staffRecord?.name || req.user?.name || req.user?.email || null,
+    });
+    res.json({ ok: true, url: stored.url });
+  } catch (error) {
+    sendPhotoError(res, error, logger, '[drive-photo/client-file]');
+  }
+});
+
+router.get('/api/admin/drive/settings', requireAuth, requireAdmin, (req, res) => {
+  res.json(publicStatus());
+});
+
+router.post('/api/admin/drive/test', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const result = await testConnection();
+    logger.info('[drive-test]', { ok: result.ok, failed: result.steps.find(step => !step.ok)?.key || null });
+    res.json(result);
+  } catch (error) {
+    logger.error('[drive-test]', error.message);
+    res.status(500).json({ error: 'تعذّر تشغيل اختبار الاتصال — جرّب تاني.' });
   }
 });
 

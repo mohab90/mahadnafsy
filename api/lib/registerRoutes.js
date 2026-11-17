@@ -105,6 +105,7 @@ const routeModules = [
   ['/', '../routes/seo-pages'],
   ['/', '../routes/me-next-step'],
   ['/', '../routes/me-payments'],
+  ['/', '../routes/me-photos'],
   ['/', '../routes/tenant-domains'],
 ];
 

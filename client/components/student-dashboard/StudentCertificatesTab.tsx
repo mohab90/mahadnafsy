@@ -7,6 +7,7 @@ import type { ExtraCertificateType, ExtraCertificateRequest } from '../../types'
 import { useSiteData } from '../../context/SiteDataContext';
 import { CERT_STATUS_META, type CertRequestStatus } from '../../lib/certificateStatus';
 import { certificateRequestMessage } from '../../lib/certificateRequestMessage';
+import { MyPhotosCard } from './MyPhotosCard';
 
 interface CourseCompletionRow {
   course_id: string;
@@ -170,6 +171,7 @@ export const CertificatesTab: React.FC<CertificatesTabProps> = ({
 
   return (
     <div className="space-y-8 max-w-3xl">
+      <MyPhotosCard />
       {/* ── Course completion certificates ── */}
       <div>
         <h3 className="font-extrabold text-gray-800 text-base mb-4 flex items-center gap-2">
