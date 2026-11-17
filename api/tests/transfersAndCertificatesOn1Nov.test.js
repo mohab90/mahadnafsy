@@ -50,7 +50,7 @@ test('the permission is in the screens\' lists, so the owner can tick it per emp
 
 test('the online manager sees the transfers that arrived and can add one', () => {
   const view = read('admin/pages/dashboard/tabs/orders/OrdersOnlineManagerView.tsx');
-  assert.match(view, /<IncomingTransfersTable transfers=\{ledger\.transfers\}/);
+  assert.match(view, /<IncomingTransfersTable ledger={ledger}/);
   assert.match(view, /<AddTransferModal boxes=\{paymentBoxes\}/);
   assert.match(view, /سجل التحويلات/);
 });
