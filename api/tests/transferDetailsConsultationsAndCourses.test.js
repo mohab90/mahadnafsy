@@ -35,7 +35,7 @@ test('the operation number, sender and number are optional — typed, they trave
   // The three fields reach the server from every booking path.
   for (const file of [
     'admin/pages/dashboard/dashboardPaymentHandlers.ts', 'admin/lib/createClientWithPayment.ts', 'admin/pages/dashboard/tabs/FinancialTab.tsx',
-    'admin/pages/unified-client/useUnifiedClientPayments.ts', 'admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx',
+    'admin/pages/unified-client/useUnifiedClientPayments.ts', 'admin/pages/dashboard/tabs/daqqi/daqqiPayment.ts',
   ]) assert.match(read(file), /senderName: \w+\.senderName \|\| undefined|senderName: txnFields\.senderName/, file);
 });
 
