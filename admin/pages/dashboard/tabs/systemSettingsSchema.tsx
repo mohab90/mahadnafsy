@@ -12,6 +12,7 @@ import {
   Rocket,
   Settings,
   Video,
+  HardDrive,
   Shield,
   Tag,
   Users,
@@ -38,6 +39,7 @@ export const SECTIONS = [
   { key: 'security',           label: 'الأمان (كود الإيميل)',        icon: Shield,          color: 'rose',    source: 'security'},
   { key: 'growth',             label: 'النمو والأتمتة',       icon: Rocket,          color: 'indigo',  source: 'growth'  },
   { key: 'meetings',           label: 'الربط بـ Zoom / Meet', icon: Video,         color: 'violet',  source: 'meetings' },
+  { key: 'drive',              label: 'جوجل درايف (صور العملاء)', icon: HardDrive, color: 'sky',     source: 'drive' },
   { key: 'backups',            label: 'النسخ الاحتياطية',  icon: Database,        color: 'slate',   source: 'backups' },
 ] as const;
 
@@ -47,7 +49,7 @@ export type SectionKey = typeof SECTIONS[number]['key'];
 export const SECTION_GROUPS: { title: string; keys: SectionKey[] }[] = [
   { title: 'المعهد', keys: ['general', 'branches', 'countries', 'nationalities', 'currencies', 'exchange_rates'] },
   { title: 'الحسابات', keys: ['financial', 'payment_methods', 'expense_categories'] },
-  { title: 'التشغيل', keys: ['session_types', 'lead_sources', 'staff_roles', 'growth', 'meetings'] },
+  { title: 'التشغيل', keys: ['session_types', 'lead_sources', 'staff_roles', 'growth', 'meetings', 'drive'] },
   { title: 'الأمان', keys: ['security', 'backups'] },
 ];
 

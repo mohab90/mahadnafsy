@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Modal } from '../../../shared/ui/Modal';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import { arabicReason } from '../../lib/apiErrorText';
+import { ClientPhotosSection } from './ClientPhotosSection';
 
 type CourseDates = { courseId: string; title: string; titleEn: string | null; start: string | null; end: string | null; suggestedStart: string | null; suggestedEnd: string | null };
 type Loaded = { name: string; nameEn: string; nationalId: string; egyptian: boolean; courses: CourseDates[] };
@@ -94,6 +95,7 @@ export function ClientCertificateDataModal({ subscriberId, onClose, onSaved, not
               </div>
             ))}
           </div>
+          <ClientPhotosSection subscriberId={subscriberId} notify={notify} />
           <p className="text-[11px] text-gray-400">البيانات دي بتتحفظ على العميل وعلى كورساته، وبتتكمّل بيها أي طلب شهادة مفتوح له.</p>
           <div className="flex gap-2 pt-1">
             <button onClick={onClose} className="flex-1 rounded-xl border border-gray-200 py-2 text-sm hover:bg-gray-50">إلغاء</button>

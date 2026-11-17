@@ -151,7 +151,7 @@ test('the upload route refuses a bad kind, says Drive is not set up, and refuses
   const pass = (req, res, next) => next();
   stubModule('../lib/db', { pool: { query: async () => [[]] } });
   stubModule('../lib/logger', { error() {}, warn() {}, info() {} });
-  stubModule('../middleware/auth', { requireAuth: pass, requireAdminOrStaff: pass, requirePermission: () => pass });
+  stubModule('../middleware/auth', { requireAuth: pass, requireAdmin: pass, requireAdminOrStaff: pass, requirePermission: () => pass, requireAnyPermission: () => pass });
   delete require.cache[require.resolve('../routes/misc/drivePhotos')];
   const router = require('../routes/misc/drivePhotos');
   const handlerOf = (method, route) => {
@@ -171,7 +171,9 @@ test('the upload route refuses a bad kind, says Drive is not set up, and refuses
     const unset = await call(upload, { body: { kind: 'personal', dataUrl: 'data:image/png;base64,AAAA' } });
     assert.equal(unset.status, 503);
     assert.equal(unset.body.code, 'DRIVE_NOT_CONFIGURED');
-    assert.match(unset.body.error, /GOOGLE_DRIVE_FOLDER_ID/);
+    // Said in Arabic, with where to fix it — no setting names on the screen.
+    assert.match(unset.body.error, /مش متفعّل/);
+    assert.doesNotMatch(unset.body.error, /GOOGLE_/);
     Object.assign(process.env, env);
     const bad = await call(upload, { body: { kind: 'id', dataUrl: 'data:text/html;base64,PGI+' } });
     assert.equal(bad.status, 400);
