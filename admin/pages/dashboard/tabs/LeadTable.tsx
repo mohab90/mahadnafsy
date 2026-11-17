@@ -15,6 +15,7 @@ import { useLeadClients } from './leads/useLeadClients';
 import { phoneShown } from '../../../../shared/phoneDisplay';
 import { leadSourceLabel } from '../../../../shared/leadSourceLabel';
 import { LeadTableModals, type LeadContactDraft } from './leads/LeadTableModals';
+import { LazySelect } from '../../../components/LazySelect';
 
 const LEAD_STATUS_CFG = STATUS_CFG;
 
@@ -321,14 +322,14 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                       )}
                     </div>
                     {canManageLeads && (
-                      <select
+                      <LazySelect
                         value={row.source || ''}
                         onChange={(e) => updateLead({ ...row, source: e.target.value })}
                         className="mt-1 block border-0 bg-transparent text-[10px] text-gray-400 cursor-pointer focus:ring-0 focus:outline-none w-full"
                       >
                         <option value="">تغيير المصدر...</option>
                         {sources.map(src => <option key={src} value={src}>{leadSourceLabel(src)}</option>)}
-                      </select>
+                      </LazySelect>
                     )}
                   </td>
                   {/* ── Courses (multiselect) — renamed to الكورسات ── */}
@@ -368,7 +369,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                         );
                       })()}
                       {canManageLeads && interestedCourseIds.length < 10 && (
-                        <select
+                        <LazySelect
                           value=""
                           onChange={(e) => {
                             if (!e.target.value) return;
@@ -392,7 +393,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                               <option key={c.id} value={c.id}>{c.title}</option>
                             ))}
                           </optgroup>
-                        </select>
+                        </LazySelect>
                       )}
                     </td>
                   )}
@@ -405,13 +406,13 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                         normBranchId(b.label) === normBranchId(row.branch)
                       )?.id ?? '';
                       return canManageLeads ? (
-                        <select
+                        <LazySelect
                           value={selectedId}
                           onChange={(e) => updateLead({ ...row, branch: (e.target.value || undefined) as BranchType | undefined })}
                           className="border-0 bg-transparent text-xs w-24 cursor-pointer text-gray-700 focus:ring-0 focus:outline-none">
                           <option value="">— الفرع —</option>
                           {mergedBranchOpts.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
-                        </select>
+                        </LazySelect>
                       ) : (
                         <span>{mergedBranchOpts.find(b => b.id === selectedId)?.label || row.branch || '—'}</span>
                       );
@@ -435,7 +436,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                       )
                     )}
                     {canManageLeads && (
-                      <select value={row.assignedSalesId || ''} onChange={(e) => {
+                      <LazySelect value={row.assignedSalesId || ''} onChange={(e) => {
                         const s = salesStaff.find((x) => x.id === e.target.value);
                         // null, not undefined. JSON.stringify drops an undefined
                         // value, so the key never reached the API — and the API
@@ -447,7 +448,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                       }} className="border-0 bg-transparent text-xs w-full cursor-pointer text-gray-500 focus:ring-0 focus:outline-none">
                         <option value="">— بلا مندوب (يرجع لمحلي جديد) —</option>
                         {salesStaff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                      </select>
+                      </LazySelect>
                     )}
                   </td>
                   )}

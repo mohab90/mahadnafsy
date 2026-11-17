@@ -39,6 +39,7 @@ import { ClientContactDialog } from '../../../unified-client/ClientContactLog';
 import { useCanDelete } from '../../../../hooks/useCanDelete';
 import { followUpOf, statusOfDate } from '../../../../lib/clientFollowUp';
 import { whatsAppBubbleMounted } from '../../../../lib/whatsappBubbleBus';
+import { LazySelect } from '../../../../components/LazySelect';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type HousingInfo = { roundId: string; roundCode: string; receptionId: string; receptionName: string };
@@ -165,7 +166,7 @@ export function ClientsTable({
               ) : <span className="text-gray-300 text-[10px]">—</span>
             );
             const statusCell = (
-              <select value={row.status||'active'} onChange={async e => {
+              <LazySelect value={row.status||'active'} onChange={async e => {
                 const nextStatus = e.target.value as SubscriberItem['status'];
                 if (nextStatus === 'refunded' || nextStatus === 'refund_pending') {
                   notify('info', 'الاسترداد من زرار «تحويل» ← «استرداد»: تختار الدفعة ويتفتح طلب في «طلبات الاسترداد». الحالة متغيرتش.');
@@ -188,7 +189,7 @@ export function ClientsTable({
               }}
                 className={`text-[11px] font-bold border-0 rounded-full px-2 py-0.5 focus:outline-none cursor-pointer w-full ${(SUB_STATUS_CFG[(row.status||'active') as SubStatus]||SUB_STATUS_CFG.active).cls}`}>
                 {(Object.entries(SUB_STATUS_CFG) as [SubStatus,{label:string;cls:string}][]).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}
-              </select>
+              </LazySelect>
             );
             const csName = (row as unknown as {assignedCsName?: string}).assignedCsName || '';
             // Housing info for this row (daqqi tab only)
@@ -229,7 +230,7 @@ export function ClientsTable({
                   <span className="font-medium text-gray-700 text-[10px]">{salesName}</span>
                 </div>}
                 {(isAdmin||isOnlineManager) ? (
-                  <select
+                  <LazySelect
                     value={row.assignedCsId||''}
                     onChange={async e=>{
                       const csId=e.target.value;
@@ -247,7 +248,7 @@ export function ClientsTable({
                     title="مسئول التحصيل">
                     <option value="">— مسئول التحصيل —</option>
                     {(isOnlineManager?onlineTeamMembers:staffMembers).filter(st=>(st.role||'').toLowerCase()==='collection').map(st=><option key={st.id} value={st.id}>{st.name}</option>)}
-                  </select>
+                  </LazySelect>
                 ) : csName ? (
                   <div className="flex items-center gap-1">
                     <span className="inline-flex w-4 h-4 rounded-full bg-blue-100 text-blue-700 items-center justify-center text-[9px] font-bold flex-shrink-0">{csName.charAt(0)}</span>
