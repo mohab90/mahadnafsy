@@ -512,13 +512,12 @@ async function buildSection(section, { tenantId, query = {} }) {
 }
 
 /** Called when the page opens: the two backlog answers are read in the background so the sections that need them find them ready. */
+// Through buildSection, so the page's own requests for the same sections share the one computation (its cache answers the same key once). It
+// called the sections directly — outside the cache — and warmed the overdue figures of every department and branch besides: on opening the page
+// that was a dozen heavy aggregates racing the page's eleven requests for the database (7-10 s each on the lab, 0.3-0.7 s alone; 18 Nov 2026).
+// A department filter is computed when it is picked.
 function warm(tenantId) {
-  const r = resolveRange({});
-  SECTIONS.alerts(tenantId, r, null).catch(() => {});
-  // The overdue figures of every department as well: a filtered one is a join over the clients and costs about two seconds the first time.
-  for (const branches of [null, ...Object.values(DEPARTMENTS), ...Object.keys(BRANCHES).map(key => [key])]) SECTIONS.collection(tenantId, r, branches).catch(() => {});
-  // And the 28-day late list, which adds up every plan.
-  SECTIONS.late(tenantId, r, null).catch(() => {});
+  for (const section of ['alerts', 'collection', 'late']) buildSection(section, { tenantId, query: {} }).catch(() => {});
 }
 
 module.exports = { loadExpenseCategories, warm, BRANCHES, DEPARTMENTS, RANGES, branchesOf, buildSection, resolveRange, SECTIONS };

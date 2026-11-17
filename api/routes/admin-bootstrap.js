@@ -34,7 +34,6 @@ const CORE = period => [
   ['/community/library', '../routes/community', '/api/community/library', {}],
   ['/community/videos', '../routes/community', '/api/community/videos', {}],
   ['/community/events', '../routes/community', '/api/community/events', {}],
-  ['/admin/inbox', '../routes/inbox', '/api/admin/inbox', {}],
   ['/branches', '../routes/public', '/api/branches', {}],
   ['/staff/announcements/pending', '../routes/staff-announcements', '/api/staff/announcements/pending', {}],
   ['/admin/hr/staff-messages/inbox', '../routes/hr/staffprofile', '/api/admin/hr/staff-messages/inbox', {}],

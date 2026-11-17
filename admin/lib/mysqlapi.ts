@@ -71,7 +71,7 @@ const canRetry = (options: RequestInit): boolean => {
 // only: nothing is served after 10 seconds, and any write drops what is left, so no screen is shown what an earlier action has changed.
 const BOOTSTRAP_CORE = [
   '/admin/staff', '/admin/content', '/admin/consultations?limit=500', '/admin/courses?limit=500', '/admin/bundles?limit=500', '/admin/therapists',
-  '/admin/notification-settings', '/admin/community/posts', '/community/library', '/community/videos', '/community/events', '/admin/inbox', '/branches',
+  '/admin/notification-settings', '/admin/community/posts', '/community/library', '/community/videos', '/community/events', '/branches',
   '/staff/announcements/pending', '/admin/hr/staff-messages/inbox', '/admin/notifications', '/admin/payment-proofs?countOnly=1', '/admin/online-users',
 ];
 const BOOTSTRAP_OVERVIEW = ['/admin/leads/stats', '/admin/leads/followups-due', '/admin/subscribers/stats?overview=1', '/admin/overview/revenue', '/admin/overview/board'];
@@ -87,8 +87,13 @@ const bootstraps: Record<BootstrapSet, BootstrapState> = {
 };
 const stateOf = (set: BootstrapSet): BootstrapState => (bootstraps[set] ||= { request: null, answer: null, failedAt: 0 });
 
+/** الرئيسية, where the overview set is drawn. */
+const onOverviewScreen = () => typeof location !== 'undefined' && /^\/dashboard(\/overview)?\/?$/.test(location.pathname);
+
 function bootstrapSetOf(path: string): BootstrapSet | null {
-  if (BOOTSTRAP_OVERVIEW.includes(path)) return 'overview';
+  // The overview set (the board, the clients' figures — 1 to 3.5 s on the lab) only on الرئيسية: the menu bell and the revenue timer ask two of its
+  // paths on every screen, and each screen paid for the whole set to answer them (18 Nov 2026). Elsewhere those two go to the network alone.
+  if (BOOTSTRAP_OVERVIEW.includes(path)) return onOverviewScreen() ? 'overview' : null;
   if (BOOTSTRAP_CORE.includes(path) || path.startsWith('/admin/sales-targets?period=')) return 'core';
   return typeof location === 'undefined' ? null : screenSetOf(path, location.pathname);
 }
