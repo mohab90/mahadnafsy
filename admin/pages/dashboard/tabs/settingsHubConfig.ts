@@ -159,6 +159,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { title: 'إعدادات AI', desc: 'المزوّد (Claude / OpenAI / Gemini) ومفتاحه.', href: '/dashboard/integrations/ai', tab: 'integrations', permission: 'manage_ai_settings', keywords: 'claude openai gemini' },
       { title: 'النمو والأتمتة', desc: 'المهام الدورية: تذكيرات، متابعة، وتقارير يومية.', href: S('growth'), tab: 'system_settings' },
       { title: 'الربط بـ Zoom / Google Meet', desc: 'حساب الفيديو الأساسي للمعهد: السيستم بيعمل غرفة كل لايف وكل استشارة.', href: S('meetings'), tab: 'system_settings', keywords: 'زوم ميت اجتماع لايف zoom meet' },
+      { title: 'جوجل درايف (صور العملاء)', desc: 'صورة العميل وصورة بطاقته بتترفع على درايف المعهد والسيستم بيحتفظ باللينك بس — الحالة و«اختبار الاتصال».', href: S('drive'), tab: 'system_settings', keywords: 'درايف google drive صور بطاقة هوية' },
       { title: 'Webhooks', desc: 'ربط أنظمة خارجية بأحداث النظام.', href: '/dashboard/integrations/webhooks', tab: 'integrations', permission: 'manage_settings' },
     ],
   },
