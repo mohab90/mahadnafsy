@@ -7471,7 +7471,7 @@
    {
     "file": "admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx",
     "must": {
-     "source": "bulkSetDaqqiRounds\\(await mysqlAdmin\\.listAllDaqqiRounds\\(\\) as unknown as DaqqiRound\\[\\]\\)",
+     "source": "bulkSetDaqqiRounds\\(await mysqlAdmin\\.listAllDaqqiRounds\\(finished\\) as unknown as DaqqiRound\\[\\]\\)",
      "flags": ""
     }
    },
@@ -10370,9 +10370,9 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx",
+    "file": "admin/pages/dashboard/tabs/daqqi/daqqiPayment.ts",
     "must": {
-     "source": "transactionId: daqqiPayDraft\\.transactionId \\|\\| undefined,",
+     "source": "transactionId: draft\\.transactionId \\|\\| undefined,",
      "flags": ""
     }
    },
@@ -12219,14 +12219,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-clients-sections/useNewClientForm.ts",
     "must": {
      "source": "const submitNewAccount = async[\\s\\S]*?mysqlAdmin\\.createAccount\\(",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-clients-sections/useNewClientForm.ts",
     "must": {
      "source": "createClientWithPayment\\(draft",
      "flags": ""
@@ -14715,7 +14715,7 @@
    {
     "file": "api/routes/daqqi-rounds.js",
     "must": {
-     "source": "router\\.get\\('\\/api\\/admin\\/daqqi-rounds'[\\s\\S]{0,1200}attachAttendeeMoney\\(pool, req\\.tenantId,\\s*await getDaqqiAttendees\\(pool, req\\.tenantId, rounds\\.map\\(round => round\\.id\\)\\)\\)",
+     "source": "router\\.get\\('\\/api\\/admin\\/daqqi-rounds'[\\s\\S]{0,2400}attachAttendeeMoney\\(pool, req\\.tenantId,\\s*await getDaqqiAttendees\\(pool, req\\.tenantId, rounds\\.map\\(round => round\\.id\\)\\)\\)",
      "flags": ""
     }
    }
@@ -14993,14 +14993,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-clients-sections/useNewClientForm.ts",
     "must": {
      "source": "firstPayment:[\\s\\S]{0,1000}courseExpected",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-clients-sections/useNewClientForm.ts",
     "must": {
      "source": "createClientWithPayment\\(draft, \\{ branch",
      "flags": ""
@@ -20258,7 +20258,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CustomerInboxTab.tsx",
+    "file": "admin/pages/dashboard/tabs/inbox/inboxModel.ts",
     "must": {
      "source": "type InboxSource = 'ticket' \\| 'contact';",
      "flags": ""
@@ -26679,7 +26679,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx",
+    "file": "admin/pages/dashboard/tabs/daqqi/useDaqqiRosterActions.ts",
     "must": {
      "source": "\\/api\\/admin\\/daqqi-rounds\\/\\$\\{encodeURIComponent\\(roundId\\)\\}\\/attendance",
      "flags": ""
@@ -26735,7 +26735,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx",
+    "file": "admin/pages/dashboard/tabs/daqqi/useDaqqiRosterActions.ts",
     "must": {
      "source": "mysqlAdmin\\.removeDaqqiAttendee\\(roundId, subscriberId\\)",
      "flags": ""
@@ -29656,7 +29656,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CustomerInboxTab.tsx",
+    "file": "admin/pages/dashboard/tabs/inbox/inboxModel.ts",
     "must": {
      "source": "item\\.sla \\? item\\.sla === 'overdue'",
      "flags": ""
@@ -30074,14 +30074,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/pages/UserDashboard.tsx",
+    "file": "client/components/student-dashboard/useStudentAccountSettings.ts",
     "must": {
      "source": "await mysqlAuth\\.updateProfile\\(undefined, value\\)",
      "flags": ""
     }
    },
    {
-    "file": "client/pages/UserDashboard.tsx",
+    "file": "client/components/student-dashboard/useStudentAccountSettings.ts",
     "must": {
      "source": "await refreshMySubscriber\\(\\)",
      "flags": ""

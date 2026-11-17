@@ -151,7 +151,7 @@ test('no screen cuts the hour out of a stored UTC value', () => {
 
 test('the screens that print a stored time go through the Cairo clock', () => {
   const renders = {
-    'admin/pages/dashboard/tabs/LeadTable.tsx': /\{cairoDateTime\(c\.date\)\}/,
+    'admin/pages/dashboard/tabs/leads/LeadTableModals.tsx': /\{cairoDateTime\(c\.date\)\}/,
     'admin/pages/dashboard/tabs/leads/QuickEditPanel.tsx': /\{cairoDateTime\(c\.date\)\}/,
     'admin/pages/StaffProfile.tsx': /\{cairoDateTime\(c\.date\)\}/,
     'admin/pages/unified-client/UnifiedClientCommunicationsPanel.tsx': /\{cairoDateTime\(comm\.date\)\}/,

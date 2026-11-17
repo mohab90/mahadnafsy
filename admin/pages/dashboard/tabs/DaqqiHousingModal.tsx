@@ -49,6 +49,8 @@ export function DaqqiHousingModal({
       notify('info', `${subscriber.name} مُسكَّن بالفعل في روند ${round.code}`);
       return;
     }
+    // A round that has ended takes no new client by accident.
+    if (round.status === 'finished' && !await confirmDialog(`روند ${round.code} منتهي. تسكين ${subscriber.name} فيه؟`)) return;
     setSaving(true);
     try {
       let saved: boolean;

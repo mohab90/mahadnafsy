@@ -1002,7 +1002,7 @@ export const mysqlAdmin = {
   getSubscriberLoyalty:    (id: string)     => apiFetch<AR>(`/admin/subscribers/${encodeURIComponent(id)}/loyalty`, {}, A),
   awardSubscriberLoyalty:  (id: string, points: number, reason: string) => apiFetch<{ ok: boolean; balance: number }>(`/admin/subscribers/${encodeURIComponent(id)}/loyalty/award`, { method: 'POST', body: JSON.stringify({ points, reason }) }, A),
   redeemSubscriberLoyalty: (id: string, points: number, reason: string) => apiFetch<{ ok: boolean; balance: number }>(`/admin/subscribers/${encodeURIComponent(id)}/loyalty/redeem`, { method: 'POST', body: JSON.stringify({ points, reason }) }, A),
-  listAllDaqqiRounds:      ()             => apiFetch<AR[]>('/admin/daqqi-rounds', {}, A),
+  listAllDaqqiRounds:      (finished?: number) => apiFetch<AR[]>(finished === undefined ? '/admin/daqqi-rounds' : `/admin/daqqi-rounds?finished=${finished}`, {}, A),
   // The open rounds a booking can seat a client in, for whoever records the booking.
   listDaqqiRoundsForBooking: (branch: string) => apiFetch<AR[]>(`/admin/daqqi-rounds/for-booking?branch=${encodeURIComponent(branch)}`, {}, A),
   // «جدول الدقي» for the sales team: rounds not started or on lecture 1–2, no attendees.

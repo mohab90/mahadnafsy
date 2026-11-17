@@ -45,6 +45,8 @@ import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { DaqqiNewRoundModal } from './daqqi/DaqqiNewRoundModal';
 import { DaqqiAddClientsModal } from './daqqi/DaqqiAddClientsModal';
 import { DaqqiRoundRow } from './daqqi/DaqqiRoundRow';
+import { buildDaqqiPaymentEntries } from './daqqi/daqqiPayment';
+import { useDaqqiRosterActions } from './daqqi/useDaqqiRosterActions';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { usePhysicalBranch } from '../../../lib/physicalBranch';
 // The same payment screen as everywhere else. A booking taken at the Daqqi
@@ -87,6 +89,8 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
       .then(paths => setCoursePaths(paths || {}))
       .catch(() => setCoursePaths({}));
   }, [physicalBranch.key]);
+  // The reception desk edits a round and houses clients; it does not start or finish one.
+  const canChangeStatus = isAdmin || !String(currentStaff?.role || '').toLowerCase().startsWith('reception');
   const canChoosePath = isAdmin || currentStaff?.role === 'daqqi_manager' || currentStaff?.role === 'tagamoa_manager';
   const chooseCoursePath = async (courseId: string, bundleId: string) => {
     try {
@@ -347,93 +351,28 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     }
   };
 
-  // One row, through its own route. This used to send the whole round back
-  // with the client filtered out, which put a roster change through the
-  // round's own validation — so a round saved before start_date was required
-  // refused to let anyone be removed from it.
-  const handleRemoveAttendeeFromRound = async (roundId: string, subscriberId: string) => {
-    const round = daqqiRounds.find(r => r.id === roundId);
-    const attendee = round?.attendees.find(a => a.subscriberId === subscriberId);
-    // The last button in the row, one tap from «نقل»: asked before it is done.
-    if (!await confirmDialog(`مسح ${attendee?.name || 'العميل'} من روند ${round?.code || ''}؟ بيفضل في «عملاء ${physicalBranch.label}» ودفعاته زي ما هي.`)) return;
-    try {
-      await mysqlAdmin.removeDaqqiAttendee(roundId, subscriberId);
-      bulkSetDaqqiRounds(daqqiRounds.map(r => (r.id === roundId
-        ? { ...r, attendees: r.attendees.filter(a => a.subscriberId !== subscriberId) }
-        : r)));
-    } catch (err) {
-      notify('error', daqqiRuleMessage(err instanceof Error ? err.message : '') || 'تعذر حذف العميل من الروند.');
-    }
-  };
+  const { handleRemoveAttendeeFromRound, handleDaqqiMarkAttendance, handleDaqqiUnmarkAttendance, handleDaqqiMarkWeek } = useDaqqiRosterActions({
+    daqqiRounds, doUpdateRound, bulkSetDaqqiRounds, setAttendanceCounts, branchLabel: physicalBranch.label, notify,
+  });
 
-  const refreshRounds = async () => {
+  // The server sends every open round and the finished ones in steps of 100 (api/routes/daqqi-rounds.js, ?finished=N).
+  const [finishedWanted, setFinishedWanted] = useState(100);
+  const refreshRounds = async (finished = finishedWanted) => {
     try {
-      bulkSetDaqqiRounds(await mysqlAdmin.listAllDaqqiRounds() as unknown as DaqqiRound[]);
+      bulkSetDaqqiRounds(await mysqlAdmin.listAllDaqqiRounds(finished) as unknown as DaqqiRound[]);
     } catch { /* the list on screen stays; the next poll catches up */ }
   };
+  const loadOlderFinished = async () => { const next = finishedWanted + 100; setFinishedWanted(next); await refreshRounds(next); };
 
   const handleDaqqiPay = async (submitted: PaymentDraft, shouldPrint = false) => {
     if (!daqqiPayModal) return;
     const daqqiPayDraft = submitted;
     const amount = Number(daqqiPayDraft.amount);
     if (!amount || amount <= 0) return;
-    const courses_ref = (window as Window & { __courses?: Course[] }).__courses || [];
-    const bundles_ref = (window as Window & { __bundles?: Bundle[] }).__bundles || [];
-    const _sysPx = (() => {
-      const cid = daqqiPayDraft.courseId;
-      if (!cid) return 0;
-      if (cid.startsWith('bundle:')) {
-        const b = bundles_ref.find((bx: any) => bx.id === cid.replace('bundle:', ''));
-        return (b?.price as unknown as Record<string,number>)?.[daqqiPayDraft.currency] || (b?.price as unknown as Record<string,number>)?.EGP || 0;
-      }
-      const c = courses_ref.find((cx: any) => cx.id === cid);
-      return (c?.price as unknown as Record<string,number>)?.[daqqiPayDraft.currency] || (c?.price as unknown as Record<string,number>)?.EGP || 0;
-    })();
-    const _customExp = Number(daqqiPayDraft.customExpected) || 0;
-    const _discPct = Number(daqqiPayDraft.discountPct) || 0;
-    // A price is sent only when the desk set one on purpose (a final price or a discount), flagged as such: otherwise the server prices the item by the
-    // one rule — the client's own price, else their booking's, else the catalogue — and a catalogue figure sent from here was refused (409) for a client
-    // whose price had been changed on their page.
-    const _courseExpected = _customExp > 0 ? _customExp : (_discPct > 0 && _sysPx > 0 ? Math.round(_sysPx * (1 - _discPct / 100)) : 0);
-    const _discNote = _discPct > 0 ? `خصم ${_discPct}%` : (_customExp > 0 && _sysPx > 0 ? `سعر نهائي: ${_customExp}` : '');
-    const entries: PaymentHistoryEntry[] = [
-      {
-        id: `dq-pay-${Date.now()}`,
-        amount,
-        ...(_courseExpected > 0 ? { courseExpected: _courseExpected, customPrice: true } : {}),
-        currency: daqqiPayDraft.currency,
-        paymentType: daqqiPayDraft.paymentType,
-        isInstallment: daqqiPayDraft.bookingType === 'installment',
-        courseId: daqqiPayDraft.courseId || undefined,
-        note: [daqqiPayDraft.note, _discNote].filter(Boolean).join(' | ') || undefined,
-        // The typed «رقم العملية» is the payment's transaction number (unique), not note text: in the note it
-        // never appeared as a transaction number anywhere. Only this main payment carries it.
-        transactionId: daqqiPayDraft.transactionId || undefined,
-        paymentMethod: daqqiPayDraft.paymentMethod || undefined,
-        fromAccountNumber: daqqiPayDraft.fromAccountNumber || undefined,
-        senderName: daqqiPayDraft.senderName || undefined,
-        source: 'daqqi' as const,
-        // Taken at the Dokki desk, so it is the Dokki branch's money — the vault, the branch
-        // P&L and the owner's daily report read this column, and a client filed under another
-        // branch carried their own onto a payment this desk took.
-        branch: physicalBranch.key,
-        at: daqqiPayDraft.date,
-        status: 'paid',
-      } as PaymentHistoryEntry,
-      ...(daqqiPayDraft.extraItems || []).filter(i => i.amount && Number(i.amount) > 0).map((i, ix) => ({
-        id: `dq-pay-${Date.now()}-x${ix}`,
-        amount: Number(i.amount),
-        currency: daqqiPayDraft.currency,
-        paymentType: i.type,
-        isInstallment: false,
-        note: [i.label, daqqiPayDraft.note].filter(Boolean).join(' | ') || undefined,
-        paymentMethod: daqqiPayDraft.paymentMethod || undefined,
-        source: 'daqqi' as const,
-        branch: physicalBranch.key,
-        at: daqqiPayDraft.date,
-        status: 'paid' as 'paid',
-      } as PaymentHistoryEntry)),
-    ];
+    const entries = buildDaqqiPaymentEntries(daqqiPayDraft, amount, physicalBranch.key, {
+      courses: (window as Window & { __courses?: Course[] }).__courses || [],
+      bundles: (window as Window & { __bundles?: Bundle[] }).__bundles || [],
+    });
     // The server decides what is confirmed as it is typed: only cash into the Dokki box (14 Nov 2026). The message follows its answer, not the account's role.
     let waitingForReview = false;
     try {
@@ -458,7 +397,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     // the expected total — and calls onClose once it is dismissed. Closing
     // from this handler unmounted the modal before the receipt could show.
     notify(waitingForReview ? 'info' : 'success',
-      waitingForReview ? 'تم إرسال الدفعة للمراجعة ✓ — بانتظار تأكيد المحاسب أو خدمة العملاء' : 'تم تسجيل الدفعة بنجاح.'
+      waitingForReview ? 'تم إرسال الدفعة للمراجعة ✓ — بانتظار تأكيد المحاسب أو خدمة العملاء' : 'تم تسجيل الدفعة واتأكدت على طول.'
     );
   };
 
@@ -488,6 +427,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     // A subscriber already housed in a DIFFERENT active/new round for this same course
     // getting silently double-booked into a second one was the other half of "تسكين
     // بيعمل مشاكل" — warn instead of allowing a silent double-placement.
+    if (round.status === 'finished' && !await confirmDialog(`روند ${round.code} منتهي. تسكين ${sub.name} فيه؟`)) return;
     const otherRound = daqqiRounds.find(r =>
       r.id !== round.id && r.courseId === round.courseId && r.status !== 'finished' &&
       r.attendees.some(a => a.subscriberId === daqqiToskeenSubId)
@@ -524,69 +464,6 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     notify('success', 'تم نقل العميل بنجاح.');
   };
 
-  const handleDaqqiMarkAttendance = async (roundId: string, subscriberId: string) => {
-    const round = daqqiRounds.find(r => r.id === roundId);
-    if (!round) return;
-    try {
-      const response = await fetch(`/api/admin/daqqi-rounds/${encodeURIComponent(roundId)}/attendance`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: adminAuthHeaders(true),
-        body: JSON.stringify({ subscriberId }),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'تعذر تسجيل الحضور.');
-      setAttendanceCounts(previous => ({
-        ...previous,
-        [`${roundId}:${subscriberId}`]: Number(result.attendedLectures),
-      }));
-      notify('success', 'تم تسجيل الحضور وحفظه في سجل الجلسة.');
-    } catch (error) {
-      notify('error', error instanceof Error ? error.message : 'تعذر تسجيل الحضور.');
-    }
-  };
-
-  // A tap on the wrong person used to be permanent. Takes back the mark for the
-  // lecture the round is on now (the one the button marks).
-  const handleDaqqiUnmarkAttendance = async (roundId: string, subscriberId: string) => {
-    const round = daqqiRounds.find(r => r.id === roundId);
-    if (!round) return;
-    // The lecture the button marked: the round's dates', as the server counts it.
-    const session = Math.max(1, calcCurrentLecture(round.startDate, round.postponedWeeks) || 1);
-    if (!await confirmDialog(`إلغاء تسجيل حضور المحاضرة ${session} لهذا العميل؟`)) return;
-    try {
-      const response = await fetch(`/api/admin/daqqi-rounds/${encodeURIComponent(roundId)}/attendance/${encodeURIComponent(subscriberId)}/${session}`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: adminAuthHeaders(true),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'تعذر إلغاء تسجيل الحضور.');
-      setAttendanceCounts(previous => ({
-        ...previous,
-        [`${roundId}:${subscriberId}`]: Math.max(0, (previous[`${roundId}:${subscriberId}`] ?? (round.attendees.find(a => a.subscriberId === subscriberId)?.attendedLectures || 0)) - 1),
-      }));
-      notify('success', 'تم إلغاء تسجيل الحضور.');
-    } catch (error) {
-      notify('error', error instanceof Error ? error.message : 'تعذر إلغاء تسجيل الحضور.');
-    }
-  };
-
-  // «اشتغلت تمام — مشتغلش نعمل تأجيل»: this week's lecture, confirmed either
-  // way. A week confirmed as run leaves the postponed list, and the other way.
-  const handleDaqqiMarkWeek = async (roundId: string, held: boolean) => {
-    const round = daqqiRounds.find(r => r.id === roundId);
-    if (!round) return;
-    const thisWeek = getCurrentWeekKey();
-    const postponed = (round.postponedWeeks || []).filter(week => week !== thisWeek);
-    const heldWeeks = (round.heldWeeks || []).filter(week => week !== thisWeek);
-    const next = held
-      ? { ...round, postponedWeeks: postponed, heldWeeks: [...heldWeeks, thisWeek] }
-      : { ...round, postponedWeeks: [...postponed, thisWeek], heldWeeks };
-    if (!await doUpdateRound(next)) notify('error', 'تعذر تسجيل محاضرة الأسبوع.');
-    else notify('success', held ? 'اتسجل إن المحاضرة اشتغلت في ميعادها.' : 'اتسجل تأجيل محاضرة الأسبوع ده.');
-  };
-
   // Was: build a paymentHistory array in the browser and hand it to
   // saveSubscriber. That wrote the money onto the subscriber record and
   // nowhere else — no payments row, no journal line, no approval step — so
@@ -611,10 +488,11 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <article className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm flex flex-col gap-5">
-      {/* The server sends the newest 500 rounds (api/routes/daqqi-rounds.js); when that many are here, older ones exist and are not on this screen. */}
-      {ctxRounds.length >= 500 && (
-        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          الجدول بيعرض أحدث 500 روند بس — فيه رواندات أقدم مش ظاهرة هنا.
+      {/* Every open round is here; finished ones come 100 at a time, newest first. When the whole step is here, older ones may exist. */}
+      {showFinished && ctxRounds.filter(round => round.status === 'finished').length >= finishedWanted && (
+        <div className="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>المنتهية المعروضة هي أحدث {finishedWanted} روند بس.</span>
+          <button type="button" onClick={() => void loadOlderFinished()} className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700">عرض رواندات منتهية أقدم</button>
         </div>
       )}
       {/* Header */}
@@ -744,6 +622,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
                         index={index}
                         coursePath={coursePaths[round.courseId] || ''}
                         canChoosePath={canChoosePath}
+                        canChangeStatus={canChangeStatus}
                         onChoosePath={bundleId => void chooseCoursePath(round.courseId, bundleId)}
                         round={round}
                         isAdmin={isAdmin}

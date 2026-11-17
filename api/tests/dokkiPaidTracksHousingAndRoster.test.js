@@ -336,16 +336,17 @@ test('taking a client off a round asks first, and refuses one who has attendance
   const remove = route.slice(route.indexOf("router.delete('/api/admin/daqqi-rounds/:roundId/attendees/:subscriberId'"), route.indexOf("router.delete('/api/admin/daqqi-rounds/:id'"));
   assert.match(remove, /attended_lectures FROM daqqi_attendees[\s\S]{0,160}FOR UPDATE/);
   assert.match(remove, /An attendee with attendance history cannot be removed from a round/);
-  const tab = read('admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx');
-  const handler = tab.slice(tab.indexOf('const handleRemoveAttendeeFromRound'), tab.indexOf('const refreshRounds'));
+  const tab = read('admin/pages/dashboard/tabs/daqqi/useDaqqiRosterActions.ts');
+  const handler = tab.slice(tab.indexOf('const handleRemoveAttendeeFromRound'), tab.indexOf('const handleDaqqiMarkAttendance'));
   assert.match(handler, /await confirmDialog\(`مسح /);
   assert.match(handler, /daqqiRuleMessage\(/);
 });
 
 test('money taken at the Dokki desk is the Dokki branch\'s', () => {
-  const tab = read('admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx');
-  // The branch the desk is at — Dokki's, or Tagamoa's when the screen shows it.
-  assert.equal((tab.match(/branch: physicalBranch\.key,/g) || []).length >= 2, true, 'both the course payment and the extra items');
+  const lines = read('admin/pages/dashboard/tabs/daqqi/daqqiPayment.ts');
+  // The branch the desk is at, Dokki's or Tagamoa's, handed to both the course payment and the extra items.
+  assert.equal((lines.match(/^\s+branch,$/gm) || []).length >= 2, true, 'both the course payment and the extra items');
+  assert.match(read('admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx'), /buildDaqqiPaymentEntries\(daqqiPayDraft, amount, physicalBranch\.key/);
 });
 
 

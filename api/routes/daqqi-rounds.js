@@ -287,11 +287,18 @@ router.get('/api/admin/daqqi-rounds/sales-schedule', requireAuth, requireAdminOr
 
 router.get('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, async (req, res) => {
   try {
+    // Every open round, and the finished ones in steps (newest first): a branch with many old rounds used to push a running one off the
+    // schedule at the 500 cut. ?finished=N asks for more (default 100, none with 0).
+    const scope = roundsFilter(req);
+    const finishedAsked = Number.parseInt(String(req.query?.finished ?? '100'), 10);
+    const finishedLimit = Math.min(5000, Math.max(0, Number.isFinite(finishedAsked) ? finishedAsked : 100));
     const [rounds] = await pool.query(
       `SELECT id, code, branch, course_id, instructor_id, instructor_name, reception_id, reception_name,
        day_of_week, start_date, time_slot, status, current_lecture, postponed_weeks_json, held_weeks_json, created_at, room
-       FROM daqqi_rounds WHERE tenant_id=?${roundsFilter(req).sql} ORDER BY created_at DESC LIMIT 500`,
-      [req.tenantId, ...roundsFilter(req).params]
+       FROM daqqi_rounds WHERE tenant_id=?${scope.sql}
+         AND (status<>'FINISHED' OR id IN (SELECT id FROM (SELECT id FROM daqqi_rounds WHERE tenant_id=?${scope.sql} AND status='FINISHED' ORDER BY created_at DESC LIMIT ?) newest_finished))
+       ORDER BY created_at DESC LIMIT 5000`,
+      [req.tenantId, ...scope.params, req.tenantId, ...scope.params, finishedLimit]
     );
     if (rounds.length === 0) return res.json([]);
 
@@ -384,7 +391,7 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
     const tsMap = { 'صباحاً': 'MORNING', 'ظهراً': 'NOON', 'مساءً': 'EVENING' };
     const stMap = { new: 'NEW', active: 'ACTIVE', finished: 'FINISHED' };
     const timeSlot = tsMap[d.timeSlot] || tsMap[d.time_slot] || 'EVENING';
-    const status = stMap[(d.status || '').toLowerCase()] || 'NEW';
+    let status = stMap[(d.status || '').toLowerCase()] || 'NEW';
     const startDate = toMysqlDt(d.startDate || d.start_date || null);
     // The schedule form has always sent roomName/roomId — there was simply no
     // column to put them in, so every room the desk picked was dropped on save.
@@ -541,6 +548,18 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
       [id, req.tenantId]
     );
     const transitions = { NEW: ['NEW', 'ACTIVE'], ACTIVE: ['ACTIVE', 'FINISHED'], FINISHED: ['FINISHED'] };
+    // Starting and finishing a round is the manager's: the reception desk edits the room, the day and the
+    // instructor with the status as it stands (stage-2 report, suggestion 15). A NEW round whose date has come
+    // is listed as active (see the GET), so the edit form sends that back; it stays NEW.
+    if (existing && status !== existing.status && /^RECEPTION/.test(role) && !req.isSuperAdmin) {
+      if (existing.status === 'NEW' && status === 'ACTIVE' && String(startDate || '').slice(0, 10) <= cairoToday()) {
+        status = 'NEW';
+      } else {
+        const error = new Error('تغيير حالة الروند من صلاحية المدير، مش الريسبشن');
+        error.statusCode = 403;
+        throw error;
+      }
+    }
     if (existing && !transitions[existing.status]?.includes(status)) {
       const error = new Error(`Invalid round status transition: ${existing.status} -> ${status}`);
       error.statusCode = 409;
