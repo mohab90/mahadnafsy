@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Navigate } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { Info, ArrowRight, Loader } from 'lucide-react';
-import { useCrmData } from '../context/siteDataSlices';
-import { useEnsureSiteLists } from '../context/SiteDataContext';
 import { mysqlAdmin } from '../lib/mysqlapi';
+import { CRM_CHANGED_EVENT } from '../lib/crmChanged';
 import { LeadItem, SubscriberItem } from '../types';
 import { useGoBack } from '../lib/useGoBack';
 
@@ -26,28 +25,13 @@ const UnifiedClientView: React.FC<{ subscriber?: SubscriberItem; lead?: LeadItem
 
 /**
  * Unified client profile page — accessible via /client/:code
- * Looks up ANY client by their unified clientCode or internal id,
- * spanning: subscribers, leads, DaqqiRound attendees, and consultations.
- * Non-admin staff: fetches the specific client via /api/staff/client/:code
+ * The client or lead is read from the server by their client code or id (GET /api/staff/client/:code), for everyone.
+ * It used to be looked up in «the 500 newest» clients and leads the page downloaded on every open (2 MB, 18 Nov 2026),
+ * and only someone past them was fetched.
  */
 const ClientProfile: React.FC = () => {
   const { code } = useParams<{ code: string }>();
   const goBack = useGoBack();
-  const { subscribers, leads, daqqiRounds, consultations } = useCrmData();
-  // A page of its own, outside the dashboard's tabs: it asks for what it looks the client up in.
-  useEnsureSiteLists(['subscribers', 'leads', 'daqqiRounds']);
-
-  // The loaded clients and leads; a client outside them (an employee opens one by link) is fetched below.
-  const allSubs = subscribers;
-  const allLeads = leads;
-
-  // Remote fetch state — used when global context doesn't have the client (non-admin staff)
-  const [remoteLoading, setRemoteLoading] = useState(false);
-  const [remoteSub, setRemoteSub] = useState<SubscriberItem | null>(null);
-  const [remoteLead, setRemoteLead] = useState<LeadItem | null>(null);
-  const [remoteError, setRemoteError] = useState<string | null>(null);
-  const [remoteChecked, setRemoteChecked] = useState(false);
-
   if (!code) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 text-gray-500" dir="rtl">
@@ -59,82 +43,19 @@ const ClientProfile: React.FC = () => {
       </div>
     );
   }
-
-  // ─── 1. Look up subscriber (by id OR clientCode) ─────────────────────
-  const sub = allSubs.find((s) => s.id === code || (s.clientCode && s.clientCode === code));
-  if (sub) {
-    return <UnifiedClientView subscriber={sub} />;
-  }
-
-  // ─── 2. Look up lead (by id OR clientCode) ─────────────────────────────
-  const lead = allLeads.find((l) => l.id === code || (l.clientCode && l.clientCode === code));
-  if (lead) {
-    const leadPhone = lead.phone ? lead.phone.replace(/\D/g, '') : '';
-    const leadEmail = lead.email ? lead.email.toLowerCase().trim() : '';
-    const linkedSub = allSubs.find(
-      (s) =>
-        s.leadId === lead.id ||
-        (leadEmail && s.email && s.email.toLowerCase().trim() === leadEmail) ||
-        (leadPhone && leadPhone.length >= 8 && s.phone && s.phone.replace(/\D/g, '') === leadPhone)
-    );
-    if (linkedSub) return <Navigate to={`/client/${linkedSub.clientCode || linkedSub.id}`} replace />;
-    return <UnifiedClientView lead={lead} />;
-  }
-
-  // ─── 3. Look up via DaqqiRound attendees ───────────────────────────────
-  for (const round of daqqiRounds) {
-    const attendee = round.attendees.find((a) => a.subscriberId === code);
-    if (attendee) {
-      const attendeeSub = allSubs.find((s) => s.id === attendee.subscriberId);
-      if (attendeeSub) return <UnifiedClientView subscriber={attendeeSub} />;
-    }
-  }
-
-  // ─── 4. Look up via consultation ───────────────────────────────────────
-  const consult = consultations.find(
-    (c) => c.id === code ||
-      (code.includes('@') && c.clientEmail && c.clientEmail.toLowerCase() === code.toLowerCase()) ||
-      (c.clientPhone && c.clientPhone.replace(/\D/g, '') === code.replace(/\D/g, ''))
-  );
-  if (consult) {
-    const consultSub = allSubs.find(
-      (s) =>
-        (consult.clientEmail && s.email && s.email.toLowerCase() === consult.clientEmail.toLowerCase()) ||
-        (consult.clientPhone && s.phone && s.phone.replace(/\D/g, '') === consult.clientPhone.replace(/\D/g, ''))
-    );
-    if (consultSub) return <UnifiedClientView subscriber={consultSub} />;
-    const consultLead = allLeads.find(
-      (l) =>
-        (consult.clientEmail && l.email && l.email.toLowerCase() === consult.clientEmail.toLowerCase()) ||
-        (consult.clientPhone && l.phone && l.phone.replace(/\D/g, '') === consult.clientPhone.replace(/\D/g, ''))
-    );
-    if (consultLead) return <UnifiedClientView lead={consultLead} />;
-  }
-
-  // ─── 5. Remote fetch — for non-admin staff whose context is empty ───────
-  // This component function is called on every render, so we need a wrapper
   return (
-    <RemoteFallback
-      code={code}
-      remoteLoading={remoteLoading} setRemoteLoading={setRemoteLoading}
-      remoteSub={remoteSub} setRemoteSub={setRemoteSub}
-      remoteLead={remoteLead} setRemoteLead={setRemoteLead}
-      remoteError={remoteError} setRemoteError={setRemoteError}
-      remoteChecked={remoteChecked} setRemoteChecked={setRemoteChecked}
-    />
+    <RemoteFallback key={code} code={code} />
   );
 };
 
-/** Handles the API fallback fetch for non-admin staff accessing a client by code */
-const RemoteFallback: React.FC<{
-  code: string;
-  remoteLoading: boolean; setRemoteLoading: (v: boolean) => void;
-  remoteSub: SubscriberItem | null; setRemoteSub: (v: SubscriberItem | null) => void;
-  remoteLead: LeadItem | null; setRemoteLead: (v: LeadItem | null) => void;
-  remoteError: string | null; setRemoteError: (v: string | null) => void;
-  remoteChecked: boolean; setRemoteChecked: (v: boolean) => void;
-}> = ({ code, remoteLoading, setRemoteLoading, remoteSub, setRemoteSub, remoteLead, setRemoteLead, remoteError, setRemoteError, remoteChecked, setRemoteChecked }) => {
+/** The client or lead behind one code, read from the server and read again after any write. Keyed on the code by its parent. */
+const RemoteFallback: React.FC<{ code: string }> = ({ code }) => {
   const goBack = useGoBack();
+  const [remoteLoading, setRemoteLoading] = useState(false);
+  const [remoteSub, setRemoteSub] = useState<SubscriberItem | null>(null);
+  const [remoteLead, setRemoteLead] = useState<LeadItem | null>(null);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+  const [remoteChecked, setRemoteChecked] = useState(false);
 
   useEffect(() => {
     if (remoteChecked) return;
@@ -159,6 +80,24 @@ const RemoteFallback: React.FC<{
     // trigger another lookup. The rest are state setters this effect calls, and
     // remoteChecked is the flag it sets on completion — listing that would make
     // the effect re-run itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code]);
+
+  // A write anywhere (a payment, an edit, a course opened) reads the client again, quietly: the page shows the server's copy.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onChanged = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        mysqlAdmin.getClientByCode(code).then((result) => {
+          const r = result as unknown as { type: 'subscriber' | 'lead'; data: Record<string, unknown> };
+          if (r.type === 'subscriber') { const s = r.data as unknown as SubscriberItem; setRemoteSub({ ...s, enrolledCourseIds: Array.isArray(s.enrolledCourseIds) ? s.enrolledCourseIds : [] }); }
+          else if (r.type === 'lead') { const l = r.data as unknown as LeadItem; setRemoteLead({ ...l, status: (l.status || 'new').toLowerCase() as LeadItem['status'] }); }
+        }).catch(() => { /* what is on screen stays */ });
+      }, 300);
+    };
+    window.addEventListener(CRM_CHANGED_EVENT, onChanged);
+    return () => { clearTimeout(timer); window.removeEventListener(CRM_CHANGED_EVENT, onChanged); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 

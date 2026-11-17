@@ -15,6 +15,7 @@ import {
   CreditCard, 
 } from 'lucide-react';
 import { useSiteData, useEnsureLectures, useEnsureSiteLists } from '../context/SiteDataContext';
+import { useLinkedRecords } from './unified-client/useLinkedRecords';
 import { confirmDialog } from '../../shared/ui/confirmDialog';
 import { useUnifiedClientActiveTab, type UnifiedClientTab } from './unified-client/useUnifiedClientActiveTab';
 import { buildUnifiedClientTabs, UnifiedClientTabs } from './unified-client/UnifiedClientTabs';
@@ -70,7 +71,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   // Same list every other screen shows — see hooks/useBranches.
   const branchOptions = useBranches();
   const {
-    courses, bundles, staffMembers, subscribers, leads, isAdmin, authUser, currentStaff,
+    courses, bundles, staffMembers, isAdmin, authUser, currentStaff,
     updateLead, deleteLead, addSubscriber, updateSubscriber, deleteSubscriber,
     recordSubscriberPayment, reloadLeads, reloadSubscribers,
     getCourseLectures, daqqiRounds, consultations, content,
@@ -78,7 +79,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
 
   // Lectures are not loaded at login any more — the client's progress is «شاهد N من M محاضرة», and M comes from here.
   useEnsureLectures();
-  useEnsureSiteLists(['subscribers', 'leads', 'daqqiRounds']); // nor these, since 11 Oct 2026 (siteLists.ts)
+  useEnsureSiteLists(['daqqiRounds']); // nor this, since 11 Oct 2026 (siteLists.ts); the linked lead/client are the server's (useLinkedRecords)
 
   const { isCustomerService, isOnlineManager, canManageCourseAccess, canSeeCourses, canCorrectPayments, canSeeProofs, canDelete, canEditCertificateData } = useUnifiedClientPermissions({ isAdmin, currentStaff });
 
@@ -90,8 +91,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   const clientBranch = subscriber?.branch ?? lead?.branch;
 
   // ── link between lead ↔ subscriber ──────────────────────────────────────
-  const linkedSub  = lead      ? (subscribers.find(s => s.leadId === lead.id) ?? subscribers.find(s => (lead.phone && s.phone === lead.phone) || (lead.email && s.email === lead.email))) : undefined;
-  const linkedLead = subscriber?.leadId ? leads.find(l => l.id === subscriber.leadId) : undefined;
+  const { linkedSub, linkedLead } = useLinkedRecords(lead, subscriber);
 
   // ── tabs ──────────────────────────────────────────────────────────────────
   const { activeTab, setActiveTab } = useUnifiedClientActiveTab();
@@ -134,7 +134,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   const payParam = new URLSearchParams(location.search).get('pay');
   const payCertificate = payParam?.match(/^cert:(.+)$/)?.[1] || null;
   const paymentState = useUnifiedClientPayments({
-    lead, subscriber, subscribers, staffMembers, currentStaff, authUser, courses, bundles,
+    lead, subscriber, subscribers: linkedSub ? [linkedSub] : [], staffMembers, currentStaff, authUser, courses, bundles,
     isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
     reloadLeads, reloadSubscribers,
   });

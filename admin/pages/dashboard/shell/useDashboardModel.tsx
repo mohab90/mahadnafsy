@@ -14,7 +14,6 @@ import { currencyForBranch } from '../../../lib/branchCurrency';
 import { CONTENT_HUB_TABS } from '../contentHubConfig';
 import { fullCrmDataTabs, fullLeadTabs, fullSubscriberTabs } from '../dashboardTabGroups';
 import { listsForTab } from '../tabSiteLists';
-import type { SiteList } from '../../../context/site-data-hooks/siteLists';
 import { useStaffRoleRedirects } from '../hooks/useStaffRoleRedirects';
 import { CRM_CHANGED_EVENT, setStaffListsWanted } from '../../../lib/crmChanged';
 import { useCurrentStaff } from '../hooks/useCurrentStaff';
@@ -39,6 +38,8 @@ import { branchOfRole, screenForTab, tabForScreen } from '../../../lib/physicalB
 import { useVisibleInterval } from '../../../../shared/useVisibleInterval';
 import { TAB_PERMISSION_MAP } from '../dashboardShared';
 import { realCourseIds } from '../tabs/leads/leadCourseLabel';
+import { fetchClientsByIds } from '../useClientsByIds';
+import { normalizeLeads } from '../../../context/site-data-hooks/crmRows';
 import { RETIRED_INTEGRATION_TABS } from '../tabs/IntegrationsTab';
 import { RETIRED_SECURITY_TABS } from '../tabs/SecurityCenterTab';
 import { RETIRED_CAMPAIGN_TABS } from '../tabs/CampaignsTab';
@@ -471,39 +472,35 @@ export function useDashboardModel() {
     onlineManagerSummary,
   });
 
-  // -- ClientDbTab booking callback — opens subPayRow or leadPayRow modal. The row it books was drawn from the
-  // loaded clients and leads (the first page, as for the administration), so it is found there. ----
-  const handleClientDbBook = useCallback((clientId: string, type: 'subscriber' | 'lead') => {
+  // -- ClientDbTab booking callback — opens subPayRow or leadPayRow modal. The row it books is read from the server by id
+  // (قاعدة العملاء holds no list of clients or leads: it used to download the 500 newest of each to find the one booked). ----
+  const handleClientDbBook = useCallback(async (clientId: string, type: 'subscriber' | 'lead') => {
     if (type === 'subscriber') {
-      const sub = subscribers.find(s => s.id === clientId);
-      if (sub) {
-        setSubPayRow(sub);
-        const currency = currencyForBranch(sub.branch);
-        const defaultBookingType = (sub.enrolledCourseIds || []).length > 0 ? 'installment' : 'new_booking';
-        setSubPayDraft(createClientPaymentDraft({ currency, courseId: '' }));
-        setSubPayDraft(prev => ({ ...prev, bookingType: defaultBookingType as 'new_booking'|'installment' }));
-      }
+      const sub = (await fetchClientsByIds([clientId]).catch(() => []))[0];
+      if (!sub) { toastShow('تعذّر فتح العميل — جرّب تاني', 'error'); return; }
+      setSubPayRow(sub);
+      const defaultBookingType = (sub.enrolledCourseIds || []).length > 0 ? 'installment' : 'new_booking';
+      setSubPayDraft({ ...createClientPaymentDraft({ currency: currencyForBranch(sub.branch), courseId: '' }), bookingType: defaultBookingType });
     } else {
-      const lead = leads.find(l => l.id === clientId);
-      if (lead) {
-        // realCourseIds() drops imported free-text course names (`raw:` entries),
-        // which are display-only and would otherwise be pre-filled as a courseId.
-        const defaultCourseId = realCourseIds(lead.interestedCourseIds)[0] || lead.enrolledCourseId || '';
-        setLeadPayRow(lead);
-        setLeadPayDraft(createClientPaymentDraft({
-          courseId: defaultCourseId,
-          currency: currencyForBranch(lead.branch),
-          branch: lead.branch || '',
-          email: lead.email || '',
-        }));
-      }
+      const lead = normalizeLeads(await mysqlAdmin.listLeadsByIds([clientId]).catch(() => []))[0];
+      if (!lead) { toastShow('تعذّر فتح العميل المحتمل — جرّب تاني', 'error'); return; }
+      // realCourseIds() drops imported free-text course names (`raw:` entries),
+      // which are display-only and would otherwise be pre-filled as a courseId.
+      const defaultCourseId = realCourseIds(lead.interestedCourseIds)[0] || lead.enrolledCourseId || '';
+      setLeadPayRow(lead);
+      setLeadPayDraft(createClientPaymentDraft({
+        courseId: defaultCourseId,
+        currency: currencyForBranch(lead.branch),
+        branch: lead.branch || '',
+        email: lead.email || '',
+      }));
     }
     // The four omitted values are the payment-modal setters this callback
     // exists to call. They come from a custom state hook rather than a useState
     // the rule can see, so it cannot tell they are stable; listing them would
     // rebuild this callback on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subscribers, leads]);
+  }, [toastShow]);
 
   useEffect(() => {
     void fetchSalesData();
@@ -590,17 +587,7 @@ export function useDashboardModel() {
     void ensureSiteLists(skipped.length ? listsForTab(activeTab).filter(list => !skipped.includes(list)) : listsForTab(activeTab));
   }, [onProfilePage, activeTab, clientsArePaged, usesStaffScopedData, readsOwnPayments, mayReadLeads, mayReadClients, loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists]);
 
-  // Drawn over every screen, so they ask for their own lists: the follow-up
-  // drawer lists the loaded leads' follow-ups (its bell counts on the server —
-  // dueFollowups above), «حجز / دفعة» matches the loaded people before the
-  // database search, the online manager's panels read the clients.
-  const overlayLists = useMemo<SiteList[]>(() => [
-    ...(salesNotifOpen ? ['leads' as const] : []),
-    ...(quickBookOpen ? ['leads' as const, 'subscribers' as const] : []),
-  ], [salesNotifOpen, quickBookOpen]);
-  useEffect(() => {
-    if (overlayLists.length) void ensureSiteLists(overlayLists);
-  }, [overlayLists, ensureSiteLists]);
+  // The overlays (the follow-up drawer, «حجز / دفعة») read the server themselves: no list of leads or clients comes with them.
 
   // The books' own revenue (the browser's sum only sees the newest 500 orders and
   // payments). Refreshed on a slow timer while the tab is in view; a failure

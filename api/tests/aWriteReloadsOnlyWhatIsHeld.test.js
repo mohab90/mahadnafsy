@@ -44,9 +44,11 @@ test('a page of clients is laid over the clients held, newest first', { skip }, 
 test('the reloads ask what is held before they fetch, and the full loads say when they hold the table', () => {
   const core = read('admin/context/site-data-hooks/useCrmCoreState.ts');
   assert.match(core, /const held = heldRowsOf\(wholeTablesRef\.current\.leads, leadsRef\.current\.length\);/);
-  assert.match(core, /held === 'whole' \? await mysqlAdmin\.listAllLeads\(\) : await mysqlAdmin\.listLeadsPage\(500, 0\)/);
+  // A few rows held (a client page, a booking) are read again by id — never «the 500 newest» (18 Nov 2026).
+  assert.match(core, /held === 'whole' \? await mysqlAdmin\.listAllLeads\(\) : await mysqlAdmin\.listLeadsByIds\(leadsRef\.current\.slice\(0, 100\)/);
   assert.match(core, /const held = heldRowsOf\(wholeTablesRef\.current\.subscribers, subscribersRef\.current\.length\);/);
-  assert.match(core, /held === 'whole' \? await mysqlAdmin\.listAllSubscribers\(\) : await mysqlAdmin\.listSubscribersPage\(500, 0\)/);
+  assert.match(core, /held === 'whole' \? await mysqlAdmin\.listAllSubscribers\(\) : await fetchClientsByIds\(subscribersRef\.current\.slice\(0, 200\)/);
+  assert.doesNotMatch(core, /listLeadsPage\(500|listSubscribersPage\(500/);
   // Nothing in the hook downloads a whole table without asking first.
   assert.equal((core.match(/listAllLeads\(/g) || []).length, 1);
   assert.equal((core.match(/listAllSubscribers\(/g) || []).length, 1);

@@ -6,6 +6,7 @@ import { normalizeApplicants } from './normalizeApplicants';
 import { normalizeOrders } from './normalizeOrders';
 import { announceCrmChanged, staffListsWanted } from '../../lib/crmChanged';
 import { coalesce, patchRowsById } from '../../lib/reloadCoalescing';
+import { fetchClientsByIds } from '../../pages/dashboard/useClientsByIds';
 import { heldRowsOf, mergeSubscribers, normalizeLeads, normalizeSubscribers, type WholeTables } from './crmRows';
 
 type Track = (action: string, entity: string, label: string) => void;
@@ -80,7 +81,8 @@ export function useCrmCoreState(
     const held = heldRowsOf(wholeTablesRef.current.leads, leadsRef.current.length);
     try {
       if (held !== 'none') {
-        const normalized = normalizeLeads(held === 'whole' ? await mysqlAdmin.listAllLeads() : await mysqlAdmin.listLeadsPage(500, 0));
+        // A few rows held (a client page, a booking) are read again by id, never as «the 500 newest» (18 Nov 2026).
+        const normalized = normalizeLeads(held === 'whole' ? await mysqlAdmin.listAllLeads() : await mysqlAdmin.listLeadsByIds(leadsRef.current.slice(0, 100).map(row => row.id)));
         leadsRef.current = normalized;
         setLeads(normalized);
       }
@@ -126,7 +128,8 @@ export function useCrmCoreState(
     if (held === 'none') { announceCrmChanged(); return; }
     try {
       // The whole table is replaced by the whole table; a page is laid over what is held (a branch screen's clients stay).
-      const fresh = normalizeSubscribers(held === 'whole' ? await mysqlAdmin.listAllSubscribers() : await mysqlAdmin.listSubscribersPage(500, 0));
+      // The rows held, by id (a client page, a booking), never «the 500 newest» (18 Nov 2026).
+      const fresh = normalizeSubscribers(held === 'whole' ? await mysqlAdmin.listAllSubscribers() : await fetchClientsByIds(subscribersRef.current.slice(0, 200).map(row => row.id)));
       const next = held === 'whole' ? fresh : mergeSubscribers(subscribersRef.current, fresh);
       subscribersRef.current = next;
       setSubscribers(next);
@@ -336,7 +339,10 @@ export function useCrmCoreState(
   const updateLead = useCallback(async (item: LeadItem): Promise<boolean> => {
     lastCRMWriteRef.current = Date.now();
     const prevLeads = leadsRef.current;
-    const nextLeads = leadsRef.current.map((row) => (row.id === item.id ? item : row));
+    // Upsert, as updateSubscriber does: a lead opened by its page alone (no list held) is kept with its edit.
+    const nextLeads = leadsRef.current.some(row => row.id === item.id)
+      ? leadsRef.current.map((row) => (row.id === item.id ? item : row))
+      : [...leadsRef.current, item];
     leadsRef.current = nextLeads;
     setLeads(nextLeads);
     try {

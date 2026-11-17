@@ -103,7 +103,9 @@ router.get('/api/admin/client-db/summary', requireAuth, requireAdminOrStaff, req
       leads: Number(leads[0][0].total) || 0, registrations: Number(registrations[0][0].total) || 0,
       leftOut: { hidden: Number(left[0][0].hidden) || 0, archived: Number(left[0][0].archived) || 0, merged: Number(left[0][0].merged) || 0, converted: Number(left[0][0].converted) || 0 },
     };
-    return { ...summary, total: summary.subscribers + summary.leads + summary.registrations };
+    // Which counts this account may see: a population outside its reach is absent, not «0» (customer service saw «محتملون 0 / تسجيلات الموقع 0» on a day of sign-ups).
+    const seen = { subscribers: Boolean(pop.subscriber), leads: Boolean(pop.lead), registrations: Boolean(pop.registration) };
+    return { ...summary, seen, total: summary.subscribers + summary.leads + summary.registrations };
     });
     res.json(cached);
   } catch (error) {

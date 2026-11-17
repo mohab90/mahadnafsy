@@ -1,12 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import { useGoBack } from '../lib/useGoBack';
-import { cairoDateTime, cairoDay, cairoDateOnly, cairoDaysAgo, cairoWeekStart, cairoMonthOnly } from '../../shared/cairoDate';
+import { cairoDateTime, cairoDay, cairoDaysAgo } from '../../shared/cairoDate';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Phone, Mail, BarChart3, Activity, CreditCard, Settings, ChevronRight, Clock, Trash2, LayoutDashboard, MessageSquare, ListChecks, Trophy } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
-import { useEnsureSiteLists } from '../context/SiteDataContext';
 import { toDialable } from '../lib/whatsappLink';
-import { isCollected } from '../lib/money';
 import { mysqlAdmin } from '../lib/mysqlapi';
 import StaffTimelineChart from './staff-profile/StaffTimelineChart';
 import StaffTodayStrip from './staff-profile/StaffTodayStrip';
@@ -25,14 +23,10 @@ import {
 import { ROLE_LABELS } from './staff-profile/staffProfileConstants';
 import StaffAttendancePanel from './staff-profile/StaffAttendancePanel';
 import StaffSettingsPanel from './staff-profile/StaffSettingsPanel';
-import { toEgp } from '../lib/money';
 import { confirmDialog } from '../../shared/ui/confirmDialog';
 import { useCanDelete } from '../hooks/useCanDelete';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-const toEGP = (amt: number, cur: string) =>
-  toEgp(amt, cur);
-
 const fmt = (n: number) => n.toLocaleString('ar-EG-u-nu-latn');
 
 // Delegates to the shared rule — this used to build country code "2".
@@ -60,6 +54,17 @@ const getTenure = (joinedAt: string) => {
 
 
 
+/** GET /admin/hr/staff/:id/activity (api/routes/hr/staffprofile.js). */
+type StaffActivity = {
+  total: number; today: number; yesterday: number; week: number; month: number;
+  converted: number; convertedMonth: number; lost: number; pending: number; contacted: number; noAnswer: number; notInterested: number; interested: number;
+  revTotal: number; revToday: number; revYest: number; revWeek: number; revMonth: number; commission: number;
+  callsTotal: number; callsToday: number; callsYest: number; callsWeek: number; callsMonth: number; bookingsTotal: number;
+  comms: Array<{ id: string; type: string; date: string; notes?: string; outcome?: string; leadId: string; leadName: string; leadPhone: string }>;
+  bookings: Array<{ id: string; amount: number; currency: string; at: string; note?: string; paymentType?: string; subName: string; subId: string; subCode?: string }>;
+  callsByDay: Record<string, number>; conversionsByDay: Record<string, number>;
+};
+
 type Tab = 'overview' | 'reports' | 'messages' | 'tasks' | 'attendance' | 'activity' | 'bookings' | 'settings';
 
 
@@ -67,12 +72,11 @@ const StaffProfile: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const goBack = useGoBack();
-  const { staffMembers, leads, subscribers, reloadStaffMembers, deleteStaffMember, authUser, isAdmin, currentStaff } = useSiteData();
+  const { staffMembers, reloadStaffMembers, deleteStaffMember, authUser, isAdmin, currentStaff } = useSiteData();
   // Removing an employee is the owner's list's, not every manager's: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).
   const canDelete = useCanDelete();
   // Outside the dashboard's tabs, so it asks for the two lists it counts from.
-  useEnsureSiteLists(['leads', 'subscribers']);
-
+  
   const [searchParams, setSearchParams] = useSearchParams();
   // ?tab= decides which tab opens, so a link can point at one. Anything
   // unrecognised falls back to the overview rather than a blank page.
@@ -119,67 +123,19 @@ const StaffProfile: React.FC = () => {
 
 
 
-  // ── Performance computation ─────────────────────────────────────────────────
-  const perf = useMemo(() => {
-    if (!staff) return null;
-    const sl = leads.filter(l => l.assignedSalesName === staff.name || l.assignedSalesId === staff.id);
-    const assignedSubs = subscribers.filter(sub => sub.assignedSalesId === staff.id);
-    const now = new Date();
-    // Every one of these on the Cairo day. isT and isW read a stored UTC string
-    // with new Date(), which a browser takes as its own local time, and the call
-    // counts compared "2026-09-24 09:45" with "2026-09-24" — never equal, so
-    // «مكالمات اليوم» on a staff profile was always 0.
-    const todayStr = cairoDateOnly(now);
-    const yesterdayStr = cairoDaysAgo(1, now);
-    const weekStartStr = cairoWeekStart(0, now);
-    const monthStr = cairoMonthOnly(now);
-    const isT = (d: string) => !!d && cairoDay(d) === todayStr;
-    const isYest = (d: string) => !!d && cairoDay(d) === yesterdayStr;
-    const isW = (d: string) => !!d && cairoDay(d) >= weekStartStr;
-    const isTM = (d: string) => !!d && cairoDay(d).slice(0, 7) === monthStr;
-
-    const allPayments = assignedSubs.flatMap(sub =>
-      (sub.paymentHistory || []).filter(isCollected).map(p => ({ ...p, subName: sub.name, subId: sub.id, subCode: sub.clientCode }))
-    );
-    const toRevEGP = (list: typeof allPayments) => Math.round(list.reduce((s, p) => s + toEGP(p.amount, p.currency), 0));
-
-    const allComms = sl.flatMap(l =>
-      (l.communications || []).map(c => ({ ...c, leadName: l.name, leadId: l.id, leadPhone: l.phone || '' }))
-    );
-    allComms.sort((a, b) => b.date.localeCompare(a.date));
-
-    const cr = staff.commissionRate || 0;
-    const revTotal = toRevEGP(allPayments);
-
-    return {
-      total: sl.length,
-      today: sl.filter(l => isT(l.createdAt || '')).length,
-      yesterday: sl.filter(l => isYest(l.createdAt || '')).length,
-      week: sl.filter(l => isW(l.createdAt || '')).length,
-      month: sl.filter(l => isTM(l.createdAt || '')).length,
-      converted: sl.filter(l => l.status === 'converted').length,
-      convertedMonth: sl.filter(l => l.status === 'converted' && isTM(l.createdAt || '')).length,
-      lost: sl.filter(l => l.status === 'lost').length,
-      pending: sl.filter(l => l.status === 'new').length,
-      contacted: sl.filter(l => l.status === 'contacted').length,
-      noAnswer: sl.filter(l => l.status === 'no_answer').length,
-      notInterested: sl.filter(l => l.status === 'not_interested').length,
-      interested: sl.filter(l => l.status === 'interested').length,
-      revTotal,
-      revToday: toRevEGP(allPayments.filter(p => isT(p.at || ''))),
-      revYest: toRevEGP(allPayments.filter(p => isYest(p.at || ''))),
-      revWeek: toRevEGP(allPayments.filter(p => isW(p.at || ''))),
-      revMonth: toRevEGP(allPayments.filter(p => isTM(p.at || ''))),
-      commission: cr ? Math.round(revTotal * cr / 100) : 0,
-      callsToday: allComms.filter(c => isT(c.date)).length,
-      callsYest: allComms.filter(c => isYest(c.date)).length,
-      callsWeek: allComms.filter(c => isW(c.date)).length,
-      callsMonth: allComms.filter(c => isTM(c.date)).length,
-      allComms,
-      bookings: allPayments,
-      leads: sl,
-    };
-  }, [staff, leads, subscribers]);
+  // ── Performance: the server's figures over every lead and client the employee holds (GET /admin/hr/staff/:id/activity).
+  // The page used to count «the 500 newest» leads and clients it downloaded on every open (18 Nov 2026).
+  const [perf, setPerf] = useState<StaffActivity | null>(null);
+  const [perfFailed, setPerfFailed] = useState(false);
+  React.useEffect(() => {
+    if (!id) return undefined;
+    let alive = true;
+    setPerfFailed(false);
+    mysqlAdmin.adminGet<StaffActivity>(`/admin/hr/staff/${encodeURIComponent(id)}/activity`)
+      .then(data => { if (alive) setPerf(data); })
+      .catch(() => { if (alive) setPerfFailed(true); });
+    return () => { alive = false; };
+  }, [id]);
 
   if (!staff) {
     return (
@@ -423,6 +379,11 @@ const StaffProfile: React.FC = () => {
             <StaffPeriodReport staffId={staff.id} notify={notify} />
           </div>
         )}
+        {['reports', 'activity', 'bookings'].includes(activeTab) && !perf && (
+          <p className="text-center text-gray-400 py-10 bg-white rounded-2xl border border-gray-200">
+            {perfFailed ? 'تعذّر تحميل أرقام الموظف — حدّث الصفحة' : 'بيحمّل أرقام الموظف…'}
+          </p>
+        )}
         {activeTab === 'reports' && perf && (
           <div className="space-y-6">
             {/* Period cards */}
@@ -460,7 +421,7 @@ const StaffProfile: React.FC = () => {
                 <div className="text-xs text-green-500">معدل التحويل</div>
               </div>
               <div className="bg-blue-50 border border-blue-200 rounded-2xl p-5 text-center">
-                <div className="text-4xl font-bold text-blue-700">{perf.allComms.length}</div>
+                <div className="text-4xl font-bold text-blue-700">{perf.callsTotal.toLocaleString('ar-EG-u-nu-latn')}</div>
                 <div className="text-sm text-blue-600 mt-1">إجمالي التواصل</div>
               </div>
               {perf.revTotal > 0 ? (
@@ -505,8 +466,8 @@ const StaffProfile: React.FC = () => {
             {/* Charts: Daily calls + conversions for last 7 days */}
             {(() => {
               const days = Array.from({ length: 7 }, (_, i) => cairoDaysAgo(6 - i));
-              const callsPerDay = days.map(day => perf.allComms.filter(c => cairoDay(c.date) === day).length);
-              const convsPerDay = days.map(day => perf.leads.filter(l => l.status === 'converted' && cairoDay(l.createdAt) === day).length);
+              const callsPerDay = days.map(day => perf.callsByDay[day] || 0);
+              const convsPerDay = days.map(day => perf.conversionsByDay[day] || 0);
               const maxCalls = Math.max(...callsPerDay, 1);
               const maxConvs = Math.max(...convsPerDay, 1);
               const dayLabels = days.map(d => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`);
@@ -570,7 +531,7 @@ const StaffProfile: React.FC = () => {
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <h3 className="font-bold text-gray-800 text-lg">سجل النشاط الكامل</h3>
-              <span className="bg-blue-100 text-blue-700 text-sm font-bold px-3 py-1 rounded-full">{perf.allComms.length} إجراء</span>
+              <span className="bg-blue-100 text-blue-700 text-sm font-bold px-3 py-1 rounded-full">{perf.callsTotal.toLocaleString('ar-EG-u-nu-latn')} إجراء</span>
             </div>
             {/* Calls summary */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -587,13 +548,13 @@ const StaffProfile: React.FC = () => {
               ))}
             </div>
             {/* Communications list */}
-            {perf.allComms.length === 0 ? (
+            {perf.comms.length === 0 ? (
               <p className="text-center text-gray-400 py-10 bg-white rounded-2xl border border-gray-200">
                 لا يوجد سجل نشاط بعد
               </p>
             ) : (
               <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden divide-y divide-gray-100">
-                {perf.allComms.map((c, idx) => {
+                {perf.comms.map((c, idx) => {
                   const typeIcon = c.type === 'call' ? '📞' : c.type === 'whatsapp' ? '💬' : c.type === 'email' ? '✉️' : c.type === 'meeting' ? '🤝' : '📝';
                   const isStatusChange = c.notes?.startsWith('🔄 تغيير الحالة');
                   return (
@@ -625,7 +586,7 @@ const StaffProfile: React.FC = () => {
             <div className="flex items-center gap-3">
               <h3 className="font-bold text-gray-800 text-lg">سجل الحجوزات والإيرادات</h3>
               <span className="bg-emerald-100 text-emerald-700 text-sm font-bold px-3 py-1 rounded-full">
-                {perf.bookings.length} دفعة · {fmt(perf.revTotal)} ج.م
+                {perf.bookingsTotal.toLocaleString('ar-EG-u-nu-latn')} دفعة · {fmt(perf.revTotal)} ج.م
               </span>
             </div>
             {/* Revenue periods */}

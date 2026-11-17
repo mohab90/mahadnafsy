@@ -46,8 +46,8 @@ test('the reps\' revenue on the sales hub and the staff performance screens is t
   }
   assert.equal(admin('pages', 'dashboard', 'tabs', 'SalesTeamTab.tsx').includes('orders.filter('), false);
   const lists = admin('pages', 'dashboard', 'tabSiteLists.ts');
-  // 11 Nov 2026: the team and performance screens read the server's figures alone; the board keeps the page of leads only for its follow-ups list.
-  for (const line of ["sales_hub: ['leads'],", 'sales_team: [],', 'staff_performance: [],']) assert.ok(lists.includes(line), line);
+  // 11 Nov 2026: the team and performance screens read the server's figures alone; 18 Nov: the board's follow-ups list is each rep's page from the server.
+  for (const line of ['sales_hub: [],', 'sales_team: [],', 'staff_performance: [],']) assert.ok(lists.includes(line), line);
 });
 
 test('the accounts, AI and activity screens no longer download the orders; the accounts overview is the server\'s breakdown', () => {

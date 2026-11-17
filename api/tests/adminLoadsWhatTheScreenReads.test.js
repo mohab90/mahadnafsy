@@ -153,7 +153,8 @@ test('the dashboard asks for the lists of the tab on screen', () => {
   const dashboard = codeOnly(dashboardSource());
   assert.ok(dashboard.includes('void ensureSiteLists(skipped.length ? listsForTab(activeTab).filter(list => !skipped.includes(list)) : listsForTab(activeTab));'),
     'a screen of an employee that pages from the server asks for every list but the ones the administration screen reads');
-  assert.ok(dashboard.includes('void ensureSiteLists(overlayLists);'), 'the popups drawn over every screen ask too');
+  // The popups drawn over every screen (the follow-up drawer, «حجز / دفعة») read the server; they bring no list (18 Nov 2026).
+  assert.ok(!dashboard.includes('overlayLists'), 'no popup downloads the 500 newest leads or clients');
   // The tab on screen is the URL's, through its aliases, from the first render:
   // /dashboard/my_clients mounted as a «my_clients» screen nobody lists, and
   // fetched every list for it before the URL effect corrected it.
@@ -427,9 +428,11 @@ const NOT_READ = {
 test('every list Dashboard.tsx hands a screen is one the screen loads', () => {
   const { body, taint, refersTo } = dashboardTaint();
   // The premise: the names it computes from the lists are followed.
-  for (const [name, list] of [['handleClientDbBook', 'leads'], ['overviewStats', 'orders']]) {
+  for (const [name, list] of [['overviewStats', 'orders']]) {
     assert.ok(taint.get(name)?.has(list), `${name} should carry ${list}`);
   }
+  // «حجز» in قاعدة العملاء reads the person from the server by id (18 Nov 2026): it carries no list.
+  assert.ok(!taint.get('handleClientDbBook')?.size, 'handleClientDbBook reads the loaded clients or leads again');
   const ret = body.slice(body.lastIndexOf('\n  return ('));
   const drawn = new Set([...ret.matchAll(/<([A-Z][\w.]*)[\s>]/g)].map(m => m[1]));
   for (const element of drawn) {
@@ -490,8 +493,13 @@ test('a page outside the tabs asks for every list it reads', () => {
     assert.deepEqual(missing, [], `${rel} reads ${missing.join(', ')} but never asks for it, so it sees an empty list`);
   }
   // The premise: there are readers to check.
-  for (const rel of ['admin/pages/StaffProfile.tsx', 'admin/pages/ClientProfile.tsx', 'admin/pages/UnifiedClientPage.tsx', 'admin/components/payment-modal/usePaymentModalModel.tsx']) {
+  for (const rel of ['admin/components/payment-modal/usePaymentModalModel.tsx']) {
     assert.ok(readers.includes(rel), `${rel} no longer reads a list — update this test`);
+  }
+  // The staff and client pages read the server (18 Nov 2026): the 500 newest clients and leads are no longer downloaded to open one.
+  for (const rel of ['admin/pages/StaffProfile.tsx', 'admin/pages/ClientProfile.tsx', 'admin/pages/UnifiedClientPage.tsx']) {
+    const lists = listsRead(codeOnly(read(rel)));
+    assert.ok(!lists.has('subscribers') && !lists.has('leads'), `${rel} reads the loaded clients or leads again`);
   }
 });
 
@@ -500,8 +508,7 @@ test('a page outside the tabs asks for every list it reads', () => {
 // the panel no longer loads the leads for it.
 test('the follow-up bell counts on the server, not out of the 500 newest leads', () => {
   const dashboard = codeOnly(dashboardSource());
-  const overlay = dashboard.slice(dashboard.indexOf('const overlayLists'), dashboard.indexOf('void ensureSiteLists(overlayLists)'));
-  assert.ok(!/currentStaff\s*&&\s*!usesStaffScopedData\s*\?\s*\['leads'/.test(overlay), 'the bell loads the leads again');
+  assert.ok(!dashboard.includes('overlayLists'), 'the bell or a popup loads the leads again');
   assert.ok(dashboard.includes('mysqlAdmin.getDueFollowups()'));
   const badges = codeOnly(read('admin/pages/dashboard/useDashboardBadges.ts'));
   

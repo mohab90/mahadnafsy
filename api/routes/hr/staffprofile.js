@@ -21,7 +21,7 @@ const {
 } = require('./_shared');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { repMoneySql } = require('../../lib/repRevenue');
-const { dateOnlyInTimeZone, addDaysToDateOnly, sqlCairoToday, cairoToday, sqlCairoWall } = require('../../lib/dates');
+const { dateOnlyInTimeZone, addDaysToDateOnly, sqlCairoToday, cairoToday, sqlCairoWall, cairoDayStartUtc } = require('../../lib/dates');
 
 const MAX_BODY = 4000;
 
@@ -1145,6 +1145,68 @@ router.put('/api/admin/hr/resignations/:id', requireAuth, requireAdminOrStaff, r
     logger.error('[hr/resignations/decide]', e.message);
     hrError(res, e);
   }
+});
+
+// GET /api/admin/hr/staff/:id/activity — the staff page's «الأداء / التواصل / الحجوزات» figures over every lead and client the
+// employee holds. The page counted them out of «the 500 newest» leads and clients the browser had downloaded (18 Nov 2026), so a rep
+// whose leads were older read zeros, and opening a profile downloaded 2 MB.
+router.get('/api/admin/hr/staff/:id/activity', requireAuth, requireAdminOrStaff, requirePermissionOrSelf('view_hr'), async (req, res) => {
+  try {
+    const tenantId = req.tenantId;
+    const [[staff]] = await pool.query('SELECT id, name, commission_rate FROM staff WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [tenantId, req.params.id]);
+    if (!staff) return res.status(404).json({ error: 'الموظف مش موجود' });
+    const today = cairoToday();
+    const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+    const at = day => cairoDayStartUtc(day);
+    const b = { today: at(today), yesterday: at(addDaysToDateOnly(today, -1)), week: at(addDaysToDateOnly(today, -weekday)), month: at(`${today.slice(0, 7)}-01`), tomorrow: at(addDaysToDateOnly(today, 1)) };
+    const mine = '(l.assigned_sales_id = ? OR (l.assigned_sales_id IS NULL AND l.assigned_sales_name = ?))';
+    const periods = col => `SUM(${col} >= ? AND ${col} < ?) AS today, SUM(${col} >= ? AND ${col} < ?) AS yesterday, SUM(${col} >= ?) AS week, SUM(${col} >= ?) AS month`;
+    const windowParams = [b.today, b.tomorrow, b.yesterday, b.today, b.week, b.month];
+    const money = "COALESCE(p.amount_egp, CASE WHEN p.currency = 'EGP' THEN p.amount ELSE 0 END)";
+    const moneyWindow = `SUM(CASE WHEN p.date >= ? AND p.date < ? THEN ${money} ELSE 0 END) AS today, SUM(CASE WHEN p.date >= ? AND p.date < ? THEN ${money} ELSE 0 END) AS yesterday,
+      SUM(CASE WHEN p.date >= ? THEN ${money} ELSE 0 END) AS week, SUM(CASE WHEN p.date >= ? THEN ${money} ELSE 0 END) AS month, SUM(${money}) AS total, COUNT(*) AS n`;
+    const paid = "p.deleted_at IS NULL AND (p.status IS NULL OR p.status = 'paid')";
+    const [[leads], [comms], [commList], [pay], [payList]] = await Promise.all([
+      pool.query(`SELECT COUNT(*) AS total, ${periods('l.created_at')}, SUM(l.status = 'converted') AS converted,
+                        SUM(l.status = 'converted' AND l.created_at >= ?) AS convertedMonth, SUM(l.status = 'lost') AS lost, SUM(l.status = 'new') AS pending,
+                        SUM(l.status = 'contacted') AS contacted, SUM(l.status = 'no_answer') AS noAnswer, SUM(l.status = 'not_interested') AS notInterested,
+                        SUM(l.status = 'interested') AS interested
+                   FROM leads l WHERE l.tenant_id = ? AND ${mine}`, [...windowParams, b.month, tenantId, staff.id, staff.name]),
+      pool.query(`SELECT COUNT(*) AS total, ${periods('c.date')} FROM communications c JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
+                   WHERE c.tenant_id = ? AND ${mine}`, [...windowParams, tenantId, staff.id, staff.name]),
+      pool.query(`SELECT c.id, c.type, c.date, c.notes, c.outcome, l.id AS leadId, l.name AS leadName, l.phone AS leadPhone
+                   FROM communications c JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
+                   WHERE c.tenant_id = ? AND ${mine} ORDER BY c.date DESC LIMIT 100`, [tenantId, staff.id, staff.name]),
+      pool.query(`SELECT ${moneyWindow} FROM payments p JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
+                   WHERE p.tenant_id = ? AND ${paid} AND s.assigned_sales_id = ?`, [...windowParams, tenantId, staff.id]),
+      pool.query(`SELECT p.id, p.amount, p.currency, p.date AS at, p.note, p.payment_type AS paymentType, s.name AS subName, s.id AS subId, s.client_code AS subCode
+                   FROM payments p JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
+                   WHERE p.tenant_id = ? AND ${paid} AND s.assigned_sales_id = ? ORDER BY p.date DESC LIMIT 100`, [tenantId, staff.id]),
+    ]);
+    const n = v => Number(v) || 0;
+    const L = leads[0]; const C = comms[0]; const P = pay[0];
+    const revTotal = Math.round(n(P.total));
+    const rate = n(staff.commission_rate);
+    // Fourteen days of calls and conversions, for the page's chart.
+    const since = cairoDayStartUtc(addDaysToDateOnly(today, -13));
+    const [[callsDaily], [convDaily]] = await Promise.all([
+      pool.query(`SELECT DATE(${sqlCairoWall('c.date')}) AS day, COUNT(*) AS n FROM communications c JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
+                   WHERE c.tenant_id = ? AND ${mine} AND c.date >= ? GROUP BY day`, [tenantId, staff.id, staff.name, since]),
+      pool.query(`SELECT DATE(${sqlCairoWall('l.created_at')}) AS day, COUNT(*) AS n FROM leads l
+                   WHERE l.tenant_id = ? AND ${mine} AND l.status = 'converted' AND l.created_at >= ? GROUP BY day`, [tenantId, staff.id, staff.name, since]),
+    ]);
+    const byDay = rows => Object.fromEntries(rows.map(r => [String(r.day instanceof Date ? r.day.toISOString() : r.day).slice(0, 10), n(r.n)]));
+    res.json({
+      total: n(L.total), today: n(L.today), yesterday: n(L.yesterday), week: n(L.week), month: n(L.month),
+      converted: n(L.converted), convertedMonth: n(L.convertedMonth), lost: n(L.lost), pending: n(L.pending), contacted: n(L.contacted),
+      noAnswer: n(L.noAnswer), notInterested: n(L.notInterested), interested: n(L.interested),
+      revTotal, revToday: Math.round(n(P.today)), revYest: Math.round(n(P.yesterday)), revWeek: Math.round(n(P.week)), revMonth: Math.round(n(P.month)),
+      commission: rate ? Math.round(revTotal * rate / 100) : 0,
+      callsTotal: n(C.total), callsToday: n(C.today), callsYest: n(C.yesterday), callsWeek: n(C.week), callsMonth: n(C.month),
+      bookingsTotal: n(P.n),
+      comms: commList, bookings: payList, callsByDay: byDay(callsDaily), conversionsByDay: byDay(convDaily),
+    });
+  } catch (e) { logger.error('[staff-activity]', e.message); res.status(500).json({ error: 'تعذّر تحميل أرقام الموظف' }); }
 });
 
 module.exports = router;

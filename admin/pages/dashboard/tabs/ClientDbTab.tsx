@@ -103,7 +103,7 @@ const SUB_TYPE_COLOR: Record<string, string> = {
 };
 
 export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBook?: (id: string, type: 'subscriber' | 'lead') => void }) {
-  const { subscribers, leads, courses, reloadSubscribers, deleteSubscriber, deleteLead, isAdmin, authUser, currentStaff } = useSiteData();
+  const { courses, reloadSubscribers, deleteSubscriber, deleteLead, isAdmin, authUser, currentStaff } = useSiteData();
   const branches = useBranches();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -135,9 +135,8 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
     // can simply take. Converting is also what issues the client code, which is why a self-registered visitor
     // appeared to have none.
     if (c.type === 'registration') { void convertThenBook(c); return; }
-    // The payment window is opened from the loaded lists (Dashboard handleClientDbBook); a person past the first page is not in them, so their own page's payments tab opens.
-    const loaded = c.type === 'subscriber' ? subscribers.some(row => row.id === c.id) : leads.some(row => row.id === c.id);
-    if (onBook && loaded) onBook(c.id, c.type as 'subscriber' | 'lead');
+    // The payment window reads the person from the server (Dashboard handleClientDbBook); with no window here, their own page's payments tab opens.
+    if (onBook) onBook(c.id, c.type as 'subscriber' | 'lead');
     else navigate(`/client/${c.clientCode || c.id}`, { state: { openTab: 'payments' } });
   };
 
@@ -251,7 +250,7 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
   const [total, setTotal] = useState(0);
   const [loadingRows, setLoadingRows] = useState(false);
   const [rowsFailed, setRowsFailed] = useState(false);
-  const [summary, setSummary] = useState({ total: 0, subscribers: 0, online: 0, daqqi: 0, leads: 0, registrations: 0, leftOut: { hidden: 0, archived: 0, merged: 0, converted: 0 } });
+  const [summary, setSummary] = useState({ total: 0, subscribers: 0, online: 0, daqqi: 0, leads: 0, registrations: 0, leftOut: { hidden: 0, archived: 0, merged: 0, converted: 0 }, seen: { subscribers: true, leads: true, registrations: true } as { subscribers: boolean; leads: boolean; registrations: boolean } | undefined });
   const [summaryFailed, setSummaryFailed] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -374,8 +373,9 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
             { label: 'مشتركون', value: stats.subscribers, icon: UserCheck },
             { label: 'أونلاين', value: stats.online },
             { label: 'الدقي', value: stats.daqqi },
-            { label: 'محتملون', value: stats.leads, icon: UserPlus },
-            { label: 'تسجيلات الموقع', value: stats.registrations },
+            // A count outside this account's reach is not drawn (the server says which it counted): «محتملون 0» read as «no leads».
+            ...(stats.seen?.leads === false ? [] : [{ label: 'محتملون', value: stats.leads, icon: UserPlus }]),
+            ...(stats.seen?.registrations === false ? [] : [{ label: 'تسجيلات الموقع', value: stats.registrations }]),
           ].map(({ label, value }) => (
             <div key={label} className="bg-white/20 rounded-xl px-3 py-1.5 text-center">
               <p className="text-lg font-black">{value.toLocaleString('ar-EG-u-nu-latn')}</p>
@@ -464,10 +464,12 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
             <option value="subscriber_online">مشتركون أونلاين</option>
             <option value="subscriber_daqqi">مشتركو الدقي</option>
             <option value="subscriber_regular">مشتركو التجمع</option>
-            <option value="lead">عملاء محتملون (كل)</option>
-            <option value="lead_local">عملاء محتملون محليون</option>
-            <option value="lead_intl">عملاء محتملون دوليون</option>
-            <option value="registration">تسجيلات الموقع (غير مصنَّفة)</option>
+            {stats.seen?.leads !== false && (<>
+              <option value="lead">عملاء محتملون (كل)</option>
+              <option value="lead_local">عملاء محتملون محليون</option>
+              <option value="lead_intl">عملاء محتملون دوليون</option>
+            </>)}
+            {stats.seen?.registrations !== false && <option value="registration">تسجيلات الموقع (غير مصنَّفة)</option>}
           </select>
 
           {/* Branch filter */}

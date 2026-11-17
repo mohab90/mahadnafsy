@@ -94,6 +94,8 @@ function leadTableFilter(query, { today, salesOnly }) {
     add(`${normBranch(RAW_BRANCH)} IN (?)`, wanted);
   }
   if (query.status) add('l.status = ?', String(query.status));
+  // createdFrom: leads that came in on or after this Cairo day («مركز المبيعات» → «المتابعات» for a period).
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(query.createdFrom || ''))) add('l.created_at >= ?', cairoDayStartUtc(String(query.createdFrom)));
   if (query.salesSource === '__none__') add("TRIM(COALESCE(l.source, '')) = ''");
   // One option in the filter stands for every spelling of a source («فيسبوك||Facebook||facebook »),
   // joined by '||' (admin shared/leadSources.ts) — a lead matches any of them.

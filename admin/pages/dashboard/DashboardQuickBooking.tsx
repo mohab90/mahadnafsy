@@ -7,6 +7,9 @@ import type { PaymentDraft } from '../../components/PaymentModal';
 import { createClientPaymentDraft } from '../../lib/clientActionDrafts';
 import { currencyForBranch } from '../../lib/branchCurrency';
 import { realCourseIds } from './tabs/leads/leadCourseLabel';
+import { mysqlAdmin } from '../../lib/mysqlapi';
+import { fetchClientsByIds } from './useClientsByIds';
+import { normalizeLeads } from '../../context/site-data-hooks/crmRows';
 import { ClientLookupList, type LookupRow } from './ClientLookupResults';
 
 type DashboardQuickBookingProps = {
@@ -86,16 +89,21 @@ function QuickBookingModal({
   navigate,
 }: Omit<DashboardQuickBookingProps, 'open' | 'setOpen'> & { onClose: () => void }) {
   // «بحث»: one list for everyone in the system, from the second letter, whoever owns them
-  // (ClientLookupList). «حجز / دفع» books in place when the person is one of the caller's own
-  // loaded clients; for anyone else it opens their file on the payment screen (?pay=now).
+  // (ClientLookupList). «حجز / دفع» books in place, the person read from the server; one the server does not
+  // answer for opens their file on the payment screen (?pay=now).
   const q = search.trim();
   const ownLead = new Map(leads.map(lead => [lead.id, lead]));
   const ownSubscriber = new Map(subscribers.map(subscriber => [subscriber.id, subscriber]));
 
   const openFile = (row: LookupRow) => { onClose(); navigate(`/client/${row.clientCode || row.id}`); };
-  const pay = (row: LookupRow) => {
-    const lead = row.kind === 'lead' ? ownLead.get(row.id) : undefined;
-    const subscriber = row.kind === 'subscriber' ? ownSubscriber.get(row.id) : undefined;
+  // The person is read from the server by id when the session does not hold them (no list of clients or leads is downloaded for this window).
+  const pay = async (row: LookupRow) => {
+    const lead = row.kind === 'lead'
+      ? ownLead.get(row.id) ?? normalizeLeads(await mysqlAdmin.listLeadsByIds([row.id]).catch(() => []))[0]
+      : undefined;
+    const subscriber = row.kind === 'subscriber'
+      ? ownSubscriber.get(row.id) ?? (await fetchClientsByIds([row.id]).catch(() => []))[0]
+      : undefined;
     if (lead) {
       onClose();
       setLeadPayRow(lead);

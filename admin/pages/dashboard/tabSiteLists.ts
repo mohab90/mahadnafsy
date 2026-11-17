@@ -49,9 +49,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   // (GET /api/admin/analytics-hub/month-revenue).
   financial_reports: [],
   recurring_expenses: [],
-  // قاعدة العملاء searches the server; «حجز» finds the row it booked among the
-  // loaded clients and leads (Dashboard.tsx handleClientDbBook).
-  client: ['subscribers', 'leads'],
+  client: [], // the table, the counters and «حجز» are all the server's (client-db/page, client-db/summary, the booked person by id)
   refund_requests: [], // the refund desk searches the client on the server
   subscriptions: [], // the sign-up analytics are the database's (GET /admin/subscriptions-summary)
   // Every part of it reads the server: the table, the board and the pools a page at a time, the reminders, the
@@ -60,7 +58,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   leads: [],
   // The reps' revenue is the database's (revenueEgp of GET /api/admin/leads/staff-performance; «أداء فريق المبيعات» gets the same figure from /reports/sales-performance), so
   // these three no longer download the newest 500 orders and payments to add it up.
-  sales_hub: ['leads'], // the board's figures are the server's; only its «المتابعات» list of each rep's leads still reads the loaded page
+  sales_hub: [], // every figure is the server's, and «المتابعات» reads each rep's open leads a page at a time (GET /admin/leads/table?assigned=)
   sales_team: [], // the server's per-rep report alone; no lead table, no fallback to count from it
   staff_performance: [], // the server's per-rep figures alone (GET /api/admin/leads/staff-performance); no page of leads to count from
   sales_daqqi_schedule: [],

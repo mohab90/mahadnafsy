@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { rangeStartDate } from '../../../lib/rangeStart';
-import { cairoDateOnly, cairoMonthOnly, cairoDay } from '../../../../shared/cairoDate';
+import { cairoDateOnly, cairoMonthOnly } from '../../../../shared/cairoDate';
 import {
   TrendingUp, Users, Target, Award, Phone, Mail, Calendar, ChevronRight,
   BarChart3, Star, Clock, CheckCircle, AlertCircle, 
@@ -27,13 +27,6 @@ interface Props {
 const MONTH = cairoMonthOnly();
 const TODAY = cairoDateOnly();
 
-
-function inRange(dateStr: string | undefined, range: TimeRange): boolean {
-  if (range === 'all') return true;
-  const d = cairoDay(dateStr);
-  return d >= rangeStartDate(range);
-}
-
 const ROLE_LABEL: Record<string, string> = {
   sales: 'سيلز',
   collection: 'تحصيل',
@@ -56,6 +49,53 @@ function percent(val: number, total: number) {
   return total === 0 ? 0 : Math.min(100, Math.round((val / total) * 100));
 }
 
+const STATUS_LABEL: Record<string, string> = { new: 'جديد', contacted: 'تم تواصل', interested: 'مهتم', converted: 'محول', lost: 'مفقود' };
+
+type RepLead = { id: string; name?: string; phone?: string; status?: string; nextFollowUpDate?: string | null };
+
+/** One rep's open leads in the period, a page from the server (GET /admin/leads/table) with the database's count — this list
+ *  used to filter the 500 newest leads the browser held, so a rep with older leads showed none. */
+function RepLeadsCard({ staffId, staffName, createdFrom }: { staffId: string; staffName: string; createdFrom: string | null }) {
+  const [state, setState] = useState<{ rows: RepLead[]; total: number } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setState(null); setFailed(false);
+    const query = new URLSearchParams({ assigned: staffId, pageSize: '30', page: '0' });
+    if (createdFrom) query.set('createdFrom', createdFrom);
+    mysqlAdmin.adminGet<{ rows: RepLead[]; total: number }>(`/admin/leads/table?${query}`)
+      .then(result => { if (alive) setState({ rows: result.rows || [], total: Number(result.total) || 0 }); })
+      .catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [staffId, createdFrom]);
+  if (state && state.total === 0) return null;
+  return (
+    <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+      <div className="p-4 border-b border-gray-100 flex items-center gap-3">
+        <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm font-bold">{staffName.slice(0, 2)}</div>
+        <span className="font-semibold text-gray-800">{staffName}</span>
+        <span className="text-xs text-gray-400">
+          {failed ? 'تعذّر تحميل الليدز' : state ? `(${state.total.toLocaleString('ar-EG-u-nu-latn')} ليد مفتوح${state.total > state.rows.length ? ` — أحدث ${state.rows.length}` : ''})` : 'بيحمّل…'}
+        </span>
+      </div>
+      <div className="divide-y divide-gray-50 max-h-60 overflow-y-auto">
+        {(state?.rows || []).map(lead => (
+          <div key={lead.id} className="px-4 py-2.5 flex items-center gap-3 text-sm">
+            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLOR[lead.status || 'new'] || 'bg-gray-100 text-gray-600'}`}>
+              {STATUS_LABEL[lead.status || 'new'] || 'أخرى'}
+            </span>
+            <span className="font-medium text-gray-700 flex-1">{lead.name}</span>
+            <span className="text-gray-400 text-xs" dir="ltr">{lead.phone}</span>
+            {lead.nextFollowUpDate && String(lead.nextFollowUpDate).slice(0, 10) === TODAY && (
+              <span className="text-xs bg-orange-100 text-orange-600 px-2 py-0.5 rounded-full flex items-center gap-1"><Clock size={10} /> اليوم</span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ── Motivational Post Types ───────────────────────────────────────────────
 interface MotivPost {
   id: string;
@@ -69,7 +109,7 @@ interface MotivPost {
 
 // ── Main Component ─────────────────────────────────────────────────────────
 const SalesHubTab: React.FC<Props> = ({ notify, salesTargets, onOpenStaffProfile }) => {
-  const { staffMembers, leads } = useSiteData();
+  const { staffMembers } = useSiteData();
 
   // Only sales-role staff
   const salesTeam = useMemo(() =>
@@ -517,37 +557,9 @@ const SalesHubTab: React.FC<Props> = ({ notify, salesTargets, onOpenStaffProfile
       {/* ══════════════ LEADS TAB ══════════════ */}
       {activeSubTab === 'leads' && (
         <div className="space-y-4">
-          {staffStats.map(stat => {
-            const myLeads = leads.filter(l => !l.hidden && l.assignedSalesId === stat.staff.id && inRange(l.createdAt, timeRange));
-            if (myLeads.length === 0) return null;
-            return (
-              <div key={stat.staff.id} className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
-                <div className="p-4 border-b border-gray-100 flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm font-bold">
-                    {stat.staff.name.slice(0, 2)}
-                  </div>
-                  <span className="font-semibold text-gray-800">{stat.staff.name}</span>
-                  <span className="text-xs text-gray-400">({myLeads.length} ليد)</span>
-                </div>
-                <div className="divide-y divide-gray-50 max-h-60 overflow-y-auto">
-                  {myLeads.map(lead => (
-                    <div key={lead.id} className="px-4 py-2.5 flex items-center gap-3 text-sm">
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLOR[lead.status || 'new'] || 'bg-gray-100 text-gray-600'}`}>
-                        {lead.status === 'new' ? 'جديد' : lead.status === 'contacted' ? 'تم تواصل' : lead.status === 'interested' ? 'مهتم' : lead.status === 'converted' ? 'محول' : lead.status === 'lost' ? 'مفقود' : lead.status}
-                      </span>
-                      <span className="font-medium text-gray-700 flex-1">{lead.name}</span>
-                      <span className="text-gray-400 text-xs">{lead.phone}</span>
-                      {lead.nextFollowUpDate === TODAY && (
-                        <span className="text-xs bg-orange-100 text-orange-600 px-2 py-0.5 rounded-full flex items-center gap-1">
-                          <Clock size={10} /> اليوم
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+          {staffStats.map(stat => (
+            <RepLeadsCard key={stat.staff.id} staffId={stat.staff.id} staffName={stat.staff.name} createdFrom={rangeStart} />
+          ))}
         </div>
       )}
 
