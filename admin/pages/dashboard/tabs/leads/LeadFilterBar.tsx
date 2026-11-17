@@ -1,10 +1,11 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 
 import type { Bundle, Course, LeadStatus, StaffMember } from '../../../../types';
 import { BRANCH_ENUM_LABELS, STATUS_CFG } from '../leadUtils';
 import { normBranchId } from './leadBranchUtils';
 import { DEFAULT_SOURCES } from '../crmConstants';
 import { groupSources } from '../../../../../shared/leadSources';
+import { knownSourceName } from '../../../../../shared/leadSourceLabel';
 
 type BranchOption = {
   id: string;
@@ -86,6 +87,8 @@ export function LeadFilterBar({
   sourceCounts,
   visibleLeadsCount,
 }: Props) {
+  // The filters people reach for every day stay on the bar; course, branch, source and the hidden leads wait behind «فلاتر أكتر», open by themselves while one of them is in use.
+  const [moreOpen, setMoreOpen] = useState(false);
   if (!visible) return null;
 
   const enumEntries = Object.entries(BRANCH_ENUM_LABELS).map(([id, label]) => ({ id, label }));
@@ -103,6 +106,8 @@ export function LeadFilterBar({
       : Object.fromEntries(knownSources.filter(Boolean).map(source => [source.trim(), 0])),
     DEFAULT_SOURCES,
   );
+  const extraActive = [courseFilter, branchFilter, salesSourceFilter].filter(Boolean).length + (showHiddenLeads ? 1 : 0);
+  const showExtra = moreOpen || extraActive > 0;
   const hasActiveFilters = assignFilter.size > 0 || singleStatus || courseFilter || branchFilter || searchTerm || showHiddenLeads || salesSourceFilter || leadsFollowupFilter !== 'all';
 
   return (
@@ -148,37 +153,6 @@ export function LeadFilterBar({
             there was no way to list them. */}
         <option value={'archived' as LeadStatus}>📦 مؤرشف</option>
       </select>
-      {(courses.length > 0 || bundles.length > 0) && (
-        <select
-          value={courseFilter ?? ''}
-          onChange={e => setCourseFilter(e.target.value || null)}
-          className="border border-gray-200 rounded-lg px-2 py-1 text-xs bg-white focus:outline-none max-w-[130px] flex-shrink-0">
-          <option value="">🎓 كل الكورسات</option>
-          <option value="__none__">⬜ بدون كورس</option>
-          {courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
-          {bundles.map(b => <option key={b.id} value={b.id}>📚 {b.title}</option>)}
-        </select>
-      )}
-      {masterBranchOptions.length > 0 && (
-        <select
-          value={branchFilter ?? ''}
-          onChange={e => setBranchFilter(e.target.value || null)}
-          className="border border-gray-200 rounded-lg px-2 py-1 text-xs bg-white focus:outline-none font-sans flex-shrink-0">
-          <option value="">🏢 كل الفروع</option>
-          <option value="__none__">⬜ بدون فرع</option>
-          {masterBranchOptions.map((opt) => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
-        </select>
-      )}
-      {sourceGroups.length > 0 && (
-        <select
-          value={salesSourceFilter}
-          onChange={e => setSalesSourceFilter(e.target.value)}
-          className="border border-gray-200 rounded-lg px-1.5 py-1 text-xs bg-white focus:outline-none flex-shrink-0 max-w-[130px]">
-          <option value="">📡 مصادر</option>
-          <option value="__none__">⬜ بدون مصدر</option>
-          {sourceGroups.map(group => <option key={group.key} value={group.variants.map(variant => variant.name).join('||')}>{group.name} ({group.total.toLocaleString('ar-EG-u-nu-latn')})</option>)}
-        </select>
-      )}
       <select
         value={leadsFollowupFilter}
         onChange={e => setLeadsFollowupFilter(e.target.value as FollowupFilter)}
@@ -195,11 +169,9 @@ export function LeadFilterBar({
         <option value="next7d">🟢 خلال أسبوع</option>
         <option value="no_followup">❓ بدون متابعة</option>
       </select>
-      <button
-        onClick={() => setShowHiddenLeads(v => !v)}
-        title={showHiddenLeads ? 'عرض الكل' : 'عرض المخفيين فقط'}
-        className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold border transition flex-shrink-0 ${showHiddenLeads ? 'bg-amber-100 text-amber-700 border-amber-300' : 'bg-gray-50 text-gray-500 border-gray-200 hover:bg-gray-100'}`}>
-        {showHiddenLeads ? '👁 الكل' : '🙈 مخفيون'}
+      <button type="button" onClick={() => setMoreOpen(open => !open)}
+        className={`px-2 py-1 rounded-lg text-xs font-bold border transition flex-shrink-0 ${extraActive > 0 ? 'bg-blue-50 text-blue-800 border-blue-300' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-100'}`}>
+        فلاتر أكتر{extraActive > 0 ? ` (${extraActive})` : ''} {showExtra ? '▴' : '▾'}
       </button>
       {hasActiveFilters && (
         <button
@@ -213,6 +185,47 @@ export function LeadFilterBar({
           <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 bg-green-500 rounded-full" /> {totalConverted}</span>
           <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 bg-red-400 rounded-full" /> {totalLost}</span>
           <span className="text-gray-400">{visibleLeadsCount}</span>
+        </div>
+      )}
+      {showExtra && (
+        <div className="flex w-full flex-wrap items-center gap-1.5 border-t border-gray-100 pt-1.5">
+        {(courses.length > 0 || bundles.length > 0) && (
+          <select
+            value={courseFilter ?? ''}
+            onChange={e => setCourseFilter(e.target.value || null)}
+            className="border border-gray-200 rounded-lg px-2 py-1 text-xs bg-white focus:outline-none max-w-[130px] flex-shrink-0">
+            <option value="">🎓 كل الكورسات</option>
+            <option value="__none__">⬜ بدون كورس</option>
+            {courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+            {bundles.map(b => <option key={b.id} value={b.id}>📚 {b.title}</option>)}
+          </select>
+        )}
+        {masterBranchOptions.length > 0 && (
+          <select
+            value={branchFilter ?? ''}
+            onChange={e => setBranchFilter(e.target.value || null)}
+            className="border border-gray-200 rounded-lg px-2 py-1 text-xs bg-white focus:outline-none font-sans flex-shrink-0">
+            <option value="">🏢 كل الفروع</option>
+            <option value="__none__">⬜ بدون فرع</option>
+            {masterBranchOptions.map((opt) => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
+          </select>
+        )}
+        {sourceGroups.length > 0 && (
+          <select
+            value={salesSourceFilter}
+            onChange={e => setSalesSourceFilter(e.target.value)}
+            className="border border-gray-200 rounded-lg px-1.5 py-1 text-xs bg-white focus:outline-none flex-shrink-0 max-w-[130px]">
+            <option value="">📡 مصادر</option>
+            <option value="__none__">⬜ بدون مصدر</option>
+            {sourceGroups.map(group => <option key={group.key} value={group.variants.map(variant => variant.name).join('||')}>{knownSourceName(group.name) || group.name} ({group.total.toLocaleString('ar-EG-u-nu-latn')})</option>)}
+          </select>
+        )}
+        <button
+          onClick={() => setShowHiddenLeads(v => !v)}
+          title={showHiddenLeads ? 'عرض الكل' : 'عرض المخفيين فقط'}
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold border transition flex-shrink-0 ${showHiddenLeads ? 'bg-amber-100 text-amber-700 border-amber-300' : 'bg-gray-50 text-gray-500 border-gray-200 hover:bg-gray-100'}`}>
+          {showHiddenLeads ? '👁 الكل' : '🙈 مخفيون'}
+        </button>
         </div>
       )}
     </div>
