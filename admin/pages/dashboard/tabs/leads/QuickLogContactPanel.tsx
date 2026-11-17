@@ -2,6 +2,7 @@ import type React from 'react';
 import { Plus } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import type { CommunicationRecord, LeadItem } from '../../../../types';
+import { WhyDisabled } from '../../../../components/WhyDisabled';
 
 /**
  * Log a call, a WhatsApp message or a note against a lead.
@@ -124,6 +125,7 @@ export function QuickLogContactPanel({
           </span>
         </label>
       )}
+      <WhyDisabled reason={!addCommDraft.selectedLeadId ? 'اختار العميل المحتمل الأول' : !addCommDraft.notes.trim() ? 'اكتب حصل إيه في التواصل' : ''} />
       <div className="flex gap-2 pt-1">
         <button
           disabled={!addCommDraft.selectedLeadId || !addCommDraft.notes.trim()}

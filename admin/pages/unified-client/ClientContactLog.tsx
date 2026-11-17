@@ -3,6 +3,7 @@ import { CheckCircle, Clock, Phone, Send, UserRound } from 'lucide-react';
 import { Modal } from '../../../shared/ui/Modal';
 import { cairoDateTime, cairoDateTimeInput, cairoInputToUtc } from '../../../shared/cairoDate';
 import { mysqlAdmin } from '../../lib/mysqlapi';
+import { WhyDisabled } from '../../components/WhyDisabled';
 import { commTypeMeta } from './constants';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
@@ -129,7 +130,8 @@ export function ClientContactDialog({ subscriber, notify, onClose, onSaved, init
           <label className="block"><span className="mb-1 block text-[11px] font-bold text-gray-500">المتابعة الجاية</span>
             <input type="date" value={draft.nextFollowUp} onChange={e => setDraft(d => ({ ...d, nextFollowUp: e.target.value }))} className="w-full rounded-xl border border-gray-200 px-2 py-2" /></label>
         </div>
-        <button type="button" disabled={saving || !ready} onClick={() => void save()}
+        <WhyDisabled reason={!ready && 'اختار نتيجة من فوق أو اكتب حصل إيه'} />
+        <button type="button" disabled={saving || !ready} title={ready ? undefined : 'اختار نتيجة من فوق أو اكتب حصل إيه'} onClick={() => void save()}
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-2.5 font-bold text-white hover:bg-blue-700 disabled:opacity-50">
           <Send size={14} /> {saving ? 'جارٍ الحفظ…' : 'سجّل التواصل'}
         </button>

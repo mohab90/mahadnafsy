@@ -24075,7 +24075,7 @@
      "admin/components/payment-modal/PaymentPersonSection.tsx"
     ],
     "must": {
-     "source": "\\(d\\.paymentType !== 'course' \\|\\| !!d\\.courseId\\)",
+     "source": "d\\.paymentType === 'course' && !d\\.courseId",
      "flags": ""
     }
    }
@@ -24887,7 +24887,7 @@
      "admin/components/payment-modal/PaymentPersonSection.tsx"
     ],
     "must": {
-     "source": "const isValid = !subjectChosen",
+     "source": "const isValid = !blockReason",
      "flags": ""
     }
    },

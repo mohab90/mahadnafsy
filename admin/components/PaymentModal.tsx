@@ -23,6 +23,7 @@ import { PaymentItemSection } from './payment-modal/PaymentItemSection';
 import { PaymentExtrasSection } from './payment-modal/PaymentExtrasSection';
 import { PaymentPersonSection } from './payment-modal/PaymentPersonSection';
 import { OperationNumberNote } from './payment-modal/OperationNumberNote';
+import { WhyDisabled } from './WhyDisabled';
 // The draft, the receipt, the tiles, the pickers, the caller's types and the dialog's state (usePaymentModalModel) live
 // beside this file in payment-modal/; the draft is re-exported, since every screen that opens the dialog imports it here.
 export type { ExtraPayItem, PaymentDraft } from './payment-modal/paymentDraft';
@@ -37,7 +38,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
     chosenTier, tierPct, bookingBranch, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal,
     _remaining, moneyFor, enrolledOptions, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake,
     upgradeCandidates, upgrading, payTotalExpected, payTotalPaid, payRemaining, paymentMethods, certificatesTyped,
-    photoNeed, pickPhoto, isValid, referenceMissing, sitePrice, ownPrice, handleSubmit, isCourse, isCert, extraOptions,
+    photoNeed, pickPhoto, isValid, blockReason, referenceMissing, sitePrice, ownPrice, handleSubmit, isCourse, isCert, extraOptions,
   } = m;
 
   // The operation number is written once: say so while it is typed, not after the save is refused.
@@ -369,11 +370,11 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
                     className={`w-full border rounded-xl px-3 py-2 text-sm ${field.mono ? 'font-mono' : ''} ${field.key === 'transactionId' && referenceTaken ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}
                   />
                   {field.key === 'transactionId' && referenceTaken && <p role="alert" className="mt-1 text-xs font-bold text-red-600">{referenceTaken}</p>}
-                  {field.key === 'transactionId' && referenceMissing && !referenceTaken && <OperationNumberNote className="mt-1" />}
                 </div>
               );
             })}
           </div>
+          {referenceMissing && !referenceTaken && <OperationNumberNote className="-mt-1" />}
           {/* Lead-only: email + national ID */}
           {mode === 'lead' && (
             <div className="grid grid-cols-2 gap-3">
@@ -444,9 +445,11 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               {submitError}
             </div>
           )}
+          <WhyDisabled reason={!submitting && blockReason && `مش هينفع تسجّل لسه: ${blockReason}`} />
           <div className="flex gap-2 pb-2">
             <button
               onClick={() => { void handleSubmit(false); }}
+              title={blockReason || undefined}
               disabled={!isValid || submitting}
               className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white rounded-2xl text-sm font-extrabold disabled:opacity-40 transition-all shadow-sm flex items-center justify-center gap-2 shadow-lg shadow-red-100"
             >
@@ -454,6 +457,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
             </button>
             <button
               onClick={() => { void handleSubmit(true); }}
+              title={blockReason || (_amtPaid === 0 ? 'الطباعة لدفعة بمبلغ — اكتب المبلغ' : undefined)}
               disabled={!isValid || submitting || _amtPaid === 0}
               className="flex-1 py-3 bg-gray-800 hover:bg-gray-900 text-white rounded-2xl text-sm font-extrabold disabled:opacity-40 transition-all shadow-sm flex items-center justify-center gap-2"
             >

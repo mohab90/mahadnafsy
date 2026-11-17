@@ -17,6 +17,7 @@ import { MoveSelectedToLocalNew } from './leads/MoveToLocalNew';
 import { useLeadClients } from './leads/useLeadClients';
 import { phoneShown } from '../../../../shared/phoneDisplay';
 import { leadSourceLabel } from '../../../../shared/leadSourceLabel';
+import { WhyDisabled } from '../../../components/WhyDisabled';
 
 const LEAD_STATUS_CFG = STATUS_CFG;
 
@@ -89,6 +90,8 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
   const leadsCol = useResizableCols('leads', { name: 180, source: 110, courses: 160, notes: 180, branch: 100, sales: 110, status: 120, createdAt: 120, followup: 110 });
   const [contactRow, setContactRow] = React.useState<LeadItem | null>(null);
   const [contactDraft, setContactDraft] = React.useState({ type: 'call' as 'call' | 'whatsapp' | 'email' | 'meeting' | 'note', date: cairoDateTimeInput(), notes: '', outcome: '', nextFollowUp: '', newStatus: '' as LeadStatus | '', lostReason: '' });
+  const contactBlock = !contactDraft.notes.trim() ? 'اكتب حصل إيه في التواصل'
+    : contactDraft.newStatus === 'interested' && !contactDraft.nextFollowUp ? 'حدد موعد التواصل القادم — مطلوب لما الحالة «مهتم»' : '';
   const [historyRow, setHistoryRow] = React.useState<LeadItem | null>(null);
   const [waMenuRow, setWaMenuRow] = React.useState<LeadItem | null>(null);
 
@@ -637,12 +640,13 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                       : 'border-gray-200'
                   }`} />
               </div>
+              <WhyDisabled reason={contactBlock} />
               <div className="flex gap-2 pt-1">
                 <button
                   onClick={handleSaveContact}
-                  disabled={!contactDraft.notes.trim() || (contactDraft.newStatus === 'interested' && !contactDraft.nextFollowUp)}
+                  disabled={!!contactBlock}
                   className="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50"
-                  title={contactDraft.newStatus === 'interested' && !contactDraft.nextFollowUp ? 'يجب تحديد موعد التواصل القادم عند تحديد الحالة كـ مهتم' : ''}
+                  title={contactBlock || undefined}
                 >
                   حفظ التواصل
                 </button>

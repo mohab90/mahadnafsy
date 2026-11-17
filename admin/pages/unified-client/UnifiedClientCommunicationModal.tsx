@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal } from '../../../shared/ui/Modal';
 import type { CommunicationRecord } from '../../types';
 import { commTypeMeta } from './constants';
+import { WhyDisabled } from '../../components/WhyDisabled';
 
 export type UnifiedClientCommunicationDraft = {
   type: CommunicationRecord['type'];
@@ -61,6 +62,7 @@ export const UnifiedClientCommunicationModal: React.FC<Props> = ({
           <button type="button" onClick={onClose} className="px-4 py-2 bg-gray-100 text-gray-700 rounded-xl text-sm hover:bg-gray-200">
             إلغاء
           </button>
+          <WhyDisabled reason={!draft.notes.trim() && 'اكتب حصل إيه في التواصل'} className="me-auto" />
           <button type="button" onClick={onSubmit} disabled={saving || !draft.notes.trim()} className="px-5 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50">
             {saving ? 'جاري الحفظ...' : '💾 حفظ التواصل'}
           </button>

@@ -1,6 +1,7 @@
 import { Plus, X } from 'lucide-react';
 import { Modal } from '../../../../shared/ui/Modal';
 import { cairoDateOnly } from '../../../../shared/cairoDate';
+import { WhyDisabled } from '../../../components/WhyDisabled';
 
 /**
  * «مشترك جديد» — one form for the management, the collection accounts and the Dokki desk.
@@ -53,11 +54,11 @@ export function NewSubscriberModal({ variant, branchLabel = '', draft, setDraft,
   const phoneOk = draft.phone.replace(/\D/g, '').length >= 9;
   const paying = Number(draft.amount) > 0;
   // A client is reached by phone, and money is not recorded against one without (the server refuses it: PHONE_REQUIRED).
-  const incomplete = !draft.name.trim() || !phoneOk
-    || (account && (!draft.email.trim() || !draft.password.trim()))
-    || (paying && !draft.paymentMethod)
-    // The booking records a course with its first payment: a course with no money has nowhere to be recorded.
-    || (!account && hasCourse && !paying);
+  // Said under the button when it is off (16 Nov 2026 report, suggestion 9). The booking records a course with its first payment: a course with no money has nowhere to be recorded.
+  const incomplete = !draft.name.trim() ? 'اكتب اسم العميل' : !phoneOk ? 'اكتب رقم تليفون صحيح'
+    : account && !draft.email.trim() ? 'اكتب الإيميل' : account && !draft.password.trim() ? 'اكتب كلمة السر'
+    : paying && !draft.paymentMethod ? 'اختار وسيلة الدفع'
+    : !account && hasCourse && !paying ? 'اكتب المبلغ المدفوع — الكورس بيتسجل مع أول دفعة' : '';
   const input = 'w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-200';
 
   return (
@@ -206,8 +207,9 @@ export function NewSubscriberModal({ variant, branchLabel = '', draft, setDraft,
         </div>
       </div>
       <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-gray-100 bg-gray-50">
+        <WhyDisabled reason={incomplete} className="me-auto" />
         <button onClick={onClose} className="px-4 py-2 text-sm rounded-xl border border-gray-200 hover:bg-gray-100">إلغاء</button>
-        <button disabled={saving || incomplete} onClick={onSubmit}
+        <button disabled={saving || !!incomplete} title={incomplete || undefined} onClick={onSubmit}
           className="px-5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 disabled:opacity-50 transition">
           {saving ? '⏳ جاري الحفظ...' : account ? '✅ إنشاء الحساب' : '✅ تسجيل المشترك'}
         </button>
