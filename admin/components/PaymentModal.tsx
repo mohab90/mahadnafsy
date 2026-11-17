@@ -38,7 +38,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
     chosenTier, tierPct, bookingBranch, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal,
     _remaining, moneyFor, enrolledOptions, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake,
     upgradeCandidates, upgrading, payTotalExpected, payTotalPaid, payRemaining, paymentMethods, certificatesTyped,
-    photoNeed, pickPhoto, isValid, blockReason, referenceMissing, sitePrice, ownPrice, handleSubmit, isCourse, isCert, extraOptions,
+    photoNeed, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, ownPrice, handleSubmit, isCourse, isCert, extraOptions,
   } = m;
 
   // The operation number is written once: say so while it is typed, not after the save is refused.
@@ -428,7 +428,8 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
                   {_grandTotal > 0 && _extraTotal > 0 && <><span className="text-gray-500">الإجمالي:</span><span className="font-extrabold text-red-700">{_grandTotal.toLocaleString('ar-EG-u-nu-latn')} {d.currency}</span></>}
                   {isItem && <><span className="text-gray-500">المتبقي:</span><span className={`font-bold ${itemPrice - _amtPaid > 0 ? 'text-amber-600' : 'text-green-700'}`}>{Math.max(0, itemPrice - _amtPaid).toLocaleString('ar-EG-u-nu-latn')} {d.currency}</span></>}
                   {!isItem && _remaining > 0 && d.bookingType === 'new_booking' && <><span className="text-gray-500">المتبقي:</span><span className="font-bold text-amber-600">{_remaining.toLocaleString('ar-EG-u-nu-latn')} {d.currency}</span></>}
-                  {(requirePaymentApproval || (!!d.paymentMethod && !isCashBox(d.paymentMethod))) && <><span className="text-gray-500">الحالة:</span><span className="font-bold text-amber-600">⏳ بانتظار تأكيد المحاسب أو خدمة العملاء</span></>}
+                  {confirmsOnEntry && <><span className="text-gray-500">الحالة:</span><span className="font-bold text-emerald-700">✅ بتتأكد على طول (كاش في الخزنة)</span></>}
+                  {!confirmsOnEntry && (requirePaymentApproval || (!!d.paymentMethod && !isCashBox(d.paymentMethod))) && <><span className="text-gray-500">الحالة:</span><span className="font-bold text-amber-600">⏳ بانتظار تأكيد المحاسب أو خدمة العملاء</span></>}
                 </div>
               </div>
             );
