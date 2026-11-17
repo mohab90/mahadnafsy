@@ -355,11 +355,14 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     daqqiRounds, doUpdateRound, bulkSetDaqqiRounds, setAttendanceCounts, branchLabel: physicalBranch.label, notify,
   });
 
-  const refreshRounds = async () => {
+  // The server sends every open round and the finished ones in steps of 100 (api/routes/daqqi-rounds.js, ?finished=N).
+  const [finishedWanted, setFinishedWanted] = useState(100);
+  const refreshRounds = async (finished = finishedWanted) => {
     try {
-      bulkSetDaqqiRounds(await mysqlAdmin.listAllDaqqiRounds() as unknown as DaqqiRound[]);
+      bulkSetDaqqiRounds(await mysqlAdmin.listAllDaqqiRounds(finished) as unknown as DaqqiRound[]);
     } catch { /* the list on screen stays; the next poll catches up */ }
   };
+  const loadOlderFinished = async () => { const next = finishedWanted + 100; setFinishedWanted(next); await refreshRounds(next); };
 
   const handleDaqqiPay = async (submitted: PaymentDraft, shouldPrint = false) => {
     if (!daqqiPayModal) return;
@@ -485,10 +488,11 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <article className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm flex flex-col gap-5">
-      {/* The server sends the newest 500 rounds (api/routes/daqqi-rounds.js); when that many are here, older ones exist and are not on this screen. */}
-      {ctxRounds.length >= 500 && (
-        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          الجدول بيعرض أحدث 500 روند بس — فيه رواندات أقدم مش ظاهرة هنا.
+      {/* Every open round is here; finished ones come 100 at a time, newest first. When the whole step is here, older ones may exist. */}
+      {showFinished && ctxRounds.filter(round => round.status === 'finished').length >= finishedWanted && (
+        <div className="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>المنتهية المعروضة هي أحدث {finishedWanted} روند بس.</span>
+          <button type="button" onClick={() => void loadOlderFinished()} className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700">عرض رواندات منتهية أقدم</button>
         </div>
       )}
       {/* Header */}

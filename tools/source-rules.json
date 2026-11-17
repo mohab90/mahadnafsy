@@ -7471,7 +7471,7 @@
    {
     "file": "admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx",
     "must": {
-     "source": "bulkSetDaqqiRounds\\(await mysqlAdmin\\.listAllDaqqiRounds\\(\\) as unknown as DaqqiRound\\[\\]\\)",
+     "source": "bulkSetDaqqiRounds\\(await mysqlAdmin\\.listAllDaqqiRounds\\(finished\\) as unknown as DaqqiRound\\[\\]\\)",
      "flags": ""
     }
    },
@@ -14715,7 +14715,7 @@
    {
     "file": "api/routes/daqqi-rounds.js",
     "must": {
-     "source": "router\\.get\\('\\/api\\/admin\\/daqqi-rounds'[\\s\\S]{0,1200}attachAttendeeMoney\\(pool, req\\.tenantId,\\s*await getDaqqiAttendees\\(pool, req\\.tenantId, rounds\\.map\\(round => round\\.id\\)\\)\\)",
+     "source": "router\\.get\\('\\/api\\/admin\\/daqqi-rounds'[\\s\\S]{0,2400}attachAttendeeMoney\\(pool, req\\.tenantId,\\s*await getDaqqiAttendees\\(pool, req\\.tenantId, rounds\\.map\\(round => round\\.id\\)\\)\\)",
      "flags": ""
     }
    }

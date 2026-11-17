@@ -287,11 +287,18 @@ router.get('/api/admin/daqqi-rounds/sales-schedule', requireAuth, requireAdminOr
 
 router.get('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, async (req, res) => {
   try {
+    // Every open round, and the finished ones in steps (newest first): a branch with many old rounds used to push a running one off the
+    // schedule at the 500 cut. ?finished=N asks for more (default 100, none with 0).
+    const scope = roundsFilter(req);
+    const finishedAsked = Number.parseInt(String(req.query?.finished ?? '100'), 10);
+    const finishedLimit = Math.min(5000, Math.max(0, Number.isFinite(finishedAsked) ? finishedAsked : 100));
     const [rounds] = await pool.query(
       `SELECT id, code, branch, course_id, instructor_id, instructor_name, reception_id, reception_name,
        day_of_week, start_date, time_slot, status, current_lecture, postponed_weeks_json, held_weeks_json, created_at, room
-       FROM daqqi_rounds WHERE tenant_id=?${roundsFilter(req).sql} ORDER BY created_at DESC LIMIT 500`,
-      [req.tenantId, ...roundsFilter(req).params]
+       FROM daqqi_rounds WHERE tenant_id=?${scope.sql}
+         AND (status<>'FINISHED' OR id IN (SELECT id FROM (SELECT id FROM daqqi_rounds WHERE tenant_id=?${scope.sql} AND status='FINISHED' ORDER BY created_at DESC LIMIT ?) newest_finished))
+       ORDER BY created_at DESC LIMIT 5000`,
+      [req.tenantId, ...scope.params, req.tenantId, ...scope.params, finishedLimit]
     );
     if (rounds.length === 0) return res.json([]);
 
