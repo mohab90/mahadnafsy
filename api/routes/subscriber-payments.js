@@ -14,7 +14,7 @@ const { recordPaymentCompensation } = require('../lib/paymentCompensation');
 const { logPaymentAudit, postPaymentJournal, toPiastres } = require('../lib/finance');
 const { ensureFreshFx, fxStaleError } = require('../lib/fxRefresh');
 const { logLeadEvent } = require('../lib/crm');
-const { convertLeadOfPayment } = require('../lib/leadState');
+const { convertLeadOfPayment, markLeadPaymentSent } = require('../lib/leadState');
 const { enqueueFinanceEvent } = require('../lib/financeOutbox');
 const { enqueueEmailSequence } = require('../lib/emailSequence');
 const { cleanPhotoLinks } = require('../lib/googleDrive');
@@ -627,6 +627,7 @@ async function recordSubscriberPayment(req, res) {
           sanitize(subRow.name || '', 300), subRow.phone || null, subRow.email || null,
           paymentAmount, paymentCurrency, JSON.stringify(body)]
       );
+      if (leadId) await markLeadPaymentSent({ tenantId: paymentTenantId, leadId, actor: req.staffRecord.name || req.user?.email || null, requestId, db: pool }).catch(error => logger.warn('[subscriber-payments] lead status', error.message));
       createNotification('payment', '🆕 عميل جديد مستني مراجعتك',
         `${req.staffRecord.name || 'مسئول تحصيل'} — ${sanitize(subRow.name || '', 120)} · ${paymentAmount} ${paymentCurrency}`,
         { requestId, tab: 'orders' }, paymentTenantId).catch(() => {});
