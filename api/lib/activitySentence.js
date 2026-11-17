@@ -27,7 +27,7 @@ const METHODS = { CASH: 'كاش', VODAFONE_CASH: 'فودافون كاش', INSTAP
 const STATUSES = {
   new: 'جديد', contacted: 'اتكلم معاه', interested: 'مهتم', interested_followup: 'مهتم — محتاج متابعة', no_answer: 'لا يرد', no_answer_wa: 'لا يرد (واتساب)',
   no_answer_nowa: 'لا يرد ومفيش واتس', postpone_month: 'مؤجل شهر', lost: 'خسرناه', not_interested: 'مش مهتم', wrong_number: 'رقم غلط',
-  paid: 'مدفوع', pending: 'منتظر', refunded: 'مسترد', failed: 'فشل', new: 'جديد', converted: 'اتحوّل لعميل', active: 'شغال', inactive: 'موقوف' };
+  paid: 'مدفوع', pending: 'منتظر', refunded: 'مسترد', failed: 'فشل', converted: 'اتحوّل لعميل', active: 'شغال', inactive: 'موقوف' };
 const CURRENCY = { EGP: 'ج', SAR: 'ريال', USD: 'دولار' };
 const ID_FIELDS = new Set(['subscriberId', 'subscriber_id', 'courseId', 'course_id', 'bundleId', 'id']);
 const num = value => Number(value).toLocaleString('en-US');
