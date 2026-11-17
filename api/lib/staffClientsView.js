@@ -260,9 +260,9 @@ function buildView(clients, filters, { today, weekStart, monthStart, catalogue, 
     old_local: all.filter(client => !foreign(client) && ['old_local', 'old_intl'].includes(factsOf(client).status)).length,
   };
   if (!dokki) for (const [tab, market] of Object.entries(MARKET_VIEWS)) {
-    // The local tab counts the clients with an open course; the list below also takes a booking that waits for approval.
+    // The same clients the tab lists: an open course, or a booking that waits for approval (the button said «محلي 0» over a local client whose first payment was not approved yet).
     tabCounts[tab] = market === 'local'
-      ? all.filter(client => marketTab(client, market) && live(client) && (client.enrolledCourseIds || []).length > 0).length
+      ? all.filter(client => marketTab(client, market) && live(client) && ((client.enrolledCourseIds || []).length > 0 || hasBooking(client))).length
       : all.filter(client => marketTab(client, market) && foreignTab(client)).length;
   }
 

@@ -140,8 +140,9 @@ test('the tabs, the filters and the chips count the same clients the table lists
   assert.deepEqual(everything.ids, ['a', 'b', 'g']);
   assert.equal(everything.tabCounts.finished, 1);
   assert.equal(everything.tabCounts.paused, 1);
-  // The tab counts a market only for a client with an open course; the list also takes a booking awaiting approval.
-  assert.equal(everything.tabCounts['real-local'], 1);
+  // The tab counts the clients the list shows: an open course, or a booking awaiting approval.
+  assert.equal(everything.tabCounts['real-local'], view.buildView(clients, filtersOf({ view: 'real-local' }), ctx).ids.length);
+  assert.equal(everything.tabCounts['real-local'], 2);
   assert.deepEqual(view.buildView(clients, filtersOf({ view: 'real-local' }), ctx).ids, ['a', 'g']);
   assert.deepEqual(view.buildView(clients, filtersOf({ view: 'real-saudi' }), ctx).ids, ['b']);
   assert.deepEqual(view.buildView(clients, filtersOf({ branch: 'saudi' }), ctx).ids, ['b'], 'a branch workspace link narrows the screen');
