@@ -21,7 +21,7 @@ const TYPE_LABEL: Record<string, string> = {
   ticket: 'تذكرة', hr: 'موارد بشرية', certificate: 'شهادة', warning: 'تحذير', broadcast: 'إعلان',
   // Every kind the server writes (api/lib/notificationAudience.js): a kind with no name here was printed as its code.
   delivery_failed: 'فشل إرسال', community: 'مجتمع', inbox: 'صندوق الرسائل', consultation: 'استشارة', refund: 'استرداد', payroll: 'مرتبات', management: 'الإدارة',
-  ticket_client_message: 'رسالة عميل', sales: 'مبيعات', whatsapp: 'واتساب', messenger: 'ماسنجر', dokki_late: 'تأخر الدقي', followup_team: 'متابعة الفريق',
+  ticket_client_message: 'رسالة عميل', sales: 'مبيعات', whatsapp: 'واتساب', messenger: 'ماسنجر', dokki_late: 'تأخر الدقي', installment_late: 'أقساط متأخرة', followup_team: 'متابعة الفريق',
   escalation_critical: 'تصعيد مهم', escalation_repeated: 'تصعيد متكرر',
 };
 const TYPE_COLOR: Record<string, string> = {
