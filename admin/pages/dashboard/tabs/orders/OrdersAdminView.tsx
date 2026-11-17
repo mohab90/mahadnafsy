@@ -115,6 +115,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                   bundle:       { label: 'مسار',        cls: 'bg-violet-100 text-violet-700' },
                   consultation: { label: 'استشارة',    cls: 'bg-amber-100 text-amber-700' },
                   certificate:  { label: 'شهادة',      cls: 'bg-sky-100 text-sky-700' },
+                  other:        { label: 'أخرى',       cls: 'bg-gray-100 text-gray-600' },
                 };
                 const info = map[t || ''] || { label: t || '—', cls: 'bg-gray-100 text-gray-500' };
                 return <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${info.cls}`}>{info.label}</span>;
@@ -338,11 +339,17 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                               const t = (row.itemTitle || '').toLowerCase().trim();
                               if (t === 'course') return 'كورس'; if (t === 'certificate') return 'شهادة';
                               if (t === 'consultation') return 'استشارة'; if (t === 'bundle') return 'مسار تعليمي';
+                              // The site names a booking in English (lead-capture-crm.js canonicalTitle): «Consultation - <therapist>», «Express consultation» (17 Nov 2026, staging).
+                              if (t === 'express consultation') return 'جلسة استشارة سريعة';
+                              if (t.startsWith('consultation - ')) return `استشارة — ${String(row.itemTitle).trim().slice('consultation - '.length)}`;
                               return row.itemTitle || '—';
                             })();
                             // What the payment is for: the course or the track it names, else the title.
                             const heldCourse = row.courseId ? courses.find(course => course.id === row.courseId) : undefined;
                             const heldBundle = row.bundleId ? bundles.find(bundle => bundle.id === row.bundleId) : undefined;
+                            // An order from the site keeps its checkout details as JSON in its notes ({"checkout":"manual_transfer",…}): that is not a note to show.
+                            const noteText = row.note ? withoutBranchCodes(String(row.note)).trim() : '';
+                            const shownNote = /^[{[]/.test(noteText) ? '' : noteText;
                             const forTitle = heldBundle ? `📌 ${heldBundle.title}` : (heldCourse?.titleAr || heldCourse?.title || productTitle);
                             const branchKey = normalizeBranch(String(row.branchId || '').replace(/^branch-/i, '').replace(/-/g, '_'));
                             const branchText = branchKey ? BRANCH_LABELS_AR[branchKey] : '—';
@@ -367,10 +374,10 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                     «course» / «other» for every desk payment. */}
                                 <td className="px-3 py-2.5 border-l border-gray-100 max-w-[200px]">
                                   <span className="text-[11px] font-semibold text-gray-800 line-clamp-2" title={forTitle}>{forTitle}</span>
-                                  {(row.isInstallment || row.note) && (
+                                  {(row.isInstallment || shownNote) && (
                                     <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-gray-500">
                                       {row.isInstallment && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 font-bold text-blue-700 border border-blue-200">قسط</span>}
-                                      {row.note && <span className="line-clamp-1" title={withoutBranchCodes(String(row.note))}>{withoutBranchCodes(String(row.note))}</span>}
+                                      {shownNote && <span className="line-clamp-1" title={shownNote}>{shownNote}</span>}
                                     </div>
                                   )}
                                 </td>

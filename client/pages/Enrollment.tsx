@@ -238,11 +238,13 @@ const Enrollment: React.FC = () => {
   // A signed-in customer has already given all of this; asking again and
   // then disabling the button until they retype a password they do not have
   // is what made "سجّل وادفع الآن" impossible to press.
-  const canPay = chosenCourses.length > 0 && pricesAvailable && (
-    isSignedIn
-      ? true
-      : Boolean(fullName.trim() && phone.trim() && email.trim() && password.length >= 8)
-  );
+  // Said under the button while it is off (16 Nov 2026 report, suggestion 9): a grey button with no word left visitors guessing.
+  const payBlock = chosenCourses.length === 0 ? 'اختار كورس واحد على الأقل'
+    : !pricesAvailable ? 'السعر مش متاح في دولتك دلوقتي — كلّم الدعم'
+    : isSignedIn ? ''
+    : !fullName.trim() ? 'اكتب اسمك' : !phone.trim() ? 'اكتب رقم موبايلك' : !email.trim() ? 'اكتب إيميلك'
+    : password.length < 8 ? 'كلمة السر لازم تكون 8 حروف أو أرقام على الأقل' : '';
+  const canPay = !payBlock;
 
   const field = 'min-h-[50px] w-full rounded-xl border border-line-strong bg-paper px-4 text-[15px] text-ink outline-none transition placeholder:text-muted-faint focus:border-primary-600 focus:bg-white focus:ring-4 focus:ring-primary-600/10';
   const label = 'mb-1 block text-[13px] font-bold text-muted-strong';
@@ -647,8 +649,14 @@ const Enrollment: React.FC = () => {
                   </div>
                 )}
 
+                {payBlock && !loading && (
+                  <p role="status" className="flex items-center gap-2 text-[13px] font-bold text-red-600">
+                    <AlertCircle size={15} className="flex-none" /> {payBlock}
+                  </p>
+                )}
                 <button
                   type="submit"
+                  title={payBlock || undefined}
                   disabled={loading || !canPay}
                   className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-primary-700 px-4 text-base font-black text-white shadow-[0_16px_30px_-12px_rgba(159,18,57,.8)] transition hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
                 >

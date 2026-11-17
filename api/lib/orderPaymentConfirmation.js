@@ -45,6 +45,9 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
 
   const paymentMethod = transfer?.payment_method || order.payment_method || 'transfer';
   const payId = `manual-${uuidv4()}`;
+  // The payment and the order carry the same number: the desk lists a payment an order already covers once, by that number (routes/orders-page.js). The order
+  // used to get the payment's id while the payment had the transfer's number, and «مدفوعات مؤكدة» showed the money twice (17 Nov 2026, staging).
+  const paymentRef = transfer?.transaction_id || order.transaction_id || payId;
   await assertReferenceFree(conn, { tenantId, reference: transfer?.transaction_id || order.transaction_id });
   // An instalment pays towards its plan, not its own amount (lib/orderPlan.js).
   const plan = orderPlan(order.notes, order.amount);
@@ -59,7 +62,7 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'paid',?,?,?,?,?,?,?,NOW())`,
     [payId, sub?.id || null, orderType === 'course' ? order.item_id : null, orderType === 'bundle' ? order.item_id : null,
      order.amount, order.currency || 'EGP', orderType.toUpperCase() || 'OTHER', paymentMethod,
-     transfer?.transaction_id || order.transaction_id || payId, plan.installment ? 1 : 0, plan.expected,
+     paymentRef, plan.installment ? 1 : 0, plan.expected,
      `تأكيد يدوي من لوحة الطلبات${transfer ? ' — مربوط بتحويل ' + transfer.id : ''}`,
      paidDay, staffId || null, staffName || actor,
      'manual_admin_confirm', order.item_title, sub?.branch || 'ONLINE_EGYPT', sub?.branch_id || branchIdForBranch(sub?.branch || 'ONLINE_EGYPT'),
@@ -102,9 +105,9 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
     `UPDATE orders SET status='paid', subscriber_id=COALESCE(subscriber_id, ?),
         course_id=CASE WHEN ?='course' THEN COALESCE(course_id,item_id) ELSE course_id END,
         bundle_id=CASE WHEN ?='bundle' THEN COALESCE(bundle_id,item_id) ELSE bundle_id END,
-        transaction_id=COALESCE(transaction_id, ?), paid_at=NOW(), linked_transfer_id=?
+        transaction_id=?, paid_at=NOW(), linked_transfer_id=?
       WHERE id=? AND tenant_id=?`,
-    [sub?.id || null, orderType, orderType, payId, linkedTransferId || null, order.id, tenantId]
+    [sub?.id || null, orderType, orderType, paymentRef, linkedTransferId || null, order.id, tenantId]
   );
 
   if (sub?.lead_id) {

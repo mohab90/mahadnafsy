@@ -224,9 +224,11 @@ export const defaultContent: Record<string, string> = {
   'institute.gallery.images': JSON.stringify([]),
   'extra_cert_pricing': '{}',
   'express.therapistId': '',
-  'express.price.EGP': '300',
-  'express.price.SAR': '100',
-  'express.price.USD': '20',
+  // No express price of the site's own: the checkout charges only what the institute set (api/lib/consultationRequests.js), so a built-in 300 was offered and then
+  // refused (17 Nov 2026, staging). Unset, the page says «قريباً» until «إعدادات الاستشارات» prices it.
+  'express.price.EGP': '',
+  'express.price.SAR': '',
+  'express.price.USD': '',
   'joinus.heroBadge': 'فرصة انضمام للنخبة',
   'joinus.heroTitle': 'انضم إلينا كمحاضر أو مستشار نفسي',
   'joinus.heroSubtitle': 'هل أنت خبير في مجال الصحة النفسية؟ شارك علمك مع الآلاف وكن جزءاً من مسيرة التغيير الحقيقي في مجال الصحة النفسية العربية.',

@@ -65,8 +65,11 @@ function halvesOf(scopeFor, tenantId) {
       LEFT JOIN staff st ON st.id = p.staff_id AND st.tenant_id = p.tenant_id
       LEFT JOIN (SELECT DISTINCT tenant_id, transaction_id FROM orders WHERE transaction_id IS NOT NULL AND transaction_id <> '' AND deleted_at IS NULL) ot
              ON ot.tenant_id = p.tenant_id AND ot.transaction_id = p.transaction_id
+      -- An order confirmed before 17 Nov 2026 kept the payment's id as its number while the payment had the transfer's: known by that id too.
+      LEFT JOIN (SELECT DISTINCT tenant_id, transaction_id FROM orders WHERE transaction_id LIKE 'manual-%' AND deleted_at IS NULL) oi
+             ON oi.tenant_id = p.tenant_id AND oi.transaction_id = p.id
      WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.amount > 0${paymentScope.sql}
-       AND (COALESCE(p.status, 'paid') = 'pending' OR ot.transaction_id IS NULL)`,
+       AND (COALESCE(p.status, 'paid') = 'pending' OR (ot.transaction_id IS NULL AND oi.transaction_id IS NULL))`,
   };
   return { orders, payments };
 }

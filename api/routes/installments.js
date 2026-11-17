@@ -34,7 +34,7 @@ const { queuePaymentReceipt } = require('../lib/paymentReceipt');
 const { isRealPhone } = require('../lib/phoneNumber');
 const { recordPaymentCompensation } = require('../lib/paymentCompensation');
 const { itemRemaining } = require('../lib/planFollowsMoney');
-const { cleanReference, assertReferenceFree, referenceRequiredFor, REFERENCE_REQUIRED } = require('../lib/transactionReference');
+const { cleanReference, assertReferenceFree } = require('../lib/transactionReference');
 
 async function requireScopedSubscriber(req, subscriberId, db = pool) {
   const [[subscriber]] = await db.query(
@@ -154,7 +154,6 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
     // «تسديد» refused every method).
     const confirming = mayConfirm(req, method);
     const reference = cleanReference(String(req.body?.transactionId || req.body?.transaction_id || '').trim().slice(0, 191));
-    if (referenceRequiredFor(method) && !reference) return res.status(REFERENCE_REQUIRED.status).json(REFERENCE_REQUIRED.body);
     const paidAmount = Number(amount);
     // Cairo, not UTC. toISOString() takes the server's clock, and the server
     // runs in UTC — so an instalment confirmed at 01:30 Cairo was dated to the

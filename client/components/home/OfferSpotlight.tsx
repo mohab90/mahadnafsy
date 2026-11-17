@@ -140,12 +140,12 @@ const OfferSpotlight: React.FC<{
                     {branches.length > 0
                       ? branches.map(b => <option key={b.id} value={b.id}>{b.label}</option>)
                       : (<>
-                          <option value="daqqi">{content['home.offer.formBranchGiza'] || 'فرع الدقي'}</option>
-                          <option value="tagamoa">{content['home.offer.formBranchCairo'] || 'فرع التجمع'}</option>
-                          <option value="online-egypt">{content['home.offer.formBranchOnline'] || 'أونلاين محلي (مصر)'}</option>
-                          <option value="online-saudi">{content['home.offer.formBranchSaudi'] || 'أونلاين سعودي'}</option>
-                          <option value="online-abroad">{content['home.offer.formBranchAbroad'] || 'أونلاين دولي'}</option>
-                          <option value="other">{content['home.offer.formBranchOther'] || 'أخرى'}</option>
+                          <option value="daqqi">فرع الدقي</option>
+                          <option value="tagamoa">فرع التجمع</option>
+                          <option value="online-egypt">أونلاين محلي (مصر)</option>
+                          <option value="online-saudi">أونلاين سعودي</option>
+                          <option value="online-abroad">أونلاين دولي</option>
+                          <option value="other">أخرى</option>
                         </>)}
                   </select>
                 </label>

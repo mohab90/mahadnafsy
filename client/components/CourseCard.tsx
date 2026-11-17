@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, BookOpen, Flame, Star, Users } from 'lucide-react';
+import { ArrowLeft, BookOpen, Flame, GraduationCap, Star, Users } from 'lucide-react';
 import { Course, Currency } from '../types';
 import { cdnImg, cdnSrcSet } from '../lib/img';
 import { discountPercent, formatPrice, isDiscounted } from '../../shared/priceFormat';
@@ -32,11 +32,20 @@ const CourseCard: React.FC<CourseCardProps> = ({ course, currency, topSeller, cl
   const rating = useCourseRating(course.id);
   const blurb = (course.shortDescription || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
   const href = `/c/${course.slug || course.id}`;
+  // A course with no picture, or one whose picture does not load, gets a cover in the site's colours with its own name — not an empty box (16 Nov 2026 report, suggestion 17).
+  const [pictureFailed, setPictureFailed] = React.useState(false);
+  const picture = course.thumbnail && !pictureFailed ? course.thumbnail : '';
 
   return (
     <article className={`group flex h-full flex-col overflow-hidden rounded-[24px] border border-line bg-white transition duration-300 hover:-translate-y-1.5 hover:shadow-[0_30px_50px_-25px_rgba(26,15,18,.35)] ${className}`}>
       <Link to={href} className="relative block aspect-[16/10] overflow-hidden bg-sand">
-        {course.thumbnail && <img src={cdnImg(course.thumbnail, 640)} srcSet={cdnSrcSet(course.thumbnail, [320, 500, 640, 800])} sizes="(min-width: 1024px) 380px, (min-width: 768px) 46vw, 82vw" alt={course.title} loading="lazy" decoding="async" width={640} height={400} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />}
+        {!picture && (
+          <span aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-ink via-primary-900 to-primary-700 p-6 text-center">
+            <GraduationCap size={40} className="text-gold-light" />
+            <span className="line-clamp-2 text-[22px] font-black leading-snug text-white">{course.title.trim()}</span>
+          </span>
+        )}
+        {picture && <img onError={() => setPictureFailed(true)} src={cdnImg(picture, 640)} srcSet={cdnSrcSet(picture, [320, 500, 640, 800])} sizes="(min-width: 1024px) 380px, (min-width: 768px) 46vw, 82vw" alt={course.title} loading="lazy" decoding="async" width={640} height={400} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />}
         <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
           {topSeller ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-ink/85 px-3 py-1 text-xs font-extrabold text-gold-pale backdrop-blur"><Flame size={13} /> الأكثر طلباً</span>
@@ -55,7 +64,7 @@ const CourseCard: React.FC<CourseCardProps> = ({ course, currency, topSeller, cl
           )}
           {students > 0 && <span className="inline-flex items-center gap-1"><Users size={14} className="text-primary-700" />{students.toLocaleString('ar-EG-u-nu-latn')} متدرب</span>}
           {course.duration && <span className="inline-flex items-center gap-1"><BookOpen size={14} className="text-primary-700" />{course.duration}</span>}
-          <span className="rounded-full bg-paper px-2.5 py-0.5 text-[12px] text-muted-strong ring-1 ring-line">{course.type === 'Mix' ? 'مسجل + لايف' : course.type === 'Live' ? 'بث مباشر' : 'مسجل'}</span>
+          <span className="rounded-full bg-paper px-2.5 py-0.5 text-[12px] text-muted-strong ring-1 ring-line">{course.type === 'Mix' ? 'محاضرات مسجلة + لايف' : course.type === 'Live' ? 'بث مباشر' : 'محاضرات مسجلة'}</span>
         </div>
         <h3 className="text-[19px] font-black leading-snug text-ink"><Link to={href} className="hover:text-primary-700">{course.title.trim()}</Link></h3>
         {blurb && <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted">{blurb}</p>}

@@ -96,7 +96,7 @@ export function StudentJourneyTimeline() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-sm font-bold text-gray-800">{eventLabel(event)}</p>
-                    <p className="text-xs text-gray-500 truncate">{titleText(event.title)}</p>
+                    {titleText(event.title) !== eventLabel(event) && <p className="text-xs text-gray-500 truncate">{titleText(event.title)}</p>}
                     {!isConfirmed(event) && (
                       <span className="mt-1 inline-block rounded-lg bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                         لم يتم تأكيد الدفع بعد

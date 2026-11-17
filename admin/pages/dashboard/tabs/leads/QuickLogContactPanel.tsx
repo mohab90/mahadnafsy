@@ -2,6 +2,8 @@ import type React from 'react';
 import { Plus } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import type { CommunicationRecord, LeadItem } from '../../../../types';
+import { WhyDisabled } from '../../../../components/WhyDisabled';
+import { cairoDateOnly } from '../../../../../shared/cairoDate';
 
 /**
  * Log a call, a WhatsApp message or a note against a lead.
@@ -103,7 +105,7 @@ export function QuickLogContactPanel({
         </div>
         <div className="flex-1">
           <label className="text-xs font-bold text-gray-600 mb-1 block">موعد المتابعة التالية</label>
-          <input type="date" value={addCommDraft.nextFollowUp} onChange={e => setAddCommDraft(d => ({ ...d, nextFollowUp: e.target.value }))}
+          <input type="date" min={cairoDateOnly()} value={addCommDraft.nextFollowUp} onChange={e => setAddCommDraft(d => ({ ...d, nextFollowUp: e.target.value }))}
             className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm" />
         </div>
       </div>
@@ -124,6 +126,7 @@ export function QuickLogContactPanel({
           </span>
         </label>
       )}
+      <WhyDisabled reason={!addCommDraft.selectedLeadId ? 'اختار العميل المحتمل الأول' : !addCommDraft.notes.trim() ? 'اكتب حصل إيه في التواصل' : ''} />
       <div className="flex gap-2 pt-1">
         <button
           disabled={!addCommDraft.selectedLeadId || !addCommDraft.notes.trim()}

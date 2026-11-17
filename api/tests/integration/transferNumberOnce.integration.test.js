@@ -49,6 +49,16 @@ test('a sheet upload counts a repeat on another box as existing, and adds the ne
   assert.equal(await count(), 2);
 });
 
+test('typed by hand, a transfer may leave its number out (owner, 17 Nov 2026), any number of times; a sheet row without one is not added', { skip }, async () => {
+  const before = await count();
+  await lib.recordTransfer(pool, { tenantId: TENANT, transfer: { ...base, method: 'انستا باي 7720' } });
+  await lib.recordTransfer(pool, { tenantId: TENANT, transfer: { ...base, method: 'انستا باي 7720', reference: '  ' } });
+  const result = await lib.importTransfers(pool, { tenantId: TENANT, transfers: [{ ...base, method: 'انستا باي 7720' }] });
+  assert.deepEqual([result.created, result.failed.length], [0, 1]);
+  assert.equal(await count(), before + 2);
+  await pool.query('DELETE FROM incoming_transfers WHERE tenant_id=? AND reference IS NULL', [TENANT]);
+});
+
 test('correcting a transfer to another one\'s number is refused; keeping its own number is fine', { skip }, async () => {
   const [[row]] = await pool.query('SELECT id FROM incoming_transfers WHERE tenant_id=? AND reference=?', [TENANT, '99887766']);
   await assert.rejects(

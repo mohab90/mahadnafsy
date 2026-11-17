@@ -51,6 +51,9 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   // The drawer: the conversation, its record and every action on one problem.
   const [detailItem, setDetailItem] = useState<InboxItem | null>(null);
   const [ticketReplies, setTicketReplies] = useState<TicketReply[]>([]);
+  // The pictures a client attached from «حسابي ← الدعم» (16 Nov 2026 report, suggestion 16): ids here, the picture asked for on click.
+  const [ticketAttachments, setTicketAttachments] = useState<string[]>([]);
+  const [shownAttachment, setShownAttachment] = useState('');
   const [timeline, setTimeline] = useState<TimelineRow[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
   // Whether the client has the chat open right now (GET /admin/tickets/:id → chat).
@@ -209,6 +212,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
     setDetailItem(item);
     setReplyText('');
     setTicketReplies([]);
+    setTicketAttachments([]);
     setTimeline([]);
     if (item.source !== 'ticket') return;
     setDetailLoading(true);
@@ -222,6 +226,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         at: r.created_at || '',
       })));
       setTimeline(Array.isArray(row?.timeline) ? row.timeline : []);
+      setTicketAttachments(Array.isArray(row?.attachments) ? row.attachments.map((a: { id: string }) => String(a.id)) : []);
       setChatOpen(Boolean(row?.chat?.open));
       setChatReason(row?.chat?.reason || null);
       setChatLastSeen(row?.chat?.lastSeen ? Number(row.chat.lastSeen) : null);
@@ -229,7 +234,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل المحادثة');
     } finally { setDetailLoading(false); }
   }, [notify]);
-  const closeDetail = () => { setDetailItem(null); setTicketReplies([]); setTimeline([]); setReplyText(''); setChatOpen(false); };
+  const closeDetail = () => { setDetailItem(null); setTicketReplies([]); setTicketAttachments([]); setShownAttachment(''); setTimeline([]); setReplyText(''); setChatOpen(false); };
 
   // «تواصل» / «واتس» / «إيميل»: the same three from the drawer and from the closed chat (TicketContact.tsx).
   const contactButtons = (item: InboxItem) => (
@@ -597,6 +602,21 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
               </div>
 
               {item.detail && <div className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">{item.detail}</div>}
+              {ticketAttachments.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {ticketAttachments.map((attachmentId, index) => (
+                    <button key={attachmentId} type="button" className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700 hover:bg-sky-100"
+                      onClick={() => { mysqlAdmin.adminGet<{ image: string }>(`/admin/tickets/${encodeURIComponent(item.id)}/attachments/${encodeURIComponent(attachmentId)}`).then(result => setShownAttachment(result.image || '')).catch(() => notify('error', 'تعذّر فتح الصورة')); }}>
+                      📎 صورة من العميل{ticketAttachments.length > 1 ? ` ${index + 1}` : ''}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {shownAttachment && (
+                <button type="button" aria-label="إغلاق الصورة" onClick={() => setShownAttachment('')} className="block w-full">
+                  <img src={shownAttachment} alt="صورة من العميل" className="max-h-96 w-full rounded-xl border border-slate-200 object-contain" />
+                </button>
+              )}
               {item.rootCause && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><b>السبب الحقيقي:</b> {item.rootCause}</div>}
               {item.nextContactAt && <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm font-bold text-sky-800">📞 تواصل تاني: {item.nextContactAt}</div>}
               {item.resolution && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"><b>الحل:</b> {item.resolution}</div>}

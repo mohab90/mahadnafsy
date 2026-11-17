@@ -345,12 +345,26 @@ export function usePaymentModalModel({
       setPhotoBusy(null);
     }
   };
-  // The sender's name and number stay optional (20 Oct 2026), but a transfer, a wallet or InstaPay needs its operation number (16 Nov 2026): it is what stops one transfer being recorded twice.
+  // The sender's name and number and the operation number are optional (owner, 17 Nov 2026); a transfer, a wallet or InstaPay without its number gets the reminder that it is what stops one transfer being recorded twice.
   const referenceMissing = needsOperationNumber(d.paymentMethod) && !String(d.transactionId || '').trim();
-  const isValid = !subjectChosen || !certificatesTyped || !!certificateDetailsProblem || photoMissing || photoBusy !== null || (referenceMissing && _amtPaid > 0) || priceReasonMissing ? false : tierProblem || identityProblem ? false : mode === 'new'
-    ? hasIdentity && (_amtPaid === 0 || (!!d.paymentMethod && (d.paymentType !== 'course' || !!d.courseId)))
-    : _amtPaid > 0 && !!d.paymentMethod && (mode === 'lead' ? !!d.branch : true)
-      && (!upgrading || (!!upgradeFrom && d.courseId.startsWith('bundle:')));
+  // Why «تسجيل الدفعة» is off, in words under the buttons — the first thing missing (16 Nov 2026 report, suggestion 9: a disabled button that does not say why stops a new employee).
+  const paying = mode !== 'new' || _amtPaid > 0;
+  const blockReason = !subjectChosen ? 'اختار العميل الأول'
+    : !certificatesTyped ? 'اختار نوع الشهادة'
+    : certificateDetailsProblem || (photoBusy !== null ? 'استنى لحد ما الصورة تترفع' : photoMissing ? 'ارفع الصورة المطلوبة' : '')
+    || (priceReasonMissing ? 'اكتب سبب السعر المختلف' : '') || tierProblem || identityProblem
+    || (mode === 'new' && !hasIdentity ? 'اكتب اسم العميل ورقم تليفونه' : '')
+    || (mode !== 'new' && !(_amtPaid > 0) ? 'اكتب المبلغ المدفوع' : '')
+    || (paying && !d.paymentMethod ? 'اختار وسيلة الدفع' : '')
+    || (mode === 'new' && paying && d.paymentType === 'course' && !d.courseId ? 'اختار الكورس' : '')
+    || (mode === 'lead' && !d.branch ? 'اختار الفرع' : '')
+    || (mode !== 'new' && upgrading && !(!!upgradeFrom && d.courseId.startsWith('bundle:')) ? 'اختار المسار اللي العميل هيترقّى له' : '');
+  const isValid = !blockReason;
+  // Cash taken into the Dokki box at a desk is confirmed as it is entered (api/lib/paymentApprovalPolicy.js confirmsOnEntry, paymentChannels.js isCash): the summary said «بانتظار المحاسب» (16 Nov 2026 report, Dokki).
+  const CASH_TAKERS = ['admin', 'manager', 'accountant', 'support', 'online_manager', 'sales_collection_manager', 'daqqi_manager', 'tagamoa_manager', 'reception_daqqi', 'reception_tagamoa'];
+  const methodText = String(d.paymentMethod || '').trim().toLowerCase();
+  const confirmsOnEntry = (methodText.includes('خزن') || ['كاش', 'نقد', 'نقدي', 'نقدا', 'cash'].includes(methodText))
+    && (isAdmin || CASH_TAKERS.includes(String(currentStaff?.role || '').toLowerCase()));
 
   // ── Build print data ───────────────────────────────────────────────────
   const buildPrintData = (): PrintData => {
@@ -484,7 +498,7 @@ export function usePaymentModalModel({
   const extraOptions = d.paymentType === 'carneh' ? extraItems.carnets : d.paymentType === 'book' ? extraItems.books : [];
 
   return {
-    mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, certificateDetailsProblem, photoNeed, photoMissing, pickPhoto, isValid, referenceMissing, sitePrice, ownPrice, priceReasonMissing, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
+    mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, certificateDetailsProblem, photoNeed, photoMissing, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, ownPrice, priceReasonMissing, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
   };
 }
 

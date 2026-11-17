@@ -66,13 +66,13 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
                 {branchOptions.length > 0
                   ? branchOptions.map(b => <option key={b.id} value={b.id}>{b.label}</option>)
                   : (<>
-                      <option value="online-egypt">{content['courseDetails.lead.branchOnline'] || 'أونلاين محلي'}</option>
-                      <option value="online-saudi">{content['courseDetails.lead.branchSaudi'] || 'أونلاين سعودي'}</option>
-                      <option value="online-abroad">{content['courseDetails.lead.branchAbroad'] || 'أونلاين دولي'}</option>
-                      <option value="tagamoa">{content['courseDetails.lead.branchCairo'] || 'فرع التجمع'}</option>
-                      <option value="daqqi">{content['courseDetails.lead.branchGiza'] || 'فرع الدقي'}</option>
+                      <option value="online-egypt">أونلاين محلي</option>
+                      <option value="online-saudi">أونلاين سعودي</option>
+                      <option value="online-abroad">أونلاين دولي</option>
+                      <option value="tagamoa">فرع التجمع</option>
+                      <option value="daqqi">فرع الدقي</option>
                     </>)}
-                <option value="other">{content['courseDetails.lead.branchAlex'] || 'أخرى'}</option>
+                <option value="other">أخرى</option>
             </select>
             {leadNotice && <div role="status" className="rounded-xl bg-paper px-3 py-2.5 text-sm font-bold text-muted-strong ring-1 ring-line">{leadNotice}</div>}
 

@@ -1,5 +1,7 @@
 import React from 'react';
-import { MessageSquare } from 'lucide-react';
+import { Camera, Image as ImageIcon, MessageSquare, X } from 'lucide-react';
+import { compressImage } from '../../../shared/imageCompress';
+import { Modal } from '../../../shared/ui/Modal';
 import { CAIRO_TIME_ZONE } from '../../../shared/cairoDate';
 import { useVisibleInterval } from '../../../shared/useVisibleInterval';
 
@@ -20,7 +22,19 @@ type TicketReply = {
   created_at: string;
 };
 
-type TicketThread = SupportTicket & { body: string; replies: TicketReply[] };
+type TicketThread = SupportTicket & { body: string; replies: TicketReply[]; attachments?: { id: string }[] };
+
+// What the client picks as the kind of problem (16 Nov 2026 report, suggestion 16): it routes the ticket to the right desk (api/lib/ticketRouting.js CATEGORY_META).
+const PROBLEM_TYPES = [
+  { value: 'course_access', label: 'مش قادر أدخل الكورس' },
+  { value: 'technical', label: 'مشكلة في الفيديو أو الموقع' },
+  { value: 'billing', label: 'الدفع والأقساط' },
+  { value: 'certificate', label: 'الشهادات' },
+  { value: 'refund', label: 'استرداد فلوس' },
+  { value: 'complaint', label: 'شكوى' },
+  { value: 'general', label: 'حاجة تانية' },
+] as const;
+const field = 'w-full rounded-xl border border-line bg-paper px-4 py-2.5 text-sm text-ink outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-600/10';
 
 // The reply the POST echoes back says CLIENT, the stored rows say CLIENT, and
 // older rows said 'subscriber'. All three mean the person reading this page.
@@ -44,7 +58,10 @@ const STATUS_COLORS: Record<string, string> = {
 export function StudentSupportTab() {
   const [tickets, setTickets] = React.useState<SupportTicket[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [form, setForm] = React.useState({ subject: '', body: '' });
+  const [form, setForm] = React.useState<{ category: string; subject: string; body: string }>({ category: '', subject: '', body: '' });
+  const [image, setImage] = React.useState('');
+  const [shownImage, setShownImage] = React.useState('');
+  const formBlock = !form.category ? 'اختار نوع المشكلة' : !form.subject.trim() ? 'اكتب موضوع المشكلة' : !form.body.trim() ? 'اكتب تفاصيل المشكلة' : '';
   const [submitting, setSubmitting] = React.useState(false);
   const [toast, setToast] = React.useState('');
   const [openId, setOpenId] = React.useState('');
@@ -123,6 +140,14 @@ export function StudentSupportTab() {
   }, [openId, headers]);
   useVisibleInterval(() => { void refreshThread(); }, 10_000, Boolean(openId && thread));
 
+  const showAttachment = async (ticketId: string, attachmentId: string) => {
+    try {
+      const response = await fetch(`${API_SUPPORT}/me/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}`, { headers, credentials: 'include' });
+      if (!response.ok) throw new Error('attachment');
+      setShownImage((await response.json()).image || '');
+    } catch { showToast('تعذّر فتح الصورة'); }
+  };
+
   const sendReply = async () => {
     const body = reply.trim();
     if (!body || !thread) return;
@@ -149,8 +174,8 @@ export function StudentSupportTab() {
   };
 
   const submit = async () => {
-    if (!form.subject.trim() || !form.body.trim()) {
-      showToast('يرجى ملء العنوان والرسالة');
+    if (formBlock) {
+      showToast(formBlock);
       return;
     }
 
@@ -160,14 +185,18 @@ export function StudentSupportTab() {
         method: 'POST',
         headers,
         credentials: 'include',
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, ...(image ? { image } : {}) }),
       });
-      if (!response.ok) throw new Error(`Support request failed (${response.status})`);
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || '');
+      }
       showToast('تم إرسال تذكرتك بنجاح');
-      setForm({ subject: '', body: '' });
+      setForm({ category: '', subject: '', body: '' });
+      setImage('');
       await loadTickets();
-    } catch {
-      showToast('حدث خطأ، يرجى المحاولة مرة أخرى');
+    } catch (error) {
+      showToast(error instanceof Error && error.message ? error.message : 'حدث خطأ، يرجى المحاولة مرة أخرى');
     } finally {
       setSubmitting(false);
     }
@@ -175,40 +204,75 @@ export function StudentSupportTab() {
 
   return (
     <div className="max-w-2xl space-y-5">
+      <Modal open={Boolean(shownImage)} onClose={() => setShownImage('')} title="الصورة اللي بعتها" size="lg">
+        {shownImage && <img src={shownImage} alt="الصورة المرفقة" className="mx-auto max-h-[70vh] max-w-full rounded-xl" />}
+      </Modal>
       {toast && (
         <div className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-gray-200 bg-white px-6 py-3 text-sm font-medium shadow-lg">
           {toast}
         </div>
       )}
 
-      <div className="glass-card-premium space-y-4 rounded-2xl border border-white/50 bg-white/70 p-5 shadow-xl shadow-gray-200/50 backdrop-blur-xl transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl hover:shadow-primary-500/20">
-        <h3 className="flex items-center gap-2 text-base font-bold text-gray-900">
-          <MessageSquare size={18} className="text-purple-600" />
+      <div className="space-y-4 rounded-2xl border border-line bg-white p-5 shadow-sm">
+        <h3 className="flex items-center gap-2 text-base font-bold text-ink">
+          <MessageSquare size={18} className="text-primary-700" />
           فتح تذكرة دعم جديدة
         </h3>
         <div>
-          <label className="mb-1 block text-xs text-gray-500">موضوع المشكلة</label>
+          <label className="mb-1 block text-xs font-bold text-muted">نوع المشكلة</label>
+          <div className="flex flex-wrap gap-2">
+            {PROBLEM_TYPES.map(type => (
+              <button key={type.value} type="button" onClick={() => setForm(current => ({ ...current, category: type.value }))} aria-pressed={form.category === type.value}
+                className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${form.category === type.value ? 'border-primary-700 bg-primary-700 text-white' : 'border-line bg-paper text-ink hover:border-primary-600'}`}>
+                {type.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-bold text-muted">موضوع المشكلة</label>
           <input
-            className="w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-purple-300"
+            className={field}
             value={form.subject}
             onChange={(event) => setForm((current) => ({ ...current, subject: event.target.value }))}
             placeholder="مثال: مشكلة في تشغيل الفيديو"
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs text-gray-500">تفاصيل المشكلة</label>
+          <label className="mb-1 block text-xs font-bold text-muted">تفاصيل المشكلة</label>
           <textarea
-            className="w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-purple-300"
+            className={field}
             rows={4}
             value={form.body}
             onChange={(event) => setForm((current) => ({ ...current, body: event.target.value }))}
             placeholder="اشرح المشكلة بالتفصيل..."
           />
         </div>
+        <div>
+          <label className="mb-1 block text-xs font-bold text-muted">صورة للمشكلة <span className="font-normal">(اختياري — سكرين شوت مثلاً)</span></label>
+          {image ? (
+            <div className="flex items-center gap-3 rounded-xl border border-line bg-paper p-2">
+              <img src={image} alt="الصورة المرفقة" className="h-20 w-20 rounded-lg object-cover" />
+              <button type="button" onClick={() => setImage('')} className="flex items-center gap-1 text-xs font-bold text-red-600"><X size={14} /> شيل الصورة</button>
+            </div>
+          ) : (
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-paper p-3 text-xs font-bold text-muted hover:border-primary-600">
+              <input type="file" accept="image/*" className="hidden" onChange={async event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                try { setImage(await compressImage(file, 'receipt')); } catch { showToast('تعذّر قراءة الصورة — جرّب صورة تانية'); }
+              }} />
+              <Camera size={16} /> اضغط لإرفاق صورة
+            </label>
+          )}
+        </div>
+        {formBlock && <p role="status" className="text-xs font-bold text-red-600">{formBlock}</p>}
         <button
           onClick={submit}
-          disabled={submitting}
-          className="w-full rounded-xl bg-purple-600 py-2.5 text-sm font-bold text-white transition hover:bg-purple-700 disabled:opacity-50"
+          disabled={submitting || !!formBlock}
+          title={formBlock || undefined}
+          className="w-full rounded-xl bg-primary-700 py-2.5 text-sm font-bold text-white transition hover:bg-primary-800 disabled:opacity-50"
         >
           {submitting ? 'جاري الإرسال...' : 'إرسال التذكرة'}
         </button>
@@ -242,7 +306,7 @@ export function StudentSupportTab() {
                       <p className="mt-0.5 text-xs text-gray-400">
                         {new Date(ticket.created_at).toLocaleDateString('ar-EG-u-nu-latn', { timeZone: CAIRO_TIME_ZONE })}
                       </p>
-                      <p className="mt-0.5 text-xs text-purple-600">
+                      <p className="mt-0.5 text-xs text-primary-700">
                         {(ticket.reply_count || 0) > 0
                           ? `${ticket.reply_count} رد من الإدارة — ${open ? 'إخفاء' : 'اضغط للقراءة والرد'}`
                           : (open ? 'إخفاء المحادثة' : 'اضغط لعرض المحادثة والرد')}
@@ -258,12 +322,16 @@ export function StudentSupportTab() {
                       <div className="rounded-xl bg-gray-50 p-3">
                         <p className="mb-1 text-xs font-medium text-gray-500">رسالتك</p>
                         <p className="whitespace-pre-wrap text-sm text-gray-700">{thread.body}</p>
+                        {(thread.attachments || []).map(attachment => (
+                          <button key={attachment.id} type="button" onClick={() => { void showAttachment(thread.id, attachment.id); }}
+                            className="mt-2 flex items-center gap-1 text-xs font-bold text-primary-700"><ImageIcon size={14} /> الصورة اللي بعتها</button>
+                        ))}
                       </div>
 
                       {thread.replies.map((item, index) => (
                         <div
                           key={`${thread.id}-${index}`}
-                          className={`rounded-xl p-3 ${isFromCustomer(item.author_type) ? 'bg-gray-50' : 'bg-purple-50'}`}
+                          className={`rounded-xl p-3 ${isFromCustomer(item.author_type) ? 'bg-gray-50' : 'bg-primary-50'}`}
                         >
                           <p className="mb-1 text-xs font-medium text-gray-500">
                             {isFromCustomer(item.author_type) ? 'أنت' : (item.author_name || 'الإدارة')}
@@ -273,7 +341,7 @@ export function StudentSupportTab() {
                       ))}
 
                       <textarea
-                        className="w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-purple-300"
+                        className="w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary-600/20"
                         rows={3}
                         value={reply}
                         onChange={(event) => setReply(event.target.value)}
@@ -283,7 +351,7 @@ export function StudentSupportTab() {
                         type="button"
                         onClick={sendReply}
                         disabled={replying || !reply.trim()}
-                        className="w-full rounded-xl bg-purple-600 py-2.5 text-sm font-bold text-white transition hover:bg-purple-700 disabled:opacity-50"
+                        className="w-full rounded-xl bg-primary-700 py-2.5 text-sm font-bold text-white transition hover:bg-primary-800 disabled:opacity-50"
                       >
                         {replying ? 'جاري الإرسال...' : 'إرسال الرد'}
                       </button>

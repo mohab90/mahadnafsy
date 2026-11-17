@@ -444,11 +444,11 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
                   {statusBlock(row)}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gray-50 px-2.5 py-1.5">
-                  <span className="font-bold text-indigo-700">{row.course_title || 'كورس غير محدد'}</span>
+                  <span className="font-bold text-indigo-700">{row.course_title || 'مش مربوط بكورس'}</span>
                   <span className="font-extrabold text-amber-700">{money(row.amount, row.currency)}</span>
                 </div>
                 <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-gray-500">
-                  <span>دفع {num(row.paid_total).toLocaleString('ar-EG-u-nu-latn')} / {num(row.course_total).toLocaleString('ar-EG-u-nu-latn')}</span>
+                  <span>دفع {num(row.paid_total).toLocaleString('ar-EG-u-nu-latn')}{num(row.course_total) > 0 ? ` من ${num(row.course_total).toLocaleString('ar-EG-u-nu-latn')}` : ''}</span>
                   <span>حضر {num(row.attended_count)} محاضرة</span>
                   <span>طُلب {day(row.created_at)}</span>
                   {ownerOf(row) && <span>المتابعة: {ownerOf(row)}</span>}
@@ -485,10 +485,10 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
                       <div className="text-[10px] text-gray-400">{[row.client_code, branchName(row.subscriber_branch)].filter(s => s && s !== '—').join(' · ')}</div>
                     </td>
                     <td className={`${td} min-w-[150px]`}>
-                      <div className="font-bold text-indigo-700">{row.course_title || 'كورس غير محدد'}</div>
+                      <div className="font-bold text-indigo-700">{row.course_title || 'مش مربوط بكورس'}</div>
                       <div className="text-gray-600">
                         دفع <b className="text-gray-800">{num(row.paid_total).toLocaleString('ar-EG-u-nu-latn')}</b>
-                        <span className="text-gray-400"> / {num(row.course_total).toLocaleString('ar-EG-u-nu-latn')}</span>
+                        {num(row.course_total) > 0 && <span className="text-gray-400"> من {num(row.course_total).toLocaleString('ar-EG-u-nu-latn')}</span>}
                       </div>
                       <div className="text-[11px] text-gray-500">حضر {num(row.attended_count)} محاضرة</div>
                     </td>

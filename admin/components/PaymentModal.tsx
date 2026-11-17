@@ -22,6 +22,8 @@ import { usePaymentModalModel } from './payment-modal/usePaymentModalModel';
 import { PaymentItemSection } from './payment-modal/PaymentItemSection';
 import { PaymentExtrasSection } from './payment-modal/PaymentExtrasSection';
 import { PaymentPersonSection } from './payment-modal/PaymentPersonSection';
+import { OperationNumberNote } from './payment-modal/OperationNumberNote';
+import { WhyDisabled } from './WhyDisabled';
 // The draft, the receipt, the tiles, the pickers, the caller's types and the dialog's state (usePaymentModalModel) live
 // beside this file in payment-modal/; the draft is re-exported, since every screen that opens the dialog imports it here.
 export type { ExtraPayItem, PaymentDraft } from './payment-modal/paymentDraft';
@@ -36,7 +38,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
     chosenTier, tierPct, bookingBranch, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal,
     _remaining, moneyFor, enrolledOptions, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake,
     upgradeCandidates, upgrading, payTotalExpected, payTotalPaid, payRemaining, paymentMethods, certificatesTyped,
-    photoNeed, pickPhoto, isValid, referenceMissing, sitePrice, ownPrice, handleSubmit, isCourse, isCert, extraOptions,
+    photoNeed, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, ownPrice, handleSubmit, isCourse, isCert, extraOptions,
   } = m;
 
   // The operation number is written once: say so while it is typed, not after the save is refused.
@@ -349,7 +351,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               />
             </div>
           </div>
-          {/* The transfer: its operation number (required for a transfer, a wallet or InstaPay), who sent it and from which number — optional;
+          {/* The transfer: its operation number, who sent it and from which number — all optional (a transfer or wallet without its number gets a reminder);
               the accounts desk sees them on the payments page and matches the money by them. */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {([
@@ -360,7 +362,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               return (
                 <div key={field.key}>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    {field.label} {field.key === 'transactionId' && referenceMissing ? <span className="text-red-600 font-bold">(مطلوب)</span> : <span className="text-gray-400 font-normal">{field.key === 'transactionId' ? '(مطلوب للتحويل والمحافظ)' : '(اختياري)'}</span>}
+                    {field.label} <span className="text-gray-400 font-normal">(اختياري)</span>
                   </label>
                   <input
                     type="text" dir={field.dir} value={d[field.key]}
@@ -372,6 +374,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               );
             })}
           </div>
+          {referenceMissing && !referenceTaken && <OperationNumberNote className="-mt-1" />}
           {/* Lead-only: email + national ID */}
           {mode === 'lead' && (
             <div className="grid grid-cols-2 gap-3">
@@ -425,7 +428,8 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
                   {_grandTotal > 0 && _extraTotal > 0 && <><span className="text-gray-500">الإجمالي:</span><span className="font-extrabold text-red-700">{_grandTotal.toLocaleString('ar-EG-u-nu-latn')} {d.currency}</span></>}
                   {isItem && <><span className="text-gray-500">المتبقي:</span><span className={`font-bold ${itemPrice - _amtPaid > 0 ? 'text-amber-600' : 'text-green-700'}`}>{Math.max(0, itemPrice - _amtPaid).toLocaleString('ar-EG-u-nu-latn')} {d.currency}</span></>}
                   {!isItem && _remaining > 0 && d.bookingType === 'new_booking' && <><span className="text-gray-500">المتبقي:</span><span className="font-bold text-amber-600">{_remaining.toLocaleString('ar-EG-u-nu-latn')} {d.currency}</span></>}
-                  {(requirePaymentApproval || (!!d.paymentMethod && !isCashBox(d.paymentMethod))) && <><span className="text-gray-500">الحالة:</span><span className="font-bold text-amber-600">⏳ بانتظار تأكيد المحاسب أو خدمة العملاء</span></>}
+                  {confirmsOnEntry && <><span className="text-gray-500">الحالة:</span><span className="font-bold text-emerald-700">✅ بتتأكد على طول (كاش في الخزنة)</span></>}
+                  {!confirmsOnEntry && (requirePaymentApproval || (!!d.paymentMethod && !isCashBox(d.paymentMethod))) && <><span className="text-gray-500">الحالة:</span><span className="font-bold text-amber-600">⏳ بانتظار تأكيد المحاسب أو خدمة العملاء</span></>}
                 </div>
               </div>
             );
@@ -442,9 +446,11 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               {submitError}
             </div>
           )}
+          <WhyDisabled reason={!submitting && blockReason && `مش هينفع تسجّل لسه: ${blockReason}`} />
           <div className="flex gap-2 pb-2">
             <button
               onClick={() => { void handleSubmit(false); }}
+              title={blockReason || undefined}
               disabled={!isValid || submitting}
               className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white rounded-2xl text-sm font-extrabold disabled:opacity-40 transition-all shadow-sm flex items-center justify-center gap-2 shadow-lg shadow-red-100"
             >
@@ -452,6 +458,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
             </button>
             <button
               onClick={() => { void handleSubmit(true); }}
+              title={blockReason || (_amtPaid === 0 ? 'الطباعة لدفعة بمبلغ — اكتب المبلغ' : undefined)}
               disabled={!isValid || submitting || _amtPaid === 0}
               className="flex-1 py-3 bg-gray-800 hover:bg-gray-900 text-white rounded-2xl text-sm font-extrabold disabled:opacity-40 transition-all shadow-sm flex items-center justify-center gap-2"
             >

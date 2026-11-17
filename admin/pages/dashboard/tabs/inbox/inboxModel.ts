@@ -80,7 +80,8 @@ export const isWaiting = (item: InboxItem) => item.status === 'open' || item.sta
 export const isOverdue = (item: InboxItem) => isWaiting(item) && (item.sla ? item.sla === 'overdue' : ageHours(item) > 24);
 export const waitedFor = (item: InboxItem) => {
   const hours = Math.round(ageHours(item));
-  return hours < 1 ? 'وصلت دلوقتي' : hours < 24 ? `مستنية ${hours} ساعة` : `مستنية ${Math.round(hours / 24)} يوم`;
+  const minutes = Math.round(ageHours(item) * 60);
+  return minutes < 5 ? 'وصلت دلوقتي' : minutes < 60 ? `مستنية ${minutes} دقيقة` : hours < 24 ? `مستنية ${hours} ساعة` : `مستنية ${Math.round(hours / 24)} يوم`;
 };
 
 export type TicketReply = { id: string; text: string; author: string; isStaff: boolean; at: string };

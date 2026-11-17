@@ -243,7 +243,9 @@ test('no second screen records a customer payment', () => {
   const modal = codeOnly(paymentModalSource());
   assert.ok(modal.includes('const subjectChosen = (!subjectOptions && !subjectSearch) || !!subject.id;'));
   // 17 Nov 2026: a new certificate request also needs its course and the client's English name (certificateDetailsProblem) before the button opens.
-  assert.match(modal, /const isValid = !subjectChosen \|\| !certificatesTyped \|\| !!certificateDetailsProblem \|\| photoMissing \|\| photoBusy !== null(?: \|\| [^?]+)? \? false/);
+  // 17 Nov 2026: the same conditions, each with the words the dialog shows under its button (blockReason); valid is «nothing missing».
+  for (const part of ['!subjectChosen ?', '!certificatesTyped ?', 'certificateDetailsProblem ||', "photoBusy !== null ? 'استنى لحد ما الصورة تترفع' : photoMissing ?"]) assert.ok(modal.includes(part), part);
+  assert.ok(modal.includes('const isValid = !blockReason;'));
 });
 
 test('every booking and payment button opens that one screen', () => {

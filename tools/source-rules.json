@@ -8448,7 +8448,7 @@
    {
     "file": "client/components/CourseCertificate.tsx",
     "must": {
-     "source": "const certName  = \\(englishOnly\\(edits\\?\\.nameEn\\) \\|\\| englishOnly\\(studentNameEn\\)\\)\\.toUpperCase\\(\\);",
+     "source": ": \\(englishOnly\\(edits\\?\\.nameEn\\) \\|\\| englishOnly\\(studentNameEn\\)\\)\\.toUpperCase\\(\\);",
      "flags": ""
     }
    },
@@ -20351,7 +20351,7 @@
    {
     "file": "admin/pages/dashboard/tabs/financial/FinancialRefundsPanel.tsx",
     "must": {
-     "source": "row\\.course_title \\|\\| 'كورس غير محدد'",
+     "source": "row\\.course_title \\|\\| 'مش مربوط بكورس'",
      "flags": ""
     }
    },
@@ -20932,7 +20932,7 @@
    {
     "file": "admin/pages/dashboard/tabs/orders/IncomingTransfers.tsx",
     "must": {
-     "source": "const ready = Number\\(form\\.amount\\) > 0 && !!form\\.method && !!form\\.reference\\.trim\\(\\);",
+     "source": "const ready = Number\\(form\\.amount\\) > 0 && !!form\\.method;",
      "flags": ""
     }
    },
@@ -24054,7 +24054,7 @@
      "admin/components/payment-modal/PaymentPersonSection.tsx"
     ],
     "must": {
-     "source": "\\(d\\.paymentType !== 'course' \\|\\| !!d\\.courseId\\)",
+     "source": "d\\.paymentType === 'course' && !d\\.courseId",
      "flags": ""
     }
    }
@@ -24866,7 +24866,7 @@
      "admin/components/payment-modal/PaymentPersonSection.tsx"
     ],
     "must": {
-     "source": "const isValid = !subjectChosen",
+     "source": "const isValid = !blockReason",
      "flags": ""
     }
    },
@@ -24886,7 +24886,7 @@
      "admin/components/payment-modal/PaymentPersonSection.tsx"
     ],
     "must": {
-     "source": "\\(مطلوب للتحويل والمحافظ\\)",
+     "source": "OperationNumberNote",
      "flags": ""
     }
    }
@@ -31435,7 +31435,7 @@
    {
     "file": "client/pages/Home.tsx",
     "must": {
-     "source": "content\\['consultation\\.show_on_home'\\] !== 'false' && <ConsultationSection",
+     "source": "content\\['consultation\\.show_on_home'\\] !== 'false' && expressBookable\\(",
      "flags": ""
     }
    },

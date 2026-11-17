@@ -95,6 +95,8 @@ export const LecturePlayerSection: React.FC<LecturePlayerSectionProps> = ({
                   </p>
                 )}
             </div>
+                                    {/* «معاينة مجانية — أول 0 محاضرة» said there was a preview when there was none (16 Nov 2026 report, suggestion 17): no free lecture, no badge. */}
+                                    {(subscriberLoading || accessMode === 'full' || unlockedLectureCount > 0) && (
                                     <div className={`rounded-full px-3 py-1 text-xs font-extrabold ${subscriberLoading ? 'bg-paper text-muted-soft ring-1 ring-line' : accessMode === 'full' ? 'bg-green-50 text-green-700 ring-1 ring-green-200' : accessMode === 'limited' ? 'bg-primary-50 text-primary-700 ring-1 ring-primary-100' : 'bg-green-50 text-green-700 ring-1 ring-green-200'}`}>
                                             {subscriberLoading
                                                 ? '⏳ جاري التحقق...'
@@ -104,6 +106,7 @@ export const LecturePlayerSection: React.FC<LecturePlayerSectionProps> = ({
                                                     ? (content['courseDetails.player.limitedBadge'] || `صلاحية محدودة — ${unlockedLectureCount} محاضرة`)
                                                     : (content['courseDetails.player.previewBadge'] || `معاينة مجانية — أول ${unlockedLectureCount} محاضرة`)}
             </div>
+                                    )}
         </div>
 
         {lecturesWithLock.length === 0 && (

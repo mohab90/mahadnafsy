@@ -40,6 +40,8 @@ export function PartnerWithdrawalsTable({ canManage, refreshKey, onChanged }: { 
     catch (err) { setError(err instanceof Error ? err.message : 'تعذر الإلغاء'); } finally { setBusy(''); }
   };
 
+  // A refused or failed load said «بيحمّل المسحوبات…» for ever (16 Nov 2026 report, accountant): the reason is said instead.
+  if (!report && error) return <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{error}</div>;
   if (!report) return <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> بيحمّل المسحوبات…</div>;
   return (
     <div className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4" dir="rtl">

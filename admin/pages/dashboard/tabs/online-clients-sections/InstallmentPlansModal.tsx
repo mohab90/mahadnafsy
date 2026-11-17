@@ -8,6 +8,7 @@ import { mapServerInstallmentPlan } from '../../../unified-client/installmentPla
 import type { Bundle, Course, Currency, InstallmentPlan, SubscriberItem } from '../../../../types';
 import { moneyItemsOf, moneyLineTitle } from '../../../../lib/agreedPrice';
 import { needsOperationNumber } from '../../../../../shared/paymentMethods';
+import { OperationNumberNote } from '../../../../components/payment-modal/OperationNumberNote';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type DraftEntry = { amount: string; dueDate: string };
@@ -189,13 +190,14 @@ export function InstallmentPlansModal({ subscriber, courses, bundles, paymentBox
                                 {paymentBoxes.map(box => <option key={box} value={box}>{box}</option>)}
                               </select>
                               {needsOperationNumber(paying.box) && (
-                                <input type="text" dir="ltr" placeholder="رقم العملية (مطلوب)" aria-label="رقم العملية" value={paying.ref}
-                                  onChange={e => setPaying({ ...paying, ref: e.target.value })} className={`${field} w-36 font-mono ${paying.ref.trim() ? '' : 'border-red-300'}`} />
+                                <input type="text" dir="ltr" placeholder="رقم العملية (اختياري)" aria-label="رقم العملية" value={paying.ref}
+                                  onChange={e => setPaying({ ...paying, ref: e.target.value })} className={`${field} w-36 font-mono`} />
                               )}
+                              {needsOperationNumber(paying.box) && !paying.ref.trim() && <OperationNumberNote className="w-full" />}
                               {course && Number(paying.amount) > course.remaining && (
                                 <span role="alert" className="w-full text-[11px] font-bold text-red-600">المبلغ أكبر من الباقي على العميل ({course.remaining.toLocaleString('ar-EG-u-nu-latn')})</span>
                               )}
-                              <button type="button" disabled={saving || !paying.box || !(Number(paying.amount) > 0) || (needsOperationNumber(paying.box) && !paying.ref.trim()) || (!!course && Number(paying.amount) > course.remaining)} onClick={() => { void pay(); }}
+                              <button type="button" disabled={saving || !paying.box || !(Number(paying.amount) > 0) || (!!course && Number(paying.amount) > course.remaining)} onClick={() => { void pay(); }}
                                 className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white disabled:opacity-50">تسجيل</button>
                               <button type="button" onClick={() => setPaying(null)} className="px-2 text-gray-500">إلغاء</button>
                             </span>

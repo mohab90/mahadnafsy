@@ -86,7 +86,8 @@ test('a transfer confirms one payment, and a cash box needs none', async () => {
   assert.equal(isCashMethod(' cash '), true);
   assert.equal(isCashMethod('كاش'), true);
   assert.equal(isCashMethod('cashback wallet'), false);
-  assert.throws(() => cleanTransfer({ amount: 100, method: 'انستا باي', reference: '' }), /رقم العملية/);
+  // The operation number is optional again (owner, 17 Nov 2026): a transfer typed without it is kept with none.
+  assert.equal(cleanTransfer({ amount: 100, method: 'انستا باي', reference: '' }).reference, null);
   // Linking itself (taken, short, several, other currency) runs on a real database: tests/integration/transferSeveral.integration.test.js.
   assert.equal(typeof linkTransfer, 'function');
 });

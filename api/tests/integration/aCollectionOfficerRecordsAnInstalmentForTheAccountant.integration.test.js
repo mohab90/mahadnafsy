@@ -101,10 +101,11 @@ test('the money of the client names the instalment that is due now, which is wha
   assert.equal(line.dueNow, 2000, 'the open instalment, not the whole remainder and not the one already paid');
 });
 
-test('a wallet or transfer instalment needs its operation number; one number is taken once, however it is typed', { skip }, async () => {
-  const none = await pay({ amount: 1000, paymentMethod: 'فودافون كاش' }, COLLECTION, '1');
+test('a wallet or transfer instalment may leave its operation number out (owner, 17 Nov 2026); one number is taken once, however it is typed', { skip }, async () => {
+  // Too large on purpose: refused for the amount, not for the missing number, and nothing is recorded.
+  const none = await pay({ amount: 99999, paymentMethod: 'فودافون كاش' }, COLLECTION, '1');
   assert.equal(none.statusCode, 400, JSON.stringify(none.body));
-  assert.equal(none.body.code, 'TRANSACTION_REFERENCE_REQUIRED');
+  assert.equal(none.body.code, 'AMOUNT_EXCEEDS_REMAINING');
   const again = await pay({ amount: 1000, paymentMethod: 'انستا باي', transactionId: ' op ci-1' }, COLLECTION, '1');
   assert.equal(again.statusCode, 409, JSON.stringify(again.body));
   assert.equal(again.body.code, 'TRANSACTION_REFERENCE_IN_USE');

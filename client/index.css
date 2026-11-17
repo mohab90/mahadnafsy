@@ -301,6 +301,14 @@
   body:has([data-sticky-cta="md"]) .floating-action { bottom: 5rem; }
 }
 
+/* One floating button on a phone (16 Nov 2026 report, suggestion 14): the chat, whose panel carries the WhatsApp link and hands a question to
+   the team — «استفسر الآن» and the WhatsApp circle stay on a computer, where the chat sits above «استفسر الآن». On the booking and payment
+   pages (App.tsx data-no-floating) nothing floats over the form. */
+@media (max-width: 767px) {
+  .floating-inquiry, .floating-wa { display: none; }
+  [data-no-floating] .floating-action { display: none; }
+}
+
 /* Sections below the first screen: the browser skips laying them out and
    painting them until they come near the viewport, which takes a large share
    of the first-load work off a phone's main thread. The size is a placeholder

@@ -1,5 +1,6 @@
 import React from 'react';
-import { cairoDateTime, cairoDateTimeInput } from '../../../../../shared/cairoDate';
+import { cairoDateOnly, cairoDateTime, cairoDateTimeInput } from '../../../../../shared/cairoDate';
+import { WhyDisabled } from '../../../../components/WhyDisabled';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { Phone } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
@@ -30,6 +31,9 @@ export function LeadTableModals({
   bundles: Bundle[];
   reloadLeads: () => Promise<void> | void;
 }) {
+  // Why «حفظ التواصل» is off, said under the button (16 Nov report, suggestion 9).
+  const contactBlock = !contactDraft.notes.trim() ? 'اكتب حصل إيه في التواصل'
+    : contactDraft.newStatus === 'interested' && !contactDraft.nextFollowUp ? 'حدد موعد التواصل القادم — مطلوب لما الحالة «مهتم»' : '';
   return (
     <>
     {/* ── Contact log modal ── */}
@@ -116,19 +120,20 @@ export function LeadTableModals({
                   <span className="mr-1 text-red-500">⚠️ مطلوب عند التحديد كمهتم</span>
                 )}
               </label>
-              <input type="date" value={contactDraft.nextFollowUp} onChange={(e) => setContactDraft({...contactDraft, nextFollowUp: e.target.value})}
+              <input type="date" min={cairoDateOnly()} value={contactDraft.nextFollowUp} onChange={(e) => setContactDraft({...contactDraft, nextFollowUp: e.target.value})}
                 className={`w-full border rounded-lg px-3 py-2 text-sm ${
                   contactDraft.newStatus === 'interested' && !contactDraft.nextFollowUp
                     ? 'border-red-400 bg-red-50 focus:border-red-500'
                     : 'border-gray-200'
                 }`} />
             </div>
+            <WhyDisabled reason={contactBlock} />
             <div className="flex gap-2 pt-1">
               <button
                 onClick={handleSaveContact}
-                disabled={!contactDraft.notes.trim() || (contactDraft.newStatus === 'interested' && !contactDraft.nextFollowUp)}
+                disabled={!!contactBlock}
                 className="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50"
-                title={contactDraft.newStatus === 'interested' && !contactDraft.nextFollowUp ? 'يجب تحديد موعد التواصل القادم عند تحديد الحالة كـ مهتم' : ''}
+                title={contactBlock || undefined}
               >
                 حفظ التواصل
               </button>

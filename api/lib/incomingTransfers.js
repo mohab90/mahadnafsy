@@ -28,7 +28,6 @@ function cleanTransfer(input = {}) {
   if (!Number.isFinite(amount) || amount <= 0 || amount > 10000000) throw refused('مبلغ التحويل غير صحيح', 400);
   if (!['EGP', 'SAR', 'USD'].includes(currency)) throw refused('عملة التحويل غير مدعومة', 400);
   if (!method) throw refused('حدد الحساب اللي التحويل وصل عليه', 400);
-  if (!reference) throw refused('اكتب رقم العملية — هو اللي بيمنع إن نفس التحويل يتربط مرتين', 400);
   return {
     amount, currency, method, reference, receivedOn,
     senderName: sanitize(input.senderName || '', 255) || null,
@@ -203,7 +202,7 @@ async function splitTransfer(conn, { tenantId, transfer, keep, actor = {} }) {
        (id, tenant_id, amount, currency, method, reference, sender_name, sender_phone, received_on, note,
         recorded_by, recorded_by_name, parent_transfer_id, original_amount)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [id, tenantId, rest, transfer.currency, transfer.method, `${baseRef}/باقي ${n + 1}`.slice(0, 191),
+    [id, tenantId, rest, transfer.currency, transfer.method, baseRef ? `${baseRef}/باقي ${n + 1}`.slice(0, 191) : null,
       transfer.sender_name, transfer.sender_phone, transfer.received_on,
       `باقي ربط من تحويل ${original.toLocaleString('en-US')} ${transfer.currency}${baseRef ? ` — رقم العملية ${baseRef}` : ''}`,
       actor.id || transfer.recorded_by || null, actor.name || transfer.recorded_by_name || null, rootId, original]);
@@ -257,6 +256,8 @@ async function importTransfers(db, { tenantId, transfers, actor = {} }) {
   if (transfers.length > IMPORT_LIMIT) throw refused(`الحد ${IMPORT_LIMIT} تحويل في المرة — قسّم الملف`, 400);
   const result = { created: 0, existing: 0, failed: [] };
   for (let index = 0; index < transfers.length; index++) {
+    // A sheet row is known by its number: one without it would be added again on every upload of the same sheet. Typed by hand, the number is optional (17 Nov 2026).
+    if (!referenceKeyOf(transfers[index]?.reference)) { result.failed.push({ index, error: 'الصف ده مافيهوش رقم عملية — الشيت بيتعرف على التحويل برقمه' }); continue; }
     try {
       await recordTransfer(db, { tenantId, transfer: transfers[index], actor });
       result.created += 1;

@@ -512,6 +512,8 @@ const AppShell: React.FC = () => {
   const location = useLocation();
   useTenantFavicon();
   useArabicValidation();
+  // Booking and paying are where a floating button covers the form's own button on a phone (index.css hides them there).
+  const noFloating = ['/enroll', '/checkout', '/pay', '/payments'].includes(location.pathname.replace(/\/+$/, ''));
 
   return (
     <>
@@ -519,7 +521,7 @@ const AppShell: React.FC = () => {
       <RouteTracker />
       <ServerKeepalive />
       <ErrorBoundary key={location.pathname}>
-        <div className="min-h-screen flex flex-col font-sans">
+        <div className="min-h-screen flex flex-col font-sans" data-no-floating={noFloating || undefined}>
           <Header />
           <main className="flex-grow">
             <Routes>
