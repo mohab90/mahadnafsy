@@ -38,6 +38,7 @@ import { IssuedCertificateBadge } from './IssuedCertificateBadge';
 import { ClientContactDialog } from '../../../unified-client/ClientContactLog';
 import { useCanDelete } from '../../../../hooks/useCanDelete';
 import { followUpOf, statusOfDate } from '../../../../lib/clientFollowUp';
+import { whatsAppBubbleMounted } from '../../../../lib/whatsappBubbleBus';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type HousingInfo = { roundId: string; roundCode: string; receptionId: string; receptionName: string };
@@ -298,7 +299,7 @@ export function ClientsTable({
                   {/* Opens the chat. It set a row for a WhatsApp dialog that no
                       screen ever drew, so pressing it did nothing. */}
                   {waLink(row.phone) ? (
-                    <a title="واتساب" href={waLink(row.phone) || undefined} target="_blank" rel="noreferrer" onClick={() => logContact(row, 'whatsapp')}
+                    <a title="واتساب" href={waLink(row.phone) || undefined} target="_blank" rel="noreferrer" onClick={() => { if (!whatsAppBubbleMounted()) logContact(row, 'whatsapp'); }}
                       className="h-7 rounded border border-gray-200 bg-white text-gray-900 hover:bg-gray-900 hover:text-white flex items-center justify-center transition"><WhatsAppIcon size={13}/></a>
                   ) : (
                     <span title="مفيش رقم" className="h-7 rounded bg-gray-50 text-gray-300 flex items-center justify-center"><WhatsAppIcon size={13}/></span>
@@ -367,7 +368,7 @@ export function ClientsTable({
                   followUp={follow.contactDate ? { text: `متابعة ${follow.contactDate}`, tone: contactTone } : null}
                   lastLine={lastComm ? (lastComm.outcome || lastComm.notes || '') : ''}
                   primary={primary} secondary={secondary}
-                  onWhats={() => logContact(row, 'whatsapp')}
+                  onWhats={() => { if (!whatsAppBubbleMounted()) logContact(row, 'whatsapp'); }}
                   certificates={issued.length > 0 ? <div className="flex flex-wrap gap-1">{issued.slice(0, 3).map((cert, index) => <IssuedCertificateBadge key={index} cert={cert} />)}</div> : null}
                 />
               );

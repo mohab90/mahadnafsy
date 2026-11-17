@@ -21,6 +21,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { satisfactionOf } from '../../../../lib/clientRatings';
 import { riskOf } from '../../../../lib/clientsAtRisk';
 import { latestPresent } from '../../../../lib/daqqiAttendance';
+import { whatsAppBubbleMounted } from '../../../../lib/whatsappBubbleBus';
 
 type RoundRatings = Record<string, { average: number; count: number; at: string; note: string | null }>;
 
@@ -394,7 +395,7 @@ export function DaqqiRoundRow({
                                                 <button title="تسجيل دفعة" onClick={e => { e.stopPropagation(); setDaqqiPayModal({ subscriberId: a.subscriberId, subscriberName: a.name, roundId: round.id, attendeeAmountPaid: aPaid }); resetDaqqiPayDraft({ courseId: round.courseId || '' }); }} className={`${iconButton} hover:bg-emerald-50 hover:text-emerald-600`}><Wallet size={12} /></button>
                                                 <button title="تواصل" onClick={e => { e.stopPropagation(); contactTarget('call'); }} className={`${iconButton} hover:bg-blue-50 hover:text-blue-600`}><Phone size={12} /></button>
                                                 {waHref ? (
-                                                  <a title="واتساب" href={waHref} target="_blank" rel="noreferrer" onClick={e => { e.stopPropagation(); contactTarget('whatsapp'); }}
+                                                  <a title="واتساب" href={waHref} target="_blank" rel="noreferrer" onClick={e => { e.stopPropagation(); if (!whatsAppBubbleMounted()) contactTarget('whatsapp'); }}
                                                     className="h-7 w-7 shrink-0 rounded border border-gray-200 bg-white text-gray-900 hover:bg-gray-900 hover:text-white flex items-center justify-center transition"><WhatsAppIcon size={13} /></a>
                                                 ) : (
                                                   <span title="العميل من غير رقم" className="h-7 w-7 shrink-0 rounded bg-gray-50 text-gray-300 flex items-center justify-center"><WhatsAppIcon size={13} /></span>

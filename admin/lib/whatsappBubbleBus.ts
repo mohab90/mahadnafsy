@@ -19,6 +19,11 @@ export function listenForWhatsAppRequests(onRequest: (request: WhatsAppOpenReque
   return () => { window.removeEventListener(OPEN_EVENT, handler); listeners -= 1; };
 }
 
+/** Whether a drawer is on screen to take a «واتساب» click: a button that also opens its own window (the contact log) leaves the drawer alone then. */
+export function whatsAppBubbleMounted(): boolean {
+  return listeners > 0;
+}
+
 /** Opens the drawer on this number's chat (a new chat when there is none). False when no drawer is mounted. */
 export function openWhatsAppBubble(target: WhatsAppTarget): boolean {
   if (listeners <= 0) return false;
