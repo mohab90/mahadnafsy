@@ -16,6 +16,8 @@ const { cairoToday } = require('./dates');
 const KINDS = Object.freeze({
   personal: { column: 'personal_photo_url', file: 'صورة-شخصية', label: 'الصورة الشخصية' },
   id: { column: 'id_photo_url', file: 'صورة-البطاقة', label: 'صورة البطاقة' },
+  // An expense's receipt: it goes to Drive like the others, but no client row keeps it — the expense keeps the link (routes/admin-operations.js).
+  receipt: { column: null, file: 'إيصال-مصروف', label: 'إيصال المصروف' },
 });
 const EXTENSION = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -84,6 +86,7 @@ async function uploadClientPhoto({ kind, dataUrl, who = '', maxBytes = MAX_BYTES
 async function storeClientPhoto({ tenantId, subscriberId, kind, dataUrl, actor, source = 'staff', maxBytes }, deps = {}) {
   const db = deps.db || pool;
   checkKind(kind);
+  if (!KINDS[kind].column) throw photoError(400, 'PHOTO_KIND_INVALID', 'نوع الصورة غير معروف — صورة شخصية أو صورة بطاقة.');
   if (!(deps.isConfigured || isConfigured)()) throw driveFailure({ code: 'DRIVE_NOT_CONFIGURED' });
   checkPhoto(kind, dataUrl, maxBytes);
   const [[client]] = await db.query(

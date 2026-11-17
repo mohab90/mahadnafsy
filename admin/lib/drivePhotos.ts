@@ -26,6 +26,13 @@ export async function uploadClientPhoto(file: File, kind: PhotoKind, who: { clie
   return url;
 }
 
+/** An expense's receipt: compressed here, sent to Drive, its link back for the expense to keep (api/routes/misc/drivePhotos.js). */
+export async function uploadExpenseReceipt(file: File, label: string): Promise<string> {
+  const dataUrl = await compressImage(file, 'receipt');
+  const { url } = await mysqlAdmin.adminPost<{ url: string }>('/admin/drive/receipt', { dataUrl, label });
+  return url;
+}
+
 let configured: boolean | null = null;
 let asking: Promise<boolean> | null = null;
 
