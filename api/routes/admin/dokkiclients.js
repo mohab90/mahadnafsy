@@ -98,11 +98,12 @@ router.get('/api/admin/dokki/clients', ...guards, async (req, res) => {
     const scope = { where: `${base.where} AND ${ownOrPlaced([branch])}`, params: [...base.params, branch, branch] };
     const [{ rows, clients, catalogue }, rounds] = await Promise.all([staffClientTools.loadScopeClients(req, scope), dokkiRounds(req)]);
     const today = cairoToday();
-    const view = buildView(clients, filters, {
+    // Worked out for the filters, not the page, and held 15 s with the scope it is drawn from (lib/staffClientsView.js over 7,000 clients is 0.3 s).
+    const view = await cached(`figures:dokki-view:${req.tenantId}:${branch}:${scope.where}:${JSON.stringify(scope.params)}:${JSON.stringify(filters)}:${today}`, 15 * 1000, async () => buildView(clients, filters, {
       today, catalogue, dokki: { branch, rounds },
       weekStart: addDaysToDateOnly(today, -new Date(`${today}T00:00:00Z`).getUTCDay()),
       monthStart: `${today.slice(0, 7)}-01`,
-    });
+    }));
     const rowById = new Map(rows.map(row => [row.id, row]));
     const pageRows = view.ids.slice(offset, offset + limit).map(id => rowById.get(id));
     res.json({

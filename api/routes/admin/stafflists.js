@@ -669,13 +669,16 @@ async function staffClientsPage(req, sc) {
   const offset = parseOffset(req.query.offset || 0);
   const { rows, clients, catalogue } = await loadScopeClients(req, sc);
   const today = cairoToday();
-  const view = buildClientsView(clients, filters, {
+  const allBranches = String(req.staffRecord?.role || '').toLowerCase() === 'sales';
+  // The view (the matching ids, the tab counts and the figures over every client) is worked out for the filters, not for the page: a page turn, a reopen and the
+  // other tabs' counters read the one answer (0.6-1 s over 22,000 clients), held 15 s and dropped by the next write like the scope it is drawn from.
+  const view = await cached(`figures:staff-view:${tenantId}:${sc.where}:${JSON.stringify(sc.params)}:${JSON.stringify(filters)}:${allBranches}:${today}`, 15 * 1000, async () => buildClientsView(clients, filters, {
     today, catalogue,
     weekStart: addDaysToDateOnly(today, -new Date(`${today}T00:00:00Z`).getUTCDay()),
     monthStart: `${today.slice(0, 7)}-01`,
     // A rep's «عملائي» is every client they sold, whichever branch studies (the screen's isSalesStaff).
-    allBranches: String(req.staffRecord?.role || '').toLowerCase() === 'sales',
-  });
+    allBranches,
+  }));
   const rowById = new Map(rows.map(row => [row.id, row]));
   const pageRows = view.ids.slice(offset, offset + limit).map(id => rowById.get(id));
   return {
