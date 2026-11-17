@@ -12219,14 +12219,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-clients-sections/useNewClientForm.ts",
     "must": {
      "source": "const submitNewAccount = async[\\s\\S]*?mysqlAdmin\\.createAccount\\(",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-clients-sections/useNewClientForm.ts",
     "must": {
      "source": "createClientWithPayment\\(draft",
      "flags": ""
@@ -14993,14 +14993,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-clients-sections/useNewClientForm.ts",
     "must": {
      "source": "firstPayment:[\\s\\S]{0,1000}courseExpected",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-clients-sections/useNewClientForm.ts",
     "must": {
      "source": "createClientWithPayment\\(draft, \\{ branch",
      "flags": ""

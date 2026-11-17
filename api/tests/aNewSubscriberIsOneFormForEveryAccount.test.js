@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const read = rel => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
-const tab = read('admin/pages/dashboard/tabs/OnlineClientsTab.tsx');
+const tab = read('admin/pages/dashboard/tabs/online-clients-sections/useNewClientForm.ts');
 const form = read('admin/pages/dashboard/tabs/NewSubscriberModal.tsx');
 
 
@@ -19,7 +19,7 @@ const form = read('admin/pages/dashboard/tabs/NewSubscriberModal.tsx');
 
 test('the management still creates the login account; the other two book through the booking endpoint', () => {
   
-  const booking = tab.slice(tab.indexOf('const submitNewBooking = async'), tab.indexOf('const [daqqiSettingsOpen'));
+  const booking = tab.slice(tab.indexOf('const submitNewBooking = async'));
   assert.match(booking, /handleNewDaqqiClient\(draft\)/);
   assert.match(booking, /handleNewCollectionClient\(draft\)/, 'a collection officer\'s customer still waits for the manager');
   assert.match(booking, /lockedPrice/, 'a locked desk sends no price of its own');

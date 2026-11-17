@@ -33,7 +33,8 @@ const MARKET_TABS: Partial<Record<OnlineViewTab, ClientMarket>> = { 'real-local'
 import { branchMatchesFilter } from '../branchWorkspaceFilters';
 import { OnlineClientConvertModal, type OnlineClientConvertType } from './OnlineClientConvertModal';
 import { DaqqiHousingModal } from './DaqqiHousingModal';
-import { NewSubscriberModal, blankNewSubscriber, type NewSubscriberDraft } from './NewSubscriberModal';
+import { NewSubscriberModal } from './NewSubscriberModal';
+import { useNewClientForm } from './online-clients-sections/useNewClientForm';
 import { OnlineClientsKpiStrip } from './OnlineClientsKpiStrip';
 import { OldDataImportSection } from './online-clients-sections/OldDataImportSection';
 import { BulkActionBar } from './online-clients-sections/BulkActionBar';
@@ -195,114 +196,6 @@ export default function OnlineClientsTab({
   // hers was left out with every other Dokki and Tagamoa one.
   const isSalesStaff = String(currentStaff?.role || '').toLowerCase() === 'sales';
   const newClientBranch = isCollectionStaff ? 'ONLINE_EGYPT' : physicalBranch.key;
-  // Creating the customer and recording the money in one place, through the
-  // endpoint that journals it. This screen used to post the payment itself and
-  // the Daqqi desk wrote it onto the subscriber record — two spellings, one of
-  // which never reached the books.
-  const handleNewCollectionClient = async (draft: PaymentDraft) => {
-    const result = await createClientWithPayment(draft, { branch: draft.branch || 'ONLINE_EGYPT', source: 'staff' });
-    const housing = housingOutcome([result]);
-    if (housing.changed) announceRoundsChanged();
-    notify('info', (result.pendingReview
-      ? `اتبعت حجز ${(draft.name || '').trim()} للمسئول — هيتضاف ويتسكّن بعد ما يراجع التحويل ويعتمده`
-      : `✅ تم إضافة ${(draft.name || '').trim()}`) + housing.text);
-  };
-  const handleNewDaqqiClient = async (draft: PaymentDraft) => {
-    const result = await createClientWithPayment(draft, { branch: draft.branch || physicalBranch.key, source: 'reception' });
-    await reloadSubscribers();
-    const housing = housingOutcome([result]);
-    if (housing.changed) announceRoundsChanged();
-    notify(result.approvalRequired || housing.warning ? 'info' : 'success',
-      (result.approvalRequired
-        ? `✅ تم إضافة ${(draft.name || '').trim()} والدفعة بانتظار اعتماد المالية`
-        : `✅ تم إضافة ${(draft.name || '').trim()} بنجاح`) + housing.text);
-  };
-  // «مشترك جديد» from the management: a login account with its courses and first payment in one call.
-  const submitNewAccount = async () => {
-    const d = omNewSubDraft;
-    if (!d.name.trim() || !d.email.trim() || !d.password.trim()) return;
-    setOmNewSubSaving(true);
-    try {
-      const validCourses = d.courses.filter(c => c.courseId).map(c => ({
-        courseId: c.courseId,
-        accessType: c.accessType,
-        ...(c.accessType === 'limited' && c.videoCount ? { videoCount: String(c.videoCount) } : {}),
-        ...(c.customPrice ? { customPrice: Number(c.customPrice) } : {}),
-        ...(c.discount ? { discount: Number(c.discount) } : {}),
-      }));
-      const firstCourse = validCourses[0];
-      const firstPaymentAmount = Number(d.amount);
-      const accountResult = await mysqlAdmin.createAccount({
-        name: d.name.trim(),
-        email: d.email.trim(),
-        password: d.password,
-        phone: d.phone.trim(),
-        ...(validCourses.length > 0 ? { courses: validCourses } : {}),
-        ...(d.referredBy.trim() ? { referredBy: d.referredBy.trim() } : {}),
-        ...(firstPaymentAmount > 0 ? {
-          firstPayment: {
-            amount: firstPaymentAmount,
-            currency: d.currency,
-            paymentMethod: d.paymentMethod || undefined,
-            date: d.date,
-            transactionId: d.transactionId || undefined,
-            note: d.note || undefined,
-            courseId: firstCourse?.courseId || undefined,
-            courseExpected: firstCourse?.customPrice ? Number(firstCourse.customPrice) : undefined,
-          },
-        } : {}),
-      });
-      setOmNewSubOpen(false);
-      omNewSubReset();
-      if (paged) void serverPage.reload();
-      notify(
-        'success',
-        accountResult.approvalRequired
-          ? `✅ تم إنشاء حساب ${d.name.trim()} والدفعة بانتظار اعتماد المالية`
-          : `✅ تم إنشاء حساب ${d.name.trim()} بنجاح`
-      );
-    } catch (err: unknown) {
-      notify('error', '❌ فشل إنشاء الحساب: ' + (err instanceof Error ? err.message : String(err)));
-    } finally {
-      setOmNewSubSaving(false);
-    }
-  };
-  // The same form from the collection accounts and the Dokki desk, without the login: the client and the
-  // first booking go through the booking endpoint (a collection officer's customer still waits for the manager).
-  const submitNewBooking = async () => {
-    const d = omNewSubDraft;
-    const first = d.courses[0];
-    const lockedPrice = isCollectionStaff && !isDaqqiClientsTab;
-    // The price the booking expects: the one typed, or the list price less the discount — never for a locked desk.
-    let expected = 0;
-    if (first?.courseId && !lockedPrice) {
-      if (Number(first.customPrice) > 0) expected = Number(first.customPrice);
-      else if (Number(first.discount) > 0) {
-        const item = first.courseId.startsWith('bundle:')
-          ? bundles.find(b => b.id === first.courseId.slice(7)) : courses.find(c => c.id === first.courseId);
-        const list = Number(item?.price?.[d.currency]) || 0;
-        if (!list) { notify('error', 'مفيش سعر للكورس ده بالعملة دي — اكتب السعر المخصص بدل الخصم.'); return; }
-        expected = Math.round(list * (1 - Math.min(100, Number(first.discount)) / 100));
-      }
-    }
-    const draft: PaymentDraft = {
-      ...blankPaymentDraft({ branch: newClientBranch, currency: d.currency }),
-      name: d.name.trim(), phone: d.phone.trim(),
-      courseId: first?.courseId || '', customExpected: expected ? String(expected) : '',
-      amount: d.amount, paymentMethod: d.paymentMethod, transactionId: d.transactionId, date: d.date,
-      note: [d.note.trim(), d.referredBy.trim() ? `المحوِّل: ${d.referredBy.trim()}` : ''].filter(Boolean).join(' | '),
-    };
-    setOmNewSubSaving(true);
-    try {
-      if (isDaqqiClientsTab) await handleNewDaqqiClient(draft); else await handleNewCollectionClient(draft);
-      setOmNewSubOpen(false);
-      omNewSubReset();
-    } catch (err: unknown) {
-      notify('error', '❌ تعذر تسجيل المشترك: ' + (err instanceof Error ? err.message : String(err)));
-    } finally {
-      setOmNewSubSaving(false);
-    }
-  };
   const [daqqiSettingsOpen, setDaqqiSettingsOpen] = useState(false);
   // The staff-built tabs dialog, opened from this screen's own settings menu.
   const [showSectionTabs, setShowSectionTabs] = useState(false);
@@ -324,10 +217,6 @@ export default function OnlineClientsTab({
   const [convertRefundPaymentId, setConvertRefundPaymentId] = useState('');
   const [convertSaving, setConvertSaving] = useState(false);
   // New subscriber popup (online manager)
-  const [omNewSubOpen, setOmNewSubOpen] = useState(false);
-  const [omNewSubDraft, setOmNewSubDraft] = useState<NewSubscriberDraft>(blankNewSubscriber);
-  const [omNewSubSaving, setOmNewSubSaving] = useState(false);
-  const omNewSubReset = () => setOmNewSubDraft(blankNewSubscriber());
   // "تفاصيل" popup for online_clients table
   const [installmentsRow, setInstallmentsRow] = useState<SubscriberItem | null>(null);
   const [collectionSettingsOpen, setCollectionSettingsOpen] = useState(false);
@@ -355,6 +244,10 @@ export default function OnlineClientsTab({
   // Only the paged screen holds rows of its own to patch; the others read the context's list, which the writes update.
   const setSalesOwnSubscribers: React.Dispatch<React.SetStateAction<SubscriberItem[]>> = paged ? serverPage.patchRows : () => undefined;
   const reloadSubscribers = paged ? async () => { await serverPage.reload(); } : reloadSubscribersProp;
+  const { omNewSubOpen, setOmNewSubOpen, omNewSubDraft, setOmNewSubDraft, omNewSubSaving, omNewSubReset, submitNewAccount, submitNewBooking } = useNewClientForm({
+    notify, physicalBranchKey: physicalBranch.key, newClientBranch, isCollectionStaff, isDaqqiClientsTab, courses, bundles, reloadSubscribers,
+    reloadPage: () => { if (paged) void serverPage.reload(); },
+  });
   const updateSubscriber = paged ? async (row: SubscriberItem) => {
     const ok = await updateSubscriberProp(row);
     if (ok) serverPage.patchRows(rows => rows.map(existing => (existing.id === row.id ? row : existing)));
