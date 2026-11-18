@@ -159,6 +159,8 @@ router.get('/api/admin/subscribers/stats', requireAuth, requireAdminOrStaff, req
     }
 
     const params = [req.tenantId, ...ADMIN_EMAILS, ...scopeParams];
+    // The counts (per branch, per course, the money by branch) take 1.5 s at production size: held 30 s per scope and query, dropped by the next write like the other figures.
+    const payload = await cached(`figures:subscribers-stats:${req.tenantId}:${scopeClause}:${JSON.stringify(params)}:${req.query.overview || ''}:${req.query.branchFigures || ''}:${cairoToday()}`, 30 * 1000, async () => {
     const [rows] = await pool.query(
       `SELECT COALESCE(NULLIF(s.branch, ''), '') AS branch, COUNT(*) AS cnt
          FROM subscribers s
@@ -248,7 +250,9 @@ router.get('/api/admin/subscribers/stats', requireAuth, requireAdminOrStaff, req
       }
     }
 
-    res.json({ total, byBranch, ...(overview || {}), ...(branchFigures ? { branchFigures } : {}) });
+    return { total, byBranch, ...(overview || {}), ...(branchFigures ? { branchFigures } : {}) };
+    });
+    res.json(payload);
   } catch (e) { logger.error('[route]', e.message); sendRouteError(res, e); }
 });
 
@@ -313,7 +317,7 @@ router.get('/api/admin/subscribers/count', requireAuth, requireAdminOrStaff, req
     const adminExclusions = ADMIN_EMAILS.length > 0
       ? `AND (s.email IS NULL OR s.email NOT IN (${ADMIN_EMAILS.map(() => '?').join(',')}))`
       : '';
-    const [rows] = await pool.query(
+    const [rows] = await cached(`figures:subscribers-count:${req.tenantId}:${scope.clause}:${JSON.stringify(scope.params)}:${branch.sql}:${JSON.stringify(branch.params)}`, 30 * 1000, () => pool.query(
       `SELECT ${ownedSql('clientStatus')} AS client_status,
               COUNT(*) AS cnt
          FROM subscribers s
@@ -322,7 +326,7 @@ router.get('/api/admin/subscribers/count', requireAuth, requireAdminOrStaff, req
         ) ${adminExclusions}
         GROUP BY client_status`,
       [req.tenantId, ...scope.params, ...branch.params, ...ADMIN_EMAILS.map(e => e.toLowerCase())]
-    );
+    ));
     const byStatus = {};
     let total = 0;
     for (const row of rows) { byStatus[row.client_status || ''] = Number(row.cnt); total += Number(row.cnt); }
