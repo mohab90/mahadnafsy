@@ -75,3 +75,17 @@ export const monthShort = (ym: string) => {
   const [year, month] = String(ym || '').split('-');
   return `${Number(month)}/${String(year).slice(2)}`;
 };
+
+/** A number as the performance tabs print it: Latin digits, the locale's grouping, no rounding of its own. */
+export const fmtPlain = (n: number) => n.toLocaleString('ar-EG-u-nu-latn');
+
+/** GET /admin/hr/staff/:id/activity (api/routes/hr/staffprofile.js): the figures over every lead and client the employee holds. */
+export type StaffActivity = {
+  total: number; today: number; yesterday: number; week: number; month: number;
+  converted: number; convertedMonth: number; lost: number; pending: number; contacted: number; noAnswer: number; notInterested: number; interested: number;
+  revTotal: number; revToday: number; revYest: number; revWeek: number; revMonth: number; commission: number;
+  callsTotal: number; callsToday: number; callsYest: number; callsWeek: number; callsMonth: number; bookingsTotal: number;
+  comms: Array<{ id: string; type: string; date: string; notes?: string; outcome?: string; leadId: string; leadName: string; leadPhone: string }>;
+  bookings: Array<{ id: string; amount: number; currency: string; at: string; note?: string; paymentType?: string; subName: string; subId: string; subCode?: string }>;
+  callsByDay: Record<string, number>; conversionsByDay: Record<string, number>;
+};

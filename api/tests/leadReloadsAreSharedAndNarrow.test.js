@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT, read } = require('./support/repo');
+const { mysqlapiSource } = require('./_adminSplitSource');
 
 
 function bundle(entry) {
@@ -66,7 +67,7 @@ test('a payment and a conversion refresh their own lead, not the table', () => {
   assert.match(read('admin/pages/unified-client/useUnifiedClientPayments.ts'), /await reloadLeads\(\{ only: \[lead\.id\] \}\);/);
   assert.match(read('admin/pages/unified-client/useUnifiedClientLifecycleActions.ts'), /reloadLeads\(\{ only: \[lead\.id\] \}\)/);
   assert.match(read('admin/pages/dashboard/tabs/leads/useLeadActions.ts'), /reloadLeads\(\{ only: \[lead\.id\] \}\)/);
-  assert.match(read('admin/lib/mysqlapi.ts'), /listLeadsByIds: .*\/admin\/leads\?limit=100&ids=/s);
+  assert.match(mysqlapiSource(), /listLeadsByIds: .*\/admin\/leads\?limit=100&ids=/s);
   const route = read('api/routes/admin/leads/lists.js');
   assert.match(route, /sql \+= ' AND l\.id IN \(\?\)'/);
 });

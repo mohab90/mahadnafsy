@@ -5,6 +5,7 @@
  */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { boxesSource } = require('./_adminSplitSource');
 const fs = require('node:fs');
 const path = require('node:path');
 const { NAMES, leadSourceLabel } = require('../lib/leadSourceLabels');
@@ -19,7 +20,7 @@ test('the boxes route and the summary subtract the no-method money from the tota
   const hub = read('api/lib/managementHub.js');
   assert.match(hub, /unplacedEgp/);
   assert.match(hub, /box\.review && box\.currency === 'EGP'/);
-  assert.match(read('admin/pages/dashboard/tabs/financial/BoxesReportPanel.tsx'), /فلوس مستنية تحديد خزنة/);
+  assert.match(boxesSource(), /فلوس مستنية تحديد خزنة/);
   assert.match(read('admin/pages/dashboard/tabs/financial/FinancialSummaryPanel.tsx'), /فلوس مستنية تحديد خزنة/);
 });
 

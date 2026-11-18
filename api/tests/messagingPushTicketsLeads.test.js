@@ -11,7 +11,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { paymentModalSource } = require('./_adminSplitSource');
+const { paymentModalSource, mysqlapiSource } = require('./_adminSplitSource');
 const fs = require('fs');
 const path = require('path');
 
@@ -257,7 +257,7 @@ test('the hourly pass runs in the working day only, and is scheduled', async () 
 test('the owner names who brought a payment, the name rides on that payment only, and a slip of the finger is asked about', () => {
   const attribution = read('admin/lib/paymentAttribution.ts');
   
-  const api = read('admin/lib/mysqlapi.ts');
+  const api = mysqlapiSource();
   assert.equal(api.split('const staffId = takePaymentAttribution();').length - 1, 2);
   // The name rides on the payment only when it carries none of its own (the pictures' links ride the same way).
   

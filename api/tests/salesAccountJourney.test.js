@@ -22,7 +22,7 @@ const codeOnly = source => source
 
 test('«إحصائياتي» points at a tab the rep can actually open', () => {
   const nav = codeOnly(read('admin/pages/dashboard/DashboardNavigation.tsx'));
-  const gates = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx'));
+  const gates = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx') + read('admin/pages/dashboard/tabPermissionMap.ts'));
   const { ROLE_PERMS } = require('../constants/permissions');
 
   // It used to point at `overview`, which is gated on view_financial — a

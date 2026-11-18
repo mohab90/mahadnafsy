@@ -7,8 +7,8 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const nm = path.join(ROOT, 'admin', 'node_modules');
 
-/** Returns { module, React, markup(element) } or null where the admin's dependencies are not installed. automaticJsx: for a file that reaches shared/ui (written for the automatic JSX runtime, no React import). */
-function renderAdmin(relativeFile, { automaticJsx = false } = {}) {
+/** Returns { module, React, markup(element) } or null where the admin's dependencies are not installed. automaticJsx: for a file that reaches shared/ui (written for the automatic JSX runtime, no React import). external: more packages left out of the bundle so the test shares one copy with the component (react-router-dom: a router the test makes must be the one the component reads). */
+function renderAdmin(relativeFile, { automaticJsx = false, external = [] } = {}) {
   let esbuild; let React; let server;
   try {
     esbuild = require(path.join(nm, 'esbuild'));
@@ -17,7 +17,7 @@ function renderAdmin(relativeFile, { automaticJsx = false } = {}) {
   } catch { return null; }
   const out = esbuild.buildSync({
     entryPoints: [path.join(ROOT, relativeFile)], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: automaticJsx ? 'automatic' : 'transform',
-    logLevel: 'silent', nodePaths: [nm], define: { 'import.meta.env': '{}' }, external: ['react', 'react-dom'],
+    logLevel: 'silent', nodePaths: [nm], define: { 'import.meta.env': '{}' }, external: ['react', 'react-dom', ...external],
   });
   const module = { exports: {} };
   new Function('module', 'exports', 'require', out.outputFiles[0].text)(module, module.exports, id => (id === 'react' ? React : require(path.join(nm, id))));

@@ -1,22 +1,15 @@
-// The dashboard's state and wiring: who is signed in and what they may open, the tab on screen and the URL it follows,
-// the lists each tab loads, the badges, the overlays and the payment handlers. Dashboard.tsx draws the shell from it.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DASHBOARD_MENU_GROUPS, isTabKey, type TabKey } from '../navigation';
+// The dashboard's state and wiring, gathered from the hooks that each own one concern: the tab and its address (useDashboardRouting), what the account may
+// open (useDashboardAccess), the small figures (useDashboardFigures), what a screen loads (useDashboardLoading) and the payment handlers
+// (useDashboardPayments). What is left here is the site data, the editor drafts and the pass-through state. Dashboard.tsx draws the shell from it.
+import { useCallback, useEffect, useState } from 'react';
+import { isTabKey } from '../navigation';
 import { branchSlugToFilter } from '../branchWorkspaceFilters';
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { StaffPermission, OrderItem } from '../../../types';
-import { mysqlAdmin } from '../../../lib/mysqlapi';
+import { useSearchParams } from 'react-router-dom';
+import type { OrderItem } from '../../../types';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { useToast } from '../../../../shared/ui/Toast';
-import type { PaymentDraft } from '../../../components/PaymentModal';
-import { createClientPaymentDraft } from '../../../lib/clientActionDrafts';
-import { currencyForBranch } from '../../../lib/branchCurrency';
-import { CONTENT_HUB_TABS } from '../contentHubConfig';
-import { fullCrmDataTabs, fullLeadTabs, fullSubscriberTabs } from '../dashboardTabGroups';
-import { listsForTab } from '../tabSiteLists';
-import { useStaffRoleRedirects } from '../hooks/useStaffRoleRedirects';
-import { CRM_CHANGED_EVENT, setStaffListsWanted } from '../../../lib/crmChanged';
-import { useCurrentStaff } from '../hooks/useCurrentStaff';
+import { useScreenPresence } from './useScreenPresence';
+import { useDueFollowups } from './useDueFollowups';
 import { useContentEditorDrafts } from '../hooks/useContentEditorDrafts';
 import { useLeadFilters } from '../useLeadFilters';
 import { useSubscriberFilters } from '../useSubscriberFilters';
@@ -24,45 +17,20 @@ import { useSubscriberModals } from '../hooks/useSubscriberModals';
 import { useOrdersFinanceState } from '../hooks/useOrdersFinanceState';
 import { useLeadCrmTabState } from '../hooks/useLeadCrmTabState';
 import { exportOrdersCsv } from '../dashboardExports';
-import { tabForUrl, urlForTab, urlToTabAlias } from '../tabUrlAliases';
 import { useDashboardBadges } from '../useDashboardBadges';
 import { useOnlineManagerSummary } from '../useOnlineManagerSummary';
 import { useNotificationsBell } from '../useNotificationsBell';
 import { useStaffOwnData } from '../useStaffOwnData';
-import { staffClientsArePaged, staffScreenPagesFromServer, staffSkipsSiteLists } from '../staffListTabs';
 import { useDashboardDerived } from '../useDashboardDerived';
-import { useBranches } from '../../../hooks/useBranches';
-import { branchOfRole, screenForTab, tabForScreen } from '../../../lib/physicalBranch';
-import { useVisibleInterval } from '../../../../shared/useVisibleInterval';
-import { TAB_PERMISSION_MAP } from '../dashboardShared';
-import { realCourseIds } from '../tabs/leads/leadCourseLabel';
-import { fetchClientsByIds } from '../useClientsByIds';
-import { normalizeLeads } from '../../../context/site-data-hooks/crmRows';
-import { RETIRED_INTEGRATION_TABS } from '../tabs/IntegrationsTab';
-import { RETIRED_SECURITY_TABS } from '../tabs/SecurityCenterTab';
-import { RETIRED_CAMPAIGN_TABS } from '../tabs/CampaignsTab';
-import { RETIRED_STAFF_PERFORMANCE_TABS } from '../tabs/StaffPerformanceHubTab';
 import { useSaveFailureToasts } from './useSaveFailureToasts';
-import { useAccess } from '../../../hooks/useAccess';
-import { visibleMenu } from '../../../lib/access';
-
-
-/** Every merged tab's base path and the keys that now redirect into it. */
-const RETIRED_SECTION_TABS: ReadonlyArray<readonly [string, Record<string, string>]> = [
-  ['integrations', RETIRED_INTEGRATION_TABS],
-  ['security_center', RETIRED_SECURITY_TABS],
-  ['campaigns', RETIRED_CAMPAIGN_TABS],
-  ['staff_performance', RETIRED_STAFF_PERFORMANCE_TABS],
-  ['marketing_hub', { automation: 'automation' }],
-];
-
-const _BUILD = '20260502';
-
-/** What /dashboard draws for the frame before the menu is known and its first screen is opened: the account's own page, which loads nothing. */
-const LANDING_PLACEHOLDER: TabKey = 'staff_home';
+import { useDashboardRouting } from './useDashboardRouting';
+import { useDashboardAccess } from './useDashboardAccess';
+import { useDashboardFigures } from './useDashboardFigures';
+import { useDashboardLoading } from './useDashboardLoading';
+import { useDashboardPayments } from './useDashboardPayments';
+import { useClientDbBooking } from './useClientDbBooking';
 
 export function useDashboardModel() {
-  void _BUILD;
   const {
     courses,
     bundles,
@@ -116,15 +84,33 @@ export function useDashboardModel() {
     staffSelf,
     staffSelfLoading,
   } = useSiteData();
-  // What this account may open and do — one rule over the server's permission table (lib/access.ts).
-  const access = useAccess();
+
+  // The tab on screen and the address it follows (useDashboardRouting.ts).
+  const {
+    navigate, onProfilePage, urlTab,
+    activeTabState, setActiveTabState, activeTab, physicalBranch, ownBranchRole,
+    setActiveTab, navigateToTab, staffNavTab, contentHubSubTab, setContentHubSubTab,
+  } = useDashboardRouting({ isAdmin, currentStaff });
+
+  // What this account may open and do — one rule over the server's permission table (lib/access.ts), and whose lists the screens read (useDashboardAccess.ts).
+  const {
+    access, branchesFromTable, isNonAdminStaff, usesStaffScopedData, readsOwnPayments,
+    hasPermission, canOpenTab, ownBranch, visibleMenuGroups,
+    isSalesOnly, isCollectionRole, isReceptionDaqqi, isSupport, isDaqqiManager, isOnlineManager, isSalesCollectionManager,
+  } = useDashboardAccess({ currentStaff, isAdmin, staffSelf, activeTab, physicalBranch, ownBranchRole });
+
+  // /dashboard names no tab: it opens the first screen the menu offers this account («لوحة الإدارة» for the owner and the administrators), not the deleted «نظرة عامة».
+  const firstMenuTab = visibleMenuGroups[0]?.items[0]?.key;
+  useEffect(() => {
+    if (urlTab || onProfilePage || !firstMenuTab || !isTabKey(firstMenuTab)) return;
+    setActiveTab(firstMenuTab);
+  // When the menu is known, and whenever the address is /dashboard again: a later change of the menu cannot move a screen the person chose (the address then names it).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstMenuTab, urlTab]);
+
   const [searchParams] = useSearchParams();
   const branchQueryFilter = branchSlugToFilter(searchParams.get('branch'));
-
-  const branchesFromTable = useBranches();
   const { inboxUnreadCount, instituteBranches, branchLabelMap } = useDashboardDerived(content, notifications, branchesFromTable);
-
-  // -- Pre-memoized ask_ai computations (must be inside Dashboard after useSiteData) ----------------------
 
   // notify must be a stable reference: it used to be recreated on every
   // Dashboard render, and every tab's `useEffect(..., [notify])` fetch-once
@@ -153,8 +139,6 @@ export function useDashboardModel() {
   // A save the server refused is a toast, with its reason (useSaveFailureToasts.ts).
   useSaveFailureToasts(notify);
 
-
-
   const {
     searchText, setSearchText,
     newContentKey, setNewContentKey,
@@ -176,61 +160,25 @@ export function useDashboardModel() {
   const [daqqiAccDateTo, setDaqqiAccDateTo] = useState('');
   // Refund requests section state (shared with refund_requests tab)
   const {
-    
     refundActionSaving, setRefundActionSaving,
     subPayRow, setSubPayRow,
     subPayDraft, setSubPayDraft,
-    
-    
-    
-    
   } = useSubscriberModals();
 
   const {
-    
     salesNotifOpen, setSalesNotifOpen,
     onlineMgrFollowupOpen, setOnlineMgrFollowupOpen,
     onlineMgrNewEventsOpen, setOnlineMgrNewEventsOpen,
-    
-    
     quickBookOpen, setQuickBookOpen,
     quickBookSearch, setQuickBookSearch,
     leadPayRow, setLeadPayRow,
     leadPayDraft, setLeadPayDraft,
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     leadsSalesTargets,
   } = useLeadCrmTabState(access.can('view_leads'));
 
   const {
     setLeadsFollowupFilter,
   } = useLeadFilters();
-  const navigate = useNavigate();
-  // An employee's or a client's page is drawn UNDER the menu bar (App.tsx UnderTheMenu) with no tab of its own: the lists and the polling of the overview, the tab
-  // the address defaults to, must not start for it.
-  const onProfilePage = /^\/(client|staff)\//.test(useLocation().pathname);
-  const { tab: urlTab, param: urlParam } = useParams<{ tab: string; param?: string }>();
-  // Through tabForUrl, as the URL effect below does: /dashboard/my_clients is
-  // online_clients. Taken raw, the first render after the panel mounts on that
-  // address had no such screen — it drew nothing for a frame, and the lists a
-  // screen loads (tabSiteLists.ts) were all fetched for a key that names none.
-  const [activeTabState, setActiveTabState] = useState<TabKey>(urlTab ? tabForUrl(urlTab) : LANDING_PLACEHOLDER);
-  const [pendingProofsCount, setPendingProofsCount] = useState(0);
   const [onlineMgrAcademyOpen, setOnlineMgrAcademyOpen] = useState(false);
   // -- Horizontal dropdown nav state --
   const [activeDropdownGroup, setActiveDropdownGroup] = useState<string|null>(null);
@@ -244,91 +192,12 @@ export function useDashboardModel() {
     notifRef, notifError, refreshNotifs,
   } = useNotificationsBell(Boolean(authUser));
 
-  // -------------------------------------------------------------------------
-  useEffect(() => {
-    if (!urlTab) return;
-    // Retired routes keep working.
-    //
-    // "subscribers" was renamed to "online_clients"; the seven integration
-    // screens became sections of one, so each of their keys now opens that
-    // screen with its own section selected. Anyone holding a bookmark, or a
-    // link written into a handover document, still lands where they meant to.
-    for (const [base, map] of RETIRED_SECTION_TABS) {
-      const section = map[urlTab as string];
-      if (section) { navigate(`/dashboard/${base}/${section}`, { replace: true }); return; }
-    }
-    // The financial hub already contained these; the menu was repeating it.
-    if (['balance_sheet', 'cash_flow', 'budget_tracker', 'recurring_expenses'].includes(String(urlTab))) {
-      navigate(`/dashboard/financial_reports/${urlTab}`, { replace: true }); return;
-    }
-    const resolved = tabForUrl(urlTab);
-    // A key that is no screen lands on the first screen of the account's own menu instead of nothing at all — the four pages deleted on 18 Nov 2026 (overview,
-    // management_reports, kpi_dashboard, presence_now) and the addresses that opened them, every old link and bookmark, end here.
-    //
-    // /dashboard/staff — a name the panel has never had, the staff list lives
-    // under الموارد البشرية — drew the chrome and an empty page: no screen, no
-    // message, nothing to click. Every mistyped or retired link did. The map
-    // below is the registry of real screens (permission-matrix-scan keeps it
-    // complete), so anything outside it is not a screen.
-    if (!Object.prototype.hasOwnProperty.call(TAB_PERMISSION_MAP, resolved)) {
-      navigate('/dashboard', { replace: true });
-      return;
-    }
-    if (urlToTabAlias(urlTab) !== urlTab) { navigate(`/dashboard/${urlForTab(resolved)}`, { replace: true }); return; }
-    if (resolved !== activeTabState) setActiveTabState(resolved as TabKey);
-    // Keyed on the URL alone, deliberately. This effect exists to follow the
-    // address bar; activeTabState is what it *sets*, and `navigate` is stable
-    // for the life of the router. Listing either would re-run a URL handler on
-    // a state change it just made.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlTab]);
+  // The payment proofs waiting (useDashboardFigures.ts).
+  const { pendingProofsCount } = useDashboardFigures({ isAdmin });
 
-  // Fetch pending payment proofs count once on mount (for sidebar badge)
-  useEffect(() => {
-    if (!isAdmin) return;
-    mysqlAdmin.countPaymentProofs().then(counts => {
-      setPendingProofsCount(Number(counts?.byStatus?.PENDING) || 0);
-    }).catch(() => {});
-  }, [isAdmin]);
-  const setRouteTab = useCallback((tab: TabKey) => {
-    setActiveTabState(tab);
-    navigate(`/dashboard/${urlForTab(tab)}`);
-  }, [navigate]);
-  // «فرع التجمع زي بتاع الدقي بالظبط»: a tagamoa_* tab shows the daqqi_* screen
-  // for the Tagamoa branch (lib/physicalBranch.tsx). The screens see the Dokki
-  // name; a link they open stays in the branch being shown.
-  const { screen: activeScreen, branch: physicalBranch } = screenForTab(activeTabState);
-  const ownBranchRole = branchOfRole(currentStaff?.role);
-  const setActiveTab = useCallback(
-    (tab: TabKey) => setRouteTab(tabForScreen(tab, physicalBranch) as TabKey),
-    [setRouteTab, physicalBranch],
-  );
-
-  // For the panels that type their navigation callback as `(tab: string)`
-  // because they build the name from data. setActiveTab cannot be handed to them
-  // directly — it takes only TabKey — and forcing it through with a cast would
-  // let an unknown name blank the dashboard. Unknown names are refused loudly
-  // here instead, so a wrong one is a console message rather than an empty page.
-  const navigateToTab = useCallback((tab: string) => {
-    if (isTabKey(tab)) { setActiveTab(tab); return; }
-    console.warn(`[dashboard] refused navigation to unknown tab: ${tab}`);
-  }, [setActiveTab]);
-  // A branch manager's HR is their branch's: «الموارد البشرية» from any link or
-  // address opens it, not the institute's HR they are refused.
-  const branchHrOnly = ['daqqi_manager', 'tagamoa_manager'].includes(String(currentStaff?.role || '').toLowerCase());
-  const activeTab = (branchHrOnly && activeScreen === 'hr' ? 'branch_hr' : activeScreen) as TabKey;
   // «مين فاتح السيستم دلوقتي»: the panel says it is open, with the screen on show, once a minute while the tab is in front (and when it comes back to the
   // front), and at once when the screen changes — which counts, on the server, as something the employee did. Nothing else is sent: no address, no device.
-  const beatScreen = useRef<string | null>(null);
-  const sendBeat = useCallback(() => {
-    // The first beat after the panel mounts counts as «opened» too: every move between screens rebuilds the panel.
-    const opened = beatScreen.current !== activeTab;
-    beatScreen.current = activeTab;
-    void mysqlAdmin.adminPost('/staff/presence', { screen: activeTab, opened }).catch(() => { /* presence is not worth a toast */ });
-  }, [activeTab]);
-  useVisibleInterval(sendBeat, 60000, Boolean(authUser) && !onProfilePage);
-  useEffect(() => { if (beatScreen.current !== null && beatScreen.current !== activeTab && !document.hidden) sendBeat(); }, [activeTab, sendBeat]);
-
+  useScreenPresence(activeTab, Boolean(authUser) && !onProfilePage);
 
   const {
     orderSearch, setOrderSearch,
@@ -340,87 +209,21 @@ export function useDashboardModel() {
     orderReviewTab, setOrderReviewTab,
     orderStaffFilter, setOrderStaffFilter,
     omOrdReviewTab, setOmOrdReviewTab,
-    
     showAddTransfer, setShowAddTransfer,
     linkTransferModal, setLinkTransferModal,
     linkOrderModal, setLinkOrderModal,
   } = useOrdersFinanceState();
 
-  // Discount management state
-
-  // Notification state moved to NotificationsAdminTab.tsx
-
-  // Quiz + LiveStream state moved to their own tab components
-
-  // Resizable columns (widths in px, persisted per table in localStorage)
-  // Activity log filters moved to ActivityTab.tsx
-
-  // Leads view mode: table or kanban
-
-  // -- Saved Segments --------------------------------------------------------
-  // -- WhatsApp Templates ----------------------------------------------------
-  // Tag input (keyed by lead id being edited)
-
   // Community sub-tab
   const [communityAdminTab, setCommunityAdminTab] = useState<'pending' | 'posts' | 'library' | 'videos' | 'events' | 'comments'>('pending');
 
-  // Join Us tab state moved to JoinUsAdminTab.tsx
-  // Contacts tab state moved to ContactsTab.tsx
-
-  // -- Automation tab state moved to AutomationTab.tsx ---------------------
-
-  const menuGroups = DASHBOARD_MENU_GROUPS;
-
-  // -------------------------------------------------------------------------
-
-  // Content-field definitions extracted to ./dashboard/contentFields.ts (Dashboard decomposition, stage 1)
-
   const filteredContent = Object.entries(content).filter(([key, value]) => `${key} ${value}`.toLowerCase().includes(searchText.toLowerCase()));
-
-  const {
-    isSalesOnly,
-    isCollectionRole,
-    isReceptionDaqqi,
-    isSupport,
-    isDaqqiManager,
-    isOnlineManager,
-    isSalesCollectionManager,
-  } = useCurrentStaff({ currentStaff });
-  useStaffRoleRedirects({ isAdmin, currentStaff, urlTab, setActiveTabState });
-
-  // -- URL: when staff_settings tab is active, reflect username in URL ------
-  useEffect(() => {
-    if (activeTab === 'staff_settings' && currentStaff) {
-      const username = (currentStaff.email || '').split('@')[0] || String(currentStaff.id);
-      if (urlParam !== username) navigate(`/dashboard/staff_settings/${username}`, { replace: true });
-    }
-    // urlParam is read but not listed on purpose: this effect writes the URL, so
-    // depending on it would re-enter on the navigation it just performed.
-    // currentStaff is keyed by id for the usual reason — the object is replaced
-    // on every context refresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, currentStaff?.id]);
-
-  // Any non-admin staff member needs their own scoped data (not in SiteDataContext)
-  // Server handles scoping via DATA_SCOPE — no need to enumerate roles here
-  const isNonAdminStaff = !isAdmin && !!staffSelf;
-  const usesStaffScopedData = isNonAdminStaff || isOnlineManager;
-  // «حساب هنا شايف: قيد المراجعة 0، مؤكدة 500، التحويلات 0»: an employee's payments screen was the 500 newest payments of THEIR clients, every one
-  // marked paid, so a pending payment never showed and 500 was only the size of the list. Whoever confirms transfers
-  // reads the institute's real list on that screen, with its real statuses, like the administration.
-  const confirmsTransfers = access.can('confirm_transfers') || access.can('manage_financial');
-  const readsOwnPayments = usesStaffScopedData && !(confirmsTransfers && activeTab === 'orders' && !isOnlineManager);
-  // A write on a screen that pages from the server reloads no list (lib/crmChanged.ts).
-  useEffect(() => {
-    setStaffListsWanted(!isNonAdminStaff || !staffScreenPagesFromServer(activeTab));
-    return () => setStaffListsWanted(true);
-  }, [isNonAdminStaff, activeTab]);
 
   // -- Own-data for non-admin staff: the Dokki rounds, the team and the content (no lists of clients or leads) ----
   const {
     salesOwnDaqqiRounds, setSalesOwnDaqqiRounds,
-    onlineTeamMembers, 
-    salesDataLoading, 
+    onlineTeamMembers,
+    salesDataLoading,
     fetchSalesData, fetchSalesDataIfStale,
   } = useStaffOwnData({
     isAdmin,
@@ -435,18 +238,7 @@ export function useDashboardModel() {
   // their follow-ups. Refreshed every two minutes and after a write anywhere (crmChanged).
   // Only for a role that may see leads: the count is refused (403) to the others.
   const countsOwnFollowups = !!currentStaff && access.can('view_leads');
-  const [dueFollowups, setDueFollowups] = useState<number | null>(null);
-  const refreshDueFollowups = useCallback(() => {
-    mysqlAdmin.getDueFollowups().then(res => setDueFollowups(Number(res?.due) || 0)).catch(() => { /* keep the last count */ });
-  }, []);
-  useVisibleInterval(refreshDueFollowups, 2 * 60 * 1000, countsOwnFollowups);
-  useEffect(() => {
-    if (!countsOwnFollowups) return undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const onChanged = () => { clearTimeout(timer); timer = setTimeout(refreshDueFollowups, 300); };
-    window.addEventListener(CRM_CHANGED_EVENT, onChanged);
-    return () => { clearTimeout(timer); window.removeEventListener(CRM_CHANGED_EVENT, onChanged); };
-  }, [countsOwnFollowups, refreshDueFollowups]);
+  const dueFollowups = useDueFollowups(countsOwnFollowups);
   // The online manager's badges and panels: the server counts and lists them (useOnlineManagerSummary).
   const onlineManagerSummary = useOnlineManagerSummary(isOnlineManager);
   const {
@@ -460,195 +252,27 @@ export function useDashboardModel() {
     onlineManagerSummary,
   });
 
-  // -- ClientDbTab booking callback — opens subPayRow or leadPayRow modal. The row it books is read from the server by id
-  // (قاعدة العملاء holds no list of clients or leads: it used to download the 500 newest of each to find the one booked). ----
-  const handleClientDbBook = useCallback(async (clientId: string, type: 'subscriber' | 'lead') => {
-    if (type === 'subscriber') {
-      const sub = (await fetchClientsByIds([clientId]).catch(() => []))[0];
-      if (!sub) { toastShow('تعذّر فتح العميل — جرّب تاني', 'error'); return; }
-      setSubPayRow(sub);
-      const defaultBookingType = (sub.enrolledCourseIds || []).length > 0 ? 'installment' : 'new_booking';
-      setSubPayDraft({ ...createClientPaymentDraft({ currency: currencyForBranch(sub.branch), courseId: '' }), bookingType: defaultBookingType });
-    } else {
-      const lead = normalizeLeads(await mysqlAdmin.listLeadsByIds([clientId]).catch(() => []))[0];
-      if (!lead) { toastShow('تعذّر فتح العميل المحتمل — جرّب تاني', 'error'); return; }
-      // realCourseIds() drops imported free-text course names (`raw:` entries),
-      // which are display-only and would otherwise be pre-filled as a courseId.
-      const defaultCourseId = realCourseIds(lead.interestedCourseIds)[0] || lead.enrolledCourseId || '';
-      setLeadPayRow(lead);
-      setLeadPayDraft(createClientPaymentDraft({
-        courseId: defaultCourseId,
-        currency: currencyForBranch(lead.branch),
-        branch: lead.branch || '',
-        email: lead.email || '',
-      }));
-    }
-    // The four omitted values are the payment-modal setters this callback
-    // exists to call. They come from a custom state hook rather than a useState
-    // the rule can see, so it cannot tell they are stable; listing them would
-    // rebuild this callback on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toastShow]);
-
-  useEffect(() => {
-    void fetchSalesData();
-  }, [fetchSalesData]);
-
-  // Background refresh of what an employee's panel holds (the Dokki rounds, the team, the content) every two minutes
-  // and on return to the tab; fetchSalesData no-ops for real admins.
-  useEffect(() => {
-    let cancelled = false;
-    // Both are passive: they ask only when the last refresh is older than the timer.
-    const pollId = setInterval(() => { if (document.visibilityState !== 'visible') return; if (!cancelled) void fetchSalesDataIfStale(110 * 1000); }, 2 * 60 * 1000);
-    const onVisible = () => {
-      if (!cancelled && document.visibilityState === 'visible') void fetchSalesDataIfStale(2 * 60 * 1000);
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      cancelled = true;
-      clearInterval(pollId);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [fetchSalesData, fetchSalesDataIfStale]);
+  // What a screen loads when it opens, and how what an employee's panel holds is kept fresh (useDashboardLoading.ts).
+  useDashboardLoading({
+    activeTab, onProfilePage, isNonAdminStaff, usesStaffScopedData, readsOwnPayments,
+    mayReadLeads: access.can('view_leads'), mayReadClients: access.can('view_subscribers'),
+    loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists, fetchSalesData, fetchSalesDataIfStale,
+  });
 
   // «الطلبات والمدفوعات» is a page of the server's list, counted by the database (tabs/orders/useOrdersDesk.ts): the institute's for the administration, the person's own clients'
   // (GET /staff/payments) for an employee who keeps the accounts; the online manager has his own desk (usePaymentsDesk).
 
-  // -- Permission helpers -------------------------------------------------
-  // One rule for the gate, the menu and the role bars (lib/access.ts), over the permissions the server resolved for
-  // this account (/api/auth/me): the menu used to ask the browser's copy of the role defaults by itself.
-  const { can: accessCan } = access;
-  const hasPermission = React.useCallback((perm: StaffPermission): boolean => accessCan(perm), [accessCan]);
-  // A tagamoa_* address draws the Dokki screen for the Tagamoa branch (screenForTab above), so the gate sees a Dokki name; a Dokki employee asking for Tagamoa's is refused
-  // here, before the screen asks Tagamoa's data (which the server refuses them: the lab's role sweep, 7 Nov 2026).
-  const canOpenTab = useCallback((tab: string) => access.canOpenTab(tab) && !(ownBranchRole === 'DAQQI' && physicalBranch === 'TAGAMOA'), [access, ownBranchRole, physicalBranch]);
-
-  // Map each tab key to the minimum required permission (defined at module level)
-
-  // The Tagamoa section shows once the branch is on (الإعدادات ← الفروع), and a
-  // branch's own staff see their branch's section only.
-  // A Tagamoa employee's bar lists the Dokki screens' names; they open at Tagamoa.
-  const staffNavTab = useCallback(
-    (tab: TabKey) => setRouteTab((ownBranchRole === 'TAGAMOA' ? tabForScreen(tab, 'TAGAMOA') : tab) as TabKey),
-    [setRouteTab, ownBranchRole],
-  );
-  const tagamoaOn = branchesFromTable.some(branch => String(branch.id).toUpperCase() === 'TAGAMOA');
-  const ownBranch = branchOfRole(currentStaff?.role);
-  const visibleMenuGroups = React.useMemo(() => {
-    const groups = menuGroups.filter(group => {
-      if (group.key === 'tagamoa') return tagamoaOn && ownBranch !== 'DAQQI';
-      if (group.key === 'daqqi') return ownBranch !== 'TAGAMOA';
-      return true;
-    });
-    // Only what the viewer may open, by the gate's own rule (lib/access.ts visibleMenu).
-    return visibleMenu(groups, access.viewer);
-  }, [menuGroups, access.viewer, tagamoaOn, ownBranch]);
-  // /dashboard names no tab: it opens the first screen the menu offers this account («لوحة الإدارة» for the owner and the administrators), not the superseded «نظرة عامة».
-  const firstMenuTab = visibleMenuGroups[0]?.items[0]?.key;
-  useEffect(() => {
-    if (urlTab || onProfilePage || !firstMenuTab || !isTabKey(firstMenuTab)) return;
-    setActiveTab(firstMenuTab);
-  // When the menu is known, and whenever the address is /dashboard again: a later change of the menu cannot move a screen the person chose (the address then names it).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [firstMenuTab, urlTab]);
-
-  // ----------------------------------------------------------------------
-
-  // normalizeAr defined at module level
-
-
-  // -- Client DB base data: raw mapping + dedup (expensive, only changes when data changes) -
-
-  // -- Client DB filtered+sorted list (only recomputes when filter state changes) -
-  const clientsArePaged = staffClientsArePaged(activeTab);
-  const mayReadLeads = access.can('view_leads');
-  const mayReadClients = access.can('view_subscribers');
-  useEffect(() => {
-    if (onProfilePage) return;
-    // A whole table is asked for only by an account that may read it: the accountant opens «الاشتراكات المتكررة» (view_financial) and the full load of the clients
-    // answered 403 twice and surfaced as «مفيش عندك صلاحية» (5 Nov 2026). Such an account sees the screen without the rows it may not read.
-    if (fullCrmDataTabs.has(activeTab)) { if (mayReadLeads && mayReadClients) void loadFullCrmData(); }
-    else if (fullLeadTabs.has(activeTab)) { if (mayReadLeads) void loadFullLeads(); }
-    // «عملائي» for an employee reads a page at a time from the server: no full list, in the context or out of it.
-    else if (fullSubscriberTabs.has(activeTab) && !clientsArePaged) { if (mayReadClients) void loadFullSubscribers(); }
-    // Then the lists the screen reads that no longer come with the panel —
-    // every one of them for a screen nobody has listed yet (tabSiteLists.ts).
-    // After the full loads above, so a list a full load is bringing waits for it.
-    // An employee's version of a screen that pages from the server does not read the lists the administration's does.
-    const skipped = readsOwnPayments ? staffSkipsSiteLists(activeTab) : (usesStaffScopedData ? staffSkipsSiteLists(activeTab).filter(list => list !== 'orders') : []);
-    void ensureSiteLists(skipped.length ? listsForTab(activeTab).filter(list => !skipped.includes(list)) : listsForTab(activeTab));
-  }, [onProfilePage, activeTab, clientsArePaged, usesStaffScopedData, readsOwnPayments, mayReadLeads, mayReadClients, loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists]);
-
-  // The overlays (the follow-up drawer, «حجز / دفعة») read the server themselves: no list of leads or clients comes with them.
 
   const exportFilteredOrdersCsv = (rows: OrderItem[]) => exportOrdersCsv(rows);
 
-
-
-
-  // -- Content Hub sub-tab ---------------------------------------------------
-  // 'content_hub' itself means no page is open: the hub shows its grid of pages.
-  const [contentHubSubTab, setContentHubSubTabState] = useState<TabKey>('content_hub');
-  // Same shape as navigateToTab: the content-hub panels choose their sub-tab
-  // from data, so the name arrives as a string and is checked before it lands.
-  // Checked against the hub's own pages, not the sidebar: isTabKey knows only
-  // menu keys, and none of these is one — so every page but the default was
-  // refused, and «الشروط والسياسات», «عن المعهد», the footer and the ten page
-  // editors did nothing when clicked.
-  const setContentHubSubTab = useCallback((tab: string) => {
-    const page = CONTENT_HUB_TABS.find(t => t.key === tab);
-    if (page) { setContentHubSubTabState(page.key); return; }
-    if (isTabKey(tab)) { setContentHubSubTabState(tab); return; }
-    console.warn(`[dashboard] refused content-hub sub-tab: ${tab}`);
-  }, []);
-  // /dashboard/content_hub/<page> opens that page's editor — the settings hub
-  // links each part of the site straight to its editor — and /dashboard/content_hub
-  // alone is the grid of pages, so the sidebar entry and «كل الصفحات» land there.
-  useEffect(() => {
-    if (urlTab === 'content_hub' && urlParam && CONTENT_HUB_TABS.some(t => t.key === urlParam)) setContentHubSubTab(urlParam);
-    else if (urlTab === 'content_hub' && !urlParam) setContentHubSubTab('content_hub');
-  }, [urlTab, urlParam, setContentHubSubTab]);
-
-  // -- Staff Profile Modal ----------------------------------------------------
-
-  // -- Cert Requests filter state --------------------------------------------
-
-
-
-  const handleSubPayment = async (draft: PaymentDraft) => {
-    const { handleSubPaymentFn } = await import('../dashboardPaymentHandlers');
-    await handleSubPaymentFn(draft, {
-      subPayRow,
-      subscribers,
-      bundles,
-      courses,
-      recordSubscriberPayment,
-      reloadSubscribers,
-      notify,
-      currentStaff,
-    });
-  };
-
-  const handleLeadPayment = async (draft: PaymentDraft) => {
-    const { handleLeadPaymentFn } = await import('../dashboardPaymentHandlers');
-    await handleLeadPaymentFn(draft, {
-      leadPayRow,
-      bundles,
-      courses,
-      branchLabelMap,
-      recordSubscriberPayment,
-      reloadLeads,
-      reloadSubscribers,
-      notify,
-      currentStaff,
-      isAdmin,
-      isSalesOnly,
-      isDaqqiManager,
-      isReceptionDaqqi,
-      fetchSalesData,
-      setActiveTab,
-    });
-  };
+  // «قاعدة العملاء»'s book button (useClientDbBooking.ts) and the payment dialog's two saves (useDashboardPayments.ts).
+  const { handleClientDbBook } = useClientDbBooking({ toastShow, setSubPayRow, setSubPayDraft, setLeadPayRow, setLeadPayDraft });
+  const { handleSubPayment, handleLeadPayment } = useDashboardPayments({
+    notify,
+    subPayRow, leadPayRow, subscribers, bundles, courses, branchLabelMap, currentStaff,
+    isAdmin, isSalesOnly, isDaqqiManager, isReceptionDaqqi,
+    recordSubscriberPayment, reloadLeads, reloadSubscribers, fetchSalesData, setActiveTab,
+  });
 
   return {
     courses, bundles, therapists, subscribers, leads, siteDaqqiRounds, staffMembers, communityPosts,

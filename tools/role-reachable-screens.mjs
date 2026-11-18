@@ -27,7 +27,7 @@ const codeOnly = source => source
   .map(line => line.replace(/(^|\s)\/\/[^\n]*/, '$1'))
   .join('\n');
 
-const gates = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx'));
+const gates = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx') + '\n' + read('admin/pages/dashboard/tabPermissionMap.ts'));
 const navigation = codeOnly(read('admin/pages/dashboard/navigation.tsx'));
 const barsSource = codeOnly(read('admin/pages/dashboard/DashboardNavigation.tsx'));
 

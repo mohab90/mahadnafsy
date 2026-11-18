@@ -167,5 +167,5 @@ test('the scheduler asks, the admin card reads it, and the card is on the system
   
   const card = read('..', 'admin', 'components', 'SecretRotationCard.tsx');
   assert.match(card, /adminGet<RotationStatus>\('\/admin\/system\/secret-rotation'\)/);
-  assert.match(read('..', 'admin', 'pages', 'dashboard', 'tabs', 'SystemSettingsTab.tsx'), /<SecretRotationCard/);
+  assert.match(read('..', 'admin', 'pages', 'dashboard', 'tabs', 'system-settings', 'Security2FASection.tsx'), /<SecretRotationCard/);
 });

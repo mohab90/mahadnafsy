@@ -18,9 +18,9 @@ test('both certificate screens use the same selection bar and download an Excel 
   for (const file of ['CertRequestsTab.tsx', 'InstituteCertificatesPanel.tsx']) {
     const source = read(`${TABS}/${file}`);
     assert.match(source, /useRowPicker\(/, file);
-    assert.match(source, /<SelectionExportBar picker=\{picker\} shown=\{(filtered|shown)\.length\}/, file);
+    assert.match(source, /<SelectionExportBar picker=\{picker\} shown=\{(rows|shown)\.length\}/, file);
     assert.match(source, /exportToExcel\(/, file);
-    assert.match(source, /picker\.chosen\.length \? picker\.chosen : (filtered|shown)/, `${file}: the chosen rows, else everything shown`);
+    assert.match(source, /picker\.chosen\.length \? picker\.chosen : (rows|shown)/, `${file}: the chosen rows, else everything shown`);
     assert.match(source, /type="checkbox" checked=\{picker\.allSelected\}/, `${file}: a select-all box`);
   }
 });
@@ -35,14 +35,14 @@ test('the bar picks the first N shown and says how many are chosen', () => {
 });
 
 test('the sheet is the client\'s whole row and ends with the picture links', () => {
-  for (const [file, last] of [['CertRequestsTab.tsx', 'CERT_EXPORT_COLUMNS'], ['institute-certificates/instituteCertificateRules.ts', 'EXPORT_COLUMNS']]) {
+  for (const [file, last] of [['cert-requests/certRequestModel.ts', 'CERT_EXPORT_COLUMNS'], ['institute-certificates/instituteCertificateRules.ts', 'EXPORT_COLUMNS']]) {
     const source = read(`${TABS}/${file}`);
     const columns = source.slice(source.indexOf(`const ${last}`));
     const keys = [...columns.slice(0, columns.indexOf('];')).matchAll(/key: '(\w+)'/g)].map(match => match[1]);
     assert.deepEqual(keys.slice(-2), ['personalPhoto', 'idPhoto'], `${file} ends with the two links`);
     for (const wanted of ['client', 'clientCode', 'phone', 'nameEn']) assert.ok(keys.includes(wanted), `${file} has ${wanted}`);
   }
-  assert.ok(read(`${TABS}/CertRequestsTab.tsx`).includes("{ header: 'الرقم القومي / الهوية', key: 'idNumber'"));
+  assert.ok(read(`${TABS}/cert-requests/certRequestModel.ts`).includes("{ header: 'الرقم القومي / الهوية', key: 'idNumber'"));
 });
 
 

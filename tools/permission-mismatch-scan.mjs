@@ -84,7 +84,7 @@ const ROLE_PERMISSIONS = new Map();
 }
 
 // ── tabs: menu gate, and the component each renders ─────────────────────────
-const shared = read('admin/pages/dashboard/dashboardShared.tsx');
+const shared = read('admin/pages/dashboard/dashboardShared.tsx') + '\n' + read('admin/pages/dashboard/tabPermissionMap.ts');
 const TAB_GATES = new Map();
 for (const match of shared.matchAll(/\n {2}([a-z_0-9]+):\s*(\[[^\]]*\]|'[a-z_]+')/g)) {
   const permissions = [...match[2].matchAll(/'([a-z_]+)'/g)].map(m => m[1]);
@@ -113,7 +113,7 @@ const byBasename = new Map();
 for (const file of ADMIN_FILES) byBasename.set(path.basename(file, path.extname(file)), file);
 
 const apiWrapper = (() => {
-  const source = read('admin/lib/mysqlapi.ts');
+  const source = ['admin/lib/mysqlapi.ts', ...fs.readdirSync(path.join(ROOT, 'admin/lib/api')).sort().map(name => 'admin/lib/api/' + name)].map(read).join(String.fromCharCode(10));
   const map = new Map();
   for (const match of source.matchAll(/(\w+):\s*(?:async )?\([^)]*\)\s*=>\s*(\w*)\(?\s*`?'?([/][a-zA-Z0-9/_${}.:-]+)([\s\S]{0,120}?method:\s*'(\w+)')?/g)) {
     const helper = match[2] || '';

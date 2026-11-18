@@ -19,7 +19,7 @@ test('the sender of a transfer is read back by every payments screen', () => {
   const booking = read('api/routes/subscriber-payments.js');
   
   for (const screen of [
-    'admin/pages/dashboard/tabs/financial/PaymentsRegister.tsx',
+    'admin/pages/dashboard/tabs/financial/registers/RegisterTable.tsx',
     'admin/pages/dashboard/tabs/financial/PaymentReviewPanel.tsx',
     'admin/pages/dashboard/tabs/staff-payments/StaffPaymentsTab.tsx',
     'admin/pages/dashboard/tabs/orders/CollectionBookingsReview.tsx',
@@ -34,7 +34,7 @@ test('the operation number, sender and number are optional — typed, they trave
   
   // The three fields reach the server from every booking path.
   for (const file of [
-    'admin/pages/dashboard/dashboardPaymentHandlers.ts', 'admin/lib/createClientWithPayment.ts', 'admin/pages/dashboard/tabs/FinancialTab.tsx',
+    'admin/pages/dashboard/dashboardPaymentHandlers.ts', 'admin/lib/createClientWithPayment.ts', 'admin/pages/dashboard/tabs/financial/useIncomeForm.ts',
     'admin/pages/unified-client/useUnifiedClientPayments.ts', 'admin/pages/dashboard/tabs/daqqi/daqqiPayment.ts',
   ]) assert.match(read(file), /senderName: \w+\.senderName \|\| undefined|senderName: txnFields\.senderName/, file);
 });

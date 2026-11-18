@@ -1,4 +1,3 @@
-import { isCoursePayment } from '../../../lib/agreedPrice';
 import React, { useState, useCallback, useEffect } from 'react';
 import { cairoDateOnly, cairoWeekStart, cairoDaysAhead } from '../../../../shared/cairoDate';
 import { useNavigate } from 'react-router-dom';
@@ -49,6 +48,10 @@ import { buildDaqqiPaymentEntries } from './daqqi/daqqiPayment';
 import { useDaqqiRosterActions } from './daqqi/useDaqqiRosterActions';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { usePhysicalBranch } from '../../../lib/physicalBranch';
+import { useCoursePaths } from './daqqi/useCoursePaths';
+import { useBranchRounds } from './daqqi/useBranchRounds';
+import { useDokkiRooms } from './daqqi/useDokkiRooms';
+import { applyEditDraft, attendeesOf, buildNewRound, paidTowardsCourse } from './daqqi/roundBuilders';
 // The same payment screen as everywhere else. A booking taken at the Daqqi
 // desk used to open a separate 623-line copy of it.
 const PaymentModal = React.lazy(() => import('../../../components/PaymentModal'));
@@ -78,44 +81,17 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
   // «خلي مسار واحد اللى بيظهر تحت الكورسات … او اقدر اختار»: the one path
   // shown under each course, chosen by the Dokki manager for everyone.
   const physicalBranch = usePhysicalBranch();
-  const [coursePaths, setCoursePaths] = useState<Record<string, string>>({});
+  const { coursePaths, chooseCoursePath } = useCoursePaths(physicalBranch.key, notify);
   // «زر ادوس عليه يظهر الكورسات المنتهي … عشان الكورس المنتهيه استخدامها قليل جدا»
   // (9 Oct 2026): finished rounds are hidden until asked for, unless the status
   // filter names them.
   const [showFinished, setShowFinished] = useState(false);
   const [instituteCertsOpen, setInstituteCertsOpen] = useState(false);
-  useEffect(() => {
-    mysqlAdmin.adminGet<Record<string, string>>(`/admin/dokki/course-paths?branch=${physicalBranch.key}`)
-      .then(paths => setCoursePaths(paths || {}))
-      .catch(() => setCoursePaths({}));
-  }, [physicalBranch.key]);
   // The reception desk edits a round and houses clients; it does not start or finish one.
   const canChangeStatus = isAdmin || !String(currentStaff?.role || '').toLowerCase().startsWith('reception');
   const canChoosePath = isAdmin || currentStaff?.role === 'daqqi_manager' || currentStaff?.role === 'tagamoa_manager';
-  const chooseCoursePath = async (courseId: string, bundleId: string) => {
-    try {
-      setCoursePaths(await mysqlAdmin.adminPut<Record<string, string>>('/admin/dokki/course-paths', { courseId, bundleId, branch: physicalBranch.key }));
-    } catch (error) {
-      notify('error', error instanceof Error ? error.message : 'تعذر حفظ المسار');
-    }
-  };
-
   // The rounds of the branch this screen shows (lib/physicalBranch.tsx).
-  const sourceDaqqiRounds = React.useMemo(
-    () => (roundsOverride ?? ctxRounds).filter(round => (round.branch || 'DAQQI') === physicalBranch.key),
-    [roundsOverride, ctxRounds, physicalBranch.key],
-  );
-  const [attendanceCounts, setAttendanceCounts] = useState<Record<string, number>>({});
-  const daqqiRounds = React.useMemo(
-    () => sourceDaqqiRounds.map(round => ({
-      ...round,
-      attendees: round.attendees.map(attendee => {
-        const count = attendanceCounts[`${round.id}:${attendee.subscriberId}`];
-        return count === undefined ? attendee : { ...attendee, attendedLectures: count };
-      }),
-    })),
-    [sourceDaqqiRounds, attendanceCounts],
-  );
+  const { daqqiRounds, attendanceCounts, setAttendanceCounts } = useBranchRounds(roundsOverride, ctxRounds, physicalBranch.key);
   const doUpdateRound = async (round: DaqqiRound) =>
     onRoundUpdate ? (await onRoundUpdate(round)) !== false : ctxUpdateDaqqiRound(round);
   // A new round belongs to the branch it was made at.
@@ -188,22 +164,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     ...(daqqiTransferModal ? [daqqiTransferModal.subscriberId] : []),
   ]);
 
-  // physical_classrooms is where rooms live. GET /api/admin/dokki/classrooms
-  // is behind manage_daqqi, which is this screen's own gate.
-  const [daqqiRooms, setDaqqiRooms] = useState<{ name: string; capacity: number }[]>([]);
-  const reloadRooms = useCallback(async () => {
-    try {
-      const rows = await mysqlAdmin.adminGet<{ name?: string; capacity?: number }[]>('/admin/dokki/classrooms');
-      setDaqqiRooms((Array.isArray(rows) ? rows : [])
-        .map(row => ({ name: String(row.name || ''), capacity: Number(row.capacity) || 0 }))
-        .filter(room => room.name));
-    } catch {
-      // A room list that cannot be fetched is an empty dropdown, not a broken
-      // screen — the rest of the schedule works without it.
-      setDaqqiRooms([]);
-    }
-  }, []);
-  useEffect(() => { void reloadRooms(); }, [reloadRooms]);
+  const { daqqiRooms } = useDokkiRooms();
 
   // Creating a room needs a control on the round dialog, which is a separate
   // change: physical_classrooms is empty on production and POST
@@ -235,20 +196,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
       notify('error', 'الرجاء تعبئة جميع الحقول المطلوبة.');
       return;
     }
-    const instructor = therapists.find(t => t.id === daqqiDraft.instructorId);
-    const reception = staffMembers.find(s => s.id === daqqiDraft.receptionId);
-    const room = daqqiRooms.find(r => r.name === daqqiDraft.roomId);
-    const newRound: DaqqiRound = {
-      id: `daqqi-${Date.now()}`, code: '', // Server assigns code from DB to avoid UNIQUE KEY conflict
-      courseId: daqqiDraft.courseId, instructorId: daqqiDraft.instructorId,
-      instructorName: instructor?.name || '', receptionId: daqqiDraft.receptionId,
-      receptionName: reception?.name || '', dayOfWeek: daqqiDraft.dayOfWeek,
-      startDate: daqqiDraft.startDate, timeSlot: daqqiDraft.timeSlot,
-      room: daqqiDraft.roomId.trim() || undefined,
-      roomId: daqqiDraft.roomId.trim() || undefined, roomName: room?.name || daqqiDraft.roomId.trim() || undefined,
-      status: 'new', attendees: [],
-      createdAt: new Date().toISOString(),
-    };
+    const newRound = buildNewRound(daqqiDraft, therapists, staffMembers, daqqiRooms);
     setDaqqiPendingRound(newRound);
     setDaqqiSelectedAttendees(new Set());
     setDaqqiShowAllClients(false);
@@ -264,16 +212,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
       notify('error', 'تعذر تحميل العملاء المختارين.');
       return;
     }
-    const attendees = selSubs.map(s => {
-      // A refunded payment keeps its row and its positive amount, and a pending
-      // one is a receipt nobody has approved yet. Counting either as collected
-      // told reception «متبقي 0» for a client who has paid nothing. Same
-      // predicate as useOverviewDerived, ClientDbTab and FinancialTab.
-      const paid = (s.paymentHistory || []).reduce((sum, p) => (
-        p.currency === 'EGP' && (!p.status || p.status === 'paid') && isCoursePayment(p) ? sum + Number(p.amount) : sum
-      ), 0);
-      return { subscriberId: s.id, name: s.name, phone: s.phone, bookedAt: s.createdAt, amountPaid: paid };
-    });
+    const attendees = attendeesOf(selSubs);
     const round = { ...daqqiPendingRound, attendees };
     try {
       if (!await doAddRound(round)) throw new Error('Server rejected round');
@@ -304,9 +243,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
       ...round.attendees,
       ...newSubs.map(s => {
         const chosenCourseId = daqqiAddClientsCourseSel[s.id] || round.courseId;
-        const paid = (s.paymentHistory || [])
-          .filter(p => p.currency === 'EGP' && (!p.status || p.status === 'paid') && isCoursePayment(p) && (!p.courseId || p.courseId === chosenCourseId))
-          .reduce((sum, p) => sum + Number(p.amount), 0);
+        const paid = paidTowardsCourse(s.paymentHistory, chosenCourseId);
         return { subscriberId: s.id, name: s.name, phone: s.phone, bookedAt: s.createdAt || cairoDateOnly(), amountPaid: paid };
       }),
     ];
@@ -323,26 +260,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
   const handleSaveEditRound = async () => {
     const round = daqqiRounds.find(r => r.id === daqqiEditRoundId);
     if (!round) return;
-    const instructor = therapists.find(t => t.id === daqqiEditDraft.instructorId);
-    const reception = staffMembers.find(s => s.id === daqqiEditDraft.receptionId);
-    const room = daqqiRooms.find(r => r.name === daqqiEditDraft.roomId);
-    const saved = await doUpdateRound({
-      ...round,
-      courseId: daqqiEditDraft.courseId,
-      instructorId: daqqiEditDraft.instructorId,
-      instructorName: instructor?.name || '',
-      receptionId: daqqiEditDraft.receptionId,
-      receptionName: reception?.name || '',
-      dayOfWeek: daqqiEditDraft.dayOfWeek,
-      startDate: daqqiEditDraft.startDate,
-      timeSlot: daqqiEditDraft.timeSlot,
-      // Empty string, not undefined, so clearing the hall actually clears it —
-      // the API reads '' as "no room", while a dropped key would leave the old
-      // one in place and the round would keep holding a hall nobody chose.
-      room: daqqiEditDraft.roomId.trim(),
-      roomId: daqqiEditDraft.roomId.trim() || undefined,
-      roomName: room?.name || daqqiEditDraft.roomId.trim() || undefined,
-    });
+    const saved = await doUpdateRound(applyEditDraft(round, daqqiEditDraft, therapists, staffMembers, daqqiRooms));
     if (saved) {
       setDaqqiEditRoundId('');
       notify('success', 'تم تحديث الروند بنجاح.');

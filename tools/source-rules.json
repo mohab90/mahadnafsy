@@ -4870,7 +4870,7 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/tabs/financial/FinancialRefundsPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/refunds/useRefundRequests.ts",
     "must": {
      "source": "defaultValue: String\\(requested\\)",
      "flags": ""
@@ -5431,28 +5431,32 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MyWhatsappChannelPanel.tsx",
     "mustNot": {
      "source": "setInstanceId\\(''\\); setApiToken\\(''\\); setMetaPhoneId\\(''\\)",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/dashboard/tabs/messaging/MyWhatsappChannelPanel.tsx",
+     "admin/pages/dashboard/tabs/messaging/mine/MyChannelStatus.tsx",
+     "admin/pages/dashboard/tabs/messaging/mine/myChannelModel.ts"
+    ]
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MessagingChannelsPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/messaging/channels/channelModel.ts",
     "must": {
      "source": "patch\\.credentials = credentials; patch\\.mergeCredentials = true;",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MessagingChannelsPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/messaging/channels/ChannelRow.tsx",
     "must": {
      "source": "channel\\.provider === 'meta' && \\(",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MessagingChannelsPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/messaging/channels/ChannelRow.tsx",
     "must": {
      "source": "channel\\.kind === 'messenger' && \\(",
      "flags": ""
@@ -5473,11 +5477,15 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MyWhatsappChannelPanel.tsx",
     "mustNot": {
      "source": "catch \\{ notify\\('error', 'فشل الحفظ'\\); \\}",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/dashboard/tabs/messaging/MyWhatsappChannelPanel.tsx",
+     "admin/pages/dashboard/tabs/messaging/mine/MyChannelStatus.tsx",
+     "admin/pages/dashboard/tabs/messaging/mine/myChannelModel.ts"
+    ]
    }
   ],
   "class": "b"
@@ -6404,21 +6412,21 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/pages/Community.tsx",
+    "file": "client/lib/useCommunityActions.ts",
     "must": {
      "source": "await toggleCommunityPostLike\\(id\\)",
      "flags": ""
     }
    },
    {
-    "file": "client/pages/Community.tsx",
+    "file": "client/lib/useCommunityActions.ts",
     "must": {
      "source": "await addCommunityPostComment\\(postId,\\s*body\\.trim\\(\\)\\)",
      "flags": ""
     }
    },
    {
-    "file": "client/pages/Community.tsx",
+    "file": "client/lib/useCommunityActions.ts",
     "must": {
      "source": "await addCommunityPost\\(",
      "flags": ""
@@ -6677,14 +6685,14 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/financeApi.ts",
     "must": {
      "source": "\\/admin\\/financial\\/balance-sheet\\?asOf=",
      "flags": ""
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/financeApi.ts",
     "must": {
      "source": "\\/admin\\/financial\\/cash-flow\\?from=",
      "flags": ""
@@ -6719,21 +6727,21 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useLedgerPnl.ts",
     "must": {
      "source": "const totalRevenueEGP = ledgerAllPnl\\?\\.totalRevenue \\?\\? 0",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useLedgerPnl.ts",
     "must": {
      "source": "const gRevenue = ledgerFilteredPnl\\?\\.totalRevenue \\?\\? 0",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useLedgerPnl.ts",
     "mustNot": {
      "source": "ledgerAllPnl\\?\\.totalRevenue \\?\\? local",
      "flags": ""
@@ -6852,18 +6860,28 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/OnlineTeamTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-team/useOnlineTeam.ts",
     "must": {
-     "source": "listSalesTargets\\(month\\(\\)\\)",
+     "source": "listSalesTargets\\(cairoMonthOnly\\(\\)\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/OnlineTeamTab.tsx",
     "mustNot": {
      "source": "online_targets_|localStorage",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/dashboard/tabs/OnlineTeamTab.tsx",
+     "admin/pages/dashboard/tabs/online-team/CollectionMembersSection.tsx",
+     "admin/pages/dashboard/tabs/online-team/OnlineLoadSection.tsx",
+     "admin/pages/dashboard/tabs/online-team/OnlineMembersSection.tsx",
+     "admin/pages/dashboard/tabs/online-team/OnlineOverviewSection.tsx",
+     "admin/pages/dashboard/tabs/online-team/TargetsSection.tsx",
+     "admin/pages/dashboard/tabs/online-team/TeamBits.tsx",
+     "admin/pages/dashboard/tabs/online-team/onlineTeamModel.ts",
+     "admin/pages/dashboard/tabs/online-team/useOnlineTeam.ts"
+    ]
    },
    {
     "file": "admin/pages/dashboard/my-profile/MySettingsSection.tsx",
@@ -7615,18 +7633,34 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/shell/useDashboardModel.tsx",
+    "file": "admin/pages/dashboard/shell/useDashboardAccess.ts",
     "must": {
      "source": "return visibleMenu\\(groups, access\\.viewer\\);",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/shell/useDashboardModel.tsx",
     "mustNot": {
      "source": "masterResolvePermissions|canUseChannel\\(",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
+     "admin/pages/dashboard/shell/useDashboardModel.tsx",
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
+    ]
    },
    {
     "file": "admin/pages/dashboard/DashboardTabContainer.tsx",
@@ -7807,7 +7841,7 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/tabs/CourseWaitlistTab.tsx",
+    "file": "admin/pages/dashboard/tabs/course-waitlist/waitlistModel.ts",
     "must": {
      "source": "result\\?\\.notified",
      "flags": ""
@@ -7927,7 +7961,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/RecurringExpensesTab.tsx",
+    "file": "admin/pages/dashboard/tabs/recurring-expenses/recurringModel.ts",
     "must": {
      "source": "CATEGORY_LABELS[\\s\\S]{0,500}SALARIES",
      "flags": ""
@@ -8025,14 +8059,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/cert-requests/useCertRequests.ts",
     "must": {
      "source": "await mysqlAdmin\\.updateCertificateRequest",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/cert-requests/useCertRequests.ts",
     "must": {
      "source": "await mysqlAdmin\\.deleteCertificateRequest",
      "flags": ""
@@ -8060,14 +8094,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useFinancialRoute.ts",
     "must": {
      "source": "navigate\\(`\\/dashboard\\/\\$\\{routeTab\\}\\/\\$\\{value\\}`\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useFinancialRoute.ts",
     "must": {
      "source": "\\(!branchFilter \\|\\| BRANCH_SUB_TABS\\.includes\\(screen as FinancialSubTab\\)\\)",
      "flags": ""
@@ -8529,21 +8563,21 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/recruitmentApi.ts",
     "must": {
      "source": "listAllJoinUs:\\s+\\(\\) => allPages\\('\\/admin\\/join-us', 1000\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/transport.ts",
     "must": {
      "source": "async function allPages[\\s\\S]*?if \\(rows\\.length < pageSize\\) break;",
      "flags": ""
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/recruitmentApi.ts",
     "must": {
      "source": "joinUsInboxCounts:\\s+\\(form: 'staff' \\| 'teaching'\\) =>[\\s\\S]*?`\\/admin\\/join-us\\/counts\\?inbox=1&form=\\$\\{form\\}`",
      "flags": ""
@@ -8846,14 +8880,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/siteApi.ts",
     "must": {
      "source": "if \\(!admin \\|\\| adminContentRefused\\) return apiFetch<AR>\\('\\/content'\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/siteApi.ts",
     "must": {
      "source": "adminContentRefused = true",
      "flags": ""
@@ -9191,7 +9225,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/shell/useDashboardModel.tsx",
+    "file": "admin/pages/dashboard/shell/dashboardRoutes.ts",
     "must": {
      "source": "\\['staff_performance', RETIRED_STAFF_PERFORMANCE_TABS\\]",
      "flags": ""
@@ -9233,9 +9267,9 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MessagesHealthPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/messaging/health/healthModel.ts",
     "must": {
-     "source": "const canSwitch = isAdmin \\|\\| \\['admin', 'manager'\\]\\.includes",
+     "source": "isAdmin \\|\\| \\['admin', 'manager'\\]\\.includes",
      "flags": ""
     }
    },
@@ -9695,9 +9729,9 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/financial/PaymentsRegister.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/registers/registerModel.ts",
     "must": {
-     "source": "if \\(byNumber\\) params\\.set\\('sort', 'number'\\);",
+     "source": "if \\(f\\.byNumber\\) params\\.set\\('sort', 'number'\\);",
      "flags": ""
     }
    },
@@ -9737,7 +9771,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/paymentsApi.ts",
     "must": {
      "source": "updatePaymentStatus: \\(id: string, status: 'paid' \\| 'failed' \\| 'pending', reviewNote\\?: string, paymentMethod\\?: string, transfer\\?: \\{ transferId: string \\} \\| \\{ transferIds: string\\[\\] \\}\\)",
      "flags": ""
@@ -9745,7 +9779,7 @@
     "code": true
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/paymentsApi.ts",
     "must": {
      "source": "JSON\\.stringify\\(\\{ status, reviewNote, paymentMethod, \\.\\.\\.\\(transfer \\? \\{ transfer \\} : \\{\\}\\) \\}\\)",
      "flags": ""
@@ -9879,7 +9913,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/shell/useDashboardModel.tsx",
+    "file": "admin/pages/dashboard/shell/useDashboardLoading.ts",
     "must": {
      "source": "if \\(onProfilePage\\) return;",
      "flags": ""
@@ -10019,7 +10053,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/financial/FinancialRefundsPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/refunds/useRefundRequests.ts",
     "must": {
      "source": "ticket-history",
      "flags": ""
@@ -10040,7 +10074,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "online_clients: +'view_subscribers'",
      "flags": ""
@@ -10346,7 +10380,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useIncomeForm.ts",
     "must": {
      "source": "transactionId: draft\\.transactionId \\|\\| undefined,",
      "flags": ""
@@ -10360,7 +10394,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useIncomeForm.ts",
     "mustNot": {
      "source": "note: \\[draft\\.note, draft\\.transactionId\\]",
      "flags": ""
@@ -10430,7 +10464,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/CertPricingTab.tsx",
     "must": {
      "source": "label: t\\.label,",
      "flags": ""
@@ -10522,7 +10556,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx",
+    "file": "admin/pages/dashboard/tabs/daqqi/useDokkiRooms.ts",
     "must": {
      "source": "adminGet<[^>]*>\\('\\/admin\\/dokki\\/classrooms'\\)",
      "flags": ""
@@ -10551,7 +10585,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/system-settings/useSystemSettings.ts",
     "must": {
      "source": "if \\(!Object\\.keys\\(patch\\)\\.length\\) \\{",
      "flags": ""
@@ -10566,7 +10600,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/system-settings/CustomerPaymentChannels.tsx",
     "must": {
      "source": "const CustomerPaymentChannels",
      "flags": ""
@@ -10576,13 +10610,13 @@
    {
     "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
     "must": {
-     "source": "active === 'payment_methods' && \\(",
+     "source": "active === 'payment_methods' && <CustomerPaymentChannels",
      "flags": ""
     },
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/system-settings/useSystemSettings.ts",
     "must": {
      "source": "sys-config\\?section=payment_gateway",
      "flags": ""
@@ -10590,7 +10624,7 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/system-settings/useSystemSettings.ts",
     "must": {
      "source": "const merged: GatewayConfig = \\{",
      "flags": ""
@@ -10598,7 +10632,7 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/system-settings/useSystemSettings.ts",
     "must": {
      "source": "\\.\\.\\.\\(current\\?\\.manual \\|\\| \\{\\}\\),",
      "flags": ""
@@ -10620,7 +10654,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/BranchAddForm.tsx",
     "must": {
      "source": "adminGet<ClassroomRow\\[\\]>\\('\\/admin\\/dokki\\/classrooms'\\)",
      "flags": ""
@@ -10628,7 +10662,7 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/BranchAddForm.tsx",
     "must": {
      "source": "saveDokkiClassroom\\(\\{\\s*\\n\\s*name, capacity",
      "flags": ""
@@ -10643,7 +10677,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/BranchAddForm.tsx",
     "must": {
      "source": "replace\\(\\/\\^branch\\[-_\\]\\/, ''\\)",
      "flags": ""
@@ -10651,7 +10685,7 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/BranchAddForm.tsx",
     "must": {
      "source": "is_active: 0,",
      "flags": ""
@@ -10887,7 +10921,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/App.tsx",
+    "file": "client/shell/SiteExtras.tsx",
     "must": {
      "source": "const NotFound: React\\.FC = \\(\\) => \\{[\\s\\S]{0,160}useSeo\\(\\{ title: 'الصفحة غير موجودة \\| معهد الدراسات النفسية', noindex: true \\}\\);",
      "flags": ""
@@ -10936,14 +10970,14 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/ActivityTab.tsx",
+    "file": "admin/pages/dashboard/tabs/activity-log/useActivityLog.ts",
     "must": {
-     "source": "\\/admin\\/activity-logs\\?\\$\\{params\\}",
+     "source": "\\/admin\\/activity-logs\\?\\$\\{logQuery\\(filters, offset\\)\\}",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/ActivityTab.tsx",
+    "file": "admin/pages/dashboard/tabs/activity-log/activityColumns.tsx",
     "must": {
      "source": "header: 'القسم'",
      "flags": ""
@@ -11973,7 +12007,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/clientsApi.ts",
     "must": {
      "source": "getOnlineUsers: .*'\\/admin\\/online-users'",
      "flags": ""
@@ -12008,7 +12042,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "ratings: {12}'manage_daqqi',",
      "flags": ""
@@ -12890,7 +12924,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useFinancialRoute.ts",
     "must": {
      "source": "const defaultScreen: FinancialSubTab = !aggregate \\? 'overview' : branchFilter \\? 'boxes' : 'cockpit';",
      "flags": ""
@@ -13034,7 +13068,7 @@
     }
    },
    {
-    "file": "client/App.tsx",
+    "file": "client/shell/SiteExtras.tsx",
     "must": {
      "source": "instituteWhatsApp\\(",
      "flags": ""
@@ -14940,14 +14974,14 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useLedgerPnl.ts",
     "must": {
      "source": "mysqlAdmin\\.getFinancialPnl",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useLedgerPnl.ts",
     "must": {
      "source": "ledgerAllPnl\\?\\.totalRevenue",
      "flags": ""
@@ -15577,21 +15611,21 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatsView.tsx",
     "must": {
      "source": "const wantedPhone = openTarget \\? openTarget\\.phone : params\\.get\\('phone'\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatHeader.tsx",
     "must": {
      "source": "<WhatsAppContextCard context=\\{context\\} \\/>",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatListPanel.tsx",
     "must": {
      "source": "chat\\.courseLabel",
      "flags": ""
@@ -15696,21 +15730,21 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "join_us: {12}\\['view_join_us', 'branch_hr'\\]",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "interviews: {9}\\['view_hr', 'branch_hr'\\]",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "lecturer_applications: \\['view_join_us', 'branch_hr'\\]",
      "flags": ""
@@ -16386,14 +16420,14 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "marketing_hub:\\s+\\['manage_channel_settings', 'manage_automation'\\]",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/shell/useDashboardModel.tsx",
+    "file": "admin/pages/dashboard/shell/dashboardRoutes.ts",
     "must": {
      "source": "\\['marketing_hub', \\{ automation: 'automation' \\}\\]",
      "flags": ""
@@ -16631,7 +16665,7 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/paymentsApi.ts",
     "must": {
      "source": "\\.\\.\\.\\(staffId && !payment\\.staffId \\? \\{ staffId \\} : \\{\\}\\)",
      "flags": ""
@@ -17191,7 +17225,7 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/transport.ts",
     "must": {
      "source": "path\\.startsWith\\('\\/auth\\/update-password'\\)\\) return;",
      "flags": ""
@@ -17934,7 +17968,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/paymentsApi.ts",
     "must": {
      "source": "noteReceipt\\(answer\\)",
      "flags": ""
@@ -18004,14 +18038,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/recruitmentApi.ts",
     "must": {
      "source": "joinUsInboxCounts[\\s\\S]*?counts\\?inbox=1&form=",
      "flags": ""
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/recruitmentApi.ts",
     "must": {
      "source": "listJoinUsInbox[\\s\\S]*?paged: '1', inbox: '1'",
      "flags": ""
@@ -18158,7 +18192,7 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/paymentsApi.ts",
     "must": {
      "source": "updateOrderStatus: \\(id: string, status: string, reason\\?: string\\)",
      "flags": ""
@@ -18396,7 +18430,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "code": true,
     "must": {
      "source": "my_hr:\\s*null",
@@ -18813,21 +18847,21 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatsView.tsx",
     "must": {
      "source": "await loadMessages\\(active\\.jid, true\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/useReplyTemplates.ts",
     "must": {
      "source": "`\\$\\{API\\}\\/templates`",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/MessageThread.tsx",
     "must": {
      "source": "<Ticks status=\\{message\\.status\\} \\/>",
      "flags": ""
@@ -19154,7 +19188,7 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/siteApi.ts",
     "code": true,
     "must": {
      "source": "apiFetch<AR>\\('\\/content'\\)",
@@ -19757,7 +19791,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "staff_announcements: 'manage_staff'",
      "flags": ""
@@ -20198,32 +20232,39 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/cert-requests/certRequestModel.ts",
     "must": {
      "source": "shipped: +\\{ label: 'اتشحنت'",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/cert-requests/certRequestModel.ts",
     "must": {
      "source": "returned: +\\{ label: 'مرتجع'",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/cert-requests/useCertRequests.ts",
     "must": {
      "source": "mysqlAdmin\\.updateCertificateDetails",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
     "mustNot": {
      "source": "<table",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+     "admin/pages/dashboard/tabs/cert-requests/CertEditModal.tsx",
+     "admin/pages/dashboard/tabs/cert-requests/CertRequestCard.tsx",
+     "admin/pages/dashboard/tabs/cert-requests/CertRequestFilters.tsx",
+     "admin/pages/dashboard/tabs/cert-requests/certRequestModel.ts",
+     "admin/pages/dashboard/tabs/cert-requests/useCertRequests.ts"
+    ]
    }
   ],
   "class": "b"
@@ -20534,11 +20575,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/SalesDaqqiScheduleTab.tsx",
     "mustNot": {
      "source": "attendees|المحصّل|المتبقي|paymentHistory",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/dashboard/tabs/SalesDaqqiScheduleTab.tsx",
+     "admin/pages/dashboard/tabs/sales-daqqi-schedule/salesScheduleModel.ts"
+    ]
    }
   ],
   "class": "a"
@@ -20639,7 +20683,7 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/recruitmentApi.ts",
     "must": {
      "source": "joinUsFingerprint:\\s+\\(\\) => apiFetch<\\{ fingerprint: string \\}>\\('\\/admin\\/join-us\\/fingerprint'",
      "flags": ""
@@ -20716,7 +20760,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/clientsApi.ts",
     "must": {
      "source": "updateConsultation: \\(id: string, fields: \\{ status\\?: string; notes\\?: string; meeting_link\\?: string \\| null \\}\\)",
      "flags": ""
@@ -20821,11 +20865,30 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
     "mustNot": {
      "source": "saveOrder:",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/lib/mysqlapi.ts",
+     "admin/lib/api/accountsApi.ts",
+     "admin/lib/api/adminHttpApi.ts",
+     "admin/lib/api/base.ts",
+     "admin/lib/api/bootstrap.ts",
+     "admin/lib/api/catalogApi.ts",
+     "admin/lib/api/certificatesApi.ts",
+     "admin/lib/api/clientsApi.ts",
+     "admin/lib/api/daqqiApi.ts",
+     "admin/lib/api/financeApi.ts",
+     "admin/lib/api/leadsApi.ts",
+     "admin/lib/api/messagingApi.ts",
+     "admin/lib/api/overviewApi.ts",
+     "admin/lib/api/paymentsApi.ts",
+     "admin/lib/api/recruitmentApi.ts",
+     "admin/lib/api/siteApi.ts",
+     "admin/lib/api/staffApi.ts",
+     "admin/lib/api/transport.ts"
+    ]
    }
   ],
   "class": "b"
@@ -21143,28 +21206,28 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatHeader.tsx",
     "must": {
      "source": "<LeadStatusControl leadId=\\{context\\.lead\\.id\\}",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ComposerBar.tsx",
     "must": {
      "source": "<SuggestReplyButton jid=\\{active\\.jid\\}",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatsView.tsx",
     "must": {
      "source": "<ScheduledList jid=\\{active\\.jid\\}",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx",
+    "file": "admin/pages/dashboard/tabs/whatsapp/web/ChatsView.tsx",
     "must": {
      "source": "<CampaignDialog jids=\\{\\[\\.\\.\\.picked\\]\\}",
      "flags": ""
@@ -21393,8 +21456,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "arabicReason\\(String\\(detail\\.reason\\), ''\\)",
@@ -22252,8 +22327,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "salesOwnDaqqiRounds: siteDaqqiRounds,",
@@ -22263,8 +22350,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "salesOwnDaqqiRounds: salesOwnDaqqiRounds \\?\\? \\[\\],",
@@ -22274,8 +22373,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "setStaffScopedRounds: bulkSetDaqqiRounds,",
@@ -22859,8 +22970,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "navigate=\\{navigate\\}\\s+notify=\\{notify\\}",
@@ -22877,8 +23000,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "branchHrOnly && activeScreen === 'hr' \\? 'branch_hr' : activeScreen",
@@ -23379,8 +23514,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "pb-28",
@@ -23390,8 +23537,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "md:pb-8",
@@ -23714,8 +23873,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "isProfileTab\\(activeTab\\) && !currentStaff && \\([\\s\\S]{0,120}<OwnerProfilePage[\\s\\S]{0,200}isOwner=\\{isAdmin\\}",
@@ -23725,8 +23896,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "صفحات الموظف غير متاحة لحسابك",
@@ -23743,8 +23926,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "canViewDaqqiClients=\\{isDaqqiManager \\|\\| isReceptionDaqqi \\|\\| isSupport \\|\\| isAdmin\\}",
@@ -23923,8 +24118,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "canOpenTab=\\{canOpenTab\\}",
@@ -23941,8 +24148,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "void fetchSalesDataIfStale\\(110 \\* 1000\\)",
@@ -23952,8 +24171,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "void fetchSalesDataIfStale\\(2 \\* 60 \\* 1000\\)",
@@ -23963,8 +24194,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "visibilityState === 'visible'\\) void fetchSalesData\\(\\)",
@@ -24109,8 +24352,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "const page = CONTENT_HUB_TABS\\.find\\(t => t\\.key === tab\\)",
@@ -24120,8 +24375,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "urlTab === 'content_hub' && urlParam",
@@ -24131,8 +24398,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "activeTab === 'content_hub' && contentHubSubTab\\.startsWith\\('page_'\\)",
@@ -24317,8 +24596,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "\\n      <Suspense fallback=\\{null\\}>\\s*<DashboardQuickBooking",
@@ -24361,8 +24652,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "<StaffAnnouncementPopup \\/>",
@@ -24433,8 +24736,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "salesOwn(Leads|Subscribers|Orders)|setStaffScoped(Subscribers|Leads)|staffScreenReadsLists|wantsStaffLists",
@@ -24444,8 +24759,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "setStaffListsWanted\\(!isNonAdminStaff \\|\\| !staffScreenPagesFromServer\\(activeTab\\)\\);",
@@ -24462,8 +24789,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "const countsOwnFollowups = !!currentStaff && access\\.can\\('view_leads'\\);",
@@ -24480,8 +24819,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "<DashboardOnlineManagerPanels[^>]*summary=\\{onlineManagerSummary\\}",
@@ -24491,8 +24842,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "<MyProfilePage[^>]*(leads|subscribers)=",
@@ -24605,19 +24968,43 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
-     "source": "const branchHrOnly = \\['daqqi_manager', 'tagamoa_manager'\\]\\.includes\\(String\\(currentStaff\\?\\.role \\|\\| ''\\)\\.toLowerCase\\(\\)\\);",
+     "source": "isBranchHrOnly = \\(role: unknown\\): boolean => \\['daqqi_manager', 'tagamoa_manager'\\]\\.includes\\(String\\(role \\|\\| ''\\)\\.toLowerCase\\(\\)\\)",
      "flags": ""
     }
    },
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "branchHrOnly && activeScreen === 'hr' \\? 'branch_hr' : activeScreen",
@@ -25199,7 +25586,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "cx_team:\\s*\\['manage_inbox', 'view_perf_cx'\\]",
      "flags": ""
@@ -29050,7 +29437,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "online_clients:\\s*'view_subscribers'",
      "flags": ""
@@ -29222,7 +29609,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/transport.ts",
     "must": {
      "source": "setTimeout\\(r, RETRY_BACKOFF_MS\\)",
      "flags": ""
@@ -30277,8 +30664,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "lead-mig-",
@@ -30288,8 +30687,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "clientStatus\\s*===\\s*['\"]leads['\"]",
@@ -30299,8 +30710,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "markLeadsConverted\\(",
@@ -30315,7 +30738,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/clientsApi.ts",
     "must": {
      "source": "convertSubscriberToLead:[\\s\\S]*convert-to-lead",
      "flags": ""

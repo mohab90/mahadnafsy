@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { ROOT, read } = require('./support/repo');
+const { mysqlapiSource } = require('./_adminSplitSource');
 
 
 test('the admin\'s seed holds no clients, leads or staff', () => {
@@ -46,7 +47,7 @@ test('the Dokki screens ask the server for their clients; none streams the branc
   assert.doesNotMatch(groups, /branchSubscriberTabs/);
   const runtime = read('admin/context/site-data-hooks/useAdminDataRuntime.ts');
   assert.doesNotMatch(runtime, /loadBranchSubscribers|streamSubscribers/);
-  assert.doesNotMatch(read('admin/lib/mysqlapi.ts'), /streamSubscribers|streamPages|countSubscribers/);
+  assert.doesNotMatch(mysqlapiSource(), /streamSubscribers|streamPages|countSubscribers/);
   const routes = read('api/routes/admin/dokkiclients.js');
   for (const path of ['overview', 'candidates', 'clients']) {
     assert.ok(routes.includes(`/api/admin/dokki/${path}'`), path);

@@ -153,7 +153,7 @@ test('the screens that print a stored time go through the Cairo clock', () => {
   const renders = {
     'admin/pages/dashboard/tabs/leads/LeadTableModals.tsx': /\{cairoDateTime\(c\.date\)\}/,
     'admin/pages/dashboard/tabs/leads/QuickEditPanel.tsx': /\{cairoDateTime\(c\.date\)\}/,
-    'admin/pages/StaffProfile.tsx': /\{cairoDateTime\(c\.date\)\}/,
+    'admin/pages/staff-profile/StaffActivityTab.tsx':/\{cairoDateTime\(c\.date\)\}/,
     'admin/pages/unified-client/UnifiedClientCommunicationsPanel.tsx': /\{cairoDateTime\(comm\.date\)\}/,
     'admin/pages/dashboard/tabs/LiveStreamsTab.tsx': /\{cairoDateTime\(ls\.scheduledAt\)\}/,
     'client/components/student-dashboard/StudentLiveStreamsTab.tsx': /cairoDateTime\(value\)/,
@@ -168,7 +168,7 @@ test('every datetime input that is saved converts back to UTC', () => {
     'admin/pages/dashboard/tabs/LeadTable.tsx': /date: cairoInputToUtc\(contactDraft\.date\)/,
     'admin/pages/unified-client/useUnifiedClientCommunications.ts': /date: cairoInputToUtc\(draft\.date\)/,
     'admin/pages/dashboard/tabs/LiveStreamsTab.tsx': /scheduledAt: cairoInputToUtc\(lsDraft\.scheduledAt\)/,
-    'admin/pages/dashboard/tabs/messaging/WhatsappCampaignsPanel.tsx': /cairoInputToUtc\(draft\.scheduledAt\)/,
+    'admin/pages/dashboard/tabs/messaging/campaigns/campaignModel.ts': /cairoInputToUtc\(draft\.scheduledAt\)/,
     'admin/pages/dashboard/tabs/courses/CourseCohortsPanel.tsx': /cairoInputToUtc\(draft\.startsAt\)[\s\S]*cairoInputToUtc\(draft\.endsAt\)/,
     'admin/pages/dashboard/tabs/GrowthOpsSection.tsx': /cairoInputToUtc\(bookingStart\)[\s\S]*cairoInputToUtc\(bookingEnd\)/,
   };

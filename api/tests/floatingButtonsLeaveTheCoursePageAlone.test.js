@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { read, codeOnly } = require('./support/repo');
 
 test('the floating buttons carry the classes the sticky-bar rules address', () => {
-  const app = read('client/App.tsx');
+  const app = ['client/App.tsx', 'client/shell/LeadCaptureWidget.tsx', 'client/shell/SiteExtras.tsx'].map(read).join('\n');
   assert.match(app, /className="floating-action floating-inquiry fixed /);
   assert.match(app, /className="floating-action floating-wa fixed /);
 });

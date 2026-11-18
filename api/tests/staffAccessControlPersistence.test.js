@@ -67,7 +67,7 @@ test('sales-team management is its own permission, not a reporting one', () => {
 });
 
 test('menu groups are not opened by permissions every employee holds', () => {
-  const shared = read('..', 'admin', 'pages', 'dashboard', 'dashboardShared.tsx');
+  const shared = read('..', 'admin', 'pages', 'dashboard', 'dashboardShared.tsx') + read('..', 'admin', 'pages', 'dashboard', 'tabPermissionMap.ts');
   const map = shared.slice(shared.indexOf('const TAB_PERMISSION_MAP'));
   const body = map.slice(0, map.indexOf('\n};'));
   const entries = new Map(

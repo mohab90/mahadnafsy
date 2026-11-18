@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const read = relative => fs.readFileSync(path.join(__dirname, '..', '..', relative), 'utf8');
+const { whatsappWebSource } = require('./_adminSplitSource');
 
 // A stand-in database: every query is recorded, and answered by the first rule that matches its SQL.
 const { pool } = require('../lib/db');
@@ -119,7 +120,7 @@ test('the screen\'s buttons exist: timeline, hand-over, lead status, schedule, c
   
   
   
-  const page = read('admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx');
+  const page = whatsappWebSource();
   const tools = read('admin/components/WhatsAppChatTools.tsx');
   
   

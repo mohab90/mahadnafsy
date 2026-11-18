@@ -70,7 +70,7 @@ export function scanPermissionMatrix() {
   }
 
   const navigation = readFileSync(join(ROOT, 'admin/pages/dashboard/navigation.tsx'), 'utf8');
-  const dashboard = readFileSync(join(ROOT, 'admin/pages/dashboard/dashboardShared.tsx'), 'utf8');
+  const dashboard = readFileSync(join(ROOT, 'admin/pages/dashboard/dashboardShared.tsx'), 'utf8') + '\n' + readFileSync(join(ROOT, 'admin/pages/dashboard/tabPermissionMap.ts'), 'utf8');
   const frontendPermissions = readFileSync(join(ROOT, 'admin/constants/permissions.ts'), 'utf8');
   // Comments come out before the union is read. The declaration ends at the
   // first `;`, and the merged-menu refactor put a prose `;` in the comment

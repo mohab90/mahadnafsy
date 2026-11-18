@@ -25,7 +25,7 @@ const test = require('node:test');
 // A frozen clock: what the test reads as now is the same on every run and at every hour of the day.
 require('node:test').mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-04T10:00:00Z') });
 const assert = require('node:assert/strict');
-const { dashboardSource, paymentModalSource } = require('./_adminSplitSource');
+const { dashboardSource, paymentModalSource, whatsappWebSource } = require('./_adminSplitSource');
 const fs = require('fs');
 const path = require('path');
 const { ROOT, read } = require('./support/repo');
@@ -464,7 +464,7 @@ test('an unknown number is looked up again, and a lead can be registered from th
   db.reset([[/SELECT phone, lead_id, subscriber_id, matched_at FROM wa_web_chats/, [[{ phone: '201012345678', lead_id: 'L1', subscriber_id: null, matched_at: old }]]]]);
   assert.deepEqual(await store.matchChat('t', 'rep', 'j'), { leadId: 'L1', subscriberId: null });
   assert.equal(db.all(/FROM leads WHERE tenant_id=\?/).length, 0, 'a found number stays found');
-  const tab = read('admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx');
+  const tab = whatsappWebSource();
   
   
   

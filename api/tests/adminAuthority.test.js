@@ -51,7 +51,7 @@ test('the roles that carry full access are the two the product calls top', () =>
 
 
 test('the personal tabs are open to every staff member, and only those', () => {
-  const shared = fs.readFileSync(path.join(API, '..', 'admin', 'pages', 'dashboard', 'dashboardShared.tsx'), 'utf8');
+  const shared = fs.readFileSync(path.join(API, '..', 'admin', 'pages', 'dashboard', 'dashboardShared.tsx'), 'utf8') + fs.readFileSync(path.join(API, '..', 'admin', 'pages', 'dashboard', 'tabPermissionMap.ts'), 'utf8');
   for (const tab of ['staff_home', 'staff_settings', 'my_hr']) {
     assert.match(shared, new RegExp(`${tab}:\\s*null`), `${tab} still asks for a permission`);
   }
@@ -73,7 +73,7 @@ test('a team-performance key opens one team screen and nothing else', () => {
   // key that opened «فريق دقي» was manage_daqqi, which also opens the schedule,
   // the clients, the accounting and the waiting list — the smallest grant
   // available was the whole department. So each of these must stay small.
-  const shared = fs.readFileSync(path.join(API, '..', 'admin', 'pages', 'dashboard', 'dashboardShared.tsx'), 'utf8');
+  const shared = fs.readFileSync(path.join(API, '..', 'admin', 'pages', 'dashboard', 'dashboardShared.tsx'), 'utf8') + fs.readFileSync(path.join(API, '..', 'admin', 'pages', 'dashboard', 'tabPermissionMap.ts'), 'utf8');
   const start = shared.indexOf('const TAB_PERMISSION_MAP');
   const map = shared.slice(start, shared.indexOf('\n};', start));
   const opensFor = permission => [...map.matchAll(/^\s*([a-z_]+):\s*(null|\[[^\]]*\]|'[a-z_]+')/gm)]
@@ -168,7 +168,7 @@ test('each team screen has a figures-only source, and خدمة العملاء ha
   
 
   // And the new screen is reachable: a key, a route entry, a renderer.
-  const shared = read(path.join('..', 'admin', 'pages', 'dashboard', 'dashboardShared.tsx'));
+  const shared = read(path.join('..', 'admin', 'pages', 'dashboard', 'dashboardShared.tsx')) + read(path.join('..', 'admin', 'pages', 'dashboard', 'tabPermissionMap.ts'));
   
   
   // The team's daily report above it (TeamReportPanel), the scoreboard below.

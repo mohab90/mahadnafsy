@@ -12,6 +12,18 @@ export interface InstallmentsSummary {
 }
 interface Answer { summary: InstallmentsSummary; rows: SubscriberItem[]; total: number }
 
+/** What the three cards and the pager need: the outstanding and the overdue in pounds (each currency converted by the rate it is given), the overdue entries, and the pages of the list. */
+export function installmentFigures(summary: InstallmentsSummary | null, toEGP: (amount: number, currency: string) => number, total: number) {
+  const byCurrency = summary?.byCurrency ?? [];
+  const sum = (pick: (row: InstallmentsSummary['byCurrency'][number]) => number) => byCurrency.reduce((all, row) => all + toEGP(pick(row), row.currency), 0);
+  return {
+    totalOutstanding: sum(row => row.outstanding),
+    totalOverdue: sum(row => row.overdue),
+    overdueCount: byCurrency.reduce((all, row) => all + row.overdueEntries, 0),
+    pages: Math.max(1, Math.ceil(total / INSTALLMENTS_PAGE)),
+  };
+}
+
 const normalize = (row: SubscriberItem): SubscriberItem => ({ ...row, enrolledCourseIds: Array.isArray(row.enrolledCourseIds) ? row.enrolledCourseIds : [] });
 const path = (branch: string | undefined, limit: number, offset: number) =>
   `/admin/finance/installments?limit=${limit}&offset=${offset}${branch ? `&branch=${encodeURIComponent(branch)}` : ''}`;
@@ -20,9 +32,10 @@ const path = (branch: string | undefined, limit: number, offset: number) =>
  * «الأقساط»: what is owed, counted by the database over every client with a plan (api/lib/installmentsOverview.js), and the clients one page at a time.
  * It used to add up the plans of the first 500 clients the browser held. `page` is 0-based; asked again after any write (lib/crmChanged.ts).
  */
-export function useInstallmentsOverview(branch: string | undefined, page: number) {
-  const [state, setState] = useState<{ summary: InstallmentsSummary | null; rows: SubscriberItem[]; total: number; loading: boolean; failed: boolean }>(
-    { summary: null, rows: [], total: 0, loading: true, failed: false });
+export type InstallmentsOverview = { summary: InstallmentsSummary | null; rows: SubscriberItem[]; total: number; loading: boolean; failed: boolean };
+
+export function useInstallmentsOverview(branch: string | undefined, page: number): InstallmentsOverview {
+  const [state, setState] = useState<InstallmentsOverview>({ summary: null, rows: [], total: 0, loading: true, failed: false });
   const [stamp, setStamp] = useState(0);
   useEffect(() => {
     let current = true;

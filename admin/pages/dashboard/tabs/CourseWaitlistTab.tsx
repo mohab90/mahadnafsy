@@ -1,33 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Clock, Mail, Phone, Send, XCircle, Users, RefreshCw } from 'lucide-react';
+import { Clock, Users, RefreshCw } from 'lucide-react';
+import { WaitlistTable } from './course-waitlist/WaitlistTable';
+import { addRequest, enrolledText, readReply, statusMessage, waitingCount, type WaitlistEntry, type WaitlistReply, type WaitlistStatus } from './course-waitlist/waitlistModel';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useStaticData } from '../../../context/siteDataSlices';
 
 type Notify = (type: 'success' | 'error' | 'info' | 'warning', message: string) => void;
 interface Props { notify: Notify; }
-
-type WaitlistStatus = 'waiting' | 'notified' | 'enrolled' | 'cancelled';
-
-interface WaitlistEntry {
-  id: string;
-  subscriber_id: string | null;
-  name: string | null;
-  email: string | null;
-  phone: string | null;
-  position: number;
-  status: WaitlistStatus;
-  notified_at: string | null;
-  client_code: string | null;
-  created_at: string;
-}
-
-const STATUS_LABELS: Record<WaitlistStatus, string> = {
-  waiting: 'في الانتظار', notified: 'تم الإشعار', enrolled: 'مُسجَّل', cancelled: 'ملغى',
-};
-const STATUS_COLORS: Record<WaitlistStatus, string> = {
-  waiting: 'bg-amber-100 text-amber-800', notified: 'bg-blue-100 text-blue-800',
-  enrolled: 'bg-emerald-100 text-emerald-800', cancelled: 'bg-gray-100 text-gray-500',
-};
 
 // SUB-01: course_waitlist has a full working backend (list/add/notify) — it just
 // never had an admin screen. Seats that free up (unenrollment or refund) now
@@ -53,13 +32,11 @@ export default function CourseWaitlistTab({ notify }: Props) {
     if (!courseId) return;
     setLoading(true);
     try {
-      const data = await mysqlAdmin.adminGet<{ waitlist: WaitlistEntry[]; enrolled: number; max_students: number | null; available_spots: number | null }>(
+      const data = await mysqlAdmin.adminGet<WaitlistReply>(
         `/admin/courses/${encodeURIComponent(courseId)}/waitlist`
       );
-      setEntries(Array.isArray(data?.waitlist) ? data.waitlist : []);
-      setEnrolled(data?.enrolled ?? 0);
-      setMaxStudents(data?.max_students ?? null);
-      setAvailableSpots(data?.available_spots ?? null);
+      const reply = readReply(data);
+      setEntries(reply.entries); setEnrolled(reply.enrolled); setMaxStudents(reply.maxStudents); setAvailableSpots(reply.availableSpots);
     } catch { notify('error', 'فشل تحميل قائمة الانتظار'); }
     finally { setLoading(false); }
   }, [courseId, notify]);
@@ -67,13 +44,10 @@ export default function CourseWaitlistTab({ notify }: Props) {
   useEffect(() => { load(); }, [load]);
 
   const addEntry = async () => {
-    if (!addDraft.name.trim() || (!addDraft.email.trim() && !addDraft.phone.trim())) {
-      notify('error', 'أدخل الاسم وبريد إلكتروني أو رقم هاتف'); return;
-    }
+    const request = addRequest(addDraft);
+    if ('error' in request) { notify('error', request.error); return; }
     try {
-      await mysqlAdmin.adminPost(`/admin/courses/${encodeURIComponent(courseId)}/waitlist`, {
-        name: addDraft.name.trim(), email: addDraft.email.trim() || null, phone: addDraft.phone.trim() || null,
-      });
+      await mysqlAdmin.adminPost(`/admin/courses/${encodeURIComponent(courseId)}/waitlist`, request.payload);
       notify('success', 'تمت الإضافة لقائمة الانتظار');
       setAddDraft({ name: '', email: '', phone: '' });
       setShowAdd(false);
@@ -86,16 +60,8 @@ export default function CourseWaitlistTab({ notify }: Props) {
     try {
       const result = await mysqlAdmin.adminPatch<{ ok: boolean; notified?: boolean; reason?: string }>(
         `/admin/courses/${encodeURIComponent(courseId)}/waitlist/${id}`, { status, notify: alsoNotify });
-      // Only claim it was sent when the server says it queued something. An
-      // entry with a phone and no email is legitimate, and this used to report
-      // success and mark them contacted with nothing sent.
-      if (!alsoNotify) {
-        notify('success', `تم تحديث الحالة إلى: ${STATUS_LABELS[status]}`);
-      } else if (result?.notified) {
-        notify('success', 'تم إرسال إشعار توفر مقعد');
-      } else {
-        notify('error', 'لا يوجد بريد إلكتروني لهذا الاسم — تواصل معه يدويًا');
-      }
+      const message = statusMessage(status, alsoNotify, result);
+      notify(message.type, message.text);
       load();
     } catch { notify('error', 'فشل التحديث'); }
     finally { setBusyId(null); }
@@ -127,7 +93,7 @@ export default function CourseWaitlistTab({ notify }: Props) {
         {selectedCourse && (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
             <div className="bg-white/15 rounded-xl p-3 text-center">
-              <div className="text-xl font-black">{enrolled}{maxStudents != null ? ` / ${maxStudents}` : ''}</div>
+              <div className="text-xl font-black">{enrolledText(enrolled, maxStudents)}</div>
               <div className="text-xs text-indigo-200 mt-0.5">المسجَّلون</div>
             </div>
             <div className="bg-white/15 rounded-xl p-3 text-center">
@@ -135,7 +101,7 @@ export default function CourseWaitlistTab({ notify }: Props) {
               <div className="text-xs text-indigo-200 mt-0.5">مقاعد متاحة</div>
             </div>
             <div className="bg-white/15 rounded-xl p-3 text-center">
-              <div className="text-xl font-black">{entries.filter(e => e.status === 'waiting').length}</div>
+              <div className="text-xl font-black">{waitingCount(entries)}</div>
               <div className="text-xs text-indigo-200 mt-0.5">في قائمة الانتظار</div>
             </div>
           </div>
@@ -160,73 +126,7 @@ export default function CourseWaitlistTab({ notify }: Props) {
         </div>
       )}
 
-      <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
-        {loading ? (
-          <div className="flex items-center justify-center py-16"><RefreshCw size={24} className="animate-spin text-indigo-400" /></div>
-        ) : entries.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-gray-400">
-            <Clock size={36} className="mb-2 opacity-30" />
-            <p className="text-sm">لا يوجد أحد في قائمة الانتظار لهذا الكورس</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-gray-50 text-gray-500 text-xs font-semibold">
-                  <th className="px-4 py-3 text-right">#</th>
-                  <th className="px-4 py-3 text-right">الاسم</th>
-                  <th className="px-4 py-3 text-right">التواصل</th>
-                  <th className="px-4 py-3 text-right">الحالة</th>
-                  <th className="px-4 py-3 text-right">إجراء</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {entries.map(e => (
-                  <tr key={e.id} className="hover:bg-gray-50 transition">
-                    <td className="px-4 py-3 text-gray-400">{e.position}</td>
-                    <td className="px-4 py-3 font-medium text-gray-900">{e.name || '—'}{e.client_code && <span className="text-xs text-gray-400 mr-1">({e.client_code})</span>}</td>
-                    <td className="px-4 py-3">
-                      <div className="space-y-0.5">
-                        {e.email && <div className="flex items-center gap-1 text-gray-600 text-xs"><Mail size={11} />{e.email}</div>}
-                        {e.phone && <div className="flex items-center gap-1 text-gray-600 text-xs"><Phone size={11} />{e.phone}</div>}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold ${STATUS_COLORS[e.status]}`}>{STATUS_LABELS[e.status]}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      {busyId === e.id ? (
-                        <RefreshCw size={14} className="animate-spin text-gray-400" />
-                      ) : (
-                        <div className="flex gap-1">
-                          {(e.status === 'waiting' || e.status === 'notified') && (
-                            <button onClick={() => updateStatus(e.id, 'notified', true)}
-                              className="p-1 rounded-lg hover:bg-blue-50 text-blue-600 transition" title="إشعار بتوفر مقعد">
-                              <Send size={14} />
-                            </button>
-                          )}
-                          {e.status !== 'enrolled' && (
-                            <button onClick={() => updateStatus(e.id, 'enrolled')}
-                              className="p-1 rounded-lg hover:bg-emerald-50 text-emerald-600 transition" title="تسجيل">
-                              <Users size={14} />
-                            </button>
-                          )}
-                          {e.status !== 'cancelled' && (
-                            <button onClick={() => updateStatus(e.id, 'cancelled')}
-                              className="p-1 rounded-lg hover:bg-red-50 text-red-400 transition" title="إلغاء">
-                              <XCircle size={14} />
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <WaitlistTable entries={entries} loading={loading} busyId={busyId} onStatus={updateStatus} />
     </div>
   );
 }

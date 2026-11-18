@@ -35,4 +35,30 @@ function dashboardSource() {
   return ['admin/pages/Dashboard.tsx', ...parts].map(read).join('\n');
 }
 
-module.exports = { PAYMENT_MODAL, paymentModalSource, dashboardSource };
+/** «واتساب» (the rep's own WhatsApp): WhatsAppWebTab.tsx and the parts it was split into (whatsapp/web/), as one text. */
+function whatsappWebSource() {
+  const dir = path.join(ROOT, 'admin', 'pages', 'dashboard', 'tabs', 'whatsapp', 'web');
+  const parts = fs.readdirSync(dir).filter(name => /\.tsx?$/.test(name)).sort().map(name => `admin/pages/dashboard/tabs/whatsapp/web/${name}`);
+  return ['admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx', ...parts].map(read).join('\n');
+}
+
+/** The admin's API client: lib/mysqlapi.ts (the objects the screens call) and lib/api/ (the transport and one module per domain of mysqlAdmin), as one text. */
+function mysqlapiSource() {
+  const dir = path.join(ROOT, 'admin', 'lib', 'api');
+  const parts = fs.readdirSync(dir).filter(name => /\.ts$/.test(name)).sort().map(name => `admin/lib/api/${name}`);
+  return ['admin/lib/mysqlapi.ts', ...parts].map(read).join('\n');
+}
+
+/** A screen that is one file and a folder of parts, read back as one text: the file first, then every .ts/.tsx of the folder in name order. */
+function folderSource(mainFile, folder) {
+  const dir = path.join(ROOT, folder);
+  const parts = fs.readdirSync(dir).filter(name => /\.tsx?$/.test(name)).sort().map(name => `${folder}/${name}`);
+  return [mainFile, ...parts].map(read).join('\n');
+}
+const FIN = 'admin/pages/dashboard/tabs/financial';
+/** «الخزائن»: BoxesReportPanel.tsx and boxes/. */
+const boxesSource = () => folderSource(`${FIN}/BoxesReportPanel.tsx`, `${FIN}/boxes`);
+/** «سجل المدفوعات»: PaymentsRegister.tsx and registers/. */
+const registerSource = () => folderSource(`${FIN}/PaymentsRegister.tsx`, `${FIN}/registers`);
+
+module.exports = { PAYMENT_MODAL, paymentModalSource, dashboardSource, whatsappWebSource, mysqlapiSource, folderSource, boxesSource, registerSource };

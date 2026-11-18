@@ -29,19 +29,10 @@ import { useUnifiedClientCourseAccess } from './unified-client/useUnifiedClientC
 import { useUnifiedClientPayments } from './unified-client/useUnifiedClientPayments';
 import { useUnifiedClientLifecycleActions } from './unified-client/useUnifiedClientLifecycleActions';
 import { UnifiedClientHeroHeader } from './unified-client/UnifiedClientHeroHeader';
-import {
-  UnifiedClientSidebarFinancialCard,
-  UnifiedClientSidebarLeadCourseCard,
-  UnifiedClientSidebarActivityCard,
-  UnifiedClientSidebarCertificatesCard,
-  UnifiedClientSidebarDiscountCard,
-  UnifiedClientSidebarInstallmentsCard,
-  UnifiedClientSidebarLinkedSubscriberCard,
-  UnifiedClientSidebarNotesCard,
-  UnifiedClientSidebarPromoCard,
-  UnifiedClientSidebarProfileCard,
-  UnifiedClientSidebarQuickActions,
-} from './unified-client/UnifiedClientSidebarCards';
+import UnifiedClientSidebar from './unified-client/UnifiedClientSidebar';
+import { UnifiedClientPaymentsTab } from './unified-client/UnifiedClientPaymentsTab';
+import { OverdueInstallmentsBanner } from './unified-client/OverdueInstallmentsBanner';
+import { clientIdentity, clientLinkOf, consultationsOf, heroFigures, mergeCommunications, payIntent, roundsOfClient } from './unified-client/clientDerived';
 import { LeadItem, SubscriberItem, CommunicationRecord, UserSessionData } from '../types';
 import { useToast } from '../../shared/ui/Toast';
 import { cairoDay } from '../../shared/cairoDate';
@@ -85,11 +76,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   const { isCustomerService, isOnlineManager, canManageCourseAccess, canSeeCourses, canCorrectPayments, canSeeProofs, canDelete, canEditCertificateData } = useUnifiedClientPermissions({ isAdmin, currentStaff });
 
   const isSub = !!subscriber;
-  const clientName   = subscriber?.name   ?? lead?.name   ?? '';
-  const clientPhone  = subscriber?.phone  ?? lead?.phone  ?? '';
-  const clientEmail  = subscriber?.email  ?? lead?.email  ?? '';
-  const clientCode   = subscriber?.clientCode ?? subscriber?.id ?? lead?.clientCode ?? lead?.id ?? '';
-  const clientBranch = subscriber?.branch ?? lead?.branch;
+  const { name: clientName, phone: clientPhone, email: clientEmail, code: clientCode, branch: clientBranch } = clientIdentity(subscriber, lead);
 
   // ── link between lead ↔ subscriber ──────────────────────────────────────
   const { linkedSub, linkedLead } = useLinkedRecords(lead, subscriber);
@@ -132,36 +119,34 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   useEffect(() => { if ((location.state as { addCommunication?: boolean } | null)?.addCommunication) openContact(); }, [location.state, openContact]);
 
   // ?pay=cert:<request> (the certificates desk) or ?pay=now («حجز / دفع» in «بحث») opens the payment screen.
-  const payParam = new URLSearchParams(location.search).get('pay');
-  const payCertificate = payParam?.match(/^cert:(.+)$/)?.[1] || null;
+  const hasSubscriber = !!subscriber; const hasLead = !!lead;
+  const intent = React.useMemo(() => payIntent(location.search, hasSubscriber, hasLead), [location.search, hasSubscriber, hasLead]);
   const paymentState = useUnifiedClientPayments({
     lead, subscriber, subscribers: linkedSub ? [linkedSub] : [], staffMembers, currentStaff, authUser, courses, bundles,
     isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
     reloadLeads, reloadSubscribers,
   });
   const {
-    showLeadPayForm, setShowLeadPayForm, leadPayDraft, setLeadPayDraft,
-    showSubPayForm, setShowSubPayForm, payModalDraft, setPayModalDraft,
-    showPayDetailModal, setShowPayDetailModal,
+    setShowLeadPayForm,
     subInstallmentPlans,
-    todayStr: _todayStr, soon3Str: _soon3Str, instOverdueCount, instSoonCount,
-    leadPayments, leadPaidEGP, enrolledCourse, leadRemaining,
-    subHistory, confirmedHistory, subPaidTotals, otherPaidTotals, bookingMap, bookedCourseIds,
-    subRemainingEGP, discountBase,
+    instOverdueCount, instSoonCount,
+    leadPayments, leadPaidEGP, enrolledCourse, leadRemaining, todayStr: _todayStr, soon3Str: _soon3Str,
+    subHistory, subPaidTotals,
     settlementCurrency, settlementLabel,
-    handleAddLeadPayment, handlePayModalSubmit, openLegacyPaymentForm,
     openSubscriberPaymentForm,
     openLeadPaymentForm,
+    showLeadPayForm, leadPayDraft, setLeadPayDraft, handleAddLeadPayment,
+    showPayDetailModal, setShowPayDetailModal, otherPaidTotals, subRemainingEGP, confirmedHistory, bookingMap,
   } = paymentState;
   const openedCertificatePayment = React.useRef(false);
   useEffect(() => {
-    if ((!payCertificate && !(payParam === 'now' && (subscriber || lead))) || (payCertificate && !subscriber) || openedCertificatePayment.current) return;
+    if (!intent || openedCertificatePayment.current) return;
     openedCertificatePayment.current = true;
     setActiveTab('payments');
-    if (payCertificate) openSubscriberPaymentForm({ draft: { paymentType: 'certificate', certReqId: payCertificate, bookingType: 'installment' } });
+    if (intent.kind === 'certificate') openSubscriberPaymentForm({ draft: { paymentType: 'certificate', certReqId: intent.certReqId, bookingType: 'installment' } });
     else if (subscriber) openSubscriberPaymentForm();
     else openLeadPaymentForm();
-  }, [payCertificate, payParam, subscriber, lead, setActiveTab, openSubscriberPaymentForm, openLeadPaymentForm]);
+  }, [intent, subscriber, lead, setActiveTab, openSubscriberPaymentForm, openLeadPaymentForm]);
 
   const {
     showAccessModal, setShowAccessModal, showGrantFromCourses, setShowGrantFromCourses,
@@ -182,40 +167,16 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   });
 
   // ── payment proofs (client-uploaded receipts) ─────────────────────────────
-  const {
-    clientProofs,
-    clientProofsLoaded,
-    reviewingProofId,
-    reviewerNote,
-    proofImageUrl,
-    reviewLoading,
-    setReviewingProofId,
-    setReviewerNote,
-    loadClientProofs,
-    loadProofImage,
-    handleReviewProof,
-  } = useUnifiedClientPaymentProofs({
+  const proofState = useUnifiedClientPaymentProofs({
     isSubscriber: isSub && canSeeProofs,
     subscriber,
     reloadSubscribers,
   });
 
   const { pending: savedContacts, remember: rememberSavedContact } = useSavedContacts(subscriber?.id, subscriber?.communications || []);
-  const allComms: CommunicationRecord[] = [
-    ...((lead?.communications       || []).map(c => ({ ...c, _src: 'lead'       as const }))),
-    ...((subscriber?.communications || []).map(c => ({ ...c, _src: 'subscriber' as const }))),
-    ...savedContacts.map(c => ({ ...c, _src: 'subscriber' as const })),
-  ].sort((a, b) => b.date.localeCompare(a.date));
-
-  // consultations
-  const nm = clientName.trim().toLowerCase();
-  const ph = clientPhone.trim();
-  const subConsults = consultations.filter(c =>
-    c.clientName.trim().toLowerCase() === nm || (ph && c.clientPhone?.trim() === ph)
-  );
-
-  // daqqi
-  const subDaqqiRounds = subscriber ? (daqqiRounds || []).filter(r => r.attendees.some(a => a.subscriberId === subscriber.id)) : [];
+  const allComms: CommunicationRecord[] = mergeCommunications(lead, subscriber, savedContacts);
+  const subConsults = consultationsOf(consultations, clientName, clientPhone);
+  const subDaqqiRounds = roundsOfClient(daqqiRounds, subscriber?.id);
 
   // ─────────────────────────────── JSX ──────────────────────────────────────
   const tabs = buildUnifiedClientTabs({
@@ -234,8 +195,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
 
   // ── hero KPI calculations ─────────────────────────────────────────────────
   const lastCommDate = cairoDay(allComms[0]?.date) || null;
-  const heroPaidEGP = isSub ? subPaidTotals[settlementCurrency] : leadPaidEGP;
-  const heroCourseCount = isSub ? subscriber!.enrolledCourseIds.length : (enrolledCourse ? 1 : 0);
+  const { paid: heroPaidEGP, courses: heroCourseCount } = heroFigures({ isSub, subPaid: subPaidTotals[settlementCurrency], leadPaidEGP, enrolledCourseCount: subscriber?.enrolledCourseIds.length ?? 0, hasLeadCourse: !!enrolledCourse });
 
   return (
     <div className="min-h-screen bg-slate-50" dir="rtl">
@@ -261,7 +221,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
         onDashboard={() => goBack('/dashboard')}
         onList={() => navigate(isSub ? '/dashboard/subscribers' : '/dashboard')}
         onCopyClientLink={() => {
-          navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname.replace(/\/[^/]+$/, '')}#/client/${clientCode}`).catch(() => {});
+          navigator.clipboard.writeText(clientLinkOf(window.location.origin, window.location.pathname, clientCode)).catch(() => {});
           setCodeCopied(true);
           setTimeout(() => setCodeCopied(false), 2000);
         }}
@@ -291,132 +251,21 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
       />
 
       {/* ══ Overdue installments warning banner ══ */}
-      {isSub && instOverdueCount > 0 && (
-        <div className="bg-red-600 text-white px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 text-sm font-bold">
-            <span className="text-lg">🔴</span>
-            لدى هذا العميل {instOverdueCount} {instOverdueCount === 1 ? 'قسط متأخر' : 'أقساط متأخرة'} —
-            يجب المتابعة
-          </div>
-          <button onClick={() => setActiveTab('installments')}
-            className="text-xs bg-white text-red-700 font-bold px-3 py-1.5 rounded-lg hover:bg-red-50 transition flex-shrink-0">
-            عرض الأقساط ←
-          </button>
-        </div>
-      )}
+      {isSub && <OverdueInstallmentsBanner count={instOverdueCount} onOpen={() => setActiveTab('installments')} />}
 
       {/* ══ Body: sidebar + main ══ */}
       <div className="max-w-7xl mx-auto px-4 py-6 flex flex-col lg:flex-row gap-6">
 
         {/* ════════ LEFT SIDEBAR ════════ */}
-        <div className="w-full lg:w-72 flex-shrink-0 space-y-3">
-
-          <UnifiedClientSidebarProfileCard
-            isSub={isSub}
-            lead={lead}
-            subscriber={subscriber}
-            linkedLead={linkedLead}
-            clientName={clientName}
-            clientPhone={phoneShown(clientPhone)}
-            clientEmail={clientEmail}
-            clientBranch={clientBranch}
-          />
-
-          {/* ── 2. Financial summary (subscriber) ── */}
-          {isSub && subscriber && (
-            <UnifiedClientSidebarFinancialCard
-              subscriber={subscriber}
-              courses={courses}
-              bundles={bundles}
-              settlementCurrency={settlementCurrency}
-              subPaidTotals={subPaidTotals}
-              subRemainingEGP={subRemainingEGP}
-              otherPaid={otherPaidTotals[settlementCurrency]}
-              settlementLabel={settlementLabel}
-              onOpenDetails={() => setShowPayDetailModal(true)}
-            />
-          )}
-
-          {/* ── 2b. Lead course (lead only) ── */}
-          {!isSub && (
-            <UnifiedClientSidebarLeadCourseCard
-              lead={lead}
-              enrolledCourse={enrolledCourse}
-              leadPaidEGP={leadPaidEGP}
-              leadRemaining={leadRemaining}
-              settlementLabel={settlementLabel}
-            />
-          )}
-
-          {/* ── 3. Installment alerts ── */}
-          <UnifiedClientSidebarInstallmentsCard
-            plans={subInstallmentPlans}
-            courses={courses}
-            todayStr={_todayStr}
-            overdueCount={instOverdueCount}
-            soonCount={instSoonCount}
-            onOpen={() => setActiveTab('installments')}
-          />
-
-          <UnifiedClientSidebarCertificatesCard
-            certificates={activeSubCerts}
-            extraRequests={extraReqs}
-            courses={courses}
-          />
-
-          <UnifiedClientSidebarActivityCard
-            subscriber={subscriber}
-            sessionData={sessionData}
-            getCourseLectures={getCourseLectures}
-            allComms={allComms}
-            installmentPlans={subInstallmentPlans}
-            todayStr={_todayStr}
-            settlementCurrency={settlementCurrency}
-            settlementLabel={settlementLabel}
-          />
-
-          <UnifiedClientSidebarQuickActions
-            isSub={isSub}
-            onAddCommunication={() => { setActiveTab('communications'); openContact(); }}
-            onSubscriberPayment={() => { setActiveTab('payments'); openSubscriberPaymentForm(); }}
-            onLeadPayment={openLeadPaymentForm}
-            onLegacyPayment={openLegacyPaymentForm}
-            onInstallmentPlan={() => setActiveTab('installments')}
-            onEdit={() => { setEditing(!editing); setActiveTab('edit'); }}
-            onCertificateData={openCertificateData}
-          />
-
-          <UnifiedClientSidebarNotesCard quickNote={quickNote} onSaveQuickNote={saveQuickNote} />
-
-          {/* ── 8. Promo code (lead only) ── */}
-          {!isSub && lead && (
-            <UnifiedClientSidebarPromoCard
-              lead={lead}
-              promoCopied={promoCopied}
-              onCopyPromo={() => { navigator.clipboard.writeText(lead.promoCode!).then(() => { setPromoCopied(true); setTimeout(() => setPromoCopied(false), 2000); }).catch(() => {}); }}
-              onGeneratePromo={handleGeneratePromo}
-            />
-          )}
-
-          {/* ── 9. Discount quick-setter (subscriber only) ── */}
-          {isSub && discountBase > 0 && (
-            <UnifiedClientSidebarDiscountCard
-              subscriber={subscriber}
-              discountBase={discountBase}
-              settlementLabel={settlementLabel}
-              onUpdateDiscount={(discount) => updateSubscriber({ ...subscriber!, discount }, ['discount'])}
-            />
-          )}
-
-          {/* ── 10. Linked subscriber cross-link (lead view only) ── */}
-          {!isSub && linkedSub && (
-            <UnifiedClientSidebarLinkedSubscriberCard
-              linkedSub={linkedSub}
-              onOpen={() => navigate(`/client/${linkedSub.clientCode || linkedSub.id}`)}
-            />
-          )}
-
-        </div>
+        <UnifiedClientSidebar
+          isSub={isSub} lead={lead} subscriber={subscriber} linkedLead={linkedLead} linkedSub={linkedSub}
+          clientName={clientName} clientPhone={clientPhone} clientEmail={clientEmail} clientBranch={clientBranch}
+          courses={courses} bundles={bundles} payments={paymentState} certificates={activeSubCerts} extraRequests={extraReqs}
+          allComms={allComms} getCourseLectures={getCourseLectures} quickNote={quickNote} onSaveQuickNote={saveQuickNote}
+          promo={{ copied: promoCopied, setCopied: setPromoCopied, onGenerate: handleGeneratePromo }}
+          editing={editing} setEditing={setEditing} setActiveTab={setActiveTab} openContact={openContact}
+          openCertificateData={openCertificateData} updateSubscriber={updateSubscriber}
+        />
 
         {/* ════════ MAIN CONTENT ════════ */}
         <div className="flex-1 min-w-0">
@@ -469,57 +318,10 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
 
               {/* ══ 💳 الدفعات ══ */}
               {activeTab === 'payments' && (
-                <div id="section-payments" className="space-y-3">
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="w-1 h-5 rounded-full bg-emerald-500 flex-shrink-0" />
-                    <h3 className="font-extrabold text-gray-800 text-sm flex items-center gap-2 flex-1">
-                      <CreditCard size={14} className="text-emerald-500" /> الدفعات والمعاملات
-                    </h3>
-                    <span className="text-[11px] font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">{isSub ? subHistory.length : leadPayments.length}</span>
-                  </div>
-                  {/* ── Subscriber payment form ── */}
-                  {isSub && subscriber && (
-                    <UnifiedClientSubscriberPaymentsPanel
-                      subscriber={subscriber}
-                      courses={courses}
-                      clientName={clientName}
-                      showSubPayForm={showSubPayForm}
-                      payModalDraft={payModalDraft}
-                      setPayModalDraft={setPayModalDraft}
-                      onShowPaymentForm={openSubscriberPaymentForm}
-                      onClosePaymentForm={() => setShowSubPayForm(false)}
-                      onPaymentSubmit={handlePayModalSubmit}
-                      subPaidTotals={subPaidTotals}
-                      subRemainingEGP={subRemainingEGP}
-                      settlementCurrency={settlementCurrency}
-                      settlementLabel={settlementLabel}
-                      bookedCourseIds={bookedCourseIds}
-                      bookingMap={bookingMap}
-                      confirmedHistory={confirmedHistory}
-                      subHistory={subHistory}
-                      clientProofs={clientProofs}
-                      clientProofsLoaded={clientProofsLoaded}
-                      reviewingProofId={reviewingProofId}
-                      reviewerNote={reviewerNote}
-                      proofImageUrl={proofImageUrl}
-                      reviewLoading={reviewLoading}
-                      setReviewingProofId={setReviewingProofId}
-                      setReviewerNote={setReviewerNote}
-                      loadClientProofs={loadClientProofs}
-                      loadProofImage={loadProofImage}
-                      handleReviewProof={handleReviewProof}
-                      bundles={bundles} notify={notify} canCorrectPayments={canCorrectPayments} onPaymentsChanged={reloadSubscribers} />
-                  )}
-
-                  {/* ── Lead payment form ── */}
-                  {!isSub && (
-                    <UnifiedClientLeadPaymentsPanel
-                      payments={leadPayments}
-                      showForm={showLeadPayForm}
-                      onShowForm={openLeadPaymentForm}
-                    />
-                  )}
-                </div>
+                <UnifiedClientPaymentsTab
+                  isSub={isSub} subscriber={subscriber} lead={lead} clientName={clientName} courses={courses} bundles={bundles}
+                  payments={paymentState} proofs={proofState} notify={notify} canCorrectPayments={canCorrectPayments} onPaymentsChanged={reloadSubscribers}
+                />
               )}
 
               {/* ══ 🎓 الكورسات ══ */}

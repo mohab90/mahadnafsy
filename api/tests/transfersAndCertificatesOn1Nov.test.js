@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { hasPermission, PERMISSIONS } = require('../constants/permissions');
 const { ROOT, read } = require('./support/repo');
+const { mysqlapiSource, dashboardSource } = require('./_adminSplitSource');
 
 
 test('confirming transfers is its own permission: customer service has it, sales and collection do not, and it opens no finance screen', () => {
@@ -56,7 +57,7 @@ test('the online manager sees the transfers that arrived and can add one', () =>
 });
 
 test('a refused permission reads in Arabic with what it is called, not «Permission denied: manage_financial»', () => {
-  const api = read('admin/lib/mysqlapi.ts');
+  const api = mysqlapiSource();
   assert.match(api, /function arabicRefusal\(message: unknown\): string/);
   assert.match(api, /throw new Error\(res\.status === 403 \? arabicRefusal\(b\.error\)/);
 });
@@ -80,7 +81,7 @@ test('customer service confirms transfers even when its saved grid never had the
 });
 
 test('whoever confirms transfers reads the real payments list with its statuses, not their own 500 paid rows', () => {
-  const model = read('admin/pages/dashboard/shell/useDashboardModel.tsx');
+  const model = dashboardSource();
   assert.match(model, /const confirmsTransfers = access\.can\('confirm_transfers'\) \|\| access\.can\('manage_financial'\);/);
   // the administration's desk and the confirmers' are the server's page of the real list, statuses included; the employee who keeps their own accounts reads a page of their
   // own clients' payments with the database's counts (no 500 rows held in the browser, none of them forced to «paid»)

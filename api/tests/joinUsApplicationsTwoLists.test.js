@@ -145,7 +145,7 @@ test('the Dokki manager is shown the applications and interviews screens', () =>
   
   // The employees' interviews are the page; the lecturers' are a tab of «انضمام المحاضرين».
   
-  const shared = read('admin/pages/dashboard/dashboardShared.tsx');
+  const shared = read('admin/pages/dashboard/dashboardShared.tsx') + read('admin/pages/dashboard/tabPermissionMap.ts');
   
   
   

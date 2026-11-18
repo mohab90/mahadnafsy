@@ -3,52 +3,11 @@ import { cairoDateOnly } from '../../../../shared/cairoDate';
 import { ChevronDown, ChevronRight, Download } from 'lucide-react';
 import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
 import { usePhysicalBranch } from '../../../lib/physicalBranch';
-
-interface AttendeeRow {
-  subscriberId: string;
-  name: string;
-  phone: string;
-  bookedAt: string;
-  archived?: boolean;
-  amountPaid: number;
-  attendedLectures: number;
-  absentLectures: number;
-  attendancePct: number | null;
-}
-
-interface RoundReport {
-  id: string;
-  code: string;
-  courseId: string;
-  instructorName: string;
-  receptionName: string;
-  dayOfWeek: string;
-  startDate: string;
-  timeSlot: string;
-  status: string;
-  totalSessions: number;
-  attendeeCount: number;
-  archivedAttendeeCount?: number;
-  attendees: AttendeeRow[];
-}
-
-const STATUS_AR: Record<string, string> = { new: 'جديدة', active: 'نشطة', finished: 'منتهية' };
-const STATUS_COLOR: Record<string, string> = {
-  new: 'bg-blue-100 text-blue-700',
-  active: 'bg-emerald-100 text-emerald-700',
-  finished: 'bg-gray-100 text-gray-600',
-};
-
-function pctColor(pct: number | null): string {
-  if (pct === null) return 'text-gray-400';
-  if (pct >= 80) return 'text-emerald-600 font-bold';
-  if (pct >= 60) return 'text-yellow-600 font-semibold';
-  return 'text-red-600 font-bold';
-}
+import { pctBarColor, pctColor, reportQuery, searchRounds, STATUS_AR, STATUS_COLOR, summaryOf, toggledSet, type RoundReport } from './daqqi-attendance/attendanceModel';
 
 function pctBar(pct: number | null) {
   const v = pct ?? 0;
-  const color = v >= 80 ? 'bg-emerald-500' : v >= 60 ? 'bg-yellow-500' : 'bg-red-500';
+  const color = pctBarColor(pct);
   return (
     <div className="w-24 h-2 bg-gray-200 rounded-full overflow-hidden inline-block align-middle ml-1">
       <div className={`h-full rounded-full ${color}`} style={{ width: `${v}%` }} />
@@ -73,7 +32,7 @@ export default function DaqqiAttendanceTab({ notify }: { notify: (msg: string, t
     setLoading(true);
     try {
       // This branch's rounds only — Dokki's, or Tagamoa's (lib/physicalBranch.tsx).
-      const qs = `?branch=${physicalBranch.key}${statusFilter ? `&status=${statusFilter}` : ''}`;
+      const qs = reportQuery(physicalBranch.key, statusFilter);
       const r = await fetch(`/api/admin/daqqi/attendance-report${qs}`, { credentials: 'include', headers: adminAuthHeaders() });
       if (!r.ok) throw new Error(await r.text());
       setRounds(await r.json());
@@ -87,11 +46,7 @@ export default function DaqqiAttendanceTab({ notify }: { notify: (msg: string, t
   useEffect(() => { load(); }, [load]);
 
   const toggleExpand = (id: string) => {
-    setExpanded(prev => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
+    setExpanded(prev => toggledSet(prev, id));
   };
 
   const expandAll = () => setExpanded(new Set(rounds.map(r => r.id)));
@@ -99,7 +54,7 @@ export default function DaqqiAttendanceTab({ notify }: { notify: (msg: string, t
 
   const handleExport = async () => {
     // This branch's rounds only — Dokki's, or Tagamoa's (lib/physicalBranch.tsx).
-      const qs = `?branch=${physicalBranch.key}${statusFilter ? `&status=${statusFilter}` : ''}`;
+      const qs = reportQuery(physicalBranch.key, statusFilter);
     const url = `/api/admin/daqqi/attendance-export${qs}`;
     try {
       const r = await fetch(url, { credentials: 'include', headers: adminAuthHeaders() });
@@ -114,21 +69,8 @@ export default function DaqqiAttendanceTab({ notify }: { notify: (msg: string, t
     }
   };
 
-  const q = search.trim().toLowerCase();
-  const filtered = q
-    ? rounds.filter(r =>
-        r.code.toLowerCase().includes(q) ||
-        r.instructorName.toLowerCase().includes(q) ||
-        r.attendees.some(a => a.name.toLowerCase().includes(q) || a.phone.includes(q))
-      )
-    : rounds;
-
-  // Summary stats
-  const totalAttendees = filtered.reduce((s, r) => s + r.attendeeCount, 0);
-  const avgPct = (() => {
-    const valid = filtered.flatMap(r => r.attendees.map(a => a.attendancePct)).filter((p): p is number => p !== null);
-    return valid.length ? Math.round(valid.reduce((s, v) => s + v, 0) / valid.length) : null;
-  })();
+  const filtered = searchRounds(rounds, search);
+  const { totalAttendees, avgPct } = summaryOf(filtered);
 
   return (
     <div className="space-y-4" dir="rtl">

@@ -52,7 +52,7 @@ test('what people typed is escaped and empty sections leave no stray divider', (
 });
 
 test('no receipt is printed by opening a window or by printing the whole page', () => {
-  for (const rel of ['admin/components/payment-modal/PrintReceiptModal.tsx', 'admin/pages/dashboard/tabs/financial/PaymentsRegister.tsx',
+  for (const rel of ['admin/components/payment-modal/PrintReceiptModal.tsx', 'admin/pages/dashboard/tabs/financial/registers/RegisterTable.tsx',
     'admin/pages/unified-client/UnifiedClientSubscriberPaymentsPanel.tsx']) {
     const source = fs.readFileSync(path.join(ROOT, ...rel.split('/')), 'utf8');
     assert.ok(source.includes('printReceipt') || source.includes('printPaymentReceipt'), `${rel} does not print through lib/printReceipt.ts`);

@@ -150,8 +150,9 @@ test('the sign-in loads none of the on-demand lists, and every one has a loader'
 
 test('the dashboard asks for the lists of the tab on screen', () => {
   const dashboard = codeOnly(dashboardSource());
-  assert.ok(dashboard.includes('void ensureSiteLists(skipped.length ? listsForTab(activeTab).filter(list => !skipped.includes(list)) : listsForTab(activeTab));'),
-    'a screen of an employee that pages from the server asks for every list but the ones the administration screen reads');
+  // dashboardRules.ts loadPlanForTab works out the lists (run in dashboardFrameRulesPinned.test.js); the frame asks for exactly those
+  assert.ok(dashboard.includes('void ensureSiteLists(plan.lists);'), 'a screen of an employee that pages from the server asks for every list but the ones the administration screen reads');
+  assert.ok(dashboard.includes("staffSkipsSiteLists(activeTab).filter(list => list !== 'orders')"));
   // The popups drawn over every screen (the follow-up drawer, «حجز / دفعة») read the server; they bring no list (18 Nov 2026).
   assert.ok(!dashboard.includes('overlayLists'), 'no popup downloads the 500 newest leads or clients');
   // The tab on screen is the URL's, through its aliases, from the first render:
@@ -192,7 +193,7 @@ const TAB_ENTRIES = {
   sales_follow_up_pool: `${T}/FollowUpPoolTab.tsx`,
   marketing_hub: `${T}/MarketingHubTab.tsx`,
   campaigns: `${T}/CampaignsTab.tsx`,
-  online_hub: [`${T}/reports/TeamReportPanel.tsx`, `${T}/OnlineTeamTab.tsx`],
+  online_hub: [`${T}/reports/TeamReportPanel.tsx`, `${T}/OnlineTeamTab.tsx`, `${T}/online-team/useOnlineTeam.ts`],
   daqqi_stats: [`${T}/daqqi/DokkiWeeklyPanel.tsx`, `${T}/reports/TeamReportPanel.tsx`, `${T}/AnalyticsTab.tsx`, `${T}/DaqqiAttendanceTab.tsx`],
   ask_ai: `${T}/AskAITab.tsx`,
   daqqi_schedule: `${T}/DaqqiScheduleTab.tsx`,
@@ -204,7 +205,7 @@ const TAB_ENTRIES = {
   offboarding: `${T}/OffboardingTab.tsx`,
   interviews: `${T}/InterviewsTab.tsx`,
   team_inbox: `${T}/whatsapp/TeamInboxTab.tsx`,
-  whatsapp_web: `${T}/whatsapp/WhatsAppWebTab.tsx`,
+  whatsapp_web: [`${T}/whatsapp/WhatsAppWebTab.tsx`, `${T}/whatsapp/web/ChatsView.tsx`],
   customer_inbox: `${T}/CustomerInboxTab.tsx`,
   tickets: `${T}/CustomerInboxTab.tsx`,
   ratings: `${T}/RatingsTab.tsx`,

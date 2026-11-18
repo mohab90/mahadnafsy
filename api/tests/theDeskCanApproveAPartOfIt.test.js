@@ -22,7 +22,7 @@ const path = require('node:path');
 const { ROOT, read } = require('./support/repo');
 
 
-const PANEL = 'admin/pages/dashboard/tabs/financial/FinancialRefundsPanel.tsx';
+const PANEL = 'admin/pages/dashboard/tabs/financial/refunds/useRefundRequests.ts'; // the refund actions live in this hook (the panel draws the table)
 
 test('the screen no longer tells the desk the feature is off', () => {
   const panel = read(PANEL);

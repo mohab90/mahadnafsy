@@ -1,247 +1,31 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { cairoMonthOnly } from '../../../../shared/cairoDate';
-import {
-  Monitor, Users, CreditCard, AlertCircle, TrendingUp,
-  BarChart3, Target, Calendar, Phone, 
-  Wallet, Receipt, Trophy, Edit2, Save, X,
-  Award, Headphones,
-} from 'lucide-react';
-import { useSiteData } from '../../../context/SiteDataContext';
+import React, { useState } from 'react';
+import { AlertCircle, BarChart3, Headphones, Monitor, Target, TrendingUp, Users, Wallet } from 'lucide-react';
 import { useAccess } from '../../../hooks/useAccess';
-import { mysqlAdmin } from '../../../lib/mysqlapi';
 import OnlineLoadSection from './online-team/OnlineLoadSection';
+import { OnlineOverviewSection } from './online-team/OnlineOverviewSection';
+import { OnlineMembersSection } from './online-team/OnlineMembersSection';
+import { CollectionMembersSection } from './online-team/CollectionMembersSection';
+import { TargetsSection } from './online-team/TargetsSection';
+import { useOnlineTeam } from './online-team/useOnlineTeam';
+import { fmtMoney, RANGE_OPTIONS, type SubTab } from './online-team/onlineTeamModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
-type TimeRange = 'today' | '7d' | '30d' | 'month' | 'all';
-type SubTab = 'overview' | 'online' | 'collection' | 'targets' | 'load';
-
 interface Props { notify: NotifyFn; }
 
-const month = () => cairoMonthOnly();
-function pct(val: number, total: number) {
-  return total === 0 ? 0 : Math.min(100, Math.round((val / total) * 100));
-}
-
-function fmtMoney(n: number) {
-  return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}م` : n >= 1000 ? `${(n / 1000).toFixed(1)}ك` : String(n);
-}
-
-type CurrencyAmounts = Record<'EGP' | 'SAR' | 'USD', number>;
-const emptyCurrencyAmounts = (): CurrencyAmounts => ({ EGP: 0, SAR: 0, USD: 0 });
-const addCurrencyAmount = (amounts: CurrencyAmounts, currency: unknown, amount: unknown) => {
-  const code = String(currency || 'EGP').toUpperCase() as keyof CurrencyAmounts;
-  if (code in amounts) amounts[code] += Number(amount) || 0;
-};
-const formatCurrencyAmounts = (amounts: CurrencyAmounts) =>
-  (Object.entries(amounts) as [keyof CurrencyAmounts, number][])
-    .filter(([, amount]) => amount > 0)
-    .map(([currency, amount]) => `${fmtMoney(amount)} ${currency}`)
-    .join(' · ') || '—';
-
-const MOTIVATE_ONLINE = [
-  'كل عميل راضٍ هو إنجاز حقيقي 💪',
-  'خدمتك للعملاء تبني المعهد حجرة حجرة',
-  'الاستجابة السريعة تفرق مع كل عميل',
-  'اليوم فرصة جديدة لمساعدة عملاء أكثر',
-];
-const MOTIVATE_COLLECTION = [
-  'كل قسط محصل هو نجاح للفريق كله 🎯',
-  'المتابعة الجيدة هي سر التحصيل المثالي',
-  'ثقتهم بك تزيد باستمرارك معهم',
-  'التنظيم والتركيز يحققان النتائج',
-];
-
-interface StaffTargets { [staffId: string]: number }
-type OnlineTeamSummary = {
-  range: string;
-  paid: { total: number; count: number };
-  activeClients: number;
-  overdue: { count: number; byCurrency: Record<string, number> };
-  team?: { collection: { id: string; name: string }[]; online: { id: string; name: string }[] };
-  weekly: Array<{ day: string; value: number }>;
-  collectionWeekly: Array<{ day: string; value: number }>;
-  staff: Record<string, {
-    subs: number; csSubs: number; paymentsCount: number; revenue: number; collected: number;
-    overdueCount: number; overdueByCurrency: Record<string, number>;
-  }>;
-};
-// ── Progress Bar Component ────────────────────────────────────────────────
-const ProgressBar: React.FC<{
-  value: number; max: number; color?: string; height?: string; showPct?: boolean;
-}> = ({ value, max, color = 'bg-teal-400', height = 'h-2.5', showPct = false }) => {
-  const p = pct(value, max);
-  const barColor = p >= 100 ? 'bg-green-500' : p >= 60 ? color : p >= 30 ? 'bg-yellow-400' : 'bg-red-400';
-  return (
-    <div className="flex items-center gap-2 w-full">
-      <div className={`flex-1 ${height} bg-gray-100 rounded-full overflow-hidden`}>
-        <div
-          className={`${barColor} h-full rounded-full transition-all duration-500`}
-          style={{ width: `${p}%` }}
-        />
-      </div>
-      {showPct && <span className="text-xs font-bold text-gray-500 w-8 text-left">{p}%</span>}
-    </div>
-  );
-};
-
-// ── Mini Bar Chart Component ──────────────────────────────────────────────
-const MiniBarChart: React.FC<{
-  data: { label: string; value: number }[];
-  color?: string;
-  height?: number;
-}> = ({ data, color = 'bg-teal-400', height = 40 }) => {
-  const max = Math.max(...data.map(d => d.value), 1);
-  return (
-    <div className="flex items-end gap-1 w-full" style={{ height }}>
-      {data.map((d, i) => {
-        const h = Math.max(2, Math.round((d.value / max) * height));
-        return (
-          <div key={i} className="flex-1 flex flex-col items-center gap-0.5" title={`${d.label}: ${d.value}`}>
-            <div className={`w-full rounded-t-sm ${color} opacity-80 transition-all`} style={{ height: h }} />
-          </div>
-        );
-      })}
-    </div>
-  );
-};
-
-// ── Staff Avatar ──────────────────────────────────────────────────────────
-
-// ── Main Component ─────────────────────────────────────────────────────────
+/** «مركز الأونلاين والتحصيل»: the two teams' period, their members and their monthly targets. */
 const OnlineTeamTab: React.FC<Props> = ({ notify }) => {
-  const { staffMembers } = useSiteData();
   // POST /api/admin/sales-targets is behind manage_sales_team; this tab's gate
   // is manage_subscribers. support, collection and reception_daqqi all hold the
   // second without the first — and a collection officer is this tab's core
   // audience, so the person most likely to press تعديل الأهداف was the one
   // guaranteed to have every save rejected.
-  // From the context: staffMembers is empty for the ten roles that cannot read
-  // the staff list, and this used to search it alone.
   const access = useAccess();
   const canManageTargets = access.can('manage_sales_team');
   // The collections, the overdue instalments and the targets are the department's money (manage_subscribers). Whoever holds only view_perf_online opens this page
   // for «توزيع العملاء» — figures that name no client and no amount.
   const seesMoney = access.can('manage_subscribers');
-  // What the teams collected, what is overdue and who holds how many clients, added up by the server for the period
-  // (GET /api/admin/online-team-summary) instead of out of every online client and every payment of the period.
-  const [summary, setSummary] = useState<OnlineTeamSummary | null>(null);
-
-  const [timeRange, setTimeRange] = useState<TimeRange>('month');
   const [activeSubTab, setActiveSubTab] = useState<SubTab>(seesMoney ? 'overview' : 'load');
-  const [targets, setTargets] = useState<StaffTargets>({});
-  const [editingTargets, setEditingTargets] = useState<StaffTargets>({});
-  const [editMode, setEditMode] = useState(false);
-
-  // ── Teams ──────────────────────────────────────────────────────────────
-  // The browser's staff list is empty for the roles that cannot read it, and its role/status spellings vary, so the server names the two teams too (18 Nov 2026) and the two are joined.
-  const teamOf = (role: string, named?: { id: string; name: string }[]) => {
-    const have = staffMembers.filter(s => String(s.role || '').toLowerCase() === role && (!s.status || String(s.status).toLowerCase() === 'active'));
-    const ids = new Set(have.map(s => s.id));
-    return [...have, ...(named || []).filter(member => !ids.has(member.id)).map(member => ({ id: member.id, name: member.name, role, status: 'active' }) as unknown as (typeof staffMembers)[number])];
-  };
-  const onlineTeam = useMemo(() => teamOf('support', summary?.team?.online), [staffMembers, summary]); // eslint-disable-line react-hooks/exhaustive-deps
-  const collectionTeam = useMemo(() => teamOf('collection', summary?.team?.collection), [staffMembers, summary]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!seesMoney) return;
-    mysqlAdmin.listSalesTargets(month()).then((rows) => {
-      const next: StaffTargets = {};
-      rows.forEach((row) => {
-        const staffId = String(row.staffId || '');
-        const role = staffMembers.find((staff) => staff.id === staffId)?.role;
-        next[staffId] = Number(role === 'collection' ? row.revenueTarget : row.leadsTarget) || 0;
-      });
-      setTargets(next);
-    }).catch(() => notify('error', 'تعذر تحميل أهداف فريق الأونلاين والتحصيل'));
-  }, [staffMembers, notify, seesMoney]);
-  useEffect(() => {
-    if (!seesMoney) return undefined;
-    let live = true;
-    mysqlAdmin.adminGet<OnlineTeamSummary>(`/admin/online-team-summary?range=${timeRange}`)
-      .then(answer => { if (live) setSummary(answer); })
-      .catch(() => { if (live) notify('error', 'تعذر تحميل حركة التحصيل الموحّدة'); });
-    return () => { live = false; };
-  }, [notify, timeRange, seesMoney]);
-
-  const paidThisPeriod = summary?.paid.total ?? 0;
-  const paymentsInPeriod = summary?.paid.count ?? 0;
-  const overdueInstallments = summary?.overdue.count ?? 0;
-  const overdueByCurrency: CurrencyAmounts = summary ? { ...emptyCurrencyAmounts(), ...summary.overdue.byCurrency } : emptyCurrencyAmounts();
-  const activeClients = summary?.activeClients ?? 0;
-
-  // ── Weekly revenue chart ───────────────────────────────────────────────
-  const weeklyChartData = useMemo(() => (summary?.weekly ?? []).map(d => ({ label: d.day.slice(5), value: d.value })), [summary]);
-  const collectionChartData = useMemo(() => (summary?.collectionWeekly ?? []).map(d => ({ label: d.day.slice(5), value: d.value })), [summary]);
-
-  // ── Per-online-staff stats ─────────────────────────────────────────────
-  const onlineStats = useMemo(() =>
-    onlineTeam.map(s => {
-      const mine = summary?.staff[s.id];
-      return { staff: s, paymentsCount: mine?.paymentsCount ?? 0, revenue: mine?.revenue ?? 0, subsCount: mine?.subs ?? 0, target: targets[s.id] || 0 };
-    }).sort((a, b) => b.subsCount - a.subsCount),
-    [onlineTeam, summary, targets]);
-
-  // ── Per-collection-staff stats ────────────────────────────────────────
-  const collectionStats = useMemo(() =>
-    collectionTeam.map(s => {
-      const mine = summary?.staff[s.id];
-      const myCollected = mine?.collected ?? 0;
-      const myTarget = targets[s.id] || 0;
-      const commissionEarned = myTarget > 0 ? Math.round(myCollected * ((s.commissionRate || 0) / 100)) : 0;
-      return {
-        staff: s, subsCount: mine?.csSubs ?? 0,
-        overdueCount: mine?.overdueCount ?? 0, overdueByCurrency: { ...emptyCurrencyAmounts(), ...mine?.overdueByCurrency },
-        collected: myCollected, target: myTarget, commissionEarned,
-      };
-    }).sort((a, b) => b.collected - a.collected),
-    [collectionTeam, summary, targets]);
-
-  // ── Handlers ───────────────────────────────────────────────────────────
-  const startEdit = () => {
-    const init: StaffTargets = {};
-    [...onlineTeam, ...collectionTeam].forEach(s => { init[s.id] = targets[s.id] || 0; });
-    setEditingTargets(init);
-    setEditMode(true);
-  };
-  const saveEdit = async () => {
-    // One request per staff member, so a failure part-way through used to leave
-    // some targets saved while Promise.all rejected, the state update was skipped
-    // and the table went back to showing the *old* numbers — a screen that
-    // disagreed with the database. Only changed rows are sent, and whatever did
-    // land is applied to the table so the two always match.
-    const pending = [
-      ...onlineTeam.map(s => ({ staff: s, body: { staffId: s.id, period: month(), leadsTarget: editingTargets[s.id] || 0 } })),
-      ...collectionTeam.map(s => ({ staff: s, body: { staffId: s.id, period: month(), revenueTarget: editingTargets[s.id] || 0 } })),
-    ].filter(({ staff }) => (editingTargets[staff.id] || 0) !== (targets[staff.id] || 0));
-
-    if (!pending.length) { setEditMode(false); notify('info', 'لا يوجد تغيير في الأهداف'); return; }
-
-    const results = await Promise.allSettled(pending.map(p => mysqlAdmin.saveSalesTarget(p.body)));
-    const saved: StaffTargets = { ...targets };
-    const failed: string[] = [];
-    results.forEach((r, i) => {
-      const { staff } = pending[i];
-      if (r.status === 'fulfilled') saved[staff.id] = editingTargets[staff.id] || 0;
-      else failed.push(staff.name || staff.id);
-    });
-    setTargets(saved);
-    if (failed.length) {
-      notify('error', `تعذر حفظ هدف: ${failed.join('، ')} — الباقي اتحفظ`);
-      setEditingTargets(saved);
-      return;
-    }
-    setEditMode(false);
-    notify('success', `تم حفظ ${pending.length} هدف في قاعدة البيانات`);
-  };
-  const cancelEdit = () => setEditMode(false);
-
-  const RANGE_OPTIONS: { key: TimeRange; label: string }[] = [
-    { key: 'today', label: 'اليوم' },
-    { key: '7d', label: '7 أيام' },
-    { key: 'month', label: 'الشهر' },
-    { key: '30d', label: '30 يوم' },
-    { key: 'all', label: 'الكل' },
-  ];
+  const team = useOnlineTeam(notify, seesMoney);
 
   const SUB_TABS: { key: SubTab; label: string; icon: React.ElementType }[] = [
     ...(seesMoney ? [
@@ -252,9 +36,6 @@ const OnlineTeamTab: React.FC<Props> = ({ notify }) => {
     ] : []),
     { key: 'load', label: 'توزيع العملاء', icon: Users },
   ];
-
-  // ── Rank medal helper ──────────────────────────────────────────────────
-  const medal = (i: number) => i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
 
   return (
     <div className="space-y-5" dir="rtl">
@@ -267,39 +48,39 @@ const OnlineTeamTab: React.FC<Props> = ({ notify }) => {
               <Headphones size={22} /> مركز الأونلاين والتحصيل
             </h2>
             <p className="text-teal-200 text-sm mt-0.5">
-              الأونلاين ({onlineTeam.length}) · التحصيل ({collectionTeam.length}) · {month()}
+              الأونلاين ({team.onlineTeam.length}) · التحصيل ({team.collectionTeam.length}) · {team.month}
             </p>
           </div>
           {seesMoney && (
-<div className="flex bg-white/10 rounded-xl overflow-hidden">
-            {RANGE_OPTIONS.map(opt => (
-              <button key={opt.key} onClick={() => setTimeRange(opt.key)}
-                className={`px-3 py-1.5 text-sm font-medium transition-colors ${timeRange === opt.key ? 'bg-white text-teal-700' : 'text-teal-100 hover:bg-white/10'}`}>
-                {opt.label}
-              </button>
-            ))}
-          </div>
-)}
+            <div className="flex bg-white/10 rounded-xl overflow-hidden">
+              {RANGE_OPTIONS.map(opt => (
+                <button key={opt.key} onClick={() => team.setTimeRange(opt.key)}
+                  className={`px-3 py-1.5 text-sm font-medium transition-colors ${team.timeRange === opt.key ? 'bg-white text-teal-700' : 'text-teal-100 hover:bg-white/10'}`}>
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* KPI grid */}
         {seesMoney && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
-          {[
-            { label: 'فريق الأونلاين', value: onlineTeam.length, icon: Monitor, bg: 'bg-teal-500/30' },
-            { label: 'فريق التحصيل', value: collectionTeam.length, icon: Wallet, bg: 'bg-cyan-500/30' },
-            { label: 'أقساط متأخرة', value: overdueInstallments, icon: AlertCircle, bg: overdueInstallments > 0 ? 'bg-red-500/30' : 'bg-green-500/30' },
-            { label: 'متحصل هذه الفترة', value: `${fmtMoney(paidThisPeriod)} ج`, icon: TrendingUp, bg: 'bg-white/15' },
-          ].map(stat => (
-            <div key={stat.label} className={`${stat.bg} rounded-xl p-3 flex items-center gap-2.5`}>
-              <stat.icon size={18} className="opacity-80 shrink-0" />
-              <div>
-                <div className="text-lg font-bold leading-none">{stat.value}</div>
-                <div className="text-xs text-teal-200 mt-0.5">{stat.label}</div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
+            {[
+              { label: 'فريق الأونلاين', value: team.onlineTeam.length, icon: Monitor, bg: 'bg-teal-500/30' },
+              { label: 'فريق التحصيل', value: team.collectionTeam.length, icon: Wallet, bg: 'bg-cyan-500/30' },
+              { label: 'أقساط متأخرة', value: team.overdueInstallments, icon: AlertCircle, bg: team.overdueInstallments > 0 ? 'bg-red-500/30' : 'bg-green-500/30' },
+              { label: 'متحصل هذه الفترة', value: `${fmtMoney(team.paidThisPeriod)} ج`, icon: TrendingUp, bg: 'bg-white/15' },
+            ].map(stat => (
+              <div key={stat.label} className={`${stat.bg} rounded-xl p-3 flex items-center gap-2.5`}>
+                <stat.icon size={18} className="opacity-80 shrink-0" />
+                <div>
+                  <div className="text-lg font-bold leading-none">{stat.value}</div>
+                  <div className="text-xs text-teal-200 mt-0.5">{stat.label}</div>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
         )}
       </div>
 
@@ -315,547 +96,17 @@ const OnlineTeamTab: React.FC<Props> = ({ notify }) => {
         ))}
       </div>
 
-      {/* ════════════════════ OVERVIEW ════════════════════ */}
       {activeSubTab === 'load' && <OnlineLoadSection />}
-
-      {activeSubTab === 'overview' && (
-        <div className="space-y-5">
-
-          {/* Stats cards row */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {[
-              { label: 'إجمالي محصل', value: fmtMoney(paidThisPeriod), sub: 'ج.م مكافئ — هذه الفترة', icon: Receipt, color: 'text-green-600', bg: 'bg-green-50' },
-              { label: 'أقساط متأخرة', value: overdueInstallments, sub: formatCurrencyAmounts(overdueByCurrency), icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-50' },
-              { label: 'حركات تحصيل', value: paymentsInPeriod, sub: 'دفعات مؤكدة', icon: CreditCard, color: 'text-cyan-600', bg: 'bg-cyan-50' },
-              { label: 'عملاء نشطون', value: activeClients, sub: 'أونلاين', icon: Users, color: 'text-teal-600', bg: 'bg-teal-50' },
-            ].map(c => (
-              <div key={c.label} className={`${c.bg} rounded-2xl p-4`}>
-                <div className="flex items-start justify-between mb-1">
-                  <c.icon size={18} className={`${c.color} opacity-70`} />
-                </div>
-                <div className={`text-2xl font-black ${c.color}`}>{c.value}</div>
-                <div className="text-xs text-gray-500 mt-0.5">{c.label}</div>
-                <div className="text-xs text-gray-400">{c.sub}</div>
-              </div>
-            ))}
-          </div>
-
-          {/* Charts row */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Weekly revenue chart */}
-            <div className="bg-white border border-gray-200 rounded-2xl shadow-sm p-4">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="font-bold text-gray-800 flex items-center gap-1.5">
-                  <BarChart3 size={16} className="text-teal-500" /> إيرادات آخر 7 أيام
-                </h3>
-                <span className="text-xs text-gray-400">{fmtMoney(weeklyChartData.reduce((s, d) => s + d.value, 0))} ج</span>
-              </div>
-              <MiniBarChart data={weeklyChartData} color="bg-teal-400" height={60} />
-              <div className="flex justify-between mt-1.5">
-                {weeklyChartData.map((d, i) => (
-                  <div key={i} className="text-center" style={{ flex: 1 }}>
-                    <div className="text-xs text-gray-400">{d.label.split('-')[1]}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Collection chart */}
-            <div className="bg-white border border-gray-200 rounded-2xl shadow-sm p-4">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="font-bold text-gray-800 flex items-center gap-1.5">
-                  <CreditCard size={16} className="text-cyan-500" /> تحصيل أقساط آخر 7 أيام
-                </h3>
-                <span className="text-xs text-gray-400">{fmtMoney(collectionChartData.reduce((s, d) => s + d.value, 0))} ج</span>
-              </div>
-              <MiniBarChart data={collectionChartData} color="bg-cyan-400" height={60} />
-              <div className="flex justify-between mt-1.5">
-                {collectionChartData.map((d, i) => (
-                  <div key={i} className="text-center" style={{ flex: 1 }}>
-                    <div className="text-xs text-gray-400">{d.label.split('-')[1]}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Quick team cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
-                <Monitor size={16} className="text-teal-500" />
-                <span className="font-bold text-gray-800">فريق الأونلاين</span>
-                <span className="mr-auto text-xs bg-teal-100 text-teal-600 px-2 py-0.5 rounded-full">{onlineTeam.length} موظف</span>
-              </div>
-              <div className="divide-y divide-gray-50">
-                {onlineTeam.length === 0
-                  ? <p className="p-6 text-center text-gray-400 text-sm">لا يوجد فريق أونلاين نشط</p>
-                  : onlineStats.map((stat, idx) => {
-                    return (
-                      <div key={stat.staff.id} className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <span className="text-sm font-mono text-gray-400 w-4">{medal(idx)}</span>
-                          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-500 to-cyan-500 text-white flex items-center justify-center text-xs font-bold shrink-0">
-                            {stat.staff.name.slice(0, 2)}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="font-medium text-sm text-gray-800">{stat.staff.name}</div>
-                            {stat.target > 0 && (
-                              <div className="mt-1 w-full">
-                                <ProgressBar value={stat.subsCount} max={stat.target} color="bg-teal-400" showPct />
-                              </div>
-                            )}
-                          </div>
-                          <div className="text-right text-xs">
-                            <span className="font-bold text-teal-600">{stat.subsCount}</span>
-                            <span className="text-gray-400"> عميل</span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-
-            <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
-                <Wallet size={16} className="text-cyan-500" />
-                <span className="font-bold text-gray-800">فريق التحصيل</span>
-                <span className="mr-auto text-xs bg-cyan-100 text-cyan-600 px-2 py-0.5 rounded-full">{collectionTeam.length} موظف</span>
-              </div>
-              <div className="divide-y divide-gray-50">
-                {collectionTeam.length === 0
-                  ? <p className="p-6 text-center text-gray-400 text-sm">لا يوجد فريق تحصيل نشط</p>
-                  : collectionStats.map((stat, idx) => (
-                    <div key={stat.staff.id} className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <span className="text-sm font-mono text-gray-400 w-4">{medal(idx)}</span>
-                        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-500 text-white flex items-center justify-center text-xs font-bold shrink-0">
-                          {stat.staff.name.slice(0, 2)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="font-medium text-sm text-gray-800">{stat.staff.name}</div>
-                          {stat.target > 0 && (
-                            <div className="mt-1 w-full">
-                              <ProgressBar value={stat.collected} max={stat.target} color="bg-cyan-400" showPct />
-                            </div>
-                          )}
-                        </div>
-                        <div className="text-right text-xs">
-                          <span className="font-bold text-cyan-600">{fmtMoney(stat.collected)}</span>
-                          <span className="text-gray-400"> ج</span>
-                          {stat.overdueCount > 0 && <div className="text-red-400">{stat.overdueCount} متأخر</div>}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Installment overview — currencies stay separate to avoid false totals. */}
-          <div className="bg-white border border-gray-200 rounded-2xl shadow-sm p-5">
-            <div className="flex items-center gap-2 mb-4">
-              <Receipt size={17} className="text-amber-500" />
-              <h3 className="font-bold text-gray-800">ملخص التحصيل والمتأخرات</h3>
-            </div>
-            <div className="flex flex-wrap justify-between gap-3 text-sm">
-              <span className="text-green-600 font-medium">محصل: {fmtMoney(paidThisPeriod)} ج.م مكافئ</span>
-              <span className="text-red-500 font-medium">متأخر: {formatCurrencyAmounts(overdueByCurrency)}</span>
-            </div>
-            <p className="text-xs text-gray-400 mt-2">المتأخرات معروضة بكل عملة منفصلة؛ لا يتم جمع عملات مختلفة في نسبة مضللة.</p>
-          </div>
-        </div>
-      )}
-
-      {/* ════════════════════ ONLINE TEAM ════════════════════ */}
-      {activeSubTab === 'online' && (
-        <div className="space-y-4">
-          {/* Team summary bar */}
-          <div className="bg-teal-50 border border-teal-200 rounded-2xl p-4 flex flex-wrap gap-4 items-center">
-            <div className="flex items-center gap-2">
-              <Monitor size={18} className="text-teal-600" />
-              <span className="font-bold text-teal-700">فريق الأونلاين ({onlineTeam.length})</span>
-            </div>
-            <div className="flex gap-4 text-sm text-gray-600">
-              <span>إجمالي الدفعات: <strong>{onlineStats.reduce((s, x) => s + x.paymentsCount, 0)}</strong></span>
-              <span>إجمالي العملاء: <strong>{onlineStats.reduce((s, x) => s + x.subsCount, 0)}</strong></span>
-              <span>إجمالي الإيراد: <strong>{fmtMoney(onlineStats.reduce((s, x) => s + x.revenue, 0))} ج</strong></span>
-            </div>
-            <p className="text-xs text-teal-600 italic mr-auto hidden sm:block">
-              {MOTIVATE_ONLINE[new Date().getDay() % MOTIVATE_ONLINE.length]}
-            </p>
-          </div>
-
-          {onlineStats.length === 0 ? (
-            <div className="py-16 text-center text-gray-400">
-              <Monitor size={48} className="mx-auto mb-3 opacity-30" />
-              <p>لا يوجد موظفين بدور "خدمة عملاء" نشطين</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-              {onlineStats.map((stat, idx) => {
-                const hasTarget = stat.target > 0;
-                const progress = hasTarget ? pct(stat.subsCount, stat.target) : 0;
-                const achieved = hasTarget && progress >= 100;
-                return (
-                  <div key={stat.staff.id}
-                    className={`bg-white border rounded-2xl shadow-sm overflow-hidden transition-all ${achieved ? 'border-green-300' : 'border-gray-200'}`}>
-                    {achieved && (
-                      <div className="bg-green-500 text-white text-xs font-bold py-1 text-center flex items-center justify-center gap-1">
-                        <Trophy size={11} /> حقق الهدف! 🎉
-                      </div>
-                    )}
-                    <div className="p-4">
-                      <div className="flex items-start gap-3">
-                        <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${idx === 0 ? 'from-yellow-400 to-amber-500' : idx === 1 ? 'from-gray-300 to-gray-400' : 'from-teal-500 to-cyan-500'} text-white flex items-center justify-center font-bold text-base shrink-0`}>
-                          {stat.staff.name.slice(0, 2)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-bold text-gray-800">{stat.staff.name}</span>
-                            <span className="text-base">{medal(idx)}</span>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5 mt-1">
-                            <span className="text-xs bg-teal-100 text-teal-700 px-2 py-0.5 rounded-full">خدمة عملاء</span>
-                            {stat.staff.phone && (
-                              <a href={`tel:${stat.staff.phone}`} className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full flex items-center gap-0.5 hover:bg-gray-200">
-                                <Phone size={9} /> {stat.staff.phone}
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* KPI grid */}
-                      <div className="grid grid-cols-3 gap-2 mt-4">
-                        <div className="bg-teal-50 rounded-xl p-2 text-center">
-                          <div className="text-lg font-black text-teal-600">{stat.paymentsCount}</div>
-                          <div className="text-xs text-teal-400">دفعات</div>
-                        </div>
-                        <div className="bg-cyan-50 rounded-xl p-2 text-center">
-                          <div className="text-lg font-black text-cyan-600">{stat.subsCount}</div>
-                          <div className="text-xs text-cyan-400">عملاء</div>
-                        </div>
-                        <div className="bg-indigo-50 rounded-xl p-2 text-center">
-                          <div className="text-sm font-black text-indigo-600">{fmtMoney(stat.revenue)}</div>
-                          <div className="text-xs text-indigo-400">ج</div>
-                        </div>
-                      </div>
-
-                      {/* Target progress */}
-                      {hasTarget && (
-                        <div className="mt-3">
-                          <div className="flex justify-between text-xs text-gray-500 mb-1">
-                            <span>الهدف الشهري: {stat.target} عميل</span>
-                            <span className={progress >= 100 ? 'text-green-600 font-bold' : progress >= 60 ? 'text-yellow-600' : 'text-red-500'}>
-                              {progress}%
-                            </span>
-                          </div>
-                          <ProgressBar value={stat.subsCount} max={stat.target} color="bg-teal-400" height="h-3" />
-                          <div className="text-xs text-gray-400 mt-0.5 text-left">
-                            {stat.target - stat.subsCount > 0 ? `متبقي ${stat.target - stat.subsCount} عميل` : 'تجاوز الهدف!'}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Join date */}
-                      {stat.staff.joinedAt && (
-                        <div className="mt-2 text-xs text-gray-400 flex items-center gap-1">
-                          <Calendar size={10} /> انضم: {stat.staff.joinedAt}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ════════════════════ COLLECTION TEAM ════════════════════ */}
+      {activeSubTab === 'overview' && <OnlineOverviewSection {...team} />}
+      {activeSubTab === 'online' && <OnlineMembersSection team={team.onlineTeam} stats={team.onlineStats} />}
       {activeSubTab === 'collection' && (
-        <div className="space-y-4">
-          {/* Urgent alert */}
-          {overdueInstallments > 0 && (
-            <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-start gap-3">
-              <AlertCircle size={20} className="text-red-500 shrink-0 mt-0.5" />
-              <div>
-                <div className="font-bold text-red-700">{overdueInstallments} قسط متأخر يحتاج متابعة</div>
-                <div className="text-sm text-red-500 mt-0.5">
-                  المبالغ المتأخرة حسب العملة: <strong>{formatCurrencyAmounts(overdueByCurrency)}</strong>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Team summary bar */}
-          <div className="bg-cyan-50 border border-cyan-200 rounded-2xl p-4 flex flex-wrap gap-4 items-center">
-            <div className="flex items-center gap-2">
-              <Wallet size={18} className="text-cyan-600" />
-              <span className="font-bold text-cyan-700">فريق التحصيل ({collectionTeam.length})</span>
-            </div>
-            <div className="flex gap-4 text-sm text-gray-600">
-              <span>محصل: <strong className="text-green-600">{fmtMoney(collectionStats.reduce((s, x) => s + x.collected, 0))} ج</strong></span>
-              <span>متأخر مجمل: <strong className="text-red-500">{collectionStats.reduce((s, x) => s + x.overdueCount, 0)}</strong></span>
-            </div>
-            <p className="text-xs text-cyan-600 italic mr-auto hidden sm:block">
-              {MOTIVATE_COLLECTION[new Date().getDay() % MOTIVATE_COLLECTION.length]}
-            </p>
-          </div>
-
-          {collectionStats.length === 0 ? (
-            <div className="py-16 text-center text-gray-400">
-              <Wallet size={48} className="mx-auto mb-3 opacity-30" />
-              <p>لا يوجد موظفين بدور "تحصيل" نشطين</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-              {collectionStats.map((stat, idx) => {
-                const hasTarget = stat.target > 0;
-                const progress = hasTarget ? pct(stat.collected, stat.target) : 0;
-                const achieved = hasTarget && progress >= 100;
-                return (
-                  <div key={stat.staff.id}
-                    className={`bg-white border rounded-2xl shadow-sm overflow-hidden transition-all ${achieved ? 'border-green-300' : stat.overdueCount > 0 ? 'border-amber-200' : 'border-gray-200'}`}>
-                    {achieved && (
-                      <div className="bg-green-500 text-white text-xs font-bold py-1 text-center flex items-center justify-center gap-1">
-                        <Trophy size={11} /> حقق الهدف! 🎉
-                      </div>
-                    )}
-                    {!achieved && stat.overdueCount > 0 && (
-                      <div className="bg-amber-400 text-white text-xs font-bold py-1 text-center">
-                        ⚠️ {stat.overdueCount} قسط متأخر
-                      </div>
-                    )}
-                    <div className="p-4">
-                      <div className="flex items-start gap-3">
-                        <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${idx === 0 ? 'from-yellow-400 to-amber-500' : idx === 1 ? 'from-gray-300 to-gray-400' : 'from-cyan-500 to-blue-500'} text-white flex items-center justify-center font-bold text-base shrink-0`}>
-                          {stat.staff.name.slice(0, 2)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-bold text-gray-800">{stat.staff.name}</span>
-                            <span className="text-base">{medal(idx)}</span>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5 mt-1">
-                            <span className="text-xs bg-cyan-100 text-cyan-700 px-2 py-0.5 rounded-full">تحصيل</span>
-                            {stat.staff.commissionRate && (
-                              <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">{stat.staff.commissionRate}% عمولة</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* KPI grid */}
-                      <div className="grid grid-cols-3 gap-2 mt-4">
-                        <div className="bg-cyan-50 rounded-xl p-2 text-center">
-                          <div className="text-lg font-black text-cyan-600">{stat.subsCount}</div>
-                          <div className="text-xs text-cyan-400">عملاء</div>
-                        </div>
-                        <div className={`rounded-xl p-2 text-center ${stat.overdueCount > 0 ? 'bg-red-50' : 'bg-green-50'}`}>
-                          <div className={`text-lg font-black ${stat.overdueCount > 0 ? 'text-red-600' : 'text-green-600'}`}>{stat.overdueCount}</div>
-                          <div className="text-xs text-gray-400">متأخر</div>
-                        </div>
-                        <div className="bg-green-50 rounded-xl p-2 text-center">
-                          <div className="text-sm font-black text-green-600">{fmtMoney(stat.collected)}</div>
-                          <div className="text-xs text-green-400">ج محصل</div>
-                        </div>
-                      </div>
-
-                      {/* Target progress */}
-                      {hasTarget && (
-                        <div className="mt-3">
-                          <div className="flex justify-between text-xs text-gray-500 mb-1">
-                            <span>الهدف: {fmtMoney(stat.target)} ج</span>
-                            <span className={progress >= 100 ? 'text-green-600 font-bold' : progress >= 60 ? 'text-yellow-600' : 'text-red-500'}>
-                              {progress}%
-                            </span>
-                          </div>
-                          <ProgressBar value={stat.collected} max={stat.target} color="bg-cyan-400" height="h-3" />
-                          {stat.staff.commissionRate && stat.commissionEarned > 0 && (
-                            <div className="text-xs text-green-600 mt-0.5 flex items-center gap-1">
-                              <Award size={10} /> عمولة متوقعة: {fmtMoney(stat.commissionEarned)} ج
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Overdue amount */}
-                      {stat.overdueCount > 0 && (
-                        <div className="mt-2 bg-red-50 rounded-xl px-3 py-2 text-xs text-red-600 flex items-center justify-between">
-                          <span className="flex items-center gap-1"><AlertCircle size={10} /> مبلغ متأخر</span>
-                          <strong>{formatCurrencyAmounts(stat.overdueByCurrency)}</strong>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <CollectionMembersSection team={team.collectionTeam} stats={team.collectionStats} overdueInstallments={team.overdueInstallments} overdueByCurrency={team.overdueByCurrency} />
       )}
-
-      {/* ════════════════════ TARGETS ════════════════════ */}
       {activeSubTab === 'targets' && (
-        <div className="space-y-5">
-          {/* Header with edit toggle */}
-          <div className="bg-gradient-to-l from-teal-50 to-cyan-50 border border-teal-200 rounded-2xl p-5">
-            <div className="flex items-center justify-between mb-1">
-              <h3 className="font-bold text-gray-800 flex items-center gap-2">
-                <Target size={18} className="text-teal-600" /> الأهداف الشهرية — {month()}
-              </h3>
-              {!canManageTargets ? null : !editMode ? (
-                <button onClick={startEdit}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 text-white rounded-lg text-sm hover:bg-teal-700 transition-colors">
-                  <Edit2 size={13} /> تعديل الأهداف
-                </button>
-              ) : (
-                <div className="flex gap-2">
-                  <button onClick={saveEdit}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 transition-colors">
-                    <Save size={13} /> حفظ
-                  </button>
-                  <button onClick={cancelEdit}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300 transition-colors">
-                    <X size={13} /> إلغاء
-                  </button>
-                </div>
-              )}
-            </div>
-            <p className="text-xs text-gray-400">
-              اضبط الأهداف الشهرية لكل موظف — تُحفظ لكل مؤسسة في قاعدة البيانات
-            </p>
-          </div>
-
-          {/* Online team targets */}
-          <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
-            <div className="px-5 py-4 border-b border-gray-100 flex items-center gap-2">
-              <Monitor size={16} className="text-teal-500" />
-              <h4 className="font-bold text-gray-700">فريق الأونلاين — هدف: عدد العملاء المسؤول عنهم</h4>
-            </div>
-            <div className="divide-y divide-gray-50">
-              {onlineStats.length === 0
-                ? <p className="p-6 text-center text-gray-400 text-sm">لا يوجد أعضاء</p>
-                : onlineStats.map((stat, idx) => {
-                  const progress = stat.target > 0 ? pct(stat.subsCount, stat.target) : 0;
-                  const achieved = stat.target > 0 && progress >= 100;
-                  return (
-                    <div key={stat.staff.id} className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <span className="text-sm w-5 text-center">{medal(idx)}</span>
-                        <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-teal-500 to-cyan-500 text-white flex items-center justify-center text-xs font-bold shrink-0">
-                          {stat.staff.name.slice(0, 2)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="font-medium text-gray-800 text-sm">{stat.staff.name}</span>
-                            {achieved && <span className="text-xs bg-green-100 text-green-600 px-2 py-0.5 rounded-full flex items-center gap-0.5"><Trophy size={9} /> أنجز</span>}
-                          </div>
-                          {editMode ? (
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="number" min={0}
-                                value={editingTargets[stat.staff.id] || ''}
-                                onChange={e => setEditingTargets(prev => ({ ...prev, [stat.staff.id]: Number(e.target.value) }))}
-                                placeholder="الهدف (عميل)"
-                                className="border border-gray-300 rounded-lg px-2 py-1 text-sm w-32 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                              />
-                              <span className="text-xs text-gray-400">عميل / شهر</span>
-                            </div>
-                          ) : (
-                            <>
-                              <ProgressBar value={stat.subsCount} max={stat.target || 1} color="bg-teal-400" height="h-2.5" />
-                              <div className="flex justify-between text-xs text-gray-400 mt-0.5">
-                                <span>{stat.subsCount} عميل</span>
-                                <span>هدف: {stat.target || '—'}</span>
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-
-          {/* Collection team targets */}
-          <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
-            <div className="px-5 py-4 border-b border-gray-100 flex items-center gap-2">
-              <Wallet size={16} className="text-cyan-500" />
-              <h4 className="font-bold text-gray-700">فريق التحصيل — هدف: مبلغ التحصيل (ج)</h4>
-            </div>
-            <div className="divide-y divide-gray-50">
-              {collectionStats.length === 0
-                ? <p className="p-6 text-center text-gray-400 text-sm">لا يوجد أعضاء</p>
-                : collectionStats.map((stat, idx) => {
-                  const progress = stat.target > 0 ? pct(stat.collected, stat.target) : 0;
-                  const achieved = stat.target > 0 && progress >= 100;
-                  return (
-                    <div key={stat.staff.id} className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <span className="text-sm w-5 text-center">{medal(idx)}</span>
-                        <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-500 text-white flex items-center justify-center text-xs font-bold shrink-0">
-                          {stat.staff.name.slice(0, 2)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="font-medium text-gray-800 text-sm">{stat.staff.name}</span>
-                            <div className="flex items-center gap-2">
-                              {achieved && <span className="text-xs bg-green-100 text-green-600 px-2 py-0.5 rounded-full flex items-center gap-0.5"><Trophy size={9} /> أنجز</span>}
-                              {stat.staff.commissionRate && <span className="text-xs text-gray-400">{stat.staff.commissionRate}% عمولة</span>}
-                            </div>
-                          </div>
-                          {editMode ? (
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="number" min={0}
-                                value={editingTargets[stat.staff.id] || ''}
-                                onChange={e => setEditingTargets(prev => ({ ...prev, [stat.staff.id]: Number(e.target.value) }))}
-                                placeholder="الهدف (ج)"
-                                className="border border-gray-300 rounded-lg px-2 py-1 text-sm w-36 focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                              />
-                              <span className="text-xs text-gray-400">جنيه / شهر</span>
-                            </div>
-                          ) : (
-                            <>
-                              <ProgressBar value={stat.collected} max={stat.target || 1} color="bg-cyan-400" height="h-2.5" />
-                              <div className="flex justify-between text-xs text-gray-400 mt-0.5">
-                                <span className="text-green-600">{fmtMoney(stat.collected)} ج محصل</span>
-                                <span>هدف: {stat.target ? fmtMoney(stat.target) : '—'} ج</span>
-                              </div>
-                              {stat.staff.commissionRate && stat.target > 0 && (
-                                <div className="text-xs text-green-600 mt-0.5">
-                                  عمولة متوقعة: {fmtMoney(Math.round(stat.collected * (stat.staff.commissionRate / 100)))} ج
-                                </div>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-
-          {/* Team totals */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="bg-teal-50 border border-teal-200 rounded-2xl p-4 text-center">
-              <div className="text-3xl font-black text-teal-700">{onlineStats.reduce((s, x) => s + x.subsCount, 0)}</div>
-              <div className="text-sm text-teal-500 mt-1">إجمالي عملاء فريق الأونلاين</div>
-              <div className="text-xs text-gray-400">من {onlineStats.reduce((s, x) => s + (x.target || 0), 0) || '—'} هدف</div>
-            </div>
-            <div className="bg-cyan-50 border border-cyan-200 rounded-2xl p-4 text-center">
-              <div className="text-3xl font-black text-cyan-700">{fmtMoney(collectionStats.reduce((s, x) => s + x.collected, 0))} ج</div>
-              <div className="text-sm text-cyan-500 mt-1">إجمالي تحصيل الفريق</div>
-              <div className="text-xs text-gray-400">من {collectionStats.reduce((s, x) => s + (x.target || 0), 0) ? fmtMoney(collectionStats.reduce((s, x) => s + (x.target || 0), 0)) + ' ج' : '—'} هدف</div>
-            </div>
-          </div>
-        </div>
+        <TargetsSection month={team.month} canManageTargets={canManageTargets} editMode={team.editMode}
+          onStartEdit={team.startEdit} onSave={() => void team.saveEdit()} onCancel={team.cancelEdit}
+          editingTargets={team.editingTargets} onTarget={(staffId, value) => team.setEditingTargets(prev => ({ ...prev, [staffId]: value }))}
+          onlineStats={team.onlineStats} collectionStats={team.collectionStats} />
       )}
     </div>
   );

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { InstallmentActions } from './InstallmentActions';
 import { InstallmentPlansList } from './InstallmentPlansList';
-import { INSTALLMENTS_PAGE, fetchAllInstallmentClients, useInstallmentsOverview } from './useInstallmentsOverview';
+import { fetchAllInstallmentClients, installmentFigures, useInstallmentsOverview, type InstallmentsOverview } from './useInstallmentsOverview';
 
 interface Props {
   /** 'daqqi' | 'tagamoa' for a branch's accounts; nothing for every branch. */
@@ -11,20 +11,18 @@ interface Props {
   toEGP: (amount: number, currency: string) => number;
   exportCSV: (filename: string, rows: string[][], headers: string[]) => void;
   notify: (type: 'success' | 'error' | 'info', message: string) => void;
+  /** The data hook; a test hands in one that answers with known figures. */
+  useOverview?: (branch: string | undefined, page: number) => InstallmentsOverview;
 }
 
 /**
  * Every figure here is the database's, over all the clients with a plan (api/lib/installmentsOverview.js); the list is a page of them at a time.
  * The totals used to be added up in the browser from the first 500 clients it held.
  */
-export function FinancialInstallmentsPanel({ branch, today, toEGP, exportCSV, notify }: Props) {
+export function FinancialInstallmentsPanel({ branch, today, toEGP, exportCSV, notify, useOverview = useInstallmentsOverview }: Props) {
   const [page, setPage] = useState(0);
-  const { summary, rows, total, loading, failed } = useInstallmentsOverview(branch, page);
-  const sum = (pick: (row: NonNullable<typeof summary>['byCurrency'][number]) => number) => (summary?.byCurrency ?? []).reduce((all, row) => all + toEGP(pick(row), row.currency), 0);
-  const totalOutstanding = sum(row => row.outstanding);
-  const totalOverdue = sum(row => row.overdue);
-  const overdueCount = (summary?.byCurrency ?? []).reduce((all, row) => all + row.overdueEntries, 0);
-  const pages = Math.max(1, Math.ceil(total / INSTALLMENTS_PAGE));
+  const { summary, rows, total, loading, failed } = useOverview(branch, page);
+  const { totalOutstanding, totalOverdue, overdueCount, pages } = installmentFigures(summary, toEGP, total);
   const exportDebts = async () => {
     try { return await fetchAllInstallmentClients(branch); } catch { notify('error', 'تعذر تحميل كل خطط الأقساط للتصدير — لم يتم إنشاء ملف.'); return null; }
   };

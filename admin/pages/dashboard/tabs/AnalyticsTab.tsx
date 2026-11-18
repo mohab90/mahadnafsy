@@ -12,9 +12,9 @@ import { namedSourceCounts } from '../../../../shared/leadSourceLabel';
 import { toCsv, downloadCsvText, type CsvValue } from '../../../../shared/csv';
 import { CAIRO_TIME_ZONE, cairoDateOnly, cairoDaysAgo, cairoDay } from '../../../../shared/cairoDate';
 import { branchNameAr } from '../../../constants/branches';
+import { TIME_LABEL, exportBounds, inRangeOf, leadFigures, monthLabel, rangeDays, revenueFigures, type TimeRange } from './analytics/analyticsFigures';
 
 type Section   = 'all' | 'sales' | 'consultations' | 'courses' | 'bundles';
-type TimeRange = 'all' | 'today' | 'yesterday' | '7d' | '30d';
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
 
@@ -47,25 +47,9 @@ const AnalyticsTab: React.FC<Props> = () => {
   // Frozen at mount: as a bare `new Date()` the memos below could read a clock
   // from whichever render last rebuilt them.
   const now          = useMemo(() => new Date(), []);
-  // Cairo days on both sides of every comparison. These were UTC, and so was
-  // the row's own date below — consistent with each other, and wrong together:
-  // «اليوم» started at 02:00 or 03:00, and an order paid at 01:00 was counted
-  // under yesterday.
-  const todayStr     = cairoDateOnly(now);
-  const yesterdayStr = cairoDaysAgo(1, now);
-  const days7Ago     = cairoDaysAgo(7, now);
-  const days30Ago    = cairoDaysAgo(30, now);
-
-  const inRange = (dateStr: string | undefined | null): boolean => {
-    if (timeRange === 'all') return true;
-    const d = cairoDay(dateStr);
-    if (!d) return false;
-    if (timeRange === 'today')     return d === todayStr;
-    if (timeRange === 'yesterday') return d === yesterdayStr;
-    if (timeRange === '7d')        return d >= days7Ago;
-    if (timeRange === '30d')       return d >= days30Ago;
-    return true;
-  };
+  const days         = rangeDays(now);
+  const todayStr     = days.today;
+  const inRange      = inRangeOf(timeRange, days);
 
   // ── The server's figures, converted at the institute's rates ──
   const sumEgp = useCallback((amounts: Money[]) => amounts.reduce((total, money) => total + toEGP(money.amount, money.currency), 0), [toEGP]);
@@ -76,21 +60,10 @@ const AnalyticsTab: React.FC<Props> = () => {
   const pendingCount = orderFigures?.pending ?? 0;
   const subsInRange = clientFigures?.inRange ?? 0;
   const subsTotal = clientFigures?.total ?? 0;
-  const monthLabel = (month: string, withYear: boolean) => new Date(`${month}-15T12:00:00Z`)
-    .toLocaleString('ar-EG-u-nu-latn', withYear ? { month: 'short', year: '2-digit', timeZone: CAIRO_TIME_ZONE } : { month: 'short', timeZone: CAIRO_TIME_ZONE });
-
   // ── KPIs (filtered) ──────────────────────────────────────────
   const paidInRange = orderFigures?.inRange ?? [];
-  const paidCount = paidInRange.reduce((total, row) => total + row.count, 0);
-  const totalRevEGP = sumEgp(paidInRange);
-  const avgOrderAmt = paidCount > 0 ? totalRevEGP / paidCount : 0;
-  const filteredLeadCount = leadRows.reduce((total, row) => total + row.n, 0);
-  const leadsWith = (status: string) => leadRows.filter(row => row.status === status).reduce((total, row) => total + row.n, 0);
-  const convRate    = filteredLeadCount > 0 ? ((leadsWith('converted') / filteredLeadCount) * 100).toFixed(1) : '0';
-  const revByType = (type: string) => sumEgp(paidInRange.filter(row => row.type === type));
-  const revByCourse  = revByType('course');
-  const revByBundle  = revByType('bundle');
-  const revByConsult = revByType('consultation');
+  const { paidCount, totalRevEGP, avgOrderAmt, revByCourse, revByBundle, revByConsult } = revenueFigures(paidInRange, sumEgp);
+  const { filteredLeadCount, leadsWith, convRate, funnelStats, leadsBySource, maxSrc } = leadFigures(leadRows);
 
   // ── Monthly revenue (6 months, always full) ──────────────────
   const monthlyRevenue = useMemo(
@@ -98,16 +71,6 @@ const AnalyticsTab: React.FC<Props> = () => {
     [orderFigures, sumEgp],
   );
   const maxMonthRev = Math.max(...monthlyRevenue.map(m => m.rev), 1);
-
-  // ── Lead funnel (filtered) ────────────────────────────────────
-  const funnelStats = [
-    { label: 'عملاء جدد',        count: leadsWith('new'),       color: 'bg-blue-500',    light: 'bg-blue-50 text-blue-700' },
-    { label: 'تم التواصل',       count: leadsWith('contacted'),  color: 'bg-amber-500',   light: 'bg-amber-50 text-amber-700' },
-    { label: 'تحولوا لمشتركين',  count: leadsWith('converted'),  color: 'bg-emerald-500', light: 'bg-emerald-50 text-emerald-700' },
-    { label: 'ضائعون',           count: leadsWith('lost'),       color: 'bg-red-400',     light: 'bg-red-50 text-red-700' },
-  ];
-  const leadsBySource = namedSourceCounts(leadRows.map(row => [row.source, row.n] as [string, number])).slice(0, 8);
-  const maxSrc = Math.max(...leadsBySource.map(([, n]) => n), 1);
 
   // ── Subscriber growth ─────────────────────────────────────────
   const subsByMonth = (clientFigures?.monthly ?? []).map(month => ({ label: monthLabel(month.month, false), count: month.n }));
@@ -150,14 +113,13 @@ const AnalyticsTab: React.FC<Props> = () => {
   const contactRep   = contactMessages.filter(c => c.status === 'replied').length;
 
   // ── Download ──────────────────────────────────────────────────
-  const timeLabel = { all: 'الكل', today: 'اليوم', yesterday: 'أمس', '7d': '7أيام', '30d': '30يوم' }[timeRange];
+  const timeLabel = TIME_LABEL[timeRange];
   const downloadReport = async () => {
     let csv = ''; let filename = `تقرير-${timeLabel}-${todayStr}`;
     if (section === 'all' || section === 'sales') {
       // Every paid payment of the period, written by the server when the file is asked for (the whole table, not the newest 2,000 orders). A failed read stops the report:
       // no file is made without the sales part.
-      const from = timeRange === 'today' ? todayStr : timeRange === 'yesterday' ? yesterdayStr : timeRange === '7d' ? days7Ago : timeRange === '30d' ? days30Ago : '';
-      const to = timeRange === 'yesterday' ? yesterdayStr : timeRange === 'all' ? '' : todayStr;
+      const { from, to } = exportBounds(timeRange, days);
       const query = new URLSearchParams({ status: 'paid' });
       if (from) query.set('dateFrom', from);
       if (to) query.set('dateTo', to);

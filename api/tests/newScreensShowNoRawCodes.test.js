@@ -6,6 +6,7 @@
  */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { boxesSource } = require('./_adminSplitSource');
 const fs = require('node:fs');
 const path = require('node:path');
 const { leadSourceLabel, NAMES } = require('../lib/leadSourceLabels');
@@ -41,7 +42,7 @@ test('the new screens map their statuses, screens, currencies and boxes in the s
   for (const status of ['DRAFT', 'CALCULATED', 'APPROVED', 'PAID', 'CANCELLED']) assert.ok(hub.includes(status + ':'), 'payroll status ' + status);
   assert.match(hub, /screenLabel\(person\.screen\)/, 'the screen the employee is on is shown by its menu label');
   assert.match(hub, /DASHBOARD_MENU_GROUPS/, 'the labels are the menu\'s own');
-  const boxes = read('admin/pages/dashboard/tabs/financial/BoxesReportPanel.tsx');
+  const boxes = boxesSource();
   assert.match(boxes, /SAR: 'ر\.س', USD: '\$'/, 'currencies');
   assert.match(boxes, /box\.review/, 'the no-method money is a review row');
 });

@@ -31,7 +31,7 @@ test('a number that already has an account is told how to get in', () => {
 
 
 test('on a phone the floating buttons ride above a bar pinned to the foot of the screen', () => {
-  const app = read('client/App.tsx');
+  const app = ['client/App.tsx', 'client/shell/LeadCaptureWidget.tsx', 'client/shell/SiteExtras.tsx'].map(read).join('\n');
   assert.equal(app.split('className="floating-action floating-').length - 1, 2, 'WhatsApp and «استفسر الآن»');
   
   

@@ -3,47 +3,12 @@ import { RefreshCcw, Plus, Trash2, Edit2, Save, Calendar } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { cairoDateOnly } from '../../../../shared/cairoDate';
+import {
+  addRequest, byCategory, CATEGORIES, CATEGORY_LABELS, CAT_COLORS, filterItems, FREQ_LABELS, FREQ_MULTIPLIER, money, recurringStats, type Draft, type Frequency, type RecurringItem,
+} from './recurring-expenses/recurringModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
-
-type Frequency = 'monthly' | 'quarterly' | 'yearly' | 'weekly';
-
-interface RecurringItem {
-  id: string;
-  title: string;
-  amount_egp: number;
-  category: string;
-  notes: string | null;
-  frequency: Frequency;
-  day_of_month: number;
-  is_active: boolean | number;
-  last_run: string | null;
-  created_at: string;
-}
-
-const FREQ_LABELS: Record<Frequency, string> = { weekly: 'أسبوعي', monthly: 'شهري', quarterly: 'ربع سنوي', yearly: 'سنوي' };
-const FREQ_MULTIPLIER: Record<Frequency, number> = { weekly: 52, monthly: 12, quarterly: 4, yearly: 1 };
-const CATEGORY_LABELS: Record<string, string> = {
-  SALARIES: 'رواتب',
-  MARKETING: 'تسويق',
-  RENT: 'إيجار',
-  SOFTWARE: 'برمجيات',
-  EQUIPMENT: 'معدات',
-  UTILITIES: 'مرافق',
-  MAINTENANCE: 'صيانة',
-  TRAVEL: 'سفر',
-  OTHER: 'أخرى',
-};
-const CATEGORIES = Object.keys(CATEGORY_LABELS);
-
-const CAT_COLORS: Record<string, string> = {
-  SALARIES: 'bg-blue-100 text-blue-700', MARKETING: 'bg-purple-100 text-purple-700',
-  RENT: 'bg-amber-100 text-amber-700', SOFTWARE: 'bg-teal-100 text-teal-700',
-  EQUIPMENT: 'bg-gray-100 text-gray-700', OTHER: 'bg-pink-100 text-pink-700',
-};
-
-type Draft = { title?: string; amount_egp?: number; category?: string; frequency?: Frequency; day_of_month?: number; notes?: string };
 
 const RecurringExpensesTab: React.FC<Props> = ({ notify }) => {
   const [items, setItems] = useState<RecurringItem[]>([]);
@@ -64,28 +29,18 @@ const RecurringExpensesTab: React.FC<Props> = ({ notify }) => {
 
   useEffect(() => { load(); }, [load]);
 
-  const format = (n: number) => n.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 0 });
+  const format = money;
 
   const stats = useMemo(() => {
-    const active = items.filter(i => i.is_active);
-    const monthlyTotal = active.reduce((s, i) => s + i.amount_egp * (FREQ_MULTIPLIER[i.frequency] / 12), 0);
-    const yearlyTotal = monthlyTotal * 12;
-    const today = Number(cairoDateOnly().slice(8, 10));
-    const dueSoon = active.filter(i => i.frequency === 'monthly' && i.day_of_month >= today && i.day_of_month <= today + 7).length;
-    return { monthlyTotal, yearlyTotal, dueSoon, activeCount: active.length };
+    const [year, month, day] = cairoDateOnly().split('-').map(Number);
+    return recurringStats(items, day, new Date(year, month, 0).getDate());
   }, [items]);
 
   const addItem = async () => {
-    if (!draft.title?.trim() || !draft.amount_egp) { notify('error', 'أدخل الاسم والمبلغ'); return; }
+    const request = addRequest(draft);
+    if ('error' in request) { notify('error', request.error); return; }
     try {
-      await mysqlAdmin.adminPost('/admin/recurring-expenses', {
-        title: draft.title.trim(),
-        amount_egp: draft.amount_egp,
-        category: draft.category || 'OTHER',
-        frequency: draft.frequency || 'monthly',
-        day_of_month: draft.day_of_month || 1,
-        notes: draft.notes || null,
-      });
+      await mysqlAdmin.adminPost('/admin/recurring-expenses', request.payload);
       setDraft({});
       setShowAdd(false);
       notify('success', 'تم إضافة المصروف المتكرر');
@@ -119,15 +74,9 @@ const RecurringExpensesTab: React.FC<Props> = ({ notify }) => {
     } catch { notify('error', 'فشل التحديث'); }
   };
 
-  const filtered = items.filter(i => filter === 'all' ? true : filter === 'active' ? !!i.is_active : filter === 'inactive' ? !i.is_active : i.category === filter);
+  const filtered = filterItems(items, filter);
 
-  const byCat = useMemo(() => {
-    const cats: Record<string, number> = {};
-    items.filter(i => i.is_active).forEach(i => {
-      cats[i.category] = (cats[i.category] || 0) + i.amount_egp * FREQ_MULTIPLIER[i.frequency] / 12;
-    });
-    return Object.entries(cats).sort((a, b) => b[1] - a[1]);
-  }, [items]);
+  const byCat = useMemo(() => byCategory(items), [items]);
 
   const maxCat = byCat[0]?.[1] || 1;
 

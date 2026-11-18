@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const drive = require('../lib/googleDrive');
+const { mysqlapiSource } = require('./_adminSplitSource');
 const read = rel => fs.readFileSync(path.join(__dirname, '../..', rel), 'utf8');
 
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -104,7 +105,7 @@ test('the payment keeps only the links, on the client, and the dialog asks for w
   
   
   
-  const senders = read('admin/lib/mysqlapi.ts');
+  const senders = mysqlapiSource();
   assert.equal((senders.match(/takePendingPhotos\(\)/g) || []).length, 2, 'both mysqlapi payment calls carry the links');
   
   
