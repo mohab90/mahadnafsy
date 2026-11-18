@@ -132,7 +132,7 @@ router.get('/api/admin/client-lookup', requireAuth, requireAdminOrStaff, require
     if (q.length < SEARCH_MIN_CHARS) return res.json({ rows: [] });
 
     const subMatch = personMatch(q, 's', { withPhone2: true });
-    const leadMatch = personMatch(q, 'l');
+    const leadMatch = personMatch(q, 'l', { indexedText: true });
     const leadRange = leadScope(req, 'l');
     // Whether the caller's own lead scope reaches the row, asked of the same SQL
     // the lists use, so the two cannot disagree.

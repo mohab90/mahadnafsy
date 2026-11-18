@@ -172,8 +172,23 @@ router.get('/api/admin/client-db/page', requireAuth, requireAdminOrStaff, requir
       if (type === 'lead_local') filters.push("l.client_type LIKE '%LOCAL%'");
       if (type === 'lead_intl') filters.push("l.client_type LIKE '%INTL%'");
       if (branch) { filters.push("UPPER(COALESCE(l.branch, '')) = ?"); params.push(branch); }
-      if (q) { const match = personMatch(q, 'l'); filters.push(match.sql); params.push(...match.params); }
+      const match = q ? personMatch(q, 'l', { indexedText: true }) : null;
+      const others = filters.length ? ` AND ${filters.join(' AND ')}` : '';
+      const otherParams = [...params];
+      if (match) { filters.push(match.sql); params.push(...match.params); }
+      const columns = `SELECT 'lead' AS kind, l.id COLLATE utf8mb4_unicode_ci AS id, l.client_code COLLATE utf8mb4_unicode_ci AS client_code, l.name COLLATE utf8mb4_unicode_ci AS name, l.phone COLLATE utf8mb4_unicode_ci AS phone, l.email COLLATE utf8mb4_unicode_ci AS email, l.branch COLLATE utf8mb4_unicode_ci AS branch,
+                     l.client_type COLLATE utf8mb4_unicode_ci AS client_type, l.status COLLATE utf8mb4_unicode_ci AS status, l.created_at, COALESCE(l.assigned_sales_name, '') COLLATE utf8mb4_unicode_ci AS sales_name`;
       parts.push({
+        // A search that most leads match is answered by walking the date index until the page is full (3 ms); one that few match by reading the matching ids from the search index
+        // first (the date walk would read every lead to find none). The count, known before the page is read, tells which (index.js below).
+        dense: q && order.leadIndex ? {
+          sql: `${columns} FROM leads l FORCE INDEX (idx_leads_tenant_hidden_created_id) WHERE l.tenant_id = ? AND ${pop.lead.where}${filters.length ? ` AND ${filters.join(' AND ')}` : ''}`,
+          params: [req.tenantId, ...pop.lead.params, ...params],
+        } : null,
+        sparse: q ? {
+          sql: `${columns} FROM leads l WHERE l.tenant_id = ? AND l.id IN (SELECT l.id FROM leads l WHERE l.tenant_id = ? AND ${match.sql}) AND ${pop.lead.where}${others}`,
+          params: [req.tenantId, req.tenantId, ...match.params, ...pop.lead.params, ...otherParams],
+        } : null,
         alias: 'l',
         sql: `SELECT 'lead' AS kind, l.id COLLATE utf8mb4_unicode_ci AS id, l.client_code COLLATE utf8mb4_unicode_ci AS client_code, l.name COLLATE utf8mb4_unicode_ci AS name, l.phone COLLATE utf8mb4_unicode_ci AS phone, l.email COLLATE utf8mb4_unicode_ci AS email, l.branch COLLATE utf8mb4_unicode_ci AS branch,
                      l.client_type COLLATE utf8mb4_unicode_ci AS client_type, l.status COLLATE utf8mb4_unicode_ci AS status, l.created_at, COALESCE(l.assigned_sales_name, '') COLLATE utf8mb4_unicode_ci AS sales_name
@@ -203,8 +218,12 @@ router.get('/api/admin/client-db/page', requireAuth, requireAdminOrStaff, requir
     if (offset + limit > DEEP_MAX) return res.status(400).json({ error: 'الصفحة بعيدة — ضيّق البحث أو استخدم الفلاتر', code: 'PAGE_TOO_DEEP' });
     const counts = await Promise.all(parts.map(part => remembered(JSON.stringify(['count', req.tenantId, part.sql, part.params]),
       async () => Number((await (part.count ? pool.query(part.count.sql, part.count.params) : pool.query(`SELECT COUNT(*) AS total FROM (${part.sql}) t`, part.params)))[0][0].total) || 0)));
-    const reads = await Promise.all(parts.map((part, index) => (counts[index] === 0 ? [] : pool.query(
-      `${part.sql} ORDER BY ${order.by(part.alias)} LIMIT ?`, [...part.params, offset + limit]).then(([rows]) => rows))));
+    const DENSE_FROM = 20000;
+    const reads = await Promise.all(parts.map((part, index) => {
+      if (counts[index] === 0) return [];
+      const chosen = part.sparse && (counts[index] < DENSE_FROM || !part.dense) ? part.sparse : (part.dense && counts[index] >= DENSE_FROM ? part.dense : part);
+      return pool.query(`${chosen.sql} ORDER BY ${order.by(part.alias)} LIMIT ?`, [...chosen.params, offset + limit]).then(([rows]) => rows);
+    }));
     const count = { total: counts.reduce((sum, value) => sum + value, 0) };
     const page = reads.flat().sort(order.compare).slice(offset, offset + limit);
 

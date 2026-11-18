@@ -29,7 +29,7 @@ const escapeLike = value => String(value).replace(/[\\%_]/g, match => `\\${match
  * by every spelling it can be stored as; anything else by name, email and code,
  * and — three digits or more — the digits of the phone.
  */
-function personMatch(query, alias, { withCode = true, withPhone2 = false } = {}) {
+function personMatch(query, alias, { withCode = true, withPhone2 = false, indexedText = false } = {}) {
   const q = foldText(query);
   const number = searchNumber(q);
   const digits = number ? number.digits : '';
@@ -45,6 +45,14 @@ function personMatch(query, alias, { withCode = true, withPhone2 = false } = {})
   }
   const like = `%${escapeLike(q)}%`;
   const shortNumber = number ? `%${number.core}%` : null;
+  // `indexedText` (the leads): the folded name, e-mail and code are one indexed column and the digits of the phone another (migration 417), so a search is a scan of an index
+  // (0.6 s over 550,000 leads) instead of folding every row's name (5 s a scan).
+  if (indexedText) {
+    return {
+      sql: `(${alias}.search_text LIKE ?${shortNumber ? ` OR ${alias}.phone_digits LIKE ?` : ''})`,
+      params: [like, ...(shortNumber ? [shortNumber] : [])],
+    };
+  }
   return {
     sql: `(${foldedSql(`${alias}.name`)} LIKE ? OR LOWER(COALESCE(${alias}.email, '')) LIKE ?`
       + (withCode ? ` OR LOWER(COALESCE(${alias}.client_code, '')) LIKE ?` : '')
@@ -103,7 +111,7 @@ async function searchSystem(req, rawQuery, db = pool) {
   const leads = async () => {
     const range = leadScope(req, 'l');
     if (!kinds.leads || range.none) return [];
-    const match = personMatch(q, 'l');
+    const match = personMatch(q, 'l', { indexedText: true });
     const [rows] = await db.query(
       `SELECT l.id, l.client_code, l.name, l.phone, l.email, l.status, l.branch
          FROM leads l
