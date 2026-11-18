@@ -9160,7 +9160,7 @@
   "class": "b"
  },
  {
-  "id": "menuRestructure4Nov: staff performance and HR analytics are one page with two sections, and the old address redirects",
+  "id": "menuRestructure4Nov: staff performance and HR analytics are one page: the board against each one's target, the HR figures folded under it, and the old address redirects",
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
@@ -9180,14 +9180,14 @@
    {
     "file": "admin/pages/dashboard/tabs/StaffPerformanceHubTab.tsx",
     "must": {
-     "source": "id: 'team'[^\\n]*alsoPermissions: \\['view_leads'\\]",
+     "source": "performance-board\\?month=",
      "flags": ""
     }
    },
    {
     "file": "admin/pages/dashboard/tabs/StaffPerformanceHubTab.tsx",
     "must": {
-     "source": "id: 'hr'[^\\n]*permission: 'view_hr'",
+     "source": "mayReadHr[\\s\\S]*HrAnalyticsTab",
      "flags": ""
     }
    },
@@ -16609,7 +16609,7 @@
    {
     "file": "admin/pages/dashboard/tabs/StaffPerformanceHubTab.tsx",
     "must": {
-     "source": "id: 'overview'[^\\n]*alsoPermissions: \\['manage_sales_team', 'view_perf_sales'\\]",
+     "source": "Fold title=\"الحضور والتأخير",
      "flags": ""
     }
    },

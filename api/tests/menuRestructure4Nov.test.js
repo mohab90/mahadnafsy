@@ -52,7 +52,8 @@ test('4 Nov 2026: الحملات is the messaging hub alone, opening on the inbo
 test('4 Nov 2026: the merged performance page opens on an overview of the month — absence at its payroll cost, lateness, and the money — each half only for who may read it', () => {
   const hub = read('admin/pages/dashboard/tabs/StaffPerformanceHubTab.tsx');
   
-  assert.ok(hub.indexOf("id: 'overview'") < hub.indexOf("id: 'team'"), 'the overview is the first section');
+  // 18 Nov 2026: the sections are one page; the board comes first and the attendance overview is folded under it for view_hr.
+  assert.ok(hub.indexOf('performance-board') < hub.indexOf('<StaffOverviewSection'), 'the board comes before the folded overview');
   const overview = read('admin/pages/dashboard/tabs/staff-performance/StaffOverviewSection.tsx');
   
   
