@@ -8,7 +8,7 @@
  * permission, and this one runs those very routes (lib/internalRoute.js runRoute): every guard and every handler, against the request that asked. An account that may
  * not read a piece gets `null` for it — the panel then asks that route itself and receives its own refusal — and nothing here is a copy of what a route answers.
  *
- * `?set=overview` is the overview page's figures instead. The answer is keyed by the exact path the panel would have asked (admin/lib/mysqlapi.ts), so the panel serves its own call from it, once, and any call it does not
+ * The other sets (accounts, Dokki) are the figures of those screens instead. The answer is keyed by the exact path the panel would have asked (admin/lib/mysqlapi.ts), so the panel serves its own call from it, once, and any call it does not
  * find here goes to the network as before. `?period=YYYY-MM` is the month whose sales targets are wanted.
  */
 
@@ -36,15 +36,6 @@ const CORE = period => [
   ['/admin/payment-proofs?countOnly=1', '../routes/payment-proofs', '/api/admin/payment-proofs', { countOnly: '1' }],
   ['/admin/online-users', '../routes/admin/catalog', '/api/admin/online-users', {}],
   ...(period ? [[`/admin/sales-targets?period=${encodeURIComponent(period)}`, '../routes/analytics/sales', '/api/admin/sales-targets', { period }]] : []),
-];
-
-// The figures the overview page shows; they are slower than the rest, so the panel asks for them as a second request, at the same time, only when it opens that page.
-const OVERVIEW = () => [
-  ['/admin/leads/stats', '../routes/admin/leads/stats', '/api/admin/leads/stats', {}],
-  ['/admin/leads/followups-due', '../routes/admin/leads/stats', '/api/admin/leads/followups-due', {}],
-  ['/admin/subscribers/stats?overview=1', '../routes/admin/stafflists', '/api/admin/subscribers/stats', { overview: '1' }],
-  ['/admin/overview/revenue', '../routes/analytics/dashboard', '/api/admin/overview/revenue', {}],
-  ['/admin/overview/board', '../routes/analytics/dashboard', '/api/admin/overview/board', {}],
 ];
 
 // The accounts screens (7 Nov 2026): what «الحسابات» (no branch) or a branch's accounts («حسابات الدقي» / «حسابات التجمع», ?branch=daqqi|tagamoa) ask for when they
@@ -82,9 +73,9 @@ const DOKKI_STATS = today => [
   ['/admin/join-us/counts', '../routes/admin-operations', '/api/admin/join-us/counts', {}],
 ];
 
-const SETS = ['core', 'overview', 'accounting', 'dokki'];
+// 18 Nov 2026: the overview set went with «نظرة عامة», the page that asked for it.
+const SETS = ['core', 'accounting', 'dokki'];
 const piecesOf = (set, period, branch = null) => {
-  if (set === 'overview') return OVERVIEW();
   const today = cairoToday();
   if (set === 'accounting') return ACCOUNTING(today, today.slice(0, 7), branch);
   if (set === 'dokki') return DOKKI_STATS(today);

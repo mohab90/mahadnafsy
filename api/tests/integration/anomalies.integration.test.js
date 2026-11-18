@@ -80,7 +80,7 @@ test('every flag a caller may read, each with a sentence and the screen to act o
   assert.equal(by('collections-drop').to, '/dashboard/financial');
   assert.match(by('lead-surge:facebook').text, /«facebook» جاب 45 ليد.*10/);
   assert.match(by('idle:st-an-x').text, /موظف X.*من 90 دقيقة.*20 إجراء/);
-  assert.equal(by('idle:st-an-x').to, '/dashboard/presence_now');
+  assert.equal(by('idle:st-an-x').to, '/dashboard/management_hub');
   assert.match(by('slower:GET /api/admin/getting-slower').text, /من 100 لـ 900/);
   for (const flag of flags) assert.ok(flag.text && flag.to.startsWith('/dashboard/') && ['rose', 'amber', 'sky'].includes(flag.tone), flag.key);
 });

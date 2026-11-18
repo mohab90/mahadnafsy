@@ -92,22 +92,6 @@ test('for an account with every permission each piece is what its own route answ
   assert.equal(boot.body.pieces['/admin/courses?limit=500'].some(row => row.id === 'ab-c1'), true, 'the course made for the test is in the list');
 });
 
-test('the overview page figures are a second request of the same kind, and equal their own routes', { skip }, async () => {
-  as('full');
-  const boot = await bootstrap('overview');
-  assert.equal(boot.status, 200, JSON.stringify(boot.body));
-  const keys = Object.keys(boot.body.pieces);
-  assert.equal(keys.length, 5);
-  for (const key of keys) {
-    const own = await get(`/api${key}`);
-    assert.equal(own.status, 200, key);
-    assert.deepEqual(plain(boot.body.pieces[key]), plain(own.body), key);
-  }
-  as('accountant');
-  const refused = await bootstrap('overview');
-  for (const key of Object.keys(refused.body.pieces)) assert.equal((await get(`/api${key}`)).status >= 400, refused.body.pieces[key] === null, key);
-});
-
 test('an account that may read only the receipts gets only those pieces: null exactly where its own route refuses', { skip }, async () => {
   as('accountant');
   const boot = await bootstrap();
@@ -132,7 +116,7 @@ test('an account that may read only the receipts gets only those pieces: null ex
 
 test('a signed-in account that is not staff is given only what its own routes give anybody, and a signed-out request is refused', { skip }, async () => {
   as('nobody');
-  for (const set of ['core', 'overview']) {
+  for (const set of ['core']) {
     const boot = await bootstrap(set);
     assert.equal(boot.status, 200);
     assert.ok(Object.keys(boot.body.pieces).length > 0);
@@ -171,6 +155,6 @@ test('the paths the panel looks for are exactly the ones the server answers', { 
   };
   const { PIECE_PATHS } = require('../../routes/admin-bootstrap');
   assert.deepEqual(listed('BOOTSTRAP_CORE'), PIECE_PATHS('core', null).sort());
-  assert.deepEqual(listed('BOOTSTRAP_OVERVIEW'), PIECE_PATHS('overview').sort());
+  assert.throws(() => listed('BOOTSTRAP_OVERVIEW'), 'the overview set is gone from the panel as it is from the server');
   assert.ok(client.includes("startsWith('/admin/sales-targets?period=')"), 'and the targets of the month');
 });
