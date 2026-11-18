@@ -40,7 +40,10 @@ test('«عملاء متصلون الآن» is fed from the presence endpoint', (
   const dashboard = dashboardSource();
   
   
-  assert.ok(dashboard.indexOf('const activeTab = ') < dashboard.indexOf('mysqlAdmin.getOnlineUsers()'), 'read after activeTab exists');
+  // the figures hook is told whether the overview is on show (from the tab and the page), and asks only then
+  assert.ok(dashboard.includes("overviewShown: activeTab === 'overview' && !onProfilePage"), 'told by the tab on screen');
+  assert.ok(dashboard.includes('}, 60000, isAdmin && overviewShown);'), 'asked once a minute, for an administrator, while the overview is on show');
+  assert.ok(dashboard.indexOf('mysqlAdmin.getOnlineUsers()') > 0);
   
 });
 

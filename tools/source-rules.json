@@ -7623,18 +7623,34 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/shell/useDashboardModel.tsx",
+    "file": "admin/pages/dashboard/shell/useDashboardAccess.ts",
     "must": {
      "source": "return visibleMenu\\(groups, access\\.viewer\\);",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/shell/useDashboardModel.tsx",
     "mustNot": {
      "source": "masterResolvePermissions|canUseChannel\\(",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
+     "admin/pages/dashboard/shell/useDashboardModel.tsx",
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
+    ]
    },
    {
     "file": "admin/pages/dashboard/DashboardTabContainer.tsx",
@@ -9199,7 +9215,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/shell/useDashboardModel.tsx",
+    "file": "admin/pages/dashboard/shell/dashboardRoutes.ts",
     "must": {
      "source": "\\['staff_performance', RETIRED_STAFF_PERFORMANCE_TABS\\]",
      "flags": ""
@@ -9887,7 +9903,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/shell/useDashboardModel.tsx",
+    "file": "admin/pages/dashboard/shell/useDashboardLoading.ts",
     "must": {
      "source": "if \\(onProfilePage\\) return;",
      "flags": ""
@@ -16509,7 +16525,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/shell/useDashboardModel.tsx",
+    "file": "admin/pages/dashboard/shell/dashboardRoutes.ts",
     "must": {
      "source": "\\['marketing_hub', \\{ automation: 'automation' \\}\\]",
      "flags": ""
@@ -21508,8 +21524,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "const \\[onlineUsers, setOnlineUsers\\] = useState",
@@ -21519,8 +21547,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "mysqlAdmin\\.getOnlineUsers\\(\\)",
@@ -21557,8 +21597,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "arabicReason\\(String\\(detail\\.reason\\), ''\\)",
@@ -22416,8 +22468,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "salesOwnDaqqiRounds: siteDaqqiRounds,",
@@ -22427,8 +22491,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "salesOwnDaqqiRounds: salesOwnDaqqiRounds \\?\\? \\[\\],",
@@ -22438,8 +22514,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "setStaffScopedRounds: bulkSetDaqqiRounds,",
@@ -23023,8 +23111,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "navigate=\\{navigate\\}\\s+notify=\\{notify\\}",
@@ -23041,8 +23141,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "branchHrOnly && activeScreen === 'hr' \\? 'branch_hr' : activeScreen",
@@ -23543,8 +23655,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "pb-28",
@@ -23554,8 +23678,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "md:pb-8",
@@ -23878,8 +24014,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "isProfileTab\\(activeTab\\) && !currentStaff && \\([\\s\\S]{0,120}<OwnerProfilePage[\\s\\S]{0,200}isOwner=\\{isAdmin\\}",
@@ -23889,8 +24037,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "صفحات الموظف غير متاحة لحسابك",
@@ -23907,8 +24067,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "canViewDaqqiClients=\\{isDaqqiManager \\|\\| isReceptionDaqqi \\|\\| isSupport \\|\\| isAdmin\\}",
@@ -24087,8 +24259,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "canOpenTab=\\{canOpenTab\\}",
@@ -24105,8 +24289,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "void fetchSalesDataIfStale\\(110 \\* 1000\\)",
@@ -24116,8 +24312,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "void fetchSalesDataIfStale\\(2 \\* 60 \\* 1000\\)",
@@ -24127,8 +24335,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "visibilityState === 'visible'\\) void fetchSalesData\\(\\)",
@@ -24273,8 +24493,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "const page = CONTENT_HUB_TABS\\.find\\(t => t\\.key === tab\\)",
@@ -24284,8 +24516,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "urlTab === 'content_hub' && urlParam",
@@ -24295,8 +24539,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "activeTab === 'content_hub' && contentHubSubTab\\.startsWith\\('page_'\\)",
@@ -24481,8 +24737,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "\\n      <Suspense fallback=\\{null\\}>\\s*<DashboardQuickBooking",
@@ -24525,8 +24793,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "<StaffAnnouncementPopup \\/>",
@@ -24597,8 +24877,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "salesOwn(Leads|Subscribers|Orders)|setStaffScoped(Subscribers|Leads)|staffScreenReadsLists|wantsStaffLists",
@@ -24608,8 +24900,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "setStaffListsWanted\\(!isNonAdminStaff \\|\\| !staffScreenPagesFromServer\\(activeTab\\)\\);",
@@ -24626,8 +24930,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "const countsOwnFollowups = !!currentStaff && access\\.can\\('view_leads'\\);",
@@ -24644,8 +24960,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "<DashboardOnlineManagerPanels[^>]*summary=\\{onlineManagerSummary\\}",
@@ -24655,8 +24983,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "<MyProfilePage[^>]*(leads|subscribers)=",
@@ -24769,19 +25109,43 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
-     "source": "const branchHrOnly = \\['daqqi_manager', 'tagamoa_manager'\\]\\.includes\\(String\\(currentStaff\\?\\.role \\|\\| ''\\)\\.toLowerCase\\(\\)\\);",
+     "source": "isBranchHrOnly = \\(role: unknown\\): boolean => \\['daqqi_manager', 'tagamoa_manager'\\]\\.includes\\(String\\(role \\|\\| ''\\)\\.toLowerCase\\(\\)\\)",
      "flags": ""
     }
    },
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
      "source": "branchHrOnly && activeScreen === 'hr' \\? 'branch_hr' : activeScreen",
@@ -30462,8 +30826,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "lead-mig-",
@@ -30473,8 +30849,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "clientStatus\\s*===\\s*['\"]leads['\"]",
@@ -30484,8 +30872,20 @@
    {
     "files": [
      "admin/pages/Dashboard.tsx",
+     "admin/pages/dashboard/shell/dashboardBooking.ts",
+     "admin/pages/dashboard/shell/dashboardRoutes.ts",
+     "admin/pages/dashboard/shell/dashboardRules.ts",
+     "admin/pages/dashboard/shell/useClientDbBooking.ts",
+     "admin/pages/dashboard/shell/useDashboardAccess.ts",
+     "admin/pages/dashboard/shell/useDashboardFigures.ts",
+     "admin/pages/dashboard/shell/useDashboardLoading.ts",
      "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
+     "admin/pages/dashboard/shell/useDashboardPayments.ts",
+     "admin/pages/dashboard/shell/useDashboardRouting.ts",
+     "admin/pages/dashboard/shell/useDueFollowups.ts",
+     "admin/pages/dashboard/shell/useSaveFailureToasts.ts",
+     "admin/pages/dashboard/shell/useScreenPresence.ts",
+     "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "mustNot": {
      "source": "markLeadsConverted\\(",
