@@ -153,7 +153,8 @@ test('every contact with the client is written on the ticket and on the client\'
 });
 
 test('the contact form offers the four next steps and each is carried out', () => {
-  const form = fs.readFileSync(path.join(__dirname, '../../admin/pages/dashboard/tabs/TicketContact.tsx'), 'utf8');
+  const dir = path.join(__dirname, '../../admin/pages/dashboard/tabs');
+  const form = ['TicketContact.tsx', 'ticket-contact/ticketContactRules.ts', 'ticket-contact/TicketContactForm.tsx'].map(file => fs.readFileSync(path.join(dir, file), 'utf8')).join('\n');
   for (const label of ['المشكلة انتهت', 'لسه في تواصل تاني', 'يرجع للإدارة', 'هيسترد']) assert.ok(form.includes(label), label);
   
   

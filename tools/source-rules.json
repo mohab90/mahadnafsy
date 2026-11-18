@@ -25560,7 +25560,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/TicketContact.tsx",
+    "file": "admin/pages/dashboard/tabs/ticket-contact/ticketContactRules.ts",
     "must": {
      "source": "mailto:",
      "flags": ""
@@ -25658,9 +25658,9 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/TicketContact.tsx",
+    "file": "admin/pages/dashboard/tabs/ticket-contact/ticketContactRules.ts",
     "must": {
-     "source": "const reached = outcome === 'answered' \\|\\| outcome === 'sent';",
+     "source": "export const wasReached = \\(outcome: string\\): boolean => outcome === 'answered' \\|\\| outcome === 'sent';",
      "flags": ""
     }
    },
