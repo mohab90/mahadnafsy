@@ -198,7 +198,7 @@ const TAB_ENTRIES = {
   sales_follow_up_pool: `${T}/FollowUpPoolTab.tsx`,
   marketing_hub: `${T}/MarketingHubTab.tsx`,
   campaigns: `${T}/CampaignsTab.tsx`,
-  online_hub: [`${T}/reports/TeamReportPanel.tsx`, `${T}/OnlineTeamTab.tsx`],
+  online_hub: [`${T}/reports/TeamReportPanel.tsx`, `${T}/OnlineTeamTab.tsx`, `${T}/online-team/useOnlineTeam.ts`],
   daqqi_stats: [`${T}/daqqi/DokkiWeeklyPanel.tsx`, `${T}/reports/TeamReportPanel.tsx`, `${T}/AnalyticsTab.tsx`, `${T}/DaqqiAttendanceTab.tsx`],
   ask_ai: `${T}/AskAITab.tsx`,
   daqqi_schedule: `${T}/DaqqiScheduleTab.tsx`,

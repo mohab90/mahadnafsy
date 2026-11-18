@@ -6860,18 +6860,28 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/OnlineTeamTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-team/useOnlineTeam.ts",
     "must": {
-     "source": "listSalesTargets\\(month\\(\\)\\)",
+     "source": "listSalesTargets\\(cairoMonthOnly\\(\\)\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/OnlineTeamTab.tsx",
     "mustNot": {
      "source": "online_targets_|localStorage",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/dashboard/tabs/OnlineTeamTab.tsx",
+     "admin/pages/dashboard/tabs/online-team/CollectionMembersSection.tsx",
+     "admin/pages/dashboard/tabs/online-team/OnlineLoadSection.tsx",
+     "admin/pages/dashboard/tabs/online-team/OnlineMembersSection.tsx",
+     "admin/pages/dashboard/tabs/online-team/OnlineOverviewSection.tsx",
+     "admin/pages/dashboard/tabs/online-team/TargetsSection.tsx",
+     "admin/pages/dashboard/tabs/online-team/TeamBits.tsx",
+     "admin/pages/dashboard/tabs/online-team/onlineTeamModel.ts",
+     "admin/pages/dashboard/tabs/online-team/useOnlineTeam.ts"
+    ]
    },
    {
     "file": "admin/pages/dashboard/my-profile/MySettingsSection.tsx",
@@ -8049,14 +8059,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/cert-requests/useCertRequests.ts",
     "must": {
      "source": "await mysqlAdmin\\.updateCertificateRequest",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/cert-requests/useCertRequests.ts",
     "must": {
      "source": "await mysqlAdmin\\.deleteCertificateRequest",
      "flags": ""
@@ -10983,14 +10993,14 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/ActivityTab.tsx",
+    "file": "admin/pages/dashboard/tabs/activity-log/useActivityLog.ts",
     "must": {
-     "source": "\\/admin\\/activity-logs\\?\\$\\{params\\}",
+     "source": "\\/admin\\/activity-logs\\?\\$\\{logQuery\\(filters, offset\\)\\}",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/ActivityTab.tsx",
+    "file": "admin/pages/dashboard/tabs/activity-log/activityColumns.tsx",
     "must": {
      "source": "header: 'القسم'",
      "flags": ""
@@ -20330,32 +20340,39 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/cert-requests/certRequestModel.ts",
     "must": {
      "source": "shipped: +\\{ label: 'اتشحنت'",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/cert-requests/certRequestModel.ts",
     "must": {
      "source": "returned: +\\{ label: 'مرتجع'",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/cert-requests/useCertRequests.ts",
     "must": {
      "source": "mysqlAdmin\\.updateCertificateDetails",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
     "mustNot": {
      "source": "<table",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+     "admin/pages/dashboard/tabs/cert-requests/CertEditModal.tsx",
+     "admin/pages/dashboard/tabs/cert-requests/CertRequestCard.tsx",
+     "admin/pages/dashboard/tabs/cert-requests/CertRequestFilters.tsx",
+     "admin/pages/dashboard/tabs/cert-requests/certRequestModel.ts",
+     "admin/pages/dashboard/tabs/cert-requests/useCertRequests.ts"
+    ]
    }
   ],
   "class": "b"
