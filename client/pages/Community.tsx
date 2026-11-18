@@ -13,21 +13,13 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useSiteData } from '../context/SiteDataContext';
 import { cdnImg, cdnSrcSet } from '../lib/img';
 import { isUpcoming } from '../lib/communityEvents';
+import { getTagColor, topPosts, upcomingCount } from '../lib/communityView';
 import { CommunityEventsSection, FeaturedEventCard } from '../components/CommunityEventsSection';
 import { useSeo } from '../lib/useSeo';
 import { VideoSurface } from '../components/VideoSurface';
 import PageHeader from '../components/PageHeader';
 import { webLink } from '../lib/webLink';
 
-const TAG_COLORS: Record<string, string> = {
-  'نقاش حالة': 'bg-primary-50 text-primary-700 border-primary-100',
-  'مشاركة علمية': 'bg-gold-pale/15 text-gold-deep border-gold/30',
-  'نقاش عام': 'bg-paper text-muted-strong border-line',
-  'استفسار': 'bg-white text-ink border-line-deep',
-  'موارد': 'bg-gold-pale/15 text-gold-deep border-gold/30',
-  'تجربة شخصية': 'bg-primary-50 text-primary-800 border-primary-100',
-};
-const getTagColor = (tag: string) => TAG_COLORS[tag] || 'bg-paper text-muted-strong border-line';
 const ALL_TAGS = ['الكل', 'نقاش حالة', 'مشاركة علمية', 'نقاش عام', 'استفسار', 'موارد', 'تجربة شخصية'];
 
 const SECTIONS = ['discussions', 'library', 'videos', 'events'] as const;
@@ -373,7 +365,7 @@ const Community: React.FC = () => {
                   { label: 'نقاشات هذا الأسبوع', value: communityPosts.length },
                   { label: 'ملفات في المكتبة', value: communityLibraryItems.length },
                   { label: 'محاضرات مسجلة', value: communityVideos.length },
-                  { label: 'فعاليات قادمة', value: communityEvents.filter(event => isUpcoming(event)).length },
+                  { label: 'فعاليات قادمة', value: upcomingCount(communityEvents, isUpcoming) },
                 ].map(s => (
                   <div key={s.label} className="flex items-center justify-between py-2.5">
                     <span className="text-sm text-muted-body">{s.label}</span>
@@ -386,7 +378,7 @@ const Community: React.FC = () => {
             <div className={`${card} p-5`}>
               <h3 className="mb-4 flex items-center gap-2 text-sm font-black text-ink"><Flame size={16} className="text-primary-700" />أكثر النقاشات تفاعلاً</h3>
               <div className="space-y-3">
-                {[...communityPosts].sort((a, b) => b.likes - a.likes).slice(0, 4).map((p, i) => (
+                {topPosts(communityPosts).map((p, i) => (
                   <div key={p.id} className="group flex cursor-pointer items-start gap-3" onClick={() => { setActiveTab('discussions'); setTagFilter('الكل'); }}>
                     <span className={`mt-0.5 w-5 flex-shrink-0 text-xs font-black ${i === 0 ? 'text-gold-deep' : 'text-muted-faint'}`}>#{i + 1}</span>
                     <p className="line-clamp-2 text-sm leading-snug text-muted-body transition group-hover:text-primary-700">{p.title}</p>
