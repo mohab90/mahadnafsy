@@ -45,7 +45,7 @@ const BAR_ROLE = {
 };
 
 const nav = codeOnly(read('admin/pages/dashboard/DashboardNavigation.tsx'));
-const gates = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx'));
+const gates = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx') + '\n' + read('admin/pages/dashboard/tabPermissionMap.ts'));
 
 /**
  * The permissions a tab is gated on — one, several, none at all, or the tab

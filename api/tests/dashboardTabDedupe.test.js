@@ -17,6 +17,7 @@ const REMOVED = ['staff_management', 'staff_applications'];
 const FILES = [
   'admin/pages/dashboard/navigation.tsx',
   'admin/pages/dashboard/dashboardShared.tsx',
+  'admin/pages/dashboard/tabPermissionMap.ts',
   'admin/pages/dashboard/dashboardTabGroups.ts',
   'admin/pages/dashboard/GeneralDashboardTabs.tsx',
   'admin/pages/dashboard/tabs/BranchWorkspacesTab.tsx',

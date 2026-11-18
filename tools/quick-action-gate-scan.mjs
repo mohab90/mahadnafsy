@@ -20,7 +20,7 @@ const codeOnly = s => s.replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
   .split('\n').map(l => l.replace(/(^|\s)\/\/[^\n]*/, '$1')).join('\n');
 
-const gates = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx'));
+const gates = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx') + '\n' + read('admin/pages/dashboard/tabPermissionMap.ts'));
 const home = codeOnly(read('admin/pages/dashboard/tabs/StaffHomeTab.tsx'));
 
 // `null` in the map is a tab that belongs to whoever opens it — their profile,

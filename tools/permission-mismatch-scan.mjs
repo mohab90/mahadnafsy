@@ -84,7 +84,7 @@ const ROLE_PERMISSIONS = new Map();
 }
 
 // ── tabs: menu gate, and the component each renders ─────────────────────────
-const shared = read('admin/pages/dashboard/dashboardShared.tsx');
+const shared = read('admin/pages/dashboard/dashboardShared.tsx') + '\n' + read('admin/pages/dashboard/tabPermissionMap.ts');
 const TAB_GATES = new Map();
 for (const match of shared.matchAll(/\n {2}([a-z_0-9]+):\s*(\[[^\]]*\]|'[a-z_]+')/g)) {
   const permissions = [...match[2].matchAll(/'([a-z_]+)'/g)].map(m => m[1]);

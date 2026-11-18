@@ -105,7 +105,7 @@ test('the task board is offered only to whoever can open it', () => {
   // So the gate stays and the button is conditional. The employee's own tasks
   // are on «ملفي الشخصي» either way: the panel above loads them with ?my=true.
   const fsSync = require('node:fs');
-  const gates = fsSync.readFileSync(path.join(ROOT, 'admin/pages/dashboard/dashboardShared.tsx'), 'utf8');
+  const gates = fsSync.readFileSync(path.join(ROOT, 'admin/pages/dashboard/dashboardShared.tsx'), 'utf8') + fsSync.readFileSync(path.join(ROOT, 'admin/pages/dashboard/tabPermissionMap.ts'), 'utf8');
   assert.ok(gates.includes("tasks_board:        'view_reports',"),
     'loosening this puts the الإدارة group in every employee sidebar');
 

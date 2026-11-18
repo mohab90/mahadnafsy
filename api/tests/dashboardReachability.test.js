@@ -18,7 +18,7 @@ const read = rel => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8
 
 const nav = codeOnly(read('admin/pages/dashboard/navigation.tsx'));
 const groups = codeOnly(read('admin/pages/dashboard/dashboardTabGroups.ts'));
-const permissions = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx'));
+const permissions = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx') + read('admin/pages/dashboard/tabPermissionMap.ts'));
 
 const CONNECTED = ['sales_team', 'staff_performance'];
 

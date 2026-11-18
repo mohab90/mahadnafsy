@@ -20,7 +20,7 @@ const { codeOnlyKeepingUrls: codeOnly } = require('./support/repo');
 
 const read = rel => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
 
-const gates = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx'));
+const gates = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx') + read('admin/pages/dashboard/tabPermissionMap.ts'));
 const permissions = read('admin/constants/permissions.ts');
 
 /** The permission(s) a tab is gated on, as written in the map. */

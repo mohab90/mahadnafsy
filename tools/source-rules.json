@@ -10048,7 +10048,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "online_clients: +'view_subscribers'",
      "flags": ""
@@ -10461,7 +10461,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/CertPricingTab.tsx",
     "must": {
      "source": "label: t\\.label,",
      "flags": ""
@@ -10651,7 +10651,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/BranchAddForm.tsx",
     "must": {
      "source": "adminGet<ClassroomRow\\[\\]>\\('\\/admin\\/dokki\\/classrooms'\\)",
      "flags": ""
@@ -10659,7 +10659,7 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/BranchAddForm.tsx",
     "must": {
      "source": "saveDokkiClassroom\\(\\{\\s*\\n\\s*name, capacity",
      "flags": ""
@@ -10674,7 +10674,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/BranchAddForm.tsx",
     "must": {
      "source": "replace\\(\\/\\^branch\\[-_\\]\\/, ''\\)",
      "flags": ""
@@ -10682,7 +10682,7 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/BranchAddForm.tsx",
     "must": {
      "source": "is_active: 0,",
      "flags": ""
@@ -12086,7 +12086,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "ratings: {12}'manage_daqqi',",
      "flags": ""
@@ -15805,21 +15805,21 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "join_us: {12}\\['view_join_us', 'branch_hr'\\]",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "interviews: {9}\\['view_hr', 'branch_hr'\\]",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "lecturer_applications: \\['view_join_us', 'branch_hr'\\]",
      "flags": ""
@@ -16432,7 +16432,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "management_reports: 'manage_settings',",
      "flags": ""
@@ -16502,7 +16502,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "marketing_hub:\\s+\\['manage_channel_settings', 'manage_automation'\\]",
      "flags": ""
@@ -18512,7 +18512,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "code": true,
     "must": {
      "source": "my_hr:\\s*null",
@@ -19873,7 +19873,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "staff_announcements: 'manage_staff'",
      "flags": ""
@@ -25344,7 +25344,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "cx_team:\\s*\\['manage_inbox', 'view_perf_cx'\\]",
      "flags": ""
@@ -29216,7 +29216,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
+    "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
      "source": "online_clients:\\s*'view_subscribers'",
      "flags": ""

@@ -24,7 +24,7 @@ const sectionsOf = {
   content_hub: ids('admin/pages/dashboard/contentHubConfig.ts', /\{ key: '([a-z_]+)', label:/g),
   hr: new Set(read('admin/pages/dashboard/tabs/HRTab.tsx').match(/const HR_SECTIONS = \[([^\]]+)\]/)[1].match(/[a-z_]+/g)),
 };
-const screens = ids('admin/pages/dashboard/dashboardShared.tsx', /^\s+([a-z_]+):\s+(?:'|\[|null)/gm);
+const screens = ids('admin/pages/dashboard/tabPermissionMap.ts', /^\s+([a-z_]+):\s+(?:'|\[|null)/gm);
 
 const allLinks = SETTINGS_GROUPS.flatMap(group => group.entries.flatMap(entry =>
   [{ entry, href: entry.href }, ...(entry.links || []).map(link => ({ entry, href: link.href }))]));
