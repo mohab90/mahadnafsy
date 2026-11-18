@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { NotifyFn } from '../../../../../types';
-import { ATTACH_MAX_BYTES, type Attachment } from './waTypes';
+import type { Attachment } from './waTypes';
+import { fileTooBig } from './waRules';
 
 /** The file waiting to be sent with the next message: read as base64, refused above 5 MB. */
 export function useWaAttachment(notify: NotifyFn) {
@@ -9,7 +10,7 @@ export function useWaAttachment(notify: NotifyFn) {
 
   const pickFile = async (file: File | null) => {
     if (!file) return;
-    if (file.size > ATTACH_MAX_BYTES) { notify('error', 'الملف أكبر من 5 ميجا'); return; }
+    if (fileTooBig(file.size)) { notify('error', 'الملف أكبر من 5 ميجا'); return; }
     const base64 = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result).split(',')[1] || '');

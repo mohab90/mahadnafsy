@@ -18,6 +18,7 @@ import ComposerBar from './ComposerBar';
 import { useReplyTemplates } from './useReplyTemplates';
 import { useWaAttachment } from './useWaAttachment';
 import { API, errorText, type Chat, type Interest, type Message } from './waTypes';
+import { chatsQuery, nothingToSend, sendBody } from './waRules';
 
 type Props = { notify: NotifyFn; onSent: () => void; disabled: boolean; embedded: boolean; openTarget: WhatsAppOpenRequest | null };
 
@@ -57,10 +58,7 @@ export default function ChatsView({ notify, onSent, disabled, embedded, openTarg
 
   const loadChats = useCallback(async () => {
     try {
-      const params = new URLSearchParams();
-      if (search.trim()) params.set('q', search.trim());
-      if (filter) params.set('filter', filter);
-      const query = params.toString() ? `?${params}` : '';
+      const query = chatsQuery(search, filter);
       const { chats: rows } = await mysqlAdmin.adminGet<{ chats: Chat[] }>(`${API}/chats${query}`);
       setChats(rows);
       setActive(current => (current ? rows.find(row => row.jid === current.jid) || current : current));
@@ -151,10 +149,10 @@ export default function ChatsView({ notify, onSent, disabled, embedded, openTarg
 
   const send = async () => {
     const text = draft.trim();
-    if ((!text && !attachment) || sending) return;
+    if (nothingToSend(text, attachment) || sending) return;
     setSending(true);
     try {
-      const body = { ...(active ? { jid: active.jid } : { phone: newPhone }), text, ...(attachment ? { media: { fileName: attachment.fileName, mimeType: attachment.mimeType, base64: attachment.base64 } } : {}) };
+      const body = sendBody(active, newPhone, text, attachment);
       const { message } = await mysqlAdmin.adminPost<{ message: { jid: string } }>(`${API}/send`, body);
       setDraft(''); setAttachment(null); setShowEmoji(false);
       if (!active) {
