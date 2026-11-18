@@ -19,6 +19,8 @@ import { SupportBranchTabs, type SupportBranchQueue } from './SupportBranchTabs'
 import { phoneShown } from '../../../../shared/phoneDisplay';
 import { STATUS_META, CATEGORY_LABEL, BRANCH_LABEL, CONTACT_SUBJECT, PRIORITY_META, mapStatus, fmtDate, ageHours, isWaiting, isOverdue, waitedFor, EVENT_LABEL, type InboxSource, type InboxStatus, type InboxItem, type TicketReply, type TimelineRow, type CannedResponse } from './inbox/inboxModel';
 import { useCannedResponses } from './inbox/useCannedResponses';
+import { categoriesOf, filterInbox, inboxCounts, inboxItemsOf, ownersOf } from './inbox/inboxItems';
+import { NewTicketModal } from './inbox/NewTicketModal';
 
 // «محتاجين نطور صفحه تذاكر الدعم … تكون بخلاص صفحه الانبوكس اللى بتيجي المشاكل
 // من الموقع لان نفس المشاكل كدا بتتعرض مرتين … ازرار اجراءات لكل مشكله وللادارة
@@ -110,90 +112,17 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   }, [notify, department, branchQueue, archived, pageNo, archiveQ]);
   useEffect(() => { loadRemote(); }, [loadRemote]);
 
-  const items = useMemo<InboxItem[]>(() => [
-    ...tickets.map((row): InboxItem => ({
-      id: String(row.id),
-      source: 'ticket',
-      title: row.subject || 'تذكرة',
-      person: row.subscriber_name || row.subscriber_email || 'عميل',
-      // A visitor with no client file wrote their number in the enquiry itself.
-      phone: row.subscriber_phone || (String(row.body || '').match(/رقم الهاتف:\s*([+\d][\d\s-]{6,})/)?.[1] || '').trim(),
-      email: row.subscriber_email || '',
-      clientCode: row.client_code || '',
-      subscriberId: row.subscriber_id || '',
-      rootCause: row.root_cause || '',
-      nextContactAt: row.next_contact_at ? String(row.next_contact_at).slice(0, 10) : '',
-      branch: row.branch || '',
-      raisedBy: row.raised_by_name || '',
-      fromWebsite: ['web', 'web_contact', 'user_dashboard', 'ai_assistant'].includes(String(row.channel || '')),
-      detail: row.body || '',
-      status: mapStatus(row.status),
-      category: row.category,
-      priority: String(row.priority || 'medium'),
-      department: row.department,
-      assignedTo: row.assigned_to || '',
-      assigneeName: row.assignee_name || '',
-      sla: row.sla,
-      escalated: !!row.escalated_at,
-      escalationKind: row.escalation_kind || '',
-      refundRequestId: row.refund_request_id || '',
-      replies: Number(row.reply_count || 0),
-      resolution: row.resolution_note || '',
-      createdAt: row.created_at,
-    })),
-    ...contacts.map((row): InboxItem => ({
-      id: String(row.id),
-      source: 'contact',
-      title: row.subject && row.subject !== 'technical' ? `رسالة من الموقع — ${CONTACT_SUBJECT[row.subject] || row.subject}` : 'رسالة «مشكلة تقنية» من الموقع',
-      fromWebsite: true,
-      person: row.subscriber_name || 'زائر',
-      phone: row.phone || '',
-      email: row.subscriber_email || '',
-      detail: row.preview || '',
-      status: mapStatus(row.status),
-      priority: String(row.priority || 'medium'),
-      escalated: false,
-      replies: 0,
-      createdAt: row.created_at,
-    })),
-  ], [contacts, tickets]);
+  const items = useMemo(() => inboxItemsOf(tickets, contacts), [contacts, tickets]);
 
-  const counts = useMemo(() => ({
-    waiting: items.filter(isWaiting).length,
-    overdue: items.filter(isOverdue).length,
-    open: items.filter(item => item.status === 'open').length,
-    pending: items.filter(item => item.status === 'pending').length,
-    done: items.filter(item => item.status === 'done').length,
-    closed: items.filter(item => item.status === 'closed').length,
-    all: items.length,
-    oldestHours: Math.round(Math.max(0, ...items.filter(isWaiting).map(ageHours))),
-  }), [items]);
+  const counts = useMemo(() => inboxCounts(items), [items]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const mine = currentStaff?.id ? String(currentStaff.id) : '';
-    const kept = items.filter(item => {
-      // The archive is every solved or closed problem, as the server ordered it (latest solved first).
-      if (!archived && (view === 'waiting' ? !isWaiting(item) : view === 'overdue' ? !isOverdue(item) : view !== 'all' && item.status !== view)) return false;
-      if (sourceFilter !== 'all' && item.source !== sourceFilter) return false;
-      if (categoryFilter && item.category !== categoryFilter) return false;
-      if (priorityFilter && item.priority !== priorityFilter) return false;
-      if (ownerFilter === 'mine' ? item.assignedTo !== mine : ownerFilter === 'none' ? !!item.assignedTo : ownerFilter && item.assignedTo !== ownerFilter) return false;
-      if (!q) return true;
-      return [item.title, item.person, item.phone, item.email, item.clientCode, item.detail]
-        .some(value => String(value || '').toLowerCase().includes(q));
-    });
-    if (archived) return kept;
-    // Waiting first, the longest-waiting at the top: reading down is the order to work in.
-    return kept.sort((a, b) => (Number(isWaiting(b)) - Number(isWaiting(a))) || (ageHours(b) - ageHours(a)));
-  }, [items, view, archived, sourceFilter, categoryFilter, priorityFilter, ownerFilter, query, currentStaff]);
+  const filtered = useMemo(
+    () => filterInbox(items, { view, archived, sourceFilter, categoryFilter, priorityFilter, ownerFilter, query, mineId: currentStaff?.id ? String(currentStaff.id) : '' }),
+    [items, view, archived, sourceFilter, categoryFilter, priorityFilter, ownerFilter, query, currentStaff],
+  );
 
-  const owners = useMemo(() => {
-    const seen = new Map<string, string>();
-    items.forEach(item => { if (item.assignedTo) seen.set(item.assignedTo, item.assigneeName || 'موظف'); });
-    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], 'ar'));
-  }, [items]);
-  const categories = useMemo(() => [...new Set(items.map(item => item.category).filter(Boolean) as string[])], [items]);
+  const owners = useMemo(() => ownersOf(items), [items]);
+  const categories = useMemo(() => categoriesOf(items), [items]);
 
   const run = useCallback(async (id: string, action: () => Promise<unknown>, ok: string) => {
     setBusy(id);
@@ -782,52 +711,5 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         </Modal>
       )}
     </div>
-  );
-}
-
-// A problem taken by phone or in person. The phone number finds the client on
-// the server, so the ticket and its resolution land on their file.
-function NewTicketModal({ notify, onClose, onCreated }: { notify: NotifyFn; onClose: () => void; onCreated: () => void }) {
-  const [draft, setDraft] = useState({ subject: '', body: '', name: '', phone: '', category: 'client_problem', priority: '' });
-  const [saving, setSaving] = useState(false);
-  const field = 'w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200';
-  const save = async () => {
-    if (!draft.subject.trim() || !draft.body.trim()) { notify('error', 'اكتب عنوان المشكلة وتفاصيلها'); return; }
-    setSaving(true);
-    try {
-      await mysqlAdmin.adminPost('/admin/cs/tickets', {
-        subject: draft.subject.trim(), body: draft.body.trim(), name: draft.name.trim(), phone: draft.phone.trim(),
-        category: draft.category, ...(draft.priority ? { priority: draft.priority } : {}), channel: 'phone',
-      });
-      notify('success', 'التذكرة اتفتحت');
-      onCreated();
-    } catch (error) {
-      notify('error', error instanceof Error ? error.message : 'تعذر فتح التذكرة');
-    } finally { setSaving(false); }
-  };
-  return (
-    <Modal open onClose={onClose} title="تذكرة جديدة" size="sm">
-      <div className="space-y-2">
-        <input value={draft.subject} onChange={event => setDraft(d => ({ ...d, subject: event.target.value }))} placeholder="عنوان المشكلة *" className={field} />
-        <textarea value={draft.body} onChange={event => setDraft(d => ({ ...d, body: event.target.value }))} rows={3} placeholder="المشكلة بالتفصيل *" className={`${field} resize-none`} />
-        <div className="grid grid-cols-2 gap-2">
-          <input value={draft.name} onChange={event => setDraft(d => ({ ...d, name: event.target.value }))} placeholder="اسم العميل" className={field} />
-          <input value={draft.phone} onChange={event => setDraft(d => ({ ...d, phone: event.target.value }))} placeholder="التليفون" dir="ltr" className={field} />
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <select value={draft.category} onChange={event => setDraft(d => ({ ...d, category: event.target.value }))} className={field} aria-label="النوع">
-            {Object.entries(CATEGORY_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-          <select value={draft.priority} onChange={event => setDraft(d => ({ ...d, priority: event.target.value }))} className={field} aria-label="الأولوية">
-            <option value="">الأولوية حسب النوع</option>
-            {Object.entries(PRIORITY_META).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
-          </select>
-        </div>
-        <div className="flex gap-2 pt-1">
-          <button onClick={onClose} className="flex-1 rounded-xl border border-slate-200 py-2 text-sm hover:bg-slate-50">إلغاء</button>
-          <button disabled={saving} onClick={() => void save()} className="flex-1 rounded-xl bg-indigo-600 py-2 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50">{saving ? '⏳…' : 'فتح التذكرة'}</button>
-        </div>
-      </div>
-    </Modal>
   );
 }
