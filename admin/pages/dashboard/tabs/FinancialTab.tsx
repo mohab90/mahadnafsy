@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { cairoDateOnly, cairoMonthOnly, cairoDay, cairoMonthStart } from '../../../../shared/cairoDate';
-import {
-  Plus, TrendingUp,
-} from 'lucide-react';
+import React, { useCallback, useRef, useState } from 'react';
+import { cairoDateOnly, cairoMonthOnly, cairoMonthStart } from '../../../../shared/cairoDate';
 import { FINANCIAL_SCREENS, FinancialSubTabs } from './financial/FinancialSubTabs';
+import FinancialHeader from './financial/FinancialHeader';
+import { useFinancialRoute } from './financial/useFinancialRoute';
+import { useFxRates } from './financial/useFxRates';
+import { useLedgerPnl } from './financial/useLedgerPnl';
+import { useIncomeForm } from './financial/useIncomeForm';
+import { useExpenseState } from './financial/useExpenseState';
+import { useFinancialExports } from './financial/useFinancialExports';
 import { ReceiptSequencePanel } from './financial/ReceiptSequencePanel';
 import { ExpensesWithoutBoxPanel } from './financial/ExpensesWithoutBoxPanel';
 import { FinancialSummaryPanel } from './financial/FinancialSummaryPanel';
@@ -13,23 +16,17 @@ import { PaymentsRegister } from './financial/PaymentsRegister';
 import { useFinancialCommissionsData } from './financial/useFinancialCommissionsData';
 import { useRevenueBreakdown } from './financial/useRevenueBreakdown';
 import { usePaymentProofsReview } from './financial/usePaymentProofsReview';
-import { exportCSV, exportExpensesPdfReport, exportFullFinancialReport, exportPaymentsCsv } from './financial/financialExports';
+import { exportCSV } from './financial/financialExports';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { hasPermission } from '../../../constants/permissions';
 import type { PermissionKey, RoleKey } from '../../../constants/permissions';
 import { useSubscriberStats } from '../hooks/useSubscriberStats';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
-import type { PaymentHistoryEntry, ExpenseItem, SubscriberItem } from '../../../types';
 import { usePendingReviewCount } from './financial/usePendingReviewCount';
-import { fetchClientsByIds } from '../useClientsByIds';
 import { BRANCH_SUB_TABS, type FinancialSubTab } from './financial/financialTabUtils';
 import SalaryPayoutsPanel from './financial/SalaryPayoutsPanel';
 import LecturerAccountsPanel from './financial/LecturerAccountsPanel';
-import { useExpensesPage } from './financial/useExpensesPage';
-import { useAggregateFinance } from '../../../hooks/useAggregateFinance';
-import { blankPaymentDraft, type PaymentDraft } from '../../../components/PaymentModal';
 import { usePaymentBoxesWithHistory } from '../../../lib/paymentMethods';
-import { bookingTierFields } from '../../../lib/bookingIdentity';
 import { ledgerLoadFailed } from '../../../lib/ledgerNotice';
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -74,11 +71,10 @@ export default function FinancialTab({ notify, branchFilter }: {
   // refresh button that answered 403 every time.
   // From the context: staffMembers is empty for the ten roles that cannot read
   // the staff list, and this used to search it alone.
-  const currentStaffForFx = currentStaff;
   const canManageFinancial = isAdmin || hasPermission(
-    currentStaffForFx ? {
-      role: currentStaffForFx.role as RoleKey,
-      permissions: currentStaffForFx.permissions as PermissionKey[] | undefined,
+    currentStaff ? {
+      role: currentStaff.role as RoleKey,
+      permissions: currentStaff.permissions as PermissionKey[] | undefined,
     } : null,
     'manage_financial',
   );
@@ -86,56 +82,10 @@ export default function FinancialTab({ notify, branchFilter }: {
   // reported the first page — 500 against a real 1,361.
   const subscriberStats = useSubscriberStats();
 
-  // Expense management state
-  const [expenseCategories, setExpenseCategories] = useState<string[]>(['أخرى']);
-  useEffect(() => {
-    let cancelled = false;
-    mysqlAdmin.adminGet<{ code: string; label: string }[]>('/admin/expense-categories')
-      .then(rows => { if (!cancelled && Array.isArray(rows) && rows.length) setExpenseCategories(rows.map(row => row.label)); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-  const [expenseDraft, setExpenseDraft] = useState<Omit<ExpenseItem, 'id' | 'createdAt'>>({
-    category: 'أخرى', description: '', amount: 0, currency: 'EGP',
-    date: cairoDateOnly(), receiptUrl: '',
-  });
-  const [editingExpenseId, setEditingExpenseId] = useState('');
-  const [isExpenseFormOpen, setIsExpenseFormOpen] = useState(false);
-  const [expenseDateFrom, setExpenseDateFrom] = useState('');
-  const [expenseDateTo, setExpenseDateTo] = useState('');
-  const [expenseCategoryFilter, setExpenseCategoryFilter] = useState<string>('all');
-  // A branch's books open on its boxes; the main books on the cockpit — unless
-  // the address names a screen: /dashboard/financial/<screen>. The screen is in
-  // the URL so a refresh, the back button and a shared link land on it.
-  // An account that sees only its own clients' money (the collection desk) has no books to read: the cockpit, the boxes, the P&L and the receipt gaps answer 403 for it.
-  const aggregate = useAggregateFinance();
-  const navigate = useNavigate();
-  const { tab: routeTab, param: routeScreen } = useParams<{ tab?: string; param?: string }>();
-  // A box opened from «الخزائن» travels in the address (?method=&from=&to=): every step through the panel rebuilds the screen (App.tsx keys its error boundary on the path), so state set here would be gone before the register drew.
-  const [registerQuery, setRegisterQuery] = useSearchParams();
-  const orderMethodFilter = registerQuery.get('method') || '';
-  const registerRange = { from: registerQuery.get('from') || undefined, to: registerQuery.get('to') || undefined };
-  const screenAllowed = useCallback((screen?: string): screen is FinancialSubTab =>
-    !!screen && (FINANCIAL_SCREENS as string[]).includes(screen) && (!branchFilter || BRANCH_SUB_TABS.includes(screen as FinancialSubTab))
-      && (aggregate || (screen !== 'cockpit' && screen !== 'boxes')), [branchFilter, aggregate]);
-  const defaultScreen: FinancialSubTab = !aggregate ? 'overview' : branchFilter ? 'boxes' : 'cockpit';
-  const [financialSubTab, setFinancialSubTabState] = useState<FinancialSubTab>(() => (screenAllowed(routeScreen) ? routeScreen : defaultScreen));
-  useEffect(() => {
-    setFinancialSubTabState(screenAllowed(routeScreen) ? routeScreen : defaultScreen);
-  }, [routeScreen, screenAllowed, defaultScreen]);
-  const subTabRef = useRef(financialSubTab);
-  subTabRef.current = financialSubTab;
-  const expensePage = useExpensesPage({
-    branch: branchFilter, category: expenseCategoryFilter, from: expenseDateFrom, to: expenseDateTo,
-    enabled: financialSubTab === 'expenses' || financialSubTab === 'overview' || financialSubTab === 'pl',
-    pageSize: financialSubTab === 'expenses' ? 100 : 1,
-  });
-  const setFinancialSubTab = useCallback((next: SetStateAction<FinancialSubTab>) => {
-    const value = typeof next === 'function' ? next(subTabRef.current) : next;
-    if (value === subTabRef.current) return;
-    setFinancialSubTabState(value);
-    if (routeTab) navigate(`/dashboard/${routeTab}/${value}`);
-  }, [navigate, routeTab]);
+  const route = useFinancialRoute(branchFilter);
+  const { aggregate, navigate, routeTab, registerQuery, setRegisterQuery, orderMethodFilter, registerRange, financialSubTab, setFinancialSubTab } = route;
+  const expense = useExpenseState({ branchFilter, financialSubTab, registerQuery, setRegisterQuery });
+  const { expensePage, expenseBranch } = expense;
   const branchName = branchFilter === 'tagamoa' ? 'التجمع' : 'الدقي';
   const {
     allProofs,
@@ -161,165 +111,29 @@ export default function FinancialTab({ notify, branchFilter }: {
     branchFilter,
   });
 
-  // ── FX rates refresh ──
-  const [fxRefreshing, setFxRefreshing] = useState(false);
-  const refreshFxRates = async () => {
-    setFxRefreshing(true);
-    try {
-      const r = await mysqlAdmin.adminPost<{ ok: boolean; sar_to_egp: number; usd_to_egp: number }>('/admin/fx-rates/refresh', {});
-      if (r && (r as { ok?: boolean }).ok) {
-        setContentValue('exchange.sar_to_egp', String((r as { sar_to_egp: number }).sar_to_egp));
-        setContentValue('exchange.usd_to_egp', String((r as { usd_to_egp: number }).usd_to_egp));
-        notify('success', `تم تحديث أسعار الصرف: 1 ر.س = ${(r as { sar_to_egp: number }).sar_to_egp} ج.م، 1 $ = ${(r as { usd_to_egp: number }).usd_to_egp} ج.م`);
-      }
-    } catch { notify('error', 'فشل تحديث أسعار الصرف'); }
-    finally { setFxRefreshing(false); }
-  };
+  const { fxRefreshing, refreshFxRates, fxFresh, sarRate, usdRate, toEGP } = useFxRates(content, setContentValue, notify);
 
   // ── خزنة date filter ──
   const currentMonth = cairoMonthOnly();
   const [vaultMonth, setVaultMonth] = useState(currentMonth);
   const breakdown = useRevenueBreakdown(vaultMonth, branchFilter, financialSubTab === 'overview' || financialSubTab === 'pl' || financialSubTab === 'monthly');
 
-  // ── Global date range filter (for overview / P&L) ──
-  const [globalDateFrom, setGlobalDateFrom] = useState('');
-  const [globalDateTo, setGlobalDateTo] = useState('');
-  type LedgerPnl = { totalRevenue: number; totalExpenses: number; netProfit: number; margin: number };
-  const [ledgerAllPnl, setLedgerAllPnl] = useState<LedgerPnl | null>(null);
-  const [ledgerFilteredPnl, setLedgerFilteredPnl] = useState<LedgerPnl | null>(null);
-  const [ledgerLoading, setLedgerLoading] = useState(true);
-  React.useEffect(() => {
-    if (!aggregate) { setLedgerLoading(false); return undefined; }
-    let active = true;
-    setLedgerLoading(true);
-    const today = cairoDateOnly();
-    const filteredFrom = globalDateFrom || '2000-01-01';
-    const filteredTo = globalDateTo || today;
-    Promise.all([
-      mysqlAdmin.getFinancialPnl('2000-01-01', today, branchFilter || undefined),
-      mysqlAdmin.getFinancialPnl(filteredFrom, filteredTo, branchFilter || undefined),
-    ]).then(([allPnl, filteredPnl]) => {
-      if (!active) return;
-      setLedgerAllPnl(allPnl);
-      setLedgerFilteredPnl(filteredPnl);
-    }).catch(() => {
-      if (!active) return;
-      setLedgerAllPnl(null);
-      setLedgerFilteredPnl(null);
-    }).finally(() => {
-      if (active) setLedgerLoading(false);
-    });
-    return () => { active = false; };
-  }, [branchFilter, globalDateFrom, globalDateTo, aggregate]);
+  // ── Global date range filter and the ledger's profit and loss (for overview / P&L) ──
+  const ledger = useLedgerPnl(aggregate, branchFilter);
+  const {
+    globalDateFrom, setGlobalDateFrom, globalDateTo, setGlobalDateTo, ledgerAllPnl, ledgerFilteredPnl, ledgerLoading, isGlobalFiltered,
+    totalRevenueEGP, totalExpensesEGP, netProfitEGP, profitMargin, gRevenue, gExpenses, gProfit, gMargin,
+  } = ledger;
+  const { exportFullReport, exportPaymentsExcel, exportExpensesPDF } = useFinancialExports({ branchFilter, content, ledgerAllPnl, allExpenses: expensePage.all, notify });
 
-  // Every payment on the books, from the server (the whole table, or the branch's own); a failed read makes no file.
-  const paymentsFile = () => mysqlAdmin.adminDownloadCsv(`/admin/export/payments${branchFilter ? `?branch=${encodeURIComponent(branchFilter.toUpperCase())}` : ''}`);
-  const exportFullReport = async () => {
-    if (!ledgerAllPnl) return notify('error', 'تعذر التصدير: دفتر الأستاذ غير متاح.');
-    try {
-      exportFullFinancialReport({ content, paymentsCsv: await paymentsFile(), expenses: await expensePage.all(true), officialTotals: ledgerAllPnl });
-    } catch (error) {
-      notify('error', error instanceof Error ? error.message : 'تعذر تصدير التقرير المالي.');
-    }
-  };
-  const exportPaymentsExcel = async () => {
-    try { exportPaymentsCsv(await paymentsFile()); }
-    catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تصدير المدفوعات.'); }
-  };
-  const exportExpensesPDF = async () => {
-    try { exportExpensesPdfReport(await expensePage.all(true)); }
-    catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تصدير المصروفات.'); }
-  };
-
-  const [isIncomeFormOpen, setIsIncomeFormOpen] = useState(false);
   const [commissionMonth, setCommissionMonth] = useState(cairoMonthOnly());
   const [commissionFrom, setCommissionFrom] = useState(() => cairoMonthStart(2).slice(0, 7));
   const [commissionTo, setCommissionTo] = useState(cairoMonthOnly());
   const [commissionViewMode, setCommissionViewMode] = useState<'single' | 'range'>('single');
-  const [incomeSubjectId, setIncomeSubjectId] = useState('');
-  const [incomeDraft, setIncomeDraft] = useState<PaymentDraft>(blankPaymentDraft);
-
-  // Who the money is for. The picker lives inside the shared screen now, so
-  // this is just the chosen row.
-  // The client is searched on the server while the person types (any of the thousands, not the first 500 the screen held), and the one picked is read.
-  const [incomeClient, setIncomeClient] = useState<SubscriberItem | null>(null);
-  const searchIncomeClients = useCallback(async (term: string) => {
-    const query = new URLSearchParams({ limit: '30', branch: branchFilter || '' });
-    if (term) query.set('q', term);
-    const rows = await mysqlAdmin.adminGet<SubscriberItem[]>(`/staff/subscribers?${query.toString()}`);
-    return rows.map(row => ({ id: row.id, name: row.name, clientCode: row.clientCode }));
-  }, [branchFilter]);
-  const pickIncomeClient = (id: string) => {
-    setIncomeSubjectId(id);
-    setIncomeClient(null);
-    if (id) fetchClientsByIds([id]).then(rows => setIncomeClient(rows[0] ?? null)).catch(() => setIncomeClient(null));
-  };
-  const incomeSubject = (() => {
-    const sub = incomeClient;
-    if (!sub) return { id: incomeSubjectId, name: '' };
-    return {
-      id: sub.id, name: sub.name, phone: sub.phone, email: sub.email, branch: sub.branch,
-      enrolledCourseIds: sub.enrolledCourseIds,
-      paymentHistory: sub.paymentHistory,
-      extraCertificateRequests: sub.extraCertificateRequests,
-    };
-  })();
-
-  // PaymentModal owns closing and the receipt; this only saves.
-  const handleAddIncome = async (draft: PaymentDraft) => {
-    const sub = incomeClient;
-    if (!sub) throw new Error('اختر العميل أولاً');
-    const entry: PaymentHistoryEntry = {
-      id: `inc-${Date.now()}`,
-      amount: Number(draft.amount) || 0,
-      currency: draft.currency,
-      note: draft.note || undefined,
-      // The transaction number is a field of the payment (unique), not note text.
-      transactionId: draft.transactionId || undefined,
-      paymentMethod: draft.paymentMethod || undefined,
-      fromAccountNumber: draft.fromAccountNumber || undefined,
-      senderName: draft.senderName || undefined,
-      source: 'staff' as const,
-      paymentType: draft.paymentType,
-      courseId: draft.courseId?.startsWith('bundle:') ? undefined : (draft.courseId || undefined),
-      bundleId: draft.courseId?.startsWith('bundle:') ? draft.courseId.slice(7) : undefined,
-      courseExpected: Number(draft.customExpected) || undefined,
-      isInstallment: draft.bookingType === 'installment',
-      at: draft.date,
-    };
-    // The branch tier and the client's real name (lib/bookingIdentity.ts); the server prices it.
-    const tierFields = draft.bookingType === 'new_booking' ? bookingTierFields(draft) : {};
-    const result = await recordSubscriberPayment(sub.id, { ...entry, ...tierFields } as unknown as Record<string, unknown>);
-    notify(
-      result.approvalRequired ? 'info' : 'success',
-      result.approvalRequired
-        ? 'تم تسجيل الدفعة كمعلّقة وتنتظر اعتماد الإدارة المالية.'
-        : 'تم تسجيل الدخل وحفظ القيد المحاسبي بنجاح.',
-    );
-  };
+  const income = useIncomeForm(branchFilter, recordSubscriberPayment, notify);
+  const { searchIncomeClients } = income;
 
   const today = cairoDateOnly();
-
-  const fxUpdatedAt = new Date(content['exchange.updated_at'] || '').getTime();
-  const fxFresh = Number.isFinite(fxUpdatedAt)
-    && fxUpdatedAt <= Date.now()
-    && Date.now() - fxUpdatedAt <= 48 * 3600000;
-  const sarRate = fxFresh ? Number(content['exchange.sar_to_egp']) || 0 : 0;
-  const usdRate = fxFresh ? Number(content['exchange.usd_to_egp']) || 0 : 0;
-  const toEGP = (amt: number, cur: string) => cur === 'EGP' ? amt : cur === 'SAR' ? amt * sarRate : amt * usdRate;
-  // Official financial statements are ledger-only. Never replace an unavailable
-  // ledger with browser-derived order/payment totals that can diverge by role.
-  const totalRevenueEGP = ledgerAllPnl?.totalRevenue ?? 0;
-  const totalExpensesEGP = ledgerAllPnl?.totalExpenses ?? 0;
-  const netProfitEGP = ledgerAllPnl?.netProfit ?? 0;
-  const profitMargin = ledgerAllPnl?.margin ?? 0;
-
-  // ── فلتر فترة زمنية للنظرة العامة / الأرباح والخسائر ──
-  const isGlobalFiltered = !!(globalDateFrom || globalDateTo);
-  const gRevenue = ledgerFilteredPnl?.totalRevenue ?? 0;
-  const gExpenses = ledgerFilteredPnl?.totalExpenses ?? 0;
-  const gProfit = ledgerFilteredPnl?.netProfit ?? 0;
-  const gMargin = ledgerFilteredPnl?.margin ?? 0;
 
   // ── Revenue by type, course, month and box: the database's sums of the paid payments (GET /api/admin/finance/revenue-breakdown) ──
   const PAYMENT_METHODS: string[] = usePaymentBoxesWithHistory(content['finance.payment_methods']);
@@ -347,19 +161,8 @@ export default function FinancialTab({ notify, branchFilter }: {
   }, {});
   const filteredExpenses = expensePage.rows;
   const filteredExpensesEGP = expensePage.filteredTotals.reduce((sum, item) => sum + toEGP(item.amount, item.currency), 0);
-  const saveAndReload = <A extends unknown[]>(action: (...args: A) => Promise<void>) => async (...args: A) => { await action(...args); await expensePage.reload(); };
   // الإعدادات › فئات المصاريف — the list was saved there and never read here.
-  const EXPENSE_CATS = expenseCategories;
-  const expenseBranch = branchFilter === 'tagamoa' ? 'TAGAMOA' : branchFilter ? 'DAQQI' : null;
-  const blankExpense = (): Omit<ExpenseItem, 'id' | 'createdAt'> => ({ category: EXPENSE_CATS[0] || 'أخرى', description: '', amount: 0, currency: 'EGP', date: cairoDateOnly(), receiptUrl: '', branchType: expenseBranch || 'ONLINE_EGYPT' });
-  // «إضافة مصروف» at the top of the books: from another screen it moves to «المصروفات», which rebuilds this component (the address is the only thing that survives, see above), so the request
-  // travels in the address as ?add=expense and the form opens here, once, when the screen has been rebuilt.
-  const addExpenseRequested = registerQuery.get('add') === 'expense';
-  useEffect(() => {
-    if (!addExpenseRequested) return;
-    setEditingExpenseId(''); setExpenseDraft(blankExpense()); setIsExpenseFormOpen(true);
-    const rest = new URLSearchParams(registerQuery); rest.delete('add'); setRegisterQuery(rest, { replace: true });
-  }, [addExpenseRequested]); // eslint-disable-line react-hooks/exhaustive-deps
+  const EXPENSE_CATS = expense.expenseCategories;
 
   // the last twelve months, newest first, online and desk (the database's)
   const monthlyRevenue: Array<[string, { online: number; manual: number }]> = (breakdown?.monthly ?? []).map(row => [row.month, { online: row.online, manual: row.manual }] as [string, { online: number; manual: number }]).reverse();
@@ -376,58 +179,12 @@ export default function FinancialTab({ notify, branchFilter }: {
 
   return (
     <div className="space-y-5">
-      {/* Branch filter banner */}
-      {branchFilter && (
-        <div className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-5 py-3">
-          <span className="text-2xl">🏢</span>
-          <div>
-            <p className="font-bold text-amber-800 text-sm">محاسبة فرع {branchName} فقط</p>
-            <p className="text-xs text-amber-600">البيانات مفلترة على المشتركين المسجلين في فرع {branchName} · المدفوعات اليدوية فقط (الأونلاين يُحسب في النظام المحاسبي الرئيسي)</p>
-          </div>
-          <span className="mr-auto text-xs font-bold text-amber-700 bg-amber-100 border border-amber-200 px-3 py-1 rounded-lg">{subscriberStats?.total ?? '…'} مشترك</span>
-        </div>
-      )}
-      {/* Title and quick actions, then the section tabs on their own row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-extrabold text-gray-900">{branchFilter ? `حسابات فرع ${branchName}` : 'الحسابات'}</h2>
-          <p className="text-xs text-gray-500">الفلوس الداخلة والخارجة، المديونيات، الدفاتر والتقارير.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {/* FX Rates widget — the main books' only: a branch takes pounds,
-              and «ليه بيظهرله فلوس بالريال» was this. */}
-          {!branchFilter && <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs">
-            {fxFresh ? (
-              <>
-                <span className="text-gray-500">ر.س =</span>
-                <span className="font-bold text-gray-800">{sarRate} ج.م</span>
-                <span className="text-gray-400">|</span>
-                <span className="text-gray-500">$ =</span>
-                <span className="font-bold text-gray-800">{usdRate} ج.م</span>
-              </>
-            ) : <span className="font-bold text-red-600">سعر الصرف مش متسجل</span>}
-            {canManageFinancial && <button onClick={refreshFxRates} disabled={fxRefreshing} title="تحديث أسعار الصرف من الإنترنت"
-              className="mr-1 p-1 rounded-lg hover:bg-gray-200 transition disabled:opacity-50">
-              {fxRefreshing
-                ? <span className="w-3 h-3 border border-gray-400 border-t-transparent rounded-full animate-spin inline-block" />
-                : <TrendingUp size={12} className="text-emerald-600" />}
-            </button>}
-          </div>}
-          <button
-            onClick={() => { setIsIncomeFormOpen(true); setIncomeSubjectId(''); setIncomeClient(null); setIncomeDraft(blankPaymentDraft()); }}
-            className="flex items-center gap-1.5 bg-emerald-600 text-white px-3 py-2 rounded-xl text-sm font-bold hover:bg-emerald-700 transition">
-            <Plus size={14} /> إضافة دخل
-          </button>
-          <button
-            onClick={() => {
-              setEditingExpenseId(''); setExpenseDraft(blankExpense()); setIsExpenseFormOpen(true);
-              if (routeTab && subTabRef.current !== 'expenses') { setFinancialSubTabState('expenses'); navigate(`/dashboard/${routeTab}/expenses?add=expense`); }
-            }}
-            className="flex items-center gap-1.5 bg-red-600 text-white px-3 py-2 rounded-xl text-sm font-bold hover:bg-red-700 transition">
-            <Plus size={14} /> إضافة مصروف
-          </button>
-        </div>
-      </div>
+      <FinancialHeader
+        branchFilter={branchFilter} branchName={branchName} subscriberCount={subscriberStats?.total}
+        fxFresh={fxFresh} sarRate={sarRate} usdRate={usdRate} canManageFinancial={canManageFinancial} fxRefreshing={fxRefreshing} onRefreshFx={refreshFxRates}
+        onAddIncome={income.openIncomeForm}
+        onAddExpense={() => { expense.openExpenseForm(); route.moveToExpensesToAdd(); }}
+      />
       <FinancialSubTabs
         activeTab={financialSubTab}
         allowed={aggregate ? (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS.filter(screen => screen !== 'overview')) : (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS).filter(screen => screen !== 'cockpit' && screen !== 'boxes')}
@@ -441,16 +198,16 @@ export default function FinancialTab({ notify, branchFilter }: {
           eleven-field form here — the same fields as the shared screen, minus
           the discount and the receipt — so the accountant saw a different
           dialog from the one the desk uses for the same money. */}
-      {isIncomeFormOpen && (
+      {income.isIncomeFormOpen && (
         <PaymentModal
           mode="subscriber"
-          subject={incomeSubject}
+          subject={income.incomeSubject}
           subjectSearch={searchIncomeClients}
-          onSubjectChange={pickIncomeClient}
-          draft={incomeDraft}
-          setDraft={setIncomeDraft}
-          onSubmit={handleAddIncome}
-          onClose={() => { setIsIncomeFormOpen(false); setIncomeSubjectId(''); setIncomeDraft(blankPaymentDraft()); }}
+          onSubjectChange={income.pickIncomeClient}
+          draft={income.incomeDraft}
+          setDraft={income.setIncomeDraft}
+          onSubmit={income.handleAddIncome}
+          onClose={income.closeIncomeForm}
         />
       )}
 
@@ -524,20 +281,20 @@ export default function FinancialTab({ notify, branchFilter }: {
       {/* Expenses sub-tab */}
       {financialSubTab === 'expenses' && (
         <FinancialExpensesPanel
-          expenseDraft={expenseDraft}
-          setExpenseDraft={setExpenseDraft}
+          expenseDraft={expense.expenseDraft}
+          setExpenseDraft={expense.setExpenseDraft}
           expenseCategories={EXPENSE_CATS}
           fixedBranch={expenseBranch}
-          editingExpenseId={editingExpenseId}
-          setEditingExpenseId={setEditingExpenseId}
-          isExpenseFormOpen={isExpenseFormOpen}
-          setIsExpenseFormOpen={setIsExpenseFormOpen}
-          expenseCategoryFilter={expenseCategoryFilter}
-          setExpenseCategoryFilter={setExpenseCategoryFilter}
-          expenseDateFrom={expenseDateFrom}
-          setExpenseDateFrom={setExpenseDateFrom}
-          expenseDateTo={expenseDateTo}
-          setExpenseDateTo={setExpenseDateTo}
+          editingExpenseId={expense.editingExpenseId}
+          setEditingExpenseId={expense.setEditingExpenseId}
+          isExpenseFormOpen={expense.isExpenseFormOpen}
+          setIsExpenseFormOpen={expense.setIsExpenseFormOpen}
+          expenseCategoryFilter={expense.expenseCategoryFilter}
+          setExpenseCategoryFilter={expense.setExpenseCategoryFilter}
+          expenseDateFrom={expense.expenseDateFrom}
+          setExpenseDateFrom={expense.setExpenseDateFrom}
+          expenseDateTo={expense.expenseDateTo}
+          setExpenseDateTo={expense.setExpenseDateTo}
           filteredExpenses={filteredExpenses}
           matchingCount={expensePage.total}
           filteredTotalEGP={filteredExpensesEGP}
@@ -545,9 +302,9 @@ export default function FinancialTab({ notify, branchFilter }: {
           loadAllMatching={() => expensePage.all()}
           expensesError={expensePage.error}
           exportCSV={exportCSV}
-          addExpense={saveAndReload(addExpense)}
-          updateExpense={saveAndReload(updateExpense)}
-          deleteExpense={saveAndReload(deleteExpense)}
+          addExpense={expense.saveAndReload(addExpense)}
+          updateExpense={expense.saveAndReload(updateExpense)}
+          deleteExpense={expense.saveAndReload(deleteExpense)}
           notify={notify}
         />
       )}

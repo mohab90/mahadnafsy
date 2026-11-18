@@ -55,7 +55,7 @@ test('the accounts, AI and activity screens no longer download the orders; the a
   assert.ok(tab.includes('useRevenueBreakdown('));
   assert.equal(tab.includes('getPayments('), false, 'the screen no longer downloads up to 50,000 payments');
   assert.equal(tab.includes('allManualPayments'), false, 'nothing is added up from the clients\' loaded payment histories');
-  assert.ok(tab.includes('paymentsFile'), 'the two reports ask the server for every payment when they are asked for');
+  assert.ok(admin('pages', 'dashboard', 'tabs', 'financial', 'useFinancialExports.ts').includes('paymentsFile'), 'the two reports ask the server for every payment when they are asked for');
   assert.equal(fs.existsSync(path.join(__dirname, '..', '..', 'admin', 'pages', 'dashboard', 'tabs', 'financial', 'useFinancialOrdersData.ts')), false, 'the browser-side revenue rows are gone');
   const ai = admin('pages', 'dashboard', 'tabs', 'AskAITab.tsx');
   assert.equal(ai.includes('orders.filter('), false, 'the AI screen counts no orders itself');

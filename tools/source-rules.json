@@ -6727,21 +6727,21 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useLedgerPnl.ts",
     "must": {
      "source": "const totalRevenueEGP = ledgerAllPnl\\?\\.totalRevenue \\?\\? 0",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useLedgerPnl.ts",
     "must": {
      "source": "const gRevenue = ledgerFilteredPnl\\?\\.totalRevenue \\?\\? 0",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useLedgerPnl.ts",
     "mustNot": {
      "source": "ledgerAllPnl\\?\\.totalRevenue \\?\\? local",
      "flags": ""
@@ -8068,14 +8068,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useFinancialRoute.ts",
     "must": {
      "source": "navigate\\(`\\/dashboard\\/\\$\\{routeTab\\}\\/\\$\\{value\\}`\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useFinancialRoute.ts",
     "must": {
      "source": "\\(!branchFilter \\|\\| BRANCH_SUB_TABS\\.includes\\(screen as FinancialSubTab\\)\\)",
      "flags": ""
@@ -10377,7 +10377,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useIncomeForm.ts",
     "must": {
      "source": "transactionId: draft\\.transactionId \\|\\| undefined,",
      "flags": ""
@@ -10391,7 +10391,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useIncomeForm.ts",
     "mustNot": {
      "source": "note: \\[draft\\.note, draft\\.transactionId\\]",
      "flags": ""
@@ -12992,7 +12992,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useFinancialRoute.ts",
     "must": {
      "source": "const defaultScreen: FinancialSubTab = !aggregate \\? 'overview' : branchFilter \\? 'boxes' : 'cockpit';",
      "flags": ""
@@ -15049,14 +15049,14 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useLedgerPnl.ts",
     "must": {
      "source": "mysqlAdmin\\.getFinancialPnl",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/useLedgerPnl.ts",
     "must": {
      "source": "ledgerAllPnl\\?\\.totalRevenue",
      "flags": ""
