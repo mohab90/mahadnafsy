@@ -9267,9 +9267,9 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MessagesHealthPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/messaging/health/healthModel.ts",
     "must": {
-     "source": "const canSwitch = isAdmin \\|\\| \\['admin', 'manager'\\]\\.includes",
+     "source": "isAdmin \\|\\| \\['admin', 'manager'\\]\\.includes",
      "flags": ""
     }
    },

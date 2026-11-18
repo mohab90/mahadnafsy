@@ -4,6 +4,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useSiteData } from '../../../../context/SiteDataContext';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { cairoDateTime } from '../../../../../shared/cairoDate';
+import { canSwitchKinds, explain, kindLabel, KINDS, needsConfirm, nextPanel, templatesPayload, type TemplateChoice } from './health/healthModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type Summary = {
@@ -11,41 +12,10 @@ type Summary = {
   topErrors: Array<{ error: string; channel: string; count: number }>;
   last24h: Array<{ channel: string; died: number; sent: number }>;
 };
-type TemplateChoice = { name: string; language: string };
 type Outbound = {
   env: string[]; always: string[]; panel: string[]; switchable: string[];
   templates?: Record<string, TemplateChoice>; templateKinds?: string[];
 };
-
-// What each kind of WhatsApp message is, and how much it risks the number.
-const KINDS: Record<string, { label: string; hint: string; risk?: boolean }> = {
-  otp: { label: 'أكواد الدخول', hint: 'كود الدخول ونسيت كلمة المرور' },
-  owner_report: { label: 'تقرير الإدارة اليومي', hint: 'للأرقام المحفوظة في «تقارير الإدارة»' },
-  staff_alert: { label: 'تنبيهات الموظفين', hint: 'ليد اتأخرت متابعته — لرقم الموظف' },
-  inbox_reply: { label: 'الرد على العملاء', hint: 'ردود صندوق الرسائل وتذاكر الدعم — العميل هو اللي بدأ' },
-  payment: { label: 'إيصالات الدفع', hint: 'تأكيد كل دفعة للعميل' },
-  reminder: { label: 'التذكير', hint: 'جلسة مباشرة، كورس وقف عنه العميل، حجز ما كملش' },
-  crm: { label: 'رسايل المتابعة', hint: 'استلمنا رسالتك، الشهادة جاهزة، رسايل الموظفين' },
-  welcome: { label: 'الترحيب', hint: 'لما حد يسجل أو يشترك' },
-  automation: { label: 'الرسايل التلقائية', hint: 'الحملات المتسلسلة', risk: true },
-  broadcast: { label: 'الحملات الجماعية', hint: 'رسايل لعدد كبير — أعلى خطر حظر للرقم', risk: true },
-  // «ابعت STOP أو ستوب يوقف الرسايل» (11 Oct 2026): its own switch, never 'reminder'.
-  marketing: { label: 'رسايل إعادة التواصل', hint: 'رسالة كل 30 يوم لليد اللي سكت — مش بتروح لحد بعت «ستوب»', risk: true },
-};
-
-// Why a message died, in words a person can act on.
-function explain(error: string): string {
-  if (/category_disabled|موقوف/.test(error)) return 'النوع ده مقفول — يتفتح من «أنواع الرسايل» تحت.';
-  if (/opted_out|ستوب/.test(error)) return 'العميل بعت «ستوب» — رسايل العروض مش بتروحله، ولو بعت «ابدأ» بترجع.';
-  if (/templates_need_meta/.test(error)) return 'القالب محتاج رقم على واتساب الرسمي (Meta) — والرسالة ملهاش نص يتبعت بداله.';
-  if (/daily_limit_reached/.test(error)) return 'الرقم وصل لحده اليومي — الباقي بيتبعت تاني يوم.';
-  if (/535|authentication failed|Invalid login/i.test(error)) return 'سيرفر الإيميل رافض كلمة السر — «الإعدادات ← البريد»: حط كلمة السر الصح واعمل إرسال تجربة.';
-  if (/ETIMEDOUT|ENETUNREACH|timeout/i.test(error)) return 'سيرفر الإيميل مش بيرد — راجع العنوان والبورت في «الإعدادات ← البريد».';
-  if (/invalid_number/.test(error)) return 'رقم العميل مكتوب غلط — يتصلح من ملف العميل.';
-  if (/not_configured/.test(error)) return 'القناة مش متظبطة.';
-  if (/payment|suspend|expired|not paid|unpaid/i.test(error)) return 'مزود الواتساب موقف الخدمة — جدّد الاشتراك.';
-  return error;
-}
 
 /**
  * «رسايل العملاء»: what leaves, what dies and why, which kinds of WhatsApp
@@ -54,7 +24,7 @@ function explain(error: string): string {
  */
 export function MessagesHealthPanel({ notify }: { notify: NotifyFn }) {
   const { isAdmin, currentStaff } = useSiteData();
-  const canSwitch = isAdmin || ['admin', 'manager'].includes(String(currentStaff?.role || '').toLowerCase());
+  const canSwitch = canSwitchKinds(isAdmin, currentStaff?.role);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [outbound, setOutbound] = useState<Outbound | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,17 +49,17 @@ export function MessagesHealthPanel({ notify }: { notify: NotifyFn }) {
 
   const toggle = async (kind: string) => {
     if (!outbound) return;
-    const next = outbound.panel.includes(kind) ? outbound.panel.filter(item => item !== kind) : [...outbound.panel, kind];
-    if (!outbound.panel.includes(kind) && KINDS[kind]?.risk
+    const next = nextPanel(outbound.panel, kind);
+    if (needsConfirm(outbound.panel, kind)
       && !await confirmDialog({
-        title: `فتح «${KINDS[kind].label}»`,
-        message: `«${KINDS[kind].label}» بتروح لعدد كبير من غير ما يطلبوها، ودي اللي اتحظرت الأرقام بسببها قبل كده. تفتحها؟`,
+        title: `فتح «${kindLabel(kind)}»`,
+        message: `«${kindLabel(kind)}» بتروح لعدد كبير من غير ما يطلبوها، ودي اللي اتحظرت الأرقام بسببها قبل كده. تفتحها؟`,
         confirmLabel: 'افتحها',
       })) return;
     setBusy(kind);
     try {
       setOutbound(await mysqlAdmin.adminPut<Outbound>('/admin/messaging/outbound', { categories: next }));
-      notify('success', next.includes(kind) ? `اتفتح: ${KINDS[kind]?.label || kind}` : `اتقفل: ${KINDS[kind]?.label || kind}`);
+      notify('success', next.includes(kind) ? `اتفتح: ${kindLabel(kind)}` : `اتقفل: ${kindLabel(kind)}`);
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر الحفظ');
     } finally { setBusy(''); }
