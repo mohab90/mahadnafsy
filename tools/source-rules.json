@@ -5439,11 +5439,15 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MyWhatsappChannelPanel.tsx",
     "mustNot": {
      "source": "setInstanceId\\(''\\); setApiToken\\(''\\); setMetaPhoneId\\(''\\)",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/dashboard/tabs/messaging/MyWhatsappChannelPanel.tsx",
+     "admin/pages/dashboard/tabs/messaging/mine/MyChannelStatus.tsx",
+     "admin/pages/dashboard/tabs/messaging/mine/myChannelModel.ts"
+    ]
    },
    {
     "file": "admin/pages/dashboard/tabs/messaging/channels/channelModel.ts",
@@ -5481,11 +5485,15 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MyWhatsappChannelPanel.tsx",
     "mustNot": {
      "source": "catch \\{ notify\\('error', 'فشل الحفظ'\\); \\}",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/dashboard/tabs/messaging/MyWhatsappChannelPanel.tsx",
+     "admin/pages/dashboard/tabs/messaging/mine/MyChannelStatus.tsx",
+     "admin/pages/dashboard/tabs/messaging/mine/myChannelModel.ts"
+    ]
    }
   ],
   "class": "b"
