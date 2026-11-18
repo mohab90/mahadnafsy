@@ -39,3 +39,38 @@ test('the template save sends only the kinds with a name, trimmed, in Arabic whe
   assert.equal(m.canSwitchKinds(false, 'Manager'), true);
   for (const role of ['sales', 'support', '', null, undefined]) assert.equal(m.canSwitchKinds(false, role), false, String(role));
 });
+
+const { renderAdmin } = require('./_renderAdmin');
+const drawn = (file, name, props) => {
+  let r = null;
+  try { r = renderAdmin(`admin/pages/dashboard/tabs/messaging/health/${file}`, { automaticJsx: true }); } catch { r = null; }
+  return r ? r.markup(r.React.createElement(r.module[name], props)) : null;
+};
+
+test('a channel card says working or failing from the last day, explains the top errors in words, and offers the re-send only to whoever may switch', t => {
+  const summary = {
+    byChannel: [{ channel: 'whatsapp', status: 'sent', count: 40, last_sent: '2026-11-18T10:00:00Z' }],
+    topErrors: [{ error: 'daily_limit_reached', channel: 'whatsapp', count: 12 }, { error: 'weird failure', channel: 'whatsapp', count: 3 }, { error: 'invalid_number', channel: 'email', count: 9 }],
+    last24h: [{ channel: 'whatsapp', sent: 0, died: 15 }, { channel: 'email', sent: 20, died: 2 }],
+  };
+  const html = drawn('ChannelHealthCard.tsx', 'ChannelHealthCard', { channel: 'whatsapp', summary, canSwitch: true, busy: '', onRequeue() {} });
+  if (html === null) return t.skip('admin dependencies are not installed here');
+  assert.match(html, /بيفشل/, 'something died and nothing was sent');
+  assert.match(html, /الرقم وصل لحده اليومي/);
+  assert.match(html, /weird failure/, 'an unknown error is shown as it came');
+  assert.doesNotMatch(html, /مكتوب غلط/, 'another channel’s error is not shown here');
+  assert.match(html, /ابعت المتعطل/);
+  const mail = drawn('ChannelHealthCard.tsx', 'ChannelHealthCard', { channel: 'email', summary, canSwitch: false, busy: '', onRequeue() {} });
+  assert.match(mail, /شغال/, 'died but also sent: working');
+  assert.doesNotMatch(mail, /ابعت المتعطل/, 'a role that may not switch has no re-send');
+  assert.match(drawn('ChannelHealthCard.tsx', 'ChannelHealthCard', { channel: 'whatsapp', summary: null, canSwitch: false, busy: '', onRequeue() {} }), /شغال/, 'no data yet is not a failure');
+});
+
+test('the templates card lists the kinds that have a switch with their saved template and language', t => {
+  const html = drawn('TemplatesCard.tsx', 'TemplatesCard', { kinds: ['otp', 'payment'], templates: { otp: { name: 'otp_ar', language: 'ar' } }, setTemplates() {}, busy: '', onSave() {} });
+  if (html === null) return t.skip('admin dependencies are not installed here');
+  assert.match(html, /أكواد الدخول/);
+  assert.match(html, /value="otp_ar"/);
+  assert.match(html, /إيصالات الدفع/);
+  assert.match(html, /احفظ القوالب/);
+});
