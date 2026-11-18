@@ -5,6 +5,7 @@ import { useVisibleInterval } from '../../../../shared/useVisibleInterval';
 import { cairoDateOnly, cairoDaysAhead, cairoWeekStart } from '../../../../shared/cairoDate';
 import type { NotifyFn } from '../../../types';
 import { DaqqiScheduleHeader, type DaqqiScheduleView } from './daqqi/DaqqiScheduleHeader';
+import { anyFilter, courseOptions, filterRounds, instructorOptions, weekDays, type Stage } from './sales-daqqi-schedule/salesScheduleModel';
 import { DAQQI_DAYS_OF_WEEK, DAQQI_TIME_SLOTS, DAQQI_TIME_SLOT_COLORS as timeSlotColors } from './daqqi/daqqiScheduleConfig';
 
 /**
@@ -16,9 +17,7 @@ import { DAQQI_DAYS_OF_WEEK, DAQQI_TIME_SLOTS, DAQQI_TIME_SLOT_COLORS as timeSlo
  * (api/routes/daqqi-rounds sales-schedule).
  */
 const BRANCH_LABEL: Record<string, string> = { DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع' };
-const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
-type Stage = '' | '0' | '1' | '2';
 const STAGES: Array<[Stage, string]> = [['', 'كل المتاح'], ['0', 'جديد (لسه ما بدأش)'], ['1', 'المحاضرة الأولى'], ['2', 'المحاضرة التانية']];
 
 const stageBadge = (lecture: number) => (lecture === 0
@@ -52,24 +51,17 @@ export default function SalesDaqqiScheduleTab({ notify }: { notify: NotifyFn }) 
   useVisibleInterval(() => { void load(); }, 10 * 60 * 1000);
 
   const all = useMemo(() => rounds || [], [rounds]);
-  const courses = useMemo(() => [...new Map(all.map(round => [round.courseId, round.courseTitle || round.courseId])).entries()], [all]);
-  const instructors = useMemo(() => [...new Map(all.filter(round => round.instructorId).map(round => [round.instructorId, round.instructorName])).entries()], [all]);
-  const shown = useMemo(() => all
-    .filter(round => (!course || round.courseId === course) && (!instructor || round.instructorId === instructor)
-      && (!day || round.dayOfWeek === day) && (!slot || round.timeSlot === slot) && (stage === '' || String(round.lecture) === stage))
-    .sort((a, b) => a.startDate.localeCompare(b.startDate)), [all, course, instructor, day, slot, stage]);
-  const hasFilters = Boolean(course || instructor || day || slot || stage);
+  const courses = useMemo(() => courseOptions(all), [all]);
+  const instructors = useMemo(() => instructorOptions(all), [all]);
+  const shown = useMemo(() => filterRounds(all, { course, instructor, day, slot, stage }), [all, course, instructor, day, slot, stage]);
+  const hasFilters = anyFilter({ course, instructor, day, slot, stage });
   const clear = () => { setCourse(''); setInstructor(''); setDay(''); setSlot(''); setStage(''); };
   const selectCls = 'border border-gray-200 rounded-lg px-2 py-1.5 text-xs min-w-[110px] bg-white';
 
   const renderWeek = (label: string, offset: number) => {
     const todayStr = cairoDateOnly();
     const start = cairoWeekStart(0);
-    const days = Array.from({ length: 7 }, (_, index) => {
-      const dateStr = cairoDaysAhead(offset + index, start);
-      const date = new Date(`${dateStr}T00:00:00Z`);
-      return { dateStr, dayName: DAQQI_DAYS_OF_WEEK[date.getUTCDay()], dayNum: date.getUTCDate(), month: MONTHS[date.getUTCMonth()] };
-    });
+    const days = weekDays(index => cairoDaysAhead(offset + index, start), DAQQI_DAYS_OF_WEEK);
     return (
       <div className="mb-5" key={label}>
         <div className="mb-2 flex items-center gap-2 px-1 text-xs font-bold text-gray-500">

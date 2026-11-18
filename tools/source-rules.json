@@ -20683,11 +20683,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/SalesDaqqiScheduleTab.tsx",
     "mustNot": {
      "source": "attendees|المحصّل|المتبقي|paymentHistory",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/pages/dashboard/tabs/SalesDaqqiScheduleTab.tsx",
+     "admin/pages/dashboard/tabs/sales-daqqi-schedule/salesScheduleModel.ts"
+    ]
    }
   ],
   "class": "a"
