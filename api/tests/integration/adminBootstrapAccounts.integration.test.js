@@ -128,5 +128,5 @@ test('the paths the panel looks for are exactly the ones the server answers, and
   caller = accounts.full;
   const odd = await get('/api/admin/bootstrap?set=accounting&branch=nowhere');
   assert.equal(odd.status, 200);
-  assert.equal(Object.keys(odd.body.pieces).length, 7, 'an unknown branch is no branch: the books\' own set');
+  assert.equal(Object.keys(odd.body.pieces).length, 8, 'an unknown branch is no branch: the books\' own set');
 });

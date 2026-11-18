@@ -83,7 +83,7 @@ test('for an account with every permission each piece is what its own route answ
   const boot = await bootstrap();
   assert.equal(boot.status, 200, JSON.stringify(boot.body));
   const keys = Object.keys(boot.body.pieces);
-  assert.equal(keys.length, 19, 'eighteen start-up routes and the month\'s sales targets');
+  assert.equal(keys.length, 18, 'seventeen start-up routes and the month\'s sales targets');
   for (const key of keys) {
     const own = await get(`/api${key}`);
     assert.equal(own.status, 200, `${key} answers for this account`);
@@ -156,7 +156,7 @@ test('a bad or missing month leaves out the sales targets and nothing else', { s
   for (const period of ['', '2026-13', 'abc', "2026-11' OR 1=1"]) {
     const boot = await get(`/api/admin/bootstrap?period=${encodeURIComponent(period)}`);
     assert.equal(boot.status, 200);
-    assert.equal(Object.keys(boot.body.pieces).length, 18, `period «${period}»`);
+    assert.equal(Object.keys(boot.body.pieces).length, 17, `period «${period}»`);
     assert.equal(Object.keys(boot.body.pieces).some(key => key.startsWith('/admin/sales-targets')), false);
   }
 });
