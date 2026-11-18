@@ -153,7 +153,7 @@ test('the screens that print a stored time go through the Cairo clock', () => {
   const renders = {
     'admin/pages/dashboard/tabs/leads/LeadTableModals.tsx': /\{cairoDateTime\(c\.date\)\}/,
     'admin/pages/dashboard/tabs/leads/QuickEditPanel.tsx': /\{cairoDateTime\(c\.date\)\}/,
-    'admin/pages/StaffProfile.tsx': /\{cairoDateTime\(c\.date\)\}/,
+    'admin/pages/staff-profile/StaffActivityTab.tsx':/\{cairoDateTime\(c\.date\)\}/,
     'admin/pages/unified-client/UnifiedClientCommunicationsPanel.tsx': /\{cairoDateTime\(comm\.date\)\}/,
     'admin/pages/dashboard/tabs/LiveStreamsTab.tsx': /\{cairoDateTime\(ls\.scheduledAt\)\}/,
     'client/components/student-dashboard/StudentLiveStreamsTab.tsx': /cairoDateTime\(value\)/,
