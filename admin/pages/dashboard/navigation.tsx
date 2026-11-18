@@ -129,6 +129,7 @@ export type TabKey =
   | 'tagamoa_attendance'
   | 'recurring_expenses'
   | 'hr'
+  | 'hr_requests'
   | 'my_hr'
   | 'offboarding'
   | 'lecturer_applications'
@@ -313,6 +314,8 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
       // directory) — the same page twice. One entry, named for both jobs, and the
       // staff_management key is gone now that the links into it point here.
       { key: 'hr', label: 'نظام HR والموظفون', icon: Briefcase },
+      // The leaves and the salary advances waiting for HR, with their count on the entry (it was a section inside the HR system).
+      { key: 'hr_requests', label: 'الطلبات والإجازات', icon: Inbox },
       // Ranks every role against leads, conversions and revenue, with a role
       // filter — wider than the performance section inside the HR screen, which
       // reads the HR record alone.

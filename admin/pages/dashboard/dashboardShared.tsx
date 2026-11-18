@@ -656,6 +656,7 @@ const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffPermissi
   financial_reports:  'view_financial',
   recurring_expenses: 'view_financial',
   hr:                 'view_hr',
+  hr_requests:        'view_hr',
   // A branch manager reaches their branch's applications and interviews — «اتاكد
   // ان طلبات الانضمام للدقي والانترفيو للدقي بيظهر لنشوي مدير الدقي» (12 Oct
   // 2026). branch_hr is theirs whatever their grid says (hasPermission), and the

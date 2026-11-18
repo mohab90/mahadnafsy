@@ -8287,7 +8287,7 @@
    {
     "file": "admin/pages/dashboard/tabs/HRTab.tsx",
     "must": {
-     "source": "subTab === 'recruitment'[\\s\\S]{0,900}<JobPostingsPanel",
+     "source": "subTab === 'records'[\\s\\S]{0,1200}<JobPostingsPanel",
      "flags": ""
     }
    },
@@ -10749,7 +10749,7 @@
    {
     "file": "admin/pages/dashboard/tabs/HRTab.tsx",
     "must": {
-     "source": "const HR_SECTIONS = \\['directory', 'requests'",
+     "source": "const HR_SECTIONS = \\['directory', 'attendance'",
      "flags": ""
     }
    },
@@ -10761,7 +10761,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/HRTab.tsx",
+    "file": "admin/pages/dashboard/tabs/HrRequestsTab.tsx",
     "must": {
      "source": "<HrRequestsInbox[\\s\\S]{0,500}<HrLeavesPanel",
      "flags": ""

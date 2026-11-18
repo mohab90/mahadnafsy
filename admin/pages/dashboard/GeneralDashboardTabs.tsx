@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import IntegrationsTab from './tabs/IntegrationsTab';
 import SecurityCenterTab from './tabs/SecurityCenterTab';
 import StaffPerformanceHubTab from './tabs/StaffPerformanceHubTab';
+import HrRequestsTab from './tabs/HrRequestsTab';
 import CampaignsTab from './tabs/CampaignsTab';
 
 import { TabErrorBoundary } from '../../../shared/ui/TabErrorBoundary';
@@ -132,6 +133,7 @@ const notifyTabs: NotifyTabEntry[] = [
   { key: 'financial_reports', Component: FinancialReportsHub, spinner: 'amber' },
   { key: 'recurring_expenses', Component: RecurringExpensesTab, spinner: 'primary' },
   { key: 'hr', Component: HrWithTeamPage, spinner: 'primary' },
+  { key: 'hr_requests', Component: HrRequestsTab, spinner: 'primary' },
   { key: 'staff_performance', Component: StaffPerformanceHubTab, spinner: 'indigo' },
   { key: 'sales_daqqi_schedule', Component: SalesDaqqiScheduleTab, spinner: 'amber' },
   { key: 'sales_follow_up_pool', Component: FollowUpPoolTab, spinner: 'indigo' },

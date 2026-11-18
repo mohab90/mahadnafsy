@@ -204,6 +204,7 @@ const TAB_ENTRIES = {
   daqqi_team: `${T}/daqqi/DokkiTeamAndReportsTab.tsx`,
   daqqi_attendance: `${T}/DaqqiAttendanceTab.tsx`,
   hr: `${T}/HRTab.tsx`,
+  hr_requests: `${T}/HrRequestsTab.tsx`,
   branch_hr: `${T}/BranchHrTab.tsx`,
   offboarding: `${T}/OffboardingTab.tsx`,
   interviews: `${T}/InterviewsTab.tsx`,
