@@ -110,7 +110,6 @@ function closure(entries) {
 
 test('a screen nobody has read through gets every list, as it had before', () => {
   assert.deepEqual([...listsForTab('no_such_screen')], [...SITE_LISTS]);
-  assert.deepEqual([...listsForTab('overview')], []);
   // Read through since: the heaviest screens open on their own lists.
   // The client screens and the CRM page from the server for every account, the administration included: neither
   // asks for the clients or the leads any more (staffListTabs.ts, LeadsTab.tsx).
@@ -158,7 +157,7 @@ test('the dashboard asks for the lists of the tab on screen', () => {
   // The tab on screen is the URL's, through its aliases, from the first render:
   // /dashboard/my_clients mounted as a «my_clients» screen nobody lists, and
   // fetched every list for it before the URL effect corrected it.
-  assert.ok(dashboard.includes("useState<TabKey>(urlTab ? tabForUrl(urlTab) : 'overview')"));
+  assert.ok(dashboard.includes("useState<TabKey>(urlTab ? tabForUrl(urlTab) : LANDING_PLACEHOLDER)"));
 });
 
 // The files each listed tab draws, from its container's call site:
@@ -172,11 +171,7 @@ const COURSES = `${T}/CoursesTab.tsx`;
 const DIRECT_CONTENT = `${D}/DashboardDirectContentRoutes.tsx`;
 const PROFILE = `${D}/my-profile/MyProfilePage.tsx`;
 const TAB_ENTRIES = {
-  overview: `${T}/OverviewTab.tsx`,
-  management_reports: `${T}/ManagementReportsTab.tsx`,
-  kpi_dashboard: `${T}/KpiDashboardTab.tsx`,
   management_hub: `${T}/ManagementHubTab.tsx`,
-  presence_now: `${T}/PresenceTab.tsx`,
   consultations: `${T}/ConsultationsTab.tsx`,
   online_clients: `${D}/DashboardClientTabs.tsx`,
   daqqi_clients: `${D}/DashboardClientTabs.tsx`,
@@ -191,7 +186,7 @@ const TAB_ENTRIES = {
   leads: `${T}/LeadsTab.tsx`,
   sales_hub: `${T}/SalesPerformancePage.tsx`,
   sales_team: `${T}/SalesTeamTab.tsx`,
-  staff_performance: `${T}/StaffPerformanceTab.tsx`,
+  staff_performance: `${T}/StaffPerformanceHubTab.tsx`,
   sales_daqqi_schedule: `${T}/SalesDaqqiScheduleTab.tsx`,
   daqqi_reports: `${T}/daqqi/DokkiTeamAndReportsTab.tsx`, // the same page as daqqi_team (17 Nov 2026)
   sales_follow_up_pool: `${T}/FollowUpPoolTab.tsx`,
@@ -285,10 +280,10 @@ test('a tab that declares its lists reads no other from the context', () => {
 });
 
 test('the walk follows a screen into its lazy sections, and a registry by name only', () => {
-  const overview = closure(TAB_ENTRIES.overview);
-  // OverviewTab imports AnalyticsTab from lazyTabs.tsx: that screen, not all eighty.
-  assert.ok(overview.includes('admin/pages/dashboard/tabs/AnalyticsTab.tsx'));
-  assert.ok(!overview.includes('admin/pages/dashboard/tabs/HRTab.tsx'));
+  const performance = closure(TAB_ENTRIES.staff_performance);
+  // «أداء الموظفين» folds the HR analytics in with lazy(() => import(...)): that screen, not the whole HR screen.
+  assert.ok(performance.includes('admin/pages/dashboard/tabs/HrAnalyticsTab.tsx'));
+  assert.ok(!performance.includes('admin/pages/dashboard/tabs/HRTab.tsx'));
   // LeadsTab draws its cards, follow-ups and modals with lazy(() => import(...)).
   const leads = closure(TAB_ENTRIES.leads);
   for (const lazySection of ['LeadCardsGrid.tsx', 'LeadModalsHost.tsx', 'LeadFollowUpsPage.tsx']) {
@@ -392,8 +387,7 @@ function elementProps(body, element) {
 // screens with different props — which screens a prop reaches.
 const PROFILE_TABS = ['staff_home', 'staff_settings', 'my_hr'];
 const DASHBOARD_ELEMENTS = {
-  OverviewTab: { tabs: ['overview'] },
-  DashboardStandaloneTabs: { tabs: ['management_hub', 'management_reports', 'kpi_dashboard', 'presence_now', 'daqqi_attendance', 'consultations', 'notifications', 'activity', 'quizzes', 'course_waitlist', 'live_streams'] },
+  DashboardStandaloneTabs: { tabs: ['management_hub', 'daqqi_attendance', 'consultations', 'notifications', 'activity', 'quizzes', 'course_waitlist', 'live_streams'] },
   DashboardDirectContentRoutes: { tabs: ['policies', 'about_page', 'home_offer', 'institute_gallery', 'cert_pricing', 'cert_requests', 'page_courses', 'content_hub'] },
   CoursesTab: { tabs: ['courses', 'lectures', 'instructors', 'bundles', 'testimonials', 'discounts'] },
   DashboardClientTabs: { tabs: ['online_clients', 'daqqi_clients'] },
@@ -414,10 +408,6 @@ const OVERLAYS = new Set(['DashboardNavigation', 'DashboardOnlineManagerPanels',
   'DashboardQuickBooking', 'DashboardPaymentOverlays', 'OwnerProfilePage', 'DashboardTabContainer', 'PhysicalBranchProvider']);
 // A prop a screen is handed and does not read for an admin, with why.
 const NOT_READ = {
-  // الرئيسية counts from leads/stats, subscribers/stats and overview/revenue
-  // (overviewFigures.ts); the arrays are the staff path's, and the fallback
-  // before those answer.
-  overview: new Set(['subscribers', 'leads', 'orders']),
   // «عملاء الدقي» pages from the server (GET /api/admin/dokki/clients); the shared clients screen is handed the
   // context's clients for its online half and holds none on this one.
   daqqi_clients: new Set(['subscribers']),
@@ -429,9 +419,7 @@ const NOT_READ = {
 test('every list Dashboard.tsx hands a screen is one the screen loads', () => {
   const { body, taint, refersTo } = dashboardTaint();
   // The premise: the names it computes from the lists are followed.
-  for (const [name, list] of [['overviewStats', 'orders']]) {
-    assert.ok(taint.get(name)?.has(list), `${name} should carry ${list}`);
-  }
+  assert.ok(taint.get('orders')?.has('orders'), 'the context list `orders` is followed');
   // «حجز» in قاعدة العملاء reads the person from the server by id (18 Nov 2026): it carries no list.
   assert.ok(!taint.get('handleClientDbBook')?.size, 'handleClientDbBook reads the loaded clients or leads again');
   const ret = body.slice(body.lastIndexOf('\n  return ('));
@@ -457,9 +445,7 @@ test('every list Dashboard.tsx hands a screen is one the screen loads', () => {
   }
 });
 
-test('the overview no longer counts the arrays it is not given', () => {
-  const overview = codeOnly(read('admin/pages/dashboard/tabs/OverviewTab.tsx'));
-  // Its cards fetch their lists; its figures come from the aggregates.
+test('the detailed reports count the arrays, so they are opened and ask for them', () => {
   
   
   

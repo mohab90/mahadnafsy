@@ -550,7 +550,7 @@ export function DashboardNavigation(props: Props) {
                   { key: 'whatsapp_web', label: 'واتسابي', icon: MessageCircle },
                   // الاستردادات live inside مدفوعاتي now, in its design.
                   { key: 'orders', label: 'مدفوعاتي', icon: CreditCard },
-                  { key: 'overview', label: 'إحصائياتي', icon: BarChart3 },
+                  { key: 'staff_performance', label: 'إحصائياتي', icon: BarChart3 },
                 ]}
                 activeTab={activeTab} setActiveTab={setActiveTab}
                 currentStaff={currentStaff} salesDataLoading={salesDataLoading}
@@ -659,7 +659,7 @@ export function DashboardNavigation(props: Props) {
                   { group: 'collection', label: 'التحصيل والتقارير', icon: BarChart3, items: [
                     { key: 'online_hub', label: 'فريق التحصيل', icon: Monitor },
                     { key: 'financial', label: 'التقارير المالية', icon: BarChart3 },
-                    { key: 'overview', label: 'إحصائيات', icon: BarChart3 },
+                    { key: 'staff_performance', label: 'إحصائيات', icon: BarChart3 },
                     { key: 'activity', label: 'سجل النشاط', icon: Activity },
                   ] },
                 ]}
@@ -681,7 +681,7 @@ export function DashboardNavigation(props: Props) {
                     { key: 'registrations', label: 'التسجيلات', icon: UserPlus },
                     { key: 'refund_requests', label: 'طلبات الاسترداد', icon: RotateCcw },
                     { key: 'orders', label: 'الطلبات والمدفوعات', icon: CreditCard },
-                    { key: 'overview', label: 'إحصائيات', icon: BarChart3 },
+                    { key: 'staff_performance', label: 'إحصائيات', icon: BarChart3 },
                   ]}
                   activeTab={activeTab} setActiveTab={setActiveTab}
                   currentStaff={currentStaff} salesDataLoading={salesDataLoading}

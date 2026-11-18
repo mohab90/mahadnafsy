@@ -100,7 +100,7 @@ async function idleStaff(tenantId, now) {
     const p = seen.get(String(row.id));
     if (!p || statusOf(p.lastSeenAt, now) === 'offline') return [];
     const judged = judgeIdle({ perDay: num(row.days) ? num(row.actions) / num(row.days) : 0, lastSeenAgoMs: now - p.lastSeenAt, lastActionAgoMs: p.lastActionAt ? now - p.lastActionAt : null });
-    return judged ? [{ key: `idle:${row.id}`, tone: 'amber', to: '/dashboard/presence_now',
+    return judged ? [{ key: `idle:${row.id}`, tone: 'amber', to: '/dashboard/management_hub',
       text: `${row.name} فاتح السيستم ومفيش إجراء ${judged.idleMinutes === null ? 'النهارده' : `من ${judged.idleMinutes} دقيقة`} — المعتاد ${judged.perDay} إجراء في اليوم` }] : [];
   });
 }

@@ -38,8 +38,9 @@ export function canUseGlobalSearch(isAdmin: boolean, staff: StaffMember | null |
 /** Where a result goes. */
 function hitPath(hit: Hit): string {
   if (hit.open.client) return `/client/${encodeURIComponent(hit.open.client)}`;
-  const tab = hit.open.tab || 'overview';
-  return `/dashboard/${tab}${hit.open.ticket ? `?focus=${encodeURIComponent(hit.open.ticket)}` : ''}`;
+  // A result that names no screen opens /dashboard: the first screen of the account's own menu («نظرة عامة» was deleted on 18 Nov 2026).
+  const tab = hit.open.tab ? `/${hit.open.tab}` : '';
+  return `/dashboard${tab}${hit.open.ticket ? `?focus=${encodeURIComponent(hit.open.ticket)}` : ''}`;
 }
 
 export function GlobalSearch({ className }: { className: string }) {

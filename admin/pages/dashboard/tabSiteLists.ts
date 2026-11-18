@@ -16,16 +16,8 @@ import { SITE_LISTS, type SiteList } from '../../context/site-data-hooks/siteLis
  * screen is reported by tools/dashboard-tab-audit.mjs.
  */
 export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
-  // الرئيسية: every count on it comes from leads/stats, subscribers/stats and
-  // overview/revenue. The newest leads and the lists behind each card are
-  // fetched when they are shown; «التقارير التفصيلية» loads its own lists when
-  // it is opened (AnalyticsTab calls useEnsureSiteLists).
-  overview: [],
   // Server reports end to end (/admin/reports/*, /admin/kpi/*).
-  management_reports: [],
-  kpi_dashboard: [],
   management_hub: [],
-  presence_now: [],
   // Reads /admin/consultations itself; the consultations list it shares comes
   // with the panel.
   consultations: [],

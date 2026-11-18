@@ -39,7 +39,7 @@ test('the orders table is a page of the server\'s list: counts, totals and the e
 });
 
 test('the reps\' revenue on the sales hub and the staff performance screens is the database\'s, and neither downloads the orders to add it up', () => {
-  for (const file of ['SalesHubTab.tsx', 'StaffPerformanceTab.tsx']) {
+  for (const file of ['SalesHubTab.tsx']) {
     const source = admin('pages', 'dashboard', 'tabs', file);
     assert.ok(source.includes('agg?.revenueEgp'), `${file} reads revenueEgp`);
     assert.equal(source.includes('orders.filter('), false, `${file} adds nothing up from orders`);

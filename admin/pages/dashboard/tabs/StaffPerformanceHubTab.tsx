@@ -4,6 +4,7 @@ import { ChevronDown, Loader2, RefreshCw, TrendingDown, TrendingUp, Minus } from
 import type { NotifyFn } from '../../../types';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useAccess } from '../../../hooks/useAccess';
+import { useSiteData } from '../../../context/SiteDataContext';
 import { roleLabel } from '../../../constants/permissions';
 import { cairoMonthOnly } from '../../../../shared/cairoDate';
 
@@ -16,6 +17,7 @@ import { cairoMonthOnly } from '../../../../shared/cairoDate';
 
 const StaffOverviewSection = lazy(() => import('./staff-performance/StaffOverviewSection').then(module => ({ default: module.StaffOverviewSection })));
 const HrAnalyticsTab = lazy(() => import('./HrAnalyticsTab'));
+const MySalesPulse = lazy(() => import('./staff-performance/MySalesPulse'));
 
 /** The retired menu key, and the section it now opens. */
 export const RETIRED_STAFF_PERFORMANCE_TABS: Record<string, string> = {
@@ -64,6 +66,9 @@ function Fold({ title, children }: { title: string; children: React.ReactNode })
 export default function StaffPerformanceHubTab({ notify }: { notify: NotifyFn }) {
   const access = useAccess();
   const navigate = useNavigate();
+  const { isAdmin, currentStaff } = useSiteData();
+  // A sales rep's own page is the interactive one (8 Oct 2026): it celebrates each booking and new client and says how far the target is. The board is for everyone else.
+  const repPulse = !isAdmin && Boolean(currentStaff?.id) && String(currentStaff?.role || '').toLowerCase() === 'sales';
   const mayReadHr = access.can('view_hr');
   const months = useMemo(() => lastMonths(12), []);
   const [month, setMonth] = useState(months[0].key);
@@ -77,13 +82,15 @@ export default function StaffPerformanceHubTab({ notify }: { notify: NotifyFn })
     catch { setBoard(null); notify('error', 'تعذّر تحميل أداء الموظفين'); }
     finally { setLoading(false); }
   }, [month, notify]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (!repPulse) void load(); }, [load, repPulse]);
 
   const roles = useMemo(() => Array.from(new Set((board?.rows || []).map(r => r.role))).sort(), [board]);
   const rows = useMemo(() => (board?.rows || []).filter(r => !role || r.role === role), [board, role]);
   const rated = rows.filter(r => r.pct !== null);
   const unrated = rows.filter(r => r.pct === null);
   const summary = board?.summary;
+
+  if (repPulse && currentStaff) return <Suspense fallback={<div className="flex justify-center py-16 text-indigo-500"><Loader2 className="animate-spin" /></div>}><MySalesPulse staffId={currentStaff.id} staffName={currentStaff.name || ''} /></Suspense>;
 
   return (
     <div className="space-y-4" dir="rtl">

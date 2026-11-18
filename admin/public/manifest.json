@@ -2,7 +2,7 @@
   "name": "لوحة إدارة معهد الدراسات النفسية",
   "short_name": "إدارة المعهد",
   "description": "لوحة تشغيل المعهد — العملاء، المبيعات، الحسابات، والموارد البشرية",
-  "start_url": "/dashboard/overview",
+  "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0F172A",

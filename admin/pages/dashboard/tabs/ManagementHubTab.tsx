@@ -358,8 +358,7 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
         </Card>
       </div>
 
-      <Card title="مين فاتح السيستم دلوقتي" icon={<Users size={16} className="text-emerald-600" />} loading={live.loading} error={live.error}
-        action={<button type="button" onClick={() => go('/dashboard/presence_now')} className="text-[11px] font-bold text-indigo-600 hover:underline">التفاصيل</button>}>
+      <Card title="مين فاتح السيستم دلوقتي" icon={<Users size={16} className="text-emerald-600" />} loading={live.loading} error={live.error}>
         {live.data && (
           <>
             <div className="mb-3 grid grid-cols-3 gap-2"><Stat label="موظفين أونلاين" value={num(live.data.online)} tone="text-emerald-700" /><Stat label="موظفين ساكتين" value={num(live.data.idle)} /><Stat label="عملاء أونلاين" value={num(live.data.clientsOnline)} /></div>

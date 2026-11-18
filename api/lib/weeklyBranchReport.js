@@ -253,7 +253,7 @@ function composeWeeklyBranchReport(report) {
     if (best.length) lines.push(`السيلز: ${best.join(' · ')}`);
   }
   if (report.unconverted.length) lines.push('', `⚠️ مبالغ بعملة أجنبية من غير سعر صرف متسجل ومش محسوبة: ${report.unconverted.length}`);
-  lines.push('', '🔗 التفاصيل: https://admin.mahadnafsy.com/dashboard/management_reports');
+  lines.push('', '🔗 التفاصيل: https://admin.mahadnafsy.com/dashboard/management_hub');
   return lines.join('\n').trim();
 }
 

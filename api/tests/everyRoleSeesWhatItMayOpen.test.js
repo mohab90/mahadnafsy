@@ -88,10 +88,10 @@ test('the menu offers what it offered, less only what the gate always refused', 
       : group.key === 'daqqi' ? ownBranch !== 'TAGAMOA' : true));
     const menu = [...new Set(lib.visibleMenu(groups, viewer).flatMap(group => group.items.map(item => item.key)))].sort();
     const gate = new Set(was.gate);
-    // «لوحة الإدارة» (16 Nov 2026) stands in the menu of whoever may open it for the four screens it replaced; they stay for the roles that may not.
-    const REPLACED = ['management_reports', 'kpi_dashboard', 'overview', 'presence_now'];
+    // «لوحة الإدارة» (16 Nov 2026) stands in the menu of whoever may open it; the four screens it replaced («نظرة عامة», «تقارير الإدارة», «لوحة KPI»,
+    // «مين فاتح السيستم دلوقتي») were deleted on 18 Nov 2026 and are out of this snapshot.
     const hub = lib.canOpenTab(viewer, 'management_hub');
-    const expected = was.menu.filter(key => gate.has(key) && !(hub && REPLACED.includes(key))).concat(hub ? ['management_hub'] : []).sort();
+    const expected = was.menu.filter(key => gate.has(key)).concat(hub ? ['management_hub'] : []).sort();
     assert.deepEqual(menu, expected, `${role}: the menu changed beyond the refused entries`);
     assert.ok(menu.every(key => lib.canOpenTab(viewer, key)), `${role}: the menu offers a screen the gate refuses`);
   }

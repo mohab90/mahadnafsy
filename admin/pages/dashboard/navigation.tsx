@@ -41,10 +41,7 @@ export type TabKey =
   // Each of these holds several screens that were their own menu entries; the
   // retired keys redirect into the matching section. See tabs/SectionedTab.tsx.
   | 'campaigns'
-  | 'overview'
-  | 'kpi_dashboard'
   | 'management_hub'
-  | 'management_reports'
   | 'policies'
   | 'about_page'
   | 'home_offer'
@@ -73,7 +70,6 @@ export type TabKey =
   | 'financial'
   | 'financial_reports'
   | 'activity'
-  | 'presence_now'
   | 'footer_settings'
   | 'discounts'
   | 'notifications'
@@ -175,18 +171,10 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
     icon: LayoutDashboard,
     color: 'text-slate-700',
     items: [
-      // «تقارير الإدارة»: money per branch and department, the best sellers,
-      // the leaders and every team's report, over one period.
       // «صفحة إدارة واحدة قوية» (16 Nov 2026): one page for what «نظرة عامة», «تقارير الإدارة», «لوحة KPI» and «مين فاتح السيستم دلوقتي» each showed a piece of.
-      // Whoever may open it (the owner and the admins) sees it in their place; the four still open from their own addresses until the owner confirms, and stay in the
-      // menu of the roles that may read them but not the new page (the accountant's KPI board, the presence viewer).
+      // The four were deleted on 18 Nov 2026 (the owner's decision): their addresses, and every link to them, open the first screen of the account's own menu (/dashboard).
       { key: 'management_hub', label: 'لوحة الإدارة', icon: BarChart3 },
-      { key: 'management_reports', label: 'تقارير الإدارة', icon: BarChart3, supersededBy: 'management_hub' },
-      { key: 'kpi_dashboard', label: 'لوحة KPI للمدير', icon: BarChart3, supersededBy: 'management_hub' },
-      { key: 'overview', label: 'نظرة عامة', icon: BarChart3, supersededBy: 'management_hub' },
       { key: 'activity', label: 'سجل النشاط', icon: Activity },
-      // «مين فاتح السيستم دلوقتي»: the employees and clients in the system now.
-      { key: 'presence_now', label: 'مين فاتح السيستم دلوقتي', icon: Users, supersededBy: 'management_hub' },
       { key: 'tasks_board', label: 'لوحة المهام', icon: FileText },
       // Sits under الإدارة by request. It previously had its own heading
       // because ask_ai is also granted to sales and support, so for those roles

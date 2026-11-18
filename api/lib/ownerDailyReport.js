@@ -119,7 +119,7 @@ function composeOwnerReport(report, parts = PART_KEYS) {
       `🎓 شهادات: *${n(counts.certificatesRequested)}* اتطلبت · *${n(counts.certificatesIssued)}* اتصدرت`,
     );
   }
-  if (want.has('link')) lines.push('', '🔗 https://admin.mahadnafsy.com/dashboard/management_reports');
+  if (want.has('link')) lines.push('', '🔗 https://admin.mahadnafsy.com/dashboard/management_hub');
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 

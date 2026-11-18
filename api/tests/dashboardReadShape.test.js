@@ -173,7 +173,6 @@ test('one payment is one payment, however many lists it appears in', () => {
       .reduce((ps, p) => ps + p.amount, 0), 0);
   assert.equal(total, 4500, 'the shared payment counts once and the refund not at all');
 
-  const overview = codeOnly(read('admin/pages/dashboard/hooks/useOverviewDerived.ts'));
-  
-  
+  // The browser-side overview figures (useOverviewDerived) were deleted with «نظرة عامة» on 18 Nov 2026.
+  assert.equal(fs.existsSync(path.join(__dirname, '..', '..', 'admin', 'pages', 'dashboard', 'hooks', 'useOverviewDerived.ts')), false);
 });
