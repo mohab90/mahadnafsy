@@ -168,7 +168,7 @@ test('every datetime input that is saved converts back to UTC', () => {
     'admin/pages/dashboard/tabs/LeadTable.tsx': /date: cairoInputToUtc\(contactDraft\.date\)/,
     'admin/pages/unified-client/useUnifiedClientCommunications.ts': /date: cairoInputToUtc\(draft\.date\)/,
     'admin/pages/dashboard/tabs/LiveStreamsTab.tsx': /scheduledAt: cairoInputToUtc\(lsDraft\.scheduledAt\)/,
-    'admin/pages/dashboard/tabs/messaging/WhatsappCampaignsPanel.tsx': /cairoInputToUtc\(draft\.scheduledAt\)/,
+    'admin/pages/dashboard/tabs/messaging/campaigns/campaignModel.ts': /cairoInputToUtc\(draft\.scheduledAt\)/,
     'admin/pages/dashboard/tabs/courses/CourseCohortsPanel.tsx': /cairoInputToUtc\(draft\.startsAt\)[\s\S]*cairoInputToUtc\(draft\.endsAt\)/,
     'admin/pages/dashboard/tabs/GrowthOpsSection.tsx': /cairoInputToUtc\(bookingStart\)[\s\S]*cairoInputToUtc\(bookingEnd\)/,
   };
