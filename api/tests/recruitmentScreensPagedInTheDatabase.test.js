@@ -12,6 +12,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { mysqlapiSource } = require('./_adminSplitSource');
 
 const ROOT = path.join(__dirname, '..', '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -106,7 +107,7 @@ test('an application moved to the interviews leaves the applications page, but o
   // Moving or accepting an application walks its applicant to 'interview', which is what hides it.
   const talent = read('api/routes/hr/talent.js');
   assert.match(talent.slice(talent.indexOf('async function advanceToInterview')), /interview/);
-  const ui = read('admin/lib/mysqlapi.ts');
+  const ui = mysqlapiSource();
   
   
 });

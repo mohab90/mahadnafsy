@@ -42,4 +42,11 @@ function whatsappWebSource() {
   return ['admin/pages/dashboard/tabs/whatsapp/WhatsAppWebTab.tsx', ...parts].map(read).join('\n');
 }
 
-module.exports = { PAYMENT_MODAL, paymentModalSource, dashboardSource, whatsappWebSource };
+/** The admin's API client: lib/mysqlapi.ts (the objects the screens call) and lib/api/ (the transport and one module per domain of mysqlAdmin), as one text. */
+function mysqlapiSource() {
+  const dir = path.join(ROOT, 'admin', 'lib', 'api');
+  const parts = fs.readdirSync(dir).filter(name => /\.ts$/.test(name)).sort().map(name => `admin/lib/api/${name}`);
+  return ['admin/lib/mysqlapi.ts', ...parts].map(read).join('\n');
+}
+
+module.exports = { PAYMENT_MODAL, paymentModalSource, dashboardSource, whatsappWebSource, mysqlapiSource };

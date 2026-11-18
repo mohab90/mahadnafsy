@@ -18,9 +18,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT, read } = require('./support/repo');
+const { mysqlapiSource } = require('./_adminSplitSource');
 
 const runtime = read('admin/context/site-data-hooks/useAdminDataRuntime.ts');
-const client = read('admin/lib/mysqlapi.ts');
+const client = mysqlapiSource();
 
 function routeFiles(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {

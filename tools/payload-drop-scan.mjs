@@ -74,7 +74,7 @@ for (const f of walk(path.join(ROOT, 'api'))) {
   }
 }
 
-const apiClient = fs.readFileSync(path.join(ROOT, 'admin/lib/mysqlapi.ts'), 'utf8');
+const apiClient = ['admin/lib/mysqlapi.ts', ...fs.readdirSync(path.join(ROOT, 'admin/lib/api')).sort().map(name => 'admin/lib/api/' + name)].map(file => fs.readFileSync(path.join(ROOT, file), 'utf8')).join(String.fromCharCode(10));
 const helpers = new Map();
 for (const m of apiClient.matchAll(/(\w+):\s*\(([^)]*)\)\s*=>\s*(post|put|patch)\(\s*[`'"]([^`'"]+)[`'"]/g)) {
   helpers.set(m[1], { method: m[3].toUpperCase(), url: m[4] });

@@ -1,5 +1,5 @@
 // The shapes the admin's API calls speak (lib/mysqlapi.ts holds the calls and the transport). Types only: nothing here runs.
-type AR = Record<string, unknown>;
+export type AR = Record<string, unknown>;
 
 /** «نظام المكافآت» (api/lib/bonusPlan.js): the institute's rules, kept as data. */
 export interface BonusPlan {
@@ -316,3 +316,46 @@ export interface InboxMessage {
   staff_name: string | null;
   channel_label: string | null;
 }
+
+// ── Moved here from mysqlapi.ts ──
+export type PulseFigures = {
+  bookings: number; installments: number; moneyEgp: number; newLeads: number; contacts: number;
+  calls: number; whatsapp: number; followUpsDue: number; followUpsOverdue: number;
+};
+/** A rep's own month, today, target and latest events — «إحصائياتي». */
+export type SalesPulse = {
+  today: string; monthStart: string; dayOfMonth: number; daysInMonth: number;
+  month: PulseFigures; todayFigures: PulseFigures;
+  target: { revenue: number; leads: number };
+  streak: number;
+  bestDay: { day: string; bookings: number; moneyEgp: number } | null;
+  recent: Array<{ kind: 'booking' | 'installment' | 'lead'; id: string; at: string; day?: string; name: string; item?: string; amountEgp?: number }>;
+};
+
+/** One round of «جدول الدقي» — the schedule a rep can sell, never who sits in it. */
+export type SalesScheduleRound = {
+  id: string; code: string; branch: string; courseId: string; courseTitle: string; instructorId: string; instructorName: string; receptionName: string;
+  dayOfWeek: string; timeSlot: string; room: string; startDate: string;
+  /** 0 = not started yet; 1 or 2 = the lecture it is on. */
+  lecture: number;
+  nextSession: string | null;
+};
+
+
+export type CourseDocumentTier = 'FREE' | 'FIRST_PAYMENT' | 'EIGHTY_PERCENT';
+export interface CourseDocument { tier: CourseDocumentTier; title: string; fileName: string; size: number; updatedAt: string }
+
+
+/**
+ * Staff-built tabs, per section. Kept structural rather than importing the
+ * page's type: lib/ is below pages/ and must not depend upwards on it. The
+ * page normalises what comes back regardless, so the shape here only has to be
+ * honest about the transport.
+ */
+export type SectionTabsWire = Record<string, Array<{
+  id: string;
+  label: string;
+  source: string | null;
+  sections: Record<string, boolean>;
+}>>;
+

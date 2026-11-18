@@ -6685,14 +6685,14 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/financeApi.ts",
     "must": {
      "source": "\\/admin\\/financial\\/balance-sheet\\?asOf=",
      "flags": ""
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/financeApi.ts",
     "must": {
      "source": "\\/admin\\/financial\\/cash-flow\\?from=",
      "flags": ""
@@ -8537,21 +8537,21 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/recruitmentApi.ts",
     "must": {
      "source": "listAllJoinUs:\\s+\\(\\) => allPages\\('\\/admin\\/join-us', 1000\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/transport.ts",
     "must": {
      "source": "async function allPages[\\s\\S]*?if \\(rows\\.length < pageSize\\) break;",
      "flags": ""
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/recruitmentApi.ts",
     "must": {
      "source": "joinUsInboxCounts:\\s+\\(form: 'staff' \\| 'teaching'\\) =>[\\s\\S]*?`\\/admin\\/join-us\\/counts\\?inbox=1&form=\\$\\{form\\}`",
      "flags": ""
@@ -8854,14 +8854,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/siteApi.ts",
     "must": {
      "source": "if \\(!admin \\|\\| adminContentRefused\\) return apiFetch<AR>\\('\\/content'\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/siteApi.ts",
     "must": {
      "source": "adminContentRefused = true",
      "flags": ""
@@ -9745,7 +9745,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/paymentsApi.ts",
     "must": {
      "source": "updatePaymentStatus: \\(id: string, status: 'paid' \\| 'failed' \\| 'pending', reviewNote\\?: string, paymentMethod\\?: string, transfer\\?: \\{ transferId: string \\} \\| \\{ transferIds: string\\[\\] \\}\\)",
      "flags": ""
@@ -9753,7 +9753,7 @@
     "code": true
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/paymentsApi.ts",
     "must": {
      "source": "JSON\\.stringify\\(\\{ status, reviewNote, paymentMethod, \\.\\.\\.\\(transfer \\? \\{ transfer \\} : \\{\\}\\) \\}\\)",
      "flags": ""
@@ -12051,7 +12051,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/clientsApi.ts",
     "must": {
      "source": "getOnlineUsers: .*'\\/admin\\/online-users'",
      "flags": ""
@@ -16747,7 +16747,7 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/paymentsApi.ts",
     "must": {
      "source": "\\.\\.\\.\\(staffId && !payment\\.staffId \\? \\{ staffId \\} : \\{\\}\\)",
      "flags": ""
@@ -17307,7 +17307,7 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/transport.ts",
     "must": {
      "source": "path\\.startsWith\\('\\/auth\\/update-password'\\)\\) return;",
      "flags": ""
@@ -18050,7 +18050,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/paymentsApi.ts",
     "must": {
      "source": "noteReceipt\\(answer\\)",
      "flags": ""
@@ -18120,14 +18120,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/recruitmentApi.ts",
     "must": {
      "source": "joinUsInboxCounts[\\s\\S]*?counts\\?inbox=1&form=",
      "flags": ""
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/recruitmentApi.ts",
     "must": {
      "source": "listJoinUsInbox[\\s\\S]*?paged: '1', inbox: '1'",
      "flags": ""
@@ -18274,7 +18274,7 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/paymentsApi.ts",
     "must": {
      "source": "updateOrderStatus: \\(id: string, status: string, reason\\?: string\\)",
      "flags": ""
@@ -19270,7 +19270,7 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/siteApi.ts",
     "code": true,
     "must": {
      "source": "apiFetch<AR>\\('\\/content'\\)",
@@ -20755,7 +20755,7 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/recruitmentApi.ts",
     "must": {
      "source": "joinUsFingerprint:\\s+\\(\\) => apiFetch<\\{ fingerprint: string \\}>\\('\\/admin\\/join-us\\/fingerprint'",
      "flags": ""
@@ -20832,7 +20832,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/clientsApi.ts",
     "must": {
      "source": "updateConsultation: \\(id: string, fields: \\{ status\\?: string; notes\\?: string; meeting_link\\?: string \\| null \\}\\)",
      "flags": ""
@@ -20937,11 +20937,30 @@
     }
    },
    {
-    "file": "admin/lib/mysqlapi.ts",
     "mustNot": {
      "source": "saveOrder:",
      "flags": ""
-    }
+    },
+    "files": [
+     "admin/lib/mysqlapi.ts",
+     "admin/lib/api/accountsApi.ts",
+     "admin/lib/api/adminHttpApi.ts",
+     "admin/lib/api/base.ts",
+     "admin/lib/api/bootstrap.ts",
+     "admin/lib/api/catalogApi.ts",
+     "admin/lib/api/certificatesApi.ts",
+     "admin/lib/api/clientsApi.ts",
+     "admin/lib/api/daqqiApi.ts",
+     "admin/lib/api/financeApi.ts",
+     "admin/lib/api/leadsApi.ts",
+     "admin/lib/api/messagingApi.ts",
+     "admin/lib/api/overviewApi.ts",
+     "admin/lib/api/paymentsApi.ts",
+     "admin/lib/api/recruitmentApi.ts",
+     "admin/lib/api/siteApi.ts",
+     "admin/lib/api/staffApi.ts",
+     "admin/lib/api/transport.ts"
+    ]
    }
   ],
   "class": "b"
@@ -29388,7 +29407,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/transport.ts",
     "must": {
      "source": "setTimeout\\(r, RETRY_BACKOFF_MS\\)",
      "flags": ""
@@ -30481,7 +30500,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/lib/mysqlapi.ts",
+    "file": "admin/lib/api/clientsApi.ts",
     "must": {
      "source": "convertSubscriberToLead:[\\s\\S]*convert-to-lead",
      "flags": ""

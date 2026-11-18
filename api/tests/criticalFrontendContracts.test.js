@@ -3,7 +3,7 @@
 const { authRouteSource, leadsRouteSource } = require('./_authRouteSource');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { dashboardSource } = require('./_adminSplitSource');
+const { dashboardSource, mysqlapiSource } = require('./_adminSplitSource');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -236,7 +236,7 @@ test('CRM reminders render in their own tab and heavy lead views stay deferred',
 
 test('subscriber to lead conversion uses the atomic server workflow', () => {
   const onlineClients = read('admin/pages/dashboard/tabs/OnlineClientsTab.tsx');
-  const api = read('admin/lib/mysqlapi.ts');
+  const api = mysqlapiSource();
   const conversionStart = onlineClients.indexOf("if (convertType === 'leads')");
   const conversion = onlineClients.slice(
     conversionStart,

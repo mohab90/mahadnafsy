@@ -14,10 +14,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT, read } = require('./support/repo');
+const { mysqlapiSource } = require('./_adminSplitSource');
 
 
 test('the panel reads its own route, not the student one', () => {
-  const api = read('admin/lib/mysqlapi.ts');
+  const api = mysqlapiSource();
   const line = api.split('\n').find(l => l.includes('listLiveStreams:'));
   assert.ok(line, 'listLiveStreams is gone from the admin API client');
   assert.ok(line.includes('`/admin/live-streams?limit='), `the panel still reads: ${line.trim()}`);
