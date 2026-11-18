@@ -17,41 +17,6 @@ import { BranchAddForm, type BranchEntry, type BranchRoom } from './BranchAddFor
 import { TAB_PERMISSION_MAP } from './tabPermissionMap';
 import { PERMISSION_LABELS } from './permissionLabels';
 
-const blankLead = (): LeadItem => ({
-  id: `l-${Date.now()}`,
-  name: '',
-  email: '',
-  phone: '',
-  source: 'Manual',
-  status: 'new',
-  createdAt: new Date().toLocaleString('ar-EG-u-nu-latn', {
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: CAIRO_TIME_ZONE}),
-  leadType: 'course',
-  branch: '' as LeadItem['branch'],
-  interestedCourseIds: [],
-  communications: [],
-  notes: '',
-  hidden: false,
-});
-
-const blankStaffMember = (): StaffMember => ({
-  id: `staff-${Date.now()}`,
-  name: '',
-  email: '',
-  phone: '',
-  role: 'sales',
-  joinedAt: cairoDateOnly(),
-  status: 'active',
-  notes: '',
-  permissions: [],
-});
-
 // ── Subscriber status config ──────────────────────────────────────────────────
 type SubStatus = 'active_new' | 'active_paid' | 'active_late' | 'active' | 'paused' | 'blocked' | 'finished' | 'refunded' | 'refund_pending';
 const SUB_STATUS_CFG: Record<SubStatus, { label: string; cls: string }> = {
@@ -65,10 +30,6 @@ const SUB_STATUS_CFG: Record<SubStatus, { label: string; cls: string }> = {
   refunded:       { label: 'مسترد',              cls: 'bg-red-100 text-red-700' },
   refund_pending:  { label: 'استرداد معلق',      cls: 'bg-orange-100 text-orange-700' },
 };
-const subStatusBadge = async (s?: string) => {
-  const cfg = SUB_STATUS_CFG[(s || 'active') as SubStatus] || SUB_STATUS_CFG.active;
-  return <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${cfg.cls}`}>{cfg.label}</span>;
-};
 // Helper — show first 2 words of a name
 const shortName = (n: string) => n.split(/\s+/).slice(0, 2).join(' ');
 const crmSourceLabels: Record<string, { label: string; color: string }> = {
@@ -78,7 +39,6 @@ const crmSourceLabels: Record<string, { label: string; color: string }> = {
   'عميل فيسبوك': { label: 'عميل فيسبوك', color: 'bg-indigo-100 text-indigo-700' },
   'Manual': { label: 'يدوي', color: 'bg-gray-100 text-gray-600' },
 };
-const crmInterestLabels: Record<string, string> = { low: 'منخفض', medium: 'متوسط', high: 'مرتفع' };
 const crmStatusLabels: Record<LeadStatus | string, string> = {
   new:                  'جديد',
   contacted:            'تم التواصل',
@@ -98,16 +58,6 @@ const crmStatusLabels: Record<LeadStatus | string, string> = {
   lost:                 'مفقود',
   other:                'أخرى',
 };
-const crmStatusColors: Record<LeadStatus | string, string> = {
-  new: 'text-blue-700',
-  contacted: 'text-amber-700',
-  interested: 'text-green-700',
-  not_interested: 'text-red-600',
-  no_answer: 'text-gray-500',
-  closed: 'text-gray-700',
-  converted: 'text-emerald-700',
-};
-
 // Role default permissions — derived from master constants (admin/constants/permissions.ts)
 // getDefaultPermsArray converts '*' (full access) → full list, so this is always StaffPermission[]
 const ROLE_DEFAULT_PERMISSIONS: Record<string, StaffPermission[]> = {
@@ -119,8 +69,6 @@ const ROLE_DEFAULT_PERMISSIONS: Record<string, StaffPermission[]> = {
   expert: ['view_dashboard', 'view_courses'] as StaffPermission[],
   other:  ['view_dashboard'] as StaffPermission[],
 };
-// Dummy reference to suppress "unused import" lint warnings
-void (MASTER_ROLE_PERMS as unknown);
 const paymentTypeLabels: Record<PaymentItemType, string> = { course: 'كورس', certificate: 'شهادة', consultation: 'استشارة', book: 'كتاب', carneh: 'كارنيه', other: 'أخرى' };
 // Format phone for WhatsApp: prepend Egypt country code for local numbers
 // Delegates to the shared rule — this used to build country code "2".
@@ -167,15 +115,10 @@ const _normalizeClientDate = (d: unknown): string => {
 
 export {
   PERMISSION_LABELS,
-  blankLead,
-  blankStaffMember,
   SUB_STATUS_CFG,
-  subStatusBadge,
   shortName,
   crmSourceLabels,
-  crmInterestLabels,
   crmStatusLabels,
-  crmStatusColors,
   ROLE_DEFAULT_PERMISSIONS,
   paymentTypeLabels,
   formatWaPhone,
