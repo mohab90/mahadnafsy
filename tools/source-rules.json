@@ -7841,7 +7841,7 @@
     "code": true
    },
    {
-    "file": "admin/pages/dashboard/tabs/CourseWaitlistTab.tsx",
+    "file": "admin/pages/dashboard/tabs/course-waitlist/waitlistModel.ts",
     "must": {
      "source": "result\\?\\.notified",
      "flags": ""
@@ -7961,7 +7961,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/RecurringExpensesTab.tsx",
+    "file": "admin/pages/dashboard/tabs/recurring-expenses/recurringModel.ts",
     "must": {
      "source": "CATEGORY_LABELS[\\s\\S]{0,500}SALARIES",
      "flags": ""
