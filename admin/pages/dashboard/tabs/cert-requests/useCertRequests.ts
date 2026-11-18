@@ -1,0 +1,109 @@
+// The certificates desk's data: a page of requests from the server (it filters, searches and counts over everything), the filters that are the screen's own,
+// and the three writes (a status, a delete, an edit) that each change one row.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
+import {
+  branchesOf, countOfStatuses, draftOf, editResultText, partiesOf, requestQuery, STATUS_META,
+  type CertRequestsReply, type CertRow, type CertStatus, type EditDraft,
+} from './certRequestModel';
+
+type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
+
+type Args = {
+  notify: NotifyFn;
+  /** The requests of the new era or of the old («شهادات إضافية قديمة»: before 1 Oct 2026); any other inner tab asks for nothing. */
+  innerTab: string;
+  certSearch: string;
+  certTypeFilter: string;
+  certStatusFilter: string;
+};
+
+export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, certStatusFilter }: Args) {
+  const [rows, setRows] = useState<CertRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [branchFilter, setBranchFilter] = useState('');
+  const [ownerFilter, setOwnerFilter] = useState('');
+  const [partyFilter, setPartyFilter] = useState('');
+  const [editing, setEditing] = useState<{ row: CertRow; draft: EditDraft } | null>(null);
+
+  // Fifty a page, from the server (18 Nov 2026): it filters, searches and counts over everything.
+  const [page, setPage] = useState(1);
+  const [paging, setPaging] = useState({ total: 0, pages: 1, otherEraCount: 0 });
+  const [serverCounts, setServerCounts] = useState<Record<string, number>>({});
+  const [serverOwners, setServerOwners] = useState<string[]>([]);
+  const [serverBranches, setServerBranches] = useState<string[]>([]);
+  const [searchText, setSearchText] = useState('');
+  const era = innerTab === 'old' ? 'old' : 'new';
+  useEffect(() => { const timer = setTimeout(() => { setSearchText(certSearch.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [certSearch]);
+  useEffect(() => { setPage(1); }, [certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter, era]);
+
+  const load = useCallback(async () => {
+    if (innerTab !== 'requests' && innerTab !== 'old') return;
+    setLoading(true);
+    try {
+      const params = requestQuery({ page, era, searchText, type: certTypeFilter, status: certStatusFilter, branch: branchFilter, owner: ownerFilter, party: partyFilter });
+      const reply = await mysqlAdmin.adminGet<CertRequestsReply>(`/admin/certificate-requests?${params}`);
+      setRows(reply.rows); setPaging({ total: reply.total, pages: reply.pages, otherEraCount: reply.otherEraCount });
+      setServerCounts(reply.counts); setServerOwners(reply.owners); setServerBranches(reply.branches);
+    } catch (error) {
+      notify('error', error instanceof Error ? `تعذر تحميل الشهادات: ${error.message}` : 'تعذر تحميل الشهادات');
+    } finally { setLoading(false); }
+  }, [notify, innerTab, page, era, searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter]);
+  useEffect(() => { void load(); }, [load]);
+
+  const changeStatus = async (row: CertRow, status: CertStatus) => {
+    if (busyId) return;
+    setBusyId(row.id);
+    try {
+      await mysqlAdmin.updateCertificateRequest(row.id, status);
+      setRows(prev => prev.map(item => (item.id === row.id ? { ...item, status } : item)));
+      notify('success', `${row.subscriberName}: ${STATUS_META[status].label}`);
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر تحديث حالة الشهادة');
+    } finally { setBusyId(null); }
+  };
+
+  const remove = async (row: CertRow) => {
+    if (!await confirmDialog(`حذف طلب الشهادة لـ "${row.subscriberName}"؟ هذا الإجراء لا يمكن التراجع عنه.`)) return;
+    setBusyId(row.id);
+    try {
+      await mysqlAdmin.deleteCertificateRequest(row.id);
+      setRows(prev => prev.filter(item => item.id !== row.id));
+      notify('success', 'تم حذف الطلب.');
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر حذف طلب الشهادة');
+    } finally { setBusyId(null); }
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    const { row, draft } = editing;
+    setBusyId(row.id);
+    try {
+      const result = await mysqlAdmin.updateCertificateDetails(row.id, {
+        ...draft, nationality: draft.nationality || null, courseId: draft.courseId || null,
+      }) as { changed?: string[] };
+      notify('success', editResultText(result.changed));
+      setEditing(null);
+      await load();
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر حفظ التعديل');
+    } finally { setBusyId(null); }
+  };
+
+  const branches = useMemo(() => branchesOf(serverBranches), [serverBranches]);
+  const parties = useMemo(() => partiesOf(rows), [rows]);
+  const countOf = (match: CertStatus[]) => countOfStatuses(serverCounts, match);
+  const everything = Object.values(serverCounts).reduce((sum, n) => sum + n, 0);
+  const startEdit = (row: CertRow) => setEditing({ row, draft: draftOf(row) });
+  const clearFilters = () => { setBranchFilter(''); setOwnerFilter(''); setPartyFilter(''); };
+
+  return {
+    rows, loading, busyId, page, setPage, paging, era, load,
+    branchFilter, setBranchFilter, ownerFilter, setOwnerFilter, partyFilter, setPartyFilter, clearFilters,
+    owners: serverOwners, branches, parties, countOf, everything,
+    editing, setEditing, startEdit, saveEdit, changeStatus, remove,
+  };
+}

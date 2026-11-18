@@ -52,8 +52,8 @@ test('every screen that opens a link from a record goes through webLink', () => 
   const guarded = [
     ['admin/pages/dashboard/tabs/join-us/ApplicationCard.tsx', 'app.linkedin'],
     ['admin/pages/dashboard/tabs/JobApplicantsPanel.tsx', 'row.cv_url'],
-    ['admin/pages/dashboard/tabs/CertRequestsTab.tsx', 'row.personalPhotoUrl'],
-    ['admin/pages/dashboard/tabs/CertRequestsTab.tsx', 'row.idPhotoUrl'],
+    ['admin/pages/dashboard/tabs/cert-requests/CertRequestCard.tsx', 'row.personalPhotoUrl'],
+    ['admin/pages/dashboard/tabs/cert-requests/CertRequestCard.tsx', 'row.idPhotoUrl'],
     ['admin/components/payment-modal/PhotoPicker.tsx', 'link'],
     ['admin/pages/TherapistPortal.tsx', 'item.meetingLink'],
     ['admin/pages/InstructorLivePanel.tsx', 'live.streamUrl'],
