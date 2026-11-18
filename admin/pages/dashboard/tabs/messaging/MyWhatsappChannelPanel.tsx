@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { MessageCircle, CheckCircle2, AlertTriangle, Loader2, Send, Unlink, Save } from 'lucide-react';
+import { MessageCircle, Loader2, Send, Unlink, Save } from 'lucide-react';
 import { mysqlAdmin, type MessagingChannel } from '../../../../lib/mysqlapi';
 import { toDialable } from '../../../../lib/whatsappLink';
+import { MyChannelStatus } from './mine/MyChannelStatus';
+import { credentialsOf, isNotStaffError, providerOf, saveError, savedSecretHint } from './mine/myChannelModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -43,35 +45,28 @@ export function MyWhatsappChannelPanel({ notify }: { notify: NotifyFn }) {
       const mine = await mysqlAdmin.getMyWhatsappChannel();
       setChannel(mine);
       if (mine) {
-        setProvider(mine.provider === 'meta' ? 'meta' : mine.provider === 'wapilot' ? 'wapilot' : 'green-api');
+        setProvider(providerOf(mine.provider));
         setDisplayNumber(mine.display_number || '');
         const hints = mine.credentialHints || {};
         setInstanceId(hints.instanceId || ''); setWapilotInstance(hints.instance || ''); setMetaPhoneId(hints.metaPhoneId || '');
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (message.includes('حساب موظف مطلوب') || message.includes('403')) setNotStaff(true);
+      if (isNotStaffError(message)) setNotStaff(true);
       else notify('error', `تعذر تحميل بيانات القناة: ${message}`);
     }
     finally { setLoading(false); }
   }, [notify]);
   useEffect(() => { void load(); }, [load]);
 
-  const credentialsFromForm = (): Record<string, string> => {
-    if (provider === 'meta') return { metaPhoneId: metaPhoneId.trim(), metaToken: metaToken.trim() };
-    if (provider === 'wapilot') return { apiKey: wapilotKey.trim(), instance: wapilotInstance.trim() };
-    return { instanceId: instanceId.trim(), apiToken: apiToken.trim() };
-  };
-  const hints = channel?.credentialHints || {};
-  const savedSecret = channel?.hasCredentials ? `محفوظ${hints.secretTail ? ` (••••${hints.secretTail})` : ''} — سيبه فاضي لو مش هتغيّره` : '';
+  const savedSecret = savedSecretHint(channel);
 
   const save = async () => {
-    const credentials = credentialsFromForm();
-    const filled = Object.values(credentials).filter(Boolean).length;
+    const credentials = credentialsOf({ provider, instanceId, apiToken, metaPhoneId, metaToken, wapilotKey, wapilotInstance });
     // A first connection needs both halves; once one is saved, a new token alone (or a changed ID alone) is enough — it is merged.
     const reconnecting = Boolean(channel?.hasCredentials);
-    if (filled === 0) { notify('error', 'أدخل بيانات الاتصال من مزوّد الخدمة'); return; }
-    if (filled < 2 && !reconnecting) { notify('error', 'أكمل الحقلين معاً — بيانات ناقصة لن تعمل'); return; }
+    const problem = saveError(credentials, reconnecting);
+    if (problem) { notify('error', problem); return; }
     setSaving(true);
     try {
       const saved = await mysqlAdmin.saveMyWhatsappChannel({
@@ -113,10 +108,6 @@ export function MyWhatsappChannelPanel({ notify }: { notify: NotifyFn }) {
     finally { setSaving(false); }
   };
 
-  const usedToday = channel ? channel.sent_today : 0;
-  const limit = channel?.daily_send_limit || 0;
-  const usedPct = limit ? Math.min(100, Math.round((usedToday / limit) * 100)) : 0;
-
   return (
     <div className="space-y-5" dir="rtl">
       <div className="bg-gradient-to-l from-emerald-600 to-green-600 rounded-2xl p-5 text-white">
@@ -142,49 +133,7 @@ export function MyWhatsappChannelPanel({ notify }: { notify: NotifyFn }) {
         </div>
       ) : (
         <>
-          {/* Status */}
-          <div className={`rounded-2xl border p-4 flex items-start gap-3 ${
-            channel?.isConnected ? 'bg-emerald-50 border-emerald-200'
-              : channel?.status === 'error' ? 'bg-red-50 border-red-200'
-                : channel ? 'bg-amber-50 border-amber-200'
-                  : 'bg-gray-50 border-gray-200'}`}>
-            {channel?.isConnected
-              ? <CheckCircle2 size={20} className="text-emerald-600 shrink-0 mt-0.5" />
-              : <AlertTriangle size={20} className={`shrink-0 mt-0.5 ${channel?.status === 'error' ? 'text-red-600' : 'text-amber-600'}`} />}
-            <div className="min-w-0 flex-1">
-              <p className="font-bold text-gray-800 text-sm">
-                {channel?.isConnected ? 'متصل وشغال'
-                  : channel?.status === 'error' ? 'في مشكلة في الاتصال'
-                    : channel ? 'محفوظ — لسه محتاج اختبار'
-                      : 'مش مربوط — رسايلك بتخرج من رقم الشركة'}
-              </p>
-              {channel?.display_number && (
-                <p className="text-xs text-gray-500 font-mono mt-0.5">+{channel.display_number}</p>
-              )}
-              {channel?.last_error && (
-                <p className="text-xs text-red-700 mt-1">{channel.last_error}</p>
-              )}
-              {channel && limit > 0 && (
-                <div className="mt-2">
-                  <div className="flex justify-between text-[11px] text-gray-500 mb-1">
-                    <span>الحد اليومي</span>
-                    <span className="font-mono">{usedToday} / {limit}</span>
-                  </div>
-                  <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${usedPct > 85 ? 'bg-red-500' : usedPct > 60 ? 'bg-amber-500' : 'bg-emerald-500'}`}
-                      style={{ width: `${usedPct}%` }}
-                    />
-                  </div>
-                  {usedPct > 85 && (
-                    <p className="text-[11px] text-red-600 mt-1">
-                      قربت على الحد — الإرسال الزيادة هيتوقف لحد بكرة عشان الرقم ميتقفلش
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
+          <MyChannelStatus channel={channel} />
 
           {/* Credentials */}
           <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4">
