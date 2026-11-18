@@ -101,7 +101,12 @@ async function buildStaffTargetBoard(tenantId, { month = cairoToday().slice(0, 7
        FROM staff s LEFT JOIN branches br ON br.id = s.branch_id AND br.tenant_id = s.tenant_id
       WHERE s.tenant_id = ? AND s.is_active = 1 AND s.deleted_at IS NULL${onlyStaffId ? ' AND s.id = ?' : ''}`,
     onlyStaffId ? [tenantId, onlyStaffId] : [tenantId]);
-  const [current, before] = await Promise.all([monthFigures(tenantId, month, db), monthFigures(tenantId, monthBefore(month), db)]);
+  const [current, before, [attendanceToday]] = await Promise.all([
+    monthFigures(tenantId, month, db), monthFigures(tenantId, monthBefore(month), db),
+    // Today's line in the attendance log, for the directory card: present / late / absent / on leave, and when they checked in.
+    db.query('SELECT staff_id, status, check_in FROM attendance_logs WHERE tenant_id = ? AND date = ?', [tenantId, today]),
+  ]);
+  const todayOf = new Map(attendanceToday.map(r => [r.staff_id, { status: String(r.status || '').toUpperCase(), checkIn: r.check_in ? String(r.check_in).slice(0, 5) : null }]));
   let rows = staffRows
     .filter(s => !LECTURER_ROLES.has(String(s.role || '').toLowerCase()))
     .filter(s => !onlyKinds || onlyKinds.includes(KIND[String(s.role || '').toLowerCase()] || 'other'))
@@ -119,6 +124,7 @@ async function buildStaffTargetBoard(tenantId, { month = cairoToday().slice(0, 7
         trendPct: previous > 0 ? Math.round(((measure.actual - previous) / previous) * 100) : null,
         status: statusOf(pct, elapsed),
         extras: { revenue: Math.round(num(f.revenue)), bookings: num(f.bookings), leads: num(f.leads), converted: num(f.converted), conversionRate: num(f.leads) ? Math.round((num(f.converted) / num(f.leads)) * 100) : null, due: Math.round(num(f.due)), collected: Math.round(num(f.collected)), resolved: num(f.resolved), csat: f.csat ?? null },
+        today: todayOf.get(s.id) || null,
         bonus: measure.target > 0 && measure.actual >= measure.target ? Math.round(num(s.monthly_bonus)) : 0,
       };
     });

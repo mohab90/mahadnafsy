@@ -18,7 +18,9 @@ import HrPolicyPanel from './hr-sections/HrPolicyPanel';
 import HrStaffBasicsPanel from './hr-sections/HrStaffBasicsPanel';
 import HrMonthSheet from './hr-sections/HrMonthSheet';
 import HrInstructorPayPanel from './hr-sections/HrInstructorPayPanel';
-import HrStaffCard, { type StaffBasics, type StaffMonth } from './hr-sections/HrStaffCard';
+import HrStaffCard, { type StaffBasics, type StaffMonth, type StaffBoardRow } from './hr-sections/HrStaffCard';
+import StaffMessageDialog from './hr-sections/StaffMessageDialog';
+import { previewUrl } from '../../../lib/previewMode';
 import { SalaryPayoutDialog } from './financial/SalaryPayoutDialog';
 import { departmentOfRole, departmentRank, isLecturerRole } from '../../../../shared/staffDepartment';
 import { roleLabel } from '../../../constants/permissions';
@@ -43,18 +45,6 @@ const STAFF_PAGE = 50;
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
-type PerformanceRow = {
-  staff_id: string;
-  revenue: number;
-  commission: number;
-  orders_count: number;
-  leads_count: number;
-  converted_count: number;
-  conversion_rate: number;
-  target_pct: number;
-  target_hit: boolean;
-  bonus: number;
-};
 
 
 const HrTab: React.FC<Props> = ({ notify }) => {
@@ -62,6 +52,11 @@ const HrTab: React.FC<Props> = ({ notify }) => {
   const { staffMembers, reloadStaffMembers, authUser, isAdmin, currentStaff } = useSiteData();
   // From the context: staffMembers is empty for the ten roles that cannot read
   // the staff list, and this used to search it alone.
+  // Writing to an employee is manage_hr on the server (the same gate as the thread on their file).
+  const canManageHr = isAdmin || Boolean(currentStaff && hasPermission({
+    role: currentStaff.role as RoleKey,
+    permissions: currentStaff.permissions as PermissionKey[] | undefined,
+  }, 'manage_hr'));
   const canManageFinance = isAdmin || Boolean(currentStaff && hasPermission({
     role: currentStaff.role as RoleKey,
     permissions: currentStaff.permissions as PermissionKey[] | undefined,
@@ -104,22 +99,20 @@ const HrTab: React.FC<Props> = ({ notify }) => {
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const perfMonth = cairoMonthOnly();
-  const [serverPerformance, setServerPerformance] = useState<PerformanceRow[]>([]);
+  const [boardById, setBoardById] = useState<Map<string, StaffBoardRow>>(new Map());
+  const [messaging, setMessaging] = useState<{ id: string; name: string } | null>(null);
 
 
   // ── Fetch functions ─────────────────────────────────────────
 
 
+  // Each employee against their own target, and today's attendance (GET /api/admin/hr/performance-board, from the database over every row).
   const fetchPerformance = useCallback(async () => {
     try {
-      // Through the client that shares identical requests in flight, like the other reads here.
-      const payload = await mysqlAdmin.adminGet<PerformanceRow[]>(`/admin/hr/reports/performance?month=${encodeURIComponent(perfMonth)}`);
-      setServerPerformance(Array.isArray(payload) ? payload : []);
-    } catch (error) {
-      notify('error', error instanceof Error ? error.message : 'تعذر تحميل تقرير الأداء');
-      setServerPerformance([]);
-    }
-  }, [notify, perfMonth]);
+      const payload = await mysqlAdmin.adminGet<{ rows: (StaffBoardRow & { id: string })[] }>(`/admin/hr/performance-board?month=${encodeURIComponent(perfMonth)}`);
+      setBoardById(new Map((payload?.rows || []).map(row => [row.id, row])));
+    } catch { setBoardById(new Map()); }
+  }, [perfMonth]);
 
   // The card's details: the fingerprint number, branch and pay (staff-basics)
   // and this month's attendance — read once when the directory opens.
@@ -179,10 +172,6 @@ const HrTab: React.FC<Props> = ({ notify }) => {
     return { total: safeStaff.length, active: active.length, inactive: safeStaff.length - active.length, byRole };
   }, [safeStaff]);
 
-  const perfByStaff = useMemo(
-    () => new Map(serverPerformance.map(row => [row.staff_id, row])),
-    [serverPerformance],
-  );
   // A staff editor used to sit here — selectedMember, handleSave, handleDelete —
   // none of it reachable: the state was set by a performance-table row that no
   // panel read. It was a stale copy of StaffProfile.tsx, which is the editor
@@ -293,10 +282,15 @@ const HrTab: React.FC<Props> = ({ notify }) => {
                   )}
                   <HrStaffCard member={member}
                     basics={basicsById.get(member.id)} month={monthById.get(member.id)}
-                    performance={perfByStaff.get(member.id)} showPay={canManageFinance}
+                    board={boardById.get(member.id)} showPay={canManageFinance}
                     onOpen={() => navigate(`/staff/${member.id}`)}
                     onEdit={() => navigate(`/staff/${member.id}?tab=settings`)}
-                    onPay={canManageFinance ? () => setPaying({ id: member.id, name: member.name }) : undefined} />
+                    onPay={canManageFinance ? () => setPaying({ id: member.id, name: member.name }) : undefined}
+                    onMessage={canManageHr ? () => setMessaging({ id: member.id, name: member.name }) : undefined}
+                    onPreview={isAdmin && currentStaff?.id !== member.id ? () => {
+                      void mysqlAdmin.adminPost(`/admin/hr/staff/${encodeURIComponent(member.id)}/preview-start`, {}).catch(() => undefined);
+                      window.open(previewUrl({ id: member.id, name: member.name }), '_blank');
+                    } : undefined} />
                 </React.Fragment>
               );
             })}
@@ -414,6 +408,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
             : `تم إنشاء ${result.name} — بدون حساب دخول`);
         }}
       />
+      {messaging && <StaffMessageDialog name={messaging.name} send={body => mysqlAdmin.sendStaffMessage(messaging.id, body)} onClose={() => setMessaging(null)} notify={notify} />}
       {paying && <SalaryPayoutDialog payee="employee" staffId={paying.id} staffName={paying.name} onClose={() => setPaying(null)} onDone={() => notify('success', `تم صرف مرتب ${paying.name}`)} />}
     </div>
   );
