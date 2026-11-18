@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bot, BookOpen, Loader2, RotateCcw, Save, Send, UserRound } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { chatPayload, parseKeywords, toggleDay, type Turn } from './bot/inboxBotModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type Platform = 'whatsapp' | 'messenger' | 'instagram';
@@ -23,7 +24,6 @@ type Settings = {
   maxReplies: number;
 };
 type Ai = { configured: boolean; provider?: string; model?: string };
-type Turn = { role: 'user' | 'assistant'; content: string; handoff?: boolean };
 
 const API = '/admin/inbox-bot';
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'حصل خطأ');
@@ -55,7 +55,7 @@ export default function InboxBotPanel({ notify }: { notify: NotifyFn }) {
   useEffect(() => { void load(); }, [load]);
 
   const change = (patch: Partial<Settings>) => { setSettings(current => (current ? { ...current, ...patch } : current)); setDirty(true); };
-  const draft = (): Settings | null => (settings ? { ...settings, handoffKeywords: keywords.split(/[,،\n]/).map(k => k.trim()).filter(Boolean) } : null);
+  const draft = (): Settings | null => (settings ? { ...settings, handoffKeywords: parseKeywords(keywords) } : null);
 
   const save = async () => {
     const body = draft(); if (!body) return;
@@ -73,7 +73,7 @@ export default function InboxBotPanel({ notify }: { notify: NotifyFn }) {
     setChat(history); setInput(''); setThinking(true);
     try {
       const result = await mysqlAdmin.adminPost<{ reply: string; handoff: boolean }>(`${API}/test`, {
-        settings: draft(), messages: history.map(({ role, content }) => ({ role, content })),
+        settings: draft(), messages: chatPayload(history),
       });
       setChat([...history, { role: 'assistant', content: result.reply || '(ما ردّش)', handoff: result.handoff }]);
     } catch (error) {
@@ -138,7 +138,7 @@ export default function InboxBotPanel({ notify }: { notify: NotifyFn }) {
                 {DAYS.map((day, i) => {
                   const on = settings.workingHours.days.includes(i);
                   return (
-                    <button key={day} type="button" onClick={() => change({ workingHours: { ...settings.workingHours, days: on ? settings.workingHours.days.filter(d => d !== i) : [...settings.workingHours.days, i] } })}
+                    <button key={day} type="button" onClick={() => change({ workingHours: { ...settings.workingHours, days: toggleDay(settings.workingHours.days, i) } })}
                       className={`rounded-full px-2.5 py-1 text-xs font-bold ${on ? 'bg-gray-900 text-white' : 'bg-white text-gray-500 border border-gray-200'}`}>{day}</button>
                   );
                 })}
