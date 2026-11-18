@@ -77,6 +77,7 @@ test('a refunded payment is never counted as money collected', () => {
   // 10 since 3 Nov 2026: the collection officer's own client list («my-collection-clients», read by nothing) is gone.
   // 6 since 8 Nov 2026: what a client owes is the server's (api/lib/clientItems.js, `moneyItems` on every row); the admin's screens no longer sum rows for it.
   // 5 since 14 Nov 2026: the payment dialog no longer works out a video-access map from the client's payments (it was never sent; the server opens lectures by what was paid).
+  // 2 since 19 Nov 2026: the Dokki schedule's two roster sums became one function (tabs/daqqi/roundBuilders.ts paidTowardsCourse).
   // 3 since 17 Nov 2026: the commissions, the instalments, the payments-for-review and the exports no longer add up the first 500 clients' payments in the browser (the server does, over all of them).
   // 2 since 18 Nov 2026: the audit-fixes commits moved the payment receipts, the transfers ledger and the employee's accounts desk to the server's counts, so fewer sums are left in the browser.
   assert.ok(paymentSums >= 2, `expected the admin's payment sums, found ${paymentSums}`);
@@ -85,13 +86,13 @@ test('a refunded payment is never counted as money collected', () => {
 
   // The Dokki roster writes its figure onto the round attendee, so a wrong one
   // survives the click. Each of its sums is guarded.
-  const daqqi = codeOnly(read('admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx'));
+  const daqqi = codeOnly(read('admin/pages/dashboard/tabs/daqqi/roundBuilders.ts'));
   // The window runs past reduce( on purpose: some of these guard inside the
   // filter and some inside the reduce body.
   const sums = daqqi.match(/paymentHistory \|\| \[\]\)[\s\S]{0,320}/g) || [];
   // Two: the new-round and add-clients saves. «تسكين» of one client no longer sums the
   // browser's copy of their payments — the server seats them and works the figure out.
-  assert.ok(sums.length >= 2, `expected the roster's payment sums, found ${sums.length}`);
+  assert.ok(sums.length >= 1, `expected the roster's payment sum, found ${sums.length}`);
   for (const sum of sums) {
     assert.ok(sum.includes("p.status === 'paid'"), 'every roster sum must exclude refunds');
   }

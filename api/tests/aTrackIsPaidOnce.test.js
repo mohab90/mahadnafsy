@@ -97,8 +97,8 @@ test('the dialog takes its money from that one function and the Dokki desk\'s ro
   assert.doesNotMatch(source, /autoDetectedBundles/, 'no second rule about what a track is');
   assert.match(read('admin/components/PaymentModal.tsx'), /const alreadyPaid = moneyFor\(d\.courseId\)\?\.paid \?\? 0;/);
   assert.match(read('admin/components/payment-modal/usePaymentModalModel.tsx'), /const prevPaid = itemService \? 0 : \(moneyFor\(d\.courseId\)\?\.paid \?\? 0\);/);
-  const desk = read('admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx');
-  assert.equal((desk.match(/&& isCoursePayment\(p\)/g) || []).length, 2);
+  const desk = read('admin/pages/dashboard/tabs/daqqi/roundBuilders.ts'); // the one sum both saves (a new round, clients added to a round) use
+  assert.equal((desk.match(/&& isCoursePayment\(p\)/g) || []).length, 1);
 });
 
 test('a track paid by a payment proof or an instalment (typed «bundle») is paid on the screens as well as on the client\'s page', () => {

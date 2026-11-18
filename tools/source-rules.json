@@ -10553,7 +10553,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx",
+    "file": "admin/pages/dashboard/tabs/daqqi/useDokkiRooms.ts",
     "must": {
      "source": "adminGet<[^>]*>\\('\\/admin\\/dokki\\/classrooms'\\)",
      "flags": ""
