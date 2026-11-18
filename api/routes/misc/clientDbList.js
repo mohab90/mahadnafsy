@@ -190,8 +190,7 @@ router.get('/api/admin/client-db/page', requireAuth, requireAdminOrStaff, requir
           params: [req.tenantId, req.tenantId, ...match.params, ...pop.lead.params, ...otherParams],
         } : null,
         alias: 'l',
-        sql: `SELECT 'lead' AS kind, l.id COLLATE utf8mb4_unicode_ci AS id, l.client_code COLLATE utf8mb4_unicode_ci AS client_code, l.name COLLATE utf8mb4_unicode_ci AS name, l.phone COLLATE utf8mb4_unicode_ci AS phone, l.email COLLATE utf8mb4_unicode_ci AS email, l.branch COLLATE utf8mb4_unicode_ci AS branch,
-                     l.client_type COLLATE utf8mb4_unicode_ci AS client_type, l.status COLLATE utf8mb4_unicode_ci AS status, l.created_at, COALESCE(l.assigned_sales_name, '') COLLATE utf8mb4_unicode_ci AS sales_name
+        sql: `${columns}
                 FROM leads l${order.leadIndex && !q && !branch && ['all', 'lead'].includes(type) ? ' FORCE INDEX (idx_leads_tenant_hidden_created_id)' : ''} WHERE l.tenant_id = ? AND ${pop.lead.where}${filters.length ? ` AND ${filters.join(' AND ')}` : ''}`,
         params: [req.tenantId, ...pop.lead.params, ...params],
         count: leadCount(req, pop, filters.join(' AND '), params),

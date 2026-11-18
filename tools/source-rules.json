@@ -15170,7 +15170,7 @@
    {
     "file": "api/routes/misc/clientDbList.js",
     "must": {
-     "source": "\\$\\{part\\.sql\\} ORDER BY \\$\\{order\\.by\\(part\\.alias\\)\\} LIMIT \\?",
+     "source": "\\$\\{chosen\\.sql\\} ORDER BY \\$\\{order\\.by\\(part\\.alias\\)\\} LIMIT \\?",
      "flags": ""
     }
    },
@@ -27451,7 +27451,7 @@
     "file": "api/routes/core/staffacct.js",
     "from": "router.get('/api/admin/consultations'",
     "must": {
-     "source": "const \\[waiting\\] = lecturerJob \\? \\[\\[\\]\\]",
+     "source": "const waitingWanted = !lecturerJob",
      "flags": ""
     }
    }
