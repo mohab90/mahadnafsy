@@ -22,7 +22,7 @@ type OwnPayment = {
 };
 type OwnPage = {
   rows: OwnPayment[]; total: number;
-  tabs?: { pending: number; accepted: number; declined: number; groupSumEgp: number; acceptedTodayEgp: number; acceptedMonthEgp: number; daily?: { day: string; egp: number }[] };
+  tabs?: { pending: number; accepted: number; declined: number; groupSumEgp: number; acceptedTodayEgp: number; acceptedMonthEgp: number; daily?: { day: string; egp: number }[]; revenue?: Record<string, number> };
 };
 const ownOrders = (rows: OwnPayment[], titleOf?: (courseId: string | null, bundleId: string | null) => string): OrderItem[] => rows.map(p => ({
   id: p.id, type: (p.paymentType === 'bundle' || p.paymentType === 'consultation' ? p.paymentType : 'course') as OrderItem['type'], itemId: p.courseId || p.bundleId || '', subscriberId: p.clientId,
@@ -149,8 +149,8 @@ export function useOrdersDesk(options: {
   const fetchAll = useCallback(async (): Promise<OrderItem[]> => {
     const rows: OrderItem[] = [];
     if (ownPayments) {
-      for (let at = 0; at * 100 < EXPORT_CAP; at++) {
-        const params = new URLSearchParams({ status: OWN_GROUP[activeTab], limit: '100', offset: String(at * 100) });
+      for (let at = 0; at * 300 < EXPORT_CAP; at++) {
+        const params = new URLSearchParams({ status: OWN_GROUP[activeTab], limit: '300', offset: String(at * 300) });
         if (search) params.set('q', search);
         if (filters.from) params.set('from', filters.from);
         if (filters.to) params.set('to', filters.to);
@@ -195,6 +195,7 @@ export function useOrdersDesk(options: {
       kpi: {
         ...EMPTY_KPI, total: counts.review + counts.accepted + counts.failed, paid: counts.accepted, pending: counts.review, failedOrRefunded: counts.failed,
         last7: Array.from({ length: 7 }, (_, at) => { const day = cairoDaysAgo(6 - at); return { ds: day, rev: tabs?.daily?.find(row => row.day === day)?.egp ?? 0 }; }),
+        revenueEGP: tabs?.revenue?.EGP ?? 0, revenueSAR: tabs?.revenue?.SAR ?? 0,
         todayEgp: tabs?.acceptedTodayEgp ?? 0, monthEgp: tabs?.acceptedMonthEgp ?? 0,
       },
       staffNames: [],

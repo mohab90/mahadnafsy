@@ -1405,6 +1405,9 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
         `SELECT DATE(${sqlCairoWall('p.date')}) AS day, COALESCE(SUM(${egp}), 0) AS egp ${base} AND ${GROUPS.paid} AND p.date >= ? AND p.date < ? GROUP BY day`,
         [...baseParams, weekStart, tomorrowStart]);
       out.tabs.daily = days.map(day => ({ day: safeDateOnly(day.day), egp: Number(day.egp) || 0 }));
+      // What the accepted payments came to in each currency, over the person's clients (the desk's «إيراد EGP / SAR» tiles).
+      const [byCurrency] = await pool.query(`SELECT COALESCE(NULLIF(p.currency, ''), 'EGP') AS currency, COALESCE(SUM(p.amount), 0) AS total ${base} AND ${GROUPS.paid} GROUP BY 1`, baseParams);
+      out.tabs.revenue = Object.fromEntries(byCurrency.map(row => [row.currency, Number(row.total) || 0]));
     }
     if (String(req.query.summary || '') === '1') {
       const today = cairoToday();
