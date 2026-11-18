@@ -14,7 +14,7 @@ import { attributeNextPayment } from '../../lib/paymentAttribution';
 import { forgetReceipts, takeReceiptLabel } from '../../lib/lastReceipt';
 import type { DaqqiRound } from '../../types';
 import { usePaymentBoxes } from '../../lib/paymentMethods';
-import { needsOperationNumber } from '../../../shared/paymentMethods';
+import { isCashBox, isDokkiVisa, needsOperationNumber } from '../../../shared/paymentMethods';
 import { useSitePrice } from '../../lib/useSitePrice';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../constants/permissions';
@@ -362,8 +362,8 @@ export function usePaymentModalModel({
   const isValid = !blockReason;
   // Cash taken into the Dokki box at a desk is confirmed as it is entered (api/lib/paymentApprovalPolicy.js confirmsOnEntry, paymentChannels.js isCash): the summary said «بانتظار المحاسب» (16 Nov 2026 report, Dokki).
   const CASH_TAKERS = ['admin', 'manager', 'accountant', 'support', 'online_manager', 'sales_collection_manager', 'daqqi_manager', 'tagamoa_manager', 'reception_daqqi', 'reception_tagamoa'];
-  const methodText = String(d.paymentMethod || '').trim().toLowerCase();
-  const confirmsOnEntry = (methodText.includes('خزن') || ['كاش', 'نقد', 'نقدي', 'نقدا', 'cash'].includes(methodText))
+  // 19 Nov 2026: the Dokki cash box and the Dokki visa, and nothing else («خزنة الدقي - انستا باي» waits for review and a transfer).
+  const confirmsOnEntry = (isCashBox(d.paymentMethod) || isDokkiVisa(d.paymentMethod))
     && (isAdmin || CASH_TAKERS.includes(String(currentStaff?.role || '').toLowerCase()));
 
   // ── Build print data ───────────────────────────────────────────────────

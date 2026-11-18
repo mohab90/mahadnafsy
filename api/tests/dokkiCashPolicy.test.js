@@ -36,3 +36,15 @@ test('who may confirm: the accountant, customer service and the owner for any bo
   assert.equal(mayConfirm({ isSuperAdmin: false, staffRecord: { role: 'daqqi_manager', permissions_json: '["manage_financial"]' } }, 'كاش'), true, 'a branch manager counts cash');
   assert.equal(mayConfirm({ isSuperAdmin: false, staffRecord: { role: 'collection', permissions_json: '["manage_financial"]' } }, 'كاش'), false);
 });
+
+// 19 Nov 2026: a box that says «خزنة» but names a transfer is the transfer; the Dokki visa confirms on entry like the cash box and needs no transfer.
+test('«خزنة الدقي - انستا باي» is InstaPay; «فيزا الدقي» is a desk box', () => {
+  const { isDeskBox, mustLinkTransfer } = require('../lib/paymentApprovalPolicy');
+  for (const method of ['خزنة الدقي - انستا باي', 'خزنة الدقي - فودافون كاش', 'خزنة الدقي - تحويل بنكي', 'خزنة الدقي - فيزا']) assert.equal(isDokkiCashBox(method), false, method);
+  for (const method of ['فيزا الدقي', 'خزنة الدقي - فيزا', 'Visa Dokki', 'خزنة الدقي', 'كاش']) assert.equal(isDeskBox(method), true, method);
+  for (const method of ['فيزا', 'انستا باي', 'خزنة الدقي - انستا باي']) assert.equal(isDeskBox(method), false, method);
+  assert.equal(entryStatus(as('daqqi_manager'), 'فيزا الدقي'), 'paid');
+  assert.equal(entryStatus(as('daqqi_manager'), 'خزنة الدقي - انستا باي'), 'pending');
+  assert.equal(mustLinkTransfer(as('accountant'), 'فيزا الدقي'), false, 'a card at the desk has no transfer');
+  assert.equal(mustLinkTransfer(as('accountant'), 'خزنة الدقي - انستا باي'), true);
+});

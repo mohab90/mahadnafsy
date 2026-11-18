@@ -111,8 +111,15 @@ const SAME_AS_PAYMENT = 'same_as_payment';
  * الدقي», «كاش») — it has no operation number. «فودافون كاش» is a wallet.
  * The server's rule is api/lib/incomingTransfers.js isCashMethod.
  */
-export const isCashBox = (box?: string | null): boolean =>
-  /نقد|خزن/.test(String(box || '')) || /^\s*(cash|كاش)\s*$/i.test(String(box || ''));
+// A box that names a transfer, a wallet, a card or a gateway is that, whatever else it says («خزنة الدقي - انستا باي» is InstaPay).
+const NOT_CASH = /انستا|instapay|insta pay|فود|فدافون|vodafone|اورانج|أورانج|orange|اتصالات|etisalat|وي باي|we ?pay|محفظ|wallet|بنك|bank|تحويل|transfer|فيزا|visa|بطاق|card|ماستر|master|فوري|fawry|paymob|باي ?موب|اونلاين|أونلاين|online/i;
+export const isCashBox = (box?: string | null): boolean => {
+  const text = String(box || '');
+  return !NOT_CASH.test(text) && (/نقد|خزن/.test(text) || /^\s*(cash|كاش)\s*$/i.test(text));
+};
+/** «فيزا الدقي»: the card machine at the Dokki desk. The server's rule is api/lib/paymentChannels.js isDokkiVisa. */
+export const isDokkiVisa = (box?: string | null): boolean =>
+  /فيزا|visa|بطاق|card|ماكين|\bpos\b/i.test(String(box || '')) && /دقي|daqqi|dokki/i.test(String(box || ''));
 /**
  * A transfer, a wallet (Vodafone Cash, Orange, WE…) or InstaPay is entered with its operation number — the number is what stops one transfer being recorded twice.
  * Cash is counted, a card or an online payment has its provider's own reference. The server's rule is api/lib/transactionReference.js referenceRequiredFor.

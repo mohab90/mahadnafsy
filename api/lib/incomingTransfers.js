@@ -15,6 +15,7 @@
 const { uuidv4 } = require('./id');
 const { sanitize } = require('./helpers');
 const { cairoToday } = require('./dates');
+const { canonicalChannel, CASH_BOX } = require('./paymentChannels');
 
 const refused = (message, statusCode = 409, code) => Object.assign(new Error(message), { statusCode, code });
 
@@ -241,7 +242,8 @@ async function releaseTransfer(conn, { tenantId, paymentId }) {
  * manager can check.
  */
 // «كاش» alone is cash; «فودافون كاش» is a wallet. Same rule as shared/paymentMethods.ts isCashBox.
-const isCashMethod = method => /نقد|خزن/.test(String(method || '')) || /^\s*(cash|كاش)\s*$/i.test(String(method || ''));
+// One rule with the channels (lib/paymentChannels.js): «خزنة الدقي - انستا باي» is InstaPay, not the cash box.
+const isCashMethod = method => canonicalChannel(method) === CASH_BOX;
 
 /**
  * «رفع ملف التحويلات» — a sheet of what arrived, one row per transfer. Each row

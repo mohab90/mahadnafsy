@@ -136,3 +136,36 @@ test('a manager confirms only counted cash: a rep\'s cash payment, yes; a rep\'s
   assert.equal(refused.status, 403, refused.text);
   assert.equal(refused.body.code, 'CONFIRM_ROLE_REQUIRED');
 });
+
+// 19 Nov 2026, «حجوزات نشوى: خزنة الدقي وفيزا الدقي بس هما اللي بيتأكدوا على طول. أي انستا باي أو فودافون كاش يروح للمراجعة والربط». A box named after the Dokki
+// cash box but naming a transfer («خزنة الدقي - انستا باي») was the cash box because it said «خزنة», and confirmed itself.
+test('the Dokki manager: the Dokki cash box and the Dokki visa confirm on entry, every transfer method waits', { skip }, async () => {
+  for (const method of ['خزنة الدقي', 'خزنة الدقي - كاش', 'فيزا الدقي', 'خزنة الدقي - فيزا']) {
+    const res = await record(who.dokki, method);
+    assert.equal(res.status, 200, `${method}: ${res.text}`);
+    assert.equal(await statusOf(res.body.id), 'paid', `${method} is confirmed on entry`);
+  }
+  for (const method of ['انستا باي', 'فودافون كاش', 'فودافون كاش 7722', 'خزنة الدقي - انستا باي', 'خزنة الدقي - فودافون كاش', 'تحويل بنكي', 'فيزا', 'اورانج كاش']) {
+    const res = await record(who.dokki, method);
+    assert.equal(res.status, 200, `${method}: ${res.text}`);
+    assert.equal(await statusOf(res.body.id), 'pending', `${method} waits for review`);
+  }
+});
+
+test('her InstaPay booking is confirmed only once linked to the transfer that brought it', { skip }, async () => {
+  const made = await record(who.dokki, 'خزنة الدقي - انستا باي');
+  assert.equal(await statusOf(made.body.id), 'pending');
+  const noLink = await confirm(who.accountant2, made.body.id);
+  assert.equal(noLink.body.code, 'TRANSFER_REQUIRED', noLink.text);
+  const amount = Number((await one('SELECT amount FROM payments WHERE id=?', [made.body.id])).amount);
+  const transfer = await app.call('POST', '/api/admin/incoming-transfers', {
+    session: who.accountant2, body: { amount, currency: 'EGP', method: 'انستا باي', reference: `IN-${made.body.id.slice(0, 8)}`, date: new Date().toISOString().slice(0, 10) },
+  });
+  assert.equal(transfer.status, 200, transfer.text);
+  const linked = await app.call('PATCH', `/api/admin/payments/${made.body.id}/status`, {
+    session: who.accountant2, body: { status: 'paid', transfer: { transferId: transfer.body.id } },
+  });
+  assert.equal(linked.status, 200, linked.text);
+  assert.equal(await statusOf(made.body.id), 'paid');
+  assert.equal((await one('SELECT payment_id FROM incoming_transfers WHERE id=?', [transfer.body.id])).payment_id, made.body.id);
+});
