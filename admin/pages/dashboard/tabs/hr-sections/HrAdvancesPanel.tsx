@@ -36,22 +36,33 @@ export default function HrAdvancesPanel({
 }) {
   const [deductPeriod, setDeductPeriod] = useState(() => cairoMonthStart(-1).slice(0, 7));
   const [rows, setRows] = useState<Advance[]>([]);
+  // A page at a time with the total from the database (GET /admin/hr/advances and /admin/finance/salary-advances with ?paged=1).
+  const [total, setTotal] = useState(0);
+  const listPath = financeMode ? '/api/admin/finance/salary-advances' : '/api/admin/hr/advances';
   const [busy, setBusy] = useState('');
   const [payBox, setPayBox] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch(financeMode ? '/api/admin/finance/salary-advances' : '/api/admin/hr/advances', {
-        credentials: 'include',
-        headers: adminAuthHeaders(),
-      });
-      const payload = await response.json().catch(() => []);
+      const response = await fetch(`${listPath}?paged=1&limit=50`, { credentials: 'include', headers: adminAuthHeaders() });
+      const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'تعذر تحميل السلف');
-      setRows(Array.isArray(payload) ? payload : []);
+      setRows(Array.isArray(payload.rows) ? payload.rows : []);
+      setTotal(Number(payload.total) || 0);
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل السلف');
     }
-  }, [financeMode, notify]);
+  }, [listPath, notify]);
+
+  const loadMore = async () => {
+    try {
+      const response = await fetch(`${listPath}?paged=1&limit=50&offset=${rows.length}`, { credentials: 'include', headers: adminAuthHeaders() });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'تعذر تحميل السلف');
+      setRows(current => [...current, ...(Array.isArray(payload.rows) ? payload.rows : [])]);
+      setTotal(Number(payload.total) || 0);
+    } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تحميل السلف'); }
+  };
 
   useEffect(() => { load(); }, [load]);
 
@@ -143,6 +154,13 @@ export default function HrAdvancesPanel({
               )}
             </div>
           ))}
+        </div>
+      )}
+      {rows.length < total && (
+        <div className="flex justify-center">
+          <button type="button" onClick={() => void loadMore()} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50">
+            عرض تانيين — معروض {rows.length.toLocaleString('ar-EG-u-nu-latn')} من {total.toLocaleString('ar-EG-u-nu-latn')}
+          </button>
         </div>
       )}
     </section>

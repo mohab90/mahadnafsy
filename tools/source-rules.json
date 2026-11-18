@@ -19644,7 +19644,7 @@
    {
     "file": "admin/context/SiteDataContext.tsx",
     "must": {
-     "source": "if \\(canReadCommunity\\) setTimeout\\(\\(\\) => \\{",
+     "source": "The community is an on-demand list",
      "flags": ""
     }
    }
@@ -19945,7 +19945,7 @@
    {
     "file": "admin/pages/dashboard/tabs/BranchHrTab.tsx",
     "must": {
-     "source": "'\\/admin\\/hr\\/advances'",
+     "source": "'\\/admin\\/hr\\/advances\\?paged=1&limit=50'",
      "flags": ""
     }
    }
@@ -25495,7 +25495,7 @@
    {
     "file": "admin/pages/dashboard/tabs/AnalyticsTab.tsx",
     "must": {
-     "source": "useEnsureSiteLists\\(\\['discounts', 'contactMessages'\\]\\)",
+     "source": "useEnsureSiteLists\\(\\['discounts', 'contactMessages', 'consultations', 'community'\\]\\)",
      "flags": ""
     }
    },
@@ -29041,7 +29041,7 @@
   "checks": [
    {
     "file": "admin/context/SiteDataContext.tsx",
-    "from": "const canReadCommunity",
+    "from": "// The community is an on-demand list",
     "to": "// Load inbox for admin",
     "must": {
      "source": "if \\(!isAdmin\\) \\{[\\s\\S]*mysqlCatalog\\.listCourses\\(200\\)",

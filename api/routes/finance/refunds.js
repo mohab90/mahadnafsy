@@ -42,7 +42,7 @@ router.get('/api/admin/finance/refunds', requireAuth, requireAdminOrStaff, requi
     //   ?limit= (default 50, most 200) &offset=; the filters status (ESCALATED too), q, course (title), branch, owner, sales; the answer is
     //   { rows, total (under the filters), counts (every request in reach by status), facets (what the dropdowns offer) }.
     const course = "COALESCE(NULLIF(c.title_ar, ''), c.title, b.title)";
-    const branchKey = "REGEXP_REPLACE(UPPER(COALESCE(s.branch, '')), '[-[:space:]]', '_')";
+    const branchKey = "REGEXP_REPLACE(COALESCE(s.branch, ''), '[-[:space:]]', '_')";
     const owner = "COALESCE(NULLIF(st.name, ''), NULLIF(s.assigned_cs_name, ''))";
     const baseFrom = `FROM refund_requests rr
       LEFT JOIN subscribers s ON s.id = rr.subscriber_id AND s.tenant_id=rr.tenant_id
@@ -55,14 +55,14 @@ router.get('/api/admin/finance/refunds', requireAuth, requireAdminOrStaff, requi
     const filters = []; const filterParams = [];
     const status = String(req.query.status || '').toUpperCase();
     if (status === 'ESCALATED') filters.push('rr.escalated_at IS NOT NULL');
-    else if (status && status !== 'ALL') { filters.push('UPPER(rr.status) = ?'); filterParams.push(status); }
+    else if (status && status !== 'ALL') { filters.push('rr.status = ?'); filterParams.push(status); }
     if (req.query.course) { filters.push(`${course} = ?`); filterParams.push(String(req.query.course)); }
     if (req.query.branch_key) { filters.push(`${branchKey} = ?`); filterParams.push(String(req.query.branch_key).toUpperCase()); }
     if (req.query.owner) { filters.push(`${owner} = ?`); filterParams.push(String(req.query.owner)); }
     if (req.query.sales) { filters.push('s.assigned_sales_name = ?'); filterParams.push(String(req.query.sales)); }
     const term = String(req.query.q || '').trim().slice(0, 80).toLowerCase();
     if (term) {
-      filters.push(`(LOWER(s.name) LIKE ? OR LOWER(s.email) LIKE ? OR LOWER(s.phone) LIKE ? OR LOWER(s.client_code) LIKE ? OR LOWER(${course}) LIKE ?)`);
+      filters.push(`(s.name LIKE ? OR s.email LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ? OR ${course} LIKE ?)`);
       const escaped = term.replace(/[\\%_]/g, match => `\\${match}`);
       filterParams.push(...Array(5).fill(`%${escaped}%`));
     }
@@ -72,15 +72,15 @@ router.get('/api/admin/finance/refunds', requireAuth, requireAdminOrStaff, requi
     const [[[counted]], [pageIds], [byStatus], [courses], [branches], [owners], [salesNames]] = await Promise.all([
       pool.query(`SELECT COUNT(*) AS n ${baseFrom}${where}`, [...baseParams, ...filterParams]),
       pool.query(`SELECT rr.id ${baseFrom}${where} ORDER BY rr.created_at DESC, rr.id DESC LIMIT ? OFFSET ?`, [...baseParams, ...filterParams, limit, offset]),
-      pool.query(`SELECT UPPER(rr.status) AS status, COUNT(*) AS n, COALESCE(SUM(rr.escalated_at IS NOT NULL), 0) AS escalated ${baseFrom} GROUP BY UPPER(rr.status)`, baseParams),
+      pool.query(`SELECT rr.status AS status, COUNT(*) AS n, COALESCE(SUM(rr.escalated_at IS NOT NULL), 0) AS escalated ${baseFrom} GROUP BY rr.status`, baseParams),
       pool.query(`SELECT DISTINCT ${course} AS v ${baseFrom} HAVING v IS NOT NULL ORDER BY v LIMIT 300`, baseParams),
       pool.query(`SELECT DISTINCT ${branchKey} AS v ${baseFrom} HAVING v <> '' ORDER BY v`, baseParams),
       pool.query(`SELECT DISTINCT ${owner} AS v ${baseFrom} HAVING v IS NOT NULL ORDER BY v LIMIT 300`, baseParams),
       pool.query(`SELECT DISTINCT s.assigned_sales_name AS v ${baseFrom} AND s.assigned_sales_name IS NOT NULL AND s.assigned_sales_name <> '' ORDER BY v LIMIT 300`, baseParams),
     ]);
     const counts = { ALL: 0, ESCALATED: 0 };
-    for (const row of byStatus) { counts[row.status] = Number(row.n) || 0; counts.ALL += Number(row.n) || 0; counts.ESCALATED += Number(row.escalated) || 0; }
-    const facets = { course: courses.map(r => r.v), branch: branches.map(r => r.v), owner: owners.map(r => r.v), sales: salesNames.map(r => r.v) };
+    for (const row of byStatus) { const key = String(row.status || '').toUpperCase(); counts[key] = (counts[key] || 0) + (Number(row.n) || 0); counts.ALL += Number(row.n) || 0; counts.ESCALATED += Number(row.escalated) || 0; }
+    const facets = { course: courses.map(r => r.v), branch: [...new Set(branches.map(r => String(r.v).toUpperCase()))], owner: owners.map(r => r.v), sales: salesNames.map(r => r.v) };
     const ids = pageIds.map(row => row.id);
     // Everything the refunds screen shows, resolved here rather than by the
     // browser making a request per row: which course the refund is against and

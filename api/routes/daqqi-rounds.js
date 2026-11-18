@@ -756,9 +756,10 @@ router.get('/api/admin/daqqi-rounds/:roundId/attendance', requireAuth, requireAd
          JOIN subscribers s
            ON s.id=e.subscriber_id AND s.tenant_id=e.tenant_id
         WHERE e.tenant_id=? AND e.round_id=?
-        ORDER BY e.session_number DESC,e.marked_at DESC
-        LIMIT 5000`,
-      [req.tenantId, req.params.roundId]
+        ORDER BY e.session_number DESC,e.marked_at DESC,e.id DESC
+        LIMIT ? OFFSET ?`,
+      // ?limit= (most 5,000) and ?offset= walk a round's marks; nothing in the admin reads this list (the roster asks the lecturer's route).
+      [req.tenantId, req.params.roundId, Math.min(Math.max(parseInt(req.query.limit, 10) || 5000, 1), 5000), Math.max(parseInt(req.query.offset, 10) || 0, 0)]
     );
     res.json(events);
   } catch (error) {
