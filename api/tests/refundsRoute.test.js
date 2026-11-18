@@ -52,10 +52,10 @@ test('the list is read inside the tenant and the branch scope, and its contact c
   assert.equal(res.status, 200);
   assert.ok(h.calls[0].params.includes(TENANT) && h.calls[0].params.includes('branch-daqqi'));
   assert.match(h.calls[0].sql, /rr\.deleted_at IS NULL/);
-  assert.deepEqual(res.body[0].last_contact, { channel: 'phone' });
-  assert.strictEqual(res.body[0].contacts_count, 2);
-  assert.strictEqual(res.body[0].has_ticket_history, true);
-  assert.equal('ticket_history' in res.body[0], false, 'the whole history is not shipped for every row');
+  assert.deepEqual(res.body.rows[0].last_contact, { channel: 'phone' });
+  assert.strictEqual(res.body.rows[0].contacts_count, 2);
+  assert.strictEqual(res.body.rows[0].has_ticket_history, true);
+  assert.equal('ticket_history' in res.body.rows[0], false, 'the whole history is not shipped for every row');
 
   const other = await run(router, 'GET', LIST, { as: DAQQI, query: { branch: 'TAGAMOA' }, harness: h });
   assert.ok(other.status >= 400 && other.status < 500, 'another branch than the caller\'s is refused');
