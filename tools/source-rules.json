@@ -5046,7 +5046,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/InstituteCertificatesPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/institute-certificates/InstituteCertificateRow.tsx",
     "must": {
      "source": "href=\\{certificateUrl\\(row\\.code, true\\)\\}",
      "flags": ""
@@ -8396,30 +8396,30 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/InstituteCertificatesPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/institute-certificates/InstituteCertificateRow.tsx",
     "must": {
-     "source": "const ready = !row\\.missing\\?\\.length;",
+     "source": "const ready = isReady\\(row\\);",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/InstituteCertificatesPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/institute-certificates/InstituteCertificateRow.tsx",
     "must": {
      "source": "!ready && \\(",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/InstituteCertificatesPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/institute-certificates/InstituteCertificateRow.tsx",
     "must": {
      "source": "share && ready && \\(",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/InstituteCertificatesPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/institute-certificates/InstituteCertificateRow.tsx",
     "must": {
-     "source": "setEditing\\(row\\)\\} title=\\{`ناقص:",
+     "source": "onClick=\\{onEdit\\} title=\\{`ناقص:",
      "flags": ""
     }
    },

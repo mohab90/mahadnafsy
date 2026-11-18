@@ -1,0 +1,90 @@
+import { Download, ExternalLink, FileText, Pencil, Printer, Share2 } from 'lucide-react';
+import { waLink } from '../../../../lib/whatsappLink';
+import { cairoDay } from '../../../../../shared/cairoDate';
+import { branchLabels, normBranchKey } from '../../../unified-client/constants';
+import { SITE, certificateUrl, formPrintUrl } from '../../../../lib/certificateForm';
+import { STAGES, downloadedLine, isEdited, isReady, printedLine, shareText, type Row, type Stage } from './instituteCertificateRules';
+
+const iconBtn = 'inline-flex h-7 w-7 items-center justify-center rounded-md transition';
+
+/** One certificate of «شهادات المعهد»: who, what prints, where it stands, and the six things the desk does with it. The state is the caller's. */
+export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove, onPrinted, onEdit, onOpenClient }: {
+  row: Row; selected: boolean; busy: boolean;
+  onToggle: () => void; onMove: (next: Stage) => void; onPrinted: (mode: 'full' | 'form') => void; onEdit: () => void; onOpenClient: () => void;
+}) {
+  const share = waLink(row.phone, shareText(row));
+  const ready = isReady(row);
+  const edited = isEdited(row);
+  const printed = printedLine(row);
+  const downloaded = downloadedLine(row);
+  return (
+        <tr className={`border-t border-gray-100 align-top hover:bg-amber-50/30 ${selected ? 'bg-amber-50' : ''}`}>
+          <td className="px-2 py-2 text-center">
+            <input type="checkbox" checked={selected} onChange={onToggle} aria-label={`تحديد شهادة ${row.subscriberName}`} />
+          </td>
+          <td className="px-2 py-2">
+            <div className="break-words font-bold leading-snug text-gray-800">{row.subscriberName}</div>
+            {row.phone && <div className="text-right text-[11px] text-gray-500" dir="ltr">{row.phone}</div>}
+            <div className="text-[10px] text-gray-400">{row.branch ? branchLabels[normBranchKey(row.branch)] || row.branch : ''}</div>
+          </td>
+          <td className="px-2 py-2">
+            <div className="break-words text-[11px] font-bold leading-snug text-indigo-700">{row.isTrack ? '🧭 مسار: ' : ''}{row.courseTitle}</div>
+            {row.printed?.name ? <div dir="ltr" className="break-words text-right font-bold text-gray-800">{row.printed.name}</div> : null}
+            {row.courseTitleEn && (
+              <div dir="ltr" className="break-words text-right text-[11px] text-gray-500">{row.courseTitleEn}{row.printed?.duration ? ` · ${row.printed.duration}` : ''}</div>
+            )}
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] text-gray-400">
+              <span className="font-mono" dir="ltr">{row.code}</span>
+              <span>اتصدرت {cairoDay(row.issuedAt)}</span>
+              {edited && <span className="font-bold text-amber-700">اتعدّلت يدوياً</span>}
+            </div>
+            {/* English only: a certificate lacking either is not printed, and says what to add. */}
+            {!ready && (
+              <div className="mt-0.5 text-[11px] font-bold text-red-600">ناقص: {row.missing.join('، ')} — اضغط «تعديل» وكمّله</div>
+            )}
+          </td>
+          <td className="px-2 py-2">
+            <select value={row.status} disabled={busy} onChange={event => onMove(event.target.value as Stage)}
+              className={`w-full rounded-lg border-0 px-1.5 py-1 text-[11px] font-bold ${STAGES[row.status]?.cls || ''} disabled:opacity-50`} aria-label="حالة الشهادة">
+              {(Object.keys(STAGES) as Stage[]).map(key => <option key={key} value={key}>{STAGES[key].label}</option>)}
+            </select>
+            {row.statusBy && <div className="mt-0.5 text-[10px] text-gray-400">{row.statusBy}{row.statusAt ? ` · ${cairoDay(row.statusAt)}` : ''}</div>}
+            <div className="mt-1 space-y-0.5">
+              {printed
+                ? <span className="block rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700"><Printer size={10} className="inline" /> {printed}</span>
+                : <span className="block text-[10px] text-gray-300">لسه ما اتطبعتش من الشركة</span>}
+              {downloaded
+                ? <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700"><Download size={10} className="inline" /> {downloaded}</span>
+                : <span className="text-[10px] text-gray-300">العميل لسه منزّلهاش</span>}
+            </div>
+          </td>
+          <td className="px-1 py-2">
+            {/* Icon buttons, close together; each says what it does when hovered. A certificate that is not ready
+                opens the edit dialog instead of doing nothing. */}
+            <div className="flex flex-nowrap items-center justify-center gap-1">
+              {ready ? (
+                <a href={formPrintUrl(SITE, row.code, true)} target="_blank" rel="noreferrer" onClick={() => onPrinted('form')}
+                  title="طباعة على النموذج الجاهز — اسم العميل والكورس والمدة فقط"
+                  className={`${iconBtn} bg-indigo-600 text-white hover:bg-indigo-700`}><Printer size={13} /></a>
+              ) : (
+                <button onClick={onEdit} title={`ناقص: ${row.missing.join('، ')} — كمّله الأول`} className={`${iconBtn} bg-gray-200 text-gray-500`}><Printer size={13} /></button>
+              )}
+              {ready ? (
+                <a href={certificateUrl(row.code, true)} target="_blank" rel="noreferrer" onClick={() => onPrinted('full')} title="الشهادة بالتصميم الكامل — PDF أو طباعة"
+                  className={`${iconBtn} bg-slate-800 text-white hover:bg-slate-900`}><FileText size={13} /></a>
+              ) : (
+                <button onClick={onEdit} title={`ناقص: ${row.missing.join('، ')} — كمّله الأول`} className={`${iconBtn} bg-gray-200 text-gray-500`}><FileText size={13} /></button>
+              )}
+              <button onClick={onEdit} title="تعديل الاسم أو الكورس أو المدة أو المحاضر"
+                className={`${iconBtn} border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100`}><Pencil size={13} /></button>
+              {share && ready && (
+                <a href={share} target="_blank" rel="noreferrer" title="ابعتها للعميل على الواتساب"
+                  className={`${iconBtn} bg-emerald-600 text-white hover:bg-emerald-700`}><Share2 size={13} /></a>
+              )}
+              <button onClick={onOpenClient} title="ملف العميل"
+                className={`${iconBtn} border border-gray-200 bg-white text-gray-600 hover:bg-gray-100`}><ExternalLink size={13} /></button>
+            </div>
+          </td>
+        </tr>
+  );
+}
