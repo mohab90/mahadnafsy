@@ -5,9 +5,13 @@ import { BRANCH_LABELS_AR } from '../../../../../shared/branchLabels';
 export type InboxSource = 'ticket' | 'contact';
 export type InboxStatus = 'open' | 'pending' | 'done' | 'closed';
 
+/** Who raised it: the client (the site, their dashboard, the assistant, a rating), or an employee — an internal case. */
+export type InboxOrigin = 'client' | 'staff';
+
 export type InboxItem = {
   id: string;
   source: InboxSource;
+  origin: InboxOrigin;
   title: string;
   person: string;
   phone?: string;
@@ -84,7 +88,17 @@ export const waitedFor = (item: InboxItem) => {
   return minutes < 5 ? 'وصلت دلوقتي' : minutes < 60 ? `مستنية ${minutes} دقيقة` : hours < 24 ? `مستنية ${hours} ساعة` : `مستنية ${Math.round(hours / 24)} يوم`;
 };
 
-export type TicketReply = { id: string; text: string; author: string; isStaff: boolean; at: string };
+export type TicketReply = { id: string; text: string; author: string; isStaff: boolean; at: string; internal: boolean };
+/** A row of ticket_replies as the server sends it; an internal note never reached the client. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the server's row, in its own column names
+export const replyOf = (r: any): TicketReply => ({
+  id: String(r.id),
+  text: r.body || '',
+  author: r.author_name || (String(r.author_type || '').toUpperCase() === 'CLIENT' ? 'العميل' : 'خدمة العملاء'),
+  isStaff: String(r.author_type || '').toUpperCase() !== 'CLIENT',
+  at: r.created_at || '',
+  internal: Number(r.is_internal) === 1,
+});
 export type TimelineRow = { event_type: string; actor_name?: string; to_value?: string; detail?: string; created_at: string };
 export type CannedResponse = { id: string; title: string; body: string; category: string };
 export const EVENT_LABEL: Record<string, string> = {

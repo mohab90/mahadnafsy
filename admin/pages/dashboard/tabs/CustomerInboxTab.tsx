@@ -17,10 +17,12 @@ import { TicketEscalateDialog } from './TicketEscalateDialog';
 import { TicketToRefundModal } from './TicketToRefundModal';
 import { SupportBranchTabs, type SupportBranchQueue } from './SupportBranchTabs';
 import { phoneShown } from '../../../../shared/phoneDisplay';
-import { STATUS_META, CATEGORY_LABEL, BRANCH_LABEL, CONTACT_SUBJECT, PRIORITY_META, mapStatus, fmtDate, ageHours, isWaiting, isOverdue, waitedFor, EVENT_LABEL, type InboxSource, type InboxStatus, type InboxItem, type TicketReply, type TimelineRow, type CannedResponse } from './inbox/inboxModel';
+import { STATUS_META, CATEGORY_LABEL, BRANCH_LABEL, CONTACT_SUBJECT, PRIORITY_META, mapStatus, fmtDate, ageHours, isWaiting, isOverdue, waitedFor, EVENT_LABEL, replyOf, type InboxOrigin, type InboxSource, type InboxStatus, type InboxItem, type TicketReply, type TimelineRow, type CannedResponse } from './inbox/inboxModel';
 import { useCannedResponses } from './inbox/useCannedResponses';
 import { categoriesOf, filterInbox, inboxCounts, inboxItemsOf, ownersOf } from './inbox/inboxItems';
 import { NewTicketModal } from './inbox/NewTicketModal';
+import { InboxKindSwitch, OriginBadge, type OriginCounts } from './inbox/InboxKindSwitch';
+import { InternalCasePanel } from './inbox/InternalCasePanel';
 
 // «محتاجين نطور صفحه تذاكر الدعم … تكون بخلاص صفحه الانبوكس اللى بتيجي المشاكل
 // من الموقع لان نفس المشاكل كدا بتتعرض مرتين … ازرار اجراءات لكل مشكله وللادارة
@@ -49,6 +51,9 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const [department, setDepartment] = useState<'' | 'all'>('');
   const [branchQueue, setBranchQueue] = useState<SupportBranchQueue>('');
   const [creating, setCreating] = useState(false);
+  // The clients' own problems, or the internal cases an employee raised (19 Nov 2026), each counted by the server.
+  const [kind, setKind] = useState<'' | InboxOrigin>('');
+  const [originCounts, setOriginCounts] = useState<OriginCounts>({ client: { active: 0, archived: 0 }, staff: { active: 0, archived: 0 } });
 
   // The drawer: the conversation, its record and every action on one problem.
   const [detailItem, setDetailItem] = useState<InboxItem | null>(null);
@@ -90,6 +95,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
       const params = new URLSearchParams();
       if (department) params.set('department', department);
       if (branchQueue) params.set('branch', branchQueue);
+      if (kind) params.set('origin', kind);
       if (archived) {
         params.set('archive', '1');
         params.set('limit', String(ARCHIVE_PAGE));
@@ -97,19 +103,19 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         if (archiveQ) params.set('q', archiveQ);
       }
       const text = params.toString();
-      const inbox = await mysqlAdmin.adminGet<{ tickets: any[]; contacts: any[]; archiveCount?: number }>(`/admin/cs/inbox${text ? `?${text}` : ''}`);
+      const inbox = await mysqlAdmin.adminGet<{ tickets: any[]; contacts: any[]; archiveCount?: number; originCounts?: OriginCounts }>(`/admin/cs/inbox${text ? `?${text}` : ''}`);
       setTickets(Array.isArray(inbox?.tickets) ? inbox.tickets : []);
       // The website's answered messages are one list, not a paged one: only on the first page.
       setContacts(Array.isArray(inbox?.contacts) && (!archived || pageNo === 0) ? inbox.contacts : []);
       setArchiveCount(Number(inbox?.archiveCount) || 0);
-      if (!archived) setActiveCount((Array.isArray(inbox?.tickets) ? inbox.tickets.length : 0) + (Array.isArray(inbox?.contacts) ? inbox.contacts.length : 0));
+      if (inbox?.originCounts) setOriginCounts(inbox.originCounts);
       if (!archived) setActiveCount((Array.isArray(inbox?.tickets) ? inbox.tickets.length : 0) + (Array.isArray(inbox?.contacts) ? inbox.contacts.length : 0));
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل المشاكل');
     } finally {
       setLoading(false);
     }
-  }, [notify, department, branchQueue, archived, pageNo, archiveQ]);
+  }, [notify, department, branchQueue, kind, archived, pageNo, archiveQ]);
   useEffect(() => { loadRemote(); }, [loadRemote]);
 
   const items = useMemo(() => inboxItemsOf(tickets, contacts), [contacts, tickets]);
@@ -147,13 +153,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
     setDetailLoading(true);
     try {
       const row = await mysqlAdmin.adminGet<any>(`/admin/tickets/${encodeURIComponent(item.id)}`);
-      setTicketReplies((Array.isArray(row?.replies) ? row.replies : []).map((r: any) => ({
-        id: String(r.id),
-        text: r.body || '',
-        author: r.author_name || (String(r.author_type || '').toUpperCase() === 'CLIENT' ? 'العميل' : 'خدمة العملاء'),
-        isStaff: String(r.author_type || '').toUpperCase() !== 'CLIENT',
-        at: r.created_at || '',
-      })));
+      setTicketReplies((Array.isArray(row?.replies) ? row.replies : []).map(replyOf));
       setTimeline(Array.isArray(row?.timeline) ? row.timeline : []);
       setTicketAttachments(Array.isArray(row?.attachments) ? row.attachments.map((a: { id: string }) => String(a.id)) : []);
       setChatOpen(Boolean(row?.chat?.open));
@@ -183,13 +183,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         setChatReason(row?.chat?.reason || null);
         setChatLastSeen(row?.chat?.lastSeen ? Number(row.chat.lastSeen) : null);
         if (Array.isArray(row?.replies)) {
-          setTicketReplies(current => (current.length === row.replies.length ? current : row.replies.map((r: any) => ({
-            id: String(r.id),
-            text: r.body || '',
-            author: r.author_name || (String(r.author_type || '').toUpperCase() === 'CLIENT' ? 'العميل' : 'خدمة العملاء'),
-            isStaff: String(r.author_type || '').toUpperCase() !== 'CLIENT',
-            at: r.created_at || '',
-          }))));
+          setTicketReplies(current => (current.length === row.replies.length ? current : row.replies.map(replyOf)));
         }
       }).catch(() => {});
   }, [openTicketId]);
@@ -262,18 +256,21 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const markContact = (item: InboxItem, status: 'read' | 'replied') => run(item.id,
     () => mysqlAdmin.adminPut(`/admin/cs/contact/${encodeURIComponent(item.id)}/status`, { status }), status === 'replied' ? 'اتسجل إنه اترد عليها' : 'اتقرت');
 
-  const sendReply = async (item: InboxItem) => {
-    if (!replyText.trim()) return;
+  // A reply to the client, or (an internal case) a note only the staff read.
+  const sendReply = async (item: InboxItem, text: string, internal = false) => {
+    if (!text) return false;
     setBusy(item.id);
     try {
       const result = await mysqlAdmin.adminPost<{ reply: { id: string; body: string; author_name: string; created_at: string } }>(
-        `/admin/tickets/${encodeURIComponent(item.id)}/reply`, { body: replyText.trim() });
-      setTicketReplies(prev => [...prev, { id: result.reply.id, text: result.reply.body, author: result.reply.author_name, isStaff: true, at: result.reply.created_at }]);
-      setReplyText('');
-      notify('success', 'الرد اتبعت');
+        `/admin/tickets/${encodeURIComponent(item.id)}/reply`, { body: text, ...(internal ? { internal: true } : {}) });
+      setTicketReplies(prev => [...prev, { id: result.reply.id, text: result.reply.body, author: result.reply.author_name, isStaff: true, at: result.reply.created_at, internal }]);
+      if (!internal) setReplyText('');
+      notify('success', internal ? 'الملاحظة اتحفظت' : 'الرد اتبعت');
       void loadRemote();
+      return true;
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر إرسال الرد');
+      return false;
     } finally { setBusy(''); }
   };
 
@@ -284,7 +281,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
     return (
       <div className="flex flex-nowrap items-center gap-1" onClick={event => event.stopPropagation()}>
         <button onClick={() => void openDetail(item)} className={`${btn} bg-slate-800 text-white hover:bg-slate-900`}>
-          <MessageSquare size={10} /> {item.source === 'ticket' ? 'رد' : 'فتح'}
+          <MessageSquare size={10} /> {item.source === 'ticket' && item.origin !== 'staff' ? 'رد' : 'فتح'}
         </button>
         {item.source === 'ticket' ? (
           <>
@@ -331,6 +328,10 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
     if (next === mode) return;
     setTickets([]); setContacts([]); setArchivePage(0); setMode(next);
   };
+  const switchKind = (next: '' | InboxOrigin) => {
+    if (next === kind) return;
+    setTickets([]); setContacts([]); setArchivePage(0); setKind(next);
+  };
   const [refunding, setRefunding] = useState<InboxItem | null>(null);
 
   return (
@@ -366,6 +367,8 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
             <span className="rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-600">{archiveCount}</span>
           </button>
         </div>
+
+        <InboxKindSwitch value={kind} onChange={switchKind} counts={originCounts} archived={archived} websiteMessages={kind === 'staff' ? 0 : contacts.length} />
 
         {archived ? (
           <p className="mt-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600">
@@ -456,9 +459,10 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
             <tbody>
               {filtered.map(item => (
                 <tr key={`${item.source}-${item.id}`} onClick={() => void openDetail(item)}
-                  className={`cursor-pointer border-t border-slate-100 align-top hover:bg-indigo-50/40 ${isOverdue(item) ? 'bg-rose-50/40' : ''}`}>
-                  <td className="max-w-[320px] px-3 py-2">
+                  className={`cursor-pointer border-t border-slate-100 align-top hover:bg-indigo-50/40 ${isOverdue(item) ? 'bg-rose-50/40' : item.origin === 'staff' ? 'bg-amber-50/30' : ''}`}>
+                  <td className={`max-w-[320px] border-r-4 px-3 py-2 ${item.origin === 'staff' ? 'border-r-amber-400' : 'border-r-sky-400'}`}>
                     <div className="flex flex-wrap items-center gap-1">
+                      <OriginBadge origin={item.origin} raisedBy={item.raisedBy} />
                       {item.source === 'contact' ? <Mail size={12} className="text-indigo-500" /> : <Ticket size={12} className="text-slate-400" />}
                       <span className="font-bold text-slate-900">{item.title}</span>
                     </div>
@@ -481,7 +485,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                       {item.branch && <span className="whitespace-nowrap rounded bg-teal-50 px-1.5 text-[10px] font-bold text-teal-700">{BRANCH_LABEL[item.branch.toUpperCase()] || item.branch}</span>}
                       {item.fromWebsite && <span className="whitespace-nowrap rounded bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-700">من الموقع</span>}
                     </div>
-                    {item.raisedBy && <div className="whitespace-nowrap text-[10px] text-slate-500">رفعها: <b>{item.raisedBy}</b></div>}
+                    {item.raisedBy && item.origin !== 'staff' && <div className="whitespace-nowrap text-[10px] text-slate-500">رفعها: <b>{item.raisedBy}</b></div>}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-slate-600">{item.assigneeName || <span className="text-slate-300">—</span>}</td>
                   <td className="px-3 py-2">
@@ -516,7 +520,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         const working = busy === item.id;
         const closed = item.status === 'done' || item.status === 'closed';
         return (
-          <Modal open onClose={closeDetail} title={item.title} subtitle={`${item.person}${item.phone ? ` · ${phoneShown(item.phone)}` : ''}`} align="drawer" size="lg" bodyClassName="p-0">
+          <Modal open onClose={closeDetail} title={item.title} subtitle={item.origin === 'staff' ? `حالة داخلية عن ${item.person}` : `${item.person}${item.phone ? ` · ${phoneShown(item.phone)}` : ''}`} align="drawer" size="lg" bodyClassName="p-0">
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_META[item.status].cls}`}>{STATUS_META[item.status].label}</span>
@@ -550,16 +554,21 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
               {item.nextContactAt && <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm font-bold text-sky-800">📞 تواصل تاني: {item.nextContactAt}</div>}
               {item.resolution && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"><b>الحل:</b> {item.resolution}</div>}
 
-              {item.source === 'ticket' && (
+              {item.source === 'ticket' && item.origin === 'staff' && (
+                <InternalCasePanel item={item} notes={ticketReplies} loading={detailLoading} closed={closed} busy={working} contact={contactButtons(item)}
+                  onOpenClient={item.clientCode ? () => navigate(`/client/${item.clientCode}`) : null}
+                  onSaveNote={text => sendReply(item, text, true)} />
+              )}
+              {item.source === 'ticket' && item.origin !== 'staff' && (
                 <div className="space-y-2">
-                  <p className="text-xs font-bold text-slate-400">المحادثة</p>
+                  <p className="flex items-center gap-1 text-xs font-bold text-sky-700"><MessageSquare size={13} /> المحادثة مع العميل</p>
                   {detailLoading ? (
                     <p className="py-4 text-center text-sm text-slate-400">جاري التحميل…</p>
                   ) : ticketReplies.length === 0 ? (
                     <p className="text-xs text-slate-400">مفيش ردود لسه.</p>
                   ) : ticketReplies.map(reply => (
-                    <div key={reply.id} className={`rounded-xl p-3 text-sm ${reply.isStaff ? 'bg-indigo-50 text-indigo-900' : 'bg-slate-100 text-slate-800'}`}>
-                      <p className="mb-1 text-[10px] font-bold text-slate-400">{reply.author} · {fmtDate(reply.at)}</p>
+                    <div key={reply.id} className={`max-w-[85%] rounded-2xl p-3 text-sm ${reply.internal ? 'mx-auto border border-dashed border-amber-300 bg-amber-50 text-amber-900' : reply.isStaff ? 'mr-auto rounded-bl-sm bg-indigo-50 text-indigo-900' : 'ml-auto rounded-br-sm bg-slate-100 text-slate-800'}`}>
+                      <p className="mb-1 text-[10px] font-bold text-slate-400">{reply.internal ? 'ملاحظة داخلية · ' : ''}{reply.author} · {fmtDate(reply.at)}</p>
                       <p className="whitespace-pre-wrap">{reply.text}</p>
                     </div>
                   ))}
@@ -586,7 +595,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                       </button>
                       <textarea value={replyText} onChange={event => setReplyText(event.target.value)} rows={2} placeholder="اكتب ردك للعميل…"
                         className="flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-200" />
-                      <button onClick={() => void sendReply(item)} disabled={working || !replyText.trim()}
+                      <button onClick={() => void sendReply(item, replyText.trim())} disabled={working || !replyText.trim()}
                         className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50">
                         <Send size={14} /> إرسال
                       </button>
@@ -603,20 +612,20 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                       <div className="flex flex-wrap gap-2">{contactButtons(item)}</div>
                     </div>
                   )}
-                  {timeline.length > 0 && (
-                    <details className="rounded-xl border border-slate-100 bg-white p-3">
-                      <summary className="cursor-pointer text-xs font-bold text-slate-500">سجل التذكرة ({timeline.length})</summary>
-                      <ol className="mt-2 space-y-1">
-                        {timeline.map((event, index) => (
-                          <li key={index} className="text-[11px] text-slate-600">
-                            <span className="text-slate-400">{fmtDate(event.created_at)}</span> · <b>{EVENT_LABEL[event.event_type] || event.event_type}</b>
-                            {event.to_value ? ` → ${event.to_value}` : ''}{event.actor_name ? ` · ${event.actor_name}` : ''}{event.detail ? ` — ${event.detail}` : ''}
-                          </li>
-                        ))}
-                      </ol>
-                    </details>
-                  )}
                 </div>
+              )}
+              {item.source === 'ticket' && timeline.length > 0 && (
+                <details className="rounded-xl border border-slate-100 bg-white p-3">
+                  <summary className="cursor-pointer text-xs font-bold text-slate-500">سجل التذكرة ({timeline.length})</summary>
+                  <ol className="mt-2 space-y-1">
+                    {timeline.map((event, index) => (
+                      <li key={index} className="text-[11px] text-slate-600">
+                        <span className="text-slate-400">{fmtDate(event.created_at)}</span> · <b>{EVENT_LABEL[event.event_type] || event.event_type}</b>
+                        {event.to_value ? ` → ${event.to_value}` : ''}{event.actor_name ? ` · ${event.actor_name}` : ''}{event.detail ? ` — ${event.detail}` : ''}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
               )}
             </div>
 

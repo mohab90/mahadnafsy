@@ -30,6 +30,9 @@ const { branchForId, branchIdForBranch, normalizeBranch } = require('../lib/bran
 const { DEPARTMENT_BRANCH, branchDepartment, branchQueueOf, routeToBranch, staffBranch } = require('../lib/ticketBranchQueue');
 // Where a client writes on the site: the contact form, the enquiry box, their dashboard, the assistant.
 const WEBSITE_CHANNELS = ['web', 'web_contact', 'user_dashboard', 'ai_assistant'];
+// «مشكلة رفعها موظف» vs «مشكلة العميل»: an employee opened it (from a client's row, or a call taken by phone) —
+// an internal case worked by staff — or the client wrote it themself (the site, their dashboard, the assistant, a rating).
+const STAFF_ORIGIN_SQL = "(t.created_by_id IS NOT NULL OR t.channel IN ('internal','phone'))";
 const {
   CATEGORY_META, DEPARTMENT_LABEL, DEPARTMENT_ROLES, resolveDepartment, defaultPriority,
   computeSlaDue, pickAssignee, logTicketEvent, reopenTicketSql,
@@ -317,9 +320,6 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
       params.push(wanted, wanted);
     }
     if (category) { where.push('t.category = ?'); params.push(category); }
-    if (archive) where.push(`t.status IN ('resolved','closed')`);
-    else if (status === 'open' || !status) where.push(`t.status IN ('open','in_progress')`);
-    else { where.push('t.status = ?'); params.push(status); }
     if (assignee) { where.push('t.assigned_to = ?'); params.push(assignee); }
     if (q) {
       // A complete email address is unambiguous, so match it exactly and let the
@@ -333,12 +333,20 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
         params.push(`%${q}%`, `%${q}%`, `%${q}%`);
       }
     }
+    // Which kind: the clients' own problems, or the internal cases the staff raised (none: both).
+    const origin = ['staff', 'client'].includes(String(req.query.origin || '')) ? String(req.query.origin) : '';
+    const originClause = origin ? [origin === 'staff' ? STAFF_ORIGIN_SQL : `NOT ${STAFF_ORIGIN_SQL}`] : [];
+    const statusParams = [];
+    let statusClause = `t.status IN ('open','in_progress')`;
+    if (archive) statusClause = `t.status IN ('resolved','closed')`;
+    else if (status && status !== 'open') { statusClause = 't.status = ?'; statusParams.push(status); }
     const [rows] = await pool.query(
       `SELECT t.id, t.subject, t.subscriber_name, t.subscriber_email, t.status, t.priority,
               t.category, t.department, t.channel, t.assigned_to, t.sla_due_at,
               t.first_response_at, t.escalated_at, t.escalation_kind, t.root_cause, t.next_contact_at, t.created_at, t.resolved_at,
               LEFT(t.body, 400) AS body, t.resolution_note, t.subscriber_id, t.refund_request_id,
               sb.phone AS subscriber_phone, sb.client_code,
+              IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS origin,
               s.name AS assignee_name,
               COALESCE(t.branch, sb.branch) AS branch,
               -- Who opened it: the employee, or (older tickets) the «created» event's actor.
@@ -349,27 +357,19 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
          FROM support_tickets t
          LEFT JOIN staff s ON s.id = t.assigned_to AND s.tenant_id=t.tenant_id
          LEFT JOIN subscribers sb ON sb.id = t.subscriber_id AND sb.tenant_id=t.tenant_id
-        WHERE ${where.join(' AND ')}
+        WHERE ${[...where, ...originClause, statusClause].join(' AND ')}
         ORDER BY ${archive ? 'COALESCE(t.resolved_at, t.updated_at) DESC' : "FIELD(t.status,'open','in_progress'), t.created_at DESC"}
-        LIMIT ${archive ? archiveLimit : 300} OFFSET ${archive ? archiveOffset : 0}`, params);
+        LIMIT ${archive ? archiveLimit : 300} OFFSET ${archive ? archiveOffset : 0}`, [...params, ...statusParams]);
     let tickets = rows.map(r => ({ ...r, kind: 'ticket', sla: slaFlag(r) }));
-    // How many solved problems there are in all (the archive tab's badge, and its paging), in the same scope and search.
-    let archiveCount = 0;
-    {
-      // where[0] is the tenant clause (its one parameter is the first); the rest are the scope and the filters.
-      const rest = where.slice(1).filter(clause => !/t\.status/.test(clause));
-      const countParams = [req.tenantId];
-      // The same filters, re-collected: the status clause is the only one that differs.
-      let index = 1;
-      for (const clause of where.slice(1)) {
-        const marks = (clause.match(/\?/g) || []).length;
-        if (!/t\.status/.test(clause)) countParams.push(...params.slice(index, index + marks));
-        index += marks;
-      }
-      const [[counted]] = await pool.query(
-        `SELECT COUNT(*) AS n FROM support_tickets t WHERE t.tenant_id = ?${rest.map(clause => ` AND ${clause}`).join('')} AND t.status IN ('resolved','closed')`, countParams);
-      archiveCount = Number(counted?.n) || 0;
-    }
+    // The tabs' figures, from the database in the same scope and filters: each kind's work in hand and its archive
+    // (the archive tab's badge, and its paging).
+    const [byOrigin] = await pool.query(
+      `SELECT IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS origin,
+              SUM(t.status IN ('open','in_progress')) AS active, SUM(t.status IN ('resolved','closed')) AS archived
+         FROM support_tickets t WHERE ${where.join(' AND ')} GROUP BY 1`, params);
+    const originCounts = { client: { active: 0, archived: 0 }, staff: { active: 0, archived: 0 } };
+    for (const row of byOrigin) originCounts[row.origin] = { active: Number(row.active) || 0, archived: Number(row.archived) || 0 };
+    const archiveCount = origin ? originCounts[origin].archived : originCounts.client.archived + originCounts.staff.archived;
     if (sla) tickets = tickets.filter(t => t.sla === sla);
 
     // Every un-triaged website contact message (not converted to a ticket yet).
@@ -377,7 +377,7 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
     // service team never saw them. A course or price question is a lead as well
     // (routes/public.js).
     let contacts = [];
-    if ((!department || department === 'all') && !category && !assignee && (!status || status === 'open')
+    if (origin !== 'staff' && (!department || department === 'all') && !category && !assignee && (!status || status === 'open')
       && ['', 'ALL', 'CENTRAL'].includes(branchFilter)) {
       const [crows] = await pool.query(
         `SELECT id, name, email, phone, subject, message, status, priority, created_at
@@ -392,7 +392,7 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
         priority: r.priority || 'medium', created_at: r.created_at, sla: 'untriaged',
       }));
     }
-    res.json({ tickets, contacts, archiveCount, categories: CATEGORY_META, departments: DEPARTMENT_LABEL, branchQueues: Object.values(DEPARTMENT_BRANCH) });
+    res.json({ tickets, contacts, archiveCount, originCounts, categories: CATEGORY_META, departments: DEPARTMENT_LABEL, branchQueues: Object.values(DEPARTMENT_BRANCH) });
   } catch (e) { logger.error('[cs/inbox]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
@@ -514,7 +514,7 @@ router.get('/api/admin/tickets/:id', requireAuth, requireAdminOrStaff, requirePe
   try {
     const [[t]] = await pool.query('SELECT * FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [req.params.id, req.tenantId]);
     if (!canAccessTicket(req, t)) return res.status(404).json({ error: 'Not found' });
-    const [replies] = await pool.query('SELECT id, ticket_id, author_type, author_name, body, created_at FROM ticket_replies WHERE ticket_id=? AND tenant_id=? ORDER BY created_at ASC', [req.params.id, req.tenantId]);
+    const [replies] = await pool.query('SELECT id, ticket_id, author_type, author_name, body, is_internal, created_at FROM ticket_replies WHERE ticket_id=? AND tenant_id=? ORDER BY created_at ASC', [req.params.id, req.tenantId]);
     const [timeline] = await pool.query('SELECT event_type, actor_name, from_value, to_value, detail, created_at FROM ticket_events WHERE ticket_id=? AND tenant_id=? ORDER BY created_at ASC', [req.params.id, req.tenantId]);
     // Linked origin entity (what the ticket is actually about).
     let linked = null;
@@ -546,7 +546,8 @@ router.get('/api/admin/tickets/:id', requireAuth, requireAdminOrStaff, requirePe
       }));
     }
     const attachments = await ticketAttachmentList(pool, { tenantId: req.tenantId, ticketId: t.id });
-    res.json({ ...t, sla: slaFlag(t), replies, timeline, linked, chat, refundablePayments, attachments });
+    const origin = t.created_by_id || ['internal', 'phone'].includes(t.channel) ? 'staff' : 'client';
+    res.json({ ...t, origin, sla: slaFlag(t), replies, timeline, linked, chat, refundablePayments, attachments });
   } catch (e) { logger.error('[cs/detail]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
@@ -788,8 +789,11 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
     // A reply is always kept (16 Nov 2026 full test: it was refused while the client was away, though they read it on their next visit). The client is told — in the site's own
     // notifications below, and by e-mail and WhatsApp — so it does not wait for them to open the page.
     const replyId = uuidv4();
-    await conn.query('INSERT INTO ticket_replies (id, tenant_id, ticket_id, author_type, author_name, body) VALUES (?,?,?,?,?,?)',
-      [replyId, req.tenantId, req.params.id, 'STAFF', actor.name, String(body)]);
+    // An internal note (a case an employee raised is worked in notes, not in a chat): kept on the ticket for the staff,
+    // never shown to the client and never sent to them.
+    const internal = req.body.internal === true;
+    await conn.query('INSERT INTO ticket_replies (id, tenant_id, ticket_id, author_type, author_name, body, is_internal) VALUES (?,?,?,?,?,?,?)',
+      [replyId, req.tenantId, req.params.id, 'STAFF', actor.name, String(body), internal ? 1 : 0]);
     // First response closes the SLA clock; move open→in_progress.
     await conn.query(
       `UPDATE support_tickets
@@ -798,7 +802,11 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
               first_response_by = COALESCE(first_response_by, ?),
               updated_at = NOW()
         WHERE id=? AND tenant_id=?`, [actor.id, req.params.id, req.tenantId]);
-    await logTicketEvent(conn, { tenantId: req.tenantId, ticketId: req.params.id, type: 'replied', actorId: actor.id, actorName: actor.name, detail: String(body).slice(0, 200) });
+    await logTicketEvent(conn, { tenantId: req.tenantId, ticketId: req.params.id, type: internal ? 'note' : 'replied', actorId: actor.id, actorName: actor.name, detail: String(body).slice(0, 200) });
+    if (internal) {
+      await conn.commit(); conn.release(); conn = null;
+      return res.json({ ok: true, reply: { id: replyId, body, author_type: 'staff', author_name: actor.name, is_internal: 1, created_at: new Date().toISOString() } });
+    }
     if (t?.subscriber_email) {
       await outbox.enqueue({
         channel: 'email', recipient: t.subscriber_email, subject: `رد جديد على تذكرتك — ${t.subject || 'دعم'}`,

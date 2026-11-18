@@ -84,3 +84,18 @@ test('the owners and the categories are the ones the list holds', t => {
   assert.deepEqual(r.module.ownersOf(items).map(([id]) => id), ['a', 'c', 'b'].sort((p, q) => ({ a: 'أحمد', c: 'موظف', b: 'ياسمين' }[p]).localeCompare({ a: 'أحمد', c: 'موظف', b: 'ياسمين' }[q], 'ar')));
   assert.deepEqual(r.module.categoriesOf(items), ['x', 'y']);
 });
+
+test('a ticket says whose it is: the client\'s own, or an internal case an employee raised; a website message is the client\'s', t => {
+  const r = load();
+  if (!r) return t.skip('admin dependencies are not installed here');
+  const [client, staff, unknown] = r.module.inboxItemsOf([
+    { id: 1, status: 'open', origin: 'client', created_at: hoursAgo(1) },
+    { id: 2, status: 'open', origin: 'staff', raised_by_name: 'سارة', created_at: hoursAgo(1) },
+    { id: 3, status: 'open', created_at: hoursAgo(1) },
+  ], []);
+  assert.equal(client.origin, 'client');
+  assert.equal(staff.origin, 'staff');
+  assert.equal(staff.raisedBy, 'سارة');
+  assert.equal(unknown.origin, 'client');
+  assert.equal(r.module.inboxItemsOf([], [{ id: 'c', status: 'new', created_at: hoursAgo(1) }])[0].origin, 'client');
+});
