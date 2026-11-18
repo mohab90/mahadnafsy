@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
 import { CalendarDays, CalendarPlus, Check, ExternalLink, Link2, MessageCircle, Phone, RotateCcw, Search, StickyNote, Trash2, X } from 'lucide-react';
-import { useSiteData, useEnsureSiteLists } from '../../../../context/SiteDataContext';
+import { useSiteData } from '../../../../context/SiteDataContext';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { ConsultationItem } from '../../../../types';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
@@ -40,8 +40,7 @@ const bookingDate = (item: ConsultationItem) =>
   String(item.sessionDate || item.scheduledAt || item.date || '').slice(0, 10);
 
 export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
-  const { consultations, therapists } = useSiteData();
-  useEnsureSiteLists(['consultations']);
+  const { therapists } = useSiteData();
   // New requests first: they are what needs the desk, and «القادمة» holds
   // only bookings already confirmed.
   const [view, setView] = useState<ViewFilter>('pending');
@@ -54,6 +53,34 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
   // «حجز استشارة لعميل»: the bookings the desk took in this session, shown at once beside the loaded list.
   const [booking, setBooking] = useState(false);
   const [taken, setTaken] = useState<ConsultationItem[]>([]);
+  // The bookings come from the server a page at a time with the database's counts for the five views (GET /admin/consultations?paged=1): the screen held the newest 500
+  // of the institute's list and counted, filtered and searched those.
+  const [loaded, setLoaded] = useState<ConsultationItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(true);
+  const [typed, setTyped] = useState('');
+  useEffect(() => { const timer = setTimeout(() => setTyped(search.trim()), 300); return () => clearTimeout(timer); }, [search]);
+  const queryOf = useCallback((offset: number) => {
+    const params = new URLSearchParams({ paged: '1', view, limit: '50', offset: String(offset) });
+    if (typed) params.set('q', typed);
+    if (therapistFilter) params.set('therapist', therapistFilter);
+    return params.toString();
+  }, [view, typed, therapistFilter]);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const page = await mysqlAdmin.adminGet<{ rows: ConsultationItem[]; total: number; counts: Record<string, number> }>(`/admin/consultations?${queryOf(0)}`);
+      setLoaded(Array.isArray(page.rows) ? page.rows : []); setTotal(Number(page.total) || 0); setCounts(page.counts || {});
+    } catch { notify('error', 'تعذر تحميل الحجوزات'); } finally { setLoading(false); }
+  }, [queryOf, notify]);
+  useEffect(() => { void load(); }, [load]);
+  const loadMore = async () => {
+    try {
+      const page = await mysqlAdmin.adminGet<{ rows: ConsultationItem[]; total: number }>(`/admin/consultations?${queryOf(loaded.length)}`);
+      setLoaded(current => [...current, ...(Array.isArray(page.rows) ? page.rows : [])]); setTotal(Number(page.total) || 0);
+    } catch { notify('error', 'تعذر تحميل الحجوزات'); }
+  };
 
   const statusOf = useCallback(
     (item: ConsultationItem) => localStatus[item.id] ?? item.status,
@@ -61,35 +88,9 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
   );
   const today = cairoDateOnly();
 
-  const rows = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return [...taken, ...consultations.filter(item => !taken.some(row => row.id === item.id))]
-      .filter(item => {
-        const status = statusOf(item);
-        const date = bookingDate(item);
-        if (view === 'upcoming' && !(BOOKED.includes(status) && (!date || date >= today))) return false;
-        if (view === 'pending' && status !== 'pending') return false;
-        if (view === 'completed' && status !== 'completed') return false;
-        if (view === 'cancelled' && status !== 'cancelled') return false;
-        if (therapistFilter && item.therapistId !== therapistFilter) return false;
-        if (term) {
-          const haystack = [item.clientName, item.name, item.clientPhone, item.phone, item.clientEmail, item.therapistName]
-            .filter(Boolean).join(' ').toLowerCase();
-          if (!haystack.includes(term)) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => String(b.createdAt || bookingDate(b)).localeCompare(String(a.createdAt || bookingDate(a))));
-    // localStatus participates through statusOf.
-  }, [consultations, taken, view, search, therapistFilter, today, statusOf]);
-
-  const countFor = (filter: ViewFilter) => [...taken, ...consultations.filter(item => !taken.some(row => row.id === item.id))].filter(item => {
-    const status = statusOf(item);
-    const date = bookingDate(item);
-    if (filter === 'upcoming') return BOOKED.includes(status) && (!date || date >= today);
-    if (filter === 'all') return true;
-    return status === filter;
-  }).length;
+  // The page under the view, the search and the therapist; the bookings this desk took in this session come first until the page is asked again.
+  const rows = useMemo(() => [...taken.filter(row => view === 'all' || view === 'pending'), ...loaded.filter(item => !taken.some(row => row.id === item.id))], [taken, loaded, view]);
+  const countFor = (filter: ViewFilter) => counts[filter] ?? 0;
 
   const setStatus = async (item: ConsultationItem, status: string, label: string) => {
     if (busyId) return;
@@ -98,6 +99,7 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
       await mysqlAdmin.updateConsultationStatus(item.id, status);
       setLocalStatus(prev => ({ ...prev, [item.id]: status }));
       notify('success', `تم تحديث الحجز إلى «${label}»`);
+      void load(); // the counts and the page under the view change with it
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحديث الحجز');
     } finally { setBusyId(''); }
@@ -284,6 +286,13 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
               </div>
             );
           })}
+          {loaded.length < total && (
+            <div className="flex justify-center pt-1">
+              <button type="button" onClick={() => void loadMore()} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50">
+                عرض تانيين — معروض {loaded.length.toLocaleString('ar-EG-u-nu-latn')} من {total.toLocaleString('ar-EG-u-nu-latn')}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
