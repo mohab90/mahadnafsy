@@ -6412,21 +6412,21 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/pages/Community.tsx",
+    "file": "client/lib/useCommunityActions.ts",
     "must": {
      "source": "await toggleCommunityPostLike\\(id\\)",
      "flags": ""
     }
    },
    {
-    "file": "client/pages/Community.tsx",
+    "file": "client/lib/useCommunityActions.ts",
     "must": {
      "source": "await addCommunityPostComment\\(postId,\\s*body\\.trim\\(\\)\\)",
      "flags": ""
     }
    },
    {
-    "file": "client/pages/Community.tsx",
+    "file": "client/lib/useCommunityActions.ts",
     "must": {
      "source": "await addCommunityPost\\(",
      "flags": ""
