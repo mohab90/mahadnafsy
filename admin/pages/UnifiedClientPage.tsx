@@ -31,6 +31,7 @@ import { useUnifiedClientLifecycleActions } from './unified-client/useUnifiedCli
 import { UnifiedClientHeroHeader } from './unified-client/UnifiedClientHeroHeader';
 import UnifiedClientSidebar from './unified-client/UnifiedClientSidebar';
 import { UnifiedClientPaymentsTab } from './unified-client/UnifiedClientPaymentsTab';
+import { OverdueInstallmentsBanner } from './unified-client/OverdueInstallmentsBanner';
 import { clientIdentity, clientLinkOf, consultationsOf, heroFigures, mergeCommunications, payIntent, roundsOfClient } from './unified-client/clientDerived';
 import { LeadItem, SubscriberItem, CommunicationRecord, UserSessionData } from '../types';
 import { useToast } from '../../shared/ui/Toast';
@@ -250,19 +251,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
       />
 
       {/* ══ Overdue installments warning banner ══ */}
-      {isSub && instOverdueCount > 0 && (
-        <div className="bg-red-600 text-white px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 text-sm font-bold">
-            <span className="text-lg">🔴</span>
-            لدى هذا العميل {instOverdueCount} {instOverdueCount === 1 ? 'قسط متأخر' : 'أقساط متأخرة'} —
-            يجب المتابعة
-          </div>
-          <button onClick={() => setActiveTab('installments')}
-            className="text-xs bg-white text-red-700 font-bold px-3 py-1.5 rounded-lg hover:bg-red-50 transition flex-shrink-0">
-            عرض الأقساط ←
-          </button>
-        </div>
-      )}
+      {isSub && <OverdueInstallmentsBanner count={instOverdueCount} onOpen={() => setActiveTab('installments')} />}
 
       {/* ══ Body: sidebar + main ══ */}
       <div className="max-w-7xl mx-auto px-4 py-6 flex flex-col lg:flex-row gap-6">

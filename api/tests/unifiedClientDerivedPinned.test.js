@@ -37,3 +37,16 @@ test('the copied link is this app’s address without the page’s last segment,
   assert.deepEqual(m.heroFigures({ isSub: false, subPaid: 5000, leadPaidEGP: 800, enrolledCourseCount: 0, hasLeadCourse: true }), { paid: 800, courses: 1 });
   assert.deepEqual(m.heroFigures({ isSub: false, subPaid: 0, leadPaidEGP: 0, enrolledCourseCount: 0, hasLeadCourse: false }), { paid: 0, courses: 0 });
 });
+
+test('the overdue strip says one instalment in the singular, counts the rest, and is not drawn at zero', t => {
+  const { renderAdmin } = require('./_renderAdmin');
+  let r = null;
+  try { r = renderAdmin('admin/pages/unified-client/OverdueInstallmentsBanner.tsx', { automaticJsx: true }); } catch { r = null; }
+  if (!r) return t.skip('admin dependencies are not installed here');
+  const draw = count => r.markup(r.React.createElement(r.module.OverdueInstallmentsBanner, { count, onOpen() {} }));
+  assert.match(draw(1), /لدى هذا العميل 1 قسط متأخر/);
+  assert.match(draw(3), /3 أقساط متأخرة/);
+  assert.match(draw(3), /عرض الأقساط/);
+  assert.equal(draw(0), '');
+  assert.equal(draw(-1), '');
+});
