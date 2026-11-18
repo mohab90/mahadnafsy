@@ -5446,21 +5446,21 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MessagingChannelsPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/messaging/channels/channelModel.ts",
     "must": {
      "source": "patch\\.credentials = credentials; patch\\.mergeCredentials = true;",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MessagingChannelsPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/messaging/channels/ChannelRow.tsx",
     "must": {
      "source": "channel\\.provider === 'meta' && \\(",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/messaging/MessagingChannelsPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/messaging/channels/ChannelRow.tsx",
     "must": {
      "source": "channel\\.kind === 'messenger' && \\(",
      "flags": ""
