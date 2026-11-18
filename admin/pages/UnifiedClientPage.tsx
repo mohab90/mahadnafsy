@@ -31,7 +31,7 @@ import { useUnifiedClientLifecycleActions } from './unified-client/useUnifiedCli
 import { UnifiedClientHeroHeader } from './unified-client/UnifiedClientHeroHeader';
 import UnifiedClientSidebar from './unified-client/UnifiedClientSidebar';
 import { UnifiedClientPaymentsTab } from './unified-client/UnifiedClientPaymentsTab';
-import { consultationsOf, mergeCommunications, roundsOfClient } from './unified-client/clientDerived';
+import { clientIdentity, clientLinkOf, consultationsOf, heroFigures, mergeCommunications, payIntent, roundsOfClient } from './unified-client/clientDerived';
 import { LeadItem, SubscriberItem, CommunicationRecord, UserSessionData } from '../types';
 import { useToast } from '../../shared/ui/Toast';
 import { cairoDay } from '../../shared/cairoDate';
@@ -75,11 +75,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   const { isCustomerService, isOnlineManager, canManageCourseAccess, canSeeCourses, canCorrectPayments, canSeeProofs, canDelete, canEditCertificateData } = useUnifiedClientPermissions({ isAdmin, currentStaff });
 
   const isSub = !!subscriber;
-  const clientName   = subscriber?.name   ?? lead?.name   ?? '';
-  const clientPhone  = subscriber?.phone  ?? lead?.phone  ?? '';
-  const clientEmail  = subscriber?.email  ?? lead?.email  ?? '';
-  const clientCode   = subscriber?.clientCode ?? subscriber?.id ?? lead?.clientCode ?? lead?.id ?? '';
-  const clientBranch = subscriber?.branch ?? lead?.branch;
+  const { name: clientName, phone: clientPhone, email: clientEmail, code: clientCode, branch: clientBranch } = clientIdentity(subscriber, lead);
 
   // ── link between lead ↔ subscriber ──────────────────────────────────────
   const { linkedSub, linkedLead } = useLinkedRecords(lead, subscriber);
@@ -122,8 +118,8 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   useEffect(() => { if ((location.state as { addCommunication?: boolean } | null)?.addCommunication) openContact(); }, [location.state, openContact]);
 
   // ?pay=cert:<request> (the certificates desk) or ?pay=now («حجز / دفع» in «بحث») opens the payment screen.
-  const payParam = new URLSearchParams(location.search).get('pay');
-  const payCertificate = payParam?.match(/^cert:(.+)$/)?.[1] || null;
+  const hasSubscriber = !!subscriber; const hasLead = !!lead;
+  const intent = React.useMemo(() => payIntent(location.search, hasSubscriber, hasLead), [location.search, hasSubscriber, hasLead]);
   const paymentState = useUnifiedClientPayments({
     lead, subscriber, subscribers: linkedSub ? [linkedSub] : [], staffMembers, currentStaff, authUser, courses, bundles,
     isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
@@ -143,13 +139,13 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   } = paymentState;
   const openedCertificatePayment = React.useRef(false);
   useEffect(() => {
-    if ((!payCertificate && !(payParam === 'now' && (subscriber || lead))) || (payCertificate && !subscriber) || openedCertificatePayment.current) return;
+    if (!intent || openedCertificatePayment.current) return;
     openedCertificatePayment.current = true;
     setActiveTab('payments');
-    if (payCertificate) openSubscriberPaymentForm({ draft: { paymentType: 'certificate', certReqId: payCertificate, bookingType: 'installment' } });
+    if (intent.kind === 'certificate') openSubscriberPaymentForm({ draft: { paymentType: 'certificate', certReqId: intent.certReqId, bookingType: 'installment' } });
     else if (subscriber) openSubscriberPaymentForm();
     else openLeadPaymentForm();
-  }, [payCertificate, payParam, subscriber, lead, setActiveTab, openSubscriberPaymentForm, openLeadPaymentForm]);
+  }, [intent, subscriber, lead, setActiveTab, openSubscriberPaymentForm, openLeadPaymentForm]);
 
   const {
     showAccessModal, setShowAccessModal, showGrantFromCourses, setShowGrantFromCourses,
@@ -198,8 +194,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
 
   // ── hero KPI calculations ─────────────────────────────────────────────────
   const lastCommDate = cairoDay(allComms[0]?.date) || null;
-  const heroPaidEGP = isSub ? subPaidTotals[settlementCurrency] : leadPaidEGP;
-  const heroCourseCount = isSub ? subscriber!.enrolledCourseIds.length : (enrolledCourse ? 1 : 0);
+  const { paid: heroPaidEGP, courses: heroCourseCount } = heroFigures({ isSub, subPaid: subPaidTotals[settlementCurrency], leadPaidEGP, enrolledCourseCount: subscriber?.enrolledCourseIds.length ?? 0, hasLeadCourse: !!enrolledCourse });
 
   return (
     <div className="min-h-screen bg-slate-50" dir="rtl">
@@ -225,7 +220,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
         onDashboard={() => goBack('/dashboard')}
         onList={() => navigate(isSub ? '/dashboard/subscribers' : '/dashboard')}
         onCopyClientLink={() => {
-          navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname.replace(/\/[^/]+$/, '')}#/client/${clientCode}`).catch(() => {});
+          navigator.clipboard.writeText(clientLinkOf(window.location.origin, window.location.pathname, clientCode)).catch(() => {});
           setCodeCopied(true);
           setTimeout(() => setCodeCopied(false), 2000);
         }}
