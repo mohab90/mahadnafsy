@@ -15,12 +15,13 @@ const { CONVERTED_SQL } = require('../../lib/leadStatuses');
 const { Router } = require('express');
 const router = Router();
 const {
-  requireAuth, requireAdminOrStaff, requirePermission, requirePermissionOrSelf, logger, pool, uuidv4,
+  requireAuth, requireAdminOrStaff, requirePermission, requirePermissionOrSelf, requireAnyPermission, logger, pool, uuidv4,
   createNotification, _resolveStaffByUser,
   hrError,
 } = require('./_shared');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { repMoneySql } = require('../../lib/repRevenue');
+const { buildStaffTargetBoard } = require('../../lib/staffTargetBoard');
 const { dateOnlyInTimeZone, addDaysToDateOnly, sqlCairoToday, cairoToday, sqlCairoWall, cairoDayStartUtc } = require('../../lib/dates');
 
 const MAX_BODY = 4000;
@@ -433,37 +434,68 @@ router.get('/api/admin/hr/staff/:id/messages', requireAuth, requireAdminOrStaff,
   }
 });
 
+/** One message from the management to one employee: their thread, their notification bell, and a line in the audit log. Returns { id } or { status, error }. */
+async function sendMessageToStaff(req, staffId, rawBody) {
+  const body = String(rawBody || '').trim();
+  if (!body) return { status: 400, error: 'نص الرسالة مطلوب' };
+  if (body.length > MAX_BODY) return { status: 400, error: 'الرسالة طويلة جدًا' };
+  const [[staff]] = await pool.query('SELECT id, name FROM staff WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [staffId, req.tenantId]);
+  if (!staff) return { status: 404, error: 'Employee not found' };
+  const id = uuidv4();
+  await pool.query(
+    `INSERT INTO staff_messages (id, tenant_id, staff_id, author_staff_id, author_name, direction, body)
+     VALUES (?,?,?,?,?, 'to_staff', ?)`,
+    [id, req.tenantId, staff.id, req.staffRecord?.id || null, req.staffRecord?.name || req.user?.email || 'الإدارة', body]);
+  // Surface it in the employee's normal notification bell too, so a message sent here doesn't depend on them opening their HR page to be noticed.
+  await createNotification('info', 'رسالة من الإدارة', body.slice(0, 180), { staffMessageId: id }, req.tenantId, staff.id);
+  await writeAuditEvent({ action: 'hr.staff.message_sent', entityType: 'staff', entityId: staff.id, metadata: { messageId: id }, req });
+  return { id };
+}
+
 router.post('/api/admin/hr/staff/:id/messages', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
-    const body = String(req.body?.body || '').trim();
-    if (!body) return res.status(400).json({ error: 'نص الرسالة مطلوب' });
-    if (body.length > MAX_BODY) return res.status(400).json({ error: 'الرسالة طويلة جدًا' });
-    const [[staff]] = await pool.query(
-      'SELECT id, name FROM staff WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1',
-      [req.params.id, req.tenantId]
-    );
-    if (!staff) return res.status(404).json({ error: 'Employee not found' });
-
-    const id = uuidv4();
-    await pool.query(
-      `INSERT INTO staff_messages (id, tenant_id, staff_id, author_staff_id, author_name, direction, body)
-       VALUES (?,?,?,?,?, 'to_staff', ?)`,
-      [id, req.tenantId, staff.id, req.staffRecord?.id || null,
-        req.staffRecord?.name || req.user?.email || 'الإدارة', body]
-    );
-    // Surface it in the employee's normal notification bell too, so a message
-    // sent here doesn't depend on them opening their HR page to be noticed.
-    await createNotification(
-      'info', 'رسالة من الإدارة', body.slice(0, 180),
-      { staffMessageId: id }, req.tenantId, staff.id
-    );
-    await writeAuditEvent({
-      action: 'hr.staff.message_sent', entityType: 'staff', entityId: staff.id,
-      metadata: { messageId: id }, req,
-    });
-    res.json({ ok: true, id });
+    const sent = await sendMessageToStaff(req, req.params.id, req.body?.body);
+    if (sent.error) return res.status(sent.status).json({ error: sent.error });
+    res.json({ ok: true, id: sent.id });
   } catch (e) {
     logger.error('[hr/staff-messages/send]', e.message);
+    hrError(res, e);
+  }
+});
+
+// «المنفذ» on the orders and payments screens (18 Nov 2026): the person behind a payment is a link to their page, a hover card with their month, and a note to them.
+// Allowed for the administration (the owner, admin, the general manager), the accountants and customer service — everyone else sees the name as plain text and is refused here.
+const EXECUTOR_VIEWER_ROLES = ['admin', 'manager', 'accountant', 'support'];
+function requireExecutorViewer(req, res, next) {
+  if (req.isSuperAdmin || EXECUTOR_VIEWER_ROLES.includes(String(req.staffRecord?.role || '').toLowerCase())) return next();
+  return res.status(403).json({ error: 'غير مسموح' });
+}
+
+// GET /api/admin/staff/:id/executor-card — who they are and how their month stands against their own target.
+router.get('/api/admin/staff/:id/executor-card', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'manage_financial', 'confirm_transfers'), requireExecutorViewer, async (req, res) => {
+  try {
+    const [[person]] = await pool.query(
+      `SELECT s.id, s.name, s.role, s.phone, s.image, COALESCE(br.label, s.branch_id) AS branch
+         FROM staff s LEFT JOIN branches br ON br.id = s.branch_id AND br.tenant_id = s.tenant_id
+        WHERE s.id = ? AND s.tenant_id = ? AND s.deleted_at IS NULL LIMIT 1`, [req.params.id, req.tenantId]);
+    if (!person) return res.status(404).json({ error: 'Employee not found' });
+    const board = await buildStaffTargetBoard(req.tenantId, { onlyStaffId: person.id });
+    const row = board.rows[0] || null;
+    res.json({ id: person.id, name: person.name, role: String(person.role || '').toLowerCase(), phone: person.phone || null, image: person.image || null, branch: person.branch || null, month: board.month, figures: row });
+  } catch (e) {
+    logger.error('[staff/executor-card]', e.message);
+    hrError(res, e);
+  }
+});
+
+// POST /api/admin/staff/:id/order-message { body } — a note to the person behind an order or payment (the screen prefills the reference).
+router.post('/api/admin/staff/:id/order-message', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'manage_financial', 'confirm_transfers'), requireExecutorViewer, async (req, res) => {
+  try {
+    const sent = await sendMessageToStaff(req, req.params.id, req.body?.body);
+    if (sent.error) return res.status(sent.status).json({ error: sent.error });
+    res.json({ ok: true, id: sent.id });
+  } catch (e) {
+    logger.error('[staff/order-message]', e.message);
     hrError(res, e);
   }
 });
