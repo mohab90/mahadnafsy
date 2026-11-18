@@ -3,7 +3,7 @@ import { Building2, Plus, EyeOff, Eye, Save } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { promptDialog } from '../../../../shared/ui/promptDialog';
 import DisabledBranchRecordsPanel from './DisabledBranchRecordsPanel';
-import { branchNameAr } from '../../../constants/branches';
+import { branchNameAr, normalizeBranch } from '../../../constants/branches';
 
 // Branches drive the pickers on booking, payment, lead capture and course
 // interest, and until now they could only be changed in the database: the API
@@ -135,7 +135,7 @@ export default function BranchesSettingsTab({ notify }: { notify: Notify }) {
             <thead className="bg-gray-50 text-xs text-gray-500">
               <tr>
                 <th className="px-4 py-3 text-right font-bold">الاسم</th>
-                <th className="px-4 py-3 text-right font-bold">المفتاح</th>
+                <th className="px-4 py-3 text-right font-bold">بيتسجّل في السجلات باسم</th>
                 <th className="px-4 py-3 text-right font-bold">النوع</th>
                 <th className="px-4 py-3 text-right font-bold">العملة</th>
                 <th className="px-4 py-3 text-right font-bold">الظهور</th>
@@ -148,8 +148,8 @@ export default function BranchesSettingsTab({ notify }: { notify: Notify }) {
                 const internal = Boolean(Number(row.internal_only));
                 return (
                   <tr key={row.id} className="border-t border-gray-100 hover:bg-gray-50">
-                    <td className="px-4 py-3 font-bold text-gray-800">{row.label}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-gray-400" dir="ltr">{row.branch_key}</td>
+                    <td className="px-4 py-3 font-bold text-gray-800">{normalizeBranch(row.label) ? branchNameAr(row.label) : row.label}</td>
+                    <td className="px-4 py-3 text-xs text-gray-500">{normalizeBranch(row.branch_key) ? branchNameAr(row.branch_key) : 'فرع خاص'}</td>
                     <td className="px-4 py-3 text-gray-600">{TYPE_LABEL[row.branch_type] || row.branch_type}</td>
                     <td className="px-4 py-3 text-gray-600" dir="ltr">{row.currency || 'EGP'}</td>
                     <td className="px-4 py-3">

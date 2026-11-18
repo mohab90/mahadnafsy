@@ -5,7 +5,8 @@ const { consultationClock } = require('../../lib/consultationRequests');
 const router = express.Router();
 const logger = require('../../lib/logger');
 const { pool } = require('../../lib/db');
-const { tryJson, parseLimit } = require('../../lib/helpers');
+const { tryJson, parseLimit, parseOffset } = require('../../lib/helpers');
+const { cairoToday } = require('../../lib/dates');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../../middleware/auth');
 const { LECTURER_JOB_ROLES } = require('../../constants/permissions');
 
@@ -67,19 +68,38 @@ router.get('/api/admin/consultations', requireAuth, requireAdminOrStaff, require
     // e-mail and the notes of the session, and it went to their account in full (500 rows of other lecturers' clients on every page load).
     const lecturerJob = LECTURER_JOB_ROLES.has(String(req.staffRecord?.role || '').toLowerCase()) && !req.isSuperAdmin;
     const ownOnly = lecturerJob ? 'AND c.therapist_id IN (SELECT id FROM therapists WHERE tenant_id=c.tenant_id AND staff_id=?)' : '';
-    const [rows] = await pool.query(
-      `SELECT c.*, t.name AS t_name, t.specialty AS t_specialty, o.status AS order_status
-         FROM consultations c
+    // ?paged=1 answers { rows, total, counts } a page at a time for the bookings screen (?view=pending|upcoming|completed|cancelled|all, ?q=, ?therapist=, ?limit= default 50, most 200,
+    // ?offset=); the counts are over every booking in reach. Without it the list is the newest ?limit= (500) as before, which the calendar and the other screens read.
+    const paged = req.query.paged === '1';
+    const view = ['pending', 'upcoming', 'completed', 'cancelled'].includes(String(req.query.view)) ? String(req.query.view) : 'all';
+    const reach = lecturerJob ? [req.tenantId, req.staffRecord.id] : [req.tenantId];
+    const dayStart = `${cairoToday()} 00:00:00`;
+    const filters = []; const filterParams = [];
+    if (paged) {
+      if (view === 'upcoming') { filters.push("c.status IN ('CONFIRMED','SCHEDULED') AND (c.session_date IS NULL OR c.session_date >= ?)"); filterParams.push(dayStart); }
+      else if (view !== 'all') { filters.push('c.status = ?'); filterParams.push(view.toUpperCase()); }
+      if (req.query.therapist) { filters.push('c.therapist_id = ?'); filterParams.push(String(req.query.therapist)); }
+      const term = String(req.query.q || '').trim().slice(0, 80);
+      if (term) {
+        const like = `%${term.replace(/[\\%_]/g, match => `\\${match}`)}%`;
+        filters.push('(c.client_name LIKE ? OR c.client_phone LIKE ? OR c.client_email LIKE ? OR t.name LIKE ?)'); filterParams.push(like, like, like, like);
+      }
+    }
+    const fromWhere = `FROM consultations c
          LEFT JOIN therapists t ON t.id=c.therapist_id
          LEFT JOIN orders o ON o.id=c.order_id AND o.tenant_id=c.tenant_id
-        WHERE c.tenant_id=? AND c.deleted_at IS NULL ${ownOnly}
-        ORDER BY c.created_at DESC LIMIT ?`,
-      lecturerJob ? [req.tenantId, req.staffRecord.id, limit] : [req.tenantId, limit]
+        WHERE c.tenant_id=? AND c.deleted_at IS NULL ${ownOnly}${filters.length ? ` AND ${filters.join(' AND ')}` : ''}`;
+    const [rows] = await pool.query(
+      `SELECT c.*, t.name AS t_name, t.specialty AS t_specialty, o.status AS order_status
+         ${fromWhere}
+        ORDER BY c.created_at DESC${paged ? ', c.id DESC' : ''} LIMIT ?${paged ? ' OFFSET ?' : ''}`,
+      [...reach, ...filterParams, paged ? parseLimit(req.query.limit, 50, 200) : limit, ...(paged ? [parseOffset(req.query.offset)] : [])]
     );
     // Requests booked before checkout opened a consultation: the order is all
     // there is, so it is listed as a request waiting for payment rather than
     // left where the desk never looks.
-    const [waiting] = lecturerJob ? [[]] : await pool.query(
+    const waitingWanted = !lecturerJob && (!paged || (['pending', 'all'].includes(view) && !req.query.therapist && !String(req.query.q || '').trim() && parseOffset(req.query.offset) === 0));
+    const [waiting] = !waitingWanted ? [[]] : await pool.query(
       `SELECT o.id, o.customer_name, o.customer_email, o.customer_phone, o.amount, o.currency,
               o.notes, o.item_title, o.branch_id, o.subscriber_id, o.created_at
          FROM orders o
@@ -97,7 +117,7 @@ router.get('/api/admin/consultations', requireAuth, requireAdminOrStaff, require
     // appeared. The status and session type are lower-cased for the same
     // reason: both enums are stored upper case and every screen compares them
     // in lower, so the counts on «القادمة» and its filters all read zero.
-    res.json(rows.map(row => ({
+    const answer = rows.map(row => ({
       id: row.id,
       clientName: row.client_name,
       clientEmail: row.client_email || undefined,
@@ -150,7 +170,23 @@ router.get('/api/admin/consultations', requireAuth, requireAdminOrStaff, require
         awaitingPayment: true,
         orderOnly: true,
       };
-    })));
+    }));
+    if (!paged) return res.json(answer);
+    const waitingRows = answer.slice(rows.length);
+    const waitingMatch = !String(req.query.q || '').trim() && !req.query.therapist && ['pending', 'all'].includes(view);
+    const [[waitingStat]] = lecturerJob ? [[{ n: 0 }]] : await pool.query(
+      "SELECT COUNT(*) AS n FROM orders o WHERE o.tenant_id=? AND o.type='CONSULTATION' AND o.status='pending' AND o.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM consultations c WHERE c.tenant_id=o.tenant_id AND c.order_id=o.id) AND o.item_title NOT LIKE '%اختبار%'", [req.tenantId]);
+    const waitingTotal = Math.min(Number(waitingStat.n) || 0, 200);
+    const [[count]] = await pool.query(
+      `SELECT COUNT(*) AS total, COALESCE(SUM(c.status='PENDING'), 0) AS pending, COALESCE(SUM(c.status='COMPLETED'), 0) AS completed, COALESCE(SUM(c.status='CANCELLED'), 0) AS cancelled,
+              COALESCE(SUM(c.status IN ('CONFIRMED','SCHEDULED') AND (c.session_date IS NULL OR c.session_date >= ?)), 0) AS upcoming
+         FROM consultations c WHERE c.tenant_id=? AND c.deleted_at IS NULL ${ownOnly}`, [dayStart, ...reach]);
+    const [[filtered]] = await pool.query(`SELECT COUNT(*) AS n ${fromWhere}`, [...reach, ...filterParams]);
+    res.json({
+      rows: [...answer.slice(0, rows.length), ...(parseOffset(req.query.offset) === 0 ? waitingRows : [])],
+      total: Number(filtered.n) + (waitingMatch ? waitingTotal : 0),
+      counts: { all: Number(count.total) + waitingTotal, pending: Number(count.pending) + waitingTotal, upcoming: Number(count.upcoming), completed: Number(count.completed), cancelled: Number(count.cancelled) },
+    });
   } catch (error) {
     logger.error('[admin-consultations]', error.message);
     res.status(500).json({ error: 'Internal server error' });

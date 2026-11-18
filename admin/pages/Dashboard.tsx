@@ -10,7 +10,7 @@ import { type TabKey } from './dashboard/navigation';
 import { aboutPageFields, homeOfferFields, policySections } from './dashboard/contentFields';
 import StaffAnnouncementPopup from '../components/StaffAnnouncementPopup';
 import { contentHubRouteTabs, directContentTabs, growthOpsTabs, saasOpsTabs } from './dashboard/dashboardTabGroups';
-import { DashboardClientTabs, DashboardCommunityAdminPanel, DashboardContentHubRoutes, DashboardCustomerServiceTabs, DashboardDirectContentRoutes, DashboardFinanceTabs, DashboardGrowthOpsTabs, DashboardOnlineManagerPanels, DashboardQuickBooking, DashboardSaasOpsTabs, MyProfilePage, OverviewTab, OwnerProfilePage } from './dashboard/lazyDashboardComponents';
+import { DashboardClientTabs, DashboardCommunityAdminPanel, DashboardContentHubRoutes, DashboardCustomerServiceTabs, DashboardDirectContentRoutes, DashboardFinanceTabs, DashboardGrowthOpsTabs, DashboardOnlineManagerPanels, DashboardQuickBooking, DashboardSaasOpsTabs, MyProfilePage, OwnerProfilePage } from './dashboard/lazyDashboardComponents';
 import { isProfileTab } from './dashboard/my-profile/profileTabs';
 import { PhysicalBranchProvider } from '../lib/physicalBranch';
 import { useDashboardModel } from './dashboard/shell/useDashboardModel';
@@ -26,7 +26,7 @@ const LeadSalesNotificationsPanel = React.lazy(() => import('./dashboard/tabs/le
 // `page` is an employee's or a client's page (App.tsx UnderTheMenu): it takes the place of the tab's screen, under the same menu bar.
 const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
   const {
-    courses, bundles, therapists, subscribers, leads, siteDaqqiRounds, staffMembers, consultations, communityPosts,
+    courses, bundles, therapists, subscribers, leads, siteDaqqiRounds, staffMembers, communityPosts,
     communityLibraryItems, communityVideos, communityEvents, content, isAdmin, addSubscriber, updateSubscriber,
     deleteSubscriber, addCommunityPost, updateCommunityPost, deleteCommunityPost, addCommunityLibraryItem,
     updateCommunityLibraryItem, deleteCommunityLibraryItem, addCommunityVideo, updateCommunityVideo,
@@ -50,10 +50,10 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
     inboxUnreadCount, instituteBranches, notify, lectureCourseId, setLectureCourseId, daqqiSubSearch,
     setDaqqiSubSearch, daqqiAccDateFrom, setDaqqiAccDateFrom, daqqiAccDateTo, setDaqqiAccDateTo,
     navigate, activeTabState, setActiveTabState, pendingProofsCount, onlineMgrAcademyOpen, setOnlineMgrAcademyOpen,
-    activeDropdownGroup, setActiveDropdownGroup, dropdownRect, setDropdownRect, onlineUsers, kpiModal, setKpiModal,
+    activeDropdownGroup, setActiveDropdownGroup, dropdownRect, setDropdownRect,
     physicalBranch, setActiveTab, navigateToTab, activeTab, communityAdminTab, setCommunityAdminTab, filteredContent,
     isNonAdminStaff, onlineManagerSummary, handleClientDbBook, readsOwnPayments,
-    hasPermission, canOpenTab, staffNavTab, ownBranch, visibleMenuGroups, overviewStats,
+    hasPermission, canOpenTab, staffNavTab, ownBranch, visibleMenuGroups,
     exportFilteredOrdersCsv, contentHubSubTab, setContentHubSubTab, handleSubPayment, handleLeadPayment,
   } = useDashboardModel();
 
@@ -134,35 +134,6 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
               isAdmin={isAdmin}
               canOpenTab={canOpenTab}
             >
-
-            {activeTab === 'overview' && (
-              <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" /></div>}>
-                <OverviewTab
-                  overviewStats={overviewStats}
-                  isSalesOnly={isSalesOnly}
-                  currentStaff={currentStaff ?? null}
-                  subscribers={subscribers}
-                  courses={courses}
-                  staffMembers={staffMembers}
-                  leads={leads}
-                  consultations={consultations}
-                  therapists={therapists}
-                  communityPosts={communityPosts}
-                  content={content}
-                  isAdmin={isAdmin}
-                  isOnlineManager={isOnlineManager}
-                  isCollectionRole={isCollectionRole}
-                  isReceptionDaqqi={isReceptionDaqqi}
-                  onlineTeamMembers={onlineTeamMembers}
-                  onlineUsers={onlineUsers}
-                  kpiModal={kpiModal}
-                  setKpiModal={setKpiModal}
-                  notify={notify}
-                  setActiveTab={navigateToTab}
-                  navigate={navigate}
-                />
-              </Suspense>
-            )}
 
             <DashboardStandaloneTabs
               activeTab={activeTab}

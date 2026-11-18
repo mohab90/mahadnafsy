@@ -3,8 +3,11 @@ const { repMoneySql } = require('../../lib/repRevenue');
 const { CONVERTED_SQL } = require('../../lib/leadStatuses');
 const { Router } = require('express');
 const router = Router();
-const { hrError, requirePermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
+const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
 const { getEffectiveHrPolicy } = require('../../lib/hrPolicy');
+const { buildStaffTargetBoard } = require('../../lib/staffTargetBoard');
+const { hasPermission } = require('../../constants/permissions');
+const { cached } = require('../../lib/db');
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
 const { sqlCairoToday, cairoToday, cairoYearMonth } = require('../../lib/dates');
 
@@ -108,6 +111,24 @@ router.get('/api/admin/hr/reports/department-stats', requireAuth, requireAdminOr
     `, [req.tenantId]);
     res.json(rows);
   } catch (e) { hrError(res, e); }
+});
+
+// GET /api/admin/hr/performance-board?month=YYYY-MM[&role=] — «أداء الموظفين»: each employee against their own target for the month (lib/staffTargetBoard.js), over every row.
+// Who sees whom: HR (view_hr) everyone; the sales team's managers (manage_sales_team, view_perf_sales) the sales roles; someone with only view_leads their own line.
+router.get('/api/admin/hr/performance-board', requireAuth, requireAdminOrStaff, requireAnyPermission('view_hr', 'manage_sales_team', 'view_perf_sales', 'view_leads'), async (req, res) => {
+  try {
+    const month = String(req.query.month || cairoToday().slice(0, 7));
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'month must be YYYY-MM' });
+    const may = permission => Boolean(req.isSuperAdmin) || hasPermission(req.staffRecord, permission);
+    const roles = req.query.role ? [String(req.query.role).toLowerCase()] : null;
+    const scope = may('view_hr') ? { kind: 'all' } : (may('manage_sales_team') || may('view_perf_sales')) ? { kind: 'sales', onlyKinds: ['sales'] } : { kind: 'self', onlyStaffId: req.staffRecord?.id || '__none__' };
+    const options = { month, roles, onlyKinds: scope.onlyKinds || null, onlyStaffId: scope.onlyStaffId || null };
+    const board = await cached(`figures:staff-target-board:${req.tenantId}:${JSON.stringify(options)}`, 30 * 1000, () => buildStaffTargetBoard(req.tenantId, options));
+    res.json({ ...board, scope: scope.kind });
+  } catch (e) {
+    logger.error('[hr/performance-board]', e.message);
+    hrError(res, e);
+  }
 });
 
 router.get('/api/admin/hr/reports/performance', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {

@@ -6,6 +6,7 @@ import { PaymentCorrectionModal } from '../../../../components/PaymentCorrection
 import { paymentMethodLabel, normalizePaymentMethod } from '../../../../../shared/paymentMethods';
 import { BRANCH_LABELS_AR, normalizeBranch, plainNote } from '../../../../constants/branches';
 import { AddTransferModal, IncomingTransfersTable, transferSenderLabel, useFreeTransfers, type IncomingTransfer } from './IncomingTransfers';
+import ExecutorLink from './ExecutorLink';
 import { ClientAgeBadge, useClientRequests } from './ClientRequestRows';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { TransferProofLink } from '../../../../components/TransferProofLink';
@@ -411,7 +412,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                   {payMethodBadge(row.paymentMethod)}
                                 </td>
                                 <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-500">
-                                  {row.staffName || '—'}
+                                  <ExecutorLink staffId={row.staffId} name={row.staffName} reference={`الدفعة #${row.id.slice(-6)}`} notify={notify} />
                                 </td>
                                 <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[11px] font-bold text-gray-800 whitespace-nowrap" dir="ltr">
                                   {fmtDate}

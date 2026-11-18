@@ -769,10 +769,6 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/routes/hr/enps.js",
-    "absent": true
-   },
-   {
     "file": "api/routes/hr.js",
     "mustNot": {
      "source": "hr/enps",
@@ -813,10 +809,6 @@
      "source": "DELETE FROM enrollments WHERE subscriber_id",
      "flags": ""
     }
-   },
-   {
-    "file": "api/lib/startupTasks.js",
-    "absent": true
    }
   ],
   "class": "a"
@@ -5054,7 +5046,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/InstituteCertificatesPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/institute-certificates/InstituteCertificateRow.tsx",
     "must": {
      "source": "href=\\{certificateUrl\\(row\\.code, true\\)\\}",
      "flags": ""
@@ -8287,7 +8279,7 @@
    {
     "file": "admin/pages/dashboard/tabs/HRTab.tsx",
     "must": {
-     "source": "subTab === 'recruitment'[\\s\\S]{0,900}<JobPostingsPanel",
+     "source": "subTab === 'records'[\\s\\S]{0,1200}<JobPostingsPanel",
      "flags": ""
     }
    },
@@ -8404,30 +8396,30 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/InstituteCertificatesPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/institute-certificates/InstituteCertificateRow.tsx",
     "must": {
-     "source": "const ready = !row\\.missing\\?\\.length;",
+     "source": "const ready = isReady\\(row\\);",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/InstituteCertificatesPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/institute-certificates/InstituteCertificateRow.tsx",
     "must": {
      "source": "!ready && \\(",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/InstituteCertificatesPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/institute-certificates/InstituteCertificateRow.tsx",
     "must": {
      "source": "share && ready && \\(",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/InstituteCertificatesPanel.tsx",
+    "file": "admin/pages/dashboard/tabs/institute-certificates/InstituteCertificateRow.tsx",
     "must": {
-     "source": "setEditing\\(row\\)\\} title=\\{`ناقص:",
+     "source": "onClick=\\{onEdit\\} title=\\{`ناقص:",
      "flags": ""
     }
    },
@@ -9160,7 +9152,7 @@
   "class": "b"
  },
  {
-  "id": "menuRestructure4Nov: staff performance and HR analytics are one page with two sections, and the old address redirects",
+  "id": "menuRestructure4Nov: staff performance and HR analytics are one page: the board against each one's target, the HR figures folded under it, and the old address redirects",
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
@@ -9180,14 +9172,14 @@
    {
     "file": "admin/pages/dashboard/tabs/StaffPerformanceHubTab.tsx",
     "must": {
-     "source": "id: 'team'[^\\n]*alsoPermissions: \\['view_leads'\\]",
+     "source": "performance-board\\?month=",
      "flags": ""
     }
    },
    {
     "file": "admin/pages/dashboard/tabs/StaffPerformanceHubTab.tsx",
     "must": {
-     "source": "id: 'hr'[^\\n]*permission: 'view_hr'",
+     "source": "mayReadHr[\\s\\S]*HrAnalyticsTab",
      "flags": ""
     }
    },
@@ -10209,29 +10201,6 @@
   "class": "b"
  },
  {
-  "id": "salesAccountJourney: an employee looking at their own statistics sees only their own row",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "admin/pages/dashboard/tabs/StaffPerformanceTab.tsx",
-    "must": {
-     "source": "const selfOnly = !isAdmin && Boolean\\(myStaffId\\)",
-     "flags": ""
-    },
-    "code": true
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/StaffPerformanceTab.tsx",
-    "must": {
-     "source": "selfOnly \\? s\\.id === myStaffId :",
-     "flags": ""
-    },
-    "code": true
-   }
-  ],
-  "class": "b"
- },
- {
   "id": "salesAccountJourney: the online screen holds online clients, and says which market each is in",
   "why": "moved from a unit test that matched source text",
   "checks": [
@@ -10749,7 +10718,7 @@
    {
     "file": "admin/pages/dashboard/tabs/HRTab.tsx",
     "must": {
-     "source": "const HR_SECTIONS = \\['directory', 'requests'",
+     "source": "const HR_SECTIONS = \\['directory', 'attendance'",
      "flags": ""
     }
    },
@@ -10761,7 +10730,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/HRTab.tsx",
+    "file": "admin/pages/dashboard/tabs/HrRequestsTab.tsx",
     "must": {
      "source": "<HrRequestsInbox[\\s\\S]{0,500}<HrLeavesPanel",
      "flags": ""
@@ -11784,53 +11753,6 @@
   "class": "b"
  },
  {
-  "id": "adminLoadsWhatTheScreenReads: the overview no longer counts the arrays it is not given",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "admin/pages/dashboard/tabs/OverviewTab.tsx",
-    "code": true,
-    "must": {
-     "source": "useSubscriberStats\\(true\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OverviewTab.tsx",
-    "code": true,
-    "must": {
-     "source": "sourcesFromStats\\(leadStats\\.bySource\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OverviewTab.tsx",
-    "code": true,
-    "must": {
-     "source": "showDetailedReports \\?",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OverviewTab.tsx",
-    "code": true,
-    "mustNot": {
-     "source": "rows: subscribers\\.slice\\(0, 50\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OverviewTab.tsx",
-    "code": true,
-    "mustNot": {
-     "source": "rows: leads\\.slice\\(0, 50\\)",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
   "id": "adminLoadsWhatTheScreenReads: the follow-up bell counts on the server, not out of the 500 newest leads",
   "why": "moved from a unit test that matched source text",
   "checks": [
@@ -12529,30 +12451,6 @@
     "code": true,
     "must": {
      "source": "router\\.get\\('\\/api\\/admin\\/sales-targets'[\\s\\S]{0,140}requireAnyPermission\\('view_leads', 'manage_subscribers', 'view_perf_online'\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OverviewTab.tsx",
-    "code": true,
-    "must": {
-     "source": "const needsCollectionTarget = isCollectionRole \\|\\| isAdmin \\|\\| isOnlineManager;",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OverviewTab.tsx",
-    "code": true,
-    "must": {
-     "source": "if \\(!needsCollectionTarget\\) return;",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OverviewTab.tsx",
-    "code": true,
-    "mustNot": {
-     "source": "notify\\('error', 'تعذر تحميل هدف التحصيل الشهري'\\)",
      "flags": ""
     }
    }
@@ -14221,13 +14119,6 @@
      "source": "getOnlinePerformance",
      "flags": ""
     }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/StaffPerformanceTab.tsx",
-    "must": {
-     "source": "getStaffLeadPerformance",
-     "flags": ""
-    }
    }
   ],
   "class": "b"
@@ -15170,7 +15061,7 @@
    {
     "file": "api/routes/misc/clientDbList.js",
     "must": {
-     "source": "\\$\\{part\\.sql\\} ORDER BY \\$\\{order\\.by\\(part\\.alias\\)\\} LIMIT \\?",
+     "source": "\\$\\{chosen\\.sql\\} ORDER BY \\$\\{order\\.by\\(part\\.alias\\)\\} LIMIT \\?",
      "flags": ""
     }
    },
@@ -16430,13 +16321,6 @@
      "source": "\\{ key: 'management_hub', label: 'لوحة الإدارة'",
      "flags": ""
     }
-   },
-   {
-    "file": "admin/pages/dashboard/dashboardShared.tsx",
-    "must": {
-     "source": "management_reports: 'manage_settings',",
-     "flags": ""
-    }
    }
   ],
   "class": "b"
@@ -16609,7 +16493,7 @@
    {
     "file": "admin/pages/dashboard/tabs/StaffPerformanceHubTab.tsx",
     "must": {
-     "source": "id: 'overview'[^\\n]*alsoPermissions: \\['manage_sales_team', 'view_perf_sales'\\]",
+     "source": "Fold title=\"الحضور والتأخير",
      "flags": ""
     }
    },
@@ -19644,7 +19528,7 @@
    {
     "file": "admin/context/SiteDataContext.tsx",
     "must": {
-     "source": "if \\(canReadCommunity\\) setTimeout\\(\\(\\) => \\{",
+     "source": "The community is an on-demand list",
      "flags": ""
     }
    }
@@ -19945,7 +19829,7 @@
    {
     "file": "admin/pages/dashboard/tabs/BranchHrTab.tsx",
     "must": {
-     "source": "'\\/admin\\/hr\\/advances'",
+     "source": "'\\/admin\\/hr\\/advances\\?paged=1&limit=50'",
      "flags": ""
     }
    }
@@ -21476,35 +21360,6 @@
     ],
     "must": {
      "source": "\\{canSetPrice && \\(<>",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
-  "id": "aFailedLoadIsNotSavedOverTheRealSettings: «عملاء متصلون الآن» is fed from the presence endpoint",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "files": [
-     "admin/pages/Dashboard.tsx",
-     "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
-    ],
-    "must": {
-     "source": "const \\[onlineUsers, setOnlineUsers\\] = useState",
-     "flags": ""
-    }
-   },
-   {
-    "files": [
-     "admin/pages/Dashboard.tsx",
-     "admin/pages/dashboard/shell/useDashboardModel.tsx",
-     "admin/pages/dashboard/shell/useSaveFailureToasts.ts"
-    ],
-    "must": {
-     "source": "mysqlAdmin\\.getOnlineUsers\\(\\)",
      "flags": ""
     }
    }
@@ -25495,7 +25350,7 @@
    {
     "file": "admin/pages/dashboard/tabs/AnalyticsTab.tsx",
     "must": {
-     "source": "useEnsureSiteLists\\(\\['discounts', 'contactMessages'\\]\\)",
+     "source": "useEnsureSiteLists\\(\\['discounts', 'contactMessages', 'consultations', 'community'\\]\\)",
      "flags": ""
     }
    },
@@ -25705,7 +25560,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/TicketContact.tsx",
+    "file": "admin/pages/dashboard/tabs/ticket-contact/ticketContactRules.ts",
     "must": {
      "source": "mailto:",
      "flags": ""
@@ -25803,9 +25658,9 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/TicketContact.tsx",
+    "file": "admin/pages/dashboard/tabs/ticket-contact/ticketContactRules.ts",
     "must": {
-     "source": "const reached = outcome === 'answered' \\|\\| outcome === 'sent';",
+     "source": "export const wasReached = \\(outcome: string\\): boolean => outcome === 'answered' \\|\\| outcome === 'sent';",
      "flags": ""
     }
    },
@@ -27088,27 +26943,6 @@
   "class": "b"
  },
  {
-  "id": "everyTeamOnOneReport: it is the first choice beside the teams",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "admin/pages/dashboard/tabs/ManagementReportsTab.tsx",
-    "must": {
-     "source": "useState<TeamKey \\| 'all'>\\('all'\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/ManagementReportsTab.tsx",
-    "must": {
-     "source": "\\? <AllTeamsReport teams=\\{report\\.teams\\} \\/>",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
   "id": "finance: a journal entry cannot be posted with a date that is not a date",
   "why": "moved from a unit test that matched source text",
   "checks": [
@@ -27451,7 +27285,7 @@
     "file": "api/routes/core/staffacct.js",
     "from": "router.get('/api/admin/consultations'",
     "must": {
-     "source": "const \\[waiting\\] = lecturerJob \\? \\[\\[\\]\\]",
+     "source": "const waitingWanted = !lecturerJob",
      "flags": ""
     }
    }
@@ -29041,7 +28875,7 @@
   "checks": [
    {
     "file": "admin/context/SiteDataContext.tsx",
-    "from": "const canReadCommunity",
+    "from": "// The community is an on-demand list",
     "to": "// Load inbox for admin",
     "must": {
      "source": "if \\(!isAdmin\\) \\{[\\s\\S]*mysqlCatalog\\.listCourses\\(200\\)",
@@ -30875,29 +30709,6 @@
   "class": "b"
  },
  {
-  "id": "dashboardReadShape: one payment is one payment, however many lists it appears in",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "admin/pages/dashboard/hooks/useOverviewDerived.ts",
-    "code": true,
-    "must": {
-     "source": "!countedOrderIds\\.has\\(p\\.id\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/hooks/useOverviewDerived.ts",
-    "code": true,
-    "must": {
-     "source": "\\(!p\\.status \\|\\| p\\.status === 'paid'\\)",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
   "id": "firstScreenWeight: the resize helper is shared, and every admin list thumbnail goes through it",
   "why": "moved from a unit test that matched source text",
   "checks": [
@@ -32029,20 +31840,6 @@
    },
    {
     "file": "admin/pages/dashboard/tabs/orders/useOrdersDesk.ts",
-    "must": {
-     "source": "clearTimeout\\(timer\\); timer = setTimeout\\(",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/useStaffOverview.ts",
-    "must": {
-     "source": "window\\.addEventListener\\(CRM_CHANGED_EVENT, onChanged\\);",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/useStaffOverview.ts",
     "must": {
      "source": "clearTimeout\\(timer\\); timer = setTimeout\\(",
      "flags": ""

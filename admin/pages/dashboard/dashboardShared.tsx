@@ -579,11 +579,7 @@ const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffPermissi
   // requireAdmin and the overview's collection target comes from
   // /api/admin/sales-targets — an HR manager holds view_reports for HR's own
   // reports and was shown both, then refused by the server.
-  overview:           'view_financial',
-  kpi_dashboard:      'view_financial',
   management_hub:     'manage_settings',
-  // The owner and the managers, as GET /api/admin/reports/management is.
-  management_reports: 'manage_settings',
   analytics:          'view_reports',
   ask_ai:             'ask_ai',
   // Stays on view_reports even though GET /api/admin/tasks asks only for
@@ -656,6 +652,7 @@ const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffPermissi
   financial_reports:  'view_financial',
   recurring_expenses: 'view_financial',
   hr:                 'view_hr',
+  hr_requests:        'view_hr',
   // A branch manager reaches their branch's applications and interviews — «اتاكد
   // ان طلبات الانضمام للدقي والانترفيو للدقي بيظهر لنشوي مدير الدقي» (12 Oct
   // 2026). branch_hr is theirs whatever their grid says (hasPermission), and the
@@ -680,7 +677,6 @@ const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffPermissi
   notifications:      'manage_notifications',
   offboarding:         'manage_hr',
   activity:           'view_activity',
-  presence_now:       'view_presence',
   // view_leads alone, matching GET /api/admin/leads/staff-performance. Adding
   // view_reports here to let the collection bar in would have put this tab in
   // the HR sidebar as well — HR holds view_reports and not view_leads — where

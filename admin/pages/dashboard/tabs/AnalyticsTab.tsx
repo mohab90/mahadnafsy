@@ -30,7 +30,7 @@ const AnalyticsTab: React.FC<Props> = () => {
   } = useSiteData();
   // Drawn under الرئيسية too, which loads none of these (siteLists.ts): it asks. The orders, the leads and the clients
   // are counted by the server (GET /api/admin/analytics-summary) — this screen holds none of them.
-  useEnsureSiteLists(['discounts', 'contactMessages']);
+  useEnsureSiteLists(['discounts', 'contactMessages', 'consultations', 'community']);
   const { summary, joins } = useAnalyticsSummary(timeRange);
 
   // ── Exchange rates ────────────────────────────────────────────

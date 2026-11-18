@@ -5,7 +5,7 @@ const router = express.Router();
 const { uuidv4 } = require('../lib/id');
 
 const { pool } = require('../lib/db');
-const { tryJson } = require('../lib/helpers');
+const { tryJson, parseLimit, parseOffset } = require('../lib/helpers');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 
 router.get('/api/admin/inbox', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
@@ -14,8 +14,9 @@ router.get('/api/admin/inbox', requireAuth, requireAdminOrStaff, requirePermissi
       `SELECT id, channel, contact_name, contact_id, contact_avatar, last_message, last_message_at,
        unread_count, status, assigned_to_staff_id, assigned_to_staff_name, tags, messages,
        linked_lead_id, linked_subscriber_id, created_at
-       FROM inbox_conversations WHERE tenant_id=? ORDER BY last_message_at DESC LIMIT 500`,
-      [req.tenantId]
+       FROM inbox_conversations WHERE tenant_id=? ORDER BY last_message_at DESC, id DESC LIMIT ? OFFSET ?`,
+      // ?limit= (most 500) and ?offset= walk the list; nothing in the panel reads this legacy route any more (the inbox screens page their own).
+      [req.tenantId, parseLimit(req.query.limit, 500, 500), parseOffset(req.query.offset)]
     );
     res.json(rows.map(r => ({ ...r, tags: tryJson(r.tags, []), messages: tryJson(r.messages, []) })));
   } catch (e) {

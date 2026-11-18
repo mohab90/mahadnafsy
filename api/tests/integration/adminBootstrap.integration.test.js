@@ -83,29 +83,13 @@ test('for an account with every permission each piece is what its own route answ
   const boot = await bootstrap();
   assert.equal(boot.status, 200, JSON.stringify(boot.body));
   const keys = Object.keys(boot.body.pieces);
-  assert.equal(keys.length, 18, 'seventeen start-up routes and the month\'s sales targets');
+  assert.equal(keys.length, 13, 'twelve start-up routes and the month\'s sales targets');
   for (const key of keys) {
     const own = await get(`/api${key}`);
     assert.equal(own.status, 200, `${key} answers for this account`);
     assert.deepEqual(plain(boot.body.pieces[key]), plain(own.body), key);
   }
   assert.equal(boot.body.pieces['/admin/courses?limit=500'].some(row => row.id === 'ab-c1'), true, 'the course made for the test is in the list');
-});
-
-test('the overview page figures are a second request of the same kind, and equal their own routes', { skip }, async () => {
-  as('full');
-  const boot = await bootstrap('overview');
-  assert.equal(boot.status, 200, JSON.stringify(boot.body));
-  const keys = Object.keys(boot.body.pieces);
-  assert.equal(keys.length, 5);
-  for (const key of keys) {
-    const own = await get(`/api${key}`);
-    assert.equal(own.status, 200, key);
-    assert.deepEqual(plain(boot.body.pieces[key]), plain(own.body), key);
-  }
-  as('accountant');
-  const refused = await bootstrap('overview');
-  for (const key of Object.keys(refused.body.pieces)) assert.equal((await get(`/api${key}`)).status >= 400, refused.body.pieces[key] === null, key);
 });
 
 test('an account that may read only the receipts gets only those pieces: null exactly where its own route refuses', { skip }, async () => {
@@ -124,7 +108,7 @@ test('an account that may read only the receipts gets only those pieces: null ex
     }
   }
   assert.ok(refused >= 8, `most of the panel's data is refused to a cashier; ${refused} pieces were`);
-  for (const key of ['/admin/staff', '/admin/courses?limit=500', '/admin/therapists', '/admin/content', '/admin/community/posts']) {
+  for (const key of ['/admin/staff', '/admin/courses?limit=500', '/admin/therapists', '/admin/content']) {
     assert.equal(boot.body.pieces[key], null, `${key}: no permission for it`);
   }
   assert.notEqual(boot.body.pieces['/admin/payment-proofs?countOnly=1'], null, 'view_financial opens the receipts');
@@ -132,7 +116,7 @@ test('an account that may read only the receipts gets only those pieces: null ex
 
 test('a signed-in account that is not staff is given only what its own routes give anybody, and a signed-out request is refused', { skip }, async () => {
   as('nobody');
-  for (const set of ['core', 'overview']) {
+  for (const set of ['core']) {
     const boot = await bootstrap(set);
     assert.equal(boot.status, 200);
     assert.ok(Object.keys(boot.body.pieces).length > 0);
@@ -156,7 +140,7 @@ test('a bad or missing month leaves out the sales targets and nothing else', { s
   for (const period of ['', '2026-13', 'abc', "2026-11' OR 1=1"]) {
     const boot = await get(`/api/admin/bootstrap?period=${encodeURIComponent(period)}`);
     assert.equal(boot.status, 200);
-    assert.equal(Object.keys(boot.body.pieces).length, 17, `period «${period}»`);
+    assert.equal(Object.keys(boot.body.pieces).length, 12, `period «${period}»`);
     assert.equal(Object.keys(boot.body.pieces).some(key => key.startsWith('/admin/sales-targets')), false);
   }
 });
@@ -171,6 +155,6 @@ test('the paths the panel looks for are exactly the ones the server answers', { 
   };
   const { PIECE_PATHS } = require('../../routes/admin-bootstrap');
   assert.deepEqual(listed('BOOTSTRAP_CORE'), PIECE_PATHS('core', null).sort());
-  assert.deepEqual(listed('BOOTSTRAP_OVERVIEW'), PIECE_PATHS('overview').sort());
+  assert.throws(() => listed('BOOTSTRAP_OVERVIEW'), 'the overview set is gone from the panel as it is from the server');
   assert.ok(client.includes("startsWith('/admin/sales-targets?period=')"), 'and the targets of the month');
 });

@@ -232,6 +232,17 @@ router.get('/api/admin/hr/leaves', requireAuth, requireAdminOrStaff, requireAnyP
 });
 
 // POST /api/admin/hr/leaves — submit leave or permission request
+// How many requests wait for HR — leaves and salary advances still PENDING — over the staff the caller reaches: the badge on «الطلبات والإجازات» in the menu.
+router.get('/api/admin/hr/requests-count', requireAuth, requireAdminOrStaff, requireAnyPermission('view_hr', 'branch_hr'), requireHr('view'), async (req, res) => {
+  try {
+    const reach = staffReachSql(req.hrReach, 's');
+    const count = async table => (await pool.query(
+      `SELECT COUNT(*) AS n FROM ${table} x JOIN staff s ON s.id=x.staff_id AND s.tenant_id=x.tenant_id WHERE x.tenant_id=? AND x.status='PENDING'${reach.sql}`, [req.tenantId, ...reach.params]))[0][0].n;
+    const [leaves, advances] = await Promise.all([count('leaves'), count('salary_advances')]);
+    res.json({ count: (Number(leaves) || 0) + (Number(advances) || 0), leaves: Number(leaves) || 0, advances: Number(advances) || 0 });
+  } catch (e) { hrError(res, e); }
+});
+
 router.post('/api/admin/hr/leaves', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireHr('manage'), async (req, res) => {
   try {
     const { staff_id, type, start_date, end_date, start_time, end_time, reason } = req.body;

@@ -23,7 +23,7 @@ export default function MysqlStatusTab() {
   useEnsureLectures();
   // The same for the on-demand lists: a section of الأمان والصيانة, which loads
   // only the security log, so this section asks for the rest when it is opened.
-  useEnsureSiteLists(['testimonials', 'leads', 'subscribers', 'orders', 'expenses', 'discounts', 'courseQuizzes',
+  useEnsureSiteLists(['consultations', 'community', 'testimonials', 'leads', 'subscribers', 'orders', 'expenses', 'discounts', 'courseQuizzes',
     'liveStreams', 'automationWorkflows', 'daqqiRounds', 'joinUsApplications', 'contactMessages', 'activityLogs']);
 
   const [health, setHealth] = useState<ApiHealth | null>(null);

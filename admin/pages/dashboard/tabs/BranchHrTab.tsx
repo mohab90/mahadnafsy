@@ -23,13 +23,17 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
   const [leaves, setLeaves] = useState<Leave[]>([]);
   const [summary, setSummary] = useState<Summary[]>([]);
   const [advances, setAdvances] = useState<Advance[]>([]);
+  const [advancesTotal, setAdvancesTotal] = useState(0);
+  const [pendingAdvanceCount, setPendingAdvanceCount] = useState(0);
   const [busy, setBusy] = useState('');
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(() => {
     mysqlAdmin.adminGet<Employee[]>('/admin/hr/employees').then(rows => setEmployees(Array.isArray(rows) ? rows : [])).catch(() => setEmployees([]));
     mysqlAdmin.adminGet<Leave[]>('/admin/hr/leaves').then(rows => setLeaves(Array.isArray(rows) ? rows : [])).catch(() => setLeaves([]));
-    mysqlAdmin.adminGet<Advance[]>('/admin/hr/advances').then(rows => setAdvances(Array.isArray(rows) ? rows : [])).catch(() => setAdvances([]));
+    mysqlAdmin.adminGet<{ rows: Advance[]; total: number; counts: Record<string, number> }>('/admin/hr/advances?paged=1&limit=50').then(page => {
+      setAdvances(Array.isArray(page.rows) ? page.rows : []); setAdvancesTotal(Number(page.total) || 0); setPendingAdvanceCount(Number(page.counts?.PENDING) || 0);
+    }).catch(() => { setAdvances([]); setAdvancesTotal(0); setPendingAdvanceCount(0); });
     mysqlAdmin.adminGet<Summary[]>('/admin/hr/attendance/summary').then(rows => setSummary(Array.isArray(rows) ? rows : [])).catch(() => setSummary([]));
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -59,7 +63,13 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
   };
 
   const pending = leaves.filter(leave => leave.status === 'PENDING');
-  const pendingAdvances = advances.filter(advance => advance.status === 'PENDING');
+  const loadMoreAdvances = async () => {
+    try {
+      const page = await mysqlAdmin.adminGet<{ rows: Advance[]; total: number }>(`/admin/hr/advances?paged=1&limit=50&offset=${advances.length}`);
+      setAdvances(current => [...current, ...(Array.isArray(page.rows) ? page.rows : [])]);
+      setAdvancesTotal(Number(page.total) || 0);
+    } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر التحميل'); }
+  };
   const card = 'rounded-2xl border border-gray-200 bg-white p-4 shadow-sm';
   return (
     <div className="space-y-4" dir="rtl">
@@ -139,13 +149,13 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
       </section>
 
       <section className={card}>
-        <h3 className="mb-2 text-sm font-bold text-gray-800">طلبات السلف {pendingAdvances.length ? <span className="rounded-full bg-amber-100 px-2 text-amber-800">{pendingAdvances.length} مستني</span> : null}</h3>
+        <h3 className="mb-2 text-sm font-bold text-gray-800">طلبات السلف {pendingAdvanceCount ? <span className="rounded-full bg-amber-100 px-2 text-amber-800">{pendingAdvanceCount} مستني</span> : null}</h3>
         {advances.length === 0 ? <p className="text-xs text-gray-400">مفيش طلبات سلف.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="text-gray-500"><tr>{['الموظف', 'المبلغ', 'السبب', 'الطلب', 'الحالة', ''].map(title => <th key={title} className="px-2 py-1.5 text-right">{title}</th>)}</tr></thead>
               <tbody>
-                {advances.slice(0, 60).map(advance => (
+                {advances.map(advance => (
                   <tr key={advance.id} className="border-t border-gray-100">
                     <td className="px-2 py-1.5 font-bold">{advance.staff_name}</td>
                     <td className="px-2 py-1.5">{Number(advance.amount).toLocaleString('ar-EG-u-nu-latn')} {advance.currency}</td>
@@ -164,6 +174,13 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {advances.length < advancesTotal && (
+          <div className="mt-2 flex justify-center">
+            <button type="button" onClick={() => void loadMoreAdvances()} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50">
+              عرض تانيين — معروض {advances.length.toLocaleString('ar-EG-u-nu-latn')} من {advancesTotal.toLocaleString('ar-EG-u-nu-latn')}
+            </button>
           </div>
         )}
       </section>

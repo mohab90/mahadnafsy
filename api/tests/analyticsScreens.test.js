@@ -46,7 +46,8 @@ test('the retired analyses are gone: no route, no page, no hook, no menu entry',
     assert.ok(!fs.existsSync(path.join(ROOT, 'admin/pages/dashboard/tabs', `${file}.tsx`)), `${file} is still there`);
   }
   assert.doesNotMatch(read('admin/pages/dashboard/navigation.tsx'), /analytics_hub/);
-  assert.match(read('admin/pages/dashboard/tabUrlAliases.ts'), /analytics_hub: 'kpi_dashboard'/, 'an old link lands on the KPI page');
+  // The KPI page itself was deleted on 18 Nov 2026: its old addresses are no screen and open /dashboard.
+  assert.doesNotMatch(read('admin/pages/dashboard/tabUrlAliases.ts'), /analytics_hub: 'kpi_dashboard'/, 'no alias points at the deleted KPI page');
   const budget = read('admin/pages/dashboard/tabs/BudgetTrackerTab.tsx');
   assert.ok(budget.includes('useMonthRevenue('), 'the budget screen asks the server');
 });

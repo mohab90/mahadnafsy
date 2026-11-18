@@ -1,6 +1,5 @@
 import React from 'react';
 
-export const OverviewTab = React.lazy(() => import('./tabs/OverviewTab'));
 export const PaymentModal = React.lazy(() => import('../../components/PaymentModal'));
 export const DashboardClientTabs = React.lazy(() => import('./DashboardClientTabs').then(module => ({ default: module.DashboardClientTabs })));
 export const DashboardCommunityAdminPanel = React.lazy(() => import('./DashboardCommunityAdminPanel').then(module => ({ default: module.DashboardCommunityAdminPanel })));

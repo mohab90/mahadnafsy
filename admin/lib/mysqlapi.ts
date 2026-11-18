@@ -72,30 +72,22 @@ const canRetry = (options: RequestInit): boolean => {
 // back null (a permission the account lacks, a failure) is asked of the network as before, and so gets its own answer or its own refusal. It is for the start-up
 // only: nothing is served after 10 seconds, and any write drops what is left, so no screen is shown what an earlier action has changed.
 const BOOTSTRAP_CORE = [
-  '/admin/staff', '/admin/content', '/admin/consultations?limit=500', '/admin/courses?limit=500', '/admin/bundles?limit=500', '/admin/therapists',
-  '/admin/notification-settings', '/admin/community/posts', '/community/library', '/community/videos', '/community/events', '/branches',
+  '/admin/staff', '/admin/content', '/admin/courses?limit=500', '/admin/bundles?limit=500', '/admin/therapists',
+  '/admin/notification-settings', '/branches',
   '/staff/announcements/pending', '/admin/hr/staff-messages/inbox', '/admin/notifications', '/admin/payment-proofs?countOnly=1', '/admin/online-users',
 ];
-const BOOTSTRAP_OVERVIEW = ['/admin/leads/stats', '/admin/leads/followups-due', '/admin/subscribers/stats?overview=1', '/admin/overview/revenue', '/admin/overview/board'];
 const BOOTSTRAP_MAX_AGE_MS = 10_000;
 const BOOTSTRAP_RETRY_MS = 30_000;
-// 'core' and 'overview' at the start; the accounts screens and «إحصائيات الدقي» have a set each when they are the screen on show (lib/bootstrapPaths.ts)
+// 'core' at the start; the accounts screens and «إحصائيات الدقي» have a set each when they are the screen on show (lib/bootstrapPaths.ts)
 type BootstrapSet = string;
 type BootstrapAnswer = { at: number; pieces: Record<string, unknown> };
 type BootstrapState = { request: Promise<BootstrapAnswer | null> | null; answer: BootstrapAnswer | null; failedAt: number };
 const bootstraps: Record<BootstrapSet, BootstrapState> = {
   core: { request: null, answer: null, failedAt: 0 },
-  overview: { request: null, answer: null, failedAt: 0 },
 };
 const stateOf = (set: BootstrapSet): BootstrapState => (bootstraps[set] ||= { request: null, answer: null, failedAt: 0 });
 
-/** الرئيسية, where the overview set is drawn. */
-const onOverviewScreen = () => typeof location !== 'undefined' && /^\/dashboard(\/overview)?\/?$/.test(location.pathname);
-
 function bootstrapSetOf(path: string): BootstrapSet | null {
-  // The overview set (the board, the clients' figures — 1 to 3.5 s on the lab) only on الرئيسية: the menu bell and the revenue timer ask two of its
-  // paths on every screen, and each screen paid for the whole set to answer them (18 Nov 2026). Elsewhere those two go to the network alone.
-  if (BOOTSTRAP_OVERVIEW.includes(path)) return onOverviewScreen() ? 'overview' : null;
   if (BOOTSTRAP_CORE.includes(path) || path.startsWith('/admin/sales-targets?period=')) return 'core';
   return typeof location === 'undefined' ? null : screenSetOf(path, location.pathname);
 }

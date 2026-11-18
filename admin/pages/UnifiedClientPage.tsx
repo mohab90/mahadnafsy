@@ -80,7 +80,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
 
   // Lectures are not loaded at login any more — the client's progress is «شاهد N من M محاضرة», and M comes from here.
   useEnsureLectures();
-  useEnsureSiteLists(['daqqiRounds']); // nor this, since 11 Oct 2026 (siteLists.ts); the linked lead/client are the server's (useLinkedRecords)
+  useEnsureSiteLists(['daqqiRounds', 'consultations']); // nor this, since 11 Oct 2026 (siteLists.ts); the linked lead/client are the server's (useLinkedRecords)
 
   const { isCustomerService, isOnlineManager, canManageCourseAccess, canSeeCourses, canCorrectPayments, canSeeProofs, canDelete, canEditCertificateData } = useUnifiedClientPermissions({ isAdmin, currentStaff });
 

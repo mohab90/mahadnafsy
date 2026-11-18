@@ -114,10 +114,16 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
   const canOpen = canDecide || (Array.isArray(authUser?.permissions) && authUser.permissions.includes('manage_inbox'));
   const [addOpen, setAddOpen] = useState(false);
   const [rows, setRows] = useState<RefundRow[]>([]);
+  // The server's page: the rows under the filters, how many there are, every request counted by status and what the dropdowns offer (GET /admin/finance/refunds).
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState<Record<string, number>>({ ALL: 0 });
+  const [facets, setFacets] = useState<{ course: string[]; branch: string[]; owner: string[]; sales: string[] }>({ course: [], branch: [], owner: [], sales: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [typed, setTyped] = useState('');
+  useEffect(() => { const timer = setTimeout(() => setTyped(search.trim()), 300); return () => clearTimeout(timer); }, [search]);
   const [courseFilter, setCourseFilter] = useState('');
   const [branchFilter, setBranchFilter] = useState('');
   const [ownerFilter, setOwnerFilter] = useState('');
@@ -139,18 +145,43 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
     }
   };
 
+  const queryOf = useCallback((offset: number) => {
+    const params = new URLSearchParams({ limit: '50', offset: String(offset) });
+    if (branch) params.set('branch', branch);
+    if (statusFilter !== 'ALL') params.set('status', statusFilter);
+    if (typed) params.set('q', typed);
+    if (courseFilter) params.set('course', courseFilter);
+    if (branchFilter) params.set('branch_key', branchFilter);
+    if (ownerFilter) params.set('owner', ownerFilter);
+    if (salesFilter) params.set('sales', salesFilter);
+    return params.toString();
+  }, [branch, statusFilter, typed, courseFilter, branchFilter, ownerFilter, salesFilter]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const query = branch ? `?branch=${encodeURIComponent(branch)}` : '';
-      const res = await fetch(`/api/admin/finance/refunds${query}`, { credentials: 'include', headers: adminAuthHeaders() });
+      const res = await fetch(`/api/admin/finance/refunds?${queryOf(0)}`, { credentials: 'include', headers: adminAuthHeaders() });
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
-      setRows(Array.isArray(data) ? data : []);
+      setRows(Array.isArray(data.rows) ? data.rows : []);
+      setTotal(Number(data.total) || 0);
+      if (data.counts) setCounts(data.counts);
+      if (data.facets) setFacets(data.facets);
     } catch {
       notifyRef.current('تعذر تحميل طلبات الاسترداد', 'error');
     } finally { setLoading(false); }
-  }, [branch]);
+  }, [queryOf]);
+
+  // The next 50 under the same filters, below the ones on screen.
+  const loadMore = async () => {
+    try {
+      const res = await fetch(`/api/admin/finance/refunds?${queryOf(rows.length)}`, { credentials: 'include', headers: adminAuthHeaders() });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      setRows(current => [...current, ...(Array.isArray(data.rows) ? data.rows : [])]);
+      setTotal(Number(data.total) || 0);
+    } catch { notifyRef.current('تعذر تحميل طلبات الاسترداد', 'error'); }
+  };
 
   useEffect(() => { void load(); }, [load]);
 
@@ -267,34 +298,8 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
       'تم حذف الطلب', row.id);
   };
 
-  const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return rows.filter(row => {
-      if (statusFilter === 'ESCALATED' ? !row.escalated_at : statusFilter !== 'ALL' && normalizeStatus(row.status) !== statusFilter) return false;
-      if (courseFilter && (row.course_title || '') !== courseFilter) return false;
-      if (branchFilter && normBranchKey(row.subscriber_branch) !== branchFilter) return false;
-      if (ownerFilter && ownerOf(row) !== ownerFilter) return false;
-      if (salesFilter && (row.assigned_sales_name || '') !== salesFilter) return false;
-      if (!q) return true;
-      return [row.subscriber_name, row.subscriber_email, row.subscriber_phone, row.client_code, row.course_title]
-        .some(field => String(field || '').toLowerCase().includes(q));
-    });
-  }, [rows, statusFilter, courseFilter, branchFilter, ownerFilter, salesFilter, search]);
-
-  const counts = useMemo(() => {
-    const out: Record<string, number> = { ALL: rows.length, ESCALATED: rows.filter(r => r.escalated_at).length };
-    rows.forEach(r => { const s = normalizeStatus(r.status); out[s] = (out[s] || 0) + 1; });
-    return out;
-  }, [rows]);
-  const options = useMemo(() => {
-    const distinct = (pick: (row: RefundRow) => string) => [...new Set(rows.map(pick).filter(Boolean))].sort();
-    return {
-      course: distinct(row => row.course_title || ''),
-      branch: distinct(row => normBranchKey(row.subscriber_branch)),
-      owner: distinct(ownerOf),
-      sales: distinct(row => row.assigned_sales_name || ''),
-    };
-  }, [rows]);
+  const shown = rows;
+  const options = facets;
   const hasFilters = statusFilter !== 'ALL' || courseFilter || branchFilter || ownerFilter || salesFilter || search;
   const selectCls = 'rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-xs font-bold text-gray-700';
 
@@ -537,6 +542,13 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
               <p className="px-3 py-1.5 text-gray-400">اتاخد فيه قرار</p>
             )}
           </div>
+          {rows.length < total && (
+            <div className="flex justify-center">
+              <button type="button" onClick={() => void loadMore()} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50">
+                عرض {Math.min(50, total - rows.length).toLocaleString('ar-EG-u-nu-latn')} تانيين — معروض {rows.length.toLocaleString('ar-EG-u-nu-latn')} من {total.toLocaleString('ar-EG-u-nu-latn')}
+              </button>
+            </div>
+          )}
         </>
       )}
 

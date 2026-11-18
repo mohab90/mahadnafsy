@@ -22,7 +22,7 @@ const {
   logger,
 } = require('./_shared');
 
-const { tryJson } = require('../../lib/helpers');
+const { tryJson, parseLimit, parseOffset } = require('../../lib/helpers');
 
 const router = Router();
 
@@ -38,13 +38,57 @@ router.get('/api/admin/finance/refunds', requireAuth, requireAdminOrStaff, requi
     });
     const { sql: scopeSql, params: scopeParams } =
       financialScopeClause(scope, { branchColumn: 'rr.branch_id' });
+    // A page at a time with the database's counts (18 Nov 2026): the screen held the newest 500 and counted, filtered and listed its dropdowns from those.
+    //   ?limit= (default 50, most 200) &offset=; the filters status (ESCALATED too), q, course (title), branch, owner, sales; the answer is
+    //   { rows, total (under the filters), counts (every request in reach by status), facets (what the dropdowns offer) }.
+    const course = "COALESCE(NULLIF(c.title_ar, ''), c.title, b.title)";
+    const branchKey = "REGEXP_REPLACE(COALESCE(s.branch, ''), '[-[:space:]]', '_')";
+    const owner = "COALESCE(NULLIF(st.name, ''), NULLIF(s.assigned_cs_name, ''))";
+    const baseFrom = `FROM refund_requests rr
+      LEFT JOIN subscribers s ON s.id = rr.subscriber_id AND s.tenant_id=rr.tenant_id
+      LEFT JOIN staff st ON st.id = rr.resolved_by AND st.tenant_id=rr.tenant_id
+      LEFT JOIN payments p ON p.id = rr.payment_id AND p.tenant_id=rr.tenant_id
+      LEFT JOIN courses c ON c.id = COALESCE(p.course_id, rr.course_item) AND c.tenant_id=rr.tenant_id
+      LEFT JOIN bundles b ON b.id = COALESCE(p.bundle_id, IF(rr.course_item LIKE 'bundle:%', SUBSTRING(rr.course_item, 8), NULL)) AND b.tenant_id=rr.tenant_id
+      WHERE rr.tenant_id=? AND rr.deleted_at IS NULL${scopeSql}`;
+    const baseParams = [req.tenantId, ...scopeParams];
+    const filters = []; const filterParams = [];
+    const status = String(req.query.status || '').toUpperCase();
+    if (status === 'ESCALATED') filters.push('rr.escalated_at IS NOT NULL');
+    else if (status && status !== 'ALL') { filters.push('rr.status = ?'); filterParams.push(status); }
+    if (req.query.course) { filters.push(`${course} = ?`); filterParams.push(String(req.query.course)); }
+    if (req.query.branch_key) { filters.push(`${branchKey} = ?`); filterParams.push(String(req.query.branch_key).toUpperCase()); }
+    if (req.query.owner) { filters.push(`${owner} = ?`); filterParams.push(String(req.query.owner)); }
+    if (req.query.sales) { filters.push('s.assigned_sales_name = ?'); filterParams.push(String(req.query.sales)); }
+    const term = String(req.query.q || '').trim().slice(0, 80).toLowerCase();
+    if (term) {
+      filters.push(`(s.name LIKE ? OR s.email LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ? OR ${course} LIKE ?)`);
+      const escaped = term.replace(/[\\%_]/g, match => `\\${match}`);
+      filterParams.push(...Array(5).fill(`%${escaped}%`));
+    }
+    const where = filters.length ? ` AND ${filters.join(' AND ')}` : '';
+    const limit = parseLimit(req.query.limit, 50, 200);
+    const offset = parseOffset(req.query.offset);
+    const [[[counted]], [pageIds], [byStatus], [courses], [branches], [owners], [salesNames]] = await Promise.all([
+      pool.query(`SELECT COUNT(*) AS n ${baseFrom}${where}`, [...baseParams, ...filterParams]),
+      pool.query(`SELECT rr.id ${baseFrom}${where} ORDER BY rr.created_at DESC, rr.id DESC LIMIT ? OFFSET ?`, [...baseParams, ...filterParams, limit, offset]),
+      pool.query(`SELECT rr.status AS status, COUNT(*) AS n, COALESCE(SUM(rr.escalated_at IS NOT NULL), 0) AS escalated ${baseFrom} GROUP BY rr.status`, baseParams),
+      pool.query(`SELECT DISTINCT ${course} AS v ${baseFrom} HAVING v IS NOT NULL ORDER BY v LIMIT 300`, baseParams),
+      pool.query(`SELECT DISTINCT ${branchKey} AS v ${baseFrom} HAVING v <> '' ORDER BY v`, baseParams),
+      pool.query(`SELECT DISTINCT ${owner} AS v ${baseFrom} HAVING v IS NOT NULL ORDER BY v LIMIT 300`, baseParams),
+      pool.query(`SELECT DISTINCT s.assigned_sales_name AS v ${baseFrom} AND s.assigned_sales_name IS NOT NULL AND s.assigned_sales_name <> '' ORDER BY v LIMIT 300`, baseParams),
+    ]);
+    const counts = { ALL: 0, ESCALATED: 0 };
+    for (const row of byStatus) { const key = String(row.status || '').toUpperCase(); counts[key] = (counts[key] || 0) + (Number(row.n) || 0); counts.ALL += Number(row.n) || 0; counts.ESCALATED += Number(row.escalated) || 0; }
+    const facets = { course: courses.map(r => r.v), branch: [...new Set(branches.map(r => String(r.v).toUpperCase()))], owner: owners.map(r => r.v), sales: salesNames.map(r => r.v) };
+    const ids = pageIds.map(row => row.id);
     // Everything the refunds screen shows, resolved here rather than by the
     // browser making a request per row: which course the refund is against and
     // what it cost, how much of it the customer has actually paid across all
     // their payments, who owns them in sales and in customer service, and how
     // much of the course they attended — a refund request from someone who
     // never attended is a different conversation from one at the halfway mark.
-    const [rows] = await pool.query(`
+    const [rows] = !ids.length ? [[]] : await pool.query(`
       SELECT rr.*, rr.admin_note AS admin_notes, rr.resolved_by AS handled_by,
              rr.resolved_at AS handled_at,
              s.name AS subscriber_name, s.email AS subscriber_email, s.phone AS subscriber_phone,
@@ -119,15 +163,18 @@ router.get('/api/admin/finance/refunds', requireAuth, requireAdminOrStaff, requi
       LEFT JOIN courses c ON c.id = COALESCE(p.course_id, rr.course_item) AND c.tenant_id=rr.tenant_id
       LEFT JOIN bundles b ON b.id = COALESCE(p.bundle_id, IF(rr.course_item LIKE 'bundle:%', SUBSTRING(rr.course_item, 8), NULL))
                          AND b.tenant_id=rr.tenant_id
-      WHERE rr.tenant_id=? AND rr.deleted_at IS NULL${scopeSql}
-      ORDER BY rr.created_at DESC LIMIT 500
-    `, [req.tenantId, ...scopeParams]);
-    res.json(rows.map(row => {
-      // JSON_OBJECT comes back already parsed from MariaDB, as text elsewhere.
-      const lastContact = tryJson(row.last_contact, null);
-      const { ticket_history: _history, ...rest } = row;
-      return { ...rest, last_contact: lastContact, contacts_count: Number(row.contacts_count) || 0, has_ticket_history: Boolean(Number(row.has_ticket_history)) };
-    }));
+      WHERE rr.tenant_id=? AND rr.deleted_at IS NULL${scopeSql} AND rr.id IN (?)
+      ORDER BY rr.created_at DESC, rr.id DESC
+    `, [req.tenantId, ...scopeParams, ids]);
+    res.json({
+      total: Number(counted?.n) || 0, counts, facets,
+      rows: rows.map(row => {
+        // JSON_OBJECT comes back already parsed from MariaDB, as text elsewhere.
+        const lastContact = tryJson(row.last_contact, null);
+        const { ticket_history: _history, ...rest } = row;
+        return { ...rest, last_contact: lastContact, contacts_count: Number(row.contacts_count) || 0, has_ticket_history: Boolean(Number(row.has_ticket_history)) };
+      }),
+    });
   } catch (e) {
     logger.error('[finance/refunds]', e.message);
     res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error', code: e.code });

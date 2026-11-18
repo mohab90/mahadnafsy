@@ -159,6 +159,8 @@ router.get('/api/admin/subscribers/stats', requireAuth, requireAdminOrStaff, req
     }
 
     const params = [req.tenantId, ...ADMIN_EMAILS, ...scopeParams];
+    // The counts (per branch, per course, the money by branch) take 1.5 s at production size: held 30 s per scope and query, dropped by the next write like the other figures.
+    const payload = await cached(`figures:subscribers-stats:${req.tenantId}:${scopeClause}:${JSON.stringify(params)}:${req.query.overview || ''}:${req.query.branchFigures || ''}:${cairoToday()}`, 30 * 1000, async () => {
     const [rows] = await pool.query(
       `SELECT COALESCE(NULLIF(s.branch, ''), '') AS branch, COUNT(*) AS cnt
          FROM subscribers s
@@ -248,7 +250,9 @@ router.get('/api/admin/subscribers/stats', requireAuth, requireAdminOrStaff, req
       }
     }
 
-    res.json({ total, byBranch, ...(overview || {}), ...(branchFigures ? { branchFigures } : {}) });
+    return { total, byBranch, ...(overview || {}), ...(branchFigures ? { branchFigures } : {}) };
+    });
+    res.json(payload);
   } catch (e) { logger.error('[route]', e.message); sendRouteError(res, e); }
 });
 
@@ -313,7 +317,7 @@ router.get('/api/admin/subscribers/count', requireAuth, requireAdminOrStaff, req
     const adminExclusions = ADMIN_EMAILS.length > 0
       ? `AND (s.email IS NULL OR s.email NOT IN (${ADMIN_EMAILS.map(() => '?').join(',')}))`
       : '';
-    const [rows] = await pool.query(
+    const [rows] = await cached(`figures:subscribers-count:${req.tenantId}:${scope.clause}:${JSON.stringify(scope.params)}:${branch.sql}:${JSON.stringify(branch.params)}`, 30 * 1000, () => pool.query(
       `SELECT ${ownedSql('clientStatus')} AS client_status,
               COUNT(*) AS cnt
          FROM subscribers s
@@ -322,7 +326,7 @@ router.get('/api/admin/subscribers/count', requireAuth, requireAdminOrStaff, req
         ) ${adminExclusions}
         GROUP BY client_status`,
       [req.tenantId, ...scope.params, ...branch.params, ...ADMIN_EMAILS.map(e => e.toLowerCase())]
-    );
+    ));
     const byStatus = {};
     let total = 0;
     for (const row of rows) { byStatus[row.client_status || ''] = Number(row.cnt); total += Number(row.cnt); }
@@ -669,13 +673,16 @@ async function staffClientsPage(req, sc) {
   const offset = parseOffset(req.query.offset || 0);
   const { rows, clients, catalogue } = await loadScopeClients(req, sc);
   const today = cairoToday();
-  const view = buildClientsView(clients, filters, {
+  const allBranches = String(req.staffRecord?.role || '').toLowerCase() === 'sales';
+  // The view (the matching ids, the tab counts and the figures over every client) is worked out for the filters, not for the page: a page turn, a reopen and the
+  // other tabs' counters read the one answer (0.6-1 s over 22,000 clients), held 15 s and dropped by the next write like the scope it is drawn from.
+  const view = await cached(`figures:staff-view:${tenantId}:${sc.where}:${JSON.stringify(sc.params)}:${JSON.stringify(filters)}:${allBranches}:${today}`, 15 * 1000, async () => buildClientsView(clients, filters, {
     today, catalogue,
     weekStart: addDaysToDateOnly(today, -new Date(`${today}T00:00:00Z`).getUTCDay()),
     monthStart: `${today.slice(0, 7)}-01`,
     // A rep's «عملائي» is every client they sold, whichever branch studies (the screen's isSalesStaff).
-    allBranches: String(req.staffRecord?.role || '').toLowerCase() === 'sales',
-  });
+    allBranches,
+  }));
   const rowById = new Map(rows.map(row => [row.id, row]));
   const pageRows = view.ids.slice(offset, offset + limit).map(id => rowById.get(id));
   return {
@@ -1398,6 +1405,9 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
         `SELECT DATE(${sqlCairoWall('p.date')}) AS day, COALESCE(SUM(${egp}), 0) AS egp ${base} AND ${GROUPS.paid} AND p.date >= ? AND p.date < ? GROUP BY day`,
         [...baseParams, weekStart, tomorrowStart]);
       out.tabs.daily = days.map(day => ({ day: safeDateOnly(day.day), egp: Number(day.egp) || 0 }));
+      // What the accepted payments came to in each currency, over the person's clients (the desk's «إيراد EGP / SAR» tiles).
+      const [byCurrency] = await pool.query(`SELECT COALESCE(NULLIF(p.currency, ''), 'EGP') AS currency, COALESCE(SUM(p.amount), 0) AS total ${base} AND ${GROUPS.paid} GROUP BY 1`, baseParams);
+      out.tabs.revenue = Object.fromEntries(byCurrency.map(row => [row.currency, Number(row.total) || 0]));
     }
     if (String(req.query.summary || '') === '1') {
       const today = cairoToday();

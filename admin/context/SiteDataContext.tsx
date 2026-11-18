@@ -487,6 +487,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     authUser, isHydratingRef, dbContentLoadedRef, lastCRMWriteRef,
     subscribersRef, leadsRef, wholeTablesRef, staffMembersRef, contentRef,
     setRemoteReady, setSubscribers, setLeads, setStaffMembers, setConsultations,
+    setCommunityPosts, setCommunityLibraryItems, setCommunityVideos, setCommunityEvents,
     setContent, setCourses, setBundles, setTherapists,
     setTestimonials, setCourseQuizzes, setLiveStreams, setExpenses, setActivityLogs,
     setOrders, setJoinUsApplications, setContactMessages, setDaqqiRounds,
@@ -503,39 +504,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // (four requests) its own bootstrap fetches again. The effect runs again when the account is known.
     if (authUser === undefined) return;
 
-    // The community, for the accounts whose route answers them — view_community.
-    //
-    // It was loaded "for all users" and the route has always required that
-    // permission, so for every other account it was a 403 on every page load:
-    // the single most refused request in the panel, measured across six roles.
-    //
-    // Only the community waits on it. This returned early for everyone else,
-    // and the catalogue load below sat after the return: no employee but an
-    // admin ever fetched the courses, so their panel named every course from
-    // whatever this browser had cached — or the demo seed. Wafaa's clients read
-    // «دبلومة العلاج النفسي» for courses they never bought.
-    const canReadCommunity = isAdmin
-      || (Array.isArray(authUser?.permissions) && authUser.permissions.includes('view_community'))
-      || authUser?.permissions === '*';
-
-    // Deferred 300ms to let critical auth/catalog load first.
-    if (canReadCommunity) setTimeout(() => {
-      Promise.allSettled([
-        mysqlCatalog.listCommunityPosts(),
-        mysqlCatalog.listCommunityLibrary(),
-        mysqlCatalog.listCommunityVideos(),
-        mysqlCatalog.listCommunityEvents(),
-      ]).then(([pRes, lRes, vRes, eRes]) => {
-        if (pRes.status === 'fulfilled' && pRes.value.length > 0)
-          setCommunityPosts((pRes.value as unknown as CommunityPostItem[]).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')));
-        if (lRes.status === 'fulfilled' && lRes.value.length > 0)
-          setCommunityLibraryItems(lRes.value as unknown as CommunityLibraryItem[]);
-        if (vRes.status === 'fulfilled' && vRes.value.length > 0)
-          setCommunityVideos(vRes.value as unknown as CommunityVideoItem[]);
-        if (eRes.status === 'fulfilled' && eRes.value.length > 0)
-          setCommunityEvents((eRes.value as unknown as CommunityEventItem[]).sort((a, b) => (b.eventDate || b.dateLabel || '').localeCompare(a.eventDate || a.dateLabel || '')));
-      }).catch(() => {});
-    }, 300);
+    // The community is an on-demand list (site-data-hooks/siteLists.ts): the screens that show it ask for it.
 
     // Load catalog for non-admin users in 2 sequential batches to avoid overwhelming DB connection pool.
     // Batch A (immediate): catalog data needed for home/courses pages.

@@ -34,7 +34,7 @@ test('عملائي has its own address, and the old addresses still land on it',
   assert.equal(aliases.urlForTab('online_clients'), 'my_clients');
   assert.equal(aliases.urlForTab('leads'), 'leads', 'a tab with no alias is its own address');
   for (const old of ['my_clients', 'subscribers', 'online_clients']) assert.equal(aliases.tabForUrl(old), 'online_clients', old);
-  assert.equal(aliases.tabForUrl('analytics'), 'kpi_dashboard', 'a page since merged into a hub');
+  assert.equal(aliases.tabForUrl('sales_planning'), 'sales_hub', 'a page since merged into a hub');
   assert.equal(aliases.tabForUrl('something_else'), 'something_else', 'an unknown segment is left as it is');
   assert.equal(aliases.tabForUrl(undefined), undefined);
 });

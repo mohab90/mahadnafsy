@@ -1,0 +1,90 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { normBranchKey } from '../../../unified-client/constants';
+import { afterPrint, type Row, type Stage } from './instituteCertificateRules';
+
+type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
+type Reply = { rows: Row[]; total: number; pages: number; counts: { all: number; downloaded: number; printed: number; byStage: Record<string, number> }; branches: string[] };
+
+/** The query string of one page of the list: the server filters, searches and counts over everything, fifty a page. */
+export const certificatesQuery = (filters: { page: number; q?: string; stage?: string; branch?: string; printed?: string; downloaded?: string }): string => {
+  const params = new URLSearchParams({ page: String(filters.page) });
+  if (filters.q) params.set('q', filters.q);
+  if (filters.stage) params.set('stage', filters.stage);
+  if (filters.branch) params.set('branch', filters.branch);
+  if (filters.printed) params.set('printed', filters.printed);
+  if (filters.downloaded) params.set('downloaded', filters.downloaded);
+  return params.toString();
+};
+
+/** The data and the actions of «شهادات المعهد»: the page, its filters and counts, the sync, the stage change and the print mark. */
+export function useInstituteCertificates(notify: Notify) {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [query, setQuery] = useState('');
+  const [stage, setStage] = useState('');
+  const [branch, setBranch] = useState('');
+  const [downloaded, setDownloaded] = useState('');
+  const [printed, setPrinted] = useState('');
+  const [page, setPage] = useState(1);
+  const [paging, setPaging] = useState({ total: 0, pages: 1 });
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [serverBranches, setServerBranches] = useState<string[]>([]);
+  const [searchText, setSearchText] = useState('');
+  useEffect(() => { const timer = setTimeout(() => { setSearchText(query.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [query]);
+  useEffect(() => { setPage(1); }, [stage, branch, downloaded, printed]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const reply = await mysqlAdmin.adminGet<Reply>(`/admin/institute-certificates?${certificatesQuery({ page, q: searchText, stage, branch, printed, downloaded })}`);
+      setRows(Array.isArray(reply.rows) ? reply.rows : []);
+      setPaging({ total: reply.total, pages: reply.pages });
+      setCounts({ all: reply.counts.all, downloaded: reply.counts.downloaded, printed: reply.counts.printed, ...reply.counts.byStage });
+      setServerBranches(reply.branches || []);
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر تحميل شهادات المعهد');
+    } finally { setLoading(false); }
+  }, [notify, page, searchText, stage, branch, printed, downloaded]);
+  useEffect(() => { void load(); }, [load]);
+
+  const sync = async () => {
+    setSyncing(true);
+    try {
+      const result = await mysqlAdmin.adminPost<{ issued: number }>('/admin/institute-certificates/sync', {});
+      notify('success', result.issued ? `اتصدرت ${result.issued} شهادة جديدة` : 'مفيش شهادات جديدة — القائمة محدّثة');
+      await load();
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر تحديث القائمة');
+    } finally { setSyncing(false); }
+  };
+
+  const move = async (row: Row, next: Stage) => {
+    setBusy(row.id);
+    try {
+      await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: next });
+      setRows(current => current.map(item => (item.id === row.id ? { ...item, status: next } : item)));
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر تغيير الحالة');
+    } finally { setBusy(''); }
+  };
+
+  // «أي شهادة اتطبعت في المعهد لازم يظهر عليها علامة»: every print from here is recorded (and READY moves to «اتطبعت»).
+  const markPrinted = async (row: Row, mode: 'full' | 'form') => {
+    try {
+      await mysqlAdmin.adminPost(`/admin/institute-certificates/${encodeURIComponent(row.id)}/printed`, { mode });
+      const now = new Date().toISOString();
+      setRows(current => current.map(item => (item.id === row.id ? afterPrint(item, now) : item)));
+    } catch { /* the print is already open; the mark can be missed, the paper cannot */ }
+  };
+
+  const branches = useMemo(() => [...new Set(serverBranches.map(key => normBranchKey(key || '')).filter(Boolean))], [serverBranches]);
+
+  return {
+    rows, loading, syncing, busy, counts, branches, page, setPage, paging,
+    filters: { query, setQuery, stage, setStage, branch, setBranch, downloaded, setDownloaded, printed, setPrinted },
+    load, sync, move, markPrinted,
+  };
+}

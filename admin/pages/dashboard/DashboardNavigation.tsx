@@ -10,6 +10,7 @@ import {
 
 import { useAuth } from '../../context/AuthContext';
 import { DokkiLateBadge } from './DokkiLateBadge';
+import { HrRequestsBadge } from './HrRequestsBadge';
 import { useSiteData } from '../../context/SiteDataContext';
 import MessagesBell from './MessagesBell';
 import { useAccess } from '../../hooks/useAccess';
@@ -351,6 +352,7 @@ export function DashboardNavigation(props: Props) {
         <Icon size={14} className="flex-shrink-0" />
         <span className="truncate flex-1">{item.label}</span>
         {item.key === 'daqqi_team' && <DokkiLateBadge />}
+        {item.key === 'hr_requests' && <HrRequestsBadge />}
         {item.key === 'financial' && pendingProofsCount > 0 && (
           <span className="bg-amber-500 text-white text-[10px] font-extrabold rounded-full px-1.5 leading-[18px] min-w-[18px] text-center flex-shrink-0">
             {pendingProofsCount}
@@ -548,7 +550,7 @@ export function DashboardNavigation(props: Props) {
                   { key: 'whatsapp_web', label: 'واتسابي', icon: MessageCircle },
                   // الاستردادات live inside مدفوعاتي now, in its design.
                   { key: 'orders', label: 'مدفوعاتي', icon: CreditCard },
-                  { key: 'overview', label: 'إحصائياتي', icon: BarChart3 },
+                  { key: 'staff_performance', label: 'إحصائياتي', icon: BarChart3 },
                 ]}
                 activeTab={activeTab} setActiveTab={setActiveTab}
                 currentStaff={currentStaff} salesDataLoading={salesDataLoading}
@@ -657,7 +659,7 @@ export function DashboardNavigation(props: Props) {
                   { group: 'collection', label: 'التحصيل والتقارير', icon: BarChart3, items: [
                     { key: 'online_hub', label: 'فريق التحصيل', icon: Monitor },
                     { key: 'financial', label: 'التقارير المالية', icon: BarChart3 },
-                    { key: 'overview', label: 'إحصائيات', icon: BarChart3 },
+                    { key: 'staff_performance', label: 'إحصائيات', icon: BarChart3 },
                     { key: 'activity', label: 'سجل النشاط', icon: Activity },
                   ] },
                 ]}
@@ -679,7 +681,7 @@ export function DashboardNavigation(props: Props) {
                     { key: 'registrations', label: 'التسجيلات', icon: UserPlus },
                     { key: 'refund_requests', label: 'طلبات الاسترداد', icon: RotateCcw },
                     { key: 'orders', label: 'الطلبات والمدفوعات', icon: CreditCard },
-                    { key: 'overview', label: 'إحصائيات', icon: BarChart3 },
+                    { key: 'staff_performance', label: 'إحصائيات', icon: BarChart3 },
                   ]}
                   activeTab={activeTab} setActiveTab={setActiveTab}
                   currentStaff={currentStaff} salesDataLoading={salesDataLoading}

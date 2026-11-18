@@ -3,6 +3,7 @@ const { Router } = require('express');
 const router = Router();
 const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
 const { writeAuditEvent } = require('../../lib/auditTrail');
+const { parseLimit, parseOffset } = require('../../lib/helpers');
 const { financialRecordMatches, resolveFinancialScope } = require('../../lib/financialScope');
 const { dateOnlyInTimeZone } = require('../../lib/dates');
 const { requireHr, staffInReach, staffReachSql, outOfReach, notifyBranchManagers } = require('../../lib/branchHr');
@@ -39,12 +40,23 @@ router.get('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireAn
     const params = [req.tenantId];
     const reach = staffReachSql(req.hrReach, 's');
     sql += reach.sql; params.push(...reach.params);
+    // The counts by status over everyone in reach, before the filters narrow the list.
+    const reachSql = sql; const reachParams = [...params];
     if (staff_id) { sql += ' AND a.staff_id=?'; params.push(staff_id); }
     if (status)   { sql += ' AND a.status=?';   params.push(status); }
-    // Newest 500: the inbox asks for ?status=PENDING, so what is waiting is never behind a page of history.
-    sql += ' ORDER BY a.created_at DESC LIMIT 500';
-    const [rows] = await pool.query(sql, params);
-    res.json(rows);
+    // ?paged=1 answers { rows, total, counts } a page at a time (?limit= default 50, most 200, ?offset=): the lists held the newest 500 and the screens counted those.
+    const paged = req.query.paged === '1';
+    const limit = paged ? parseLimit(req.query.limit, 50, 200) : 500;
+    const offset = paged ? parseOffset(req.query.offset) : 0;
+    // The newest first: the inbox asks for ?status=PENDING, so what is waiting is never behind a page of history.
+    const [rows] = await pool.query(`${sql} ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?`, [...params, limit, offset]);
+    if (!paged) return res.json(rows);
+    const from = s => s.slice(s.indexOf('FROM salary_advances a'));
+    const [[[total]], [byStatus]] = await Promise.all([
+      pool.query(`SELECT COUNT(*) AS n ${from(sql)}`, params),
+      pool.query(`SELECT a.status AS status, COUNT(*) AS n ${from(reachSql)} GROUP BY a.status`, reachParams),
+    ]);
+    res.json({ rows, total: Number(total.n) || 0, counts: Object.fromEntries(byStatus.map(row => [row.status, Number(row.n) || 0])) });
   } catch (e) { hrError(res, e); }
 });
 
@@ -111,6 +123,9 @@ router.get('/api/admin/finance/salary-advances', requireAuth, requireAdminOrStaf
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
     const branchSql = scope.branchId ? ' AND s.branch_id=?' : '';
+    // ?paged=1: { rows, total, counts } a page at a time (?limit= default 50, most 200, ?offset=); the counts are by status over everything in reach.
+    const paged = req.query.paged === '1';
+    const reach = scope.branchId ? [req.tenantId, scope.branchId] : [req.tenantId];
     const [rows] = await pool.query(
       `SELECT a.id,a.staff_id,a.amount,a.recovered_amount,a.currency,a.reason,a.status,
               a.deduct_month,a.deduct_year,a.approved_at,a.disbursed_at,
@@ -122,11 +137,16 @@ router.get('/api/admin/finance/salary-advances', requireAuth, requireAdminOrStaf
          JOIN staff s ON s.id=a.staff_id AND s.tenant_id=a.tenant_id
          LEFT JOIN staff ap ON ap.id=a.approved_by AND ap.tenant_id=a.tenant_id
         WHERE a.tenant_id=? AND a.status IN ('APPROVED','DISBURSED','DEDUCTED')${branchSql}
-        ORDER BY FIELD(a.status,'APPROVED','DISBURSED','DEDUCTED'),a.created_at DESC
-        LIMIT 500`,
-      scope.branchId ? [req.tenantId, scope.branchId] : [req.tenantId],
+        ORDER BY FIELD(a.status,'APPROVED','DISBURSED','DEDUCTED'),a.created_at DESC,a.id DESC
+        LIMIT ? OFFSET ?`,
+      [...reach, paged ? parseLimit(req.query.limit, 50, 200) : 500, paged ? parseOffset(req.query.offset) : 0],
     );
-    res.json(rows);
+    if (!paged) return res.json(rows);
+    const [byStatus] = await pool.query(
+      `SELECT a.status AS status, COUNT(*) AS n FROM salary_advances a JOIN staff s ON s.id=a.staff_id AND s.tenant_id=a.tenant_id
+        WHERE a.tenant_id=? AND a.status IN ('APPROVED','DISBURSED','DEDUCTED')${branchSql} GROUP BY a.status`, reach);
+    const counts = Object.fromEntries(byStatus.map(row => [row.status, Number(row.n) || 0]));
+    res.json({ rows, total: Object.values(counts).reduce((sum, n) => sum + n, 0), counts });
   } catch (e) {
     logger.error('[finance/salary-advances]', e.message);
     res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error', code: e.code });
@@ -371,9 +391,14 @@ router.get('/api/admin/hr/disciplinary', requireAuth, requireAdminOrStaff, requi
       WHERE d.tenant_id=?`;
     const params = [req.tenantId];
     if (staff_id) { sql += ' AND d.staff_id=?'; params.push(staff_id); }
-    sql += ' ORDER BY d.created_at DESC LIMIT 500';
-    const [rows] = await pool.query(sql, params);
-    res.json(rows);
+    // ?paged=1 answers { rows, total, counts } a page at a time (?limit= default 50, most 200, ?offset=): the lists held the newest 500 and the screens counted those.
+    const paged = req.query.paged === '1';
+    const [rows] = await pool.query(`${sql} ORDER BY d.created_at DESC, d.id DESC LIMIT ? OFFSET ?`, [...params, paged ? parseLimit(req.query.limit, 50, 200) : 500, paged ? parseOffset(req.query.offset) : 0]);
+    if (!paged) return res.json(rows);
+    const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${sql.slice(sql.search(/FROM (disciplinary_records|employee_documents) d/))}`, params);
+    // How many are open, over every record (not the staff filter, not the page).
+    const [[open]] = await pool.query("SELECT COUNT(*) AS n FROM disciplinary_records WHERE tenant_id=? AND status='open'", [req.tenantId]);
+    res.json({ rows, total: Number(total.n) || 0, counts: { open: Number(open.n) || 0 } });
   } catch (e) { hrError(res, e); }
 });
 
@@ -543,9 +568,12 @@ router.get('/api/admin/hr/documents', requireAuth, requireAdminOrStaff, requireP
       WHERE d.tenant_id=? AND d.deleted_at IS NULL`;
     const params = [req.tenantId];
     if (staff_id) { sql += ' AND d.staff_id=?'; params.push(staff_id); }
-    sql += ' ORDER BY d.created_at DESC LIMIT 500';
-    const [rows] = await pool.query(sql, params);
-    res.json(rows);
+    // ?paged=1 answers { rows, total, counts } a page at a time (?limit= default 50, most 200, ?offset=): the lists held the newest 500 and the screens counted those.
+    const paged = req.query.paged === '1';
+    const [rows] = await pool.query(`${sql} ORDER BY d.created_at DESC, d.id DESC LIMIT ? OFFSET ?`, [...params, paged ? parseLimit(req.query.limit, 50, 200) : 500, paged ? parseOffset(req.query.offset) : 0]);
+    if (!paged) return res.json(rows);
+    const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${sql.slice(sql.search(/FROM (disciplinary_records|employee_documents) d/))}`, params);
+    res.json({ rows, total: Number(total.n) || 0 });
   } catch (e) { hrError(res, e); }
 });
 

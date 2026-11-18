@@ -35,7 +35,7 @@ test('the bar picks the first N shown and says how many are chosen', () => {
 });
 
 test('the sheet is the client\'s whole row and ends with the picture links', () => {
-  for (const [file, last] of [['CertRequestsTab.tsx', 'CERT_EXPORT_COLUMNS'], ['InstituteCertificatesPanel.tsx', 'EXPORT_COLUMNS']]) {
+  for (const [file, last] of [['CertRequestsTab.tsx', 'CERT_EXPORT_COLUMNS'], ['institute-certificates/instituteCertificateRules.ts', 'EXPORT_COLUMNS']]) {
     const source = read(`${TABS}/${file}`);
     const columns = source.slice(source.indexOf(`const ${last}`));
     const keys = [...columns.slice(0, columns.indexOf('];')).matchAll(/key: '(\w+)'/g)].map(match => match[1]);

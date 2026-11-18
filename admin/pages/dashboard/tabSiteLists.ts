@@ -16,16 +16,8 @@ import { SITE_LISTS, type SiteList } from '../../context/site-data-hooks/siteLis
  * screen is reported by tools/dashboard-tab-audit.mjs.
  */
 export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
-  // الرئيسية: every count on it comes from leads/stats, subscribers/stats and
-  // overview/revenue. The newest leads and the lists behind each card are
-  // fetched when they are shown; «التقارير التفصيلية» loads its own lists when
-  // it is opened (AnalyticsTab calls useEnsureSiteLists).
-  overview: [],
   // Server reports end to end (/admin/reports/*, /admin/kpi/*).
-  management_reports: [],
-  kpi_dashboard: [],
   management_hub: [],
-  presence_now: [],
   // Reads /admin/consultations itself; the consultations list it shares comes
   // with the panel.
   consultations: [],
@@ -79,6 +71,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   daqqi_attendance: [],
   // HR, the inboxes and the service desks read their own endpoints.
   hr: [],
+  hr_requests: [],
   branch_hr: [],
   offboarding: [],
   interviews: [],
@@ -115,7 +108,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   discounts: ['discounts'],
   quizzes: ['courseQuizzes'],
   live_streams: ['liveStreams'],
-  community: [],
+  community: ['community'], // the posts, the library, the videos and the events are one on-demand list (siteLists.ts)
   // The site's pages and settings: content, which comes with the panel.
   content_hub: [],
   footer_settings: [],

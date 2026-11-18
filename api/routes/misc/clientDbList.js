@@ -56,8 +56,10 @@ function populations(req) {
   const range = leadScope(req, 'l');
   if (!range.none && holds('view_leads')) {
     // Not the ones that became clients, are archived, hidden or merged, nor a person already a client by number (the screen drew them once).
+    const base = `l.deleted_at IS NULL AND l.hidden = 0 AND l.merged_into_lead_id IS NULL AND l.status NOT IN ${CONVERTED_SQL} AND l.status <> 'archived'${range.sql}`;
     out.lead = {
-      where: `l.deleted_at IS NULL AND l.hidden = 0 AND l.merged_into_lead_id IS NULL AND l.status NOT IN ${CONVERTED_SQL} AND l.status <> 'archived'${range.sql}
+      base,
+      where: `${base}
               AND NOT EXISTS (SELECT 1 FROM subscribers s2 WHERE s2.tenant_id = l.tenant_id AND s2.deleted_at IS NULL AND l.phone_digits <> '' AND s2.phone_digits = l.phone_digits COLLATE utf8mb4_unicode_ci)`,
       params: range.params,
     };
@@ -78,6 +80,21 @@ function populations(req) {
   return out;
 }
 
+/**
+ * How many leads the population holds under `filters` (SQL over alias l, with its params): the leads that are not clients by number, counted as all of them less those a client
+ * shares a number with. Asking every one of 550,000 leads whether a client has its number (NOT EXISTS) took 8 s; the clients' numbers are walked into the leads' phone index
+ * instead (1.8 s). The rows themselves keep the NOT EXISTS: a page stops after its first rows.
+ */
+function leadCount(req, pop, filters = '', params = []) {
+  const extra = filters ? ` AND ${filters}` : '';
+  const sql = `SELECT
+      (SELECT COUNT(*) FROM leads l WHERE l.tenant_id = ? AND ${pop.lead.base}${extra})
+    - (SELECT STRAIGHT_JOIN COUNT(*) FROM (SELECT DISTINCT phone_digits COLLATE utf8mb4_unicode_ci AS pd FROM subscribers WHERE tenant_id = ? AND deleted_at IS NULL AND phone_digits <> '') sd
+         JOIN leads l ON l.tenant_id = ? AND l.phone_digits = sd.pd WHERE ${pop.lead.base}${extra}) AS total`;
+  const own = [...pop.lead.params, ...params];
+  return { sql, params: [req.tenantId, ...own, req.tenantId, req.tenantId, ...own] };
+}
+
 router.get('/api/admin/client-db/summary', requireAuth, requireAdminOrStaff, requirePermission('view_client_db'), async (req, res) => {
   try {
     const pop = populations(req);
@@ -88,7 +105,7 @@ router.get('/api/admin/client-db/summary', requireAuth, requireAdminOrStaff, req
         `SELECT COUNT(*) AS total, COALESCE(SUM(${subTypeSql('s')} = 'online'), 0) AS online, COALESCE(SUM(${subTypeSql('s')} = 'daqqi'), 0) AS daqqi,
                 COALESCE(SUM(${subTypeSql('s')} = 'regular'), 0) AS regular
            FROM subscribers s WHERE s.tenant_id = ? AND ${pop.subscriber.where}`, [req.tenantId, ...pop.subscriber.params]) : [[{ total: 0, online: 0, daqqi: 0, regular: 0 }]],
-      pop.lead ? pool.query(`SELECT COUNT(*) AS total FROM leads l WHERE l.tenant_id = ? AND ${pop.lead.where}`, [req.tenantId, ...pop.lead.params]) : [[{ total: 0 }]],
+      pop.lead ? (() => { const counted = leadCount(req, pop); return pool.query(counted.sql, counted.params); })() : [[{ total: 0 }]],
       pop.registration ? pool.query(`SELECT COUNT(*) AS total FROM users u WHERE u.tenant_id = ? AND ${pop.registration.where}`, [req.tenantId, ...pop.registration.params]) : [[{ total: 0 }]],
       // The leads the total leaves out, so a number that looks short can be read: hidden, archived, merged, become clients.
       pop.lead ? pool.query(
@@ -155,13 +172,28 @@ router.get('/api/admin/client-db/page', requireAuth, requireAdminOrStaff, requir
       if (type === 'lead_local') filters.push("l.client_type LIKE '%LOCAL%'");
       if (type === 'lead_intl') filters.push("l.client_type LIKE '%INTL%'");
       if (branch) { filters.push("UPPER(COALESCE(l.branch, '')) = ?"); params.push(branch); }
-      if (q) { const match = personMatch(q, 'l'); filters.push(match.sql); params.push(...match.params); }
+      const match = q ? personMatch(q, 'l', { indexedText: true }) : null;
+      const others = filters.length ? ` AND ${filters.join(' AND ')}` : '';
+      const otherParams = [...params];
+      if (match) { filters.push(match.sql); params.push(...match.params); }
+      const columns = `SELECT 'lead' AS kind, l.id COLLATE utf8mb4_unicode_ci AS id, l.client_code COLLATE utf8mb4_unicode_ci AS client_code, l.name COLLATE utf8mb4_unicode_ci AS name, l.phone COLLATE utf8mb4_unicode_ci AS phone, l.email COLLATE utf8mb4_unicode_ci AS email, l.branch COLLATE utf8mb4_unicode_ci AS branch,
+                     l.client_type COLLATE utf8mb4_unicode_ci AS client_type, l.status COLLATE utf8mb4_unicode_ci AS status, l.created_at, COALESCE(l.assigned_sales_name, '') COLLATE utf8mb4_unicode_ci AS sales_name`;
       parts.push({
+        // A search that most leads match is answered by walking the date index until the page is full (3 ms); one that few match by reading the matching ids from the search index
+        // first (the date walk would read every lead to find none). The count, known before the page is read, tells which (index.js below).
+        dense: q && order.leadIndex ? {
+          sql: `${columns} FROM leads l FORCE INDEX (idx_leads_tenant_hidden_created_id) WHERE l.tenant_id = ? AND ${pop.lead.where}${filters.length ? ` AND ${filters.join(' AND ')}` : ''}`,
+          params: [req.tenantId, ...pop.lead.params, ...params],
+        } : null,
+        sparse: q ? {
+          sql: `${columns} FROM leads l WHERE l.tenant_id = ? AND l.id IN (SELECT l.id FROM leads l WHERE l.tenant_id = ? AND ${match.sql}) AND ${pop.lead.where}${others}`,
+          params: [req.tenantId, req.tenantId, ...match.params, ...pop.lead.params, ...otherParams],
+        } : null,
         alias: 'l',
-        sql: `SELECT 'lead' AS kind, l.id COLLATE utf8mb4_unicode_ci AS id, l.client_code COLLATE utf8mb4_unicode_ci AS client_code, l.name COLLATE utf8mb4_unicode_ci AS name, l.phone COLLATE utf8mb4_unicode_ci AS phone, l.email COLLATE utf8mb4_unicode_ci AS email, l.branch COLLATE utf8mb4_unicode_ci AS branch,
-                     l.client_type COLLATE utf8mb4_unicode_ci AS client_type, l.status COLLATE utf8mb4_unicode_ci AS status, l.created_at, COALESCE(l.assigned_sales_name, '') COLLATE utf8mb4_unicode_ci AS sales_name
+        sql: `${columns}
                 FROM leads l${order.leadIndex && !q && !branch && ['all', 'lead'].includes(type) ? ' FORCE INDEX (idx_leads_tenant_hidden_created_id)' : ''} WHERE l.tenant_id = ? AND ${pop.lead.where}${filters.length ? ` AND ${filters.join(' AND ')}` : ''}`,
         params: [req.tenantId, ...pop.lead.params, ...params],
+        count: leadCount(req, pop, filters.join(' AND '), params),
       });
     }
     if (pop.registration && !course && !branch && ['all', 'registration'].includes(type)) {
@@ -184,9 +216,13 @@ router.get('/api/admin/client-db/page', requireAuth, requireAdminOrStaff, requir
     // took 5 s at 600,000 leads. A page needs only the first offset + limit rows of each.
     if (offset + limit > DEEP_MAX) return res.status(400).json({ error: 'الصفحة بعيدة — ضيّق البحث أو استخدم الفلاتر', code: 'PAGE_TOO_DEEP' });
     const counts = await Promise.all(parts.map(part => remembered(JSON.stringify(['count', req.tenantId, part.sql, part.params]),
-      async () => Number((await pool.query(`SELECT COUNT(*) AS total FROM (${part.sql}) t`, part.params))[0][0].total) || 0)));
-    const reads = await Promise.all(parts.map((part, index) => (counts[index] === 0 ? [] : pool.query(
-      `${part.sql} ORDER BY ${order.by(part.alias)} LIMIT ?`, [...part.params, offset + limit]).then(([rows]) => rows))));
+      async () => Number((await (part.count ? pool.query(part.count.sql, part.count.params) : pool.query(`SELECT COUNT(*) AS total FROM (${part.sql}) t`, part.params)))[0][0].total) || 0)));
+    const DENSE_FROM = 20000;
+    const reads = await Promise.all(parts.map((part, index) => {
+      if (counts[index] === 0) return [];
+      const chosen = part.sparse && (counts[index] < DENSE_FROM || !part.dense) ? part.sparse : (part.dense && counts[index] >= DENSE_FROM ? part.dense : part);
+      return pool.query(`${chosen.sql} ORDER BY ${order.by(part.alias)} LIMIT ?`, [...chosen.params, offset + limit]).then(([rows]) => rows);
+    }));
     const count = { total: counts.reduce((sum, value) => sum + value, 0) };
     const page = reads.flat().sort(order.compare).slice(offset, offset + limit);
 

@@ -34,6 +34,9 @@ const money = (value: unknown, currency = 'EGP') => `${num(value).toLocaleString
  */
 export function StaffRefundsSection({ lookup, notify }: { lookup: (term: string) => Promise<SubscriberItem[]>; notify: Notify }) {
   const [rows, setRows] = useState<Refund[]>([]);
+  // GET /admin/finance/refunds answers a page with the database's counts (the open ones are counted over every request in reach, not the ones on screen).
+  const [total, setTotal] = useState(0);
+  const [open, setOpen] = useState(0);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState('');
@@ -41,15 +44,26 @@ export function StaffRefundsSection({ lookup, notify }: { lookup: (term: string)
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/admin/finance/refunds', { credentials: 'include', headers: adminAuthHeaders() });
-      const payload = await response.json().catch(() => []);
+      const response = await fetch('/api/admin/finance/refunds?limit=50', { credentials: 'include', headers: adminAuthHeaders() });
+      const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload?.error || 'تعذر تحميل الاستردادات');
-      setRows(Array.isArray(payload) ? payload : []);
+      setRows(Array.isArray(payload.rows) ? payload.rows : []);
+      setTotal(Number(payload.total) || 0);
+      setOpen((Number(payload.counts?.PENDING) || 0) + (Number(payload.counts?.HANDLING) || 0));
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل الاستردادات');
     } finally { setLoading(false); }
   }, [notify]);
   useEffect(() => { void load(); }, [load]);
+  const loadMore = async () => {
+    try {
+      const response = await fetch(`/api/admin/finance/refunds?limit=50&offset=${rows.length}`, { credentials: 'include', headers: adminAuthHeaders() });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error || 'تعذر تحميل الاستردادات');
+      setRows(current => [...current, ...(Array.isArray(payload.rows) ? payload.rows : [])]);
+      setTotal(Number(payload.total) || 0);
+    } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تحميل الاستردادات'); }
+  };
 
   const act = async (row: Refund, kind: 'handling' | 'escalate') => {
     const note = await promptDialog(kind === 'handling' ? 'اكتب اللي عملته في الطلب:' : 'رفع الطلب للإدارة — اكتب السبب:');
@@ -71,7 +85,6 @@ export function StaffRefundsSection({ lookup, notify }: { lookup: (term: string)
     } finally { setBusy(''); }
   };
 
-  const open = useMemo(() => rows.filter(row => ['PENDING', 'HANDLING'].includes(String(row.status).toUpperCase())).length, [rows]);
 
   return (
     <div className="space-y-3">
@@ -135,6 +148,13 @@ export function StaffRefundsSection({ lookup, notify }: { lookup: (term: string)
               </div>
             );
           })}
+        </div>
+      )}
+      {rows.length < total && (
+        <div className="flex justify-center">
+          <button type="button" onClick={() => void loadMore()} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50">
+            عرض تانيين — معروض {rows.length.toLocaleString('ar-EG-u-nu-latn')} من {total.toLocaleString('ar-EG-u-nu-latn')}
+          </button>
         </div>
       )}
       {adding && <AddRefundModal lookup={lookup} notify={notify} onClose={() => setAdding(false)} onCreated={() => void load()} />}

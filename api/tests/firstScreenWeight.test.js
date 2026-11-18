@@ -13,13 +13,14 @@ const path = require('node:path');
 
 const read = rel => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8').replace(/\r\n/g, '\n');
 
-test('the admin does not wait for the consultations before it draws', () => {
+test('the admin does not load the consultations or the community at sign-in: the screens that list them ask (siteLists.ts)', () => {
   const runtime = read('admin/context/site-data-hooks/useAdminDataRuntime.ts');
-  const firstWave = runtime.slice(runtime.indexOf('const [staffRes, contentRes]'), runtime.indexOf('clearTimeout(safetyTimer);\n        isHydratingRef.current = false;'));
+  const firstWave = runtime.slice(runtime.indexOf('const [staffRes, contentRes]'), runtime.indexOf('clearTimeout(safetyTimer);'));
   assert.ok(firstWave.includes('listAllStaff') && firstWave.includes('getContent'), 'the staff and the content are what every screen leans on');
-  assert.ok(!firstWave.includes('listAllConsultations'), 'the consultations are the second wave\'s');
-  assert.match(runtime, /const \[consultsRes, coursesRes, bundlesRes, therapistsRes, notificationsRes\] = await Promise\.allSettled/);
-  assert.ok(runtime.includes("if (consultsRes.status === 'fulfilled') setConsultations("), 'and they still land in the context');
+  const boot = runtime.slice(runtime.indexOf('void (async () => {'), runtime.indexOf('const fetchList = useCallback'));
+  assert.ok(!boot.includes('listAllConsultations') && !boot.includes('listCommunityPosts'), 'neither list is fetched with the panel');
+  assert.match(runtime, /case 'consultations': \{[\s\S]*setConsultations\(/, 'the consultations still land in the context when a screen asks');
+  assert.match(runtime, /case 'community': \{[\s\S]*setCommunityPosts\(/, 'and the community');
 });
 
 test('the resize helper is shared, and every admin list thumbnail goes through it', () => {

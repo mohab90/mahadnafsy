@@ -94,26 +94,6 @@ test('the video count is gated on the same permission the screen checks', () => 
   }
 });
 
-test('the collection target is only fetched by the roles whose screen shows it', () => {
-  const overview = codeOnly(read('admin/pages/dashboard/tabs/OverviewTab.tsx'));
-
-  
-  
-  
-
-  // The premise: the endpoint is behind view_leads or the online team's own
-  // keys (8 Oct 2026: «فريق الأونلاين والتحصيل» reads it too), and the roles
-  // that were seeing the error really do lack all three.
-  const sales = codeOnly(read('api/routes/analytics/sales.js'));
-  
-  const canRead = new Set([...holders('view_leads'), ...holders('manage_subscribers'), ...holders('view_perf_online')]);
-  const affected = holders('view_dashboard').filter(role => !canRead.has(role));
-  // support since «ميشوفش العملاء المحتملين»; its bar has no overview.
-  // support reads the targets now, through the online team's keys; its
-  // overview still does not ask for the collection one.
-  assert.deepEqual(affected.sort(), ['accountant', 'expert', 'hr', 'instructor', 'other', 'trainer']);
-});
-
 test('there is one payment screen, and every booking button opens it', () => {
   // A payment form is recognisable by its draft: the booking type is the field
   // that only a booking/payment form has. Exactly one module may declare it.

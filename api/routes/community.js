@@ -101,8 +101,9 @@ router.get('/api/admin/community/posts', requireAuth, requireAdminOrStaff, requi
               featured, pinned, likes, status, created_at,
               (SELECT COUNT(*) FROM community_post_comments c
                WHERE c.tenant_id=community_posts.tenant_id AND c.post_id=community_posts.id) AS comments
-       FROM community_posts WHERE tenant_id=? ORDER BY (status='pending') DESC, created_at DESC LIMIT 500`,
-      [req.tenantId]
+       FROM community_posts WHERE tenant_id=? ORDER BY (status='pending') DESC, created_at DESC LIMIT ?`,
+      // ?limit= for a screen that shows a few (the overview card); the moderation screen takes up to 500, the newest and the pending first.
+      [req.tenantId, Math.min(Math.max(parseInt(req.query.limit, 10) || 500, 1), 500)]
     );
     res.json(await attachComments(rows, req.tenantId));
   } catch (e) {

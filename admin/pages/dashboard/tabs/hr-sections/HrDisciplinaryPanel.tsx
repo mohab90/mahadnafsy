@@ -59,6 +59,8 @@ const emptyDraft = () => ({
 
 export default function HrDisciplinaryPanel({ staff, notify }: { staff: StaffMember[]; notify: Notify }) {
   const [records, setRecords] = useState<Record_[]>([]);
+  const [recordsTotal, setRecordsTotal] = useState(0);
+  const [openCount, setOpenCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -68,8 +70,10 @@ export default function HrDisciplinaryPanel({ staff, notify }: { staff: StaffMem
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const rows = await mysqlAdmin.adminGet<Record_[]>('/admin/hr/disciplinary');
-      setRecords(Array.isArray(rows) ? rows : []);
+      const page = await mysqlAdmin.adminGet<{ rows: Record_[]; total: number; counts: { open: number } }>('/admin/hr/disciplinary?paged=1&limit=50');
+      setRecords(Array.isArray(page.rows) ? page.rows : []);
+      setRecordsTotal(Number(page.total) || 0);
+      setOpenCount(Number(page.counts?.open) || 0);
     } catch {
       notify('error', 'تعذر تحميل السجلات التأديبية');
     } finally { setLoading(false); }
@@ -80,7 +84,13 @@ export default function HrDisciplinaryPanel({ staff, notify }: { staff: StaffMem
     () => (staffFilter ? records.filter(r => r.staff_id === staffFilter) : records),
     [records, staffFilter]
   );
-  const openCount = records.filter(r => r.status === 'open').length;
+  const loadMore = async () => {
+    try {
+      const page = await mysqlAdmin.adminGet<{ rows: Record_[]; total: number }>(`/admin/hr/disciplinary?paged=1&limit=50&offset=${records.length}`);
+      setRecords(current => [...current, ...(Array.isArray(page.rows) ? page.rows : [])]);
+      setRecordsTotal(Number(page.total) || 0);
+    } catch { notify('error', 'تعذر تحميل السجلات التأديبية'); }
+  };
 
   const issue = async () => {
     if (!draft.staff_id) { notify('error', 'اختر الموظف أولاً'); return; }
@@ -222,6 +232,13 @@ export default function HrDisciplinaryPanel({ staff, notify }: { staff: StaffMem
               </div>
             );
           })}
+        </div>
+      )}
+      {records.length < recordsTotal && (
+        <div className="flex justify-center">
+          <button type="button" onClick={() => void loadMore()} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50">
+            عرض تانيين — معروض {records.length.toLocaleString('ar-EG-u-nu-latn')} من {recordsTotal.toLocaleString('ar-EG-u-nu-latn')}
+          </button>
         </div>
       )}
     </div>

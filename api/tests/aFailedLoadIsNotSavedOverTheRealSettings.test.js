@@ -36,14 +36,6 @@ test('settings forms do not save until the saved settings have been read', () =>
 
 
 
-test('«عملاء متصلون الآن» is fed from the presence endpoint', () => {
-  const dashboard = dashboardSource();
-  
-  
-  assert.ok(dashboard.indexOf('const activeTab = ') < dashboard.indexOf('mysqlAdmin.getOnlineUsers()'), 'read after activeTab exists');
-  
-});
-
 test('a ticket contact whose follow-up step fails says which step did not happen', () => {
   const form = read('admin/pages/dashboard/tabs/TicketContact.tsx');
   const save = form.slice(form.indexOf('const save = async'), form.indexOf('const base = '));

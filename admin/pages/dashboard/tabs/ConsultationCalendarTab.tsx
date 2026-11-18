@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ConsultationTimingBadge } from '../../../components/ConsultationTimingBadge';
 import { useCrmData } from '../../../context/siteDataSlices';
+import { useEnsureSiteLists } from '../../../context/SiteDataContext';
 import { CAIRO_TIME_ZONE, cairoDateOnly } from '../../../../shared/cairoDate';
 
 
@@ -33,6 +34,7 @@ function getFirstDayOfMonth(year: number, month: number) {
 
 export default function ConsultationCalendarTab() {
   const { consultations, staffMembers } = useCrmData();
+  useEnsureSiteLists(['consultations']);
   const today = new Date();
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());

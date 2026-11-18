@@ -35,7 +35,7 @@ async function call(method, route, { id, body = {}, query = {}, staff = ACCOUNTS
   }
   return res;
 }
-const list = async (staff, query) => { const res = await call('get', '/api/admin/finance/refunds', { staff, query }); assert.equal(res.statusCode, 200, JSON.stringify(res.body)); return res.body; };
+const list = async (staff, query) => { const res = await call('get', '/api/admin/finance/refunds', { staff, query }); assert.equal(res.statusCode, 200, JSON.stringify(res.body)); return res.body.rows; };
 
 async function clean() {
   for (const table of ['notifications', 'communications', 'refund_requests', 'payments', 'subscribers', 'bundles', 'courses', 'staff']) {
@@ -126,4 +126,19 @@ test('escalating adds a note and who did it and tells management; blaming a coll
   assert.ok(!(await list()).some(entry => entry.id === 'rr-rl-2'), 'off the list');
   assert.ok((await pool.query("SELECT deleted_at FROM refund_requests WHERE id='rr-rl-2'"))[0][0].deleted_at, 'but kept');
   assert.equal((await call('delete', '/api/admin/finance/refunds/:id', { id: 'rr-rl-2' })).statusCode, 404);
+});
+
+test('the list is a page with the database counts: the total and the status counts stay whole when a limit shows part of it, a filter narrows the page and the total, and the next page is empty past the end', { skip }, async () => {
+  // the archive test above left one request in reach
+  const whole = (await call('get', '/api/admin/finance/refunds', { query: { limit: '1' } })).body;
+  assert.equal(whole.rows.length, 1);
+  assert.equal(whole.total, 1);
+  assert.equal(whole.counts.ALL, 1);
+  assert.deepEqual((await call('get', '/api/admin/finance/refunds', { query: { limit: '1', offset: '1' } })).body.rows, []);
+  const narrowed = (await call('get', '/api/admin/finance/refunds', { query: { course: 'دبلومة الإرشاد' } })).body;
+  assert.deepEqual(narrowed.rows.map(row => row.id), ['rr-rl-1']);
+  const none = (await call('get', '/api/admin/finance/refunds', { query: { course: 'كورس ما فيش' } })).body;
+  assert.equal(none.total, 0);
+  assert.equal(none.counts.ALL, 1, 'the counts say how many there are in reach, not how many the filter leaves');
+  assert.ok(none.facets.course.includes('دبلومة الإرشاد'), 'the dropdowns offer what is in reach');
 });

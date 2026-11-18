@@ -17,7 +17,6 @@ import { listsForTab } from '../tabSiteLists';
 import { useStaffRoleRedirects } from '../hooks/useStaffRoleRedirects';
 import { CRM_CHANGED_EVENT, setStaffListsWanted } from '../../../lib/crmChanged';
 import { useCurrentStaff } from '../hooks/useCurrentStaff';
-import { useOverviewDerived } from '../hooks/useOverviewDerived';
 import { useContentEditorDrafts } from '../hooks/useContentEditorDrafts';
 import { useLeadFilters } from '../useLeadFilters';
 import { useSubscriberFilters } from '../useSubscriberFilters';
@@ -45,7 +44,6 @@ import { RETIRED_CAMPAIGN_TABS } from '../tabs/CampaignsTab';
 import { RETIRED_STAFF_PERFORMANCE_TABS } from '../tabs/StaffPerformanceHubTab';
 import { useSaveFailureToasts } from './useSaveFailureToasts';
 import { useAccess } from '../../../hooks/useAccess';
-import { useFinancialScope } from '../../../hooks/useAggregateFinance';
 import { visibleMenu } from '../../../lib/access';
 
 
@@ -60,6 +58,9 @@ const RETIRED_SECTION_TABS: ReadonlyArray<readonly [string, Record<string, strin
 
 const _BUILD = '20260502';
 
+/** What /dashboard draws for the frame before the menu is known and its first screen is opened: the account's own page, which loads nothing. */
+const LANDING_PLACEHOLDER: TabKey = 'staff_home';
+
 export function useDashboardModel() {
   void _BUILD;
   const {
@@ -68,7 +69,6 @@ export function useDashboardModel() {
     therapists,
     subscribers,
     leads,
-    leadStats,
     loadFullCrmData,
     loadFullLeads,
     loadFullSubscribers,
@@ -76,7 +76,6 @@ export function useDashboardModel() {
     daqqiRounds: siteDaqqiRounds,
     bulkSetDaqqiRounds,
     staffMembers,
-    consultations,
     orders,
     communityPosts,
     communityLibraryItems,
@@ -230,7 +229,7 @@ export function useDashboardModel() {
   // online_clients. Taken raw, the first render after the panel mounts on that
   // address had no such screen — it drew nothing for a frame, and the lists a
   // screen loads (tabSiteLists.ts) were all fetched for a key that names none.
-  const [activeTabState, setActiveTabState] = useState<TabKey>(urlTab ? tabForUrl(urlTab) : 'overview');
+  const [activeTabState, setActiveTabState] = useState<TabKey>(urlTab ? tabForUrl(urlTab) : LANDING_PLACEHOLDER);
   const [pendingProofsCount, setPendingProofsCount] = useState(0);
   const [onlineMgrAcademyOpen, setOnlineMgrAcademyOpen] = useState(false);
   // -- Horizontal dropdown nav state --
@@ -245,10 +244,6 @@ export function useDashboardModel() {
     notifRef, notifError, refreshNotifs,
   } = useNotificationsBell(Boolean(authUser));
 
-  // «عملاء متصلون الآن»: fed by the customers' heartbeat (/api/me/heartbeat). It
-  // was declared and never filled, so the panel always said nobody was online.
-  const [onlineUsers, setOnlineUsers] = useState<{ uid: string; email?: string; displayName?: string; lastActiveAt: string }[]>([]);
-  const [kpiModal, setKpiModal] = useState<{ title: string; rows: { label: string; sub?: string }[] } | null>(null);
   // -------------------------------------------------------------------------
   useEffect(() => {
     if (!urlTab) return;
@@ -267,7 +262,8 @@ export function useDashboardModel() {
       navigate(`/dashboard/financial_reports/${urlTab}`, { replace: true }); return;
     }
     const resolved = tabForUrl(urlTab);
-    // A key that is no screen lands on the overview instead of nothing at all.
+    // A key that is no screen lands on the first screen of the account's own menu instead of nothing at all — the four pages deleted on 18 Nov 2026 (overview,
+    // management_reports, kpi_dashboard, presence_now) and the addresses that opened them, every old link and bookmark, end here.
     //
     // /dashboard/staff — a name the panel has never had, the staff list lives
     // under الموارد البشرية — drew the chrome and an empty page: no screen, no
@@ -275,7 +271,7 @@ export function useDashboardModel() {
     // below is the registry of real screens (permission-matrix-scan keeps it
     // complete), so anything outside it is not a screen.
     if (!Object.prototype.hasOwnProperty.call(TAB_PERMISSION_MAP, resolved)) {
-      navigate('/dashboard/overview', { replace: true });
+      navigate('/dashboard', { replace: true });
       return;
     }
     if (urlToTabAlias(urlTab) !== urlTab) { navigate(`/dashboard/${urlForTab(resolved)}`, { replace: true }); return; }
@@ -321,13 +317,6 @@ export function useDashboardModel() {
   // address opens it, not the institute's HR they are refused.
   const branchHrOnly = ['daqqi_manager', 'tagamoa_manager'].includes(String(currentStaff?.role || '').toLowerCase());
   const activeTab = (branchHrOnly && activeScreen === 'hr' ? 'branch_hr' : activeScreen) as TabKey;
-  useVisibleInterval(() => {
-    mysqlAdmin.getOnlineUsers().then(rows => {
-      setOnlineUsers((rows as { uid: string; name?: string; email?: string; lastActiveAt: string }[])
-        .map(u => ({ uid: u.uid, email: u.email, displayName: u.name, lastActiveAt: u.lastActiveAt })));
-    }).catch(() => { /* presence store down: the panel keeps its last answer */ });
-  }, 60000, isAdmin && activeTab === 'overview' && !onProfilePage);
-
   // «مين فاتح السيستم دلوقتي»: the panel says it is open, with the screen on show, once a minute while the tab is in front (and when it comes back to the
   // front), and at once when the screen changes — which counts, on the server, as something the employee did. Nothing else is sent: no address, no device.
   const beatScreen = useRef<string | null>(null);
@@ -554,6 +543,14 @@ export function useDashboardModel() {
     // Only what the viewer may open, by the gate's own rule (lib/access.ts visibleMenu).
     return visibleMenu(groups, access.viewer);
   }, [menuGroups, access.viewer, tagamoaOn, ownBranch]);
+  // /dashboard names no tab: it opens the first screen the menu offers this account («لوحة الإدارة» for the owner and the administrators), not the superseded «نظرة عامة».
+  const firstMenuTab = visibleMenuGroups[0]?.items[0]?.key;
+  useEffect(() => {
+    if (urlTab || onProfilePage || !firstMenuTab || !isTabKey(firstMenuTab)) return;
+    setActiveTab(firstMenuTab);
+  // When the menu is known, and whenever the address is /dashboard again: a later change of the menu cannot move a screen the person chose (the address then names it).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstMenuTab, urlTab]);
 
   // ----------------------------------------------------------------------
 
@@ -583,20 +580,6 @@ export function useDashboardModel() {
   }, [onProfilePage, activeTab, clientsArePaged, usesStaffScopedData, readsOwnPayments, mayReadLeads, mayReadClients, loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists]);
 
   // The overlays (the follow-up drawer, «حجز / دفعة») read the server themselves: no list of leads or clients comes with them.
-
-  // The books' own revenue (the browser's sum only sees the newest 500 orders and
-  // payments). Refreshed on a slow timer while the tab is in view; a failure
-  // leaves the browser's figure on screen, as before.
-  const [booksRevenue, setBooksRevenue] = useState<{ totalEgp: number; monthEgp: number; todayEgp: number; payments?: number } | null>(null);
-  // GET /api/admin/overview/revenue is refused (403) to an account whose data scope is none — HR — so it is not asked every five minutes on every screen.
-  const financialScope = useFinancialScope();
-  const refreshBooksRevenue = useCallback(() => {
-    if (!authUser || financialScope === 'none') return;
-    mysqlAdmin.getOverviewRevenue().then(setBooksRevenue).catch(() => { /* keep the local figure */ });
-  }, [authUser, financialScope]);
-  useVisibleInterval(refreshBooksRevenue, 5 * 60 * 1000);
-
-  const { overviewStats } = useOverviewDerived(orders, subscribers, leads, courses, staffMembers, consultations, content, leadStats, booksRevenue);
 
   const exportFilteredOrdersCsv = (rows: OrderItem[]) => exportOrdersCsv(rows);
 
@@ -668,7 +651,7 @@ export function useDashboardModel() {
   };
 
   return {
-    courses, bundles, therapists, subscribers, leads, siteDaqqiRounds, staffMembers, consultations, communityPosts,
+    courses, bundles, therapists, subscribers, leads, siteDaqqiRounds, staffMembers, communityPosts,
     communityLibraryItems, communityVideos, communityEvents, content, isAdmin, addSubscriber, updateSubscriber,
     deleteSubscriber, addCommunityPost, updateCommunityPost, deleteCommunityPost, addCommunityLibraryItem,
     updateCommunityLibraryItem, deleteCommunityLibraryItem, addCommunityVideo, updateCommunityVideo,
@@ -692,10 +675,10 @@ export function useDashboardModel() {
     inboxUnreadCount, instituteBranches, notify, lectureCourseId, setLectureCourseId, daqqiSubSearch,
     setDaqqiSubSearch, daqqiAccDateFrom, setDaqqiAccDateFrom, daqqiAccDateTo, setDaqqiAccDateTo,
     navigate, activeTabState, setActiveTabState, pendingProofsCount, onlineMgrAcademyOpen, setOnlineMgrAcademyOpen,
-    activeDropdownGroup, setActiveDropdownGroup, dropdownRect, setDropdownRect, onlineUsers, kpiModal, setKpiModal,
+    activeDropdownGroup, setActiveDropdownGroup, dropdownRect, setDropdownRect,
     physicalBranch, setActiveTab, navigateToTab, activeTab, communityAdminTab, setCommunityAdminTab, filteredContent,
     isNonAdminStaff, onlineManagerSummary, handleClientDbBook, readsOwnPayments,
-    hasPermission, canOpenTab, staffNavTab, ownBranch, visibleMenuGroups, overviewStats,
+    hasPermission, canOpenTab, staffNavTab, ownBranch, visibleMenuGroups,
     exportFilteredOrdersCsv, contentHubSubTab, setContentHubSubTab, handleSubPayment, handleLeadPayment,
   };
 }

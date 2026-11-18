@@ -54,11 +54,6 @@ test('the HR account holds exactly what it needs and nothing that opens sales', 
 
 test('no screen an HR account can open answers 403', () => {
   // Each pairing is the API the screen calls, read from the route file.
-  const routes = {
-    kpi_dashboard: read('api/routes/analytics/dashboard.js'),
-  };
-  assert.match(routes.kpi_dashboard, /router\.get\('\/api\/admin\/kpi\/summary', requireAuth, requireAdmin/,
-    'the KPI summary is admin-only, so its tab cannot be gated on view_reports');
   for (const permission of ['view_leads', 'manage_subscribers', 'view_perf_online']) assert.ok(!hr.has(permission), permission);
   // «أداء الموظفين» is the HR section's own screen, so its API takes view_hr as
   // well — the two gates agree, which is the rule this file is about. Keeping
@@ -69,7 +64,7 @@ test('no screen an HR account can open answers 403', () => {
   assert.deepEqual(hrOpens, ['view_hr'], 'the HR sidebar and the performance API no longer agree');
 
   // So none of these may be reachable by a permission HR holds.
-  for (const tab of ['overview', 'kpi_dashboard', 'sales_team', 'security_center']) {
+  for (const tab of ['sales_team', 'security_center']) {
     const allowed = gateFor(tab);
     const opensForHr = allowed.filter(permission => hr.has(permission));
     assert.deepEqual(opensForHr, [],

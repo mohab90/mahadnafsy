@@ -2,8 +2,8 @@ import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import { cairoMonthOnly } from '../../../../shared/cairoDate';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Users, Briefcase, Search, BarChart3, UserPlus,
-  CalendarCheck, CalendarOff, Wallet, UserCheck, UserX, Layers, Inbox, Fingerprint, GraduationCap, Award,
+  Users, Briefcase, Search, UserPlus,
+  CalendarCheck, Wallet, UserCheck, UserX, Layers, GraduationCap, Settings2, ClipboardList,
 } from 'lucide-react';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
@@ -15,24 +15,25 @@ import HrDisciplinaryPanel from './hr-sections/HrDisciplinaryPanel';
 import HrResignationsPanel from './hr-sections/HrResignationsPanel';
 import HrPayrollPanel from './hr-sections/HrPayrollPanel';
 import HrPolicyPanel from './hr-sections/HrPolicyPanel';
-import HrLeavesPanel from './hr-sections/HrLeavesPanel';
-import HrRequestsInbox from './hr-sections/HrRequestsInbox';
 import HrStaffBasicsPanel from './hr-sections/HrStaffBasicsPanel';
 import HrMonthSheet from './hr-sections/HrMonthSheet';
 import HrInstructorPayPanel from './hr-sections/HrInstructorPayPanel';
-import HrStaffCard, { type StaffBasics, type StaffMonth } from './hr-sections/HrStaffCard';
+import HrStaffCard, { type StaffBasics, type StaffMonth, type StaffBoardRow } from './hr-sections/HrStaffCard';
+import StaffMessageDialog from './hr-sections/StaffMessageDialog';
+import { previewUrl } from '../../../lib/previewMode';
 import { SalaryPayoutDialog } from './financial/SalaryPayoutDialog';
 import { departmentOfRole, departmentRank, isLecturerRole } from '../../../../shared/staffDepartment';
-import { ROLE_COLORS } from './hr-sections/hrLabels';
-import { fmtMoney } from './hr-sections/hrFormat';
 import { roleLabel } from '../../../constants/permissions';
 
-// «خلي الاساسي لما افتح هو دليل الموظفين … الحضور مع كشف المرتبات في تاب واحدة
-// … الاجازات مع طلبات الموظفين». Six tabs; the old addresses still open the tab
-// that holds them now (/dashboard/hr/leaves → the requests, /payroll → attendance).
-const HR_SECTIONS = ['directory', 'requests', 'attendance', 'basics', 'performance', 'bonuses', 'lecturers', 'recruitment'] as const;
+// «خلي الاساسي لما افتح هو دليل الموظفين … الحضور مع كشف المرتبات في تاب واحدة». The tabs: the directory, attendance and payroll, the HR settings (the bonus plan, the salary,
+// fingerprint and target of each employee, the attendance policy), the lecturers' pay, and the appraisals and notices. «الطلبات والإجازات» is a page of its own
+// (hr_requests), the performance table is «أداء الموظفين» (staff_performance), the applicants and the interviews have their own entries — and every old address still opens
+// the place that holds it now.
+const HR_SECTIONS = ['directory', 'attendance', 'settings', 'lecturers', 'records'] as const;
 type HrSection = typeof HR_SECTIONS[number];
-const SECTION_ALIASES: Record<string, HrSection> = { leaves: 'requests', payroll: 'attendance' };
+const SECTION_ALIASES: Record<string, HrSection> = { payroll: 'attendance', basics: 'settings', bonuses: 'settings', performance: 'records', recruitment: 'records' };
+/** Sections that moved out of this screen: their old addresses go to the menu entry that has them. */
+const MOVED_SECTIONS: Record<string, string> = { requests: '/dashboard/hr_requests', leaves: '/dashboard/hr_requests' };
 const sectionFor = (param?: string): HrSection =>
   (HR_SECTIONS as readonly string[]).includes(param || '') ? param as HrSection : SECTION_ALIASES[param || ''] || 'directory';
 
@@ -44,18 +45,6 @@ const STAFF_PAGE = 50;
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
-type PerformanceRow = {
-  staff_id: string;
-  revenue: number;
-  commission: number;
-  orders_count: number;
-  leads_count: number;
-  converted_count: number;
-  conversion_rate: number;
-  target_pct: number;
-  target_hit: boolean;
-  bonus: number;
-};
 
 
 const HrTab: React.FC<Props> = ({ notify }) => {
@@ -63,6 +52,11 @@ const HrTab: React.FC<Props> = ({ notify }) => {
   const { staffMembers, reloadStaffMembers, authUser, isAdmin, currentStaff } = useSiteData();
   // From the context: staffMembers is empty for the ten roles that cannot read
   // the staff list, and this used to search it alone.
+  // Writing to an employee is manage_hr on the server (the same gate as the thread on their file).
+  const canManageHr = isAdmin || Boolean(currentStaff && hasPermission({
+    role: currentStaff.role as RoleKey,
+    permissions: currentStaff.permissions as PermissionKey[] | undefined,
+  }, 'manage_hr'));
   const canManageFinance = isAdmin || Boolean(currentStaff && hasPermission({
     role: currentStaff.role as RoleKey,
     permissions: currentStaff.permissions as PermissionKey[] | undefined,
@@ -97,38 +91,28 @@ const HrTab: React.FC<Props> = ({ notify }) => {
   // settings hub links «سياسة الحضور والخصومات» straight to attendance.
   const { param: sectionParam } = useParams<{ param?: string }>();
   const [subTab, setSubTab] = useState<HrSection>(() => sectionFor(sectionParam));
-  const [pendingRequests, setPendingRequests] = useState(0);
-  // Deciding a request is manage_hr on the server; view_hr alone reads the list.
-  const canManageHr = isAdmin || Boolean(currentStaff && hasPermission({
-    role: currentStaff.role as RoleKey,
-    permissions: currentStaff.permissions as PermissionKey[] | undefined,
-  }, 'manage_hr'));
+  // The old addresses of a section that moved out.
+  useEffect(() => { if (MOVED_SECTIONS[sectionParam || '']) navigate(MOVED_SECTIONS[sectionParam || ''], { replace: true }); }, [sectionParam, navigate]);
   const [search, setSearch] = useState('');
   // The directory draws STAFF_PAGE cards and the rest on request — a long staff list was drawn whole.
   const [staffShown, setStaffShown] = useState(STAFF_PAGE);
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [perfMonth, setPerfMonth] = useState(cairoMonthOnly());
-  const [serverPerformance, setServerPerformance] = useState<PerformanceRow[]>([]);
-  const [loadingPerformance, setLoadingPerformance] = useState(false);
+  const perfMonth = cairoMonthOnly();
+  const [boardById, setBoardById] = useState<Map<string, StaffBoardRow>>(new Map());
+  const [messaging, setMessaging] = useState<{ id: string; name: string } | null>(null);
 
 
   // ── Fetch functions ─────────────────────────────────────────
 
 
+  // Each employee against their own target, and today's attendance (GET /api/admin/hr/performance-board, from the database over every row).
   const fetchPerformance = useCallback(async () => {
-    setLoadingPerformance(true);
     try {
-      // Through the client that shares identical requests in flight, like the other reads here.
-      const payload = await mysqlAdmin.adminGet<PerformanceRow[]>(`/admin/hr/reports/performance?month=${encodeURIComponent(perfMonth)}`);
-      setServerPerformance(Array.isArray(payload) ? payload : []);
-    } catch (error) {
-      notify('error', error instanceof Error ? error.message : 'تعذر تحميل تقرير الأداء');
-      setServerPerformance([]);
-    } finally {
-      setLoadingPerformance(false);
-    }
-  }, [notify, perfMonth]);
+      const payload = await mysqlAdmin.adminGet<{ rows: (StaffBoardRow & { id: string })[] }>(`/admin/hr/performance-board?month=${encodeURIComponent(perfMonth)}`);
+      setBoardById(new Map((payload?.rows || []).map(row => [row.id, row])));
+    } catch { setBoardById(new Map()); }
+  }, [perfMonth]);
 
   // The card's details: the fingerprint number, branch and pay (staff-basics)
   // and this month's attendance — read once when the directory opens.
@@ -151,7 +135,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
 
   // ── Side effects ─────────────────────────────────────────────
   useEffect(() => {
-    if (subTab === 'directory' || subTab === 'performance') fetchPerformance();
+    if (subTab === 'directory') fetchPerformance();
   }, [subTab, fetchPerformance]);
 
   // ── Actions ──────────────────────────────────────────────────
@@ -187,30 +171,6 @@ const HrTab: React.FC<Props> = ({ notify }) => {
     active.forEach(s => { byRole[s.role] = (byRole[s.role] || 0) + 1; });
     return { total: safeStaff.length, active: active.length, inactive: safeStaff.length - active.length, byRole };
   }, [safeStaff]);
-
-  const perfByStaff = useMemo(
-    () => new Map(serverPerformance.map(row => [row.staff_id, row])),
-    [serverPerformance],
-  );
-  const perfData = useMemo(() => serverPerformance
-    .map(row => {
-      const member = safeStaff.find(staff => staff.id === row.staff_id);
-      return member ? {
-        member,
-        revenue: row.revenue,
-        commission: row.commission,
-        converted: row.converted_count,
-        leadsCount: row.leads_count,
-        convRate: row.conversion_rate,
-        targetPct: row.target_pct,
-        targetHit: row.target_hit,
-        bonus: row.bonus,
-      } : null;
-    })
-    .filter((row): row is NonNullable<typeof row> => Boolean(row))
-    .filter(row => row.revenue > 0 || row.leadsCount > 0 || row.member.salary),
-  [safeStaff, serverPerformance]);
-
 
   // A staff editor used to sit here — selectedMember, handleSave, handleDelete —
   // none of it reachable: the state was set by a performance-table row that no
@@ -261,13 +221,10 @@ const HrTab: React.FC<Props> = ({ notify }) => {
       <div className="flex flex-wrap gap-1.5 rounded-2xl border border-gray-200 bg-white p-1.5">
         {([
           ['directory', 'دليل الموظفين', Users],
-          ['requests', 'الطلبات والإجازات', Inbox],
           ['attendance', 'الحضور والمرتبات', CalendarCheck],
-          ['basics', 'الرواتب والبصمة والتارجت', Fingerprint],
-          ['performance', 'الأداء والتارجت', BarChart3],
-          ['bonuses', 'نظام المكافآت', Award],
+          ['settings', 'إعدادات الموارد البشرية', Settings2],
           ['lecturers', 'المحاضرون وأجورهم', GraduationCap],
-          ['recruitment', 'التوظيف', Briefcase],
+          ['records', 'التقييمات والإجراءات', ClipboardList],
         ] as const).map(([key, label, Icon]) => (
           <button key={key} type="button" onClick={() => setSubTab(key)}
             aria-current={subTab === key ? 'page' : undefined}
@@ -277,18 +234,8 @@ const HrTab: React.FC<Props> = ({ notify }) => {
                 : 'text-gray-500 hover:bg-slate-50 hover:text-slate-700'
             }`}>
             <Icon size={15} /> {label}
-            {key === 'requests' && pendingRequests > 0 && (
-              <span className={`rounded-full px-1.5 text-[10px] leading-4 ${subTab === key ? 'bg-white text-slate-800' : 'bg-amber-500 text-white'}`}>{pendingRequests}</span>
-            )}
           </button>
         ))}
-      </div>
-
-      {/* Mounted whatever the tab, so the pending count shows on «الطلبات والإجازات» from the start. */}
-      <div className={subTab === 'requests' ? 'space-y-5' : 'hidden'}>
-        <HrRequestsInbox notify={notify} canManage={canManageHr} onCount={setPendingRequests} />
-        <div className="flex items-center gap-2 pt-1 text-sm font-extrabold text-gray-700"><CalendarOff size={16} /> الإجازات</div>
-        {subTab === 'requests' && <HrLeavesPanel notify={notify} staff={safeStaff} />}
       </div>
 
       {subTab === 'directory' && (
@@ -335,10 +282,15 @@ const HrTab: React.FC<Props> = ({ notify }) => {
                   )}
                   <HrStaffCard member={member}
                     basics={basicsById.get(member.id)} month={monthById.get(member.id)}
-                    performance={perfByStaff.get(member.id)} showPay={canManageFinance}
+                    board={boardById.get(member.id)} showPay={canManageFinance}
                     onOpen={() => navigate(`/staff/${member.id}`)}
                     onEdit={() => navigate(`/staff/${member.id}?tab=settings`)}
-                    onPay={canManageFinance ? () => setPaying({ id: member.id, name: member.name }) : undefined} />
+                    onPay={canManageFinance ? () => setPaying({ id: member.id, name: member.name }) : undefined}
+                    onMessage={canManageHr ? () => setMessaging({ id: member.id, name: member.name }) : undefined}
+                    onPreview={isAdmin && currentStaff?.id !== member.id ? () => {
+                      void mysqlAdmin.adminPost(`/admin/hr/staff/${encodeURIComponent(member.id)}/preview-start`, {}).catch(() => undefined);
+                      window.open(previewUrl({ id: member.id, name: member.name }), '_blank');
+                    } : undefined} />
                 </React.Fragment>
               );
             })}
@@ -354,93 +306,44 @@ const HrTab: React.FC<Props> = ({ notify }) => {
         </div>
       )}
 
-      {subTab === 'recruitment' && (
-        <React.Suspense fallback={<div className="py-12 text-center text-sm text-gray-400">جاري تحميل قسم التوظيف...</div>}>
-          <div className="space-y-4">
-            {/* The applicants themselves are in «انضمام الموظفين» and «انترفيوهات الموظفين» (and the hire is done there); this tab holds the jobs and the new hires' steps,
-                so the same candidates are not drawn a third time. */}
-            <p className="rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-800">المتقدمين والمقابلات والتعيين في «انضمام الموظفين» و«انترفيوهات الموظفين» — هنا الوظايف المفتوحة وخطوات الموظف الجديد.</p>
-            <JobPostingsPanel notify={notify} />
-            <OnboardingPanel notify={notify} />
-          </div>
-        </React.Suspense>
-      )}
-
-      {subTab === 'performance' && (
+      {subTab === 'records' && (
         <div className="space-y-4">
+          {/* The performance table is «أداء الموظفين» now; what stays here is what HR writes about a person. */}
           <HrAppraisalsPanel staff={staffMembers} notify={notify} />
-          {/* Both of these drive endpoints that existed with no caller: an
-              employee could acknowledge a disciplinary notice HR had no way to
-              issue, and could file a resignation no one could act on. */}
           <HrDisciplinaryPanel staff={staffMembers} notify={notify} />
           <HrResignationsPanel notify={notify} />
-          <div className="flex items-center gap-3">
-            <label className="text-sm font-bold text-gray-700">شهر التقرير:</label>
-            <input type="month" value={perfMonth} onChange={e => setPerfMonth(e.target.value)} className="border border-gray-200 rounded-xl px-3 py-2 text-sm"/>
-          </div>
-          {loadingPerformance ? (
-            <div className="text-center py-16 text-gray-400"><span className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700"/></div>
-          ) : perfData.length === 0 ? (
-            <div className="text-center py-16 text-gray-400"><BarChart3 size={40} className="mx-auto mb-3 opacity-20"/><p className="text-sm">لا بيانات أداء لهذا الشهر</p></div>
-          ) : (
-            <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
-              <table className="w-full text-sm">
-                <thead><tr className="bg-gray-50 border-b border-gray-100 text-right text-xs font-bold text-gray-500">
-                  <th className="px-4 py-3">#</th>
-                  <th className="px-4 py-3">الموظف</th>
-                  <th className="px-4 py-3">المبيعات</th>
-                  <th className="px-4 py-3">العمولة</th>
-                  <th className="px-4 py-3">التارجت</th>
-                  <th className="px-4 py-3">ليدات / تحويل</th>
-                  <th className="px-4 py-3">مكافأة</th>
-                </tr></thead>
-                <tbody className="divide-y divide-gray-50">
-                  {perfData.map((p, i) => (
-                    <tr key={p.member.id} className="hover:bg-gray-50 transition">
-                      <td className="px-4 py-3 text-center"><span className="text-sm font-bold text-gray-500">{i === 0 ? '1st' : i === 1 ? '2nd' : i === 2 ? '3rd' : `${i+1}`}</span></td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center text-slate-700 font-bold text-xs shrink-0">{p.member.name.charAt(0)}</div>
-                          <div><p className="font-bold text-gray-800 text-xs">{p.member.name}</p><span className={`text-[10px] px-1.5 py-0.5 rounded-full ${ROLE_COLORS[p.member.role] || 'bg-gray-100 text-gray-600'}`}>{roleLabel(p.member.role)}</span></div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 font-bold text-green-700 text-xs">{fmtMoney(p.revenue)}</td>
-                      <td className="px-4 py-3 font-bold text-amber-700 text-xs">{fmtMoney(p.commission)}</td>
-                      <td className="px-4 py-3">
-                        {p.member.monthlyTarget ? (
-                          <div>
-                            <div className="flex items-center gap-1.5 mb-1">
-                              <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden"><div className={`h-full rounded-full ${p.targetHit ? 'bg-emerald-500' : 'bg-slate-400'}`} style={{ width: `${p.targetPct}%` }}/></div>
-                              <span className={`text-[10px] font-bold ${p.targetHit ? 'text-emerald-700' : 'text-gray-500'}`}>{p.targetPct}%</span>
-                            </div>
-                            {p.targetHit && <span className="text-[10px] text-emerald-600 font-bold">✅ تحقق</span>}
-                          </div>
-                        ) : <span className="text-xs text-gray-300">—</span>}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-gray-600">{p.leadsCount} / {p.converted} ({p.convRate}%)</td>
-                      <td className="px-4 py-3 text-xs">{p.bonus > 0 ? <span className="text-emerald-700 font-bold">+{fmtMoney(p.bonus)}</span> : <span className="text-gray-300">—</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <React.Suspense fallback={<div className="py-12 text-center text-sm text-gray-400">جاري التحميل…</div>}>
+            {/* The applicants and the interviews are in «طلبات انضمام الموظفين» and «انترفيوهات الموظفين»; the open jobs and the new hire's steps are here. */}
+            <JobPostingsPanel notify={notify} />
+            <OnboardingPanel notify={notify} />
+          </React.Suspense>
         </div>
       )}
 
-      {subTab === 'bonuses' && (
-        <React.Suspense fallback={<div className="p-6 text-center text-sm text-gray-400">جاري التحميل…</div>}>
-          <HrBonusPlanPanel notify={notify} canEditPlan={canManageFinance} />
-        </React.Suspense>
+      {subTab === 'settings' && (
+        <div className="space-y-6">
+          <section className="space-y-2">
+            <h3 className="text-sm font-extrabold text-gray-800">الرواتب والبصمة والتارجت لكل موظف</h3>
+            <HrStaffBasicsPanel notify={notify} canEditSalary={canManageFinance} />
+          </section>
+          <section className="space-y-2">
+            <h3 className="text-sm font-extrabold text-gray-800">نظام المكافآت</h3>
+            <React.Suspense fallback={<div className="p-6 text-center text-sm text-gray-400">جاري التحميل…</div>}>
+              <HrBonusPlanPanel notify={notify} canEditPlan={canManageFinance} />
+            </React.Suspense>
+          </section>
+          <section className="space-y-2">
+            <h3 className="text-sm font-extrabold text-gray-800">سياسة الحضور والخصومات والإجازات</h3>
+            <HrPolicyPanel notify={notify} />
+          </section>
+        </div>
       )}
 
       {subTab === 'lecturers' && <HrInstructorPayPanel notify={notify} canManage={canManagePayroll} />}
 
-      {subTab === 'basics' && <HrStaffBasicsPanel notify={notify} canEditSalary={canManageFinance} />}
       {subTab === 'attendance' && (
         <div className="space-y-5">
           <HrMonthSheet notify={notify} canManageFinance={canManageFinance} canManagePayroll={canManagePayroll} />
-          <HrPolicyPanel notify={notify} />
           <div className="flex items-center gap-2 pt-1 text-sm font-extrabold text-gray-700"><Wallet size={16} /> اعتمادات المرتبات والسلف</div>
           <HrPayrollPanel notify={notify} canManageFinance={canManageFinance} />
         </div>
@@ -505,6 +408,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
             : `تم إنشاء ${result.name} — بدون حساب دخول`);
         }}
       />
+      {messaging && <StaffMessageDialog name={messaging.name} send={body => mysqlAdmin.sendStaffMessage(messaging.id, body)} onClose={() => setMessaging(null)} notify={notify} />}
       {paying && <SalaryPayoutDialog payee="employee" staffId={paying.id} staffName={paying.name} onClose={() => setPaying(null)} onDone={() => notify('success', `تم صرف مرتب ${paying.name}`)} />}
     </div>
   );

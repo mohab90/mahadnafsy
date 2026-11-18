@@ -92,7 +92,7 @@ test('HR performance and employee KPI cards use server-side canonical monthly da
   
   
   
-  assert.match(hrTab, /\/admin\/hr\/reports\/performance\?month=/);
+  assert.match(hrTab, /\/admin\/hr\/performance-board\?month=/);
   assert.doesNotMatch(hrTab, /<option value="LEAVE">/);
   assert.doesNotMatch(hrTab, /is_active: updated\.status/);
 });

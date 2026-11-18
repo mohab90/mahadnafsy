@@ -57,6 +57,7 @@ export default function HrRequestsInbox({ notify, canManage, onCount }: {
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<'PENDING' | 'all'>('PENDING');
   const [kind, setKind] = useState<KindFilter>('all');
+  const [advancePending, setAdvancePending] = useState(0);
   const [busy, setBusy] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
   // An advance is approved against the payroll month it comes out of.
@@ -70,10 +71,11 @@ export default function HrRequestsInbox({ notify, canManage, onCount }: {
       const scope = status === 'PENDING' ? '?status=PENDING' : '';
       const [leaveRows, advanceRows] = await Promise.all([
         getJson<LeaveRow[]>(`/api/admin/hr/leaves${scope}`),
-        getJson<AdvanceRow[]>(`/api/admin/hr/advances${scope}`),
+        getJson<{ rows: AdvanceRow[]; total: number; counts: Record<string, number> }>(`/api/admin/hr/advances?paged=1&limit=200${scope ? `&${scope.slice(1)}` : ''}`),
       ]);
       setLeaves(Array.isArray(leaveRows) ? leaveRows : []);
-      setAdvances(Array.isArray(advanceRows) ? advanceRows : []);
+      setAdvances(Array.isArray(advanceRows?.rows) ? advanceRows.rows : []);
+      setAdvancePending(Number(advanceRows?.counts?.PENDING) || 0);
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل الطلبات');
     } finally { setLoading(false); }
@@ -85,7 +87,8 @@ export default function HrRequestsInbox({ notify, canManage, onCount }: {
     ...advances.map(row => ({ kind: 'advance' as const, row, createdAt: row.created_at, status: row.status })),
   ].sort((a, b) => (a.status === 'PENDING' ? 0 : 1) - (b.status === 'PENDING' ? 0 : 1)
     || String(b.createdAt).localeCompare(String(a.createdAt))), [leaves, advances]);
-  const pending = items.filter(item => item.status === 'PENDING').length;
+  // The waiting advances are counted by the database over every request, the leaves from the list asked for.
+  const pending = leaves.filter(row => row.status === 'PENDING').length + advancePending;
   // The badge counts what the server says is waiting; the «كل الطلبات» view is a page of history.
   useEffect(() => { if (status === 'PENDING') onCount?.(pending); }, [pending, onCount, status]);
   const shown = items.filter(item => (status === 'all' || item.status === 'PENDING') && matchesKind(item, kind));

@@ -143,6 +143,29 @@ router.get('/api/admin/kpi/summary', requireAuth, requireAdminOrStaff, requirePe
 });
 
 
+// GET /api/admin/overview/content-counts — the consultations by status and the community posts on the overview's cards, counted by the database. The screen counted the first
+// 500 of each, which the panel loaded at sign-in for it (204 KB and 110 KB); a figure an account may not read is null.
+router.get('/api/admin/overview/content-counts', requireAuth, requireAdminOrStaff, requirePermission('view_dashboard'), async (req, res) => {
+  try {
+    const can = permission => Boolean(req.isSuperAdmin) || hasPermission(req.staffRecord, permission);
+    const out = { consultations: null, communityPosts: null };
+    await Promise.all([
+      can('view_consultations') ? pool.query(
+        `SELECT LOWER(COALESCE(status, 'PENDING')) AS status, COUNT(*) AS n FROM consultations WHERE tenant_id = ? AND deleted_at IS NULL GROUP BY 1`, [req.tenantId]).then(async ([rows]) => {
+        // Requests booked before checkout opened a consultation are listed as waiting for payment (GET /api/admin/consultations).
+        const [[waiting]] = await pool.query(
+          `SELECT COUNT(*) AS n FROM orders o WHERE o.tenant_id = ? AND o.type = 'CONSULTATION' AND o.status = 'pending' AND o.deleted_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM consultations c WHERE c.tenant_id = o.tenant_id AND c.order_id = o.id) AND o.item_title NOT LIKE '%اختبار%'`, [req.tenantId]);
+        const byStatus = Object.fromEntries(rows.map(row => [row.status, Number(row.n) || 0]));
+        byStatus.pending = (byStatus.pending || 0) + (Number(waiting.n) || 0);
+        out.consultations = { total: Object.values(byStatus).reduce((sum, n) => sum + n, 0), byStatus };
+      }) : null,
+      can('view_community') ? pool.query('SELECT COUNT(*) AS n FROM community_posts WHERE tenant_id = ?', [req.tenantId]).then(([[row]]) => { out.communityPosts = Number(row.n) || 0; }) : null,
+    ]);
+    res.json(out);
+  } catch (e) { logger.error('[overview/content-counts]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
 // GET /api/admin/overview/revenue — the money figures on the overview screen, from
 // the books.
 //

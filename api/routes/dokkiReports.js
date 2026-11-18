@@ -6,7 +6,7 @@
 const express = require('express');
 const router = express.Router();
 const logger = require('../lib/logger');
-const { pool } = require('../lib/db');
+const { pool, cached } = require('../lib/db');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { requireDaqqiAccess, requireDaqqiManager } = require('../lib/daqqiAccess');
 const { requestedBranch } = require('../lib/physicalBranches');
@@ -43,7 +43,9 @@ router.get('/api/admin/daqqi/daily-brief', requireAuth, requireAdminOrStaff, req
 const dokkiGuard = [requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess];
 router.get('/api/admin/dokki/reports', ...dokkiGuard, async (req, res) => {
   try {
-    res.json(await buildDokkiReport(pool, { tenantId: req.tenantId, branch: requestedBranch(req), period: String(req.query.period || 'week'), from: req.query.from, to: req.query.to }));
+    // The expected and actual collection, the rotation and the late clients of a period: 0.7 s at production size, held 30 s per branch and period and dropped by the next write.
+    const options = { tenantId: req.tenantId, branch: requestedBranch(req), period: String(req.query.period || 'week'), from: req.query.from, to: req.query.to };
+    res.json(await cached(`figures:dokki-report:${JSON.stringify(options)}`, 30 * 1000, () => buildDokkiReport(pool, options)));
   } catch (error) { fail(res, error, 'report'); }
 });
 router.get('/api/admin/dokki/late-collection', ...dokkiGuard, async (req, res) => {

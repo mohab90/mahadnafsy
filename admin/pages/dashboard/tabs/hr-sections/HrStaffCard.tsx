@@ -2,7 +2,7 @@
 // carries what HR looks a person up for — how to reach them, where and since
 // when they work, their fingerprint number and pay, this month's attendance —
 // before opening the full file.
-import { CalendarDays, ChevronLeft, Fingerprint, Mail, MapPin, Pencil, Phone, Wallet } from 'lucide-react';
+import { CalendarDays, ChevronLeft, Eye, Fingerprint, Mail, MapPin, MessageSquare, Pencil, Phone, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import type { StaffMember } from '../../../../types';
 import { BRANCH_LABELS_AR, normalizeBranch } from '../../../../constants/branches';
 import { ROLE_COLORS } from './hrLabels';
@@ -15,7 +15,27 @@ export type StaffMonth = {
   id: string; department_name?: string | null; present_days?: number; absent_days?: number;
   late_days?: number; leave_days?: number; deduction_days?: number | string;
 };
-type Performance = { revenue?: number; leads_count?: number; target_pct?: number };
+/** One employee's line of GET /api/admin/hr/performance-board: what their job is judged by against their own target, and today's attendance. */
+export type StaffBoardRow = {
+  metric: { label: string; unit: 'egp' | 'count' };
+  target: number; actual: number; pct: number | null; trendPct: number | null; status: 'ahead' | 'on_track' | 'behind' | null; rank: number | null;
+  today: { status: string; checkIn: string | null } | null;
+};
+const STATUS = {
+  ahead: { label: 'متقدم', badge: 'bg-emerald-100 text-emerald-700', bar: 'bg-emerald-500' },
+  on_track: { label: 'على المسار', badge: 'bg-sky-100 text-sky-700', bar: 'bg-sky-500' },
+  behind: { label: 'متأخر', badge: 'bg-rose-100 text-rose-700', bar: 'bg-rose-500' },
+} as const;
+/** Today's line of the attendance log, in words: [text, tone]. */
+function todayChip(today: StaffBoardRow['today'] | undefined): [string, string] {
+  if (!today) return ['لسه ماسجّلش النهارده', 'bg-gray-100 text-gray-500'];
+  const at = today.checkIn || '';
+  if (today.status === 'ABSENT') return ['غايب النهارده', 'bg-red-50 text-red-700'];
+  if (today.status === 'LATE') return [`حضر متأخر ${at}`.trim(), 'bg-amber-50 text-amber-700'];
+  if (today.status === 'PRESENT') return [`حاضر ${at}`.trim(), 'bg-emerald-50 text-emerald-700'];
+  if (today.status.includes('LEAVE')) return ['في إجازة', 'bg-sky-50 text-sky-700'];
+  return ['إجازة أسبوعية', 'bg-sky-50 text-sky-700'];
+}
 
 const n = (value: unknown) => (Number(value) || 0).toLocaleString('ar-EG-u-nu-latn');
 const branchLabel = (branchId?: string | null) => {
@@ -38,24 +58,27 @@ function serviceLength(joinedAt: string) {
   return m > 0 ? `${y} سنة و${m} شهر` : `${y} سنة`;
 }
 
-export default function HrStaffCard({ member, basics, month, performance, showPay, onOpen, onEdit, onPay }: {
+export default function HrStaffCard({ member, basics, month, board, showPay, onOpen, onEdit, onPay, onMessage, onPreview }: {
   member: StaffMember;
   basics?: StaffBasics;
   month?: StaffMonth;
-  performance?: Performance;
+  board?: StaffBoardRow;
   showPay: boolean;
   onOpen: () => void;
   onEdit: () => void;
   /** «صرف»: pay this employee's approved salary out of a cash box (only for whoever holds the financial permission). */
   onPay?: () => void;
+  /** «رسالة»: a note to this employee (manage_hr). */
+  onMessage?: () => void;
+  /** «معاينة الحساب»: open the panel as this employee, read-only (the owner only, never on one's own card). */
+  onPreview?: () => void;
 }) {
   const active = member.status === 'active';
   const branch = branchLabel(basics?.branchId);
   const service = member.joinedAt ? serviceLength(member.joinedAt) : null;
-  const target = member.monthlyTarget || 0;
-  const targetType = member.monthlyTargetType || 'egp';
-  const targetPct = performance?.target_pct || 0;
-  const revenue = performance?.revenue || 0;
+  const st = board?.status ? STATUS[board.status] : null;
+  const [todayText, todayTone] = todayChip(board?.today);
+  const figure = (value: number) => (board?.metric.unit === 'egp' ? fmtMoney(value) : n(value));
   const salary = basics?.baseSalary ?? member.salary ?? null;
 
   return (
@@ -74,6 +97,7 @@ export default function HrStaffCard({ member, basics, month, performance, showPa
             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${active ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-amber-500'}`} />{active ? 'نشط' : 'غير نشط'}
             </span>
+            {active && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${todayTone}`}>{todayText}</span>}
           </div>
         </div>
         {onPay && (
@@ -131,25 +155,40 @@ export default function HrStaffCard({ member, basics, month, performance, showPa
         </div>
       )}
 
-      {target > 0 && (
+      {board && (
         <div className="px-4 pb-3">
-          <div className="mb-1 flex items-baseline justify-between text-[10px]">
-            <span className="text-gray-400">تارجت الشهر</span>
-            <span className="font-bold tabular-nums text-gray-600">
-              {targetType === 'clients' ? `${target} عميل` : targetType === 'bookings' ? `${target} حجز` : fmtMoney(target)}
-              <span className={`mr-1 ${targetPct >= 100 ? 'text-emerald-600' : 'text-gray-400'}`}>· {Math.round(targetPct)}%</span>
-            </span>
+          <div className="mb-1 flex items-center justify-between gap-2 text-[10px]">
+            <span className="truncate text-gray-500">{board.metric.label}{board.rank ? ` · رقم ${board.rank}` : ''}</span>
+            {st && <span className={`shrink-0 rounded-full px-2 py-0.5 font-extrabold ${st.badge}`}>{st.label}</span>}
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-gray-100">
-            <div className={`h-full rounded-full ${targetPct >= 100 ? 'bg-emerald-500' : 'bg-slate-500'}`} style={{ width: `${Math.min(targetPct, 100)}%` }} />
+          <div className="flex items-baseline justify-between text-[11px]">
+            <span className="font-black tabular-nums text-gray-800">{figure(board.actual)}</span>
+            <span className="tabular-nums text-gray-400">{board.target > 0 ? `من ${figure(board.target)}` : 'من غير تارجت'}</span>
+          </div>
+          {board.pct !== null && (
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100">
+              <div className={`h-full rounded-full ${st?.bar || 'bg-slate-500'}`} style={{ width: `${Math.min(board.pct, 100)}%` }} />
+            </div>
+          )}
+          <div className="mt-1 flex items-center justify-between text-[10px] text-gray-400">
+            <span>{board.pct === null ? '' : `${board.pct}٪ من التارجت`}</span>
+            {board.trendPct !== null && board.trendPct !== 0 && (
+              <span className={`inline-flex items-center gap-0.5 font-bold ${board.trendPct > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                {board.trendPct > 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}{Math.abs(board.trendPct)}٪ عن الشهر اللي فات
+              </span>
+            )}
           </div>
         </div>
       )}
 
-      <footer className="mt-auto flex items-center justify-between gap-2 border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-[11px] text-gray-500">
-        <span>ليدات الشهر <b className="tabular-nums text-gray-700">{n(performance?.leads_count)}</b></span>
-        <span>مبيعات <b className={`tabular-nums ${revenue > 0 ? 'text-emerald-700' : 'text-gray-400'}`}>{revenue > 0 ? fmtMoney(revenue) : '—'}</b></span>
-        <button type="button" onClick={onOpen} className="flex items-center gap-0.5 font-bold text-indigo-600 hover:text-indigo-800">الملف <ChevronLeft size={12} /></button>
+      <footer className="mt-auto flex flex-wrap items-center gap-1.5 border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-[11px]">
+        {onMessage && (
+          <button type="button" onClick={onMessage} aria-label={`رسالة إلى ${member.name}`} className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-1 font-bold text-indigo-700 hover:bg-indigo-100"><MessageSquare size={12} /> رسالة</button>
+        )}
+        {onPreview && (
+          <button type="button" onClick={onPreview} aria-label={`معاينة حساب ${member.name}`} className="flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 font-bold text-amber-700 hover:bg-amber-100"><Eye size={12} /> معاينة الحساب</button>
+        )}
+        <button type="button" onClick={onOpen} className="mr-auto flex items-center gap-0.5 font-bold text-indigo-600 hover:text-indigo-800">الملف <ChevronLeft size={12} /></button>
       </footer>
     </article>
   );

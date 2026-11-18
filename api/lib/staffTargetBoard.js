@@ -1,0 +1,146 @@
+'use strict';
+
+/**
+ * «أداء الموظفين»: each employee against THEIR OWN target for a month, from the database over every row (18 Nov 2026).
+ *
+ * The measure is the one their job is judged by:
+ *   sales        what they sold (course and track money, lib/repRevenue.js) — or the clients they converted, or the bookings they took, as their target is written (staff.monthly_target_type);
+ *   collection   what was collected of the instalments that fell due on their clients, against that due (or their own money target);
+ *   support      the problems they resolved;
+ *   reception    the bookings they took;
+ *   anyone else  whatever their target is written in, when they have one.
+ * For each: the target, what was done, the achievement, the same figure a month earlier and the change, and a status — ahead / on track / behind — read against how much of the month has
+ * passed (a finished month against the whole target). An employee with no target is listed apart, with what they did.
+ */
+
+const { pool } = require('./db');
+const { cairoDayStartUtc, cairoToday } = require('./dates');
+const { repMoneySql } = require('./repRevenue');
+const { CONVERTED_SQL } = require('./leadStatuses');
+
+const num = value => Number(value) || 0;
+const KIND = {
+  sales: 'sales', sales_collection_manager: 'sales',
+  collection: 'collection', online_manager: 'collection',
+  support: 'support',
+  reception_daqqi: 'reception', reception_tagamoa: 'reception',
+};
+const LECTURER_ROLES = new Set(['instructor', 'lecturer', 'trainer', 'consultant', 'expert', 'therapist']);
+
+const monthBounds = month => {
+  const start = `${month}-01`;
+  const next = new Date(`${start}T00:00:00Z`); next.setUTCMonth(next.getUTCMonth() + 1);
+  const end = next.toISOString().slice(0, 10);
+  return { start, end, startUtc: cairoDayStartUtc(start), endUtc: cairoDayStartUtc(end), days: Math.round((Date.parse(end) - Date.parse(start)) / 86400000) };
+};
+const monthBefore = month => { const d = new Date(`${month}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
+
+/** Every figure of every active employee for one month, by staff id. */
+async function monthFigures(tenantId, month, db = pool) {
+  const b = monthBounds(month);
+  const [[money], [leads], [due], [resolved]] = await Promise.all([
+    // A booking is a client in a course or track the employee took money for this month: the second instalment of one booking is not a second booking.
+    db.query(
+      `SELECT staff_id AS id, COALESCE(SUM(amount_egp), 0) AS revenue,
+              COUNT(DISTINCT IF(amount > 0 AND (course_id IS NOT NULL OR bundle_id IS NOT NULL), CONCAT(subscriber_id, '|', COALESCE(course_id, ''), '|', COALESCE(bundle_id, '')), NULL)) AS bookings
+         FROM payments WHERE tenant_id = ? AND status = 'paid' AND deleted_at IS NULL AND date >= ? AND date < ? AND ${repMoneySql('payments')} GROUP BY staff_id`,
+      [tenantId, b.startUtc, b.endUtc]),
+    db.query(
+      `SELECT assigned_sales_id AS id, COUNT(*) AS leads, SUM(status IN ${CONVERTED_SQL}) AS converted FROM leads
+        WHERE tenant_id = ? AND deleted_at IS NULL AND hidden = 0 AND assigned_sales_id IS NOT NULL AND created_at >= ? AND created_at < ? GROUP BY assigned_sales_id`,
+      [tenantId, b.startUtc, b.endUtc]),
+    // The instalments that fell due in the month on a collection officer's clients, and how much of that is paid.
+    db.query(
+      `SELECT s.assigned_cs_id AS id, COALESCE(SUM(e.amount), 0) AS due, COALESCE(SUM(CASE WHEN e.paid = 1 THEN e.amount END), 0) AS collected
+         FROM installment_entries e JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id
+        WHERE e.tenant_id = ? AND e.due_date >= ? AND e.due_date < ? AND s.assigned_cs_id IS NOT NULL GROUP BY s.assigned_cs_id`,
+      [tenantId, b.start, b.end]),
+    db.query(
+      `SELECT COALESCE(NULLIF(assigned_to_id, ''), assigned_to) AS id, COUNT(*) AS resolved, AVG(csat_score) AS csat FROM support_tickets
+        WHERE tenant_id = ? AND deleted_at IS NULL AND resolved_at >= ? AND resolved_at < ? GROUP BY 1`,
+      [tenantId, b.startUtc, b.endUtc]),
+  ]);
+  const by = new Map();
+  const at = id => { if (!by.has(id)) by.set(id, { revenue: 0, bookings: 0, leads: 0, converted: 0, due: 0, collected: 0, resolved: 0, csat: null }); return by.get(id); };
+  for (const r of money) if (r.id) Object.assign(at(r.id), { revenue: num(r.revenue), bookings: num(r.bookings) });
+  for (const r of leads) if (r.id) Object.assign(at(r.id), { leads: num(r.leads), converted: num(r.converted) });
+  for (const r of due) if (r.id) Object.assign(at(r.id), { due: num(r.due), collected: num(r.collected) });
+  for (const r of resolved) if (r.id) Object.assign(at(r.id), { resolved: num(r.resolved), csat: r.csat === null ? null : Math.round(num(r.csat) * 10) / 10 });
+  return by;
+}
+
+/** The measure of one employee for one month's figures: { key, label, unit, actual, target }. */
+function measureOf(staff, figure) {
+  const kind = KIND[String(staff.role || '').toLowerCase()] || 'other';
+  const type = staff.monthly_target_type || 'egp';
+  const goal = num(staff.monthly_target);
+  const f = figure || { revenue: 0, bookings: 0, leads: 0, converted: 0, due: 0, collected: 0, resolved: 0 };
+  if (kind === 'collection') return { key: 'collected', label: 'المحصّل من المستحق', unit: 'egp', actual: f.collected, target: type === 'egp' && goal > 0 ? goal : f.due };
+  if (kind === 'support') return { key: 'resolved', label: 'مشاكل اتحلّت', unit: 'count', actual: f.resolved, target: goal };
+  if (kind === 'reception') return { key: 'bookings', label: 'حجوزات', unit: 'count', actual: f.bookings, target: goal };
+  if (type === 'clients' && goal > 0) return { key: 'converted', label: 'عملاء اتحوّلوا', unit: 'count', actual: f.converted, target: goal };
+  if (type === 'bookings' && goal > 0) return { key: 'bookings', label: 'حجوزات', unit: 'count', actual: f.bookings, target: goal };
+  if (kind === 'sales' || goal > 0) return { key: 'revenue', label: 'مبيعات', unit: 'egp', actual: f.revenue, target: type === 'egp' ? goal : 0 };
+  return { key: 'none', label: 'من غير تارجت', unit: 'count', actual: 0, target: 0 };
+}
+
+/** ahead / on track / behind, or null when there is no target. A running month is read against the share of it that has passed. */
+function statusOf(pct, elapsed) {
+  if (pct === null) return null;
+  const ratio = elapsed >= 1 ? pct / 100 : pct / 100 / Math.max(elapsed, 0.05);
+  if (pct >= 100 || ratio >= 1.1) return 'ahead';
+  return ratio >= 0.85 ? 'on_track' : 'behind';
+}
+
+async function buildStaffTargetBoard(tenantId, { month = cairoToday().slice(0, 7), roles = null, onlyStaffId = null, onlyKinds = null } = {}, db = pool) {
+  const today = cairoToday();
+  const b = monthBounds(month);
+  const elapsed = today >= b.end ? 1 : today < b.start ? 0 : (Date.parse(today) - Date.parse(b.start)) / 86400000 / b.days + 1 / b.days;
+  const [staffRows] = await db.query(
+    `SELECT s.id, s.name, s.role, s.image, s.monthly_target, s.monthly_target_type, s.monthly_bonus, COALESCE(br.label, s.branch_id) AS branch
+       FROM staff s LEFT JOIN branches br ON br.id = s.branch_id AND br.tenant_id = s.tenant_id
+      WHERE s.tenant_id = ? AND s.is_active = 1 AND s.deleted_at IS NULL${onlyStaffId ? ' AND s.id = ?' : ''}`,
+    onlyStaffId ? [tenantId, onlyStaffId] : [tenantId]);
+  const [current, before, [attendanceToday]] = await Promise.all([
+    monthFigures(tenantId, month, db), monthFigures(tenantId, monthBefore(month), db),
+    // Today's line in the attendance log, for the directory card: present / late / absent / on leave, and when they checked in.
+    db.query('SELECT staff_id, status, check_in FROM attendance_logs WHERE tenant_id = ? AND date = ?', [tenantId, today]),
+  ]);
+  const todayOf = new Map(attendanceToday.map(r => [r.staff_id, { status: String(r.status || '').toUpperCase(), checkIn: r.check_in ? String(r.check_in).slice(0, 5) : null }]));
+  let rows = staffRows
+    .filter(s => !LECTURER_ROLES.has(String(s.role || '').toLowerCase()))
+    .filter(s => !onlyKinds || onlyKinds.includes(KIND[String(s.role || '').toLowerCase()] || 'other'))
+    .filter(s => !roles || roles.includes(String(s.role || '').toLowerCase()))
+    .map(s => {
+      const figure = current.get(s.id);
+      const measure = measureOf(s, figure);
+      const previous = measureOf(s, before.get(s.id)).actual;
+      const pct = measure.target > 0 ? Math.round((measure.actual / measure.target) * 100) : null;
+      const f = figure || {};
+      return {
+        id: s.id, name: s.name, role: String(s.role || '').toLowerCase(), image: s.image || null, branch: s.branch || null,
+        metric: { key: measure.key, label: measure.label, unit: measure.unit },
+        target: Math.round(measure.target), actual: Math.round(measure.actual), pct, previous: Math.round(previous),
+        trendPct: previous > 0 ? Math.round(((measure.actual - previous) / previous) * 100) : null,
+        status: statusOf(pct, elapsed),
+        extras: { revenue: Math.round(num(f.revenue)), bookings: num(f.bookings), leads: num(f.leads), converted: num(f.converted), conversionRate: num(f.leads) ? Math.round((num(f.converted) / num(f.leads)) * 100) : null, due: Math.round(num(f.due)), collected: Math.round(num(f.collected)), resolved: num(f.resolved), csat: f.csat ?? null },
+        today: todayOf.get(s.id) || null,
+        bonus: measure.target > 0 && measure.actual >= measure.target ? Math.round(num(s.monthly_bonus)) : 0,
+      };
+    });
+  // Ranked by achievement, then by what they did; those with no target after them.
+  rows.sort((a, c) => (c.pct ?? -1) - (a.pct ?? -1) || c.actual - a.actual || String(a.name).localeCompare(String(c.name), 'ar'));
+  rows = rows.map((row, index) => ({ ...row, rank: row.pct === null ? null : index + 1 }));
+  const rated = rows.filter(row => row.pct !== null);
+  return {
+    month, elapsed: Math.round(elapsed * 100) / 100, previousMonth: monthBefore(month),
+    summary: {
+      employees: rows.length, withTarget: rated.length,
+      ahead: rated.filter(r => r.status === 'ahead').length, onTrack: rated.filter(r => r.status === 'on_track').length, behind: rated.filter(r => r.status === 'behind').length,
+      averagePct: rated.length ? Math.round(rated.reduce((sum, r) => sum + Math.min(r.pct, 200), 0) / rated.length) : null,
+    },
+    rows,
+  };
+}
+
+module.exports = { buildStaffTargetBoard, measureOf, statusOf, monthBounds, KIND };

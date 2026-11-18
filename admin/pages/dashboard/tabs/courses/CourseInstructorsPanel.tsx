@@ -3,7 +3,7 @@ import { Plus, Upload } from 'lucide-react';
 import { defaultMeetingBaseUrls, meetingProviderLabels } from '../../../../lib/consultations';
 import type { ConsultationItem, StaffMember, Therapist, TherapistAvailabilitySlot } from '../../../../types';
 import { useRef, useState } from 'react';
-import { useSiteData } from '../../../../context/SiteDataContext';
+import { useSiteData, useEnsureSiteLists } from '../../../../context/SiteDataContext';
 import { uploadImage } from '../../../../lib/uploadImage';
 import { LecturerAccountSection } from './LecturerAccountSection';
 
@@ -29,6 +29,7 @@ interface Props {
 
 export function CourseInstructorsPanel({ activeTab, notify }: Props) {
   const { therapists, staffMembers, consultations, isAdmin, addTherapist, updateTherapist, deleteTherapist } = useSiteData();
+  useEnsureSiteLists(['consultations']);
   const [saving, setSaving] = useState(false);
   const therapistImageInputRef = useRef<HTMLInputElement | null>(null);
   const [editingTherapistId, setEditingTherapistId] = useState('');
