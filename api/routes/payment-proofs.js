@@ -641,12 +641,13 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
         // Queued, one per decision on this proof: the reviewer is not kept
         // waiting on the provider, and a failed send is retried.
         const recipient = require('../lib/phoneNumber').toDialable(sub.phone);
-        if (recipient) {
-          await require('../lib/outbox').enqueue({
-            channel: 'whatsapp', recipient, tenantId: req.tenantId, refType: 'payment_proof', refId: proof.id,
-            dedupeKey: `payment-proof-${action}:${proof.id}`, payload: { message: msg, category: 'payment' },
-          });
-        }
+        const plain = () => require('../lib/outbox').enqueue({
+          channel: 'whatsapp', recipient, tenantId: req.tenantId, refType: 'payment_proof', refId: proof.id,
+          dedupeKey: `payment-proof-${action}:${proof.id}`, payload: { message: msg, category: 'payment' },
+        });
+        // An approval is told from the branch's own number while the owner has that on (lib/paymentConfirmedWhatsApp.js).
+        if (recipient && action === 'approve') await require('../lib/paymentConfirmedWhatsApp').confirmPaymentByWhatsApp(req.tenantId, `proof-${proof.id}`, plain);
+        else if (recipient) await plain();
       }
       if (sub?.email) {
         publishRealtimeEvent('client:payment-updated', {

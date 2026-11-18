@@ -9,6 +9,7 @@ Disallow: /standalone-payment
 Disallow: /success
 Disallow: /enroll
 Disallow: /ticket-rating
+Disallow: /activate
 Disallow: /consultation-rating
 Disallow: /consultation-reschedule
 Disallow: /rate/

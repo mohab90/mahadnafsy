@@ -37,7 +37,7 @@ const STATIC_PAGES = [
 // of them, and the app sets noindex on them as well (client/lib/useSeo.ts) for the crawler that arrives by a shared link.
 const PRIVATE_PATHS = [
   '/auth', '/my-account', '/checkout', '/pay', '/payments', '/standalone-payment', '/success', '/enroll',
-  '/ticket-rating', '/consultation-rating', '/consultation-reschedule', '/rate/', '/dashboard', '/staff/', '/client/',
+  '/ticket-rating', '/activate', '/consultation-rating', '/consultation-reschedule', '/rate/', '/dashboard', '/staff/', '/client/',
   '/lead/', '/subscriber/', '/therapist-portal',
 ];
 

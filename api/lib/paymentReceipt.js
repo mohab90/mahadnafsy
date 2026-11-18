@@ -56,6 +56,9 @@ async function remainingFor(db, tenantId, payment) {
 
 /** Queue the receipt for one payment, once. Never throws into the caller. */
 async function queuePaymentReceipt(tenantId, paymentId, db = pool) {
+  // Every path that confirms a payment comes through here: the WhatsApp from the branch's own number goes out with the receipt
+  // (lib/paymentConfirmedWhatsApp.js — once per payment, never throws).
+  await require('./paymentConfirmedWhatsApp').queuePaymentConfirmedWhatsApp(tenantId, paymentId, db);
   try {
     const [[payment]] = await db.query(
       `SELECT p.id, p.subscriber_id, p.course_id, p.bundle_id, p.amount, p.currency, p.status,

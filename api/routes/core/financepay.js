@@ -302,12 +302,13 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
           );
           // Queued, one per payment: retried by the outbox, not lost here.
           const recipient = require('../../lib/phoneNumber').toDialable(subscriber?.phone);
+          // From the branch's own number while the owner has that on (lib/paymentConfirmedWhatsApp.js), else this plain one.
           if (recipient) {
-            await require('../../lib/outbox').enqueue({
+            await require('../../lib/paymentConfirmedWhatsApp').confirmPaymentByWhatsApp(tenantId, id, () => require('../../lib/outbox').enqueue({
               channel: 'whatsapp', recipient, tenantId, refType: 'payment', refId: id,
               dedupeKey: `payment-confirmed-wa:${id}`,
               payload: { message: `✅ تم تأكيد دفعتك: ${payment.amount} ${payment.currency || 'EGP'} — معهد الدراسات النفسية`, category: 'payment' },
-            });
+            }));
           }
         } catch (error) {
           logger.warn('[patch-payment] confirmation notification failed:', error.message);

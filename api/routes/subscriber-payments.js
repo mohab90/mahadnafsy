@@ -1172,11 +1172,12 @@ async function recordSubscriberPayment(req, res) {
           // Queued, one per payment: retried if the provider is down instead
           // of lost in a fire-and-forget call.
           const recipient = require('../lib/phoneNumber').toDialable(subPhone);
+          // From the branch's own number while the owner has that on (lib/paymentConfirmedWhatsApp.js), else this plain one.
           if (recipient) {
-            require('../lib/outbox').enqueue({
+            require('../lib/paymentConfirmedWhatsApp').confirmPaymentByWhatsApp(paymentTenantId, id, () => require('../lib/outbox').enqueue({
               channel: 'whatsapp', recipient, tenantId: paymentTenantId, refType: 'payment', refId: id,
               dedupeKey: `payment-received-wa:${id}`, payload: { message: waMsg, category: 'payment' },
-            }).catch(error => logger.warn('[payment] WhatsApp confirmation not queued', error.message));
+            })).catch(error => logger.warn('[payment] WhatsApp confirmation not queued', error.message));
           }
         }
       }
