@@ -553,6 +553,14 @@ export function useDashboardModel() {
     // Only what the viewer may open, by the gate's own rule (lib/access.ts visibleMenu).
     return visibleMenu(groups, access.viewer);
   }, [menuGroups, access.viewer, tagamoaOn, ownBranch]);
+  // /dashboard names no tab: it opens the first screen the menu offers this account («لوحة الإدارة» for the owner and the administrators), not the superseded «نظرة عامة».
+  const firstMenuTab = visibleMenuGroups[0]?.items[0]?.key;
+  useEffect(() => {
+    if (urlTab || onProfilePage || !firstMenuTab || firstMenuTab === 'overview' || activeTabState !== 'overview' || !isTabKey(firstMenuTab)) return;
+    setActiveTab(firstMenuTab);
+  // Once, when the menu is known: a later change of the menu must not move a screen the person chose.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstMenuTab]);
 
   // ----------------------------------------------------------------------
 
