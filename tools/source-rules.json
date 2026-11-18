@@ -9729,9 +9729,9 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/financial/PaymentsRegister.tsx",
+    "file": "admin/pages/dashboard/tabs/financial/registers/registerModel.ts",
     "must": {
-     "source": "if \\(byNumber\\) params\\.set\\('sort', 'number'\\);",
+     "source": "if \\(f\\.byNumber\\) params\\.set\\('sort', 'number'\\);",
      "flags": ""
     }
    },

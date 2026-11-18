@@ -19,7 +19,7 @@ test('the sender of a transfer is read back by every payments screen', () => {
   const booking = read('api/routes/subscriber-payments.js');
   
   for (const screen of [
-    'admin/pages/dashboard/tabs/financial/PaymentsRegister.tsx',
+    'admin/pages/dashboard/tabs/financial/registers/RegisterTable.tsx',
     'admin/pages/dashboard/tabs/financial/PaymentReviewPanel.tsx',
     'admin/pages/dashboard/tabs/staff-payments/StaffPaymentsTab.tsx',
     'admin/pages/dashboard/tabs/orders/CollectionBookingsReview.tsx',

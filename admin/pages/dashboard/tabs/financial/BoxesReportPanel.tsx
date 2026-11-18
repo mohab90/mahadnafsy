@@ -1,53 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDownToLine, FileText, GitMerge, History, Loader2, Pencil, RefreshCw, RotateCcw, Trash2, Vault } from 'lucide-react';
-import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { GitMerge, History, Loader2, Pencil, RefreshCw, RotateCcw, Vault } from 'lucide-react';
 import { cairoDateTime } from '../../../../../shared/cairoDate';
-import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
-import { promptDialog } from '../../../../../shared/ui/promptDialog';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { BoxWithdrawDialog } from './BoxWithdrawDialog';
 import { BoxStatementDialog } from './BoxStatementDialog';
 import { PartnerWithdrawalsTable } from './PartnerWithdrawalsTable';
 import { PaymobSettlementsPanel } from './PaymobSettlementsPanel';
-
-type Window = 1 | 7 | 15 | 30;
-type Box = {
-  method: string; currency: string; totals: Record<Window, number>; counts: Record<Window, number>;
-  yesterday: { total: number; count: number }; balance?: number; unlisted?: boolean;
-  /** Payments with no payment method at all: not a box, a list of payments to place. */
-  review?: boolean;
-};
-type Balances = { unplaced?: Record<string, number>; unboxedExpenses?: { currency: string; count: number; total: number }[]; canManage: boolean; totals: Record<string, number>; general: Record<string, number>; partners?: { key: string; name: string }[] };
-type BoxesReport = { branch: string | null; today: string; yesterday: string; windows: Record<Window, string>; boxes: Box[]; balances: Balances | null;
-  /** The Dokki branch's view: the current balance of the cash box (cash is counted only there), the same figure the institute's screen shows. */
-  cashBalances?: { method: string; currency: string; balance: number }[] };
-type BoxEvent = { id: string; method: string; currency: string; kind: string; before: number; after: number; note: string; actor: string; at: string };
-
-const WINDOWS: Array<[Window, string]> = [[1, 'اليوم'], [7, 'آخر 7 أيام'], [15, 'آخر 15 يوم'], [30, 'آخر 30 يوم']];
-const KIND: Record<string, string> = {
-  reset: 'تصفير خزنة', set_balance: 'تعديل رصيد خزنة', set_total: 'تعديل الرصيد العام', reset_all: 'تصفير كل الخزائن',
-  withdraw: 'سحب من خزنة', transfer: 'تحويل بين خزائن', merge: 'دمج خزنتين', void_withdrawal: 'إلغاء سحب', box_deleted: 'حذف خزنة', box_archived: 'أرشفة خزنة',
-};
-const num = (value: number) => value.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 });
-/** The brand box the system keeps itself reads in Arabic beside its name. */
-const boxName = (method: string) => (method === 'Paymob' ? 'Paymob (الدفع الإلكتروني بالكارت)' : method);
-const UNITS: Record<string, string> = { EGP: 'ج.م', SAR: 'ر.س', USD: '$' };
-const unit = (currency: string) => UNITS[currency] || currency;
+import { BoxesTable } from './boxes/BoxesTable';
+import { boxesOfCurrency, kindLabel, num, unit, type Box } from './boxes/boxesModel';
+import { useBoxActions } from './boxes/useBoxActions';
+import { useBoxesReport, type BoxesData } from './boxes/useBoxesReport';
 
 /**
  * «الخزائن — كل وسيلة دفع وفيها كام»: each box's CURRENT BALANCE beside what came in today, yesterday and over 7, 15 and 30
  * days (GET /api/admin/finance/boxes). The institute's books can reset a box to zero, correct a box to the amount counted and
  * correct the overall balance — each one written to a history with the balance before and after (lib/boxBalances.js). A branch
- * sees its own clients' money only, with no balances.
+ * sees its own clients' money only, with no balances. `useReport` is the report's data hook; a test hands in one that answers with known figures.
  */
-export function BoxesReportPanel({ branch }: { branch?: string }) {
-  const [report, setReport] = useState<BoxesReport | null>(null);
-  const [events, setEvents] = useState<BoxEvent[]>([]);
+export function BoxesReportPanel({ branch, useReport = useBoxesReport }: { branch?: string; useReport?: (branch: string | undefined) => BoxesData }) {
+  const { report, events, error, setError, loading, load } = useReport(branch);
   const [showHistory, setShowHistory] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState('');
   const [withdrawing, setWithdrawing] = useState<Box | null>(null);
   const [merging, setMerging] = useState<Box | null>(null);
   const navigate = useNavigate();
@@ -56,83 +29,10 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
   const [mergeTarget, setMergeTarget] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const load = () => {
-    setLoading(true);
-    setError('');
-    mysqlAdmin.adminGet<BoxesReport>(`/admin/finance/boxes${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`)
-      .then(result => {
-        setReport(result);
-        if (result.balances) mysqlAdmin.adminGet<BoxEvent[]>('/admin/finance/boxes/history').then(setEvents).catch(() => setEvents([]));
-      })
-      .catch(err => setError(err instanceof Error ? err.message : 'تعذر تحميل الخزائن'))
-      .finally(() => setLoading(false));
-  };
-  useEffect(load, [branch]);
-
   const balances = report?.balances || null;
   const canManage = Boolean(balances?.canManage);
+  const { busy, send, askNote, editBox, resetBox, removeBox, editTotal, resetAll } = useBoxActions({ balances, load, setError, setInfo });
 
-  const send = async (key: string, path: string, body: Record<string, unknown>) => {
-    setBusy(key);
-    try { await mysqlAdmin.adminPost(`/admin/finance/boxes/${path}`, body); setError(''); load(); }
-    catch (err) { setError(err instanceof Error ? err.message : 'تعذر الحفظ'); } finally { setBusy(''); }
-  };
-
-  const askAmount = async (title: string, message: string, current: number) => {
-    const answer = await promptDialog({ title, message, defaultValue: String(current), confirmLabel: 'متابعة' });
-    if (answer === null) return null;
-    const value = Number(String(answer).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[,،\s]/g, ''));
-    if (!Number.isFinite(value)) { setError('اكتب رقم صحيح'); return null; }
-    return value;
-  };
-  const askNote = async () => {
-    const note = await promptDialog({ title: 'السبب', message: 'اكتب سبب التعديل (يتسجل في السجل)', placeholder: 'مثلاً: جرد آخر اليوم', confirmLabel: 'حفظ' });
-    return note === null ? null : note.trim();
-  };
-
-  const editBox = async (box: Box) => {
-    const amount = await askAmount('تعديل رصيد الخزنة', `${box.method} — اكتب الرصيد الصح اللي في الخزنة دلوقتي`, box.balance ?? 0);
-    if (amount === null) return;
-    const note = await askNote();
-    if (note === null) return;
-    await send(`e:${box.method}:${box.currency}`, 'balance', { method: box.method, currency: box.currency, amount, note });
-  };
-  const resetBox = async (box: Box) => {
-    if (!await confirmDialog(`تصفير خزنة «${box.method}»؟ الرصيد (${num(box.balance ?? 0)} ${unit(box.currency)}) هيرجع صفر ويبدأ العد من دلوقتي. الدفعات نفسها مش بتتمسح.`)) return;
-    const note = await askNote();
-    if (note === null) return;
-    await send(`r:${box.method}:${box.currency}`, 'reset', { method: box.method, currency: box.currency, note });
-  };
-  const removeBox = async (box: Box) => {
-    if (!await confirmDialog(`حذف خزنة «${box.method}»؟ لو معندهاش أي حركة هتتمسح من القايمة، ولو ليها حركة هتتخبّي بس وسجلها كله يفضل موجود (مفيش حاجة بتتمسح). الخزنة لازم يكون رصيدها صفر.`)) return;
-    setBusy(`d:${box.method}:${box.currency}`);
-    try {
-      const answer = await mysqlAdmin.adminPost<{ result: 'deleted' | 'archived' }>('/admin/finance/boxes/remove', { method: box.method, currency: box.currency });
-      setError('');
-      setInfo(answer.result === 'deleted' ? `اتحذفت خزنة «${box.method}» (مكانش ليها حركة).` : `خزنة «${box.method}» ليها حركة، فاتخبّت بدل ما تتمسح — سجلها محفوظ.`);
-      load();
-    } catch (err) { setError(err instanceof Error ? err.message : 'تعذر حذف الخزنة'); } finally { setBusy(''); }
-  };
-  const editTotal = async (currency: string) => {
-    const amount = await askAmount('تعديل الرصيد العام', `الرصيد العام بالـ${unit(currency)} — اكتب الرقم الصح. الخزائن نفسها مش هتتغير، بتتضاف تسوية عامة بالفرق.`, balances?.totals[currency] ?? 0);
-    if (amount === null) return;
-    const note = await askNote();
-    if (note === null) return;
-    await send(`t:${currency}`, 'total', { currency, amount, note });
-  };
-  const resetAll = async (currency: string) => {
-    if (!await confirmDialog(`تصفير كل خزائن ${unit(currency)}؟ الرصيد العام (${num(balances?.totals[currency] ?? 0)}) هيرجع صفر ويبدأ العد من دلوقتي.`)) return;
-    // The word is typed, so a stray click cannot zero every box (16 Nov 2026 full test).
-    const word = await promptDialog({ title: 'تأكيد تصفير كل الخزائن', message: 'اكتب كلمة «تصفير» عشان تتأكد إنك عايز تصفّر كل الخزائن.', placeholder: 'تصفير', confirmLabel: 'متابعة' });
-    if (word === null) return;
-    if (word.trim() !== 'تصفير') { setError('الكلمة غلط — اتلغى التصفير.'); return; }
-    const note = await askNote();
-    if (note === null) return;
-    await send(`a:${currency}`, 'reset-all', { currency, note, confirmWord: word.trim() });
-  };
-
-  const currencies = [...new Set((report?.boxes || []).map(box => box.currency))];
-  const iconButton = 'rounded-lg border p-1.5 transition disabled:opacity-50';
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -192,90 +92,9 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
       ) : !report?.boxes.length ? (
         <div className="rounded-xl border border-dashed border-gray-200 p-8 text-center text-sm text-gray-400">مفيش فلوس دخلت أي خزنة في آخر 30 يوم.</div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
-          <table className="w-full min-w-[820px] text-sm">
-            <thead className="bg-gray-50 text-xs text-gray-500">
-              <tr>
-                <th className="px-3 py-2.5 text-right font-semibold">وسيلة الدفع</th>
-                {balances && <th className="px-3 py-2.5 text-right font-semibold">الرصيد الحالي</th>}
-                <th className="px-3 py-2.5 text-right font-semibold">دخل اليوم<div className="text-[10px] font-normal text-gray-400">{report.today}</div></th>
-                <th className="px-3 py-2.5 text-right font-semibold">دخل امبارح<div className="text-[10px] font-normal text-gray-400">{report.yesterday}</div></th>
-                {WINDOWS.filter(([days]) => days !== 1).map(([days, label]) => (
-                  <th key={days} className="px-3 py-2.5 text-right font-semibold">
-                    {label}
-                    <div className="text-[10px] font-normal text-gray-400">من {report.windows[days]}</div>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {report.boxes.map((box, index) => {
-                const money = (value: number) => (
-                  <span className={`font-bold ${value < 0 ? 'text-red-600' : value ? 'text-emerald-700' : 'text-gray-300'}`}>{num(value)} {unit(box.currency)}</span>
-                );
-                if (box.review) {
-                  return (
-                    <tr key={`${box.method}:${box.currency}`} className="border-t border-amber-200 bg-amber-50/70">
-                      <td className="px-3 py-2 font-bold text-amber-900">دفعات من غير وسيلة دفع
-                        <div className="text-[10px] font-normal text-amber-800">مش خزنة — دفعات اتسجلت من غير ما تتحدد وسيلة الدفع أو الخزنة، فمحتاجة مراجعة وتحديد.</div></td>
-                      {balances && (
-                        <td className="px-3 py-2 whitespace-nowrap">
-                          <span className="text-base font-extrabold text-amber-900">{num(box.balance ?? 0)} {unit(box.currency)}</span>
-                          <button type="button" onClick={() => navigate(`/dashboard/financial/orders?method=${encodeURIComponent(box.method)}`)} className="mr-2 rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100">اعرض الدفعات وراجعها</button>
-                        </td>
-                      )}
-                      <td className="px-3 py-2 whitespace-nowrap">{money(box.totals[1])}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{money(box.yesterday.total)}</td>
-                      {WINDOWS.filter(([days]) => days !== 1).map(([days]) => <td key={days} className="px-3 py-2 whitespace-nowrap">{money(box.totals[days])}</td>)}
-                    </tr>
-                  );
-                }
-                return (
-                  <tr key={`${box.method}:${box.currency}`} className={`${index % 2 ? 'bg-gray-50' : 'bg-white'} border-t border-gray-100`}>
-                    <td className="px-3 py-2 font-bold text-gray-800">{boxName(box.method)}{box.unlisted && <div className="text-[10px] font-normal text-amber-700">فلوس خزن مش مضافة في الإعدادات (أو دفعات قديمة)</div>}</td>
-                    {balances && (
-                      <td className="px-3 py-2 whitespace-nowrap">
-                        <span className={`text-base font-extrabold ${(box.balance ?? 0) < 0 ? 'text-red-600' : 'text-gray-900'}`}>{num(box.balance ?? 0)} {unit(box.currency)}</span>
-                        {canManage && (
-                          <span className="mr-2 inline-flex gap-1 align-middle">
-                            <button type="button" title="كشف الخزنة" aria-label="كشف الخزنة" onClick={() => setStatement(box)} className={`${iconButton} border-sky-200 text-sky-700 hover:bg-sky-50`}><FileText size={12} /></button>
-                            <button type="button" title="تعديل الرصيد" aria-label="تعديل الرصيد" disabled={Boolean(busy)} onClick={() => void editBox(box)} className={`${iconButton} border-gray-200 text-gray-600 hover:bg-gray-100`}><Pencil size={12} /></button>
-                            <button type="button" title="سحب من الرصيد" aria-label="سحب من الرصيد" disabled={Boolean(busy)} onClick={() => setWithdrawing(box)} className={`${iconButton} border-amber-200 text-amber-700 hover:bg-amber-50`}><ArrowDownToLine size={12} /></button>
-                            <button type="button" title="دمج في خزنة تانية" aria-label="دمج في خزنة تانية" disabled={Boolean(busy)} onClick={() => { setMerging(box); setMergeTarget(''); }} className={`${iconButton} border-violet-200 text-violet-700 hover:bg-violet-50`}><GitMerge size={12} /></button>
-                            <button type="button" title="تصفير" aria-label="تصفير" disabled={Boolean(busy)} onClick={() => void resetBox(box)} className={`${iconButton} border-red-200 text-red-600 hover:bg-red-50`}><RotateCcw size={12} /></button>
-                            {!box.unlisted && <button type="button" title="حذف الخزنة" aria-label="حذف الخزنة" disabled={Boolean(busy)} onClick={() => void removeBox(box)} className={`${iconButton} border-red-300 text-red-700 hover:bg-red-50`}><Trash2 size={12} /></button>}
-                          </span>
-                        )}
-                      </td>
-                    )}
-                    <td className="px-3 py-2 whitespace-nowrap">{money(box.totals[1])}{box.counts[1] > 0 && <span className="mr-1 text-[10px] text-gray-400">({box.counts[1]} دفعة)</span>}</td>
-                    <td className="px-3 py-2 whitespace-nowrap">{money(box.yesterday.total)}{box.yesterday.count > 0 && <span className="mr-1 text-[10px] text-gray-400">({box.yesterday.count} دفعة)</span>}</td>
-                    {WINDOWS.filter(([days]) => days !== 1).map(([days]) => (
-                      <td key={days} className="px-3 py-2 whitespace-nowrap">{money(box.totals[days])}{box.counts[days] > 0 && <span className="mr-1 text-[10px] text-gray-400">({box.counts[days]} دفعة)</span>}</td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot className="border-t-2 border-gray-200 bg-emerald-50/60 font-extrabold">
-              {currencies.map(currency => {
-                const own = report.boxes.filter(box => box.currency === currency);
-                const sum = (pick: (box: Box) => number) => own.reduce((total, box) => total + pick(box), 0);
-                return (
-                  <tr key={currency}>
-                    <td className="px-3 py-2 text-emerald-900">الإجمالي{currencies.length > 1 ? ` (${currency})` : ''}</td>
-                    {balances && <td className="px-3 py-2 whitespace-nowrap text-emerald-900">{num(sum(box => (box.review ? 0 : box.balance ?? 0)))} {unit(currency)}</td>}
-                    <td className="px-3 py-2 whitespace-nowrap text-emerald-800">{num(sum(box => box.totals[1]))} {unit(currency)}</td>
-                    <td className="px-3 py-2 whitespace-nowrap text-emerald-800">{num(sum(box => box.yesterday.total))} {unit(currency)}</td>
-                    {WINDOWS.filter(([days]) => days !== 1).map(([days]) => (
-                      <td key={days} className="px-3 py-2 whitespace-nowrap text-emerald-800">{num(sum(box => box.totals[days]))} {unit(currency)}</td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tfoot>
-          </table>
-        </div>
+        <BoxesTable report={report} balances={balances} canManage={canManage} busy={busy}
+          onStatement={setStatement} onEdit={editBox} onWithdraw={setWithdrawing} onMerge={box => { setMerging(box); setMergeTarget(''); }}
+          onReset={resetBox} onRemove={removeBox} />
       )}
       <p className="text-[11px] text-gray-400">
         {balances
@@ -286,7 +105,7 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
 
       {withdrawing && balances && (
         <BoxWithdrawDialog box={withdrawing.method} currency={withdrawing.currency} balance={withdrawing.balance ?? 0}
-          boxes={report?.boxes.filter(item => item.currency === withdrawing.currency).map(item => item.method) || []}
+          boxes={boxesOfCurrency(report?.boxes, withdrawing.currency)}
           partners={balances.partners || []} onClose={() => setWithdrawing(null)} onDone={() => { load(); setRefreshKey(key => key + 1); }} />
       )}
       {statement && <BoxStatementDialog box={statement.method} currency={statement.currency} onClose={() => setStatement(null)} />}
@@ -324,7 +143,7 @@ export function BoxesReportPanel({ branch }: { branch?: string }) {
             <ul className="divide-y divide-gray-100 border-t border-gray-100">
               {events.map(event => (
                 <li key={event.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs">
-                  <span><b className="text-gray-800">{KIND[event.kind] || event.kind}</b> · {event.method} {event.actor && <span className="text-gray-500">— {event.actor}</span>}{event.note && <span className="text-gray-500"> · {event.note}</span>}</span>
+                  <span><b className="text-gray-800">{kindLabel(event.kind)}</b> · {event.method} {event.actor && <span className="text-gray-500">— {event.actor}</span>}{event.note && <span className="text-gray-500"> · {event.note}</span>}</span>
                   <span className="whitespace-nowrap text-gray-600">{num(event.before)} ← <b>{num(event.after)}</b> {unit(event.currency)} · <span className="text-gray-400">{cairoDateTime(event.at)}</span></span>
                 </li>
               ))}

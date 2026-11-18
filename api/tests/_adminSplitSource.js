@@ -49,4 +49,16 @@ function mysqlapiSource() {
   return ['admin/lib/mysqlapi.ts', ...parts].map(read).join('\n');
 }
 
-module.exports = { PAYMENT_MODAL, paymentModalSource, dashboardSource, whatsappWebSource, mysqlapiSource };
+/** A screen that is one file and a folder of parts, read back as one text: the file first, then every .ts/.tsx of the folder in name order. */
+function folderSource(mainFile, folder) {
+  const dir = path.join(ROOT, folder);
+  const parts = fs.readdirSync(dir).filter(name => /\.tsx?$/.test(name)).sort().map(name => `${folder}/${name}`);
+  return [mainFile, ...parts].map(read).join('\n');
+}
+const FIN = 'admin/pages/dashboard/tabs/financial';
+/** «الخزائن»: BoxesReportPanel.tsx and boxes/. */
+const boxesSource = () => folderSource(`${FIN}/BoxesReportPanel.tsx`, `${FIN}/boxes`);
+/** «سجل المدفوعات»: PaymentsRegister.tsx and registers/. */
+const registerSource = () => folderSource(`${FIN}/PaymentsRegister.tsx`, `${FIN}/registers`);
+
+module.exports = { PAYMENT_MODAL, paymentModalSource, dashboardSource, whatsappWebSource, mysqlapiSource, folderSource, boxesSource, registerSource };

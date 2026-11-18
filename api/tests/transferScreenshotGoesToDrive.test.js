@@ -46,7 +46,7 @@ test('the proof keeps the link, the approved payment copies it, and the screens 
   
   
   for (const screen of [
-    'admin/pages/dashboard/tabs/financial/PaymentsRegister.tsx',
+    'admin/pages/dashboard/tabs/financial/registers/RegisterTable.tsx',
     'admin/pages/dashboard/tabs/financial/PaymentReviewPanel.tsx',
     'admin/pages/dashboard/tabs/financial/PaymentProofsPanel.tsx',
     'admin/pages/dashboard/tabs/orders/OrdersAdminView.tsx',

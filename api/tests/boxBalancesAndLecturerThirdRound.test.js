@@ -8,6 +8,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-box-balances-secre
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { boxesSource } = require('./_adminSplitSource');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -140,7 +141,7 @@ test('the boxes report carries balance, today and yesterday; only the institute\
   // «تصفير الكل» goes through the typed-word guard first (16 Nov 2026), then the same boxChange.
   assert.match(route, /router\.post\('\/api\/admin\/finance\/boxes\/reset-all', \.\.\.mainBooks, \(req, res, next\) => [\s\S]*?\nboxChange\(/);
   
-  const panel = read('admin/pages/dashboard/tabs/financial/BoxesReportPanel.tsx');
+  const panel = boxesSource();
   for (const text of ['الرصيد الحالي', 'دخل امبارح', 'تصفير', 'تعديل الرصيد العام', 'تصفير الكل', 'سجل تعديلات الخزائن']) assert.ok(panel.includes(text), text);
   
 });
