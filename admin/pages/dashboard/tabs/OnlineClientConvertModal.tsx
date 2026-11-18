@@ -5,6 +5,8 @@ import { isCollected } from '../../../lib/money';
 import { cairoDay } from '../../../../shared/cairoDate';
 import { ProblemTicketForm } from './ProblemTicketForm';
 import { CoursePlacementForm } from './CoursePlacementForm';
+import { useStaticData } from '../../../context/siteDataSlices';
+import { usePaymentBoxes } from '../../../lib/paymentMethods';
 
 export type OnlineClientConvertType = 'active' | 'finished' | 'paused' | 'refunded' | 'daqqi' | 'leads' | 'online' | 'local' | 'saudi' | 'intl' | 'ticket' | 'course' | '';
 const MARKET_OPTIONS = [
@@ -29,7 +31,10 @@ type OnlineClientConvertModalProps = {
   setRefundAmount: (value: string) => void;
   refundMethod: string;
   setRefundMethod: (value: string) => void;
-  /** The payment being refunded: a refund request is always against one. */
+  /**
+   * What the refund is against: a payment id, or `course:<item>` for a course with no recorded payment (old bookings
+   * have none) — then `refundMethod` is the box the money leaves from.
+   */
   refundPaymentId: string;
   setRefundPaymentId: (value: string) => void;
   saving: boolean;
@@ -69,9 +74,16 @@ export function OnlineClientConvertModal({
   notify,
   onPlacementsChanged,
 }: OnlineClientConvertModalProps) {
+  const { courses, bundles, content } = useStaticData();
+  const boxes = usePaymentBoxes(content['finance.payment_methods']);
+  const withoutPayment = refundPaymentId.startsWith('course:');
+  const refundItems = [
+    ...(row.enrolledBundleIds || []).map(id => ({ key: `bundle:${id}`, title: bundles.find(bundle => bundle.id === id)?.title || 'مسار' })),
+    ...(row.enrolledCourseIds || []).map(id => { const course = courses.find(entry => entry.id === id); return { key: id, title: course?.titleAr || course?.title || 'كورس' }; }),
+  ];
   const disabled = saving
     || (convertType === 'paused' && !pauseReason.trim())
-    || (convertType === 'refunded' && (!refundReason.trim() || !refundPaymentId))
+    || (convertType === 'refunded' && (!refundReason.trim() || !refundPaymentId || (withoutPayment && (!refundMethod || !(Number(refundAmount) > 0)))))
     || convertType === '';
 
   return (
@@ -138,21 +150,24 @@ export function OnlineClientConvertModal({
               )}
               {convertType === 'refunded' && (
                 <>
-                  {/* A refund goes back from one payment. The request lands in
-                      «طلبات الاسترداد» for approval; this used to collect the
-                      reason and amount and then throw them away. */}
-                  <label className="block text-sm font-bold text-gray-700 mb-1">الدفعة اللي هتترد: <span className="text-red-500">*</span></label>
+                  {/* From one of the client's payments, or — for old bookings with no payment recorded — from a course
+                      alone. The request lands in «طلبات الاسترداد» for approval either way. */}
+                  <label className="block text-sm font-bold text-gray-700 mb-1">الاسترداد من: <span className="text-red-500">*</span></label>
                   <select value={refundPaymentId} onChange={event => {
                     setRefundPaymentId(event.target.value);
                     const chosen = (row.paymentHistory || []).find(payment => payment.id === event.target.value);
                     if (chosen) setRefundAmount(String(chosen.amount));
+                    setRefundMethod('');
                   }}
                     className="mb-2 w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-200 bg-white">
-                    <option value="">— اختار الدفعة —</option>
+                    <option value="">— اختار الدفعة أو الكورس —</option>
                     {(row.paymentHistory || []).filter(isCollected).map(payment => (
                       <option key={payment.id} value={payment.id}>
                         {payment.amount.toLocaleString('ar-EG-u-nu-latn')} {payment.currency || 'EGP'} — {cairoDay(payment.at)}{payment.paymentMethod ? ` — ${payment.paymentMethod}` : ''}
                       </option>
+                    ))}
+                    {refundItems.map(item => (
+                      <option key={item.key} value={`course:${item.key}`}>بدون دفعة مسجّلة — {item.title}</option>
                     ))}
                   </select>
                   <label className="block text-sm font-bold text-gray-700 mb-1">سبب الاسترداد: <span className="text-red-500">*</span></label>
@@ -163,13 +178,15 @@ export function OnlineClientConvertModal({
                   <input type="number" min="0" value={refundAmount} onChange={event => setRefundAmount(event.target.value)}
                     placeholder="0"
                     className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-200" />
-                  <label className="block text-sm font-bold text-gray-700 mb-1 mt-2">طريقة تحويل الاسترداد:</label>
+                  <label className="block text-sm font-bold text-gray-700 mb-1 mt-2">{withoutPayment ? <>الخزنة اللي الفلوس هتخرج منها: <span className="text-red-500">*</span></> : 'طريقة تحويل الاسترداد:'}</label>
                   <select value={refundMethod} onChange={event => setRefundMethod(event.target.value)}
                     className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-200 bg-white">
-                    <option value="">اختر الطريقة (اختياري)</option>
-                    {REFUND_METHOD_CODES.map(code => (
-                      <option key={code} value={code}>{paymentMethodLabel(code)}</option>
-                    ))}
+                    <option value="">{withoutPayment ? 'اختار الخزنة...' : 'اختر الطريقة (اختياري)'}</option>
+                    {withoutPayment
+                      ? boxes.map(name => <option key={name} value={name}>{name}</option>)
+                      : REFUND_METHOD_CODES.map(code => (
+                        <option key={code} value={code}>{paymentMethodLabel(code)}</option>
+                      ))}
                   </select>
                 </>
               )}

@@ -818,11 +818,13 @@ export default function OnlineClientsTab({
                                        if (convertType === 'refunded') {
                                          // A refund request against the payment chosen, for approval in
                                          // «طلبات الاسترداد»; the client shows as awaiting it meanwhile.
+                                         // A payment, or `course:<item>` for an old booking with no payment recorded.
                                          const payment = (convertRow.paymentHistory || []).find(p => p.id === convertRefundPaymentId);
-                                         if (!payment) throw new Error('اختار الدفعة اللي هتترد');
+                                         const courseItem = convertRefundPaymentId.startsWith('course:') ? convertRefundPaymentId.slice(7) : '';
+                                         if (!payment && !courseItem) throw new Error('اختار الدفعة أو الكورس اللي هيترد');
                                          await mysqlAdmin.createRefundByAdmin({
-                                           subscriber_id: convertRow.id, payment_id: payment.id,
-                                           amount: Number(convertRefundAmount) || payment.amount, currency: payment.currency || 'EGP',
+                                           subscriber_id: convertRow.id, payment_id: payment?.id || null, course_item: courseItem || null,
+                                           amount: Number(convertRefundAmount) || payment?.amount || 0, currency: payment?.currency || clientCurrency(convertRow),
                                            reason: convertRefundReason.trim(), refund_method: convertRefundMethod,
                                          });
                                          const { crm_json: _dropCrm4, ...refundRowClean } = convertRow as SubscriberItem & { crm_json?: unknown };

@@ -49,6 +49,25 @@ test('customer service opens a refund request from the refunds page; it waits fo
   assert.equal(decide.status, 403, 'deciding is still the accounts\'');
 });
 
+// 19 Nov 2026 «اختيار الدفعة في طلب الاسترداد يبقى اختياري»: many old bookings have no payment row. The request
+// still names the course, the amount, the reason and the box the money leaves from.
+test('a refund with no payment is recorded against the course, with its amount and reason', { skip }, async () => {
+  const res = await app.call('POST', '/api/admin/refund-requests/by-admin', {
+    session: support,
+    body: { subscriber_id: 'sub-csr-1', course_item: 'course-csr-old', amount: 750, currency: 'EGP', reason: 'حجز قديم من غير دفعة', refund_method: 'خزنة الدقي - كاش' },
+  });
+  assert.equal(res.status, 200, res.text);
+  const [[row]] = await pool.query('SELECT payment_id, course_item, amount, reason, refund_method, status FROM refund_requests WHERE id=?', [res.body.id]);
+  assert.deepEqual(
+    [row.payment_id, row.course_item, Number(row.amount), row.reason, row.refund_method, row.status],
+    [null, 'course-csr-old', 750, 'حجز قديم من غير دفعة', 'خزنة الدقي - كاش', 'PENDING'],
+  );
+  const noCourse = await app.call('POST', '/api/admin/refund-requests/by-admin', {
+    session: support, body: { subscriber_id: 'sub-csr-1', amount: 100, currency: 'EGP', reason: 'x', refund_method: 'خزنة الدقي - كاش' },
+  });
+  assert.equal(noCourse.status, 400, 'neither a payment nor a course says nothing about what is refunded');
+});
+
 test('a rep with no inbox or refund permission still cannot open one', { skip }, async () => {
   const res = await app.call('POST', '/api/admin/refund-requests/by-admin', {
     session: sales, body: { subscriber_id: 'sub-csr-1', payment_id: 'pay-csr-1', amount: 100, currency: 'EGP', reason: 'x' },
