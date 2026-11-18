@@ -15,7 +15,9 @@ import { CONTENT_HUB_TABS } from '../contentHubConfig';
 import { fullCrmDataTabs, fullLeadTabs, fullSubscriberTabs } from '../dashboardTabGroups';
 import { listsForTab } from '../tabSiteLists';
 import { useStaffRoleRedirects } from '../hooks/useStaffRoleRedirects';
-import { CRM_CHANGED_EVENT, setStaffListsWanted } from '../../../lib/crmChanged';
+import { setStaffListsWanted } from '../../../lib/crmChanged';
+import { useScreenPresence } from './useScreenPresence';
+import { useDueFollowups } from './useDueFollowups';
 import { useCurrentStaff } from '../hooks/useCurrentStaff';
 import { useOverviewDerived } from '../hooks/useOverviewDerived';
 import { useContentEditorDrafts } from '../hooks/useContentEditorDrafts';
@@ -330,15 +332,7 @@ export function useDashboardModel() {
 
   // «مين فاتح السيستم دلوقتي»: the panel says it is open, with the screen on show, once a minute while the tab is in front (and when it comes back to the
   // front), and at once when the screen changes — which counts, on the server, as something the employee did. Nothing else is sent: no address, no device.
-  const beatScreen = useRef<string | null>(null);
-  const sendBeat = useCallback(() => {
-    // The first beat after the panel mounts counts as «opened» too: every move between screens rebuilds the panel.
-    const opened = beatScreen.current !== activeTab;
-    beatScreen.current = activeTab;
-    void mysqlAdmin.adminPost('/staff/presence', { screen: activeTab, opened }).catch(() => { /* presence is not worth a toast */ });
-  }, [activeTab]);
-  useVisibleInterval(sendBeat, 60000, Boolean(authUser) && !onProfilePage);
-  useEffect(() => { if (beatScreen.current !== null && beatScreen.current !== activeTab && !document.hidden) sendBeat(); }, [activeTab, sendBeat]);
+  useScreenPresence(activeTab, Boolean(authUser) && !onProfilePage);
 
 
   const {
@@ -446,18 +440,7 @@ export function useDashboardModel() {
   // their follow-ups. Refreshed every two minutes and after a write anywhere (crmChanged).
   // Only for a role that may see leads: the count is refused (403) to the others.
   const countsOwnFollowups = !!currentStaff && access.can('view_leads');
-  const [dueFollowups, setDueFollowups] = useState<number | null>(null);
-  const refreshDueFollowups = useCallback(() => {
-    mysqlAdmin.getDueFollowups().then(res => setDueFollowups(Number(res?.due) || 0)).catch(() => { /* keep the last count */ });
-  }, []);
-  useVisibleInterval(refreshDueFollowups, 2 * 60 * 1000, countsOwnFollowups);
-  useEffect(() => {
-    if (!countsOwnFollowups) return undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const onChanged = () => { clearTimeout(timer); timer = setTimeout(refreshDueFollowups, 300); };
-    window.addEventListener(CRM_CHANGED_EVENT, onChanged);
-    return () => { clearTimeout(timer); window.removeEventListener(CRM_CHANGED_EVENT, onChanged); };
-  }, [countsOwnFollowups, refreshDueFollowups]);
+  const dueFollowups = useDueFollowups(countsOwnFollowups);
   // The online manager's badges and panels: the server counts and lists them (useOnlineManagerSummary).
   const onlineManagerSummary = useOnlineManagerSummary(isOnlineManager);
   const {
