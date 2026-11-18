@@ -10918,7 +10918,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/App.tsx",
+    "file": "client/shell/SiteExtras.tsx",
     "must": {
      "source": "const NotFound: React\\.FC = \\(\\) => \\{[\\s\\S]{0,160}useSeo\\(\\{ title: 'الصفحة غير موجودة \\| معهد الدراسات النفسية', noindex: true \\}\\);",
      "flags": ""
@@ -13136,7 +13136,7 @@
     }
    },
    {
-    "file": "client/App.tsx",
+    "file": "client/shell/SiteExtras.tsx",
     "must": {
      "source": "instituteWhatsApp\\(",
      "flags": ""
