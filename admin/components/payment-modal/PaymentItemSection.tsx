@@ -1,6 +1,7 @@
 // «3»: what the payment is for — the course, track, certificate, carnet, book or consultation, the branch price
 // for a new course booking, the instalment's course, the course being completed into a track.
 import { formatMoney } from '../../lib/catalogPricing';
+import { certificateTypesToBook } from '../../lib/certificateCatalog';
 import { priceIn } from '../../lib/extraItemsCatalog';
 import type { PaymentDraft } from './paymentDraft';
 import type { PaymentModalModel } from './usePaymentModalModel';
@@ -12,6 +13,13 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
     enrolledOptions, tracksHolding, upgradeCandidates, upgrading, upgradeSource, certRequests, certBasePrice,
     tierProblem, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions, certificateDetailsProblem,
   } = m;
+  // A new certificate is booked from every type on offer, less the ones this client already requested for this same course; an instalment pays one of
+  // the requests already open (for this course, or all of them before a course is chosen).
+  const newCert = d.bookingType !== 'installment';
+  const typesToBook = certificateTypesToBook(certCatalog.types, certRequests, d.courseId);
+  const openRequests = newCert ? [] : certRequests.filter(r => !d.courseId || r.courseId === d.courseId);
+  // A type picked before the course stays picked only while the new course does not already have it.
+  const keepCertType = (courseId: string) => (newCert && d.certType && !certificateTypesToBook(certCatalog.types, certRequests, courseId).some(t => t.key === d.certType) ? { certType: '' } : {});
   return (
     <>
       {/* ── 3: Course / item selection ── */}
@@ -155,8 +163,9 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
                       // customExpected unconditionally, so choosing the
                       // course after the certificate type wiped the price
                       // that had just been filled in.
-                      const base = d.certType ? certBasePrice(d.certType, d.currency) : 0;
-                      set({ courseId: opt.cid, certReqId: '', customExpected: base > 0 ? String(base) : '', discountPct: '' });
+                      const kept = keepCertType(opt.cid);
+                      const base = d.certType && !('certType' in kept) ? certBasePrice(d.certType, d.currency) : 0;
+                      set({ courseId: opt.cid, certReqId: '', customExpected: base > 0 ? String(base) : '', discountPct: '', ...kept });
                     }}
                     className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 border-2 text-right transition ${d.courseId === opt.cid ? 'border-red-500 bg-red-50' : 'border-gray-200 bg-white hover:border-red-300 hover:bg-red-50/30'}`}
                   >
@@ -171,7 +180,7 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
             ) : (
               <select
                 value={d.courseId}
-                onChange={e => (tierBooking ? pickCourse(e.target.value) : set({ courseId: e.target.value, customExpected: '', discountPct: '' }))}
+                onChange={e => (tierBooking ? pickCourse(e.target.value) : set({ courseId: e.target.value, customExpected: '', discountPct: '', ...(isCert ? keepCertType(e.target.value) : {}) }))}
                 className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-red-400"
               >
                 <option value="">— اختر الكورس أو المسار —</option>
@@ -222,9 +231,9 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
             {isCert && (
               <div className="mt-2">
                 <label className="block text-xs font-bold text-gray-500 mb-1">نوع الشهادة</label>
-                {certRequests.filter(r => !d.courseId || r.courseId === d.courseId).length > 0 ? (
+                {openRequests.length > 0 ? (
                   <div className="space-y-1">
-                    {certRequests.filter(r => !d.courseId || r.courseId === d.courseId).map(r => {
+                    {openRequests.map(r => {
                       const isSel = d.certReqId === r.id;
                       const certLabel = certCatalog.label(r.type, r.customName);
                       const certPx = r.price ?? 0; const certPaid = r.paidAmount ?? 0;
@@ -275,11 +284,12 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
                       className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-red-400"
                     >
                       <option value="">— نوع الشهادة —</option>
-                      {certCatalog.types.map(({ key: v, label: lb }) => {
+                      {typesToBook.map(({ key: v, label: lb }) => {
                         const base = certBasePrice(v, d.currency);
                         return <option key={v} value={v}>{lb}{base > 0 ? ` — ${base.toLocaleString('ar-EG-u-nu-latn')} ${d.currency}` : ''}</option>;
                       })}
                     </select>
+                    {typesToBook.length === 0 && <p className="mt-1 text-[11px] font-bold text-amber-700">العميل طالب كل أنواع الشهادات للكورس ده — ادفع على طلب منها من «قسط».</p>}
                     {d.currency === 'EGP' && (
                       <label className="mt-2 block text-[11px] font-semibold text-gray-600">جنسية العميل (تحدد قايمة سعر الشهادة بالجنيه)
                         <select
