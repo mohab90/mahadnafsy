@@ -5,7 +5,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import {
   branchesOf, countOfStatuses, draftOf, editResultText, partiesOf, requestQuery, STATUS_META,
-  type CertRequestsReply, type CertRow, type CertStatus, type EditDraft,
+  type CertRequestsReply, type CertRow, type CertStatus, type EditDraft, type PayState,
 } from './certRequestModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -95,7 +95,7 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
 
   const branches = useMemo(() => branchesOf(serverBranches), [serverBranches]);
   const parties = useMemo(() => partiesOf(rows), [rows]);
-  const countOf = (match: CertStatus[]) => countOfStatuses(serverCounts, match);
+  const countOf = (match: CertStatus[], payState?: PayState) => countOfStatuses(serverCounts, match, payState);
   const everything = Object.values(serverCounts).reduce((sum, n) => sum + n, 0);
   const startEdit = (row: CertRow) => setEditing({ row, draft: draftOf(row) });
   const clearFilters = () => { setBranchFilter(''); setOwnerFilter(''); setPartyFilter(''); };

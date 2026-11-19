@@ -1,7 +1,7 @@
 // The certificates desk's filter row: search, type, status (with the server's counts), branch, owner, collection party, and «مسح».
 import { Search, X } from 'lucide-react';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
-import { branchName, hasActiveFilters, STATUS_FILTERS, type CertStatus } from './certRequestModel';
+import { branchName, hasActiveFilters, STATUS_FILTERS, type CertStatus, type PayState } from './certRequestModel';
 
 // «صغر كل الفلاتر تكون علي صف واحد».
 const select = 'border border-gray-300 rounded-lg px-2 py-1.5 text-xs max-w-[150px] focus:outline-none focus:ring-2 focus:ring-primary-400';
@@ -9,7 +9,7 @@ const select = 'border border-gray-300 rounded-lg px-2 py-1.5 text-xs max-w-[150
 type Props = {
   search: string; onSearch: (value: string) => void;
   type: string; onType: (value: string) => void; types: Array<{ key: string; label: string }>;
-  status: string; onStatus: (value: string) => void; everything: number; countOf: (match: CertStatus[]) => number;
+  status: string; onStatus: (value: string) => void; everything: number; countOf: (match: CertStatus[], payState?: PayState) => number;
   branch: string; onBranch: (value: string) => void; branches: string[];
   owner: string; onOwner: (value: string) => void; owners: string[];
   party: string; onParty: (value: string) => void; parties: string[];
@@ -31,7 +31,7 @@ export function CertRequestFilters(p: Props) {
       </select>
       <select value={p.status} onChange={e => p.onStatus(e.target.value)} className={select} aria-label="الحالة">
         <option value="all">كل الحالات ({p.everything})</option>
-        {STATUS_FILTERS.map(item => <option key={item.key} value={item.key}>{item.label} ({p.countOf(item.match)})</option>)}
+        {STATUS_FILTERS.map(item => <option key={item.key} value={item.key}>{item.label} ({p.countOf(item.match, item.payState)})</option>)}
       </select>
       <select value={p.branch} onChange={e => p.onBranch(e.target.value)} className={select} aria-label="الفرع">
         <option value="">كل الفروع</option>

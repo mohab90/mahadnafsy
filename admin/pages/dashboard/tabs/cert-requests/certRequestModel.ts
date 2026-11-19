@@ -16,6 +16,8 @@ export type CertRow = {
   branch: string | null; ownerName: string | null; courseId: string | null; courseTitle: string | null;
   type: string; customName: string | null; nameAr: string | null; nameEn: string | null; nationality: string | null;
   idNumber: string | null; status: CertStatus; price: number | null; paid: number; remaining: number | null;
+  /** Where an unpaid request's money stands (the server, from its payments); null once paid. */
+  payState?: PayState | null;
   /** The dates the certificate states; until typed, the round's or the enrolment's (suggested*). */
   courseStartDate: string | null; courseEndDate: string | null; suggestedStart: string | null; suggestedEnd: string | null;
   /** The price list's figure for this type and currency; «مكتمل» is against it. */
@@ -55,6 +57,17 @@ export const STATUS_META: Record<CertStatus, { label: string; badge: string }> =
   returned:    { label: 'مرتجع',                 badge: 'bg-rose-100 text-rose-700' },
 };
 export const UNPAID: CertStatus[] = ['pending', 'priced'];
+// 19 Nov 2026: an unpaid request is not always «waiting for the payment to be confirmed» — its part payment may be confirmed, its payment rejected, or nothing paid.
+export type PayState = 'awaiting' | 'partial' | 'rejected' | 'none';
+export const PAY_STATE_META: Record<PayState, { label: string; badge: string }> = {
+  awaiting: { label: 'في انتظار تأكيد الدفعة', badge: 'bg-amber-100 text-amber-800' },
+  partial:  { label: 'مدفوع جزء ومتأكد',       badge: 'bg-orange-100 text-orange-800' },
+  rejected: { label: 'الدفعة اترفضت',          badge: 'bg-rose-100 text-rose-700' },
+  none:     { label: 'لسه مادفعش',             badge: 'bg-gray-100 text-gray-700' },
+};
+/** The badge a request carries: an unpaid one by where its money stands, the rest by their stage. */
+export const statusMetaOf = (row: Pick<CertRow, 'status' | 'payState'>) =>
+  (UNPAID.includes(row.status) && row.payState ? PAY_STATE_META[row.payState] : null) || STATUS_META[row.status] || STATUS_META.pending;
 // The way a paid request goes, ending at «العميل استلم»; «رجوع خطوة» takes it one step back along it (a returned one goes back to delivered).
 const FLOW: CertStatus[] = ['paid', 'in_progress', 'issued', 'at_branch', 'shipped', 'delivered'];
 export const stepBack = (status: CertStatus): CertStatus | null => {
@@ -64,8 +77,9 @@ export const stepBack = (status: CertStatus): CertStatus | null => {
 };
 export const PAID_STAGES: CertStatus[] = ['paid', 'in_progress', 'issued', 'at_branch', 'shipped', 'delivered', 'returned'];
 // The filter: the eight, «في انتظار تأكيد الدفعة» standing for both unpaid ones.
-export const STATUS_FILTERS: Array<{ key: string; label: string; match: CertStatus[] }> = [
-  { key: 'unpaid', label: 'في انتظار تأكيد الدفعة', match: UNPAID },
+export const STATUS_FILTERS: Array<{ key: string; label: string; match: CertStatus[]; payState?: PayState }> = [
+  { key: 'unpaid', label: 'لسه ماخلصش دفع (الكل)', match: UNPAID },
+  ...(Object.keys(PAY_STATE_META) as PayState[]).map(state => ({ key: `unpaid_${state}`, label: `— ${PAY_STATE_META[state].label}`, match: UNPAID, payState: state })),
   ...PAID_STAGES.map(stage => ({ key: stage, label: STATUS_META[stage].label, match: stage === 'paid' ? ['paid', 'not_sent'] as CertStatus[] : [stage] })),
 ];
 
@@ -88,7 +102,9 @@ export function requestQuery(args: { page: number; era: 'old' | 'new'; searchTex
   const params = new URLSearchParams({ page: String(args.page), era: args.era });
   if (args.searchText) params.set('q', args.searchText);
   if (args.type !== 'all') params.set('type', args.type);
-  if (args.status !== 'all') params.set('statuses', (STATUS_FILTERS.find(item => item.key === args.status)?.match || [args.status]).join(','));
+  const filter = STATUS_FILTERS.find(item => item.key === args.status);
+  if (args.status !== 'all') params.set('statuses', (filter?.match || [args.status]).join(','));
+  if (filter?.payState) params.set('payState', filter.payState);
   if (args.branch) params.set('branch', args.branch);
   if (args.owner) params.set('owner', args.owner);
   if (args.party) params.set('party', args.party);
@@ -107,7 +123,8 @@ export const partiesOf = (rows: Pick<CertRow, 'collectionParty'>[]): string[] =>
   [...new Set(rows.flatMap(row => String(row.collectionParty || '').split('، ')).filter(Boolean))].sort();
 
 /** How many requests stand in the statuses of one filter, from the server's counts per status. */
-export const countOfStatuses = (counts: Record<string, number>, match: CertStatus[]): number => match.reduce((sum, status) => sum + (counts[status] || 0), 0);
+export const countOfStatuses = (counts: Record<string, number>, match: CertStatus[], payState?: PayState): number =>
+  payState ? counts[`pay_${payState}`] || 0 : match.reduce((sum, status) => sum + (counts[status] || 0), 0);
 
 /** What a card shows of the money and the dates: the price (what it costs this client, else the list's, else its own), the paid share of it (0 to 100), the dates stated or suggested. */
 export function cardFigures(row: CertRow) {

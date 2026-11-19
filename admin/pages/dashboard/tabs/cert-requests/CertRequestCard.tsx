@@ -7,7 +7,7 @@ import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 import { webLink } from '../../../../lib/webLink';
 import { missingCertData } from '../CertDataModal';
 import {
-  branchName, cardFigures, NATIONALITIES, num, PAID_STAGES, STATUS_META, stepBack, UNPAID,
+  branchName, cardFigures, NATIONALITIES, num, PAID_STAGES, STATUS_META, statusMetaOf, stepBack, UNPAID,
   type CertRow, type CertStatus,
 } from './certRequestModel';
 
@@ -24,7 +24,7 @@ type Props = {
 
 export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canManage, canDelete, onStatus, onComplete, onEdit, onRemove }: Props) {
   const navigate = useNavigate();
-  const meta = STATUS_META[row.status] || STATUS_META.pending;
+  const meta = statusMetaOf(row);
   const missing = missingCertData(row);
   const { price, share, start, end } = cardFigures(row);
   const back = stepBack(row.status);

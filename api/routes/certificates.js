@@ -199,6 +199,18 @@ router.post('/api/admin/certificate-requests/audit/fix', requireAuth, requireAdm
 // «أقصى 50 شهادة» (18 Nov 2026): asked with ?page= the list is served a page of 50 — filtered, counted and cut by the database — and `era=old` is the requests made before
 // 1 Oct 2026 («شهادات إضافية قديمة»), `era=new` the rest. Without ?page= it answers the whole list as before (the client's own page reads it).
 const CERT_PAGE_SIZE = 50;
+// 19 Nov 2026, «عدّاد الشهادات اللي لسه ما اتأكدتش غلط»: every request not yet paid in full read «في انتظار تأكيد الدفعة» — one whose part payment the accounts had
+// confirmed (an instalment of the certificate), one whose payment they had rejected, and one nobody had paid for at all. Where its money stands, from its payments:
+//   awaiting  a payment waits for the accounts' confirmation
+//   partial   some of it is paid and confirmed, nothing waits
+//   rejected  its payment was rejected, nothing paid or waiting
+//   none      no payment at all
+const PAY_STATE_SQL = `CASE WHEN cr.status NOT IN ('PENDING','PRICED') THEN NULL
+  WHEN EXISTS (SELECT 1 FROM payments pp WHERE pp.tenant_id = cr.tenant_id AND pp.certificate_request_id = cr.id AND pp.deleted_at IS NULL AND pp.status = 'pending') THEN 'awaiting'
+  WHEN cr.paid_amount > 0 OR EXISTS (SELECT 1 FROM payments pp WHERE pp.tenant_id = cr.tenant_id AND pp.certificate_request_id = cr.id AND pp.deleted_at IS NULL AND pp.status = 'paid') THEN 'partial'
+  WHEN EXISTS (SELECT 1 FROM payments pp WHERE pp.tenant_id = cr.tenant_id AND pp.certificate_request_id = cr.id AND pp.deleted_at IS NULL AND pp.status = 'failed') THEN 'rejected'
+  ELSE 'none' END`;
+const PAY_STATES = ['awaiting', 'partial', 'rejected', 'none'];
 const OLD_CERTIFICATES_BEFORE = '2026-10-01';
 function pagedCertificateFilters(query) {
   const where = []; const params = [];
@@ -218,6 +230,7 @@ function pagedCertificateSearch(query) {
   if (type) { where.push('cr.type = ?'); params.push(type); }
   const statuses = String(query.statuses || '').toUpperCase().split(',').filter(item => CERT_STATUSES.includes(item));
   if (statuses.length) { where.push(`cr.status IN (${statuses.map(() => '?').join(',')})`); params.push(...statuses); }
+  if (PAY_STATES.includes(String(query.payState || ''))) { where.push(`(${PAY_STATE_SQL}) = ?`); params.push(String(query.payState)); }
   const branch = String(query.branch || '').toUpperCase().replace(/[^A-Z_]/g, '');
   if (branch) { where.push('s.branch = ?'); params.push(branch); }
   if (query.owner) { where.push("COALESCE(s.assigned_cs_name, s.assigned_sales_name) = ?"); params.push(String(query.owner).slice(0, 120)); }
@@ -238,13 +251,15 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
       const scope = ['cr.tenant_id=?', ...era.where]; const scopeParams = [req.tenantId, ...era.params];
       const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${joins} WHERE ${[...scope, ...search.where].join(' AND ')}`, [...scopeParams, ...search.params]);
       const [byStatus] = await pool.query(`SELECT cr.status, COUNT(*) AS n ${joins} WHERE ${scope.join(' AND ')} GROUP BY cr.status`, scopeParams);
+      const [byPayState] = await pool.query(
+        `SELECT ${PAY_STATE_SQL} AS state, COUNT(*) AS n FROM certificate_requests cr WHERE ${scope.join(' AND ')} AND cr.status IN ('PENDING','PRICED') GROUP BY state`, scopeParams);
       const [owners] = await pool.query(`SELECT DISTINCT COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner ${joins} WHERE ${scope.join(' AND ')} LIMIT 200`, scopeParams);
       const [branches] = await pool.query(`SELECT DISTINCT s.branch AS branch ${joins} WHERE ${scope.join(' AND ')}`, scopeParams);
       const [otherEra] = await pool.query(`SELECT COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id=? AND cr.requested_at ${req.query.era === 'old' ? '>=' : '<'} ?`, [req.tenantId, OLD_CERTIFICATES_BEFORE]);
       const pages = Math.max(1, Math.ceil(Number(total.n) / CERT_PAGE_SIZE));
       const page = Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
       offset = (page - 1) * CERT_PAGE_SIZE;
-      paging = { total: Number(total.n), page, pages, pageSize: CERT_PAGE_SIZE, counts: Object.fromEntries(byStatus.map(row => [String(row.status).toLowerCase(), Number(row.n)])), owners: owners.map(row => row.owner).filter(Boolean).sort(), branches: branches.map(row => row.branch).filter(Boolean), otherEraCount: Number(otherEra[0].n) };
+      paging = { total: Number(total.n), page, pages, pageSize: CERT_PAGE_SIZE, counts: Object.fromEntries([...byStatus.map(row => [String(row.status).toLowerCase(), Number(row.n)]), ...byPayState.map(row => [`pay_${row.state}`, Number(row.n)])]), owners: owners.map(row => row.owner).filter(Boolean).sort(), branches: branches.map(row => row.branch).filter(Boolean), otherEraCount: Number(otherEra[0].n) };
     }
     const [rows] = await pool.query(
       `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.type, cr.custom_name, cr.name_ar, cr.name_en, cr.nationality,
@@ -270,7 +285,8 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
               COALESCE(cr.course_id, cr.bundle_id, lp.item_id) AS item_id,
               (SELECT MAX(p.payment_method) FROM payments p
                 WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id
-                  AND p.status='paid' AND p.deleted_at IS NULL) AS linked_method
+                  AND p.status='paid' AND p.deleted_at IS NULL) AS linked_method,
+              ${PAY_STATE_SQL} AS pay_state
          FROM certificate_requests cr
          LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id=cr.tenant_id AND s.deleted_at IS NULL
          LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id=cr.tenant_id AND c.deleted_at IS NULL
@@ -324,6 +340,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         suggestedStart: dayOf(row.suggested_start),
         suggestedEnd: dayOf(row.suggested_end),
         status: String(row.status || 'PENDING').toLowerCase(),
+        payState: row.pay_state || null,
         price,
         systemPrice: systemPrice || null,
         // The price this certificate costs this client — the one the dialog and «المتبقي» use: the price agreed for it, else the list's, else its own.
