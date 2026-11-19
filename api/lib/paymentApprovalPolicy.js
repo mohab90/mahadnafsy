@@ -17,8 +17,9 @@ const { hasPermission } = require('../constants/permissions');
  * Held here so the orders route and the payments route cannot drift apart: this
  * was enforced for one recorder's role, in one of the two.
  */
-// Customer service accepts outright too (2 Nov 2026: the manager's control on its pages, except deleting).
-const DIRECT_APPROVER_ROLES = new Set(['admin', 'manager', 'support']);
+// 19 Nov 2026, «خدمة العملاء تشوف ربط ورفض وتعديل بس»: customer service no longer accepts outright (it did from 2 Nov) — it confirms a payment by
+// linking the transfer that brought it, whatever the box.
+const DIRECT_APPROVER_ROLES = new Set(['admin', 'manager']);
 
 function approverRoleOf(req) {
   return String(req?.staffRecord?.role || '').toLowerCase();
@@ -28,6 +29,7 @@ function approverRoleOf(req) {
 function mustLinkTransfer(req, method) {
   if (req?.isSuperAdmin) return false;
   if (DIRECT_APPROVER_ROLES.has(approverRoleOf(req))) return false;
+  if (approverRoleOf(req) === 'support') return true;
   // A card at the Dokki desk has no transfer to tie it to.
   return !isCashMethod(method) && !isDokkiVisa(method);
 }

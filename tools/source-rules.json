@@ -22292,7 +22292,7 @@
      "admin/pages/dashboard/tabs/orders/usePaymentsDesk.ts"
     ],
     "must": {
-     "source": "\\{canAcceptDirectly && \\(\\s*<button onClick=\\{\\(\\) => handleConfirmOrder\\(row\\)\\}",
+     "source": "\\{canAccept && \\(\\s*<button onClick=\\{\\(\\) => handleConfirmOrder\\(row\\)\\}",
      "flags": ""
     }
    }

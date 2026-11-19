@@ -112,8 +112,17 @@ test('a payment waiting cannot be confirmed by a branch or online manager, nor b
 });
 
 test('customer service, the accountant (with the transfer) and another admin confirm what someone else recorded', { skip }, async () => {
+  // 19 Nov 2026: customer service no longer accepts outright — «ربط» only, whatever the box.
   const byDokki = await record(who.dokki, 'انستا باي');
-  const ok = await confirm(who.support, byDokki.body.id);
+  const accept = await confirm(who.support, byDokki.body.id);
+  assert.equal(accept.status, 400, accept.text);
+  assert.equal(accept.body.code, 'TRANSFER_REQUIRED');
+  const cashByRep = await record(who.rep, 'كاش');
+  assert.equal((await confirm(who.support, cashByRep.body.id)).body.code, 'TRANSFER_REQUIRED', 'nor cash');
+  const amount = Number((await one('SELECT amount FROM payments WHERE id=?', [byDokki.body.id])).amount);
+  const ok = await app.call('PATCH', `/api/admin/payments/${byDokki.body.id}/status`, {
+    session: who.support, body: { status: 'paid', transfer: { amount, currency: 'EGP', method: 'انستا باي', reference: `CS-${byDokki.body.id.slice(0, 8)}` } },
+  });
   assert.equal(ok.status, 200, ok.text);
   assert.equal(await statusOf(byDokki.body.id), 'paid');
   const second = await record(who.dokki, 'تحويل بنكي');
@@ -191,4 +200,14 @@ test('a linked transfer leaves «التحويلات»; its remainder stays; the 
   assert.ok(row, 'the payment is in the payments list');
   assert.deepEqual(row.linked_transfers.map(item => [item.reference, item.method, item.linkedBy]), [[reference, 'انستا باي', 'accountant2']]);
   assert.equal(row.customer_name, 'عميلة الدقي');
+});
+
+test('customer service corrects a payment while it waits for review, never a confirmed one', { skip }, async () => {
+  const waiting = await record(who.dokki, 'انستا باي');
+  const edited = await app.call('PATCH', `/api/admin/payments/${waiting.body.id}`, { session: who.support, body: { reason: 'رقم العملية غلط', transactionId: `FIX-${waiting.body.id.slice(0, 8)}` } });
+  assert.equal(edited.status, 200, edited.text);
+  const done = await record(who.dokki, 'كاش');
+  const refused = await app.call('PATCH', `/api/admin/payments/${done.body.id}`, { session: who.support, body: { reason: 'x', note: 'y' } });
+  assert.equal(refused.status, 403, refused.text);
+  assert.equal(refused.body.code, 'SUPPORT_EDITS_WAITING_ONLY');
 });

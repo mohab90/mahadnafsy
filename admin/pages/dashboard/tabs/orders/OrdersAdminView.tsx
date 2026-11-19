@@ -23,7 +23,7 @@ import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProps; actions: OrderActions; desk: OrdersDesk }) {
   const { isAdmin, canManageFinancial, notify, courses, bundles, orderSearch, setOrderSearch, setOrderStatusFilter, orderTypeFilter, setOrderTypeFilter, orderMethodFilter, setOrderMethodFilter, orderDateFrom, setOrderDateFrom, orderDateTo, setOrderDateTo, orderStaffFilter, setOrderStaffFilter, orderReviewTab, setOrderReviewTab, showAddTransfer, setShowAddTransfer, linkTransferModal, setLinkTransferModal, linkOrderModal, setLinkOrderModal, deleteOrder, reloadOrders, reloadSubscribers, exportFilteredOrdersCsv } = props;
-  const { paymentBoxes, navigate, ledger, linkQuery, setLinkQuery, matchesQuery, approveMethod, setApproveMethod, canAcceptDirectly, isDeskPayment, storedMethodOf, handleConfirmOrder, handleRejectOrder, confirmWithTransfer } = actions;
+  const { paymentBoxes, navigate, ledger, linkQuery, setLinkQuery, matchesQuery, approveMethod, setApproveMethod, canAcceptDirectly, canAccept, isDeskPayment, storedMethodOf, handleConfirmOrder, handleRejectOrder, confirmWithTransfer } = actions;
   // A recorded payment is voided or corrected by a manager through the payments
   // route, which reverses its books; the orders route only archives an unpaid order.
   const [correcting, setCorrecting] = useState<{ row: OrderItem; mode: 'edit' | 'void' } | null>(null);
@@ -54,7 +54,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
   const clientRequests = useClientRequests({
     // GET /api/admin/subscriber-requests takes manage_financial or confirm_transfers (the support desk decides these too, 14 Nov 2026).
     enabled: canManageFinancial, notify, onChanged: () => { void reloadSubscribers(); },
-    canAcceptDirectly, paymentBoxes,
+    canAcceptDirectly: canAccept, canAcceptCash: actions.approverRole !== 'support', paymentBoxes,
     titleOf: (courseId, bundleId) => (bundleId ? bundles.find(bundle => bundle.id === bundleId)?.title : courses.find(course => course.id === courseId)?.title) || '—',
   });
   // A transfer a manager corrects (canAcceptDirectly is the manager's line).
@@ -437,7 +437,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                       <>
                                         {/* A desk payment with no method on its row asks for one, as the
                                             online manager's list does: approving is when it is known. */}
-                                        {canAcceptDirectly && isDeskPayment(row) && !storedMethodOf(row) && (
+                                        {canAccept && isDeskPayment(row) && !storedMethodOf(row) && (
                                           <select aria-label="طريقة الدفع" value={approveMethod[row.id] || ''}
                                             onChange={event => setApproveMethod(prev => ({ ...prev, [row.id]: event.target.value }))}
                                             className={`text-[10px] rounded-lg px-1 py-1 border-2 font-bold max-w-[110px] ${approveMethod[row.id] ? 'border-gray-200 bg-white' : 'border-amber-400 bg-amber-50 text-amber-800'}`}>
@@ -445,7 +445,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                             {paymentBoxes.map((method: string) => <option key={method} value={method}>{method}</option>)}
                                           </select>
                                         )}
-                                        {canAcceptDirectly && (
+                                        {canAccept && (
                                           <button onClick={() => handleConfirmOrder(row)}
                                             className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded-lg font-bold transition">
                                             ✓ قبول
@@ -461,7 +461,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                         </button>
                                       </>
                                     )}
-                                    {canAcceptDirectly && isDeskPayment(row) && row.status !== 'refunded' && (
+                                    {canAcceptDirectly && isDeskPayment(row) && row.status !== 'refunded' && (canAccept || isPending) && (
                                       <button type="button" onClick={() => setCorrecting({ row, mode: 'edit' })}
                                         className="text-indigo-400 hover:text-indigo-600 p-1 rounded-md hover:bg-indigo-50 transition" title="تعديل الدفعة" aria-label="تعديل الدفعة">
                                         <Pencil size={11} />
