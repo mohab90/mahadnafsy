@@ -22,6 +22,7 @@ const { createNotification } = require('./notification');
 const { completeCourse } = require('./courseCompletion');
 const { PAID_SHARE } = require('./coursePaid');
 const { moneyOf } = require('./itemMoney');
+const { trackOfCourseMap } = require('./trackCertificates');
 
 const WATCHED_THRESHOLD = 50;   // percent of the course's published lectures
 const PAID_THRESHOLD = PAID_SHARE; // share of the course price — one rule with staff completion and requests
@@ -127,9 +128,12 @@ async function runAutoCertificateSweep(tenantId = 'tenant-default') {
   let issued = 0;
   try {
     let afterId = '';
+    // 19 Nov 2026: a course the client holds through a track earns no certificate of its own — the track has one (lib/instituteCertificates.js issues it).
+    const trackOf = await trackOfCourseMap(pool, { tenantId });
     for (;;) {
       const [rows] = await pool.query(CANDIDATES_SQL, [tenantId, afterId]);
       for (const row of rows) {
+        if (trackOf.has(`${row.subscriber_id}|${row.course_id}`)) continue;
         let verdict = evaluate(row);
         if (!verdict.ok && verdict.reason === 'not_paid_enough') {
           verdict = evaluate({ ...row, other_paid_share: await otherPaidShare(pool, row) });

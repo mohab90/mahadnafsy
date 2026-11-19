@@ -14,6 +14,7 @@ const { agreedPrice } = require('./agreedPrice');
 const { moneyOf } = require('./itemMoney');
 const { completeCourse } = require('./courseCompletion');
 const { insertNotification } = require('./notification');
+const { trackOfCourseMap } = require('./trackCertificates');
 
 const DOKKI_BRANCH_ID = 'branch-daqqi';
 const REQUEST_SHARE = 0.8;
@@ -39,6 +40,21 @@ async function courseFigures(db, { tenantId, subscriberId, courseId }) {
   return { paid, price, left: Math.max(0, round2(price - paid)), share: Math.round(share * 1000) / 1000, currency, eligible: price > 0 && paid + 0.005 >= price * REQUEST_SHARE };
 }
 
+/** What a client paid of a track, against the price agreed for it — the same figures as a course's (the track has one certificate). */
+async function trackFigures(db, { tenantId, subscriberId, bundleId }) {
+  const [rows] = await db.query(
+    `SELECT currency, SUM(amount) AS paid FROM payments
+      WHERE tenant_id=? AND subscriber_id=? AND status='paid' AND deleted_at IS NULL AND bundle_id=?
+        AND COALESCE(payment_type, '') IN ('', 'COURSE', 'BUNDLE', 'OTHER')
+      GROUP BY currency ORDER BY paid DESC`, [tenantId, subscriberId, bundleId]);
+  const currency = rows[0]?.currency || 'EGP';
+  const prior = Number((await moneyOf(db, { tenantId, subscriberId })).priorPaid[`bundle:${bundleId}`]) || 0;
+  const paid = round2((Number(rows[0]?.paid) || 0) + prior);
+  const price = round2(await agreedPrice(db, { tenantId, subscriberId, courseId: null, bundleId, currency }));
+  const share = price > 0 ? paid / price : 0;
+  return { paid, price, left: Math.max(0, round2(price - paid)), share: Math.round(share * 1000) / 1000, currency, eligible: price > 0 && paid + 0.005 >= price * REQUEST_SHARE };
+}
+
 async function loadRound(db, { tenantId, roundId }) {
   const [[round]] = await db.query('SELECT id, code, course_id, branch FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [roundId, tenantId]);
   if (!round) throw fail('الروند مش موجود', 'ROUND_NOT_FOUND', 404);
@@ -57,10 +73,16 @@ async function roundClients(db, { tenantId, roundId }) {
     `SELECT i.subscriber_id, r.status FROM dokki_certificate_request_items i JOIN dokki_certificate_requests r ON r.id=i.request_id AND r.tenant_id=i.tenant_id
       WHERE i.tenant_id=? AND i.course_id=?`, [tenantId, round.course_id]);
   const requestOf = new Map(requested.map(row => [row.subscriber_id, row.status]));
+  // 19 Nov 2026: a client who booked a track gets the track's one certificate — measured on the track's money, and asked for once whatever round of it.
+  const trackOf = await trackOfCourseMap(db, { tenantId });
   const clients = [];
   for (const row of attendees) {
-    const figures = await courseFigures(db, { tenantId, subscriberId: row.subscriber_id, courseId: round.course_id });
-    clients.push({ subscriberId: row.subscriber_id, name: row.name, phone: row.phone, ...figures, requestStatus: requestOf.get(row.subscriber_id) || null });
+    const trackId = trackOf.get(`${row.subscriber_id}|${round.course_id}`) || null;
+    const figures = trackId ? await trackFigures(db, { tenantId, subscriberId: row.subscriber_id, bundleId: trackId }) : await courseFigures(db, { tenantId, subscriberId: row.subscriber_id, courseId: round.course_id });
+    const [[trackDone]] = trackId
+      ? await db.query('SELECT id FROM course_completions WHERE tenant_id=? AND subscriber_id=? AND course_id=? LIMIT 1', [tenantId, row.subscriber_id, trackId])
+      : [[null]];
+    clients.push({ subscriberId: row.subscriber_id, name: row.name, phone: row.phone, ...figures, trackId, requestStatus: requestOf.get(row.subscriber_id) || (trackDone ? 'TRACK_ISSUED' : null) });
   }
   return { round: { id: round.id, code: round.code, courseId: round.course_id }, clients };
 }
@@ -76,7 +98,7 @@ async function createRequest(db, { tenantId, roundId, subscriberIds, actor }) {
     const client = byId.get(id);
     if (!client) throw fail('العميل ده مش في الروند', 'CLIENT_NOT_IN_ROUND', 400);
     if (!client.eligible) throw fail(`${client.name}: دفع ${client.paid} من ${client.price} — لازم 80% على الأقل`, 'CLIENT_NOT_ELIGIBLE');
-    if (client.requestStatus) throw fail(`${client.name}: شهادته اتطلبت قبل كده`, 'ALREADY_REQUESTED');
+    if (client.requestStatus) throw fail(client.requestStatus === 'TRACK_ISSUED' ? `${client.name}: حاجز مسار وشهادة المسار طلعت قبل كده` : `${client.name}: شهادته اتطلبت قبل كده`, 'ALREADY_REQUESTED');
   }
   const id = uuidv4();
   await db.query(
@@ -85,8 +107,8 @@ async function createRequest(db, { tenantId, roundId, subscriberIds, actor }) {
   for (const subscriberId of ids) {
     const client = byId.get(subscriberId);
     const completed = await completeCourse({
-      tenantId, subscriberId, courseId: round.course_id, actor: actor.name || 'فرع الدقي', requireFullProgress: false, requireEnrollment: false, sendEmail: false, requirePayment: false,
-      reason: `شهادة المعهد — طلب فرع الدقي (دفع ${Math.round(client.share * 100)}%)`,
+      tenantId, subscriberId, courseId: round.course_id, bundleId: client.trackId || null, actor: actor.name || 'فرع الدقي', requireFullProgress: false, requireEnrollment: false, sendEmail: false, requirePayment: false,
+      reason: `شهادة المعهد${client.trackId ? ' للمسار' : ''} — طلب فرع الدقي (دفع ${Math.round(client.share * 100)}%)`,
     }, db);
     await db.query(
       'INSERT INTO dokki_certificate_request_items (id, tenant_id, request_id, subscriber_id, course_id, paid_amount, price, completion_id) VALUES (?,?,?,?,?,?,?,?)',

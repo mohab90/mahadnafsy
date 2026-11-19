@@ -1,7 +1,7 @@
 'use strict';
 const logger = require('../lib/logger');
 const { isEnglish } = require('../lib/certificateEnglish');
-const { hasPaidForCourse } = require('../lib/coursePaid');
+const { hasPaidForBundle, hasPaidForCourse } = require('../lib/coursePaid');
 const { recordIssuedInstituteCertificate } = require('../lib/instituteCertificates');
 const express = require('express');
 const router  = express.Router();
@@ -15,6 +15,7 @@ const { basePriceForCurrency, certificateDue, certificateSource, certificateType
 const { certificatePrices } = require('../lib/itemMoney');
 const { courseShareFor } = require('../lib/certificateCourseShare');
 const { certificateNameOf, certificatePrice, setCertificatePrice, syncCertificateRequest } = require('../lib/certificatePayments');
+const { trackOfCourse, trackRequestOf } = require('../lib/trackCertificates');
 const { withFreshCode } = require('../lib/certificateCodes');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
 const { isString, isOneOf, validateBody } = require('../middleware/validate');
@@ -589,17 +590,19 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
 
     conn = await pool.getConnection();
     await conn.beginTransaction();
+    // 19 Nov 2026: a course held through a track is asked for as the track — once, whatever course of it; its completion is the track's.
+    const track = await trackOfCourse(conn, { tenantId: req.tenantId, subscriberId, courseId });
     const [[eligible]] = await conn.query(
       `SELECT s.id
          FROM subscribers s
          JOIN enrollments e ON e.subscriber_id=s.id AND e.course_id=? AND e.tenant_id=s.tenant_id
           AND e.status='active' AND e.access_type='full'
          JOIN courses c ON c.id=e.course_id AND c.tenant_id=e.tenant_id AND c.deleted_at IS NULL
-         JOIN course_completions cc ON cc.subscriber_id=s.id AND cc.course_id=e.course_id
+         JOIN course_completions cc ON cc.subscriber_id=s.id AND cc.course_id IN (e.course_id, ?)
           AND cc.tenant_id=s.tenant_id AND cc.status='active'
         WHERE s.id=? AND s.tenant_id=? AND s.deleted_at IS NULL
         LIMIT 1 FOR UPDATE`,
-      [courseId, subscriberId, req.tenantId]
+      [courseId, track || courseId, subscriberId, req.tenantId]
     );
     if (!eligible) {
       await conn.rollback();
@@ -607,13 +610,16 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
       conn = null;
       return res.status(409).json({ error: 'Subscriber must have full enrollment and an active course completion' });
     }
-    const [[duplicate]] = await conn.query(
-      `SELECT id FROM certificate_requests
-        WHERE tenant_id=? AND subscriber_id=? AND course_id=? AND type=?
-          AND status <> 'DELIVERED'
-        LIMIT 1 FOR UPDATE`,
-      [req.tenantId, subscriberId, courseId, type]
-    );
+    const trackRequest = track ? await trackRequestOf(conn, { tenantId: req.tenantId, subscriberId, bundleId: track, type }) : null;
+    const [[duplicate]] = track
+      ? [[trackRequest ? { id: trackRequest } : null]]
+      : await conn.query(
+        `SELECT id FROM certificate_requests
+          WHERE tenant_id=? AND subscriber_id=? AND course_id=? AND type=?
+            AND status <> 'DELIVERED'
+          LIMIT 1 FOR UPDATE`,
+        [req.tenantId, subscriberId, courseId, type]
+      );
     if (duplicate) {
       await conn.rollback();
       conn.release();
@@ -642,10 +648,10 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     const nameForRequest = b.nameAr || certificateNameOf((await conn.query('SELECT name FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]))[0][0]?.name);
     await withFreshCode(code => conn.query(
       `INSERT INTO certificate_requests
-         (id, certificate_code, subscriber_id, course_id, type, custom_name, name_ar, name_en, nationality,
+         (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, nationality,
           id_number, status, price, paid_amount, currency, note, tenant_id, requested_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW())`,
-      [requestId, code, subscriberId, courseId, type, b.customName || null,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW())`,
+      [requestId, code, subscriberId, track ? null : courseId, track, type, b.customName || null,
         nameForRequest,
         b.nameEn || null,
        nationality, b.idNumber || null, initialStatus, finalPrice, finalCurrency, b.note || null, req.tenantId]
@@ -915,15 +921,16 @@ router.delete('/api/admin/certificate-requests/:id', requireAuth, requireAdminOr
 // (Previously the client wrote cert requests into crm_json.extraCertificateRequests, which the
 //  admin never read → requests vanished. Now customers write to the same table the admin manages.)
 /** May this client ask for a certificate: enrolled, completed, and paid for it (lib/coursePaid.js). */
-async function certificateEligible(db, { tenantId, subscriberId, courseId }) {
+async function certificateEligible(db, { tenantId, subscriberId, courseId, track = null }) {
+  // A course held through a track: the track's completion and the track's money (19 Nov 2026, one certificate per track).
   const [[enrolled]] = await db.query(
     `SELECT e.id
        FROM enrollments e
-       JOIN course_completions cc ON cc.subscriber_id=e.subscriber_id AND cc.course_id=e.course_id AND cc.tenant_id=e.tenant_id AND cc.status='active'
+       JOIN course_completions cc ON cc.subscriber_id=e.subscriber_id AND cc.course_id IN (e.course_id, ?) AND cc.tenant_id=e.tenant_id AND cc.status='active'
       WHERE e.subscriber_id=? AND e.course_id=? AND e.tenant_id=? AND e.status='active' LIMIT 1`,
-    [subscriberId, courseId, tenantId]
+    [track || courseId, subscriberId, courseId, tenantId]
   );
-  return Boolean(enrolled) && hasPaidForCourse(db, { tenantId, subscriberId, courseId });
+  return Boolean(enrolled) && (track ? hasPaidForBundle(db, { tenantId, subscriberId, bundleId: track }) : hasPaidForCourse(db, { tenantId, subscriberId, courseId }));
 }
 
 router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
@@ -936,9 +943,11 @@ router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
     const type = certificateTypeCodes(pricingConfig).has(String(b.type || '').toUpperCase()) ? String(b.type).toUpperCase() : 'OTHER';
     const nationality = CERT_NATS.includes(String(b.nationality || '').toUpperCase()) ? String(b.nationality).toUpperCase() : null;
     if (!b.courseId) return res.status(400).json({ error: 'courseId required' });
-    const eligible = await certificateEligible(pool, { tenantId, subscriberId: sub.id, courseId: b.courseId });
+    const track = await trackOfCourse(pool, { tenantId, subscriberId: sub.id, courseId: b.courseId });
+    const eligible = await certificateEligible(pool, { tenantId, subscriberId: sub.id, courseId: b.courseId, track });
     if (!eligible) return res.status(409).json({ error: 'certificate_not_eligible', message: 'يجب دفع وإتمام الكورس أولاً' });
-    const [[duplicate]] = await pool.query(
+    const trackRequest = track ? await trackRequestOf(pool, { tenantId, subscriberId: sub.id, bundleId: track, type }) : null;
+    const [[duplicate]] = track ? [[trackRequest ? { id: trackRequest } : null]] : await pool.query(
       `SELECT id FROM certificate_requests
         WHERE tenant_id=? AND subscriber_id=? AND course_id=? AND type=?
           AND status <> 'DELIVERED'
@@ -958,9 +967,9 @@ router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
     const requestId = require('crypto').randomUUID();
     await withFreshCode(code => pool.query(
       `INSERT INTO certificate_requests
-         (id, certificate_code, subscriber_id, course_id, type, custom_name, name_ar, name_en, nationality, id_number, status, price, currency, note, tenant_id, requested_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [requestId, code, sub.id, b.courseId, type, b.customName || null, b.nameAr || certificateNameOf(sub.name), b.nameEn || null,
+         (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, nationality, id_number, status, price, currency, note, tenant_id, requested_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      [requestId, code, sub.id, track ? null : b.courseId, track, type, b.customName || null, b.nameAr || certificateNameOf(sub.name), b.nameEn || null,
        nationality, b.idNumber || null, status, price, currency,
        // Say so on the row when the country could not be resolved, so the admin
        // pricing a PENDING request knows this one was priced by nationality

@@ -7,6 +7,7 @@ const { certificateKey, certificatePrices, setItemMoney } = require('./itemMoney
 const { logClientEvent } = require('./clientHistory');
 const { withFreshCode } = require('./certificateCodes');
 const { certificateName, isEnglish } = require('./certificateEnglish');
+const { trackOfCourse, trackRequestOf, ONE_PER_TRACK } = require('./trackCertificates');
 
 // What a certificate costs: the figure the desk typed (the dialog fills in the
 // price list's), else the price list's own — never the payment. A request
@@ -89,8 +90,13 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
     const nationality = client?.nationality || null;
     // A request opened by an EMPLOYEE (17 Nov 2026, the owner): the certificate prints in English, so the client's English name is required — typed here, or already on the
     // client's file — and the request says which course (or track) it is for. A request opened by the system (an old payment, the client's own proof) is not held to it.
-    const courseId = payment.course_id || null;
-    const bundleId = courseId ? null : (payment.bundle_id || null);
+    // 19 Nov 2026: a course the client holds through a track is the track's certificate — one per track, whatever course it was asked for.
+    const viaTrack = payment.course_id ? await trackOfCourse(db, { tenantId, subscriberId: payment.subscriber_id, courseId: payment.course_id }) : null;
+    const courseId = viaTrack ? null : (payment.course_id || null);
+    const bundleId = viaTrack || (courseId ? null : (payment.bundle_id || null));
+    if (bundleId && await trackRequestOf(db, { tenantId, subscriberId: payment.subscriber_id, bundleId, type: requestedType })) {
+      throw Object.assign(new Error(ONE_PER_TRACK.body.error), { statusCode: ONE_PER_TRACK.status, code: ONE_PER_TRACK.body.code });
+    }
     const courseOrTrack = courseId || bundleId;
     const nameEn = certificateName(payment.name_en) || certificateName(client?.name_en);
     if (options.requireDetails) {
