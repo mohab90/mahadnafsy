@@ -16,6 +16,7 @@ const { clientCurrency, isOnlineBranch, isOnlineClient, marketOf, normBranch } =
 const { dateOnlyInTimeZone, addDaysToDateOnly } = require('./dates');
 
 const TERMINAL = ['finished', 'paused', 'refunded', 'refund_pending'];
+const DERIVED = Symbol('derived');
 // What the browser converts with when no rate is configured (admin/lib/money.ts FX_FALLBACK): its totals and
 // balances read these, so the server's do.
 const FX = { EGP: 1, SAR: 13, USD: 48 };
@@ -103,15 +104,23 @@ function followUpOf(client, today) {
 }
 
 /** overdue / today / tomorrow / week / later / none, on `today`. */
+// tomorrow and a week on, worked out once per day rather than once per client
+let around = { today: null, tomorrow: null, week: null };
+const daysAround = today => {
+  if (around.today !== today) around = { today, tomorrow: addDaysToDateOnly(today, 1), week: addDaysToDateOnly(today, 7) };
+  return around;
+};
+
 function followStatusOf({ contactDate, installmentDate }, today) {
   const installmentDue = installmentDate && installmentDate <= today ? installmentDate : null;
   const date = [contactDate, installmentDue].filter(Boolean).sort()[0] || null;
   let status = 'none';
   if (date) {
+    const { tomorrow, week } = daysAround(today);
     if (date < today) status = 'overdue';
     else if (date === today) status = 'today';
-    else if (date === addDaysToDateOnly(today, 1)) status = 'tomorrow';
-    else if (date <= addDaysToDateOnly(today, 7)) status = 'week';
+    else if (date === tomorrow) status = 'tomorrow';
+    else if (date <= week) status = 'week';
     else status = 'later';
   }
   return status;
@@ -148,6 +157,20 @@ function matchesSearch(query, fields) {
   const core = digits.replace(/^0+/, '') || digits;
   return [fields.phone, fields.nationalId, fields.code]
     .some(value => { const stored = digitsOf(value); return Boolean(stored) && (stored.includes(digits) || stored.includes(core)); });
+}
+
+/**
+ * matchesSearch over a client's fields folded once (clientFacts `search`): the same rule, without folding every client's
+ * name again for every search.
+ */
+function searchMatcher(query) {
+  const q = foldText(query);
+  if (q.length < SEARCH_MIN_CHARS) return () => true;
+  const digits = q.replace(/\D/g, '');
+  const byDigits = digits.length >= 3 && digits.length === q.replace(/[\s+\-()]/g, '').length;
+  const core = digits.replace(/^0+/, '') || digits;
+  return ({ texts, digits: stored }) => texts.some(text => text.includes(q))
+    || (byDigits && stored.some(value => Boolean(value) && (value.includes(digits) || value.includes(core))));
 }
 
 // ── The view ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -235,7 +258,7 @@ function clientFacts(client, catalogue) {
     ])],
     hasBooking: hasBooking(client),
     certificates: (client.certificates || []).length,
-    search: { name: client.name, phone: client.phone, email: client.email, code: client.clientCode, nationalId: client.nationalId },
+    search: { texts: [client.name, client.email, client.clientCode].map(foldText), digits: [client.phone, client.nationalId, client.clientCode].map(digitsOf) },
     createdDay: cairoDay(client.createdAt),
     // the year a client with no round is counted under: read off the stored value as the screen always read it
     createdYear: Number(String(client.createdAt || '').slice(0, 4)),
@@ -273,16 +296,19 @@ function viewOfFacts(clients, filters, { today, weekStart, monthStart, allBranch
     const held = new Set(client.enrolledCourseIds);
     return { housed, missing: rounds.withRounds.filter(courseId => !housed.has(courseId) && held.has(courseId)) };
   };
-  const facts = new Map();
+  // What the rules read of a client on this day, kept on the client's facts (lib/clientListFacts.js holds them between lists):
+  // worked out again only when the day changes.
   const factsOf = client => {
-    if (!facts.has(client.id)) {
+    let derived = client[DERIVED];
+    if (!derived || derived.today !== today) {
       const status = client.clientStatus;
-      facts.set(client.id, {
-        status, terminal: TERMINAL.includes(status), online: client.online, market: client.market,
+      derived = {
+        today, status, terminal: TERMINAL.includes(status), online: client.online, market: client.market,
         follow: followStatusOf(client, today), balance: { items: client.items, remainingEgp: client.remainingEgp, paidAnything: client.paidAnything },
-      });
+      };
+      Object.defineProperty(client, DERIVED, { value: derived, writable: true, configurable: true, enumerable: false });
     }
-    return facts.get(client.id);
+    return derived;
   };
 
   const live = client => client.isActive && !factsOf(client).terminal;
@@ -337,8 +363,9 @@ function viewOfFacts(clients, filters, { today, weekStart, monthStart, allBranch
       default: return status === filters.view && !foreign(client);
     }
   };
+  const searched = searchMatcher(filters.q);
   const matchesOthers = client => {
-    if (!matchesSearch(filters.q, client.search)) return false;
+    if (!searched(client.search)) return false;
     if (filters.from && client.createdDay < filters.from) return false;
     if (filters.to && client.createdDay > filters.to) return false;
     if (filters.course && !client.heldItems.includes(filters.course)) return false;
