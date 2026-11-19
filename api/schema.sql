@@ -1262,7 +1262,6 @@ CREATE TABLE `course_completions` (
   KEY `idx_completions_subscriber` (`subscriber_id`),
   KEY `idx_course_completions_tenant` (`tenant_id`,`subscriber_id`),
   KEY `idx_course_completions_tenant_status` (`tenant_id`,`status`,`completed_at`),
-  CONSTRAINT `fk_coursecomp_crs` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_coursecomp_sub` FOREIGN KEY (`subscriber_id`) REFERENCES `subscribers` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;

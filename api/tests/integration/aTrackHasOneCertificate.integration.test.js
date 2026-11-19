@@ -41,7 +41,7 @@ before(async () => {
 });
 after(async () => {
   if (!ENABLED) return;
-  for (const table of ['certificate_requests', 'payments', 'bundle_courses', 'bundles', 'subscribers', 'courses']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
+  for (const table of ['certificate_events', 'course_completions', 'certificate_requests', 'payments', 'bundle_courses', 'bundles', 'subscribers', 'courses']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
   await pool.end().catch(() => {});
 });
 
@@ -57,6 +57,13 @@ test('the institute sweep certifies the track once, and no course inside it', { 
   const mine = pairs.filter(pair => pair.subscriberId === 'sub-tc-track');
   assert.deepEqual(mine, [{ subscriberId: 'sub-tc-track', bundleId: 'bu-tc-1' }]);
   assert.ok(pairs.some(pair => pair.subscriberId === 'sub-tc-solo' && pair.courseId === 'co-tc-solo'), 'a course booked on its own keeps its own certificate');
+});
+
+test('the sweep issues that one certificate (migration 420: the completion of a track is held)', { skip }, async () => {
+  const { sweepInstituteCertificates } = require('../../lib/instituteCertificates');
+  await sweepInstituteCertificates(T, pool);
+  const [rows] = await pool.query('SELECT course_id FROM course_completions WHERE tenant_id=? AND subscriber_id=? ORDER BY course_id', [T, 'sub-tc-track']);
+  assert.deepEqual(rows.map(row => row.course_id), ['bu-tc-1'], 'one certificate, the track\'s — none for co-tc-1 though it was paid on its own too');
 });
 
 test('a paid certificate asked for a course of the track is the track\'s, and a second one is refused', { skip }, async () => {
