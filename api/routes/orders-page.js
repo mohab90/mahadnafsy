@@ -231,11 +231,11 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     const paymentKeys = [...new Set(tabRows.flatMap(row => (row.src === 'crm' ? [row.id] : [row.id, row.transaction_id])).filter(Boolean).map(String))];
     const [tiedRows] = paymentKeys.length
       ? await pool.query(
-        `SELECT payment_id, id, amount, currency, reference FROM incoming_transfers
+        `SELECT payment_id, id, amount, currency, reference, method, linked_by_name, linked_at FROM incoming_transfers
           WHERE tenant_id = ? AND payment_id IN (${paymentKeys.map(() => '?').join(',')}) ORDER BY linked_at, created_at, id`, [req.tenantId, ...paymentKeys])
       : [[]];
     const tiedBy = new Map();
-    for (const tied of tiedRows) tiedBy.set(String(tied.payment_id), [...(tiedBy.get(String(tied.payment_id)) || []), { id: tied.id, amount: Number(tied.amount) || 0, currency: tied.currency, reference: tied.reference || null }]);
+    for (const tied of tiedRows) tiedBy.set(String(tied.payment_id), [...(tiedBy.get(String(tied.payment_id)) || []), { id: tied.id, amount: Number(tied.amount) || 0, currency: tied.currency, reference: tied.reference || null, method: tied.method || null, linkedBy: tied.linked_by_name || null, linkedAt: tied.linked_at ? safeIsoString(tied.linked_at) : null }]);
     const rows = tabRows.map(row => {
       const crm = row.src === 'crm';
       return {

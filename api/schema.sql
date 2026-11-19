@@ -6668,6 +6668,7 @@ CREATE TABLE `incoming_transfers` (
   `recorded_by_name` varchar(255) DEFAULT NULL,
   `payment_id` varchar(100) DEFAULT NULL,
   `linked_at` datetime DEFAULT NULL,
+  `linked_by_name` varchar(191) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_incoming_transfer_ref` (`tenant_id`,`method`,`reference`),

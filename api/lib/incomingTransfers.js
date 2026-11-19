@@ -167,7 +167,7 @@ async function linkTransfer(conn, { tenantId, paymentId, link, actor = {} }) {
   for (const step of plan.steps) {
     if (step.action !== 'tie') continue;
     if (step.rest > 0) await splitTransfer(conn, { tenantId, transfer: step.row, keep: step.keep / 100, actor });
-    await conn.query('UPDATE incoming_transfers SET payment_id=?, linked_at=NOW() WHERE tenant_id=? AND id=?', [paymentId, tenantId, step.row.id]);
+    await conn.query('UPDATE incoming_transfers SET payment_id=?, linked_at=NOW(), linked_by_name=? WHERE tenant_id=? AND id=?', [paymentId, actor.name ? String(actor.name).slice(0, 191) : null, tenantId, step.row.id]);
     newlyTied.push(String(step.row.id));
   }
   const first = tied[0]?.id || newlyTied[0] || null;
@@ -233,7 +233,7 @@ async function assertTransfersCover(db, { tenantId, paymentId, newAmount, newCur
 
 /** A voided payment's transfers — all of them — are free again, for the payment that replaces it. */
 async function releaseTransfer(conn, { tenantId, paymentId }) {
-  await conn.query('UPDATE incoming_transfers SET payment_id=NULL, linked_at=NULL WHERE tenant_id=? AND payment_id=?', [tenantId, paymentId]);
+  await conn.query('UPDATE incoming_transfers SET payment_id=NULL, linked_at=NULL, linked_by_name=NULL WHERE tenant_id=? AND payment_id=?', [tenantId, paymentId]);
 }
 
 /**

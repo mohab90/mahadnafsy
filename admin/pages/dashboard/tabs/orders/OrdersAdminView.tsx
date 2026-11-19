@@ -390,7 +390,14 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                   {row.senderName && <div className="font-bold text-gray-700">{String(row.senderName)}</div>}
                                   {row.fromAccountNumber && <div className="font-mono text-gray-500" dir="ltr">{String(row.fromAccountNumber)}</div>}
                                   <TransferProofLink url={row.proofUrl} className="mt-0.5" />
-                                  {!row.transactionId && !row.senderName && !row.fromAccountNumber && !row.proofUrl && <span className="text-gray-300">—</span>}
+                                  {/* The transfer(s) it was confirmed against — they left «التحويلات» when they were linked (19 Nov 2026). */}
+                                  {row.linkedTransfers?.map(transfer => (
+                                    <div key={transfer.id} className="mt-0.5 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] text-violet-800">
+                                      🔗 تحويل <span className="font-mono" dir="ltr">#{transfer.reference || '—'}</span>{transfer.method ? ` · ${transfer.method}` : ''}
+                                      {transfer.linkedBy && <span className="block text-violet-600">ربطه: {transfer.linkedBy}</span>}
+                                    </div>
+                                  ))}
+                                  {!row.transactionId && !row.senderName && !row.fromAccountNumber && !row.proofUrl && !row.linkedTransfers?.length && <span className="text-gray-300">—</span>}
                                 </td>
                                 <td className="px-3 py-2.5 border-l border-gray-100 text-center">
                                   <div className="flex flex-col items-center gap-1">

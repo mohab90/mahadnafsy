@@ -169,3 +169,26 @@ test('her InstaPay booking is confirmed only once linked to the transfer that br
   assert.equal(await statusOf(made.body.id), 'paid');
   assert.equal((await one('SELECT payment_id FROM incoming_transfers WHERE id=?', [transfer.body.id])).payment_id, made.body.id);
 });
+
+// 19 Nov 2026, «التحويل اللي اتربط لازم يختفي من التحويلات والدفعة تظهر في المدفوعات ببياناتها كاملة»: once linked, a transfer is off the free list
+// (its «باقي ربط» remainder stays on it), and the payment carries the transfer's number, box and who linked it.
+test('a linked transfer leaves «التحويلات»; its remainder stays; the payment shows the transfer and who linked it', { skip }, async () => {
+  const made = await record(who.dokki, 'انستا باي');
+  const amount = Number((await one('SELECT amount FROM payments WHERE id=?', [made.body.id])).amount);
+  const reference = `BIG-${made.body.id.slice(0, 8)}`;
+  const transfer = await app.call('POST', '/api/admin/incoming-transfers', {
+    session: who.accountant2, body: { amount: amount + 300, currency: 'EGP', method: 'انستا باي', reference, date: new Date().toISOString().slice(0, 10) },
+  });
+  const linked = await app.call('PATCH', `/api/admin/payments/${made.body.id}/status`, {
+    session: who.accountant2, body: { status: 'paid', transfer: { transferId: transfer.body.id } },
+  });
+  assert.equal(linked.status, 200, linked.text);
+  const free = await app.call('GET', `/api/admin/incoming-transfers?state=free&q=${encodeURIComponent(reference)}`, { session: who.accountant2 });
+  assert.deepEqual(free.body.rows.map(row => [row.reference, row.amount]), [[`${reference}/باقي 1`, 300]], 'only the remainder is left to link');
+  const page = await app.call('GET', `/api/admin/orders/page?tab=accepted&q=${encodeURIComponent(made.body.id)}`, { session: who.accountant2 });
+  assert.equal(page.status, 200, page.text);
+  const row = page.body.rows.find(item => item.id === made.body.id);
+  assert.ok(row, 'the payment is in the payments list');
+  assert.deepEqual(row.linked_transfers.map(item => [item.reference, item.method, item.linkedBy]), [[reference, 'انستا باي', 'accountant2']]);
+  assert.equal(row.customer_name, 'عميلة الدقي');
+});
