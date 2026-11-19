@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useRememberedState } from '../../../lib/rememberedState';
 import { housingNeedOf, isFullyHoused, needsHousing, type HousingNeed } from './daqqi/daqqiHousingNeeds';
 import { cairoDateOnly, cairoMonthOnly, cairoDay, cairoWeekStart } from '../../../../shared/cairoDate';
 import { Modal } from '../../../../shared/ui/Modal';
@@ -113,6 +114,8 @@ export default function OnlineClientsTab({
   // Dokki's clients, or Tagamoa's when shown in its section (lib/physicalBranch.tsx).
   const physicalBranch = usePhysicalBranch();
   const isDaqqiClientsTab = activeTab === 'daqqi_clients';
+  // The search, the filters and the page outlive a save or a return to the screen (lib/rememberedState.ts), each list its own.
+  const listKey = (name: string) => `clients.${activeTab}.${name}`;
   // Both client screens read a page at a time from the server, which filters and counts (useStaffClientsPage), for
   // every account — the administration's online screen held the whole client table and filtered it here.
   const paged = staffClientsArePaged(activeTab);
@@ -124,8 +127,8 @@ export default function OnlineClientsTab({
   const [daqqiOldDistributing, setDaqqiOldDistributing] = useState(false);
 
   // Collection role — online clients tab state
-  const [collOnlineSearch, setCollOnlineSearch] = useState('');
-  const [collOnlinePage, setCollOnlinePage] = useState(1);
+  const [collOnlineSearch, setCollOnlineSearch] = useRememberedState(listKey('search'), '');
+  const [collOnlinePage, setCollOnlinePage] = useRememberedState(listKey('page'), 1);
   // Cards or the table. A phone gets the cards unless it was told otherwise; a desk keeps the table. The
   // choice is remembered — «الجدول احتياطي، وعلى الموبايل الكروت هي الأساسي» (17 Oct 2026).
   const [layout, setLayoutState] = useState<'cards' | 'table'>(() => {
@@ -136,10 +139,10 @@ export default function OnlineClientsTab({
     setLayoutState(next); setCollOnlinePage(1);
     try { localStorage.setItem('clients-layout', next); } catch { /* private window */ }
   };
-  const [collOnlineDateFrom, setCollOnlineDateFrom] = useState('');
-  const [collOnlineDateTo, setCollOnlineDateTo] = useState('');
-  const [collOnlineRemainingFilter, setCollOnlineRemainingFilter] = useState<'all'|'has_remaining'|'paid'>('all');
-  const [collOnlineCourseFilter, setCollOnlineCourseFilter] = useState('');
+  const [collOnlineDateFrom, setCollOnlineDateFrom] = useRememberedState(listKey('from'), '');
+  const [collOnlineDateTo, setCollOnlineDateTo] = useRememberedState(listKey('to'), '');
+  const [collOnlineRemainingFilter, setCollOnlineRemainingFilter] = useRememberedState<'all'|'has_remaining'|'paid'>(listKey('remaining'), 'all');
+  const [collOnlineCourseFilter, setCollOnlineCourseFilter] = useRememberedState(listKey('course'), '');
   const [collOnlineVisibleCols, setCollOnlineVisibleCols] = useState<Record<string,boolean>>({
     // branch: the list holds every branch now, so which one a client belongs to
     // has to be readable on the row rather than implied by the tab you opened.
@@ -152,12 +155,12 @@ export default function OnlineClientsTab({
   });
   const collOnlineResizing = React.useRef<{col:string;startX:number;startW:number}|null>(null);
   // Collection/online_manager — extra filters
-  const [collOnlineCollectionFilter, setCollOnlineCollectionFilter] = useState('');
-  const [collOnlineCertFilter, setCollOnlineCertFilter] = useState<'all'|'has_cert'|'no_cert'>('all');
+  const [collOnlineCollectionFilter, setCollOnlineCollectionFilter] = useRememberedState(listKey('collection'), '');
+  const [collOnlineCertFilter, setCollOnlineCertFilter] = useRememberedState<'all'|'has_cert'|'no_cert'>(listKey('cert'), 'all');
   // «فلتر بحالة العميل»: the status in the table's «الحالة» column.
-  const [collOnlineStatusFilter, setCollOnlineStatusFilter] = useState('');
+  const [collOnlineStatusFilter, setCollOnlineStatusFilter] = useRememberedState(listKey('status'), '');
   // «المتابعات»: who is due to be called today / is overdue (lib/clientFollowUp.ts).
-  const [collOnlineFollowFilter, setCollOnlineFollowFilter] = useState<FollowFilter>('');
+  const [collOnlineFollowFilter, setCollOnlineFollowFilter] = useRememberedState<FollowFilter>(listKey('follow'), '');
   // Collection/online_manager — client sub-view tabs
   // The open tab lives in the URL rather than in component state, so the link
   // in the address bar names the view you are actually looking at: it can be
@@ -169,7 +172,7 @@ export default function OnlineClientsTab({
   const urlFollow = searchParams.get('follow');
   useEffect(() => {
     if (urlFollow && FOLLOW_FILTERS.some(([key]) => key === urlFollow)) setCollOnlineFollowFilter(urlFollow as FollowFilter);
-  }, [urlFollow]);
+  }, [urlFollow, setCollOnlineFollowFilter]);
   const collOnlineViewTab: OnlineViewTab = urlView && ONLINE_VIEW_TABS.includes(urlView) ? urlView : 'active';
   // A staff-built tab open in the same row; opening a built-in one closes it.
   const [customTabId, setCustomTabId] = useState<string | null>(null);
@@ -183,9 +186,9 @@ export default function OnlineClientsTab({
     setSearchParams(next, { replace: true });
   };
   // Daqqi clients tab — housing + old data state
-  const [daqqiHousingFilter, setDaqqiHousingFilter] = useState<'all'|'housed'|'unhoused'>('all');
-  const [daqqiRoundFilter, setDaqqiRoundFilter] = useState('');
-  const [daqqiReceptionFilter, setDaqqiReceptionFilter] = useState('');
+  const [daqqiHousingFilter, setDaqqiHousingFilter] = useRememberedState<'all'|'housed'|'unhoused'>(listKey('housing'), 'all');
+  const [daqqiRoundFilter, setDaqqiRoundFilter] = useRememberedState(listKey('round'), '');
+  const [daqqiReceptionFilter, setDaqqiReceptionFilter] = useRememberedState(listKey('reception'), '');
   // «مشترك جديد» is one form for the management, the collection accounts and the Dokki desk
   // (NewSubscriberModal). A collection officer's new customer is a booking the manager reviews, and
   // nothing is added until the transfer is confirmed. Their customers are online ones, so the booking
@@ -272,7 +275,7 @@ export default function OnlineClientsTab({
   const serverPages = serverData ? Math.max(1, Math.ceil(serverData.total / COLL_PAGE_SIZE)) : 1;
   useEffect(() => {
     if (paged && serverData && collOnlinePage > serverPages) setCollOnlinePage(serverPages);
-  }, [paged, serverData, collOnlinePage, serverPages]);
+  }, [paged, serverData, collOnlinePage, serverPages, setCollOnlinePage]);
 
               // Housing map: subscriberId → { roundId, roundCode, receptionId, receptionName }
               // The client follows the round: whoever is the round's reception is the
