@@ -10006,14 +10006,14 @@
    {
     "file": "api/routes/support.js",
     "must": {
-     "source": "if \\(archive\\) where\\.push\\(`t\\.status IN \\('resolved','closed'\\)`\\)",
+     "source": "if \\(archive\\) statusClause = `t\\.status IN \\('resolved','closed'\\)`",
      "flags": ""
     }
    },
    {
     "file": "api/routes/support.js",
     "must": {
-     "source": "else if \\(status === 'open' \\|\\| !status\\) where\\.push\\(`t\\.status IN \\('open','in_progress'\\)`\\)",
+     "source": "let statusClause = `t\\.status IN \\('open','in_progress'\\)`",
      "flags": ""
     }
    },
@@ -11616,7 +11616,7 @@
    {
     "file": "api/lib/staffClientsView.js",
     "must": {
-     "source": "dokkiHere\\(client\\.branch\\) \\|\\| Object\\.values\\(client\\.coursePlacements \\|\\| \\{\\}\\)\\.some\\(dokkiHere\\)",
+     "source": "dokkiHere\\(client\\.branch\\) \\|\\| client\\.placedBranches\\.some\\(dokkiHere\\)",
      "flags": ""
     }
    },

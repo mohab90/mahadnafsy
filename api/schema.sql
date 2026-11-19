@@ -811,6 +811,17 @@ CREATE TABLE `classroom_bookings` (
 
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `client_list_facts` (
+  `tenant_id` varchar(64) NOT NULL,
+  `subscriber_id` varchar(36) NOT NULL,
+  `signature` char(32) NOT NULL,
+  `sort_at` datetime DEFAULT NULL,
+  `created_at` datetime DEFAULT NULL,
+  `facts` longtext NOT NULL,
+  `refreshed_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`tenant_id`,`subscriber_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `client_item_money` (
   `tenant_id` varchar(64) NOT NULL,
   `subscriber_id` varchar(36) NOT NULL,
@@ -3626,13 +3637,15 @@ CREATE TABLE `live_streams` (
   `platform` enum('ZOOM','YOUTUBE','MEET','OTHER') DEFAULT NULL,
   `visibility` enum('ALL_SUBSCRIBERS','COURSE_SUBSCRIBERS','COMMUNITY_ALL','COMMUNITY_AND_SUBSCRIBERS') NOT NULL DEFAULT 'ALL_SUBSCRIBERS',
   `target_course_ids_json` text DEFAULT NULL,
-  `status` enum('UPCOMING','LIVE','ENDED') NOT NULL DEFAULT 'UPCOMING',
+  `status` enum('UPCOMING','LIVE','ENDED','CANCELLED') NOT NULL DEFAULT 'UPCOMING',
   `recording_url` text DEFAULT NULL,
   `description` text DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `announced_at` datetime DEFAULT NULL,
   `started_at` datetime DEFAULT NULL,
   `ended_at` datetime DEFAULT NULL,
+  `cancelled_at` datetime DEFAULT NULL,
+  `cancel_reason` varchar(500) DEFAULT NULL,
   `tenant_id` varchar(36) NOT NULL DEFAULT 'tenant-default',
   PRIMARY KEY (`id`),
   KEY `idx_streams_scheduled` (`scheduled_at`),
@@ -5165,6 +5178,22 @@ CREATE TABLE `schema_migrations` (
 
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `site_activation_links` (
+  `id` varchar(36) NOT NULL,
+  `tenant_id` varchar(64) NOT NULL,
+  `subscriber_id` varchar(36) NOT NULL,
+  `payment_id` varchar(100) NOT NULL,
+  `token_hash` char(64) NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `used_at` datetime DEFAULT NULL,
+  `user_id` varchar(36) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_site_activation_token` (`token_hash`),
+  UNIQUE KEY `uq_site_activation_payment` (`tenant_id`,`payment_id`),
+  KEY `idx_site_activation_subscriber` (`tenant_id`,`subscriber_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `site_config` (
   `key` varchar(100) NOT NULL,
   `value` longtext DEFAULT NULL,

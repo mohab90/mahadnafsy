@@ -366,7 +366,7 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
     const [byOrigin] = await pool.query(
       `SELECT IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS origin,
               SUM(t.status IN ('open','in_progress')) AS active, SUM(t.status IN ('resolved','closed')) AS archived
-         FROM support_tickets t WHERE ${where.join(' AND ')} GROUP BY 1`, params);
+         FROM support_tickets t WHERE t.tenant_id = ? AND ${where.slice(1).join(' AND ')} GROUP BY 1`, params);
     const originCounts = { client: { active: 0, archived: 0 }, staff: { active: 0, archived: 0 } };
     for (const row of byOrigin) originCounts[row.origin] = { active: Number(row.active) || 0, archived: Number(row.archived) || 0 };
     const archiveCount = origin ? originCounts[origin].archived : originCounts.client.archived + originCounts.staff.archived;
