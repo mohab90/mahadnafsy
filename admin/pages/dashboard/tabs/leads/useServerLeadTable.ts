@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { useRememberedPage } from '../../../../lib/rememberedState';
 import type { BranchOption } from '../../../../hooks/useBranches';
 import type { LeadItem, LeadStatus } from '../../../../types';
 import { BRANCH_ENUM_LABELS, calcLeadScore, getStaleDays } from '../leadUtils';
@@ -58,7 +59,6 @@ const EXPORT_LIMIT = 20000;
 const EXPORT_PAGE = 500;
 
 export function useServerLeadTable(enabled: boolean, filters: LeadTableFilters, instituteBranches: BranchOption[], pageSize: number = SERVER_TABLE_PAGE_SIZE) {
-  const [page, setPage] = useState(0);
   const [rows, setRows] = useState<(LeadItem & { _score?: number })[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -78,13 +78,9 @@ export function useServerLeadTable(enabled: boolean, filters: LeadTableFilters, 
       filters.singleStatus, filters.showHiddenLeads, filters.rottenFilter, filters.salesSourceFilter, filters.leadsFollowupFilter,
       instituteBranches]);
 
-  // A new filter starts from the first page.
-  const lastQuery = useRef(query);
-  useEffect(() => {
-    if (lastQuery.current !== query) { lastQuery.current = query; setPage(0); }
-  }, [query]);
-  // A different page size (the cards' 48 against the table's 100) is a different set of pages.
-  useEffect(() => { setPage(0); }, [pageSize]);
+  // A new filter, or a different page size (the cards' 48 against the table's 100), starts from the first page; a save or a return to the screen keeps
+  // the page that was open (lib/rememberedState.ts). Compared as text: the query is a string, so the same filters are the same page whatever re-rendered.
+  const [page, setPage] = useRememberedPage('leads.page', `${query}|${pageSize}`);
 
   // The total is counted once per set of filters (and on refresh): counting
   // reads every matching lead, a page turn does not change it, and at 500k

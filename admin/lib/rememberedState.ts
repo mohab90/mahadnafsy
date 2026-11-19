@@ -28,6 +28,19 @@ export function writeRemembered<T>(key: string, value: T, fallback: T, store: St
   } catch { /* storage full or blocked: the screen just does not remember */ }
 }
 
+/**
+ * A list's page, remembered for the browser tab under `key` together with the filters it was turned under (`filtersKey`, any string naming them).
+ * Saving, opening a client and coming back, or any address change rebuilds the screen (App.tsx keys it on the path): the page was plain state, so it came
+ * back as page one (19 Nov 2026, the owner: «لو انا داخل علي صفحه 5 بيرجعني لصفحه واحد»). It goes back to `first` only when the filters really change —
+ * never because the screen was drawn again.
+ */
+export function useRememberedPage(key: string, filtersKey: string, first = 0): [number, (page: number) => void] {
+  const [kept, setKept] = useRememberedState<{ page: number; filters: string }>(key, { page: first, filters: filtersKey });
+  const page = kept.filters === filtersKey ? kept.page : first;
+  const setPage = useCallback((next: number) => setKept({ page: next, filters: filtersKey }), [setKept, filtersKey]);
+  return [page, setPage];
+}
+
 /** useState that remembers its value for the browser tab under `key`. */
 export function useRememberedState<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>] {
   const [value, setValue] = useState<T>(() => readRemembered(key, initial));

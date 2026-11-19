@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { mysqlAdmin, type OrdersPage } from '../../../../lib/mysqlapi';
 import { CRM_CHANGED_EVENT } from '../../../../lib/crmChanged';
+import { useRememberedPage } from '../../../../lib/rememberedState';
 import { toEgp } from '../../../../lib/money';
 import { cairoDateOnly, cairoDaysAgo } from '../../../../../shared/cairoDate';
 import { normalizeOrders } from '../../../../context/site-data-hooks/normalizeOrders';
@@ -78,7 +79,6 @@ export function useOrdersDesk(options: {
 }): OrdersDesk {
   const { tab, filters, branch, ownPayments = false, titleOf, enabled = true } = options;
   const activeTab: ReviewTab = tab === 'transfers' ? 'review' : tab;
-  const [page, setPageState] = useState(0);
   const [data, setData] = useState<OrdersPage | null>(null);
   const [own, setOwn] = useState<OwnPage | null>(null);
   const [loading, setLoading] = useState(false);
@@ -104,9 +104,9 @@ export function useOrdersDesk(options: {
     return params;
   }, [activeTab, filters.type, filters.staff, filters.from, filters.to, methodsParam, branch]);
 
-  // A new tab or a new filter starts at the first page.
-  const filterKey = `${activeTab}|${search}|${filters.type}|${filters.staff}|${filters.from}|${filters.to}|${filters.method}|${branch || ''}`;
-  useEffect(() => { setPageState(0); }, [filterKey]);
+  // A new tab or a new filter starts at the first page; saving, or coming back to the screen, keeps the page that was open (lib/rememberedState.ts).
+  const filterKey = `${activeTab}|${search}|${filters.type}|${filters.staff}|${filters.from}|${filters.to}|${filters.method}|${branch || ''}|${ownPayments ? 'own' : 'all'}`;
+  const [page, setPageState] = useRememberedPage('orders.page', filterKey);
 
   const remote = enabled && !ownPayments;
   const ownRemote = enabled && ownPayments;

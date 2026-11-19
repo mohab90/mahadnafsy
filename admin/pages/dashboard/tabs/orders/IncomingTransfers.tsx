@@ -5,6 +5,7 @@ import { cairoDateOnly, cairoDay } from '../../../../../shared/cairoDate';
 import { isCashBox } from '../../../../../shared/paymentMethods';
 import { foldText } from '../../../../../shared/sheetImport';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { useRememberedPage, useRememberedState } from '../../../../lib/rememberedState';
 import { toEgp } from '../../../../lib/money';
 import { TransferAccountsMerge } from './TransferAccountsMerge';
 import { OperationNumberNote } from '../../../../components/payment-modal/OperationNumberNote';
@@ -47,13 +48,13 @@ export function useIncomingTransfers(enabled: boolean) {
   const [figures, setFigures] = useState<TransferFigures>({ count: 0, linked: 0, free: 0, byCurrency: {} });
   const [boxes, setBoxes] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [query, setQuery] = useState('');
-  const [box, setBox] = useState('');
-  const [state, setState] = useState<'' | 'free' | 'linked'>('');
-  const [page, setPage] = useState(0);
-  const [debounced, setDebounced] = useState('');
+  // The search, the filters and the page outlive a save or a return to the screen (lib/rememberedState.ts); a new filter starts at the first page.
+  const [query, setQuery] = useRememberedState('transfers.search', '');
+  const [box, setBox] = useRememberedState('transfers.box', '');
+  const [state, setState] = useRememberedState<'' | 'free' | 'linked'>('transfers.state', '');
+  const [debounced, setDebounced] = useState(() => query.trim());
   useEffect(() => { const timer = setTimeout(() => setDebounced(query.trim()), 300); return () => clearTimeout(timer); }, [query]);
-  useEffect(() => { setPage(0); }, [debounced, box, state]);
+  const [page, setPage] = useRememberedPage('transfers.page', `${debounced}|${box}|${state}`);
   const reload = useCallback(async () => {
     if (!enabled) return;
     setLoading(true);
