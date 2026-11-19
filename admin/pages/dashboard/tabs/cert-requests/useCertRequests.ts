@@ -5,7 +5,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import {
   branchesOf, countOfStatuses, draftOf, editResultText, partiesOf, requestQuery, STATUS_META,
-  type CertRequestsReply, type CertRow, type CertStatus, type EditDraft, type PayState,
+  type CertRequestsReply, type CertRow, type CertStatus, type EditDraft, type FinishedFilter, type PayState,
 } from './certRequestModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -26,6 +26,8 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
   const [branchFilter, setBranchFilter] = useState('');
   const [ownerFilter, setOwnerFilter] = useState('');
   const [partyFilter, setPartyFilter] = useState('');
+  const [doneFilter, setDoneFilter] = useState<FinishedFilter>('');
+  const [finished, setFinished] = useState({ fee: 0, both: 0 });
   const [editing, setEditing] = useState<{ row: CertRow; draft: EditDraft } | null>(null);
 
   // Fifty a page, from the server (18 Nov 2026): it filters, searches and counts over everything.
@@ -37,20 +39,21 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
   const [searchText, setSearchText] = useState('');
   const era = innerTab === 'old' ? 'old' : 'new';
   useEffect(() => { const timer = setTimeout(() => { setSearchText(certSearch.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [certSearch]);
-  useEffect(() => { setPage(1); }, [certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter, era]);
+  useEffect(() => { setPage(1); }, [certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter, doneFilter, era]);
 
   const load = useCallback(async () => {
     if (innerTab !== 'requests' && innerTab !== 'old') return;
     setLoading(true);
     try {
-      const params = requestQuery({ page, era, searchText, type: certTypeFilter, status: certStatusFilter, branch: branchFilter, owner: ownerFilter, party: partyFilter });
+      const params = requestQuery({ page, era, searchText, type: certTypeFilter, status: certStatusFilter, branch: branchFilter, owner: ownerFilter, party: partyFilter, done: doneFilter });
       const reply = await mysqlAdmin.adminGet<CertRequestsReply>(`/admin/certificate-requests?${params}`);
       setRows(reply.rows); setPaging({ total: reply.total, pages: reply.pages, otherEraCount: reply.otherEraCount });
       setServerCounts(reply.counts); setServerOwners(reply.owners); setServerBranches(reply.branches);
+      setFinished(reply.finished || { fee: 0, both: 0 });
     } catch (error) {
       notify('error', error instanceof Error ? `تعذر تحميل الشهادات: ${error.message}` : 'تعذر تحميل الشهادات');
     } finally { setLoading(false); }
-  }, [notify, innerTab, page, era, searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter]);
+  }, [notify, innerTab, page, era, searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter, doneFilter]);
   useEffect(() => { void load(); }, [load]);
 
   const changeStatus = async (row: CertRow, status: CertStatus) => {
@@ -98,11 +101,11 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
   const countOf = (match: CertStatus[], payState?: PayState) => countOfStatuses(serverCounts, match, payState);
   const everything = Object.values(serverCounts).reduce((sum, n) => sum + n, 0);
   const startEdit = (row: CertRow) => setEditing({ row, draft: draftOf(row) });
-  const clearFilters = () => { setBranchFilter(''); setOwnerFilter(''); setPartyFilter(''); };
+  const clearFilters = () => { setBranchFilter(''); setOwnerFilter(''); setPartyFilter(''); setDoneFilter(''); };
 
   return {
     rows, loading, busyId, page, setPage, paging, era, load,
-    branchFilter, setBranchFilter, ownerFilter, setOwnerFilter, partyFilter, setPartyFilter, clearFilters,
+    branchFilter, setBranchFilter, ownerFilter, setOwnerFilter, partyFilter, setPartyFilter, doneFilter, setDoneFilter, finished, clearFilters,
     owners: serverOwners, branches, parties, countOf, everything,
     editing, setEditing, startEdit, saveEdit, changeStatus, remove,
   };

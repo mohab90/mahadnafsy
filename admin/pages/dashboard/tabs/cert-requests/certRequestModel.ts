@@ -39,7 +39,12 @@ export type CertRow = {
 export type CertRequestsReply = {
   rows: CertRow[]; total: number; pages: number; otherEraCount: number;
   counts: Record<string, number>; owners: string[]; branches: string[];
+  /** «خلص فلوس الشهادة» / «خلص الشهادة والكورس»: how many, over every request of the era. */
+  finished?: { fee: number; both: number };
 };
+
+/** The two quick filters by money finished: the certificate's fee, or the fee and the course. */
+export type FinishedFilter = '' | 'fee' | 'both';
 
 // «الحالات هتكون كالاتي فقط» (8 Oct 2026). Unpaid — PENDING or PRICED — reads
 // «في انتظار تأكيد الدفعة» and moves on only paid in full (the server checks it
@@ -98,7 +103,7 @@ export const num = (value: number | null | undefined) => (value == null ? '—' 
 export const branchName = (branch: string | null) => (branch ? branchLabels[normBranchKey(branch)] || branch : '—');
 
 /** The query of the list: the page, the era, and only the filters that are set («كل…» is no filter). The status filter stands for every status it covers. */
-export function requestQuery(args: { page: number; era: 'old' | 'new'; searchText: string; type: string; status: string; branch: string; owner: string; party: string }): URLSearchParams {
+export function requestQuery(args: { page: number; era: 'old' | 'new'; searchText: string; type: string; status: string; branch: string; owner: string; party: string; done?: FinishedFilter }): URLSearchParams {
   const params = new URLSearchParams({ page: String(args.page), era: args.era });
   if (args.searchText) params.set('q', args.searchText);
   if (args.type !== 'all') params.set('type', args.type);
@@ -108,6 +113,7 @@ export function requestQuery(args: { page: number; era: 'old' | 'new'; searchTex
   if (args.branch) params.set('branch', args.branch);
   if (args.owner) params.set('owner', args.owner);
   if (args.party) params.set('party', args.party);
+  if (args.done) params.set('done', args.done);
   return params;
 }
 

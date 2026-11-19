@@ -6,7 +6,8 @@ const { recordIssuedInstituteCertificate } = require('../lib/instituteCertificat
 const express = require('express');
 const router  = express.Router();
 
-const { pool } = require('../lib/db');
+const { pool, cached } = require('../lib/db');
+const { itemBalances } = require('../lib/agreedPrice');
 const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
 const { parseLimit } = require('../lib/helpers');
 const { publishRealtimeEvent } = require('../lib/realtime');
@@ -239,11 +240,39 @@ function pagedCertificateSearch(query) {
   return { where, params };
 }
 
+// 19 Nov 2026, «الشهادات الإضافية»: «خلص فلوس الشهادة» — the certificate's own fee is in (what was agreed for it, else its price) — and «خلص الشهادة والكورس»
+// — that, and the whole of the course's (or track's) agreed price, measured as the clients' tables measure it (lib/certificateCourseShare.js). Over every request of
+// the era, worked out here and kept a minute (a write drops it): the ids of each, for the filter and its count.
+const FEE_DONE = `cr.paid_amount > 0 AND cr.paid_amount + 0.005 >= COALESCE(
+  (SELECT NULLIF(m.agreed_price, 0) FROM client_item_money m WHERE m.tenant_id = cr.tenant_id AND m.subscriber_id = cr.subscriber_id AND m.item_key = CONCAT('cert:', cr.id) COLLATE utf8mb4_unicode_ci),
+  NULLIF(cr.price, 0), 1e12)`;
+function finishedPaying(tenantId, scope, scopeParams) {
+  return cached(`figures:cert-finished:${tenantId}:${JSON.stringify(scopeParams)}`, 60_000, async () => {
+    const [feeRows] = await pool.query(
+      `SELECT cr.id, cr.subscriber_id, COALESCE(cr.course_id, cr.bundle_id) AS item_id FROM certificate_requests cr WHERE ${scope.join(' AND ')} AND ${FEE_DONE}`, scopeParams);
+    const balances = new Map();
+    const both = [];
+    for (const row of feeRows) {
+      if (!row.item_id || !row.subscriber_id) continue;
+      if (!balances.has(row.subscriber_id)) balances.set(row.subscriber_id, await itemBalances(pool, { tenantId, subscriberId: row.subscriber_id }));
+      const share = await courseShareFor(pool, { tenantId, subscriberId: row.subscriber_id, courseId: row.item_id, balances: balances.get(row.subscriber_id) });
+      if (share.price && share.paid + 0.005 >= share.price) both.push(row.id);
+    }
+    return { fee: feeRows.map(row => row.id), both };
+  });
+}
+
 router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
     const paged = req.query.page !== undefined;
     const limit = paged ? CERT_PAGE_SIZE : parseLimit(req.query.limit, 3000, 5000);
     const era = pagedCertificateFilters(req.query); const search = pagedCertificateSearch(req.query);
+    const finished = paged ? await finishedPaying(req.tenantId, ['cr.tenant_id=?', ...era.where], [req.tenantId, ...era.params]) : null;
+    if (finished && (req.query.done === 'fee' || req.query.done === 'both')) {
+      const ids = finished[req.query.done];
+      search.where.push(ids.length ? 'cr.id IN (?)' : '1=0');
+      if (ids.length) search.params.push(ids);
+    }
     const extraWhere = paged ? [...era.where, ...search.where] : [];
     const extraParams = paged ? [...era.params, ...search.params] : [];
     let offset = 0; let paging = null;
@@ -260,7 +289,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
       const pages = Math.max(1, Math.ceil(Number(total.n) / CERT_PAGE_SIZE));
       const page = Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
       offset = (page - 1) * CERT_PAGE_SIZE;
-      paging = { total: Number(total.n), page, pages, pageSize: CERT_PAGE_SIZE, counts: Object.fromEntries([...byStatus.map(row => [String(row.status).toLowerCase(), Number(row.n)]), ...byPayState.map(row => [`pay_${row.state}`, Number(row.n)])]), owners: owners.map(row => row.owner).filter(Boolean).sort(), branches: branches.map(row => row.branch).filter(Boolean), otherEraCount: Number(otherEra[0].n) };
+      paging = { total: Number(total.n), page, pages, pageSize: CERT_PAGE_SIZE, counts: Object.fromEntries([...byStatus.map(row => [String(row.status).toLowerCase(), Number(row.n)]), ...byPayState.map(row => [`pay_${row.state}`, Number(row.n)])]), owners: owners.map(row => row.owner).filter(Boolean).sort(), branches: branches.map(row => row.branch).filter(Boolean), otherEraCount: Number(otherEra[0].n), finished: { fee: finished.fee.length, both: finished.both.length } };
     }
     const [rows] = await pool.query(
       `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.type, cr.custom_name, cr.name_ar, cr.name_en, cr.nationality,
