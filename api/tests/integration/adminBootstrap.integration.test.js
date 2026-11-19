@@ -146,7 +146,7 @@ test('a bad or missing month leaves out the sales targets and nothing else', { s
 });
 
 test('the paths the panel looks for are exactly the ones the server answers', { skip }, async () => {
-  const client = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'admin', 'lib', 'mysqlapi.ts'), 'utf8');
+  const client = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'admin', 'lib', 'api', 'bootstrap.ts'), 'utf8');
   const listed = name => {
     const from = client.indexOf(`const ${name} = [`);
     assert.ok(from >= 0, `the panel names ${name}`);
