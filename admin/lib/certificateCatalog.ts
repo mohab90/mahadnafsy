@@ -42,6 +42,21 @@ export function certificateTypes(map: CertPricingMap): { key: string; label: str
   }));
 }
 
+/**
+ * The types a NEW certificate for this course can be: every one on offer, less a type this client already requested for this same course. A request
+ * for another course, or for no course, takes nothing away: «بعض حسابات العملاء لما بنعملهم حجز شهادة ونختار كورس ميبقاش في اختيار الشهادات، ممكن يديني
+ * اوبشن واحد او اتنين فقط» (19 Nov 2026) — the dialog listed the client's open requests in place of the types.
+ */
+export function certificateTypesToBook<T extends { key: string }>(
+  types: T[],
+  requests: ReadonlyArray<{ type?: string | null; courseId?: string | null }>,
+  courseId: string,
+): T[] {
+  if (!courseId) return types;
+  const taken = new Set(requests.filter(request => request.courseId === courseId).map(request => String(request.type || '').toLowerCase()));
+  return types.filter(type => !taken.has(type.key.toLowerCase()));
+}
+
 /** A request's name: what the client wrote, else the catalogue's, else the code. */
 function certificateLabel(map: CertPricingMap, type?: string | null, customName?: string | null): string {
   if (customName) return customName;
