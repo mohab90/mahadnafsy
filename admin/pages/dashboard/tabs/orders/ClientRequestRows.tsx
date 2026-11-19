@@ -29,9 +29,11 @@ const field = 'w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm';
  * a waiting payment is — the same cells, the same four actions, under the same rule (whoever accepts a payment outright accepts
  * this one; everybody else ties it to its transfer; api/lib/paymentApprovalPolicy.js). The dialogs are drawn outside the table.
  */
-export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcceptDirectly, paymentBoxes }: {
+export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcceptDirectly, canAcceptCash = true, paymentBoxes }: {
   enabled: boolean; notify: Notify; titleOf: (courseId: string | null, bundleId: string | null) => string; onChanged?: () => void;
   canAcceptDirectly: boolean; paymentBoxes: string[];
+  /** Cash has no transfer to tie it to: accepted by whoever counts it — not customer service, who only links (19 Nov 2026). */
+  canAcceptCash?: boolean;
 }): { count: number; rows: ReactNode; dialog: ReactNode } {
   const [requests, setRequests] = useState<BookingRequest[]>([]);
   const [target, setTarget] = useState<BookingRequest | null>(null);
@@ -142,7 +144,7 @@ export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcce
         <td className="px-3 py-2.5 text-center">
           <div className="flex items-center justify-center gap-1">
             {/* Whoever accepts a payment outright accepts this one; cash has no transfer to tie it to. Everybody else has «ربط». */}
-            {(canAcceptDirectly || isCashBox(row.payment.paymentMethod || '')) && (
+            {(canAcceptDirectly || (canAcceptCash && isCashBox(row.payment.paymentMethod || ''))) && (
               <button type="button" disabled={busy} onClick={() => void approve(row, null)}
                 className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded-lg font-bold transition disabled:opacity-50">✓ قبول</button>
             )}

@@ -1262,7 +1262,6 @@ CREATE TABLE `course_completions` (
   KEY `idx_completions_subscriber` (`subscriber_id`),
   KEY `idx_course_completions_tenant` (`tenant_id`,`subscriber_id`),
   KEY `idx_course_completions_tenant_status` (`tenant_id`,`status`,`completed_at`),
-  CONSTRAINT `fk_coursecomp_crs` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_coursecomp_sub` FOREIGN KEY (`subscriber_id`) REFERENCES `subscribers` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -4821,6 +4820,24 @@ CREATE TABLE `retargeting_log` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `payment_branch_reviews`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `payment_branch_reviews` (
+  `tenant_id` varchar(64) NOT NULL,
+  `payment_id` varchar(64) NOT NULL,
+  `reviewed_at` datetime DEFAULT NULL,
+  `reviewed_by` varchar(191) DEFAULT NULL,
+  `note` varchar(1000) DEFAULT NULL,
+  `noted_by` varchar(191) DEFAULT NULL,
+  `noted_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`tenant_id`,`payment_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `page_views`
 --
 
@@ -6650,6 +6667,7 @@ CREATE TABLE `incoming_transfers` (
   `recorded_by_name` varchar(255) DEFAULT NULL,
   `payment_id` varchar(100) DEFAULT NULL,
   `linked_at` datetime DEFAULT NULL,
+  `linked_by_name` varchar(191) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_incoming_transfer_ref` (`tenant_id`,`method`,`reference`),

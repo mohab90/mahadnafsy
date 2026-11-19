@@ -45,7 +45,16 @@ const PROVIDERS = [
   ['أونلاين', /paymob|باي ?موب|online|اونلاين/],
 ];
 
-const isCash = text => /^(كاش|نقد|نقدي|نقدا|cash)$/.test(text) || /خزن/.test(text);
+// 19 Nov 2026: «خزنة الدقي - انستا باي» was the cash box because it says «خزنة» — and confirmed itself as it was typed. A box that names a
+// transfer, a wallet, a card or a gateway is that, whatever else it says.
+const NOT_CASH = /انستا|instapay|insta pay|فود|فدافون|vodafone|اورانج|orange|اتصالات|etisalat|وي باي|we ?pay|محفظ|wallet|بنك|bank|تحويل|transfer|فيزا|visa|بطاق|card|ماستر|master|فوري|fawry|paymob|باي ?موب|اونلاين|online/;
+const isCash = text => !NOT_CASH.test(text) && (/^(كاش|cash)$/.test(text) || /خزن|نقد/.test(text));
+
+/** «فيزا الدقي»: the card machine at the Dokki desk — a card box that names the Dokki branch. */
+const isDokkiVisa = method => {
+  const text = fold(method);
+  return /فيزا|visa|بطاق|card|ماكين|\bpos\b/.test(text) && /دقي|daqqi|dokki/.test(text);
+};
 
 /**
  * The channel a payment_method belongs to, as shown and filtered.
@@ -67,4 +76,4 @@ function canonicalChannel(method) {
   return digits ? `${name} ${digits.slice(-4)}` : name;
 }
 
-module.exports = { canonicalChannel, CASH_BOX, INVISIBLE };
+module.exports = { canonicalChannel, CASH_BOX, INVISIBLE, isDokkiVisa };

@@ -73,7 +73,8 @@ test('a request needs a client with a full enrolment and a finished course, and 
   answerWith([[/FROM subscribers s\s+JOIN enrollments e/, []]]);
   const notEligible = await run(router, 'POST', LIST, { as: DESK, body, harness: h });
   assert.equal(notEligible.status, 409);
-  assert.deepEqual(statements(/JOIN enrollments e/)[0].params, ['c-1', 's-1', TENANT]);
+  // 19 Nov 2026: the completion may be the course's or the track's that holds it (none here, so the course again).
+  assert.deepEqual(statements(/JOIN enrollments e/)[0].params, ['c-1', 'c-1', 's-1', TENANT]);
   assert.ok(h.state.transactions.includes('rollback'));
 
   answerWith([[/FROM subscribers s\s+JOIN enrollments e/, [{ id: 's-1' }]], [/SELECT id FROM certificate_requests/, [{ id: 'cr-old' }]]]);

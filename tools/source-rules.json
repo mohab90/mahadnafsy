@@ -9703,7 +9703,7 @@
    {
     "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
     "must": {
-     "source": "await mysqlAdmin\\.createRefundByAdmin\\(\\{\\s+subscriber_id: convertRow\\.id, payment_id: payment\\.id,",
+     "source": "await mysqlAdmin\\.createRefundByAdmin\\(\\{\\s+subscriber_id: convertRow\\.id, payment_id: payment\\?\\.id \\|\\| null, course_item: courseItem \\|\\| null,",
      "flags": ""
     }
    },
@@ -22292,7 +22292,7 @@
      "admin/pages/dashboard/tabs/orders/usePaymentsDesk.ts"
     ],
     "must": {
-     "source": "\\{canAcceptDirectly && \\(\\s*<button onClick=\\{\\(\\) => handleConfirmOrder\\(row\\)\\}",
+     "source": "\\{canAccept && \\(\\s*<button onClick=\\{\\(\\) => handleConfirmOrder\\(row\\)\\}",
      "flags": ""
     }
    }

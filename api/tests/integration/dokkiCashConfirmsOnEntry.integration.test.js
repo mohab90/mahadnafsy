@@ -112,8 +112,17 @@ test('a payment waiting cannot be confirmed by a branch or online manager, nor b
 });
 
 test('customer service, the accountant (with the transfer) and another admin confirm what someone else recorded', { skip }, async () => {
+  // 19 Nov 2026: customer service no longer accepts outright — «ربط» only, whatever the box.
   const byDokki = await record(who.dokki, 'انستا باي');
-  const ok = await confirm(who.support, byDokki.body.id);
+  const accept = await confirm(who.support, byDokki.body.id);
+  assert.equal(accept.status, 400, accept.text);
+  assert.equal(accept.body.code, 'TRANSFER_REQUIRED');
+  const cashByRep = await record(who.rep, 'كاش');
+  assert.equal((await confirm(who.support, cashByRep.body.id)).body.code, 'TRANSFER_REQUIRED', 'nor cash');
+  const amount = Number((await one('SELECT amount FROM payments WHERE id=?', [byDokki.body.id])).amount);
+  const ok = await app.call('PATCH', `/api/admin/payments/${byDokki.body.id}/status`, {
+    session: who.support, body: { status: 'paid', transfer: { amount, currency: 'EGP', method: 'انستا باي', reference: `CS-${byDokki.body.id.slice(0, 8)}` } },
+  });
   assert.equal(ok.status, 200, ok.text);
   assert.equal(await statusOf(byDokki.body.id), 'paid');
   const second = await record(who.dokki, 'تحويل بنكي');
@@ -135,4 +144,70 @@ test('a manager confirms only counted cash: a rep\'s cash payment, yes; a rep\'s
   const refused = await confirm(who.dokki, transfer.body.id);
   assert.equal(refused.status, 403, refused.text);
   assert.equal(refused.body.code, 'CONFIRM_ROLE_REQUIRED');
+});
+
+// 19 Nov 2026, «حجوزات نشوى: خزنة الدقي وفيزا الدقي بس هما اللي بيتأكدوا على طول. أي انستا باي أو فودافون كاش يروح للمراجعة والربط». A box named after the Dokki
+// cash box but naming a transfer («خزنة الدقي - انستا باي») was the cash box because it said «خزنة», and confirmed itself.
+test('the Dokki manager: the Dokki cash box and the Dokki visa confirm on entry, every transfer method waits', { skip }, async () => {
+  for (const method of ['خزنة الدقي', 'خزنة الدقي - كاش', 'فيزا الدقي', 'خزنة الدقي - فيزا']) {
+    const res = await record(who.dokki, method);
+    assert.equal(res.status, 200, `${method}: ${res.text}`);
+    assert.equal(await statusOf(res.body.id), 'paid', `${method} is confirmed on entry`);
+  }
+  for (const method of ['انستا باي', 'فودافون كاش', 'فودافون كاش 7722', 'خزنة الدقي - انستا باي', 'خزنة الدقي - فودافون كاش', 'تحويل بنكي', 'فيزا', 'اورانج كاش']) {
+    const res = await record(who.dokki, method);
+    assert.equal(res.status, 200, `${method}: ${res.text}`);
+    assert.equal(await statusOf(res.body.id), 'pending', `${method} waits for review`);
+  }
+});
+
+test('her InstaPay booking is confirmed only once linked to the transfer that brought it', { skip }, async () => {
+  const made = await record(who.dokki, 'خزنة الدقي - انستا باي');
+  assert.equal(await statusOf(made.body.id), 'pending');
+  const noLink = await confirm(who.accountant2, made.body.id);
+  assert.equal(noLink.body.code, 'TRANSFER_REQUIRED', noLink.text);
+  const amount = Number((await one('SELECT amount FROM payments WHERE id=?', [made.body.id])).amount);
+  const transfer = await app.call('POST', '/api/admin/incoming-transfers', {
+    session: who.accountant2, body: { amount, currency: 'EGP', method: 'انستا باي', reference: `IN-${made.body.id.slice(0, 8)}`, date: new Date().toISOString().slice(0, 10) },
+  });
+  assert.equal(transfer.status, 200, transfer.text);
+  const linked = await app.call('PATCH', `/api/admin/payments/${made.body.id}/status`, {
+    session: who.accountant2, body: { status: 'paid', transfer: { transferId: transfer.body.id } },
+  });
+  assert.equal(linked.status, 200, linked.text);
+  assert.equal(await statusOf(made.body.id), 'paid');
+  assert.equal((await one('SELECT payment_id FROM incoming_transfers WHERE id=?', [transfer.body.id])).payment_id, made.body.id);
+});
+
+// 19 Nov 2026, «التحويل اللي اتربط لازم يختفي من التحويلات والدفعة تظهر في المدفوعات ببياناتها كاملة»: once linked, a transfer is off the free list
+// (its «باقي ربط» remainder stays on it), and the payment carries the transfer's number, box and who linked it.
+test('a linked transfer leaves «التحويلات»; its remainder stays; the payment shows the transfer and who linked it', { skip }, async () => {
+  const made = await record(who.dokki, 'انستا باي');
+  const amount = Number((await one('SELECT amount FROM payments WHERE id=?', [made.body.id])).amount);
+  const reference = `BIG-${made.body.id.slice(0, 8)}`;
+  const transfer = await app.call('POST', '/api/admin/incoming-transfers', {
+    session: who.accountant2, body: { amount: amount + 300, currency: 'EGP', method: 'انستا باي', reference, date: new Date().toISOString().slice(0, 10) },
+  });
+  const linked = await app.call('PATCH', `/api/admin/payments/${made.body.id}/status`, {
+    session: who.accountant2, body: { status: 'paid', transfer: { transferId: transfer.body.id } },
+  });
+  assert.equal(linked.status, 200, linked.text);
+  const free = await app.call('GET', `/api/admin/incoming-transfers?state=free&q=${encodeURIComponent(reference)}`, { session: who.accountant2 });
+  assert.deepEqual(free.body.rows.map(row => [row.reference, row.amount]), [[`${reference}/باقي 1`, 300]], 'only the remainder is left to link');
+  const page = await app.call('GET', `/api/admin/orders/page?tab=accepted&q=${encodeURIComponent(made.body.id)}`, { session: who.accountant2 });
+  assert.equal(page.status, 200, page.text);
+  const row = page.body.rows.find(item => item.id === made.body.id);
+  assert.ok(row, 'the payment is in the payments list');
+  assert.deepEqual(row.linked_transfers.map(item => [item.reference, item.method, item.linkedBy]), [[reference, 'انستا باي', 'accountant2']]);
+  assert.equal(row.customer_name, 'عميلة الدقي');
+});
+
+test('customer service corrects a payment while it waits for review, never a confirmed one', { skip }, async () => {
+  const waiting = await record(who.dokki, 'انستا باي');
+  const edited = await app.call('PATCH', `/api/admin/payments/${waiting.body.id}`, { session: who.support, body: { reason: 'رقم العملية غلط', transactionId: `FIX-${waiting.body.id.slice(0, 8)}` } });
+  assert.equal(edited.status, 200, edited.text);
+  const done = await record(who.dokki, 'كاش');
+  const refused = await app.call('PATCH', `/api/admin/payments/${done.body.id}`, { session: who.support, body: { reason: 'x', note: 'y' } });
+  assert.equal(refused.status, 403, refused.text);
+  assert.equal(refused.body.code, 'SUPPORT_EDITS_WAITING_ONLY');
 });

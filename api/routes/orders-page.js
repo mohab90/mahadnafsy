@@ -74,6 +74,8 @@ function halvesOf(scopeFor, tenantId) {
   return { orders, payments };
 }
 
+const PICKABLE_BRANCHES = ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD', 'DAQQI', 'TAGAMOA'];
+
 const TABS = {
   review: "status = 'pending' AND type <> 'transfer'",
   accepted: "status = 'paid' AND type <> 'transfer'",
@@ -231,11 +233,11 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     const paymentKeys = [...new Set(tabRows.flatMap(row => (row.src === 'crm' ? [row.id] : [row.id, row.transaction_id])).filter(Boolean).map(String))];
     const [tiedRows] = paymentKeys.length
       ? await pool.query(
-        `SELECT payment_id, id, amount, currency, reference FROM incoming_transfers
+        `SELECT payment_id, id, amount, currency, reference, method, linked_by_name, linked_at FROM incoming_transfers
           WHERE tenant_id = ? AND payment_id IN (${paymentKeys.map(() => '?').join(',')}) ORDER BY linked_at, created_at, id`, [req.tenantId, ...paymentKeys])
       : [[]];
     const tiedBy = new Map();
-    for (const tied of tiedRows) tiedBy.set(String(tied.payment_id), [...(tiedBy.get(String(tied.payment_id)) || []), { id: tied.id, amount: Number(tied.amount) || 0, currency: tied.currency, reference: tied.reference || null }]);
+    for (const tied of tiedRows) tiedBy.set(String(tied.payment_id), [...(tiedBy.get(String(tied.payment_id)) || []), { id: tied.id, amount: Number(tied.amount) || 0, currency: tied.currency, reference: tied.reference || null, method: tied.method || null, linkedBy: tied.linked_by_name || null, linkedAt: tied.linked_at ? safeIsoString(tied.linked_at) : null }]);
     const rows = tabRows.map(row => {
       const crm = row.src === 'crm';
       return {
@@ -257,7 +259,8 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     res.json({
       tab, page, pageSize, rows, total: counts[tab], totals, counts,
       stats: { total: stats.total, paid: stats.paid, pending: stats.pending, failed: stats.failed, refunded: stats.refunded, revenue: stats.revenue, today: daily[daily.length - 1], daily, month },
-      facets: { staff: staffNames, methods: methodNames },
+      // 19 Nov 2026: the branches this account may pick (all of them for an account that sees the whole institute; none for a branch's own).
+      facets: { staff: staffNames, methods: methodNames, branches: resolveFinancialScope(req, { allowAssigned: true }).kind === 'all' ? PICKABLE_BRANCHES : [] },
     });
   } catch (error) {
     if (error?.status) return res.status(error.status).json({ error: error.message, code: error.code });
@@ -282,7 +285,7 @@ function emptyAnswer() {
   return {
     tab: 'review', page: 0, pageSize: 50, rows: [], total: 0, totals: zero, counts: { review: 0, accepted: 0, failed: 0 },
     stats: { total: 0, paid: 0, pending: 0, failed: 0, refunded: 0, revenue: zero, today: { day: cairoToday(), ...zero }, daily: [], month: zero },
-    facets: { staff: [], methods: [] },
+    facets: { staff: [], methods: [], branches: [] },
   };
 }
 

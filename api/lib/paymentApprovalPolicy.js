@@ -1,7 +1,7 @@
 'use strict';
 
 const { isCashMethod } = require('./incomingTransfers');
-const { canonicalChannel, CASH_BOX } = require('./paymentChannels');
+const { canonicalChannel, CASH_BOX, isDokkiVisa } = require('./paymentChannels');
 const { hasPermission } = require('../constants/permissions');
 
 /**
@@ -17,8 +17,9 @@ const { hasPermission } = require('../constants/permissions');
  * Held here so the orders route and the payments route cannot drift apart: this
  * was enforced for one recorder's role, in one of the two.
  */
-// Customer service accepts outright too (2 Nov 2026: the manager's control on its pages, except deleting).
-const DIRECT_APPROVER_ROLES = new Set(['admin', 'manager', 'support']);
+// 19 Nov 2026, «خدمة العملاء تشوف ربط ورفض وتعديل بس»: customer service no longer accepts outright (it did from 2 Nov) — it confirms a payment by
+// linking the transfer that brought it, whatever the box.
+const DIRECT_APPROVER_ROLES = new Set(['admin', 'manager']);
 
 function approverRoleOf(req) {
   return String(req?.staffRecord?.role || '').toLowerCase();
@@ -28,7 +29,9 @@ function approverRoleOf(req) {
 function mustLinkTransfer(req, method) {
   if (req?.isSuperAdmin) return false;
   if (DIRECT_APPROVER_ROLES.has(approverRoleOf(req))) return false;
-  return !isCashMethod(method);
+  if (approverRoleOf(req) === 'support') return true;
+  // A card at the Dokki desk has no transfer to tie it to.
+  return !isCashMethod(method) && !isDokkiVisa(method);
 }
 
 const TRANSFER_REQUIRED = Object.freeze({
@@ -53,9 +56,15 @@ const CASH_TAKER_ROLES = new Set([
 /** True when `method` is the Dokki cash box (every spelling the desk has typed for it: «كاش», «نقدي», «خزنة الدقي»…). */
 const isDokkiCashBox = method => canonicalChannel(method) === CASH_BOX;
 
-/** Does a payment this caller records into `method` become confirmed as it is entered? Only cash taken into the Dokki box does. */
+/**
+ * 19 Nov 2026, «خزنة الدقي وفيزا الدقي بس هما اللي بيتأكدوا على طول. أي انستا باي أو فودافون كاش يروح للمراجعة والربط»: the two boxes counted
+ * at the Dokki desk — its cash and its card machine. Everything else is a transfer, checked against what arrived.
+ */
+const isDeskBox = method => isDokkiCashBox(method) || isDokkiVisa(method);
+
+/** Does a payment this caller records into `method` become confirmed as it is entered? Only the Dokki cash box and the Dokki visa do. */
 function confirmsOnEntry(req, method) {
-  if (!isDokkiCashBox(method)) return false;
+  if (!isDeskBox(method)) return false;
   return Boolean(req?.isSuperAdmin) || CASH_TAKER_ROLES.has(approverRoleOf(req));
 }
 
@@ -72,7 +81,7 @@ function entryStatus(req, method, requested = 'paid') {
 function mayConfirm(req, method) {
   if (req?.isSuperAdmin) return true;
   if (CONFIRMER_ROLES.has(approverRoleOf(req))) return true;
-  return isDokkiCashBox(method) && approverRoleOf(req) !== 'collection' && hasPermission(req?.staffRecord, 'manage_financial');
+  return isDeskBox(method) && approverRoleOf(req) !== 'collection' && hasPermission(req?.staffRecord, 'manage_financial');
 }
 
 const CONFIRM_ROLE_REQUIRED = Object.freeze({
@@ -108,5 +117,5 @@ async function confirmRefusal(db, req, { tenantId, paymentId, staffId = null, me
 
 module.exports = {
   mustLinkTransfer, approverRoleOf, DIRECT_APPROVER_ROLES, TRANSFER_REQUIRED,
-  CONFIRMER_ROLES, CASH_TAKER_ROLES, isDokkiCashBox, confirmsOnEntry, entryStatus, mayConfirm, confirmRefusal, recordedByCaller, CONFIRM_ROLE_REQUIRED, SELF_CONFIRM,
+  CONFIRMER_ROLES, CASH_TAKER_ROLES, isDokkiCashBox, isDeskBox, confirmsOnEntry, entryStatus, mayConfirm, confirmRefusal, recordedByCaller, CONFIRM_ROLE_REQUIRED, SELF_CONFIRM,
 };

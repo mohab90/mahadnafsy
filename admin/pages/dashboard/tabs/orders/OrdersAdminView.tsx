@@ -4,7 +4,7 @@ import { CheckCircle, Clock, CreditCard, Download, Pencil, Plus, Search, Trendin
 import { useEffect, useState } from 'react';
 import { PaymentCorrectionModal } from '../../../../components/PaymentCorrectionModal';
 import { paymentMethodLabel, normalizePaymentMethod } from '../../../../../shared/paymentMethods';
-import { BRANCH_LABELS_AR, normalizeBranch, plainNote } from '../../../../constants/branches';
+import { BRANCH_LABELS_AR, branchNameAr, normalizeBranch, plainNote } from '../../../../constants/branches';
 import { AddTransferModal, IncomingTransfersTable, transferSenderLabel, useFreeTransfers, type IncomingTransfer } from './IncomingTransfers';
 import ExecutorLink from './ExecutorLink';
 import { ClientAgeBadge, useClientRequests } from './ClientRequestRows';
@@ -13,7 +13,6 @@ import { TransferProofLink } from '../../../../components/TransferProofLink';
 import { useCanDelete, useCanDeleteMoney } from '../../../../hooks/useCanDelete';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { transferMatch } from '../../../../../shared/transferSheet';
-import { ORDER_METHOD_FILTERS } from './ordersTypes';
 import type { OrdersTabProps } from './ordersTypes';
 import type { OrderItem } from '../../../../types';
 import type { OrderActions } from './useOrderActions';
@@ -23,7 +22,7 @@ import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProps; actions: OrderActions; desk: OrdersDesk }) {
   const { isAdmin, canManageFinancial, notify, courses, bundles, orderSearch, setOrderSearch, setOrderStatusFilter, orderTypeFilter, setOrderTypeFilter, orderMethodFilter, setOrderMethodFilter, orderDateFrom, setOrderDateFrom, orderDateTo, setOrderDateTo, orderStaffFilter, setOrderStaffFilter, orderReviewTab, setOrderReviewTab, showAddTransfer, setShowAddTransfer, linkTransferModal, setLinkTransferModal, linkOrderModal, setLinkOrderModal, deleteOrder, reloadOrders, reloadSubscribers, exportFilteredOrdersCsv } = props;
-  const { paymentBoxes, navigate, ledger, linkQuery, setLinkQuery, matchesQuery, approveMethod, setApproveMethod, canAcceptDirectly, isDeskPayment, storedMethodOf, handleConfirmOrder, handleRejectOrder, confirmWithTransfer } = actions;
+  const { paymentBoxes, navigate, ledger, linkQuery, setLinkQuery, matchesQuery, approveMethod, setApproveMethod, canAcceptDirectly, canAccept, isDeskPayment, storedMethodOf, handleConfirmOrder, handleRejectOrder, confirmWithTransfer } = actions;
   // A recorded payment is voided or corrected by a manager through the payments
   // route, which reverses its books; the orders route only archives an unpaid order.
   const [correcting, setCorrecting] = useState<{ row: OrderItem; mode: 'edit' | 'void' } | null>(null);
@@ -54,7 +53,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
   const clientRequests = useClientRequests({
     // GET /api/admin/subscriber-requests takes manage_financial or confirm_transfers (the support desk decides these too, 14 Nov 2026).
     enabled: canManageFinancial, notify, onChanged: () => { void reloadSubscribers(); },
-    canAcceptDirectly, paymentBoxes,
+    canAcceptDirectly: canAccept, canAcceptCash: actions.approverRole !== 'support', paymentBoxes,
     titleOf: (courseId, bundleId) => (bundleId ? bundles.find(bundle => bundle.id === bundleId)?.title : courses.find(course => course.id === courseId)?.title) || '—',
   });
   // A transfer a manager corrects (canAcceptDirectly is the manager's line).
@@ -256,10 +255,18 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                       <select value={orderMethodFilter} onChange={e => setOrderMethodFilter(e.target.value)}
                         className="border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
                         <option value="all">كل الوسائل</option>
-                        {ORDER_METHOD_FILTERS.map(code => (
-                          <option key={code} value={code}>{paymentMethodLabel(code)}</option>
+                        {desk.methodOptions.map(label => (
+                          <option key={label} value={label}>{label}</option>
                         ))}
                       </select>
+                      {/* Branch — 19 Nov 2026 */}
+                      {desk.branchOptions.length > 1 && (
+                        <select value={desk.pickedBranch} onChange={e => desk.setPickedBranch(e.target.value)} aria-label="الفرع"
+                          className="border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
+                          <option value="">كل الفروع</option>
+                          {desk.branchOptions.map(key => <option key={key} value={key}>{branchNameAr(key)}</option>)}
+                        </select>
+                      )}
                       {/* Staff */}
                       {staffNames.length > 0 && (
                         <select value={orderStaffFilter} onChange={e => setOrderStaffFilter(e.target.value)}
@@ -390,7 +397,14 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                   {row.senderName && <div className="font-bold text-gray-700">{String(row.senderName)}</div>}
                                   {row.fromAccountNumber && <div className="font-mono text-gray-500" dir="ltr">{String(row.fromAccountNumber)}</div>}
                                   <TransferProofLink url={row.proofUrl} className="mt-0.5" />
-                                  {!row.transactionId && !row.senderName && !row.fromAccountNumber && !row.proofUrl && <span className="text-gray-300">—</span>}
+                                  {/* The transfer(s) it was confirmed against — they left «التحويلات» when they were linked (19 Nov 2026). */}
+                                  {row.linkedTransfers?.map(transfer => (
+                                    <div key={transfer.id} className="mt-0.5 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] text-violet-800">
+                                      🔗 تحويل <span className="font-mono" dir="ltr">#{transfer.reference || '—'}</span>{transfer.method ? ` · ${transfer.method}` : ''}
+                                      {transfer.linkedBy && <span className="block text-violet-600">ربطه: {transfer.linkedBy}</span>}
+                                    </div>
+                                  ))}
+                                  {!row.transactionId && !row.senderName && !row.fromAccountNumber && !row.proofUrl && !row.linkedTransfers?.length && <span className="text-gray-300">—</span>}
                                 </td>
                                 <td className="px-3 py-2.5 border-l border-gray-100 text-center">
                                   <div className="flex flex-col items-center gap-1">
@@ -430,7 +444,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                       <>
                                         {/* A desk payment with no method on its row asks for one, as the
                                             online manager's list does: approving is when it is known. */}
-                                        {canAcceptDirectly && isDeskPayment(row) && !storedMethodOf(row) && (
+                                        {canAccept && isDeskPayment(row) && !storedMethodOf(row) && (
                                           <select aria-label="طريقة الدفع" value={approveMethod[row.id] || ''}
                                             onChange={event => setApproveMethod(prev => ({ ...prev, [row.id]: event.target.value }))}
                                             className={`text-[10px] rounded-lg px-1 py-1 border-2 font-bold max-w-[110px] ${approveMethod[row.id] ? 'border-gray-200 bg-white' : 'border-amber-400 bg-amber-50 text-amber-800'}`}>
@@ -438,7 +452,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                             {paymentBoxes.map((method: string) => <option key={method} value={method}>{method}</option>)}
                                           </select>
                                         )}
-                                        {canAcceptDirectly && (
+                                        {canAccept && (
                                           <button onClick={() => handleConfirmOrder(row)}
                                             className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded-lg font-bold transition">
                                             ✓ قبول
@@ -454,7 +468,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                         </button>
                                       </>
                                     )}
-                                    {canAcceptDirectly && isDeskPayment(row) && row.status !== 'refunded' && (
+                                    {canAcceptDirectly && isDeskPayment(row) && row.status !== 'refunded' && (canAccept || isPending) && (
                                       <button type="button" onClick={() => setCorrecting({ row, mode: 'edit' })}
                                         className="text-indigo-400 hover:text-indigo-600 p-1 rounded-md hover:bg-indigo-50 transition" title="تعديل الدفعة" aria-label="تعديل الدفعة">
                                         <Pencil size={11} />

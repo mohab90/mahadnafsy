@@ -291,6 +291,8 @@ export default function FinancialTab({ notify, branchFilter }: {
           setIsExpenseFormOpen={expense.setIsExpenseFormOpen}
           expenseCategoryFilter={expense.expenseCategoryFilter}
           setExpenseCategoryFilter={expense.setExpenseCategoryFilter}
+          expenseBranchFilter={branchFilter ? undefined : expense.expenseBranchFilter}
+          setExpenseBranchFilter={expense.setExpenseBranchFilter}
           expenseDateFrom={expense.expenseDateFrom}
           setExpenseDateFrom={expense.setExpenseDateFrom}
           expenseDateTo={expense.expenseDateTo}

@@ -114,6 +114,16 @@ export default function CertRequestsTab({
           party={desk.partyFilter} onParty={desk.setPartyFilter} parties={desk.parties}
           onClear={() => { setCertSearch(''); setCertTypeFilter('all'); setCertStatusFilter('all'); desk.clearFilters(); }} />
 
+        {/* 19 Nov 2026: who finished paying — counted by the server over every request. */}
+        <div className="flex flex-wrap items-center gap-2">
+          {([['fee', 'خلص فلوس الشهادة', desk.finished.fee], ['both', 'خلص الشهادة والكورس', desk.finished.both]] as const).map(([key, label, count]) => (
+            <button key={key} type="button" onClick={() => desk.setDoneFilter(desk.doneFilter === key ? '' : key)} aria-pressed={desk.doneFilter === key}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${desk.doneFilter === key ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}`}>
+              ✓ {label} ({count.toLocaleString('ar-EG-u-nu-latn')})
+            </button>
+          ))}
+        </div>
+
         <SelectionExportBar picker={picker} shown={rows.length} onDownload={downloadExcel} notify={notify} />
 
         {rows.length >= CERT_REQUESTS_LIMIT && (
@@ -126,7 +136,7 @@ export default function CertRequestsTab({
         ) : rows.length === 0 ? (
           <div className="py-16 text-center text-gray-400">
             <Star size={36} className="mx-auto mb-3 text-gray-200" />
-            <p>{hasActiveFilters({ search: certSearch, type: certTypeFilter, status: certStatusFilter, branch: desk.branchFilter, owner: desk.ownerFilter, party: desk.partyFilter }) ? 'لا توجد نتائج مطابقة للفلتر' : 'لا توجد طلبات شهادات بعد'}</p>
+            <p>{hasActiveFilters({ search: certSearch, type: certTypeFilter, status: certStatusFilter, branch: desk.branchFilter, owner: desk.ownerFilter, party: desk.partyFilter }) || desk.doneFilter ? 'لا توجد نتائج مطابقة للفلتر' : 'لا توجد طلبات شهادات بعد'}</p>
           </div>
         ) : (
           <div className="space-y-2">

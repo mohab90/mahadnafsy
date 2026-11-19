@@ -21,12 +21,14 @@ const { normalizeBranch } = require('../lib/branches');
 const { assertTransfersCover, linkTransfer } = require('../lib/incomingTransfers');
 const { requireMoneyDeleteRight } = require('../lib/deleteRights');
 const { exemptSequenceNumber } = require('../lib/receiptNumbers');
-const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
+const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
 
 const actorOf = req => signerName(req);
 
-function managersOnly(req, res, next) {
-  if (canCorrectPayments(req)) return next();
+// The managers correct any payment. 19 Nov 2026, «خدمة العملاء تشوف ربط ورفض وتعديل»: customer service corrects a payment still waiting for review (never a confirmed one, never deletes).
+const supportsWaiting = req => !canCorrectPayments(req) && String(req.staffRecord?.role || '').toLowerCase() === 'support';
+function correctors(req, res, next) {
+  if (canCorrectPayments(req) || supportsWaiting(req)) return next();
   return res.status(403).json({ error: 'تعديل ومسح الدفعات للمدير بس', code: 'MANAGER_ONLY' });
 }
 
@@ -80,7 +82,7 @@ router.delete('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requi
   } catch (error) { fail(res, error, '[payments void]'); }
 });
 
-router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), managersOnly, async (req, res) => {
+router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), correctors, async (req, res) => {
   try {
     const body = req.body || {};
     const reason = String(body.reason || '').trim();
@@ -90,6 +92,9 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requir
               transaction_id, status, staff_id, is_installment, course_expected, branch, source, cert_type, certificate_request_id, item_title
          FROM payments WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1`, [req.params.id, req.tenantId]);
     if (!pay) return res.status(404).json({ error: 'الدفعة مش موجودة', code: 'NOT_FOUND' });
+    if (supportsWaiting(req) && String(pay.status || '').toLowerCase() !== 'pending') {
+      return res.status(403).json({ error: 'خدمة العملاء بتعدّل الدفعة وهي لسه مستنية المراجعة بس', code: 'SUPPORT_EDITS_WAITING_ONLY' });
+    }
 
     const currency = body.currency ? String(body.currency).toUpperCase() : pay.currency;
     const currencyChanged = currency !== pay.currency;

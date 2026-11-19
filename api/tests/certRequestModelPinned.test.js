@@ -40,7 +40,8 @@ test('a request goes back one step along its way, and an unpaid one has nowhere 
 
 test('the status filter stands for both unpaid statuses and for «تحت المراجعة» as paid and not_sent', { skip }, () => {
   const { STATUS_FILTERS, PAID_STAGES, UNPAID, STATUS_META } = model;
-  assert.equal(STATUS_FILTERS.length, 1 + PAID_STAGES.length, 'unpaid, then every stage a paid request can be in');
+  assert.equal(STATUS_FILTERS.length, 1 + 4 + PAID_STAGES.length, 'unpaid, where its money stands (four), then every stage a paid request can be in');
+  assert.deepEqual(STATUS_FILTERS.filter(item => item.payState).map(item => item.payState), ['awaiting', 'partial', 'rejected', 'none']);
   assert.deepEqual(STATUS_FILTERS.find(item => item.key === 'unpaid').match, UNPAID);
   assert.deepEqual(STATUS_FILTERS.find(item => item.key === 'paid').match, ['paid', 'not_sent']);
   assert.deepEqual(STATUS_FILTERS.find(item => item.key === 'shipped').match, ['shipped']);
@@ -54,6 +55,12 @@ test('the query carries the page and the era, and only the filters that are set'
   assert.equal(requestQuery(none).toString(), 'page=1&era=new');
   assert.equal(requestQuery({ ...none, status: 'unpaid' }).get('statuses'), 'pending,priced');
   assert.equal(requestQuery({ ...none, status: 'paid' }).get('statuses'), 'paid,not_sent');
+  const awaiting = requestQuery({ ...none, status: 'unpaid_awaiting' });
+  assert.deepEqual([awaiting.get('statuses'), awaiting.get('payState')], ['pending,priced', 'awaiting']);
+  assert.equal(model.countOfStatuses({ pending: 3, priced: 4, pay_awaiting: 2 }, ['pending', 'priced'], 'awaiting'), 2);
+  assert.equal(model.countOfStatuses({ pending: 3, priced: 4 }, ['pending', 'priced']), 7);
+  assert.equal(model.statusMetaOf({ status: 'priced', payState: 'partial' }).label, 'مدفوع جزء ومتأكد');
+  assert.equal(model.statusMetaOf({ status: 'shipped', payState: null }).label, model.STATUS_META.shipped.label);
   assert.equal(requestQuery({ ...none, status: 'delivered' }).get('statuses'), 'delivered');
   assert.equal(requestQuery({ ...none, status: 'lost' }).get('statuses'), 'lost', 'a status that is not in the list is passed on as it is');
   const all = requestQuery({ page: 3, era: 'old', searchText: 'منى', type: 'american_board', status: 'unpaid', branch: 'ONLINE_EGYPT', owner: 'نشوى', party: 'cash' });

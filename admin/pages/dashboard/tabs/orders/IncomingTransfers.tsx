@@ -51,7 +51,8 @@ export function useIncomingTransfers(enabled: boolean) {
   // The search, the filters and the page outlive a save or a return to the screen (lib/rememberedState.ts); a new filter starts at the first page.
   const [query, setQuery] = useRememberedState('transfers.search', '');
   const [box, setBox] = useRememberedState('transfers.box', '');
-  const [state, setState] = useRememberedState<'' | 'free' | 'linked'>('transfers.state', '');
+  // A linked transfer leaves the list: it is shown on its payment (19 Nov 2026). The linked ones stay reachable as their own view.
+  const [state, setState] = useRememberedState<'free' | 'linked'>('transfers.view', 'free');
   const [debounced, setDebounced] = useState(() => query.trim());
   useEffect(() => { const timer = setTimeout(() => setDebounced(query.trim()), 300); return () => clearTimeout(timer); }, [query]);
   const [page, setPage] = useRememberedPage('transfers.page', `${debounced}|${box}|${state}`);
@@ -108,7 +109,7 @@ export function IncomingTransfersTable({ ledger, canLink, onLink, onAdd, canMana
   const { transfers: shown, loading, figures, boxes, query, setQuery, box, setBox, state, setState, page, setPage, pageSize, total } = ledger;
   const totalEgp = Object.entries(figures.byCurrency).reduce((sum, [currency, amount]) => sum + toEgp(amount, currency), 0);
   const cell = 'px-3 py-2.5 border-l border-gray-100';
-  const filtered = Boolean(query.trim() || box || state);
+  const filtered = Boolean(query.trim() || box || state === 'linked');
   const field = 'rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-200';
   return (
     <div className="space-y-3">
@@ -138,7 +139,7 @@ export function IncomingTransfersTable({ ledger, canLink, onLink, onAdd, canMana
             {boxes.map(name => <option key={name} value={name}>{name}</option>)}
           </select>
           <select value={state} onChange={event => setState(event.target.value as typeof state)} className={field}>
-            <option value="">الكل</option><option value="free">متاح للربط</option><option value="linked">مربوط</option>
+            <option value="free">لسه مش مربوطة</option><option value="linked">المربوطة (أرشيف)</option>
           </select>
           <span className="text-[11px] text-gray-500">{total.toLocaleString('ar-EG-u-nu-latn')} تحويل</span>
           {total > pageSize && (
@@ -208,8 +209,8 @@ export function IncomingTransfersTable({ ledger, canLink, onLink, onAdd, canMana
                   <td colSpan={9} className="py-12 text-center text-gray-400">
                     <div className="flex flex-col items-center gap-2">
                       <ArrowUpRight size={28} className="text-gray-200" />
-                      <span className="text-sm">{loading ? 'جاري التحميل…' : 'لا توجد تحويلات مسجّلة بعد'}</span>
-                      {!loading && (
+                      <span className="text-sm">{loading ? 'جاري التحميل…' : figures.count > 0 ? 'كل التحويلات اتربطت بدفعاتها — هتلاقيها في المدفوعات' : 'لا توجد تحويلات مسجّلة بعد'}</span>
+                      {!loading && figures.count === 0 && (
                         <button type="button" onClick={onAdd} className="mt-2 rounded-full bg-blue-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-blue-700">+ إضافة أول تحويل</button>
                       )}
                     </div>

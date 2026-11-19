@@ -100,7 +100,8 @@ test('customer service has the manager\'s hands on the pages it sees, and still 
   // the hero header's delete button is still the owner's list: isAdmin && canDelete, and canDelete is false for anyone off it
   assert.match(read('admin/pages/unified-client/UnifiedClientHeroHeader.tsx'), /\{isAdmin && canDelete && \(/);
   assert.match(read('api/routes/admin/subscribers.js'), /staffRole === 'online_manager'\s*\n\s*\|\| staffRole === 'support'/);
-  assert.match(read('api/lib/paymentApprovalPolicy.js'), /new Set\(\['admin', 'manager', 'support'\]\)/);
+  // 19 Nov 2026: except «قبول» — customer service links the transfer instead (mustLinkTransfer).
+  assert.match(read('api/lib/paymentApprovalPolicy.js'), /if \(approverRoleOf\(req\) === 'support'\) return true;/);
   const transfers = read('api/routes/core/financepay.js');
   assert.match(transfers, /const correctsTransfers = req => managesTransfers\(req\)/);
   const deleteLine = transfers.split('\n').find(row => row.startsWith("router.delete('/api/admin/incoming-transfers/:id'"));

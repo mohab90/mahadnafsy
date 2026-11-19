@@ -30,8 +30,7 @@ const { ROOT, read, bundle: load } = require('./support/repo');
 const asRole = role => ({ staffRecord: { role }, isSuperAdmin: false });
 
 test('the manager and the admin accept outright; everyone else links a transfer, cash excepted', () => {
-  // Customer service since 2 Nov 2026: «نفس التحكم بتاع المدير في الصفحات اللي بتظهرلها ماعدا المسح».
-  for (const role of ['manager', 'admin', 'MANAGER', 'support', 'SUPPORT']) {
+  for (const role of ['manager', 'admin', 'MANAGER']) {
     assert.equal(mustLinkTransfer(asRole(role), 'فودافون كاش 2020'), false, `${role} accepts directly`);
   }
   assert.equal(mustLinkTransfer({ staffRecord: { role: 'sales' }, isSuperAdmin: true }, 'تحويل بنكي'), false, 'the super admin too');
@@ -41,6 +40,8 @@ test('the manager and the admin accept outright; everyone else links a transfer,
     assert.equal(mustLinkTransfer(asRole(role), 'نقدي'), false, `${role} counts cash, nothing to link`);
     assert.equal(mustLinkTransfer(asRole(role), 'خزنة الدقي'), false, `${role} counts the Dokki till`);
   }
+  // 19 Nov 2026: customer service links, whatever the box — «ربط ورفض وتعديل بس».
+  for (const method of ['فودافون كاش 2020', 'انستا باي', 'نقدي']) assert.equal(mustLinkTransfer(asRole('support'), method), true, `support ${method}`);
   assert.equal(TRANSFER_REQUIRED.status, 400);
   assert.equal(TRANSFER_REQUIRED.body.code, 'TRANSFER_REQUIRED');
 });

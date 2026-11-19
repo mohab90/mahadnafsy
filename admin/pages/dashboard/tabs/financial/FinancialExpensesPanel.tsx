@@ -6,6 +6,10 @@ import { ExpenseForm } from './ExpenseForm';
 import { newIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { ExpenseTable } from './ExpenseTable';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
+import { branchNameAr } from '../../../../constants/branches';
+
+/** The branches the main books' expenses can be filtered by. */
+const EXPENSE_BRANCHES = ['ONLINE_EGYPT', 'DAQQI', 'TAGAMOA'];
 
 type ExpenseDraft = Omit<ExpenseItem, 'id' | 'createdAt'>;
 
@@ -19,6 +23,9 @@ interface Props {
   setIsExpenseFormOpen: React.Dispatch<React.SetStateAction<boolean>>;
   expenseCategoryFilter: string;
   setExpenseCategoryFilter: React.Dispatch<React.SetStateAction<string>>;
+  /** The main books' branch filter; absent in a branch's own books. */
+  expenseBranchFilter?: string;
+  setExpenseBranchFilter: (branch: string) => void;
   expenseDateFrom: string;
   setExpenseDateFrom: React.Dispatch<React.SetStateAction<string>>;
   expenseDateTo: string;
@@ -48,6 +55,8 @@ export function FinancialExpensesPanel({
   setIsExpenseFormOpen,
   expenseCategoryFilter,
   setExpenseCategoryFilter,
+  expenseBranchFilter,
+  setExpenseBranchFilter,
   expenseDateFrom,
   setExpenseDateFrom,
   expenseDateTo,
@@ -131,6 +140,12 @@ export function FinancialExpensesPanel({
                 <option value="all">كل البنود</option>
                 {expenseCategories.map(c => <option key={c}>{c}</option>)}
               </select>
+              {expenseBranchFilter !== undefined && (
+                <select aria-label="الفرع" className="border border-gray-300 rounded-xl px-3 py-2 text-sm" value={expenseBranchFilter} onChange={e => setExpenseBranchFilter(e.target.value)}>
+                  <option value="">كل الفروع</option>
+                  {EXPENSE_BRANCHES.map(key => <option key={key} value={key}>{branchNameAr(key)}</option>)}
+                </select>
+              )}
               <input type="date" className="border border-gray-300 rounded-xl px-3 py-2 text-sm" value={expenseDateFrom} onChange={e => setExpenseDateFrom(e.target.value)} />
               <input type="date" className="border border-gray-300 rounded-xl px-3 py-2 text-sm" value={expenseDateTo} onChange={e => setExpenseDateTo(e.target.value)} />
             </div>

@@ -20,6 +20,7 @@ const logger = require('./logger');
 const { pool } = require('./db');
 const { completeCourse } = require('./courseCompletion');
 const { hasPaidForBundle, hasPaidForCourse } = require('./coursePaid');
+const { trackOfCourseMap } = require('./trackCertificates');
 
 const DELIVERY_STAGES = Object.freeze(['READY', 'PRINTED', 'AT_BRANCH', 'SHIPPED', 'DELIVERED', 'RETURNED']);
 
@@ -58,6 +59,12 @@ async function candidatePairs(db, tenantId) {
   for (const row of prior) {
     if (archivedIds.has(row.subscriber_id)) continue;
     if (row.item_key.startsWith('bundle:')) addTrack(row.subscriber_id, row.item_key.slice(7)); else addCourse(row.subscriber_id, row.item_key);
+  }
+  // 19 Nov 2026: a course the client holds through a track — paid for on its own or not — is the track's certificate, once.
+  const trackOf = await trackOfCourseMap(db, { tenantId });
+  for (const [key, pair] of [...pairs]) {
+    const track = pair.courseId && trackOf.get(key);
+    if (track) { pairs.delete(key); addTrack(pair.subscriberId, track); }
   }
   // 15 Nov 2026: a Dokki client's institute certificate is issued only when the branch asks for it (lib/dokkiCertificateRequests.js), never by this sweep.
   const [dokki] = await db.query("SELECT id FROM subscribers WHERE tenant_id=? AND branch_id='branch-daqqi'", [tenantId]);

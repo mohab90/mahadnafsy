@@ -1,16 +1,6 @@
 // The orders screen's props and constants, shared by its views.
 import type { Bundle, Course, OrderItem, StaffMember, SubscriberItem } from '../../../../types';
-import { PAYMENT_METHOD_CODES } from '../../../../../shared/paymentMethods';
 import { type IncomingTransfer } from './IncomingTransfers';
-
-// What an order's payment_method can hold. The four rails a customer may pick,
-// plus the three the gateways and the desk write: a card charge, a Paymob
-// charge, and a payment the desk entered by hand. The list used to sit inline
-// in the filter and had no 'bank_transfer' at all.
-export const ORDER_METHOD_FILTERS: string[] = [
-  ...PAYMENT_METHOD_CODES,
-  'card', 'wallet', 'online_paymob', 'manual',
-];
 
 export type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 

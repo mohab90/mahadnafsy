@@ -31,6 +31,8 @@ export function useOrderActions(props: OrdersTabProps) {
   // («🔗 ربط») — the server holds the same line (lib/paymentApprovalPolicy.js).
   const approverRole = String(currentStaff?.role || '').toLowerCase();
   const canAcceptDirectly = isAdmin || approverRole === 'manager' || approverRole === 'support';
+  // «قبول» itself: the manager's. Customer service keeps «ربط», «رفض» and «تعديل» (19 Nov 2026; the server refuses its accept too).
+  const canAccept = isAdmin || approverRole === 'manager';
 
   // One list, two tables behind it. /api/admin/orders returns the orders table and,
   // after it, every payment a person recorded at a desk (source «crm»): an
@@ -106,7 +108,7 @@ export function useOrderActions(props: OrdersTabProps) {
       await mysqlAdmin.adminPost(`/admin/orders/${row.id}/confirm-payment`, ids.length === 1 ? { linkedTransferId: ids[0] } : { linkedTransferIds: ids });
     }
   };
-  return { paymentBoxes, navigate, ledger, linkQuery, setLinkQuery, matchesQuery, approveMethod, setApproveMethod, approverRole, canAcceptDirectly, isDeskPayment, storedMethodOf, messageOf, handleConfirmOrder, handleRejectOrder, confirmWithTransfer };
+  return { paymentBoxes, navigate, ledger, linkQuery, setLinkQuery, matchesQuery, approveMethod, setApproveMethod, approverRole, canAcceptDirectly, canAccept, isDeskPayment, storedMethodOf, messageOf, handleConfirmOrder, handleRejectOrder, confirmWithTransfer };
 }
 
 export type OrderActions = ReturnType<typeof useOrderActions>;

@@ -5,9 +5,12 @@ const router  = express.Router();
 const { resolvePaymentExecutors } = require('../lib/paymentExecutor');
 const { pool } = require('../lib/db');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
-const { addDaysToDateOnly, cairoDayStartUtc, isValidDateOnly, safeDateOnly } = require('../lib/dates');
+const { addDaysToDateOnly, cairoDayStartUtc, dateOnlyInTimeZone, isValidDateOnly, safeDateOnly } = require('../lib/dates');
 const { BRANCHES, normalizeBranch } = require('../constants/branches');
-const { resolveFinancialScope } = require('../lib/financialScope');
+const { resolveFinancialScope, financialRecordMatches } = require('../lib/financialScope');
+const { isDeskBox } = require('../lib/paymentApprovalPolicy');
+const { logFinancialAudit } = require('../lib/finance');
+const { signerName } = require('../lib/staffNames');
 
 // The column is crm_json. Under its old, wrong name every statement here threw and
 // the route answered 500 — a maintenance tool that could never have run.
@@ -261,6 +264,19 @@ router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requi
       where += ' AND p.branch_id = ?';
       params.push(scope.branchId);
     }
+    // 19 Nov 2026: the Dokki books review only what the desk counts — the Dokki cash box and the Dokki visa (lib/paymentApprovalPolicy.js isDeskBox), in every
+    // spelling the desk has typed, read from the payments themselves.
+    if (req.query.desk === '1') {
+      const [methods] = await pool.query(
+        'SELECT DISTINCT payment_method AS m FROM payments WHERE tenant_id=? AND deleted_at IS NULL AND payment_method IS NOT NULL', [req.tenantId]);
+      const desk = methods.map(row => row.m).filter(isDeskBox);
+      where += desk.length ? ' AND p.payment_method IN (?)' : ' AND 1=0';
+      if (desk.length) params.push(desk);
+    }
+    // What the branch confirmed against its receipts, or what it has not yet.
+    if (req.query.branchReview === 'done' || req.query.branchReview === 'waiting') {
+      where += ` AND ${req.query.branchReview === 'done' ? '' : 'NOT '}EXISTS (SELECT 1 FROM payment_branch_reviews pbr WHERE pbr.tenant_id = p.tenant_id AND pbr.payment_id = p.id AND pbr.reviewed_at IS NOT NULL)`;
+    }
     // The columns are UTC instants and the filter is Cairo days.
     if (isValidDateOnly(String(dateFrom || '').slice(0, 10))) {
       where += ` AND p.date >= ?`;
@@ -317,12 +333,14 @@ router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requi
               s.name AS subscriber_name, s.phone AS subscriber_phone,
               s.client_code AS subscriber_client_code, s.email AS subscriber_email,
               c.title_ar AS course_title_ar, c.title AS course_title,
-              LOWER(st.role) AS staff_role, bb.title AS bundle_title
+              LOWER(st.role) AS staff_role, bb.title AS bundle_title,
+              pbr.reviewed_at AS branch_reviewed_at, pbr.reviewed_by AS branch_reviewed_by, pbr.note AS branch_review_note, pbr.noted_by AS branch_noted_by
        FROM payments p
        LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id=p.tenant_id
        LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id=p.tenant_id
        LEFT JOIN staff st ON st.id = p.staff_id AND st.tenant_id=p.tenant_id
        LEFT JOIN bundles bb ON bb.id = p.bundle_id AND bb.tenant_id=p.tenant_id
+       LEFT JOIN payment_branch_reviews pbr ON pbr.tenant_id = p.tenant_id AND pbr.payment_id = p.id
        WHERE p.deleted_at IS NULL AND ${pagWhere}
        ORDER BY p.date DESC, p.id DESC
        ${pagTail}`,
@@ -333,7 +351,7 @@ router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requi
     // Also get paymob/online orders (from orders table) for unified view
     // Only when not filtering by staffId (those are online/automatic)
     let onlineOrders = [];
-    if (scope.kind === 'all' && !scope.branchId && (!staffId || source === 'paymob')) {
+    if (scope.kind === 'all' && !scope.branchId && (!staffId || source === 'paymob') && !req.query.branchReview && req.query.desk !== '1') {
       let oFilters = '';
       const oParams = [req.tenantId];
       // Dedupe: a successful paymob order is ALSO written into `payments`
@@ -410,6 +428,8 @@ router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requi
         certId: p.certificate_request_id || null,
         // A track's payment named nothing here — no course, so no title.
         courseTitleAr: p.course_title_ar || null, courseTitle: p.course_title || p.bundle_title || null,
+        branchReviewedAt: p.branch_reviewed_at || null, branchReviewedBy: p.branch_reviewed_by || null,
+        branchReviewNote: p.branch_review_note || null, branchNotedBy: p.branch_noted_by || null,
       };
     });
 
@@ -433,10 +453,28 @@ router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requi
       countParams
     );
 
+    // The cards over the list count every row the filter matches, not the page the screen holds.
+    const today = dateOnlyInTimeZone();
+    const [byCurrency] = await pool.query(
+      `SELECT p.currency, SUM(p.status = 'pending') AS pending, SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) AS pending_amount,
+              SUM(p.date >= ? AND p.date < ?) AS today
+         FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id=p.tenant_id
+        WHERE p.deleted_at IS NULL AND ${where}
+        GROUP BY p.currency`,
+      [cairoDayStartUtc(today), cairoDayStartUtc(addDaysToDateOnly(today, 1)), ...countParams]
+    );
+    const summary = { pendingCount: 0, todayCount: 0, pendingByCurrency: {} };
+    for (const row of byCurrency) {
+      summary.pendingCount += Number(row.pending) || 0;
+      summary.todayCount += Number(row.today) || 0;
+      if (Number(row.pending_amount)) summary.pendingByCurrency[row.currency || 'EGP'] = Number(row.pending_amount);
+    }
+
     res.json({
       total: Number(total),
       page: pageNum,
       pageSize,
+      summary,
       rows: [...mappedRows, ...onlineOrders],
       typeSummary: typeSummary.map(t => ({
         paymentType: (t.payment_type || 'other').toLowerCase(),
@@ -448,6 +486,45 @@ router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requi
   } catch (e) {
     logger.error('[route]', e.message);
     res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error', code: e.code });
+  }
+});
+
+// POST /api/admin/payments/:id/branch-review  { action: 'confirm' | 'note', note? }
+// 19 Nov 2026: the Dokki books check a payment in the Dokki cash box or the Dokki visa against the receipts («تأكيد») or write a note on it («ملاحظة»).
+// The same people who open the review (its GET above), within their branch; only a payment the desk counts, and only one that is confirmed.
+router.post('/api/admin/payments/:id/branch-review', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'confirm_transfers'), async (req, res) => {
+  try {
+    const action = String(req.body?.action || '');
+    const note = String(req.body?.note || '').trim().slice(0, 1000);
+    if (!['confirm', 'note'].includes(action)) return res.status(400).json({ error: 'الإجراء مش معروف', code: 'BAD_ACTION' });
+    if (action === 'note' && !note) return res.status(400).json({ error: 'اكتب الملاحظة', code: 'NOTE_REQUIRED' });
+    const [[payment]] = await pool.query(
+      'SELECT id, status, payment_method, branch_id FROM payments WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [req.params.id, req.tenantId]);
+    const scope = resolveFinancialScope(req, { requestedBranch: null, allowAssigned: false });
+    if (!payment || !financialRecordMatches(scope, payment)) return res.status(404).json({ error: 'الدفعة مش موجودة', code: 'NOT_FOUND' });
+    if (!isDeskBox(payment.payment_method)) return res.status(409).json({ error: 'المراجعة هنا لخزنة الدقي وفيزا الدقي بس', code: 'NOT_DESK_BOX' });
+    if (action === 'confirm' && payment.status !== 'paid') return res.status(409).json({ error: 'الدفعة دي لسه مش متأكدة', code: 'NOT_PAID' });
+    const who = signerName(req);
+    if (action === 'confirm') {
+      await pool.query(
+        `INSERT INTO payment_branch_reviews (tenant_id, payment_id, reviewed_at, reviewed_by) VALUES (?,?,NOW(),?)
+         ON DUPLICATE KEY UPDATE reviewed_at=COALESCE(reviewed_at, VALUES(reviewed_at)), reviewed_by=COALESCE(reviewed_by, VALUES(reviewed_by))`,
+        [req.tenantId, payment.id, who]);
+    } else {
+      await pool.query(
+        `INSERT INTO payment_branch_reviews (tenant_id, payment_id, note, noted_by, noted_at) VALUES (?,?,?,?,NOW())
+         ON DUPLICATE KEY UPDATE note=VALUES(note), noted_by=VALUES(noted_by), noted_at=VALUES(noted_at)`,
+        [req.tenantId, payment.id, note, who]);
+    }
+    await logFinancialAudit({
+      entityType: 'payment', entityId: payment.id, action: action === 'confirm' ? 'branch_review_confirm' : 'branch_review_note',
+      oldData: null, newData: action === 'note' ? { note } : { confirmed: true }, amount: 0, actor: req.user?.email || who, tenantId: req.tenantId,
+    }).catch(() => {});
+    const [[row]] = await pool.query('SELECT reviewed_at, reviewed_by, note, noted_by FROM payment_branch_reviews WHERE tenant_id=? AND payment_id=?', [req.tenantId, payment.id]);
+    res.json({ ok: true, branchReviewedAt: row.reviewed_at, branchReviewedBy: row.reviewed_by, branchReviewNote: row.note, branchNotedBy: row.noted_by });
+  } catch (e) {
+    logger.error('[payments/branch-review]', e.message);
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
