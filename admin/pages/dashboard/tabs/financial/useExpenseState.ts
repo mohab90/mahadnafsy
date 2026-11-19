@@ -36,8 +36,10 @@ export function useExpenseState(opts: {
   const [expenseDateFrom, setExpenseDateFrom] = useState('');
   const [expenseDateTo, setExpenseDateTo] = useState('');
   const [expenseCategoryFilter, setExpenseCategoryFilter] = useState<string>('all');
+  // 19 Nov 2026: the main books filter their expenses by branch too (a branch's books are that branch already).
+  const [expenseBranchFilter, setExpenseBranchFilter] = useState('');
   const expensePage = useExpensesPage({
-    branch: branchFilter, category: expenseCategoryFilter, from: expenseDateFrom, to: expenseDateTo,
+    branch: branchFilter || expenseBranchFilter, category: expenseCategoryFilter, from: expenseDateFrom, to: expenseDateTo,
     enabled: financialSubTab === 'expenses' || financialSubTab === 'overview' || financialSubTab === 'pl',
     pageSize: financialSubTab === 'expenses' ? 100 : 1,
   });
@@ -58,6 +60,6 @@ export function useExpenseState(opts: {
   return {
     expenseCategories, expenseDraft, setExpenseDraft, editingExpenseId, setEditingExpenseId, isExpenseFormOpen, setIsExpenseFormOpen,
     expenseDateFrom, setExpenseDateFrom, expenseDateTo, setExpenseDateTo, expenseCategoryFilter, setExpenseCategoryFilter,
-    expensePage, expenseBranch, openExpenseForm, saveAndReload,
+    expenseBranchFilter, setExpenseBranchFilter, expensePage, expenseBranch, openExpenseForm, saveAndReload,
   };
 }

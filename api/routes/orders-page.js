@@ -74,6 +74,8 @@ function halvesOf(scopeFor, tenantId) {
   return { orders, payments };
 }
 
+const PICKABLE_BRANCHES = ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD', 'DAQQI', 'TAGAMOA'];
+
 const TABS = {
   review: "status = 'pending' AND type <> 'transfer'",
   accepted: "status = 'paid' AND type <> 'transfer'",
@@ -257,7 +259,8 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     res.json({
       tab, page, pageSize, rows, total: counts[tab], totals, counts,
       stats: { total: stats.total, paid: stats.paid, pending: stats.pending, failed: stats.failed, refunded: stats.refunded, revenue: stats.revenue, today: daily[daily.length - 1], daily, month },
-      facets: { staff: staffNames, methods: methodNames },
+      // 19 Nov 2026: the branches this account may pick (all of them for an account that sees the whole institute; none for a branch's own).
+      facets: { staff: staffNames, methods: methodNames, branches: resolveFinancialScope(req, { allowAssigned: true }).kind === 'all' ? PICKABLE_BRANCHES : [] },
     });
   } catch (error) {
     if (error?.status) return res.status(error.status).json({ error: error.message, code: error.code });
@@ -282,7 +285,7 @@ function emptyAnswer() {
   return {
     tab: 'review', page: 0, pageSize: 50, rows: [], total: 0, totals: zero, counts: { review: 0, accepted: 0, failed: 0 },
     stats: { total: 0, paid: 0, pending: 0, failed: 0, refunded: 0, revenue: zero, today: { day: cairoToday(), ...zero }, daily: [], month: zero },
-    facets: { staff: [], methods: [] },
+    facets: { staff: [], methods: [], branches: [] },
   };
 }
 

@@ -210,3 +210,16 @@ test('13 Nov 2026: what is waiting is listed as it was recorded, and is found by
   assert.deepEqual(await found('no-such-thing-xyz'), []);
   await pool.query("DELETE FROM payments WHERE tenant_id=? AND id IN ('op-p8','op-p9')", [T]);
 });
+
+// 19 Nov 2026: «الطلبات والمدفوعات» filters by branch, and «كل الوسائل» offers the methods actually recorded (the facet), not a fixed list.
+test('the branches an all-institute account may pick, the methods in use, and a branch narrows the page', { skip }, async () => {
+  const all = await page({ tab: 'accepted' });
+  assert.deepEqual(all.facets.branches, ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD', 'DAQQI', 'TAGAMOA']);
+  const [[{ methods }]] = await pool.query(
+    `SELECT COUNT(DISTINCT m) AS methods FROM (SELECT payment_method AS m FROM orders WHERE tenant_id=? AND deleted_at IS NULL AND payment_method <> ''
+       UNION SELECT COALESCE(NULLIF(payment_method, ''), 'MANUAL') FROM payments WHERE tenant_id=? AND deleted_at IS NULL AND amount > 0) x`, [T, T]);
+  assert.equal(all.facets.methods.length, Number(methods), 'every recorded spelling, each once');
+  const daqqi = await page({ tab: 'accepted', branch: 'DAQQI' });
+  assert.ok(daqqi.rows.every(row => row.branch_id === 'branch-daqqi'));
+  assert.ok(daqqi.total <= all.total);
+});

@@ -4,7 +4,7 @@ import { CheckCircle, Clock, CreditCard, Download, Pencil, Plus, Search, Trendin
 import { useEffect, useState } from 'react';
 import { PaymentCorrectionModal } from '../../../../components/PaymentCorrectionModal';
 import { paymentMethodLabel, normalizePaymentMethod } from '../../../../../shared/paymentMethods';
-import { BRANCH_LABELS_AR, normalizeBranch, plainNote } from '../../../../constants/branches';
+import { BRANCH_LABELS_AR, branchNameAr, normalizeBranch, plainNote } from '../../../../constants/branches';
 import { AddTransferModal, IncomingTransfersTable, transferSenderLabel, useFreeTransfers, type IncomingTransfer } from './IncomingTransfers';
 import ExecutorLink from './ExecutorLink';
 import { ClientAgeBadge, useClientRequests } from './ClientRequestRows';
@@ -13,7 +13,6 @@ import { TransferProofLink } from '../../../../components/TransferProofLink';
 import { useCanDelete, useCanDeleteMoney } from '../../../../hooks/useCanDelete';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { transferMatch } from '../../../../../shared/transferSheet';
-import { ORDER_METHOD_FILTERS } from './ordersTypes';
 import type { OrdersTabProps } from './ordersTypes';
 import type { OrderItem } from '../../../../types';
 import type { OrderActions } from './useOrderActions';
@@ -256,10 +255,18 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                       <select value={orderMethodFilter} onChange={e => setOrderMethodFilter(e.target.value)}
                         className="border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
                         <option value="all">كل الوسائل</option>
-                        {ORDER_METHOD_FILTERS.map(code => (
-                          <option key={code} value={code}>{paymentMethodLabel(code)}</option>
+                        {desk.methodOptions.map(label => (
+                          <option key={label} value={label}>{label}</option>
                         ))}
                       </select>
+                      {/* Branch — 19 Nov 2026 */}
+                      {desk.branchOptions.length > 1 && (
+                        <select value={desk.pickedBranch} onChange={e => desk.setPickedBranch(e.target.value)} aria-label="الفرع"
+                          className="border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
+                          <option value="">كل الفروع</option>
+                          {desk.branchOptions.map(key => <option key={key} value={key}>{branchNameAr(key)}</option>)}
+                        </select>
+                      )}
                       {/* Staff */}
                       {staffNames.length > 0 && (
                         <select value={orderStaffFilter} onChange={e => setOrderStaffFilter(e.target.value)}

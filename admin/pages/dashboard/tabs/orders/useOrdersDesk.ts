@@ -6,6 +6,7 @@ import { cairoDateOnly, cairoDaysAgo } from '../../../../../shared/cairoDate';
 import { normalizeOrders } from '../../../../context/site-data-hooks/normalizeOrders';
 import type { OrderItem } from '../../../../types';
 import { filterOrders, sameMethod, type OrdersFilters, type OrdersKpi, type ReviewTab } from './ordersDeskMath';
+import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 
 export const ORDERS_PAGE_SIZE = 100;
 /** The most rows an export asks for, so a click cannot download the book without end. */
@@ -44,6 +45,12 @@ export interface OrdersDesk {
   counts: Record<ReviewTab, number>;
   kpi: OrdersKpi;
   staffNames: string[];
+  /** «كل الوسائل»: the methods actually recorded (the server's facet), by their Arabic name, one entry per name. */
+  methodOptions: string[];
+  /** The branches this account may filter by (none for a branch's own account or a branch's books), the one chosen, and its setter. */
+  branchOptions: string[];
+  pickedBranch: string;
+  setPickedBranch: (branch: string) => void;
   page: number;
   pageCount: number;
   setPage: (page: number) => void;
@@ -76,7 +83,9 @@ export function useOrdersDesk(options: {
   titleOf?: (courseId: string | null, bundleId: string | null) => string;
   enabled?: boolean;
 }): OrdersDesk {
-  const { tab, filters, branch, ownPayments = false, titleOf, enabled = true } = options;
+  const { tab, filters, branch: fixedBranch, ownPayments = false, titleOf, enabled = true } = options;
+  const [pickedBranch, setPickedBranch] = useState('');
+  const branch = fixedBranch || pickedBranch;
   const activeTab: ReviewTab = tab === 'transfers' ? 'review' : tab;
   const [page, setPageState] = useState(0);
   const [data, setData] = useState<OrdersPage | null>(null);
@@ -90,7 +99,7 @@ export function useOrdersDesk(options: {
 
   // The stored spellings of the chosen method, worked out here where the vocabulary lives (shared/paymentMethods.ts) from the ones in use.
   const methodsParam = useMemo(
-    () => (filters.method === 'all' ? null : (methodsInUse || []).filter(raw => sameMethod(raw, filters.method)).join(SPELLING_SEPARATOR)),
+    () => (filters.method === 'all' ? null : (methodsInUse || []).filter(raw => paymentMethodLabel(raw) === filters.method || sameMethod(raw, filters.method)).join(SPELLING_SEPARATOR)),
     [filters.method, methodsInUse],
   );
   const query = useCallback((extra: Record<string, string>): URLSearchParams => {
@@ -199,6 +208,8 @@ export function useOrdersDesk(options: {
         todayEgp: tabs?.acceptedTodayEgp ?? 0, monthEgp: tabs?.acceptedMonthEgp ?? 0,
       },
       staffNames: [],
+      methodOptions: [...new Set((own?.rows || []).map(row => paymentMethodLabel(row.paymentMethod)).filter(Boolean))],
+      branchOptions: [], pickedBranch, setPickedBranch,
       page, pageCount: Math.max(1, Math.ceil((own?.total ?? 0) / ORDERS_PAGE_SIZE)), setPage, loading, reload, fetchAll, linkCandidates,
     };
   }
@@ -216,6 +227,8 @@ export function useOrdersDesk(options: {
     totalEgp: data ? egp(data.totals) : 0,
     counts: data?.counts ?? { review: 0, accepted: 0, failed: 0 },
     kpi, staffNames: data?.facets.staff ?? [],
+    methodOptions: [...new Set((methodsInUse || []).map(raw => paymentMethodLabel(raw)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')),
+    branchOptions: fixedBranch ? [] : (data?.facets.branches ?? []), pickedBranch, setPickedBranch,
     page, pageCount: Math.max(1, Math.ceil((data?.total ?? 0) / ORDERS_PAGE_SIZE)), setPage, loading, reload, fetchAll, linkCandidates,
   };
 }

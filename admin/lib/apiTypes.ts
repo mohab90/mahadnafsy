@@ -130,7 +130,7 @@ export interface OrdersPage {
     today: { day: string } & Record<'EGP' | 'SAR' | 'USD', number>;
     month: Record<'EGP' | 'SAR' | 'USD', number>;
   };
-  facets: { staff: string[]; methods: string[] };
+  facets: { staff: string[]; methods: string[]; branches?: string[] };
 }
 
 /** GET /admin/leads/segments — the audience a set of filters picks out: its size, its first rows, the two drop-downs' lists, and the leads in scope. */
