@@ -174,7 +174,7 @@ export function OnlineClientConvertModal({
                   <textarea value={refundReason} onChange={event => setRefundReason(event.target.value)}
                     rows={3} placeholder="اكتب سبب الاسترداد..."
                     className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-200 resize-none" />
-                  <label className="block text-sm font-bold text-gray-700 mb-1 mt-2">المبلغ المطلوب للاسترداد (بعملة الدفعة، لحد قيمتها):</label>
+                  <label className="block text-sm font-bold text-gray-700 mb-1 mt-2">{withoutPayment ? 'المبلغ المطلوب للاسترداد:' : 'المبلغ المطلوب للاسترداد (بعملة الدفعة، لحد قيمتها):'}</label>
                   <input type="number" min="0" value={refundAmount} onChange={event => setRefundAmount(event.target.value)}
                     placeholder="0"
                     className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-200" />
