@@ -83,7 +83,8 @@ const dayOf = value => {
   return DATE_ONLY.test(day) ? day : null;
 };
 
-function followUpOf(client, today) {
+/** The two dates a client's follow-up is read from: the next contact, and the earliest unpaid instalment (whatever the day). */
+function followDatesOf(client) {
   const comms = client.communications || [];
   const last = comms.length ? [...comms].sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] : null;
   const contactDate = dayOf(client.nextFollowUpDate) || dayOf(last?.nextFollowUp);
@@ -94,6 +95,15 @@ function followUpOf(client, today) {
       if (due && (!installmentDate || due < installmentDate)) installmentDate = due;
     }
   }
+  return { contactDate, installmentDate };
+}
+
+function followUpOf(client, today) {
+  return followStatusOf(followDatesOf(client), today);
+}
+
+/** overdue / today / tomorrow / week / later / none, on `today`. */
+function followStatusOf({ contactDate, installmentDate }, today) {
   const installmentDue = installmentDate && installmentDate <= today ? installmentDate : null;
   const date = [contactDate, installmentDue].filter(Boolean).sort()[0] || null;
   let status = 'none';
@@ -143,10 +153,6 @@ function matchesSearch(query, fields) {
 // ── The view ─────────────────────────────────────────────────────────────────────────────────────────────────
 const hasBooking = client => (client.paymentHistory || [])
   .some(payment => Boolean(payment.courseId || payment.bundleId) && payment.status !== 'refunded' && payment.status !== 'failed');
-const holdsItem = (client, item) => (item.startsWith('bundle:')
-  ? (client.enrolledBundleIds || []).includes(item.slice(7))
-  : (client.enrolledCourseIds || []).includes(item))
-  || (client.paymentHistory || []).some(payment => itemKeyOf(payment) === item);
 
 function readFilters(query, { dokki = false } = {}) {
   const text = key => String(query[key] ?? '').trim();
@@ -201,46 +207,89 @@ function dokkiRoundFacts(rounds) {
 }
 
 /**
+ * What the view reads of one client, worked out once (lib/clientListFacts.js keeps it per client, so a list does not read
+ * and shape every client in full). Plain JSON: it is stored as it is. `client`: shaped as the list endpoint shapes them.
+ */
+function clientFacts(client, catalogue) {
+  const balance = balanceOf(client, catalogue);
+  const collected = [];
+  for (const payment of client.paymentHistory || []) {
+    if (isCollected(payment)) collected.push([cairoDay(payment.at), toEgp(payment.amount, payment.currency)]);
+  }
+  return {
+    id: client.id,
+    branch: client.branch || null,
+    placedBranches: Object.values(client.coursePlacements || {}),
+    isActive: client.isActive !== false,
+    clientStatus: client.clientStatus || '',
+    // the filter «الحالة»: the client's own status, active when none was written
+    status: client.status || 'active',
+    online: isOnlineClient(client),
+    market: marketOf(client),
+    ...followDatesOf(client),
+    remainingEgp: balance.remainingEgp, items: balance.items, paidAnything: balance.paidAnything,
+    enrolledCourseIds: client.enrolledCourseIds || [],
+    heldItems: [...new Set([
+      ...(client.enrolledCourseIds || []), ...(client.enrolledBundleIds || []).map(id => `bundle:${id}`),
+      ...(client.paymentHistory || []).map(itemKeyOf).filter(Boolean),
+    ])],
+    hasBooking: hasBooking(client),
+    certificates: (client.certificates || []).length,
+    search: { name: client.name, phone: client.phone, email: client.email, code: client.clientCode, nationalId: client.nationalId },
+    createdDay: cairoDay(client.createdAt),
+    // the year a client with no round is counted under: read off the stored value as the screen always read it
+    createdYear: Number(String(client.createdAt || '').slice(0, 4)),
+    assignedCsId: client.assignedCsId || null,
+    collected,
+  };
+}
+
+/**
  * `clients`: every client in the person's scope, as the list endpoint shapes them (payments, enrolments, plans).
  * Returns `ids` of the clients matching, newest first as given, with the tab counts, the follow-up chips and the
  * figures above the table — all over the same clients, as the screen worked them out of its loaded list.
  */
-function buildView(clients, filters, { today, weekStart, monthStart, catalogue, allBranches, dokki }) {
+function buildView(clients, filters, context) {
+  return viewOfFacts(clients.map(client => clientFacts(client, context.catalogue)), filters, context);
+}
+
+/** The view over the clients' facts (clientFacts), in the scope's order. */
+function viewOfFacts(clients, filters, { today, weekStart, monthStart, allBranches, dokki }) {
   const inBranch = filters.branch ? clients.filter(client => branchMatchesFilter(client.branch, filters.branch)) : clients;
   // The Dokki screen holds the clients the branch owns and the ones with a course placed in it (holdsIn on the branch).
   const dokkiHere = dokki ? branch => normBranch(branch) === dokki.branch : null;
   const all = dokki
-    ? inBranch.filter(client => dokkiHere(client.branch) || Object.values(client.coursePlacements || {}).some(dokkiHere))
-    : (allBranches ? inBranch : inBranch.filter(holdsOnline));
+    ? inBranch.filter(client => dokkiHere(client.branch) || client.placedBranches.some(dokkiHere))
+    : (allBranches ? inBranch : inBranch.filter(client => isOnlineBranch(client.branch) || client.placedBranches.some(isOnlineBranch)));
   const rounds = dokki ? dokkiRoundFacts(dokki.rounds) : null;
   const bookedIn = (client, year) => {
     const booked = rounds.years.get(client.id);
     // A client in no round has no booking date: the year they registered stands in.
-    return booked?.size ? booked.has(year) : Number(String(client.createdAt || '').slice(0, 4)) === year;
+    return booked?.size ? booked.has(year) : client.createdYear === year;
   };
   // Seated for every course of theirs that has a round (daqqiHousingNeeds.ts): { housed, missing } as sets of courses.
   const needOf = client => {
     const housed = rounds.seats.get(client.id) || new Set();
-    const held = new Set(client.enrolledCourseIds || []);
+    const held = new Set(client.enrolledCourseIds);
     return { housed, missing: rounds.withRounds.filter(courseId => !housed.has(courseId) && held.has(courseId)) };
   };
   const facts = new Map();
   const factsOf = client => {
     if (!facts.has(client.id)) {
-      const status = client.clientStatus || '';
+      const status = client.clientStatus;
       facts.set(client.id, {
-        status, terminal: TERMINAL.includes(status), online: isOnlineClient(client), market: marketOf(client),
-        follow: followUpOf(client, today), balance: balanceOf(client, catalogue), international: isInternational(client),
+        status, terminal: TERMINAL.includes(status), online: client.online, market: client.market,
+        follow: followStatusOf(client, today), balance: { items: client.items, remainingEgp: client.remainingEgp, paidAnything: client.paidAnything },
       });
     }
     return facts.get(client.id);
   };
 
-  const live = client => client.isActive !== false && !factsOf(client).terminal;
+  const live = client => client.isActive && !factsOf(client).terminal;
   const marketTab = (client, market) => factsOf(client).online && factsOf(client).market === market;
   // A Saudi or international client lives in the tab of their market, old or new, finished or not (refunded ones stay with the refunds)
   const foreign = client => factsOf(client).online && factsOf(client).market !== 'local';
-  const foreignTab = client => client.isActive !== false && !['refunded', 'refund_pending'].includes(factsOf(client).status);
+  const foreignTab = client => client.isActive && !['refunded', 'refund_pending'].includes(factsOf(client).status);
   // «النشطين» at Dokki is the current clients: the ones before 2024 have their own tab and are not counted twice
   const tabCounts = dokki ? {
     active: all.filter(client => live(client) && !OLD_DATA_STATUSES.includes(factsOf(client).status)).length,
@@ -262,7 +311,7 @@ function buildView(clients, filters, { today, weekStart, monthStart, catalogue, 
   if (!dokki) for (const [tab, market] of Object.entries(MARKET_VIEWS)) {
     // The same clients the tab lists: an open course, or a booking that waits for approval (the button said «محلي 0» over a local client whose first payment was not approved yet).
     tabCounts[tab] = market === 'local'
-      ? all.filter(client => marketTab(client, market) && live(client) && ((client.enrolledCourseIds || []).length > 0 || hasBooking(client))).length
+      ? all.filter(client => marketTab(client, market) && live(client) && (client.enrolledCourseIds.length > 0 || client.hasBooking)).length
       : all.filter(client => marketTab(client, market) && foreignTab(client)).length;
   }
 
@@ -270,7 +319,7 @@ function buildView(clients, filters, { today, weekStart, monthStart, catalogue, 
     const { status, terminal } = factsOf(client);
     if (dokki) {
       switch (filters.view) {
-        case 'active': return client.isActive !== false && !terminal && !OLD_DATA_STATUSES.includes(status);
+        case 'active': return client.isActive && !terminal && !OLD_DATA_STATUSES.includes(status);
         case 'booked2024': case 'booked2025': return bookedIn(client, BOOKING_YEAR_VIEWS[filters.view]);
         case 'refunded': return status === 'refunded' || status === 'refund_pending';
         case 'old_data': return OLD_DATA_STATUSES.includes(status);
@@ -278,24 +327,24 @@ function buildView(clients, filters, { today, weekStart, monthStart, catalogue, 
       }
     }
     switch (filters.view) {
-      case 'active': return client.isActive !== false && !terminal && !['old_local', 'old_intl'].includes(status);
+      case 'active': return client.isActive && !terminal && !['old_local', 'old_intl'].includes(status);
       case 'real-saudi': case 'real-intl': return marketTab(client, MARKET_VIEWS[filters.view]) && foreignTab(client);
       case 'real-local':
-        return marketTab(client, 'local') && client.isActive !== false && !terminal
-          && ((client.enrolledCourseIds || []).length > 0 || hasBooking(client));
+        return marketTab(client, 'local') && client.isActive && !terminal
+          && (client.enrolledCourseIds.length > 0 || client.hasBooking);
       case 'refunded': return status === 'refunded' || status === 'refund_pending';
       case 'old_local': return !foreign(client) && (status === 'old_local' || status === 'old_intl');
       default: return status === filters.view && !foreign(client);
     }
   };
   const matchesOthers = client => {
-    if (!matchesSearch(filters.q, { name: client.name, phone: client.phone, email: client.email, code: client.clientCode, nationalId: client.nationalId })) return false;
-    if (filters.from && cairoDay(client.createdAt) < filters.from) return false;
-    if (filters.to && cairoDay(client.createdAt) > filters.to) return false;
-    if (filters.course && !holdsItem(client, filters.course)) return false;
+    if (!matchesSearch(filters.q, client.search)) return false;
+    if (filters.from && client.createdDay < filters.from) return false;
+    if (filters.to && client.createdDay > filters.to) return false;
+    if (filters.course && !client.heldItems.includes(filters.course)) return false;
     if (filters.collector === NO_COLLECTOR) { if (client.assignedCsId) return false; }
     else if (filters.collector && client.assignedCsId !== filters.collector) return false;
-    if (filters.status && (client.status || 'active') !== filters.status) return false;
+    if (filters.status && client.status !== filters.status) return false;
     if (dokki) {
       // «مسكن» is seated for every course of theirs that has a round; «غير مسكن» is none, or one still missing.
       if (filters.housing) {
@@ -307,8 +356,8 @@ function buildView(clients, filters, { today, weekStart, monthStart, catalogue, 
       if (filters.round && rounds.chosen.get(client.id)?.roundId !== filters.round) return false;
       if (filters.reception && rounds.chosen.get(client.id)?.receptionId !== filters.reception) return false;
     }
-    if (filters.cert === 'has_cert' && (client.certificates || []).length === 0) return false;
-    if (filters.cert === 'no_cert' && (client.certificates || []).length > 0) return false;
+    if (filters.cert === 'has_cert' && client.certificates === 0) return false;
+    if (filters.cert === 'no_cert' && client.certificates > 0) return false;
     if (filters.remaining === 'has_remaining' && factsOf(client).balance.remainingEgp <= 0) return false;
     if (filters.remaining === 'paid') {
       const balance = factsOf(client).balance;
@@ -344,10 +393,7 @@ function buildView(clients, filters, { today, weekStart, monthStart, catalogue, 
     remaining += balance.remainingEgp;
     if (!client.assignedCsId) unassigned += 1;
     else assignedCounts[client.assignedCsId] = (assignedCounts[client.assignedCsId] || 0) + 1;
-    for (const payment of client.paymentHistory || []) {
-      if (!isCollected(payment)) continue;
-      const day = cairoDay(payment.at);
-      const amount = toEgp(payment.amount, payment.currency);
+    for (const [day, amount] of client.collected) {
       if (day === today) collectedToday += amount;
       if (day >= weekStart) collectedWeek += amount;
       if (day >= monthStart) collectedMonth += amount;
@@ -383,6 +429,6 @@ function dueInstallments(plans, today, soonUntil) {
 }
 
 module.exports = {
-  NO_COLLECTOR, dueInstallments, VIEWS, balanceOf, clientCurrency, branchMatchesFilter, buildView, cairoDay, followUpOf, holdsOnline, isCollected,
+  NO_COLLECTOR, dueInstallments, VIEWS, balanceOf, clientCurrency, clientFacts, branchMatchesFilter, buildView, viewOfFacts, cairoDay, followUpOf, holdsOnline, isCollected,
   isInternational, marketOf, matchesSearch, readFilters, toEgp,
 };
