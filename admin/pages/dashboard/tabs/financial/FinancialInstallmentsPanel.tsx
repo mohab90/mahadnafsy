@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRememberedPage } from '../../../../lib/rememberedState';
 import { CalendarDays } from 'lucide-react';
 import { InstallmentActions } from './InstallmentActions';
 import { InstallmentPlansList } from './InstallmentPlansList';
@@ -20,7 +20,7 @@ interface Props {
  * The totals used to be added up in the browser from the first 500 clients it held.
  */
 export function FinancialInstallmentsPanel({ branch, today, toEGP, exportCSV, notify, useOverview = useInstallmentsOverview }: Props) {
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useRememberedPage('installments.page', branch || 'all');
   const { summary, rows, total, loading, failed } = useOverview(branch, page);
   const { totalOutstanding, totalOverdue, overdueCount, pages } = installmentFigures(summary, toEGP, total);
   const exportDebts = async () => {

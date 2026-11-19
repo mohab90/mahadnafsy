@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { useRememberedPage, useRememberedState } from '../../../../lib/rememberedState';
 import { normBranchKey } from '../../../unified-client/constants';
 import { afterPrint, type Row, type Stage } from './instituteCertificateRules';
 
@@ -23,18 +24,19 @@ export function useInstituteCertificates(notify: Notify) {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [busy, setBusy] = useState('');
-  const [query, setQuery] = useState('');
-  const [stage, setStage] = useState('');
-  const [branch, setBranch] = useState('');
-  const [downloaded, setDownloaded] = useState('');
-  const [printed, setPrinted] = useState('');
-  const [page, setPage] = useState(1);
+  // Remembered for the browser tab: a save or a return to the screen keeps the search, the filters and the page (lib/rememberedState.ts).
+  const [query, setQuery] = useRememberedState('instituteCerts.search', '');
+  const [stage, setStage] = useRememberedState('instituteCerts.stage', '');
+  const [branch, setBranch] = useRememberedState('instituteCerts.branch', '');
+  const [downloaded, setDownloaded] = useRememberedState('instituteCerts.downloaded', '');
+  const [printed, setPrinted] = useRememberedState('instituteCerts.printed', '');
   const [paging, setPaging] = useState({ total: 0, pages: 1 });
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [serverBranches, setServerBranches] = useState<string[]>([]);
-  const [searchText, setSearchText] = useState('');
-  useEffect(() => { const timer = setTimeout(() => { setSearchText(query.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [query]);
-  useEffect(() => { setPage(1); }, [stage, branch, downloaded, printed]);
+  const [searchText, setSearchText] = useState(() => query.trim());
+  useEffect(() => { const timer = setTimeout(() => setSearchText(query.trim()), 300); return () => clearTimeout(timer); }, [query]);
+  // A new search or filter starts at the first page; a save keeps the page that was open.
+  const [page, setPage] = useRememberedPage('instituteCerts.page', [searchText, stage, branch, downloaded, printed].join('|'), 1);
 
   const load = useCallback(async () => {
     setLoading(true);

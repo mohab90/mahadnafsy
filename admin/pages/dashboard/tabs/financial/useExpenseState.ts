@@ -3,6 +3,7 @@ import { cairoDateOnly } from '../../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { ExpenseItem } from '../../../../types';
 import { useExpensesPage } from './useExpensesPage';
+import { useRememberedState } from '../../../../lib/rememberedState';
 import type { FinancialSubTab } from './financialTabUtils';
 
 type ExpenseDraft = Omit<ExpenseItem, 'id' | 'createdAt'>;
@@ -33,11 +34,13 @@ export function useExpenseState(opts: {
   });
   const [editingExpenseId, setEditingExpenseId] = useState('');
   const [isExpenseFormOpen, setIsExpenseFormOpen] = useState(false);
-  const [expenseDateFrom, setExpenseDateFrom] = useState('');
-  const [expenseDateTo, setExpenseDateTo] = useState('');
-  const [expenseCategoryFilter, setExpenseCategoryFilter] = useState<string>('all');
+  // The filters outlive a save or a return to the screen (lib/rememberedState.ts); a branch's books keep theirs apart.
+  const filterKey = (name: string) => `expenses.${branchFilter || 'all'}.${name}`;
+  const [expenseDateFrom, setExpenseDateFrom] = useRememberedState(filterKey('from'), '');
+  const [expenseDateTo, setExpenseDateTo] = useRememberedState(filterKey('to'), '');
+  const [expenseCategoryFilter, setExpenseCategoryFilter] = useRememberedState<string>(filterKey('category'), 'all');
   // 19 Nov 2026: the main books filter their expenses by branch too (a branch's books are that branch already).
-  const [expenseBranchFilter, setExpenseBranchFilter] = useState('');
+  const [expenseBranchFilter, setExpenseBranchFilter] = useRememberedState(filterKey('branch'), '');
   const expensePage = useExpensesPage({
     branch: branchFilter || expenseBranchFilter, category: expenseCategoryFilter, from: expenseDateFrom, to: expenseDateTo,
     enabled: financialSubTab === 'expenses' || financialSubTab === 'overview' || financialSubTab === 'pl',

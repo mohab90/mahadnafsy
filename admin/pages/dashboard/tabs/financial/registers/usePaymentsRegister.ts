@@ -2,6 +2,7 @@
 // on which client histories the browser loaded) and the file of everything the filters match, written a page of 200 at a time.
 import { useCallback, useEffect, useState } from 'react';
 import { mysqlAdmin } from '../../../../../lib/mysqlapi';
+import { useRememberedPage } from '../../../../../lib/rememberedState';
 import { cairoDay } from '../../../../../../shared/cairoDate';
 import { downloadCsv } from '../../../../../../shared/csv';
 import { PAGE_SIZE, paymentNumber, STATUS_LABEL, type Register, type RegisterRow } from './registerModel';
@@ -15,12 +16,12 @@ const EXPORT_PAGE = 200;
 const EXPORT_MAX = 20000;
 
 export function usePaymentsRegister(query: string): RegisterData {
-  const [page, setPage] = useState(0);
   const [data, setData] = useState<Register | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
-  useEffect(() => { setPage(0); }, [query]);
+  // A new set of filters starts at the first page; a save or a return to the register keeps the page that was open (lib/rememberedState.ts).
+  const [page, setPage] = useRememberedPage('register.page', query);
 
   useEffect(() => {
     let alive = true;

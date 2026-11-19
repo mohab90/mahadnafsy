@@ -1,4 +1,5 @@
 import React, { Suspense, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useRememberedState } from '../../lib/rememberedState';
 
 import type { Course, ExtraCertificateType } from '../../types';
 import { compressInstituteGalleryFiles } from './dashboardGallery';
@@ -133,9 +134,10 @@ export function DashboardDirectContentRoutes({
     setContentValue('extra_cert_pricing', JSON.stringify(map));
   };
 
-  const [certSearch, setCertSearch] = useState('');
-  const [certTypeFilter, setCertTypeFilter] = useState('all');
-  const [certStatusFilter, setCertStatusFilter] = useState('all');
+  // Remembered for the browser tab: a save or a return to the desk keeps the search and the filters (lib/rememberedState.ts).
+  const [certSearch, setCertSearch] = useRememberedState('certs.search', '');
+  const [certTypeFilter, setCertTypeFilter] = useRememberedState('certs.type', 'all');
+  const [certStatusFilter, setCertStatusFilter] = useRememberedState('certs.status', 'all');
 
   return (
     <>

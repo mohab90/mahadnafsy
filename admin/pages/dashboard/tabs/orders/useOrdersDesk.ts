@@ -190,7 +190,7 @@ export function useOrdersDesk(options: {
     return normalizeOrders((await mysqlAdmin.getOrdersPage(asked)).rows);
   }, [ownPayments, titleOf, branch]);
 
-  const setPage = useCallback((next: number) => setPageState(Math.max(0, next)), []);
+  const setPage = useCallback((next: number) => setPageState(Math.max(0, next)), [setPageState]);
 
   if (ownPayments) {
     const tabs = own?.tabs;

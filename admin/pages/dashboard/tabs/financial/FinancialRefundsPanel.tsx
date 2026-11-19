@@ -17,6 +17,7 @@ import { ClientContactDialog } from '../../../unified-client/ClientContactLog';
 import { branchLabels, normBranchKey } from '../../../unified-client/constants';
 import { normalizeStatus, num, money, day, branchName, ownerOf, type RefundRow } from './refunds/refundModel';
 import { useRefundRequests } from './refunds/useRefundRequests';
+import { useRememberedState } from '../../../../lib/rememberedState';
 
 // A refund is a money decision with a story: which course, at which branch, how
 // much of it the customer had actually paid, how much they asked back, when
@@ -66,12 +67,14 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
   // Opening a request is customer service's too (the server asks approve_refunds or manage_inbox); deciding it stays with those who hold approve_refunds.
   const canOpen = canDecide || (Array.isArray(authUser?.permissions) && authUser.permissions.includes('manage_inbox'));
   const [addOpen, setAddOpen] = useState(false);
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [search, setSearch] = useState('');
-  const [courseFilter, setCourseFilter] = useState('');
-  const [branchFilter, setBranchFilter] = useState('');
-  const [ownerFilter, setOwnerFilter] = useState('');
-  const [salesFilter, setSalesFilter] = useState('');
+  // The filters outlive a save or a return to the screen (lib/rememberedState.ts).
+  const remembered = (name: string) => `refunds.${branch || 'all'}.${name}`;
+  const [statusFilter, setStatusFilter] = useRememberedState(remembered('status'), 'ALL');
+  const [search, setSearch] = useRememberedState(remembered('search'), '');
+  const [courseFilter, setCourseFilter] = useRememberedState(remembered('course'), '');
+  const [branchFilter, setBranchFilter] = useRememberedState(remembered('branch'), '');
+  const [ownerFilter, setOwnerFilter] = useRememberedState(remembered('owner'), '');
+  const [salesFilter, setSalesFilter] = useRememberedState(remembered('sales'), '');
   const [menuAt, setMenuAt] = useState<{ id: string; top: number; left: number } | null>(null);
   const [contactRow, setContactRow] = useState<RefundRow | null>(null);
   // The server filters, counts and pages (GET /admin/finance/refunds): the panel draws its page, its counts by status and the dropdowns' choices.

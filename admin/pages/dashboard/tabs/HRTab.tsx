@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
+import { useRememberedState } from '../../../lib/rememberedState';
 import type { StaffMember } from '../../../types';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../../constants/permissions';
 import StaffOnboardModal, { type OnboardResult } from './hr-sections/StaffOnboardModal';
@@ -93,11 +94,11 @@ const HrTab: React.FC<Props> = ({ notify }) => {
   const [subTab, setSubTab] = useState<HrSection>(() => sectionFor(sectionParam));
   // The old addresses of a section that moved out.
   useEffect(() => { if (MOVED_SECTIONS[sectionParam || '']) navigate(MOVED_SECTIONS[sectionParam || ''], { replace: true }); }, [sectionParam, navigate]);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useRememberedState('hr.search', '');
   // The directory draws STAFF_PAGE cards and the rest on request — a long staff list was drawn whole.
   const [staffShown, setStaffShown] = useState(STAFF_PAGE);
-  const [roleFilter, setRoleFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [roleFilter, setRoleFilter] = useRememberedState('hr.role', 'all');
+  const [statusFilter, setStatusFilter] = useRememberedState('hr.status', 'all');
   const perfMonth = cairoMonthOnly();
   const [boardById, setBoardById] = useState<Map<string, StaffBoardRow>>(new Map());
   const [messaging, setMessaging] = useState<{ id: string; name: string } | null>(null);

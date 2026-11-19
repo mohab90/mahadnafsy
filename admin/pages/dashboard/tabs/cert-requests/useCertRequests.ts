@@ -2,6 +2,7 @@
 // and the three writes (a status, a delete, an edit) that each change one row.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { useRememberedPage, useRememberedState } from '../../../../lib/rememberedState';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import {
   branchesOf, countOfStatuses, draftOf, editResultText, partiesOf, requestQuery, STATUS_META,
@@ -23,23 +24,23 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
   const [rows, setRows] = useState<CertRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [branchFilter, setBranchFilter] = useState('');
-  const [ownerFilter, setOwnerFilter] = useState('');
-  const [partyFilter, setPartyFilter] = useState('');
-  const [doneFilter, setDoneFilter] = useState<FinishedFilter>('');
+  const [branchFilter, setBranchFilter] = useRememberedState('certs.branch', '');
+  const [ownerFilter, setOwnerFilter] = useRememberedState('certs.owner', '');
+  const [partyFilter, setPartyFilter] = useRememberedState('certs.party', '');
+  const [doneFilter, setDoneFilter] = useRememberedState<FinishedFilter>('certs.done', '');
   const [finished, setFinished] = useState({ fee: 0, both: 0 });
   const [editing, setEditing] = useState<{ row: CertRow; draft: EditDraft } | null>(null);
 
   // Fifty a page, from the server (18 Nov 2026): it filters, searches and counts over everything.
-  const [page, setPage] = useState(1);
   const [paging, setPaging] = useState({ total: 0, pages: 1, otherEraCount: 0 });
   const [serverCounts, setServerCounts] = useState<Record<string, number>>({});
   const [serverOwners, setServerOwners] = useState<string[]>([]);
   const [serverBranches, setServerBranches] = useState<string[]>([]);
-  const [searchText, setSearchText] = useState('');
+  const [searchText, setSearchText] = useState(() => certSearch.trim());
   const era = innerTab === 'old' ? 'old' : 'new';
-  useEffect(() => { const timer = setTimeout(() => { setSearchText(certSearch.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [certSearch]);
-  useEffect(() => { setPage(1); }, [certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter, doneFilter, era]);
+  useEffect(() => { const timer = setTimeout(() => setSearchText(certSearch.trim()), 300); return () => clearTimeout(timer); }, [certSearch]);
+  // A new search or filter starts at the first page; a save or a return to the desk keeps the page that was open.
+  const [page, setPage] = useRememberedPage('certs.page', [searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter, doneFilter, era].join('|'), 1);
 
   const load = useCallback(async () => {
     if (innerTab !== 'requests' && innerTab !== 'old') return;

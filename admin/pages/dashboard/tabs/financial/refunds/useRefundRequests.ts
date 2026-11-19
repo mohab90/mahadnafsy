@@ -46,8 +46,8 @@ export function useRefundRequests({ branch, notify, staffMembers, closeMenu, fil
     }
   };
 
-  const queryOf = useCallback((offset: number) => {
-    const params = new URLSearchParams({ limit: '50', offset: String(offset) });
+  const queryOf = useCallback((offset: number, limit = 50) => {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (branch) params.set('branch', branch);
     if (statusFilter !== 'ALL') params.set('status', statusFilter);
     if (typed) params.set('q', typed);
@@ -58,10 +58,13 @@ export function useRefundRequests({ branch, notify, staffMembers, closeMenu, fil
     return params.toString();
   }, [branch, statusFilter, typed, courseFilter, branchFilter, ownerFilter, salesFilter]);
 
+  // After an action the list is read again with as many rows as were on screen (up to the route's 200), so «عرض تانيين» is not undone by a save.
+  const shownRef = useRef(50);
+  shownRef.current = Math.min(200, Math.max(50, rows.length));
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/finance/refunds?${queryOf(0)}`, { credentials: 'include', headers: adminAuthHeaders() });
+      const res = await fetch(`/api/admin/finance/refunds?${queryOf(0, shownRef.current)}`, { credentials: 'include', headers: adminAuthHeaders() });
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
       setRows(Array.isArray(data.rows) ? data.rows : []);

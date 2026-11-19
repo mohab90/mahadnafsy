@@ -45,3 +45,15 @@ test('a value of another kind, broken text, or no storage at all falls back inst
   assert.equal(rule.readRemembered('x', 'fallback', null), 'fallback');
   assert.doesNotThrow(() => rule.writeRemembered('x', 'y', '', null));
 });
+
+// 19 Nov 2026 (owner): «لو انا داخل علي صفحه 5 بيرجعني لصفحه واحد» — a save rebuilds the screen; the page it was on comes back unless the filters changed.
+test('a list comes back on the page it was on, and only new filters start it again from the first page', { skip }, () => {
+  const kept = { page: 4, filters: 'review|منى|all' };
+  assert.equal(rule.pageUnder(kept, 'review|منى|all'), 4, 'the same filters: the same page after a save');
+  assert.equal(rule.pageUnder(kept, 'review|منى|course'), 0, 'a new filter: the first page');
+  assert.equal(rule.pageUnder(kept, 'accepted|منى|all'), 0, 'another tab: the first page');
+  assert.equal(rule.pageUnder({ page: 3, filters: 'x' }, 'x', 1), 3, 'lists that count from one keep their page too');
+  assert.equal(rule.pageUnder(null, 'x'), 0, 'nothing remembered: the first page');
+  assert.equal(rule.pageUnder({ page: 'five', filters: 'x' }, 'x'), 0, 'a value that is no page is not trusted');
+  assert.equal(rule.pageUnder({ page: 0, filters: 'x' }, 'x', 1), 1, 'never before the first page');
+});

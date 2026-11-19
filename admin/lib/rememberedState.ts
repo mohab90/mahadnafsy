@@ -28,6 +28,12 @@ export function writeRemembered<T>(key: string, value: T, fallback: T, store: St
   } catch { /* storage full or blocked: the screen just does not remember */ }
 }
 
+/** The page to draw: the one remembered when it was turned under these same filters, else the first. */
+export function pageUnder(kept: { page?: unknown; filters?: unknown } | null | undefined, filtersKey: string, first = 0): number {
+  const page = Number(kept?.page);
+  return kept?.filters === filtersKey && Number.isInteger(page) && page >= first ? page : first;
+}
+
 /**
  * A list's page, remembered for the browser tab under `key` together with the filters it was turned under (`filtersKey`, any string naming them).
  * Saving, opening a client and coming back, or any address change rebuilds the screen (App.tsx keys it on the path): the page was plain state, so it came
@@ -36,7 +42,7 @@ export function writeRemembered<T>(key: string, value: T, fallback: T, store: St
  */
 export function useRememberedPage(key: string, filtersKey: string, first = 0): [number, (page: number) => void] {
   const [kept, setKept] = useRememberedState<{ page: number; filters: string }>(key, { page: first, filters: filtersKey });
-  const page = kept.filters === filtersKey ? kept.page : first;
+  const page = pageUnder(kept, filtersKey, first);
   const setPage = useCallback((next: number) => setKept({ page: next, filters: filtersKey }), [setKept, filtersKey]);
   return [page, setPage];
 }
