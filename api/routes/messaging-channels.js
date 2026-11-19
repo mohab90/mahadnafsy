@@ -556,5 +556,32 @@ router.put('/api/admin/messaging/outbound/templates', requireAuth, requireAdmin,
   } catch (error) { fail(res, error, 'outbound templates save failed'); }
 });
 
+// «الإرسال التلقائي» (19 Nov 2026): which company number writes to customer-service clients and which to Dokki's, the
+// payment-confirmed message and its two templates, and how the last messages went (lib/paymentConfirmedWhatsApp.js).
+const senders = require('../lib/paymentConfirmedWhatsApp');
+router.get('/api/admin/messaging/senders', ...view, async (req, res) => {
+  try {
+    const company = await channels.listChannels({ tenantId: req.tenantId, kind: 'whatsapp', ownerStaffId: null });
+    res.json({
+      senders: await senders.readSenders(req.tenantId),
+      defaults: senders.DEFAULT_TEMPLATES,
+      channels: company.map(row => ({ id: row.id, label: row.label, number: row.display_number || '', status: row.status, isActive: Boolean(row.is_active), isDefault: Boolean(row.is_default) })),
+      log: await senders.recentLog(req.tenantId),
+    });
+  } catch (error) { fail(res, error, 'senders read failed'); }
+});
+
+router.put('/api/admin/messaging/senders', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const next = senders.sendersOf(req.body || {});
+    const company = new Set((await channels.listChannels({ tenantId: req.tenantId, kind: 'whatsapp', ownerStaffId: null })).map(row => row.id));
+    for (const id of [next.customerServiceChannelId, next.dokkiChannelId]) {
+      if (id && !company.has(id)) return res.status(400).json({ error: 'الرقم ده مش من أرقام الشركة', code: 'UNKNOWN_CHANNEL' });
+    }
+    await setTenantSetting(senders.SETTING, next, { tenantId: req.tenantId, actorId: req.user?.uid || req.user?.email });
+    logger.info('[auto-senders]', { actor: req.user?.email || null, cs: next.customerServiceChannelId, dokki: next.dokkiChannelId, paymentConfirmed: next.paymentConfirmed.enabled });
+    res.json({ senders: next });
+  } catch (error) { fail(res, error, 'senders save failed'); }
+});
 
 module.exports = router;

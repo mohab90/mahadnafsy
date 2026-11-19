@@ -175,9 +175,10 @@ test('the endpoint answers for the same scope as the list, a page at a time', ()
   const route = read('api/routes/admin/stafflists.js');
   assert.match(route, /if \(req\.query\.paged === '1'\) return res\.json\(await staffClientsPage\(req, sc\)\);/);
   // The scope is the one rule of the list, the home summary and the payments page.
-  assert.match(route, /async function staffClientsPage\(req, sc\)[\s\S]*?\(\$\{sc\.where\}\)/);
-  assert.match(route, /rows: await shapeStaffSubscribers\(tenantId, pageRows\),/, 'only the page is shaped in full');
-  assert.match(route, /view\.ids\.slice\(offset, offset \+ limit\)/);
+  // (since 19 Nov 2026 the view reads each client's facts, lib/clientListFacts.js, for the scope's ids)
+  assert.match(route, /async function scopeIds\(tenantId, sc\)[\s\S]*?\(\$\{sc\.where\}\)/);
+  assert.match(route, /async function staffClientsPage\(req, sc\)[\s\S]*?scopeView\(req, sc, filters/);
+  assert.match(route, /rows: await loadShapedByIds\(tenantId, view\.ids\.slice\(offset, offset \+ limit\)\),/, 'only the page is shaped in full');
   // The unpaged list still answers the refund form and every other caller as before.
   assert.match(route, /res\.json\(await shapeStaffSubscribers\(req\.tenantId, rows\)\);/);
 });

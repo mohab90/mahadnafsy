@@ -9,6 +9,7 @@ export function inboxItemsOf(tickets: any[], contacts: any[]): InboxItem[] {
     ...tickets.map((row): InboxItem => ({
       id: String(row.id),
       source: 'ticket',
+      origin: row.origin === 'staff' ? 'staff' : 'client',
       title: row.subject || 'تذكرة',
       person: row.subscriber_name || row.subscriber_email || 'عميل',
       // A visitor with no client file wrote their number in the enquiry itself.
@@ -39,6 +40,7 @@ export function inboxItemsOf(tickets: any[], contacts: any[]): InboxItem[] {
     ...contacts.map((row): InboxItem => ({
       id: String(row.id),
       source: 'contact',
+      origin: 'client',
       title: row.subject && row.subject !== 'technical' ? `رسالة من الموقع — ${CONTACT_SUBJECT[row.subject] || row.subject}` : 'رسالة «مشكلة تقنية» من الموقع',
       fromWebsite: true,
       person: row.subscriber_name || 'زائر',

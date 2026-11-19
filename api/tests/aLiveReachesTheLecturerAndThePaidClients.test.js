@@ -34,13 +34,14 @@ const db = {
     const flat = String(sql).replace(/\s+/g, ' ');
     if (/^SELECT \* FROM live_streams/.test(flat)) return [[stream]];
     if (/SELECT id, name, phone FROM staff/.test(flat)) return [[{ id: 'st-dr', name: 'منى سامي', phone: '01000000001' }]];
-    if (/SELECT DISTINCT s\.id, s\.name, s\.phone, s\.email, x\.course_id/.test(flat)) {
+    if (/SELECT DISTINCT s\.id, s\.name, s\.phone, s\.email, s\.branch, x\.course_id/.test(flat)) {
       return [[
         { id: 's-paid', name: 'ياسمين', phone: '01011111111', course_id: 'c-1' },
         { id: 's-owes', name: 'نهى', phone: '01022222222', course_id: 'c-1' },
         { id: 's-came-before', name: 'محمد', phone: '01033333333', course_id: 'c-1' },
       ]];
     }
+    if (/FROM tenant_settings/.test(flat)) return [[]];
     if (/FROM live_stream_attendance a JOIN live_streams ls/.test(flat)) return [[{ subscriber_id: 's-came-before', target_course_ids_json: JSON.stringify(['c-1']) }]];
     return [{ affectedRows: 1 }];
   },

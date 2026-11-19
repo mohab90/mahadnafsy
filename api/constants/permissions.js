@@ -115,6 +115,8 @@ const PERMISSIONS = Object.freeze({
   // manage_content, which also opens every page-content editor — a branch
   // manager who only handles certificates should not get the whole site.
   MANAGE_CERTIFICATES:      'manage_certificates',
+  // «خدمة العملاء ← اللايفات» (19 Nov 2026): make, edit, announce and cancel lives.
+  MANAGE_LIVES:             'manage_lives',
   // Messaging
   MANAGE_INBOX:             'manage_inbox',
   MANAGE_NOTIFICATIONS:     'manage_notifications',
@@ -263,6 +265,7 @@ const ROLE_PERMS_BASE = {
     'manage_daqqi',
     'manage_inbox',
     'manage_certificates',
+    'manage_lives',
     'view_consultations', 'manage_consultations',
     'view_contacts', 'manage_contacts',
     'bulk_whatsapp',

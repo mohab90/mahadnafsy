@@ -63,6 +63,7 @@ export const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffP
   community:          'view_community',
   daqqi_schedule:     'manage_daqqi',
   ratings:            'manage_daqqi',
+  cs_lives:           ['manage_lives', 'manage_courses'],
   branch_hr:          'branch_hr',
   daqqi_clients:      'manage_daqqi',
   // The team screens take either key: whoever runs the department still opens

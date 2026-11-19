@@ -22,7 +22,7 @@ const { reconvertLeadOfRestoredClient, reopenLeadOfArchivedClient } = require('.
 const { actorName, logClientEvent } = require('../../lib/clientHistory');
 const { MAX_CUSTOMER_DEVICES, clearCustomerDevices, listCustomerDevices } = require('../../lib/customerDevices');
 const { enqueueEmailSequence } = require('../../lib/emailSequence');
-const { ADMIN_EMAILS, ADMIN_UIDS, requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission } = require('../../middleware/auth');
+const { ADMIN_EMAILS, ADMIN_UIDS, requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
 const { paymobLimiter, whatsappSendLimiter, publicLimiter, contactLimiter } = require('../../middleware/rateLimits');
 const { safeDateOnly } = require('../../lib/dates');
 const { isString, validateBody } = require('../../middleware/validate');
@@ -442,12 +442,13 @@ router.delete('/api/admin/quizzes/:id', requireAuth, requireAdminOrStaff, requir
 // The panel read the student route, which refuses anyone without a subscriber
 // row and hides course-only streams from the rest — so «البث المباشر» listed
 // none of the streams it had saved. This one answers the panel, unfiltered.
-router.get('/api/admin/live-streams', requireAuth, requireAdminOrStaff, requirePermission('view_courses'), async (req, res) => {
+// Customer service reads and makes lives too («خدمة العملاء ← اللايفات», 19 Nov 2026).
+router.get('/api/admin/live-streams', requireAuth, requireAdminOrStaff, requireAnyPermission('view_courses', 'manage_lives'), async (req, res) => {
   try {
     const [rows] = await pool.query(
-      `SELECT ${LIVE_STREAM_COLS} FROM live_streams WHERE tenant_id=? ORDER BY scheduled_at DESC LIMIT ?`,
+      `SELECT ${LIVE_STREAM_COLS}, announced_at, cancelled_at, cancel_reason FROM live_streams WHERE tenant_id=? ORDER BY scheduled_at DESC LIMIT ?`,
       [req.tenantId, parseLimit(req.query.limit, 200, 500)]);
-    res.json(rows.map(mapLiveStream));
+    res.json(rows.map(row => ({ ...mapLiveStream(row), announcedAt: row.announced_at || null, cancelledAt: row.cancelled_at || null, cancelReason: row.cancel_reason || null })));
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 // The hour of a live as the administration sends it is the UTC wall clock («YYYY-MM-DD HH:MM»), which a bare `new Date()` would read as the server's local time.
@@ -458,7 +459,7 @@ const liveInstant = value => {
   return /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(raw) ? new Date(`${raw.replace(' ', 'T')}${raw.length === 16 ? ':00' : ''}Z`) : new Date(raw);
 };
 
-router.post('/api/admin/live-streams', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/live-streams', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_courses', 'manage_lives'), async (req, res) => {
   try {
     const s = req.body;
     const id = s.id || uuidv4();
@@ -480,8 +481,9 @@ router.post('/api/admin/live-streams', requireAuth, requireAdminOrStaff, require
     const status    = (s.status    || 'UPCOMING').toUpperCase();
     let before = null;
     if (s.id) {
-      const [[anyRow]] = await pool.query('SELECT id, (tenant_id = ?) AS owned, scheduled_at, announced_at, stream_url, host_url, meeting_id, meeting_provider FROM live_streams WHERE id=? LIMIT 1', [req.tenantId, s.id]);
+      const [[anyRow]] = await pool.query('SELECT id, (tenant_id = ?) AS owned, status, scheduled_at, announced_at, stream_url, host_url, meeting_id, meeting_provider FROM live_streams WHERE id=? LIMIT 1', [req.tenantId, s.id]);
       if (anyRow && !anyRow.owned) return res.status(404).json({ error: 'Live stream not found' });
+      if (anyRow?.status === 'CANCELLED') return res.status(409).json({ error: 'اللايف ده اتلغى — اعمل لايف جديد بالميعاد الجديد', code: 'LIVE_CANCELLED' });
       before = anyRow || null;
     }
     // The room. With the institute's Zoom / Google Meet account set up (Settings → the meeting integration) a NEW live typed with no link gets its room from the system:

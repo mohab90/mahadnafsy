@@ -229,7 +229,7 @@ const isQuietWrite = path => QUIET_WRITES.test(String(path || '').split('?')[0])
 
 function dropFiguresAfterWrites(req, res, next) {
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && !isQuietWrite(req.originalUrl || req.url)) {
-    res.on('finish', () => { if (res.statusCode < 400) cacheInvalidateLocal('figures:'); });
+    res.on('finish', () => { if (res.statusCode < 400) { cacheInvalidateLocal('figures:'); require('./clientListFacts').noteWrite(); } });
   }
   next();
 }

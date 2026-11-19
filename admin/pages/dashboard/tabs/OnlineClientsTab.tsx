@@ -222,7 +222,8 @@ export default function OnlineClientsTab({
   const [collectionSettingsOpen, setCollectionSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
-  const COLL_PAGE_SIZE = layout === 'cards' ? 24 : 100;
+  // «تحمل صفوف أقل بكتير» (19 Nov 2026): 50 rows a page, not 100 — half the download and half the drawing.
+  const COLL_PAGE_SIZE = layout === 'cards' ? 24 : 50;
   const clientsFilters = {
     view: collOnlineViewTab, q: collOnlineSearch, from: collOnlineDateFrom, to: collOnlineDateTo, course: collOnlineCourseFilter,
     collector: collOnlineCollectionFilter, status: collOnlineStatusFilter, cert: collOnlineCertFilter, remaining: collOnlineRemainingFilter,

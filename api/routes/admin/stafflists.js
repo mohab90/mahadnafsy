@@ -35,7 +35,8 @@ const { withMoneyItems } = require('../../lib/clientMoneyItems');
 const { loadCollectionPicker, subscriberMarket } = require('../../lib/collectionDistribution');
 const { requireCollectionLead } = require('../collection-distribution');
 const { BRANCH_ROLES, requestedBranch } = require('../../lib/physicalBranches');
-const { buildView: buildClientsView, dueInstallments, readFilters: readClientFilters } = require('../../lib/staffClientsView');
+const { viewOfFacts, dueInstallments, readFilters: readClientFilters } = require('../../lib/staffClientsView');
+const { factsFor, factsVersion } = require('../../lib/clientListFacts');
 const { mapInstallmentPlan } = require('../../lib/installmentMath');
 const { dueFromEntries } = require('../../lib/installmentEntries');
 const { buildOverview, readOverviewClients } = require('../../lib/staffOverview');
@@ -666,27 +667,58 @@ async function scopeCatalogue(tenantId) {
   return catalogue;
 }
 
+/**
+ * The ids of a scope's clients (any order: the facts carry the lists' order). Held per version of the kept facts (lib/clientListFacts.js), which
+ * moves when a client is added, deleted, or changes branch, rep or lead, and dropped by any write here — so an idle first open or a page turn does not
+ * read them again; 60 s at most.
+ */
+async function scopeIds(tenantId, sc) {
+  return cached(`figures:scope-ids:${tenantId}:${sc.where}:${JSON.stringify(sc.params)}:${factsVersion(tenantId)}`, 60 * 1000, async () => {
+    const [rows] = await pool.query(`SELECT s.id FROM subscribers s WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND (${sc.where})`, [tenantId, ...sc.params]);
+    return rows.map(row => row.id);
+  });
+}
+
+/** These clients shaped as the whole-scope pass did (lite), for lib/clientListFacts.js to work their facts out. */
+async function shapeLiteByIds(tenantId, ids) {
+  if (!ids.length) return [];
+  const [rows] = await pool.query(
+    `SELECT s.* FROM subscribers s WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND s.id IN (${ids.map(() => '?').join(',')})`, [tenantId, ...ids]);
+  return shapeStaffSubscribers(tenantId, rows, { lite: true });
+}
+
+/**
+ * The view of a scope for these filters (lib/staffClientsView.js), from each client's facts (lib/clientListFacts.js) — not from
+ * the scope read and shaped in full, which was 5-6 s at 22,000 clients. Held 15 s per filters and per version of the facts:
+ * a page turn reads the same answer.
+ */
+async function scopeView(req, sc, filters, context) {
+  const tenantId = req.tenantId;
+  const catalogue = await scopeCatalogue(tenantId);
+  const ids = await scopeIds(tenantId, sc);
+  const { facts, version } = await factsFor(pool, { tenantId, ids, catalogue, shapeLite: wanted => shapeLiteByIds(tenantId, wanted) });
+  const today = cairoToday();
+  // Held while nothing it is drawn from moves: the same clients (the ids), the same facts (the version), the same rounds, the same
+  // day: a pure function of those, so a write that moves none of them (most do not) leaves it as it is; one that does moves its key.
+  const drawnFrom = crypto.createHash('md5').update(ids.join(',')).update(JSON.stringify(context.dokki?.rounds || null)).digest('hex');
+  const key = `client-view:${tenantId}:${sc.where}:${JSON.stringify(sc.params)}:${JSON.stringify(filters)}:${context.allBranches || ''}:${context.dokki?.branch || ''}:${today}:${version}:${drawnFrom}`;
+  return cached(key, 5 * 60 * 1000, async () => viewOfFacts(facts, filters, {
+    today, ...context,
+    weekStart: addDaysToDateOnly(today, -new Date(`${today}T00:00:00Z`).getUTCDay()),
+    monthStart: `${today.slice(0, 7)}-01`,
+  }));
+}
+
 async function staffClientsPage(req, sc) {
   const tenantId = req.tenantId;
   const filters = readClientFilters(req.query);
   const limit = parseLimit(req.query.limit, 24, 500);
   const offset = parseOffset(req.query.offset || 0);
-  const { rows, clients, catalogue } = await loadScopeClients(req, sc);
-  const today = cairoToday();
+  // A rep's «عملائي» is every client they sold, whichever branch studies (the screen's isSalesStaff).
   const allBranches = String(req.staffRecord?.role || '').toLowerCase() === 'sales';
-  // The view (the matching ids, the tab counts and the figures over every client) is worked out for the filters, not for the page: a page turn, a reopen and the
-  // other tabs' counters read the one answer (0.6-1 s over 22,000 clients), held 15 s and dropped by the next write like the scope it is drawn from.
-  const view = await cached(`figures:staff-view:${tenantId}:${sc.where}:${JSON.stringify(sc.params)}:${JSON.stringify(filters)}:${allBranches}:${today}`, 15 * 1000, async () => buildClientsView(clients, filters, {
-    today, catalogue,
-    weekStart: addDaysToDateOnly(today, -new Date(`${today}T00:00:00Z`).getUTCDay()),
-    monthStart: `${today.slice(0, 7)}-01`,
-    // A rep's «عملائي» is every client they sold, whichever branch studies (the screen's isSalesStaff).
-    allBranches,
-  }));
-  const rowById = new Map(rows.map(row => [row.id, row]));
-  const pageRows = view.ids.slice(offset, offset + limit).map(id => rowById.get(id));
+  const view = await scopeView(req, sc, filters, { allBranches });
   return {
-    rows: await shapeStaffSubscribers(tenantId, pageRows),
+    rows: await loadShapedByIds(tenantId, view.ids.slice(offset, offset + limit)),
     total: view.ids.length, tabCounts: view.tabCounts, followCounts: view.followCounts, figures: view.figures,
     unassignedMatching: view.unassignedMatching, assignedCounts: view.assignedCounts,
   };
@@ -1544,4 +1576,4 @@ async function loadShapedByIds(tenantId, ids) {
 
 module.exports = router;
 // What the other routers of the admin module read clients with.
-module.exports.staffClientTools = { activeClientsBase, loadShapedByIds, loadScopeClients, shapeStaffSubscribers, subscriberScope };
+module.exports.staffClientTools = { activeClientsBase, loadShapedByIds, loadScopeClients, scopeCatalogue, scopeView, shapeLiteByIds, shapeStaffSubscribers, subscriberScope };

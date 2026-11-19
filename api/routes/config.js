@@ -489,11 +489,11 @@ async function personalNotices(req, viewerKey) {
   const subscriberId = String(viewerKey).startsWith('subscriber:') ? String(viewerKey).slice('subscriber:'.length) : null;
   if (!subscriberId) return { items: [], readIds: [] };
   const [rows] = await pool.query(
-    `SELECT id, title, message, data_json, read_at, created_at FROM notifications
-      WHERE tenant_id=? AND subscriber_id=? AND type='client_ticket_reply' AND created_at >= NOW() - INTERVAL 30 DAY
+    `SELECT id, type, title, message, data_json, read_at, created_at FROM notifications
+      WHERE tenant_id=? AND subscriber_id=? AND type IN ('client_ticket_reply','client_live') AND created_at >= NOW() - INTERVAL 30 DAY
       ORDER BY created_at DESC LIMIT 20`, [req.tenantId, subscriberId]);
   return {
-    items: rows.map(row => ({ id: row.id, type: 'info', title: row.title, message: row.message, active: true, createdAt: row.created_at, link: 'support' })),
+    items: rows.map(row => ({ id: row.id, type: 'info', title: row.title, message: row.message, active: true, createdAt: row.created_at, link: row.type === 'client_live' ? 'live' : 'support' })),
     readIds: rows.filter(row => row.read_at).map(row => row.id),
   };
 }
@@ -504,7 +504,7 @@ async function readPersonalNotice(req, viewerKey, id) {
   if (!subscriberId) return false;
   const [result] = await pool.query(
     `UPDATE notifications SET read_at=COALESCE(read_at, NOW())
-      WHERE tenant_id=? AND subscriber_id=? AND type='client_ticket_reply'${id ? ' AND id=?' : ''}`,
+      WHERE tenant_id=? AND subscriber_id=? AND type IN ('client_ticket_reply','client_live')${id ? ' AND id=?' : ''}`,
     id ? [req.tenantId, subscriberId, id] : [req.tenantId, subscriberId]);
   return result.affectedRows > 0;
 }

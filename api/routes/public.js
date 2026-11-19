@@ -953,7 +953,7 @@ router.get('/api/live-streams', requireAuth, async (req, res) => {
     if (!sub) return res.json([]);
     const [rows] = await pool.query(
       `SELECT ${LIVE_STREAM_COLS}
-       FROM live_streams WHERE tenant_id=? ORDER BY scheduled_at DESC LIMIT 200`, [req.tenantId]);
+       FROM live_streams WHERE tenant_id=? AND status<>'CANCELLED' ORDER BY scheduled_at DESC LIMIT 200`, [req.tenantId]);
     const [enrollRows] = await pool.query(
       "SELECT course_id FROM enrollments WHERE tenant_id=? AND subscriber_id=? AND status='active' AND course_id IS NOT NULL",
       [req.tenantId, sub.id]

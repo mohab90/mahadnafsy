@@ -61,6 +61,7 @@ export const PERMISSION_LABELS: Record<StaffPermission, string> = {
   manage_financial: 'إدارة النظام المحاسبي (تعديل)',
   view_reports: 'عرض التقارير والإحصائيات',
   manage_certificates: 'الشهادات (الأسعار والطلبات)',
+  manage_lives: 'اللايفات (إضافة وتعديل وإلغاء وإشعار العملاء)',
   manage_sales_team: 'إدارة فريق المبيعات (التارجت والعروض)',
   manage_inbox: 'إدارة صندوق الوارد والمحادثات',
   manage_notifications: 'إدارة الإشعارات',

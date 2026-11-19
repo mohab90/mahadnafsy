@@ -28,15 +28,15 @@ test('the streams are read by a permission and written by one', () => {
   // Both were requireAdmin when this route was added, which is what the panel
   // needed then. The content permissions reach them now, so whoever keeps the
   // catalogue can list the streams and whoever manages courses can save one —
-  // see everyStaffAreaCanBeDelegated.test.js.
+  // see everyStaffAreaCanBeDelegated.test.js. Customer service's «اللايفات» (19 Nov 2026) reaches them by manage_lives.
   const catalog = read('api/routes/core/catalog.js');
-  assert.ok(catalog.includes("router.get('/api/admin/live-streams', requireAuth, requireAdminOrStaff, requirePermission('view_courses'),"));
-  assert.ok(catalog.includes("router.post('/api/admin/live-streams', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'),"));
+  assert.ok(catalog.includes("router.get('/api/admin/live-streams', requireAuth, requireAdminOrStaff, requireAnyPermission('view_courses', 'manage_lives'),"));
+  assert.ok(catalog.includes("router.post('/api/admin/live-streams', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_courses', 'manage_lives'),"));
 });
 
 test('both routes send a stream in the one shape', () => {
   for (const file of ['api/routes/core/catalog.js', 'api/routes/public.js']) {
-    assert.ok(read(file).includes('.map(mapLiveStream)'), `${file} maps streams by hand`);
+    assert.ok(read(file).includes('.map(mapLiveStream)') || read(file).includes('...mapLiveStream(row)'), `${file} maps streams by hand`);
   }
   const { mapLiveStream } = require('../lib/mappers');
   const stream = mapLiveStream({

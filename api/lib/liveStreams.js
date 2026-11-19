@@ -18,6 +18,7 @@ const { insertNotification } = require('./notification');
 const { hasPaidForCourse } = require('./coursePaid');
 const { uuidv4 } = require('./id');
 const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
+const { readSenders, senderFor } = require('./paymentConfirmedWhatsApp');
 
 const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
 const secret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-live';
@@ -48,7 +49,7 @@ async function audienceOf(db, tenantId, stream) {
   // Everyone who holds the course: its own money, a track that holds it, an
   // enrolment, or a seat in a Dokki round of it.
   const [rows] = await db.query(
-    `SELECT DISTINCT s.id, s.name, s.phone, s.email, x.course_id FROM (
+    `SELECT DISTINCT s.id, s.name, s.phone, s.email, s.branch, x.course_id FROM (
         SELECT p.subscriber_id, p.course_id FROM payments p
          WHERE p.tenant_id=? AND p.status='paid' AND p.deleted_at IS NULL AND ${ITEM_PAYMENT_SQL} AND p.course_id IN (${marks})
         UNION SELECT p.subscriber_id, bc.course_id FROM payments p
@@ -78,7 +79,7 @@ async function audienceOf(db, tenantId, stream) {
     if (clients.has(row.id)) continue;
     if (attendedCourse.has(`${row.id}|${row.course_id}`)) { attended += 1; continue; }
     if (!(await hasPaidForCourse(db, { tenantId, subscriberId: row.id, courseId: row.course_id }))) { unpaid += 1; continue; }
-    clients.set(row.id, { id: row.id, name: row.name, phone: row.phone, email: row.email });
+    clients.set(row.id, { id: row.id, name: row.name, phone: row.phone, email: row.email, branch: row.branch });
   }
   return { clients: [...clients.values()], unpaid, attended, courseIds };
 }
@@ -90,9 +91,43 @@ const whenOf = at => new Date(at).toLocaleString('ar-EG-u-nu-latn', { dateStyle:
  * announcing again (the desk's «إعادة الإشعار», or a changed time) reaches only
  * whoever was not told yet. Returns who was told.
  */
+/**
+ * Who hears of a live (19 Nov 2026, «خدمة العملاء ← اللايفات»): the WhatsApp goes to the clients of its course — the rule above
+ * — from the branch's own number (customer service's, Dokki's for a Dokki client: lib/paymentConfirmedWhatsApp.js). The notice
+ * on the site goes to the same clients, or to every client when the live is for everyone (visibility ALL_SUBSCRIBERS).
+ */
+const courseAudienceOf = (db, tenantId, stream) => audienceOf(db, tenantId, { ...stream, visibility: 'COURSE_SUBSCRIBERS' });
+
+/** The site's notice («client_live»), once per client per live and moment (`marker`). */
+async function noticeClients(db, { tenantId, stream, clients, title, message, marker }) {
+  const data = JSON.stringify({ streamId: stream.id, marker });
+  if (String(stream.visibility || '').toUpperCase() === 'ALL_SUBSCRIBERS') {
+    const [result] = await db.query(
+      `INSERT INTO notifications (id, tenant_id, subscriber_id, recipient_staff_id, type, title, message, data_json)
+       SELECT UUID(), s.tenant_id, s.id, '__client__', 'client_live', ?, ?, ?
+         FROM subscribers s
+        WHERE s.tenant_id = ? AND s.deleted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.subscriber_id = s.id AND n.tenant_id = s.tenant_id AND n.type = 'client_live' AND n.data_json = ?)`,
+      [title, message, data, tenantId, data]);
+    return result.affectedRows;
+  }
+  let told = 0;
+  for (const client of clients) {
+    const [result] = await db.query(
+      `INSERT INTO notifications (id, tenant_id, subscriber_id, recipient_staff_id, type, title, message, data_json)
+       SELECT ?, ?, ?, '__client__', 'client_live', ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.subscriber_id = ? AND n.tenant_id = ? AND n.type = 'client_live' AND n.data_json = ?)`,
+      [uuidv4(), tenantId, client.id, title, message, data, client.id, tenantId, data]);
+    told += result.affectedRows;
+  }
+  return told;
+}
+
 async function announceLiveStream(db, { tenantId, streamId }) {
   const [[stream]] = await db.query('SELECT * FROM live_streams WHERE id=? AND tenant_id=? LIMIT 1', [streamId, tenantId]);
   if (!stream) { const error = new Error('اللايف مش موجود'); error.statusCode = 404; throw error; }
+  if (stream.status === 'CANCELLED') { const error = new Error('اللايف ده اتلغى'); error.statusCode = 409; throw error; }
+  const senders = await readSenders(tenantId, db);
   const when = whenOf(stream.scheduled_at);
   const lecturer = stream.instructor_name || 'المحاضر';
   const stamp = new Date(stream.scheduled_at).getTime();
@@ -112,26 +147,66 @@ async function announceLiveStream(db, { tenantId, streamId }) {
       instructorTold = true;
     }
   }
-  const audience = await audienceOf(db, tenantId, stream);
+  const audience = await courseAudienceOf(db, tenantId, stream);
   const reminderAt = stamp - 2 * 3600 * 1000;
+  const siteNotices = await noticeClients(db, {
+    tenantId, stream, clients: audience.clients, marker: `new:${stamp}`,
+    title: `🎥 لايف «${stream.title}» مع ${lecturer}`, message: `الموعد: ${when}`,
+  });
   for (const client of audience.clients) {
     if (!client.phone) continue;
     const link = joinLink(stream.id, client.id);
     await outbox.enqueue({
-      channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream', refId: stream.id,
+      channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream', refId: stream.id, channelId: senderFor(senders, client.branch),
       dedupeKey: `live:${tenantId}:${stream.id}:${stamp}:${client.id}`,
       payload: { message: `أهلاً ${client.name || ''} 👋\nفي لايف قريب «${stream.title}» مع ${lecturer}\nالموعد: ${when}\nرابط الدخول الخاص بيك: ${link}\n— معهد الدراسات النفسية`, category: 'reminder' },
     }, db);
     if (reminderAt > Date.now()) {
       await outbox.enqueue({
-        channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream', refId: stream.id, sendAt: new Date(reminderAt),
+        channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream', refId: stream.id, sendAt: new Date(reminderAt), channelId: senderFor(senders, client.branch),
         dedupeKey: `live:${tenantId}:${stream.id}:${stamp}:${client.id}:reminder`,
         payload: { message: `⏰ اللايف «${stream.title}» مع ${lecturer} بعد ساعتين\nادخل من هنا: ${link}`, category: 'reminder' },
       }, db);
     }
   }
   await db.query('UPDATE live_streams SET announced_at=NOW() WHERE id=? AND tenant_id=?', [stream.id, tenantId]);
-  return { instructorTold, clients: audience.clients.length, noPhone: audience.clients.filter(c => !c.phone).length, unpaid: audience.unpaid, attended: audience.attended, targeted: audience.courseIds.length > 0 };
+  return { instructorTold, clients: audience.clients.length, siteNotices, noPhone: audience.clients.filter(c => !c.phone).length, unpaid: audience.unpaid, attended: audience.attended, targeted: audience.courseIds.length > 0 };
+}
+
+/**
+ * «إلغاء اللايف»: kept, marked cancelled with why; the reminders still queued are dropped; the lecturer and the clients
+ * who were told of it are told it is off (WhatsApp from the branch's number, and the notice on the site).
+ */
+async function cancelLiveStream(db, { tenantId, streamId, reason }) {
+  const [[stream]] = await db.query('SELECT * FROM live_streams WHERE id=? AND tenant_id=? LIMIT 1', [streamId, tenantId]);
+  if (!stream) { const error = new Error('اللايف مش موجود'); error.statusCode = 404; throw error; }
+  if (stream.status === 'CANCELLED') { const error = new Error('اللايف ده اتلغى قبل كده'); error.statusCode = 409; throw error; }
+  if (stream.status !== 'UPCOMING') { const error = new Error('اللايف ده بدأ أو خلص — مينفعش يتلغى'); error.statusCode = 409; throw error; }
+  const why = String(reason || '').trim().slice(0, 500);
+  await db.query("UPDATE live_streams SET status='CANCELLED', cancelled_at=NOW(), cancel_reason=? WHERE id=? AND tenant_id=?", [why || null, stream.id, tenantId]);
+  const [dropped] = await db.query(
+    `UPDATE message_outbox SET status='dead', last_error='اللايف اتلغى', locked_at=NULL, locked_by=NULL
+      WHERE tenant_id=? AND ref_type='live_stream' AND ref_id=? AND status IN ('pending','failed') AND locked_by IS NULL`, [tenantId, stream.id]);
+  const senders = await readSenders(tenantId, db);
+  const when = whenOf(stream.scheduled_at);
+  const lecturer = stream.instructor_name || 'المحاضر';
+  const text = `اللايف «${stream.title}» مع ${lecturer} (${when}) اتلغى${why ? ` — ${why}` : ''}.`;
+  if (stream.instructor_id) {
+    await insertNotification(db, 'live', '❌ لايف اتلغى', text, { streamId: stream.id }, tenantId, stream.instructor_id);
+  }
+  // Only whoever was told of it hears it is off: an announced live's audience.
+  if (!stream.announced_at) return { clients: 0, siteNotices: 0, droppedReminders: dropped.affectedRows };
+  const audience = await courseAudienceOf(db, tenantId, stream);
+  const siteNotices = await noticeClients(db, { tenantId, stream, clients: audience.clients, marker: 'cancelled', title: '❌ لايف اتلغى', message: text });
+  for (const client of audience.clients) {
+    if (!client.phone) continue;
+    await outbox.enqueue({
+      channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream_cancel', refId: stream.id, channelId: senderFor(senders, client.branch),
+      dedupeKey: `live:${tenantId}:${stream.id}:cancelled:${client.id}`,
+      payload: { message: `أهلاً ${client.name || ''} 👋\n${text}\nهنبلغك بالميعاد الجديد أول ما يتحدد.\n— معهد الدراسات النفسية`, category: 'reminder' },
+    }, db);
+  }
+  return { clients: audience.clients.length, siteNotices, droppedReminders: dropped.affectedRows };
 }
 
 /** A client joined — through their link or from the site. Once per live. */
@@ -166,4 +241,4 @@ async function recordAttendance(db, { tenantId, streamId, subscriberId, via = 'l
     [uuidv4(), tenantId, streamId, subscriberId, via]);
 }
 
-module.exports = { announceLiveStream, audienceOf, holdsALiveCourse, joinLink, joinToken, recordAttendance, validJoin };
+module.exports = { announceLiveStream, cancelLiveStream, audienceOf, holdsALiveCourse, joinLink, joinToken, recordAttendance, validJoin };

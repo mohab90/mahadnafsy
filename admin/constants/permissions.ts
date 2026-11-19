@@ -103,6 +103,7 @@ export const PERMISSIONS = {
   VIEW_PRESENCE:            'view_presence',
   MANAGE_SALES_TEAM:        'manage_sales_team',
   MANAGE_CERTIFICATES:      'manage_certificates',
+  MANAGE_LIVES:             'manage_lives',
   MANAGE_INBOX:             'manage_inbox',
   MANAGE_NOTIFICATIONS:     'manage_notifications',
   MANAGE_CHANNEL_SETTINGS:  'manage_channel_settings',
@@ -178,6 +179,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   view_presence:           'عرض مين فاتح السيستم دلوقتي (الموظفين والعملاء)',
   manage_sales_team:       'إدارة فريق المبيعات (التارجت والعروض)',
   manage_certificates:     'الشهادات (الأسعار والطلبات)',
+  manage_lives:            'اللايفات (إضافة وتعديل وإلغاء وإشعار العملاء)',
   manage_inbox:            'إدارة الرسائل الواردة',
   manage_notifications:    'إدارة الإشعارات',
   manage_channel_settings: 'إعدادات قنوات التواصل',
@@ -238,6 +240,10 @@ export const PERMISSION_CATEGORIES: { label: string; perms: PermissionKey[] }[] 
   {
     label: 'الشهادات',
     perms: ['manage_certificates'],
+  },
+  {
+    label: 'اللايفات',
+    perms: ['manage_lives'],
   },
   {
     label: 'موارد بشرية الفرع',
@@ -357,6 +363,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleKey, PermissionKey[] | '*'> = 
     'manage_daqqi',
     'manage_inbox',
     'manage_certificates',
+    'manage_lives',
     'view_consultations', 'manage_consultations',
     'view_contacts', 'manage_contacts',
     'bulk_whatsapp',

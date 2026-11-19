@@ -31,6 +31,7 @@ const InstituteGallery = React.lazy(() => import('./pages/InstituteGallery'));
 const Contact = React.lazy(() => import('./pages/Contact'));
 const Faq = React.lazy(() => import('./pages/Faq'));
 const TicketRating = React.lazy(() => import('./pages/TicketRating'));
+const Activate = React.lazy(() => import('./pages/Activate'));
 const ConsultationRating = React.lazy(() => import('./pages/ConsultationRating'));
 const ConsultationReschedule = React.lazy(() => import('./pages/ConsultationReschedule'));
 const JoinTeaching = React.lazy(() => import('./pages/JoinTeaching'));
@@ -167,6 +168,7 @@ const AppShell: React.FC = () => {
               <Route path="/contact" element={lazyPage(<Contact />)} />
               <Route path="/faq" element={lazyPage(<Faq />)} />
               <Route path="/ticket-rating" element={lazyPage(<TicketRating />)} />
+              <Route path="/activate" element={lazyPage(<Activate />)} />
               <Route path="/consultation-rating" element={lazyPage(<ConsultationRating />)} />
               <Route path="/consultation-reschedule" element={lazyPage(<ConsultationReschedule />)} />
               <Route path="/join" element={lazyPage(<JoinTeaching />)} />

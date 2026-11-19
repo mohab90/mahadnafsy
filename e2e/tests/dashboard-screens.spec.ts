@@ -58,7 +58,7 @@ const SCREENS = [
   'online_clients', 'client', 'online_hub', 'subscriptions',
   'daqqi_schedule', 'daqqi_clients', 'daqqi_team', 'daqqi_accounting', 'daqqi_stats', 'daqqi_reports', 'waitlist',
   'tagamoa_schedule', 'tagamoa_clients', 'tagamoa_team', 'tagamoa_accounting', 'tagamoa_stats', 'tagamoa_waitlist',
-  'customer_inbox', 'whatsapp_web', 'team_inbox', 'cx_team', 'ratings', 'branch_hr', 'service_hub', 'refund_requests', 'consultations', 'cert_requests',
+  'customer_inbox', 'cs_lives', 'whatsapp_web', 'team_inbox', 'cx_team', 'ratings', 'branch_hr', 'service_hub', 'refund_requests', 'consultations', 'cert_requests',
   'financial', 'orders', 'financial_reports', 'recurring_expenses',
   'hr', 'staff_performance', 'offboarding', 'instructors', 'join_us', 'lecturer_applications', 'interviews',
   'marketing_hub', 'campaigns', 'notif_inbox', 'staff_announcements',

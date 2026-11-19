@@ -19,7 +19,7 @@ const { requestedBranch, roundsScopeSql, boundBranch } = require('../../lib/phys
 const { installmentsSummary, installmentClientIds } = require('../../lib/installmentsOverview');
 const { ownOrPlaced } = require('../../lib/coursePlacement');
 const { cairoToday, addDaysToDateOnly } = require('../../lib/dates');
-const { buildView, readFilters } = require('../../lib/staffClientsView');
+const { readFilters } = require('../../lib/staffClientsView');
 const { readBranchFacts, overviewOf, candidatesOf } = require('../../lib/dokkiClients');
 const { staffClientTools } = require('./stafflists');
 const { lecturerAccounts } = require('../../lib/lecturerAccounts');
@@ -96,18 +96,10 @@ router.get('/api/admin/dokki/clients', ...guards, async (req, res) => {
     }
     // The branch's clients, those with a course placed in it included (the schedule's branch list).
     const scope = { where: `${base.where} AND ${ownOrPlaced([branch])}`, params: [...base.params, branch, branch] };
-    const [{ rows, clients, catalogue }, rounds] = await Promise.all([staffClientTools.loadScopeClients(req, scope), dokkiRounds(req)]);
-    const today = cairoToday();
-    // Worked out for the filters, not the page, and held 15 s with the scope it is drawn from (lib/staffClientsView.js over 7,000 clients is 0.3 s).
-    const view = await cached(`figures:dokki-view:${req.tenantId}:${branch}:${scope.where}:${JSON.stringify(scope.params)}:${JSON.stringify(filters)}:${today}`, 15 * 1000, async () => buildView(clients, filters, {
-      today, catalogue, dokki: { branch, rounds },
-      weekStart: addDaysToDateOnly(today, -new Date(`${today}T00:00:00Z`).getUTCDay()),
-      monthStart: `${today.slice(0, 7)}-01`,
-    }));
-    const rowById = new Map(rows.map(row => [row.id, row]));
-    const pageRows = view.ids.slice(offset, offset + limit).map(id => rowById.get(id));
+    // From each client's facts (lib/clientListFacts.js), worked out for the filters, not the page; only the page is read in full.
+    const view = await staffClientTools.scopeView(req, scope, filters, { dokki: { branch, rounds: await dokkiRounds(req) } });
     res.json({
-      rows: await staffClientTools.shapeStaffSubscribers(req.tenantId, pageRows),
+      rows: await staffClientTools.loadShapedByIds(req.tenantId, view.ids.slice(offset, offset + limit)),
       total: view.ids.length, tabCounts: view.tabCounts, followCounts: view.followCounts, figures: view.figures,
       unassignedMatching: view.unassignedMatching, assignedCounts: view.assignedCounts,
     });

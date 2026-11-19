@@ -35,6 +35,7 @@ export const contentHubRouteTabs = new Set<string>([
   'content_hub',
   'footer_settings',
   'customer_inbox',
+  'cs_lives',
   'whatsapp_web',
   'team_inbox',
   'service_hub',
