@@ -249,7 +249,7 @@ const FEE_DONE = `cr.paid_amount > 0 AND cr.paid_amount + 0.005 >= COALESCE(
 function finishedPaying(tenantId, scope, scopeParams) {
   return cached(`figures:cert-finished:${tenantId}:${JSON.stringify(scopeParams)}`, 60_000, async () => {
     const [feeRows] = await pool.query(
-      `SELECT cr.id, cr.subscriber_id, COALESCE(cr.course_id, cr.bundle_id) AS item_id FROM certificate_requests cr WHERE ${scope.join(' AND ')} AND ${FEE_DONE}`, scopeParams);
+      `SELECT cr.id, cr.subscriber_id, COALESCE(cr.course_id, cr.bundle_id) AS item_id FROM certificate_requests cr WHERE cr.tenant_id = ? ${scope.map(clause => `AND ${clause} `).join('')}AND ${FEE_DONE}`, [tenantId, ...scopeParams]);
     const balances = new Map();
     const both = [];
     for (const row of feeRows) {
@@ -267,7 +267,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
     const paged = req.query.page !== undefined;
     const limit = paged ? CERT_PAGE_SIZE : parseLimit(req.query.limit, 3000, 5000);
     const era = pagedCertificateFilters(req.query); const search = pagedCertificateSearch(req.query);
-    const finished = paged ? await finishedPaying(req.tenantId, ['cr.tenant_id=?', ...era.where], [req.tenantId, ...era.params]) : null;
+    const finished = paged ? await finishedPaying(req.tenantId, era.where, era.params) : null;
     if (finished && (req.query.done === 'fee' || req.query.done === 'both')) {
       const ids = finished[req.query.done];
       search.where.push(ids.length ? 'cr.id IN (?)' : '1=0');
@@ -282,7 +282,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
       const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${joins} WHERE ${[...scope, ...search.where].join(' AND ')}`, [...scopeParams, ...search.params]);
       const [byStatus] = await pool.query(`SELECT cr.status, COUNT(*) AS n ${joins} WHERE ${scope.join(' AND ')} GROUP BY cr.status`, scopeParams);
       const [byPayState] = await pool.query(
-        `SELECT ${PAY_STATE_SQL} AS state, COUNT(*) AS n FROM certificate_requests cr WHERE ${scope.join(' AND ')} AND cr.status IN ('PENDING','PRICED') GROUP BY state`, scopeParams);
+        `SELECT ${PAY_STATE_SQL} AS state, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id = ? ${era.where.map(clause => `AND ${clause} `).join('')}AND cr.status IN ('PENDING','PRICED') GROUP BY state`, [req.tenantId, ...era.params]);
       const [owners] = await pool.query(`SELECT DISTINCT COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner ${joins} WHERE ${scope.join(' AND ')} LIMIT 200`, scopeParams);
       const [branches] = await pool.query(`SELECT DISTINCT s.branch AS branch ${joins} WHERE ${scope.join(' AND ')}`, scopeParams);
       const [otherEra] = await pool.query(`SELECT COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id=? AND cr.requested_at ${req.query.era === 'old' ? '>=' : '<'} ?`, [req.tenantId, OLD_CERTIFICATES_BEFORE]);
