@@ -6,7 +6,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { TransferProofLink } from '../../../../components/TransferProofLink';
 import type { PaymentHistoryEntry, PaymentItemType, Currency, SubscriberItem } from '../../../../types';
 import { paymentOrigin, PAYMENT_ORIGIN, PAYMENT_ORIGIN_CLASS } from '../../../../lib/paymentOrigin';
-import { cairoDateOnly, cairoDay } from '../../../../../shared/cairoDate';
+import { cairoDay } from '../../../../../shared/cairoDate';
 import { useStaticData } from '../../../../context/siteDataSlices';
 import { usePaymentBoxes } from '../../../../lib/paymentMethods';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
@@ -19,7 +19,15 @@ type ReviewPayment = PaymentHistoryEntry & {
   subscriberId: string;
   subscriberPhone?: string;
   subscriberEmail?: string;
+  /** The Dokki books' check against the receipts (POST /admin/payments/:id/branch-review). */
+  branchReviewedAt?: string;
+  branchReviewedBy?: string;
+  branchReviewNote?: string;
+  branchNotedBy?: string;
 };
+
+type ReviewSummary = { pendingCount: number; todayCount: number; pendingByCurrency: Record<string, number> };
+const NO_SUMMARY: ReviewSummary = { pendingCount: 0, todayCount: 0, pendingByCurrency: {} };
 
 const paymentTypeLabels: Record<PaymentItemType, string> = {
   course: 'كورس', certificate: 'شهادة', consultation: 'استشارة',
@@ -47,6 +55,12 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
   const [serverReviewRows, setServerReviewRows] = useState<ReviewPayment[]>([]);
   const [reviewTotal, setReviewTotal] = useState(0);
   const [reviewLoading, setReviewLoading] = useState(false);
+  const [summary, setSummary] = useState<ReviewSummary>(NO_SUMMARY);
+  // 19 Nov 2026: the Dokki books review only the Dokki cash box and the Dokki visa, confirm each against the receipts or note it; the accountant's
+  // review shows what the branch confirmed.
+  const deskMode = branchFilter === 'daqqi';
+  const [branchReviewFilter, setBranchReviewFilter] = useState<'' | 'done' | 'waiting'>('');
+  const [noteDraft, setNoteDraft] = useState<{ id: string; text: string } | null>(null);
   // Method chosen at the moment of confirming, for rows stored without one.
   const [approveMethod, setApproveMethod] = useState<Record<string, string>>({});
   const { content } = useStaticData();
@@ -65,7 +79,9 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
         if (reviewDateTo) params.set('dateTo', reviewDateTo);
         if (reviewSearch.trim()) params.set('search', reviewSearch.trim());
         if (branchFilter) params.set('branch', branchFilter);
-        const data = await mysqlAdmin.adminGet<{ total: number; rows: Array<Record<string, unknown>> }>(
+        if (deskMode) params.set('desk', '1');
+        if (branchReviewFilter) params.set('branchReview', branchReviewFilter);
+        const data = await mysqlAdmin.adminGet<{ total: number; summary?: ReviewSummary; rows: Array<Record<string, unknown>> }>(
           `/admin/payments/review?${params.toString()}`
         );
         if (cancelled) return;
@@ -92,27 +108,45 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
           proofUrl: p.proofUrl ? String(p.proofUrl) : undefined,
           source: p.source ? String(p.source) : undefined,
           itemTitle: String(p.itemTitle || p.courseTitleAr || p.courseTitle || ''),
+          branchReviewedAt: p.branchReviewedAt ? String(p.branchReviewedAt) : undefined,
+          branchReviewedBy: p.branchReviewedBy ? String(p.branchReviewedBy) : undefined,
+          branchReviewNote: p.branchReviewNote ? String(p.branchReviewNote) : undefined,
+          branchNotedBy: p.branchNotedBy ? String(p.branchNotedBy) : undefined,
         } as ReviewPayment));
         setServerReviewRows(rows);
+        setSummary(data.summary || NO_SUMMARY);
         setReviewTotal(Number(data.total) || rows.length);
       } catch {
-        if (!cancelled) { setServerReviewRows([]); setReviewTotal(0); }
+        if (!cancelled) { setServerReviewRows([]); setReviewTotal(0); setSummary(NO_SUMMARY); }
       } finally {
         if (!cancelled) setReviewLoading(false);
       }
     };
     const t = window.setTimeout(loadReview, reviewSearch.trim() ? 350 : 0);
     return () => { cancelled = true; window.clearTimeout(t); };
-  }, [reviewStatusFilter, reviewTypeFilter, reviewDateFrom, reviewDateTo, reviewSearch, branchFilter]);
+  }, [reviewStatusFilter, reviewTypeFilter, reviewDateFrom, reviewDateTo, reviewSearch, branchFilter, deskMode, branchReviewFilter]);
 
   // The server filters and pages (GET /admin/payments/review); the clients' own payment lists, held for the first 500 clients, are no longer a fallback for it.
   const allReview: ReviewPayment[] = serverReviewRows;
   const filtered = allReview;
 
-  const pendingItems = allReview.filter(p => p.status === 'pending');
-  const pendingAmt = pendingItems.reduce((s, p) => s + toEGP(p.amount, p.currency), 0);
-  const todayStr = cairoDateOnly();
-  const todayCount = allReview.filter(p => cairoDay(p.at) === todayStr).length;
+  // From the server over every matching row, not from the page held here.
+  const pendingAmt = Object.entries(summary.pendingByCurrency).reduce((s, [cur, amt]) => s + toEGP(amt, cur), 0);
+
+  const branchReview = async (p: ReviewPayment, action: 'confirm' | 'note', note = '') => {
+    setReviewActionLoading(p.id);
+    try {
+      const saved = await mysqlAdmin.adminPost<{ branchReviewedAt?: string; branchReviewedBy?: string; branchReviewNote?: string; branchNotedBy?: string }>(
+        `/admin/payments/${encodeURIComponent(p.id)}/branch-review`, { action, note });
+      setServerReviewRows(rows => rows.map(row => row.id === p.id ? {
+        ...row, branchReviewedAt: saved.branchReviewedAt || undefined, branchReviewedBy: saved.branchReviewedBy || undefined,
+        branchReviewNote: saved.branchReviewNote || undefined, branchNotedBy: saved.branchNotedBy || undefined,
+      } : row));
+      setNoteDraft(null);
+      notify('success', action === 'confirm' ? 'اتأكدت الدفعة على الإيصالات ✅' : 'اتحفظت الملاحظة');
+    } catch (e: unknown) { notify('error', (e as Error).message || 'خطأ'); }
+    finally { setReviewActionLoading(''); }
+  };
 
   const handleAction = async (p: ReviewPayment, newStatus: 'paid' | 'failed') => {
     setReviewActionLoading(p.id);
@@ -159,9 +193,9 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
       {/* KPI */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {([
-          ['معلق الموافقة', pendingItems.length, 'text-amber-700', 'bg-amber-50', 'border-amber-200', Clock],
+          ['معلق الموافقة', summary.pendingCount, 'text-amber-700', 'bg-amber-50', 'border-amber-200', Clock],
           ['مبلغ معلق (ج.م)', Math.round(pendingAmt).toLocaleString('ar-EG-u-nu-latn'), 'text-amber-700', 'bg-amber-50', 'border-amber-200', Wallet],
-          ['دفعات اليوم', todayCount, 'text-primary-700', 'bg-primary-50', 'border-primary-200', CalendarDays],
+          ['دفعات اليوم', summary.todayCount, 'text-primary-700', 'bg-primary-50', 'border-primary-200', CalendarDays],
           ['إجمالي الدفعات', reviewTotal || allReview.length, 'text-gray-700', 'bg-gray-50', 'border-gray-200', Receipt],
         ] as [string, string | number, string, string, string, React.ElementType][]).map(([lbl, val, txt, bg, br, Ic]) => (
           <article key={lbl} className={`${bg} border ${br} rounded-2xl p-4 flex items-center gap-3 shadow-sm`}>
@@ -202,6 +236,15 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
             <input type="date" value={reviewDateTo} onChange={e => setReviewDateTo(e.target.value)}
               className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm bg-gray-50" />
           </div>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-gray-500 font-medium">مراجعة الدقي</label>
+            <select value={branchReviewFilter} onChange={e => setBranchReviewFilter(e.target.value as typeof branchReviewFilter)}
+              className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm bg-gray-50">
+              <option value="">الكل</option>
+              <option value="done">راجعها الدقي</option>
+              <option value="waiting">لسه ماتراجعتش</option>
+            </select>
+          </div>
           <div className="flex flex-col gap-1 flex-1 min-w-[180px]">
             <label className="text-xs text-gray-500 font-medium">بحث</label>
             <div className="relative">
@@ -211,11 +254,11 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
                 className="w-full border border-gray-200 rounded-lg pr-8 pl-3 py-1.5 text-sm bg-gray-50" />
             </div>
           </div>
-          {(reviewStatusFilter !== 'all' || reviewTypeFilter || reviewDateFrom || reviewDateTo || reviewSearch) && (
-            <button onClick={() => { setReviewStatusFilter('all'); setReviewTypeFilter(''); setReviewDateFrom(''); setReviewDateTo(''); setReviewSearch(''); }}
+          {(reviewStatusFilter !== 'all' || reviewTypeFilter || reviewDateFrom || reviewDateTo || reviewSearch || branchReviewFilter) && (
+            <button onClick={() => { setReviewStatusFilter('all'); setReviewTypeFilter(''); setReviewDateFrom(''); setReviewDateTo(''); setReviewSearch(''); setBranchReviewFilter(''); }}
               className="px-3 py-1.5 rounded-xl text-sm font-bold bg-gray-100 text-gray-500 hover:bg-gray-200 transition self-end">مسح</button>
           )}
-          <span className="text-xs text-gray-400 self-end pb-1.5">{reviewLoading ? 'تحميل...' : `${filtered.length} دفعة`}</span>
+          <span className="text-xs text-gray-400 self-end pb-1.5">{reviewLoading ? 'تحميل...' : `${reviewTotal} دفعة`}</span>
         </div>
       </div>
 
@@ -267,9 +310,45 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
                   <td className="px-4 py-3 text-xs text-gray-600">{p.staffName || '—'}</td>
                   <td className="px-4 py-3">{sourceBadgeEl(p.source, p.paymentMethod)}</td>
                   <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{cairoDay(p.at)}</td>
-                  <td className="px-4 py-3">{statusBadgeEl(p.status)}</td>
                   <td className="px-4 py-3">
-                    {(!p.status || p.status === 'pending') && (
+                    {statusBadgeEl(p.status)}
+                    {p.branchReviewedAt && (
+                      <div className="mt-1 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700" title={cairoDay(p.branchReviewedAt)}>
+                        <CheckCircle2 size={10} />راجعها الدقي{p.branchReviewedBy ? ` — ${p.branchReviewedBy}` : ''}
+                      </div>
+                    )}
+                    {p.branchReviewNote && (
+                      <div className="mt-1 max-w-[220px] text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                        📝 {p.branchReviewNote}{p.branchNotedBy ? <span className="text-amber-600"> — {p.branchNotedBy}</span> : null}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    {deskMode && (
+                      noteDraft?.id === p.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <input autoFocus value={noteDraft.text} onChange={e => setNoteDraft({ id: p.id, text: e.target.value })}
+                            placeholder="اكتب الملاحظة…" className="border border-gray-200 rounded-lg px-2 py-1 text-xs w-40" />
+                          <button onClick={() => void branchReview(p, 'note', noteDraft.text)} disabled={reviewActionLoading === p.id || !noteDraft.text.trim()}
+                            className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-800 hover:bg-amber-200 disabled:opacity-50">حفظ</button>
+                          <button onClick={() => setNoteDraft(null)} className="px-2 py-1 rounded-lg text-xs text-gray-500 hover:bg-gray-100">إلغاء</button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          {p.status === 'paid' && !p.branchReviewedAt && (
+                            <button onClick={() => void branchReview(p, 'confirm')} disabled={reviewActionLoading === p.id}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-700 hover:bg-emerald-200 transition disabled:opacity-50">
+                              <CheckCircle size={12} />تأكيد
+                            </button>
+                          )}
+                          <button onClick={() => setNoteDraft({ id: p.id, text: p.branchReviewNote || '' })} disabled={reviewActionLoading === p.id}
+                            className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition disabled:opacity-50">
+                            ملاحظة
+                          </button>
+                        </div>
+                      )
+                    )}
+                    {!deskMode && (!p.status || p.status === 'pending') && (
                       <div className="flex items-center gap-1.5">
                         {/* Confirming is the moment the desk says the money arrived, and
                             the API will not settle one that cannot say how. Nothing can

@@ -4821,6 +4821,24 @@ CREATE TABLE `retargeting_log` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `payment_branch_reviews`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `payment_branch_reviews` (
+  `tenant_id` varchar(64) NOT NULL,
+  `payment_id` varchar(64) NOT NULL,
+  `reviewed_at` datetime DEFAULT NULL,
+  `reviewed_by` varchar(191) DEFAULT NULL,
+  `note` varchar(1000) DEFAULT NULL,
+  `noted_by` varchar(191) DEFAULT NULL,
+  `noted_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`tenant_id`,`payment_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `page_views`
 --
 
