@@ -146,10 +146,10 @@ async function recentLog(tenantId, { limit = 50 } = {}, db = pool) {
        LEFT JOIN payments p ON p.id = o.ref_id AND p.tenant_id = o.tenant_id
        LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
       WHERE o.tenant_id = ? AND o.ref_type IN (?, ?)
-      ORDER BY o.created_at DESC LIMIT ?`, [tenantId, REF_TYPE, 'live_stream_notice', Math.min(200, Math.max(1, limit))]);
+      ORDER BY o.created_at DESC LIMIT ?`, [tenantId, REF_TYPE, 'live_stream', Math.min(200, Math.max(1, limit))]);
   const [[totals]] = await db.query(
     `SELECT SUM(status='sent') AS sent, SUM(status IN ('failed','dead')) AS failed, SUM(status IN ('pending','processing')) AS waiting
-       FROM message_outbox WHERE tenant_id=? AND ref_type IN (?, ?)`, [tenantId, REF_TYPE, 'live_stream_notice']);
+       FROM message_outbox WHERE tenant_id=? AND ref_type IN (?, ?)`, [tenantId, REF_TYPE, 'live_stream']);
   return {
     rows,
     totals: { sent: Number(totals?.sent) || 0, failed: Number(totals?.failed) || 0, waiting: Number(totals?.waiting) || 0 },

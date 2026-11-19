@@ -16,6 +16,7 @@ export const ContactsTab = lazy(() => import('./tabs/ContactsTab'));
 export const CoursesTab = lazy(() => import('./tabs/CoursesTab'));
 export const CustomerInboxTab = lazy(() => import('./tabs/CustomerInboxTab'));
 export const RatingsTab = lazy(() => import('./tabs/RatingsTab'));
+export const CsLivesTab = lazy(() => import('./tabs/CsLivesTab'));
 export const BranchHrTab = lazy(() => import('./tabs/BranchHrTab'));
 export const WhatsAppWebTab = lazy(() => import('./tabs/whatsapp/WhatsAppWebTab'));
 export const TeamInboxTab = lazy(() => import('./tabs/whatsapp/TeamInboxTab'));

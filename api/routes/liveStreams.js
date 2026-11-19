@@ -16,7 +16,10 @@ const { LIVE_STREAM_COLS, mapLiveStream } = require('../lib/mappers');
 const { recordDeliveredLecture } = require('../lib/instructorPay');
 const { PROVIDERS, integrationStatus, saveIntegration, createMeeting, deleteMeeting } = require('../lib/meetingProvider');
 const { dateOnlyInTimeZone } = require('../lib/dates');
-const { announceLiveStream, audienceOf, holdsALiveCourse, recordAttendance, validJoin } = require('../lib/liveStreams');
+const { announceLiveStream, audienceOf, cancelLiveStream, holdsALiveCourse, recordAttendance, validJoin } = require('../lib/liveStreams');
+// «خدمة العملاء ← اللايفات» (19 Nov 2026): customer service makes, edits, announces and cancels lives too, not only course management.
+const manageLives = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_courses', 'manage_lives')];
+const viewLives = [requireAuth, requireAdminOrStaff, requireAnyPermission('view_courses', 'manage_lives')];
 
 const fail = (res, error, where) => {
   const statusCode = error.statusCode || 500;
@@ -25,18 +28,19 @@ const fail = (res, error, where) => {
 };
 
 // «إعادة الإشعار»: whoever was not told yet (a changed time counts as new).
-router.post('/api/admin/live-streams/:id/announce', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/live-streams/:id/announce', ...manageLives, async (req, res) => {
   try {
     res.json({ ok: true, ...(await announceLiveStream(pool, { tenantId: req.tenantId, streamId: req.params.id })) });
   } catch (error) { fail(res, error, 'announce'); }
 });
 
 // Who the live is for, and who came.
-router.get('/api/admin/live-streams/:id/audience', requireAuth, requireAdminOrStaff, requirePermission('view_courses'), async (req, res) => {
+router.get('/api/admin/live-streams/:id/audience', ...viewLives, async (req, res) => {
   try {
     const [[stream]] = await pool.query('SELECT * FROM live_streams WHERE id=? AND tenant_id=? LIMIT 1', [req.params.id, req.tenantId]);
     if (!stream) return res.status(404).json({ error: 'اللايف مش موجود' });
-    const audience = await audienceOf(pool, req.tenantId, stream);
+    // The WhatsApp goes to the course's clients whatever the site's notice reaches (lib/liveStreams.js).
+    const audience = await audienceOf(pool, req.tenantId, { ...stream, visibility: 'COURSE_SUBSCRIBERS' });
     const [came] = await pool.query(
       `SELECT a.subscriber_id, a.joined_at, a.via, s.name, s.phone, s.client_code
          FROM live_stream_attendance a
@@ -55,6 +59,7 @@ router.get('/api/live/:id/join', publicLimiter, async (req, res) => {
   try {
     const [[stream]] = await pool.query('SELECT id, tenant_id, stream_url, recording_url, status FROM live_streams WHERE id=? LIMIT 1', [req.params.id]);
     if (!stream) return res.status(404).send('<h3 dir="rtl">اللايف ده مش موجود</h3>');
+    if (stream.status === 'CANCELLED') return res.status(410).send('<h3 dir="rtl">اللايف ده اتلغى — هنبلغك بالميعاد الجديد</h3>');
     // The link in the message carries the client's own token; the stream's id alone (it is in other places too) opens nothing.
     const subscriberId = String(req.query.s || '');
     if (!subscriberId || !validJoin(stream.id, subscriberId, req.query.t)) return res.status(403).send('<h3 dir="rtl">الرابط ده مش صالح — افتح اللايف من الرسالة اللي وصلتك</h3>');
@@ -102,6 +107,7 @@ router.patch('/api/staff/me/live-streams/:id/status', requireAuth, requireAdminO
     const manager = req.isSuperAdmin || ['admin', 'manager'].includes(String(req.staffRecord?.role || '').toLowerCase());
     if (!manager && String(stream.instructor_id || '') !== String(req.staffRecord?.id || '')) return res.status(403).json({ error: 'ده مش لايفك' });
     if (stream.status === 'ENDED') return res.status(409).json({ error: 'اللايف ده خلص' });
+    if (stream.status === 'CANCELLED') return res.status(409).json({ error: 'اللايف ده اتلغى' });
     const recording = status === 'ENDED' && /^https?:\/\//i.test(String(req.body?.recordingUrl || '')) ? String(req.body.recordingUrl).slice(0, 2000) : null;
     await pool.query(
       `UPDATE live_streams SET status=?, ${status === 'LIVE' ? 'started_at=COALESCE(started_at, NOW())' : 'ended_at=NOW()'}${recording ? ', recording_url=?' : ''}
@@ -125,13 +131,24 @@ router.patch('/api/staff/me/live-streams/:id/status', requireAuth, requireAdminO
 
 // «السيستم يربط API بزوم أو جوجل ميت»: the one video-meeting account of the institute (lib/meetingProvider.js). Only the owner's settings
 // permission reads or changes it; the secret is sealed on save and never comes back.
+// «إلغاء اللايف»: kept as cancelled, and whoever was told of it is told it is off.
+router.post('/api/admin/live-streams/:id/cancel', ...manageLives, async (req, res) => {
+  try {
+    const [[stream]] = await pool.query('SELECT meeting_id, meeting_provider FROM live_streams WHERE id=? AND tenant_id=? LIMIT 1', [req.params.id, req.tenantId]);
+    const result = await cancelLiveStream(pool, { tenantId: req.tenantId, streamId: req.params.id, reason: req.body?.reason });
+    // the room the system made goes with it (best effort: an empty room costs nothing)
+    if (stream?.meeting_id) deleteMeeting(req.tenantId, { provider: stream.meeting_provider, meetingId: stream.meeting_id }).catch(() => false);
+    res.json({ ok: true, ...result });
+  } catch (error) { fail(res, error, 'cancel'); }
+});
+
 router.get('/api/admin/meeting-integration', requireAuth, requireAdminOrStaff, requirePermission('manage_settings'), async (req, res) => {
   try { res.json(await integrationStatus(req.tenantId)); } catch (error) { fail(res, error, 'meeting-integration'); }
 });
 
 // What the live-stream form needs to know and nothing else: whether the system can make a room (so the link may be left empty) and by which platform. Open to whoever
 // manages courses, since the form is theirs; the keys and the owner's account stay behind manage_settings above.
-router.get('/api/admin/live-streams/room-maker', requireAuth, requireAdminOrStaff, requirePermission('view_courses'), async (req, res) => {
+router.get('/api/admin/live-streams/room-maker', ...viewLives, async (req, res) => {
   try {
     const status = await integrationStatus(req.tenantId);
     res.set('Cache-Control', 'private, no-store');

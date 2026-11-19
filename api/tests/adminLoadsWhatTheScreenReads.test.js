@@ -207,6 +207,7 @@ const TAB_ENTRIES = {
   team_inbox: `${T}/whatsapp/TeamInboxTab.tsx`,
   whatsapp_web: [`${T}/whatsapp/WhatsAppWebTab.tsx`, `${T}/whatsapp/web/ChatsView.tsx`],
   customer_inbox: `${T}/CustomerInboxTab.tsx`,
+  cs_lives: `${T}/CsLivesTab.tsx`,
   tickets: `${T}/CustomerInboxTab.tsx`,
   ratings: `${T}/RatingsTab.tsx`,
   tasks_board: `${T}/TasksBoardTab.tsx`,

@@ -383,6 +383,7 @@ export type StaffPermission =
   // separate from view_reports, which also opens company-wide analytics.
   | 'manage_sales_team'
   | 'manage_certificates'
+  | 'manage_lives'
   // Messaging & inbox
   | 'manage_inbox'
   | 'manage_notifications'

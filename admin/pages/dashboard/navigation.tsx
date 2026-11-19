@@ -77,6 +77,8 @@ export type TabKey =
   | 'client'
   | 'registrations'
   | 'customer_inbox'
+  // «خدمة العملاء ← اللايفات» (tabs/CsLivesTab.tsx).
+  | 'cs_lives'
   // The rep's own WhatsApp, linked by QR (tabs/whatsapp/WhatsAppWebTab.tsx).
   | 'whatsapp_web'
   // The company WhatsApp, page and Instagram, shared by the team (tabs/whatsapp/TeamInboxTab.tsx).
@@ -255,6 +257,8 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
     color: 'text-rose-500',
     items: [
       { key: 'customer_inbox', label: 'مشاكل العملاء والتذاكر', icon: Headphones },
+      // «صفحه جديده اسمها اللايفات» (19 Nov 2026): make a live and tell its clients.
+      { key: 'cs_lives', label: 'اللايفات', icon: Video },
       // The section's team screen: figures only, so it can be granted on its own.
       { key: 'cx_team', label: 'أداء فريق خدمة العملاء', icon: Headphones },
       // «صفحه اسمها التقييمات لخدمه العملاء وللادارة ولفرع الدقي» (8 Oct 2026).

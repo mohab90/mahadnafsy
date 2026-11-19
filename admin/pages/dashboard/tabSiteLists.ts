@@ -78,6 +78,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   team_inbox: [],
   whatsapp_web: [],
   customer_inbox: [],
+  cs_lives: [], // reads /admin/live-streams itself; the course names come with the panel
   tickets: [],
   ratings: [],
   tasks_board: [],
