@@ -16,8 +16,6 @@ const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
 
 const T = 'tenant-listfacts-it';
-// a refresh right after each write here (in service, at most one every 10 s)
-process.env.CLIENT_FACTS_MIN_GAP_MS = '0';
 let pool; let app; let admin; let facts; let tools; let oracle; let view;
 
 const SCOPE = { where: 'NOT EXISTS (SELECT 1 FROM staff st WHERE st.tenant_id=s.tenant_id AND st.email = s.email AND st.is_active = 1)', params: [] };
@@ -153,4 +151,16 @@ test('every kind of write the lists read is followed: payment, enrolment, plan, 
     if (why === 'assignment') assert.deepEqual(res.body.rows.map(row => row.id), ['lf-11']);
     if (why === 'branch') assert.ok(!res.body.rows.some(row => row.id === 'lf-1') && res.body.total === afterPayment.res.body.total - 1, 'left the online list');
   }
+});
+
+test('a list asked after a write shows it at once, even two lists together', { skip }, async () => {
+  const readMoney = async () => (await list('view=active')).body.figures;
+  await facts.settled(T);
+  const rest = await readMoney();
+  await pay('p-lf-wait', 'lf-2', { amount: 321, status: 'paid' });
+  facts.noteWrite();
+  require('../../lib/db').cacheInvalidateLocal('figures:');
+  const [one, two] = await Promise.all([readMoney(), readMoney()]);
+  assert.notDeepEqual(one, rest, 'the first list holds the payment');
+  assert.deepEqual(two, one, 'the second, asked beside it, holds it too');
 });

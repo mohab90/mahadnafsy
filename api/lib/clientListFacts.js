@@ -11,17 +11,16 @@
 // Fresh without trusting every write path to say so: each client has a signature, a hash of every row the facts are worked
 // out from (the client's row, payments, enrolments, instalment plans, agreed prices, placements, certificates) and of the
 // price list. A refresh compares the signatures (one query, ~1.5 s at 30,000 clients) and works out again only the clients whose
-// signature moved — a payment recorded by any route, a script or an import is picked up alike. A list never waits for more
-// for it: it starts after a write in this process (at most every MIN_GAP_MS), or when the last one began more than MAX_AGE_MS ago, and the list is drawn
-// from what is held meanwhile (a client made since is worked out on the spot, and the rows on the page are always read fresh). tools/rebuild-client-list-facts.cjs
-// works every client out again.
+// signature moved — a payment recorded by any route, a script or an import is picked up alike. After a write in this process the
+// next list waits for a refresh (so what was just saved is in it); otherwise one starts behind the list when the last began more than MAX_AGE_MS ago (writes by
+// a job, a script or another process), and the list is drawn from what is held meanwhile (a client made since is worked out on the spot, and the rows on the
+// page are always read fresh). tools/rebuild-client-list-facts.cjs works every client out again.
 
 const { createHash } = require('crypto');
 const logger = require('./logger');
 const { clientFacts } = require('./staffClientsView');
 
-// After a write in this process, a refresh at most every MIN_GAP_MS; without one, every MAX_AGE_MS (writes by a job or a script).
-const MIN_GAP_MS = 10 * 1000;
+// After a write in this process the next list waits for a refresh; without one, a refresh starts behind a list every MAX_AGE_MS (writes by a job, a script or another process).
 const MAX_AGE_MS = 60 * 1000;
 const REFRESH_DELAY_MS = 1000;
 const CHUNK = 500;
@@ -130,6 +129,8 @@ async function refreshFacts(db, { tenantId, shapeLite, catalogue, force = false,
 function startRefresh(db, options) {
   const st = stateOf(options.tenantId);
   if (!st.refreshing) {
+    // a refresh begun after a write holds it: a list asked while it runs waits for it (see factsFor)
+    st.coversWrite = st.startedAt < lastWriteAt;
     st.startedAt = Date.now();
     st.refreshing = refreshFacts(db, options)
       .catch(error => { logger.error('[client-list-facts] refresh failed', { tenantId: options.tenantId, error: error.message }); })
@@ -149,7 +150,14 @@ async function factsFor(db, { tenantId, ids, shapeLite, catalogue }) {
   if (!stored && !st.byId.size) {
     // Nothing kept yet (the first list after the table was made): worked out now, once.
     await startRefresh(db, { tenantId, shapeLite, catalogue });
-  } else if (!st.scheduled && !st.refreshing && ((st.startedAt < lastWriteAt && Date.now() - st.startedAt > Number(process.env.CLIENT_FACTS_MIN_GAP_MS ?? MIN_GAP_MS)) || Date.now() - st.startedAt > MAX_AGE_MS)) {
+  } else if (st.startedAt < lastWriteAt || (st.refreshing && st.coversWrite)) {
+    // A write since the last refresh began (a payment, an enrolment, a follow-up…): the list waits for the refresh and is drawn from it. It was drawn from
+    // what was held and refreshed behind it, at most every ten seconds, so a payment showed only a list or two later (19 Nov 2026, «دفعات مش بتظهر عند خدمة
+    // العملاء او بتتأخر»). A refresh already running began before that write and cannot hold it: it is waited for, then one more is made.
+    if (st.scheduled) { clearTimeout(st.scheduled); st.scheduled = null; }
+    if (st.refreshing) await st.refreshing;
+    if (st.startedAt < lastWriteAt) await startRefresh(db, { tenantId, shapeLite, catalogue });
+  } else if (!st.scheduled && !st.refreshing && Date.now() - st.startedAt > MAX_AGE_MS) {
     // a moment later, not beside this list's own queries (the comparison is ~1.5 s of database work at 30,000 clients)
     st.scheduled = setTimeout(() => { st.scheduled = null; startRefresh(db, { tenantId, shapeLite, catalogue }); }, REFRESH_DELAY_MS);
     st.scheduled.unref?.();
