@@ -7,6 +7,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useStaticData } from '../../../../context/siteDataSlices';
 import { LinkTransferDialog, type TransferLink } from './LinkTransferDialog';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 
@@ -118,7 +119,7 @@ export function CollectionBookingsReview({ notify, onChanged }: { notify: Notify
                 <span className="text-[11px] text-gray-400" dir="ltr">{phoneShown(row.phone)}</span>
               </div>
               <div className="text-[11px] text-gray-500">
-                {itemTitle(row.payment.courseId, row.payment.bundleId)} · {row.payment.paymentMethod || 'بدون وسيلة'}
+                {itemTitle(row.payment.courseId, row.payment.bundleId)} · {paymentMethodLabel(row.payment.paymentMethod) || 'بدون وسيلة'}
                 {row.payment.transactionId ? ` · #${row.payment.transactionId}` : ''}{row.payment.senderName ? ` · المحوّل: ${row.payment.senderName}` : ''}{row.payment.fromAccountNumber ? ` · ${row.payment.fromAccountNumber}` : ''} · سجّله {row.requestedByName || '—'} · {cairoDay(row.createdAt)}
               </div>
             </div>
@@ -139,7 +140,7 @@ export function CollectionBookingsReview({ notify, onChanged }: { notify: Notify
                 {row.staffRole === 'collection' && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-700">من التحصيل</span>}
               </div>
               <div className="text-[11px] text-gray-500">
-                {row.itemTitle || row.courseTitleAr || row.courseTitle || row.paymentType} · {row.paymentMethod || 'بدون وسيلة'}
+                {row.itemTitle || row.courseTitleAr || row.courseTitle || row.paymentType} · {paymentMethodLabel(row.paymentMethod) || 'بدون وسيلة'}
                 {row.transactionId ? ` · #${row.transactionId}` : ''}
                 {row.senderName ? ` · المحوّل: ${row.senderName}` : ''}{row.fromAccountNumber ? ` · ${row.fromAccountNumber}` : ''} · سجّلها {row.staffName || '—'} · {cairoDay(row.at)}
               </div>
