@@ -10025,7 +10025,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CustomerInboxTab.tsx",
+    "file": "admin/pages/dashboard/tabs/inbox/inboxActions.ts",
     "must": {
      "source": "params\\.set\\('archive', '1'\\)",
      "flags": ""
@@ -29884,7 +29884,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CustomerInboxTab.tsx",
+    "file": "admin/pages/dashboard/tabs/inbox/inboxActions.ts",
     "must": {
      "source": "closed_reason: reason",
      "flags": ""
