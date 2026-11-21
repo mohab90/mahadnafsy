@@ -149,9 +149,10 @@ function startRefresh(db, options) {
     // a refresh begun after a write holds it: a list asked while it runs waits for it (see factsFor)
     st.coversWrite = st.startedAt < lastWriteAt;
     st.startedAt = Date.now();
+    st.rebuilding = Boolean(options.rebuild);
     st.refreshing = refreshFacts(db, options)
       .catch(error => { logger.error('[client-list-facts] refresh failed', { tenantId: options.tenantId, error: error.message }); })
-      .finally(() => { st.refreshing = null; });
+      .finally(() => { st.refreshing = null; st.rebuilding = false; });
   }
   return st.refreshing;
 }
@@ -167,6 +168,9 @@ async function factsFor(db, { tenantId, ids, shapeLite, catalogue }) {
   if (!stored && !st.byId.size) {
     // Nothing kept yet (the first list after the table was made): worked out now, once.
     await startRefresh(db, { tenantId, shapeLite, catalogue });
+  } else if (st.rebuilding) {
+    // The full rebuild the server started at boot (warm) is running, ~90 s at 30,000 clients: no list waits for it, with or without a write since. It is drawn from
+    // what is held (the facts of the version before, as good as ever: only their signatures differ) and the rebuild brings the rest in.
   } else if (st.startedAt < lastWriteAt || (st.refreshing && st.coversWrite)) {
     // A write since the last refresh began (a payment, an enrolment, a follow-up…): the list waits for the refresh and is drawn from it. It was drawn from
     // what was held and refreshed behind it, at most every ten seconds, so a payment showed only a list or two later (19 Nov 2026, «دفعات مش بتظهر عند خدمة
@@ -195,10 +199,14 @@ async function factsFor(db, { tenantId, ids, shapeLite, catalogue }) {
 }
 
 /** What is kept is read into this process before the first list asks (a production web process, at start). */
-function warm(db, tenantId) {
+function warm(db, tenantId, source = null) {
   const st = stateOf(tenantId);
   if (!st.loaded) st.loaded = loadStored(db, tenantId, st);
-  return st.loaded.catch(error => { st.loaded = null; logger.warn('[client-list-facts] warm-up failed', error.message); });
+  return st.loaded.then(async count => {
+    // With a source ({ catalogue(), shapeLite(ids) }: the lists' own, routes/admin/stafflists.js): after a release that changed how the signatures are made every client is
+    // worked out again here, behind the scenes, so the first list after a deploy does not wait for it (it would run past the request limit).
+    if (source && count) startRefresh(db, { tenantId, catalogue: await source.catalogue(), shapeLite: source.shapeLite, rebuild: true });
+  }).catch(error => { st.loaded = null; logger.warn('[client-list-facts] warm-up failed', error.message); });
 }
 
 /** What this process holds, as a number that moves whenever a client's facts, or the clients themselves, change. */

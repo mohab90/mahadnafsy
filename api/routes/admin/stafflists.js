@@ -687,6 +687,12 @@ async function shapeLiteByIds(tenantId, ids) {
   return shapeStaffSubscribers(tenantId, rows, { lite: true });
 }
 
+/** What lib/clientListFacts.js works a tenant's facts out from: the price list and the clients shaped lite. The lists and the server's start-up rebuild share it. */
+const clientFactsSource = tenantId => ({ catalogue: () => scopeCatalogue(tenantId), shapeLite: wanted => shapeLiteByIds(tenantId, wanted) });
+
+/** At server start (production): reads the kept facts in and works every client's out again behind the scenes (lib/clientListFacts.js warm). */
+const warmClientFacts = (db, tenantId) => require('../../lib/clientListFacts').warm(db, tenantId, clientFactsSource(tenantId));
+
 /**
  * The view of a scope for these filters (lib/staffClientsView.js), from each client's facts (lib/clientListFacts.js) — not from
  * the scope read and shaped in full, which was 5-6 s at 22,000 clients. Held 15 s per filters and per version of the facts:
@@ -696,7 +702,7 @@ async function scopeView(req, sc, filters, context) {
   const tenantId = req.tenantId;
   const catalogue = await scopeCatalogue(tenantId);
   const ids = await scopeIds(tenantId, sc);
-  const { facts, version } = await factsFor(pool, { tenantId, ids, catalogue, shapeLite: wanted => shapeLiteByIds(tenantId, wanted) });
+  const { facts, version } = await factsFor(pool, { tenantId, ids, catalogue, shapeLite: clientFactsSource(tenantId).shapeLite });
   const today = cairoToday();
   // Held while nothing it is drawn from moves: the same clients (the ids), the same facts (the version), the same rounds, the same
   // day: a pure function of those, so a write that moves none of them (most do not) leaves it as it is; one that does moves its key.
@@ -1576,4 +1582,4 @@ async function loadShapedByIds(tenantId, ids) {
 
 module.exports = router;
 // What the other routers of the admin module read clients with.
-module.exports.staffClientTools = { activeClientsBase, loadShapedByIds, loadScopeClients, scopeCatalogue, scopeView, shapeLiteByIds, shapeStaffSubscribers, subscriberScope };
+module.exports.staffClientTools = { warmClientFacts, activeClientsBase, loadShapedByIds, loadScopeClients, scopeCatalogue, scopeView, shapeLiteByIds, shapeStaffSubscribers, subscriberScope };

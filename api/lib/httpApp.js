@@ -230,11 +230,12 @@ const isQuietWrite = path => QUIET_WRITES.test(String(path || '').split('?')[0])
 function dropFiguresAfterWrites(req, res, next) {
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && !isQuietWrite(req.originalUrl || req.url)) {
     res.on('finish', () => {
-      if (res.statusCode >= 400) return;
-      cacheInvalidateLocal('figures:');
-      // only a write that can change a client's list row makes the next list wait for fresh facts (lib/clientListFacts.js)
-      const facts = require('./clientListFacts');
-      if (facts.changesClientFacts(req)) facts.noteWrite();
+      if (res.statusCode < 400) {
+        cacheInvalidateLocal('figures:');
+        // only a write that can change a client's list row makes the next list wait for fresh facts (lib/clientListFacts.js)
+        const facts = require('./clientListFacts');
+        if (facts.changesClientFacts(req)) facts.noteWrite();
+      }
     });
   }
   next();
