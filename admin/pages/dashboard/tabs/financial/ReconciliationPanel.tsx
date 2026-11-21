@@ -23,7 +23,7 @@ const labels: Record<string, string> = {
   paid_without_fx_snapshot: 'مدفوعات بلا تثبيت سعر صرف',
   payment_ledger_amount_mismatch: 'فرق بين الدفعة والقيد',
   paid_without_enrollment: 'مدفوعات بلا اشتراك في الكورس',
-  converted_without_subscriber: 'Leads محولة بلا عميل',
+  converted_without_subscriber: 'عملاء محتملون محوّلون بلا عميل',
   paid_order_without_payment: 'طلبات مدفوعة بلا حركة دفع',
   approved_proof_without_payment: 'إيصالات معتمدة بلا دفعة',
   paid_without_audit: 'مدفوعات بلا سجل تدقيق',
@@ -33,7 +33,8 @@ const labels: Record<string, string> = {
   failed_finance_events: 'أحداث مالية فشلت وتحتاج إعادة محاولة',
 };
 
-export default function ReconciliationPanel({ branchFilter }: { branchFilter?: string }) {
+/** The accounting checks of the books (or of one branch), from GET /admin/reconciliation-dashboard. */
+export function useReconciliation(branchFilter?: string) {
   const [data, setData] = useState<ReconciliationData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -45,6 +46,12 @@ export default function ReconciliationPanel({ branchFilter }: { branchFilter?: s
     finally { setLoading(false); }
   }, [branchFilter]);
   useEffect(() => { void load(); }, [load]);
+  return { data, loading, error, load };
+}
+
+/** `useChecks` is the data hook; a test hands in one that answers with known checks. */
+export default function ReconciliationPanel({ branchFilter, useChecks = useReconciliation }: { branchFilter?: string; useChecks?: typeof useReconciliation }) {
+  const { data, loading, error, load } = useChecks(branchFilter);
 
   return (
     <section className="space-y-4">

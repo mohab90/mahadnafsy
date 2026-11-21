@@ -38,7 +38,8 @@ function agingBadgeColor(daysOverdue: number) {
   return 'bg-emerald-100 text-emerald-700';
 }
 
-export function AgingReportPanel({ branchFilter, toEGP, exportCSV }: AgingReportPanelProps) {
+/** The overdue instalments of the books (or of one branch), read from GET /admin/finance/ar-aging. */
+export function useAgingRows(branchFilter?: string) {
   const [rows, setRows] = React.useState<AgingRow[]>([]);
   const [loading, setLoading] = React.useState(true);
   const load = React.useCallback(async () => {
@@ -52,6 +53,12 @@ export function AgingReportPanel({ branchFilter, toEGP, exportCSV }: AgingReport
     }
   }, [branchFilter]);
   React.useEffect(() => { load(); }, [load]);
+  return { rows, loading, load };
+}
+
+/** `useAging` is the data hook; a test hands in one that answers with known rows. */
+export function AgingReportPanel({ branchFilter, toEGP, exportCSV, useAging = useAgingRows }: AgingReportPanelProps & { useAging?: typeof useAgingRows }) {
+  const { rows, loading, load } = useAging(branchFilter);
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
