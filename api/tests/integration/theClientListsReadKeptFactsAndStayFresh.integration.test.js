@@ -153,6 +153,21 @@ test('every kind of write the lists read is followed: payment, enrolment, plan, 
   }
 });
 
+test('a student login does not make the next list wait; a staff write does', { skip }, async () => {
+  const readMoney = async () => (await list('view=active')).body.figures.month; // the money collected: the student's own client row would change the counts
+  const { signInCustomer } = require('./support/http');
+  await facts.settled(T);
+  const rest = await readMoney();
+  await pay('p-lf-quiet', 'lf-2', { amount: 77, status: 'paid' }); // a change the kept facts do not know yet
+  await signInCustomer(pool, app, { tenantId: T, id: 'lf-student' });
+  require('../../lib/db').cacheInvalidateLocal('figures:');
+  assert.deepEqual(await readMoney(), rest, 'after a student\'s login the list is drawn from what is held, with no wait for a refresh');
+  const staffWrite = await app.call('PATCH', '/api/admin/payments/p-lf-quiet/status', { session: admin, body: { status: 'paid' } });
+  assert.ok(staffWrite.status < 400, staffWrite.text);
+  require('../../lib/db').cacheInvalidateLocal('figures:');
+  assert.notDeepEqual(await readMoney(), rest, 'after a staff write the list holds it');
+});
+
 test('a list asked after a write shows it at once, even two lists together', { skip }, async () => {
   const readMoney = async () => (await list('view=active')).body.figures;
   await facts.settled(T);

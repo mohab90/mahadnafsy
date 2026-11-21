@@ -73,6 +73,18 @@ const stateOf = tenantId => {
 /** A write succeeded in this process (lib/httpApp.js): the next list starts a refresh. */
 function noteWrite() { lastWriteAt = Date.now(); }
 
+// The client-side routes that record or settle a payment (checkout, Paymob's callback and webhook, a payment proof, an order, an instalment's checkout).
+const CLIENT_PAYMENT_ENTRY = /^\/api\/(orders\/reserve|payments\/paymob-init|paymob\/verify|webhooks\/paymob|me\/payment-proof|me\/installments\/[^/]+\/entries\/[^/]+\/checkout)\/?$/;
+
+/**
+ * True when this successful write can change what a client's list row shows: anything a signed-in staff or admin account does, and the client-side payment
+ * entry points. A student's login, a community post or a chat cannot; the background refresh (MAX_AGE_MS) picks up anything else.
+ */
+function changesClientFacts(req) {
+  const url = String(req.originalUrl || req.url || '').split('?')[0];
+  return Boolean(req.staffRecord || req.isSuperAdmin || /^\/api\/(admin|staff)\//.test(url) || CLIENT_PAYMENT_ENTRY.test(url));
+}
+
 const time = value => (value ? new Date(value).getTime() : 0);
 // the lists' order as numbers, worked out once per client rather than at every comparison
 const entry = (signature, sortAt, createdAt, facts) => ({ signature, sortAt, createdAt, sortKey: time(sortAt), createdKey: time(createdAt), facts });
@@ -201,4 +213,4 @@ async function settled(tenantId) {
   }
 }
 
-module.exports = { MAX_AGE_MS, catalogueSignature, factsFor, factsVersion, forget, noteWrite, refreshFacts, settled, signatureSql, warm };
+module.exports = { MAX_AGE_MS, catalogueSignature, changesClientFacts, factsFor, factsVersion, forget, noteWrite, refreshFacts, settled, signatureSql, warm };
