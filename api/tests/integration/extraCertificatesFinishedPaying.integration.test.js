@@ -63,3 +63,16 @@ test('«خلص فلوس الشهادة» keeps those whose certificate is paid; 
   assert.deepEqual(both.body.rows.map(row => row.id), ['cr-cf-both']);
   assert.equal(both.body.total, 1);
 });
+
+test('the old requests and the new ones are counted apart: one era never answers for the other', { skip }, async () => {
+  await pool.query(
+    `INSERT INTO certificate_requests (id, certificate_code, subscriber_id, course_id, type, status, price, paid_amount, currency, tenant_id, requested_at)
+     VALUES ('cr-cf-old', 'C-cr-cf-old', 'sub-cf-fee', 'co-cf-1', 'AIN_SHAMS', 'PAID', 1000, 1000, 'EGP', ?, '2026-08-01')`, [T]);
+  require('../../lib/db').cacheInvalidateLocal('figures:');
+  const old = await app.call('GET', '/api/admin/certificate-requests?page=1&era=old&done=fee', { session: desk });
+  assert.deepEqual(old.body.rows.map(row => row.id), ['cr-cf-old']);
+  assert.equal(old.body.finished.fee, 1);
+  const fresh = await list('&done=fee');
+  assert.deepEqual(fresh.body.rows.map(row => row.id).sort(), ['cr-cf-both', 'cr-cf-fee'], 'asked right after the old era, the new one is still its own');
+  assert.equal(fresh.body.finished.fee, 2);
+});
