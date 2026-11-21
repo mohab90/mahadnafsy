@@ -147,6 +147,11 @@ async function announceLiveStream(db, { tenantId, streamId }) {
       instructorTold = true;
     }
   }
+  // A live moved to another hour: what was queued for the old hour (the «after two hours» reminder) is not sent.
+  await db.query(
+    `UPDATE message_outbox SET status='dead', last_error='ميعاد اللايف اتغيّر', locked_at=NULL, locked_by=NULL
+      WHERE tenant_id=? AND ref_type='live_stream' AND ref_id=? AND status IN ('pending','failed') AND locked_by IS NULL
+        AND dedupe_key NOT LIKE ?`, [tenantId, stream.id, `live:${tenantId}:${stream.id}:${stamp}:%`]);
   const audience = await courseAudienceOf(db, tenantId, stream);
   const reminderAt = stamp - 2 * 3600 * 1000;
   const siteNotices = await noticeClients(db, {

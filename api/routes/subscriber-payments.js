@@ -1185,9 +1185,10 @@ async function recordSubscriberPayment(req, res) {
     // Enqueue enrollment email sequence (best-effort)
     if (isPaid && subRow.email) {
       enqueueEmailSequence({ tenantId: paymentTenantId, triggerEvent: 'enrollment', recipientEmail: subRow.email, recipientName: subRow.name || '' }).catch(error => logger.warn('[subscriber-payment] sequence enqueue failed', { error: error.message }));
-      // The receipt: the amount, and what of the course it opened.
-      queuePaymentReceipt(paymentTenantId, id);
     }
+    // The receipt: the amount, and what of the course it opened. Also for a client with no e-mail: the branch-number WhatsApp and the
+    // activation link (lib/paymentConfirmedWhatsApp.js) go to their number.
+    if (isPaid) queuePaymentReceipt(paymentTenantId, id);
     // The booking is committed; seating is its own step, and a client who paid but
     // could not be seated is told so rather than losing the payment with it.
     let housed;

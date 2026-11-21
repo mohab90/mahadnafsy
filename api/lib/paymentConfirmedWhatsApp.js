@@ -115,11 +115,17 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
       values['الرابط'] = `${SITE()}/activate?t=${token}`;
     }
     const message = fill(kind === 'onlineNew' ? senders.paymentConfirmed.onlineNewTemplate : senders.paymentConfirmed.template, values);
-    await outbox.enqueue({
-      channel: 'whatsapp', recipient: phone, channelId: senderFor(senders, branch),
-      payload: { message, category: 'payment' },
-      tenantId, dedupeKey, refType: REF_TYPE, refId: payment.id,
-    }, db);
+    try {
+      await outbox.enqueue({
+        channel: 'whatsapp', recipient: phone, channelId: senderFor(senders, branch),
+        payload: { message, category: 'payment' },
+        tenantId, dedupeKey, refType: REF_TYPE, refId: payment.id,
+      }, db);
+    } catch (error) {
+      // The link was made for a message that was never queued: leave none behind, or the retry stops at it («already»).
+      if (kind === 'onlineNew') await db.query('DELETE FROM site_activation_links WHERE tenant_id=? AND payment_id=? AND used_at IS NULL', [tenantId, payment.id]).catch(() => {});
+      throw error;
+    }
     return { queued: true, kind };
   } catch (error) {
     logger.warn('[payment-confirmed-wa] not queued', { paymentId, error: error.message });
