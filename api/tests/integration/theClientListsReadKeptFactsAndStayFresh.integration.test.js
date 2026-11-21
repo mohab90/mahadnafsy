@@ -153,6 +153,19 @@ test('every kind of write the lists read is followed: payment, enrolment, plan, 
   }
 });
 
+test('a value moved between two adjacent columns refreshes the client (NULL is not skipped by the hash)', { skip }, async () => {
+  await refresh();
+  await pool.query("INSERT INTO bundles (id, tenant_id, title, description, price_egp) VALUES ('bu-lf-1', ?, 'مسار', '', 2000)", [T]);
+  await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method, date, status) VALUES ('p-lf-mv', ?, 'lf-3', 'co-lf-1', NULL, 10, 'EGP', 'COURSE', 'كاش', NOW(), 'pending')", [T]);
+  await refresh();
+  await pool.query("UPDATE payments SET course_id=NULL, bundle_id='bu-lf-1' WHERE id='p-lf-mv' AND tenant_id=?", [T]);
+  assert.equal((await refresh()).changed, 1, 'course_id to bundle_id');
+  await pool.query("UPDATE subscribers SET assigned_cs_id='st-lf-admin', assigned_sales_id=NULL WHERE id='lf-3' AND tenant_id=?", [T]);
+  await refresh();
+  await pool.query("UPDATE subscribers SET assigned_cs_id=NULL, assigned_sales_id='st-lf-admin' WHERE id='lf-3' AND tenant_id=?", [T]);
+  assert.equal((await refresh()).changed, 1, 'assigned_cs_id to assigned_sales_id');
+});
+
 test('a student login does not make the next list wait; a staff write does', { skip }, async () => {
   const readMoney = async () => (await list('view=active')).body.figures.month; // the money collected: the student's own client row would change the counts
   const { signInCustomer } = require('./support/http');
