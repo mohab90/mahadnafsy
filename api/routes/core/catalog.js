@@ -479,6 +479,9 @@ router.post('/api/admin/live-streams', requireAuth, requireAdminOrStaff, require
     let platform  = (s.platform  || 'ZOOM').toUpperCase().replace('-','_');
     const visibility= (s.visibility|| 'ALL_SUBSCRIBERS').toUpperCase().replace(/-/g,'_');
     const status    = (s.status    || 'UPCOMING').toUpperCase();
+    // the table's own values (live_streams): anything else was a database error, answered with a 500
+    if (!['ALL_SUBSCRIBERS', 'COURSE_SUBSCRIBERS', 'COMMUNITY_ALL', 'COMMUNITY_AND_SUBSCRIBERS'].includes(visibility)) return res.status(400).json({ error: 'اختار مين يحضر اللايف من القايمة' });
+    if (!['UPCOMING', 'LIVE', 'ENDED', 'CANCELLED'].includes(status)) return res.status(400).json({ error: 'حالة اللايف مش معروفة' });
     let before = null;
     if (s.id) {
       const [[anyRow]] = await pool.query('SELECT id, (tenant_id = ?) AS owned, status, scheduled_at, announced_at, stream_url, host_url, meeting_id, meeting_provider FROM live_streams WHERE id=? LIMIT 1', [req.tenantId, s.id]);

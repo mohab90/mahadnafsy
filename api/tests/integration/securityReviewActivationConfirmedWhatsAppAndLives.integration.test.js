@@ -319,3 +319,11 @@ test('a live moved to another hour drops the reminder queued for the old hour', 
   }
   assert.ok(after.some(row => /:reminder$/.test(row.dedupe_key) && row.status === 'pending' && !oldReminders.some(old => old.id === row.id)), 'a reminder for the new hour');
 });
+
+test('a live with an audience or a state the table does not hold is refused in Arabic, not answered with a 500', { skip }, async () => {
+  for (const over of [{ visibility: 'EVERYONE_PLEASE' }, { status: 'MAYBE' }]) {
+    const res = await app.call('POST', '/api/admin/live-streams', { session: csDesk, body: liveBody({ id: `live-a2-bad-${Object.keys(over)[0]}`, ...over }) });
+    assert.equal(res.status, 400, JSON.stringify(res.body));
+    assert.match(String(res.body.error), /[؀-ۿ]/);
+  }
+});
