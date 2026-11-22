@@ -324,8 +324,19 @@ export const VideoSurface: React.FC<VideoSurfaceProps> = ({
     if (event.key === 'f') toggleFullscreen();
   };
 
+  // The frame is mounted when the surface comes within a screen of the viewport, not when the page opens: a lecture preview far down a course page
+  // used to download YouTube's player (3.5 MB) for a visitor who never scrolled to it.
+  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const node = wrapRef.current;
+    if (near || !node) return undefined;
+    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setNear(true); }, { rootMargin: '600px 0px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [near]);
+
   const shown = scrubbing ?? current;
-  const pct = duration > 0 ? Math.min(100, (shown / duration) * 100) : 0;
+  const pct =duration > 0 ? Math.min(100, (shown / duration) * 100) : 0;
 
   return (
     <div
@@ -340,7 +351,7 @@ export const VideoSurface: React.FC<VideoSurfaceProps> = ({
       role="region"
       aria-label={title || 'مشغل الفيديو'}
     >
-      <iframe
+      {near && <iframe
         ref={frameRef}
         src={src}
         className={cover ? 'absolute inset-y-0 left-1/2 h-full w-[177.78%] -translate-x-1/2' : 'absolute inset-0 w-full h-full'}
@@ -358,8 +369,9 @@ export const VideoSurface: React.FC<VideoSurfaceProps> = ({
         // Video player configuration error» instead of the video — it uses the
         // Referer to check the embedding domain. This sends the bare origin.
         referrerPolicy="strict-origin-when-cross-origin"
+        loading="lazy"
         title={title || 'video'}
-      />
+      />}
 
       {/* Ours, per viewer. Not a deterrent to a determined copier; a name on a
           copy that turns up somewhere it should not be. */}

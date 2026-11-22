@@ -46,6 +46,11 @@ function leadScope({ tenantId, staffRecord, isSuperAdmin }, alias = 'l') {
   }
   const team = BRANCH_TEAM[scope];
   if (team && team.roles.includes(String(staffRecord.role || '').toLowerCase())) {
+    const listed = staffRecord.branch_team;
+    if (listed && listed.scope === scope && listed.ids.length) {
+      const marks = listed.ids.map(() => '?').join(',');
+      return { scope, sql: ` AND (${alias}.assigned_sales_id IN (${marks}) OR ${alias}.assigned_cs_id IN (${marks}))`, params: [...listed.ids, ...listed.ids], none: false };
+    }
     return {
       scope,
       sql: ` AND (${alias}.assigned_sales_id IN (${team.ids}) OR ${alias}.assigned_cs_id IN (${team.ids}))`,

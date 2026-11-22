@@ -272,7 +272,7 @@ export function useAdminDataRuntime(state: RuntimeState): {
       case 'community': {
         // The four lists are the community screens'; one that fails does not take the others with it.
         const [posts, library, videos, events] = await Promise.allSettled([
-          mysqlCatalog.listCommunityPosts(), mysqlCatalog.listCommunityLibrary(), mysqlCatalog.listCommunityVideos(), mysqlCatalog.listCommunityEvents(),
+          permitted('view_community') ? mysqlCatalog.listCommunityPosts() : refused('view_community'), mysqlCatalog.listCommunityLibrary(), mysqlCatalog.listCommunityVideos(), mysqlCatalog.listCommunityEvents(),
         ]);
         if (posts.status === 'fulfilled') setCommunityPosts((posts.value as unknown as CommunityPostItem[]).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')));
         if (library.status === 'fulfilled') setCommunityLibraryItems(library.value as unknown as CommunityLibraryItem[]);

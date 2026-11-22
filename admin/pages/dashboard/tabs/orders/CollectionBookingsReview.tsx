@@ -8,6 +8,7 @@ import { useStaticData } from '../../../../context/siteDataSlices';
 import { LinkTransferDialog, type TransferLink } from './LinkTransferDialog';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
+import { paymentTypeLabels } from '../financial/financialTabUtils';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 
@@ -140,7 +141,7 @@ export function CollectionBookingsReview({ notify, onChanged }: { notify: Notify
                 {row.staffRole === 'collection' && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-700">من التحصيل</span>}
               </div>
               <div className="text-[11px] text-gray-500">
-                {row.itemTitle || row.courseTitleAr || row.courseTitle || row.paymentType} · {paymentMethodLabel(row.paymentMethod) || 'بدون وسيلة'}
+                {row.itemTitle || row.courseTitleAr || row.courseTitle || paymentTypeLabels[String(row.paymentType).toLowerCase() as keyof typeof paymentTypeLabels] || 'دفعة'} · {paymentMethodLabel(row.paymentMethod) || 'بدون وسيلة'}
                 {row.transactionId ? ` · #${row.transactionId}` : ''}
                 {row.senderName ? ` · المحوّل: ${row.senderName}` : ''}{row.fromAccountNumber ? ` · ${row.fromAccountNumber}` : ''} · سجّلها {row.staffName || '—'} · {cairoDay(row.at)}
               </div>
