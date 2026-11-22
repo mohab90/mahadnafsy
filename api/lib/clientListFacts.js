@@ -11,24 +11,28 @@
 // Fresh without trusting every write path to say so: each client has a signature, a hash of every row the facts are worked
 // out from (the client's row, payments, enrolments, instalment plans, agreed prices, placements, certificates) and of the
 // price list. A refresh compares the signatures (one query, ~1.5 s at 30,000 clients) and works out again only the clients whose
-// signature moved — a payment recorded by any route, a script or an import is picked up alike. A list never waits for more
-// for it: it starts after a write in this process (at most every MIN_GAP_MS), or when the last one began more than MAX_AGE_MS ago, and the list is drawn
-// from what is held meanwhile (a client made since is worked out on the spot, and the rows on the page are always read fresh). tools/rebuild-client-list-facts.cjs
-// works every client out again.
+// signature moved — a payment recorded by any route, a script or an import is picked up alike. After a write in this process the
+// next list waits for a refresh (so what was just saved is in it); otherwise one starts behind the list when the last began more than MAX_AGE_MS ago (writes by
+// a job, a script or another process), and the list is drawn from what is held meanwhile (a client made since is worked out on the spot, and the rows on the
+// page are always read fresh). tools/rebuild-client-list-facts.cjs works every client out again.
 
 const { createHash } = require('crypto');
 const logger = require('./logger');
 const { clientFacts } = require('./staffClientsView');
 
-// After a write in this process, a refresh at most every MIN_GAP_MS; without one, every MAX_AGE_MS (writes by a job or a script).
-const MIN_GAP_MS = 10 * 1000;
+// After a write in this process the next list waits for a refresh; without one, a refresh starts behind a list every MAX_AGE_MS (writes by a job, a script or another process).
 const MAX_AGE_MS = 60 * 1000;
 const REFRESH_DELAY_MS = 1000;
 const CHUNK = 500;
 // Raised whenever clientFacts (lib/staffClientsView.js) keeps something new or reads a rule differently: every client is worked out again.
-const FACTS_VERSION = 2;
+const FACTS_VERSION = 3;
 
-const crc = columns => `CRC32(CONCAT_WS('|', ${columns}))`;
+// CONCAT_WS skips a NULL, so a value moved between two adjacent nullable columns (course_id to bundle_id, assigned_cs_id to assigned_sales_id) hashed the same:
+// the hash also takes a mask of which columns are NULL (cheap integer arithmetic; casting every column to text cost half as much again).
+const crc = columns => {
+  const list = columns.split(',').map(column => column.trim());
+  return `CRC32(CONCAT_WS('|', ${list.join(', ')}, ${list.map((column, index) => `(${column} IS NULL) * ${2 ** index}`).join(' + ')}))`;
+};
 // Every input of a client's facts, as one hash per client. BIT_XOR keeps a child table's hash independent of row order.
 const CHILDREN = [
   ['payments', 'id, amount, currency, payment_type, payment_method, transaction_id, is_installment, course_id, bundle_id, course_expected, `date`, status, source, item_title, branch', 'deleted_at IS NULL'],
@@ -73,6 +77,18 @@ const stateOf = tenantId => {
 
 /** A write succeeded in this process (lib/httpApp.js): the next list starts a refresh. */
 function noteWrite() { lastWriteAt = Date.now(); }
+
+// The client-side routes that record or settle a payment (checkout, Paymob's callback and webhook, a payment proof, an order, an instalment's checkout).
+const CLIENT_PAYMENT_ENTRY = /^\/api\/(orders\/reserve|payments\/paymob-init|paymob\/verify|webhooks\/paymob|me\/payment-proof|me\/installments\/[^/]+\/entries\/[^/]+\/checkout)\/?$/;
+
+/**
+ * True when this successful write can change what a client's list row shows: anything a signed-in staff or admin account does, and the client-side payment
+ * entry points. A student's login, a community post or a chat cannot; the background refresh (MAX_AGE_MS) picks up anything else.
+ */
+function changesClientFacts(req) {
+  const url = String(req.originalUrl || req.url || '').split('?')[0];
+  return Boolean(req.staffRecord || req.isSuperAdmin || /^\/api\/(admin|staff)\//.test(url) || CLIENT_PAYMENT_ENTRY.test(url));
+}
 
 const time = value => (value ? new Date(value).getTime() : 0);
 // the lists' order as numbers, worked out once per client rather than at every comparison
@@ -130,10 +146,13 @@ async function refreshFacts(db, { tenantId, shapeLite, catalogue, force = false,
 function startRefresh(db, options) {
   const st = stateOf(options.tenantId);
   if (!st.refreshing) {
+    // a refresh begun after a write holds it: a list asked while it runs waits for it (see factsFor)
+    st.coversWrite = st.startedAt < lastWriteAt;
     st.startedAt = Date.now();
+    st.rebuilding = Boolean(options.rebuild);
     st.refreshing = refreshFacts(db, options)
       .catch(error => { logger.error('[client-list-facts] refresh failed', { tenantId: options.tenantId, error: error.message }); })
-      .finally(() => { st.refreshing = null; });
+      .finally(() => { st.refreshing = null; st.rebuilding = false; });
   }
   return st.refreshing;
 }
@@ -149,7 +168,17 @@ async function factsFor(db, { tenantId, ids, shapeLite, catalogue }) {
   if (!stored && !st.byId.size) {
     // Nothing kept yet (the first list after the table was made): worked out now, once.
     await startRefresh(db, { tenantId, shapeLite, catalogue });
-  } else if (!st.scheduled && !st.refreshing && ((st.startedAt < lastWriteAt && Date.now() - st.startedAt > Number(process.env.CLIENT_FACTS_MIN_GAP_MS ?? MIN_GAP_MS)) || Date.now() - st.startedAt > MAX_AGE_MS)) {
+  } else if (st.rebuilding) {
+    // The full rebuild the server started at boot (warm) is running, ~90 s at 30,000 clients: no list waits for it, with or without a write since. It is drawn from
+    // what is held (the facts of the version before, as good as ever: only their signatures differ) and the rebuild brings the rest in.
+  } else if (st.startedAt < lastWriteAt || (st.refreshing && st.coversWrite)) {
+    // A write since the last refresh began (a payment, an enrolment, a follow-up…): the list waits for the refresh and is drawn from it. It was drawn from
+    // what was held and refreshed behind it, at most every ten seconds, so a payment showed only a list or two later (19 Nov 2026, «دفعات مش بتظهر عند خدمة
+    // العملاء او بتتأخر»). A refresh already running began before that write and cannot hold it: it is waited for, then one more is made.
+    if (st.scheduled) { clearTimeout(st.scheduled); st.scheduled = null; }
+    if (st.refreshing) await st.refreshing;
+    if (st.startedAt < lastWriteAt) await startRefresh(db, { tenantId, shapeLite, catalogue });
+  } else if (!st.scheduled && !st.refreshing && Date.now() - st.startedAt > MAX_AGE_MS) {
     // a moment later, not beside this list's own queries (the comparison is ~1.5 s of database work at 30,000 clients)
     st.scheduled = setTimeout(() => { st.scheduled = null; startRefresh(db, { tenantId, shapeLite, catalogue }); }, REFRESH_DELAY_MS);
     st.scheduled.unref?.();
@@ -170,10 +199,14 @@ async function factsFor(db, { tenantId, ids, shapeLite, catalogue }) {
 }
 
 /** What is kept is read into this process before the first list asks (a production web process, at start). */
-function warm(db, tenantId) {
+function warm(db, tenantId, source = null) {
   const st = stateOf(tenantId);
   if (!st.loaded) st.loaded = loadStored(db, tenantId, st);
-  return st.loaded.catch(error => { st.loaded = null; logger.warn('[client-list-facts] warm-up failed', error.message); });
+  return st.loaded.then(async count => {
+    // With a source ({ catalogue(), shapeLite(ids) }: the lists' own, routes/admin/stafflists.js): after a release that changed how the signatures are made every client is
+    // worked out again here, behind the scenes, so the first list after a deploy does not wait for it (it would run past the request limit).
+    if (source && count) startRefresh(db, { tenantId, catalogue: await source.catalogue(), shapeLite: source.shapeLite, rebuild: true });
+  }).catch(error => { st.loaded = null; logger.warn('[client-list-facts] warm-up failed', error.message); });
 }
 
 /** What this process holds, as a number that moves whenever a client's facts, or the clients themselves, change. */
@@ -193,4 +226,4 @@ async function settled(tenantId) {
   }
 }
 
-module.exports = { MAX_AGE_MS, catalogueSignature, factsFor, factsVersion, forget, noteWrite, refreshFacts, settled, signatureSql, warm };
+module.exports = { MAX_AGE_MS, catalogueSignature, changesClientFacts, factsFor, factsVersion, forget, noteWrite, refreshFacts, settled, signatureSql, warm };

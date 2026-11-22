@@ -16,8 +16,6 @@ const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
 
 const T = 'tenant-listfacts-it';
-// a refresh right after each write here (in service, at most one every 10 s)
-process.env.CLIENT_FACTS_MIN_GAP_MS = '0';
 let pool; let app; let admin; let facts; let tools; let oracle; let view;
 
 const SCOPE = { where: 'NOT EXISTS (SELECT 1 FROM staff st WHERE st.tenant_id=s.tenant_id AND st.email = s.email AND st.is_active = 1)', params: [] };
@@ -153,4 +151,44 @@ test('every kind of write the lists read is followed: payment, enrolment, plan, 
     if (why === 'assignment') assert.deepEqual(res.body.rows.map(row => row.id), ['lf-11']);
     if (why === 'branch') assert.ok(!res.body.rows.some(row => row.id === 'lf-1') && res.body.total === afterPayment.res.body.total - 1, 'left the online list');
   }
+});
+
+test('a value moved between two adjacent columns refreshes the client (NULL is not skipped by the hash)', { skip }, async () => {
+  await refresh();
+  await pool.query("INSERT INTO bundles (id, tenant_id, title, description, price_egp) VALUES ('bu-lf-1', ?, 'مسار', '', 2000)", [T]);
+  await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method, date, status) VALUES ('p-lf-mv', ?, 'lf-3', 'co-lf-1', NULL, 10, 'EGP', 'COURSE', 'كاش', NOW(), 'pending')", [T]);
+  await refresh();
+  await pool.query("UPDATE payments SET course_id=NULL, bundle_id='bu-lf-1' WHERE id='p-lf-mv' AND tenant_id=?", [T]);
+  assert.equal((await refresh()).changed, 1, 'course_id to bundle_id');
+  await pool.query("UPDATE subscribers SET assigned_cs_id='st-lf-admin', assigned_sales_id=NULL WHERE id='lf-3' AND tenant_id=?", [T]);
+  await refresh();
+  await pool.query("UPDATE subscribers SET assigned_cs_id=NULL, assigned_sales_id='st-lf-admin' WHERE id='lf-3' AND tenant_id=?", [T]);
+  assert.equal((await refresh()).changed, 1, 'assigned_cs_id to assigned_sales_id');
+});
+
+test('a student login does not make the next list wait; a staff write does', { skip }, async () => {
+  const readMoney = async () => (await list('view=active')).body.figures.month; // the money collected: the student's own client row would change the counts
+  const { signInCustomer } = require('./support/http');
+  await facts.settled(T);
+  const rest = await readMoney();
+  await pay('p-lf-quiet', 'lf-2', { amount: 77, status: 'paid' }); // a change the kept facts do not know yet
+  await signInCustomer(pool, app, { tenantId: T, id: 'lf-student' });
+  require('../../lib/db').cacheInvalidateLocal('figures:');
+  assert.deepEqual(await readMoney(), rest, 'after a student\'s login the list is drawn from what is held, with no wait for a refresh');
+  const staffWrite = await app.call('PATCH', '/api/admin/payments/p-lf-quiet/status', { session: admin, body: { status: 'paid' } });
+  assert.ok(staffWrite.status < 400, staffWrite.text);
+  require('../../lib/db').cacheInvalidateLocal('figures:');
+  assert.notDeepEqual(await readMoney(), rest, 'after a staff write the list holds it');
+});
+
+test('a list asked after a write shows it at once, even two lists together', { skip }, async () => {
+  const readMoney = async () => (await list('view=active')).body.figures;
+  await facts.settled(T);
+  const rest = await readMoney();
+  await pay('p-lf-wait', 'lf-2', { amount: 321, status: 'paid' });
+  facts.noteWrite();
+  require('../../lib/db').cacheInvalidateLocal('figures:');
+  const [one, two] = await Promise.all([readMoney(), readMoney()]);
+  assert.notDeepEqual(one, rest, 'the first list holds the payment');
+  assert.deepEqual(two, one, 'the second, asked beside it, holds it too');
 });

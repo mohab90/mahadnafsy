@@ -247,7 +247,8 @@ const FEE_DONE = `cr.paid_amount > 0 AND cr.paid_amount + 0.005 >= COALESCE(
   (SELECT NULLIF(m.agreed_price, 0) FROM client_item_money m WHERE m.tenant_id = cr.tenant_id AND m.subscriber_id = cr.subscriber_id AND m.item_key = CONCAT('cert:', cr.id) COLLATE utf8mb4_unicode_ci),
   NULLIF(cr.price, 0), 1e12)`;
 function finishedPaying(tenantId, scope, scopeParams) {
-  return cached(`figures:cert-finished:${tenantId}:${JSON.stringify(scopeParams)}`, 60_000, async () => {
+  // keyed by the era's clauses as well: «old» and «new» carry the same date and differ only in the comparison
+  return cached(`figures:cert-finished:${tenantId}:${JSON.stringify(scope)}:${JSON.stringify(scopeParams)}`, 60_000, async () => {
     const [feeRows] = await pool.query(
       `SELECT cr.id, cr.subscriber_id, COALESCE(cr.course_id, cr.bundle_id) AS item_id FROM certificate_requests cr WHERE cr.tenant_id = ? ${scope.map(clause => `AND ${clause} `).join('')}AND ${FEE_DONE}`, [tenantId, ...scopeParams]);
     const balances = new Map();

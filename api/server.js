@@ -75,7 +75,7 @@ migrationReady.then(migrationResult => {
     }).catch(() => {});
     require('./lib/rbacOverrides').startRbacRefresh();
     // Which routes are called, per day, kept (migration 363); and the client lists' kept facts read in before the first list (lib/clientListFacts.js). Production only.
-    if (process.env.NODE_ENV === 'production') { require('./lib/routeUsage').startRouteUsage({ pool, logger }); require('./lib/clientListFacts').warm(pool, process.env.DEFAULT_TENANT_ID || 'tenant-default'); }
+    if (process.env.NODE_ENV === 'production') { require('./lib/routeUsage').startRouteUsage({ pool, logger }); require('./routes/admin/stafflists').staffClientTools.warmClientFacts(pool, process.env.DEFAULT_TENANT_ID || 'tenant-default'); }
     require('./lib/messageTemplates').startTemplatesRefresh();
     // MAHAD_ROLE=web leaves the jobs to worker.js (lib/processRole.js).
     if (role === 'all') {

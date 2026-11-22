@@ -12,7 +12,7 @@ for (const key of ['HOST', 'PORT', 'USER', 'PASSWORD', 'NAME']) {
 }
 const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 const skip = !ENABLED && 'no DB_* configured';
-const { startApp, signInStaff, ensureTenant } = require('./support/http');
+const { startApp, signInStaff, signInCustomer, ensureTenant } = require('./support/http');
 
 const T = 'tenant-dokki-desk-review-it';
 let pool; let app; let dokki; let accountant; let tagamoa;
@@ -79,6 +79,23 @@ test('a transfer, a waiting payment or another branch\'s payment is not reviewed
   assert.equal(other.status, 404, other.text);
   const empty = await app.call('POST', '/api/admin/payments/pay-ddr-visa/branch-review', { session: dokki, body: { action: 'note', note: ' ' } });
   assert.equal(empty.status, 400);
+});
+
+test('only the finance roles review: a rep, a customer and nobody signed in are refused; a second «تأكيد» keeps the first', { skip }, async () => {
+  const rep = await signInStaff(pool, app, { tenantId: T, id: 'st-ddr-rep', role: 'SALES', name: 'مندوب', branchId: 'branch-daqqi' });
+  const customer = await signInCustomer(pool, app, { tenantId: T, id: 'sub-ddr-cust' });
+  const before = (await pool.query('SELECT COUNT(*) AS n FROM payment_branch_reviews WHERE tenant_id=?', [T]))[0][0].n;
+  for (const session of [rep, customer]) {
+    const res = await app.call('POST', '/api/admin/payments/pay-ddr-visa/branch-review', { session, body: { action: 'confirm' } });
+    assert.ok([401, 403].includes(res.status), `refused (${res.status})`);
+  }
+  assert.equal((await app.call('POST', '/api/admin/payments/pay-ddr-visa/branch-review', { body: { action: 'confirm' } })).status, 401);
+  assert.equal((await pool.query('SELECT COUNT(*) AS n FROM payment_branch_reviews WHERE tenant_id=?', [T]))[0][0].n, before, 'nothing was written');
+  const first = await app.call('POST', '/api/admin/payments/pay-ddr-visa/branch-review', { session: dokki, body: { action: 'confirm' } });
+  const second = await app.call('POST', '/api/admin/payments/pay-ddr-visa/branch-review', { session: accountant, body: { action: 'confirm' } });
+  assert.equal(first.body.branchReviewedBy, 'مديرة الدقي');
+  assert.equal(second.body.branchReviewedBy, 'مديرة الدقي', 'the first confirmation stands');
+  assert.equal((await pool.query('SELECT COUNT(*) AS n FROM payment_branch_reviews WHERE tenant_id=? AND payment_id=?', [T, 'pay-ddr-visa']))[0][0].n, 1);
 });
 
 test('the cards count every matching row on the server', { skip }, async () => {

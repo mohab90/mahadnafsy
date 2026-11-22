@@ -20,7 +20,7 @@
  * For each, in one transaction:
  *   - the journal entry it posted is reversed by an entry of its own (ref_type payment_unconfirm) — confirming it again posts it afresh;
  *   - the commission and the instructor's share it earned, still unpaid, are removed (confirming writes them again); a payment whose commission or share a
- *     payroll run already holds is left as it is and listed;
+ *     payroll run already holds is left as it is and listed, and so is one on an item that has an instalment plan (the plan keeps the money it was paid);
  *   - its status becomes pending, its order follows, a certificate it paid for is recounted;
  *   - one row in payment_audit_log and one in financial_audit_log.
  * Access to the course is left as it is.
@@ -74,8 +74,13 @@ async function candidates(db) {
   return rows.filter(row => !isDeskBox(row.payment_method));
 }
 
-/** What would block it: a commission or share a payroll run already holds. */
+/** What would block it: a commission or share a payroll run already holds, or an instalment plan on the item. */
 async function blockerOf(db, paymentId) {
+  // an instalment plan of the item follows the money it was paid (lib/planFollowsMoney.js) and nothing takes a payment back out of it
+  const [plans] = await db.query(
+    `SELECT 1 FROM payments p JOIN installment_plans ip ON ip.tenant_id = p.tenant_id AND ip.subscriber_id = p.subscriber_id
+        AND ip.course_id <=> p.course_id AND ip.bundle_id <=> p.bundle_id WHERE p.tenant_id=? AND p.id=? LIMIT 1`, [TENANT, paymentId]);
+  if (plans.length) return 'الدفعة على بند ليه خطة أقساط — بتتراجع بإيد المحاسب';
   const [commissions] = await db.query('SELECT status FROM crm_commissions WHERE tenant_id=? AND payment_id=?', [TENANT, paymentId]);
   const [fees] = await db.query('SELECT status FROM instructor_fees WHERE tenant_id=? AND source_payment_id=?', [TENANT, paymentId]);
   if (commissions.some(row => PAYROLL_COMMISSION.has(String(row.status).toUpperCase()))) return 'عمولتها داخلة في مسير مرتبات';
@@ -93,7 +98,7 @@ async function snapshot(db, payment) {
   const [fees] = await db.query(
     "SELECT * FROM instructor_fees WHERE tenant_id=? AND source_payment_id=? AND status IN ('pending','approved')", [TENANT, payment.id]);
   const [orders] = await db.query(
-    'SELECT id, status FROM orders WHERE tenant_id=? AND deleted_at IS NULL AND (id=? OR transaction_id=?)',
+    'SELECT id, status, updated_at FROM orders WHERE tenant_id=? AND deleted_at IS NULL AND (id=? OR transaction_id=?)',
     [TENANT, payment.id, payment.transaction_id || payment.id]);
   return { payment, journal, commissions, fees, orders };
 }
@@ -178,7 +183,7 @@ async function putBack(entry) {
       }
     }
     await conn.query('UPDATE payments SET status=?, note=? WHERE id=? AND tenant_id=?', [payment.status, payment.note, payment.id, TENANT]);
-    for (const order of entry.orders) await conn.query('UPDATE orders SET status=? WHERE id=? AND tenant_id=?', [order.status, order.id, TENANT]);
+    for (const order of entry.orders) await conn.query('UPDATE orders SET status=?, updated_at=? WHERE id=? AND tenant_id=?', [order.status, fromBackup(order.updated_at), order.id, TENANT]);
     if (payment.certificate_request_id) await syncCertificateRequest(conn, TENANT, payment.certificate_request_id);
     await logPaymentAudit(payment.id, 'update', 'pending', payment.status, payment.amount, payment.subscriber_id, ACTOR, TENANT, conn, true);
     await logFinancialAudit({
