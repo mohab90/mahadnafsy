@@ -22,6 +22,15 @@ const { clientFacts } = require('./staffClientsView');
 
 // After a write in this process the next list waits for a refresh; without one, a refresh starts behind a list every MAX_AGE_MS (writes by a job, a script or another process).
 const MAX_AGE_MS = 60 * 1000;
+// The longest a list after a write waits for the refresh that holds it.
+const WRITE_WAIT_MS = 3000;
+/** Wait for the promise, but no longer than ms (it goes on behind). */
+const within = (promise, ms) => new Promise(resolve => {
+  if (ms <= 0) { resolve(); return; }
+  const timer = setTimeout(resolve, ms);
+  timer.unref?.();
+  promise.then(() => { clearTimeout(timer); resolve(); }, () => { clearTimeout(timer); resolve(); });
+});
 const REFRESH_DELAY_MS = 1000;
 const CHUNK = 500;
 // Raised whenever clientFacts (lib/staffClientsView.js) keeps something new or reads a rule differently: every client is worked out again.
@@ -175,9 +184,12 @@ async function factsFor(db, { tenantId, ids, shapeLite, catalogue }) {
     // A write since the last refresh began (a payment, an enrolment, a follow-up…): the list waits for the refresh and is drawn from it. It was drawn from
     // what was held and refreshed behind it, at most every ten seconds, so a payment showed only a list or two later (19 Nov 2026, «دفعات مش بتظهر عند خدمة
     // العملاء او بتتأخر»). A refresh already running began before that write and cannot hold it: it is waited for, then one more is made.
+    // Only so long, though (WRITE_WAIT_MS): the comparison is ~1.5 s at 30,000 clients on a quiet server and 3-9 s on a loaded one; past the limit the list is
+    // drawn from what is held, the refresh lands behind it, and the next list after it is drawn from that.
     if (st.scheduled) { clearTimeout(st.scheduled); st.scheduled = null; }
-    if (st.refreshing) await st.refreshing;
-    if (st.startedAt < lastWriteAt) await startRefresh(db, { tenantId, shapeLite, catalogue });
+    const deadline = Date.now() + Number(process.env.CLIENT_FACTS_WRITE_WAIT_MS ?? WRITE_WAIT_MS);
+    if (st.refreshing) await within(st.refreshing, deadline - Date.now());
+    if (st.startedAt < lastWriteAt && !st.refreshing) await within(startRefresh(db, { tenantId, shapeLite, catalogue }), deadline - Date.now());
   } else if (!st.scheduled && !st.refreshing && Date.now() - st.startedAt > MAX_AGE_MS) {
     // a moment later, not beside this list's own queries (the comparison is ~1.5 s of database work at 30,000 clients)
     st.scheduled = setTimeout(() => { st.scheduled = null; startRefresh(db, { tenantId, shapeLite, catalogue }); }, REFRESH_DELAY_MS);
