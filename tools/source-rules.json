@@ -25660,7 +25660,7 @@
    {
     "file": "admin/pages/dashboard/tabs/orders/OrdersAdminView.tsx",
     "must": {
-     "source": "canManage=\\{canManageFinancial && canAcceptDirectly\\}",
+     "source": "canManage=\\{canManageFinancial && canAccept\\} canEdit=\\{canManageFinancial && canAcceptDirectly\\}",
      "flags": ""
     }
    }
