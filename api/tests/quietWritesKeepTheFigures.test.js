@@ -11,7 +11,7 @@ const { isQuietWrite, dropFiguresAfterWrites } = require('../lib/httpApp');
 const { cached, cacheInvalidateLocal } = require('../lib/db');
 
 test('the writes that touch no figure are named, and a real write is not one of them', () => {
-  for (const path of ['/api/me/heartbeat', '/api/me/progress', '/api/lectures/abc-123/view', '/api/push/subscribe', '/api/auth/refresh', '/api/staff/me/preferences', '/api/staff/announcements/7/seen', '/api/admin/hr/staff-messages/mark-read', '/api/me/heartbeat?x=1']) {
+  for (const path of ['/api/me/heartbeat', '/api/me/progress', '/api/lectures/abc-123/view', '/api/push/subscribe', '/api/auth/refresh', '/api/staff/me/preferences', '/api/staff/announcements/7/seen', '/api/admin/hr/staff-messages/mark-read', '/api/me/heartbeat?x=1', '/api/public/funnel-step']) {
     assert.equal(isQuietWrite(path), true, path);
   }
   for (const path of ['/api/admin/leads', '/api/admin/leads/abc/status', '/api/leads-public', '/api/admin/payments', '/api/me/orders', '/api/me/payment-proofs', '/api/admin/team-inbox/threads/1/reply', '/api/me/tickets', '/api/orders/reserve']) {
