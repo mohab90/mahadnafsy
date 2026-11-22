@@ -37,9 +37,9 @@ export function NpsTrendAndSatisfaction({ trend, satisfaction, promoters, passiv
           </div>
           <div className="space-y-2">
             {[
-              { label: 'Promoters', value: promoters, total, color: 'bg-green-500', textColor: 'text-green-700' },
-              { label: 'Passives', value: passives, total, color: 'bg-yellow-400', textColor: 'text-yellow-700' },
-              { label: 'Detractors', value: detractors, total, color: 'bg-red-400', textColor: 'text-red-700' },
+              { label: 'محبون', value: promoters, total, color: 'bg-green-500', textColor: 'text-green-700' },
+              { label: 'محايدون', value: passives, total, color: 'bg-yellow-400', textColor: 'text-yellow-700' },
+              { label: 'ناقدون', value: detractors, total, color: 'bg-red-400', textColor: 'text-red-700' },
             ].map(row => (
               <div key={row.label} className="flex items-center gap-2">
                 <span className="text-xs w-20 text-gray-500">{row.label}</span>

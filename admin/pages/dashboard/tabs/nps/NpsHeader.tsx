@@ -13,15 +13,15 @@ export function NpsHeader({ nps, promoters, passives, detractors, total }: { nps
           </div>
           <div className="text-center bg-white/20 rounded-2xl px-8 py-3">
             <div className="text-6xl font-black">{nps}</div>
-            <div className="text-sm text-white/80 mt-1">NPS Score</div>
+            <div className="text-sm text-white/80 mt-1">مؤشر رضا العملاء</div>
             <div className="text-xs bg-white/20 rounded-full px-3 py-0.5 mt-1">{look.label}</div>
           </div>
         </div>
         <div className="grid grid-cols-3 gap-3 mt-4">
           {[
-            { label: 'Promoters (محبون)', value: promoters, pct: percentOf(promoters, total), icon: '😍', bg: 'bg-green-500/30' },
-            { label: 'Passives (محايدون)', value: passives, pct: percentOf(passives, total), icon: '😐', bg: 'bg-yellow-500/30' },
-            { label: 'Detractors (ناقدون)', value: detractors, pct: percentOf(detractors, total), icon: '😞', bg: 'bg-red-500/30' },
+            { label: 'محبون', value: promoters, pct: percentOf(promoters, total), icon: '😍', bg: 'bg-green-500/30' },
+            { label: 'محايدون', value: passives, pct: percentOf(passives, total), icon: '😐', bg: 'bg-yellow-500/30' },
+            { label: 'ناقدون', value: detractors, pct: percentOf(detractors, total), icon: '😞', bg: 'bg-red-500/30' },
           ].map(s => (
             <div key={s.label} className={`${s.bg} rounded-xl p-3 text-center`}>
               <div className="text-2xl font-black">{s.value} <span className="text-base font-bold">({s.pct}%)</span></div>
