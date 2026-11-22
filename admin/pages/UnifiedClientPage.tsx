@@ -6,34 +6,28 @@
  *   LEFT sidebar  → full client data + actions (edit / pay / grant / contact / convert)
  *   RIGHT main    → overview tab first, then contextual tabs
  */
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useBranches } from '../hooks/useBranches';
 import { useGoBack } from '../lib/useGoBack';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   
   CreditCard, 
 } from 'lucide-react';
-import { useSiteData, useEnsureLectures, useEnsureSiteLists } from '../context/SiteDataContext';
+import { useSiteData } from '../context/SiteDataContext';
 import { clientStanding } from './unified-client/constants';
-import { useLinkedRecords } from './unified-client/useLinkedRecords';
 import { confirmDialog } from '../../shared/ui/confirmDialog';
 import { useUnifiedClientActiveTab, type UnifiedClientTab } from './unified-client/useUnifiedClientActiveTab';
 import { buildUnifiedClientTabs, UnifiedClientTabs } from './unified-client/UnifiedClientTabs';
-import { useUnifiedClientPaymentProofs } from './unified-client/useUnifiedClientPaymentProofs';
 import { useUnifiedClientPermissions } from './unified-client/useUnifiedClientPermissions';
-import { useUnifiedClientEditState } from './unified-client/useUnifiedClientEditState';
-import { useUnifiedClientCommunications } from './unified-client/useUnifiedClientCommunications';
-import { useSavedContacts } from './unified-client/useSavedContacts';
-import { useUnifiedClientCourseAccess } from './unified-client/useUnifiedClientCourseAccess';
-import { useUnifiedClientPayments } from './unified-client/useUnifiedClientPayments';
-import { useUnifiedClientLifecycleActions } from './unified-client/useUnifiedClientLifecycleActions';
+import { useUnifiedClientRecord } from './unified-client/useUnifiedClientRecord';
+import { useUnifiedClientDesk } from './unified-client/useUnifiedClientDesk';
 import { UnifiedClientHeroHeader } from './unified-client/UnifiedClientHeroHeader';
 import UnifiedClientSidebar from './unified-client/UnifiedClientSidebar';
 import { UnifiedClientPaymentsTab } from './unified-client/UnifiedClientPaymentsTab';
 import { OverdueInstallmentsBanner } from './unified-client/OverdueInstallmentsBanner';
-import { clientIdentity, clientLinkOf, consultationsOf, heroFigures, mergeCommunications, payIntent, roundsOfClient } from './unified-client/clientDerived';
-import { LeadItem, SubscriberItem, CommunicationRecord, UserSessionData } from '../types';
+import { clientLinkOf, heroFigures } from './unified-client/clientDerived';
+import { LeadItem, SubscriberItem } from '../types';
 import { useToast } from '../../shared/ui/Toast';
 import { cairoDay } from '../../shared/cairoDate';
 import { phoneShown } from '../../shared/phoneDisplay';
@@ -62,70 +56,42 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   const navigate = useNavigate(); const goBack = useGoBack();
   // Same list every other screen shows — see hooks/useBranches.
   const branchOptions = useBranches();
-  const {
-    courses, bundles, staffMembers, isAdmin, authUser, currentStaff,
-    updateLead, deleteLead, addSubscriber, updateSubscriber, deleteSubscriber,
-    recordSubscriberPayment, reloadLeads, reloadSubscribers,
-    getCourseLectures, daqqiRounds, consultations, content,
-  } = useSiteData();
-
-  // Lectures are not loaded at login any more — the client's progress is «شاهد N من M محاضرة», and M comes from here.
-  useEnsureLectures();
-  useEnsureSiteLists(['daqqiRounds', 'consultations']); // nor this, since 11 Oct 2026 (siteLists.ts); the linked lead/client are the server's (useLinkedRecords)
+  const { courses, bundles, isAdmin, currentStaff, deleteLead, updateSubscriber, deleteSubscriber, reloadSubscribers, getCourseLectures } = useSiteData();
 
   const { isCustomerService, isOnlineManager, canManageCourseAccess, canSeeCourses, canCorrectPayments, canSeeProofs, canDelete, canEditCertificateData } = useUnifiedClientPermissions({ isAdmin, currentStaff });
 
   const isSub = !!subscriber;
-  const { name: clientName, phone: clientPhone, email: clientEmail, code: clientCode, branch: clientBranch } = clientIdentity(subscriber, lead);
-
-  // ── link between lead ↔ subscriber ──────────────────────────────────────
-  const { linkedSub, linkedLead } = useLinkedRecords(lead, subscriber);
+  // Who the page is about and what is known of them (useUnifiedClientRecord.ts).
+  const {
+    clientName, clientPhone, clientEmail, clientCode, clientBranch, linkedSub, linkedLead, allComms, rememberSavedContact, subConsults, subDaqqiRounds,
+  } = useUnifiedClientRecord(lead, subscriber);
 
   // ── tabs ──────────────────────────────────────────────────────────────────
   const { activeTab, setActiveTab } = useUnifiedClientActiveTab();
-  // scroll to section from navigation state (e.g. 📅 button in Dashboard)
   // ── copy code ──────────────────────────────────────────────────────────────
   const { show: toastShow } = useToast();
   const notify = React.useCallback(
     (type: 'success' | 'error' | 'info', text: string) => toastShow(text, type), [toastShow]);
   const [codeCopied, setCodeCopied] = useState(false);
-  // ── session / activity stats — no longer tracked from Firestore ──────────
-  const sessionData: UserSessionData | null = null;
+
+  // What the page does to the record: the edit tab, the contacts, the payment screen, the course access, the certificates and the receipts (useUnifiedClientDesk.ts).
+  const { edit, comms, contact, payments: paymentState, access, lifecycle, proofs: proofState } = useUnifiedClientDesk({
+    lead, subscriber, clientCode, linkedSub, activeTab, setActiveTab, isOnlineManager, canSeeProofs, canEditCertificateData, notify,
+  });
   const {
-    editing, setEditing, isSaving, setIsSaving, leadDraft, setLeadDraft,
-    subDraft, setSubDraft, credNewPassword, setCredNewPassword, credMsg, setCredMsg,
+    editing, setEditing, isSaving, leadDraft, setLeadDraft, subDraft, setSubDraft, credNewPassword, setCredNewPassword, credMsg, setCredMsg,
     currentPassword, currentPasswordLoading, showCurrentPassword, setShowCurrentPassword,
     showNewPassword, setShowNewPassword, accountDiag, setAccountDiag,
     accountDiagLoading, setAccountDiagLoading, createAccLoading, setCreateAccLoading,
     createAccMsg, setCreateAccMsg, salesStaffList, csStaffList,
     handleSaveLeadEdit, handleSaveSubEdit,
-  } = useUnifiedClientEditState({
-    activeTab, lead, subscriber, staffMembers, isAdmin, isOnlineManager,
-    updateLead, updateSubscriber, reloadSubscribers,
-  });
-
+  } = edit;
   const {
     showAddComm, setShowAddComm, newComm, setNewComm,
     showContactPopup, setShowContactPopup, contactPopupDraft, setContactPopupDraft,
     quickNote, saveQuickNote, handleSaveComm, handleSaveContactPopup, handleDeleteComm,
-  } = useUnifiedClientCommunications({
-    lead, subscriber, clientCode, isSaving, setIsSaving, updateLead, updateSubscriber,
-  });
-  // A client's contacts are rows with their author (ClientContactLog); a lead keeps its own log.
-  const [contactDialogOpen, setContactDialogOpen] = useState(false);
-  const openContact = React.useCallback(() => { if (subscriber) setContactDialogOpen(true); else setShowAddComm(true); }, [subscriber, setShowAddComm]);
-  // «تواصل» in a client list lands here with the form already open.
-  const location = useLocation();
-  useEffect(() => { if ((location.state as { addCommunication?: boolean } | null)?.addCommunication) openContact(); }, [location.state, openContact]);
-
-  // ?pay=cert:<request> (the certificates desk) or ?pay=now («حجز / دفع» in «بحث») opens the payment screen.
-  const hasSubscriber = !!subscriber; const hasLead = !!lead;
-  const intent = React.useMemo(() => payIntent(location.search, hasSubscriber, hasLead), [location.search, hasSubscriber, hasLead]);
-  const paymentState = useUnifiedClientPayments({
-    lead, subscriber, subscribers: linkedSub ? [linkedSub] : [], staffMembers, currentStaff, authUser, courses, bundles,
-    isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
-    reloadLeads, reloadSubscribers,
-  });
+  } = comms;
+  const { dialogOpen: contactDialogOpen, setDialogOpen: setContactDialogOpen, open: openContact } = contact;
   const {
     setShowLeadPayForm,
     subInstallmentPlans,
@@ -133,50 +99,22 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
     leadPayments, leadPaidEGP, enrolledCourse, leadRemaining, todayStr: _todayStr, soon3Str: _soon3Str,
     subHistory, subPaidTotals,
     settlementCurrency, settlementLabel,
-    openSubscriberPaymentForm,
-    openLeadPaymentForm,
     showLeadPayForm, leadPayDraft, setLeadPayDraft, handleAddLeadPayment,
     showPayDetailModal, setShowPayDetailModal, otherPaidTotals, subRemainingEGP, confirmedHistory, bookingMap,
   } = paymentState;
-  const openedCertificatePayment = React.useRef(false);
-  useEffect(() => {
-    if (!intent || openedCertificatePayment.current) return;
-    openedCertificatePayment.current = true;
-    setActiveTab('payments');
-    if (intent.kind === 'certificate') openSubscriberPaymentForm({ draft: { paymentType: 'certificate', certReqId: intent.certReqId, bookingType: 'installment' } });
-    else if (subscriber) openSubscriberPaymentForm();
-    else openLeadPaymentForm();
-  }, [intent, subscriber, lead, setActiveTab, openSubscriberPaymentForm, openLeadPaymentForm]);
-
   const {
     showAccessModal, setShowAccessModal, showGrantFromCourses, setShowGrantFromCourses,
     grantFromCourseId, setGrantFromCourseId, accessSaving, accessMsg,
     accessPresets, setAccessPresets, manualLimitDraft, setManualLimitDraft,
     getPreset, applyAccessLevel,
-  } = useUnifiedClientCourseAccess({ subscriber, content, reloadSubscribers });
-
+  } = access;
   const {
     viewCertId, setViewCertId, certificateDataModal, openCertificateData,
     showConvertModal, setShowConvertModal, convertCourseId, setConvertCourseId,
     convertAccessMode, setConvertAccessMode, convertPartialCount, setConvertPartialCount,
     promoCopied, setPromoCopied, subCerts, activeSubCerts, extraReqs,
     handleConvert, handleGeneratePromo, handleCertificateLifecycle,
-  } = useUnifiedClientLifecycleActions({
-    lead, subscriber, isSaving, setIsSaving, setLeadDraft,
-    updateLead, reloadLeads, reloadSubscribers, certificateData: { allowed: canEditCertificateData && isSub, notify },
-  });
-
-  // ── payment proofs (client-uploaded receipts) ─────────────────────────────
-  const proofState = useUnifiedClientPaymentProofs({
-    isSubscriber: isSub && canSeeProofs,
-    subscriber,
-    reloadSubscribers,
-  });
-
-  const { pending: savedContacts, remember: rememberSavedContact } = useSavedContacts(subscriber?.id, subscriber?.communications || []);
-  const allComms: CommunicationRecord[] = mergeCommunications(lead, subscriber, savedContacts);
-  const subConsults = consultationsOf(consultations, clientName, clientPhone);
-  const subDaqqiRounds = roundsOfClient(daqqiRounds, subscriber?.id);
+  } = lifecycle;
 
   // ─────────────────────────────── JSX ──────────────────────────────────────
   const tabs = buildUnifiedClientTabs({
