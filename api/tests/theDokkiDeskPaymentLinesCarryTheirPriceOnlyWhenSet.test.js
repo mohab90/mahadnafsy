@@ -41,3 +41,11 @@ test('a bundle is priced from the bundle, and extra items become their own lines
   assert.equal(lines[0].courseExpected, 1500);
   assert.deepEqual([lines[1].amount, lines[1].paymentType, lines[1].branch], [40, 'CERTIFICATE', 'DAQQI']);
 });
+
+// The desk's «خصم %» is worked out from the catalogue the screen hands in. It read window.__courses and window.__bundles, which nothing ever set, so a
+// discount went into the note only and the client was left owing the full price (found 21 Nov 2026).
+test('the Dokki desk hands the builder the catalogue it holds, not a global nothing sets', () => {
+  const screen = require('node:fs').readFileSync(path.join(ROOT, 'admin', 'pages', 'dashboard', 'tabs', 'DaqqiScheduleTab.tsx'), 'utf8');
+  assert.doesNotMatch(screen, /__courses|__bundles/);
+  assert.match(screen, /buildDaqqiPaymentEntries\(daqqiPayDraft, amount, physicalBranch\.key, \{ courses, bundles \}\)/);
+});

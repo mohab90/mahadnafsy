@@ -10,7 +10,6 @@ import type {
   DaqqiDayOfWeek, DaqqiRound, DaqqiTimeSlot,
   PaymentHistoryEntry, PaymentItemType, CommunicationRecord,
   SubscriberItem,
-  Bundle, Course,
 } from '../../../types';
 import { DaqqiScheduleHeader } from './daqqi/DaqqiScheduleHeader';
 import DokkiCertificateRequestsPanel from './DokkiCertificateRequestsPanel';
@@ -286,10 +285,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     const daqqiPayDraft = submitted;
     const amount = Number(daqqiPayDraft.amount);
     if (!amount || amount <= 0) return;
-    const entries = buildDaqqiPaymentEntries(daqqiPayDraft, amount, physicalBranch.key, {
-      courses: (window as Window & { __courses?: Course[] }).__courses || [],
-      bundles: (window as Window & { __bundles?: Bundle[] }).__bundles || [],
-    });
+    const entries = buildDaqqiPaymentEntries(daqqiPayDraft, amount, physicalBranch.key, { courses, bundles });
     // The server decides what is confirmed as it is typed: only cash into the Dokki box (14 Nov 2026). The message follows its answer, not the account's role.
     let waitingForReview = false;
     try {
