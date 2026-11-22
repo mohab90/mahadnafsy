@@ -135,15 +135,16 @@ test('customer service, the accountant (with the transfer) and another admin con
   assert.equal(noLink.body.code, 'TRANSFER_REQUIRED');
 });
 
-test('a manager confirms only counted cash: a rep\'s cash payment, yes; a rep\'s transfer, no', { skip }, async () => {
+test('the branch manager confirms no waiting payment at all (22 Nov 2026): not a rep\'s cash, not a rep\'s transfer', { skip }, async () => {
   const cash = await record(who.rep, 'كاش');
   assert.equal(await statusOf(cash.body.id), 'pending');
-  const confirmed = await confirm(who.dokki, cash.body.id);
-  assert.equal(confirmed.status, 200, confirmed.text);
+  const refusedCash = await confirm(who.dokki, cash.body.id);
+  assert.equal(refusedCash.status, 403, refusedCash.text);
+  assert.equal(refusedCash.body.code, 'BRANCH_MANAGER_NO_APPROVAL');
   const transfer = await record(who.rep, 'انستا باي');
   const refused = await confirm(who.dokki, transfer.body.id);
   assert.equal(refused.status, 403, refused.text);
-  assert.equal(refused.body.code, 'CONFIRM_ROLE_REQUIRED');
+  assert.equal(await statusOf(cash.body.id), 'pending');
 });
 
 // 19 Nov 2026, «حجوزات نشوى: خزنة الدقي وفيزا الدقي بس هما اللي بيتأكدوا على طول. أي انستا باي أو فودافون كاش يروح للمراجعة والربط». A box named after the Dokki

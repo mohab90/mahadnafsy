@@ -103,13 +103,9 @@ test('the accountant, customer service, the admin and the manager each see every
   }
 });
 
-test('the Dokki manager sees every waiting payment of the Dokki branch', { skip }, async () => {
-  const tab = await reviewTab(who.dokki);
+test('the Dokki manager is not given the waiting queue (22 Nov 2026): the list holds only the desk boxes, none of them waiting here', { skip }, async () => {
   const list = await reviewList(who.dokki);
-  for (const way of ['dokkiManual', 'instalment', 'certificate']) {
-    assert.ok(tab.includes(born[way]), `${way} is in the tab`);
-    assert.ok(list.includes(born[way]), `${way} is in the list`);
-  }
+  for (const way of ['dokkiManual', 'instalment', 'certificate']) assert.equal(list.includes(born[way]), false, `${way} is not in his list`);
 });
 
 test('a collection officer sees the waiting payments of the clients they hold, as the same rows in both lists', { skip }, async () => {
