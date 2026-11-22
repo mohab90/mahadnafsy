@@ -123,7 +123,10 @@ test('the fixture covers every tab, market and follow-up state', () => {
   for (const [tab, count] of Object.entries(online.tabCounts)) assert.ok(count > 0, `online tab ${tab}`);
   for (const [chip, count] of Object.entries(online.followCounts)) assert.ok(count > 0, `follow ${chip}`);
   for (const market of ['local', 'saudi', 'intl']) assert.ok(online.figures[market] > 0, `market ${market}`);
-  assert.ok(online.figures.today > 0 && online.figures.week > online.figures.today && online.figures.month > 0 && online.figures.remaining > 0);
+  // the week starts on Sunday: that day it holds exactly what today holds, every other day it holds more
+  assert.ok(online.figures.today > 0 && online.figures.month > 0 && online.figures.remaining > 0);
+  if (WEEK_START === TODAY) assert.ok(online.figures.week >= online.figures.today);
+  else assert.ok(online.figures.week > online.figures.today);
   const dokki = oracle.buildView(clients, filtersOf({ view: 'active' }, true), context({ dokki: { branch: 'DAQQI', rounds } }));
   for (const [tab, count] of Object.entries(dokki.tabCounts)) assert.ok(count > 0, `dokki tab ${tab}`);
 });
