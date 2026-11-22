@@ -21,28 +21,38 @@ const num = (value: number) => value.toLocaleString('ar-EG-u-nu-latn', { maximum
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'حصل خطأ');
 const API = '/admin/finance/paymob-settlements';
 
-export function PaymobSettlementsPanel({ canManage, onChanged }: { canManage: boolean; onChanged: () => void }) {
+/** The settlements overview and the boxes a payout can go to. `error` is a refused or lost overview: said on the screen, never a blank one. */
+export function usePaymobSettlements() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [boxes, setBoxes] = useState<string[]>([]);
-  const [bank, setBank] = useState('');
-  const [auto, setAuto] = useState(false);
-  const [busy, setBusy] = useState('');
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [table, setTable] = useState<Table | null>(null);
-  const [fileName, setFileName] = useState('');
-  const [preview, setPreview] = useState<{ rows: PreviewRow[]; skipped: Skipped[] } | null>(null);
-
+  const [error, setError] = useState('');
   const load = useCallback(async () => {
-    try {
-      const next = await mysqlAdmin.adminGet<Overview>(API);
-      setOverview(next); setBank(next.settings.bank_box); setAuto(next.settings.auto_pull);
-    } catch (error) { setMessage({ ok: false, text: errorText(error) }); }
+    try { setOverview(await mysqlAdmin.adminGet<Overview>(API)); setError(''); }
+    catch (failure) { setError(errorText(failure)); }
   }, []);
   useEffect(() => {
     void load();
     mysqlAdmin.adminGet<BoxOption[]>('/admin/finance/box-options')
       .then(list => setBoxes([...new Set((Array.isArray(list) ? list : []).filter(box => box.method !== 'Paymob').map(box => box.method))]), () => undefined);
   }, [load]);
+  return { overview, boxes, error, load };
+}
+
+export function PaymobSettlementsPanel({ canManage, onChanged, useSettlements = usePaymobSettlements }: { canManage: boolean; onChanged: () => void; useSettlements?: typeof usePaymobSettlements }) {
+  const { overview, boxes, error: loadError, load: reload } = useSettlements();
+  // What was typed into the two settings is kept until the overview is read again, which puts the saved values back.
+  const [bankEdit, setBankEdit] = useState<string | null>(null);
+  const [autoEdit, setAutoEdit] = useState<boolean | null>(null);
+  const bank = bankEdit ?? overview?.settings.bank_box ?? '';
+  const auto = autoEdit ?? overview?.settings.auto_pull ?? false;
+  const setBank = (value: string) => setBankEdit(value);
+  const setAuto = (value: boolean) => setAutoEdit(value);
+  const [busy, setBusy] = useState('');
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [table, setTable] = useState<Table | null>(null);
+  const [fileName, setFileName] = useState('');
+  const [preview, setPreview] = useState<{ rows: PreviewRow[]; skipped: Skipped[] } | null>(null);
+  const load = async () => { await reload(); setBankEdit(null); setAutoEdit(null); };
 
   const run = async (key: string, work: () => Promise<void>) => {
     setBusy(key); setMessage(null);
@@ -78,7 +88,7 @@ export function PaymobSettlementsPanel({ canManage, onChanged }: { canManage: bo
     await load(); onChanged();
   });
 
-  if (!overview) return null;
+  if (!overview) return loadError ? <p role="alert" className="rounded-xl bg-red-50 px-3 py-3 text-xs font-bold text-red-700">تعذر تحميل تسويات Paymob: {loadError}</p> : null;
   const fresh = preview?.rows.filter(row => row.state === 'new') || [];
   const field = 'rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-emerald-400';
   return (

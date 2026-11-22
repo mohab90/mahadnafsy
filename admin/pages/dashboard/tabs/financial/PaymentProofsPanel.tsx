@@ -205,7 +205,7 @@ export function PaymentProofsPanel({
                           <td colSpan={7} className="bg-gray-50 p-3">
                             <div className="grid gap-3 md:grid-cols-[240px_1fr]">
                               {proofImages[proof.id] ? (
-                                <img src={proofImages[proof.id]} alt="receipt" className="max-h-56 w-full rounded-lg border border-gray-200 object-contain" />
+                                <img src={proofImages[proof.id]} alt="صورة الإيصال" className="max-h-56 w-full rounded-lg border border-gray-200 object-contain" />
                               ) : <div>{proof.proof_url ? <TransferProofLink url={proof.proof_url} className="px-3 py-2 text-xs" /> : null}</div>}
                               <div className="space-y-2">
                                 {proof.reviewer_note && <p className="rounded-lg bg-white px-3 py-2 text-xs text-gray-600">ملاحظة المراجع: {proof.reviewer_note}</p>}

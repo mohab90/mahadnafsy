@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
@@ -10,28 +10,44 @@ type AuditRow = {
   actor: string; created_at: string;
 };
 
-export function AuditLogPanel() {
-  const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
-  const [auditTotal, setAuditTotal] = useState(0);
-  const [auditPage, setAuditPage] = useState(1);
-  const [auditLoading, setAuditLoading] = useState(false);
+const PAGE = 50;
+/** A payment's status as the accountant reads it (payments.status is paid / pending / failed / refunded). */
+const STATUS_AR: Record<string, string> = { paid: 'مدفوع', pending: 'معلق', failed: 'فشل', refunded: 'مسترجع' };
+export const statusAr = (status: string) => STATUS_AR[status] || 'حالة أخرى';
+
+export type AuditFilters = { action: string; dateFrom: string; dateTo: string };
+
+/** The log a page at a time (GET /admin/payment-audit). It is read on opening, again by «بحث» and the pager; `failed` is a refused or lost answer, which is not «no records». */
+export function useAuditLog(filters: AuditFilters) {
+  const [rows, setRows] = useState<AuditRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const load = async (pageNumber = 1) => {
+    setLoading(true); setFailed(false);
+    try {
+      const params = new URLSearchParams({ page: String(pageNumber), limit: String(PAGE) });
+      if (filters.action) params.set('action', filters.action);
+      if (filters.dateFrom) params.set('dateFrom', filters.dateFrom);
+      if (filters.dateTo) params.set('dateTo', filters.dateTo);
+      const data = await mysqlAdmin.adminGet<{ total: number; rows: AuditRow[] }>(`/admin/payment-audit?${params}`);
+      setRows(data.rows || []);
+      setTotal(data.total || 0);
+      setPage(pageNumber);
+    } catch { setFailed(true); } finally { setLoading(false); }
+  };
+  // Once on opening: the screen used to say «لا توجد سجلات تدقيق» until «بحث» was pressed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(1); }, []);
+  return { rows, total, page, loading, failed, load };
+}
+
+export function AuditLogPanel({ useLog = useAuditLog }: { useLog?: typeof useAuditLog } = {}) {
   const [auditActionFilter, setAuditActionFilter] = useState('');
   const [auditDateFrom, setAuditDateFrom] = useState('');
   const [auditDateTo, setAuditDateTo] = useState('');
-
-  const loadAuditLog = async (page = 1) => {
-    setAuditLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(page), limit: '50' });
-      if (auditActionFilter) params.set('action', auditActionFilter);
-      if (auditDateFrom) params.set('dateFrom', auditDateFrom);
-      if (auditDateTo) params.set('dateTo', auditDateTo);
-      const data = await mysqlAdmin.adminGet<{ total: number; rows: AuditRow[] }>(`/admin/payment-audit?${params}`);
-      setAuditRows(data.rows || []);
-      setAuditTotal(data.total || 0);
-      setAuditPage(page);
-    } catch { /* silently fail */ } finally { setAuditLoading(false); }
-  };
+  const { rows: auditRows, total: auditTotal, page: auditPage, loading: auditLoading, failed, load: loadAuditLog } = useLog({ action: auditActionFilter, dateFrom: auditDateFrom, dateTo: auditDateTo });
 
   return (
     <div className="space-y-4">
@@ -75,6 +91,8 @@ export function AuditLogPanel() {
       <div className="bg-white border border-gray-200 rounded-2xl overflow-x-auto shadow-sm">
         {auditLoading ? (
           <div className="flex items-center justify-center py-16"><span className="w-8 h-8 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin" /></div>
+        ) : failed ? (
+          <p role="alert" className="text-sm font-bold text-red-700 text-center py-10">تعذر تحميل سجل التدقيق — اضغط بحث وحاول تاني</p>
         ) : auditRows.length === 0 ? (
           <p className="text-sm text-gray-400 text-center py-10">لا توجد سجلات تدقيق</p>
         ) : (
@@ -103,11 +121,11 @@ export function AuditLogPanel() {
                       {row.action === 'create' ? 'إنشاء' : row.action === 'update' ? 'تعديل' : 'حذف'}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-gray-500 text-xs">{row.old_status || '—'}</td>
+                  <td className="px-4 py-3 text-gray-500 text-xs">{row.old_status ? statusAr(row.old_status) : '—'}</td>
                   <td className="px-4 py-3 text-xs">
                     {row.new_status ? (
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full font-bold ${row.new_status === 'paid' ? 'bg-emerald-100 text-emerald-700' : row.new_status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600'}`}>
-                        {row.new_status}
+                        {statusAr(row.new_status)}
                       </span>
                     ) : '—'}
                   </td>
@@ -120,14 +138,14 @@ export function AuditLogPanel() {
         )}
       </div>
 
-      {auditTotal > 50 && (
+      {auditTotal > PAGE && (
         <div className="flex items-center justify-center gap-3">
           <button onClick={() => loadAuditLog(auditPage - 1)} disabled={auditPage <= 1 || auditLoading}
             className="px-4 py-2 rounded-xl text-sm font-bold bg-gray-100 text-gray-600 hover:bg-gray-200 transition disabled:opacity-40">
             السابق
           </button>
-          <span className="text-sm text-gray-500">صفحة {auditPage} من {Math.ceil(auditTotal / 50)}</span>
-          <button onClick={() => loadAuditLog(auditPage + 1)} disabled={auditPage >= Math.ceil(auditTotal / 50) || auditLoading}
+          <span className="text-sm text-gray-500">صفحة {auditPage} من {Math.ceil(auditTotal / PAGE)}</span>
+          <button onClick={() => loadAuditLog(auditPage + 1)} disabled={auditPage >= Math.ceil(auditTotal / PAGE) || auditLoading}
             className="px-4 py-2 rounded-xl text-sm font-bold bg-gray-100 text-gray-600 hover:bg-gray-200 transition disabled:opacity-40">
             التالي
           </button>

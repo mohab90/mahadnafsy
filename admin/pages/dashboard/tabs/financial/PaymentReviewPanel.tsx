@@ -37,50 +37,41 @@ const paymentTypeLabels: Record<PaymentItemType, string> = {
 interface Props {
   notify: NotifyFn;
   branchFilter?: string;
+  /** The data hooks; a test hands in ones that answer with known rows. */
+  useReview?: typeof usePaymentReview;
+  useBoxes?: typeof useReviewBoxes;
   reloadSubscribers: () => Promise<void>;
   actorEmail?: string | null;
   sarRate: number;
   usdRate: number;
 }
 
-export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, actorEmail, sarRate, usdRate }: Props) {
-  const toEGP = (amt: number, cur: string) => cur === 'EGP' ? amt : cur === 'SAR' ? amt * sarRate : amt * usdRate;
+export type ReviewFilters = { status: 'all' | 'pending' | 'paid' | 'failed'; type: string; search: string; dateFrom: string; dateTo: string; branchReview: '' | 'done' | 'waiting' };
 
-  const [reviewStatusFilter, setReviewStatusFilter] = useState<'all' | 'pending' | 'paid' | 'failed'>('all');
-  const [reviewTypeFilter, setReviewTypeFilter] = useState('');
-  const [reviewSearch, setReviewSearch] = useState('');
-  const [reviewDateFrom, setReviewDateFrom] = useState('');
-  const [reviewDateTo, setReviewDateTo] = useState('');
-  const [reviewActionLoading, setReviewActionLoading] = useState('');
-  const [serverReviewRows, setServerReviewRows] = useState<ReviewPayment[]>([]);
-  const [reviewTotal, setReviewTotal] = useState(0);
-  const [reviewLoading, setReviewLoading] = useState(false);
+/**
+ * The payments to review (GET /admin/payments/review): the server filters, pages (200) and sums; `rows` can be edited in place after a confirm or a note.
+ * `failed` is a refused or lost answer, which is not «no payments match».
+ */
+export function usePaymentReview(filters: ReviewFilters, branchFilter: string | undefined, deskMode: boolean) {
+  const [rows, setRows] = useState<ReviewPayment[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [summary, setSummary] = useState<ReviewSummary>(NO_SUMMARY);
-  // 19 Nov 2026: the Dokki books review only the Dokki cash box and the Dokki visa, confirm each against the receipts or note it; the accountant's
-  // review shows what the branch confirmed.
-  const deskMode = branchFilter === 'daqqi';
-  const [branchReviewFilter, setBranchReviewFilter] = useState<'' | 'done' | 'waiting'>('');
-  const [noteDraft, setNoteDraft] = useState<{ id: string; text: string } | null>(null);
-  // Method chosen at the moment of confirming, for rows stored without one.
-  const [approveMethod, setApproveMethod] = useState<Record<string, string>>({});
-  const { content } = useStaticData();
-  // What الإعدادات lists, plus every box with money against it.
-  const paymentBoxes = usePaymentBoxes(content['finance.payment_methods']);
-
   useEffect(() => {
     let cancelled = false;
     const loadReview = async () => {
-      setReviewLoading(true);
+      setLoading(true); setFailed(false);
       try {
         const params = new URLSearchParams({ page: '1', limit: '200' });
-        params.set('status', reviewStatusFilter);
-        if (reviewTypeFilter) params.set('paymentType', reviewTypeFilter);
-        if (reviewDateFrom) params.set('dateFrom', reviewDateFrom);
-        if (reviewDateTo) params.set('dateTo', reviewDateTo);
-        if (reviewSearch.trim()) params.set('search', reviewSearch.trim());
+        params.set('status', filters.status);
+        if (filters.type) params.set('paymentType', filters.type);
+        if (filters.dateFrom) params.set('dateFrom', filters.dateFrom);
+        if (filters.dateTo) params.set('dateTo', filters.dateTo);
+        if (filters.search.trim()) params.set('search', filters.search.trim());
         if (branchFilter) params.set('branch', branchFilter);
         if (deskMode) params.set('desk', '1');
-        if (branchReviewFilter) params.set('branchReview', branchReviewFilter);
+        if (filters.branchReview) params.set('branchReview', filters.branchReview);
         const data = await mysqlAdmin.adminGet<{ total: number; summary?: ReviewSummary; rows: Array<Record<string, unknown>> }>(
           `/admin/payments/review?${params.toString()}`
         );
@@ -113,18 +104,47 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
           branchReviewNote: p.branchReviewNote ? String(p.branchReviewNote) : undefined,
           branchNotedBy: p.branchNotedBy ? String(p.branchNotedBy) : undefined,
         } as ReviewPayment));
-        setServerReviewRows(rows);
+        setRows(rows);
         setSummary(data.summary || NO_SUMMARY);
-        setReviewTotal(Number(data.total) || rows.length);
+        setTotal(Number(data.total) || rows.length);
       } catch {
-        if (!cancelled) { setServerReviewRows([]); setReviewTotal(0); setSummary(NO_SUMMARY); }
+        if (!cancelled) { setRows([]); setTotal(0); setSummary(NO_SUMMARY); setFailed(true); }
       } finally {
-        if (!cancelled) setReviewLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
-    const t = window.setTimeout(loadReview, reviewSearch.trim() ? 350 : 0);
+    const t = window.setTimeout(loadReview, filters.search.trim() ? 350 : 0);
     return () => { cancelled = true; window.clearTimeout(t); };
-  }, [reviewStatusFilter, reviewTypeFilter, reviewDateFrom, reviewDateTo, reviewSearch, branchFilter, deskMode, branchReviewFilter]);
+  }, [filters.status, filters.type, filters.dateFrom, filters.dateTo, filters.search, branchFilter, deskMode, filters.branchReview]);
+  return { rows, setRows, total, summary, loading, failed };
+}
+
+/** The boxes a payment can be settled into: what الإعدادات lists, plus every box with money against it. */
+export function useReviewBoxes() {
+  const { content } = useStaticData();
+  return usePaymentBoxes(content['finance.payment_methods']);
+}
+
+export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, actorEmail, sarRate, usdRate, useReview = usePaymentReview, useBoxes = useReviewBoxes }: Props) {
+  const toEGP = (amt: number, cur: string) => cur === 'EGP' ? amt : cur === 'SAR' ? amt * sarRate : amt * usdRate;
+
+  const [reviewStatusFilter, setReviewStatusFilter] = useState<'all' | 'pending' | 'paid' | 'failed'>('all');
+  const [reviewTypeFilter, setReviewTypeFilter] = useState('');
+  const [reviewSearch, setReviewSearch] = useState('');
+  const [reviewDateFrom, setReviewDateFrom] = useState('');
+  const [reviewDateTo, setReviewDateTo] = useState('');
+  const [reviewActionLoading, setReviewActionLoading] = useState('');
+  // 19 Nov 2026: the Dokki books review only the Dokki cash box and the Dokki visa, confirm each against the receipts or note it; the accountant's
+  // review shows what the branch confirmed.
+  const deskMode = branchFilter === 'daqqi';
+  const [branchReviewFilter, setBranchReviewFilter] = useState<'' | 'done' | 'waiting'>('');
+  const [noteDraft, setNoteDraft] = useState<{ id: string; text: string } | null>(null);
+  // Method chosen at the moment of confirming, for rows stored without one.
+  const [approveMethod, setApproveMethod] = useState<Record<string, string>>({});
+  const paymentBoxes = useBoxes();
+  const { rows: serverReviewRows, setRows: setServerReviewRows, total: reviewTotal, summary, loading: reviewLoading, failed } = useReview(
+    { status: reviewStatusFilter, type: reviewTypeFilter, search: reviewSearch, dateFrom: reviewDateFrom, dateTo: reviewDateTo, branchReview: branchReviewFilter }, branchFilter, deskMode);
+
 
   // The server filters and pages (GET /admin/payments/review); the clients' own payment lists, held for the first 500 clients, are no longer a fallback for it.
   const allReview: ReviewPayment[] = serverReviewRows;
@@ -258,7 +278,7 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
             <button onClick={() => { setReviewStatusFilter('all'); setReviewTypeFilter(''); setReviewDateFrom(''); setReviewDateTo(''); setReviewSearch(''); setBranchReviewFilter(''); }}
               className="px-3 py-1.5 rounded-xl text-sm font-bold bg-gray-100 text-gray-500 hover:bg-gray-200 transition self-end">مسح</button>
           )}
-          <span className="text-xs text-gray-400 self-end pb-1.5">{reviewLoading ? 'تحميل...' : `${reviewTotal} دفعة`}</span>
+          <span className="text-xs text-gray-400 self-end pb-1.5">{reviewLoading ? 'تحميل...' : reviewTotal > filtered.length ? `معروض ${filtered.length} من ${reviewTotal} دفعة — ضيّق الفلتر` : `${reviewTotal} دفعة`}</span>
         </div>
       </div>
 
@@ -268,6 +288,8 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
           <div className="flex items-center justify-center py-16 text-gray-400">
             <span className="w-8 h-8 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
           </div>
+        ) : failed ? (
+          <p role="alert" className="text-sm font-bold text-red-700 text-center py-10">تعذر تحميل الدفعات — غيّر الفلتر أو حدّث الصفحة وحاول تاني</p>
         ) : filtered.length === 0 ? (
           <p className="text-sm text-gray-400 text-center py-10">لا توجد دفعات تطابق الفلتر</p>
         ) : (

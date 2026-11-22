@@ -9,28 +9,36 @@ import { fmtMoney } from '../hr-sections/hrFormat';
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Row = { id: string; payee: 'employee' | 'lecturer'; staffId: string; name: string | null; amount: number; currency: string; box: string; note: string | null; paidBy: string | null; paidAt: string; voided: boolean };
 
+/** The month's payouts (GET /admin/hr/payouts). `failed` is a refused or lost answer: it is said as such and never drawn as «nothing paid». */
+export function usePayouts(month: string, notify: Notify) {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    const [year, monthNumber] = month.split('-').map(Number);
+    setLoading(true); setFailed(false);
+    try {
+      const list = await mysqlAdmin.adminGet<Row[]>(`/admin/hr/payouts?month=${monthNumber}&year=${year}`);
+      setRows(Array.isArray(list) ? list : []);
+    } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تحميل الصرف'); setRows([]); setFailed(true); } finally { setLoading(false); }
+  }, [month, notify]);
+  useEffect(() => { void load(); }, [load]);
+  return { rows, loading, failed, load };
+}
+
 /**
  * «صرف مرتبات» (الفلوس الخارجة): the month's salary and lecturer payouts, and the button that opens the payout — which asks first «موظف ولا محاضر؟»
  * (SalaryPayoutDialog → api/lib/salaryPayout.js, the same payout as the «صرف» button on the HR employee list).
  */
-export default function SalaryPayoutsPanel({ notify }: { notify: Notify }) {
+export default function SalaryPayoutsPanel({ notify, usePayoutRows = usePayouts }: { notify: Notify; usePayoutRows?: typeof usePayouts }) {
   const [month, setMonth] = useState(cairoMonthOnly());
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [voiding, setVoiding] = useState('');
+  const { rows, loading, failed, load } = usePayoutRows(month, notify);
 
-  const load = useCallback(async () => {
-    const [year, monthNumber] = month.split('-').map(Number);
-    setLoading(true);
-    try {
-      const list = await mysqlAdmin.adminGet<Row[]>(`/admin/hr/payouts?month=${monthNumber}&year=${year}`);
-      setRows(Array.isArray(list) ? list : []);
-    } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تحميل الصرف'); setRows([]); } finally { setLoading(false); }
-  }, [month, notify]);
-  useEffect(() => { void load(); }, [load]);
-
-  const total = rows.filter(row => !row.voided).reduce((sum, row) => sum + row.amount, 0);
+  // Each currency on its own: a riyal payout is never added into the pounds.
+  const paidByCurrency = rows.filter(row => !row.voided).reduce<Record<string, number>>((all, row) => ({ ...all, [row.currency]: (all[row.currency] || 0) + row.amount }), {});
+  const total = Object.entries(paidByCurrency).map(([currency, amount]) => (currency === 'EGP' ? fmtMoney(amount) : `${amount} ${currency}`)).join(' + ') || fmtMoney(0);
   const cancel = async (row: Row) => {
     if (!await confirmDialog(`إلغاء صرف ${row.name || ''} (${fmtMoney(row.amount)})؟ الفلوس هترجع للخزنة.`)) return;
     setVoiding(row.id);
@@ -47,8 +55,10 @@ export default function SalaryPayoutsPanel({ notify }: { notify: Notify }) {
           <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-1 rounded-xl bg-red-600 px-3 py-1.5 text-xs font-bold text-white"><Plus size={13} /> صرف جديد</button>
         </div>
       </div>
-      <p className="text-xs text-gray-500">اتصرف في الشهر ده: <b className="text-gray-900">{fmtMoney(total)}</b> — بيتخصم من الخزنة اللي تختارها وبيتسجل قيد (رواتب / نقدية) وسطر في سجل النشاط.</p>
-      {loading ? <p className="flex items-center gap-2 text-xs text-gray-500"><Loader2 size={13} className="animate-spin" /> بنحمّل…</p> : rows.length === 0 ? (
+      <p className="text-xs text-gray-500">اتصرف في الشهر ده: <b className="text-gray-900">{total}</b> — بيتخصم من الخزنة اللي تختارها وبيتسجل قيد (رواتب / نقدية) وسطر في سجل النشاط.</p>
+      {loading ? <p className="flex items-center gap-2 text-xs text-gray-500"><Loader2 size={13} className="animate-spin" /> بنحمّل…</p> : failed ? (
+        <p role="alert" className="rounded-xl bg-red-50 px-3 py-6 text-center text-xs font-bold text-red-700">تعذر تحميل الصرف — غيّر الشهر أو حدّث الصفحة وحاول تاني.</p>
+      ) : rows.length === 0 ? (
         <p className="rounded-xl bg-gray-50 px-3 py-6 text-center text-xs text-gray-500">مفيش صرف اتسجل في الشهر ده.</p>
       ) : (
         <div className="overflow-x-auto">

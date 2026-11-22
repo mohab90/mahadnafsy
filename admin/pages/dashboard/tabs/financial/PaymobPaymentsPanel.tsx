@@ -28,18 +28,15 @@ const LIST_LIMIT = 200;
 const money = (value: string | number) =>
   Number(value || 0).toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 });
 
-/**
- * Online card and wallet sales on their own, apart from what staff enter by
- * hand. The two were indistinguishable until payments.source started recording
- * where a payment came from — the same gap that made an online sale look
- * missing rather than merely unlabelled.
- */
-export const PaymobPaymentsPanel: React.FC<{ notify: NotifyFn }> = ({ notify }) => {
+/** The latest Paymob payments and the database's totals over all of them; `failed` is a refused or lost answer, which is not «no payments yet». */
+export function usePaymobPayments(notify: NotifyFn) {
   const [rows, setRows] = useState<PaymobRow[]>([]);
   const [summary, setSummary] = useState<PaymentsSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const load = async () => {
+    setFailed(false);
     setLoading(true);
     try {
       // The totals are the database's over every Paymob payment (the summary takes the list's own filters); the list is only its latest rows.
@@ -53,6 +50,7 @@ export const PaymobPaymentsPanel: React.FC<{ notify: NotifyFn }> = ({ notify }) 
       setRows(Array.isArray(data) ? data : (data.rows || data.payments || []));
       setSummary(await summaryRes.json() as PaymentsSummary);
     } catch (error) {
+      setFailed(true);
       notify('error', error instanceof Error ? `تعذر تحميل مدفوعات باي موب: ${error.message}` : 'تعذر التحميل');
     } finally { setLoading(false); }
   };
@@ -62,6 +60,17 @@ export const PaymobPaymentsPanel: React.FC<{ notify: NotifyFn }> = ({ notify }) 
     // Once on opening; the refresh button calls load again. notify is rebuilt by the parent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  return { rows, summary, loading, failed, load };
+}
+
+/**
+ * Online card and wallet sales on their own, apart from what staff enter by
+ * hand. The two were indistinguishable until payments.source started recording
+ * where a payment came from — the same gap that made an online sale look
+ * missing rather than merely unlabelled.
+ */
+export const PaymobPaymentsPanel: React.FC<{ notify: NotifyFn; usePayments?: typeof usePaymobPayments }> = ({ notify, usePayments = usePaymobPayments }) => {
+  const { rows, summary, loading, failed, load } = usePayments(notify);
 
   // Collected and not-collected are different things and must never be added
   // together. The route merges in orders with no matching payment — abandoned
@@ -109,6 +118,10 @@ export const PaymobPaymentsPanel: React.FC<{ notify: NotifyFn }> = ({ notify }) 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-gray-400">
           <Loader2 size={26} className="animate-spin ml-2" /> جاري التحميل...
+        </div>
+      ) : failed ? (
+        <div role="alert" className="text-center py-16 text-red-700 text-sm font-bold border border-dashed border-red-200 rounded-2xl">
+          تعذر تحميل مدفوعات باي موب — اضغط تحديث وحاول تاني
         </div>
       ) : collected.length === 0 && uncollected.length === 0 ? (
         <div className="text-center py-16 text-gray-400 text-sm border border-dashed border-gray-200 rounded-2xl">

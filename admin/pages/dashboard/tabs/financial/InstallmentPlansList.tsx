@@ -61,7 +61,7 @@ export function InstallmentPlansList({ subscribersWithPlans, today, onPayEntry }
                             {entry.paidAt && <span className="text-xs text-emerald-600"> · سُدِّد: {entry.paidAt}</span>}
                             {isOverdueEntry && (
                               <span className="text-xs text-red-600 font-bold">
-                                {' '}· متأخر {Math.floor((Date.now() - new Date(entry.dueDate).getTime()) / 86400000)} يوم
+                                {' '}· متأخر {Math.round((Date.parse(today) - Date.parse(entry.dueDate)) / 86400000)} يوم
                               </span>
                             )}
                             {entry.note && <span className="text-xs text-gray-400"> · {entry.note}</span>}

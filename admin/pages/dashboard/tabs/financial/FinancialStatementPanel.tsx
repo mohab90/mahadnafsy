@@ -133,20 +133,11 @@ function TrendChart({ series }: { series: Statement['series'] }) {
   );
 }
 
-export default function FinancialStatementPanel({ branchFilter, onOpen }: {
-  /** A branch's books: 'daqqi' / 'tagamoa'. */
-  branchFilter?: string;
-  /** Opens another finance screen (the receivables list). */
-  onOpen?: (tab: 'outstanding') => void;
-}) {
-  const fixedBranch = branchFilter ? branchFilter.toUpperCase() : '';
-  const [preset, setPreset] = useState<Preset>('month');
-  const [range, setRange] = useState(() => rangeFor('month'));
-  const [branch, setBranch] = useState(fixedBranch);
+/** One period read as a statement (GET /admin/finance/statement). A failed read keeps the statement last shown and says why. */
+export function useStatement(range: { from: string; to: string }, branch: string) {
   const [data, setData] = useState<Statement | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
@@ -158,6 +149,23 @@ export default function FinancialStatementPanel({ branchFilter, onOpen }: {
     } finally { setLoading(false); }
   }, [range.from, range.to, branch]);
   useEffect(() => { void load(); }, [load]);
+  return { data, loading, error, load };
+}
+
+export default function FinancialStatementPanel({ branchFilter, onOpen, useData = useStatement, initialPreset = 'month' }: {
+  /** A branch's books: 'daqqi' / 'tagamoa'. */
+  branchFilter?: string;
+  /** Opens another finance screen (the receivables list). */
+  onOpen?: (tab: 'outstanding') => void;
+  /** The data hook; a test hands in one that answers with a known statement. */
+  useData?: typeof useStatement;
+  initialPreset?: Preset;
+}) {
+  const fixedBranch = branchFilter ? branchFilter.toUpperCase() : '';
+  const [preset, setPreset] = useState<Preset>(initialPreset);
+  const [range, setRange] = useState(() => rangeFor(initialPreset));
+  const [branch, setBranch] = useState(fixedBranch);
+  const { data, loading, error, load } = useData(range, branch);
 
   const choose = (next: Preset) => { setPreset(next); if (next !== 'custom') setRange(rangeFor(next)); };
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowDownRight, CheckCircle2, Download, TrendingDown, Users } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { BulkStubPanel } from '../FinancialPanels';
@@ -14,27 +14,36 @@ type OutstandingSub = {
 const exportCSV = (filename: string, rows: string[][], headers: string[]) =>
   downloadCsv(filename, [headers, ...rows]);
 
-export function OutstandingPanel({ notify }: { notify: NotifyFn }) {
-  const [outstandingSubs, setOutstandingSubs] = useState<OutstandingSub[] | null>(null);
-  const [outstandingLoading, setOutstandingLoading] = useState(false);
-  const [outstandingTotal, setOutstandingTotal] = useState(0);
+/**
+ * The clients who owe money (GET /admin/payments/outstanding), read when the screen opens and again by «تحديث». It was read by «تحديث» alone, so the screen opened
+ * on «لا توجد أرصدة مستحقة — جميع المشتركين سددوا» before anything was asked; `failed` is a refused or lost answer, which is not «nobody owes».
+ */
+export function useOutstanding(notify: NotifyFn) {
+  const [subs, setSubs] = useState<OutstandingSub[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [total, setTotal] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const load = async () => {
+    setLoading(true); setFailed(false);
+    try {
+      const data = await mysqlAdmin.adminGet<{ subscribers: OutstandingSub[]; total_outstanding: number }>('/admin/payments/outstanding');
+      setSubs(data.subscribers || []);
+      setTotal(data.total_outstanding || 0);
+    } catch (error) {
+      setFailed(true);
+      notify('error', error instanceof Error ? error.message : 'تعذر تحميل الأرصدة المستحقة');
+    } finally { setLoading(false); }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, []);
+  return { subs, loading, total, failed, load };
+}
+
+export function OutstandingPanel({ notify, useBalances = useOutstanding }: { notify: NotifyFn; useBalances?: typeof useOutstanding }) {
+  const { subs: outstandingSubs, loading: outstandingLoading, total: outstandingTotal, failed, load: loadOutstanding } = useBalances(notify);
   const [outstandingSelected, setOutstandingSelected] = useState<Set<string>>(new Set());
   const [outstandingReminderMsg, setOutstandingReminderMsg] = useState('أهلاً {name} 💚\nنود تذكيرك بأن لديك رصيداً مستحقاً بمبلغ {amount} ج.م.\nيرجى التواصل معنا لتسوية الرصيد. شكراً 🌿');
   const [outstandingSending, setOutstandingSending] = useState(false);
-
-  const loadOutstanding = async () => {
-    setOutstandingLoading(true);
-    try {
-      const data = await mysqlAdmin.adminGet<{ subscribers: OutstandingSub[]; total_outstanding: number }>(
-        '/admin/payments/outstanding'
-      );
-      const d = data as { subscribers: OutstandingSub[]; total_outstanding: number };
-      setOutstandingSubs(d.subscribers || []);
-      setOutstandingTotal(d.total_outstanding || 0);
-    } catch (error) {
-      notify('error', error instanceof Error ? error.message : 'تعذر تحميل الأرصدة المستحقة');
-    } finally { setOutstandingLoading(false); }
-  };
 
   return (
     <div className="space-y-5">
@@ -60,6 +69,8 @@ export function OutstandingPanel({ notify }: { notify: NotifyFn }) {
 
       {outstandingLoading && outstandingSubs === null ? (
         <div className="text-center py-16 text-sm text-gray-400">جارٍ التحميل...</div>
+      ) : failed && outstandingSubs === null ? (
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-10 text-center text-sm font-bold text-red-700">تعذر تحميل الأرصدة المستحقة — اضغط تحديث وحاول تاني</div>
       ) : !outstandingSubs || outstandingSubs.length === 0 ? (
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-10 text-center">
           <CheckCircle2 size={32} className="text-emerald-500 mx-auto mb-3" />

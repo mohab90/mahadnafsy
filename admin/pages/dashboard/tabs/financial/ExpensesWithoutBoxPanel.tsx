@@ -22,39 +22,50 @@ const num = (value: number) => value.toLocaleString('ar-EG-u-nu-latn', { maximum
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'حصل خطأ');
 const PAGE = 100;
 
-export function ExpensesWithoutBoxPanel({ onChanged }: { onChanged?: () => void }) {
-  const { can } = useAccess();
-  const canAssign = can('manage_financial');
-  const [filters, setFilters] = useState({ from: '', to: '', branch: '', category: '' });
+type Filters = { from: string; to: string; branch: string; category: string };
+
+/** May this account give the expenses a box (the same permission the server asks). */
+export function useCanAssignBoxes() { return useAccess().can('manage_financial'); }
+
+/** One page of the expenses with no box under the filters, the boxes to choose from and the expense categories. `error` is a refused or lost listing. */
+export function useExpensesWithoutBox(filters: Filters, page: number) {
   const [listing, setListing] = useState<Listing | null>(null);
-  const [page, setPage] = useState(0);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [allMatching, setAllMatching] = useState(false);
   const [boxes, setBoxes] = useState<BoxOption[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [box, setBox] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<Result | null>(null);
-
-  const query = useCallback((extra: Record<string, string | number> = {}) => {
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries({ ...filters, ...extra })) if (value !== '' && value !== undefined) params.set(key, String(value));
-    return params.toString();
-  }, [filters]);
 
   const load = useCallback(async () => {
-    setBusy(true); setError('');
-    try { setListing(await mysqlAdmin.adminGet<Listing>(`${API}?${query({ limit: PAGE, offset: page * PAGE })}`)); }
-    catch (e) { setError(errorText(e)); } finally { setBusy(false); }
-  }, [query, page]);
+    setLoading(true); setError('');
+    try {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries({ ...filters, limit: PAGE, offset: page * PAGE })) if (value !== '' && value !== undefined) params.set(key, String(value));
+      setListing(await mysqlAdmin.adminGet<Listing>(`${API}?${params}`));
+    } catch (e) { setError(errorText(e)); } finally { setLoading(false); }
+  }, [filters, page]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     mysqlAdmin.adminGet<BoxOption[]>('/admin/finance/box-options').then(list => setBoxes(Array.isArray(list) ? list : []), () => undefined);
     mysqlAdmin.adminGet<Category[]>('/admin/expense-categories').then(list => setCategories(Array.isArray(list) ? list : []), () => undefined);
   }, []);
+  return { listing, boxes, categories, loading, error, load };
+}
 
-  const change = (patch: Partial<typeof filters>) => { setFilters(current => ({ ...current, ...patch })); setPage(0); setPicked(new Set()); setAllMatching(false); setResult(null); };
+export function ExpensesWithoutBoxPanel({ onChanged, useListing = useExpensesWithoutBox, useCanAssign = useCanAssignBoxes }: { onChanged?: () => void; useListing?: typeof useExpensesWithoutBox; useCanAssign?: typeof useCanAssignBoxes }) {
+  const canAssign = useCanAssign();
+  const [filters, setFilters] = useState<Filters>({ from: '', to: '', branch: '', category: '' });
+  const [page, setPage] = useState(0);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [allMatching, setAllMatching] = useState(false);
+  const [box, setBox] = useState('');
+  const [assigning, setAssigning] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [result, setResult] = useState<Result | null>(null);
+  const { listing, boxes, categories, loading, error: loadError, load } = useListing(filters, page);
+  const busy = assigning || loading;
+  const error = actionError || loadError;
+
+  const change = (patch: Partial<Filters>) => { setFilters(current => ({ ...current, ...patch })); setPage(0); setPicked(new Set()); setAllMatching(false); setResult(null); setActionError(''); };
   const rows = listing?.rows || [];
   const toggle = (id: string) => { setAllMatching(false); setPicked(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; }); };
   const allOnPage = rows.length > 0 && rows.every(row => picked.has(row.id));
@@ -62,14 +73,14 @@ export function ExpensesWithoutBoxPanel({ onChanged }: { onChanged?: () => void 
 
   const assign = async () => {
     if (!box || !chosenCount) return;
-    setBusy(true); setError(''); setResult(null);
+    setAssigning(true); setActionError(''); setResult(null);
     try {
       const body = allMatching ? { all: true, filters, box } : { ids: [...picked], box };
       const done = await mysqlAdmin.adminPost<Result & { ok: boolean }>(`${API}/assign`, body);
       setPicked(new Set()); setAllMatching(false);
       await load();
       setResult(done); onChanged?.();
-    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    } catch (e) { setActionError(errorText(e)); } finally { setAssigning(false); }
   };
 
   const field = 'rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-emerald-400';
@@ -146,7 +157,7 @@ export function ExpensesWithoutBoxPanel({ onChanged }: { onChanged?: () => void 
                 <td className="px-3 py-2 font-bold tabular-nums text-red-600">{num(row.amount)} {UNITS[row.currency] || row.currency}</td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={6} className="py-8 text-center text-gray-400">{busy ? 'جاري التحميل...' : 'مفيش مصروفات من غير خزنة بالفلتر ده.'}</td></tr>}
+            {!rows.length && <tr><td colSpan={6} className="py-8 text-center text-gray-400">{busy ? 'جاري التحميل...' : loadError ? 'تعذر تحميل المصروفات.' : 'مفيش مصروفات من غير خزنة بالفلتر ده.'}</td></tr>}
           </tbody>
         </table>
       </div>

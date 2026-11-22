@@ -27,7 +27,8 @@ function load(): Filters & { category: string } {
   try { return { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}') }; } catch { return base; }
 }
 
-export function FinancialSummaryPanel() {
+/** `useSectionData` reads one block of the page; a test hands in one that answers with known figures. */
+export function FinancialSummaryPanel({ useSectionData = useSection }: { useSectionData?: typeof useSection } = {}) {
   const navigate = useNavigate();
   const [filters, setFilters] = useState(load);
   const [refresh, setRefresh] = useState(0);
@@ -38,9 +39,9 @@ export function FinancialSummaryPanel() {
   useEffect(() => { mysqlAdmin.adminGet<{ categories: { code: string; label: string }[] }>(`${base}/options`).then(answer => setCategories(answer.categories), () => setCategories([])); }, []);
   const set = (patch: Partial<typeof filters>) => setFilters(current => ({ ...current, ...patch }));
 
-  const money = useSection<Money>('money', query, refresh, base);
-  const collection = useSection<Collection>('collection', query, refresh, base);
-  const finance = useSection<Finance>('finance', query, refresh, base);
+  const money = useSectionData<Money>('money', query, refresh, base);
+  const collection = useSectionData<Collection>('collection', query, refresh, base);
+  const finance = useSectionData<Finance>('finance', query, refresh, base);
   const m = money.data; const c = collection.data; const f = finance.data;
   const go = (to: string) => navigate(to);
   const select = 'rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 outline-none focus:border-indigo-400';

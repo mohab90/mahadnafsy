@@ -14,17 +14,10 @@ const num = (value: number) => value.toLocaleString('ar-EG-u-nu-latn', { maximum
 const unit = (currency: string) => ({ EGP: 'ج.م', SAR: 'ر.س', USD: '$' } as Record<string, string>)[currency] || currency;
 const DIRECTION: Record<Row['kind'], string> = { partner: 'سحب شخصي', expense: 'مصروف', transfer: 'تحويل بين خزائن', other: 'حساب آخر' };
 
-/**
- * «جدول بالأرصدة اللي سحبها مهاب واللي سحبها وليد من كل الخزن»: what each partner drew, in total and from each box, for a period, and every
- * withdrawal below with where it was booked. A cancelled one stays in the list, struck through, and is in no total.
- */
-export function PartnerWithdrawalsTable({ canManage, refreshKey, onChanged }: { canManage: boolean; refreshKey: number; onChanged: () => void }) {
+/** The withdrawals of a period (GET /admin/finance/boxes/withdrawals). `error` is shared with the cancel button, which reports its own refusals through it. */
+export function useWithdrawals(from: string, to: string, refreshKey: number) {
   const [report, setReport] = useState<Report | null>(null);
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState('');
-
   const load = useCallback(() => {
     const query = new URLSearchParams();
     if (from) query.set('from', from);
@@ -32,6 +25,18 @@ export function PartnerWithdrawalsTable({ canManage, refreshKey, onChanged }: { 
     mysqlAdmin.adminGet<Report>(`/admin/finance/boxes/withdrawals${query.size ? `?${query}` : ''}`).then(setReport, err => setError(err instanceof Error ? err.message : 'تعذر تحميل المسحوبات'));
   }, [from, to]);
   useEffect(() => { load(); }, [load, refreshKey]);
+  return { report, error, setError, load };
+}
+
+/**
+ * «جدول بالأرصدة اللي سحبها مهاب واللي سحبها وليد من كل الخزن»: what each partner drew, in total and from each box, for a period, and every
+ * withdrawal below with where it was booked. A cancelled one stays in the list, struck through, and is in no total.
+ */
+export function PartnerWithdrawalsTable({ canManage, refreshKey, onChanged, useReport = useWithdrawals }: { canManage: boolean; refreshKey: number; onChanged: () => void; useReport?: typeof useWithdrawals }) {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState('');
+  const { report, error, setError, load } = useReport(from, to, refreshKey);
 
   const cancel = async (row: Row) => {
     if (!await confirmDialog(`إلغاء سحب ${num(row.amount)} ${unit(row.currency)} من «${row.box}»؟ الفلوس هترجع للخزنة وهيتسجل قيد عكسي.`)) return;

@@ -38,32 +38,21 @@ const branchValue = (branch?: string) => {
 };
 const inputClass = 'rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-primary-400';
 
-export default function FinanceOperationsPanel({ notify, branch }: { notify: Notify; branch?: string }) {
-  const [mode, setMode] = useState<'payables' | 'vendors' | 'bank' | 'documents' | 'forecast'>('payables');
+const PAYABLE_STATUS: Record<Payable['status'], string> = { draft: 'مسودة', approved: 'معتمدة', partially_paid: 'مسدّدة جزئيًا', paid: 'مسدّدة', void: 'ملغاة' };
+const RECONCILIATION_STATUS: Record<Reconciliation['status'], string> = { draft: 'مسودة', ready: 'جاهزة للاعتماد', approved: 'معتمدة', rejected: 'مرفوضة' };
+
+/** The five lists of the screen, read together (vendors, payables, bank reconciliations, documents, the 13-week forecast). `failed` is a refused or lost answer. */
+export function useFinanceOperations(branch: string | undefined, notify: Notify) {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [payables, setPayables] = useState<Payable[]>([]);
   const [reconciliations, setReconciliations] = useState<Reconciliation[]>([]);
   const [documents, setDocuments] = useState<FinancialDocument[]>([]);
   const [forecast, setForecast] = useState<CashForecast | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState('');
-  const [vendorDraft, setVendorDraft] = useState({ name: '', currency: 'EGP' as Currency, payment_terms_days: 30 });
-  const [invoiceDraft, setInvoiceDraft] = useState({
-    vendor_id: '', invoice_number: '', invoice_date: today(), due_date: today(),
-    currency: 'EGP' as Currency, subtotal: 0, tax_amount: 0, expense_account_code: '5900',
-  });
-  const [bankDraft, setBankDraft] = useState({
-    account_code: '1100', period_start: today(), period_end: today(),
-    opening_balance: 0, statement_closing_balance: 0,
-  });
-  const [forecastDraft, setForecastDraft] = useState({
-    direction: 'inflow' as 'inflow' | 'outflow', category: 'operations', label: '',
-    amount: 0, currency: 'EGP' as Currency, cadence: 'one_time' as 'one_time' | 'weekly' | 'monthly',
-    start_date: today(), end_date: '', confidence_pct: 100,
-  });
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoading(true); setFailed(false);
     try {
       const query = branch ? `?branch=${encodeURIComponent(branchValue(branch))}` : '';
       const [vendorRows, payableRows, bankRows, documentRows, forecastData] = await Promise.all([
@@ -79,11 +68,35 @@ export default function FinanceOperationsPanel({ notify, branch }: { notify: Not
       setDocuments(Array.isArray(documentRows) ? documentRows : []);
       setForecast(forecastData);
     } catch (error) {
+      setFailed(true);
       notify(error instanceof Error ? error.message : 'تعذر تحميل عمليات الحسابات', 'error');
     } finally { setLoading(false); }
   }, [branch, notify]);
 
   useEffect(() => { void load(); }, [load]);
+  return { vendors, payables, reconciliations, documents, forecast, loading, failed, load };
+}
+
+type Mode = 'payables' | 'vendors' | 'bank' | 'documents' | 'forecast';
+
+export default function FinanceOperationsPanel({ notify, branch, useData = useFinanceOperations, initialMode = 'payables' }: { notify: Notify; branch?: string; useData?: typeof useFinanceOperations; initialMode?: Mode }) {
+  const [mode, setMode] = useState<Mode>(initialMode);
+  const { vendors, payables, reconciliations, documents, forecast, loading, failed, load } = useData(branch, notify);
+  const [busy, setBusy] = useState('');
+  const [vendorDraft, setVendorDraft] = useState({ name: '', currency: 'EGP' as Currency, payment_terms_days: 30 });
+  const [invoiceDraft, setInvoiceDraft] = useState({
+    vendor_id: '', invoice_number: '', invoice_date: today(), due_date: today(),
+    currency: 'EGP' as Currency, subtotal: 0, tax_amount: 0, expense_account_code: '5900',
+  });
+  const [bankDraft, setBankDraft] = useState({
+    account_code: '1100', period_start: today(), period_end: today(),
+    opening_balance: 0, statement_closing_balance: 0,
+  });
+  const [forecastDraft, setForecastDraft] = useState({
+    direction: 'inflow' as 'inflow' | 'outflow', category: 'operations', label: '',
+    amount: 0, currency: 'EGP' as Currency, cadence: 'one_time' as 'one_time' | 'weekly' | 'monthly',
+    start_date: today(), end_date: '', confidence_pct: 100,
+  });
 
   const run = async (key: string, action: () => Promise<unknown>, success: string) => {
     setBusy(key);
@@ -193,6 +206,7 @@ export default function FinanceOperationsPanel({ notify, branch }: { notify: Not
         </button>
       </div>
 
+      {failed && <p role="alert" className="rounded-xl bg-red-50 px-3 py-3 text-sm font-bold text-red-700">تعذر تحميل عمليات الحسابات — اضغط تحديث وحاول تاني.</p>}
       <div className="flex flex-wrap gap-2">
         {([
           ['payables', 'حسابات الموردين', WalletCards],
@@ -279,7 +293,7 @@ export default function FinanceOperationsPanel({ notify, branch }: { notify: Not
                     <td className="p-3 text-center">{String(row.due_date).slice(0, 10)}</td>
                     <td className="p-3 text-center font-bold">{Number(row.total_amount).toLocaleString('ar-EG-u-nu-latn')} {row.currency}</td>
                     <td className="p-3 text-center font-bold text-amber-700">{Number(row.remaining_amount).toLocaleString('ar-EG-u-nu-latn')} {row.currency}</td>
-                    <td className="p-3 text-center">{row.status}</td>
+                    <td className="p-3 text-center">{PAYABLE_STATUS[row.status] || 'حالة أخرى'}</td>
                     <td className="p-3"><div className="flex justify-center gap-2">
                       {row.status === 'draft' && <>
                         <button onClick={() => payableAction(row, 'approve')} disabled={!!busy} className="rounded-lg bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-700">اعتماد</button>
@@ -316,7 +330,7 @@ export default function FinanceOperationsPanel({ notify, branch }: { notify: Not
             {reconciliations.map(row => (
               <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-4">
                 <div><p className="font-bold">حساب {row.account_code} · {row.period_start} → {row.period_end}</p><p className="text-xs text-gray-500">دفتر: {Number(row.ledger_closing_balance).toLocaleString('ar-EG-u-nu-latn')} · بنك: {Number(row.statement_closing_balance).toLocaleString('ar-EG-u-nu-latn')}</p></div>
-                <div className="text-center"><p className={`font-extrabold ${Math.abs(Number(row.difference_amount)) < 0.01 ? 'text-emerald-700' : 'text-red-700'}`}>{Number(row.difference_amount).toLocaleString('ar-EG-u-nu-latn')}</p><p className="text-xs text-gray-500">{row.status}</p></div>
+                <div className="text-center"><p className={`font-extrabold ${Math.abs(Number(row.difference_amount)) < 0.01 ? 'text-emerald-700' : 'text-red-700'}`}>{Number(row.difference_amount).toLocaleString('ar-EG-u-nu-latn')}</p><p className="text-xs text-gray-500">{RECONCILIATION_STATUS[row.status] || 'حالة أخرى'}</p></div>
                 <div className="flex gap-2">
                   {row.status === 'draft' && <button onClick={() => addAdjustment(row)} className="rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-700"><Plus size={13} className="inline" /> بند تسوية</button>}
                   {row.status === 'ready' && <button onClick={() => run(row.id, () => mysqlAdmin.adminPost(`/admin/finance/bank-reconciliations/${row.id}/approve`, {

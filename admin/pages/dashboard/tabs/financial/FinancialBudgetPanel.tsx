@@ -23,17 +23,16 @@ function pctColor(pct: number) {
   return { bar: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' };
 }
 
-export default function FinancialBudgetPanel({ notify, branch }: { notify: (msg: string, t?: 'success' | 'error') => void; branch?: string }) {
-  const curMonth = cairoMonthOnly();
-  const [month, setMonth] = useState(curMonth);
+type BudgetNotify = (msg: string, t?: 'success' | 'error') => void;
+
+/** The month's budget lines (GET /admin/finance/budgets) with the default categories added at zero, the most spent first. `failed` is a refused or lost answer. */
+export function useBudgetRows(month: string, branch: string | undefined, notify: BudgetNotify) {
   const [rows, setRows] = useState<BudgetRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoading(true); setFailed(false);
     try {
       const branchQuery = branch ? `&branch=${encodeURIComponent(branch)}` : '';
       const r = await fetch(`/api/admin/finance/budgets?month=${month}${branchQuery}`, { credentials: 'include', headers: adminAuthHeaders() });
@@ -49,12 +48,8 @@ export default function FinancialBudgetPanel({ notify, branch }: { notify: (msg:
         }
       }
       setRows(merged.sort((a, b) => b.spent - a.spent));
-
-      // Init drafts from current limits
-      const d: Record<string, string> = {};
-      for (const r of merged) d[r.category] = r.limit ? String(r.limit) : '';
-      setDrafts(d);
     } catch (e: unknown) {
+      setFailed(true);
       notify(e instanceof Error ? e.message : 'فشل التحميل', 'error');
     } finally {
       setLoading(false);
@@ -62,6 +57,19 @@ export default function FinancialBudgetPanel({ notify, branch }: { notify: (msg:
   }, [branch, month, notify]);
 
   useEffect(() => { load(); }, [load]);
+  return { rows, loading, failed, load };
+}
+
+export default function FinancialBudgetPanel({ notify, branch, useBudget = useBudgetRows, startEditing = false }: { notify: BudgetNotify; branch?: string; useBudget?: typeof useBudgetRows; startEditing?: boolean }) {
+  const curMonth = cairoMonthOnly();
+  const [month, setMonth] = useState(curMonth);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(startEditing);
+  const { rows, loading, failed, load } = useBudget(month, branch, notify);
+  // What is typed into a limit; a limit not touched is the saved one, and a fresh read puts the saved ones back.
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  useEffect(() => setTyped({}), [rows]);
+  const drafts: Record<string, string> = Object.fromEntries(rows.map(row => [row.category, typed[row.category] ?? (row.limit ? String(row.limit) : '')]));
 
   const save = async () => {
     setSaving(true);
@@ -156,6 +164,8 @@ export default function FinancialBudgetPanel({ notify, branch }: { notify: (msg:
       {/* Budget table */}
       {loading ? (
         <div className="text-center py-12 text-gray-400">جاري التحميل...</div>
+      ) : failed ? (
+        <div role="alert" className="text-center py-12 text-sm font-bold text-red-700">تعذر تحميل الميزانية — غيّر الشهر أو حدّث الصفحة وحاول تاني</div>
       ) : (
         <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
           <table className="w-full text-sm">
@@ -183,7 +193,7 @@ export default function FinancialBudgetPanel({ notify, branch }: { notify: (msg:
                         <input
                           type="number" min={0}
                           value={drafts[row.category] || ''}
-                          onChange={e => setDrafts(d => ({ ...d, [row.category]: e.target.value }))}
+                          onChange={e => setTyped(current => ({ ...current, [row.category]: e.target.value }))}
                           className="w-24 border border-violet-300 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-1 focus:ring-violet-500"
                           placeholder="0"
                         />
@@ -195,8 +205,8 @@ export default function FinancialBudgetPanel({ notify, branch }: { notify: (msg:
                     </td>
                     <td className="px-4 py-3 text-center">
                       {row.limit > 0 ? (
-                        <span className={`font-bold ${row.remaining > 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                          {row.remaining > 0 ? fmtN(row.remaining) : `-${fmtN(Math.abs(row.remaining))}`} ج.م
+                        <span className={`font-bold ${row.remaining > 0 ? 'text-emerald-700' : row.remaining < 0 ? 'text-red-700' : 'text-gray-700'}`}>
+                          {row.remaining >= 0 ? fmtN(row.remaining) : `-${fmtN(Math.abs(row.remaining))}`} ج.م
                         </span>
                       ) : <span className="text-gray-300 text-xs">—</span>}
                     </td>

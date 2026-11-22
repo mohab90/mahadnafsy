@@ -36,25 +36,31 @@ const rateText = (rate: Lecturer['rate']) => {
   return parts.join(' · ') || '—';
 };
 
+/** The branch's lecturer accounts for a month; `failed` is a refused or lost answer, said on the screen. */
+export function useLecturerAccounts(month: string, branch: string | undefined, notify: Notify) {
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    const [year, monthNumber] = month.split('-').map(Number);
+    setLoading(true); setFailed(false);
+    try {
+      setAnswer(await mysqlAdmin.adminGet<Answer>(`/admin/dokki/lecturer-accounts?month=${monthNumber}&year=${year}${branch ? `&branch=${encodeURIComponent(branch)}` : ''}`));
+    } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تحميل حسابات المحاضرين'); setAnswer(null); setFailed(true); } finally { setLoading(false); }
+  }, [month, branch, notify]);
+  useEffect(() => { void load(); }, [load]);
+  return { answer, loading, failed };
+}
+
 /**
  * «حسابات المحاضرين» (محاسبة الدقي): every lecturer of the branch for a month — each lecture with its date, course and round, hours, the basis and rate it was paid by,
  * the fee and its status; the retention («تدوير») lines and their total; the totals; and a warning row for a lecturer who teaches here but has no rate set or whose held
  * weeks produced no fee. Read-only: approval stays in HR («المحاضرون وأجورهم»), the figures are the same fees (api/lib/lecturerAccounts.js).
  */
-export default function LecturerAccountsPanel({ notify, branch }: { notify: Notify; branch?: string }) {
+export default function LecturerAccountsPanel({ notify, branch, useAccounts = useLecturerAccounts, initialOpen = '' }: { notify: Notify; branch?: string; useAccounts?: typeof useLecturerAccounts; initialOpen?: string }) {
   const [month, setMonth] = useState(cairoMonthOnly());
-  const [answer, setAnswer] = useState<Answer | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState<string>('');
-
-  const load = useCallback(async () => {
-    const [year, monthNumber] = month.split('-').map(Number);
-    setLoading(true);
-    try {
-      setAnswer(await mysqlAdmin.adminGet<Answer>(`/admin/dokki/lecturer-accounts?month=${monthNumber}&year=${year}${branch ? `&branch=${encodeURIComponent(branch)}` : ''}`));
-    } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تحميل حسابات المحاضرين'); setAnswer(null); } finally { setLoading(false); }
-  }, [month, branch, notify]);
-  useEffect(() => { void load(); }, [load]);
+  const [open, setOpen] = useState<string>(initialOpen);
+  const { answer, loading, failed } = useAccounts(month, branch, notify);
 
   const cell = 'px-3 py-2 align-top';
   return (
@@ -65,6 +71,7 @@ export default function LecturerAccountsPanel({ notify, branch }: { notify: Noti
       </div>
       <p className="text-xs text-gray-500">كل محاضرة اتعقدت بسعر المحاضر ومعاها الساعات والأساس، ومكافآت التدوير. الاعتماد والصرف بيتم من الموارد البشرية والحسابات — هنا عرض فقط ونفس أرقام «المحاضرون وأجورهم».</p>
       {loading && <p className="flex items-center gap-2 text-xs text-gray-500"><Loader2 size={13} className="animate-spin" /> بنحمّل…</p>}
+      {failed && !loading && <p role="alert" className="rounded-xl bg-red-50 px-3 py-6 text-center text-xs font-bold text-red-700">تعذر تحميل حسابات المحاضرين — غيّر الشهر أو حدّث الصفحة وحاول تاني.</p>}
       {answer && (
         <>
           <div className="flex flex-wrap gap-2 text-xs">

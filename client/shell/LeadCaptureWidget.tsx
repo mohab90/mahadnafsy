@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSiteData } from '../context/SiteDataContext';
 import { trackLead } from '../lib/tracking';
-import { useArabicValidation } from '../lib/useArabicValidation';
 
 const ENQUIRY_TOKEN_KEY = 'mahad-enquiry-token';
 
