@@ -35,6 +35,7 @@ router.get('/api/admin/finance/refunds', requireAuth, requireAdminOrStaff, requi
     const scope = resolveFinancialScope(req, {
       requestedBranch: req.query.branch || null,
       allowAssigned: true,
+      repOpen: true,
     });
     const { sql: scopeSql, params: scopeParams } =
       financialScopeClause(scope, { branchColumn: 'rr.branch_id' });

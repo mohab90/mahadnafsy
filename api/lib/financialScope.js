@@ -2,6 +2,7 @@
 
 const { VALID_BRANCHES, resolveDataScope } = require('../constants/permissions');
 const { branchIdForBranch, normalizeBranch } = require('./branches');
+const { isRepStaff, otherRepsClientSql, belongsToAnotherRep } = require('./repClients');
 
 class FinancialScopeError extends Error {
   constructor(message, status = 403, code = 'FINANCIAL_SCOPE_FORBIDDEN') {
@@ -13,7 +14,7 @@ class FinancialScopeError extends Error {
   }
 }
 
-function resolveFinancialScope(req, { requestedBranch = null, allowAssigned = false } = {}) {
+function resolveFinancialScope(req, { requestedBranch = null, allowAssigned = false, repOpen = false } = {}) {
   const dataScope = resolveDataScope(req.staffRecord, {
     isSuperAdmin: req.isSuperAdmin,
     fallback: 'none',
@@ -23,6 +24,11 @@ function resolveFinancialScope(req, { requestedBranch = null, allowAssigned = fa
     : null;
   if (requestedBranch && (!normalizedRequested || !VALID_BRANCHES.has(normalizedRequested))) {
     throw new FinancialScopeError('Invalid branch', 400, 'INVALID_BRANCH');
+  }
+
+  // The refunds list (22 Nov 2026): a rep sees the clients assigned to them and those assigned to nobody (lib/repClients.js), not only their own.
+  if (repOpen && isRepStaff(req) && req.staffRecord?.id) {
+    return { kind: 'rep', branch: null, branchId: null, staffId: req.staffRecord.id };
   }
 
   if (dataScope === 'all') {
@@ -74,6 +80,7 @@ function financialRecordMatches(scope, record) {
   if (scope.kind === 'branch') {
     return String(record.branch_id || '') === String(scope.branchId);
   }
+  if (scope.kind === 'rep') return !belongsToAnotherRep(record, scope.staffId);
   if (scope.kind === 'assigned_cs') {
     return String(record.assigned_cs_id || '') === String(scope.staffId);
   }
@@ -103,6 +110,10 @@ function financialScopeClause(scope, { branchColumn, subscriberAlias = 's' } = {
   if (scope.branchId) {
     if (!branchColumn) return { sql: ' AND 1=0', params: [] };
     return { sql: ` AND ${branchColumn}=?`, params: [scope.branchId] };
+  }
+  if (scope.kind === 'rep') {
+    const other = otherRepsClientSql(subscriberAlias, scope.staffId);
+    return { sql: ` AND NOT ${other.sql}`, params: other.params };
   }
   if (scope.kind === 'assigned_cs') {
     return { sql: ` AND ${subscriberAlias}.assigned_cs_id=?`, params: [scope.staffId] };

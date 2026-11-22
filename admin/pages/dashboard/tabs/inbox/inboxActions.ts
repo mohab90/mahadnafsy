@@ -2,45 +2,69 @@
 // Pure, so each is tested (api/tests/customerInboxActionsPinned.test.js).
 import type { InboxItem, InboxOrigin } from './inboxModel';
 
-export const ARCHIVE_PAGE = 50;
+export const INBOX_PAGE = 50;
 
 type Counts = { active: number; archived: number };
 export type OriginTotals = { client: Counts; staff: Counts };
+/** What is waiting, late and under follow-up over EVERY ticket in view (and the website's messages), counted by the database. */
+export type InboxTotals = { waiting: number; pending: number; overdue: number; oldestHours: number };
+export type InboxView = 'waiting' | 'overdue' | 'pending';
+export type InboxFilterArgs = {
+  department: string; branchQueue: string; kind: '' | InboxOrigin; archived: boolean; pageNo: number;
+  view: InboxView; source: 'all' | 'ticket' | 'contact'; category: string; priority: string;
+  /** «mine», «none» or a staff id; empty for everyone. */
+  owner: string; search: string;
+};
 
 /**
- * The query of GET /admin/cs/inbox: the department, the branch queue and the kind (a clients' problem or an internal case) when set. The archive adds its page (fifty at a time,
- * from the page number) and its search; the active list is never paged or searched on the server.
+ * The query of GET /admin/cs/inbox: one page (fifty at a time, from the page number) of the work in hand or of the archive, narrowed on the server by the department, the branch queue,
+ * the kind, the tile (waiting, late, under follow-up), the source, the type, the priority, the owner and the words typed. Nothing is filtered or counted in the browser.
  */
-export function inboxQuery(args: { department: string; branchQueue: string; kind: '' | InboxOrigin; archived: boolean; pageNo: number; archiveQ: string }): string {
+export function inboxQuery(args: InboxFilterArgs): string {
   const params = new URLSearchParams();
   if (args.department) params.set('department', args.department);
   if (args.branchQueue) params.set('branch', args.branchQueue);
   if (args.kind) params.set('origin', args.kind);
-  if (args.archived) {
-    params.set('archive', '1');
-    params.set('limit', String(ARCHIVE_PAGE));
-    params.set('offset', String(args.pageNo * ARCHIVE_PAGE));
-    if (args.archiveQ) params.set('q', args.archiveQ);
-  }
+  if (args.archived) params.set('archive', '1');
+  else if (args.view !== 'waiting') params.set('view', args.view);
+  params.set('limit', String(INBOX_PAGE));
+  params.set('offset', String(args.pageNo * INBOX_PAGE));
+  if (args.source !== 'all') params.set('source', args.source);
+  if (args.category) params.set('category', args.category);
+  if (args.priority) params.set('priority', args.priority);
+  if (args.owner) params.set('assignee', args.owner);
+  if (args.search) params.set('q', args.search);
   return params.toString();
 }
 
-type InboxAnswer = { tickets?: unknown; contacts?: unknown; archiveCount?: unknown; originCounts?: OriginTotals } | null | undefined;
-/**
- * The answer as the screen holds it: no list is an empty list; the website's answered messages are one list and not a paged one, so they come only with the archive's first page;
- * what is waiting is counted only from the active list (so the tab's badge stays right while the archive is open).
- */
-export function readInbox(inbox: InboxAnswer, archived: boolean, pageNo: number) {
-  const tickets = Array.isArray(inbox?.tickets) ? (inbox.tickets as unknown[]) : [];
-  const contacts = Array.isArray(inbox?.contacts) && (!archived || pageNo === 0) ? (inbox.contacts as unknown[]) : [];
+type InboxAnswer = {
+  tickets?: unknown; contacts?: unknown; contactsTotal?: unknown; total?: unknown; archiveCount?: unknown; originCounts?: OriginTotals;
+  counts?: Partial<InboxTotals>; websiteMessages?: Partial<Counts>; filterOptions?: { owners?: unknown; categories?: unknown };
+} | null | undefined;
+/** The answer as the screen holds it: no list is an empty list, no figure is NaN, and every figure is the server's. */
+export function readInbox(inbox: InboxAnswer) {
+  const owners = Array.isArray(inbox?.filterOptions?.owners) ? (inbox.filterOptions.owners as Array<{ id: unknown; name: unknown }>) : [];
+  const categories = Array.isArray(inbox?.filterOptions?.categories) ? (inbox.filterOptions.categories as unknown[]) : [];
   return {
-    tickets,
-    contacts,
+    tickets: Array.isArray(inbox?.tickets) ? (inbox.tickets as unknown[]) : [],
+    contacts: Array.isArray(inbox?.contacts) ? (inbox.contacts as unknown[]) : [],
+    contactsTotal: Number(inbox?.contactsTotal) || 0,
+    /** Every ticket the filters match, for the pager. */
+    total: Number(inbox?.total) || 0,
     archiveCount: Number(inbox?.archiveCount) || 0,
     originCounts: inbox?.originCounts ?? null,
-    activeCount: archived ? null : tickets.length + (Array.isArray(inbox?.contacts) ? inbox.contacts.length : 0),
+    counts: {
+      waiting: Number(inbox?.counts?.waiting) || 0, pending: Number(inbox?.counts?.pending) || 0,
+      overdue: Number(inbox?.counts?.overdue) || 0, oldestHours: Number(inbox?.counts?.oldestHours) || 0,
+    } as InboxTotals,
+    websiteMessages: { active: Number(inbox?.websiteMessages?.active) || 0, archived: Number(inbox?.websiteMessages?.archived) || 0 },
+    owners: owners.map((owner): [string, string] => [String(owner.id), String(owner.name || 'موظف')]),
+    categories: categories.map(String),
   };
 }
+
+/** «١–٥٠ من ٢٠٠٨»: the first and last row of the page asked for, and the total. */
+export const pageRange = (pageNo: number, total: number) => ({ from: total ? pageNo * INBOX_PAGE + 1 : 0, to: Math.min(total, (pageNo + 1) * INBOX_PAGE), hasNext: (pageNo + 1) * INBOX_PAGE < total });
 
 export type RowButtons = {
   /** «رد» for a client's ticket, «فتح» for anything else. */

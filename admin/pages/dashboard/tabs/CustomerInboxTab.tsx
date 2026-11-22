@@ -19,8 +19,8 @@ import { SupportBranchTabs, type SupportBranchQueue } from './SupportBranchTabs'
 import { phoneShown } from '../../../../shared/phoneDisplay';
 import { STATUS_META, CATEGORY_LABEL, BRANCH_LABEL, CONTACT_SUBJECT, PRIORITY_META, mapStatus, fmtDate, ageHours, isWaiting, isOverdue, waitedFor, EVENT_LABEL, replyOf, type InboxOrigin, type InboxSource, type InboxStatus, type InboxItem, type TicketReply, type TimelineRow, type CannedResponse } from './inbox/inboxModel';
 import { useCannedResponses } from './inbox/useCannedResponses';
-import { categoriesOf, filterInbox, inboxCounts, inboxItemsOf, ownersOf } from './inbox/inboxItems';
-import { ARCHIVE_PAGE, assignOk, closeReasonError, inboxQuery, readInbox, resolveBody, resolveDialog, resolveOk, rowButtons } from './inbox/inboxActions';
+import { inboxItemsOf } from './inbox/inboxItems';
+import { INBOX_PAGE, assignOk, closeReasonError, inboxQuery, pageRange, readInbox, resolveBody, resolveDialog, resolveOk, rowButtons, type InboxTotals, type InboxView } from './inbox/inboxActions';
 import { NewTicketModal } from './inbox/NewTicketModal';
 import { InboxKindSwitch, OriginBadge, type OriginCounts } from './inbox/InboxKindSwitch';
 import { InternalCasePanel } from './inbox/InternalCasePanel';
@@ -44,7 +44,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState('');
   const [query, setQuery] = useState('');
-  const [view, setView] = useState<'waiting' | 'overdue' | 'all' | InboxStatus>('waiting');
+  const [view, setView] = useState<InboxView>('waiting');
   const [sourceFilter, setSourceFilter] = useState<'all' | InboxSource>('all');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
@@ -75,50 +75,51 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   // «اي مشكله قديمه بتتحل المفروض بتتمسح من الشاشه الرئيسية لكن لازم يكون في تاب داخلي لكل المشاكل القديمه ومتتمسحش»:
   // the screen is the work in hand; every solved or closed problem is in the archive tab, paged and searchable.
   const [mode, setMode] = useState<'active' | 'archive'>('active');
-  const [archivePage, setArchivePage] = useState(0);
+  // The server pages both lists (fifty at a time) and does all the filtering and counting: what a page holds is never counted or filtered here.
+  const [pageNo, setPageNo] = useState(0);
+  const [total, setTotal] = useState(0);
   const [archiveCount, setArchiveCount] = useState(0);
-  // What was waiting when the active list was last read, so the tab's badge is still right while the archive is open.
-  const [activeCount, setActiveCount] = useState(0);
-  const [archiveSearch, setArchiveSearch] = useState('');
+  const [counts, setCounts] = useState<InboxTotals>({ waiting: 0, pending: 0, overdue: 0, oldestHours: 0 });
+  const [websiteMessages, setWebsiteMessages] = useState({ active: 0, archived: 0 });
+  const [contactsTotal, setContactsTotal] = useState(0);
+  const [owners, setOwners] = useState<[string, string][]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
   useEffect(() => {
-    const timer = window.setTimeout(() => { setArchiveSearch(query.trim()); setArchivePage(0); }, 400);
+    const timer = window.setTimeout(() => { setSearch(query.trim()); setPageNo(0); }, 400);
     return () => window.clearTimeout(timer);
   }, [query]);
   const archived = mode === 'archive';
-  // Typing in the active list searches it in the browser; only the archive asks the server, and only the archive pages.
-  const archiveQ = archived ? archiveSearch : '';
-  const pageNo = archived ? archivePage : 0;
+  // A filter changed: the list starts again from its first page.
+  const narrow = (apply: () => void) => { apply(); setPageNo(0); };
 
   const loadRemote = useCallback(async () => {
     setLoading(true);
     try {
-      const text = inboxQuery({ department, branchQueue, kind, archived, pageNo, archiveQ });
-      const inbox = await mysqlAdmin.adminGet<{ tickets: any[]; contacts: any[]; archiveCount?: number; originCounts?: OriginCounts }>(`/admin/cs/inbox${text ? `?${text}` : ''}`);
-      const read = readInbox(inbox, archived, pageNo);
+      const text = inboxQuery({ department, branchQueue, kind, archived, pageNo, view, source: sourceFilter, category: categoryFilter, priority: priorityFilter, owner: ownerFilter, search });
+      const read = readInbox(await mysqlAdmin.adminGet(`/admin/cs/inbox?${text}`));
+      // A page that emptied (its last problem was solved) steps back to the one before.
+      if (!read.tickets.length && pageNo > 0 && read.total > 0) { setPageNo(page => Math.max(0, page - 1)); return; }
       setTickets(read.tickets as any[]);
       setContacts(read.contacts as any[]);
+      setContactsTotal(read.contactsTotal);
+      setTotal(read.total);
       setArchiveCount(read.archiveCount);
+      setCounts(read.counts);
+      setWebsiteMessages(read.websiteMessages);
+      setOwners(read.owners);
+      setCategories(read.categories);
       if (read.originCounts) setOriginCounts(read.originCounts);
-      if (read.activeCount !== null) setActiveCount(read.activeCount);
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل المشاكل');
     } finally {
       setLoading(false);
     }
-  }, [notify, department, branchQueue, kind, archived, pageNo, archiveQ]);
+  }, [notify, department, branchQueue, kind, archived, pageNo, view, sourceFilter, categoryFilter, priorityFilter, ownerFilter, search]);
   useEffect(() => { loadRemote(); }, [loadRemote]);
 
   const items = useMemo(() => inboxItemsOf(tickets, contacts), [contacts, tickets]);
-
-  const counts = useMemo(() => inboxCounts(items), [items]);
-
-  const filtered = useMemo(
-    () => filterInbox(items, { view, archived, sourceFilter, categoryFilter, priorityFilter, ownerFilter, query, mineId: currentStaff?.id ? String(currentStaff.id) : '' }),
-    [items, view, archived, sourceFilter, categoryFilter, priorityFilter, ownerFilter, query, currentStaff],
-  );
-
-  const owners = useMemo(() => ownersOf(items), [items]);
-  const categories = useMemo(() => categoriesOf(items), [items]);
+  const range = pageRange(pageNo, total);
 
   const run = useCallback(async (id: string, action: () => Promise<unknown>, ok: string) => {
     setBusy(id);
@@ -307,11 +308,11 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   ];
   const switchMode = (next: 'active' | 'archive') => {
     if (next === mode) return;
-    setTickets([]); setContacts([]); setArchivePage(0); setMode(next);
+    setTickets([]); setContacts([]); setPageNo(0); setMode(next);
   };
   const switchKind = (next: '' | InboxOrigin) => {
     if (next === kind) return;
-    setTickets([]); setContacts([]); setArchivePage(0); setKind(next);
+    setTickets([]); setContacts([]); setPageNo(0); setKind(next);
   };
   const [refunding, setRefunding] = useState<InboxItem | null>(null);
 
@@ -340,7 +341,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
           <button type="button" role="tab" aria-selected={!archived} onClick={() => switchMode('active')}
             className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-1.5 text-xs font-extrabold ${!archived ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
             <Inbox size={13} /> الشغل الحالي
-            <span className="rounded-full bg-amber-100 px-1.5 text-[10px] text-amber-800">{archived ? activeCount : counts.waiting}</span>
+            <span className="rounded-full bg-amber-100 px-1.5 text-[10px] text-amber-800">{counts.waiting}</span>
           </button>
           <button type="button" role="tab" aria-selected={archived} onClick={() => switchMode('archive')}
             className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-1.5 text-xs font-extrabold ${archived ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
@@ -349,7 +350,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
           </button>
         </div>
 
-        <InboxKindSwitch value={kind} onChange={switchKind} counts={originCounts} archived={archived} websiteMessages={kind === 'staff' ? 0 : contacts.length} />
+        <InboxKindSwitch value={kind} onChange={switchKind} counts={originCounts} archived={archived} websiteMessages={kind === 'staff' ? 0 : archived ? websiteMessages.archived : websiteMessages.active} />
 
         {archived ? (
           <p className="mt-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600">
@@ -373,7 +374,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
 
             <div className="mt-2 grid grid-cols-3 gap-2">
               {views.map(([key, label, count, cls]) => (
-                <button key={key} type="button" onClick={() => setView(key)}
+                <button key={key} type="button" onClick={() => narrow(() => setView(key))}
                   className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-right transition ${cls} ${view === key ? 'ring-2 ring-indigo-300' : 'opacity-80 hover:opacity-100'}`}>
                   <p className="text-[11px] font-bold">{label}</p>
                   <p className="text-lg font-black leading-none">{count}</p>
@@ -391,35 +392,35 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
           <input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو التليفون أو الكود أو النص"
             className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-9 pl-3 text-xs outline-none focus:ring-2 focus:ring-indigo-200" />
         </div>
-        <select value={sourceFilter} onChange={event => setSourceFilter(event.target.value as typeof sourceFilter)} className={selectCls} aria-label="المصدر">
+        <select value={sourceFilter} onChange={event => narrow(() => setSourceFilter(event.target.value as typeof sourceFilter))} className={selectCls} aria-label="المصدر">
           <option value="all">كل المصادر</option>
           <option value="ticket">تذاكر</option>
           <option value="contact">رسائل الموقع</option>
         </select>
-        <select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)} className={selectCls} aria-label="النوع">
+        <select value={categoryFilter} onChange={event => narrow(() => setCategoryFilter(event.target.value))} className={selectCls} aria-label="النوع">
           <option value="">كل الأنواع</option>
           {categories.map(key => <option key={key} value={key}>{CATEGORY_LABEL[key] || key}</option>)}
         </select>
-        <select value={priorityFilter} onChange={event => setPriorityFilter(event.target.value)} className={selectCls} aria-label="الأولوية">
+        <select value={priorityFilter} onChange={event => narrow(() => setPriorityFilter(event.target.value))} className={selectCls} aria-label="الأولوية">
           <option value="">كل الأولويات</option>
           {Object.entries(PRIORITY_META).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
         </select>
-        <select value={ownerFilter} onChange={event => setOwnerFilter(event.target.value)} className={selectCls} aria-label="المسئول">
+        <select value={ownerFilter} onChange={event => narrow(() => setOwnerFilter(event.target.value))} className={selectCls} aria-label="المسئول">
           <option value="">كل المسئولين</option>
-          {currentStaff && <option value="mine">بتاعتي</option>}
+          <option value="mine">بتاعتي</option>
           <option value="none">من غير مسئول</option>
           {owners.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        {isAdmin && <SupportBranchTabs value={branchQueue} onChange={setBranchQueue} />}
+        {isAdmin && <SupportBranchTabs value={branchQueue} onChange={next => narrow(() => setBranchQueue(next))} />}
         {isAdmin && (
-          <select value={department} onChange={event => setDepartment(event.target.value as typeof department)} className={selectCls} aria-label="القسم">
+          <select value={department} onChange={event => narrow(() => setDepartment(event.target.value as typeof department))} className={selectCls} aria-label="القسم">
             <option value="">خدمة العملاء والإدارة</option>
             <option value="all">كل الأقسام</option>
           </select>
         )}
       </div>
 
-      {filtered.length === 0 ? (
+      {items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-14 text-center text-sm text-slate-400">
           <MessageSquare size={30} className="mx-auto mb-2" />
           {loading ? 'جاري التحميل…' : 'مفيش مشاكل بالفلاتر دي.'}
@@ -438,7 +439,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map(item => (
+              {items.map(item => (
                 <tr key={`${item.source}-${item.id}`} onClick={() => void openDetail(item)}
                   className={`cursor-pointer border-t border-slate-100 align-top hover:bg-indigo-50/40 ${isOverdue(item) ? 'bg-rose-50/40' : item.origin === 'staff' ? 'bg-amber-50/30' : ''}`}>
                   <td className={`max-w-[320px] border-r-4 px-3 py-2 ${item.origin === 'staff' ? 'border-r-amber-400' : 'border-r-sky-400'}`}>
@@ -484,13 +485,17 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         </div>
       )}
 
-      {archived && archiveCount > ARCHIVE_PAGE && (
+      {contactsTotal > contacts.length && (
+        <p className="text-center text-xs font-bold text-slate-500">ظاهر أحدث {contacts.length} رسالة من الموقع من {contactsTotal} — ابحث لتوصل لباقيهم.</p>
+      )}
+
+      {total > INBOX_PAGE && (
         <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600">
-          <span>{archivePage * ARCHIVE_PAGE + 1}–{Math.min(archiveCount, (archivePage + 1) * ARCHIVE_PAGE)} من {archiveCount}</span>
+          <span>{range.from}–{range.to} من {total}</span>
           <span className="flex gap-1">
-            <button type="button" disabled={loading || archivePage === 0} onClick={() => setArchivePage(page => Math.max(0, page - 1))}
+            <button type="button" disabled={loading || pageNo === 0} onClick={() => setPageNo(page => Math.max(0, page - 1))}
               className="rounded-lg border border-slate-200 bg-white px-3 py-1 hover:bg-slate-50 disabled:opacity-40">السابق</button>
-            <button type="button" disabled={loading || (archivePage + 1) * ARCHIVE_PAGE >= archiveCount} onClick={() => setArchivePage(page => page + 1)}
+            <button type="button" disabled={loading || !range.hasNext} onClick={() => setPageNo(page => page + 1)}
               className="rounded-lg border border-slate-200 bg-white px-3 py-1 hover:bg-slate-50 disabled:opacity-40">التالي</button>
           </span>
         </div>

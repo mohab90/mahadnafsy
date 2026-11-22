@@ -31,7 +31,7 @@ test('every guarded read carries created_by_id with the other columns the guard 
   const guarded = reads.filter(match => {
     const after = source.slice(match.index, match.index + 900);
     const next = after.search(/router\.(get|post|put|patch|delete)\(/);
-    return /canAccessTicket\(/.test(next === -1 ? after : after.slice(0, next));
+    return /canReachTicket\(|canAccessTicket\(/.test(next === -1 ? after : after.slice(0, next));
   });
   assert.ok(guarded.length >= 7);
   for (const read of guarded) assert.ok(read[1].split(',').map(column => column.trim()).includes('created_by_id'), `created_by_id missing from: SELECT ${read[1]}`);

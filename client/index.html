@@ -12,6 +12,15 @@
          as soon as the visitor touches the page. No event is lost: everything
          sent before then waits in the queue and goes out when they arrive. -->
     <script>
+      // The account's activation key (/activate?t=) is moved out of the address before either tag starts: both read the address the moment they start and keep it as the "previous page" of the next view.
+      try {
+        if (location.pathname === '/activate') {
+          var activationKey = new URLSearchParams(location.search).get('t');
+          if (activationKey) { sessionStorage.setItem('activation-key', activationKey); history.replaceState(null, '', '/activate'); }
+        }
+      } catch (e) { /* storage unavailable: the page reads the key from the address then */ }
+    </script>
+    <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());

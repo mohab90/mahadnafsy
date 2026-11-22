@@ -14,7 +14,11 @@ const Card: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 type Info = { name: string; phone: string; email: string; courses: string[]; hasAccount: boolean };
 
 const Activate: React.FC = () => {
-  const token = new URLSearchParams(window.location.search).get('t') || '';
+  // index.html has already moved the key out of the address (before the ad tags start); the address is read only when that could not be done.
+  const [token] = useState(() => {
+    const fromAddress = new URLSearchParams(window.location.search).get('t');
+    try { return sessionStorage.getItem('activation-key') || fromAddress || ''; } catch { return fromAddress || ''; }
+  });
   const [info, setInfo] = useState<Info | null>(null);
   const [gone, setGone] = useState('');
   const [password, setPassword] = useState('');
@@ -43,6 +47,7 @@ const Activate: React.FC = () => {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'تعذّر فتح الحساب');
+      try { sessionStorage.removeItem('activation-key'); } catch { /* storage unavailable */ }
       // A full load, so the whole site reads the new session.
       window.location.assign(body.signedIn ? '/my-account' : '/auth');
     } catch (err) {
