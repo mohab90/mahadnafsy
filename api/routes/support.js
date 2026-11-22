@@ -930,7 +930,7 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
     const actor = await actorOf(req);
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[t]] = await conn.query(
-      'SELECT id,status,department,assigned_to,category,escalated_at,created_by_id,raised_by_staff,subject,subscriber_id,subscriber_email,subscriber_name FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
+      'SELECT id,status,department,assigned_to,category,escalated_at,created_by_id,subject,subscriber_id,subscriber_email,subscriber_name,raised_by_staff FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]
     );
     if (!t) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
@@ -1006,7 +1006,7 @@ router.put('/api/admin/tickets/:id/status', requireAuth, requireAdminOrStaff, re
     if (status === 'closed' && !closedReason) return res.status(400).json({ error: 'closed_reason required when closing a ticket' });
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[prev]] = await conn.query(
-      'SELECT status,department,assigned_to,category,escalated_at,created_by_id,raised_by_staff,subject,subscriber_id,subscriber_email,subscriber_name,csat_requested_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
+      'SELECT status,department,assigned_to,category,escalated_at,created_by_id,subject,subscriber_id,subscriber_email,subscriber_name,csat_requested_at,raised_by_staff FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]);
     if (!prev) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     if (!await canReachTicket(req, prev)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }

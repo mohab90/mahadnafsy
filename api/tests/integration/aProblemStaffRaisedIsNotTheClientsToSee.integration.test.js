@@ -69,7 +69,7 @@ test('a staff reply on it tells the client nothing, and the support agent still 
   assert.equal(reply.status, 200, reply.text);
   const [[told]] = await pool.query("SELECT COUNT(*) AS n FROM notifications WHERE tenant_id=? AND subscriber_id='sub-sr-1' AND type='client_ticket_reply'", [T]);
   assert.equal(Number(told.n), 0);
-  const [[mail]] = await pool.query("SELECT COUNT(*) AS n FROM outbox WHERE tenant_id=? AND ref_id=?", [T, staffId]).catch(() => [[{ n: 0 }]]);
+  const [[mail]] = await pool.query("SELECT COUNT(*) AS n FROM message_outbox WHERE tenant_id=? AND ref_id=?", [T, staffId]);
   assert.equal(Number(mail.n), 0);
   const ownReply = await app.call('POST', `/api/admin/tickets/${ownId}/reply`, { session: support, body: { body: 'جرب تاني' } });
   assert.equal(ownReply.status, 200, ownReply.text);

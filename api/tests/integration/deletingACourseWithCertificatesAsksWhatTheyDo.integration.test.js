@@ -15,6 +15,8 @@ const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, signInCustomer, ensureTenant } = require('./support/http');
 
 const T = 'tenant-certdelete-it';
+process.env.DEFAULT_TENANT_ID = T; // the catalogue routes are served to the default tenant
+process.env.ADMIN_EMAILS = 'owner@certdelete-it.test'; // deleting is the owner's
 let pool; let app; let admin; let client;
 
 const addCourse = (id, title, titleEn) => pool.query(
@@ -28,7 +30,7 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await ensureTenant(pool, T);
   app = await startApp(pool);
-  admin = await signInStaff(pool, app, { tenantId: T, id: 'st-cd-admin', role: 'ADMIN', name: 'مدير الكورسات' });
+  admin = await signInStaff(pool, app, { tenantId: T, id: 'st-cd-admin', role: 'ADMIN', name: 'مدير الكورسات', email: 'owner@certdelete-it.test' });
   client = await signInCustomer(pool, app, { tenantId: T, id: 'sub-cd-1', name: 'عميلة الشهادات', phone: '01077770001' });
   await addCourse('co-cd-target', 'كورس الوجهة', 'Target Course');
 });
@@ -101,7 +103,7 @@ test('move: the certificates follow the chosen course and show its title', { ski
   assert.equal(external.body.subjectAr, 'كورس الوجهة');
 });
 
-test('a track with certificates asks too, and moves them to a course', { skip }, async () => {
+test('a track with certificates asks too, and keeps its name', { skip }, async () => {
   await pool.query("INSERT INTO bundles (id, tenant_id, title, description) VALUES ('tr-cd-1', ?, 'مسار هيتحذف', 'x')", [T]);
   await addCompletion('cc-cd-track', 'tr-cd-1', 'MAHADCDTRACK1');
   const refused = await app.call('DELETE', '/api/admin/bundles/tr-cd-1', { session: admin });

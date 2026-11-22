@@ -5363,7 +5363,7 @@
    {
     "file": "api/routes/public.js",
     "must": {
-     "source": "COALESCE\\(c\\.hours, b\\.hours\\) AS hours_count",
+     "source": "COALESCE\\(c\\.hours, b\\.hours(, cc\\.item_hours)?\\) AS hours_count",
      "flags": ""
     }
    }
