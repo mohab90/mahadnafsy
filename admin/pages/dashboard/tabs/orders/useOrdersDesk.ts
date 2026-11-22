@@ -5,7 +5,8 @@ import { useRememberedPage } from '../../../../lib/rememberedState';
 import { toEgp } from '../../../../lib/money';
 import { cairoDateOnly, cairoDaysAgo } from '../../../../../shared/cairoDate';
 import { normalizeOrders } from '../../../../context/site-data-hooks/normalizeOrders';
-import type { OrderItem } from '../../../../types';
+import type { OrderItem, PaymentItemType } from '../../../../types';
+import { paymentTypeLabels } from '../financial/financialTabUtils';
 import { filterOrders, sameMethod, type OrdersFilters, type OrdersKpi, type ReviewTab } from './ordersDeskMath';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 
@@ -28,7 +29,7 @@ type OwnPage = {
 };
 const ownOrders = (rows: OwnPayment[], titleOf?: (courseId: string | null, bundleId: string | null) => string): OrderItem[] => rows.map(p => ({
   id: p.id, type: (p.paymentType === 'bundle' || p.paymentType === 'consultation' ? p.paymentType : 'course') as OrderItem['type'], itemId: p.courseId || p.bundleId || '', subscriberId: p.clientId,
-  itemTitle: titleOf?.(p.courseId, p.bundleId) || p.paymentType || '',
+  itemTitle: titleOf?.(p.courseId, p.bundleId) || paymentTypeLabels[p.paymentType?.toLowerCase() as PaymentItemType] || p.paymentType || '',
   amount: Number(p.amount) || 0, currency: (p.currency || 'EGP') as 'EGP' | 'SAR' | 'USD',
   paymentMethod: (p.paymentMethod || 'other') as OrderItem['paymentMethod'],
   customerName: p.clientName, customerEmail: p.clientEmail,

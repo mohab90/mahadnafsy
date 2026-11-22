@@ -28,6 +28,8 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
   const [correcting, setCorrecting] = useState<{ row: OrderItem; mode: 'edit' | 'void' } | null>(null);
   // The pending rows a transfer may be linked to, asked of the server when the dialog opens: the rows of the transfer's amount first, then the newest ones, then what a search finds.
   const [linkRows, setLinkRows] = useState<OrderItem[]>([]);
+  // Until the server has answered the dialog does not say there is nothing to link (a slow answer used to read as «لا توجد دفعات»).
+  const [linkLoading, setLinkLoading] = useState(false);
   // The transfers ticked in the «ربط الدفعة بتحويل» dialog: a payment may need several (their sum must cover it).
   const [pickedTransferIds, setPickedTransferIds] = useState<string[]>([]);
   useEffect(() => { setPickedTransferIds([]); }, [linkOrderModal]);
@@ -35,14 +37,15 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
   const linkCandidates = useFreeTransfers(orderToLink ? { amount: Number(orderToLink.amount), reference: orderToLink.transactionId, method: orderToLink.paymentMethod, date: orderToLink.createdAt } : null, linkQuery);
   const transferToLink = linkTransferModal?.row;
   useEffect(() => {
-    if (!transferToLink) { setLinkRows([]); return undefined; }
+    if (!transferToLink) { setLinkRows([]); setLinkLoading(false); return undefined; }
     let alive = true;
+    setLinkLoading(true);
     const timer = setTimeout(() => {
       void Promise.all([desk.linkCandidates({ amount: Number(transferToLink.amount) }), desk.linkCandidates({ query: linkQuery.trim() || undefined })]).then(([sameAmount, newest]) => {
         if (!alive) return;
         const seen = new Set<string>();
         setLinkRows([...sameAmount, ...newest].filter(row => !seen.has(row.id) && !!seen.add(row.id)));
-      }).catch(() => { /* the dialog keeps what it lists */ });
+      }).catch(() => { /* the dialog keeps what it lists */ }).finally(() => { if (alive) setLinkLoading(false); });
     }, linkQuery ? 300 : 0);
     return () => { alive = false; clearTimeout(timer); };
   }, [transferToLink, linkQuery, desk.linkCandidates]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -316,7 +319,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                   {orderReviewTab === 'transfers' ? (
                     <IncomingTransfersTable ledger={ledger} canLink={canManageFinancial}
                       onLink={row => { setLinkQuery(''); setLinkTransferModal({ row }); }} onAdd={() => setShowAddTransfer(true)}
-                      canManage={canManageFinancial && canAcceptDirectly} notify={notify} onMerged={ledger.reload} onEdit={setEditingTransfer} onDelete={transfer => { void deleteTransfer(transfer); }} />
+                      canManage={canManageFinancial && canAccept} canEdit={canManageFinancial && canAcceptDirectly} notify={notify} onMerged={ledger.reload} onEdit={setEditingTransfer} onDelete={transfer => { void deleteTransfer(transfer); }} />
                   ) : (
                   /* ── Normal Orders Table ── */
                   <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
@@ -558,7 +561,9 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                               className="flex-shrink-0 w-full border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-violet-200" />
                           )}
                           <div className="overflow-y-auto flex-1 space-y-2 min-h-0">
-                            {pendingOrders.length === 0 ? (
+                            {pendingOrders.length === 0 && linkLoading ? (
+                              <div className="text-center py-8 text-gray-400 text-sm">جاري تحميل الدفعات…</div>
+                            ) : pendingOrders.length === 0 ? (
                               <div className="text-center py-8 text-gray-400 text-sm">لا توجد دفعات قيد المراجعة حالياً</div>
                             ) : rankedOrders.length === 0 ? (
                               <div className="text-center py-8 text-gray-400 text-sm">مفيش دفعة بالبحث ده</div>
@@ -579,7 +584,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                 <div className="flex items-center justify-between gap-3">
                                   <div className="min-w-0">
                                     <div className="font-semibold text-gray-800 text-sm group-hover:text-violet-700 truncate">{order.customerName}</div>
-                                    <div className="text-xs text-gray-500 mt-0.5 truncate">{order.itemTitle} · {order.paymentMethod}</div>
+                                    <div className="text-xs text-gray-500 mt-0.5 truncate">{order.itemTitle} · {paymentMethodLabel(order.paymentMethod)}</div>
                                     <div className="text-[10px] text-gray-400 mt-0.5 font-mono">#{order.id.slice(-8)}</div>
                                     {reasons.length > 0 && (
                                       <div className="mt-1 flex flex-wrap gap-1">

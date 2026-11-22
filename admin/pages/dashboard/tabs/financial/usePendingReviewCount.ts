@@ -9,7 +9,7 @@ import { CRM_CHANGED_EVENT } from '../../../../lib/crmChanged';
 export function usePendingReviewCount(branch: string | undefined) {
   const [pendingReview, setPendingReview] = useState(0);
   const load = useCallback(() => {
-    mysqlAdmin.adminGet<{ total?: number }>(`/admin/payments/review?status=pending&limit=1${branch ? `&branch=${encodeURIComponent(branch)}` : ''}`)
+    mysqlAdmin.adminGet<{ total?: number }>(`/admin/payments/review?status=pending&limit=1${branch ? `&branch=${encodeURIComponent(branch)}` : ''}${branch === 'daqqi' ? '&desk=1' : ''}`)
       .then(answer => setPendingReview(Number(answer.total) || 0))
       .catch(() => { /* the badge keeps its last value */ });
   }, [branch]);

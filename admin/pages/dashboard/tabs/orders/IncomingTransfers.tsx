@@ -95,11 +95,13 @@ export function useFreeTransfers(payment: { amount: number; reference?: string |
   return { rows, total, loaded };
 }
 
-export function IncomingTransfersTable({ ledger, canLink, onLink, onAdd, canManage = false, onEdit, onDelete, notify, onMerged }: {
+export function IncomingTransfersTable({ ledger, canLink, onLink, onAdd, canManage = false, canEdit = canManage, onEdit, onDelete, notify, onMerged }: {
   ledger: TransferLedger; canLink: boolean;
   onLink: (transfer: IncomingTransfer) => void; onAdd: () => void;
   /** «عند المديرين صلاحيه تعديل او حذف لتحويل معين موظف رفعه غلط». */
   canManage?: boolean;
+  /** Correcting one is customer service's too (the server's correctsTransfers); deleting and merging accounts are the managers' (canManage). */
+  canEdit?: boolean;
   onEdit?: (transfer: IncomingTransfer) => void;
   onDelete?: (transfer: IncomingTransfer) => void;
   /** «حساب 1010 وحساب 1079 دول حساب واحد»: the managers merge an account's names (TransferAccountsMerge). */
@@ -189,7 +191,7 @@ export function IncomingTransfersTable({ ledger, canLink, onLink, onAdd, canMana
                         <button type="button" onClick={() => onLink(transfer)} title="ربط بدفعة عميل"
                           className="rounded-lg bg-violet-600 px-2 py-1 text-[10px] font-bold text-white transition hover:bg-violet-700">🔗 ربط</button>
                       )}
-                      {canManage && onEdit && (
+                      {canEdit && onEdit && (
                         <button type="button" onClick={() => onEdit(transfer)} title={transfer.paymentId ? 'تعديل المحوِّل والملاحظة — المبلغ ورقم العملية اتأكدت بيهم دفعة' : 'تعديل التحويل'}
                           className="inline-flex items-center gap-0.5 rounded-lg border border-gray-200 bg-white px-1.5 py-1 text-[10px] font-bold text-gray-600 hover:bg-gray-100"><Pencil size={10} /> تعديل</button>
                       )}
