@@ -108,7 +108,8 @@ export const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffP
   // The shared company inbox; the API decides which conversations each rep sees.
   team_inbox:         'manage_inbox',
   service_hub:        'manage_inbox',
-  cx_team:            ['manage_inbox', 'view_perf_cx'],
+  // The page reads /api/admin/team-hub/support, which answers manage_sales_team and view_perf_cx only: manage_inbox opened a screen that refused it.
+  cx_team:            ['manage_sales_team', 'view_perf_cx'],
   join_us:            ['view_join_us', 'branch_hr'],
   interviews:         ['view_hr', 'branch_hr'],
   contacts:           'view_contacts',
