@@ -358,6 +358,7 @@ export const VideoSurface: React.FC<VideoSurfaceProps> = ({
         // Video player configuration error» instead of the video — it uses the
         // Referer to check the embedding domain. This sends the bare origin.
         referrerPolicy="strict-origin-when-cross-origin"
+        loading="lazy"
         title={title || 'video'}
       />
 
