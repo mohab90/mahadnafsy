@@ -257,8 +257,8 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
                     isOnlineManager,
                     isDaqqiManager,
                     isAdmin,
-                    // «تأكيد التحويلات»: whoever confirms transfers (customer service) gets the link and accept buttons, not the rest of the finance screens.
-                    canManageFinancial: hasPermission('manage_financial') || hasPermission('confirm_transfers'),
+                    // «تأكيد التحويلات»: whoever confirms transfers (customer service) gets the link and accept buttons, not the rest of the finance screens. A branch manager never does (22 Nov 2026).
+                    canManageFinancial: !isDaqqiManager && (hasPermission('manage_financial') || hasPermission('confirm_transfers')),
                     notify,
                     courses,
                     bundles,

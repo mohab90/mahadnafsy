@@ -64,8 +64,10 @@ export function can(viewer: Viewer, permission: string): boolean {
   if (FULL_ACCESS_ROLES.includes(viewer.role as RoleKey)) return true;
   // A branch manager runs their branch's HR whatever their grid says, and only their branch's.
   if (BRANCH_HR_ROLES.includes(viewer.role)) {
-    if (permission === 'branch_hr') return true;
+    if (permission === 'branch_hr' || permission === 'branch_books') return true;
     if (permission === 'view_hr' || permission === 'manage_hr') return false;
+    // The accounts and the approval of transfers are not a branch manager's (22 Nov 2026); his branch's books are (branch_books).
+    if (permission === 'view_financial' || permission === 'confirm_transfers') return false;
   }
   return viewer.permissions === '*' || viewer.permissions.includes(permission);
 }

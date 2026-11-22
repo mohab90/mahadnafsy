@@ -71,7 +71,7 @@ export const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffP
   // department. That is the whole point — the smallest grant used to be the
   // entire section.
   daqqi_team:         ['manage_daqqi', 'view_perf_daqqi'],
-  daqqi_accounting:   'view_financial',
+  daqqi_accounting:   ['view_financial', 'branch_books'],
   daqqi_stats:        'manage_daqqi',
   daqqi_reports:      'manage_daqqi',
   daqqi_attendance:   'manage_daqqi',
@@ -79,7 +79,7 @@ export const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffP
   tagamoa_schedule:   'manage_daqqi',
   tagamoa_clients:    'manage_daqqi',
   tagamoa_team:       ['manage_daqqi', 'view_perf_daqqi'],
-  tagamoa_accounting: 'view_financial',
+  tagamoa_accounting: ['view_financial', 'branch_books'],
   tagamoa_stats:      'manage_daqqi',
   tagamoa_attendance: 'manage_daqqi',
   courses:            'view_courses',
