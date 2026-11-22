@@ -9,7 +9,12 @@ const logger = require('../lib/logger');
 const express = require('express');
 const router = express.Router();
 const { pool, cached } = require('../lib/db');
-const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, optionalAuth } = require('../middleware/auth');
+const { funnelStepLimiter } = require('../middleware/rateLimits');
+const adFunnel = require('../lib/adFunnel');
+const { attributionFromRequest } = require('../lib/visitAttribution');
+const { DEFAULT_TENANT_ID } = require('../lib/tenantScope');
+const { cairoToday, addDaysToDateOnly } = require('../lib/dates');
 
 const n = async (sql, params = []) => {
   try { const [[r]] = await pool.query(sql, params); return Number(Object.values(r)[0]) || 0; }
@@ -143,6 +148,33 @@ router.get('/api/admin/funnel/attribution', requireAuth, requireAdminOrStaff, re
     });
     res.json({ by, rows: data, filters: { from: from || null, to: to || null } });
   } catch (e) { logger.error('[attribution]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
+// ── The ad visitors' own funnel (lib/adFunnel.js, table ad_funnel_events). The site posts each step a visitor reaches; the admin reads the counts.
+// Nothing here can fail the page that sent it: a bad step is a 400 and a failed write a 204 all the same.
+router.post('/api/public/funnel-step', funnelStepLimiter, optionalAuth, async (req, res) => {
+  const event = adFunnel.stepFromRequest(req, attributionFromRequest(req));
+  if (!event) return res.status(400).json({ error: 'خطوة غير معروفة' });
+  const vid = adFunnel.visitIdFor(req);
+  res.setHeader('Set-Cookie', adFunnel.visitCookie(vid, req.secure || req.headers['x-forwarded-proto'] === 'https'));
+  try {
+    await adFunnel.recordStep(pool, { tenantId: req.tenantId || DEFAULT_TENANT_ID, vid, event, userId: req.user?.uid });
+  } catch (e) { logger.warn('[ad-funnel] step not saved:', e.message); }
+  res.status(200).json({ ok: true, vid });
+});
+
+router.get('/api/admin/ad-funnel', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const today = cairoToday();
+    const to = String(req.query.to || today);
+    const from = String(req.query.from || addDaysToDateOnly(to, -13));
+    const campaign = typeof req.query.campaign === 'string' ? req.query.campaign.slice(0, 100) : null;
+    res.json(await adFunnel.funnelReport(pool, { tenantId: req.tenantId, from, to, campaign }));
+  } catch (e) {
+    if (e.statusCode === 400) return res.status(400).json({ error: e.message });
+    logger.error('[ad-funnel]', e.message);
+    res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 module.exports = router;

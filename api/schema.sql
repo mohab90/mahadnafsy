@@ -233,6 +233,32 @@ CREATE TABLE `admin_notifications` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `ad_funnel_events`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `ad_funnel_events` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `tenant_id` varchar(64) NOT NULL,
+  `visit_id` char(32) NOT NULL,
+  `step` varchar(24) NOT NULL,
+  `page_path` varchar(300) NOT NULL DEFAULT '',
+  `utm_source` varchar(100) NOT NULL DEFAULT '',
+  `utm_medium` varchar(100) NOT NULL DEFAULT '',
+  `utm_campaign` varchar(100) NOT NULL DEFAULT '',
+  `has_fbclid` tinyint(1) NOT NULL DEFAULT 0,
+  `in_app` varchar(8) NOT NULL DEFAULT 'none',
+  `user_id` varchar(36) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_ad_funnel_range` (`tenant_id`,`created_at`,`step`),
+  KEY `idx_ad_funnel_visit` (`tenant_id`,`visit_id`),
+  KEY `idx_ad_funnel_age` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `attendance_import_batches`
 --
 

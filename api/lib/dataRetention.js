@@ -60,6 +60,13 @@ function retentionRules(env = process.env) {
       where: 'created_at < ?',
     },
     {
+      // 90 days of the ad visitors' steps (migration 433): enough to compare one campaign with the next; no name, phone or e-mail is in them.
+      name: 'ad_funnel_events',
+      days: days('RETENTION_AD_FUNNEL_DAYS', 90, env),
+      table: 'ad_funnel_events',
+      where: 'created_at < ?',
+    },
+    {
       name: 'notifications read',
       days: days('RETENTION_NOTIFICATIONS_DAYS', 180, env),
       table: 'notifications',
