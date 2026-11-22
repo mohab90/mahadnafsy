@@ -45,8 +45,7 @@ test('an administrator, or an address that names a screen, is left where it is',
 });
 
 test('the menu effect that opens the first screen for /dashboard is the administrators alone', () => {
-  const source = read('admin/pages/dashboard/shell/useDashboardModel.tsx');
-  const effect = source.slice(source.indexOf('const firstMenuTab'), source.indexOf('const [searchParams]'));
+  const effect = read('admin/pages/dashboard/shell/useAdminLanding.ts');
   assert.match(effect, /if \(!isAdmin \|\| urlTab \|\| onProfilePage \|\| !firstMenuTab/);
   assert.match(effect, /\[isAdmin, firstMenuTab, urlTab\]/);
 });
