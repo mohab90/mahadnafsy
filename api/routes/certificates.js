@@ -312,7 +312,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
                          WHERE e.tenant_id=cr.tenant_id AND e.subscriber_id=cr.subscriber_id AND e.course_id=cr.course_id)) AS suggested_end,
               COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner_name,
               -- The course this certificate is for: its own, else the track it was paid on, else what its payment names (the requests a payment opened carried none).
-              COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, lp.item_course_title) AS course_title,
+              COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cr.item_title, lp.item_course_title) AS course_title,
               COALESCE(cr.course_id, cr.bundle_id, lp.item_id) AS item_id,
               (SELECT MAX(p.payment_method) FROM payments p
                 WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id
@@ -862,7 +862,7 @@ router.patch('/api/admin/certificate-requests/:id',
       setImmediate(async () => {
         try {
           const [[row]] = await pool.query(
-            `SELECT s.name, s.email, s.phone, c.title AS course_title
+            `SELECT s.name, s.email, s.phone, COALESCE(c.title, cr.item_title) AS course_title
              FROM certificate_requests cr
              LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id=cr.tenant_id
              LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id=cr.tenant_id

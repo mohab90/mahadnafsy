@@ -2,6 +2,10 @@
 import { apiFetch, A, post, del, uploadForm } from './transport';
 import type { AR, CourseDocumentTier, CourseDocument } from '../apiTypes';
 
+const certificateQuery = (choice?: { certificates: 'keep' | 'move'; moveTo?: string }) => choice
+  ? `?certificates=${choice.certificates}${choice.moveTo ? `&moveTo=${encodeURIComponent(choice.moveTo)}` : ''}`
+  : '';
+
 export const catalogApi = {
   // ── The three PDFs of a course, each opened by what the client has paid (api/routes/course-documents.js) ──
   listCourseDocuments: (courseId: string) => apiFetch<{ documents: CourseDocument[] }>(`/admin/courses/${encodeURIComponent(courseId)}/documents`, {}, A),
@@ -17,11 +21,13 @@ export const catalogApi = {
   listAllTherapists:       ()             => apiFetch<AR[]>('/admin/therapists', {}, A),
   // ── Courses ──
   saveCourse:    (o: AR) => post('/admin/courses', o),
-  deleteCourse:  (id: string) => del(`/admin/courses/${id}`),
+  // A course or track with certificates is deleted with a choice: keep their name, or move them to another course or track (api/lib/catalogItemDelete.js).
+  certificateImpact: (kind: 'course' | 'bundle', id: string) => apiFetch<{ issued: number; requested: number; total: number }>(`/admin/${kind === 'course' ? 'courses' : 'bundles'}/${encodeURIComponent(id)}/certificate-impact`, {}, A),
+  deleteCourse:  (id: string, choice?: { certificates: 'keep' | 'move'; moveTo?: string }) => del(`/admin/courses/${id}${certificateQuery(choice)}`),
   // ── Bundles ──
   listAllBundles: (limit = 200) => apiFetch<AR[]>(`/admin/bundles?limit=${limit}`, {}, A),
   saveBundle:    (o: AR) => post('/admin/bundles', o),
-  deleteBundle:  (id: string) => del(`/admin/bundles/${id}`),
+  deleteBundle:  (id: string, choice?: { certificates: 'keep' | 'move'; moveTo?: string }) => del(`/admin/bundles/${id}${certificateQuery(choice)}`),
   // ── Therapists ──
   saveTherapist:   (o: AR) => post('/admin/therapists', o),
   deleteTherapist: (id: string) => del(`/admin/therapists/${id}`),

@@ -32,7 +32,7 @@ export type StaticDataSlice = Pick<SiteDataShape,
   | 'communityPosts' | 'communityLibraryItems' | 'communityVideos' | 'communityEvents'
   | 'automationWorkflows' | 'adminAiConfig' | 'aiAgentConfig' | 'messagingChannels'
   | 'fbLeadAdsConfig' | 'currency' | 'authUser' | 'isAdmin'
-  | 'addBundle' | 'updateBundle' | 'deleteBundle'
+  | 'addBundle' | 'updateBundle' | 'deleteBundle' | 'deleteCourse'
   | 'addTestimonial' | 'updateTestimonial' | 'deleteTestimonial'
   | 'addDiscount' | 'updateDiscount' | 'deleteDiscount'
   | 'addLiveStream' | 'updateLiveStream' | 'deleteLiveStream'

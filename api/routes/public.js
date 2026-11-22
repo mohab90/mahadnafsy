@@ -446,7 +446,7 @@ router.get('/api/me/completions', requireAuth, async (req, res) => {
     const sub = await resolveSubscriberRow(req, ['id']);
     if (!sub) return res.json([]);
     const [rows] = await pool.query(
-      `SELECT cc.*, COALESCE(c.title, b.title) AS course_title, COALESCE(c.thumbnail, b.thumbnail) AS course_thumbnail
+      `SELECT cc.*, COALESCE(c.title, b.title, cc.item_title) AS course_title, COALESCE(c.thumbnail, b.thumbnail) AS course_thumbnail
        FROM course_completions cc
        LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id=cc.tenant_id
        LEFT JOIN bundles b ON b.id = cc.course_id AND b.tenant_id=cc.tenant_id
@@ -495,12 +495,12 @@ router.get('/api/completions/verify/:code', publicLimiter, async (req, res) => {
   try {
     const [[row]] = await pool.query(
       `SELECT cc.certificate_code,cc.completed_at,cc.status,cc.version,
-              s.name AS subscriber_name,COALESCE(c.title, b.title) AS course_title
+              s.name AS subscriber_name,COALESCE(c.title, b.title, cc.item_title) AS course_title
        FROM course_completions cc
        JOIN subscribers s ON s.id = cc.subscriber_id AND s.tenant_id = cc.tenant_id
        LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id = cc.tenant_id
        LEFT JOIN bundles b ON b.id = cc.course_id AND b.tenant_id = cc.tenant_id
-       WHERE cc.certificate_code = ? AND cc.deleted_at IS NULL AND (c.id IS NOT NULL OR b.id IS NOT NULL)`,
+       WHERE cc.certificate_code = ? AND cc.deleted_at IS NULL AND (c.id IS NOT NULL OR b.id IS NOT NULL OR cc.item_title IS NOT NULL)`,
       [req.params.code]
     );
     if (!row) return res.status(404).json({ error: 'الشهادة غير موجودة' });
@@ -530,15 +530,15 @@ router.get('/api/completions/:code/certificate', publicLimiter, async (req, res)
       `SELECT cc.certificate_code,cc.completed_at,cc.tenant_id,
               cc.cert_name_en, cc.cert_course_en, cc.cert_duration, cc.cert_trainer,
               s.name_en AS subscriber_name_en, ${REQUEST_NAME_EN_SQL} AS request_name_en, s.client_code,
-              COALESCE(c.title, b.title) AS course_title, COALESCE(c.title_en, b.title_en) AS course_title_en,
-              COALESCE(c.hours, b.hours) AS hours_count,
+              COALESCE(c.title, b.title, cc.item_title) AS course_title, COALESCE(c.title_en, b.title_en, cc.item_title_en) AS course_title_en,
+              COALESCE(c.hours, b.hours, cc.item_hours) AS hours_count,
               u.name AS instructor_name
        FROM course_completions cc
        JOIN subscribers s ON s.id = cc.subscriber_id AND s.tenant_id=cc.tenant_id
        LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id=cc.tenant_id
        LEFT JOIN bundles b ON b.id = cc.course_id AND b.tenant_id=cc.tenant_id
        LEFT JOIN users u ON u.id = c.instructor_id AND u.tenant_id=cc.tenant_id
-       WHERE cc.certificate_code = ? AND cc.status='active' AND cc.deleted_at IS NULL AND (c.id IS NOT NULL OR b.id IS NOT NULL)`,
+       WHERE cc.certificate_code = ? AND cc.status='active' AND cc.deleted_at IS NULL AND (c.id IS NOT NULL OR b.id IS NOT NULL OR cc.item_title IS NOT NULL)`,
       [req.params.code]
     );
     if (!row) return res.status(404).send('<h3>الشهادة غير موجودة</h3>');
@@ -1129,9 +1129,10 @@ router.get('/api/me/subscriber', requireAuth, async (req, res) => {
        WHERE p.subscriber_id = ? AND p.tenant_id=? AND p.deleted_at IS NULL
        ORDER BY p.date DESC LIMIT 200`, [sub.id, req.tenantId]),
     pool.query(
-      `SELECT cr.*, c.id AS c_id, c.title AS c_title
+      `SELECT cr.*, c.id AS c_id, COALESCE(c.title, b.title, cr.item_title) AS c_title
        FROM certificate_requests cr
        LEFT JOIN courses c ON c.id = cr.course_id
+       LEFT JOIN bundles b ON b.id = cr.bundle_id AND b.tenant_id = cr.tenant_id
        WHERE cr.subscriber_id = ? AND cr.tenant_id=? ORDER BY cr.requested_at DESC`, [sub.id, req.tenantId]),
     // Lecture progress is tracked in the lecture_completions table (POST /api/me/progress),
     // but mapSubscriber historically read it from crm_json (never populated) → progress always 0.

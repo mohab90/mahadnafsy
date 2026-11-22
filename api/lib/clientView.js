@@ -155,7 +155,8 @@ async function loadCompletions(tenantId, subscriberIds, { printedBy = false } = 
   const [rows] = await db.query(
     `SELECT cc.id,cc.subscriber_id,cc.course_id,cc.certificate_code,cc.completed_at,cc.status,cc.version,cc.revoked_at,cc.revoke_reason,
             cc.printed_at,${printedBy ? 'cc.printed_by,' : ''}cc.print_count,cc.downloaded_at,cc.download_count,
-            COALESCE(NULLIF(c.title_ar, ''), c.title, b.title) AS title, (b.id IS NOT NULL AND c.id IS NULL) AS is_track
+            COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title) AS title,
+            ((b.id IS NOT NULL AND c.id IS NULL) OR (b.id IS NULL AND c.id IS NULL AND cc.item_is_track = 1)) AS is_track
      FROM course_completions cc
      LEFT JOIN courses c ON c.id=cc.course_id AND c.tenant_id=cc.tenant_id
      LEFT JOIN bundles b ON b.id=cc.course_id AND b.tenant_id=cc.tenant_id

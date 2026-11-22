@@ -32,6 +32,7 @@ const { getNextSalesRep } = require('../../lib/leadAssignment');
 const { branchIdForBranch } = require('../../lib/branches');
 const { normalizeQuizDefinition } = require('../../lib/quizValidation');
 const { phoneIdentityClause } = require('../../lib/leadMatching');
+const { certificateImpact, deleteCatalogItem } = require('../../lib/catalogItemDelete');
 
 // ── Initialize extra tables on startup ───────────────────────────────────────
 // ── Initialize extra tables on startup ───────────────────────────────────────
@@ -371,13 +372,20 @@ router.post('/api/admin/bundles', requireAuth, requireAdminOrStaff, requirePermi
     logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' });
   }
 });
+// A track with certificates asks what they do: ?certificates=keep or ?certificates=move&moveTo=<course or track id> (lib/catalogItemDelete.js).
+router.get('/api/admin/bundles/:id/certificate-impact', requireAuth, requireAdminOrStaff, requirePermission('manage_bundles'), async (req, res) => {
+  try { res.json(await certificateImpact(pool, req.tenantId, req.params.id)); }
+  catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
 router.delete('/api/admin/bundles/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_bundles'), async (req, res) => {
   try {
-    const [r] = await pool.query('DELETE FROM bundles WHERE id = ? AND tenant_id = ?', [req.params.id, req.tenantId]);
-    if (!r.affectedRows) return res.status(404).json({ error: 'Bundle not found' });
-    await pool.query('DELETE FROM bundle_courses WHERE tenant_id=? AND bundle_id = ?', [req.tenantId, req.params.id]);
+    const result = await deleteCatalogItem(pool, {
+      tenantId: req.tenantId, kind: 'bundle', id: req.params.id, choice: req.query.certificates, moveToId: req.query.moveTo, req,
+      afterDelete: conn => conn.query('DELETE FROM bundle_courses WHERE tenant_id=? AND bundle_id = ?', [req.tenantId, req.params.id]),
+    });
+    if (!result.ok) return res.status(result.status).json(result.body);
     cacheInvalidate('bundles', 'public-prices');
-    res.json({ ok: true });
+    res.json({ ok: true, certificates: result.certificates, moved: result.moved, keptBack: result.keptBack });
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 

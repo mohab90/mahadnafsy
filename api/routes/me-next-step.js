@@ -82,7 +82,7 @@ function roundBalance(row) {
 // them only when its certificates tab opens, and the card is on the first screen.
 async function earnedCertificates(tenantId, subscriberId) {
   const [rows] = await pool.query(
-    `SELECT cc.course_id, cc.certificate_code, cc.completed_at, c.title AS course_title
+    `SELECT cc.course_id, cc.certificate_code, cc.completed_at, COALESCE(c.title, cc.item_title) AS course_title
        FROM course_completions cc
        LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id = cc.tenant_id
       WHERE cc.subscriber_id = ? AND cc.tenant_id = ? AND cc.status = 'active'

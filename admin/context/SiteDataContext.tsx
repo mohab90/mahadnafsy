@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BUNDLES, COURSES, TESTIMONIALS, THERAPISTS } from '../constants';
+import type { CertificateChoice } from './site-data-hooks/useCatalogState';
 import { AuthUser, Bundle, ConsultationItem, ContactMessage, Course, Currency, DaqqiRound, DiscountRule, ExpenseItem, JoinUsApplication, NotificationBroadcast, Therapist, LeadItem, NewLeadDraft, StaffMember, SubscriberItem, CourseLectureItem, CourseChapterItem, OrderItem, TestimonialItem, CommunityPostItem, CommunityLibraryItem, CommunityVideoItem, CommunityEventItem, ActivityLogItem, AutomationWorkflow, AdminAiConfig, AiAgentConfig, MessagingChannelsConfig, InboxConversation, FacebookLeadAdsConfig, CourseQuiz, QuizAttempt, LiveStream, LeadStats } from '../types';
 import { mysqlCatalog, mysqlAdmin, mysqlClient } from '../lib/mysqlapi';
 import { useAuth } from './AuthContext';
@@ -107,13 +108,13 @@ export interface SiteDataShape {
   deleteContactMessage: (id: string) => Promise<boolean>;
   addCourse: (course: Course) => Promise<boolean>;
   updateCourse: (course: Course) => Promise<boolean>;
-  deleteCourse: (id: string) => Promise<boolean>;
+  deleteCourse: (id: string, choice?: CertificateChoice) => Promise<boolean>;
   addTherapist: (therapist: Therapist) => Promise<boolean>;
   updateTherapist: (therapist: Therapist) => Promise<boolean>;
   deleteTherapist: (id: string) => Promise<boolean>;
   addBundle: (bundle: Bundle) => Promise<boolean>;
   updateBundle: (bundle: Bundle) => Promise<boolean>;
-  deleteBundle: (id: string) => Promise<boolean>;
+  deleteBundle: (id: string, choice?: CertificateChoice) => Promise<boolean>;
   addTestimonial: (item: TestimonialItem) => Promise<boolean>;
   updateTestimonial: (item: TestimonialItem) => Promise<boolean>;
   deleteTestimonial: (id: number) => Promise<boolean>;
@@ -793,7 +794,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     courseQuizzes, liveStreams, communityPosts, communityLibraryItems, communityVideos,
     communityEvents, automationWorkflows, adminAiConfig, aiAgentConfig, messagingChannels,
     fbLeadAdsConfig, currency, authUser, isAdmin,
-    addBundle, updateBundle, deleteBundle,
+    addBundle, updateBundle, deleteBundle, deleteCourse,
     addTestimonial, updateTestimonial, deleteTestimonial,
     addDiscount, updateDiscount, deleteDiscount,
     addLiveStream, updateLiveStream, deleteLiveStream,

@@ -14,6 +14,7 @@ import { DiscountsView } from './courses/DiscountsView';
 import type { TabKey } from '../navigation';
 import TestimonialsPanel from './courses/TestimonialsPanel';
 import BundlesPanel from './courses/BundlesPanel';
+import { useDeleteWithCertificates } from './courses/useDeleteWithCertificates';
 import CatalogPricingPanel from './courses/CatalogPricingPanel';
 import SeoScorePanel from './courses/SeoScorePanel';
 import type { SeoInput } from '../../../lib/seoScore';
@@ -71,7 +72,7 @@ export default function CoursesTab({
 }: Props) {
   void _scf;
   const {
-    courses, addCourse, updateCourse, deleteCourse,
+    courses, bundles, addCourse, updateCourse, deleteCourse, deleteBundle,
     lectures, getCourseLectures,
     chapters,
     therapists,
@@ -79,6 +80,8 @@ export default function CoursesTab({
     content,
     isAdmin,
   } = useSiteData();
+
+  const certificateDelete = useDeleteWithCertificates({ courses, bundles, deleteCourse, deleteBundle, notify });
 
   // Lectures are not loaded at login any more — the course cards count lectures, and the editor lists the recorded ones.
   useEnsureLectures();
@@ -785,11 +788,7 @@ const saveCourse = async () => {
             notify('info', `إحصائيات وصول ${course.title}: Full ${accessStats.full} / Preview ${accessStats.preview} / Limited ${accessStats.limited}`);
           }}
           onOpenAnalytics={(courseId) => { setAnalyticsCourseId(courseId); loadLessonAnalytics(courseId); }}
-          onDeleteCourse={async (id) => {
-            const deleted = await deleteCourse(id);
-            notify(deleted ? 'success' : 'error', deleted ? 'تم حذف الكورس.' : 'تعذر حذف الكورس.');
-            return deleted;
-          }}
+          onDeleteCourse={(id, title) => certificateDelete.ask('course', id, title)}
           notifyMissingLiveUrl={() => notify('error', 'لا يوجد رابط لايف محفوظ لهذا الكورس.')}
         />
       )}
@@ -803,6 +802,8 @@ const saveCourse = async () => {
   <CourseInstructorsPanel activeTab={activeTab} notify={notify} />
 
   {activeTab === 'bundles' && <BundlesPanel notify={notify} />}
+
+  {certificateDelete.dialog}
 
   {activeTab === 'testimonials' && <TestimonialsPanel notify={notify} />}
 

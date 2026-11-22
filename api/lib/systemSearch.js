@@ -159,7 +159,7 @@ async function searchSystem(req, rawQuery, db = pool) {
     const [[issued], [requested]] = await Promise.all([
       db.query(
         `SELECT cc.id, cc.certificate_code, cc.completed_at, s.id AS subscriber_id, s.client_code, s.name,
-                COALESCE(NULLIF(c.title_ar, ''), c.title) AS course_title
+                COALESCE(NULLIF(c.title_ar, ''), c.title, cc.item_title) AS course_title
            FROM course_completions cc
            JOIN subscribers s ON s.id = cc.subscriber_id AND s.tenant_id = cc.tenant_id AND s.deleted_at IS NULL
            LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id = cc.tenant_id
@@ -168,7 +168,7 @@ async function searchSystem(req, rawQuery, db = pool) {
         [tenantId, like]),
       db.query(
         `SELECT cr.id, cr.status, cr.name_ar, cr.name_en, s.id AS subscriber_id, s.client_code, s.name,
-                COALESCE(NULLIF(c.title_ar, ''), c.title) AS course_title
+                COALESCE(NULLIF(c.title_ar, ''), c.title, cr.item_title) AS course_title
            FROM certificate_requests cr
            LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id = cr.tenant_id AND s.deleted_at IS NULL
            LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id = cr.tenant_id

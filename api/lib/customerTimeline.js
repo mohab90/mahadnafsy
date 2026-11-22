@@ -41,7 +41,7 @@ async function listCustomerTimeline(tenantId, subscriberId, db = pool, { staff =
        WHERE ee.tenant_id=? AND ee.subscriber_id=?
        UNION ALL
        SELECT 'certificate',CONCAT('certificate_',ce.event_type),ce.completion_id,ce.created_at,
-              COALESCE(c.title,'Certificate'),ce.event_type,NULL,NULL,ce.actor,
+              COALESCE(c.title,cc.item_title,'Certificate'),ce.event_type,NULL,NULL,ce.actor,
               JSON_OBJECT('reason',ce.reason,'code',ce.new_code)
        FROM certificate_lifecycle_events ce
        JOIN course_completions cc ON cc.id=ce.completion_id AND cc.tenant_id=ce.tenant_id
@@ -52,7 +52,7 @@ async function listCustomerTimeline(tenantId, subscriberId, db = pool, { staff =
               st.subject,st.status,NULL,NULL,st.assigned_to_name,
               JSON_OBJECT('priority',st.priority,'channel',st.channel,'code',st.ticket_code,'resolution',st.resolution_note)
        FROM support_tickets st
-       WHERE st.tenant_id=? AND st.subscriber_id=? AND st.deleted_at IS NULL
+       WHERE st.tenant_id=? AND st.subscriber_id=? AND st.deleted_at IS NULL${staff ? '' : ' AND st.raised_by_staff=0'}
        UNION ALL
        SELECT 'order',CONCAT('order_',o.status),o.id,o.created_at,
               COALESCE(o.item_title,'Order'),o.status,o.amount,o.currency,o.staff_name,
