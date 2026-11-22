@@ -11,6 +11,7 @@ import type { NotifyFn } from '../../types';
 import { TeamReportPanel } from './tabs/reports/TeamReportPanel';
 import TeamHubPage from './tabs/management/TeamHubPage';
 import { usePhysicalBranch } from '../../lib/physicalBranch';
+import { useAccess } from '../../hooks/useAccess';
 import { DokkiWeeklyPanel } from './tabs/daqqi/DokkiWeeklyPanel';
 import { useSiteData } from '../../context/SiteDataContext';
 import {
@@ -74,10 +75,14 @@ const spinnerClassByTone: Record<NonNullable<NotifyTabEntry['spinner']>, string>
 };
 
 // Each team's daily report opens its team's screen, as the sales team's does.
+// The team report answers manage_sales_team and view_perf_cx only (api/routes/misc/teamHub.js); the figures below it answer manage_inbox too, so an
+// account with that alone, the accountant's among them, sees the figures and not a refused report.
 function CxTeamWithReport({ notify }: { notify: NotifyFn }) {
+  const { can } = useAccess();
+  const readsTeamReport = can('manage_sales_team') || can('view_perf_cx');
   return (
     <div className="space-y-6">
-      <TeamHubPage dept="support" />
+      {readsTeamReport && <TeamHubPage dept="support" />}
       <CxTeamTab notify={notify} />
     </div>
   );
