@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useVisibleInterval } from '../../shared/useVisibleInterval';
 import { trackPageView } from '../lib/tracking';
+import { funnelRoute } from '../lib/funnel';
 
 export const ScrollToTop = () => {
   const { pathname, hash } = useLocation();
@@ -33,7 +34,7 @@ export const ScrollToTop = () => {
 // index.html sent only that first one (lib/tracking.ts).
 export const RouteTracker = () => {
   const { pathname, search } = useLocation();
-  useEffect(() => { trackPageView(pathname + search); }, [pathname, search]);
+  useEffect(() => { trackPageView(pathname + search); funnelRoute(pathname + search); }, [pathname, search]);
   return null;
 };
 

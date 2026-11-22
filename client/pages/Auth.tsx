@@ -6,6 +6,7 @@ import { useSiteData } from '../context/SiteDataContext';
 import { adminDashboardUrl } from '../lib/adminDashboard';
 import { useSeo } from '../lib/useSeo';
 import { trackCompleteRegistration } from '../lib/tracking';
+import { funnelStep } from '../lib/funnel';
 import { EmailCodeStep } from '../../shared/ui/EmailCodeStep';
 
 // The referral code a visitor arrived with (/auth?ref=CODE). Kept for the visit,
@@ -120,6 +121,9 @@ const Auth: React.FC = () => {
       .then(r => { if (r.isStaff) window.location.assign(adminDashboardUrl()); else navigate(landing, { replace: true }); })
       .catch(() => navigate(landing, { replace: true }));
   }, [authUser, isAdmin, navigate, safeRedirect, landing]);
+
+  // The sign-up form is on screen: the visitor the sign-in wall sent here has started to make an account (lib/funnel.ts).
+  useEffect(() => { if (mode === 'register') funnelStep('signup_start'); }, [mode]);
 
   const goTo = (next: Mode) => { setMode(next); setNotice(null); setShowPassword(false); };
 

@@ -14,7 +14,8 @@ import EgyptianIdLine from '../components/checkout/EgyptianIdLine';
 import { checkEgyptianNationalId, NATIONAL_ID_MESSAGES } from '../../shared/egyptianNationalId';
 import { useSeo } from '../lib/useSeo';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
-import { rememberCheckoutOrder, trackInitiateCheckout } from '../lib/tracking';
+import { rememberCheckoutOrder, trackAddPaymentInfo, trackInitiateCheckout, trackLoginWall, trackPaymentMethodChosen } from '../lib/tracking';
+import { funnelStep } from '../lib/funnel';
 import { visitAttribution } from '../lib/attribution';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
 
@@ -293,13 +294,23 @@ const Checkout: React.FC = () => {
   // InitiateCheckout once the page shows something payable to someone who can
   // pay for it — once per item, not on every re-render (lib/tracking.ts).
   const checkoutTracked = useRef('');
-  const checkoutReady = itemFound && itemPrice > 0 && !(requiresLogin && authUser === null) && !paymentLinkLoading;
+  // Told when the item is shown, not only once the visitor is signed in: the sign-in wall below is where an ad's visitors stopped, and a begin_checkout sent
+  // after it never counted them (lib/tracking.ts).
+  const checkoutReady = itemFound && itemPrice > 0 && !paymentLinkLoading;
+  const behindTheWall = requiresLogin && authUser === null;
   useEffect(() => {
     const key = `${type}:${id || subtype || ''}`;
     if (!checkoutReady || checkoutTracked.current === key) return;
     checkoutTracked.current = key;
-    trackInitiateCheckout({ id: String(id || subtype || type || ''), type: String(type || ''), title: itemTitle, value: displayAmount, currency: settlementCurrency });
+    const item = { id: String(id || subtype || type || ''), type: String(type || '') };
+    trackInitiateCheckout({ ...item, title: itemTitle, value: displayAmount, currency: settlementCurrency });
   }, [checkoutReady, type, id, subtype, itemTitle, displayAmount, settlementCurrency]);
+  // Who the wall met, and who got past it (a visitor who signs in on the way comes back to this page with the same item).
+  useEffect(() => {
+    if (!checkoutReady) return;
+    if (behindTheWall) trackLoginWall({ id: String(id || subtype || type || ''), type: String(type || '') });
+    else if (authUser) funnelStep('checkout');
+  }, [checkoutReady, behindTheWall, authUser, type, id, subtype]);
 
   // An email when one is typed must be one; a customer who signed up by
   // WhatsApp has none, and the server takes the account as the identity — the
@@ -338,6 +349,7 @@ const Checkout: React.FC = () => {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok || !data.iframeUrl) throw new Error(data.error || 'تعذر بدء الدفع الإلكتروني.');
+      trackAddPaymentInfo({ value: finalAmount, currency: settlementCurrency, method: 'card' });
       window.location.assign(data.iframeUrl);
       return true;
     } catch (err) {
@@ -433,6 +445,7 @@ const Checkout: React.FC = () => {
   // refuses, the order is already recorded and the transfer route below is
   // untouched, so nothing is lost.
   const payNowByCard = async () => {
+    trackPaymentMethodChosen();
     const newOrderId = await handlePay(true);
     if (!newOrderId) return;
     const handedOver = await payByCard(newOrderId);
@@ -444,6 +457,7 @@ const Checkout: React.FC = () => {
   // The receipt, compressed to what stays readable (shared/imageCompress.ts).
   const onProofFile = async (file?: File) => {
     if (!file) return;
+    trackPaymentMethodChosen();
     try { setProofImage(await compressImage(file, 'receipt')); setProofError(''); }
     catch { setProofError('تعذّر قراءة الصورة — جرّب صورة تانية'); }
   };
@@ -482,6 +496,7 @@ const Checkout: React.FC = () => {
       if (!res.ok) throw new Error(data.error || 'تعذّر إرسال الإيصال');
       setReviewDueAt(typeof data.review_due_at === 'string' ? data.review_due_at : '');
       setProofDone(true);
+      trackAddPaymentInfo({ value: finalAmount, currency: settlementCurrency, method: 'transfer' });
     } catch (e) { setProofError(e instanceof Error ? e.message : 'تعذّر إرسال الإيصال'); }
     finally { setProofSubmitting(false); }
   };
@@ -618,7 +633,7 @@ const Checkout: React.FC = () => {
 
                       {/* Receipt upload */}
                       <label className={labelClass}>طريقة الدفع</label>
-                      <select value={proofMethod || manualMethods[0] || ''} onChange={e => setProofMethod(e.target.value)}
+                      <select value={proofMethod || manualMethods[0] || ''} onChange={e => { setProofMethod(e.target.value); trackPaymentMethodChosen(); }}
                         className={`${fieldClass} mb-3`}>
                         {manualMethods.map(m => <option key={m} value={m}>{paymentMethodLabel(m)}</option>)}
                         <option value="other">{paymentMethodLabel('other')}</option>

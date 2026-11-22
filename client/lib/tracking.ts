@@ -19,6 +19,8 @@
 // and so is «denied» under CONSENT_KEY, which is where a banner would put it;
 // the server is told through X-Ad-Consent and sends nothing either.
 
+import { funnelStep } from './funnel';
+
 type Tag = (...args: unknown[]) => void;
 type TrackedWindow = Window & { fbq?: Tag; gtag?: Tag };
 
@@ -26,7 +28,7 @@ const CONSENT_KEY = 'mahad-ad-consent';
 const ORDER_KEY = 'mahad-checkout-order';
 const SENT_KEY = 'mahad-purchase-sent';
 
-function adConsentDenied(): boolean {
+export function adConsentDenied(): boolean {
   try {
     if ((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true) return true;
   } catch { /* no navigator */ }
@@ -95,18 +97,38 @@ export function trackLead(details: { source?: string; contentName?: string } = {
     ...(details.source ? { content_category: details.source } : {}),
   }, { eventID });
   gtag('event', 'generate_lead', { ...(details.source ? { lead_source: details.source } : {}) });
+  funnelStep('lead');
 }
 
-/** A new account. Browser only — the server's copy is the Lead its sign-up files. */
+/** A new account, from the sign-up page or the enrolment form. Browser only — the server's copy is the Lead its sign-up files. */
 export function trackCompleteRegistration(): void {
   fbq('track', 'CompleteRegistration', {}, { eventID: newEventId() });
-  gtag('event', 'sign_up');
+  gtag('event', 'sign_up', { method: 'email' });
+  funnelStep('signup_done');
 }
 
 // ── Checkout and purchase ────────────────────────────────────────────────────
 type CheckoutItem = { id: string; type: string; title: string; value: number; currency: string };
 
+const CHECKOUT_KEY = 'mahad-checkout-tracked';
+const checkoutSeen = new Set<string>();
+
+/** True the first time an item is asked for in this visit. The checkout page opens twice for a visitor who signs in on the way, and counts him once. */
+function firstCheckoutOf(itemId: string): boolean {
+  let seen: string[] = [];
+  try { seen = JSON.parse(sessionStorage.getItem(CHECKOUT_KEY) || '[]'); } catch { seen = []; }
+  if (checkoutSeen.has(itemId) || seen.includes(itemId)) return false;
+  checkoutSeen.add(itemId);
+  try { sessionStorage.setItem(CHECKOUT_KEY, JSON.stringify([...seen, itemId].slice(-20))); } catch { /* storage unavailable */ }
+  return true;
+}
+
+/**
+ * The checkout page shows a payable item. Sent when it is SHOWN, before the sign-in wall, not after it: sent only after sign-in, begin_checkout and
+ * InitiateCheckout left out everyone the wall stopped, which is where the ad's visitors went (22 Nov 2026).
+ */
 export function trackInitiateCheckout(item: CheckoutItem): void {
+  if (!firstCheckoutOf(`${item.type}:${item.id}`)) return;
   fbq('track', 'InitiateCheckout', {
     value: item.value, currency: item.currency, content_ids: [item.id], content_type: 'product',
     content_name: item.title, content_category: item.type, num_items: 1,
@@ -115,6 +137,25 @@ export function trackInitiateCheckout(item: CheckoutItem): void {
     value: item.value, currency: item.currency,
     items: [{ item_id: item.id, item_name: item.title, item_category: item.type, price: item.value, quantity: 1 }],
   });
+}
+
+/** The checkout asked a visitor who is not signed in to sign in first: GA's way to see how many the wall met. */
+export function trackLoginWall(item: Pick<CheckoutItem, 'id' | 'type'>): void {
+  if (!firstCheckoutOf(`wall:${item.type}:${item.id}`)) return;
+  gtag('event', 'login_wall', { item_id: item.id, item_category: item.type });
+  funnelStep('login_wall');
+}
+
+/** The visitor picked how to pay (a method, a receipt, the card button). */
+export function trackPaymentMethodChosen(): void {
+  funnelStep('method');
+}
+
+/** A receipt was sent, or the card payment was begun: the payment itself is told by Purchase. */
+export function trackAddPaymentInfo(order: { value: number; currency: string; method: 'card' | 'transfer' }): void {
+  fbq('track', 'AddPaymentInfo', { value: order.value, currency: order.currency }, { eventID: newEventId() });
+  gtag('event', 'add_payment_info', { value: order.value, currency: order.currency, payment_type: order.method });
+  funnelStep('pay_start');
 }
 
 /** Must stay what api/lib/metaCapi.js purchaseEventId gives. */
@@ -152,6 +193,7 @@ export function trackPurchase(order: RememberedOrder): void {
     localStorage.setItem(SENT_KEY, JSON.stringify([...sent, order.orderId].slice(-20)));
     localStorage.removeItem(ORDER_KEY);
   } catch { /* storage unavailable: Meta still drops the repeat by its id */ }
+  funnelStep('paid');
   fbq('track', 'Purchase', {
     value: order.value, currency: order.currency, content_type: 'product',
     ...(order.itemId ? { content_ids: [order.itemId] } : {}),

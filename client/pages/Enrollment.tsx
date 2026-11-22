@@ -13,7 +13,7 @@ import { instituteWhatsApp } from '../lib/whatsappLink';
 import { amountDueNow, enrollmentRates, installmentTotal, percentLabel } from '../../shared/enrollmentPricing';
 import { enrollmentChoices } from '../lib/enrollmentOptions';
 import { useSeo } from '../lib/useSeo';
-import { trackLead } from '../lib/tracking';
+import { trackCompleteRegistration, trackLead } from '../lib/tracking';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
 
 // ── Payment type ──────────────────────────────────────────────────────────────
@@ -165,6 +165,8 @@ const Enrollment: React.FC = () => {
           interest: chosenCourses.map(item => item.title).join('، '),
         });
         uid = result.user.uid;
+        // The enrolment form makes the account too; only the sign-up page told Google and Meta, so the hero button's sign-ups were never counted.
+        trackCompleteRegistration();
         setAccountNotice(result.notice || '');
       } catch (authErr) {
         const msg = authErr instanceof Error ? authErr.message : '';
