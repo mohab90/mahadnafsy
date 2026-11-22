@@ -122,10 +122,10 @@ test('a drain past its time hands back what it did not reach, at once', async ()
   const count = await outbox.drain({
     whatsapp: async ({ recipient }) => {
       sent.push(recipient);
-      await new Promise(resolve => setTimeout(resolve, 40));
+      await new Promise(resolve => setTimeout(resolve, 300));
       return { ok: true };
     },
-  }, 20, { budgetMs: 20 });
+  }, 20, { budgetMs: 150 });
   assert.equal(count, 1);
   assert.equal(sent.length, 1);
   for (const id of ['m2', 'm3', 'm4']) {
