@@ -41,8 +41,8 @@ test('a collection officer\'s leads are the ones handed to them and the ones beh
   const { leadScope } = require('../lib/leadAccess');
   const scope = leadScope({ tenantId: 't1', staffRecord: { id: 'st-9', role: 'COLLECTION' }, isSuperAdmin: false }, 'l');
   assert.equal(scope.scope, 'assigned_cs');
-  assert.match(scope.sql, /l\.assigned_cs_id=\? OR l\.id IN \(SELECT lead_id FROM subscribers/);
-  assert.deepEqual(scope.params, ['st-9', 't1', 'st-9']);
+  assert.match(scope.sql, /l\.assigned_cs_id=\? OR l\.client_cs_id=\? OR .*SELECT lead_id FROM subscribers/);
+  assert.deepEqual(scope.params, ['st-9', 'st-9', 't1', 'st-9']);
   const staffLeads = read('api/routes/admin/stafflists.js');
   
   

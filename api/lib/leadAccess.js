@@ -25,6 +25,18 @@ const BRANCH_TEAM = Object.fromEntries(Object.values(PHYSICAL_BRANCHES).map(bran
   return [`branch:${branch.key}`, { roles, ids: `SELECT id FROM staff WHERE tenant_id=? AND LOWER(role) IN (${roles.map(r => `'${r}'`).join(',')})` }];
 }));
 
+// The second half of the collection scope was `lead.id IN (SELECT lead_id FROM subscribers WHERE assigned_cs_id = me)` under an OR, which the database
+// answered by walking every lead of the table (4-8 s at 600,000, an empty scope included). leads.client_cs_id (migration 430, kept by triggers on
+// subscribers) names the officer of the lead's clients, so both halves are index lookups; it holds '*' when the lead's clients have different
+// officers, and only those rare leads go on to the subquery.
+function collectionLeadScope(tenantId, staffId, alias = 'l') {
+  const lead = alias ? `${alias}.` : '';
+  return {
+    sql: ` AND (${lead}assigned_cs_id=? OR ${lead}client_cs_id=? OR (${lead}client_cs_id='*' AND ${lead}id IN (SELECT lead_id FROM subscribers WHERE tenant_id=? AND assigned_cs_id=? AND lead_id IS NOT NULL)))`,
+    params: [staffId, staffId, tenantId, staffId],
+  };
+}
+
 function leadScope({ tenantId, staffRecord, isSuperAdmin }, alias = 'l') {
   if (!staffRecord || isSuperAdmin) return { scope: 'all', sql: '', params: [], none: false };
   const scope = resolveDataScope(staffRecord, { fallback: 'assigned_sales' });
@@ -36,14 +48,7 @@ function leadScope({ tenantId, staffRecord, isSuperAdmin }, alias = 'l') {
   // data (leads.assigned_cs_id — «اوزعلهم من الداتا المتبقية») and the lead
   // behind every client they collect from. It was the second alone, so data
   // distributed to the collection team reached nobody's screen.
-  if (scope === 'assigned_cs') {
-    return {
-      scope,
-      sql: ` AND (${alias}.assigned_cs_id=? OR ${alias}.id IN (SELECT lead_id FROM subscribers WHERE tenant_id=? AND assigned_cs_id=? AND lead_id IS NOT NULL))`,
-      params: [staffRecord.id, tenantId, staffRecord.id],
-      none: false,
-    };
-  }
+  if (scope === 'assigned_cs') return { scope, ...collectionLeadScope(tenantId, staffRecord.id, alias), none: false };
   const team = BRANCH_TEAM[scope];
   if (team && team.roles.includes(String(staffRecord.role || '').toLowerCase())) {
     const listed = staffRecord.branch_team;
@@ -74,4 +79,4 @@ function leadScope({ tenantId, staffRecord, isSuperAdmin }, alias = 'l') {
 // Every physical branch's desk roles (Dokki's and Tagamoa's).
 const BRANCH_DESK_ROLES = Object.values(BRANCH_TEAM).flatMap(team => team.roles);
 
-module.exports = { leadScope, branchesFromScope, DAQQI_TEAM_ROLES, BRANCH_DESK_ROLES };
+module.exports = { leadScope, collectionLeadScope, branchesFromScope, DAQQI_TEAM_ROLES, BRANCH_DESK_ROLES };
