@@ -5,6 +5,9 @@ import { mysqlAdmin } from '../../lib/mysqlapi';
 
 type Track = (action: string, entity: string, label: string) => void;
 
+/** What the certificates of a deleted course or track do (api/lib/catalogItemDelete.js). */
+export type CertificateChoice = { certificates: 'keep' } | { certificates: 'move'; moveTo: string };
+
 const bundlePayload = (bundle: Bundle): Record<string, unknown> => ({
   id: bundle.id,
   title: bundle.title,
@@ -73,10 +76,10 @@ export function useCatalogState(
     return true;
   };
 
-  const deleteCourse = async (id: string) => {
+  const deleteCourse = async (id: string, choice?: CertificateChoice) => {
     lastWriteRef.current = Date.now();
     const item = courses.find(row => row.id === id);
-    if (!await persist(mysqlAdmin.deleteCourse(id), 'course', item?.title)) return false;
+    if (!await persist(mysqlAdmin.deleteCourse(id, choice), 'course', item?.title)) return false;
     setCourses(current => current.filter(row => row.id !== id));
     setBundles(current => current.map(bundle => ({ ...bundle, courses: bundle.courses.filter(row => row.id !== id) })));
     track('delete', 'course', id);
@@ -128,10 +131,10 @@ export function useCatalogState(
     return true;
   };
 
-  const deleteBundle = async (id: string) => {
+  const deleteBundle = async (id: string, choice?: CertificateChoice) => {
     lastWriteRef.current = Date.now();
     const item = bundles.find(row => row.id === id);
-    if (!await persist(mysqlAdmin.deleteBundle(id), 'bundle', item?.title)) return false;
+    if (!await persist(mysqlAdmin.deleteBundle(id, choice), 'bundle', item?.title)) return false;
     setBundles(current => current.filter(row => row.id !== id));
     track('delete', 'bundle', id);
     return true;

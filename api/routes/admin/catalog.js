@@ -20,6 +20,7 @@ const { listOnlineUsers } = require('../../lib/onlineUsers');
 const { safeIsoString, safeDateOnly } = require('../../lib/dates');
 const { keyset } = require('../../lib/pagination');
 const { requireTenantQuota } = require('../../middleware/tenantQuota');
+const { certificateImpact, deleteCatalogItem } = require('../../lib/catalogItemDelete');
 const { textValue, numberValue, urlValue, sendFieldError } = require('../../lib/inputFields');
 
 
@@ -199,12 +200,17 @@ router.post('/api/admin/courses', requireAuth, requireAdminOrStaff, requirePermi
 });
 
 // DELETE /api/admin/courses/:id
+// A course with certificates asks what they do: ?certificates=keep (keep its name) or ?certificates=move&moveTo=<course or track id> (lib/catalogItemDelete.js).
+router.get('/api/admin/courses/:id/certificate-impact', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+  try { res.json(await certificateImpact(pool, req.tenantId, req.params.id)); }
+  catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
 router.delete('/api/admin/courses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
   try {
-    const [r] = await pool.query('DELETE FROM courses WHERE id = ? AND tenant_id = ?', [req.params.id, req.tenantId]);
-    if (!r.affectedRows) return res.status(404).json({ error: 'Course not found' });
+    const result = await deleteCatalogItem(pool, { tenantId: req.tenantId, kind: 'course', id: req.params.id, choice: req.query.certificates, moveToId: req.query.moveTo, req });
+    if (!result.ok) return res.status(result.status).json(result.body);
     cacheInvalidate('courses', 'bundles', 'public-prices');
-    res.json({ ok: true });
+    res.json({ ok: true, certificates: result.certificates, moved: result.moved, keptBack: result.keptBack });
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 

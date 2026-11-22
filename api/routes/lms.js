@@ -1063,10 +1063,11 @@ router.get('/api/admin/completions', requireAuth, requireAdminOrStaff, requirePe
     const { course_id, subscriber_id } = req.query;
     let sql = `
       SELECT cc.*, s.name AS subscriber_name, s.email AS subscriber_email, s.client_code,
-             c.title AS course_title
+             COALESCE(c.title, b.title, cc.item_title) AS course_title
       FROM course_completions cc
       JOIN subscribers s ON s.id=cc.subscriber_id AND s.tenant_id=cc.tenant_id
-      JOIN courses c ON c.id=cc.course_id AND c.tenant_id=cc.tenant_id
+      LEFT JOIN courses c ON c.id=cc.course_id AND c.tenant_id=cc.tenant_id
+      LEFT JOIN bundles b ON b.id=cc.course_id AND b.tenant_id=cc.tenant_id
       WHERE cc.tenant_id=?
     `;
     const params = [req.tenantId];

@@ -14,13 +14,15 @@ import type { Bundle } from '../../../../types';
 import { uploadImage } from '../../../../lib/uploadImage';
 import type { SeoInput } from '../../../../lib/seoScore';
 import CatalogPricingPanel from './CatalogPricingPanel';
+import { useDeleteWithCertificates } from './useDeleteWithCertificates';
 import SeoScorePanel from './SeoScorePanel';
 import { cdnImg } from '../../../../../shared/img';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 export default function BundlesPanel({ notify }: { notify: NotifyFn }) {
-  const { bundles, courses, addBundle, updateBundle, deleteBundle, isAdmin } = useStaticData();
+  const { bundles, courses, addBundle, updateBundle, deleteBundle, deleteCourse, isAdmin } = useStaticData();
+  const certificateDelete = useDeleteWithCertificates({ courses, bundles, deleteCourse, deleteBundle, notify });
   const [saving, setSaving] = useState(false);
   const [editingBundleId, setEditingBundleId] = useState('');
   const [isBundleFormOpen, setIsBundleFormOpen] = useState(false);
@@ -263,11 +265,12 @@ export default function BundlesPanel({ notify }: { notify: NotifyFn }) {
           <div className="flex gap-2">
             <button onClick={() => window.open(`https://mahadnafsy.com/bundle/${row.id}`, '_blank')} className="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm">عرض</button>
             <button onClick={() => startEditBundle(row)} className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm">تعديل</button>
-            <button onClick={() => { void deleteBundle(row.id).then(ok => notify(ok ? 'success' : 'error', ok ? 'تم حذف المسار.' : 'تعذر حذف المسار.')); }} className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-sm">حذف</button>
+            <button onClick={() => { void certificateDelete.ask('bundle', row.id, row.title); }} className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-sm">حذف</button>
           </div>
         </div>
       ))}
     </div>
+    {certificateDelete.dialog}
   </article>
   );
 }

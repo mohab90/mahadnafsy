@@ -150,13 +150,13 @@ async function createRoutedTicket(conn, {
     `INSERT INTO support_tickets
        (id, tenant_id, subscriber_id, subscriber_email, subscriber_name, subject, body,
         status, priority, category, department, channel, source_type, source_id,
-        assigned_to, sla_due_at, created_by_id, created_by_name, branch, branch_id)
-     VALUES (?,?,?,?,?,?,?, 'open', ?,?,?,?,?,?,?,?,?,?,?,?)`,
+        assigned_to, sla_due_at, created_by_id, created_by_name, branch, branch_id, raised_by_staff)
+     VALUES (?,?,?,?,?,?,?, 'open', ?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [id, tenantId, subscriberId || null, email || null, name || null, subject, body,
      prio, cat, dept, channel || 'system', sourceType || null, sourceId || null,
      assignee?.id || null, slaDue, raisedBy?.id || null, raisedBy?.name || null,
      ticketBranch ? String(normalizedTicketBranch || ticketBranch).toUpperCase().slice(0, 16) : null,
-     normalizedTicketBranch ? branchIdForBranch(normalizedTicketBranch) : null]
+     normalizedTicketBranch ? branchIdForBranch(normalizedTicketBranch) : null, raisedBy ? 1 : 0]
   );
   await logTicketEvent(conn, { tenantId, ticketId: id, type: 'created', actorId: actor?.id, actorName: actor?.name, to: cat, detail: subject });
   await logTicketEvent(conn, { tenantId, ticketId: id, type: 'routed', actorId: actor?.id, actorName: actor?.name, to: `${DEPARTMENT_LABEL[dept] || dept}${assignee ? ' → ' + assignee.name : ''}` });
@@ -777,7 +777,7 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
     const actor = await actorOf(req);
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[t]] = await conn.query(
-      'SELECT id,status,department,assigned_to,category,escalated_at,created_by_id,subject,subscriber_id,subscriber_email,subscriber_name FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
+      'SELECT id,status,department,assigned_to,category,escalated_at,created_by_id,raised_by_staff,subject,subscriber_id,subscriber_email,subscriber_name FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]
     );
     if (!t) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
@@ -806,6 +806,11 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
     if (internal) {
       await conn.commit(); conn.release(); conn = null;
       return res.json({ ok: true, reply: { id: replyId, body, author_type: 'staff', author_name: actor.name, is_internal: 1, created_at: new Date().toISOString() } });
+    }
+    // A problem an employee raised about the client is not the client's to see (22 Nov 2026): the reply is kept on the ticket and no one tells the client.
+    if (t.raised_by_staff) {
+      await conn.commit(); conn.release(); conn = null;
+      return res.json({ ok: true, reply: { id: replyId, body, author_type: 'staff', author_name: actor.name, created_at: new Date().toISOString() } });
     }
     if (t?.subscriber_email) {
       await outbox.enqueue({
@@ -848,7 +853,7 @@ router.put('/api/admin/tickets/:id/status', requireAuth, requireAdminOrStaff, re
     if (status === 'closed' && !closedReason) return res.status(400).json({ error: 'closed_reason required when closing a ticket' });
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[prev]] = await conn.query(
-      'SELECT status,department,assigned_to,category,escalated_at,created_by_id,subject,subscriber_id,subscriber_email,subscriber_name,csat_requested_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
+      'SELECT status,department,assigned_to,category,escalated_at,created_by_id,raised_by_staff,subject,subscriber_id,subscriber_email,subscriber_name,csat_requested_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]);
     if (!prev) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     if (!canAccessTicket(req, prev)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
@@ -894,7 +899,7 @@ router.put('/api/admin/tickets/:id/status', requireAuth, requireAdminOrStaff, re
         });
       }
     }
-    if (prev && nowResolved && !wasResolved && !prev.csat_requested_at && prev.subscriber_email) {
+    if (prev && nowResolved && !wasResolved && !prev.csat_requested_at && prev.subscriber_email && !prev.raised_by_staff) {
       const csatToken = randomBytes(32).toString('hex');
       await conn.query(
         `UPDATE support_tickets
@@ -1417,7 +1422,7 @@ router.get('/api/me/tickets', requireAuth, async (req, res) => {
       `SELECT t.id, t.subject, t.status, t.category, t.priority, t.created_at,
               (SELECT COUNT(*) FROM ticket_replies tr WHERE tr.ticket_id=t.id AND tr.tenant_id=t.tenant_id AND tr.is_internal=0) AS reply_count
          FROM support_tickets t
-        WHERE t.tenant_id=? AND t.deleted_at IS NULL
+        WHERE t.tenant_id=? AND t.deleted_at IS NULL AND t.raised_by_staff=0
           AND ((?<>'' AND t.subscriber_id=?) OR (?<>'' AND LOWER(TRIM(t.subscriber_email))=?))
         ORDER BY t.created_at DESC LIMIT 50`,
       [req.tenantId, subscriber?.id || '', subscriber?.id || '', email, email]);
@@ -1431,7 +1436,7 @@ router.get('/api/me/tickets/:id', requireAuth, async (req, res) => {
     const subscriber = await findSubscriberForIdentity(req.tenantId, req.user);
     const email = normalizedEmail(subscriber?.email || req.user.email);
     const [[t]] = await pool.query(
-      'SELECT id,subscriber_id,subject,body,status,category,priority,created_at,subscriber_email FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1',
+      'SELECT id,subscriber_id,subject,body,status,category,priority,created_at,subscriber_email FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL AND raised_by_staff=0 LIMIT 1',
       [req.params.id, req.tenantId]);
     if (!ownsTicket(t, subscriber, email)) return res.status(404).json({ error: 'Not found' });
     // The client's conversation asks with ?live=1 while it is open on their screen: that is the chat
@@ -1449,7 +1454,7 @@ router.get('/api/me/tickets/:id/attachments/:attachmentId', requireAuth, async (
   try {
     const subscriber = await findSubscriberForIdentity(req.tenantId, req.user);
     const email = normalizedEmail(subscriber?.email || req.user.email);
-    const [[t]] = await pool.query('SELECT id, subscriber_id, subscriber_email FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [req.params.id, req.tenantId]);
+    const [[t]] = await pool.query('SELECT id, subscriber_id, subscriber_email FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL AND raised_by_staff=0 LIMIT 1', [req.params.id, req.tenantId]);
     if (!ownsTicket(t, subscriber, email)) return res.status(404).json({ error: 'Not found' });
     const image = await ticketAttachmentImage(pool, { tenantId: req.tenantId, ticketId: t.id, attachmentId: req.params.attachmentId });
     if (!image) return res.status(404).json({ error: 'الصورة مش موجودة' });
@@ -1467,7 +1472,7 @@ router.post('/api/me/tickets/:id/reply', requireAuth, async (req, res) => {
     const subscriber = await findSubscriberForIdentity(req.tenantId, req.user, conn, true);
     const email = normalizedEmail(subscriber?.email || req.user.email);
     const [[t]] = await conn.query(
-      'SELECT id,subscriber_id,subscriber_email,subscriber_name,subject,assigned_to FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
+      'SELECT id,subscriber_id,subscriber_email,subscriber_name,subject,assigned_to FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL AND raised_by_staff=0 LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]);
     if (!ownsTicket(t, subscriber, email)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     const replyId = uuidv4();

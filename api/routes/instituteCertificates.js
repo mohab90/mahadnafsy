@@ -49,7 +49,7 @@ const instituteFilters = query => {
   const q = String(query.q || '').trim().slice(0, 80);
   if (q) {
     const like = `%${q.replace(/[%_]/g, ch => `\\${ch}`)}%`;
-    where.push("(s.name LIKE ? OR s.name_en LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ? OR cc.certificate_code LIKE ? OR COALESCE(c.title_ar, c.title, b.title) LIKE ?)");
+    where.push("(s.name LIKE ? OR s.name_en LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ? OR cc.certificate_code LIKE ? OR COALESCE(c.title_ar, c.title, b.title, cc.item_title) LIKE ?)");
     params.push(like, like, like, like, like, like);
   }
   return { sql: where.length ? ` AND ${where.join(' AND ')}` : '', params };
@@ -75,9 +75,9 @@ router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
               cc.cert_name_en, ${REQUEST_NAME_EN_SQL} AS request_name_en, cc.cert_course_en, cc.cert_duration, cc.cert_trainer,
               s.id AS subscriber_id, s.name AS subscriber_name, s.name_en, s.phone, s.client_code, s.branch,
               s.national_id, s.personal_photo_url, s.id_photo_url,
-              COALESCE(NULLIF(c.title_ar, ''), c.title, b.title) AS course_title, COALESCE(c.title, b.title) AS course_title_main,
-              COALESCE(c.title_en, b.title_en) AS course_title_en, COALESCE(c.hours, b.hours) AS hours_count, u.name AS instructor_name,
-              (b.id IS NOT NULL AND c.id IS NULL) AS is_track
+              COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title) AS course_title, COALESCE(c.title, b.title, cc.item_title) AS course_title_main,
+              COALESCE(c.title_en, b.title_en, cc.item_title_en) AS course_title_en, COALESCE(c.hours, b.hours, cc.item_hours) AS hours_count, u.name AS instructor_name,
+              ((b.id IS NOT NULL AND c.id IS NULL) OR (b.id IS NULL AND c.id IS NULL AND cc.item_is_track = 1)) AS is_track
          FROM course_completions cc
          JOIN subscribers s ON s.id = cc.subscriber_id AND s.tenant_id = cc.tenant_id AND s.deleted_at IS NULL
          LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id = cc.tenant_id
@@ -126,7 +126,7 @@ router.post('/api/admin/institute-certificates/:id/printed', ...printers, async 
   try {
     await conn.beginTransaction();
     const [[row]] = await conn.query(
-      `SELECT cc.id, cc.subscriber_id, cc.delivery_status, COALESCE(NULLIF(c.title_ar, ''), c.title, b.title) AS course_title
+      `SELECT cc.id, cc.subscriber_id, cc.delivery_status, COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title) AS course_title
          FROM course_completions cc
          LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id = cc.tenant_id
          LEFT JOIN bundles b ON b.id = cc.course_id AND b.tenant_id = cc.tenant_id
@@ -312,7 +312,7 @@ router.patch('/api/admin/institute-certificates/:id/status', ...desk, async (req
   try {
     await conn.beginTransaction();
     const [[row]] = await conn.query(
-      `SELECT cc.id, cc.subscriber_id, cc.delivery_status, COALESCE(NULLIF(c.title_ar, ''), c.title) AS course_title
+      `SELECT cc.id, cc.subscriber_id, cc.delivery_status, COALESCE(NULLIF(c.title_ar, ''), c.title, cc.item_title) AS course_title
          FROM course_completions cc LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id = cc.tenant_id
         WHERE cc.id = ? AND cc.tenant_id = ? AND cc.status = 'active' LIMIT 1 FOR UPDATE`, [req.params.id, req.tenantId]);
     if (!row) { await conn.rollback(); return res.status(404).json({ error: 'الشهادة مش موجودة' }); }

@@ -38,13 +38,13 @@ async function verifyCertificate(db, rawCode) {
 
   const [[course]] = await db.query(
     `SELECT cc.certificate_code, cc.completed_at, cc.status, s.name AS name_ar, s.name_en,
-            COALESCE(c.title, b.title) AS course_ar, COALESCE(c.title_en, b.title_en) AS course_en, COALESCE(c.hours, b.hours) AS hours_count,
-            (b.id IS NOT NULL AND c.id IS NULL) AS is_track
+            COALESCE(c.title, b.title, cc.item_title) AS course_ar, COALESCE(c.title_en, b.title_en, cc.item_title_en) AS course_en, COALESCE(c.hours, b.hours, cc.item_hours) AS hours_count,
+            ((b.id IS NOT NULL AND c.id IS NULL) OR (b.id IS NULL AND c.id IS NULL AND cc.item_is_track = 1)) AS is_track
        FROM course_completions cc
        JOIN subscribers s ON s.id = cc.subscriber_id AND s.tenant_id = cc.tenant_id
        LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id = cc.tenant_id
        LEFT JOIN bundles b ON b.id = cc.course_id AND b.tenant_id = cc.tenant_id
-      WHERE cc.certificate_code = ? AND cc.deleted_at IS NULL AND (c.id IS NOT NULL OR b.id IS NOT NULL) LIMIT 1`, [code]);
+      WHERE cc.certificate_code = ? AND cc.deleted_at IS NULL AND (c.id IS NOT NULL OR b.id IS NOT NULL OR cc.item_title IS NOT NULL) LIMIT 1`, [code]);
   if (course) {
     return {
       kind: 'course', code: course.certificate_code, state: course.status === 'active' ? 'valid' : 'revoked',
@@ -59,10 +59,11 @@ async function verifyCertificate(db, rawCode) {
   const [[external]] = await db.query(
     `SELECT cr.certificate_code, cr.type, cr.custom_name, cr.status, cr.issued_at, cr.requested_at,
             COALESCE(NULLIF(cr.name_ar, ''), s.name) AS name_ar, COALESCE(NULLIF(s.name_en, ''), NULLIF(cr.name_en, '')) AS name_en,
-            c.title AS course_ar, c.title_en AS course_en
+            COALESCE(c.title, b.title, cr.item_title) AS course_ar, COALESCE(c.title_en, b.title_en, cr.item_title_en) AS course_en
        FROM certificate_requests cr
        LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id = cr.tenant_id
        LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id = cr.tenant_id
+       LEFT JOIN bundles b ON b.id = cr.bundle_id AND b.tenant_id = cr.tenant_id
       WHERE cr.certificate_code = ? LIMIT 1`, [code]);
   if (external) {
     const issued = ISSUED_STATUSES.has(external.status);
