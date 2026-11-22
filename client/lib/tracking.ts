@@ -51,12 +51,27 @@ function gtag(...args: unknown[]): void {
 
 let lastPage = '';
 
+// The personal links carry their key in the address: an account's activation (/activate?t=), a payment link (?paymentToken= / ?token=),
+// a rating or a rescheduling (?t=). The address is what a page view sends, so such a key went to Google and Meta with it (21 Nov 2026).
+const SECRET_PARAMS = ['t', 'token', 'paymentToken'];
+
+/** The address without its keys, and whether it had one. */
+export function withoutSecrets(address: string): { clean: string; hadSecret: boolean } {
+  const url = new URL(address, 'https://x.invalid');
+  const hadSecret = SECRET_PARAMS.some(name => url.searchParams.has(name));
+  SECRET_PARAMS.forEach(name => url.searchParams.delete(name));
+  const clean = /^[a-z]+:/i.test(address) ? url.href : `${url.pathname}${url.search}${url.hash}`;
+  return { clean, hadSecret };
+}
+
 /** Every route the app shows, the first one included (index.html no longer sends it). */
 export function trackPageView(path: string): void {
   if (!path || path === lastPage) return;
   lastPage = path;
-  fbq('track', 'PageView');
-  gtag('event', 'page_view', { page_path: path, page_location: window.location.href });
+  const page = withoutSecrets(path);
+  // The pixel reads the address itself, and may send it later, from its queue: a page holding a key is not told to it at all.
+  if (!page.hadSecret) fbq('track', 'PageView');
+  gtag('event', 'page_view', { page_path: page.clean, page_location: withoutSecrets(window.location.href).clean });
 }
 
 // ── Lead ─────────────────────────────────────────────────────────────────────
