@@ -30,6 +30,7 @@ function fakeReact(real) {
     useEffect(fn, deps) { const s = slot(); if (!deps || !s.d || !same(s.d, deps)) { s.d = deps; s.fn = fn; cur.pending.push(s); } },
     useContext(ctx) { return ctx._currentValue; },
     useId() { return 'id'; },
+    lazy(loader) { const Lazy = () => null; Lazy.__lazy = loader; return Lazy; },
     useSyncExternalStore(subscribe, get) { return get(); },
     useReducer(reducer, init, initFn) { const [state, set] = api.useState(() => (initFn ? initFn(init) : init)); return [state, action => set(prev => reducer(prev, action))]; },
   };
@@ -55,7 +56,7 @@ async function loadHooks(entry, mocks = {}) {
     },
   };
   const out = await esbuild.build({
-    entryPoints: [path.join(ROOT, entry)], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'transform', logLevel: 'silent',
+    entryPoints: [path.join(ROOT, entry)], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'transform', keepNames: true, logLevel: 'silent',
     nodePaths: [nm], define: { 'import.meta.env': '{}' }, external: ['react', 'react-dom', 'react/jsx-runtime'], plugins: [plugin],
   });
   const React = fakeReact(realReact);
@@ -65,7 +66,7 @@ async function loadHooks(entry, mocks = {}) {
   /** Renders `hook(props)` like a component: effects run after every render, state changes re-render. `getProps` is a value or a function of the render number. */
   function host(hook, getProps = () => undefined) {
     const comp = { slots: [], i: 0, dirty: false, pending: [] };
-    const state = { result: undefined, renders: 0 };
+    const state = { result: undefined, renders: 0, comp };
     const renderOnce = () => {
       comp.i = 0; comp.dirty = false; comp.pending = []; React.__setCurrent(comp);
       try { state.result = hook(typeof getProps === 'function' ? getProps(state.renders) : getProps); } finally { React.__setCurrent(null); }
