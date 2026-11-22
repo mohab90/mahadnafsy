@@ -126,7 +126,7 @@ export function AdFunnelView({ report, days, loading, error, onDays, onCampaign,
                 <tbody>
                   {report.byDay.map(row => (
                     <tr key={row.day} className="border-b border-gray-50">
-                      <td className="py-2 pe-3 font-bold tabular-nums" dir="ltr">{row.day}</td>
+                      <td className="whitespace-nowrap py-2 pe-3 font-bold tabular-nums" dir="ltr">{row.day}</td>
                       {report.steps.map(step => <td key={step.key} className="px-2 py-2 tabular-nums">{nf.format(row.counts[step.key] || 0)}</td>)}
                     </tr>
                   ))}
