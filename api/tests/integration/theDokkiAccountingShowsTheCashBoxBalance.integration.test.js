@@ -43,12 +43,12 @@ after(async () => {
   await pool.end().catch(() => {});
 });
 
-test('the Dokki branch view carries the current balance of the cash box, equal to the institute screen\'s figure', { skip }, async () => {
-  const branch = await app.call('GET', '/api/admin/finance/boxes?branch=DAQQI', { session: dokki });
-  assert.equal(branch.status, 200, branch.text);
-  assert.ok(Array.isArray(branch.body.cashBalances), 'the report names the cash balances');
-  const cash = branch.body.cashBalances.find(box => box.method === 'خزنة الدقي - كاش');
-  assert.ok(cash, JSON.stringify(branch.body.cashBalances));
+test('the Dokki manager\'s own summary carries the current balance of the cash box, equal to the institute screen\'s figure, and the boxes report is refused him', { skip }, async () => {
+  assert.equal((await app.call('GET', '/api/admin/finance/boxes?branch=DAQQI', { session: dokki })).status, 403, 'the boxes page is not the branch manager\'s (22 Nov 2026)');
+  const summary = await app.call('GET', '/api/admin/branch-books/summary', { session: dokki });
+  assert.equal(summary.status, 200, summary.text);
+  const cash = summary.body.boxes.cash;
+  assert.equal(cash.method, 'خزنة الدقي - كاش');
   assert.equal(cash.balance, 1000, '1200 received less the 200 taken out');
   const institute = await app.call('GET', '/api/admin/finance/boxes', { session: owner });
   assert.equal(institute.status, 200, institute.text);
@@ -56,7 +56,7 @@ test('the Dokki branch view carries the current balance of the cash box, equal t
 });
 
 test('the branch view shows no other box\'s balance and no controls to change one', { skip }, async () => {
-  const branch = await app.call('GET', '/api/admin/finance/boxes?branch=DAQQI', { session: dokki });
+  const branch = await app.call('GET', '/api/admin/finance/boxes?branch=DAQQI', { session: owner });
   assert.equal(branch.body.balances, null);
   const insta = branch.body.boxes.find(box => /انستا/.test(box.method));
   assert.ok(insta);

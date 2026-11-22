@@ -32,6 +32,7 @@ const routeModules = [
   ['/', '../routes/upload'],
   ['/', '../routes/course-documents'],
   ['/', '../routes/admin-bootstrap'],
+  ['/', '../routes/branch-books'],
   ['/', '../routes/config'],
   ['/', '../routes/community'],
   ['/', '../routes/inbox'],

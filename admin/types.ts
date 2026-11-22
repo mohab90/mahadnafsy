@@ -368,6 +368,7 @@ export type StaffPermission =
   | 'view_perf_daqqi'
   | 'view_perf_cx'
   | 'branch_hr'
+  | 'branch_books'
   // Orders & payments
   | 'view_orders'
   | 'manage_orders'

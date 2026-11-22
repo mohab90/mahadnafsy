@@ -40,6 +40,7 @@ export const PERMISSION_LABELS: Record<StaffPermission, string> = {
   view_perf_daqqi: 'أداء فريق الدقي فقط (بدون تفاصيل القسم)',
   view_perf_cx: 'أداء فريق خدمة العملاء فقط (بدون تفاصيل القسم)',
   branch_hr: 'الموارد البشرية لموظفين فرعه بس (مدير الفرع)',
+  branch_books: 'حسابات فرعه: خزنة الفرع والفيزا وملخص الشهر (مدير الفرع)',
   // Orders & payments
   view_orders: 'عرض الطلبات والمدفوعات',
   manage_orders: 'إدارة الطلبات والمدفوعات',

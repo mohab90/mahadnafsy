@@ -37,6 +37,8 @@ const paymentTypeLabels: Record<PaymentItemType, string> = {
 interface Props {
   notify: NotifyFn;
   branchFilter?: string;
+  /** The totals above the list (all of the branch's payments, whatever the month). The branch manager's screen leaves them out: its month is its own summary. */
+  showFigures?: boolean;
   /** The data hooks; a test hands in ones that answer with known rows. */
   useReview?: typeof usePaymentReview;
   useBoxes?: typeof useReviewBoxes;
@@ -125,7 +127,7 @@ export function useReviewBoxes() {
   return usePaymentBoxes(content['finance.payment_methods']);
 }
 
-export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, actorEmail, sarRate, usdRate, useReview = usePaymentReview, useBoxes = useReviewBoxes }: Props) {
+export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, actorEmail, sarRate, usdRate, useReview = usePaymentReview, useBoxes = useReviewBoxes, showFigures = true }: Props) {
   const toEGP = (amt: number, cur: string) => cur === 'EGP' ? amt : cur === 'SAR' ? amt * sarRate : amt * usdRate;
 
   const [reviewStatusFilter, setReviewStatusFilter] = useState<'all' | 'pending' | 'paid' | 'failed'>('all');
@@ -211,7 +213,7 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
   return (
     <div className="space-y-4">
       {/* KPI */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {showFigures && <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {([
           ['معلق الموافقة', summary.pendingCount, 'text-amber-700', 'bg-amber-50', 'border-amber-200', Clock],
           ['مبلغ معلق (ج.م)', Math.round(pendingAmt).toLocaleString('ar-EG-u-nu-latn'), 'text-amber-700', 'bg-amber-50', 'border-amber-200', Wallet],
@@ -223,7 +225,7 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
             <div><p className="text-xs text-gray-500">{lbl}</p><p className={`text-xl font-extrabold ${txt}`}>{val}</p></div>
           </article>
         ))}
-      </div>
+      </div>}
 
       {/* Filters */}
       <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm">

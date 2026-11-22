@@ -20512,7 +20512,7 @@
    {
     "file": "admin/constants/permissions.ts",
     "must": {
-     "source": "\\['daqqi_manager', 'tagamoa_manager'\\]\\.includes\\(String\\(staff\\.role[\\s\\S]{0,200}permission === 'branch_hr'\\) return true;[\\s\\S]{0,200}permission === 'view_hr' \\|\\| permission === 'manage_hr'\\) return false;",
+     "source": "\\['daqqi_manager', 'tagamoa_manager'\\]\\.includes\\(String\\(staff\\.role[\\s\\S]{0,200}permission === 'branch_hr' \\|\\| permission === 'branch_books'\\) return true;[\\s\\S]{0,200}permission === 'view_hr' \\|\\| permission === 'manage_hr'\\) return false;",
      "flags": ""
     }
    }

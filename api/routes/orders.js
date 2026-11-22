@@ -2,6 +2,7 @@
 const logger = require('../lib/logger');
 const express = require('express');
 const { mustLinkTransfer, mayConfirm, CONFIRM_ROLE_REQUIRED, TRANSFER_REQUIRED } = require('../lib/paymentApprovalPolicy');
+const { refuseBranchManagers } = require('../lib/branchBooks');
 const router = express.Router();
 const { uuidv4 } = require('../lib/id');
 
@@ -260,7 +261,7 @@ router.post('/api/admin/orders', requireAuth, requireAdminOrStaff, requirePermis
 // course and pays the commission. Approving money is what every other approval
 // route asks manage_financial for — proof review, payment status, pending
 // payments — and recording and approving stay separate duties.
-router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     // One transfer (linkedTransferId) or several (linkedTransferIds): «التحويل ب 11600» paid for more than one thing, and one payment can need more than one transfer.

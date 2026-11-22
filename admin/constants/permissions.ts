@@ -130,6 +130,7 @@ export const PERMISSIONS = {
   VIEW_PERF_DAQQI:          'view_perf_daqqi',
   VIEW_PERF_CX:             'view_perf_cx',
   BRANCH_HR:                'branch_hr',
+  BRANCH_BOOKS:             'branch_books',
 } as const;
 
 export type PermissionKey = typeof PERMISSIONS[keyof typeof PERMISSIONS];
@@ -166,6 +167,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   view_perf_daqqi:         'أداء فريق الدقي فقط (بدون تفاصيل القسم)',
   view_perf_cx:            'أداء فريق خدمة العملاء فقط (بدون تفاصيل القسم)',
   branch_hr:               'الموارد البشرية لموظفين فرعه بس (مدير الفرع)',
+  branch_books:            'حسابات فرعه: خزنة الفرع والفيزا وملخص الشهر (مدير الفرع)',
   view_orders:             'عرض الطلبات',
   manage_orders:           'إدارة الطلبات',
   manage_payments:         'تسجيل وتعديل المدفوعات',
@@ -250,6 +252,10 @@ export const PERMISSION_CATEGORIES: { label: string; perms: PermissionKey[] }[] 
     perms: ['branch_hr'],
   },
   {
+    label: 'حسابات الفرع',
+    perms: ['branch_books'],
+  },
+  {
     label: 'فريق العمل والموارد البشرية',
     perms: ['view_staff', 'manage_staff', 'view_hr', 'manage_hr', 'view_join_us', 'manage_join_us', 'view_contacts', 'manage_contacts'],
   },
@@ -291,12 +297,12 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleKey, PermissionKey[] | '*'> = 
     'manage_inbox', 'manage_notifications', 'bulk_whatsapp', 'ask_ai',
   ],
   daqqi_manager: [
-    'branch_hr',
+    'branch_hr', 'branch_books',
     'view_dashboard',
     'view_leads', 'manage_leads', 'export_leads',
     'view_subscribers', 'manage_subscribers', 'export_subscribers',
     'view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'approve_refunds',
-    'view_financial', 'manage_financial', 'view_reports', 'view_activity',
+    'manage_financial', 'view_reports', 'view_activity',
     'manage_sales_team',
     'view_staff', 'view_client_db',
     'view_consultations', 'manage_consultations',
@@ -521,9 +527,11 @@ export function hasPermission(
   // A branch manager runs their branch's HR whatever their grid says — the API's
   // hasPermission holds the same line (a grid saved before branch_hr existed has no box for it).
   if (['daqqi_manager', 'tagamoa_manager'].includes(String(staff.role || '').toLowerCase())) {
-    if (permission === 'branch_hr') return true;
+    if (permission === 'branch_hr' || permission === 'branch_books') return true;
     // Their branch's HR only — the institute-wide HR boxes do not apply to them.
     if (permission === 'view_hr' || permission === 'manage_hr') return false;
+    // The accounts and the approval of transfers are not a branch manager's (22 Nov 2026); his branch's books are (branch_books).
+    if (permission === 'view_financial' || permission === 'confirm_transfers') return false;
   }
   // The API holds the same line: customer service confirms transfers whatever its saved grid says.
   if (permission === 'confirm_transfers' && String(staff.role || '').toLowerCase() === 'support') return true;

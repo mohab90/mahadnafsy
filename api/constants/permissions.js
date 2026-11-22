@@ -87,6 +87,8 @@ const PERMISSIONS = Object.freeze({
   VIEW_PERF_CX:             'view_perf_cx',
   // HR of a branch's own staff (lib/branchHr.js) — the branch managers'.
   BRANCH_HR:                'branch_hr',
+  // The branch manager's own books (22 Nov 2026): his branch's cash and visa boxes and its month (routes/branch-books.js), and the review of the desk boxes.
+  BRANCH_BOOKS:             'branch_books',
   // Orders & Financial
   VIEW_ORDERS:              'view_orders',
   MANAGE_ORDERS:            'manage_orders',
@@ -166,13 +168,15 @@ const ROLE_PERMS_BASE = {
     'view_consultations', 'manage_consultations',
     'manage_inbox', 'manage_notifications', 'bulk_whatsapp', 'ask_ai',
   ],
+  // 22 Nov 2026, «عندهم صلاحيات كتير وده غلط»: no view_financial — the accounts, their boxes page and their reports are not the branch manager's; branch_books is what he has
+  // instead. manage_financial stays for what the job pays out (his branch's salaries); the approvals are refused to the role itself (lib/branchBooks.js).
   [ROLES.DAQQI_MANAGER]: [
-    'branch_hr',
+    'branch_hr', 'branch_books',
     'view_dashboard',
     'view_leads', 'manage_leads', 'export_leads',
     'view_subscribers', 'manage_subscribers', 'export_subscribers',
     'view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'approve_refunds',
-    'view_financial', 'manage_financial', 'view_reports', 'view_activity',
+    'manage_financial', 'view_reports', 'view_activity',
     'manage_sales_team',
     'view_staff', 'view_client_db',
     'view_consultations', 'manage_consultations',
@@ -520,10 +524,12 @@ function hasPermission(staffRecord, permission) {
   if (!staffRecord) return false;
   if (FULL_ACCESS_ROLES.includes((staffRecord.role || '').toLowerCase())) return true;
   if (BRANCH_HR_ROLES.has(String(staffRecord.role || '').toLowerCase())) {
-    if (permission === 'branch_hr') return true;
+    if (permission === 'branch_hr' || permission === 'branch_books') return true;
     // The institute-wide HR boxes do not apply to a branch manager: ticked, they
     // opened every employee's file, salary and payroll past the branch's routes.
     if (permission === 'view_hr' || permission === 'manage_hr') return false;
+    // Nor do the accounts or the approval of transfers (22 Nov 2026): ticked in an old grid, they opened the whole accounts shell and the queue of bookings to link and approve.
+    if (permission === 'view_financial' || permission === 'confirm_transfers') return false;
   }
   // Customer service confirms the transfers that arrive whatever its grid says (1 Nov 2026: «هنا هي اللي بتأكد التحويلات»): a grid saved before the
   // box existed has no tick for it, and the account got «Permission denied» on every transfer. The box is not a way to take it away.
