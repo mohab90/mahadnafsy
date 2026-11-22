@@ -235,16 +235,16 @@ test('CRM reminders render in their own tab and heavy lead views stay deferred',
 
 
 test('subscriber to lead conversion uses the atomic server workflow', () => {
-  const onlineClients = read('admin/pages/dashboard/tabs/OnlineClientsTab.tsx');
+  const onlineClients = read('admin/pages/dashboard/tabs/online-clients-sections/convertClient.ts');
   const api = mysqlapiSource();
-  const conversionStart = onlineClients.indexOf("if (convertType === 'leads')");
+  const conversionStart = onlineClients.indexOf("if (type === 'leads')");
   const conversion = onlineClients.slice(
     conversionStart,
-    onlineClients.indexOf("if (convertType === 'refunded')", conversionStart)
+    onlineClients.indexOf("if (type === 'refunded')", conversionStart)
   );
 
   
-  assert.match(conversion, /await mysqlAdmin\.convertSubscriberToLead\(convertRow\.id\)/);
+  assert.match(conversion, /await mysqlAdmin\.convertSubscriberToLead\(row\.id\)/);
   assert.match(conversion, /await Promise\.all\(\[reloadSubscribers\(\), reloadLeads\(\)\]\)/);
   assert.doesNotMatch(conversion, /deleteSubscriber\(/);
   assert.doesNotMatch(conversion, /addLead\(/);

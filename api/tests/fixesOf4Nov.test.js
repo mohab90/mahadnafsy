@@ -30,7 +30,7 @@ test('an activate, pause or convert save names the fields it changes, so a stale
   
   
   
-  const online = readRepo('admin/pages/dashboard/tabs/OnlineClientsTab.tsx');
+  const online = readRepo('admin/pages/dashboard/tabs/online-clients-sections/convertClient.ts');
   for (const name of ['moved', 'onlineUpdated', 'pending', 'updated']) assert.match(online, new RegExp(`updateSubscriber\\(${name}, \\[`), `${name} names its fields`);
   
 });

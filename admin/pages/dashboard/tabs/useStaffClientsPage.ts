@@ -9,7 +9,7 @@ import type { SubscriberItem } from '../../../types';
  * screen used to hold every client in the person's scope with their payments — 5,000 on the production-scale lab,
  * 7,400 for the Dokki branch — and filter and page them itself.
  */
-interface StaffClientsFilters {
+export interface StaffClientsFilters {
   view: string; q: string; from: string; to: string; course: string; collector: string;
   status: string; cert: string; remaining: string; follow: string;
   /** The branch workspace a link names (?branch=), or — on the Dokki screen — the physical branch itself. */
@@ -19,7 +19,7 @@ interface StaffClientsFilters {
 }
 
 /** Which of the two server screens asks: the clients of an employee's scope, or the Dokki branch's. */
-type StaffClientsSource = 'staff' | 'dokki';
+export type StaffClientsSource = 'staff' | 'dokki';
 
 type Answer = Awaited<ReturnType<typeof mysqlAdmin.dokkiClientsPage>>;
 interface StaffClientsPage extends Omit<Answer, 'rows'> { rows: SubscriberItem[] }

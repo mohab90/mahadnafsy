@@ -20,9 +20,9 @@ test('on a phone the leads open on the pipeline, the clients on cards; a link th
   const subTab = read(`${tabs}/leads/useLeadSubTab.ts`);
   assert.match(subTab, /searchParams\.get\('tab'\) as SubTabKey\) \|\| \(isMobileNow\(\) \? 'pipeline' : 'table'\)/);
   const clients = read(`${tabs}/OnlineClientsTab.tsx`);
-  assert.match(clients, /return isMobileNow\(\) \? 'cards' : 'table';/);
-  assert.match(clients, /<ClientsTable\s+layout=\{layout\}/);
-  assert.match(clients, /COLL_PAGE_SIZE = layout === 'cards' \? 24 : 50/, 'a page of cards is lighter than a page of rows');
+  assert.match(read(`${tabs}/online-clients-sections/useClientsFilters.ts`), /return isMobileNow\(\) \? 'cards' : 'table';/);
+  assert.match(clients, /<ClientsTable\s+layout=\{filters\.layout\}/);
+  assert.match(read(`${tabs}/online-clients-sections/clientsScreenRules.ts`), /layout === 'cards' \? 24 : 50/, 'a page of cards is lighter than a page of rows');
   // The Dokki clients are the same screen, so they get it too.
   
 });

@@ -31,7 +31,7 @@ test('every screen that shows the strip passes its own settings through', () => 
     ['admin/pages/dashboard/tabs/OnlineClientsTab.tsx', 'onOpenSectionTabs'],
   ]) {
     const source = read(file);
-    assert.ok(source.includes('settingsOpen={showSectionTabs}'), `${file}: the strip still owns its own dialog`);
+    assert.match(source, /settingsOpen=\{(?:\w+\.)?showSectionTabs\}/, `${file}: the strip still owns its own dialog`);
     assert.ok(source.includes(opener), `${file}: nothing in the screen's menu opens the tabs dialog`);
   }
 });
