@@ -38,7 +38,28 @@ async function findActiveStaff(req, email, { includePermissions = false, query }
      LIMIT 1`,
     [tenantId, String(email).toLowerCase().trim()],
   );
+  if (staff) await attachBranchTeam(query, tenantId, staff);
   return staff || null;
+}
+
+// A branch desk's leads are the ones handed to its team (lib/leadAccess.js). The team's staff ids travel with the record, so the lead queries
+// name them as a list: through a subquery under an OR the database walked every lead of the table (9 s on 600,000 for a Dokki account that
+// owns none, found by the role sweep of 21 Nov 2026) where the list is answered from the assignment indexes in milliseconds.
+const BRANCH_TEAM_TTL_MS = 60 * 1000;
+const branchTeamCache = new Map();
+async function attachBranchTeam(query, tenantId, staff) {
+  const { PHYSICAL_BRANCHES } = require('./physicalBranches');
+  const branch = Object.keys(PHYSICAL_BRANCHES).find(key => [PHYSICAL_BRANCHES[key].managerRole, PHYSICAL_BRANCHES[key].receptionRole].includes(String(staff.role || '').toUpperCase()));
+  if (!branch) return;
+  const key = `${tenantId}|${branch}`;
+  let entry = branchTeamCache.get(key);
+  if (!entry || Date.now() - entry.at > BRANCH_TEAM_TTL_MS) {
+    const roles = [PHYSICAL_BRANCHES[branch].managerRole, PHYSICAL_BRANCHES[branch].receptionRole].map(role => role.toLowerCase());
+    const [rows] = await query('SELECT id FROM staff WHERE tenant_id=? AND LOWER(role) IN (?,?)', [tenantId, ...roles]);
+    entry = { at: Date.now(), ids: rows.map(row => row.id) };
+    branchTeamCache.set(key, entry);
+  }
+  staff.branch_team = { scope: `branch:${branch}`, ids: entry.ids };
 }
 
 module.exports = {
