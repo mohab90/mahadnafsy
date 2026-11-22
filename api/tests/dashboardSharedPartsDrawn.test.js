@@ -18,7 +18,7 @@ test('every tab of the map names one permission, several, or null for a person\'
     assert.ok(value === null || typeof value === 'string' || (Array.isArray(value) && value.length > 0 && value.every(item => typeof item === 'string')), key);
   }
   assert.equal(map.my_hr, null, 'the employee\'s own file is open to any staff member');
-  assert.deepEqual(map.cx_team, ['manage_sales_team', 'view_perf_cx']);
+  assert.deepEqual(map.cx_team, ['manage_inbox', 'view_perf_cx']);
   assert.equal(map.online_clients, 'view_subscribers');
 });
 
