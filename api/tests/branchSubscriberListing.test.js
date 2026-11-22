@@ -50,7 +50,7 @@ test('the count is the database\'s, for the branch asked, with the status split'
   const result = await call('/api/admin/subscribers/count?branch=daqqi', admin);
   assert.equal(result.status, 200);
   assert.deepEqual(result.body, { total: 345, byStatus: { '': 300, finished: 40, paused: 5 } });
-  const { sql, params } = queries[0];
+  const { sql, params } = queries.find(q => /GROUP BY client_status/.test(q.sql));
   assert.match(sql, /s\.branch IN \(\?\)/);
   assert.ok(params.includes('DAQQI'), 'normalised to the branch code');
   assert.match(sql, /s\.is_active=1/, 'the population the list holds');
@@ -58,12 +58,12 @@ test('the count is the database\'s, for the branch asked, with the status split'
 
 test('a branch that is not one matches nothing, rather than everything', async () => {
   await call('/api/admin/subscribers/count?branch=nonsense', admin);
-  assert.match(queries[0].sql, /AND 1=0/);
+  assert.match(queries.find(q => /GROUP BY client_status/.test(q.sql)).sql, /AND 1=0/);
 });
 
 test('the caller\'s data scope still applies on top of the branch', async () => {
   await call('/api/admin/subscribers/count?branch=DAQQI', sales);
-  const { sql, params } = queries[0];
+  const { sql, params } = queries.find(q => /GROUP BY client_status/.test(q.sql));
   assert.match(sql, /s\.assigned_sales_id = \?/);
   assert.match(sql, /s\.branch IN \(\?\)/);
   assert.ok(params.includes('rep1') && params.includes('DAQQI'));

@@ -22,7 +22,7 @@ const { tryJson, sanitize, parseLimit, parseOffset, parseCrm, calcLeadScoreServe
 const { COURSE_COLS, mapCourse, getNextClientCode } = require('../../lib/mappers');
 const { createNotification } = require('../../lib/notification');
 const { logLeadEvent } = require('../../lib/crm');
-const { branchesFromScope, leadScope } = require('../../lib/leadAccess');
+const { branchesFromScope, leadScope, collectionLeadScope } = require('../../lib/leadAccess');
 const { enqueueEmailSequence } = require('../../lib/emailSequence');
 const { ADMIN_EMAILS, requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
 const { VALID_BRANCHES, VALID_PAY_TYPES, VALID_SOURCES, normalizeDataScope, resolveDataScope, hasPermission, PERMISSIONS } = require('../../constants/permissions');
@@ -324,16 +324,21 @@ router.get('/api/admin/subscribers/count', requireAuth, requireAdminOrStaff, req
     const adminExclusions = ADMIN_EMAILS.length > 0
       ? `AND (s.email IS NULL OR s.email NOT IN (${ADMIN_EMAILS.map(() => '?').join(',')}))`
       : '';
-    const [rows] = await cached(`figures:subscribers-count:${req.tenantId}:${scope.clause}:${JSON.stringify(scope.params)}:${branch.sql}:${JSON.stringify(branch.params)}`, 30 * 1000, () => pool.query(
-      `SELECT ${ownedSql('clientStatus')} AS client_status,
-              COUNT(*) AS cnt
-         FROM subscribers s
-        WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND s.is_active=1 AND (${scope.clause})${branch.sql} AND NOT EXISTS (
-          SELECT 1 FROM staff st WHERE st.tenant_id=s.tenant_id AND st.email = s.email AND st.is_active = 1
-        ) ${adminExclusions}
-        GROUP BY client_status`,
-      [req.tenantId, ...scope.params, ...branch.params, ...ADMIN_EMAILS.map(e => e.toLowerCase())]
-    ));
+    // Staff are not clients: their e-mails are read once (a few dozen) and excluded as a list, where a NOT EXISTS probed the staff table for each of the 30,000 clients
+    // (0.8 s); the status is the stored column (migration 430) that holds what ownedSql('clientStatus') worked out row by row, so the count is answered from one index.
+    const [rows] = await cached(`figures:subscribers-count:${req.tenantId}:${scope.clause}:${JSON.stringify(scope.params)}:${branch.sql}:${JSON.stringify(branch.params)}`, 30 * 1000, async () => {
+      const [staffRows] = await pool.query('SELECT email FROM staff WHERE tenant_id = ? AND is_active = 1 AND email IS NOT NULL', [req.tenantId]);
+      const staffEmails = [...new Set(staffRows.map(row => row.email))];
+      const notStaff = staffEmails.length ? ` AND (s.email IS NULL OR s.email NOT IN (${staffEmails.map(() => '?').join(',')}))` : '';
+      return pool.query(
+        `SELECT s.client_status_shown AS client_status,
+                COUNT(*) AS cnt
+           FROM subscribers s
+          WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND s.is_active=1 AND (${scope.clause})${branch.sql}${notStaff} ${adminExclusions}
+          GROUP BY client_status`,
+        [req.tenantId, ...scope.params, ...branch.params, ...staffEmails, ...ADMIN_EMAILS.map(e => e.toLowerCase())]
+      );
+    });
     const byStatus = {};
     let total = 0;
     for (const row of rows) { byStatus[row.client_status || ''] = Number(row.cnt); total += Number(row.cnt); }
@@ -806,8 +811,9 @@ router.get('/api/staff/leads', requireAuth, requireAdminOrStaff, requirePermissi
     // The same set lib/leadAccess.js gives every other lead route.
     else if (scope === 'assigned_cs') {
       if (!staffId) return res.status(403).json({ error: 'Staff record required' });
-      whereClause = `hidden = 0 AND (assigned_cs_id = ? OR id IN (SELECT lead_id FROM subscribers WHERE tenant_id=? AND assigned_cs_id=? AND lead_id IS NOT NULL))`;
-      params.push(staffId, req.tenantId, staffId);
+      const collection = collectionLeadScope(req.tenantId, staffId, '');
+      whereClause = `hidden = 0${collection.sql}`;
+      params.push(...collection.params);
     }
     // 'all' sees all leads; branch scopes see what lib/leadAccess.js gives
     // them — their branch, or the Dokki desk the leads handed to its team.

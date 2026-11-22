@@ -3383,6 +3383,7 @@ CREATE TABLE `leads` (
   `assigned_sales_name` varchar(255) DEFAULT NULL,
   `assigned_cs_id` varchar(36) DEFAULT NULL,
   `assigned_cs_name` varchar(255) DEFAULT NULL,
+  `client_cs_id` varchar(36) DEFAULT NULL,
   `notes` text DEFAULT NULL,
   `last_follow_up` datetime DEFAULT NULL,
   `last_contact_note` text DEFAULT NULL,
@@ -3440,6 +3441,7 @@ CREATE TABLE `leads` (
   KEY `idx_leads_next_followup` (`next_follow_up_date`),
   KEY `idx_leads_score` (`score`),
   KEY `idx_leads_assigned_cs` (`assigned_cs_id`),
+  KEY `idx_leads_client_cs` (`client_cs_id`),
   KEY `idx_leads_phone` (`phone`(20)),
   KEY `idx_source` (`source`),
   KEY `idx_status_created` (`status`,`created_at`),
@@ -5649,6 +5651,7 @@ CREATE TABLE `subscribers` (
   `client_type` varchar(50) DEFAULT NULL,
   `client_status` varchar(40) DEFAULT NULL,
   `market` varchar(10) DEFAULT NULL,
+  `client_status_shown` varchar(100) GENERATED ALWAYS AS (left(case when json_valid(`crm_json`) and json_contains_path(`crm_json`,'one','$.clientStatus') then coalesce(json_unquote(json_extract(`crm_json`,'$.clientStatus')),'') else coalesce(`client_status`,'') end,100)) STORED,
   `is_unsubscribed` tinyint(1) NOT NULL DEFAULT 0,
   `unsubscribed_at` timestamp NULL DEFAULT NULL,
   `source` varchar(120) DEFAULT NULL,
@@ -5678,7 +5681,8 @@ CREATE TABLE `subscribers` (
   KEY `idx_subscribers_tenant_status` (`tenant_id`,`client_status`),
   KEY `idx_subscribers_tenant_lead` (`tenant_id`,`lead_id`),
   KEY `idx_subscribers_cs_at` (`tenant_id`,`assigned_cs_id`,`assigned_cs_at`),
-  KEY `idx_subscribers_scope_cover` (`tenant_id`,`deleted_at`,`is_active`,`email`,`branch`)
+  KEY `idx_subscribers_scope_cover` (`tenant_id`,`deleted_at`,`is_active`,`email`,`branch`),
+  KEY `idx_subscribers_status_cover` (`tenant_id`,`deleted_at`,`is_active`,`client_status_shown`,`email`,`branch`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
