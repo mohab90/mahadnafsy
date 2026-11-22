@@ -3,6 +3,7 @@ const { signerName } = require('../lib/staffNames');
 const logger = require('../lib/logger');
 const { createHash } = require('node:crypto');
 const express = require('express');
+const { refuseBranchManagers } = require('../lib/branchBooks');
 const router  = express.Router();
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
@@ -1296,7 +1297,7 @@ router.get('/api/staff/subscriber-requests', requireAuth, requireAdminOrStaff, r
 });
 
 // The manager's queue.
-router.get('/api/admin/subscriber-requests', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.get('/api/admin/subscriber-requests', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   try {
     const status = ['pending', 'approved', 'rejected'].includes(String(req.query.status)) ? String(req.query.status) : null;
     const [rows] = await pool.query(
@@ -1316,7 +1317,7 @@ const refuseReviewer = (req, request, method) => {
 };
 
 // Approve: the booking goes through as the officer sent it, tied to the transfer.
-router.post('/api/admin/subscriber-requests/:id/approve', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.post('/api/admin/subscriber-requests/:id/approve', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   try {
     const [[request]] = await pool.query(
       'SELECT * FROM subscriber_requests WHERE tenant_id=? AND id=? LIMIT 1', [req.tenantId, req.params.id]);
@@ -1348,7 +1349,7 @@ router.post('/api/admin/subscriber-requests/:id/approve', requireAuth, requireAd
 
 // Correct a request before deciding on it: the money's figure, box, operation number, sender and day, and the note. The client and the course stay as the
 // officer sent them (a different course is a different booking: refuse it and let them send it again).
-router.patch('/api/admin/subscriber-requests/:id', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.patch('/api/admin/subscriber-requests/:id', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   try {
     const [[request]] = await pool.query('SELECT * FROM subscriber_requests WHERE tenant_id=? AND id=? LIMIT 1', [req.tenantId, req.params.id]);
     if (!request) return res.status(404).json({ error: 'الطلب مش موجود' });
@@ -1387,7 +1388,7 @@ router.patch('/api/admin/subscriber-requests/:id', requireAuth, requireAdminOrSt
   } catch (e) { logger.error('[subscriber-requests/edit]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.post('/api/admin/subscriber-requests/:id/reject', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.post('/api/admin/subscriber-requests/:id/reject', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   try {
     const [[request]] = await pool.query(
       'SELECT id, requested_by, status, name FROM subscriber_requests WHERE tenant_id=? AND id=? LIMIT 1', [req.tenantId, req.params.id]);

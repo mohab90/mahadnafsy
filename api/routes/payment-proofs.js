@@ -1,6 +1,7 @@
 'use strict';
 const logger = require('../lib/logger');
 const express = require('express');
+const { refuseBranchManagers } = require('../lib/branchBooks');
 const router  = express.Router();
 const { mayConfirm, CONFIRM_ROLE_REQUIRED } = require('../lib/paymentApprovalPolicy');
 const { uuidv4 } = require('../lib/id');
@@ -376,7 +377,7 @@ router.put('/api/me/lecture-notes/:lectureId', requireAuth, async (req, res) => 
 });
 
 // Admin: approve or reject a payment proof
-router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {

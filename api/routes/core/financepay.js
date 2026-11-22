@@ -2,6 +2,7 @@
 
 const { signerName } = require('../../lib/staffNames');
 const express = require('express');
+const { refuseBranchManagers } = require('../../lib/branchBooks');
 const router = express.Router();
 const logger = require('../../lib/logger');
 const { pool } = require('../../lib/db');
@@ -31,7 +32,7 @@ const { dateOnlyInTimeZone } = require('../../lib/dates');
 // This is the only manual status transition endpoint for an existing payment.
 // Refunds are deliberately handled by the refund workflow because they require
 // approval and a reversing journal entry.
-router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -369,7 +370,7 @@ function transferSearch(q) {
   };
 }
 
-router.get('/api/admin/incoming-transfers', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.get('/api/admin/incoming-transfers', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   try {
     const search = transferSearch(req.query.q);
     if (String(req.query.unlinked || '') === '1') {
@@ -416,7 +417,7 @@ router.get('/api/admin/incoming-transfers', requireAuth, requireAdminOrStaff, re
 });
 
 // Record a transfer as it arrived, before (or without) a payment to confirm.
-router.post('/api/admin/incoming-transfers', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.post('/api/admin/incoming-transfers', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   try {
     if (!req.isSuperAdmin && String(req.staffRecord?.role || '').toLowerCase() === 'collection') {
       return res.status(403).json({ error: 'تسجيل التحويلات الواردة شغل المسئول' });
@@ -447,7 +448,7 @@ const renamed = (aliases, method) => aliases[String(method || '').trim()] || met
 const managesTransfers = req => req.isSuperAdmin || ['admin', 'manager'].includes(String(req.staffRecord?.role || '').toLowerCase());
 // Correcting a transfer is customer service's too; deleting one is not (managesTransfers).
 const correctsTransfers = req => managesTransfers(req) || String(req.staffRecord?.role || '').toLowerCase() === 'support';
-router.put('/api/admin/incoming-transfers/:id', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.put('/api/admin/incoming-transfers/:id', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   if (!correctsTransfers(req)) return res.status(403).json({ error: 'تعديل التحويلات للمديرين', code: 'MANAGERS_ONLY' });
   const conn = await pool.getConnection();
   try {
@@ -502,7 +503,7 @@ router.post('/api/admin/incoming-transfers/import', requireAuth, requireAdminOrS
 
 // «في حساب 1010 وحساب 1079 دول حساب واحد … وحسابين 4645»: the ledger's accounts, which of them are one
 // account (lib/transferAccounts.js), and the one-click merge onto the account the settings list knows.
-router.get('/api/admin/incoming-transfers/accounts', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.get('/api/admin/incoming-transfers/accounts', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   if (!managesTransfers(req)) return res.status(403).json({ error: 'دمج الحسابات للمديرين', code: 'MANAGERS_ONLY' });
   try {
     const content = await getTenantSetting('content', { tenantId: req.tenantId, fallback: {} });

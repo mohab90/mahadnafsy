@@ -9,6 +9,7 @@ const { addDaysToDateOnly, cairoDayStartUtc, dateOnlyInTimeZone, isValidDateOnly
 const { BRANCHES, normalizeBranch } = require('../constants/branches');
 const { resolveFinancialScope, financialRecordMatches } = require('../lib/financialScope');
 const { isDeskBox } = require('../lib/paymentApprovalPolicy');
+const { isBranchManager } = require('../lib/branchBooks');
 const { logFinancialAudit } = require('../lib/finance');
 const { signerName } = require('../lib/staffNames');
 
@@ -221,7 +222,7 @@ router.get('/api/admin/payments/summary', requireAuth, requireAdminOrStaff, requ
 
 // GET /api/admin/payments/review — Central payment review: all payments with full details
 // Supports: status=pending|paid|failed|all, paymentType, staffId, source, dateFrom, dateTo, search, page
-router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'confirm_transfers'), async (req, res) => {
+router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'confirm_transfers', 'branch_books'), async (req, res) => {
   try {
     const { status, paymentType, staffId, source, branch, dateFrom, dateTo, search, page = 1, limit: qLimit = 100 } = req.query;
     if ((dateFrom && !isValidDateOnly(dateFrom)) || (dateTo && !isValidDateOnly(dateTo)) || (dateFrom && dateTo && dateFrom > dateTo)) {
@@ -266,7 +267,8 @@ router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requi
     }
     // 19 Nov 2026: the Dokki books review only what the desk counts — the Dokki cash box and the Dokki visa (lib/paymentApprovalPolicy.js isDeskBox), in every
     // spelling the desk has typed, read from the payments themselves.
-    if (req.query.desk === '1') {
+    // The branch manager reviews the desk boxes and nothing else, whatever the screen asks (22 Nov 2026).
+    if (req.query.desk === '1' || isBranchManager(req)) {
       const [methods] = await pool.query(
         'SELECT DISTINCT payment_method AS m FROM payments WHERE tenant_id=? AND deleted_at IS NULL AND payment_method IS NOT NULL', [req.tenantId]);
       const desk = methods.map(row => row.m).filter(isDeskBox);
@@ -492,7 +494,7 @@ router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requi
 // POST /api/admin/payments/:id/branch-review  { action: 'confirm' | 'note', note? }
 // 19 Nov 2026: the Dokki books check a payment in the Dokki cash box or the Dokki visa against the receipts («تأكيد») or write a note on it («ملاحظة»).
 // The same people who open the review (its GET above), within their branch; only a payment the desk counts, and only one that is confirmed.
-router.post('/api/admin/payments/:id/branch-review', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'confirm_transfers'), async (req, res) => {
+router.post('/api/admin/payments/:id/branch-review', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'confirm_transfers', 'branch_books'), async (req, res) => {
   try {
     const action = String(req.body?.action || '');
     const note = String(req.body?.note || '').trim().slice(0, 1000);
