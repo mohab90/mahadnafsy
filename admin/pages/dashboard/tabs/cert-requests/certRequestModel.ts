@@ -73,11 +73,11 @@ export const PAY_STATE_META: Record<PayState, { label: string; badge: string }> 
 /** The badge a request carries: an unpaid one by where its money stands, the rest by their stage. */
 export const statusMetaOf = (row: Pick<CertRow, 'status' | 'payState'>) =>
   (UNPAID.includes(row.status) && row.payState ? PAY_STATE_META[row.payState] : null) || STATUS_META[row.status] || STATUS_META.pending;
-// The way a paid request goes, ending at «العميل استلم»; «رجوع خطوة» takes it one step back along it (a returned one goes back to delivered).
+// The way a paid request goes, ending at «العميل استلم»; «رجوع خطوة» takes it one step back along it (a returned one goes back to shipped).
 const FLOW: CertStatus[] = ['paid', 'in_progress', 'issued', 'at_branch', 'shipped', 'delivered'];
 export const stepBack = (status: CertStatus): CertStatus | null => {
-  if (status === 'returned') return 'delivered';
-  const at = FLOW.indexOf(status === 'not_sent' ? 'paid' : status);
+  // A returned request is counted at the end of the flow, so one step back is «shipped» (as before 18 Nov; the flow is to be redesigned).
+  const at = status === 'returned' ? FLOW.length - 1 : FLOW.indexOf(status === 'not_sent' ? 'paid' : status);
   return at > 0 ? FLOW[at - 1] : null;
 };
 export const PAID_STAGES: CertStatus[] = ['paid', 'in_progress', 'issued', 'at_branch', 'shipped', 'delivered', 'returned'];

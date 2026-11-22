@@ -32,7 +32,7 @@ test('a request goes back one step along its way, and an unpaid one has nowhere 
   assert.equal(stepBack('at_branch'), 'issued');
   assert.equal(stepBack('shipped'), 'at_branch');
   assert.equal(stepBack('delivered'), 'shipped');
-  assert.equal(stepBack('returned'), 'delivered', 'a returned one goes back to delivered');
+  assert.equal(stepBack('returned'), 'shipped', 'a returned one goes back to shipped, as before 18 Nov (the owner did not agree to «delivered»)');
   assert.equal(stepBack('pending'), null);
   assert.equal(stepBack('priced'), null);
   assert.equal(stepBack('something_new'), null, 'a status the desk does not know is not moved');
