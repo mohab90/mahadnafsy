@@ -71,7 +71,11 @@ export function trackPageView(path: string): void {
   const page = withoutSecrets(path);
   // The pixel reads the address itself, and may send it later, from its queue: a page holding a key is not told to it at all.
   if (!page.hadSecret) fbq('track', 'PageView');
-  gtag('event', 'page_view', { page_path: page.clean, page_location: withoutSecrets(window.location.href).clean });
+  // Google's own later events (engagement, scroll) read the address from the page unless told otherwise: it is set for all of them, not only this view.
+  const location = withoutSecrets(window.location.href).clean;
+  const referrer = typeof document !== 'undefined' && document.referrer ? withoutSecrets(document.referrer).clean : undefined;
+  gtag('set', { page_location: location, ...(referrer ? { page_referrer: referrer } : {}) });
+  gtag('event', 'page_view', { page_path: page.clean, page_location: location });
 }
 
 // ── Lead ─────────────────────────────────────────────────────────────────────
