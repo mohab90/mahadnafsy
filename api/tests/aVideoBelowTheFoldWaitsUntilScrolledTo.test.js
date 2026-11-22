@@ -14,3 +14,9 @@ test('the video surface frame loads lazily', () => {
   assert.ok(frame, 'the surface draws one frame');
   assert.match(frame[0], /loading="lazy"/);
 });
+
+test('the frame is mounted only when the surface is within a screen of the viewport', () => {
+  const source = read('client/components/VideoSurface.tsx');
+  assert.match(source, /new IntersectionObserver/);
+  assert.match(source, /\{near && <iframe/);
+});
