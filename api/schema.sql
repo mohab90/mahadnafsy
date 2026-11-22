@@ -5677,7 +5677,8 @@ CREATE TABLE `subscribers` (
   KEY `idx_subscribers_tenant_phone` (`tenant_id`,`phone`),
   KEY `idx_subscribers_tenant_status` (`tenant_id`,`client_status`),
   KEY `idx_subscribers_tenant_lead` (`tenant_id`,`lead_id`),
-  KEY `idx_subscribers_cs_at` (`tenant_id`,`assigned_cs_id`,`assigned_cs_at`)
+  KEY `idx_subscribers_cs_at` (`tenant_id`,`assigned_cs_id`,`assigned_cs_at`),
+  KEY `idx_subscribers_scope_cover` (`tenant_id`,`deleted_at`,`is_active`,`email`,`branch`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
