@@ -52,6 +52,7 @@ import { useCoursePaths } from './daqqi/useCoursePaths';
 import { useBranchRounds } from './daqqi/useBranchRounds';
 import { useDokkiRooms } from './daqqi/useDokkiRooms';
 import { applyEditDraft, attendeesOf, buildNewRound, paidTowardsCourse } from './daqqi/roundBuilders';
+import { canTransfer, createRoundBlocker, newClientOutcome, paymentOutcome, placementPlan, withStartDate } from './daqqi/daqqiRosterRules';
 // The same payment screen as everywhere else. A booking taken at the Daqqi
 // desk used to open a separate 623-line copy of it.
 const PaymentModal = React.lazy(() => import('../../../components/PaymentModal'));
@@ -192,10 +193,8 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
   });
 
   const handleInitCreateRound = () => {
-    if (!daqqiDraft.courseId || !daqqiDraft.instructorId || !daqqiDraft.receptionId || !daqqiDraft.startDate) {
-      notify('error', 'الرجاء تعبئة جميع الحقول المطلوبة.');
-      return;
-    }
+    const blocker = createRoundBlocker(daqqiDraft);
+    if (blocker) { notify('error', blocker); return; }
     const newRound = buildNewRound(daqqiDraft, therapists, staffMembers, daqqiRooms);
     setDaqqiPendingRound(newRound);
     setDaqqiSelectedAttendees(new Set());
@@ -314,16 +313,15 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     // same receipt from the same draft — including prevPaid, remaining and
     // the expected total — and calls onClose once it is dismissed. Closing
     // from this handler unmounted the modal before the receipt could show.
-    notify(waitingForReview ? 'info' : 'success',
-      waitingForReview ? 'تم إرسال الدفعة للمراجعة ✓ — بانتظار تأكيد المحاسب أو خدمة العملاء' : 'تم تسجيل الدفعة واتأكدت على طول.'
-    );
+    const outcome = paymentOutcome(waitingForReview);
+    notify(outcome.type, outcome.text);
   };
 
   const handleDaqqiPostponeStartDate = async () => {
     if (!daqqiPostponeModal?.newDate) return;
     const round = daqqiRounds.find(r => r.id === daqqiPostponeModal.roundId);
     if (!round) return;
-    if (!await doUpdateRound({ ...round, startDate: daqqiPostponeModal.newDate })) {
+    if (!await doUpdateRound(withStartDate(round, daqqiPostponeModal.newDate))) {
       notify('error', 'تعذر تعديل تاريخ بداية الروند.');
       return;
     }
@@ -332,26 +330,14 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
   };
 
   const handleDaqqiToskeen = async (daqqiToskeenTargetRoundId: string) => {
-    if (!daqqiToskeenSubId || !daqqiToskeenTargetRoundId) { notify('error', 'اختر العميل والروند أولاً.'); return; }
     const sub = lookedUp.find(s => s.id === daqqiToskeenSubId);
     const round = daqqiRounds.find(r => r.id === daqqiToskeenTargetRoundId);
-    if (!sub || !round) { notify('error', 'تعذر العثور على العميل أو الروند.'); return; }
-    // Previously a silent no-op — clicking "تسكين" on someone already in the round did
-    // nothing with zero feedback, which read as the button being broken.
-    if (round.attendees.find(a => a.subscriberId === daqqiToskeenSubId)) {
-      notify('info', `${sub.name} مُسكَّن بالفعل في روند ${round.code}.`);
-      return;
-    }
-    // A subscriber already housed in a DIFFERENT active/new round for this same course
-    // getting silently double-booked into a second one was the other half of "تسكين
-    // بيعمل مشاكل" — warn instead of allowing a silent double-placement.
-    if (round.status === 'finished' && !await confirmDialog(`روند ${round.code} منتهي. تسكين ${sub.name} فيه؟`)) return;
-    const otherRound = daqqiRounds.find(r =>
-      r.id !== round.id && r.courseId === round.courseId && r.status !== 'finished' &&
-      r.attendees.some(a => a.subscriberId === daqqiToskeenSubId)
-    );
-    if (otherRound && !await confirmDialog(`${sub.name} مُسكَّن بالفعل في روند ${otherRound.code} لنفس الكورس. تسكينه في روند إضافي (${round.code})؟`)) {
-      return;
+    const plan = placementPlan(daqqiToskeenSubId, daqqiToskeenTargetRoundId, sub, daqqiRounds);
+    if (plan.stop !== undefined) { notify(plan.tone, plan.stop); return; }
+    if (!sub || !round) return;
+    // The questions come in order (a finished round, then a second open round of the same course); the first «no» stops the placement.
+    for (const question of plan.questions) {
+      if (!await confirmDialog(question)) return;
     }
     // One row written on the server, then the rounds read back — the whole round is
     // not posted from what this screen last loaded, which could delete a client
@@ -366,10 +352,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
 
   const handleDaqqiTransfer = async (daqqiTransferTargetId: string) => {
     if (!daqqiTransferModal || !daqqiTransferTargetId) return;
-    const fromRound = daqqiRounds.find(r => r.id === daqqiTransferModal.fromRoundId);
-    const toRound = daqqiRounds.find(r => r.id === daqqiTransferTargetId);
-    if (!fromRound || !toRound) return;
-    if (!fromRound.attendees.some(a => a.subscriberId === daqqiTransferModal.subscriberId)) return;
+    if (!canTransfer(daqqiRounds, daqqiTransferModal.subscriberId, daqqiTransferModal.fromRoundId, daqqiTransferTargetId)) return;
     if (!await transferDaqqiAttendee(
       daqqiTransferModal.subscriberId,
       daqqiTransferModal.fromRoundId,
@@ -395,12 +378,8 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     // Seated with the booking when a round was picked: read the rosters back.
     const housing = housingOutcome([result]);
     if (housing.changed) await refreshRounds();
-    notify(
-      result.approvalRequired || housing.warning ? 'info' : 'success',
-      (result.approvalRequired
-        ? 'تم إضافة العميل وإرسال الدفعة للمراجعة ✓ — بانتظار موافقة المدير'
-        : result.paid ? 'تم إضافة العميل وتسجيل الدفعة بنجاح.' : 'تم إضافة العميل بنجاح.') + housing.text,
-    );
+    const outcome = newClientOutcome(result, housing);
+    notify(outcome.type, outcome.text);
   };
 
   // ── Render ─────────────────────────────────────────────────────────────────

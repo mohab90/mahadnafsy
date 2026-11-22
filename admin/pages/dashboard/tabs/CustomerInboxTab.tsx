@@ -20,6 +20,7 @@ import { phoneShown } from '../../../../shared/phoneDisplay';
 import { STATUS_META, CATEGORY_LABEL, BRANCH_LABEL, CONTACT_SUBJECT, PRIORITY_META, mapStatus, fmtDate, ageHours, isWaiting, isOverdue, waitedFor, EVENT_LABEL, replyOf, type InboxOrigin, type InboxSource, type InboxStatus, type InboxItem, type TicketReply, type TimelineRow, type CannedResponse } from './inbox/inboxModel';
 import { useCannedResponses } from './inbox/useCannedResponses';
 import { categoriesOf, filterInbox, inboxCounts, inboxItemsOf, ownersOf } from './inbox/inboxItems';
+import { ARCHIVE_PAGE, assignOk, closeReasonError, inboxQuery, readInbox, resolveBody, resolveDialog, resolveOk, rowButtons } from './inbox/inboxActions';
 import { NewTicketModal } from './inbox/NewTicketModal';
 import { InboxKindSwitch, OriginBadge, type OriginCounts } from './inbox/InboxKindSwitch';
 import { InternalCasePanel } from './inbox/InternalCasePanel';
@@ -73,7 +74,6 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
 
   // «اي مشكله قديمه بتتحل المفروض بتتمسح من الشاشه الرئيسية لكن لازم يكون في تاب داخلي لكل المشاكل القديمه ومتتمسحش»:
   // the screen is the work in hand; every solved or closed problem is in the archive tab, paged and searchable.
-  const ARCHIVE_PAGE = 50;
   const [mode, setMode] = useState<'active' | 'archive'>('active');
   const [archivePage, setArchivePage] = useState(0);
   const [archiveCount, setArchiveCount] = useState(0);
@@ -92,24 +92,14 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const loadRemote = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (department) params.set('department', department);
-      if (branchQueue) params.set('branch', branchQueue);
-      if (kind) params.set('origin', kind);
-      if (archived) {
-        params.set('archive', '1');
-        params.set('limit', String(ARCHIVE_PAGE));
-        params.set('offset', String(pageNo * ARCHIVE_PAGE));
-        if (archiveQ) params.set('q', archiveQ);
-      }
-      const text = params.toString();
+      const text = inboxQuery({ department, branchQueue, kind, archived, pageNo, archiveQ });
       const inbox = await mysqlAdmin.adminGet<{ tickets: any[]; contacts: any[]; archiveCount?: number; originCounts?: OriginCounts }>(`/admin/cs/inbox${text ? `?${text}` : ''}`);
-      setTickets(Array.isArray(inbox?.tickets) ? inbox.tickets : []);
-      // The website's answered messages are one list, not a paged one: only on the first page.
-      setContacts(Array.isArray(inbox?.contacts) && (!archived || pageNo === 0) ? inbox.contacts : []);
-      setArchiveCount(Number(inbox?.archiveCount) || 0);
-      if (inbox?.originCounts) setOriginCounts(inbox.originCounts);
-      if (!archived) setActiveCount((Array.isArray(inbox?.tickets) ? inbox.tickets.length : 0) + (Array.isArray(inbox?.contacts) ? inbox.contacts.length : 0));
+      const read = readInbox(inbox, archived, pageNo);
+      setTickets(read.tickets as any[]);
+      setContacts(read.contacts as any[]);
+      setArchiveCount(read.archiveCount);
+      if (read.originCounts) setOriginCounts(read.originCounts);
+      if (read.activeCount !== null) setActiveCount(read.activeCount);
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل المشاكل');
     } finally {
@@ -213,27 +203,19 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const assign = (item: InboxItem, staffId: string) => {
     const picked = staffMembers.find(member => member.id === staffId);
     return run(item.id, () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/assign`, { staff_id: staffId || null }),
-      staffId ? `اتحولت لـ${picked?.name || 'الزميل'}` : 'اتشال المسئول');
+      assignOk(staffId, picked?.name));
   };
   const follow = (item: InboxItem) => run(item.id,
     () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/status`, { status: 'in_progress' }), 'بقت تحت المتابعة');
   // «تتسجل في حسابه ان كان عنده مشكله كذا ومسئول خدمه العملاء حلها بكذا»: the
   // fix is asked for, and written on the ticket and on the client's file.
   const resolve = async (item: InboxItem, status: 'resolved' | 'closed') => {
-    const answer = await promptDialog({
-      title: status === 'resolved' ? 'اتحلت إزاي؟' : 'سبب القفل',
-      message: status === 'resolved'
-        ? 'اكتب المشكلة اتحلت إزاي — بيتسجل على التذكرة وفي ملف العميل.'
-        : 'ليه بتتقفل من غير حل؟ — بيتسجل على التذكرة وفي ملف العميل.',
-      placeholder: status === 'resolved' ? 'الحل' : 'السبب',
-      confirmLabel: status === 'resolved' ? 'اتحلت' : 'قفل',
-    });
+    const answer = await promptDialog(resolveDialog(status));
     if (answer === null) return;
     const reason = answer.trim();
-    if (status === 'closed' && !reason) { notify('error', 'سبب القفل مطلوب'); return; }
-    const done = await run(item.id, () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/status`, {
-      status, ...(reason ? { closed_reason: reason } : {}),
-    }), status === 'resolved' ? 'اتسجلت إنها اتحلت' : 'اتقفلت');
+    const refused = closeReasonError(status, reason);
+    if (refused) { notify('error', refused); return; }
+    const done = await run(item.id, () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/status`, resolveBody(status, reason)), resolveOk(status));
     if (done) closeDetail();
   };
   const reopen = (item: InboxItem) => run(item.id,
@@ -276,38 +258,37 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
 
   const rowActions = (item: InboxItem) => {
     const working = busy === item.id;
-    const closed = item.status === 'done' || item.status === 'closed';
-    const mine = !!currentStaff && item.assignedTo === String(currentStaff.id);
+    const show = rowButtons(item, { staffId: currentStaff ? String(currentStaff.id) : null });
     return (
       <div className="flex flex-nowrap items-center gap-1" onClick={event => event.stopPropagation()}>
         <button onClick={() => void openDetail(item)} className={`${btn} bg-slate-800 text-white hover:bg-slate-900`}>
-          <MessageSquare size={10} /> {item.source === 'ticket' && item.origin !== 'staff' ? 'رد' : 'فتح'}
+          <MessageSquare size={10} /> {show.openLabel}
         </button>
         {item.source === 'ticket' ? (
           <>
-            {!closed && !mine && currentStaff && (
+            {show.take && (
               <button disabled={working} onClick={() => void take(item)} className={`${btn} border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100`}><UserCheck size={10} /> استلام</button>
             )}
-            {!closed && (
+            {show.resolve && (
               <button disabled={working} onClick={() => void resolve(item, 'resolved')} className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`}><CheckCircle2 size={10} /> اتحلت</button>
             )}
-            {!closed && !item.escalated && (
+            {show.escalate && (
               <button disabled={working} onClick={() => void escalate(item)} className={`${btn} border border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100`}><ArrowUpCircle size={10} /> تصعيد</button>
             )}
-            {!closed && item.subscriberId && (
+            {show.refund && (
               <button disabled={working} onClick={() => setRefunding(item)} title="تحويل المشكلة لطلب استرداد" className={`${btn} border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100`}><Banknote size={10} /> استرداد</button>
             )}
-            {closed && (
+            {show.reopen && (
               <button disabled={working} onClick={() => void reopen(item)} className={`${btn} border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100`}><RotateCcw size={10} /> فتح تاني</button>
             )}
-            {item.clientCode && (
+            {show.profile && (
               <button onClick={() => navigate(`/client/${item.clientCode}`)} className={`${btn} border border-gray-200 bg-white text-gray-600 hover:bg-gray-100`}><ExternalLink size={10} /> الملف</button>
             )}
           </>
         ) : (
           <>
             <button disabled={working} onClick={() => void convert(item)} className={`${btn} bg-indigo-600 text-white hover:bg-indigo-700`}><Ticket size={10} /> تحويل لتذكرة</button>
-            {item.status !== 'done' && (
+            {show.markReplied && (
               <button disabled={working} onClick={() => void markContact(item, 'replied')} className={`${btn} border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100`}><CheckCircle2 size={10} /> اترد عليها</button>
             )}
           </>

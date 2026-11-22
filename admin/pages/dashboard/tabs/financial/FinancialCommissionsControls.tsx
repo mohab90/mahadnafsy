@@ -1,5 +1,6 @@
 import { Download } from 'lucide-react';
 import { downloadCsv, type CsvValue } from '../../../../../shared/csv';
+import { roleLabel } from '../../../../constants/permissions';
 
 type CommissionViewMode = 'single' | 'range';
 
@@ -43,7 +44,7 @@ export function FinancialCommissionsControls({
     const data = commissionViewMode === 'single'
       ? commissionsData.map((row) => ({
           الموظف: row.rep.name,
-          الدور: row.rep.role,
+          الدور: roleLabel(row.rep.role),
           'نسبة العمولة': `${row.rep.commissionRate || 0}%`,
           'الإيرادات EGP': row.revenue,
           'العمولة المستحقة EGP': row.commission,

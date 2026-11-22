@@ -1,5 +1,6 @@
 import { Percent, Users } from 'lucide-react';
 import type { StaffMember } from '../../../../types';
+import { roleLabel } from '../../../../constants/permissions';
 import { FinancialCommissionsControls } from './FinancialCommissionsControls';
 
 type CommissionViewMode = 'single' | 'range';
@@ -90,7 +91,7 @@ export function FinancialCommissionsPanel({
                           <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center text-xs font-bold text-primary-700">{rep.name.charAt(0)}</div>
                           <div>
                             <p className="font-bold text-gray-900">{rep.name}</p>
-                            <p className="text-xs text-gray-400">{rep.role}</p>
+                            <p className="text-xs text-gray-400">{roleLabel(rep.role)}</p>
                           </div>
                         </div>
                       </td>
@@ -127,7 +128,7 @@ export function FinancialCommissionsPanel({
                       <div className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center text-sm font-bold text-primary-700">{rep.name.charAt(0)}</div>
                       <div>
                         <p className="font-bold text-gray-900">{rep.name}</p>
-                        <p className="text-xs text-gray-400">{rep.role} · عمولة {rep.commissionRate}%</p>
+                        <p className="text-xs text-gray-400">{roleLabel(rep.role)} · عمولة {rep.commissionRate}%</p>
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
