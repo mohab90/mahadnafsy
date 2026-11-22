@@ -25,7 +25,9 @@ interface Summary {
  */
 export default function SubscriptionsTab() {
   const { courses } = useSiteData();
-  const mayReadClients = useAccess().can('view_subscribers');
+  // Whoever the summary route serves (GET /api/admin/subscriptions-summary: view_subscribers or view_financial) and the tab gate opens it for (view_financial).
+  const access = useAccess();
+  const mayReadClients = access.can('view_subscribers') || access.can('view_financial');
   const [range, setRange] = useState<Range>('6months');
   const [statusFilter, setStatusFilter] = useState('all');
   const [summary, setSummary] = useState<Summary | null>(null);
