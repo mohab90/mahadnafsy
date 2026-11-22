@@ -29,7 +29,6 @@ import { moneyItemsOf, moneyLineTitle, itemKeyOf } from '../../../../lib/agreedP
 import { isCollected } from '../../../../lib/money';
 import ClientNameCell from './ClientNameCell';
 import ClientCard, { type ClientCardAction } from './ClientCard';
-import type { OnlineClientConvertType } from '../OnlineClientConvertModal';
 import { waLink } from '../../../../lib/whatsappLink';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { WhatsAppIcon } from '../../../../components/WhatsAppIcon';
@@ -76,17 +75,10 @@ interface Props {
   deleteSubscriber: (id: string) => Promise<boolean>;
   setSubPayRow: (row: SubscriberItem | null) => void;
   setSubPayDraft: React.Dispatch<React.SetStateAction<import('../../../../components/PaymentModal').PaymentDraft>>;
-  setDaqqiHousingModal: (row: SubscriberItem | null) => void;
-  setDaqqiHousingRoundId: (id: string) => void;
-  setConvertRow: (row: SubscriberItem | null) => void;
-  setConvertType: (t: OnlineClientConvertType) => void;
-  setConvertAttendedLive: (v: boolean) => void;
-  setConvertGotCert: (v: boolean) => void;
-  setConvertPauseReason: (v: string) => void;
-  setConvertRefundReason: (v: string) => void;
-  setConvertRefundAmount: (v: string) => void;
-  setConvertRefundMethod: (v: string) => void;
-  setConvertRefundPaymentId: (v: string) => void;
+  /** «تسكين في روند» — opens the housing dialog for the client. */
+  onOpenHousing: (row: SubscriberItem) => void;
+  /** «تحويل» — opens the convert dialog for the client, on a blank form. */
+  onOpenConvert: (row: SubscriberItem) => void;
   /** «الأقساط» — the client's plans, a new schedule, paying an instalment. */
   setInstallmentsRow: (row: SubscriberItem | null) => void;
   filteredLength: number;
@@ -100,9 +92,7 @@ export function ClientsTable({
   housingMap, housingNeeds, courses, bundles, staffMembers, onlineTeamMembers, isAdmin, isOnlineManager, isCollection = false,
   canDeleteSubscriber: canDeleteByPermission, shouldUseScopedSubscribers, itemVisible,
   updateSubscriber, reloadSubscribers, setSalesOwnSubscribers, deleteSubscriber, setSubPayRow, setSubPayDraft,
-  setDaqqiHousingModal, setDaqqiHousingRoundId,
-  setConvertRow, setConvertType, setConvertAttendedLive, setConvertGotCert, setConvertPauseReason,
-  setConvertRefundReason, setConvertRefundAmount, setConvertRefundMethod, setConvertRefundPaymentId, setInstallmentsRow, filteredLength, notify, layout = 'table',
+  onOpenHousing, onOpenConvert, setInstallmentsRow, filteredLength, notify, layout = 'table',
 }: Props) {
   // The permission and the owner's list both: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).
   const canDeleteAnything = useCanDelete();
@@ -306,7 +296,7 @@ export function ClientsTable({
                     <span title="مفيش رقم" className="h-7 rounded bg-gray-50 text-gray-300 flex items-center justify-center"><WhatsAppIcon size={13}/></span>
                   )}
                   {isDaqqiClientsTab ? (
-                    <button title={rowHousing ? `مسكن في روند ${rowHousing.roundCode} — تسكين في روند تاني` : 'تسكين في روند'} onClick={()=>{ setDaqqiHousingModal(row); setDaqqiHousingRoundId(''); }}
+                    <button title={rowHousing ? `مسكن في روند ${rowHousing.roundCode} — تسكين في روند تاني` : 'تسكين في روند'} onClick={()=>onOpenHousing(row)}
                       className={`h-7 rounded flex items-center justify-center transition ${rowHousing ? 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100' : 'bg-gray-50 text-gray-500 hover:bg-indigo-50 hover:text-indigo-600'}`}>
                       <Home size={12}/>
                     </button>
@@ -314,7 +304,7 @@ export function ClientsTable({
                     <button title="تفاصيل الكورسات والصلاحية والمدفوعات" onClick={()=>setAccessRow(row)}
                       className="h-7 rounded bg-gray-50 text-gray-500 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-center transition"><Receipt size={12}/></button>
                   ) : null}
-                  <button title="تحويل" onClick={()=>{setConvertRow(row);setConvertType('');setConvertAttendedLive(false);setConvertGotCert(false);setConvertPauseReason('');setConvertRefundReason('');setConvertRefundAmount('');setConvertRefundMethod('');setConvertRefundPaymentId('');}} className="h-7 rounded bg-gray-50 text-gray-500 hover:bg-orange-50 hover:text-orange-600 flex items-center justify-center transition"><RefreshCw size={12}/></button>
+                  <button title="تحويل" onClick={()=>onOpenConvert(row)} className="h-7 rounded bg-gray-50 text-gray-500 hover:bg-orange-50 hover:text-orange-600 flex items-center justify-center transition"><RefreshCw size={12}/></button>
                   {/* Gated on the permission the route checks, not on a role list:
                       DELETE /api/admin/subscribers/:id requires delete_subscribers, which
                       online_manager and daqqi_manager do not hold — both used to see this
@@ -342,9 +332,9 @@ export function ClientsTable({
               const secondaryList: Array<ClientCardAction | null> = [
                 { key: 'contact', label: 'تسجيل تواصل', icon: <Phone size={15} />, onClick: () => logContact(row, 'call') },
                 isDaqqiClientsTab
-                  ? { key: 'housing', label: rowHousing ? 'تسكين في روند تاني' : 'تسكين في روند', icon: <Home size={15} />, onClick: () => { setDaqqiHousingModal(row); setDaqqiHousingRoundId(''); } }
+                  ? { key: 'housing', label: rowHousing ? 'تسكين في روند تاني' : 'تسكين في روند', icon: <Home size={15} />, onClick: () => onOpenHousing(row) }
                   : !isCollection ? { key: 'access', label: 'الكورسات والصلاحية والمدفوعات', icon: <Receipt size={15} />, onClick: () => setAccessRow(row) } : null,
-                { key: 'convert', label: 'تحويل (إنهاء، إيقاف، استرداد)', icon: <RefreshCw size={15} />, onClick: () => { setConvertRow(row); setConvertType(''); setConvertAttendedLive(false); setConvertGotCert(false); setConvertPauseReason(''); setConvertRefundReason(''); setConvertRefundAmount(''); setConvertRefundMethod(''); setConvertRefundPaymentId(''); } },
+                { key: 'convert', label: 'تحويل (إنهاء، إيقاف، استرداد)', icon: <RefreshCw size={15} />, onClick: () => onOpenConvert(row) },
                 canDeleteSubscriber ? { key: 'archive', label: 'أرشفة العميل', icon: <Trash2 size={15} />, tone: 'danger' as const, onClick: async () => {
                   if (!await confirmDialog(`أرشفة "${row.name}"؟ هيروح «الأرشيف» في قاعدة العملاء وسجله كله محفوظ.`)) return;
                   const ok = await deleteSubscriber(row.id);

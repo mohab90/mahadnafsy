@@ -67,8 +67,8 @@ test('the transfer button reaches every tab but the one the client is in', () =>
   const modal = read('admin/pages/dashboard/tabs/OnlineClientConvertModal.tsx');
   assert.match(modal, /MARKET_OPTIONS\.filter\(option => option\.key !== currentMarket\)/);
   for (const label of ['✅ منتهي', '⏸ متوقف', '↩️ استرداد', '👥 عملاء محتملين', '🏢 فرع الدقي']) assert.ok(modal.includes(label), label);
-  const tab = read('admin/pages/dashboard/tabs/OnlineClientsTab.tsx');
-  assert.match(tab, /market: convertType, branch: MARKET_BRANCH\[convertType\],/);
+  const tab = read('admin/pages/dashboard/tabs/online-clients-sections/convertClient.ts');
+  assert.match(tab, /market: type, branch: MARKET_BRANCH\[type\],/);
 });
 
 test('distribution to collection keeps to who is on, their markets and their cap', () => {

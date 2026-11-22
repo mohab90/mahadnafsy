@@ -1,38 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { useRememberedState } from '../../../lib/rememberedState';
-import { housingNeedOf, isFullyHoused, needsHousing, type HousingNeed } from './daqqi/daqqiHousingNeeds';
-import { cairoDateOnly, cairoMonthOnly, cairoDay, cairoWeekStart } from '../../../../shared/cairoDate';
-import { Modal } from '../../../../shared/ui/Modal';
-import { useSearchParams } from 'react-router-dom';
+import React from 'react';
+import { housingNeedOf, type HousingNeed } from './daqqi/daqqiHousingNeeds';
 import { usePaymentBoxes } from '../../../lib/paymentMethods';
-import {
-  LayoutGrid, Plus, Table2, X,
-} from 'lucide-react';
-import { isMobileNow } from '../../../hooks/useIsMobile';
 import type {
   Bundle, Course,
-  DaqqiRound, DaqqiRoundAttendee, LeadItem,
+  DaqqiRound,
   StaffMember, SubscriberItem,
 } from '../../../types';
-import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { normBranchId } from '../dashboardShared';
-import { blankPaymentDraft, type PaymentDraft } from '../../../components/PaymentModal';
-import { createClientWithPayment } from '../../../lib/createClientWithPayment';
-import { announceRoundsChanged, housingOutcome } from '../../../lib/daqqiHousing';
+import type { PaymentDraft } from '../../../components/PaymentModal';
 import SectionCustomTabs from './SectionCustomTabs';
-import { staffClientsPageOf, staffClientsQuery, useStaffClientsPage } from './useStaffClientsPage';
-import { staffClientsArePaged } from '../staffListTabs';
 import { useSiteData } from '../../../context/SiteDataContext';
-
-// Kept beside the component so the URL parser and the tab strip agree on what
-// a valid view is; an unknown ?view= falls back to 'active' rather than
-// rendering an empty table.
-type OnlineViewTab = 'active' | 'real-local' | 'real-saudi' | 'real-intl' | 'finished' | 'paused' | 'refunded' | 'old_data' | 'old_local' | 'booked2024' | 'booked2025';
-const ONLINE_VIEW_TABS: OnlineViewTab[] = ['active', 'real-local', 'real-saudi', 'real-intl', 'finished', 'paused', 'refunded', 'old_data', 'old_local', 'booked2024', 'booked2025'];
-// «محلي / سعودي / دولي» — by what the client pays in (onlineClientsUtils).
-const MARKET_TABS: Partial<Record<OnlineViewTab, ClientMarket>> = { 'real-local': 'local', 'real-saudi': 'saudi', 'real-intl': 'intl' };
-import { branchMatchesFilter } from '../branchWorkspaceFilters';
-import { OnlineClientConvertModal, type OnlineClientConvertType } from './OnlineClientConvertModal';
+import { OnlineClientConvertModal } from './OnlineClientConvertModal';
 import { DaqqiHousingModal } from './DaqqiHousingModal';
 import { NewSubscriberModal } from './NewSubscriberModal';
 import { useNewClientForm } from './online-clients-sections/useNewClientForm';
@@ -41,30 +19,27 @@ import { OldDataImportSection } from './online-clients-sections/OldDataImportSec
 import { BulkActionBar } from './online-clients-sections/BulkActionBar';
 import { ClientsPagination } from './online-clients-sections/ClientsPagination';
 import { ViewTabsBar } from './online-clients-sections/ViewTabsBar';
-import { FiltersToolbar } from './online-clients-sections/FiltersToolbar';
+import { FiltersToolbar, NO_COLLECTOR } from './online-clients-sections/FiltersToolbar';
 import { ClientsTable } from './online-clients-sections/ClientsTable';
 import { InstallmentPlansModal } from './online-clients-sections/InstallmentPlansModal';
 import { CollectionSettingsModal } from './online-clients-sections/CollectionSettingsModal';
 import { OnlineImportModal } from './online-clients-sections/OnlineImportModal';
-import { itemKeyOf } from '../../../lib/agreedPrice';
+import { OldDataDistributionPanel } from './online-clients-sections/OldDataDistributionPanel';
+import { LayoutToggle } from './online-clients-sections/LayoutToggle';
+import { useClientsFilters } from './online-clients-sections/useClientsFilters';
+import { useClientColumns } from './online-clients-sections/useClientColumns';
+import { useClientsDialogs, useBulkSelection } from './online-clients-sections/useClientsDialogs';
+import { useServerClients } from './online-clients-sections/useServerClients';
+import { useConvertDialog } from './online-clients-sections/useConvertDialog';
+import { buildHousingMap, pageSizeFor } from './online-clients-sections/clientsScreenRules';
 import { usePhysicalBranch } from '../../../lib/physicalBranch';
-import { matchesSearch } from '../../../lib/clientSearch';
-import { holdsIn, itemShowsIn, type BranchTest } from '../../../lib/coursePlacement';
-import { NO_COLLECTOR } from './online-clients-sections/FiltersToolbar';
-import { FOLLOW_FILTERS, followUpOf, matchesFollowFilter, type FollowFilter } from '../../../lib/clientFollowUp';
+import { itemShowsIn, type BranchTest } from '../../../lib/coursePlacement';
 import {
-  calcSubscribersPaidEGP,
   formatCompactNumber,
   isInternationalSubscriber,
   isOnlineClient,
-  MARKET_BRANCH,
-  MARKET_LABELS,
   subscriberMarket,
   clientCurrency,
-  isFullyPaid,
-  subscriberBalance,
-  type ClientMarket,
-  type SubscriberSavePayload,
 } from './onlineClientsUtils';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -97,12 +72,15 @@ interface Props {
   branchFilter?: string;
 }
 
+const NO_ROWS: SubscriberItem[] = [];
+const marketOf = (s: SubscriberItem) => (isOnlineClient(s) ? subscriberMarket(s) : null);
+
 export default function OnlineClientsTab({
   activeTab,
-  courses, bundles, staffMembers, content, salesOwnDaqqiRounds, setSalesOwnDaqqiRounds,
-  updateSubscriber: updateSubscriberProp, addSubscriber, reloadSubscribers: reloadSubscribersProp, reloadLeads, deleteSubscriber: deleteSubscriberProp, notify,
-  isDaqqiManager, canDeleteSubscriber, isReceptionDaqqi, isAdmin, isOnlineManager, currentStaff,
-  staffSelf, onlineTeamMembers,
+  courses, bundles, staffMembers, content, salesOwnDaqqiRounds,
+  updateSubscriber: updateSubscriberProp, reloadSubscribers: reloadSubscribersProp, reloadLeads, deleteSubscriber: deleteSubscriberProp, notify,
+  isDaqqiManager, canDeleteSubscriber, isAdmin, isOnlineManager, currentStaff,
+  onlineTeamMembers,
   setSubPayRow, setSubPayDraft,
   branchFilter,
 }: Props) {
@@ -114,786 +92,344 @@ export default function OnlineClientsTab({
   // Dokki's clients, or Tagamoa's when shown in its section (lib/physicalBranch.tsx).
   const physicalBranch = usePhysicalBranch();
   const isDaqqiClientsTab = activeTab === 'daqqi_clients';
-  // The search, the filters and the page outlive a save or a return to the screen (lib/rememberedState.ts), each list its own.
-  const listKey = (name: string) => `clients.${activeTab}.${name}`;
-  // Both client screens read a page at a time from the server, which filters and counts (useStaffClientsPage), for
-  // every account — the administration's online screen held the whole client table and filtered it here.
-  const paged = staffClientsArePaged(activeTab);
-
-  // The distribution of clients between the customer-service team and of the old Dokki data: the screen's own, nobody else reads it (it lived in the panel's frame and came down
-  // as three values with their setters).
-  const [subCsDistributing, setSubCsDistributing] = useState(false);
-  const [daqqiOldDistribPlan, setDaqqiOldDistribPlan] = useState<{ staffId: string; count: string }[]>([{ staffId: '', count: '' }]);
-  const [daqqiOldDistributing, setDaqqiOldDistributing] = useState(false);
-
-  // Collection role — online clients tab state
-  const [collOnlineSearch, setCollOnlineSearch] = useRememberedState(listKey('search'), '');
-  const [collOnlinePage, setCollOnlinePage] = useRememberedState(listKey('page'), 1);
-  // Cards or the table. A phone gets the cards unless it was told otherwise; a desk keeps the table. The
-  // choice is remembered — «الجدول احتياطي، وعلى الموبايل الكروت هي الأساسي» (17 Oct 2026).
-  const [layout, setLayoutState] = useState<'cards' | 'table'>(() => {
-    try { const saved = localStorage.getItem('clients-layout'); if (saved === 'cards' || saved === 'table') return saved; } catch { /* private window */ }
-    return isMobileNow() ? 'cards' : 'table';
-  });
-  const setLayout = (next: 'cards' | 'table') => {
-    setLayoutState(next); setCollOnlinePage(1);
-    try { localStorage.setItem('clients-layout', next); } catch { /* private window */ }
-  };
-  const [collOnlineDateFrom, setCollOnlineDateFrom] = useRememberedState(listKey('from'), '');
-  const [collOnlineDateTo, setCollOnlineDateTo] = useRememberedState(listKey('to'), '');
-  const [collOnlineRemainingFilter, setCollOnlineRemainingFilter] = useRememberedState<'all'|'has_remaining'|'paid'>(listKey('remaining'), 'all');
-  const [collOnlineCourseFilter, setCollOnlineCourseFilter] = useRememberedState(listKey('course'), '');
-  const [collOnlineVisibleCols, setCollOnlineVisibleCols] = useState<Record<string,boolean>>({
-    // branch: the list holds every branch now, so which one a client belongs to
-    // has to be readable on the row rather than implied by the tab you opened.
-    branch: true,
-    courses: true, value: true, paid: true, remaining: true, installments: true,
-    status: true, sales: true, followup: true, contact: true, createdAt: true, certificates: true,
-  });
-  const [collOnlineColWidths, setCollOnlineColWidths] = useState<Record<string,number>>(() => {
-    try { return JSON.parse(localStorage.getItem('collOnlineColWidths') || '{}'); } catch { return {}; }
-  });
-  const collOnlineResizing = React.useRef<{col:string;startX:number;startW:number}|null>(null);
-  // Collection/online_manager — extra filters
-  const [collOnlineCollectionFilter, setCollOnlineCollectionFilter] = useRememberedState(listKey('collection'), '');
-  const [collOnlineCertFilter, setCollOnlineCertFilter] = useRememberedState<'all'|'has_cert'|'no_cert'>(listKey('cert'), 'all');
-  // «فلتر بحالة العميل»: the status in the table's «الحالة» column.
-  const [collOnlineStatusFilter, setCollOnlineStatusFilter] = useRememberedState(listKey('status'), '');
-  // «المتابعات»: who is due to be called today / is overdue (lib/clientFollowUp.ts).
-  const [collOnlineFollowFilter, setCollOnlineFollowFilter] = useRememberedState<FollowFilter>(listKey('follow'), '');
-  // Collection/online_manager — client sub-view tabs
-  // The open tab lives in the URL rather than in component state, so the link
-  // in the address bar names the view you are actually looking at: it can be
-  // sent to a colleague, bookmarked, and the browser's back button steps
-  // through tabs instead of leaving the page.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const urlView = searchParams.get('view') as OnlineViewTab | null;
-  // A link from a notification («عندك 3 متابعات النهاردة») opens the table already filtered: ?follow=due|overdue|today.
-  const urlFollow = searchParams.get('follow');
-  useEffect(() => {
-    if (urlFollow && FOLLOW_FILTERS.some(([key]) => key === urlFollow)) setCollOnlineFollowFilter(urlFollow as FollowFilter);
-  }, [urlFollow, setCollOnlineFollowFilter]);
-  const collOnlineViewTab: OnlineViewTab = urlView && ONLINE_VIEW_TABS.includes(urlView) ? urlView : 'active';
-  // A staff-built tab open in the same row; opening a built-in one closes it.
-  const [customTabId, setCustomTabId] = useState<string | null>(null);
-  const [customTabsSlot, setCustomTabsSlot] = useState<HTMLSpanElement | null>(null);
-  const setCollOnlineViewTab = (value: OnlineViewTab) => {
-    setCustomTabId(null);
-    const next = new URLSearchParams(searchParams);
-    next.set('view', value);
-    // replace: switching tabs is not a navigation worth a history entry per
-    // click, but the URL still reflects where you are.
-    setSearchParams(next, { replace: true });
-  };
-  // Daqqi clients tab — housing + old data state
-  const [daqqiHousingFilter, setDaqqiHousingFilter] = useRememberedState<'all'|'housed'|'unhoused'>(listKey('housing'), 'all');
-  const [daqqiRoundFilter, setDaqqiRoundFilter] = useRememberedState(listKey('round'), '');
-  const [daqqiReceptionFilter, setDaqqiReceptionFilter] = useRememberedState(listKey('reception'), '');
   // «مشترك جديد» is one form for the management, the collection accounts and the Dokki desk
   // (NewSubscriberModal). A collection officer's new customer is a booking the manager reviews, and
   // nothing is added until the transfer is confirmed. Their customers are online ones, so the booking
   // starts there, not at Daqqi.
   const isCollectionStaff = String(currentStaff?.role || '').toLowerCase() === 'collection';
-  // A rep's «عملائي» is every client they sold, whichever branch studies:
-  // «Sama Shosha … عملته حجز ومظهرش عندها في عملاءها» — a Tagamoa booking of
-  // hers was left out with every other Dokki and Tagamoa one.
-  const isSalesStaff = String(currentStaff?.role || '').toLowerCase() === 'sales';
   const newClientBranch = isCollectionStaff ? 'ONLINE_EGYPT' : physicalBranch.key;
-  const [daqqiSettingsOpen, setDaqqiSettingsOpen] = useState(false);
-  // The staff-built tabs dialog, opened from this screen's own settings menu.
-  const [showSectionTabs, setShowSectionTabs] = useState(false);
-  const [daqqiHousingModal, setDaqqiHousingModal] = useState<SubscriberItem|null>(null);
-  const [daqqiHousingRoundId, setDaqqiHousingRoundId] = useState('');
-  // Bulk selection
-  const [collOnlineSelected, setCollOnlineSelected] = useState<Set<string>>(new Set());
-  const [collOnlineBulkConfirm, setCollOnlineBulkConfirm] = useState<null|'pause'|'finish'|'delete'|'assign'>(null);
-  const [collOnlineBulkAssignTo, setCollOnlineBulkAssignTo] = useState('');
-  // Convert client modal
-  const [convertRow, setConvertRow] = useState<SubscriberItem | null>(null);
-  const [convertType, setConvertType] = useState<OnlineClientConvertType>('');
-  const [convertAttendedLive, setConvertAttendedLive] = useState<boolean>(false);
-  const [convertGotCert, setConvertGotCert] = useState<boolean>(false);
-  const [convertPauseReason, setConvertPauseReason] = useState('');
-  const [convertRefundReason, setConvertRefundReason] = useState('');
-  const [convertRefundAmount, setConvertRefundAmount] = useState('');
-  const [convertRefundMethod, setConvertRefundMethod] = useState('');
-  const [convertRefundPaymentId, setConvertRefundPaymentId] = useState('');
-  const [convertSaving, setConvertSaving] = useState(false);
-  // New subscriber popup (online manager)
-  // "تفاصيل" popup for online_clients table
-  const [installmentsRow, setInstallmentsRow] = useState<SubscriberItem | null>(null);
-  const [collectionSettingsOpen, setCollectionSettingsOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
 
-  // «تحمل صفوف أقل بكتير» (19 Nov 2026): 50 rows a page, not 100 — half the download and half the drawing.
-  const COLL_PAGE_SIZE = layout === 'cards' ? 24 : 50;
+  const filters = useClientsFilters(activeTab);
+  const columns = useClientColumns();
+  const dialogs = useClientsDialogs();
+  const bulk = useBulkSelection();
+
+  const pageSize = pageSizeFor(filters.layout);
   const clientsFilters = {
-    view: collOnlineViewTab, q: collOnlineSearch, from: collOnlineDateFrom, to: collOnlineDateTo, course: collOnlineCourseFilter,
-    collector: collOnlineCollectionFilter, status: collOnlineStatusFilter, cert: collOnlineCertFilter, remaining: collOnlineRemainingFilter,
+    view: filters.viewTab, q: filters.search, from: filters.dateFrom, to: filters.dateTo, course: filters.course,
+    collector: filters.collector, status: filters.status, cert: filters.cert, remaining: filters.remaining,
     // The Dokki screen asks for its own physical branch (the schedule's), not a workspace link's.
-    follow: collOnlineFollowFilter, branch: isDaqqiClientsTab ? physicalBranch.key : (branchFilter || ''),
-    housing: daqqiHousingFilter, round: daqqiRoundFilter, reception: daqqiReceptionFilter,
+    follow: filters.follow, branch: isDaqqiClientsTab ? physicalBranch.key : (branchFilter || ''),
+    housing: filters.housing, round: filters.round, reception: filters.reception,
   };
-  const clientsSource = isDaqqiClientsTab ? 'dokki' : 'staff';
-  const serverPage = useStaffClientsPage({ enabled: paged, filters: clientsFilters, page: collOnlinePage, pageSize: COLL_PAGE_SIZE, source: clientsSource });
-  const serverData = paged ? serverPage.data : null;
-  // The rows the person has on screen are the copy a save is compared against (useCrmCoreState.updateSubscriber sends only
-  // the fields that changed, so a payment or another desk's edit made meanwhile is kept).
-  const { setStaffScopedSubscribers } = useSiteData();
-  useEffect(() => {
-    if (paged && serverData) setStaffScopedSubscribers([...serverPage.seen.current.values()]);
-  }, [paged, serverData, serverPage.seen, setStaffScopedSubscribers]);
-  // The screen's own writes, as they reach the page: a row changed or removed shows at once, and the server is asked
-  // again. The sections below take these in place of the dashboard's, which reload the whole list.
-  // Only the paged screen holds rows of its own to patch; the others read the context's list, which the writes update.
-  const setSalesOwnSubscribers: React.Dispatch<React.SetStateAction<SubscriberItem[]>> = paged ? serverPage.patchRows : () => undefined;
-  const reloadSubscribers = paged ? async () => { await serverPage.reload(); } : reloadSubscribersProp;
-  const { omNewSubOpen, setOmNewSubOpen, omNewSubDraft, setOmNewSubDraft, omNewSubSaving, omNewSubReset, submitNewAccount, submitNewBooking } = useNewClientForm({
+  const server = useServerClients({
+    activeTab, filters: clientsFilters, source: isDaqqiClientsTab ? 'dokki' : 'staff', page: filters.page, setPage: filters.setPage, pageSize,
+    updateSubscriber: updateSubscriberProp, deleteSubscriber: deleteSubscriberProp, reloadSubscribers: reloadSubscribersProp,
+  });
+  const { paged, serverPage, serverData, patchRows, reloadSubscribers, updateSubscriber, deleteSubscriber } = server;
+  const newClient = useNewClientForm({
     notify, physicalBranchKey: physicalBranch.key, newClientBranch, isCollectionStaff, isDaqqiClientsTab, courses, bundles, reloadSubscribers,
     reloadPage: () => { if (paged) void serverPage.reload(); },
   });
-  const updateSubscriber = paged ? async (row: SubscriberItem) => {
-    const ok = await updateSubscriberProp(row);
-    if (ok) serverPage.patchRows(rows => rows.map(existing => (existing.id === row.id ? row : existing)));
-    return ok;
-  } : updateSubscriberProp;
-  const deleteSubscriber = paged ? async (id: string) => {
-    const ok = await deleteSubscriberProp(id);
-    if (ok) serverPage.patchRows(rows => rows.filter(existing => existing.id !== id));
-    return ok;
-  } : deleteSubscriberProp;
-  // Every page of the matching clients, for the export (the table shows one).
-  const loadMatchingForExport = async (only: Partial<typeof clientsFilters> = {}): Promise<SubscriberItem[]> => {
-    const rows: SubscriberItem[] = [];
-    for (let page = 1; ; page += 1) {
-      const part = await staffClientsPageOf(clientsSource, staffClientsQuery({ ...clientsFilters, ...only }, page, 500, clientsSource));
-      rows.push(...(part.rows as unknown as SubscriberItem[]));
-      if (part.rows.length === 0 || rows.length >= part.total) return rows;
-    }
-  };
-  // The tab or the filters left the page past the last one (a client deleted, a search narrowed): back to the last.
-  const serverPages = serverData ? Math.max(1, Math.ceil(serverData.total / COLL_PAGE_SIZE)) : 1;
-  useEffect(() => {
-    if (paged && serverData && collOnlinePage > serverPages) setCollOnlinePage(serverPages);
-  }, [paged, serverData, collOnlinePage, serverPages, setCollOnlinePage]);
+  const convert = useConvertDialog({ notify, updateSubscriber, patchRows, reloadSubscribers, reloadLeads, physicalBranch });
 
-              // Housing map: subscriberId → { roundId, roundCode, receptionId, receptionName }
-              // The client follows the round: whoever is the round's reception is the
-              // person responsible for the client in it. A client in several rounds
-              // follows the latest booking, a running round over a finished one — the
-              // first round in the list used to win, whatever its age.
-              const housingMap = new Map<string, { roundId: string; roundCode: string; receptionId: string; receptionName: string }>();
-              if (isDaqqiClientsTab) {
-                const chosen = new Map<string, { bookedAt: string; live: boolean }>();
-                (salesOwnDaqqiRounds ?? []).forEach((round: DaqqiRound) => {
-                  (round.attendees ?? []).forEach((att: DaqqiRoundAttendee) => {
-                    const bookedAt = String(att.bookedAt || '');
-                    const live = round.status !== 'finished';
-                    const held = chosen.get(att.subscriberId);
-                    if (held && (held.live && !live || (held.live === live && held.bookedAt >= bookedAt))) return;
-                    chosen.set(att.subscriberId, { bookedAt, live });
-                    housingMap.set(att.subscriberId, {
-                      roundId: round.id,
-                      roundCode: round.code || round.id.slice(0,6),
-                      receptionId: round.receptionId,
-                      receptionName: round.receptionName,
-                    });
-                  });
-                });
-              }
-              // Housing is per COURSE (daqqi/daqqiHousingNeeds.ts): a client seated in one course's
-              // round still needs the others they hold. The map above keeps the one round the
-              // client follows (the reception); this says which of their courses are seated.
-              const housingNeeds = new Map<string, HousingNeed>();
-              // For the rows on screen. Which clients the housing and round filters keep, the booking-year tabs and
-              // their counts are the server's (api/lib/staffClientsView.js, buildView with `dokki`).
-              if (isDaqqiClientsTab) {
-                for (const subscriber of serverData?.rows ?? []) housingNeeds.set(subscriber.id, housingNeedOf(salesOwnDaqqiRounds ?? [], bundles, subscriber));
-              }
-              const isIntlSub = isInternationalSubscriber;
-              // The context's list: the administration's online screen holds it; a screen that pages from the server holds none.
-              // No list of clients is held here: both screens page from the server (useStaffClientsPage).
-              const masterList: SubscriberItem[] = [];
-              const shouldUseScopedSubscribers = paged;
-              const actionSubscribers = [...serverPage.seen.current.values()];
-              const branchScopedMasterList = branchFilter
-                ? masterList.filter(s => branchMatchesFilter(s.branch, branchFilter))
-                : masterList;
-              // عملاء الدقي is the Daqqi desk and stays Daqqi-only; the online
-              // screen holds online clients only — محلي، سعودي، دولي. It used to
-              // list every branch, so Dokki and Tagamoa clients sat in it, and
-              // «إجمالي العملاء» (1491) was more than its own three markets
-              // added up to (1477).
-              // A client split between branches (a course placed in another — lib/coursePlacement.ts) belongs to
-              // both: a branch lists the clients it owns and the ones with a course placed in it.
-              const isDokkiHere: BranchTest = branch => normBranchId(branch) === physicalBranch.key;
-              const isOnlineHere: BranchTest = branch => !['DAQQI', 'TAGAMOA'].includes(normBranchId(branch) || '');
-              const hereTest = isDaqqiClientsTab ? isDokkiHere : isOnlineHere;
-              const allCombined = isSalesStaff ? branchScopedMasterList : branchScopedMasterList.filter(s => holdsIn(s, isOnlineHere));
-              const hasBooking = (s: SubscriberItem) => (s.paymentHistory || [])
-                .some(payment => Boolean(payment.courseId || payment.bundleId) && payment.status !== 'refunded' && payment.status !== 'failed');
-              const holdsItem = (s: SubscriberItem, item: string) => (item.startsWith('bundle:')
-                ? (s.enrolledBundleIds || []).includes(item.slice(7))
-                : (s.enrolledCourseIds || []).includes(item))
-                || (s.paymentHistory || []).some(payment => itemKeyOf(payment) === item);
-              // Each client's balance once per render, for the filter and the
-              // total — from the same items the table shows.
-              const balances = new Map<string, ReturnType<typeof subscriberBalance>>();
-              const balanceOf = (s: SubscriberItem) => {
-                if (!balances.has(s.id)) balances.set(s.id, subscriberBalance(s, courses, bundles));
-                return balances.get(s.id)!;
-              };
-              // For local/intl real tabs, always draw from allCombined
-              const viewMarket = MARKET_TABS[collOnlineViewTab];
-              // a Saudi or international client lives in the tab of their market, old or new, finished or not
-              const isForeignSub = (s: SubscriberItem) => isOnlineClient(s) && subscriberMarket(s) !== 'local';
-              const tabFiltered =
-                viewMarket ? allCombined.filter(s => isOnlineClient(s) && subscriberMarket(s) === viewMarket) :
-                collOnlineViewTab === 'old_local' ? allCombined.filter(s => !isForeignSub(s)) :
-                // The collOnlineSubTab branches that used to sit here (local /
-                // intl / mine) were unreachable: nothing in the UI ever called
-                // its setter, so the value stayed 'all' and only this last arm
-                // could run. collOnlineViewTab above is the control that is
-                // actually wired to the tab strip.
-                allCombined;
-              const matchesFilters = (s: SubscriberItem, withFollow: boolean): boolean => {
-                // View tab filter — use clientStatus field (set by convert button)
-                const clientSt = s.clientStatus || '';
-                if (collOnlineViewTab === 'active') {
-                  if (s.isActive === false) return false;
-                  if (['finished','paused','refunded','refund_pending'].includes(clientSt)) return false;
-                  // what is older has its own tab: at Dokki before 2024, online محلي قديم
-                  if (['old_data', 'daqqi_old_local', 'daqqi_old_intl', ...(isDaqqiClientsTab ? [] : ['old_local', 'old_intl'])].includes(clientSt)) return false;
-                } else if (viewMarket && viewMarket !== 'local') {
-                  if (s.isActive === false) return false;
-                  if (['refunded','refund_pending'].includes(clientSt)) return false;
-                } else if (viewMarket) {
-                  // فعلي = active + has at least one enrolled course
-                  if (s.isActive === false) return false;
-                  if (['finished','paused','refunded','refund_pending'].includes(clientSt)) return false;
-                  // A booking still waiting for the accounts' approval opens no
-                  // course yet, and the client it made vanished from the tab.
-                  if ((s.enrolledCourseIds||[]).length === 0 && !hasBooking(s)) return false;
-                } else {
-                  if (collOnlineViewTab === 'refunded') {
-                    if (clientSt !== 'refunded' && clientSt !== 'refund_pending') return false;
-                  } else if (collOnlineViewTab === 'old_local') {
-                    if (clientSt !== 'old_local' && clientSt !== 'old_intl') return false;
-                  } else {
-                    if (clientSt !== collOnlineViewTab) return false;
-                    if (!isDaqqiClientsTab && isForeignSub(s)) return false;
-                  }
-                }
-                // The same search as every other list (lib/clientSearch.ts) — the code included.
-                if (!matchesSearch(collOnlineSearch, { name: s.name, phone: s.phone, email: s.email, code: s.clientCode, nationalId: s.nationalId })) return false;
-                if (collOnlineDateFrom && cairoDay(s.createdAt) < collOnlineDateFrom) return false;
-                if (collOnlineDateTo   && cairoDay(s.createdAt) > collOnlineDateTo)   return false;
-                // A course or a track the client holds. A track never appears in
-                // enrolledCourseIds, so choosing one showed nobody.
-                if (collOnlineCourseFilter && !holdsItem(s, collOnlineCourseFilter)) return false;
-                // فلتر مسئول التحصيل
-                // «بدون مسئول تحصيل»: the clients nobody collects from yet.
-                if (collOnlineCollectionFilter === NO_COLLECTOR) { if (s.assignedCsId) return false; }
-                else if (collOnlineCollectionFilter && s.assignedCsId !== collOnlineCollectionFilter) return false;
-                if (collOnlineStatusFilter && (s.status || 'active') !== collOnlineStatusFilter) return false;
-                // فلتر الشهادات
-                if (collOnlineCertFilter === 'has_cert' && (s.certificates||[]).length === 0) return false;
-                if (collOnlineCertFilter === 'no_cert' && (s.certificates||[]).length > 0) return false;
-                if (collOnlineRemainingFilter === 'has_remaining' && balanceOf(s).remainingEgp <= 0) return false;
-                if (collOnlineRemainingFilter === 'paid' && !isFullyPaid(balanceOf(s))) return false;
-                if (withFollow && !matchesFollowFilter(followUpOf(s), collOnlineFollowFilter)) return false;
-                return true;
-              };
-              const filtered = tabFiltered.filter(s => matchesFilters(s, true));
-              // The old-data distribution panel's: how many of the matching clients nobody holds.
-              const unassignedMatching = paged ? serverData?.unassignedMatching ?? 0 : filtered.filter(s => !s.assignedCsId).length;
-              // The counts above the table: everything the other filters let through, split by when it is due.
-              const followCounts = serverData?.followCounts ?? { overdue: 0, today: 0, tomorrow: 0 };
-              if (!paged) for (const s of tabFiltered) {
-                if (!matchesFilters(s, false)) continue;
-                const status = followUpOf(s).status;
-                if (status === 'overdue' || status === 'today' || status === 'tomorrow') followCounts[status] += 1;
-              }
-              const todayOnlineStr = cairoDateOnly();
-              // Collection financial stats
-              const thisWeekStart = cairoWeekStart();
-              const calcPaidEGP = calcSubscribersPaidEGP;
-              const figures = serverData?.figures;
-              const collTodayRev  = paged ? figures?.today ?? 0 : calcPaidEGP(allCombined, todayOnlineStr, todayOnlineStr);
-              const collWeekRev   = paged ? figures?.week ?? 0 : calcPaidEGP(allCombined, thisWeekStart);
-              const collMonthRev  = paged ? figures?.month ?? 0 : calcPaidEGP(allCombined, cairoMonthOnly()+'-01');
-              const collTotalRem  = paged ? figures?.remaining ?? 0 : allCombined.reduce((sum, s) => sum + balanceOf(s).remainingEgp, 0);
-              const fmtK = formatCompactNumber;
-              const matchingCount = paged ? serverData?.total ?? 0 : filtered.length;
-              const totalPages = paged ? serverPages : Math.max(1, Math.ceil(filtered.length / COLL_PAGE_SIZE));
-              const safePage = Math.min(collOnlinePage, totalPages);
-              const pageRows = paged ? serverData?.rows ?? [] : filtered.slice((safePage - 1) * COLL_PAGE_SIZE, safePage * COLL_PAGE_SIZE);
-              const toggleCol = (col: string) => setCollOnlineVisibleCols(prev => ({ ...prev, [col]: !prev[col] }));
-              const vc = collOnlineVisibleCols;
-              const cw = collOnlineColWidths;
-              const startColResize = (col: string, e: React.MouseEvent) => {
-                e.preventDefault();
-                const th = (e.currentTarget as HTMLElement).closest('th') as HTMLTableCellElement;
-                collOnlineResizing.current = { col, startX: e.clientX, startW: th.offsetWidth };
-                const onMove = (me: MouseEvent) => {
-                  const drag = collOnlineResizing.current;
-                  if (!drag) return;
-                  const newW = Math.max(48, drag.startW + (drag.startX - me.clientX)); // the grip is on the cell's left edge: in this right-to-left table, dragging left widens
-                  // The width is taken from `drag` now: the state updater below runs later,
-                  // after the mouse may already be up and the ref cleared («reading 'col'»).
-                  setCollOnlineColWidths(prev => {
-                    const next = { ...prev, [drag.col]: newW };
-                    try { localStorage.setItem('collOnlineColWidths', JSON.stringify(next)); } catch {}
-                    return next;
-                  });
-                };
-                const onUp = () => { collOnlineResizing.current = null; document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); };
-                document.addEventListener('mousemove', onMove);
-                document.addEventListener('mouseup', onUp);
-              };
-              return (
-                <article className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm" dir="rtl">
-                  {/* One element serves both halves of this screen: the same
-                      component is mounted under 'daqqi' when the الدقي clients
-                      tab is open and 'online' otherwise, so each keeps its own
-                      set of staff-built tabs without a second implementation. */}
-                  <OnlineClientsKpiStrip
-                    isDaqqiClientsTab={isDaqqiClientsTab}
-                    allCombined={allCombined}
-                    collTodayRev={collTodayRev}
-                    collWeekRev={collWeekRev}
-                    collMonthRev={collMonthRev}
-                    collTotalRem={collTotalRem}
-                    fmtK={fmtK}
-                    marketOf={s => (isOnlineClient(s) ? subscriberMarket(s) : null)}
-                    counts={paged ? figures : undefined}
-                  />
+  // Housing is per COURSE (daqqi/daqqiHousingNeeds.ts): a client seated in one course's round still needs the others they hold. The map keeps the one
+  // round the client follows (the reception); this says which of their courses are seated. For the rows on screen: which clients the housing and round
+  // filters keep, the booking-year tabs and their counts are the server's (api/lib/staffClientsView.js, buildView with `dokki`).
+  const housingMap = buildHousingMap(isDaqqiClientsTab ? salesOwnDaqqiRounds : []);
+  const housingNeeds = new Map<string, HousingNeed>();
+  if (isDaqqiClientsTab) {
+    for (const subscriber of serverData?.rows ?? []) housingNeeds.set(subscriber.id, housingNeedOf(salesOwnDaqqiRounds ?? [], bundles, subscriber));
+  }
 
-                  {/* === Tabs row === */}
-                  <ViewTabsBar
-                    onOpenSectionTabs={isAdmin ? () => setShowSectionTabs(true) : undefined}
-                    onOpenCollectionSettings={(isAdmin || isOnlineManager) ? () => setCollectionSettingsOpen(true) : undefined}
-                    onOpenImport={(isAdmin || isOnlineManager) ? () => setImportOpen(true) : undefined}
-                    customTabsSlot={setCustomTabsSlot}
-                    customTabOpen={!!customTabId}
-                    staffMembers={staffMembers}
-                    isDaqqiClientsTab={isDaqqiClientsTab}
-                    allCombined={allCombined}
-                    isIntlSub={isIntlSub}
-                    marketOf={s => (isOnlineClient(s) ? subscriberMarket(s) : null)}
-                    collOnlineViewTab={collOnlineViewTab}
-                    setCollOnlineViewTab={setCollOnlineViewTab}
-                    setCollOnlinePage={setCollOnlinePage}
-                    filtered={filtered}
-                    tabCounts={paged ? serverData?.tabCounts ?? {} : undefined}
-                    matchingCount={paged ? matchingCount : undefined}
-                    unassignedTotal={paged ? figures?.unassigned ?? 0 : undefined}
-                    loadForExport={paged ? () => loadMatchingForExport() : undefined}
-                    isOnlineManager={isOnlineManager}
-                    isCollection={isCollectionStaff}
-                    isDaqqiManager={isDaqqiManager}
-                    isAdmin={isAdmin}
-                    setOmNewSubOpen={setOmNewSubOpen}
-                    daqqiSettingsOpen={daqqiSettingsOpen}
-                    setDaqqiSettingsOpen={setDaqqiSettingsOpen}
-                    collOnlineSelected={collOnlineSelected}
-                    courses={courses}
-                    bundles={bundles}
-                    housingMap={housingMap}
-                    subCsDistributing={subCsDistributing}
-                    setSubCsDistributing={setSubCsDistributing}
-                    actionSubscribers={actionSubscribers}
-                    reloadSubscribers={reloadSubscribers}
-                    notify={notify}
-                  />
+  // عملاء الدقي is the Daqqi desk and stays Daqqi-only; the online screen holds online clients only — محلي، سعودي، دولي. A client split between
+  // branches (a course placed in another — lib/coursePlacement.ts) belongs to both: a branch lists the clients it owns and the ones with a course placed in it.
+  const isDokkiHere: BranchTest = branch => normBranchId(branch) === physicalBranch.key;
+  const isOnlineHere: BranchTest = branch => !['DAQQI', 'TAGAMOA'].includes(normBranchId(branch) || '');
+  const hereTest = isDaqqiClientsTab ? isDokkiHere : isOnlineHere;
 
-                  <SectionCustomTabs
-                    section={isDaqqiClientsTab ? 'daqqi' : 'online'}
-                    notify={notify}
-                    settingsOpen={showSectionTabs}
-                    onSettingsOpenChange={setShowSectionTabs}
-                    stripSlot={customTabsSlot}
-                    openTabId={customTabId}
-                    onOpenTabIdChange={setCustomTabId}
-                  />
-                  {/* The built-in view, unless a staff-built tab is open in its place. */}
-                  {!customTabId && (<>
-                  {/* Filters row + column visibility toggles */}
-                  <FiltersToolbar
-                    isDaqqiClientsTab={isDaqqiClientsTab}
-                    collOnlineSearch={collOnlineSearch}
-                    setCollOnlineSearch={setCollOnlineSearch}
-                    setCollOnlinePage={setCollOnlinePage}
-                    daqqiHousingFilter={daqqiHousingFilter}
-                    setDaqqiHousingFilter={setDaqqiHousingFilter}
-                    daqqiRoundFilter={daqqiRoundFilter}
-                    setDaqqiRoundFilter={setDaqqiRoundFilter}
-                    salesOwnDaqqiRounds={salesOwnDaqqiRounds}
-                    housingMap={housingMap}
-                    daqqiReceptionFilter={daqqiReceptionFilter}
-                    setDaqqiReceptionFilter={setDaqqiReceptionFilter}
-                    collOnlineRemainingFilter={collOnlineRemainingFilter}
-                    setCollOnlineRemainingFilter={setCollOnlineRemainingFilter}
-                    collOnlineCollectionFilter={collOnlineCollectionFilter}
-                    setCollOnlineCollectionFilter={setCollOnlineCollectionFilter}
-                    isOnlineManager={isOnlineManager}
-                    isAdmin={isAdmin}
-                    onlineTeamMembers={onlineTeamMembers}
-                    staffMembers={staffMembers}
-                    collOnlineCertFilter={collOnlineCertFilter}
-                    setCollOnlineCertFilter={setCollOnlineCertFilter}
-                    collOnlineStatusFilter={collOnlineStatusFilter}
-                    setCollOnlineStatusFilter={setCollOnlineStatusFilter}
-                    collOnlineFollowFilter={collOnlineFollowFilter}
-                    setCollOnlineFollowFilter={setCollOnlineFollowFilter}
-                    followCounts={followCounts}
-                    collOnlineCourseFilter={collOnlineCourseFilter}
-                    setCollOnlineCourseFilter={setCollOnlineCourseFilter}
-                    courses={courses}
-                    bundles={bundles}
-                    collOnlineDateFrom={collOnlineDateFrom}
-                    setCollOnlineDateFrom={setCollOnlineDateFrom}
-                    collOnlineDateTo={collOnlineDateTo}
-                    setCollOnlineDateTo={setCollOnlineDateTo}
-                    vc={vc}
-                    toggleCol={toggleCol}
-                    viewToggle={(
-                      <div className="flex items-center gap-0.5 rounded-xl bg-gray-100 p-0.5" role="group" aria-label="طريقة العرض">
-                        {([['cards', 'بطاقات', LayoutGrid], ['table', 'جدول', Table2]] as const).map(([key, label, Icon]) => (
-                          <button key={key} type="button" aria-pressed={layout === key} onClick={() => setLayout(key)}
-                            className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${layout === key ? 'bg-slate-800 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-200'}`}>
-                            <Icon size={13} /> {label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  />
-                  {/* Bulk action bar + confirm dialog */}
-                  <BulkActionBar
-                    collOnlineSelected={collOnlineSelected}
-                    setCollOnlineSelected={setCollOnlineSelected}
-                    collOnlineBulkConfirm={collOnlineBulkConfirm}
-                    setCollOnlineBulkConfirm={setCollOnlineBulkConfirm}
-                    collOnlineBulkAssignTo={collOnlineBulkAssignTo}
-                    setCollOnlineBulkAssignTo={setCollOnlineBulkAssignTo}
-                    isAdmin={isAdmin}
-                    staffMembers={staffMembers}
-                    actionSubscribers={actionSubscribers}
-                    shouldUseScopedSubscribers={shouldUseScopedSubscribers}
-                    setSalesOwnSubscribers={setSalesOwnSubscribers}
-                    deleteSubscriber={deleteSubscriber}
-                    updateSubscriber={updateSubscriber}
-                    notify={notify}
-                  />
-                  {/* Table (hidden when old_data tab is active) */}
-                  {/* ── Distribution panel for محلي قديم ── */}
-                  {((collOnlineViewTab === 'old_local') || (collOnlineViewTab === 'old_data' && isDaqqiClientsTab)) && (isAdmin || isDaqqiManager) && (isAdmin || isDaqqiClientsTab) && (
-                    <div className="mb-4 bg-gradient-to-l from-indigo-50 to-violet-50 border border-indigo-200 rounded-2xl p-4 space-y-3">
-                      <div className="flex items-center gap-2">
-                        <span className="text-base">📊</span>
-                        <h4 className="font-extrabold text-indigo-800 text-sm">{isDaqqiClientsTab ? `توزيع العملاء على فريق ${physicalBranch.label}` : 'توزيع العملاء على مسئولي التحصيل'}</h4>
-                        <span className="text-xs text-indigo-500">({unassignedMatching} غير موزع من أصل {matchingCount})</span>
-                      </div>
-                      <div className="space-y-2">
-                        {daqqiOldDistribPlan.map((entry, idx) => {
-                          const csMembers = isDaqqiClientsTab
-                              ? staffMembers.filter(s => (physicalBranch.key === 'TAGAMOA'
-                                ? s.role === 'tagamoa_manager' || s.role === 'reception_tagamoa'
-                                : s.role === 'daqqi_manager' || s.role === 'reception_daqqi'))
-                              : staffMembers.filter(s => (s.role||'').toLowerCase() === 'collection');
-                          return (
-                            <div key={idx} className="flex items-center gap-2 flex-wrap">
-                              <select value={entry.staffId} onChange={e => setDaqqiOldDistribPlan(prev => prev.map((p,i) => i===idx ? {...p,staffId:e.target.value} : p))}
-                                className="border border-indigo-200 rounded-xl px-3 py-1.5 text-xs bg-white focus:ring-2 focus:ring-indigo-200 focus:outline-none min-w-[160px]">
-                                <option value="">{isDaqqiClientsTab ? `— اختر من فريق ${physicalBranch.label} —` : '— اختر مسئول تحصيل —'}</option>
-                                {csMembers.map(s => <option key={s.id} value={s.id}>{s.name} ({serverData?.assignedCounts?.[s.id] ?? 0} موزع)</option>)}
-                              </select>
-                              <input type="number" min="1" max={unassignedMatching} placeholder="عدد العملاء"
-                                value={entry.count} onChange={e => setDaqqiOldDistribPlan(prev => prev.map((p,i) => i===idx ? {...p,count:e.target.value} : p))}
-                                className="border border-indigo-200 rounded-xl px-3 py-1.5 text-xs w-28 focus:ring-2 focus:ring-indigo-200 focus:outline-none" />
-                              {daqqiOldDistribPlan.length > 1 && (
-                                <button onClick={() => setDaqqiOldDistribPlan(prev => prev.filter((_,i) => i!==idx))}
-                                  className="text-red-400 hover:text-red-600 p-1 rounded hover:bg-red-50 text-sm">✕</button>
-                              )}
-                            </div>
-                          );
-                        })}
-                        <div className="flex items-center gap-2 pt-1">
-                          <button onClick={() => setDaqqiOldDistribPlan(prev => [...prev, {staffId:'',count:''}])}
-                            className="flex items-center gap-1 text-xs font-bold text-indigo-600 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl transition">
-                            <Plus size={11}/> إضافة مسئول
-                          </button>
-                          <button disabled={daqqiOldDistributing || daqqiOldDistribPlan.every(e=>!e.staffId||!e.count)}
-                            onClick={async () => {
-                              let offset = 0; let totalDone = 0; let totalFailed = 0;
-                              setDaqqiOldDistributing(true);
-                              try {
-                                // The matching clients nobody holds: on the server's pages, the ones the person's filters keep.
-                                const unassigned = paged ? await loadMatchingForExport({ collector: NO_COLLECTOR }) : filtered.filter(s => !s.assignedCsId);
-                                for (const entry of daqqiOldDistribPlan) {
-                                  if (!entry.staffId || !entry.count) continue;
-                                  const n = Math.min(Number(entry.count)||0, unassigned.length - offset);
-                                  if (n <= 0) continue;
-                                  const batch = unassigned.slice(offset, offset + n);
-                                  offset += n;
-                                  const staffMember = staffMembers.find(s => s.id === entry.staffId);
-                                  for (const sub of batch) {
-                                    try {
-                                      const updatedSub = { ...sub, assignedCsId: entry.staffId, assignedCsName: staffMember?.name || '' };
-                                      await mysqlAdmin.saveSubscriber(updatedSub as SubscriberSavePayload);
-                                      setSalesOwnSubscribers(prev => prev.map(s => s.id === sub.id ? updatedSub : s));
-                                      totalDone++;
-                                    } catch { totalFailed++; }
-                                  }
-                                }
-                                await reloadSubscribers();
-                                notify(
-                                  totalFailed > 0 ? 'error' : 'success',
-                                  totalFailed > 0
-                                    ? `تم توزيع ${totalDone} عميل وفشل ${totalFailed}. لم تُخفَ العمليات الفاشلة.`
-                                    : `✅ تم توزيع ${totalDone} عميل على ${isDaqqiClientsTab ? `فريق ${physicalBranch.label}` : 'مسئولي التحصيل'}`
-                                );
-                                setDaqqiOldDistribPlan([{staffId:'',count:''}]);
-                              } finally { setDaqqiOldDistributing(false); }
-                            }}
-                            className="flex items-center gap-1.5 px-4 py-1.5 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 transition">
-                            {daqqiOldDistributing ? <><span className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin"/> جاري...</> : '🚀 توزيع'}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  <OldDataImportSection
-                    collOnlineViewTab={collOnlineViewTab}
-                    isDaqqiClientsTab={isDaqqiClientsTab}
-                    notify={notify}
-                  />
-                  {paged && !serverData ? (
-                    <p className="py-10 text-center text-sm text-gray-500" role="status">
-                      {serverPage.failed ? <>تعذر تحميل العملاء. <button type="button" onClick={() => { void serverPage.reload(); }} className="font-bold text-teal-700 underline">إعادة المحاولة</button></> : 'جاري تحميل العملاء…'}
-                    </p>
-                  ) : (
-                  <div className={paged && serverPage.loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-                  <ClientsTable
-                    layout={layout}
-                    itemVisible={(client, item) => itemShowsIn(client, item, hereTest)}
-                    canDeleteSubscriber={canDeleteSubscriber}
-                    pageRows={pageRows}
-                    vc={vc}
-                    cw={cw}
-                    startColResize={startColResize}
-                    isDaqqiClientsTab={isDaqqiClientsTab}
-                    collOnlineSelected={collOnlineSelected}
-                    setCollOnlineSelected={setCollOnlineSelected}
-                    housingMap={housingMap}
-                    housingNeeds={housingNeeds}
-                    courses={courses}
-                    bundles={bundles}
-                    staffMembers={staffMembers}
-                    onlineTeamMembers={onlineTeamMembers}
-                    isAdmin={isAdmin}
-                    isOnlineManager={isOnlineManager}
-                    isCollection={isCollectionStaff}
-                    shouldUseScopedSubscribers={shouldUseScopedSubscribers}
-                    updateSubscriber={updateSubscriber}
-                    reloadSubscribers={reloadSubscribers}
-                    setSalesOwnSubscribers={setSalesOwnSubscribers}
-                    deleteSubscriber={deleteSubscriber}
-                    setSubPayRow={setSubPayRow}
-                    setSubPayDraft={setSubPayDraft}
-                    setDaqqiHousingModal={setDaqqiHousingModal}
-                    setDaqqiHousingRoundId={setDaqqiHousingRoundId}
-                    setConvertRow={setConvertRow}
-                    setConvertType={setConvertType}
-                    setConvertAttendedLive={setConvertAttendedLive}
-                    setConvertGotCert={setConvertGotCert}
-                    setConvertPauseReason={setConvertPauseReason}
-                    setConvertRefundReason={setConvertRefundReason}
-                    setConvertRefundAmount={setConvertRefundAmount}
-                    setConvertRefundMethod={setConvertRefundMethod}
-                    setConvertRefundPaymentId={setConvertRefundPaymentId}
-                    setInstallmentsRow={setInstallmentsRow}
-                    filteredLength={matchingCount}
-                    notify={notify}
-                  />
-                  </div>
-                  )}
-                  {/* Pagination */}
-                  <ClientsPagination totalPages={totalPages} safePage={safePage} setCollOnlinePage={setCollOnlinePage} />
-                  </>)}
+  // The numbers above the table are the server's: no list of clients is held here, both screens page from the server (useStaffClientsPage).
+  const figures = serverData?.figures;
+  const unassignedMatching = serverData?.unassignedMatching ?? 0;
+  const followCounts = serverData?.followCounts ?? { overdue: 0, today: 0, tomorrow: 0 };
+  const matchingCount = serverData?.total ?? 0;
+  const totalPages = server.serverPages;
+  const safePage = Math.min(filters.page, totalPages);
+  const pageRows = serverData?.rows ?? [];
 
+  return (
+    <article className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm" dir="rtl">
+      {/* One element serves both halves of this screen: the same
+          component is mounted under 'daqqi' when the الدقي clients
+          tab is open and 'online' otherwise, so each keeps its own
+          set of staff-built tabs without a second implementation. */}
+      <OnlineClientsKpiStrip
+        isDaqqiClientsTab={isDaqqiClientsTab}
+        allCombined={NO_ROWS}
+        collTodayRev={figures?.today ?? 0}
+        collWeekRev={figures?.week ?? 0}
+        collMonthRev={figures?.month ?? 0}
+        collTotalRem={figures?.remaining ?? 0}
+        fmtK={formatCompactNumber}
+        marketOf={marketOf}
+        counts={paged ? figures : undefined}
+      />
 
-                  {/* ===== تسكين في روند (daqqi) ===== */}
-                  {isDaqqiClientsTab && (
-                    <DaqqiHousingModal
-                      subscriber={daqqiHousingModal}
-                      roundId={daqqiHousingRoundId}
-                      rounds={salesOwnDaqqiRounds ?? []}
-                      housingMap={housingMap}
-                      setRoundId={setDaqqiHousingRoundId}
-                      notify={notify}
-                      onClose={() => setDaqqiHousingModal(null)}
-                    />
-                  )}
+      {/* === Tabs row === */}
+      <ViewTabsBar
+        onOpenSectionTabs={isAdmin ? () => dialogs.setShowSectionTabs(true) : undefined}
+        onOpenCollectionSettings={(isAdmin || isOnlineManager) ? () => dialogs.setCollectionSettingsOpen(true) : undefined}
+        onOpenImport={(isAdmin || isOnlineManager) ? () => dialogs.setImportOpen(true) : undefined}
+        customTabsSlot={filters.setCustomTabsSlot}
+        customTabOpen={!!filters.customTabId}
+        staffMembers={staffMembers}
+        isDaqqiClientsTab={isDaqqiClientsTab}
+        allCombined={NO_ROWS}
+        isIntlSub={isInternationalSubscriber}
+        marketOf={marketOf}
+        collOnlineViewTab={filters.viewTab}
+        setCollOnlineViewTab={filters.setViewTab}
+        setCollOnlinePage={filters.setPage}
+        filtered={NO_ROWS}
+        tabCounts={paged ? serverData?.tabCounts ?? {} : undefined}
+        matchingCount={paged ? matchingCount : undefined}
+        unassignedTotal={paged ? figures?.unassigned ?? 0 : undefined}
+        loadForExport={paged ? () => server.loadMatching() : undefined}
+        isOnlineManager={isOnlineManager}
+        isCollection={isCollectionStaff}
+        isDaqqiManager={isDaqqiManager}
+        isAdmin={isAdmin}
+        setOmNewSubOpen={newClient.setOmNewSubOpen}
+        daqqiSettingsOpen={dialogs.daqqiSettingsOpen}
+        setDaqqiSettingsOpen={dialogs.setDaqqiSettingsOpen}
+        collOnlineSelected={bulk.selected}
+        courses={courses}
+        bundles={bundles}
+        housingMap={housingMap}
+        subCsDistributing={dialogs.subCsDistributing}
+        setSubCsDistributing={dialogs.setSubCsDistributing}
+        actionSubscribers={server.actionSubscribers}
+        reloadSubscribers={reloadSubscribers}
+        notify={notify}
+      />
 
-                  {/* ===== مشترك جديد popup ===== */}
-                  {omNewSubOpen && (
-                    <NewSubscriberModal
-                      variant={isCollectionStaff || isDaqqiClientsTab ? 'booking' : 'account'}
-                      branchLabel={isDaqqiClientsTab ? physicalBranch.label : 'أونلاين'}
-                      draft={omNewSubDraft}
-                      setDraft={setOmNewSubDraft}
-                      courses={courses}
-                      bundles={bundles}
-                      paymentBoxes={paymentBoxes}
-                      saving={omNewSubSaving}
-                      lockPrice={isCollectionStaff && !isDaqqiClientsTab}
-                      onSubmit={() => { void (isCollectionStaff || isDaqqiClientsTab ? submitNewBooking() : submitNewAccount()); }}
-                      onClose={() => { setOmNewSubOpen(false); omNewSubReset(); }}
-                    />
-                  )}
+      <SectionCustomTabs
+        section={isDaqqiClientsTab ? 'daqqi' : 'online'}
+        notify={notify}
+        settingsOpen={dialogs.showSectionTabs}
+        onSettingsOpenChange={dialogs.setShowSectionTabs}
+        stripSlot={filters.customTabsSlot}
+        openTabId={filters.customTabId}
+        onOpenTabIdChange={filters.setCustomTabId}
+      />
+      {/* The built-in view, unless a staff-built tab is open in its place. */}
+      {!filters.customTabId && (<>
+        {/* Filters row + column visibility toggles */}
+        <FiltersToolbar
+          isDaqqiClientsTab={isDaqqiClientsTab}
+          collOnlineSearch={filters.search}
+          setCollOnlineSearch={filters.setSearch}
+          setCollOnlinePage={filters.setPage}
+          daqqiHousingFilter={filters.housing}
+          setDaqqiHousingFilter={filters.setHousing}
+          daqqiRoundFilter={filters.round}
+          setDaqqiRoundFilter={filters.setRound}
+          salesOwnDaqqiRounds={salesOwnDaqqiRounds}
+          housingMap={housingMap}
+          daqqiReceptionFilter={filters.reception}
+          setDaqqiReceptionFilter={filters.setReception}
+          collOnlineRemainingFilter={filters.remaining}
+          setCollOnlineRemainingFilter={filters.setRemaining}
+          collOnlineCollectionFilter={filters.collector}
+          setCollOnlineCollectionFilter={filters.setCollector}
+          isOnlineManager={isOnlineManager}
+          isAdmin={isAdmin}
+          onlineTeamMembers={onlineTeamMembers}
+          staffMembers={staffMembers}
+          collOnlineCertFilter={filters.cert}
+          setCollOnlineCertFilter={filters.setCert}
+          collOnlineStatusFilter={filters.status}
+          setCollOnlineStatusFilter={filters.setStatus}
+          collOnlineFollowFilter={filters.follow}
+          setCollOnlineFollowFilter={filters.setFollow}
+          followCounts={followCounts}
+          collOnlineCourseFilter={filters.course}
+          setCollOnlineCourseFilter={filters.setCourse}
+          courses={courses}
+          bundles={bundles}
+          collOnlineDateFrom={filters.dateFrom}
+          setCollOnlineDateFrom={filters.setDateFrom}
+          collOnlineDateTo={filters.dateTo}
+          setCollOnlineDateTo={filters.setDateTo}
+          vc={columns.visible}
+          toggleCol={columns.toggleCol}
+          viewToggle={<LayoutToggle layout={filters.layout} onChange={filters.setLayout} />}
+        />
+        {/* Bulk action bar + confirm dialog */}
+        <BulkActionBar
+          collOnlineSelected={bulk.selected}
+          setCollOnlineSelected={bulk.setSelected}
+          collOnlineBulkConfirm={bulk.confirm}
+          setCollOnlineBulkConfirm={bulk.setConfirm}
+          collOnlineBulkAssignTo={bulk.assignTo}
+          setCollOnlineBulkAssignTo={bulk.setAssignTo}
+          isAdmin={isAdmin}
+          staffMembers={staffMembers}
+          actionSubscribers={server.actionSubscribers}
+          shouldUseScopedSubscribers={paged}
+          setSalesOwnSubscribers={patchRows}
+          deleteSubscriber={deleteSubscriber}
+          updateSubscriber={updateSubscriber}
+          notify={notify}
+        />
+        {/* ── Distribution panel for محلي قديم ── */}
+        {((filters.viewTab === 'old_local') || (filters.viewTab === 'old_data' && isDaqqiClientsTab)) && (isAdmin || isDaqqiManager) && (isAdmin || isDaqqiClientsTab) && (
+          <OldDataDistributionPanel
+            isDaqqiClientsTab={isDaqqiClientsTab}
+            branchLabel={physicalBranch.label}
+            branchKey={physicalBranch.key}
+            staffMembers={staffMembers}
+            unassignedMatching={unassignedMatching}
+            matchingCount={matchingCount}
+            assignedCounts={serverData?.assignedCounts}
+            loadUnassigned={async () => (paged ? await server.loadMatching({ collector: NO_COLLECTOR }) : [])}
+            patchRows={patchRows}
+            reloadSubscribers={reloadSubscribers}
+            notify={notify}
+          />
+        )}
+        <OldDataImportSection
+          collOnlineViewTab={filters.viewTab}
+          isDaqqiClientsTab={isDaqqiClientsTab}
+          notify={notify}
+        />
+        {paged && !serverData ? (
+          <p className="py-10 text-center text-sm text-gray-500" role="status">
+            {serverPage.failed ? <>تعذر تحميل العملاء. <button type="button" onClick={() => { void serverPage.reload(); }} className="font-bold text-teal-700 underline">إعادة المحاولة</button></> : 'جاري تحميل العملاء…'}
+          </p>
+        ) : (
+          <div className={paged && serverPage.loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+            <ClientsTable
+              layout={filters.layout}
+              itemVisible={(client, item) => itemShowsIn(client, item, hereTest)}
+              canDeleteSubscriber={canDeleteSubscriber}
+              pageRows={pageRows}
+              vc={columns.visible}
+              cw={columns.widths}
+              startColResize={columns.startColResize}
+              isDaqqiClientsTab={isDaqqiClientsTab}
+              collOnlineSelected={bulk.selected}
+              setCollOnlineSelected={bulk.setSelected}
+              housingMap={housingMap}
+              housingNeeds={housingNeeds}
+              courses={courses}
+              bundles={bundles}
+              staffMembers={staffMembers}
+              onlineTeamMembers={onlineTeamMembers}
+              isAdmin={isAdmin}
+              isOnlineManager={isOnlineManager}
+              isCollection={isCollectionStaff}
+              shouldUseScopedSubscribers={paged}
+              updateSubscriber={updateSubscriber}
+              reloadSubscribers={reloadSubscribers}
+              setSalesOwnSubscribers={patchRows}
+              deleteSubscriber={deleteSubscriber}
+              setSubPayRow={setSubPayRow}
+              setSubPayDraft={setSubPayDraft}
+              onOpenHousing={dialogs.openHousing}
+              onOpenConvert={convert.open}
+              setInstallmentsRow={dialogs.setInstallmentsRow}
+              filteredLength={matchingCount}
+              notify={notify}
+            />
+          </div>
+        )}
+        {/* Pagination */}
+        <ClientsPagination totalPages={totalPages} safePage={safePage} setCollOnlinePage={filters.setPage} />
+      </>)}
 
-                  {/* ===== تحويل popup ===== */}
-                  {convertRow && (
-                    <OnlineClientConvertModal
-                      row={convertRow}
-                      convertType={convertType}
-                      setConvertType={setConvertType}
-                      attendedLive={convertAttendedLive}
-                      setAttendedLive={setConvertAttendedLive}
-                      gotCert={convertGotCert}
-                      setGotCert={setConvertGotCert}
-                      pauseReason={convertPauseReason}
-                      setPauseReason={setConvertPauseReason}
-                      refundReason={convertRefundReason}
-                      setRefundReason={setConvertRefundReason}
-                      refundAmount={convertRefundAmount}
-                      setRefundAmount={setConvertRefundAmount}
-                      refundMethod={convertRefundMethod}
-                      setRefundMethod={setConvertRefundMethod}
-                      refundPaymentId={convertRefundPaymentId}
-                      setRefundPaymentId={setConvertRefundPaymentId}
-                      saving={convertSaving}
-                      isDaqqiClientsTab={isDaqqiClientsTab}
-                      currentMarket={isOnlineClient(convertRow) ? subscriberMarket(convertRow) : null}
-                      onClose={() => setConvertRow(null)}
-                      notify={notify}
-                      onPlacementsChanged={reloadSubscribers}
-                      onConfirm={async () => {
-                                    if (!convertRow) return;
-                                    setConvertSaving(true);
-                                    try {
-                                      const answers: Record<string,unknown> = {};
-                                      if (convertType === 'finished') { answers.attendedLive = convertAttendedLive; answers.gotCert = convertGotCert; }
-                                      if (convertType === 'paused')   { answers.pauseReason  = convertPauseReason; }
-                                      if (convertType === 'refunded') { answers.refundReason = convertRefundReason; answers.refundAmount = convertRefundAmount; answers.refundMethod = convertRefundMethod; }
-                                      if (convertType === 'daqqi')    { answers.transferToDaqqi = true; }
-                                      if (convertType === 'local' || convertType === 'saudi' || convertType === 'intl') {
-                                        // Moved by hand: the market sticks whatever they paid in, and
-                                        // the branch follows so currency and pricing agree with it.
-                                        const { crm_json: _dropCrm3, ...marketRowClean } = convertRow as SubscriberItem & { crm_json?: unknown };
-                                        const moved: SubscriberItem = {
-                                          ...marketRowClean, market: convertType, branch: MARKET_BRANCH[convertType],
-                                          clientStatus: 'active', transferDate: cairoDateOnly(),
-                                        };
-                                        if (!await updateSubscriber(moved, ['market', 'branch', 'clientStatus', 'transferDate'])) throw new Error('فشل حفظ تحويل العميل');
-                                        setSalesOwnSubscribers(prev => prev.map(s => s.id === moved.id ? moved : s));
-                                        setConvertRow(null);
-                                        notify('success', `✅ تم تحويل ${convertRow.name} إلى ${MARKET_LABELS[convertType]}`);
-                                        return;
-                                      }
-                                      if (convertType === 'online') {
-                                        const { crm_json: _dropCrm2, ...onlineRowClean } = convertRow as SubscriberItem & { crm_json?: unknown };
-                                        const onlineUpdated: SubscriberItem = { ...onlineRowClean, branch: 'ONLINE_EGYPT' as const, clientStatus: 'active' as const, transferDate: cairoDateOnly() };
-                                        if (!await updateSubscriber(onlineUpdated, ['branch', 'clientStatus', 'transferDate'])) throw new Error('فشل حفظ تحويل العميل');
-                                        setSalesOwnSubscribers(prev => prev.map(s => s.id === onlineUpdated.id ? onlineUpdated : s));
-                                        setConvertRow(null);
-                                        notify('success', `✅ تم تحويل ${convertRow.name} إلى الأونلاين`);
-                                        return;
-                                      }
-                                       if (convertType === 'leads') {
-                                        await mysqlAdmin.convertSubscriberToLead(convertRow.id);
-                                        await Promise.all([reloadSubscribers(), reloadLeads()]);
-                                        setSalesOwnSubscribers(prev => prev.filter(s => s.id !== convertRow.id));
-                                        setConvertRow(null);
-                                        notify('success', `✅ تم تحويل ${convertRow.name} إلى العملاء المحتملين`);
-                                         return;
-                                       }
-                                       if (convertType === 'refunded') {
-                                         // A refund request against the payment chosen, for approval in
-                                         // «طلبات الاسترداد»; the client shows as awaiting it meanwhile.
-                                         // A payment, or `course:<item>` for an old booking with no payment recorded.
-                                         const payment = (convertRow.paymentHistory || []).find(p => p.id === convertRefundPaymentId);
-                                         const courseItem = convertRefundPaymentId.startsWith('course:') ? convertRefundPaymentId.slice(7) : '';
-                                         if (!payment && !courseItem) throw new Error('اختار الدفعة أو الكورس اللي هيترد');
-                                         await mysqlAdmin.createRefundByAdmin({
-                                           subscriber_id: convertRow.id, payment_id: payment?.id || null, course_item: courseItem || null,
-                                           amount: Number(convertRefundAmount) || payment?.amount || 0, currency: payment?.currency || clientCurrency(convertRow),
-                                           reason: convertRefundReason.trim(), refund_method: convertRefundMethod,
-                                         });
-                                         const { crm_json: _dropCrm4, ...refundRowClean } = convertRow as SubscriberItem & { crm_json?: unknown };
-                                         const pending: SubscriberItem = { ...refundRowClean, clientStatus: 'refund_pending', transferAnswers: answers, transferDate: cairoDateOnly() };
-                                         if (!await updateSubscriber(pending, ['clientStatus', 'transferAnswers', 'transferDate'])) throw new Error('اتفتح طلب الاسترداد، بس حالة العميل متحفظتش');
-                                         setSalesOwnSubscribers(prev => prev.map(s => s.id === pending.id ? pending : s));
-                                         setConvertRow(null);
-                                         notify('success', `✅ اتفتح طلب استرداد لـ ${convertRow.name} — مستني الاعتماد في «طلبات الاسترداد»`);
-                                         return;
-                                       }
-                                       // Strip any stale crm_json property to prevent nesting in DB
-                                      const { crm_json: _dropCrm, ...convertRowClean } = convertRow as SubscriberItem & { crm_json?: unknown };
-                                      const updated: SubscriberItem = {
-                                        ...convertRowClean,
-                                        clientStatus: convertType === 'daqqi' ? undefined : convertType,
-                                        transferAnswers: answers,
-                                        transferDate: cairoDateOnly(),
-                                        ...(convertType === 'daqqi' ? { branch: physicalBranch.key } : {}),
-                                      };
-                                      if (!await updateSubscriber(updated, ['clientStatus', 'transferAnswers', 'transferDate', ...(convertType === 'daqqi' ? ['branch'] : [])])) throw new Error('فشل حفظ حالة العميل');
-                                      setSalesOwnSubscribers(prev => prev.map(s => s.id === updated.id ? updated : s));
-                                       setConvertRow(null);
-                                       const typeLabel = convertType === 'active' ? 'نشط' : convertType === 'finished' ? 'منتهي' : convertType === 'paused' ? 'متوقف' : `فرع ${physicalBranch.label}`;
-                                      notify('success', `✅ تم تحويل العميل إلى ${typeLabel}`);
-                                    } catch (err: unknown) {
-                                      notify('error', '❌ فشل التحويل: ' + (err instanceof Error ? err.message : String(err)));
-                                    } finally {
-                                      setConvertSaving(false);
-                                    }
-                                  }}
-                    />
-                  )}
+      {/* ===== تسكين في روند (daqqi) ===== */}
+      {isDaqqiClientsTab && (
+        <DaqqiHousingModal
+          subscriber={dialogs.housingRow}
+          roundId={dialogs.housingRoundId}
+          rounds={salesOwnDaqqiRounds ?? []}
+          housingMap={housingMap}
+          setRoundId={dialogs.setHousingRoundId}
+          notify={notify}
+          onClose={dialogs.closeHousing}
+        />
+      )}
 
-                  {collectionSettingsOpen && (
-                    <CollectionSettingsModal
-                      staffMembers={isOnlineManager ? onlineTeamMembers : staffMembers}
-                      subscribers={[]}
-                      notify={notify}
-                      onClose={() => setCollectionSettingsOpen(false)}
-                      onChanged={reloadSubscribers}
-                    />
-                  )}
+      {/* ===== مشترك جديد popup ===== */}
+      {newClient.omNewSubOpen && (
+        <NewSubscriberModal
+          variant={isCollectionStaff || isDaqqiClientsTab ? 'booking' : 'account'}
+          branchLabel={isDaqqiClientsTab ? physicalBranch.label : 'أونلاين'}
+          draft={newClient.omNewSubDraft}
+          setDraft={newClient.setOmNewSubDraft}
+          courses={courses}
+          bundles={bundles}
+          paymentBoxes={paymentBoxes}
+          saving={newClient.omNewSubSaving}
+          lockPrice={isCollectionStaff && !isDaqqiClientsTab}
+          onSubmit={() => { void (isCollectionStaff || isDaqqiClientsTab ? newClient.submitNewBooking() : newClient.submitNewAccount()); }}
+          onClose={() => { newClient.setOmNewSubOpen(false); newClient.omNewSubReset(); }}
+        />
+      )}
 
-                  {importOpen && (
-                    <OnlineImportModal
-                      staffMembers={isOnlineManager ? onlineTeamMembers : staffMembers}
-                      notify={notify}
-                      onClose={() => setImportOpen(false)}
-                      onImported={reloadSubscribers}
-                    />
-                  )}
+      {/* ===== تحويل popup ===== */}
+      {convert.row && (
+        <OnlineClientConvertModal
+          row={convert.row}
+          convertType={convert.form.type}
+          setConvertType={convert.set('type')}
+          attendedLive={convert.form.attendedLive}
+          setAttendedLive={convert.set('attendedLive')}
+          gotCert={convert.form.gotCert}
+          setGotCert={convert.set('gotCert')}
+          pauseReason={convert.form.pauseReason}
+          setPauseReason={convert.set('pauseReason')}
+          refundReason={convert.form.refundReason}
+          setRefundReason={convert.set('refundReason')}
+          refundAmount={convert.form.refundAmount}
+          setRefundAmount={convert.set('refundAmount')}
+          refundMethod={convert.form.refundMethod}
+          setRefundMethod={convert.set('refundMethod')}
+          refundPaymentId={convert.form.refundPaymentId}
+          setRefundPaymentId={convert.set('refundPaymentId')}
+          saving={convert.saving}
+          isDaqqiClientsTab={isDaqqiClientsTab}
+          currentMarket={isOnlineClient(convert.row) ? subscriberMarket(convert.row) : null}
+          onClose={convert.close}
+          notify={notify}
+          onPlacementsChanged={reloadSubscribers}
+          onConfirm={convert.confirm}
+        />
+      )}
 
-                  {installmentsRow && (
-                    <InstallmentPlansModal
-                      subscriber={installmentsRow}
-                      courses={courses}
-                      bundles={bundles}
-                      paymentBoxes={paymentBoxes}
-                      defaultCurrency={clientCurrency(installmentsRow)}
-                      notify={notify}
-                      onClose={() => setInstallmentsRow(null)}
-                      onChanged={reloadSubscribers}
-                      lockPrice={isCollectionStaff}
-                    />
-                  )}
-                </article>
-              );
+      {dialogs.collectionSettingsOpen && (
+        <CollectionSettingsModal
+          staffMembers={isOnlineManager ? onlineTeamMembers : staffMembers}
+          subscribers={[]}
+          notify={notify}
+          onClose={() => dialogs.setCollectionSettingsOpen(false)}
+          onChanged={reloadSubscribers}
+        />
+      )}
+
+      {dialogs.importOpen && (
+        <OnlineImportModal
+          staffMembers={isOnlineManager ? onlineTeamMembers : staffMembers}
+          notify={notify}
+          onClose={() => dialogs.setImportOpen(false)}
+          onImported={reloadSubscribers}
+        />
+      )}
+
+      {dialogs.installmentsRow && (
+        <InstallmentPlansModal
+          subscriber={dialogs.installmentsRow}
+          courses={courses}
+          bundles={bundles}
+          paymentBoxes={paymentBoxes}
+          defaultCurrency={clientCurrency(dialogs.installmentsRow)}
+          notify={notify}
+          onClose={() => dialogs.setInstallmentsRow(null)}
+          onChanged={reloadSubscribers}
+          lockPrice={isCollectionStaff}
+        />
+      )}
+    </article>
+  );
 }
