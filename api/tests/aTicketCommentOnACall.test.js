@@ -23,7 +23,7 @@ test('every route that guards a ticket with canAccessTicket reads the columns th
   const guarded = reads.filter(match => {
     const after = source.slice(match.index, match.index + 900);
     const next = after.search(/router\.(get|post|put|patch|delete)\(/);
-    return /canAccessTicket\(/.test(next === -1 ? after : after.slice(0, next));
+    return /canReachTicket\(|canAccessTicket\(/.test(next === -1 ? after : after.slice(0, next));
   });
   assert.ok(guarded.length >= 7, `found ${guarded.length} guarded reads`);
   for (const read of guarded) {

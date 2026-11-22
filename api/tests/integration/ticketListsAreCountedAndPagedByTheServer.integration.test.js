@@ -3,7 +3,7 @@
  * The tickets list answered `LIMIT 500` with every column and the screens counted from what they got: with 2,012 tickets the support
  * figures undercounted and no screen could reach the rest. Both lists (GET /api/admin/tickets and the inbox's GET /api/admin/cs/inbox) now
  * page, filter and COUNT in SQL over every ticket the caller may see. This seeds 660 tickets (more than 500) and proves, per role, that
- * the counts equal the real totals, that paging returns every ticket exactly once, that a role sees what it saw before, and that the filters match.
+ * the counts equal the real totals, that paging returns every ticket exactly once, that a role sees what it saw before, and that the filters match.  (The reps' own rule is in repsSeeTheirOwnAndUnassignedClients....)
  * Real MariaDB, the route handlers called directly. Runs only with DB_* (or TEST_DB_*).
  */
 const { test, before, after } = require('node:test');
@@ -21,13 +21,13 @@ let pool; let support;
 
 const STAFF = {
   support: { id: 'st-b1-sup', role: 'support', name: 'دعم', permissions_json: '["manage_inbox"]' },
-  sales: { id: 'st-b1-sal', role: 'sales', name: 'مبيعات', permissions_json: '["manage_inbox"]' },
-  collection: { id: 'st-b1-col', role: 'collection', name: 'تحصيل', permissions_json: '["manage_inbox"]' },
+  accounts: { id: 'st-b1-acc', role: 'accountant', name: 'حسابات', permissions_json: '["manage_inbox"]' },
+  instruction: { id: 'st-b1-ins', role: 'trainer', name: 'مدرب', permissions_json: '["manage_inbox"]' },
   admin: { id: 'st-b1-adm', role: 'admin', name: 'مدير', permissions_json: '["manage_inbox"]' },
 };
 // Which department's categories each role owns (lib/ticketRouting.js), written out here so the expectation does not come from the code under test.
-const OWN_CATEGORIES = { support: ['technical', 'general'], sales: ['sales_inquiry'], collection: ['billing'], admin: [] };
-const DEPARTMENT_OF_ROLE = { support: 'support', sales: 'sales', collection: 'collection' };
+const OWN_CATEGORIES = { support: ['technical', 'general'], accounts: ['refund'], instruction: [], admin: [] };
+const DEPARTMENT_OF_ROLE = { support: 'support', accounts: 'accounting', instruction: 'instruction' };
 const DEPARTMENTS = ['support', 'sales', 'collection', null, 'accounting', 'management'];
 const STATUSES = ['open', 'open', 'in_progress', 'resolved', 'closed'];
 const CATEGORIES = ['technical', 'billing', 'sales_inquiry', 'complaint', 'general'];
@@ -43,8 +43,8 @@ const seed = Array.from({ length: COUNT }, (_, i) => ({
   category: CATEGORIES[Math.floor(i / 5) % 5],
   priority: PRIORITIES[i % 4],
   channel: i % 4 === 0 ? 'internal' : 'web',
-  createdBy: i % 4 === 0 ? (i % 8 === 0 ? STAFF.sales.id : STAFF.admin.id) : null,
-  assignedTo: i % 9 === 0 ? STAFF.support.id : i % 11 === 0 ? STAFF.sales.id : null,
+  createdBy: i % 4 === 0 ? (i % 8 === 0 ? STAFF.accounts.id : STAFF.admin.id) : null,
+  assignedTo: i % 9 === 0 ? STAFF.support.id : i % 11 === 0 ? STAFF.accounts.id : null,
   escalated: i % 13 === 0,
   dueAt: sql(NOW + (i % 2 ? -DAY : DAY)),
   answered: i % 10 === 0,
@@ -141,13 +141,10 @@ test('the list is paged: every ticket a role may see comes exactly once, and no 
 });
 
 test('each role sees what it saw before: its own department, what it holds or opened, unrouted for support, escalated in its categories', { skip }, async () => {
-  for (const role of ['support', 'sales', 'collection']) {
+  for (const role of ['support', 'accounts', 'instruction']) {
     const res = await list(role, { limit: '100' });
     assert.equal(res.body.total, visibleTo(role).length, role);
   }
-  const sales = await allPages(query => list('sales', query), body => body.tickets);
-  const reachable = new Set(seed.filter(t => t.assignedTo === STAFF.sales.id || t.createdBy === STAFF.sales.id || (t.escalated && t.category === 'sales_inquiry')).map(t => t.id));
-  assert.ok(sales.filter(r => r.department === null).every(r => reachable.has(r.id)), 'sales never saw the unrouted ones, except those it holds, opened or had escalated');
 });
 
 test('the counts are the real totals over everything the role may see, whatever page or filter was asked for', { skip }, async () => {
@@ -258,9 +255,9 @@ test('the inbox pages its work in hand and its archive without losing or repeati
 });
 
 test('a ticket the role may not see is not counted, listed or reachable by a filter', { skip }, async () => {
-  const hidden = seed.filter(t => !visibleTo('sales').includes(t));
-  assert.ok(hidden.length > 400);
-  const everything = await allPages(page => list('sales', { q: 'تذكرة', ...page }), body => body.tickets);
+  const hidden = seed.filter(t => !visibleTo('accounts').includes(t));
+  assert.ok(hidden.length > 300);
+  const everything = await allPages(page => list('accounts', { q: 'تذكرة', ...page }), body => body.tickets);
   assert.ok(everything.every(r => !hidden.some(h => h.id === r.id)));
-  assert.equal((await inbox('sales', {})).body.total, visibleTo('sales').filter(isActive).length);
+  assert.equal((await inbox('accounts', {})).body.total, visibleTo('accounts').filter(isActive).length);
 });

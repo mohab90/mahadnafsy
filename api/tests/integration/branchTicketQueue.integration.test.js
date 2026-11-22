@@ -101,7 +101,7 @@ test('each queue sees its own: the branch its clients\', the central team not th
   assert.ok(!ids(central).includes(tickets.dokkiComplaint.id), 'not in the central queue');
   const dokki = await inbox(STAFF.dokki);
   assert.ok(ids(dokki).includes(tickets.dokkiComplaint.id));
-  assert.ok(!ids(dokki).includes(tickets.online.id));
+  assert.ok(ids(dokki).includes(tickets.online.id), 'the desk is a rep (22 Nov 2026): a client assigned to nobody is in its list too');
   const reply = await call('/api/admin/tickets/:id', 'get', { staff: STAFF.central, params: { id: tickets.dokkiComplaint.id } });
   assert.equal(reply.statusCode, 404, 'the central team cannot open the branch\'s ticket');
 });
