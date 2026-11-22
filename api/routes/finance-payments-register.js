@@ -223,8 +223,7 @@ const EXPORT_COLUMNS = [
   { label: 'الحالة', value: r => STATUS_LABEL[r.status] || r.status },
 ];
 
-router.get('/api/admin/finance/payments-register/export', requireAuth, requireAdminOrStaff,
-  requireAnyPermission('view_financial', 'view_orders'), bulkOperationLimiter, async (req, res) => {
+router.get('/api/admin/finance/payments-register/export', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'view_orders'), bulkOperationLimiter, async (req, res) => {
     try {
       const population = registerBase(req);
       let where = ' AND 1=0';
