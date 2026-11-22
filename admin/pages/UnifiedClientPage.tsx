@@ -14,7 +14,7 @@ import {
   
   CreditCard, 
 } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useEnsureLectures } from '../context/SiteDataContext';
 import { clientStanding } from './unified-client/constants';
 import { confirmDialog } from '../../shared/ui/confirmDialog';
 import { useUnifiedClientActiveTab, type UnifiedClientTab } from './unified-client/useUnifiedClientActiveTab';
@@ -59,6 +59,9 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   const { courses, bundles, isAdmin, currentStaff, deleteLead, updateSubscriber, deleteSubscriber, reloadSubscribers, getCourseLectures } = useSiteData();
 
   const { isCustomerService, isOnlineManager, canManageCourseAccess, canSeeCourses, canCorrectPayments, canSeeProofs, canDelete, canEditCertificateData } = useUnifiedClientPermissions({ isAdmin, currentStaff });
+
+  // Lectures are not loaded at login any more — the client's progress is «شاهد N من M محاضرة», and M comes from here.
+  useEnsureLectures();
 
   const isSub = !!subscriber;
   // Who the page is about and what is known of them (useUnifiedClientRecord.ts).

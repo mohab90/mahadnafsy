@@ -1,4 +1,4 @@
-import { useSiteData, useEnsureLectures, useEnsureSiteLists } from '../../context/SiteDataContext';
+import { useSiteData, useEnsureSiteLists } from '../../context/SiteDataContext';
 import type { CommunicationRecord, LeadItem, SubscriberItem } from '../../types';
 import { useLinkedRecords } from './useLinkedRecords';
 import { useSavedContacts } from './useSavedContacts';
@@ -11,8 +11,6 @@ import { clientIdentity, consultationsOf, mergeCommunications, roundsOfClient } 
 export function useUnifiedClientRecord(lead: LeadItem | undefined, subscriber: SubscriberItem | undefined) {
   const { daqqiRounds, consultations } = useSiteData();
 
-  // Lectures are not loaded at login any more — the client's progress is «شاهد N من M محاضرة», and M comes from here.
-  useEnsureLectures();
   useEnsureSiteLists(['daqqiRounds', 'consultations']); // nor this, since 11 Oct 2026 (siteLists.ts); the linked lead/client are the server's (useLinkedRecords)
 
   const { name: clientName, phone: clientPhone, email: clientEmail, code: clientCode, branch: clientBranch } = clientIdentity(subscriber, lead);
