@@ -31,22 +31,22 @@ test('the routes a transfer is confirmed through accept it, and the managers\' c
   const transfers = read('api/routes/core/financepay.js');
   for (const route of ["router.get('/api/admin/incoming-transfers',", "router.post('/api/admin/incoming-transfers',", "router.get('/api/admin/incoming-transfers/accounts',", "router.patch('/api/admin/payments/:id/status',"]) {
     const line = transfers.split('\n').find(row => row.startsWith(route));
-    assert.ok(line && line.includes("requireAnyPermission('manage_financial', 'confirm_transfers')"), route);
+    assert.ok(line && line.includes("requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers"), route);
   }
   for (const route of ["router.post('/api/admin/incoming-transfers/import',", "router.post('/api/admin/incoming-transfers/merge-accounts',", "router.delete('/api/admin/incoming-transfers/:id',"]) {
     const line = transfers.split('\n').find(row => row.startsWith(route));
     assert.ok(line && !line.includes('confirm_transfers'), `${route} stays with the finance permission`);
   }
-  assert.ok(read('api/routes/payments.js').includes("router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'confirm_transfers')"));
+  assert.ok(read('api/routes/payments.js').includes("router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'confirm_transfers', 'branch_books')"));
   assert.ok(read('api/routes/payment-proofs.js').includes("requireAnyPermission('view_financial', 'confirm_transfers')"));
-  assert.ok(read('api/routes/orders.js').includes("router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers')"));
+  assert.ok(read('api/routes/orders.js').includes("router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers"));
 });
 
 test('the permission is in the screens\' lists, so the owner can tick it per employee', () => {
   assert.match(read('admin/constants/permissions.ts'), /CONFIRM_TRANSFERS:\s+'confirm_transfers'/);
   assert.match(read('admin/types.ts'), /\| 'confirm_transfers'/);
   assert.ok(read('admin/pages/staff-profile/staffProfileConstants.ts').includes("confirm_transfers: 'تأكيد التحويلات"));
-  assert.ok(read('admin/pages/Dashboard.tsx').includes("canManageFinancial: hasPermission('manage_financial') || hasPermission('confirm_transfers')"));
+  assert.ok(read('admin/pages/Dashboard.tsx').includes("canManageFinancial: !isDaqqiManager && (hasPermission('manage_financial') || hasPermission('confirm_transfers'))"));
 });
 
 test('the online manager sees the transfers that arrived and can add one', () => {
