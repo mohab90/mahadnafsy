@@ -17,7 +17,7 @@ async function api(user, method, path, body) {
 const results = [];
 const check = (journey, what, ok, detail = '') => { results.push({ journey, what, ok: Boolean(ok), detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  [${journey}] ${what}${ok ? '' : '  — ' + detail}`); };
 const has = (list, predicate) => Array.isArray(list) && list.some(predicate);
-const rows = r => Array.isArray(r.json) ? r.json : (r.json?.rows || r.json?.items || r.json?.data || []);
+const rows = r => Array.isArray(r.json) ? r.json : (r.json?.rows || r.json?.tickets || r.json?.items || r.json?.data || []);
 const stamp = Date.now().toString().slice(-6);
 let db;
 const q = async (sql, p) => (await db.query(sql, p))[0];

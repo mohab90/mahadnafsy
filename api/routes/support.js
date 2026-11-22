@@ -27,6 +27,7 @@ const { writeAuditEvent } = require('../lib/auditTrail');
 const { phoneIdentityClause } = require('../lib/leadMatching');
 const { logClientEvent } = require('../lib/clientHistory');
 const { branchForId, branchIdForBranch, normalizeBranch } = require('../lib/branches');
+const { isRepStaff, otherRepsClientSql } = require('../lib/repClients');
 const { DEPARTMENT_BRANCH, branchDepartment, branchQueueOf, routeToBranch, staffBranch } = require('../lib/ticketBranchQueue');
 // Where a client writes on the site: the contact form, the enquiry box, their dashboard, the assistant.
 const WEBSITE_CHANNELS = ['web', 'web_contact', 'user_dashboard', 'ai_assistant'];
@@ -61,6 +62,51 @@ const departmentsForStaff = staff => {
   const branch = staffBranch(staff);
   return branch && !departments.includes(branchDepartment(branch)) ? [...departments, branchDepartment(branch)] : departments;
 };
+// What a list of tickets may be narrowed by, all in SQL: the page a screen holds is never the thing it filters or counts.
+const ACTIVE_SQL = "t.status IN ('open','in_progress')";
+const CLOSED_SQL = "t.status IN ('resolved','closed')";
+const UNANSWERED_OPEN = `(NOT ${CLOSED_SQL} AND t.first_response_at IS NULL)`;
+// The same five states as slaFlag(), for the rows the database filters and counts.
+const SLA_SQL = {
+  closed: CLOSED_SQL,
+  answered: `(NOT ${CLOSED_SQL} AND t.first_response_at IS NOT NULL)`,
+  overdue: `(${UNANSWERED_OPEN} AND t.sla_due_at IS NOT NULL AND t.sla_due_at < NOW())`,
+  due_soon: `(${UNANSWERED_OPEN} AND t.sla_due_at >= NOW() AND t.sla_due_at < NOW() + INTERVAL 2 HOUR)`,
+  ontime: `(${UNANSWERED_OPEN} AND (t.sla_due_at IS NULL OR t.sla_due_at >= NOW() + INTERVAL 2 HOUR))`,
+};
+const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/;
+/** A page: no more than 100 rows at a time. */
+const pageOf = (query, fallback = 50) => ({
+  limit: Math.min(100, Math.max(1, parseInt(query.limit, 10) || fallback)),
+  offset: Math.max(0, parseInt(query.offset, 10) || 0),
+});
+/** The filters a ticket list takes: category, priority, assignee (an id, «mine» or «none»), the words typed, the SLA state and a creation date range. */
+function ticketListFilters(req) {
+  const { category, priority, assignee, q, sla, since, until } = req.query;
+  const where = []; const params = [];
+  if (category) { where.push('t.category = ?'); params.push(String(category)); }
+  if (priority) { where.push('t.priority = ?'); params.push(String(priority)); }
+  if (assignee === 'none') where.push("(t.assigned_to IS NULL OR t.assigned_to = '')");
+  else if (assignee) { where.push('t.assigned_to = ?'); params.push(assignee === 'mine' ? (req.staffRecord?.id || '') : String(assignee)); }
+  if (SLA_SQL[sla]) where.push(SLA_SQL[sla]);
+  if (DAY_TEXT.test(String(since || ''))) { where.push('t.created_at >= ?'); params.push(since); }
+  if (DAY_TEXT.test(String(until || ''))) { where.push('t.created_at < ? + INTERVAL 1 DAY'); params.push(until); }
+  const text = String(q || '').trim();
+  if (text) {
+    // A complete email address is unambiguous, so match it exactly and let the index serve it. Anything else (subject text, part of a name,
+    // a phone, a client code, a word of the message) stays a contains-scan — there is no safe way to guess an identifier from it.
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text)) {
+      where.push('t.subscriber_email = ?');
+      params.push(text);
+    } else {
+      where.push(`(t.subject LIKE ? OR t.subscriber_name LIKE ? OR t.subscriber_email LIKE ? OR t.body LIKE ?
+        OR t.subscriber_id IN (SELECT sb2.id FROM subscribers sb2 WHERE sb2.tenant_id = t.tenant_id AND (sb2.phone LIKE ? OR sb2.client_code LIKE ?)))`);
+      params.push(`%${text}%`, `%${text}%`, `%${text}%`, `%${text}%`, `%${text}%`, `${text}%`);
+    }
+  }
+  return { where, params };
+}
+
 // The categories each department owns (lib/ticketRouting.js), so a ticket the
 // SLA sweep escalated is still its department's to answer.
 const categoriesOf = departments => Object.entries(CATEGORY_META)
@@ -68,6 +114,16 @@ const categoriesOf = departments => Object.entries(CATEGORY_META)
 const ticketScope = (req, alias = 't') => {
   if (req.isSuperAdmin || ['manager', 'admin'].includes(String(req.staffRecord?.role || '').toLowerCase())) {
     return { sql: '1=1', params: [] };
+  }
+  // A sales, collection or reception rep (22 Nov 2026): the problems of the clients assigned to them and of clients assigned to nobody (or no client at all),
+  // and whatever they hold or opened; a client assigned to another rep is that rep's (lib/repClients.js).
+  if (isRepStaff(req)) {
+    const me = req.staffRecord?.id || '';
+    const other = otherRepsClientSql('sb_scope', me);
+    return {
+      sql: `(${alias}.assigned_to=? OR ${alias}.created_by_id=? OR NOT EXISTS (SELECT 1 FROM subscribers sb_scope WHERE sb_scope.id=${alias}.subscriber_id AND sb_scope.tenant_id=${alias}.tenant_id AND ${other.sql}))`,
+      params: [me, me, ...other.params],
+    };
   }
   const departments = departmentsForStaff(req.staffRecord);
   if (!departments.length) return { sql: '1=0', params: [] };
@@ -98,6 +154,16 @@ const canAccessTicket = (req, ticket) => {
     || (!ticket.department && departments.includes('support'))
     || (!!ticket.escalated_at && categoriesOf(departments).includes(ticket.category));
 };
+
+// The guard every route that opens one ticket asks. A rep's rule is about the ticket's client, so it is read from the database with the same SQL the list uses;
+// everyone else's is the row's own department, holder and category (canAccessTicket).
+async function canReachTicket(req, ticket) {
+  if (!ticket) return false;
+  if (!isRepStaff(req)) return canAccessTicket(req, ticket);
+  const scope = ticketScope(req);
+  const [rows] = await pool.query(`SELECT 1 FROM support_tickets t WHERE t.id=? AND t.tenant_id=? AND ${scope.sql} LIMIT 1`, [ticket.id || req.params.id, req.tenantId, ...scope.params]);
+  return rows.length > 0;
+}
 
 async function actorOf(req) {
   const name = signerName(req);
@@ -277,7 +343,7 @@ router.get('/api/admin/cx-performance', requireAuth, requireAdminOrStaff,
 
 router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
   try {
-    const { department, category, status, sla, assignee, q } = req.query;
+    const { department, status } = req.query;
     // «الفرع»: a branch's clients' problems (DAQQI, TAGAMOA, …), or «المركزي» —
     // everything not in a branch's own queue.
     const branchFilter = String(req.query.branch || '').trim().toUpperCase();
@@ -285,8 +351,10 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
     // the screen shows the work in hand (open, under follow-up); every solved or closed problem is in the archive,
     // paged and searchable, with no cap of 300 — nothing is deleted, only moved out of the way.
     const archive = String(req.query.archive || '') === '1';
-    const archiveLimit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
-    const archiveOffset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+    // Both lists are paged by the server (a hundred at the most) and filtered by it: the work in hand by its tile (`view`: waiting, overdue, under follow-up),
+    // category, priority, owner and the words typed, the archive by the same. The figures over the tabs come from `counts`, over every ticket in the scope.
+    const { limit, offset } = pageOf(req.query);
+    const view = ['overdue', 'pending'].includes(String(req.query.view || '')) ? String(req.query.view) : 'waiting';
     const where = ['t.tenant_id = ?', 't.deleted_at IS NULL'];
     const params = [req.tenantId];
     const scope = ticketScope(req);
@@ -319,20 +387,6 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
       where.push('(t.branch = ? OR (t.branch IS NULL AND t.subscriber_id IN (SELECT id FROM subscribers WHERE tenant_id=t.tenant_id AND branch=?)))');
       params.push(wanted, wanted);
     }
-    if (category) { where.push('t.category = ?'); params.push(category); }
-    if (assignee) { where.push('t.assigned_to = ?'); params.push(assignee); }
-    if (q) {
-      // A complete email address is unambiguous, so match it exactly and let the
-      // index serve it. Anything else (subject text, part of a name) stays a
-      // contains-scan — there is no safe way to guess an identifier from it.
-      if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(q)) {
-        where.push('t.subscriber_email = ?');
-        params.push(q);
-      } else {
-        where.push('(t.subject LIKE ? OR t.subscriber_name LIKE ? OR t.subscriber_email LIKE ?)');
-        params.push(`%${q}%`, `%${q}%`, `%${q}%`);
-      }
-    }
     // Which kind: the clients' own problems, or the internal cases the staff raised (none: both).
     const origin = ['staff', 'client'].includes(String(req.query.origin || '')) ? String(req.query.origin) : '';
     const originClause = origin ? [origin === 'staff' ? STAFF_ORIGIN_SQL : `NOT ${STAFF_ORIGIN_SQL}`] : [];
@@ -340,59 +394,125 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
     let statusClause = `t.status IN ('open','in_progress')`;
     if (archive) statusClause = `t.status IN ('resolved','closed')`;
     else if (status && status !== 'open') { statusClause = 't.status = ?'; statusParams.push(status); }
-    const [rows] = await pool.query(
-      `SELECT t.id, t.subject, t.subscriber_name, t.subscriber_email, t.status, t.priority,
-              t.category, t.department, t.channel, t.assigned_to, t.sla_due_at,
-              t.first_response_at, t.escalated_at, t.escalation_kind, t.root_cause, t.next_contact_at, t.created_at, t.resolved_at,
-              LEFT(t.body, 400) AS body, t.resolution_note, t.subscriber_id, t.refund_request_id,
-              sb.phone AS subscriber_phone, sb.client_code,
-              IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS origin,
-              s.name AS assignee_name,
-              COALESCE(t.branch, sb.branch) AS branch,
-              -- Who opened it: the employee, or (older tickets) the «created» event's actor.
-              COALESCE(t.created_by_name, (SELECT te.actor_name FROM ticket_events te
-                 WHERE te.ticket_id = t.id AND te.tenant_id = t.tenant_id AND te.event_type = 'created' AND te.actor_id IS NOT NULL
-                 ORDER BY te.created_at LIMIT 1)) AS raised_by_name,
-              (SELECT COUNT(*) FROM ticket_replies tr WHERE tr.ticket_id = t.id AND tr.tenant_id=t.tenant_id) AS reply_count
-         FROM support_tickets t
-         LEFT JOIN staff s ON s.id = t.assigned_to AND s.tenant_id=t.tenant_id
-         LEFT JOIN subscribers sb ON sb.id = t.subscriber_id AND sb.tenant_id=t.tenant_id
-        WHERE ${[...where, ...originClause, statusClause].join(' AND ')}
-        ORDER BY ${archive ? 'COALESCE(t.resolved_at, t.updated_at) DESC' : "FIELD(t.status,'open','in_progress'), t.created_at DESC"}
-        LIMIT ${archive ? archiveLimit : 300} OFFSET ${archive ? archiveOffset : 0}`, [...params, ...statusParams]);
-    let tickets = rows.map(r => ({ ...r, kind: 'ticket', sla: slaFlag(r) }));
-    // The tabs' figures, from the database in the same scope and filters: each kind's work in hand and its archive
-    // (the archive tab's badge, and its paging).
-    const [byOrigin] = await pool.query(
-      `SELECT IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS origin,
-              SUM(t.status IN ('open','in_progress')) AS active, SUM(t.status IN ('resolved','closed')) AS archived
-         FROM support_tickets t WHERE t.tenant_id = ? AND ${where.slice(1).join(' AND ')} GROUP BY 1`, params);
-    const originCounts = { client: { active: 0, archived: 0 }, staff: { active: 0, archived: 0 } };
-    for (const row of byOrigin) originCounts[row.origin] = { active: Number(row.active) || 0, archived: Number(row.archived) || 0 };
-    const archiveCount = origin ? originCounts[origin].archived : originCounts.client.archived + originCounts.staff.archived;
-    if (sla) tickets = tickets.filter(t => t.sla === sla);
-
-    // Every un-triaged website contact message (not converted to a ticket yet).
-    // Only the «technical» ones showed; the rest waited in «رسائل التواصل» and the
-    // service team never saw them. A course or price question is a lead as well
-    // (routes/public.js).
-    let contacts = [];
-    if (origin !== 'staff' && (!department || department === 'all') && !category && !assignee && (!status || status === 'open')
-      && ['', 'ALL', 'CENTRAL'].includes(branchFilter)) {
-      const [crows] = await pool.query(
-        `SELECT id, name, email, phone, subject, message, status, priority, created_at
-           FROM contact_messages
-          WHERE tenant_id = ? AND converted_ticket_id IS NULL
-            AND LOWER(COALESCE(status,'new')) ${archive ? "IN ('replied','done','closed','resolved')" : "IN ('new','read','pending','unread')"}
-          ORDER BY created_at DESC LIMIT ${archive ? 200 : 100}`, [req.tenantId]);
-      contacts = crows.map(r => ({
-        id: r.id, kind: 'contact', subject: r.subject || 'رسالة تواصل',
-        subscriber_name: r.name, subscriber_email: r.email, phone: r.phone,
-        preview: String(r.message || '').slice(0, 140), status: String(r.status || 'new').toLowerCase(),
-        priority: r.priority || 'medium', created_at: r.created_at, sla: 'untriaged',
-      }));
+    else if (view === 'pending') statusClause = `t.status = 'in_progress'`;
+    else if (view === 'overdue') statusClause = SLA_SQL.overdue;
+    const filters = ticketListFilters(req);
+    const listWhere = [...where, ...originClause, ...filters.where, statusClause];
+    const listParams = [...params, ...filters.params, ...statusParams];
+    // «رسائل الموقع» only: no tickets, so the page and the total are the messages' alone.
+    if (req.query.source === 'contact') listWhere.push('1=0');
+    // Every un-triaged website contact message (not converted to a ticket yet) counts with the work in hand — and the archive
+    // with its answered ones. Only the «technical» ones showed; the rest waited in «رسائل التواصل» and the
+    // service team never saw them. A course or price question is a lead as well (routes/public.js).
+    const contactsApply = origin !== 'staff' && (!department || department === 'all') && ['', 'ALL', 'CENTRAL'].includes(branchFilter);
+    const contactState = "LOWER(COALESCE(status,'new'))";
+    const WAITING_CONTACTS = "('new','read','pending','unread')";
+    const ANSWERED_CONTACTS = "('replied','done','closed','resolved')";
+    const contactStates = archive ? ANSWERED_CONTACTS : WAITING_CONTACTS;
+    const countedContacts = contactsApply
+      ? pool.query(
+        `SELECT SUM(${contactState} IN ${WAITING_CONTACTS}) AS waiting, SUM(${contactState} IN ('read','pending')) AS pending,
+                SUM(${contactState} IN ${WAITING_CONTACTS} AND created_at < NOW() - INTERVAL 24 HOUR) AS overdue,
+                TIMESTAMPDIFF(MINUTE, MIN(CASE WHEN ${contactState} IN ${WAITING_CONTACTS} THEN created_at END), NOW()) AS oldest_minutes,
+                SUM(${contactState} IN ${ANSWERED_CONTACTS}) AS answered
+           FROM contact_messages WHERE tenant_id = ? AND converted_ticket_id IS NULL`, [req.tenantId])
+      : Promise.resolve([[{}]]);
+    // The messages list itself comes with the first page, narrowed by the same words, priority and tile.
+    const contactNarrow = [];
+    const contactParams = [req.tenantId];
+    const wantsContacts = contactsApply && offset === 0 && req.query.source !== 'ticket' && !req.query.category && !req.query.sla && (!req.query.assignee || req.query.assignee === 'none')
+      && (!status || status === 'open');
+    if (req.query.priority) { contactNarrow.push('priority = ?'); contactParams.push(String(req.query.priority)); }
+    if (!archive && view === 'pending') contactNarrow.push(`${contactState} IN ('read','pending')`);
+    if (!archive && view === 'overdue') contactNarrow.push('created_at < NOW() - INTERVAL 24 HOUR');
+    const words = String(req.query.q || '').trim();
+    if (words) {
+      contactNarrow.push('(subject LIKE ? OR name LIKE ? OR email LIKE ? OR phone LIKE ? OR message LIKE ?)');
+      contactParams.push(...Array(5).fill(`%${words}%`));
     }
-    res.json({ tickets, contacts, archiveCount, originCounts, categories: CATEGORY_META, departments: DEPARTMENT_LABEL, branchQueues: Object.values(DEPARTMENT_BRANCH) });
+    const [[rows], [[{ total }]], [byOrigin], [owners], [categoryRows], [[contactCounts]], [contactRows]] = await Promise.all([
+      pool.query(
+        `SELECT t.id, t.subject, t.subscriber_name, t.subscriber_email, t.status, t.priority,
+                t.category, t.department, t.channel, t.assigned_to, t.sla_due_at,
+                t.first_response_at, t.escalated_at, t.escalation_kind, t.root_cause, t.next_contact_at, t.created_at, t.resolved_at,
+                LEFT(t.body, 400) AS body, t.resolution_note, t.subscriber_id, t.refund_request_id,
+                sb.phone AS subscriber_phone, sb.client_code,
+                IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS origin,
+                s.name AS assignee_name,
+                COALESCE(t.branch, sb.branch) AS branch,
+                -- Who opened it: the employee, or (older tickets) the «created» event's actor.
+                COALESCE(t.created_by_name, (SELECT te.actor_name FROM ticket_events te
+                   WHERE te.ticket_id = t.id AND te.tenant_id = t.tenant_id AND te.event_type = 'created' AND te.actor_id IS NOT NULL
+                   ORDER BY te.created_at LIMIT 1)) AS raised_by_name,
+                (SELECT COUNT(*) FROM ticket_replies tr WHERE tr.ticket_id = t.id AND tr.tenant_id=t.tenant_id) AS reply_count
+           FROM support_tickets t
+           LEFT JOIN staff s ON s.id = t.assigned_to AND s.tenant_id=t.tenant_id
+           LEFT JOIN subscribers sb ON sb.id = t.subscriber_id AND sb.tenant_id=t.tenant_id
+          WHERE ${listWhere.join(' AND ')}
+          ORDER BY ${archive ? 'COALESCE(t.resolved_at, t.updated_at) DESC' : 't.created_at ASC'}, t.id ASC
+          LIMIT ${limit} OFFSET ${offset}`, listParams),
+      pool.query(`SELECT COUNT(*) AS total FROM support_tickets t WHERE t.tenant_id = ? AND ${listWhere.slice(1).join(' AND ')}`, listParams),
+      // The tabs' figures, from the database in the same scope: each kind's work in hand, what waits longest, what is late, what is under
+      // follow-up, and its archive (the archive tab's badge) — over every ticket, never over the page.
+      pool.query(
+        `SELECT IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS origin,
+                SUM(${ACTIVE_SQL}) AS active, SUM(${CLOSED_SQL}) AS archived, SUM(t.status = 'in_progress') AS pending,
+                SUM(${SLA_SQL.overdue} AND ${ACTIVE_SQL}) AS overdue,
+                TIMESTAMPDIFF(MINUTE, MIN(CASE WHEN ${ACTIVE_SQL} THEN t.created_at END), NOW()) AS oldest_minutes
+           FROM support_tickets t WHERE t.tenant_id = ? AND ${where.slice(1).join(' AND ')} GROUP BY 1`, params),
+      // The choices of the owner and type filters: whoever holds a ticket in view, and the types in view.
+      pool.query(
+        `SELECT DISTINCT t.assigned_to AS id, s.name FROM support_tickets t JOIN staff s ON s.id = t.assigned_to AND s.tenant_id = t.tenant_id
+          WHERE ${[...where, ...originClause, statusClause].join(' AND ')}`, [...params, ...statusParams]),
+      pool.query(
+        `SELECT DISTINCT t.category FROM support_tickets t WHERE t.tenant_id = ? AND ${[...where.slice(1), ...originClause, statusClause].join(' AND ')}`, [...params, ...statusParams]),
+      countedContacts,
+      wantsContacts
+        ? pool.query(
+          `SELECT id, name, email, phone, subject, message, status, priority, created_at
+             FROM contact_messages WHERE tenant_id = ? AND converted_ticket_id IS NULL
+               AND LOWER(COALESCE(status,'new')) IN ${contactStates}${contactNarrow.map(c => ` AND ${c}`).join('')}
+            ORDER BY created_at DESC LIMIT 100`, contactParams)
+        : Promise.resolve([[]]),
+    ]);
+    const tickets = rows.map(r => ({ ...r, kind: 'ticket', sla: slaFlag(r) }));
+    const originCounts = { client: { active: 0, archived: 0 }, staff: { active: 0, archived: 0 } };
+    const counts = { waiting: 0, pending: 0, overdue: 0, oldestHours: 0 };
+    let oldestMinutes = 0;
+    for (const row of byOrigin) {
+      originCounts[row.origin] = { active: Number(row.active) || 0, archived: Number(row.archived) || 0 };
+      if (origin && row.origin !== origin) continue;
+      counts.waiting += Number(row.active) || 0;
+      counts.pending += Number(row.pending) || 0;
+      counts.overdue += Number(row.overdue) || 0;
+      oldestMinutes = Math.max(oldestMinutes, Number(row.oldest_minutes) || 0);
+    }
+    if (contactsApply) {
+      counts.waiting += Number(contactCounts.waiting) || 0;
+      counts.pending += Number(contactCounts.pending) || 0;
+      counts.overdue += Number(contactCounts.overdue) || 0;
+      oldestMinutes = Math.max(oldestMinutes, Number(contactCounts.oldest_minutes) || 0);
+    }
+    counts.oldestHours = Math.round(oldestMinutes / 60);
+    const archiveCount = origin ? originCounts[origin].archived : originCounts.client.archived + originCounts.staff.archived;
+
+    const contacts = contactRows.map(r => ({
+      id: r.id, kind: 'contact', subject: r.subject || 'رسالة تواصل',
+      subscriber_name: r.name, subscriber_email: r.email, phone: r.phone,
+      preview: String(r.message || '').slice(0, 140), status: String(r.status || 'new').toLowerCase(),
+      priority: r.priority || 'medium', created_at: r.created_at, sla: 'untriaged',
+    }));
+    const [[{ contactsTotal }]] = wantsContacts
+      ? await pool.query(`SELECT COUNT(*) AS contactsTotal FROM contact_messages WHERE tenant_id = ? AND converted_ticket_id IS NULL
+               AND LOWER(COALESCE(status,'new')) IN ${contactStates}${contactNarrow.map(c => ` AND ${c}`).join('')}`, contactParams)
+      : [[{ contactsTotal: 0 }]];
+    res.json({
+      tickets, contacts, contactsTotal: Number(contactsTotal) || 0,
+      websiteMessages: { active: contactsApply ? Number(contactCounts.waiting) || 0 : 0, archived: contactsApply ? Number(contactCounts.answered) || 0 : 0 }, total: Number(total) || 0, limit, offset,
+      archiveCount, originCounts, counts,
+      filterOptions: { owners: owners.map(o => ({ id: o.id, name: o.name })), categories: categoryRows.map(c => c.category).filter(Boolean) },
+      categories: CATEGORY_META, departments: DEPARTMENT_LABEL, branchQueues: Object.values(DEPARTMENT_BRANCH),
+    });
   } catch (e) { logger.error('[cs/inbox]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
@@ -408,7 +528,7 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
 router.post('/api/admin/tickets/:id/convert-to-refund', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
   try {
     const [[ticket]] = await pool.query('SELECT * FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [req.params.id, req.tenantId]);
-    if (!ticket || !canAccessTicket(req, ticket)) return res.status(404).json({ error: 'Not found' });
+    if (!ticket || !await canReachTicket(req, ticket)) return res.status(404).json({ error: 'Not found' });
     if (ticket.refund_request_id) return res.status(409).json({ error: 'المشكلة دي اتحوّلت لاسترداد قبل كده', code: 'ALREADY_REFUND', refundId: ticket.refund_request_id });
     if (CLOSED_STATUSES.includes(String(ticket.status || '').toLowerCase())) {
       return res.status(409).json({ error: 'المشكلة دي اتقفلت — افتحها الأول لو لسه عايز تحوّلها لاسترداد', code: 'TICKET_CLOSED' });
@@ -495,25 +615,58 @@ router.get('/api/admin/cs/stats', requireAuth, requireAdminOrStaff, requirePermi
 });
 
 // ── LIST + DETAIL ────────────────────────────────────────────────────────────
+// The columns a ticket list shows. Never the whole row: the body, the CSAT token and the tags stay in the one ticket's own read.
+const TICKET_LIST_COLUMNS = `t.id, t.ticket_code, t.subject, t.subscriber_id, t.subscriber_name, t.subscriber_email, t.status, t.priority, t.category, t.department, t.channel,
+              t.assigned_to, t.sla_due_at, t.first_response_at, t.escalated_at, t.created_at, t.updated_at, t.resolved_at, t.branch`;
+const TICKET_STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
 router.get('/api/admin/tickets', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
   try {
-    const where = ['t.tenant_id = ?', 't.deleted_at IS NULL']; const params = [req.tenantId];
+    // One page of the tickets the caller may see, filtered in SQL, and — apart from the page — the figures over ALL of them
+    // (per status, per kind, mine, overdue): a screen reads its counters from `counts`, never from the rows it holds.
+    const status = String(req.query.status || '');
+    if (status && status !== 'active' && !TICKET_STATUSES.includes(status)) return res.status(400).json({ error: 'Unknown status' });
+    const kind = String(req.query.kind || '');
+    if (kind && !['client', 'staff'].includes(kind)) return res.status(400).json({ error: 'Unknown kind' });
     const scope = ticketScope(req);
-    where.push(scope.sql); params.push(...scope.params);
-    if (req.query.status) { where.push('t.status = ?'); params.push(req.query.status); }
-    const [rows] = await pool.query(
-      `SELECT t.*, s.name AS assignee_name,
-              (SELECT COUNT(*) FROM ticket_replies tr WHERE tr.ticket_id=t.id AND tr.tenant_id=t.tenant_id) AS reply_count
-         FROM support_tickets t LEFT JOIN staff s ON s.id=t.assigned_to AND s.tenant_id=t.tenant_id
-        WHERE ${where.join(' AND ')} ORDER BY (t.status IN ('resolved','closed')) ASC, t.created_at DESC LIMIT 500`, params);
-    res.json(rows.map(r => ({ ...r, sla: slaFlag(r) })));
+    const base = ['t.tenant_id = ?', 't.deleted_at IS NULL', scope.sql];
+    const baseParams = [req.tenantId, ...scope.params];
+    const filters = ticketListFilters(req);
+    const listWhere = [...base, ...filters.where];
+    const listParams = [...baseParams, ...filters.params];
+    if (status === 'active') listWhere.push(ACTIVE_SQL);
+    else if (status) { listWhere.push('t.status = ?'); listParams.push(status); }
+    if (kind) listWhere.push(kind === 'staff' ? STAFF_ORIGIN_SQL : `NOT ${STAFF_ORIGIN_SQL}`);
+    const { limit, offset } = pageOf(req.query);
+    const [[rows], [[{ total }]], [grouped]] = await Promise.all([
+      pool.query(
+        `SELECT ${TICKET_LIST_COLUMNS}, s.name AS assignee_name, IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS origin,
+                (SELECT COUNT(*) FROM ticket_replies tr WHERE tr.ticket_id=t.id AND tr.tenant_id=t.tenant_id) AS reply_count
+           FROM support_tickets t LEFT JOIN staff s ON s.id=t.assigned_to AND s.tenant_id=t.tenant_id
+          WHERE ${listWhere.join(' AND ')}
+          ORDER BY (t.status IN ('resolved','closed')) ASC, t.created_at DESC, t.id ASC LIMIT ${limit} OFFSET ${offset}`, listParams),
+      pool.query(`SELECT COUNT(*) AS total FROM support_tickets t WHERE t.tenant_id = ? AND ${listWhere.slice(1).join(' AND ')}`, listParams),
+      pool.query(
+        `SELECT t.status, IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS kind, COUNT(*) AS n,
+                SUM(t.assigned_to = ?) AS mine, SUM(${SLA_SQL.overdue}) AS overdue
+           FROM support_tickets t WHERE t.tenant_id = ? AND ${base.slice(1).join(' AND ')} GROUP BY 1, 2`, [req.staffRecord?.id || '', ...baseParams]),
+    ]);
+    const counts = { all: 0, byStatus: {}, byKind: { client: 0, staff: 0 }, mine: 0, overdue: 0 };
+    for (const row of grouped) {
+      const n = Number(row.n) || 0;
+      counts.all += n;
+      counts.byStatus[row.status] = (counts.byStatus[row.status] || 0) + n;
+      counts.byKind[row.kind] += n;
+      counts.mine += Number(row.mine) || 0;
+      counts.overdue += Number(row.overdue) || 0;
+    }
+    res.json({ tickets: rows.map(r => ({ ...r, sla: slaFlag(r) })), total: Number(total) || 0, limit, offset, counts });
   } catch (e) { logger.error('[cs/list]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 router.get('/api/admin/tickets/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
   try {
     const [[t]] = await pool.query('SELECT * FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [req.params.id, req.tenantId]);
-    if (!canAccessTicket(req, t)) return res.status(404).json({ error: 'Not found' });
+    if (!await canReachTicket(req, t)) return res.status(404).json({ error: 'Not found' });
     const [replies] = await pool.query('SELECT id, ticket_id, author_type, author_name, body, is_internal, created_at FROM ticket_replies WHERE ticket_id=? AND tenant_id=? ORDER BY created_at ASC', [req.params.id, req.tenantId]);
     const [timeline] = await pool.query('SELECT event_type, actor_name, from_value, to_value, detail, created_at FROM ticket_events WHERE ticket_id=? AND tenant_id=? ORDER BY created_at ASC', [req.params.id, req.tenantId]);
     // Linked origin entity (what the ticket is actually about).
@@ -555,7 +708,7 @@ router.get('/api/admin/tickets/:id', requireAuth, requireAdminOrStaff, requirePe
 router.get('/api/admin/tickets/:id/attachments/:attachmentId', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
   try {
     const [[t]] = await pool.query('SELECT * FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [req.params.id, req.tenantId]);
-    if (!canAccessTicket(req, t)) return res.status(404).json({ error: 'Not found' });
+    if (!await canReachTicket(req, t)) return res.status(404).json({ error: 'Not found' });
     const image = await ticketAttachmentImage(pool, { tenantId: req.tenantId, ticketId: t.id, attachmentId: req.params.attachmentId });
     if (!image) return res.status(404).json({ error: 'الصورة مش موجودة' });
     res.json({ image });
@@ -668,7 +821,7 @@ router.put('/api/admin/tickets/:id/route', requireAuth, requireAdminOrStaff, req
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[t]] = await conn.query('SELECT category,department,priority,assigned_to,escalated_at,created_by_id FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
     if (!t) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
-    if (!canAccessTicket(req, t)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
+    if (!await canReachTicket(req, t)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     const cat = CATEGORY_META[category] ? category : t.category;
     const dept = resolveDepartment(cat);
     const prio = VALID_PRIORITIES.has(String(priority || '').toLowerCase())
@@ -744,7 +897,7 @@ router.put('/api/admin/tickets/:id/assign', requireAuth, requireAdminOrStaff, re
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[ticket]] = await conn.query('SELECT id,department,assigned_to,category,escalated_at,created_by_id FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
     if (!ticket) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
-    if (!canAccessTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
+    if (!await canReachTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     const [[st]] = staff_id ? await conn.query('SELECT id,name,role,data_scope,branch_id FROM staff WHERE id=? AND tenant_id=? AND is_active=1 AND deleted_at IS NULL LIMIT 1', [staff_id, req.tenantId]) : [[null]];
     if (staff_id && !st) { await conn.rollback(); conn.release(); conn = null; return res.status(400).json({ error: 'Invalid staff member' }); }
     // The department's roles, or — for a branch's queue — anyone of the branch's staff.
@@ -781,7 +934,7 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
       [req.params.id, req.tenantId]
     );
     if (!t) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
-    if (!canAccessTicket(req, t)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
+    if (!await canReachTicket(req, t)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     if (t.status === 'closed') {
       await conn.rollback(); conn.release(); conn = null;
       return res.status(409).json({ error: 'Reopen the closed ticket before replying' });
@@ -851,7 +1004,7 @@ router.put('/api/admin/tickets/:id/status', requireAuth, requireAdminOrStaff, re
       'SELECT status,department,assigned_to,category,escalated_at,created_by_id,subject,subscriber_id,subscriber_email,subscriber_name,csat_requested_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]);
     if (!prev) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
-    if (!canAccessTicket(req, prev)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
+    if (!await canReachTicket(req, prev)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     const transitions = {
       open: new Set(['in_progress', 'resolved', 'closed']),
       in_progress: new Set(['open', 'resolved', 'closed']),
@@ -1250,7 +1403,7 @@ router.put('/api/admin/tickets/:id/priority', requireAuth, requireAdminOrStaff, 
       'SELECT id,priority,department,assigned_to,category,escalated_at,created_by_id,first_response_at FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]);
     if (!ticket) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
-    if (!canAccessTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
+    if (!await canReachTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     // A ticket already answered has met its first-response target; moving the
     // due date afterwards would rewrite history rather than describe it.
     const slaDue = ticket.first_response_at ? null : computeSlaDue(priority);
@@ -1303,7 +1456,7 @@ router.post('/api/admin/tickets/:id/contact', requireAuth, requireAdminOrStaff, 
     const [[ticket]] = await conn.query(
       'SELECT status,department,assigned_to,category,escalated_at,created_by_id,subject,subscriber_id,id FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]);
-    if (!ticket || !canAccessTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
+    if (!ticket || !await canReachTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     const actor = await actorOf(req);
     await conn.query(
       `UPDATE support_tickets SET first_response_at = COALESCE(first_response_at, NOW()),
@@ -1338,7 +1491,7 @@ router.post('/api/admin/tickets/:id/escalate', requireAuth, requireAdminOrStaff,
       'SELECT id,department,assigned_to,subject,category,subscriber_id,subscriber_email,subscriber_name,escalated_at,created_by_id FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
       [req.params.id, req.tenantId]);
     if (!ticket) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
-    if (!canAccessTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
+    if (!await canReachTicket(req, ticket)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     const assignee = await pickAssignee(conn, req.tenantId, 'management');
     // Two kinds reach the administration, told apart on the bell: «مهم جدا» and «متكررة».
     const repeats = await repeatsOf(conn, req.tenantId, ticket);

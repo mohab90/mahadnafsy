@@ -1,8 +1,8 @@
 'use strict';
 /**
  * «المشاكل والتذاكر» (the customer inbox) decided inside the screen what to ask the server, how to read the answer, which buttons a row gets and what to ask before a problem is solved
- * or closed. They are functions now (admin/pages/dashboard/tabs/inbox/inboxActions.ts) and the rules are pinned: the archive is paged fifty at a time and the active list is not, the
- * website's answered messages come once, a solved problem can only be reopened, a closing needs its reason.
+ * or closed. They are functions now (admin/pages/dashboard/tabs/inbox/inboxActions.ts) and the rules are pinned: both lists are paged fifty at a time and filtered and counted by the server,
+ * the website's messages come with the first page, a solved problem can only be reopened, a closing needs its reason.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -15,40 +15,51 @@ const ticket = over => ({ source: 'ticket', status: 'open', origin: 'client', as
 const contact = over => ({ source: 'contact', status: 'open', ...over });
 const staff = { staffId: '7' };
 
-test('the active list asks for nothing but its filters; the archive asks for its page of fifty and its search', t => {
+test('both lists ask the server for a page of fifty and for every filter; nothing is filtered or counted in the browser', t => {
   const r = load();
   if (!r) return t.skip('admin dependencies are not installed here');
-  const { inboxQuery, ARCHIVE_PAGE } = r.module;
-  const none = { department: '', branchQueue: '', kind: '', archived: false, pageNo: 0, archiveQ: '' };
-  assert.equal(ARCHIVE_PAGE, 50);
-  assert.equal(inboxQuery(none), '');
-  assert.equal(inboxQuery({ ...none, department: 'all', branchQueue: 'DAQQI', kind: 'staff' }), 'department=all&branch=DAQQI&origin=staff');
-  assert.equal(inboxQuery({ ...none, pageNo: 3, archiveQ: 'مها' }), '', 'a page or a search of the active list is the browser’s, not the server’s');
+  const { inboxQuery, INBOX_PAGE } = r.module;
+  const none = { department: '', branchQueue: '', kind: '', archived: false, pageNo: 0, view: 'waiting', source: 'all', category: '', priority: '', owner: '', search: '' };
+  assert.equal(INBOX_PAGE, 50);
+  assert.equal(inboxQuery(none), 'limit=50&offset=0');
+  assert.equal(inboxQuery({ ...none, department: 'all', branchQueue: 'DAQQI', kind: 'staff' }), 'department=all&branch=DAQQI&origin=staff&limit=50&offset=0');
+  assert.equal(inboxQuery({ ...none, pageNo: 3 }), 'limit=50&offset=150', 'the fourth page of the work in hand starts at 150');
+  assert.equal(inboxQuery({ ...none, view: 'overdue' }), 'view=overdue&limit=50&offset=0');
+  assert.equal(inboxQuery({ ...none, view: 'pending', source: 'contact', category: 'billing', priority: 'urgent', owner: 'mine', search: 'مها' }),
+    'view=pending&limit=50&offset=0&source=contact&category=billing&priority=urgent&assignee=mine&q=%D9%85%D9%87%D8%A7');
   assert.equal(inboxQuery({ ...none, archived: true }), 'archive=1&limit=50&offset=0');
-  assert.equal(inboxQuery({ ...none, archived: true, pageNo: 2 }), 'archive=1&limit=50&offset=100', 'the third page starts at 100');
-  assert.equal(inboxQuery({ ...none, archived: true, pageNo: 1, archiveQ: 'مها', kind: 'client' }), 'origin=client&archive=1&limit=50&offset=50&q=%D9%85%D9%87%D8%A7');
+  assert.equal(inboxQuery({ ...none, archived: true, view: 'overdue', pageNo: 2 }), 'archive=1&limit=50&offset=100', 'the archive has no tile');
+  assert.equal(inboxQuery({ ...none, archived: true, pageNo: 1, search: 'مها', kind: 'client' }), 'origin=client&archive=1&limit=50&offset=50&q=%D9%85%D9%87%D8%A7');
 });
 
-test('reading the answer: no list is an empty list, the active count is the tickets and messages together, and the archive never moves it', t => {
+test('reading the answer: every figure is the server\'s, a missing list is an empty one and a missing figure is zero', t => {
   const r = load();
   if (!r) return t.skip('admin dependencies are not installed here');
-  const { readInbox } = r.module;
-  const answer = { tickets: [{ id: 1 }, { id: 2 }], contacts: [{ id: 'c' }], archiveCount: '41', originCounts: { client: { active: 2, archived: 40 }, staff: { active: 1, archived: 1 } } };
-  const active = readInbox(answer, false, 0);
-  assert.equal(active.tickets.length, 2);
-  assert.equal(active.contacts.length, 1);
-  assert.equal(active.activeCount, 3);
-  assert.equal(active.archiveCount, 41);
-  assert.deepEqual(active.originCounts, answer.originCounts);
-  const archive = readInbox(answer, true, 0);
-  assert.equal(archive.activeCount, null, 'what is waiting is counted from the active list only');
-  assert.equal(archive.contacts.length, 1, 'the first page of the archive carries the answered website messages');
-  assert.equal(readInbox(answer, true, 2).contacts.length, 0, 'a later page does not repeat them');
-  assert.equal(readInbox(answer, true, 2).tickets.length, 2);
-  for (const nothing of [null, undefined, {}, { tickets: 'x', contacts: {} }]) {
-    const empty = readInbox(nothing, false, 0);
-    assert.deepEqual([empty.tickets, empty.contacts, empty.archiveCount, empty.originCounts, empty.activeCount], [[], [], 0, null, 0], JSON.stringify(nothing));
+  const { readInbox, pageRange } = r.module;
+  const answer = {
+    tickets: [{ id: 1 }, { id: 2 }], contacts: [{ id: 'c' }], contactsTotal: '120', total: '2008', archiveCount: '41',
+    originCounts: { client: { active: 2, archived: 40 }, staff: { active: 1, archived: 1 } },
+    counts: { waiting: '2108', pending: 3, overdue: '17', oldestHours: 90 }, websiteMessages: { active: '100', archived: 30 },
+    filterOptions: { owners: [{ id: 'a', name: 'سما' }, { id: 'b' }], categories: ['technical', 'billing'] },
+  };
+  const read = readInbox(answer);
+  assert.equal(read.tickets.length, 2);
+  assert.equal(read.total, 2008, 'the pager counts every ticket the filters match, not the page');
+  assert.equal(read.contactsTotal, 120);
+  assert.equal(read.archiveCount, 41);
+  assert.deepEqual(read.counts, { waiting: 2108, pending: 3, overdue: 17, oldestHours: 90 }, 'the tiles are the database\'s counts, not the length of what was loaded');
+  assert.deepEqual(read.websiteMessages, { active: 100, archived: 30 });
+  assert.deepEqual(read.originCounts, answer.originCounts);
+  assert.deepEqual(read.owners, [['a', 'سما'], ['b', 'موظف']]);
+  assert.deepEqual(read.categories, ['technical', 'billing']);
+  for (const nothing of [null, undefined, {}, { tickets: 'x', contacts: {}, counts: { waiting: 'x' } }]) {
+    const empty = readInbox(nothing);
+    assert.deepEqual([empty.tickets, empty.contacts, empty.total, empty.archiveCount, empty.originCounts, empty.counts.waiting, empty.owners, empty.categories],
+      [[], [], 0, 0, null, 0, [], []], JSON.stringify(nothing));
   }
+  assert.deepEqual(pageRange(0, 2008), { from: 1, to: 50, hasNext: true });
+  assert.deepEqual(pageRange(40, 2008), { from: 2001, to: 2008, hasNext: false }, 'the last page ends at the total');
+  assert.deepEqual(pageRange(0, 0), { from: 0, to: 0, hasNext: false });
 });
 
 test('an open client ticket can be taken, solved, escalated and turned into a refund; its button says «رد»', t => {
@@ -130,4 +141,10 @@ test('the inbox screen asks these rules and keeps none of the sentences or queri
   for (const moved of ['اتحلت إزاي', 'سبب القفل', 'اتسجلت إنها اتحلت', "set('archive'", 'const ARCHIVE_PAGE']) {
     assert.ok(!screen.includes(moved), `«${moved}» lives in inboxActions.ts`);
   }
+  // No figure of the screen is computed from the rows it holds: the tiles, the tab badge and the pager read the server's counts.
+  for (const computed of ['inboxCounts', 'filterInbox', 'activeCount', 'websiteMessages={kind === \'staff\' ? 0 : contacts.length}']) {
+    assert.ok(!screen.includes(computed), `«${computed}»: the screen must not count or filter the page it holds`);
+  }
+  assert.match(screen, /setCounts\(read\.counts\)/);
+  assert.match(screen, /setTotal\(read\.total\)/);
 });
