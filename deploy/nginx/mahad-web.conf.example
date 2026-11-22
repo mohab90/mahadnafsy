@@ -164,7 +164,7 @@ server {
     # The pages the admin has, as the site's block above does it: every other address answers 404 with the admin's own «not found»
     # page instead of the dashboard (/.env and /wp-login.php answered 200). admin/App.tsx lists the routes;
     # api/tests/anUnknownAddressIsA404.test.js fails when a route is added there and not here.
-    location ~ ^/(auth|dashboard|mahad|staff|client|lecturer-portal|therapist-portal|join|lead|subscriber)(/|$) {
+    location ~ ^/(auth|login|dashboard|mahad|staff|client|lecturer-portal|therapist-portal|join|lead|subscriber)(/|$) {
         try_files $uri $uri/index.html /index.html;
         add_header Cache-Control "no-store" always;
         include snippets/mahad-security-headers.conf;

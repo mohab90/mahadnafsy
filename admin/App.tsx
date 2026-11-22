@@ -188,6 +188,7 @@ const AppShell: React.FC = () => {
 
             {/* Auth */}
             <Route path="/auth" element={<Auth />} />
+            <Route path="/login" element={<Navigate to="/auth" replace />} />
 
             {/* Admin / Staff only */}
             <Route path="/dashboard" element={

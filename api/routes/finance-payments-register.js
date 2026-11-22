@@ -20,7 +20,9 @@ const logger = require('../lib/logger');
 const { requireAuth, requireAdminOrStaff, requireAnyPermission } = require('../middleware/auth');
 const { financialScopeClause, resolveFinancialScope } = require('../lib/financialScope');
 const { canonicalChannel } = require('../lib/paymentChannels');
-const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, isValidDateOnly } = require('../lib/dates');
+const { addDaysToDateOnly, cairoDayOf, cairoDayStartUtc, cairoToday, isValidDateOnly } = require('../lib/dates');
+const { streamCsv } = require('../lib/csvExport');
+const { bulkOperationLimiter } = require('../middleware/rateLimits');
 const { identitySpellings } = require('../lib/phoneNumber');
 
 const router = express.Router();
@@ -39,92 +41,143 @@ const SERVICE_SQL = `COALESCE(
     ELSE NULL END,
   NULLIF(c.title_ar, ''), NULLIF(c.title, ''), NULLIF(b.title, ''), NULLIF(p.item_title, ''))`;
 
-router.get('/api/admin/finance/payments-register', requireAuth, requireAdminOrStaff,
-  requireAnyPermission('view_financial', 'view_orders'), async (req, res) => {
-    try {
-      const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
-      const scopeClause = financialScopeClause(scope, { branchColumn: 'p.branch_id', subscriberAlias: 's' });
-      if (scopeClause.sql === ' AND 1=0') return res.json({ rows: [], total: 0, totalEgp: 0, facets: { channels: [], staff: [], types: [] } });
-      const pageSize = Math.min(Math.max(parseInt(req.query.pageSize, 10) || 50, 1), 200);
-      const page = Math.max(parseInt(req.query.page, 10) || 0, 0);
-      const status = ['paid', 'pending', 'refunded', 'failed', 'all'].includes(req.query.status) ? req.query.status : 'paid';
-      // «ترتيب أرقام العمليات»: each branch's receipts in their own order (1, 2, 3…), then the rest by their running number, instead of by date.
-      const byNumber = req.query.sort === 'number';
-
-      // The range and the scope define the population the facets describe;
-      // the other filters narrow the rows within it.
-      let base = ' AND p.deleted_at IS NULL';
-      const baseParams = [];
-      if (status !== 'all') { base += ' AND p.status = ?'; baseParams.push(status); }
-      // Cairo days: the instants Cairo's midnights fall on, not UTC midnights (see lib/financeStatement.js).
-      if (isDate(req.query.from) && isValidDateOnly(req.query.from)) { base += ' AND p.date >= ?'; baseParams.push(cairoDayStartUtc(req.query.from)); }
-      if (isDate(req.query.to) && isValidDateOnly(req.query.to)) { base += ' AND p.date < ?'; baseParams.push(cairoDayStartUtc(addDaysToDateOnly(req.query.to, 1))); }
-      base += scopeClause.sql; baseParams.push(...scopeClause.params);
-
-      const from = `FROM payments p
+const REGISTER_FROM = `FROM payments p
         LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
         LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id = p.tenant_id
         LEFT JOIN bundles b ON b.id = p.bundle_id AND b.tenant_id = p.tenant_id
         LEFT JOIN staff st ON st.id = p.staff_id AND st.tenant_id = p.tenant_id`;
+const REGISTER_METHODS_SQL = `SELECT p.payment_method AS method, COUNT(*) AS cnt, COALESCE(SUM(p.amount_egp), 0) AS egp ${REGISTER_FROM}`;
 
-      // Facets: every raw method in range, merged to its channel here.
-      const [[methodRows], [staffRows], [typeRows]] = await Promise.all([
-        pool.query(`SELECT p.payment_method AS method, COUNT(*) AS cnt, COALESCE(SUM(p.amount_egp), 0) AS egp
-                      ${from} WHERE p.tenant_id = ?${base} GROUP BY p.payment_method`, [req.tenantId, ...baseParams]),
-        pool.query(`SELECT COALESCE(p.staff_id, '') AS id, COALESCE(MAX(st.name), MAX(p.staff_name), '') AS name, COUNT(*) AS cnt
-                      ${from} WHERE p.tenant_id = ?${base} GROUP BY COALESCE(p.staff_id, '')`, [req.tenantId, ...baseParams]),
-        pool.query(`SELECT COALESCE(p.payment_type, 'OTHER') AS type, COUNT(*) AS cnt
-                      ${from} WHERE p.tenant_id = ?${base} GROUP BY COALESCE(p.payment_type, 'OTHER')`, [req.tenantId, ...baseParams]),
-      ]);
-      const channels = new Map();
-      for (const row of methodRows) {
-        const name = canonicalChannel(row.method);
-        const entry = channels.get(name) || { channel: name, count: 0, amountEgp: 0, methods: [] };
-        entry.count += Number(row.cnt); entry.amountEgp += Number(row.egp); entry.methods.push(row.method);
-        channels.set(name, entry);
-      }
+// The range and the scope define the population the facets describe; the other filters narrow the rows within it. null: the caller sees nothing.
+function registerBase(req) {
+  const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
+  const scopeClause = financialScopeClause(scope, { branchColumn: 'p.branch_id', subscriberAlias: 's' });
+  if (scopeClause.sql === ' AND 1=0') return null;
+  const status = ['paid', 'pending', 'refunded', 'failed', 'all'].includes(req.query.status) ? req.query.status : 'paid';
+  let base = ' AND p.deleted_at IS NULL';
+  const baseParams = [];
+  if (status !== 'all') { base += ' AND p.status = ?'; baseParams.push(status); }
+  // Cairo days: the instants Cairo's midnights fall on, not UTC midnights (see lib/financeStatement.js).
+  if (isDate(req.query.from) && isValidDateOnly(req.query.from)) { base += ' AND p.date >= ?'; baseParams.push(cairoDayStartUtc(req.query.from)); }
+  if (isDate(req.query.to) && isValidDateOnly(req.query.to)) { base += ' AND p.date < ?'; baseParams.push(cairoDayStartUtc(addDaysToDateOnly(req.query.to, 1))); }
+  base += scopeClause.sql; baseParams.push(...scopeClause.params);
+  return { base, baseParams };
+}
 
-      let where = base;
-      const params = [...baseParams];
-      // A box opened from elsewhere arrives by its raw name; it is the channel it belongs to.
-      const channel = String(req.query.channel || '').trim() || (req.query.method ? canonicalChannel(req.query.method) : '');
-      if (channel) {
-        const methods = channels.get(channel)?.methods || [];
-        const named = methods.filter(method => method !== null);
-        const parts = [];
-        if (named.length) { parts.push('p.payment_method IN (?)'); params.push(named); }
-        if (methods.includes(null)) parts.push('p.payment_method IS NULL');
-        where += parts.length ? ` AND (${parts.join(' OR ')})` : ' AND 1=0';
-      }
-      if (req.query.type && TYPE_LABELS[String(req.query.type).toUpperCase()]) {
-        where += String(req.query.type).toUpperCase() === 'OTHER' ? " AND (p.payment_type = 'OTHER' OR p.payment_type IS NULL)" : ' AND p.payment_type = ?';
-        if (String(req.query.type).toUpperCase() !== 'OTHER') params.push(String(req.query.type).toUpperCase());
-      }
-      if (req.query.staff === '__none__') where += ' AND p.staff_id IS NULL';
-      else if (req.query.staff) { where += ' AND p.staff_id = ?'; params.push(String(req.query.staff)); }
-      const q = String(req.query.q || '').trim();
-      if (q) {
-        const digits = q.replace(/\D/g, '');
-        const like = `%${escapeLike(q)}%`;
-        const clauses = ['s.name LIKE ?', 's.client_code LIKE ?', 'p.transaction_id LIKE ?', 'p.sender_name LIKE ?', 'p.from_account LIKE ?', 'p.item_title LIKE ?', 'c.title LIKE ?', 'c.title_ar LIKE ?', 'b.title LIKE ?'];
-        const values = [like, like, like, like, like, like, like, like, like];
-        // «#1234» or a bare number is the operation number.
-        if (/^#?\d+$/.test(q)) { clauses.push('(p.payment_no = ? OR p.receipt_no = ?)'); values.push(Number(digits), Number(digits)); }
-        if (digits.length >= 8) { clauses.push('s.phone IN (?)'); values.push([...new Set([digits, ...identitySpellings(digits)])]); }
-        where += ` AND (${clauses.join(' OR ')})`;
-        params.push(...values);
-      }
+// Every raw method in range, merged to its channel.
+function channelsOf(methodRows) {
+  const channels = new Map();
+  for (const row of methodRows) {
+    const name = canonicalChannel(row.method);
+    const entry = channels.get(name) || { channel: name, count: 0, amountEgp: 0, methods: [] };
+    entry.count += Number(row.cnt); entry.amountEgp += Number(row.egp); entry.methods.push(row.method);
+    channels.set(name, entry);
+  }
+  return channels;
+}
 
-      const [[[totals]], [rows]] = await Promise.all([
-        pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(p.amount_egp), 0) AS egp ${from} WHERE p.tenant_id = ?${where}`, [req.tenantId, ...params])
-          .then(([result]) => [result]),
-        pool.query(
-          `SELECT p.id, p.payment_no, p.receipt_no, p.date, p.created_at, p.amount, p.currency, p.amount_egp, p.payment_type, p.payment_method,
+// The page's filters on top of the base: the same for the page and for the file.
+function registerWhere(query, { base, baseParams }, channels) {
+  let where = base;
+  const params = [...baseParams];
+  // A box opened from elsewhere arrives by its raw name; it is the channel it belongs to.
+  const channel = String(query.channel || '').trim() || (query.method ? canonicalChannel(query.method) : '');
+  if (channel) {
+    const methods = channels.get(channel)?.methods || [];
+    const named = methods.filter(method => method !== null);
+    const parts = [];
+    if (named.length) { parts.push('p.payment_method IN (?)'); params.push(named); }
+    if (methods.includes(null)) parts.push('p.payment_method IS NULL');
+    where += parts.length ? ` AND (${parts.join(' OR ')})` : ' AND 1=0';
+  }
+  if (query.type && TYPE_LABELS[String(query.type).toUpperCase()]) {
+    where += String(query.type).toUpperCase() === 'OTHER' ? " AND (p.payment_type = 'OTHER' OR p.payment_type IS NULL)" : ' AND p.payment_type = ?';
+    if (String(query.type).toUpperCase() !== 'OTHER') params.push(String(query.type).toUpperCase());
+  }
+  if (query.staff === '__none__') where += ' AND p.staff_id IS NULL';
+  else if (query.staff) { where += ' AND p.staff_id = ?'; params.push(String(query.staff)); }
+  const q = String(query.q || '').trim();
+  if (q) {
+    const digits = q.replace(/\D/g, '');
+    const like = `%${escapeLike(q)}%`;
+    const clauses = ['s.name LIKE ?', 's.client_code LIKE ?', 'p.transaction_id LIKE ?', 'p.sender_name LIKE ?', 'p.from_account LIKE ?', 'p.item_title LIKE ?', 'c.title LIKE ?', 'c.title_ar LIKE ?', 'b.title LIKE ?'];
+    const values = [like, like, like, like, like, like, like, like, like];
+    // «#1234» or a bare number is the operation number.
+    if (/^#?\d+$/.test(q)) { clauses.push('(p.payment_no = ? OR p.receipt_no = ?)'); values.push(Number(digits), Number(digits)); }
+    if (digits.length >= 8) { clauses.push('s.phone IN (?)'); values.push([...new Set([digits, ...identitySpellings(digits)])]); }
+    where += ` AND (${clauses.join(' OR ')})`;
+    params.push(...values);
+  }
+  return { where, params };
+}
+
+const REGISTER_COLUMNS = `p.id, p.payment_no, p.receipt_no, p.date, p.created_at, p.amount, p.currency, p.amount_egp, p.payment_type, p.payment_method,
                   p.transaction_id, p.from_account, p.sender_name, p.proof_url, p.status, p.note, p.source, p.is_installment, p.branch,
                   ${SERVICE_SQL} AS service,
                   p.subscriber_id, s.name AS client_name, s.client_code, s.phone AS client_phone,
-                  p.staff_id, COALESCE(st.name, NULLIF(p.staff_name, '')) AS staff_name
-             ${from}
+                  p.staff_id, COALESCE(st.name, NULLIF(p.staff_name, '')) AS staff_name`;
+
+function registerRow(r) {
+  return {
+    id: r.id,
+    // Dokki and Tagamoa receipts carry their branch's own running number (lib/receiptNumbers.js);
+    // every other payment keeps the institute-wide one.
+    number: r.receipt_no != null ? Number(r.receipt_no) : (r.payment_no != null ? Number(r.payment_no) : null),
+    receiptBranch: r.receipt_no != null ? (r.branch === 'TAGAMOA' ? 'التجمع' : 'الدقي') : null,
+    branch: r.branch || null,
+    operationNo: r.payment_no != null ? Number(r.payment_no) : null,
+    date: r.date,
+    amount: Number(r.amount),
+    currency: r.currency,
+    amountEgp: r.amount_egp != null ? Number(r.amount_egp) : null,
+    type: r.payment_type || 'OTHER',
+    typeLabel: TYPE_LABELS[r.payment_type] || 'أخرى',
+    service: r.service || TYPE_LABELS[r.payment_type] || 'دفعة',
+    channel: canonicalChannel(r.payment_method),
+    rawMethod: r.payment_method,
+    transactionId: r.transaction_id,
+    // The transfer as the desk typed it: who sent it and from which number/account.
+    senderName: r.sender_name || null,
+    fromAccount: r.from_account || null,
+    // The client's transfer screenshot on Google Drive, when they uploaded one.
+    proofUrl: r.proof_url || null,
+    status: r.status,
+    installment: Boolean(r.is_installment),
+    note: r.note,
+    online: r.source === 'paymob' || /paymob/i.test(String(r.payment_method || '')),
+    client: { id: r.subscriber_id, name: r.client_name, code: r.client_code, phone: r.client_phone },
+    recordedBy: r.staff_name || (r.source === 'paymob' ? 'دفع أونلاين (Paymob)' : null),
+    staffId: r.staff_id,
+  };
+}
+
+router.get('/api/admin/finance/payments-register', requireAuth, requireAdminOrStaff,
+  requireAnyPermission('view_financial', 'view_orders'), async (req, res) => {
+    try {
+      const population = registerBase(req);
+      if (!population) return res.json({ rows: [], total: 0, totalEgp: 0, facets: { channels: [], staff: [], types: [] } });
+      const { base, baseParams } = population;
+      const pageSize = Math.min(Math.max(parseInt(req.query.pageSize, 10) || 50, 1), 200);
+      const page = Math.max(parseInt(req.query.page, 10) || 0, 0);
+      // «ترتيب أرقام العمليات»: each branch's receipts in their own order (1, 2, 3…), then the rest by their running number, instead of by date.
+      const byNumber = req.query.sort === 'number';
+
+      const [[methodRows], [staffRows], [typeRows]] = await Promise.all([
+        pool.query(`${REGISTER_METHODS_SQL} WHERE p.tenant_id = ?${base} GROUP BY p.payment_method`, [req.tenantId, ...baseParams]),
+        pool.query(`SELECT COALESCE(p.staff_id, '') AS id, COALESCE(MAX(st.name), MAX(p.staff_name), '') AS name, COUNT(*) AS cnt
+                      ${REGISTER_FROM} WHERE p.tenant_id = ?${base} GROUP BY COALESCE(p.staff_id, '')`, [req.tenantId, ...baseParams]),
+        pool.query(`SELECT COALESCE(p.payment_type, 'OTHER') AS type, COUNT(*) AS cnt
+                      ${REGISTER_FROM} WHERE p.tenant_id = ?${base} GROUP BY COALESCE(p.payment_type, 'OTHER')`, [req.tenantId, ...baseParams]),
+      ]);
+      const channels = channelsOf(methodRows);
+      const { where, params } = registerWhere(req.query, population, channels);
+
+      const [[[totals]], [rows]] = await Promise.all([
+        pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(p.amount_egp), 0) AS egp ${REGISTER_FROM} WHERE p.tenant_id = ?${where}`, [req.tenantId, ...params])
+          .then(([result]) => [result]),
+        pool.query(
+          `SELECT ${REGISTER_COLUMNS}
+             ${REGISTER_FROM}
             WHERE p.tenant_id = ?${where}
             ORDER BY ${byNumber ? 'CASE WHEN p.receipt_no IS NULL THEN 1 ELSE 0 END, p.branch ASC, COALESCE(p.receipt_no, p.payment_no) ASC' : 'p.date DESC, p.payment_no DESC'}
             LIMIT ? OFFSET ?`,
@@ -132,37 +185,7 @@ router.get('/api/admin/finance/payments-register', requireAuth, requireAdminOrSt
       ]);
 
       res.json({
-        rows: rows.map(r => ({
-          id: r.id,
-          // Dokki and Tagamoa receipts carry their branch's own running number (lib/receiptNumbers.js);
-          // every other payment keeps the institute-wide one.
-          number: r.receipt_no != null ? Number(r.receipt_no) : (r.payment_no != null ? Number(r.payment_no) : null),
-          receiptBranch: r.receipt_no != null ? (r.branch === 'TAGAMOA' ? 'التجمع' : 'الدقي') : null,
-          branch: r.branch || null,
-          operationNo: r.payment_no != null ? Number(r.payment_no) : null,
-          date: r.date,
-          amount: Number(r.amount),
-          currency: r.currency,
-          amountEgp: r.amount_egp != null ? Number(r.amount_egp) : null,
-          type: r.payment_type || 'OTHER',
-          typeLabel: TYPE_LABELS[r.payment_type] || 'أخرى',
-          service: r.service || TYPE_LABELS[r.payment_type] || 'دفعة',
-          channel: canonicalChannel(r.payment_method),
-          rawMethod: r.payment_method,
-          transactionId: r.transaction_id,
-          // The transfer as the desk typed it: who sent it and from which number/account.
-          senderName: r.sender_name || null,
-          fromAccount: r.from_account || null,
-          // The client's transfer screenshot on Google Drive, when they uploaded one.
-          proofUrl: r.proof_url || null,
-          status: r.status,
-          installment: Boolean(r.is_installment),
-          note: r.note,
-          online: r.source === 'paymob' || /paymob/i.test(String(r.payment_method || '')),
-          client: { id: r.subscriber_id, name: r.client_name, code: r.client_code, phone: r.client_phone },
-          recordedBy: r.staff_name || (r.source === 'paymob' ? 'دفع أونلاين (Paymob)' : null),
-          staffId: r.staff_id,
-        })),
+        rows: rows.map(registerRow),
         total: Number(totals?.total || 0),
         totalEgp: Number(totals?.egp || 0),
         page,
@@ -179,6 +202,55 @@ router.get('/api/admin/finance/payments-register', requireAuth, requireAdminOrSt
       res.status(e.statusCode || 500).json({ error: e.statusCode ? e.message : 'Internal server error' });
     }
   });
+
+// GET /api/admin/finance/payments-register/export — the register's file: every payment the same filters match, not the first 20,000 (the browser
+// asked the page route for 200 rows at a time, stopped at 20,000 and held them all in memory). The server reads them 2,000 at a time (keyset on
+// date and id, so a page costs the same however deep it is) and writes them to the response as they come (lib/csvExport.js). Newest first.
+const STATUS_LABEL = { paid: 'مؤكدة', pending: 'قيد المراجعة', refunded: 'مستردة', failed: 'فاشلة' };
+// Intl builds a formatter per call (~0.3 ms): rows of one instant share the answer.
+const dayOfInstant = new Map();
+const cairoDayCached = value => {
+  const key = value instanceof Date ? value.getTime() : String(value);
+  if (!dayOfInstant.has(key)) { if (dayOfInstant.size > 5000) dayOfInstant.clear(); dayOfInstant.set(key, cairoDayOf(value)); }
+  return dayOfInstant.get(key);
+};
+const numberText = row => (row.number == null ? '—' : row.receiptBranch ? `${row.receiptBranch} #${row.number}` : `#${row.number}`);
+const EXPORT_COLUMNS = [
+  { label: 'رقم العملية', value: r => numberText(r) }, { label: 'التاريخ', value: r => cairoDayCached(r.date) }, { label: 'العميل', value: r => r.client.name || '' },
+  { label: 'كود العميل', value: r => r.client.code || '' }, { label: 'الخدمة', value: r => r.service }, { label: 'النوع', value: r => r.typeLabel }, { label: 'القناة', value: r => r.channel },
+  { label: 'المبلغ', value: r => r.amount }, { label: 'العملة', value: r => r.currency }, { label: 'القائم بالعملية', value: r => r.recordedBy || '' },
+  { label: 'رقم العملية (تحويل)', value: r => r.transactionId || '' }, { label: 'اسم المحوّل', value: r => r.senderName || '' }, { label: 'تليفون / حساب المحوّل', value: r => r.fromAccount || '' },
+  { label: 'الحالة', value: r => STATUS_LABEL[r.status] || r.status },
+];
+
+router.get('/api/admin/finance/payments-register/export', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'view_orders'), bulkOperationLimiter, async (req, res) => {
+    try {
+      const population = registerBase(req);
+      let where = ' AND 1=0';
+      let params = [];
+      if (population) {
+        const [methodRows] = await pool.query(`${REGISTER_METHODS_SQL} WHERE p.tenant_id = ?${population.base} GROUP BY p.payment_method`, [req.tenantId, ...population.baseParams]);
+        ({ where, params } = registerWhere(req.query, population, channelsOf(methodRows)));
+      }
+      await streamCsv(res, {
+        filename: `payments-${cairoToday()}.csv`,
+        columns: EXPORT_COLUMNS,
+        fetchPage: async (after, size) => {
+          const [rows] = await pool.query(
+            `SELECT ${REGISTER_COLUMNS}
+               ${REGISTER_FROM}
+              WHERE p.tenant_id = ?${where}${after ? ' AND (p.date < ? OR (p.date = ? AND p.id < ?))' : ''}
+              ORDER BY p.date DESC, p.id DESC LIMIT ?`,
+            [req.tenantId, ...params, ...(after ? [after.date, after.date, after.id] : []), size]);
+          return rows.map(registerRow);
+        },
+      });
+    } catch (e) {
+      if (!e.statusCode) logger.error('[payments-register export]', e.message);
+      if (!res.headersSent) res.status(e.statusCode || 500).json({ error: e.statusCode ? e.message : 'Internal server error' });
+    }
+  });
+
 
 // GET /api/admin/finance/revenue-breakdown?month=YYYY-MM[&branch=] — what the accounts overview draws, summed by the database (6 Nov 2026).
 //

@@ -162,7 +162,9 @@ router.get('/api/admin/subscribers/stats', requireAuth, requireAdminOrStaff, req
     const params = [req.tenantId, ...ADMIN_EMAILS, ...scopeParams];
     // The counts (per branch, per course, the money by branch) take 1.5 s at production size: held 30 s per scope and query, dropped by the next write like the other figures.
     const payload = await cached(`figures:subscribers-stats:${req.tenantId}:${scopeClause}:${JSON.stringify(params)}:${req.query.overview || ''}:${req.query.branchFigures || ''}:${cairoToday()}`, 30 * 1000, async () => {
-    const [rows] = await pool.query(
+    // Every count is its own read of the clients, and none waits for another: they were issued in three rounds one after the other (1.5-2.6 s at 30,000 clients
+    // when «اسأل الذكاء» opened cold), they now take the slowest one's time (21 Nov 2026).
+    const branchRows = pool.query(
       `SELECT COALESCE(NULLIF(s.branch, ''), '') AS branch, COUNT(*) AS cnt
          FROM subscribers s
         WHERE s.tenant_id = ? AND s.deleted_at IS NULL ${adminExclusions}
@@ -170,6 +172,50 @@ router.get('/api/admin/subscribers/stats', requireAuth, requireAdminOrStaff, req
         GROUP BY COALESCE(NULLIF(s.branch, ''), '')`,
       params,
     );
+    const overviewReads = req.query.overview !== '1' ? null : Promise.all([
+      pool.query(
+        `SELECT COUNT(*) AS cnt FROM subscribers s
+          WHERE s.tenant_id = ? AND s.deleted_at IS NULL ${adminExclusions} AND ${scopeClause}
+            AND s.created_at >= ${sqlCairoDayStartUtc()} AND s.created_at < ${sqlCairoDayEndUtc()}`,
+        params,
+      ),
+      // one enrolment per client and course (uniq_enroll_sub_course): COUNT(*) is the clients, without COUNT(DISTINCT)'s sort of every pair (0.7 s of the 1.1 s at 30,000)
+      pool.query(
+        `SELECT e.course_id AS id, COUNT(*) AS cnt
+           FROM enrollments e
+           JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id
+          WHERE s.tenant_id = ? AND e.status = 'active' AND s.deleted_at IS NULL ${adminExclusions} AND ${scopeClause}
+          GROUP BY e.course_id`,
+        params,
+      ),
+    ]);
+    const today = cairoToday();
+    const dayStart = cairoDayStartUtc(today);
+    const dayEnd = cairoDayStartUtc(addDaysToDateOnly(today, 1));
+    const monthStart = cairoDayStartUtc(`${today.slice(0, 7)}-01`);
+    const figureReads = req.query.branchFigures !== '1' ? null : Promise.all([
+      pool.query(
+        `SELECT COALESCE(NULLIF(s.branch, ''), 'other') AS branch, COUNT(*) AS cnt FROM subscribers s
+          WHERE s.tenant_id = ? AND s.deleted_at IS NULL ${adminExclusions} AND ${scopeClause}
+            AND s.created_at >= ? AND s.created_at < ?
+          GROUP BY COALESCE(NULLIF(s.branch, ''), 'other')`,
+        [...params, dayStart, dayEnd],
+      ),
+      pool.query(
+        `SELECT COALESCE(NULLIF(s.branch, ''), 'other') AS branch,
+                COALESCE(SUM(p.amount_egp), 0) AS total,
+                COALESCE(SUM(CASE WHEN p.date >= ? THEN p.amount_egp END), 0) AS this_month,
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN p.amount_egp END), 0) AS today,
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN 1 END), 0) AS today_payments
+           FROM payments p
+           JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
+          WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL
+            AND s.deleted_at IS NULL ${adminExclusions} AND ${scopeClause}
+          GROUP BY COALESCE(NULLIF(s.branch, ''), 'other')`,
+        [monthStart, dayStart, dayEnd, dayStart, dayEnd, ...params],
+      ),
+    ]);
+    const [[rows], overviewResult, figureResult] = await Promise.all([branchRows, overviewReads, figureReads]);
 
     const byBranch = {};
     let total = 0;
@@ -184,23 +230,8 @@ router.get('/api/admin/subscribers/stats', requireAuth, requireAdminOrStaff, req
     // clients it loaded at sign-in; it loads none now (admin siteLists.ts, 11 Oct
     // 2026), so the database counts them, over the same clients as the total.
     let overview;
-    if (req.query.overview === '1') {
-      const [[[todayRow]], [courseRows]] = await Promise.all([
-        pool.query(
-          `SELECT COUNT(*) AS cnt FROM subscribers s
-            WHERE s.tenant_id = ? AND s.deleted_at IS NULL ${adminExclusions} AND ${scopeClause}
-              AND s.created_at >= ${sqlCairoDayStartUtc()} AND s.created_at < ${sqlCairoDayEndUtc()}`,
-          params,
-        ),
-        pool.query(
-          `SELECT e.course_id AS id, COUNT(DISTINCT e.subscriber_id) AS cnt
-             FROM enrollments e
-             JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id
-            WHERE s.tenant_id = ? AND e.status = 'active' AND s.deleted_at IS NULL ${adminExclusions} AND ${scopeClause}
-            GROUP BY e.course_id`,
-          params,
-        ),
-      ]);
+    if (overviewResult) {
+      const [[[todayRow]], [courseRows]] = overviewResult;
       overview = {
         createdToday: Number(todayRow?.cnt) || 0,
         byCourse: Object.fromEntries(courseRows.map(row => [row.id, Number(row.cnt) || 0])),
@@ -211,33 +242,8 @@ router.get('/api/admin/subscribers/stats', requireAuth, requireAdminOrStaff, req
     // payments recorded today and what they, this Cairo month and all time came to in EGP (payments.amount_egp). It counted them out of every client and every payment
     // history it had downloaded (up to 50,000 clients); here the database does, over the same clients as the total and inside the caller's scope.
     let branchFigures;
-    if (req.query.branchFigures === '1') {
-      const today = cairoToday();
-      const dayStart = cairoDayStartUtc(today);
-      const dayEnd = cairoDayStartUtc(addDaysToDateOnly(today, 1));
-      const monthStart = cairoDayStartUtc(`${today.slice(0, 7)}-01`);
-      const [[joinedRows], [moneyRows]] = await Promise.all([
-        pool.query(
-          `SELECT COALESCE(NULLIF(s.branch, ''), 'other') AS branch, COUNT(*) AS cnt FROM subscribers s
-            WHERE s.tenant_id = ? AND s.deleted_at IS NULL ${adminExclusions} AND ${scopeClause}
-              AND s.created_at >= ? AND s.created_at < ?
-            GROUP BY COALESCE(NULLIF(s.branch, ''), 'other')`,
-          [...params, dayStart, dayEnd],
-        ),
-        pool.query(
-          `SELECT COALESCE(NULLIF(s.branch, ''), 'other') AS branch,
-                  COALESCE(SUM(p.amount_egp), 0) AS total,
-                  COALESCE(SUM(CASE WHEN p.date >= ? THEN p.amount_egp END), 0) AS this_month,
-                  COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN p.amount_egp END), 0) AS today,
-                  COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN 1 END), 0) AS today_payments
-             FROM payments p
-             JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
-            WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL
-              AND s.deleted_at IS NULL ${adminExclusions} AND ${scopeClause}
-            GROUP BY COALESCE(NULLIF(s.branch, ''), 'other')`,
-          [monthStart, dayStart, dayEnd, dayStart, dayEnd, ...params],
-        ),
-      ]);
+    if (figureResult) {
+      const [[joinedRows], [moneyRows]] = figureResult;
       branchFigures = {};
       const entry = code => (branchFigures[code] ||= { todayNew: 0, todayPayments: 0, todayRevenueEgp: 0, monthRevenueEgp: 0, revenueEgp: 0 });
       for (const row of joinedRows) entry(row.branch).todayNew = Number(row.cnt) || 0;
