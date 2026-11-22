@@ -451,7 +451,7 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
           WHERE ${listWhere.join(' AND ')}
           ORDER BY ${archive ? 'COALESCE(t.resolved_at, t.updated_at) DESC' : 't.created_at ASC'}, t.id ASC
           LIMIT ${limit} OFFSET ${offset}`, listParams),
-      pool.query(`SELECT COUNT(*) AS total FROM support_tickets t WHERE ${listWhere.join(' AND ')}`, listParams),
+      pool.query(`SELECT COUNT(*) AS total FROM support_tickets t WHERE t.tenant_id = ? AND ${listWhere.slice(1).join(' AND ')}`, listParams),
       // The tabs' figures, from the database in the same scope: each kind's work in hand, what waits longest, what is late, what is under
       // follow-up, and its archive (the archive tab's badge) — over every ticket, never over the page.
       pool.query(
@@ -459,13 +459,13 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
                 SUM(${ACTIVE_SQL}) AS active, SUM(${CLOSED_SQL}) AS archived, SUM(t.status = 'in_progress') AS pending,
                 SUM(${SLA_SQL.overdue} AND ${ACTIVE_SQL}) AS overdue,
                 TIMESTAMPDIFF(MINUTE, MIN(CASE WHEN ${ACTIVE_SQL} THEN t.created_at END), NOW()) AS oldest_minutes
-           FROM support_tickets t WHERE ${where.join(' AND ')} GROUP BY 1`, params),
+           FROM support_tickets t WHERE t.tenant_id = ? AND ${where.slice(1).join(' AND ')} GROUP BY 1`, params),
       // The choices of the owner and type filters: whoever holds a ticket in view, and the types in view.
       pool.query(
         `SELECT DISTINCT t.assigned_to AS id, s.name FROM support_tickets t JOIN staff s ON s.id = t.assigned_to AND s.tenant_id = t.tenant_id
           WHERE ${[...where, ...originClause, statusClause].join(' AND ')}`, [...params, ...statusParams]),
       pool.query(
-        `SELECT DISTINCT t.category FROM support_tickets t WHERE ${[...where, ...originClause, statusClause].join(' AND ')}`, [...params, ...statusParams]),
+        `SELECT DISTINCT t.category FROM support_tickets t WHERE t.tenant_id = ? AND ${[...where.slice(1), ...originClause, statusClause].join(' AND ')}`, [...params, ...statusParams]),
       countedContacts,
       wantsContacts
         ? pool.query(
@@ -644,11 +644,11 @@ router.get('/api/admin/tickets', requireAuth, requireAdminOrStaff, requirePermis
            FROM support_tickets t LEFT JOIN staff s ON s.id=t.assigned_to AND s.tenant_id=t.tenant_id
           WHERE ${listWhere.join(' AND ')}
           ORDER BY (t.status IN ('resolved','closed')) ASC, t.created_at DESC, t.id ASC LIMIT ${limit} OFFSET ${offset}`, listParams),
-      pool.query(`SELECT COUNT(*) AS total FROM support_tickets t WHERE ${listWhere.join(' AND ')}`, listParams),
+      pool.query(`SELECT COUNT(*) AS total FROM support_tickets t WHERE t.tenant_id = ? AND ${listWhere.slice(1).join(' AND ')}`, listParams),
       pool.query(
         `SELECT t.status, IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS kind, COUNT(*) AS n,
                 SUM(t.assigned_to = ?) AS mine, SUM(${SLA_SQL.overdue}) AS overdue
-           FROM support_tickets t WHERE ${base.join(' AND ')} GROUP BY 1, 2`, [req.staffRecord?.id || '', ...baseParams]),
+           FROM support_tickets t WHERE t.tenant_id = ? AND ${base.slice(1).join(' AND ')} GROUP BY 1, 2`, [req.staffRecord?.id || '', ...baseParams]),
     ]);
     const counts = { all: 0, byStatus: {}, byKind: { client: 0, staff: 0 }, mine: 0, overdue: 0 };
     for (const row of grouped) {
