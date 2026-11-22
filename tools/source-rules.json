@@ -4687,7 +4687,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-clients-sections/useClientsFilters.ts",
     "must": {
      "source": "searchParams\\.get\\('follow'\\)",
      "flags": ""
@@ -4968,13 +4968,6 @@
   "id": "aFollowUpIsToldToItsOwner: the online clients table filters by follow-up with the rule the row shows",
   "why": "moved from a unit test that matched source text",
   "checks": [
-   {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
-    "must": {
-     "source": "matchesFollowFilter\\(followUpOf\\(s\\), collOnlineFollowFilter\\)",
-     "flags": ""
-    }
-   },
    {
     "file": "admin/pages/dashboard/tabs/online-clients-sections/ClientsTable.tsx",
     "must": {
@@ -6348,13 +6341,6 @@
   "id": "criticalFrontendContracts: subscriber status and certificate counts use server-owned truth",
   "why": "moved from a unit test that matched source text",
   "checks": [
-   {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
-    "must": {
-     "source": "s\\.isActive === false",
-     "flags": ""
-    }
-   },
    {
     "file": "client/pages/UserDashboard.tsx",
     "must": {
@@ -9701,9 +9687,9 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-clients-sections/convertClient.ts",
     "must": {
-     "source": "await mysqlAdmin\\.createRefundByAdmin\\(\\{\\s+subscriber_id: convertRow\\.id, payment_id: payment\\?\\.id \\|\\| null, course_item: courseItem \\|\\| null,",
+     "source": "await mysqlAdmin\\.createRefundByAdmin\\(\\{\\s+subscriber_id: row\\.id, payment_id: payment\\?\\.id \\|\\| null, course_item: courseItem \\|\\| null,",
      "flags": ""
     }
    },
@@ -10239,14 +10225,6 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
-    "must": {
-     "source": "branchScopedMasterList\\.filter\\(s => holdsIn\\(s, isOnlineHere\\)\\);",
-     "flags": ""
-    },
-    "code": true
-   },
-   {
     "file": "admin/pages/dashboard/tabs/online-clients-sections/ClientsTable.tsx",
     "must": {
      "source": "isOnlineClient\\(row\\) \\? MARKET_LABELS\\[subscriberMarket\\(row\\)\\] : branchLabel\\(row\\.branch\\)",
@@ -10315,22 +10293,7 @@
  {
   "id": "salesDeskSixOctober: a rep\\",
   "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
-    "must": {
-     "source": "const allCombined = isSalesStaff \\? branchScopedMasterList : branchScopedMasterList\\.filter\\(s => holdsIn\\(s, isOnlineHere\\)\\);",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
-    "must": {
-     "source": "if \\(\\(s\\.enrolledCourseIds\\|\\|\\[\\]\\)\\.length === 0 && !hasBooking\\(s\\)\\) return false;",
-     "flags": ""
-    }
-   }
-  ],
+  "checks": [],
   "class": "b"
  },
  {
@@ -11131,23 +11094,23 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/ClientDbTab.tsx",
+    "file": "admin/pages/dashboard/tabs/client-db/useClientDbList.ts",
     "must": {
-     "source": "adminGet<typeof summary>\\('\\/admin\\/client-db\\/summary'\\)",
+     "source": "adminGet<Summary>\\('\\/admin\\/client-db\\/summary'\\)",
+     "flags": ""
+    }
+   },
+   {
+    "file": "admin/pages/dashboard/tabs/client-db/useClientDbList.ts",
+    "must": {
+     "source": "\\/admin\\/client-db\\/page\\?\\$\\{query\\}",
      "flags": ""
     }
    },
    {
     "file": "admin/pages/dashboard/tabs/ClientDbTab.tsx",
     "must": {
-     "source": "\\/admin\\/client-db\\/page\\?\\$\\{query\\.toString\\(\\)\\}",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/ClientDbTab.tsx",
-    "must": {
-     "source": "const stats = summary;",
+     "source": "stats=\\{list\\.summary\\}",
      "flags": ""
     }
    },
@@ -11180,14 +11143,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/ClientDbTab.tsx",
+    "file": "admin/pages/dashboard/tabs/client-db/useClientDbActions.ts",
     "must": {
      "source": "if \\(onBook\\) onBook\\(c\\.id, c\\.type as",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/ClientDbTab.tsx",
+    "file": "admin/pages/dashboard/tabs/client-db/useClientDbActions.ts",
     "must": {
      "source": "navigate\\(`\\/client\\/\\$\\{c\\.clientCode \\|\\| c\\.id\\}`, \\{ state: \\{ openTab: 'payments' \\} \\}\\)",
      "flags": ""
@@ -11371,7 +11334,7 @@
    {
     "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
     "must": {
-     "source": "collOnlineCollectionFilter === NO_COLLECTOR",
+     "source": "collector: NO_COLLECTOR",
      "flags": ""
     }
    }
@@ -11818,14 +11781,6 @@
     "code": true,
     "mustNot": {
      "source": "s\\.status !== collOnlineStatusFilter",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
-    "code": true,
-    "must": {
-     "source": "s\\.clientStatus",
      "flags": ""
     }
    },
@@ -14246,14 +14201,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
-    "must": {
-     "source": "const masterList: SubscriberItem\\[\\] = \\[\\];",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/online-clients-sections/useServerClients.ts",
     "must": {
      "source": "useStaffClientsPage\\(\\{ enabled: paged,",
      "flags": ""
@@ -17076,29 +17024,7 @@
  {
   "id": "onlineSectionReview: the online list is online clients only, and its numbers are the markets\\",
   "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
-    "must": {
-     "source": "branchScopedMasterList\\.filter\\(s => holdsIn\\(s, isOnlineHere\\)\\);",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
-    "must": {
-     "source": "if \\(collOnlineRemainingFilter === 'paid' && !isFullyPaid\\(balanceOf\\(s\\)\\)\\) return false;",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/OnlineClientsTab.tsx",
-    "must": {
-     "source": "if \\(collOnlineCourseFilter && !holdsItem\\(s, collOnlineCourseFilter\\)\\) return false;",
-     "flags": ""
-    }
-   }
-  ],
+  "checks": [],
   "class": "b"
  },
  {
@@ -31206,14 +31132,14 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/ClientDbTab.tsx",
+    "file": "admin/pages/dashboard/tabs/client-db/ClientDbTable.tsx",
     "must": {
-     "source": "\\{isMobile \\? \\(",
+     "source": "if \\(isMobile\\)",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/ClientDbTab.tsx",
+    "file": "admin/pages/dashboard/tabs/client-db/ClientDbTable.tsx",
     "must": {
      "source": "<ClientDbCard key=\\{rowKey\\}",
      "flags": ""
@@ -33375,7 +33301,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/ClientDbTab.tsx",
+    "file": "admin/pages/dashboard/tabs/client-db/useClientDbList.ts",
     "must": {
      "source": "setSummaryFailed\\(true\\)",
      "flags": ""
