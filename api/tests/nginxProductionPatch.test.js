@@ -109,3 +109,8 @@ test('the lists are the ones in the repo\'s own example file', () => {
   assert.ok(example.includes(`location ~ ^/(${SITE_ROUTES})(/|$) {`), 'the site list drifted from mahad-web.conf.example');
   assert.ok(example.includes(`location ~ ^/(${ADMIN_ROUTES})(/|$) {`), 'the admin list drifted from mahad-web.conf.example');
 });
+
+test('the admin host answers an old /login link with the app (which sends it to /auth), not a 404', () => {
+  assert.ok(ADMIN_ROUTES.split('|').includes('login'));
+  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'admin', 'App.tsx'), 'utf8'), /path="\/login" element=\{<Navigate to="\/auth" replace \/>\}/);
+});
