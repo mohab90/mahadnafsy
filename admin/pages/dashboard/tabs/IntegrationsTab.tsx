@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { Bot, CreditCard, Mail, MessageSquareText, Settings2, Shield, Target, Zap } from 'lucide-react';
+import { Bot, CreditCard, Mail, Megaphone, MessageSquareText, Settings2, Shield, Target, Zap } from 'lucide-react';
 import type { NotifyFn } from '../../../types';
 import { SectionedTab, type TabSection } from './SectionedTab';
 
@@ -26,6 +26,7 @@ const MessagingAgentTab = lazy(() => import('./MessagingAgentTab'));
 const InboxBotPanel = lazy(() => import('./messaging/InboxBotPanel'));
 const AdminAiSettingsTab = lazy(() => import('./AdminAiSettingsTab'));
 const MetaCapiSettingsTab = lazy(() => import('./MetaCapiSettingsTab'));
+const AdFunnelTab = lazy(() => import('./AdFunnelTab'));
 
 export const INTEGRATION_SECTIONS: TabSection[] = [
   { id: 'payment', label: 'بوابات الدفع', icon: CreditCard, permission: 'manage_settings', Component: PaymentSettingsTab },
@@ -40,6 +41,8 @@ export const INTEGRATION_SECTIONS: TabSection[] = [
   { id: 'webhooks', label: 'Webhooks', icon: Zap, permission: 'manage_settings', Component: WebhooksTab },
   // Admin-only like GET/PUT /api/admin/settings, where its token lives.
   { id: 'meta_capi', label: 'تتبّع إعلانات ميتا', icon: Target, permission: 'manage_settings', adminOnly: true, Component: MetaCapiSettingsTab },
+  // Admin-only like GET /api/admin/ad-funnel: where the visitors an ad brings stop, counted by the server.
+  { id: 'ad_funnel', label: 'مسار زوار الإعلانات', icon: Megaphone, permission: 'manage_settings', adminOnly: true, Component: AdFunnelTab },
 ];
 
 /** The retired menu keys, and the section each one now opens. */

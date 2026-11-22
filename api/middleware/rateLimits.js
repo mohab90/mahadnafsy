@@ -143,6 +143,8 @@ const paymobLimiter = limiter('paymob', {
 // Keep mutations conservative while preventing successful office traffic from
 // exhausting the same per-action bucket used by public GET endpoints.
 const publicLimiter = limiter('public', { windowMs: minute, max: publicRequestMax, message: retryMinute });
+// A visit sends about ten steps; the phones of one carrier share an address, so the allowance is per network and generous, and it is far below a flood.
+const funnelStepLimiter = limiter('funnel-step', { windowMs: minute, max: 120, message: retryMinute });
 const contactLimiter = limiter('contact', {
   windowMs: hour, max: 5, message: 'عدد كبير من الرسائل، انتظر ساعة وحاول مرة أخرى',
 });
@@ -191,6 +193,7 @@ module.exports = {
   registerLimiter,
   paymobLimiter,
   publicLimiter,
+  funnelStepLimiter,
   contactLimiter,
   whatsappSendLimiter,
   whatsappWebhookLimiter,
