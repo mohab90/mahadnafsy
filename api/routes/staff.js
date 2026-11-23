@@ -13,7 +13,7 @@ function routeError(res, error, message = 'route failed') {
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
 const { tryJson } = require('../lib/helpers');
-const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission, isOwnerRequest } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission, holdsOwnerPowers, isOwnerAddress, isOwnerRequest } = require('../middleware/auth');
 const { writeAuditEvent } = require('../lib/auditTrail');
 
 // The roles that can administer a tenant. Mirrors SUPER_ADMIN_ROLES in
@@ -189,7 +189,7 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
     // Privilege escalation guard. Without it, manage_staff would be the
     // right to create an ADMIN and take over the tenant.
     const PRIVILEGED_ROLES = ['ADMIN', 'MANAGER'];
-    if ((!req.isSuperAdmin || !isOwnerRequest(req)) && PRIVILEGED_ROLES.includes(role)) {
+    if ((!req.isSuperAdmin || !holdsOwnerPowers(req)) && PRIVILEGED_ROLES.includes(role)) {
       return res.status(403).json({ error: 'إنشاء حساب بصلاحية مدير أو أدمن يحتاج صلاحية المالك' });
     }
     const firebaseUid = s.firebaseUid || s.firebase_uid || null;
@@ -205,7 +205,7 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
     // and data scope. A non-owner may not rewrite a manager's row, and what the
     // employee already holds is not a new grant (see lib/permissionGrant.js).
     const [[existingStaff]] = await pool.query(
-      'SELECT id, tenant_id, role, permissions_json, data_scope, branch_id FROM staff WHERE id=? AND tenant_id=? LIMIT 1',
+      'SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id FROM staff WHERE id=? AND tenant_id=? LIMIT 1',
       [id, req.tenantId]);
     // A branch manager writes inside their branch. Rewriting another branch's
     // employee, or filing a new one under a branch that is not theirs, is the
@@ -228,7 +228,11 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
       }
     }
     // An administrator's own row is theirs to edit (their name, phone, photo); another administrator's is the owner's.
-    if (existingStaff && (!req.isSuperAdmin || !isOwnerRequest(req)) && existingStaff.id !== req.staffRecord?.id
+    // the owner's own file is the owner's alone, whoever holds the owner's powers
+    if (existingStaff && isOwnerAddress(existingStaff.email) && !isOwnerRequest(req) && existingStaff.id !== req.staffRecord?.id) {
+      return res.status(403).json({ error: 'ملف المالك للمالك بس', code: 'OWNER_FILE' });
+    }
+    if (existingStaff && (!req.isSuperAdmin || !holdsOwnerPowers(req)) && existingStaff.id !== req.staffRecord?.id
         && PRIVILEGED_ROLES.includes(String(existingStaff.role || '').toUpperCase())) {
       return res.status(403).json({
         error: 'تعديل حساب مدير يحتاج صلاحية المالك',

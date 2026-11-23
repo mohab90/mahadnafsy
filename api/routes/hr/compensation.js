@@ -11,7 +11,7 @@ const { cairoToday, cairoYearMonth } = require('../../lib/dates');
 const { notifyBranchManagers } = require('../../lib/branchHr');
 const { dayPayEgp } = require('../../lib/payrollSalary');
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
-const { isOwnerRequest } = require('../../middleware/auth');
+const { holdsOwnerPowers } = require('../../middleware/auth');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
 
 router.get('/api/admin/hr/compensation/pending', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
@@ -363,7 +363,7 @@ router.post('/api/admin/hr/month-penalties', requireAuth, requireAdminOrStaff, r
     if (days !== null && !(dayPay > 0)) return res.status(409).json({ error: `الراتب الأساسي لـ ${staff.name} فاضي — اكتب مبلغ بدل الأيام` });
     const amount = given ?? Math.round(dayPay * days * 100) / 100;
     const actor = req.staffRecord?.id || req.user?.uid || null;
-    const approved = isOwnerRequest(req);
+    const approved = holdsOwnerPowers(req);
     const id = uuidv4();
     await pool.query(
       `INSERT INTO employee_bonuses (id, tenant_id, staff_id, type, amount, currency, reason, for_month, for_year, created_by, status, approved_by, approved_at, source)

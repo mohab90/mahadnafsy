@@ -19,7 +19,7 @@ const { getTenantSetting, setTenantSetting } = require('../../lib/tenantSettings
 const { getMfaPolicy, saveMfaPolicy } = require('../../lib/mfaPolicy');
 const { invalidateIpWhitelist } = require('../../middleware/ipWhitelist');
 const { writeAuditEvent } = require('../../lib/auditTrail');
-const { DEFAULT_NAME_PATTERN, isDeleteOwner, resolveDeleteRights, saveDeleteRights } = require('../../lib/deleteRights');
+const { DEFAULT_NAME_PATTERN, isDeleteManager, resolveDeleteRights, saveDeleteRights } = require('../../lib/deleteRights');
 
 function validateConfigSection(section, value) {
   if (!Object.prototype.hasOwnProperty.call(SYS_DEFAULTS, section)) return `Unknown section: ${section}`;
@@ -303,8 +303,8 @@ router.put(
 // could tick their own box would make the list pointless.
 async function requireDeleteRightsOwner(req, res, next) {
   try {
-    if (await isDeleteOwner(req)) return next();
-    return res.status(403).json({ error: 'صلاحية الحذف يحددها صاحب المعهد بس', code: 'OWNER_ONLY' });
+    if (await isDeleteManager(req)) return next();
+    return res.status(403).json({ error: 'صلاحية الحذف يحددها صاحب المعهد أو الأدمن بس', code: 'OWNER_ONLY' });
   } catch (error) {
     logger.error('[delete-rights owner]', error.message);
     return res.status(503).json({ error: 'Owner check unavailable' });

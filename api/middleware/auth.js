@@ -59,6 +59,18 @@ function isInstituteOwner({ email, uid, tenantId } = {}) {
 function isOwnerRequest(req) {
   return isInstituteOwner({ email: req?.user?.email, uid: req?.user?.uid, tenantId: req?.user?.tenant_id });
 }
+/**
+ * The owner's powers, held by the owner and (23 Nov 2026, «وليد» is an ADMIN with no saved grid) by an account whose staff role is ADMIN: they make, change and remove the other
+ * administrators' and managers' accounts, approve what the owner approves, and manage who may delete. What stays the owner's alone is the owner's own file (the account named in
+ * ADMIN_EMAILS / ADMIN_UIDS — isOwnerRequest, isOwnerAddress): another administrator never edits, disables or re-passwords it. A MANAGER role does not hold these.
+ */
+function holdsOwnerPowers(req) {
+  if (isOwnerRequest(req)) return true;
+  return Boolean(req?.isSuperAdmin) && String(req?.staffRecord?.role || '').toLowerCase() === 'admin';
+}
+/** Whether an address is the owner's own (the institute's ADMIN_EMAILS): that account's file is the owner's alone. */
+const isOwnerAddress = email => isAdminEmail(email);
+
 async function activeIdentity(tenantId, payload) {
   if (!payload.uid && !payload.email) return null;
   // By id first — the primary key. One query that said `id=? OR LOWER(TRIM(email))=?`
@@ -599,7 +611,7 @@ function requireAnyPermission(...permissions) {
 
 module.exports = {
   ADMIN_EMAILS, ADMIN_UIDS, PLATFORM_ADMIN_EMAILS, PLATFORM_ADMIN_UIDS,
-  ROLE_DEFAULT_PERMISSIONS_BE, isInstituteOwner, isOwnerRequest, isPlatformAdminIdentity,
+  ROLE_DEFAULT_PERMISSIONS_BE, holdsOwnerPowers, isInstituteOwner, isOwnerAddress, isOwnerRequest, isPlatformAdminIdentity,
   hasSignedToken, optionalAuth, requireAuth, requireAdmin, requireSuperAdmin, requirePlatformAdmin,
   requireAdminOrOnlineManager, requireAdminOrOnlineManagerOrCollection,
   requireAdminOrStaff, requirePermission, requirePermissionOrSelf, requirePermissionOrOwnRows, requireSelfScope, requireChannel,
