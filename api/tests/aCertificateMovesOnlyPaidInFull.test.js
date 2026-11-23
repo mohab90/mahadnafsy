@@ -37,6 +37,7 @@ stub('../lib/tenantSettings', {
   setTenantSetting: async () => {},
 });
 stub('../lib/clientHistory', { actorName: () => 'هنا', logClientEvent: async () => {} });
+stub('../lib/auditTrail', { writeAuditEvent: async () => {} });
 
 const router = require('../routes/certificates');
 const handlerOf = (method, path) => router.stack.find(l => l.route && l.route.path === path && l.route.methods[method]).route.stack.slice(-1)[0].handle;

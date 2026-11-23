@@ -27,14 +27,16 @@ const { checkArabicName, checkEnglishName, checkNationalId } = require('../lib/b
 const { dateOnlyInTimeZone } = require('../lib/dates');
 const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { logFinancialAudit } = require('../lib/finance');
+const { writeAuditEvent } = require('../lib/auditTrail');
+const { EGYPT_GOVERNORATES, isGovernorate } = require('../lib/egyptGovernorates');
 // A date the certificate states, as YYYY-MM-DD in Cairo, or null.
 const dayOf = value => (value ? dateOnlyInTimeZone(new Date(value)) : null);
 
-const CERT_STATUSES = ['PENDING','PRICED','PAID','IN_PROGRESS','NOT_SENT','ISSUED','SHIPPED','AT_BRANCH','DELIVERED','RETURNED'];
+const CERT_STATUSES = ['PENDING','PRICED','PAID','IN_PROGRESS','NOT_SENT','ISSUED','IN_WAREHOUSE','SHIPPED','AT_BRANCH','DELIVERED','RETURNED'];
 // The names the screen shows (8 Oct 2026), used in the client's history too.
 const STATUS_AR = {
   PENDING: 'في انتظار تأكيد الدفعة', PRICED: 'في انتظار تأكيد الدفعة', PAID: 'تحت المراجعة', IN_PROGRESS: 'في الجهة المسئولة',
-  NOT_SENT: 'تحت المراجعة', ISSUED: 'موجودة في الشركة', SHIPPED: 'اتشحنت',
+  NOT_SENT: 'تحت المراجعة', ISSUED: 'موجودة في الشركة', IN_WAREHOUSE: 'في المخزن', SHIPPED: 'في الشحن',
   AT_BRANCH: 'في الفرع', DELIVERED: 'العميل استلم', RETURNED: 'مرتجع',
 };
 // A request's type is any code «تسعير الشهادات» lists (certificateTypeCodes).
@@ -45,14 +47,14 @@ const loadPricing = async tenantId => {
 const CERT_NATS  = ['EGYPTIAN','NON_EGYPTIAN_EGYPT','SAUDI_RESIDENT','INTERNATIONAL'];
 // The statuses before the work starts, and the ones that start it (or come after): moving from the first to the second needs the course 90% paid.
 const PRE_START_STATUSES = new Set(['PENDING', 'PRICED', 'PAID', 'NOT_SENT']);
-const STARTS_THE_WORK = new Set(['IN_PROGRESS', 'ISSUED', 'SHIPPED', 'AT_BRANCH', 'DELIVERED', 'RETURNED']);
-const POST_PAYMENT_STATUSES = new Set(['PAID','IN_PROGRESS','NOT_SENT','ISSUED','SHIPPED','AT_BRANCH','DELIVERED','RETURNED']);
+const STARTS_THE_WORK = new Set(['IN_PROGRESS', 'ISSUED', 'IN_WAREHOUSE', 'SHIPPED', 'AT_BRANCH', 'DELIVERED', 'RETURNED']);
+const POST_PAYMENT_STATUSES = new Set(['PAID','IN_PROGRESS','NOT_SENT','ISSUED','IN_WAREHOUSE','SHIPPED','AT_BRANCH','DELIVERED','RETURNED']);
 // «الحالات هتكون كالاتي فقط: في انتظار تأكيد الدفعه، تحت المراجعه، في الجهه
 // المسئوله، موجودة في الشركة، في الفرع، اتشحنت، العميل استلم، مرتجع … ويبقي للكل
 // يقدر يعمل تغير حالة الشهاده» (8 Oct 2026). Unpaid (PENDING / PRICED) is «في
 // انتظار تأكيد الدفعة» and leaves it only paid in full; once paid, the desk moves
 // it freely between the seven. NOT_SENT is offered no more.
-const PAID_STAGES = ['PAID', 'IN_PROGRESS', 'ISSUED', 'AT_BRANCH', 'SHIPPED', 'DELIVERED', 'RETURNED'];
+const PAID_STAGES = ['PAID', 'IN_PROGRESS', 'ISSUED', 'IN_WAREHOUSE', 'AT_BRANCH', 'SHIPPED', 'DELIVERED', 'RETURNED'];
 const CERT_TRANSITIONS = new Map([
   ['PENDING', new Set(['PRICED', ...PAID_STAGES])],
   ['PRICED', new Set(PAID_STAGES)],
@@ -155,6 +157,48 @@ async function auditRequests(tenantId) {
   }
   return { checked: rows.length, issues };
 }
+
+// «شركة الشحن» (23 Nov 2026): the shipping company's sheet — every certificate sent to shipping (and the ones delivered or returned), with the client, the English name on the certificate,
+// the course, the address, the governorate and the day it was sent. Filtered and counted here (by state, governorate and the day sent); `all=1` is the whole match for the export.
+const SHIPPING_STATES = { shipped: ['SHIPPED'], delivered: ['DELIVERED'], returned: ['RETURNED'], all: ['SHIPPED', 'DELIVERED', 'RETURNED'] };
+router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+  try {
+    const states = SHIPPING_STATES[String(req.query.state || 'shipped')] || SHIPPING_STATES.shipped;
+    const where = ['cr.tenant_id=?', `cr.status IN (${states.map(() => '?').join(',')})`];
+    const params = [req.tenantId, ...states];
+    const governorate = String(req.query.governorate || '').trim();
+    if (governorate) { where.push('cr.shipping_governorate = ?'); params.push(governorate); }
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    if (day.test(String(req.query.from || ''))) { where.push('cr.shipped_at >= ?'); params.push(String(req.query.from)); }
+    if (day.test(String(req.query.to || ''))) { where.push('cr.shipped_at <= ?'); params.push(String(req.query.to)); }
+    const q = String(req.query.q || '').trim();
+    if (q) {
+      const like = `%${q.replace(/[%_]/g, ch => `\\${ch}`)}%`;
+      where.push('(s.name LIKE ? OR s.phone LIKE ? OR cr.name_en LIKE ? OR s.name_en LIKE ? OR cr.shipping_address LIKE ?)');
+      params.push(like, like, like, like, like);
+    }
+    const everything = req.query.all === '1';
+    const limit = everything ? 5000 : 50;
+    const joins = 'FROM certificate_requests cr LEFT JOIN subscribers s ON s.id=cr.subscriber_id AND s.tenant_id=cr.tenant_id LEFT JOIN courses c ON c.id=cr.course_id AND c.tenant_id=cr.tenant_id LEFT JOIN bundles b ON b.id=cr.bundle_id AND b.tenant_id=cr.tenant_id';
+    const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${joins} WHERE ${where.join(' AND ')}`, params);
+    const pages = Math.max(1, Math.ceil(Number(total.n) / limit));
+    const page = everything ? 1 : Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
+    const [rows] = await pool.query(
+      `SELECT cr.id, cr.status, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at, cr.name_en, cr.name_ar, s.name AS subscriber_name, s.phone AS subscriber_phone, s.name_en AS client_name_en,
+              COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cr.item_title) AS course_title
+         ${joins} WHERE ${where.join(' AND ')} ORDER BY cr.shipped_at DESC, cr.requested_at DESC, cr.id LIMIT ? OFFSET ?`, [...params, limit, (page - 1) * limit]);
+    const [byState] = await pool.query("SELECT cr.status, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id=? AND cr.status IN ('SHIPPED','DELIVERED','RETURNED') GROUP BY cr.status", [req.tenantId]);
+    res.json({
+      rows: rows.map(row => ({
+        id: row.id, state: String(row.status).toLowerCase(), clientName: row.subscriber_name || '', phone: row.subscriber_phone || '',
+        englishName: row.client_name_en || row.name_en || '', arabicName: row.name_ar || '', course: row.course_title || '',
+        address: row.shipping_address || '', governorate: row.shipping_governorate || '', shippedAt: dayOf(row.shipped_at), deliveredAt: row.delivered_at || null,
+      })),
+      total: Number(total.n), page, pages, pageSize: limit, governorates: EGYPT_GOVERNORATES,
+      counts: Object.fromEntries(byState.map(row => [String(row.status).toLowerCase(), Number(row.n)])),
+    });
+  } catch (e) { logger.error('[certificate-shipping]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
 
 router.get('/api/admin/certificate-requests/audit', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
@@ -296,6 +340,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
       `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.type, cr.custom_name, cr.name_ar, cr.name_en, cr.nationality,
               cr.id_number, cr.status, cr.price, cr.paid_amount, cr.currency, cr.note, cr.admin_note,
               cr.collection_party, cr.requested_at, cr.issued_at, cr.course_start_date, cr.course_end_date,
+              cr.warehouse_at, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at,
               s.name AS subscriber_name, s.phone AS subscriber_phone, s.client_code, s.branch,
               s.name_en AS client_name_en, s.national_id AS client_national_id,
               s.personal_photo_url, s.id_photo_url,
@@ -393,6 +438,11 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         adminNote: row.admin_note || null,
         requestedAt: row.requested_at,
         issuedAt: row.issued_at,
+        warehouseAt: row.warehouse_at || null,
+        shippingAddress: row.shipping_address || null,
+        governorate: row.shipping_governorate || null,
+        shippedAt: dayOf(row.shipped_at),
+        deliveredAt: row.delivered_at || null,
       };
     });
     res.json(paging ? { rows: items, ...paging } : items);
@@ -719,6 +769,7 @@ router.patch('/api/admin/certificate-requests/:id',
   let conn;
   try {
     const { status, notes, price, currency, issued_at } = req.body;
+    const shipping = req.body.shipping && typeof req.body.shipping === 'object' ? req.body.shipping : {};
     if (!status) return res.status(400).json({ error: 'status required' });
     const normalizedStatus = status.toUpperCase();
     const normalizedPrice = price === undefined ? undefined : Number(price);
@@ -811,6 +862,28 @@ router.patch('/api/admin/certificate-requests/:id',
 
     const sets = ['status=?'];
     const params = [normalizedStatus];
+    // «في الشحن» (23 Nov 2026): the client's detailed address, the governorate (one of Egypt's 27) and the day it was sent — taken here, kept on the request, and the client is on the shipping
+    // company's sheet from then. A request that already holds them (stepping back and forward again) needs none repeated.
+    const shippingRefusal = (message, code) => ({ status: 400, body: { error: message, code } });
+    let refused = null;
+    if (normalizedStatus === 'SHIPPED') {
+      const address = sanitize(String(shipping.address ?? request.shipping_address ?? ''), 1000).trim();
+      const governorate = String(shipping.governorate ?? request.shipping_governorate ?? '').trim();
+      const today = dateOnlyInTimeZone();
+      const sentOn = String(shipping.date || dayOf(request.shipped_at) || today).slice(0, 10);
+      if (address.length < 8) refused = shippingRefusal('اكتب عنوان العميل بالتفصيل (الشارع والمنطقة) — مطلوب علشان الشحن', 'SHIPPING_ADDRESS_REQUIRED');
+      else if (!isGovernorate(governorate)) refused = shippingRefusal('اختار المحافظة من القايمة', 'SHIPPING_GOVERNORATE_REQUIRED');
+      else if (!/^\d{4}-\d{2}-\d{2}$/.test(sentOn) || Number.isNaN(new Date(`${sentOn}T00:00:00Z`).getTime()) || sentOn > today) refused = shippingRefusal('تاريخ الشحن مش صحيح (مينفعش يكون بعد النهارده)', 'SHIPPING_DATE_INVALID');
+      else { sets.push('shipping_address=?', 'shipping_governorate=?', 'shipped_at=?'); params.push(address, governorate, sentOn); }
+    }
+    if (refused) {
+      await conn.rollback();
+      conn.release();
+      conn = null;
+      return res.status(refused.status).json(refused.body);
+    }
+    if (normalizedStatus === 'IN_WAREHOUSE' && currentStatus !== 'IN_WAREHOUSE') sets.push('warehouse_at=NOW()');
+    if (normalizedStatus === 'DELIVERED' && currentStatus !== 'DELIVERED') sets.push('delivered_at=NOW()');
     if (notes !== undefined) { sets.push('admin_note=?'); params.push(notes); }
     if (normalizedCurrency) { sets.push('currency=?'); params.push(normalizedCurrency); }
     if (issued_at) { sets.push('issued_at=?'); params.push(issued_at); }
@@ -821,7 +894,7 @@ router.patch('/api/admin/certificate-requests/:id',
     // no longer stops one is a completion that was never recorded: a Dokki
     // client attends in the branch, and a request imported from the sheet was
     // for a course finished before the system — 254 of them sat «مدفوعة».
-    if (['ISSUED', 'SHIPPED', 'AT_BRANCH', 'DELIVERED', 'RETURNED'].includes(normalizedStatus) && request.course_id) {
+    if (['ISSUED', 'IN_WAREHOUSE', 'SHIPPED', 'AT_BRANCH', 'DELIVERED', 'RETURNED'].includes(normalizedStatus) && request.course_id) {
       const [[standing]] = await conn.query(
         `SELECT
            EXISTS(SELECT 1 FROM enrollments e WHERE e.subscriber_id=? AND e.course_id=? AND e.tenant_id=? AND e.status<>'active')
@@ -845,8 +918,14 @@ router.patch('/api/admin/certificate-requests/:id',
     }
     // An institute certificate that is issued by hand has a completion under its own code, so the design opens,
     // the QR resolves and it is in the history (lib/instituteCertificates.js recordIssuedInstituteCertificate).
-    if (['ISSUED', 'SHIPPED', 'AT_BRANCH', 'DELIVERED'].includes(normalizedStatus)) {
+    if (['ISSUED', 'IN_WAREHOUSE', 'SHIPPED', 'AT_BRANCH', 'DELIVERED'].includes(normalizedStatus)) {
       await recordIssuedInstituteCertificate(conn, { ...request, status: normalizedStatus, issued_at: issued_at || request.issued_at });
+    }
+    if (currentStatus !== normalizedStatus) {
+      await writeAuditEvent({
+        action: 'certificate.status_changed', entityType: 'certificate_request', entityId: request.id, req, db: conn,
+        metadata: { fromStatus: currentStatus, toStatus: normalizedStatus, governorate: normalizedStatus === 'SHIPPED' ? String(shipping.governorate ?? request.shipping_governorate ?? '') : undefined, shippedOn: normalizedStatus === 'SHIPPED' ? String(shipping.date || '') || undefined : undefined },
+      });
     }
     if (currentStatus !== normalizedStatus && request.subscriber_id) {
       await logClientEvent(conn, {

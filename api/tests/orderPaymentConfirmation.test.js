@@ -41,6 +41,10 @@ function mockConn(responses) {
       }
       // The operation number is looked up before the payment is written (lib/transactionReference.js): nobody holds it.
       if (sql.includes('transaction_key')) return [[]];
+      // the institute-wide receipt number (lib/receiptNumbers.js stampPaymentNumber): a counter row, locked, then the payment stamped
+      if (/receipt_counters/.test(sql)) return /^SELECT last_no/.test(sql.trim()) ? [[{ last_no: 0 }]] : [{}];
+      if (/SELECT MAX\(income_no\)|SELECT MAX\(disbursement_no\)|SELECT GREATEST/.test(sql)) return [[{ top: 0 }]];
+      if (/^UPDATE payments SET (income_no|disbursement_no)/.test(sql.trim())) return [{}];
       if (sql.includes('FROM commission_rules')) return [[null]];
       if (sql.includes('SELECT commission_rate FROM staff')) return [[null]];
       if (sql.includes('LEFT JOIN instructor_rates')) return [[null]];

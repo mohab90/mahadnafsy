@@ -8,7 +8,7 @@ import { branchLabels, normBranchKey } from '../../../unified-client/constants';
 /** How many requests the screen asks for; when that many come back, it says that older ones are not shown. */
 export const CERT_REQUESTS_LIMIT = 3000;
 
-export type CertStatus = 'pending' | 'priced' | 'paid' | 'in_progress' | 'not_sent' | 'issued' | 'shipped' | 'at_branch' | 'delivered' | 'returned';
+export type CertStatus = 'pending' | 'priced' | 'paid' | 'in_progress' | 'not_sent' | 'issued' | 'in_warehouse' | 'shipped' | 'at_branch' | 'delivered' | 'returned';
 
 /** One request, as GET /api/admin/certificate-requests gives it. */
 export type CertRow = {
@@ -31,6 +31,8 @@ export type CertRow = {
   nameSuggested: string | null;
   currency: string; collectionParty: string | null; note: string | null; adminNote: string | null;
   requestedAt: string | null; issuedAt: string | null;
+  /** «في المخزن» / «في الشحن» (23 Nov 2026): when it went into the warehouse, the address, the governorate and the day it was sent to the shipping company. */
+  warehouseAt?: string | null; shippingAddress?: string | null; governorate?: string | null; shippedAt?: string | null; deliveredAt?: string | null;
   /** Drive links of the pictures asked for with the certificate. */
   personalPhotoUrl: string | null; idPhotoUrl: string | null;
 };
@@ -56,8 +58,9 @@ export const STATUS_META: Record<CertStatus, { label: string; badge: string }> =
   not_sent:    { label: 'تحت المراجعة',          badge: 'bg-blue-100 text-blue-700' },
   in_progress: { label: 'في الجهة المسئولة',     badge: 'bg-purple-100 text-purple-700' },
   issued:      { label: 'موجودة في الشركة',      badge: 'bg-green-100 text-green-700' },
+  in_warehouse: { label: 'في المخزن',            badge: 'bg-slate-200 text-slate-800' },
   at_branch:   { label: 'في الفرع',              badge: 'bg-teal-100 text-teal-700' },
-  shipped:     { label: 'اتشحنت',                badge: 'bg-cyan-100 text-cyan-700' },
+  shipped:     { label: 'في الشحن',              badge: 'bg-cyan-100 text-cyan-700' },
   delivered:   { label: 'العميل استلم',          badge: 'bg-emerald-100 text-emerald-800' },
   returned:    { label: 'مرتجع',                 badge: 'bg-rose-100 text-rose-700' },
 };
@@ -74,13 +77,13 @@ export const PAY_STATE_META: Record<PayState, { label: string; badge: string }> 
 export const statusMetaOf = (row: Pick<CertRow, 'status' | 'payState'>) =>
   (UNPAID.includes(row.status) && row.payState ? PAY_STATE_META[row.payState] : null) || STATUS_META[row.status] || STATUS_META.pending;
 // The way a paid request goes, ending at «العميل استلم»; «رجوع خطوة» takes it one step back along it (a returned one goes back to shipped).
-const FLOW: CertStatus[] = ['paid', 'in_progress', 'issued', 'at_branch', 'shipped', 'delivered'];
+const FLOW: CertStatus[] = ['paid', 'in_progress', 'issued', 'in_warehouse', 'at_branch', 'shipped', 'delivered'];
 export const stepBack = (status: CertStatus): CertStatus | null => {
   // A returned request is counted at the end of the flow, so one step back is «shipped» (as before 18 Nov; the flow is to be redesigned).
   const at = status === 'returned' ? FLOW.length - 1 : FLOW.indexOf(status === 'not_sent' ? 'paid' : status);
   return at > 0 ? FLOW[at - 1] : null;
 };
-export const PAID_STAGES: CertStatus[] = ['paid', 'in_progress', 'issued', 'at_branch', 'shipped', 'delivered', 'returned'];
+export const PAID_STAGES: CertStatus[] = ['paid', 'in_progress', 'issued', 'in_warehouse', 'at_branch', 'shipped', 'delivered', 'returned'];
 // The filter: the eight, «في انتظار تأكيد الدفعة» standing for both unpaid ones.
 export const STATUS_FILTERS: Array<{ key: string; label: string; match: CertStatus[]; payState?: PayState }> = [
   { key: 'unpaid', label: 'لسه ماخلصش دفع (الكل)', match: UNPAID },

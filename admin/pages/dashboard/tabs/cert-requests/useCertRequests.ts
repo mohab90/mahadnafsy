@@ -57,15 +57,19 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
   }, [notify, innerTab, page, era, searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter, doneFilter]);
   useEffect(() => { void load(); }, [load]);
 
-  const changeStatus = async (row: CertRow, status: CertStatus) => {
-    if (busyId) return;
+  const changeStatus = async (row: CertRow, status: CertStatus, shipping?: { address: string; governorate: string; date: string }) => {
+    if (busyId) return false;
     setBusyId(row.id);
     try {
-      await mysqlAdmin.updateCertificateRequest(row.id, status);
-      setRows(prev => prev.map(item => (item.id === row.id ? { ...item, status } : item)));
+      await mysqlAdmin.updateCertificateRequest(row.id, status, undefined, shipping);
+      // the server stamps the dates and keeps the address: read the page again so the card shows what was saved
+      if (shipping || status === 'in_warehouse') await load();
+      else setRows(prev => prev.map(item => (item.id === row.id ? { ...item, status } : item)));
       notify('success', `${row.subscriberName}: ${STATUS_META[status].label}`);
+      return true;
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحديث حالة الشهادة');
+      return false;
     } finally { setBusyId(null); }
   };
 

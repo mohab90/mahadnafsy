@@ -23,7 +23,7 @@ const EXTERNAL_LABEL = Object.freeze({
   OTHER: 'شهادة',
 });
 // Issued (or beyond): the certificate exists. Before that it is only being prepared.
-const ISSUED_STATUSES = new Set(['ISSUED', 'SHIPPED', 'AT_BRANCH', 'DELIVERED']);
+const ISSUED_STATUSES = new Set(['ISSUED', 'IN_WAREHOUSE', 'SHIPPED', 'AT_BRANCH', 'DELIVERED']);
 const STATUS_TEXT = Object.freeze({
   PENDING: 'قيد المراجعة', PRICED: 'قيد المراجعة', PAID: 'قيد الإصدار', IN_PROGRESS: 'قيد الإصدار', NOT_SENT: 'قيد الإصدار',
   RETURNED: 'مرتجعة للمعهد',

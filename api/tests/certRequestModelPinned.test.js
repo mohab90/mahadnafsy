@@ -29,7 +29,8 @@ test('a request goes back one step along its way, and an unpaid one has nowhere 
   assert.equal(stepBack('not_sent'), null, '«تحت المراجعة» is the same stage as paid');
   assert.equal(stepBack('in_progress'), 'paid');
   assert.equal(stepBack('issued'), 'in_progress');
-  assert.equal(stepBack('at_branch'), 'issued');
+  assert.equal(stepBack('in_warehouse'), 'issued', '«في المخزن» comes after the certificate is in the company');
+  assert.equal(stepBack('at_branch'), 'in_warehouse');
   assert.equal(stepBack('shipped'), 'at_branch');
   assert.equal(stepBack('delivered'), 'shipped');
   assert.equal(stepBack('returned'), 'shipped', 'a returned one goes back to shipped, as before 18 Nov (the owner did not agree to «delivered»)');

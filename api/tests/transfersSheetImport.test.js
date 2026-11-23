@@ -135,6 +135,8 @@ test('importing: each row alone, an operation number already on the box counted,
     async query(sql, params) {
       // The number is looked for first, whatever box it is on (lib/incomingTransfers.js assertReferenceFree).
       if (/^\s*SELECT id, reference, method, amount/.test(sql)) return [seen.has(params[1]) ? [{ id: 'x', method: 'فودافون كاش 7711', amount: 900, currency: 'EGP', received_on: '2026-09-01' }] : []];
+      // the box list the transfer's account is checked against (lib/boxCatalog.js assertRegisteredBox): none is set up here, so every account passes
+      if (/FROM box_aliases|FROM tenant_settings/.test(sql)) return [[]];
       assert.match(sql, /INSERT INTO incoming_transfers/);
       const key = String(params[5]);
       if (seen.has(key)) throw Object.assign(new Error('dup'), { code: 'ER_DUP_ENTRY' });

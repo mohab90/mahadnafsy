@@ -1,6 +1,6 @@
 // One request on the certificates desk: the client, the certificate, the money and the stage, side by side on a wide screen and stacked on a phone —
 // nothing hidden behind a sideways scroll.
-import { CreditCard, ExternalLink, Pencil, Trash2 } from 'lucide-react';
+import { CreditCard, ExternalLink, Pencil, Trash2, Truck, Warehouse } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
@@ -20,9 +20,11 @@ type Props = {
   canManage: boolean; canDelete: boolean;
   onStatus: (status: CertStatus) => void;
   onComplete: () => void; onEdit: () => void; onRemove: () => void;
+  /** «في المخزن» sets the state at once; «في الشحن» opens the dialog that takes the address and the governorate. */
+  onWarehouse: () => void; onShip: () => void;
 };
 
-export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canManage, canDelete, onStatus, onComplete, onEdit, onRemove }: Props) {
+export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canManage, canDelete, onStatus, onComplete, onEdit, onRemove, onWarehouse, onShip }: Props) {
   const navigate = useNavigate();
   const meta = statusMetaOf(row);
   const missing = missingCertData(row);
@@ -59,6 +61,17 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
               : <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-500">الكورس —</span>}
             <span className={`rounded-full px-2 py-0.5 ${row.feePaid ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}`}>{row.feePaid ? '✓' : '✗'} رسوم الشهادة</span>
           </div>
+          {/* The price of the course this certificate is for, and what the client has paid towards it (the server's: course money only, never the certificate's). */}
+          {row.coursePaid && (
+            <div className="text-[11px] font-bold text-gray-600" data-testid="cert-course-money">
+              سعر الكورس {num(row.coursePaid.price)} — دفع {num(row.coursePaid.paid)} {row.currency}
+            </div>
+          )}
+          {row.status === 'shipped' && (row.governorate || row.shippingAddress) && (
+            <div className="rounded-lg bg-cyan-50 px-2 py-1 text-[11px] text-cyan-900" data-testid="cert-shipping-info">
+              <b>{row.governorate || '—'}</b>{row.shippedAt ? ` — اتبعتت ${cairoDay(row.shippedAt)}` : ''}<span className="block text-cyan-800">{row.shippingAddress}</span>
+            </div>
+          )}
           {!row.nameAr && !row.nameEn && row.nameSuggested ? (
             <div className="text-gray-800">{row.nameSuggested} <span className="text-[10px] text-gray-400">(من اسم العميل)</span></div>
           ) : !row.nameAr && !row.nameEn ? (
@@ -130,6 +143,14 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
               className={`max-w-full rounded-lg border-0 px-2 py-1 text-[11px] font-bold ${meta.badge} disabled:opacity-50`} aria-label="حالة الشهادة">
               {PAID_STAGES.map(stage => <option key={stage} value={stage}>{STATUS_META[stage].label}</option>)}
             </select>
+          )}
+          {!UNPAID.includes(row.status) && (
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" disabled={busy || row.status === 'in_warehouse'} onClick={onWarehouse} data-testid="cert-warehouse"
+                className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold disabled:opacity-60 ${row.status === 'in_warehouse' ? 'border-slate-400 bg-slate-200 text-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}><Warehouse size={11} /> في المخزن</button>
+              <button type="button" disabled={busy} onClick={onShip} data-testid="cert-ship"
+                className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold disabled:opacity-60 ${row.status === 'shipped' ? 'border-cyan-400 bg-cyan-100 text-cyan-800' : 'border-cyan-300 text-cyan-700 hover:bg-cyan-50'}`}><Truck size={11} /> في الشحن</button>
+            </div>
           )}
           {!UNPAID.includes(row.status) && back && (
             <button type="button" disabled={busy} onClick={() => onStatus(back)}

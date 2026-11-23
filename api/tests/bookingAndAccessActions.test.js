@@ -131,7 +131,7 @@ test('there is one payment screen, and every booking button opens it', () => {
   // would have lost the printed slip it takes for every cash payment.
   const modal = codeOnly(paymentModalSource());
   // Every save ends in finishWith: the receipt (with the branch's number), else the dialog closes.
-  assert.ok(modal.includes('if (payload) setPrintData(receiptNo ? { ...payload, receiptNo } : payload);'));
+  assert.ok(modal.includes('if (payload) setPrintData({ ...payload, ...(receiptNo ? { receiptNo } : {}), ...(incomeNo ? { incomeNo } : {}) });'));
   assert.ok(modal.includes('else onClose();'));
   assert.equal((modal.match(/finishWith\(printPayload\);/g) || []).length, 3, 'all three ways a booking is saved end the same way');
   
