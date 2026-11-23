@@ -261,7 +261,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
     const working = busy === item.id;
     const show = rowButtons(item, { staffId: currentStaff ? String(currentStaff.id) : null });
     return (
-      <div className="flex flex-nowrap items-center gap-1" onClick={event => event.stopPropagation()}>
+      <div className="flex flex-wrap md:flex-nowrap items-center gap-1" onClick={event => event.stopPropagation()}>
         <button onClick={() => void openDetail(item)} className={`${btn} bg-slate-800 text-white hover:bg-slate-900`}>
           <MessageSquare size={10} /> {show.openLabel}
         </button>

@@ -186,7 +186,7 @@ export function IncomingTransfersTable({ ledger, canLink, onLink, onAdd, canMana
                       : <span className="rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">متاح للربط</span>}
                   </td>
                   <td className="px-3 py-2.5 text-center">
-                    <div className="flex flex-nowrap items-center justify-center gap-1">
+                    <div className="flex flex-wrap md:flex-nowrap items-center justify-center gap-1">
                       {canLink && !transfer.paymentId && (
                         <button type="button" onClick={() => onLink(transfer)} title="ربط بدفعة عميل"
                           className="rounded-lg bg-violet-600 px-2 py-1 text-[10px] font-bold text-white transition hover:bg-violet-700">🔗 ربط</button>

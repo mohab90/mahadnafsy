@@ -45,7 +45,7 @@ export function RatingsTable({ rows, canDelete, onOpenClient, onRemove }: {
                   <div className="text-[10px] text-slate-400">{cairoDay(row.at)}</div>
                 </td>
                 <td className="px-3 py-2">
-                  <div className="flex flex-nowrap items-center gap-1">
+                  <div className="flex flex-wrap md:flex-nowrap items-center gap-1">
                     <button onClick={() => onOpenClient(row)} className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:bg-slate-100"><ExternalLink size={10} /> الملف</button>
                     {canDelete && <button onClick={() => onRemove(row)} className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-md border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-700 hover:bg-red-100"><Trash2 size={10} /> حذف</button>}
                   </div>

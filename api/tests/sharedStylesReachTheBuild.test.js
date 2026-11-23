@@ -36,7 +36,7 @@ test('the classes that sized the dialog live only in shared/', () => {
   // If these ever move into the app folders the glob is no longer load-bearing,
   // and this test should be revisited rather than deleted.
   const modal = read(path.join('shared', 'ui', 'Modal.tsx'));
-  for (const cls of ['sm:max-w-2xl', 'max-h-[95vh]', 'rounded-t-3xl']) {
+  for (const cls of ['sm:max-w-2xl', 'max-h-[95dvh]', 'rounded-t-3xl']) {
     assert.ok(modal.includes(cls), `Modal no longer composes ${cls}`);
   }
   // And the sizes are built from a table, which is why a scanner has to read

@@ -43,7 +43,7 @@ export function ClientsAtRiskPanel() {
                       <div className="flex flex-wrap gap-1">{row.reasons.map(reason => <span key={reason} className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">{reason}</span>)}</div>
                     </td>
                     <td className="px-3 py-2">
-                      <div className="flex flex-nowrap items-center gap-1">
+                      <div className="flex flex-wrap md:flex-nowrap items-center gap-1">
                         {wa && <a href={wa} target="_blank" rel="noreferrer" title="واتساب" className="grid h-6 w-6 place-items-center rounded-md border border-gray-200 bg-white hover:bg-gray-900 hover:text-white"><WhatsAppIcon size={12} /></a>}
                         <button onClick={() => navigate(`/client/${row.subscriberId}`)} className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-gray-600 hover:bg-gray-100"><ExternalLink size={10} /> الملف</button>
                       </div>

@@ -123,7 +123,7 @@ export default function MessagesBell({
   return (
     <div className="relative flex-shrink-0" ref={boxRef}>
       <button type="button" onClick={toggle} title="المراسلات"
-        className="relative w-8 h-8 rounded-xl bg-gray-100 hover:bg-sky-50 hover:text-sky-600 text-gray-500 grid place-items-center transition">
+        className="relative w-10 h-10 md:w-8 md:h-8 rounded-xl bg-gray-100 hover:bg-sky-50 hover:text-sky-600 text-gray-500 grid place-items-center transition">
         <MessageSquare size={15} />
         {unread > 0 && (
           <span className="absolute -top-1 -right-1 rounded-full bg-red-500 text-white font-bold grid place-items-center leading-none w-4 h-4 text-[9px]">

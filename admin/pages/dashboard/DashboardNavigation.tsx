@@ -106,7 +106,7 @@ const barButtonClass = (active: boolean) => `flex items-center gap-1 px-2 py-1.5
   active ? 'bg-primary-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`;
 const menuRowClass = (active: boolean) => `w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold transition text-right ${
   active ? 'bg-primary-600 text-white' : 'text-gray-600 hover:bg-primary-50 hover:text-primary-700'}`;
-const iconButtonClass = 'relative w-8 h-8 rounded-xl bg-gray-100 hover:bg-primary-50 hover:text-primary-600 text-gray-500 grid place-items-center transition';
+const iconButtonClass = 'relative w-10 h-10 md:w-8 md:h-8 rounded-xl bg-gray-100 hover:bg-primary-50 hover:text-primary-600 text-gray-500 grid place-items-center transition';
 
 /**
  * The institute's mark — the roundel, not the wordmark. institute.logo is the
@@ -118,7 +118,7 @@ function BrandMark() {
   const { content } = useSiteData();
   const logoUrl = (content['institute.favicon'] || content['institute.logo'] || '').trim();
   return (
-    <div className="flex items-center flex-shrink-0">
+    <div className="hidden md:flex items-center flex-shrink-0">
       {logoUrl ? (
         <img src={logoUrl} alt={content['institute.name'] || 'معهد الدراسات النفسية'} className="h-10 w-10 object-contain" />
       ) : (
@@ -143,7 +143,7 @@ function ProfileIconButton({ activeTab, setActiveTab }: { activeTab: TabKey; set
   return (
     <button type="button" onClick={() => setActiveTab('staff_home')} title="ملفي" aria-label="ملفي"
       aria-current={active ? 'page' : undefined}
-      className={`w-8 h-8 rounded-xl grid place-items-center transition ${
+      className={`w-10 h-10 md:w-8 md:h-8 rounded-xl grid place-items-center transition ${
         active ? 'bg-primary-600 text-white' : 'bg-gray-100 hover:bg-primary-50 hover:text-primary-600 text-gray-500'}`}>
       <UserCog size={15} />
     </button>
@@ -221,11 +221,11 @@ function CompactRoleNav({
   const pick = (key: TabKey) => { setActiveTab(key); setMenuOpen(false); };
   return (
     <nav className="sticky top-3 z-40 mb-4" dir="rtl">
-      <div className="flex items-center gap-2 bg-white/95 backdrop-blur border border-gray-200 rounded-2xl px-3 py-2 shadow-sm">
+      <div className="flex flex-wrap md:flex-nowrap items-center gap-1 md:gap-2 bg-white/95 backdrop-blur border border-gray-200 rounded-2xl px-2 md:px-3 py-2 shadow-sm">
         <BrandMark />
-        <div className="md:hidden flex-1 min-w-0">
+        <div className="md:hidden flex-1 basis-10 min-w-0">
           <button type="button" onClick={() => setMenuOpen(open => !open)} aria-expanded={menuOpen} aria-label="القائمة"
-            className={`w-9 h-9 grid place-items-center rounded-xl transition ${menuOpen ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-100'}`}>
+            className={`w-10 h-10 md:w-9 md:h-9 grid place-items-center rounded-xl transition ${menuOpen ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-100'}`}>
             <Menu size={20} />
           </button>
         </div>
@@ -242,9 +242,9 @@ function CompactRoleNav({
           })}
           {extraTabsSlot}
         </div>
-        <div className="w-px h-5 bg-gray-200 flex-shrink-0 mx-0.5" />
+        <div className="hidden md:block w-px h-5 bg-gray-200 flex-shrink-0 mx-0.5" />
         {currentStaff && (
-          <div className="flex items-center gap-1.5 flex-shrink-0">
+          <div className="contents md:flex md:items-center md:gap-1.5 md:flex-shrink-0">
             {salesDataLoading && <span className="w-4 h-4 border-2 border-t-transparent border-primary-400 rounded-full animate-spin" />}
             {canUseGlobalSearch(false, currentStaff) && <GlobalSearch className={iconButtonClass} />}
             <ProfileIconButton activeTab={activeTab} setActiveTab={setActiveTab} />
@@ -255,7 +255,7 @@ function CompactRoleNav({
             </button>
             <MessagesBell mode="staff" notify={notify} />
             {extraHeaderButtons}
-            <button onClick={signOut} className="w-8 h-8 rounded-xl bg-red-50 hover:bg-red-100 text-red-500 hover:text-red-700 grid place-items-center transition" title="تسجيل الخروج">
+            <button onClick={signOut} className="w-10 h-10 md:w-8 md:h-8 rounded-xl bg-red-50 hover:bg-red-100 text-red-500 hover:text-red-700 grid place-items-center transition" title="تسجيل الخروج">
               <LogOut size={14} />
             </button>
           </div>
@@ -380,7 +380,7 @@ export function DashboardNavigation(props: Props) {
           // at z-50 and above, and a nav over those would cover every one.
           <div className="sticky top-3 z-40 mb-4" dir="rtl">
             {/* Single bar */}
-            <div className="flex items-center gap-2 bg-white/95 backdrop-blur border border-gray-200 rounded-2xl px-3 py-2 shadow-sm">
+            <div className="flex flex-wrap md:flex-nowrap items-center gap-1 md:gap-2 bg-white/95 backdrop-blur border border-gray-200 rounded-2xl px-2 md:px-3 py-2 shadow-sm">
               {/* Brand — the institute's own mark and nothing else.
                   This was a shield glyph, «لوحة الإدارة» and a pulsing «متصل»
                   under it: three lines telling somebody already inside the
@@ -390,7 +390,7 @@ export function DashboardNavigation(props: Props) {
               <BrandMark />
 
               {/* The phone's way in: the whole menu, opened downwards. */}
-              <div className="md:hidden flex-1 min-w-0">
+              <div className="md:hidden flex-1 basis-10 min-w-0">
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(open => !open)}
@@ -399,7 +399,7 @@ export function DashboardNavigation(props: Props) {
                   // The icon alone: the five controls leave a phone about thirty
                   // pixels beside it, and the section's name cut to «نظر…» said
                   // less than nothing.
-                  className={`w-9 h-9 grid place-items-center rounded-xl transition ${
+                  className={`w-10 h-10 md:w-9 md:h-9 grid place-items-center rounded-xl transition ${
                     mobileMenuOpen ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-100'}`}
                 >
                   <Menu size={20} />
@@ -433,21 +433,21 @@ export function DashboardNavigation(props: Props) {
                 })}
               </div>
 
-              <div className="w-px h-5 bg-gray-200 flex-shrink-0 mx-0.5" />
+              <div className="hidden md:block w-px h-5 bg-gray-200 flex-shrink-0 mx-0.5" />
 
               {/* Controls */}
-              <div className="flex items-center gap-1.5 flex-shrink-0">
+              <div className="contents md:flex md:items-center md:gap-1.5 md:flex-shrink-0">
                 {currentStaff && LECTURER_ROLES.includes(currentStaff.role) && (
                   <button
                     onClick={() => navigate('/lecturer-portal')}
-                    className="w-8 h-8 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 grid place-items-center transition"
+                    className="w-10 h-10 md:w-8 md:h-8 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 grid place-items-center transition"
                     title="بوابة المحاضر — لايفاتي ومواعيدي وأرباحي"
                   >
                     <UserCheck size={15} />
                   </button>
                 )}
                 {canUseGlobalSearch(isAdmin, currentStaff) && (
-                  <GlobalSearch className="w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 grid place-items-center transition" />
+                  <GlobalSearch className="w-10 h-10 md:w-8 md:h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 grid place-items-center transition" />
                 )}
                 <ProfileIconButton activeTab={activeTab} setActiveTab={setActiveTab} />
                 {/* Staff messages used to be visible one employee at a time,
@@ -469,7 +469,7 @@ export function DashboardNavigation(props: Props) {
                   onRetry={refreshNotifs}
                 />
                 <button onClick={signOut}
-                  className="w-8 h-8 rounded-xl bg-red-50 hover:bg-red-100 text-red-500 hover:text-red-700 grid place-items-center transition"
+                  className="w-10 h-10 md:w-8 md:h-8 rounded-xl bg-red-50 hover:bg-red-100 text-red-500 hover:text-red-700 grid place-items-center transition"
                   title="تسجيل الخروج">
                   <LogOut size={14} />
                 </button>

@@ -26,7 +26,7 @@ export function DaqqiScheduleHeader({
         <CalendarDays size={18} className="text-primary-500" />
         جدول كورسات {physicalBranch.label}
       </h3>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="flex rounded-xl border border-gray-200 overflow-hidden">
           <button
             onClick={() => setView('table')}

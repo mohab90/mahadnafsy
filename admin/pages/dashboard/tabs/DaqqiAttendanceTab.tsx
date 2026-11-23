@@ -138,7 +138,7 @@ export default function DaqqiAttendanceTab({ notify }: { notify: (msg: string, t
               {/* Round header row */}
               <button
                 onClick={() => toggleExpand(round.id)}
-                className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition text-right">
+                className="w-full flex flex-wrap md:flex-nowrap items-center gap-x-3 gap-y-1.5 px-4 py-3 hover:bg-gray-50 transition text-right">
                 <span className="text-gray-400">
                   {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                 </span>

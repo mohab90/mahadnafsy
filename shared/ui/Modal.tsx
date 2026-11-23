@@ -111,8 +111,8 @@ const BACKDROP: Record<ModalAlign, string> = {
 };
 
 const PANEL: Record<ModalAlign, string> = {
-  center: 'rounded-2xl max-h-[90vh]',
-  sheet: 'rounded-t-3xl sm:rounded-2xl max-h-[95vh]',
+  center: 'rounded-2xl max-h-[90dvh]',
+  sheet: 'rounded-t-3xl sm:rounded-2xl max-h-[95dvh]',
   drawer: 'h-full rounded-l-2xl',
 };
 
@@ -178,7 +178,7 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label="إغلاق"
-                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition ${CLOSE_TONE[tone]}`}
+                className={`w-10 h-10 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 transition ${CLOSE_TONE[tone]}`}
               >
                 <X size={16} />
               </button>
@@ -190,7 +190,7 @@ export function Modal({
         <div className={`overflow-y-auto grow ${bodyClassName}`}>{children}</div>
 
         {footer && (
-          <div className="px-5 py-3 border-t border-gray-100 bg-gray-50 shrink-0 flex items-center gap-2 justify-end">
+          <div className="px-5 py-3 border-t border-gray-100 bg-gray-50 shrink-0 flex flex-wrap items-center gap-2 justify-end">
             {footer}
           </div>
         )}
