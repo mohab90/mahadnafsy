@@ -181,7 +181,7 @@ router.get('/api/admin/leads/board', requireAuth, requireAdminOrStaff, requirePe
   } catch (e) { logger.error('[leads-board]', e.message); sendRouteError(res, e); }
 });
 
-// GET /api/admin/leads/pool?view=localNew|dawli|archive[&reason=waiting|closed|archived|hidden]
+// GET /api/admin/leads/pool?view=localNew|dawli|archive|followUp[&reason=waiting|closed|archived|hidden]
 // One pool tab's leads (lib/leadPoolFilter.js) instead of every lead for the
 // browser to filter. «محلي جديد» holds every lead nobody is working — waiting,
 // closed without a rep, archived, hidden — and `reason` narrows it to one of
@@ -193,13 +193,13 @@ router.get('/api/admin/leads/pool', requireAuth, requireAdminOrStaff, requirePer
   try {
     const view = String(req.query.view || '');
     const filter = leadPoolFilter(view, { reason: req.query.reason });
-    if (!filter) return res.status(400).json({ error: 'view must be localNew, dawli or archive' });
+    if (!filter) return res.status(400).json({ error: 'view must be localNew, dawli, archive or followUp' });
     const accessScope = leadScope(req, 'l');
     if (accessScope.none) return res.json({ rows: [], total: 0, truncated: false, breakdown: null });
     // The pools are the desk's. A rep's own hidden and archived leads would
     // otherwise come back to them through «محلي جديد».
     const role = String(req.staffRecord?.role || '').toLowerCase();
-    if (!req.isSuperAdmin && ['sales', 'collection'].includes(role) && view === 'localNew') {
+    if (!req.isSuperAdmin && ['sales', 'collection'].includes(role) && ['localNew', 'followUp'].includes(view)) {
       return res.json({ rows: [], total: 0, truncated: false, breakdown: null });
     }
     const where = `${accessScope.sql}${filter.sql}`;
@@ -221,7 +221,7 @@ router.get('/api/admin/leads/pool', requireAuth, requireAdminOrStaff, requirePer
            LEFT JOIN staff cs ON cs.id = l.assigned_cs_id AND cs.tenant_id = l.tenant_id
           WHERE l.tenant_id = ?${where}
           ORDER BY l.created_at DESC, l.id DESC LIMIT ${POOL_LIMIT}`, [...POOL_REASON_COLUMN.params, req.tenantId, ...whereParams]),
-      view !== 'archive' && !countOnly ? poolBreakdown(pool, req.tenantId, accessScope, view) : null,
+      !['archive', 'followUp'].includes(view) && !countOnly ? poolBreakdown(pool, req.tenantId, accessScope, view) : null,
     ]);
     const total = Number(countRow?.total || 0);
     // The rows' own communication_count carries the number the tables show; the

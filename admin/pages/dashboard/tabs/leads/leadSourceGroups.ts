@@ -45,7 +45,16 @@ export { TERMINAL_LEAD_STATUSES };
 type PoolLead = {
   hidden?: boolean; assignedSalesId?: string | null; assignedCsId?: string | null; source?: string | null;
   status?: string | null; branch?: string | null; phone?: string | null; email?: string | null;
+  /** The lead carries a leaver's mark (followup_pool_at) — see isFollowUpLead. */
+  inFollowUpPool?: boolean;
 };
+
+/**
+ * «داتا متابعة»: handed back by an employee who left, and nobody has taken it — the mark, no rep, no officer, shown, and still open. Such a lead is in that tab and in none
+ * of the others (poolReasonOf says null for it). The server's copy is api/lib/leadPoolFilter.js FOLLOW_UP.
+ */
+export const isFollowUpLead = (lead: PoolLead): boolean => Boolean(lead.inFollowUpPool) && !lead.hidden
+  && !lead.assignedSalesId && !lead.assignedCsId && !TERMINAL_LEAD_STATUSES.has(String(lead.status || '').trim().toLowerCase());
 
 /**
  * Why a lead is in «محلي جديد» (or, abroad, «داتا سعودي»), or null when it is not:
@@ -66,6 +75,7 @@ export type PoolReason = 'waiting' | 'closed' | 'archived' | 'hidden';
 
 export const poolReasonOf = (lead: PoolLead): PoolReason | null => {
   const status = String(lead.status || '').trim().toLowerCase();
+  if (isFollowUpLead(lead)) return null;
   if (CONVERTED_LEAD_STATUSES.has(status)) return null;
   if (lead.hidden) return String(lead.phone || '').trim() || String(lead.email || '').trim() ? 'hidden' : null;
   if (isArchiveSource(lead.source)) return null;

@@ -1,9 +1,9 @@
 import type { ElementType } from 'react';
-import { AlarmClock, Archive, Columns, FileText, Globe, UserX, Users } from 'lucide-react';
+import { AlarmClock, Archive, Columns, Database, FileText, Globe, UserX, Users } from 'lucide-react';
 
 export type SubTabKey =
   | 'pipeline' | 'table' | 'communications' | 'reminders' | 'quotes'
-  | 'performance' | 'duplicates' | 'localNew' | 'dawliNew' | 'dawliOld' | 'archive'
+  | 'performance' | 'duplicates' | 'localNew' | 'dawliNew' | 'dawliOld' | 'archive' | 'followUp'
   | 'pipelineSettings';
 
 interface LeadSubTabsProps {
@@ -12,6 +12,8 @@ interface LeadSubTabsProps {
   /** Follow-ups due today or earlier and not done — each lead once. */
   overdueCount: number;
   unassignedCount?: number;
+  /** What «داتا متابعة» holds: a leaver's leads nobody has taken. */
+  followUpCount?: number;
   setSubTab: (tab: SubTabKey) => void;
 }
 
@@ -20,6 +22,7 @@ export function LeadSubTabs({
   isSalesOnly,
   overdueCount,
   unassignedCount = 0,
+  followUpCount = 0,
   setSubTab,
 }: LeadSubTabsProps) {
   // What is waiting on the «المتابعات» screen: follow-ups due by today. It used
@@ -44,6 +47,9 @@ export function LeadSubTabs({
     // lands here too (useLeadSubTab).
     ['dawliOld', 'داتا سعودي', Globe],
     ['archive', 'محلي قديم', Archive],
+    // «داتا متابعة» — last: the leads an employee who left handed back, for the manager to distribute. It was a page of its own in the sales menu; it lists with the
+    // same table and the same distribution as «محلي جديد», and a lead is in one of the two, never both (api/lib/leadPoolFilter.js).
+    ...(!isSalesOnly ? [['followUp', 'داتا متابعة', Database] as [SubTabKey, string, ElementType]] : []),
     // 'إعداد المراحل' (pipelineSettings) and 'مراجعة التكرار' (duplicates) are
     // reached from the الإعدادات menu (LeadsTabHeader), not from here.
   ];
@@ -51,7 +57,7 @@ export function LeadSubTabs({
   return (
     <>
       {tabs.map(([tab, label, Icon]) => {
-        const badge = tab === 'reminders' ? alertCount : tab === 'localNew' ? unassignedCount : 0;
+        const badge = tab === 'reminders' ? alertCount : tab === 'localNew' ? unassignedCount : tab === 'followUp' ? followUpCount : 0;
         return (
           <button type="button" key={tab} onClick={() => setSubTab(tab)}
             className={`relative flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${

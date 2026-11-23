@@ -54,7 +54,6 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   sales_team: [], // the server's per-rep report alone; no lead table, no fallback to count from it
   staff_performance: [], // the server's per-rep figures alone (GET /api/admin/leads/staff-performance); no page of leads to count from
   sales_daqqi_schedule: [],
-  sales_follow_up_pool: [], // the pool is the server's (GET /api/admin/follow-up-pool); no page of leads or clients is read
   marketing_hub: ['discounts', 'automationWorkflows'], // the audiences («الشرائح») are the server's (GET /api/admin/leads/segments); the overview its own aggregate
   campaigns: [], // the messaging hub reads its own server routes
   online_hub: [],

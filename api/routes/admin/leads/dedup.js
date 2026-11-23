@@ -132,7 +132,7 @@ router.post('/api/admin/leads/move-to-archive', requireAuth, requireAdmin, requi
     // cut-off is the start of that Cairo day, since created_at is a UTC instant.
     const archive = excludeArchiveSourcesSql('source');
     const openStatuses = [...LEAD_STATUSES].filter(isOpenLeadStatus);
-    let unassignedPool = `hidden=0 AND (assigned_sales_id IS NULL OR assigned_sales_id='') AND (assigned_cs_id IS NULL OR assigned_cs_id='')
+    let unassignedPool = `hidden=0 AND followup_pool_at IS NULL AND (assigned_sales_id IS NULL OR assigned_sales_id='') AND (assigned_cs_id IS NULL OR assigned_cs_id='')
       AND status IN (${openStatuses.map(() => '?').join(',')})
       AND COALESCE(branch,'') NOT IN ('ONLINE_ABROAD','ONLINE_SAUDI') AND COALESCE(source,'') NOT LIKE 'دولي%'${archive.sql}`;
     const params = [...openStatuses, ...archive.params];

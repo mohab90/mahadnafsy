@@ -4,7 +4,7 @@ import type { LeadItem } from '../../../../types';
 import type { PoolBreakdown, PoolReason } from './leadSourceGroups';
 
 /**
- * One pool tab's leads — «محلي جديد», «داتا سعودي», «محلي قديم» — as the
+ * One pool tab's leads — «محلي جديد», «داتا سعودي», «محلي قديم», «داتا متابعة» — as the
  * server filters them (GET /admin/leads/pool, api/lib/leadPoolFilter.js).
  *
  * These tabs used to download every lead and filter the array here. Past the
@@ -14,7 +14,7 @@ import type { PoolBreakdown, PoolReason } from './leadSourceGroups';
  * narrows it to one kind (waiting, closed, archived, hidden) and `breakdown`
  * counts each.
  */
-type LeadPoolView = 'localNew' | 'dawli' | 'archive';
+type LeadPoolView = 'localNew' | 'dawli' | 'archive' | 'followUp';
 
 type PoolResponse = { rows: LeadItem[]; total: number; truncated: boolean; breakdown: PoolBreakdown | null };
 
@@ -22,6 +22,7 @@ export function poolViewOf(subTab: string): LeadPoolView | null {
   if (subTab === 'localNew') return 'localNew';
   if (subTab === 'dawliOld' || subTab === 'dawliNew') return 'dawli';
   if (subTab === 'archive') return 'archive';
+  if (subTab === 'followUp') return 'followUp';
   return null;
 }
 
@@ -69,18 +70,20 @@ export function useLeadPool(view: LeadPoolView | null, reason: PoolReason | null
 }
 
 /**
- * The «محلي جديد» badge, shown on every CRM tab: the server's count of the
- * leads waiting for a rep — the ones a distribution would hand out — not the
- * archived and hidden ones the tab also keeps. `refreshKey` re-asks after
- * anything that changes the pool.
+ * A pool tab's badge, shown on every CRM tab: the server's count of its leads.
+ * «محلي جديد» counts the ones waiting for a rep — the ones a distribution would
+ * hand out — not the archived and hidden ones the tab also keeps; «داتا متابعة»
+ * counts its whole list. `refreshKey` re-asks after anything that changes the
+ * pool, and `enabled` leaves the request out for a viewer who has no such tab.
  */
-export function useLocalNewCount(refreshKey: unknown) {
+export function usePoolCount(view: 'localNew' | 'followUp', refreshKey: unknown, enabled = true) {
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
+    if (!enabled) return undefined;
     let alive = true;
-    mysqlAdmin.adminGet<{ total: number }>('/admin/leads/pool?view=localNew&reason=waiting&countOnly=1')
+    mysqlAdmin.adminGet<{ total: number }>(`/admin/leads/pool?view=${view}${view === 'localNew' ? '&reason=waiting' : ''}&countOnly=1`)
       .then(result => { if (alive) setCount(result.total); }, () => { /* the badge falls back to what is loaded */ });
     return () => { alive = false; };
-  }, [refreshKey]);
+  }, [view, refreshKey, enabled]);
   return count;
 }

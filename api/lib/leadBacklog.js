@@ -19,7 +19,7 @@ const WINDOW_DAYS = 7;
 async function assignLeadBacklog(tenantId) {
   const [leads] = await pool.query(
     `SELECT id, branch, source, interested_course_ids_json, crm_json FROM leads
-      WHERE tenant_id=? AND deleted_at IS NULL AND hidden=0 AND status='new' AND assigned_sales_id IS NULL
+      WHERE tenant_id=? AND deleted_at IS NULL AND hidden=0 AND status='new' AND assigned_sales_id IS NULL AND followup_pool_at IS NULL
         AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
       ORDER BY created_at DESC LIMIT 300`, [tenantId, WINDOW_DAYS]);
   const byBranch = new Map();
@@ -57,7 +57,7 @@ async function runLeadBacklog(now = new Date()) {
   if (!(hour >= 9 && hour < 21)) return;
   const [tenants] = await pool.query(
     `SELECT DISTINCT tenant_id FROM leads
-      WHERE deleted_at IS NULL AND status='new' AND assigned_sales_id IS NULL
+      WHERE deleted_at IS NULL AND status='new' AND assigned_sales_id IS NULL AND followup_pool_at IS NULL
         AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`, [WINDOW_DAYS]);
   for (const { tenant_id: tenantId } of tenants) {
     await assignLeadBacklog(tenantId).catch(error => logger.warn('backlog run failed', { tenantId, err: error.message }));
