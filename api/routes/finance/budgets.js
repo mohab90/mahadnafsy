@@ -22,6 +22,7 @@ const { loadExpenseCategories, expenseCategoryLabel } = require('../../lib/expen
 const { hasPermission } = require('../../constants/permissions');
 const { boxOf, loadBoxCatalog } = require('../../lib/boxCatalog');
 const { isDokkiCashBox } = require('../../lib/paymentApprovalPolicy');
+const { ownBranchBoxOnly } = require('../../lib/branchBooks');
 const { GENERAL, archivedKeys, boxStatement, listBoxes, mergeBoxes, recentEvents, removeBox, resetAll, resetBox, setBoxBalance, setTotalBalance, totalOf } = require('../../lib/boxBalances');
 const { PARTNERS, listWithdrawals, voidWithdrawal, withdraw } = require('../../lib/boxWithdrawals');
 
@@ -272,7 +273,7 @@ router.get('/api/admin/finance/box-options', requireAuth, requireAdminOrStaff, r
     } catch { seesBalances = false; }
     const { boxes: every } = await listBoxes(pool, { tenantId: req.tenantId });
     // The review item is not a box money can be taken from.
-    const options = every.filter(box => !box.review).map(box => ({ method: box.method, currency: box.currency, balance: seesBalances ? box.balance : null, unlisted: box.unlisted }));
+    const options = every.filter(box => !box.review && ownBranchBoxOnly(req, box)).map(box => ({ method: box.method, currency: box.currency, balance: seesBalances ? box.balance : null, unlisted: box.unlisted }));
     res.json(options.sort((a, b) => a.method.localeCompare(b.method, 'ar') || a.currency.localeCompare(b.currency)));
   } catch (e) {
     logger.error('[finance/box-options]', e.message);

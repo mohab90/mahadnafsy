@@ -14,6 +14,8 @@ const { canonicalChannel, isDokkiVisa } = require('./paymentChannels');
 const { isDokkiCashBox } = require('./paymentApprovalPolicy');
 const { MANAGER_ROLES, PHYSICAL_BRANCHES } = require('./physicalBranches');
 
+const PHYSICAL_BRANCH_OF_ROLE = Object.fromEntries(Object.values(PHYSICAL_BRANCHES).map(branch => [branch.managerRole, branch.key]));
+
 const COURSE_MONEY = "(p.payment_type IS NULL OR UPPER(p.payment_type) <> 'CERTIFICATE')";
 const PAYMENT_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency = 'EGP' THEN p.amount ELSE 0 END)";
 const EXPENSE_EGP = "COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0))";
@@ -38,6 +40,25 @@ function boxKind(branch, method) {
   if (!name.includes(PHYSICAL_BRANCHES.TAGAMOA.label)) return null;
   if (CARD.test(name)) return 'visa';
   return WALLET_OR_BANK.test(name) ? null : 'cash';
+}
+
+/** The branch a manager is confined to, or null (the owner's and every other role's). */
+const managerBranch = req => (isBranchManager(req) ? PHYSICAL_BRANCH_OF_ROLE[String(req.staffRecord.role).toUpperCase()] : null);
+
+/** Whether `box` ({ method, currency }) is one a branch manager may pay from: his branch's own cash or visa box, in pounds. Everyone else: every box. */
+function ownBranchBoxOnly(req, box) {
+  const branch = managerBranch(req);
+  return !branch || (box.currency === 'EGP' && !!boxKind(branch, box.method));
+}
+
+/** Refuses, in Arabic, an expense a branch manager would pay from a box that is not his branch's own (the owner's accounts and other roles are not bound). */
+function assertOwnBranchBox(req, method, currency) {
+  if (ownBranchBoxOnly(req, { method, currency })) return;
+  const error = new Error('المصروف بيتصرف من خزنة فرعك بس (الكاش أو الفيزا)');
+  error.status = 403;
+  error.statusCode = 403;
+  error.code = 'BRANCH_MANAGER_OWN_BOX_ONLY';
+  throw error;
 }
 
 const FALLBACK_BOX = {
@@ -97,4 +118,4 @@ async function branchMonthSummary(tenantId, branch) {
   };
 }
 
-module.exports = { boxKind, branchMonthSummary, isBranchManager, monthBounds, refuseBranchManagers };
+module.exports = { assertOwnBranchBox, boxKind, ownBranchBoxOnly, branchMonthSummary, isBranchManager, monthBounds, refuseBranchManagers };
