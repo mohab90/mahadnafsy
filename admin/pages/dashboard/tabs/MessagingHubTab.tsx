@@ -17,7 +17,7 @@ const VIEWS: { key: View; label: string; icon: typeof Radio; hint: string }[] = 
   { key: 'inbox', label: 'صندوق الرسائل', icon: Inbox, hint: 'واتساب الشركة والماسنجر والانستجرام' },
   { key: 'mine', label: 'واتسابي', icon: MessageCircle, hint: 'اربط رقمك الشخصي' },
   { key: 'channels', label: 'قنوات المراسلة', icon: Radio, hint: 'أرقام الشركة والموظفين' },
-  { key: 'senders', label: 'الإرسال التلقائي', icon: Send, hint: 'رقم خدمة العملاء ورقم الدقي، ورسالة تأكيد الدفع' },
+  { key: 'senders', label: 'الإرسال التلقائي', icon: Send, hint: 'رقم خدمة العملاء ورقم الدقي، والرسايل اللي بتتبعت لوحدها' },
   { key: 'bot', label: 'البوت', icon: Bot, hint: 'رد آلي بالذكاء الاصطناعي من صندوق الرسائل' },
   { key: 'campaigns', label: 'حملات الواتساب', icon: Megaphone, hint: 'رسائل تسويقية مجدولة' },
   { key: 'audience', label: 'عملاء الصفحة', icon: Users, hint: 'اللي كلموا صفحة الفيسبوك والانستجرام، وإزاي توصلهم تاني' },
@@ -58,7 +58,7 @@ export default function MessagingHubTab({ notify }: { notify: NotifyFn }) {
       {view === 'inbox' && <TeamInboxTab notify={notify} />}
       {view === 'mine' && <MyWhatsappChannelPanel notify={notify} />}
       {view === 'channels' && <MessagingChannelsPanel notify={notify} />}
-      {view === 'senders' && <AutoSendersPanel notify={notify} />}
+      {view === 'senders' && <AutoSendersPanel notify={notify} onOpenChannels={() => setView('channels')} />}
       {view === 'campaigns' && <WhatsappCampaignsPanel notify={notify} />}
       {view === 'health' && <MessagesHealthPanel notify={notify} />}
       {view === 'bot' && <InboxBotPanel notify={notify} />}

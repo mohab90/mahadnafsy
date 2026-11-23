@@ -87,7 +87,8 @@ test('the admin chooses the two numbers and the message, and only a company numb
   const read = await app.call('GET', '/api/admin/messaging/senders', { session: admin });
   assert.equal(read.body.senders.dokkiChannelId, 'ch-paywa-dokki');
   assert.deepEqual(read.body.channels.map(row => row.id).sort(), ['ch-paywa-cs', 'ch-paywa-dokki']);
-  assert.match(read.body.senders.paymentConfirmed.template, /اتأكدت/, 'the default Arabic template');
+  assert.equal(read.body.senders.messages[0].id, 'payment-confirmed');
+  assert.match(read.body.senders.messages[0].templates[0].text, /اتأكدت/, 'the default Arabic template');
 });
 
 let activationToken;

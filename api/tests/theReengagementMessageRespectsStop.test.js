@@ -118,5 +118,5 @@ test('the scheduled jobs no longer send WhatsApp themselves', () => {
   const source = require('node:fs').readFileSync(require.resolve('../lib/scheduledJobHandlers'), 'utf8');
   assert.doesNotMatch(source, /sendWhatsApp\(/);
   assert.doesNotMatch(source, /installmentSentToday/, 'the in-memory Set a restart emptied is gone');
-  assert.match(source, /dedupeKey: `installment-reminder:\$\{subscriber\.id\}:\$\{dueDate\}:\$\{plan\.courseId \|\| ''\}`/);
+  assert.match(source, /const dedupeKey = `installment-reminder:\$\{subscriber\.id\}:\$\{dueDate\}:\$\{plan\.courseId \|\| ''\}`/);
 });

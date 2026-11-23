@@ -2,6 +2,7 @@
 // funnel of a campaign. Pure, so each is tested (api/tests/whatsappCampaignModelPinned.test.js). The audience itself is the server's: it is previewed before it is sent.
 import { cairoInputToUtc } from '../../../../../../shared/cairoDate';
 import type { WhatsappCampaign, WhatsappCampaignInput, MessagingChannel } from '../../../../../lib/mysqlapi';
+import { BRANCH_LABELS_AR } from '../../../../../../shared/branchLabels';
 import { templatePreview, type TemplateChoice } from '../CampaignTemplatePicker';
 
 export const STATUS_LABEL: Record<WhatsappCampaign['status'], string> = {
@@ -47,10 +48,12 @@ export type CampaignDraft = {
   // The company number on the official API sends approved templates only.
   mode: 'template' | 'text'; template: TemplateChoice;
   status: string; source: string; courseId: string;
+  // The branch of the audience («الدقي» sends from the Dokki number by default); empty: every branch.
+  branchId: string;
 };
 export const NEW_DRAFT: CampaignDraft = {
   name: '', messageTemplate: '', audience: 'leads', channelId: '', throttlePerMinute: 60, scheduledAt: '',
-  mode: 'template', template: null, status: '', source: '', courseId: '',
+  mode: 'template', template: null, status: '', source: '', courseId: '', branchId: '',
 };
 /** What a created campaign empties from the form: the campaign itself, not the channel, the audience or the pace the desk had chosen. */
 export const afterCreate = (draft: CampaignDraft): CampaignDraft => ({ ...draft, name: '', messageTemplate: '', scheduledAt: '', template: null, status: '', source: '', courseId: '' });
@@ -66,6 +69,7 @@ export function campaignRequest(draft: CampaignDraft): { error: string } | { pay
   if (draft.status.trim()) audienceFilter.status = draft.status.trim();
   if (draft.source.trim()) audienceFilter.source = draft.source.trim();
   if (draft.courseId) audienceFilter.courseId = draft.courseId;
+  if (draft.branchId) audienceFilter.branchId = draft.branchId;
   return {
     payload: {
       name: draft.name.trim(),
@@ -92,8 +96,30 @@ export function sendMessage(result: { scheduled?: boolean; total?: number; queue
     : `بتتبعت لـ ${people} شخص على دفعات — هتخلص خلال ${result.estimatedMinutes} دقيقة تقريباً`;
 }
 
-/** Channels a campaign may go out from: connected and switched on. */
-export const connectedChannelsOf = (channels: MessagingChannel[]): MessagingChannel[] => channels.filter(c => c.isConnected && c.is_active === 1);
+/** Channels a campaign may go out from: the company's own numbers, connected and switched on — never an employee's own WhatsApp. */
+export const connectedChannelsOf = (channels: MessagingChannel[]): MessagingChannel[] => channels.filter(c => c.isConnected && c.is_active === 1 && c.owner_staff_id == null);
+
+export const DOKKI_BRANCH_ID = 'branch-daqqi';
+/** The branches an audience can be limited to (the ids the leads and clients are filed under). */
+export const BRANCH_FILTER: { value: string; label: string }[] = [
+  { value: '', label: 'كل الفروع' },
+  { value: DOKKI_BRANCH_ID, label: BRANCH_LABELS_AR.DAQQI },
+  { value: 'branch-online-egypt', label: BRANCH_LABELS_AR.ONLINE_EGYPT },
+  { value: 'branch-online-saudi', label: BRANCH_LABELS_AR.ONLINE_SAUDI },
+  { value: 'branch-online-abroad', label: BRANCH_LABELS_AR.ONLINE_ABROAD },
+  { value: 'branch-tagamoa', label: BRANCH_LABELS_AR.TAGAMOA },
+];
+
+export type CampaignSenders = { customerServiceChannelId: string | null; dokkiChannelId: string | null };
+/** The number a campaign goes from when none is picked — the server's own rule: Dokki's number for Dokki's branch, customer service's for anyone else (null: the company's default). */
+export const defaultChannelId = (branchId: string, senders: CampaignSenders | null): string | null =>
+  (branchId === DOKKI_BRANCH_ID ? senders?.dokkiChannelId : senders?.customerServiceChannelId) || null;
+
+/** How a number is named in the «يتبعت من» choice: its name, its number and which of the two it is. */
+export function senderOptionLabel(channel: Pick<MessagingChannel, 'id' | 'label' | 'display_number'>, senders: CampaignSenders | null): string {
+  const role = channel.id === senders?.customerServiceChannelId ? 'رقم خدمة العملاء' : channel.id === senders?.dokkiChannelId ? 'رقم الدقي' : '';
+  return (role ? role + ' — ' : '') + channel.label + (channel.display_number ? ' (' + channel.display_number + ')' : '');
+}
 
 /**
  * How far the campaign got: queued → sent → delivered → read → replied, each as a share of who it was sent to. Delivered and read are WhatsApp's own

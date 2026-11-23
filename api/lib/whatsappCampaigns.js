@@ -24,6 +24,8 @@ const { toDialable } = require('./phoneNumber');
 const { filterSuppressed } = require('./marketingConsent');
 const outbox = require('./outbox');
 const logger = require('./logger');
+const channelsLib = require('./messagingChannels');
+const { readSenders } = require('./paymentConfirmedWhatsApp');
 
 // Above this a campaign is a data-export problem, not a message. The cap also
 // bounds the memory this holds while building the audience.
@@ -177,6 +179,31 @@ async function buildAudience({ tenantId, audience, filter = {}, limit = MAX_RECI
   };
 }
 
+// ── The number a campaign goes from (23 Nov 2026) ───────────────────────────────
+// Only a company number: customer service's, Dokki's, or another the company has connected — never a rep's own WhatsApp. A campaign
+// that names none goes from customer service's number, or from Dokki's when its audience is Dokki's branch.
+const DOKKI_BRANCH_ID = 'branch-daqqi';
+const refuse = message => Object.assign(new Error(message), { statusCode: 409 });
+
+/** The channel, when it is a company WhatsApp number (and, unless `connected` is false, switched on and connected); otherwise a refusal in Arabic. */
+async function assertCompanyChannel(tenantId, channelId, { connected = true } = {}, db = pool) {
+  const channel = await channelsLib.getChannelById(tenantId, channelId, db);
+  if (!channel || channel.kind !== 'whatsapp' || channel.owner_staff_id) {
+    throw refuse('الحملات بتتبعت من أرقام الشركة بس (خدمة العملاء أو الدقي أو رقم شركة تاني) — مش من رقم موظف');
+  }
+  if (connected && (!channel.is_active || channel.status !== 'connected')) throw refuse('رقم الإرسال المختار غير متصل — اختبره من «قنوات المراسلة» أو اختار رقم تاني');
+  return channel;
+}
+
+const isDokkiAudience = filter => filter?.branchId === DOKKI_BRANCH_ID;
+
+/** The number a campaign goes from: the one it names, else by its audience (Dokki's branch: Dokki's number; anyone else: customer service's); null: the company's default channel. */
+async function resolveCampaignChannel({ tenantId, channelId = null, filter = {} }, db = pool) {
+  if (channelId) return channelId;
+  const senders = await readSenders(tenantId, db);
+  return (isDokkiAudience(filter) ? senders.dokkiChannelId : senders.customerServiceChannelId) || null;
+}
+
 /**
  * Queue a campaign.
  *
@@ -185,6 +212,8 @@ async function buildAudience({ tenantId, audience, filter = {}, limit = MAX_RECI
  * mechanism that has to be maintained in parallel.
  */
 async function queueCampaign({ tenantId, campaign, recipients, channelId = null }, db = pool) {
+  // Refused before anything is queued, whoever calls: a rep's number or a disconnected one never carries a campaign.
+  if (channelId) await assertCompanyChannel(tenantId, channelId, {}, db);
   const perMinute = Math.max(MIN_THROTTLE, Math.min(Number(campaign.throttle_per_minute) || 60, MAX_THROTTLE));
   const gapMs = Math.ceil(60000 / perMinute);
   const startAt = campaign.scheduled_at ? new Date(campaign.scheduled_at).getTime() : Date.now();
@@ -200,6 +229,7 @@ async function queueCampaign({ tenantId, campaign, recipients, channelId = null 
       channel: 'whatsapp',
       recipient: person.dialable,
       payload: { message, ...(template ? { template } : {}), channelId, campaignId: campaign.id, category: 'broadcast' },
+      channelId,
       tenantId,
       // The stagger IS the throttle.
       sendAt: startAt + index * gapMs,
@@ -432,4 +462,7 @@ module.exports = {
   buildAudience,
   queueCampaign,
   recordSkipped,
+  assertCompanyChannel,
+  resolveCampaignChannel,
+  DOKKI_BRANCH_ID,
 };

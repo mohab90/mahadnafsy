@@ -16,7 +16,6 @@ const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
 const { tryJson } = require('../lib/helpers');
 const campaigns = require('../lib/whatsappCampaigns');
-const channelsLib = require('../lib/messagingChannels');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
 
@@ -158,6 +157,9 @@ router.post('/api/admin/whatsapp-campaigns', ...manage, async (req, res) => {
     if (!String(name || '').trim()) return res.status(400).json({ error: 'اسم الحملة مطلوب' });
     if (!String(messageTemplate || '').trim()) return res.status(400).json({ error: 'نص الرسالة مطلوب' });
     const template = readTemplate(req.body || {});
+    // A company number only; none named: customer service's, or Dokki's for Dokki's branch (lib/whatsappCampaigns.js).
+    if (channelId) await campaigns.assertCompanyChannel(req.tenantId, channelId, { connected: false });
+    const chosenChannel = await campaigns.resolveCampaignChannel({ tenantId: req.tenantId, channelId, filter: audienceFilter || {} });
 
     const id = uuidv4();
     await pool.query(
@@ -168,7 +170,7 @@ router.post('/api/admin/whatsapp-campaigns', ...manage, async (req, res) => {
       [
         id, req.tenantId, String(name).trim().slice(0, 200), String(messageTemplate).trim(),
         template.name, template.language, template.params,
-        channelId || null,
+        chosenChannel,
         ['leads', 'subscribers', 'all', 'manual', 'segment'].includes(audience) ? audience : 'leads',
         audienceFilter ? JSON.stringify(audienceFilter) : null,
         Math.max(campaigns.MIN_THROTTLE, Math.min(Number(throttlePerMinute) || 60, campaigns.MAX_THROTTLE)),
@@ -200,6 +202,7 @@ router.patch('/api/admin/whatsapp-campaigns/:id', ...manage, async (req, res) =>
     if (messageTemplate !== undefined) { sets.push('message_template=?'); params.push(String(messageTemplate).trim()); }
     if (audience !== undefined) { sets.push('audience=?'); params.push(audience); }
     if (audienceFilter !== undefined) { sets.push('audience_filter=?'); params.push(audienceFilter ? JSON.stringify(audienceFilter) : null); }
+    if (channelId) await campaigns.assertCompanyChannel(req.tenantId, channelId, { connected: false });
     if (channelId !== undefined) { sets.push('channel_id=?'); params.push(channelId || null); }
     if (throttlePerMinute !== undefined) {
       sets.push('throttle_per_minute=?');
@@ -289,15 +292,13 @@ router.post('/api/admin/whatsapp-campaigns/:id/send', ...manage, bulkOperationLi
       return res.status(409).json({ error: 'الحملة قيد الإرسال أو تم إرسالها' });
     }
 
-    // Refuse rather than fall back: an admin who picked a rep's WhatsApp and got
-    // the company number instead would only find out from a customer.
-    if (campaign.channel_id) {
-      const channel = await channelsLib.getChannelById(req.tenantId, campaign.channel_id, conn);
-      if (!channel || !channel.is_active || channel.status !== 'connected') {
-        await conn.rollback(); transactionStarted = false;
-        return res.status(409).json({ error: 'القناة المختارة غير متصلة — اختبرها أولاً' });
-      }
-    }
+    // Refuse rather than fall back: an admin who picked a number that is not connected, or is not the company's, and got another
+    // would only find out from a customer. A campaign that names none goes from customer service's number (Dokki's for Dokki's branch),
+    // kept on the campaign so its later pages go from the same one.
+    const filter = tryJson(campaign.audience_filter, {});
+    const channelId = await campaigns.resolveCampaignChannel({ tenantId: req.tenantId, channelId: campaign.channel_id, filter }, conn);
+    if (channelId) await campaigns.assertCompanyChannel(req.tenantId, channelId, {}, conn);
+    if (channelId && !campaign.channel_id) await conn.query('UPDATE whatsapp_campaigns SET channel_id=? WHERE id=? AND tenant_id=?', [channelId, campaign.id, req.tenantId]);
 
     // Refused before anything is queued: a closed category would have every
     // message dead-lettered on its first attempt, a campaign that "sent" nothing.
@@ -311,9 +312,8 @@ router.post('/api/admin/whatsapp-campaigns/:id/send', ...manage, bulkOperationLi
 
     // The first page now; the rest a page at a time while the queue runs (continueQueuedCampaigns) — everyone in the audience, not the
     // newest 20,000 (18 Nov 2026).
-    const filter = tryJson(campaign.audience_filter, {});
     const page = await campaigns.queueCampaignPage({
-      tenantId: req.tenantId, campaign: { ...campaign, filter }, channelId: campaign.channel_id,
+      tenantId: req.tenantId, campaign: { ...campaign, filter }, channelId,
     }, conn);
     if (!page.queued && !page.nextCursor) {
       await conn.rollback(); transactionStarted = false;
