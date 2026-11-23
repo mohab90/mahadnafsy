@@ -164,6 +164,15 @@ type DashboardMenuGroup = {
   items: DashboardMenuItem[];
 };
 
+/**
+ * Entries that stand on the bar by themselves, outside every group, for each account that may open them («حط زرار قاعدة العملاء بره», 23 Nov 2026): the
+ * client database is looked up all day, from every desk, and was one click deeper inside «الأونلاين». Drawn first on the management bar and on every role bar,
+ * on the desktop and in the phone menu.
+ */
+export const TOP_LEVEL_MENU_ITEMS: DashboardMenuItem[] = [
+  { key: 'client', label: 'قاعدة العملاء', icon: UserSearch },
+];
+
 export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
   {
     key: 'admin',
@@ -208,7 +217,6 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
     color: 'text-blue-600',
     items: [
       { key: 'online_clients', label: 'عملاء الأونلاين', icon: UserCheck },
-      { key: 'client', label: 'قاعدة العملاء', icon: UserSearch },
       { key: 'online_hub', label: 'فريق الأونلاين والتحصيل', icon: Monitor },
       { key: 'subscriptions', label: 'الاشتراكات المتكررة', icon: RotateCcw },
     ],
@@ -391,9 +399,10 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
  * exist and blank the screen. Checking against the menu the sidebar is built
  * from means the two can never disagree.
  */
-const KNOWN_TAB_KEYS: ReadonlySet<string> = new Set(
-  DASHBOARD_MENU_GROUPS.flatMap(group => group.items.map(item => item.key)),
-);
+const KNOWN_TAB_KEYS: ReadonlySet<string> = new Set([
+  ...TOP_LEVEL_MENU_ITEMS.map(item => item.key),
+  ...DASHBOARD_MENU_GROUPS.flatMap(group => group.items.map(item => item.key)),
+]);
 
 export function isTabKey(value: string): value is TabKey {
   return KNOWN_TAB_KEYS.has(value);

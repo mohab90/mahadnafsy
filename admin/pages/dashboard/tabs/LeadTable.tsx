@@ -10,6 +10,7 @@ import { courseBadgeLabel, isRawCourse } from './leads/leadCourseLabel';
 import { isOpenLeadStatus } from '../../../../shared/leadStatuses';
 import { useToast } from '../../../../shared/ui/Toast';
 import { useCanDelete } from '../../../hooks/useCanDelete';
+import { useAccess } from '../../../hooks/useAccess';
 import { MoveSelectedToLocalNew } from './leads/MoveToLocalNew';
 import { useLeadClients } from './leads/useLeadClients';
 import { phoneShown } from '../../../../shared/phoneDisplay';
@@ -67,7 +68,10 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
   // On a phone each lead is a card (leads/LeadMobileCards.tsx), not a row of a ten-column table.
   const isMobile = useIsMobile();
   // Deleting a lead, or a contact on one, is the owner's list's: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).
-  const canDelete = useCanDelete();
+  // The owner's delete list and the account's own «حذف الليدات» box: the server asks for both (routes/admin/leads/write.js).
+  const mayDeleteAtAll = useCanDelete();
+  const { can: accountCan } = useAccess();
+  const canDelete = mayDeleteAtAll && accountCan('delete_leads');
   // The eye: one small request for the one column, and the server's own words
   // when it cannot — not the whole row re-sent and «تحقق من الاتصال بالإنترنت».
   const toggleHidden = async (row: LeadItem) => {

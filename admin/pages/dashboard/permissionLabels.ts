@@ -74,6 +74,7 @@ export const PERMISSION_LABELS: Record<StaffPermission, string> = {
   manage_security: 'إدارة الأمن والمراقبة',
   view_settings: 'عرض إعدادات النظام',
   manage_settings: 'إدارة إعدادات النظام',
+  view_management: 'لوحة الإدارة (النظرة العامة على المعهد)',
   // Client database
   view_client_db: 'عرض قاعدة العملاء الموحدة',
   // AI

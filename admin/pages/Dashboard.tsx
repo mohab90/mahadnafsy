@@ -53,7 +53,7 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
     activeDropdownGroup, setActiveDropdownGroup, dropdownRect, setDropdownRect,
     physicalBranch, setActiveTab, navigateToTab, activeTab, communityAdminTab, setCommunityAdminTab, filteredContent,
     isNonAdminStaff, onlineManagerSummary, handleClientDbBook, readsOwnPayments,
-    hasPermission, canOpenTab, staffNavTab, ownBranch, visibleMenuGroups,
+    hasPermission, canOpenTab, staffNavTab, ownBranch, visibleMenuGroups, topLevelItems,
     exportFilteredOrdersCsv, contentHubSubTab, setContentHubSubTab, handleSubPayment, handleLeadPayment,
   } = useDashboardModel();
 
@@ -95,6 +95,7 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
           isSalesCollectionManager={isSalesCollectionManager}
           isAdmin={isAdmin}
           visibleMenuGroups={visibleMenuGroups}
+          topLevelItems={topLevelItems}
           activeTab={ownBranch === 'TAGAMOA' ? activeTab : activeTabState}
           setActiveTab={staffNavTab}
           activeDropdownGroup={activeDropdownGroup}

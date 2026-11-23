@@ -1,7 +1,7 @@
 // What the signed-in account may open and do: one rule over the server's permission table (lib/access.ts) for the gate, the menu and the role bars,
 // the employee's role as named questions, and whose lists the screens read. The questions with an answer are in dashboardRules.ts.
 import { useCallback, useMemo } from 'react';
-import { DASHBOARD_MENU_GROUPS, type TabKey } from '../navigation';
+import { DASHBOARD_MENU_GROUPS, TOP_LEVEL_MENU_ITEMS, type TabKey } from '../navigation';
 import { useCurrentStaff } from '../hooks/useCurrentStaff';
 import { useAccess } from '../../../hooks/useAccess';
 import { visibleMenu } from '../../../lib/access';
@@ -44,8 +44,11 @@ export function useDashboardAccess({ currentStaff, isAdmin, staffSelf, activeTab
     return visibleMenu(groups, access.viewer);
   }, [access.viewer, tagamoaOn, ownBranchRole]);
 
+  // The entries that stand outside every group (navigation.tsx TOP_LEVEL_MENU_ITEMS), for the account that may open them.
+  const topLevelItems = useMemo(() => TOP_LEVEL_MENU_ITEMS.filter(item => canOpenTab(item.key)), [canOpenTab]);
+
   return {
     access, ...roles, branchesFromTable, isNonAdminStaff, usesStaffScopedData, readsOwnPayments: ownPayments,
-    hasPermission, canOpenTab, ownBranch: ownBranchRole, visibleMenuGroups,
+    hasPermission, canOpenTab, ownBranch: ownBranchRole, visibleMenuGroups, topLevelItems,
   };
 }

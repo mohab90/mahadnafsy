@@ -50,7 +50,9 @@ export function viewerOf({ isAdmin, role, serverPermissions, staffPermissions, c
       ? resolvePermissions({ role: roleKey as RoleKey, permissions: staffPermissions as PermissionKey[] | null | undefined })
       : [];
   const scope = isAdmin ? 'all' : String(dataScope || (ROLE_DATA_SCOPE as Record<string, string>)[roleKey] || 'none');
-  return { isAdmin, role: roleKey, permissions, canDelete: canDelete !== false, dataScope: scope };
+  // The server tells a manager whose grid was saved the list, not '*': he holds what it says, like every other job (api/constants/permissions.js isGridBound).
+  const gridBound = isAdmin && Array.isArray(serverPermissions);
+  return { isAdmin: isAdmin && !gridBound, role: roleKey, permissions, canDelete: canDelete !== false, dataScope: scope };
 }
 
 const BRANCH_HR_ROLES = ['daqqi_manager', 'tagamoa_manager'];
@@ -61,7 +63,7 @@ export function can(viewer: Viewer, permission: string): boolean {
   // «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف» (12 Oct 2026): before every other rule.
   if (permission.startsWith('delete_') && !viewer.canDelete) return false;
   if (viewer.isAdmin) return true;
-  if (FULL_ACCESS_ROLES.includes(viewer.role as RoleKey)) return true;
+  if (FULL_ACCESS_ROLES.includes(viewer.role as RoleKey) && viewer.permissions === '*') return true;
   // A branch manager runs their branch's HR whatever their grid says, and only their branch's.
   if (BRANCH_HR_ROLES.includes(viewer.role)) {
     if (permission === 'branch_hr' || permission === 'branch_books') return true;

@@ -76,10 +76,10 @@ export function useDashboardModel() {
 
   // What this account may open and do — one rule over the server's permission table (lib/access.ts), and whose lists the screens read (useDashboardAccess.ts).
   const accessState = useDashboardAccess({ currentStaff, isAdmin, staffSelf, activeTab, physicalBranch, ownBranchRole });
-  const { access, branchesFromTable, isNonAdminStaff, usesStaffScopedData, readsOwnPayments, isSalesOnly, isDaqqiManager, isReceptionDaqqi, isOnlineManager, visibleMenuGroups } = accessState;
+  const { access, branchesFromTable, isNonAdminStaff, usesStaffScopedData, readsOwnPayments, isSalesOnly, isDaqqiManager, isReceptionDaqqi, isOnlineManager, visibleMenuGroups, topLevelItems } = accessState;
 
   // The administrators' first screen at /dashboard (useAdminLanding.ts).
-  useAdminLanding({ isAdmin, urlTab, onProfilePage, firstMenuTab: visibleMenuGroups[0]?.items[0]?.key, setActiveTab });
+  useAdminLanding({ isAdmin, urlTab, onProfilePage, firstMenuTab: visibleMenuGroups[0]?.items[0]?.key ?? topLevelItems[0]?.key, setActiveTab });
 
   const [searchParams] = useSearchParams();
   const branchQueryFilter = branchSlugToFilter(searchParams.get('branch'));
@@ -126,7 +126,7 @@ export function useDashboardModel() {
     ...panel, ...staffShown, ...actions,
     navigate, activeTabState: routing.activeTabState, setActiveTabState: routing.setActiveTabState, activeTab, physicalBranch, setActiveTab, navigateToTab: routing.navigateToTab,
     staffNavTab: routing.staffNavTab, contentHubSubTab: routing.contentHubSubTab, setContentHubSubTab: routing.setContentHubSubTab,
-    isNonAdminStaff, readsOwnPayments, hasPermission: accessState.hasPermission, canOpenTab: accessState.canOpenTab, ownBranch: accessState.ownBranch, visibleMenuGroups,
+    isNonAdminStaff, readsOwnPayments, hasPermission: accessState.hasPermission, canOpenTab: accessState.canOpenTab, ownBranch: accessState.ownBranch, visibleMenuGroups, topLevelItems,
     isSalesOnly, isCollectionRole: accessState.isCollectionRole, isReceptionDaqqi, isSupport: accessState.isSupport, isDaqqiManager, isOnlineManager, isSalesCollectionManager: accessState.isSalesCollectionManager,
     branchQueryFilter, inboxUnreadCount, instituteBranches, notify,
   };

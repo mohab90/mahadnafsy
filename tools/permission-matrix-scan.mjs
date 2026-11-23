@@ -34,7 +34,8 @@ function guardArrays(source) {
 
 function expandGuards(middleware, arrays) {
   let expanded = middleware;
-  for (const [name, body] of arrays) expanded = expanded.split(`...${name}`).join(body);
+  // The whole name: `...manage` is the head of `...managePay`, and splitting on the prefix glued one array's guards onto another route's.
+  for (const [name, body] of arrays) expanded = expanded.replace(new RegExp(`\\.\\.\\.${name.replace(/\$/g, '\\$')}(?![\\w$])`, 'g'), () => body);
   return expanded;
 }
 
@@ -125,6 +126,60 @@ export function scanPermissionMatrix() {
     staffRoutesExamined,
     tabCount: tabKeys.length,
   };
+}
+
+/**
+ * Every staff route that names permissions in its guards, as { file, verb, path, needs }, where `needs` is an AND of ORs: requirePermission('a') is [['a']],
+ * requireAnyPermission('b','c') is [['b','c']], and a route carrying both is [['a'],['b','c']]. A route that also asks for the administrator
+ * (requireAdmin, requireSuperAdmin) is `adminOnly`: the permission alone does not open it. The generated texts of the permission screen
+ * (tools/gen-permission-routes.mjs) and the per-key route matrix (api/tests/integration/everyPermissionOpensItsRoutes.integration.test.js) read this one table.
+ */
+export function routePermissionTable() {
+  const rows = [];
+  for (const file of walk(join(ROOT, 'api/routes')).sort()) {
+    const source = readFileSync(file, 'utf8');
+    const arrays = guardArrays(source);
+    const routePattern = /router\.(get|post|put|patch|delete)\(\s*(['"`])([^'"`]+)\2/g;
+    let route;
+    while ((route = routePattern.exec(source))) {
+      // The guards are the arguments of this one call, up to its handler: a handler that is a named function ends the call without an `async (`, and reading on
+      // to the next `async (` put the NEXT route's guards on this one.
+      let depth = 1; let at = routePattern.lastIndex;
+      while (at < source.length && depth > 0) { const ch = source[at]; if (ch === '(') depth += 1; else if (ch === ')') depth -= 1; at += 1; }
+      let call = source.slice(routePattern.lastIndex, at);
+      const handlerAt = call.search(/(?:async\s*)?(?:function\b|\([^()]*\)\s*=>)/);
+      if (handlerAt >= 0) call = call.slice(0, handlerAt);
+      const middleware = expandGuards(call, arrays);
+      if (!/requireAdminOrStaff/.test(middleware)) continue;
+      const needs = [];
+      for (const match of middleware.matchAll(/require(Any)?Permission\(([^)]*)\)/g)) {
+        const keys = [...match[2].matchAll(/['"]([a-z_]+)['"]/g)].map(token => token[1]);
+        if (keys.length) needs.push(match[1] ? keys : [keys[0]]);
+      }
+      if (!needs.length) continue;
+      rows.push({
+        file: relative(ROOT, file).replace(/\\/g, '/'),
+        verb: route[1].toUpperCase(),
+        path: route[3],
+        needs,
+        adminOnly: /requireAdmin\b(?!OrStaff)|requireSuperAdmin/.test(middleware.replace(/requireAdminOrStaff/g, '')),
+      });
+    }
+  }
+  return rows;
+}
+
+/** For each permission key: how many reads and how many writes of the server it opens (alone or as one of several). */
+export function routeCountsByKey() {
+  const counts = {};
+  for (const row of routePermissionTable()) {
+    if (row.adminOnly) continue;
+    for (const key of new Set(row.needs.flat())) {
+      counts[key] = counts[key] || { read: 0, write: 0 };
+      counts[key][row.verb === 'GET' ? 'read' : 'write'] += 1;
+    }
+  }
+  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

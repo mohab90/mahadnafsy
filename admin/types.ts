@@ -404,6 +404,8 @@ export type StaffPermission =
   | 'manage_security'
   | 'view_settings'
   | 'manage_settings'
+  // «لوحة الإدارة» — the company-wide overview page, apart from the settings section.
+  | 'view_management'
   // Client database (unified view — admin/manager only)
   | 'view_client_db'
   // AI

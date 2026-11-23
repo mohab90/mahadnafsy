@@ -25,7 +25,7 @@ function bundle() {
   try { esbuild = require(path.join(ROOT, 'admin', 'node_modules', 'esbuild')); } catch { return null; }
   const entry = [
     `export { canOpenTab, can, viewerOf, visibleMenu } from ${JSON.stringify(path.join(ROOT, 'admin/lib/access'))};`,
-    `export { DASHBOARD_MENU_GROUPS } from ${JSON.stringify(path.join(ROOT, 'admin/pages/dashboard/navigation'))};`,
+    `export { DASHBOARD_MENU_GROUPS, TOP_LEVEL_MENU_ITEMS } from ${JSON.stringify(path.join(ROOT, 'admin/pages/dashboard/navigation'))};`,
     `export { branchOfRole } from ${JSON.stringify(path.join(ROOT, 'admin/lib/physicalBranch'))};`,
   ].join('\n');
   const out = esbuild.buildSync({
@@ -91,8 +91,12 @@ test('the menu offers what it offered, less only what the gate always refused', 
     // «لوحة الإدارة» (16 Nov 2026) stands in the menu of whoever may open it; the four screens it replaced («نظرة عامة», «تقارير الإدارة», «لوحة KPI»,
     // «مين فاتح السيستم دلوقتي») were deleted on 18 Nov 2026 and are out of this snapshot.
     const hub = lib.canOpenTab(viewer, 'management_hub');
-    const expected = was.menu.filter(key => gate.has(key)).concat(hub ? ['management_hub'] : []).sort();
+    // «قاعدة العملاء» stands outside every group since 23 Nov 2026 (TOP_LEVEL_MENU_ITEMS): it is offered to whoever the gate lets open it, as before.
+    const top = lib.TOP_LEVEL_MENU_ITEMS.map(item => item.key);
+    const expected = was.menu.filter(key => gate.has(key) && !top.includes(key)).concat(hub ? ['management_hub'] : []).sort();
     assert.deepEqual(menu, expected, `${role}: the menu changed beyond the refused entries`);
+    const outside = top.filter(key => lib.canOpenTab(viewer, key)).sort();
+    assert.deepEqual(outside, top.filter(key => was.menu.includes(key) && gate.has(key)).sort(), `${role}: the entries outside every group changed`);
     assert.ok(menu.every(key => lib.canOpenTab(viewer, key)), `${role}: the menu offers a screen the gate refuses`);
   }
 });

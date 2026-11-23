@@ -15,7 +15,9 @@ import type { StaffMember, StaffPermission } from '../../types';
 import { mysqlAdmin, mysqlAuth } from '../../lib/mysqlapi';
 import { ROLE_LABELS, PERMISSION_LABELS, ROLE_OPTIONS, ROLE_PRESETS, PERM_CATEGORIES, ROLE_DEFAULT_PERMISSIONS } from './staffProfileConstants';
 import { canOpenTab, viewerOf } from '../../lib/access';
-import { DASHBOARD_MENU_GROUPS } from '../dashboard/navigation';
+import { DASHBOARD_MENU_GROUPS, TOP_LEVEL_MENU_ITEMS } from '../dashboard/navigation';
+import { ADMIN_ROLE_REASON, applyForcing, forcedState, FORCED_BY_ROLE } from '../../constants/permissionForcing';
+import { describePermission } from '../../constants/permissionDetails';
 import { ROLE_DATA_SCOPE } from '../../constants/permissions';
 import { cairoMonthStart } from '../../../shared/cairoDate';
 import { previewUrl } from '../../lib/previewMode';
@@ -48,6 +50,7 @@ export default function StaffSettingsPanel({
   const [draft, setDraft] = useState<StaffMember | null>(null);
   const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showDetails, setShowDetails] = useState(true);
 
   // Initialise draft when staff loads, and re-seed it after a save so the form
   // shows what the server kept rather than what was typed at it.
@@ -57,9 +60,10 @@ export default function StaffSettingsPanel({
     // comes back with permissions null, and seeding that as an empty grid showed
     // «0 صلاحية مفعّلة» for an employee working on their role's defaults — and
     // then saved that empty grid back as a real revocation.
+    // A key the system no longer has (a grid saved before it was removed) is not shown; the job's forced boxes are shown as the account holds them.
     if (staff && (!draft || resyncKey > 0)) setDraft({
       ...staff,
-      permissions: (staff.permissions ?? ROLE_DEFAULT_PERMISSIONS[staff.role] ?? []) as StaffPermission[],
+      permissions: applyForcing(staff.role, (staff.permissions ?? ROLE_DEFAULT_PERMISSIONS[staff.role] ?? []).filter(key => key in PERMISSION_LABELS)) as StaffPermission[],
     });
     // draft is deliberately not a dependency: including it would re-seed on
     // every keystroke and make the form unusable.
@@ -78,8 +82,9 @@ export default function StaffSettingsPanel({
     // grid was seeded with. Each field travels only if it moved: sending the
     // permission list along with a scope-only edit would freeze the role's
     // current defaults into a personal override nobody asked for.
-    const effectivePerms = staff.permissions ?? ROLE_DEFAULT_PERMISSIONS[staff.role] ?? [];
-    const permsChanged = JSON.stringify([...(draft.permissions || [])].sort())
+    const effectivePerms = applyForcing(staff.role, staff.permissions ?? ROLE_DEFAULT_PERMISSIONS[staff.role] ?? []);
+    const permsToSave = applyForcing(draft.role, draft.permissions || []);
+    const permsChanged = JSON.stringify([...permsToSave].sort())
       !== JSON.stringify([...effectivePerms].sort());
     const scopeChanged = (draft.dataScope || '') !== (staff.dataScope || '');
     const notMyOwnRecord = currentStaff?.id !== draft.id;
@@ -120,7 +125,7 @@ export default function StaffSettingsPanel({
           // the scope picker on this page edited nothing that ever persisted.
           // Only sent when actually changed and never for your own record —
           // the server rejects self-edits of these two fields outright.
-          ...(isAdmin && notMyOwnRecord && permsChanged ? { permissions: payload.permissions || [] } : {}),
+          ...(isAdmin && notMyOwnRecord && permsChanged ? { permissions: permsToSave } : {}),
           ...(isAdmin && notMyOwnRecord && scopeChanged ? { data_scope: payload.dataScope || null } : {}),
         });
         let salaryPending = false;
@@ -312,7 +317,7 @@ export default function StaffSettingsPanel({
                   <Shield size={16} className="text-indigo-600" /> الصلاحيات والوصول
                 </h3>
                 <p className="text-xs text-indigo-400 mt-0.5">
-                  {(draft.permissions || []).length} صلاحية مفعّلة من أصل {Object.keys(PERMISSION_LABELS).length}
+                  {(draft.permissions || []).filter(key => key in PERMISSION_LABELS).length} صلاحية مفعّلة من أصل {Object.keys(PERMISSION_LABELS).length}
                 </p>
                 {/* Say up front when this grid cannot be saved, instead of
                     letting it be filled in and silently discarded. */}
@@ -457,10 +462,31 @@ export default function StaffSettingsPanel({
 
             {/* Grouped permission categories */}
             <div className="p-5 space-y-3">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <p className="text-[11px] text-gray-500 leading-relaxed flex-1 min-w-[220px]">
+                  تحت كل صلاحية: الشاشات اللي بتفتحها في القائمة، واللي بتسمح بيه، واللي مش داخل فيها، وعدد عمليات الخادم اللي وراها.
+                  🔒 يعني الوظيفة هي اللي بتحدد المربع ده مش القائمة.
+                </p>
+                <button type="button" onClick={() => setShowDetails(v => !v)}
+                  className="text-[11px] font-bold text-indigo-700 border border-indigo-200 bg-white rounded-lg px-3 py-1 hover:bg-indigo-50 transition">
+                  {showDetails ? 'إخفاء التفاصيل' : 'إظهار التفاصيل'}
+                </button>
+              </div>
+              {(() => {
+                const note = draft.role === 'admin' ? ADMIN_ROLE_REASON
+                  : draft.role === 'manager'
+                    ? (staff.permissions == null
+                      ? 'المدير العام بيحمل كل الصلاحيات لحد ما تتحفظ له قائمة. أول حفظ للقائمة دي بيقيّد حسابه بيها: اللي مش متعلّم عليه يتقفل عليه.'
+                      : 'حساب المدير ده محكوم بالقائمة دي: اللي مش متعلّم عليه مقفول عليه.')
+                    : FORCED_BY_ROLE[String(draft.role)]?.reason;
+                return note ? <p className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">{note}</p> : null;
+              })()}
               {PERM_CATEGORIES.map(cat => {
                 const cur = draft.permissions || [];
-                const checkedCount = cat.perms.filter(p => cur.includes(p)).length;
-                const allChecked = checkedCount === cat.perms.length;
+                const free = cat.perms.filter(p => !forcedState(draft.role, p));
+                const checkedCount = cat.perms.filter(p => { const f = forcedState(draft.role, p); return f ? f.state === 'on' : cur.includes(p); }).length;
+                const allChecked = free.length > 0 && free.every(p => cur.includes(p));
+                const sectionScreens = [...new Set(cat.perms.flatMap(p => describePermission(p).screens))];
                 return (
                   <div key={cat.key} className={`rounded-xl border ${cat.border} overflow-hidden`}>
                     {/* Category header */}
@@ -472,38 +498,62 @@ export default function StaffSettingsPanel({
                           {checkedCount}/{cat.perms.length}
                         </span>
                       </div>
-                      <button type="button"
-                        className={`text-[11px] font-bold ${cat.text} opacity-80 hover:opacity-100 transition border ${cat.border} bg-white rounded-lg px-2.5 py-0.5`}
-                        onClick={() => {
-                          if (allChecked) {
-                            setDraft({ ...draft, permissions: cur.filter(p => !cat.perms.includes(p)) });
-                          } else {
-                            setDraft({ ...draft, permissions: [...new Set([...cur, ...cat.perms])] });
-                          }
-                        }}>
-                        {allChecked ? '✗ إلغاء الكل' : '✓ تحديد الكل'}
-                      </button>
+                      {free.length > 0 && (
+                        <button type="button"
+                          className={`text-[11px] font-bold ${cat.text} opacity-80 hover:opacity-100 transition border ${cat.border} bg-white rounded-lg px-2.5 py-0.5`}
+                          onClick={() => {
+                            if (allChecked) {
+                              setDraft({ ...draft, permissions: cur.filter(p => !free.includes(p)) });
+                            } else {
+                              setDraft({ ...draft, permissions: [...new Set([...cur, ...free])] });
+                            }
+                          }}>
+                          {allChecked ? '✗ إلغاء الكل' : '✓ تحديد الكل'}
+                        </button>
+                      )}
                     </div>
+                    {showDetails && sectionScreens.length > 0 && (
+                      <p className={`${cat.bg} px-4 pb-2 text-[11px] ${cat.text} opacity-80 leading-snug`}>
+                        شاشات القسم في القائمة: {sectionScreens.join('، ')}
+                      </p>
+                    )}
                     {/* Permission checkboxes */}
                     <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-white">
                       {cat.perms.map(perm => {
-                        const isChecked = cur.includes(perm);
+                        const forced = forcedState(draft.role, perm);
+                        const isChecked = forced ? forced.state === 'on' : cur.includes(perm);
+                        const detail = describePermission(perm);
                         return (
-                          <label key={perm}
-                            className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border cursor-pointer text-xs transition ${
+                          <div key={perm}
+                            className={`rounded-lg border text-xs transition ${
                               isChecked
-                                ? `${cat.bg} ${cat.border} ${cat.text} font-medium`
-                                : 'border-gray-100 text-gray-500 hover:border-gray-200 hover:bg-gray-50'
+                                ? `${cat.bg} ${cat.border} ${cat.text}`
+                                : 'border-gray-100 text-gray-500 hover:border-gray-200'
                             }`}>
-                            <input type="checkbox" className="accent-indigo-600 w-3.5 h-3.5 flex-shrink-0" checked={isChecked}
-                              onChange={() => {
-                                setDraft({
-                                  ...draft,
-                                  permissions: isChecked ? cur.filter(p => p !== perm) : [...cur, perm],
-                                });
-                              }} />
-                            <span className="leading-tight">{PERMISSION_LABELS[perm]}</span>
-                          </label>
+                            <label title={forced?.reason}
+                              className={`flex items-center gap-2.5 px-3 py-2 ${forced ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'} ${isChecked ? 'font-medium' : ''}`}>
+                              <input type="checkbox" className="accent-indigo-600 w-3.5 h-3.5 flex-shrink-0" checked={isChecked} disabled={Boolean(forced)}
+                                onChange={() => {
+                                  setDraft({
+                                    ...draft,
+                                    permissions: isChecked ? cur.filter(p => p !== perm) : [...cur, perm],
+                                  });
+                                }} />
+                              <span className="leading-tight flex-1">{PERMISSION_LABELS[perm]}</span>
+                              {forced && <span className="text-[10px] font-bold text-amber-600 flex-shrink-0">🔒 {forced.state === 'on' ? 'مفتوحة دايمًا' : 'مقفولة'}</span>}
+                            </label>
+                            {forced && <p className="px-3 pb-1.5 text-[10px] text-amber-700 leading-snug">{forced.reason}</p>}
+                            {showDetails && (
+                              <div className="px-3 pb-2 space-y-0.5 text-[10.5px] leading-snug text-gray-500">
+                                <p><span className="font-bold text-gray-600">يفتح: </span>
+                                  {detail.screens.length ? detail.screens.join('، ') : 'مفيش شاشة مستقلة في القائمة'}
+                                  {detail.insideScreens > 0 ? ` + ${detail.insideScreens} صفحة جوه شاشات تانية` : ''}</p>
+                                <p><span className="font-bold text-gray-600">يسمح بـ: </span>{detail.does}</p>
+                                {detail.doesNot && <p><span className="font-bold text-gray-600">لا يشمل: </span>{detail.doesNot}</p>}
+                                {detail.reads + detail.writes > 0 && <p className="text-gray-400">على الخادم: {detail.reads} قراءة و{detail.writes} تعديل</p>}
+                              </div>
+                            )}
+                          </div>
                         );
                       })}
                     </div>
@@ -531,8 +581,11 @@ export default function StaffSettingsPanel({
                     the server when the account signs in. */}
                 <div className="flex flex-wrap gap-1.5">
                   {(() => {
-                    const viewer = viewerOf({ isAdmin: false, role: draft.role, staffPermissions: draft.permissions || [] });
-                    return DASHBOARD_MENU_GROUPS.map(group => {
+                    const viewer = viewerOf({ isAdmin: false, role: draft.role, staffPermissions: applyForcing(draft.role, draft.permissions || []) });
+                    const outside = TOP_LEVEL_MENU_ITEMS.filter(item => canOpenTab(viewer, item.key));
+                    return [...outside.map(item => (
+                      <span key={item.key} className="flex items-center gap-1 text-[10px] px-2.5 py-1 rounded-full border font-bold bg-emerald-50 text-emerald-700 border-emerald-200">{item.label} (خارج المجموعات)</span>
+                    )), ...DASHBOARD_MENU_GROUPS.map(group => {
                       const open = group.items.filter(item => canOpenTab(viewer, item.key)).length;
                       return (
                         <span key={group.key} title={group.items.filter(item => canOpenTab(viewer, item.key)).map(item => item.label).join('، ')}
@@ -544,7 +597,7 @@ export default function StaffSettingsPanel({
                           {group.label} ({open}/{group.items.length})
                         </span>
                       );
-                    });
+                    })];
                   })()}
                 </div>
               </div>

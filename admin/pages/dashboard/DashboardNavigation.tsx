@@ -18,7 +18,7 @@ import { LECTURER_ROLES } from '../../constants/permissions';
 import { NotificationsBell, type NotificationsBellProps } from './NotificationsBell';
 import { GlobalSearch, canUseGlobalSearch } from './GlobalSearch';
 import type { StaffMember } from '../../types';
-import type { TabKey } from './navigation';
+import { TOP_LEVEL_MENU_ITEMS, type TabKey } from './navigation';
 import { isProfileTab } from './my-profile/profileTabs';
 import { branchOfRole, PHYSICAL_BRANCHES } from '../../lib/physicalBranch';
 
@@ -43,6 +43,8 @@ type Props = {
   isSalesCollectionManager: boolean;
   isAdmin: boolean;
   visibleMenuGroups: VisibleMenuGroup[];
+  /** Entries that stand outside every group (navigation.tsx TOP_LEVEL_MENU_ITEMS), already filtered to what the account may open. */
+  topLevelItems: VisibleMenuGroup['items'];
   activeTab: TabKey;
   setActiveTab: (tab: TabKey) => void;
   activeDropdownGroup: string | null;
@@ -206,7 +208,11 @@ function CompactRoleNav({
   // A role's bar is a hand-written list; it offers only what the account may open, by the rule the gate applies
   // (lib/access.ts). The list can narrow what the menu would show, never widen it.
   const { canOpenTab } = useAccess();
-  const tabs = listed
+  // The entries that stand outside every group go first, on every bar, unless the bar lists one itself.
+  const own = (entry: CompactEntry) => (isGroup(entry) ? entry.items.map(item => item.key) : [entry.key]);
+  const listedKeys = new Set(listed.flatMap(own));
+  const standalone: CompactEntry[] = TOP_LEVEL_MENU_ITEMS.filter(item => !listedKeys.has(item.key));
+  const tabs = [...standalone, ...listed]
     .map(entry => (isGroup(entry) ? { ...entry, items: entry.items.filter(item => canOpenTab(item.key)) } : entry))
     .filter(entry => (isGroup(entry) ? entry.items.length > 0 : canOpenTab(entry.key)));
   const navigate = useNavigate();
@@ -299,7 +305,7 @@ function CompactRoleNav({
 export function DashboardNavigation(props: Props) {
   const {
     isSalesOnly, isCollectionRole, isReceptionDaqqi, isSupport, isOnlineManager, isDaqqiManager,
-    isSalesCollectionManager, isAdmin, visibleMenuGroups, activeTab, setActiveTab,
+    isSalesCollectionManager, isAdmin, visibleMenuGroups, topLevelItems, activeTab, setActiveTab,
     activeDropdownGroup, setActiveDropdownGroup, dropdownRect, setDropdownRect,
     notifRef,
     notifOpen, setNotifOpen, notifRows, setNotifRows, notifUnread, setNotifUnread, notifError, refreshNotifs,
@@ -409,6 +415,15 @@ export function DashboardNavigation(props: Props) {
               {/* Group nav buttons — scrollable. No divider before them: the bar
                   needs its width for the groups. */}
               <div className="hidden md:flex items-center gap-0.5 overflow-x-auto flex-1 min-w-0">
+                {topLevelItems.map(item => {
+                  const ItemIcon = item.icon;
+                  return (
+                    <button key={item.key} onClick={() => { setActiveTab(item.key as TabKey); setActiveDropdownGroup(null); setDropdownRect(null); }} className={barButtonClass(activeTab === item.key)}>
+                      <ItemIcon size={13} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
                 {visibleMenuGroups.map((group) => {
                   const GroupIcon = group.icon;
                   const hasActive = group.items.some(i => i.key === activeTab);
@@ -481,6 +496,11 @@ export function DashboardNavigation(props: Props) {
                 it scrolls itself, so a long menu never runs off the screen. */}
             {mobileMenuOpen && (
               <div className="md:hidden mt-2 bg-white border border-gray-200 rounded-2xl shadow-xl p-1.5 max-h-[70vh] overflow-y-auto overscroll-contain">
+                {topLevelItems.length > 0 && (
+                  <div className="py-1 border-b border-gray-100">
+                    {topLevelItems.map(item => menuItem(item, 'top', () => setMobileMenuOpen(false)))}
+                  </div>
+                )}
                 {visibleMenuGroups.map(group => {
                   const GroupIcon = group.icon;
                   return (
@@ -587,7 +607,7 @@ export function DashboardNavigation(props: Props) {
                   // «خلي يظهرها قاعده البيانات كامله … واظهرلها صفحه المدفوعات»:
                   // a caller is looked up among every person the institute holds,
                   // and the desk sees the payments to answer about them.
-                  { key: 'client', label: 'قاعدة البيانات', icon: UserSearch },
+                  { key: 'client', label: 'قاعدة العملاء', icon: UserSearch },
                   { key: 'whatsapp_web', label: 'واتسابي', icon: MessageCircle },
                   { key: 'orders', label: 'المدفوعات', icon: CreditCard },
                   { group: 'clients', label: 'العملاء', icon: Users, items: [

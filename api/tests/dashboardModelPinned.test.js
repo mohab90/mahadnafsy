@@ -88,7 +88,7 @@ test('the model hands the shell exactly the names Dashboard.tsx and the screens 
     'setOrderDateFrom', 'setOrderDateTo', 'setOrderMethodFilter', 'setOrderReviewTab', 'setOrderSearch', 'setOrderStaffFilter', 'setOrderStatusFilter', 'setOrderTypeFilter',
     'setPolicyDrafts', 'setQuickBookOpen', 'setQuickBookSearch', 'setRefundActionSaving', 'setSalesNotifOpen', 'setSalesOwnDaqqiRounds', 'setSearchText', 'setShowAddTransfer',
     'setSubPayDraft', 'setSubPayRow', 'setSubscriberCourseFilter', 'showAddTransfer', 'siteDaqqiRounds', 'staffMembers', 'staffNavTab', 'staffNotifBadge', 'staffSelf',
-    'staffSelfLoading', 'subPayDraft', 'subPayRow', 'subscriberCourseFilter', 'subscribers', 'therapists', 'updateCommunityEvent', 'updateCommunityLibraryItem',
+    'staffSelfLoading', 'subPayDraft', 'subPayRow', 'subscriberCourseFilter', 'subscribers', 'therapists', 'topLevelItems', 'updateCommunityEvent', 'updateCommunityLibraryItem',
     'updateCommunityPost', 'updateCommunityVideo', 'updateOrderStatus', 'updateSubscriber', 'visibleMenuGroups',
   ]);
 });

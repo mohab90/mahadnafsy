@@ -122,6 +122,7 @@ export const PERMISSIONS = {
   MANAGE_SECURITY:          'manage_security',
   VIEW_SETTINGS:            'view_settings',
   MANAGE_SETTINGS:          'manage_settings',
+  VIEW_MANAGEMENT:          'view_management',
   // One department's team and how it is doing, without the department itself.
   // See the note in api/constants/permissions.js — the two registries are
   // pinned to each other by test.
@@ -200,6 +201,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   manage_security:         'إدارة الأمن والمراقبة',
   view_settings:           'عرض إعدادات النظام',
   manage_settings:         'إدارة إعدادات النظام',
+  view_management:         'لوحة الإدارة (النظرة العامة على المعهد)',
 };
 
 // ── 5. PERMISSION CATEGORIES (for StaffProfile UI) ────────────────────────────
@@ -214,7 +216,7 @@ export const PERMISSION_CATEGORIES: { label: string; perms: PermissionKey[] }[] 
   },
   {
     label: 'الطلبات والمالية',
-    perms: ['view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'approve_refunds', 'view_financial', 'manage_financial'],
+    perms: ['view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'confirm_transfers', 'approve_refunds', 'view_financial', 'manage_financial'],
   },
   {
     label: 'الكورسات والمحتوى التعليمي',
@@ -226,7 +228,7 @@ export const PERMISSION_CATEGORIES: { label: string; perms: PermissionKey[] }[] 
   },
   {
     label: 'التقارير والتحليلات',
-    perms: ['view_reports', 'view_activity', 'view_presence', 'view_client_db'],
+    perms: ['view_dashboard', 'view_management', 'view_reports', 'view_activity', 'view_presence', 'view_client_db'],
   },
   {
     label: 'إدارة المبيعات',
@@ -511,6 +513,15 @@ export function resolvePermissions(staff: {
 }
 
 /**
+ * A manager holds everything until a grid is saved for the account; from then on the grid rules, like every other job (api/constants/permissions.js
+ * holdsEverything). The admin role keeps everything.
+ */
+export function holdsEverything(staff: { role: RoleKey; permissions?: readonly string[] | null } | null | undefined): boolean {
+  if (!staff || !FULL_ACCESS_ROLES.includes(staff.role)) return false;
+  return !(String(staff.role).toLowerCase() === 'manager' && Array.isArray(staff.permissions));
+}
+
+/**
  * Returns true if the staff member has the given permission.
  */
 export function hasPermission(
@@ -523,7 +534,7 @@ export function hasPermission(
   // manager off the list holds every permission except deleting. The server
   // refuses the deletion either way (api/lib/deleteRights.js).
   if (String(permission).startsWith('delete_') && staff.canDelete === false) return false;
-  if (FULL_ACCESS_ROLES.includes(staff.role)) return true;
+  if (holdsEverything(staff)) return true;
   // A branch manager runs their branch's HR whatever their grid says — the API's
   // hasPermission holds the same line (a grid saved before branch_hr existed has no box for it).
   if (['daqqi_manager', 'tagamoa_manager'].includes(String(staff.role || '').toLowerCase())) {

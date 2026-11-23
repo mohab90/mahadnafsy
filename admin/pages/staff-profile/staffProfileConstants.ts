@@ -80,6 +80,7 @@ export const PERMISSION_LABELS: Record<StaffPermission, string> = {
   manage_security: 'إدارة الأمن والمراقبة',
   view_settings: 'عرض إعدادات النظام',
   manage_settings: 'إدارة إعدادات النظام',
+  view_management: 'لوحة الإدارة (النظرة العامة على المعهد)',
   ask_ai: 'استخدام المساعد الذكي (AI)',
   manage_ai_settings: 'إعدادات الذكاء الاصطناعي',
   view_client_db: 'عرض قاعدة العملاء الموحدة',
@@ -135,18 +136,18 @@ export const ROLE_PRESETS = [
 ];
 
 export const PERM_CATEGORIES = [
-  { key:'dashboard',   label:'اللوحة الرئيسية والتقارير',             icon:'📊', bg:'bg-slate-50',   border:'border-slate-200',   text:'text-slate-700',   perms:['view_dashboard','view_reports','view_activity','view_presence'] as StaffPermission[] },
+  { key:'dashboard',   label:'اللوحة الرئيسية والتقارير',             icon:'📊', bg:'bg-slate-50',   border:'border-slate-200',   text:'text-slate-700',   perms:['view_dashboard','view_management','view_reports','view_activity','view_presence'] as StaffPermission[] },
   // Each of these opens one department's team screen and nothing else in that
   // department — the performance of a team without its clients, its money or
   // its day-to-day.
   { key:'team_perf',   label:'أداء الفرق (بدون تفاصيل الأقسام)',       icon:'🏅', bg:'bg-violet-50',  border:'border-violet-200',  text:'text-violet-700',  perms:['view_perf_sales','view_perf_online','view_perf_daqqi','view_perf_cx'] as StaffPermission[] },
-  { key:'leads',       label:'العملاء المحتملين (CRM / الليدات)',      icon:'👥', bg:'bg-blue-50',    border:'border-blue-200',    text:'text-blue-700',    perms:['view_leads','manage_leads','delete_leads','export_leads'] as StaffPermission[] },
-  { key:'subscribers', label:'عملاء الأونلاين المسجلين',            icon:'🎓', bg:'bg-emerald-50', border:'border-emerald-200', text:'text-emerald-700', perms:['view_subscribers','manage_subscribers','delete_subscribers','export_subscribers'] as StaffPermission[] },
+  { key:'leads',       label:'العملاء المحتملين (CRM / الليدات)',      icon:'👥', bg:'bg-blue-50',    border:'border-blue-200',    text:'text-blue-700',    perms:['view_leads','manage_leads','delete_leads','export_leads','manage_sales_team'] as StaffPermission[] },
+  { key:'subscribers', label:'عملاء الأونلاين وقاعدة العملاء',            icon:'🎓', bg:'bg-emerald-50', border:'border-emerald-200', text:'text-emerald-700', perms:['view_subscribers','manage_subscribers','delete_subscribers','export_subscribers','view_client_db'] as StaffPermission[] },
   { key:'courses',     label:'الكورسات والمحتوى التعليمي',             icon:'📚', bg:'bg-orange-50',  border:'border-orange-200',  text:'text-orange-700',  perms:['view_courses','manage_courses','manage_lectures','manage_instructors','manage_bundles','manage_discounts','manage_testimonials'] as StaffPermission[] },
-  { key:'financial',   label:'الطلبات والنظام المالي',                 icon:'💰', bg:'bg-green-50',   border:'border-green-200',   text:'text-green-700',   perms:['view_orders','manage_orders','manage_payments','set_client_price','confirm_transfers','approve_refunds','view_financial','manage_financial'] as StaffPermission[] },
+  { key:'financial',   label:'الطلبات والنظام المالي',                 icon:'💰', bg:'bg-green-50',   border:'border-green-200',   text:'text-green-700',   perms:['view_orders','manage_orders','manage_payments','set_client_price','confirm_transfers','approve_refunds','view_financial','manage_financial','branch_books'] as StaffPermission[] },
   { key:'consult',     label:'الاستشارات والمواعيد',                   icon:'🤝', bg:'bg-teal-50',    border:'border-teal-200',    text:'text-teal-700',    perms:['view_consultations','manage_consultations','use_lecturer_portal'] as StaffPermission[] },
-  { key:'comm',        label:'التواصل والمجتمع والرسائل',              icon:'💬', bg:'bg-purple-50',  border:'border-purple-200',  text:'text-purple-700',  perms:['view_community','manage_community','manage_inbox','manage_notifications','manage_channel_settings','bulk_whatsapp','view_join_us','manage_join_us','view_contacts','manage_contacts'] as StaffPermission[] },
-  { key:'team',        label:'إدارة الفريق والعمليات',                 icon:'👔', bg:'bg-indigo-50',  border:'border-indigo-200',  text:'text-indigo-700',  perms:['view_staff','manage_staff','view_hr','manage_hr','manage_daqqi'] as StaffPermission[] },
+  { key:'comm',        label:'التواصل والمجتمع والرسائل',              icon:'💬', bg:'bg-purple-50',  border:'border-purple-200',  text:'text-purple-700',  perms:['view_community','manage_community','manage_inbox','manage_notifications','manage_channel_settings','bulk_whatsapp','view_join_us','manage_join_us','view_contacts','manage_contacts','manage_certificates','manage_lives'] as StaffPermission[] },
+  { key:'team',        label:'إدارة الفريق والموارد البشرية والدقي',                 icon:'👔', bg:'bg-indigo-50',  border:'border-indigo-200',  text:'text-indigo-700',  perms:['view_staff','manage_staff','view_hr','manage_hr','branch_hr','manage_daqqi'] as StaffPermission[] },
   { key:'system',      label:'الإعدادات والتطوير والذكاء الاصطناعي',  icon:'⚙️', bg:'bg-gray-50',    border:'border-gray-200',    text:'text-gray-700',    perms:['manage_content','manage_automation','ask_ai','manage_ai_settings','view_security','manage_security','view_settings','manage_settings'] as StaffPermission[] },
 ];
 

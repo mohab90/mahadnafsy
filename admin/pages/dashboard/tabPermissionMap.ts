@@ -22,7 +22,7 @@ export const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffP
   // requireAdmin and the overview's collection target comes from
   // /api/admin/sales-targets — an HR manager holds view_reports for HR's own
   // reports and was shown both, then refused by the server.
-  management_hub:     'manage_settings',
+  management_hub:     ['manage_settings', 'view_management'],
   analytics:          'view_reports',
   ask_ai:             'ask_ai',
   // Stays on view_reports even though GET /api/admin/tasks asks only for
