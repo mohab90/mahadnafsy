@@ -406,13 +406,13 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
 
 
       {/* «شهادات المعهد للدقي» (15 Nov 2026): the branch requests the institute certificates of a round's clients (api/routes/dokkiCertificateRequests.js). */}
-      <div>
+      <div hidden={physicalBranch.key !== 'DAQQI'}>
         <button type="button" onClick={() => setInstituteCertsOpen(open => !open)} className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
           {instituteCertsOpen ? 'إخفاء شهادات المعهد' : 'شهادات المعهد — طلب شهادات لعملاء روند'}
         </button>
         {instituteCertsOpen && (
           <div className="mt-3">
-            <DokkiCertificateRequestsPanel notify={notify} mode="branch" rounds={daqqiRounds.map(round => ({ id: round.id, code: round.code, courseTitle: courses.find(course => course.id === round.courseId)?.titleAr || courses.find(course => course.id === round.courseId)?.title }))} />
+            <DokkiCertificateRequestsPanel notify={notify} mode="branch" />
           </div>
         )}
       </div>

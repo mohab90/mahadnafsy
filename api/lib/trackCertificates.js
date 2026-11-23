@@ -6,10 +6,11 @@
  * Every place a certificate is issued, asked for or priced reads the track through here.
  */
 
-/** Every (client, track, course of that track) the client holds, for the tenant or for one client. */
-async function trackHoldings(db, { tenantId, subscriberId = null }) {
-  const one = subscriberId ? ' AND subscriber_id=?' : '';
-  const own = subscriberId ? [subscriberId] : [];
+/** Every (client, track, course of that track) the client holds, for the tenant, for one client or for a list of them (a round's). */
+async function trackHoldings(db, { tenantId, subscriberId = null, subscriberIds = null }) {
+  if (subscriberIds && !subscriberIds.length) return [];
+  const one = subscriberIds ? ' AND subscriber_id IN (?)' : subscriberId ? ' AND subscriber_id=?' : '';
+  const own = subscriberIds ? [subscriberIds] : subscriberId ? [subscriberId] : [];
   const [rows] = await db.query(
     `SELECT DISTINCT h.subscriber_id, h.bundle_id, bc.course_id FROM (
         SELECT subscriber_id, bundle_id FROM enrollments WHERE tenant_id=? AND bundle_id IS NOT NULL AND status='active'${one}
@@ -22,9 +23,9 @@ async function trackHoldings(db, { tenantId, subscriberId = null }) {
 }
 
 /** `${subscriberId}|${courseId}` → the track it is held through: the courses whose certificate is the track's. */
-async function trackOfCourseMap(db, { tenantId, subscriberId = null }) {
+async function trackOfCourseMap(db, { tenantId, subscriberId = null, subscriberIds = null }) {
   const map = new Map();
-  for (const row of await trackHoldings(db, { tenantId, subscriberId })) {
+  for (const row of await trackHoldings(db, { tenantId, subscriberId, subscriberIds })) {
     const key = `${row.subscriberId}|${row.courseId}`;
     if (!map.has(key)) map.set(key, row.bundleId);
   }

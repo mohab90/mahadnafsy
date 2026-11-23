@@ -16,7 +16,7 @@ const { blockedDatesByTherapist } = require('../lib/therapistAvailability');
 const { parseLimit, parseOffset, sanitize, tryJson, validate } = require('../lib/helpers');
 const { getBrandSettings } = require('../lib/brandSettings');
 const { escapeHtml } = require('../lib/html');
-const { certificateHtml, certificateFormHtml } = require('../lib/certificateHtml');
+const { certificateFormHtml } = require('../lib/certificateHtml');
 const { getTenantSetting } = require('../lib/tenantSettings');
 const { COURSE_COLS, COURSE_LIST_COLS, mapCourse, mapBundle, mapTherapist, mapLecture, mapChapter, mapSubscriber, mapQuiz, loadCourseMaterials, LIVE_STREAM_COLS, mapLiveStream } = require('../lib/mappers');
 const { recordQuizAttempt } = require('../lib/quizAttempts');
@@ -33,7 +33,7 @@ const { DEFAULT_TENANT_ID } = require('../lib/tenantScope');
 const { capturePublicLead } = require('../lib/publicLead');
 const metaCapi = require('../lib/metaCapi');
 const joinApplication = require('../lib/joinApplication');
-const { REQUEST_NAME_EN_SQL, effectiveCertificate, missingForCertificate } = require('../lib/certificateEnglish');
+const { CERTIFICATE_FROM, CERTIFICATE_LIVE, CERTIFICATE_SELECT, certificateFacts, certificateMarkup } = require('../lib/certificateRender');
 const { verifyCertificate } = require('../lib/certificateVerification');
 const { SYSTEM_SEARCH_PERMISSIONS, searchSystem } = require('../lib/systemSearch');
 const { scalarFields } = require('../lib/inputFields');
@@ -527,18 +527,8 @@ router.get('/api/certificates/verify/:code', publicLimiter, async (req, res) => 
 router.get('/api/completions/:code/certificate', publicLimiter, async (req, res) => {
   try {
     const [[row]] = await pool.query(
-      `SELECT cc.certificate_code,cc.completed_at,cc.tenant_id,
-              cc.cert_name_en, cc.cert_course_en, cc.cert_duration, cc.cert_trainer,
-              s.name_en AS subscriber_name_en, ${REQUEST_NAME_EN_SQL} AS request_name_en, s.client_code,
-              COALESCE(c.title, b.title, cc.item_title) AS course_title, COALESCE(c.title_en, b.title_en, cc.item_title_en) AS course_title_en,
-              COALESCE(c.hours, b.hours, cc.item_hours) AS hours_count,
-              u.name AS instructor_name
-       FROM course_completions cc
-       JOIN subscribers s ON s.id = cc.subscriber_id AND s.tenant_id=cc.tenant_id
-       LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id=cc.tenant_id
-       LEFT JOIN bundles b ON b.id = cc.course_id AND b.tenant_id=cc.tenant_id
-       LEFT JOIN users u ON u.id = c.instructor_id AND u.tenant_id=cc.tenant_id
-       WHERE cc.certificate_code = ? AND cc.status='active' AND cc.deleted_at IS NULL AND (c.id IS NOT NULL OR b.id IS NOT NULL OR cc.item_title IS NOT NULL)`,
+      `SELECT ${CERTIFICATE_SELECT} ${CERTIFICATE_FROM}
+       WHERE cc.certificate_code = ? AND ${CERTIFICATE_LIVE}`,
       [req.params.code]
     );
     if (!row) return res.status(404).send('<h3>الشهادة غير موجودة</h3>');
@@ -558,34 +548,22 @@ router.get('/api/completions/:code/certificate', publicLimiter, async (req, res)
     const certCode    = row.certificate_code || req.params.code;
     // English only («اسم العميل واسم الكورس بالانجليزي فقط»): never the Arabic name or title,
     // whether it comes from the client's file or from the desk's change on this certificate.
-    const certificate = effectiveCertificate({
-      cert_name_en: row.cert_name_en, name_en: row.subscriber_name_en, request_name_en: row.request_name_en,
-      cert_course_en: row.cert_course_en, course_title_en: row.course_title_en, course_title: row.course_title,
-      cert_duration: row.cert_duration, hours: row.hours_count,
-      cert_trainer: row.cert_trainer, instructor_name: row.instructor_name,
-    });
+    const { certificate, missing } = certificateFacts(row);
     const studentName = certificate.name;
     const courseName  = certificate.course;
     if (!studentName || !courseName) {
-      const missing = missingForCertificate({ nameEn: row.cert_name_en || row.subscriber_name_en || row.request_name_en, courseTitleEn: row.cert_course_en || row.course_title_en, courseTitle: row.course_title });
       return res.status(409).type('html').send(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>الشهادة غير جاهزة</title></head>
 <body style="font-family:Tahoma,Arial,sans-serif;max-width:520px;margin:12vh auto;padding:0 20px;text-align:center;color:#333">
 <h2 style="color:#B45309">الشهادة غير جاهزة للطباعة</h2>
 <p style="line-height:1.9">شهادة المعهد بتتطبع بالإنجليزي فقط، وناقص: <b>${escapeHtml(missing.join(' و'))}</b>.</p>
 <p style="line-height:1.9;color:#666">التحصيل أو خدمة العملاء يضيفوه من ملف العميل ← «بيانات الشهادة»، وبعدها الشهادة تتفتح.</p></body></html>`);
     }
-    const issuedAt    = row.completed_at
-      ? new Date(row.completed_at).toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric', timeZone: 'Africa/Cairo' })
-      : new Date().toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric', timeZone: 'Africa/Cairo' });
     // «completed 60 training hours in 2026»: the year the course was completed, on Cairo's clock.
     const issuedYear = new Date(row.completed_at || Date.now()).toLocaleDateString('en-US', { year: 'numeric', timeZone: 'Africa/Cairo' });
     // Identity from the central brand (Settings → الهوية): the button's colour.
     const brand = await getBrandSettings(row.tenant_id);
-    const serialNo = row.client_code || certCode.slice(-8).toUpperCase();
 
     const primaryColor = brand.primaryColor;
-    const qrData   = encodeURIComponent(`CERT:${certCode}|${studentName}|${courseName}`);
-    const qrUrl    = `/api/qr?size=90&data=${qrData}`;
     // Must match completeCourse()'s own completion email link (lib/courseCompletion.js)
     // and the actual client route (client/App.tsx) — these had drifted (this route used
     // to hardcode mahadnafsy.com/verify/:code, a path/domain nothing ever served, so the
@@ -604,7 +582,7 @@ router.get('/api/completions/:code/certificate', publicLimiter, async (req, res)
         nameTop: req.query.nameTop ?? layout.nameTop, courseTop: req.query.courseTop ?? layout.courseTop,
         hoursTop: req.query.hoursTop ?? layout.hoursTop, codeTop: req.query.codeTop ?? layout.codeTop,
       })
-      : certificateHtml({ studentName, courseName, duration: certificate.duration, trainer: certificate.trainer, serialNo, issuedAt, qrUrl, verifyUrl, certCode, year: issuedYear });
+      : certificateMarkup(row, certificate, clientBase);
     // This page prints itself, so it carries the one script it needs, by nonce. The API's own policy
     // allows no script at all, which is why «Print» did nothing on the live site.
     const nonce = require('crypto').randomBytes(16).toString('base64');

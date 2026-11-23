@@ -51,6 +51,7 @@ const routeModules = [
   ['/', '../routes/certificates'],
   ['/', '../routes/instituteCertificates'],
   ['/', '../routes/dokkiCertificateRequests'],
+  ['/', '../routes/dokkiRoundCertificates'],
   ['/', '../routes/client-maintenance'],
   ['/', '../routes/accounting'],
   ['/', '../routes/server-monitor'],
