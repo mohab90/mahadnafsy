@@ -1,4 +1,5 @@
 import { englishNameProblem } from '../../lib/bookingIdentity';
+import { cairoDaysAhead } from '../../../shared/cairoDate';
 
 /**
  * What an additional certificate asked for by an employee must carry (23 Nov 2026, the owner): the client's name in English (Latin, two words at least) and the course's start and end
@@ -15,8 +16,6 @@ export function certificateDetailsProblem(input: { nameEn?: string; startDate?: 
   if (!end) return 'اكتب تاريخ نهاية الكورس';
   if (start > today) return 'تاريخ بداية الكورس مينفعش يكون بعد النهارده';
   if (end < start) return 'تاريخ نهاية الكورس لازم يكون بعد بدايته';
-  const limit = new Date(`${today}T00:00:00Z`);
-  limit.setUTCDate(limit.getUTCDate() + 366);
-  if (end > limit.toISOString().slice(0, 10)) return 'تاريخ نهاية الكورس بعيد قوي — راجعه';
+  if (end > cairoDaysAhead(366, `${today}T12:00:00Z`)) return 'تاريخ نهاية الكورس بعيد قوي — راجعه';
   return '';
 }
