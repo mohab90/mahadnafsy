@@ -20,18 +20,19 @@ const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
 const { resolveClientContext, getClientIp } = require('../lib/clientContext');
 const { cairoToday } = require('../lib/dates');
 const { uuidv4 } = require('../lib/id');
+const { loadEnquiry } = require('../lib/enquiryToken');
 
 const clip = (value, max) => String(value || '').trim().slice(0, max);
 
 const FALLBACK = 'مقدرتش أجاوب دلوقتي. تقدر تكلّم فريق خدمة العملاء على الواتساب وهيردّوا عليك في أقرب وقت.';
 
-async function logExchange({ tenantId, req, subscriber, question, calls, source, handoffs }) {
+async function logExchange({ tenantId, req, subscriber, question, calls, source, handoffs, enquiry }) {
   const ip = getClientIp(req);
   const who = subscriber?.email || (ip ? `visitor:${crypto.createHash('sha256').update(ip).digest('hex').slice(0, 10)}` : 'visitor');
   await pool.query(
     'INSERT INTO activity_logs (id, tenant_id, action, entity, entity_id, label, actor, details) VALUES (?,?,?,?,?,?,?,?)',
     [uuidv4(), tenantId, 'customer_ai_chat', 'customer_assistant', subscriber?.id || null, clip(question, 180), who,
-      JSON.stringify({ source, tools: calls.map(call => call.name), handoffs })]);
+      JSON.stringify({ source, tools: calls.map(call => call.name), handoffs, ...(enquiry ? { enquiryTicket: enquiry.ticketId } : {}) })]);
 }
 
 router.post('/chat', optionalAuth, ...customerAiLimiters, async (req, res) => {
@@ -43,10 +44,12 @@ router.post('/chat', optionalAuth, ...customerAiLimiters, async (req, res) => {
 
     const tenantId = req.tenantId;
     const subscriber = req.user?.uid ? await resolveSubscriberRow(req, ['id', 'name', 'email', 'phone']).catch(() => null) : null;
+    // A visitor who has just sent the «استفسر الآن» form comes with the token of his enquiry: from it the assistant knows his name, his question and his number.
+    const enquiry = req.body?.enquiryToken ? await loadEnquiry(pool, tenantId, String(req.body.enquiryToken)).catch(() => null) : null;
     const client = await resolveClientContext(req).catch(() => ({ currency: 'EGP', branch: 'ONLINE_EGYPT' }));
     const settings = await getTenantSetting('settings', { tenantId, fallback: {} }).catch(() => ({}));
     const config = resolveAiConfig(settings, 'agent');
-    const built = buildCustomerTools({ tenantId, currency: client.currency, branch: client.branch, subscriber, email: req.user?.email || null });
+    const built = buildCustomerTools({ tenantId, currency: client.currency, branch: client.branch, subscriber, email: req.user?.email || null, visitor: enquiry });
     const today = cairoToday();
     const question = messages.at(-1).content;
 
@@ -56,7 +59,7 @@ router.post('/chat', optionalAuth, ...customerAiLimiters, async (req, res) => {
     if (config) {
       try {
         const custom = clip(config.systemPrompt, 3000);
-        const system = `${CUSTOMER_SYSTEM_PROMPT({ today, currency: client.currency || 'EGP', signedIn: Boolean(subscriber?.id), name: subscriber?.name })}${custom ? `\n\nتعليمات إضافية من الإدارة:\n${custom}` : ''}`;
+        const system = `${CUSTOMER_SYSTEM_PROMPT({ today, currency: client.currency || 'EGP', signedIn: Boolean(subscriber?.id), name: subscriber?.name, enquiry })}${custom ? `\n\nتعليمات إضافية من الإدارة:\n${custom}` : ''}`;
         ({ text: reply, calls } = await runToolLoop({ ...config, maxTokens: 700, temperature: 0.3 }, { system, messages, tools: built.tools, runTool: built.runTool, maxSteps: 5 }));
       } catch (error) {
         logger.warn('[customer-assistant] the model did not answer', { error: error.message });
@@ -70,7 +73,7 @@ router.post('/chat', optionalAuth, ...customerAiLimiters, async (req, res) => {
       reply = digits ? `${FALLBACK}\nواتساب: https://wa.me/${digits}` : FALLBACK;
     }
     res.json({ ok: true, reply, source, handoff: built.handoffs[0] || null });
-    void logExchange({ tenantId, req, subscriber, question, calls, source, handoffs: built.handoffs })
+    void logExchange({ tenantId, req, subscriber, question, calls, source, handoffs: built.handoffs, enquiry })
       .catch(error => logger.warn('[customer-assistant] could not log', { error: error.message }));
   } catch (error) {
     logger.error('[customer-assistant] failed', { message: error.message });

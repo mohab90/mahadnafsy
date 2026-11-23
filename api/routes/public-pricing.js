@@ -20,6 +20,7 @@ const { loadTierPrices, resolveAudience } = require('../lib/egyptianPricing');
 const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
 const { maskNationalId } = require('../lib/egyptianNationalId');
 const { resolveClientContext } = require('../lib/clientContext');
+const { WORLD_CURRENCY } = require('../lib/siteCurrency');
 const { DEFAULT_TENANT_ID } = require('../lib/tenantScope');
 const { CURRENCIES, loadPricingContext, priceItem, resolveEffectivePrice } = require('../lib/effectivePrice');
 const { expressPrice } = require('../lib/consultationRequests');
@@ -118,7 +119,7 @@ router.post('/api/public/price-quote', publicLimiter, optionalAuth, scalarFields
     // The currency checkout will charge in: the visitor's verified location.
     const clientContext = await resolveClientContext(req);
     const asked = String(req.body?.currency || '').toUpperCase();
-    const currency = clientContext.locationResolved ? clientContext.currency : (CURRENCIES.includes(asked) ? asked : 'EGP');
+    const currency = clientContext.locationResolved ? clientContext.currency : (CURRENCIES.includes(asked) ? asked : WORLD_CURRENCY);
     // The express session: its own price, the rules aimed at its doctor or at all consultations.
     let base = null;
     if (express) {

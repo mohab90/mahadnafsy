@@ -54,6 +54,7 @@ before(async () => {
   app.use('/api/customer-assistant', require('../../routes/customer-assistant'));
   app.use(require('../../routes/public-pricing'));
   app.use(require('../../routes/public'));
+  app.use(require('../../routes/support'));
   await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -204,6 +205,53 @@ test('through HTTP, signed in: the model is offered the account and reads only t
   assert.match(body.reply, /دفعة منى/);
   assert.ok(!body.reply.includes('سلمى') && !body.reply.includes('2222'), 'the other client is not reachable even when the model names her');
   assert.match(seen[0].systemInstruction.parts[0].text, /العميل مسجّل دخول/);
+});
+
+test('through HTTP, after the «استفسر الآن» form: the assistant knows the visitor, answers the question he sent, and a forged token gives it nothing', { skip }, async () => {
+  const sent = await realFetch(`${base}/api/public/enquiry`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.61' },
+    body: JSON.stringify({ name: 'هبة الزائرة', phone: '01019705555', email: '', message: 'كام سعر دبلومة CBT وإمتى بتبدأ؟', department: 'sales' }),
+  });
+  const form = await sent.json();
+  assert.equal(sent.status, 200, JSON.stringify(form));
+  assert.ok(form.token, 'the form hands back the token of the enquiry');
+
+  const seen = [];
+  global.fetch = async (url, options) => {
+    if (String(url).startsWith(base)) return realFetch(url, options);
+    const body = JSON.parse(options.body);
+    seen.push(body);
+    const last = body.contents.at(-1).parts[0];
+    const parts = seen.length === 1
+      ? [{ functionCall: { name: 'list_courses', args: { query: 'CBT' } } }]
+      : [{ text: `أهلًا يا هبة — ${JSON.parse(last.functionResponse.response.result).courses[0].price.text}` }];
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts } }] }) };
+  };
+  const chat = (body, ip) => realFetch(`${base}/api/customer-assistant/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip }, body: JSON.stringify(body) });
+  const question = [{ role: 'user', content: 'كام سعر دبلومة CBT وإمتى بتبدأ؟' }];
+
+  const answered = await chat({ messages: question, enquiryToken: form.token }, '203.0.113.62');
+  const body = await answered.json();
+  assert.equal(answered.status, 200, JSON.stringify(body));
+  assert.equal(body.source, 'ai');
+  assert.match(body.reply, /^أهلًا يا هبة — 3,000 جنيه$/);
+  const system = seen[0].systemInstruction.parts[0].text;
+  assert.match(system, /اسمه «هبة الزائرة»/, 'the assistant is told his name');
+  assert.match(system, /كام سعر دبلومة CBT/, 'and the question he sent');
+  assert.equal(seen[0].tools[0].functionDeclarations.some(tool => tool.name === 'my_account'), false, 'he is still a visitor: no account');
+
+  // The number he wrote reaches a hand-off without asking him again.
+  const known = tools.buildCustomerTools({ tenantId: T, currency: 'EGP', branch: 'ONLINE_EGYPT', subscriber: null, visitor: { name: 'هبة الزائرة', phone: '01019705555' } });
+  assert.equal((await known.runTool('contact_human', { topic: 'sales', summary: 'عايزة تفاصيل أكتر' })).kind, 'lead');
+  const [[handed]] = await pool.query("SELECT name FROM leads WHERE tenant_id=? AND source='ai_assistant' AND name=?", [T, 'هبة الزائرة']);
+  assert.ok(handed, 'the lead carries the name from the form');
+
+  seen.length = 0;
+  const forged = await chat({ messages: question, enquiryToken: `${form.token.split('.')[0]}.${'0'.repeat(32)}` }, '203.0.113.63');
+  assert.equal(forged.status, 200);
+  assert.ok(!seen[0].systemInstruction.parts[0].text.includes('هبة الزائرة'), 'a token that is not ours tells the assistant nothing');
+  const [logs] = await pool.query("SELECT details FROM activity_logs WHERE tenant_id=? AND action='customer_ai_chat' AND details LIKE '%enquiryTicket%'", [T]);
+  assert.equal(logs.length, 1, 'only the exchange that came with a real token is tied to the enquiry');
 });
 
 test('the route is limited per address, and a message that is not a question is refused', { skip }, async () => {

@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const net = require('net');
 const logger = require('./logger').child({ lib: 'client-context' });
 const { resolveSecret } = require('./secretResolver');
+const { currencyForCountry } = require('./siteCurrency');
 
 const VALID_COUNTRY = /^[A-Z]{2}$/;
 const CACHE_TTL_MS = Math.max(60_000, Number(process.env.GEOIP_CACHE_TTL_MS) || 30 * 60_000);
@@ -19,10 +20,6 @@ const cache = new Map();
 function normalizeCountryCode(value) {
   const code = String(value || '').trim().toUpperCase();
   return VALID_COUNTRY.test(code) && code !== 'XX' && code !== 'T1' ? code : null;
-}
-
-function currencyForCountry(countryCode) {
-  return countryCode === 'EG' ? 'EGP' : countryCode === 'SA' ? 'SAR' : 'USD';
 }
 
 function branchForCountry(countryCode) {

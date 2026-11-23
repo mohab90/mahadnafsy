@@ -18,6 +18,8 @@ for (const key of ['HOST', 'PORT', 'USER', 'PASSWORD', 'NAME']) {
 const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'integration-test-jwt-secret-0123456789';
 const skip = !ENABLED && 'no DB_* configured';
+// The country of the visitor is read from the edge's header, as it is behind Cloudflare.
+process.env.TRUST_GEO_HEADERS = 'true';
 const TENANT = 'tenant-ops-http-it';
 const COURSE = 'co-ops-http-1';
 const ORDER = 'ord-ops-http-1';
@@ -134,6 +136,17 @@ test('a reservation with a bad amount, currency or type is a 400', { skip }, asy
   const cheap = await call('POST', '/api/orders/reserve', { ...order, amount: 1 });
   assert.equal(cheap.status, 409, 'not the catalogue price');
   assert.equal(cheap.body.code, 'PRICE_MISMATCH');
+  const [rows] = await pool.query('SELECT id FROM orders WHERE tenant_id=?', [TENANT]);
+  assert.equal(rows.length, 0, 'nothing was reserved');
+});
+
+test('a course is reserved only in the currency of the visitor country', { skip }, async () => {
+  const order = { orderId: 'ord-ops-http-geo', type: 'course', itemId: COURSE, itemTitle: 'كورس', amount: 1500, currency: 'EGP' };
+  const fromSaudi = await call('POST', '/api/orders/reserve', order, { 'CF-IPCountry': 'SA' });
+  assert.equal(fromSaudi.status, 409, fromSaudi.text);
+  assert.equal(fromSaudi.body.code, 'CURRENCY_CONTEXT_MISMATCH');
+  const fromAbroad = await call('POST', '/api/orders/reserve', { ...order, currency: 'SAR' }, { 'CF-IPCountry': 'DE' });
+  assert.equal(fromAbroad.body.code, 'CURRENCY_CONTEXT_MISMATCH', 'a visitor outside Egypt and Saudi Arabia is charged in dollars only');
   const [rows] = await pool.query('SELECT id FROM orders WHERE tenant_id=?', [TENANT]);
   assert.equal(rows.length, 0, 'nothing was reserved');
 });
