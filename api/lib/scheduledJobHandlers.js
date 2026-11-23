@@ -12,6 +12,8 @@ const { cacheInvalidate } = require('./db');
 const { notifyWaitlistForFreedSeats } = require('./courseWaitlist');
 const { cairoToday, cairoClock, addDaysToDateOnly } = require('./dates');
 const { installmentPlansBySubscriber } = require('./installmentPlansBySubscriber');
+const autoMessages = require('./autoMessages');
+const { readSenders } = require('./paymentConfirmedWhatsApp');
 
 // Every message these jobs send goes through the outbox (lib/outbox.js), each
 // under a key that says what it is about, so a second run of the job — the
@@ -25,11 +27,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const REENGAGEMENT_WINDOW_DAYS = 30;
 const reengagementWindow = (now = Date.now()) => Math.floor(now / (REENGAGEMENT_WINDOW_DAYS * DAY_MS));
 
-function queueWhatsApp({ tenantId, phone, message, category, dedupeKey, refType = null, refId = null }) {
+function queueWhatsApp({ tenantId, phone, message, category, dedupeKey, refType = null, refId = null, channelId = null }) {
   const recipient = toDialable(phone);
   if (!recipient || !message) return Promise.resolve(null);
   return outbox.enqueue({
-    channel: 'whatsapp', recipient, tenantId, dedupeKey, refType, refId,
+    channel: 'whatsapp', recipient, tenantId, dedupeKey, refType, refId, channelId,
     payload: { message, category },
   });
 }
@@ -39,7 +41,7 @@ function createScheduledJobHandlers({ pool, logger }) {
     try {
       const target = addDaysToDateOnly(cairoToday(), 3);
       const [subscribers] = await pool.query(
-        `SELECT DISTINCT s.id,s.tenant_id,s.name,s.phone,s.crm_json FROM subscribers s
+        `SELECT DISTINCT s.id,s.tenant_id,s.name,s.phone,s.branch,s.crm_json FROM subscribers s
           LEFT JOIN installment_plans ip ON ip.subscriber_id=s.id AND ip.tenant_id=s.tenant_id AND ip.status='active'
           WHERE s.is_active=1 AND s.deleted_at IS NULL
             AND (ip.id IS NOT NULL OR s.crm_json LIKE '%installmentPlans%') LIMIT 2000`
@@ -50,22 +52,35 @@ function createScheduledJobHandlers({ pool, logger }) {
         for (const [id, plans] of await installmentPlansBySubscriber(tenantId, ids, pool)) plansBySub.set(id, plans);
       }
       let sent = 0;
+      const sendersByTenant = new Map();
       for (const subscriber of subscribers) {
+        if (!sendersByTenant.has(subscriber.tenant_id)) sendersByTenant.set(subscriber.tenant_id, await readSenders(subscriber.tenant_id, pool));
+        const senders = sendersByTenant.get(subscriber.tenant_id);
         const plans = plansBySub.get(subscriber.id) || tryJson(subscriber.crm_json, {}).installmentPlans || [];
         for (const plan of plans) {
           for (const entry of plan.entries || []) {
             const dueDate = String(entry.dueDate || '').slice(0, 10);
             if (dueDate !== target || entry.paidAt || !subscriber.phone) continue;
-            const message = renderTemplate('installment_reminder', {
-              amount: entry.amount,
-              currency: plan.currency || 'EGP',
-              dueDate,
-              courseName: plan.courseTitle || 'قسط',
-            }, subscriber.tenant_id);
+            const dedupeKey = `installment-reminder:${subscriber.id}:${dueDate}:${plan.courseId || ''}`;
+            // «الإرسال التلقائي»: a message of its own for this trigger sets the wording and the number; none, the text and number it always had.
+            const composed = autoMessages.composeFor(senders, 'installment_reminder', {
+              branch: subscriber.branch, key: dedupeKey,
+              values: { 'الاسم': autoMessages.firstName(subscriber.name), 'المبلغ': autoMessages.moneyText(entry.amount, plan.currency), 'الكورس': plan.courseTitle || 'قسط', 'الاستحقاق': dueDate },
+              legacy: {
+                message: renderTemplate('installment_reminder', {
+                  amount: entry.amount,
+                  currency: plan.currency || 'EGP',
+                  dueDate,
+                  courseName: plan.courseTitle || 'قسط',
+                }, subscriber.tenant_id),
+                channelId: null,
+              },
+            });
+            if (composed.skip) continue;
             // Hourly job, one reminder per installment: the key holds it.
             const queued = await queueWhatsApp({
-              tenantId: subscriber.tenant_id, phone: subscriber.phone, message, category: 'reminder',
-              dedupeKey: `installment-reminder:${subscriber.id}:${dueDate}:${plan.courseId || ''}`,
+              tenantId: subscriber.tenant_id, phone: subscriber.phone, message: composed.message, category: 'reminder', channelId: composed.channelId,
+              dedupeKey,
               refType: 'subscriber', refId: subscriber.id,
             }).catch(error => { logger.warn('[jobs] installment reminder not queued:', error.message); return null; });
             if (queued) sent += 1;

@@ -3,7 +3,7 @@
 // desk commits. The audience and the pace are the server's; none of it is paged here (the preview and the recipients are asked for one campaign at a time).
 import { useCallback, useEffect, useState } from 'react';
 import { mysqlAdmin, type MessagingChannel, type WhatsappCampaign, type WhatsappCampaignPreview, type WhatsappCampaignRecipient } from '../../../../../lib/mysqlapi';
-import { afterCreate, campaignRequest, NEW_DRAFT, sendMessage, type CampaignDraft } from './campaignModel';
+import { afterCreate, campaignRequest, NEW_DRAFT, sendMessage, type CampaignDraft, type CampaignSenders } from './campaignModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -20,6 +20,8 @@ export function useWhatsappCampaigns(notify: NotifyFn) {
   const [draft, setDraft] = useState<CampaignDraft>(NEW_DRAFT);
   const [optOuts, setOptOuts] = useState<number | null>(null);
   const [courses, setCourses] = useState<{ id: string; title: string }[]>([]);
+  // The two company numbers (customer service's, Dokki's), for naming what «تلقائي» means.
+  const [senders, setSenders] = useState<CampaignSenders | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -31,6 +33,7 @@ export function useWhatsappCampaigns(notify: NotifyFn) {
       setCampaigns(list);
       setChannels(chans);
       mysqlAdmin.adminGet<{ total: number }>('/admin/whatsapp-campaigns/opt-outs').then(r => setOptOuts(r.total), () => setOptOuts(null));
+      mysqlAdmin.adminGet<{ senders: CampaignSenders }>('/admin/messaging/senders').then(r => setSenders(r.senders), () => setSenders(null));
     } catch { notify('error', 'تعذر تحميل الحملات'); }
     finally { setLoading(false); }
   }, [notify]);
@@ -75,7 +78,7 @@ export function useWhatsappCampaigns(notify: NotifyFn) {
   const remove = (id: string) => act(id, 'تعذر الحذف', async () => { await mysqlAdmin.deleteWhatsappCampaign(id); notify('success', 'تم الحذف'); await load(); });
 
   return {
-    campaigns, channels, loading, busyId, showNew, setShowNew, preview, setPreview, recipients, setRecipients, draft, setDraft, optOuts, courses,
+    campaigns, channels, loading, busyId, showNew, setShowNew, preview, setPreview, recipients, setRecipients, draft, setDraft, optOuts, courses, senders,
     load, create, runPreview, send, cancel, showRecipients, remove,
   };
 }

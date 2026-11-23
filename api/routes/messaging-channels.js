@@ -556,16 +556,33 @@ router.put('/api/admin/messaging/outbound/templates', requireAuth, requireAdmin,
   } catch (error) { fail(res, error, 'outbound templates save failed'); }
 });
 
-// «الإرسال التلقائي» (19 Nov 2026): which company number writes to customer-service clients and which to Dokki's, the
-// payment-confirmed message and its two templates, and how the last messages went (lib/paymentConfirmedWhatsApp.js).
+// «الإرسال التلقائي» (19 Nov 2026, a list of messages 23 Nov): which company number writes to customer-service clients and which to
+// Dokki's, the automatic messages (each with its trigger, number and templates), and how the last ones went (lib/autoMessages.js).
 const senders = require('../lib/paymentConfirmedWhatsApp');
+const autoMessages = require('../lib/autoMessages');
+
+/** How each company number has done in the last week: its last send and its failures — for the numbers' cards. */
+async function numbersState(tenantId, company) {
+  if (!company.length) return new Map();
+  const [rows] = await pool.query(
+    `SELECT channel_id, MAX(sent_at) AS last_sent, SUM(status IN ('failed','dead')) AS failed, SUM(status='sent') AS sent
+       FROM message_outbox WHERE tenant_id=? AND channel_id IN (?) AND created_at >= NOW() - INTERVAL 7 DAY GROUP BY channel_id`,
+    [tenantId, company.map(row => row.id)]);
+  return new Map(rows.map(row => [row.channel_id, { lastSent: row.last_sent, failed: Number(row.failed) || 0, sent: Number(row.sent) || 0 }]));
+}
+
 router.get('/api/admin/messaging/senders', ...view, async (req, res) => {
   try {
     const company = await channels.listChannels({ tenantId: req.tenantId, kind: 'whatsapp', ownerStaffId: null });
+    const state = await numbersState(req.tenantId, company);
     res.json({
       senders: await senders.readSenders(req.tenantId),
-      defaults: senders.DEFAULT_TEMPLATES,
-      channels: company.map(row => ({ id: row.id, label: row.label, number: row.display_number || '', status: row.status, isActive: Boolean(row.is_active), isDefault: Boolean(row.is_default) })),
+      triggers: autoMessages.triggerCatalog(),
+      samples: autoMessages.SAMPLE_VALUES,
+      channels: company.map(row => ({
+        id: row.id, label: row.label, number: row.display_number || '', status: row.status, isActive: Boolean(row.is_active), isDefault: Boolean(row.is_default),
+        lastError: row.last_error || null, lastSent: state.get(row.id)?.lastSent || null, sentWeek: state.get(row.id)?.sent || 0, failedWeek: state.get(row.id)?.failed || 0,
+      })),
       log: await senders.recentLog(req.tenantId),
     });
   } catch (error) { fail(res, error, 'senders read failed'); }
@@ -579,7 +596,7 @@ router.put('/api/admin/messaging/senders', requireAuth, requireAdmin, async (req
       if (id && !company.has(id)) return res.status(400).json({ error: 'الرقم ده مش من أرقام الشركة', code: 'UNKNOWN_CHANNEL' });
     }
     await setTenantSetting(senders.SETTING, next, { tenantId: req.tenantId, actorId: req.user?.uid || req.user?.email });
-    logger.info('[auto-senders]', { actor: req.user?.email || null, cs: next.customerServiceChannelId, dokki: next.dokkiChannelId, paymentConfirmed: next.paymentConfirmed.enabled });
+    logger.info('[auto-senders]', { actor: req.user?.email || null, cs: next.customerServiceChannelId, dokki: next.dokkiChannelId, messages: next.messages.map(message => `${message.trigger}:${message.enabled ? 'on' : 'off'}`) });
     res.json({ senders: next });
   } catch (error) { fail(res, error, 'senders save failed'); }
 });

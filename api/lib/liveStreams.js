@@ -19,6 +19,7 @@ const { hasPaidForCourse } = require('./coursePaid');
 const { uuidv4 } = require('./id');
 const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
 const { readSenders, senderFor } = require('./paymentConfirmedWhatsApp');
+const { composeFor, firstName } = require('./autoMessages');
 
 const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
 const secret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-live';
@@ -161,16 +162,28 @@ async function announceLiveStream(db, { tenantId, streamId }) {
   for (const client of audience.clients) {
     if (!client.phone) continue;
     const link = joinLink(stream.id, client.id);
-    await outbox.enqueue({
-      channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream', refId: stream.id, channelId: senderFor(senders, client.branch),
-      dedupeKey: `live:${tenantId}:${stream.id}:${stamp}:${client.id}`,
-      payload: { message: `أهلاً ${client.name || ''} 👋\nفي لايف قريب «${stream.title}» مع ${lecturer}\nالموعد: ${when}\nرابط الدخول الخاص بيك: ${link}\n— معهد الدراسات النفسية`, category: 'reminder' },
-    }, db);
-    if (reminderAt > Date.now()) {
+    const values = { 'الاسم': firstName(client.name), 'اللايف': stream.title, 'المحاضر': lecturer, 'الموعد': when, 'الرابط': link };
+    // The list of «الإرسال التلقائي» decides the wording and the number; with no message of its own for the trigger, what was always sent.
+    const announce = composeFor(senders, 'live_announce', {
+      branch: client.branch, values, key: `live:${stream.id}:${stamp}:${client.id}`,
+      legacy: { message: `أهلاً ${client.name || ''} 👋\nفي لايف قريب «${stream.title}» مع ${lecturer}\nالموعد: ${when}\nرابط الدخول الخاص بيك: ${link}\n— معهد الدراسات النفسية`, channelId: senderFor(senders, client.branch) },
+    });
+    if (!announce.skip) {
       await outbox.enqueue({
-        channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream', refId: stream.id, sendAt: new Date(reminderAt), channelId: senderFor(senders, client.branch),
+        channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream', refId: stream.id, channelId: announce.channelId,
+        dedupeKey: `live:${tenantId}:${stream.id}:${stamp}:${client.id}`,
+        payload: { message: announce.message, category: 'reminder' },
+      }, db);
+    }
+    const reminder = composeFor(senders, 'live_reminder', {
+      branch: client.branch, values, key: `live:${stream.id}:${stamp}:${client.id}:reminder`,
+      legacy: { message: `⏰ اللايف «${stream.title}» مع ${lecturer} بعد ساعتين\nادخل من هنا: ${link}`, channelId: senderFor(senders, client.branch) },
+    });
+    if (reminderAt > Date.now() && !reminder.skip) {
+      await outbox.enqueue({
+        channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream', refId: stream.id, sendAt: new Date(reminderAt), channelId: reminder.channelId,
         dedupeKey: `live:${tenantId}:${stream.id}:${stamp}:${client.id}:reminder`,
-        payload: { message: `⏰ اللايف «${stream.title}» مع ${lecturer} بعد ساعتين\nادخل من هنا: ${link}`, category: 'reminder' },
+        payload: { message: reminder.message, category: 'reminder' },
       }, db);
     }
   }
@@ -205,10 +218,16 @@ async function cancelLiveStream(db, { tenantId, streamId, reason }) {
   const siteNotices = await noticeClients(db, { tenantId, stream, clients: audience.clients, marker: 'cancelled', title: '❌ لايف اتلغى', message: text });
   for (const client of audience.clients) {
     if (!client.phone) continue;
+    const cancelled = composeFor(senders, 'live_cancel', {
+      branch: client.branch, key: `live:${stream.id}:cancelled:${client.id}`,
+      values: { 'الاسم': firstName(client.name), 'اللايف': stream.title, 'المحاضر': lecturer, 'الموعد': when, 'السبب': why ? ` — ${why}` : '' },
+      legacy: { message: `أهلاً ${client.name || ''} 👋\n${text}\nهنبلغك بالميعاد الجديد أول ما يتحدد.\n— معهد الدراسات النفسية`, channelId: senderFor(senders, client.branch) },
+    });
+    if (cancelled.skip) continue;
     await outbox.enqueue({
-      channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream_cancel', refId: stream.id, channelId: senderFor(senders, client.branch),
+      channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream_cancel', refId: stream.id, channelId: cancelled.channelId,
       dedupeKey: `live:${tenantId}:${stream.id}:cancelled:${client.id}`,
-      payload: { message: `أهلاً ${client.name || ''} 👋\n${text}\nهنبلغك بالميعاد الجديد أول ما يتحدد.\n— معهد الدراسات النفسية`, category: 'reminder' },
+      payload: { message: cancelled.message, category: 'reminder' },
     }, db);
   }
   return { clients: audience.clients.length, siteNotices, droppedReminders: dropped.affectedRows };

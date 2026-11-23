@@ -25,37 +25,13 @@ const { getTenantSetting } = require('./tenantSettings');
 const { isRealPhone, toDialable } = require('./phoneNumber');
 const { isSuppressed } = require('./marketingConsent');
 
-const SETTING = 'whatsapp_senders';
-const ACTIVATION_DAYS = 7;
+const auto = require('./autoMessages');
+const { SETTING, ACTIVATION_DAYS, DEFAULT_TEMPLATES, sendersOf, senderFor, fill } = auto;
 const REF_TYPE = 'payment_confirmed';
 const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
 
-const DEFAULT_TEMPLATES = Object.freeze({
-  confirmed: 'أهلاً {الاسم} 👋\nدفعتك {المبلغ} لـ«{الكورس}» اتأكدت ✅\nشكراً لثقتك في معهد الدراسات النفسية.',
-  onlineNew: 'أهلاً {الاسم} 👋\nدفعتك لـ«{الكورس}» اتأكدت ✅\nفعّل حسابك على موقع المعهد من الرابط ده، وهتلاقي الكورس بتاعك جاهز:\n{الرابط}\nالرابط ليك انت بس، وصالح {الأيام} أيام.',
-});
-
-/** The saved choice, with every field present. */
-function sendersOf(saved) {
-  const value = saved && typeof saved === 'object' ? saved : {};
-  const text = (input, fallback) => (typeof input === 'string' && input.trim() ? input.trim().slice(0, 1500) : fallback);
-  return {
-    customerServiceChannelId: value.customerServiceChannelId ? String(value.customerServiceChannelId) : null,
-    dokkiChannelId: value.dokkiChannelId ? String(value.dokkiChannelId) : null,
-    paymentConfirmed: {
-      enabled: value.paymentConfirmed?.enabled === true,
-      template: text(value.paymentConfirmed?.template, DEFAULT_TEMPLATES.confirmed),
-      onlineNewTemplate: text(value.paymentConfirmed?.onlineNewTemplate, DEFAULT_TEMPLATES.onlineNew),
-    },
-  };
-}
 const readSenders = async (tenantId, db = pool) => sendersOf(await getTenantSetting(SETTING, { tenantId, fallback: {}, db }));
-
-/** Which number writes to this client: Dokki's to a Dokki client, customer service's to anyone else (null: the default channel). */
-const senderFor = (senders, branch) => (String(branch || '').toUpperCase() === 'DAQQI' ? senders.dokkiChannelId : senders.customerServiceChannelId);
-
-/** {الاسم}, {الكورس}, … filled in; an unknown one is left as written. */
-const fill = (template, values) => String(template).replace(/\{([^{}]{1,20})\}/g, (whole, key) => (values[key] != null ? String(values[key]) : whole));
+const paymentOn = senders => senders.messages.some(message => message.trigger === 'payment_confirmed' && message.enabled);
 
 const hashToken = token => createHash('sha256').update(String(token || '')).digest('hex');
 
@@ -68,7 +44,7 @@ const dedupeKeyOf = paymentId => `payment-confirmed-wa:${paymentId}`;
 async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { readSetting = readSenders } = {}) {
   try {
     const senders = await readSetting(tenantId, db);
-    if (!senders.paymentConfirmed.enabled) return { queued: false, reason: 'off' };
+    if (!paymentOn(senders)) return { queued: false, reason: 'off' };
     const [[payment]] = await db.query(
       `SELECT p.id, p.subscriber_id, p.amount, p.currency, p.status, p.created_at, p.branch AS payment_branch, p.item_title,
               s.name, s.phone, s.branch, s.firebase_uid, COALESCE(c.title, b.title) AS title,
@@ -87,10 +63,13 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
     if (await isSuppressed(tenantId, 'whatsapp', phone, db)) return { queued: false, reason: 'opted_out' };
 
     const branch = String(payment.payment_branch || payment.branch || '').toUpperCase();
+    // The message of the list that covers this payment's branch; none switched on for it: nothing is queued here.
+    const chosen = auto.messageFor(senders, 'payment_confirmed', branch).message;
+    if (!chosen) return { queued: false, reason: 'off' };
     const values = {
-      'الاسم': String(payment.name || '').trim().split(/\s+/)[0] || 'حضرتك',
+      'الاسم': auto.firstName(payment.name),
       'الكورس': payment.title || payment.item_title || 'الكورس',
-      'المبلغ': `${Number(payment.amount).toLocaleString('en-US')} ${({ SAR: 'ر.س', USD: '$' })[String(payment.currency || 'EGP').toUpperCase()] || 'ج.م'}`,
+      'المبلغ': auto.moneyText(payment.amount, payment.currency),
       'الأيام': ACTIVATION_DAYS,
     };
     let kind = 'confirmed';
@@ -114,10 +93,10 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
       }
       values['الرابط'] = `${SITE()}/activate?t=${token}`;
     }
-    const message = fill(kind === 'onlineNew' ? senders.paymentConfirmed.onlineNewTemplate : senders.paymentConfirmed.template, values);
+    const message = fill(auto.templateOf(chosen, 'payment_confirmed', kind, dedupeKey), values);
     try {
       await outbox.enqueue({
-        channel: 'whatsapp', recipient: phone, channelId: senderFor(senders, branch),
+        channel: 'whatsapp', recipient: phone, channelId: auto.channelOf(senders, chosen, branch),
         payload: { message, category: 'payment' },
         tenantId, dedupeKey, refType: REF_TYPE, refId: payment.id,
       }, db);
@@ -139,23 +118,25 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
  */
 async function confirmPaymentByWhatsApp(tenantId, paymentId, legacySend, db = pool) {
   const senders = await readSenders(tenantId, db).catch(() => null);
-  if (!senders?.paymentConfirmed.enabled) return legacySend();
-  return queuePaymentConfirmedWhatsApp(tenantId, paymentId, db, { readSetting: async () => senders });
+  if (!senders || !paymentOn(senders)) return legacySend();
+  const result = await queuePaymentConfirmedWhatsApp(tenantId, paymentId, db, { readSetting: async () => senders });
+  // No switched-on message of the list covers this payment's branch: the route's own plain message stands.
+  return result.reason === 'off' ? legacySend() : result;
 }
 
 /** The last messages it queued, with how each went — for «الإرسال التلقائي». */
 async function recentLog(tenantId, { limit = 50 } = {}, db = pool) {
   const [rows] = await db.query(
-    `SELECT o.id, o.status, o.recipient, o.last_error, o.created_at, o.sent_at, o.channel_id, o.ref_id AS payment_id,
+    `SELECT o.id, o.status, o.recipient, o.last_error, o.created_at, o.sent_at, o.channel_id, o.ref_type, o.ref_id AS payment_id,
             s.name AS client_name, s.client_code, s.branch
        FROM message_outbox o
        LEFT JOIN payments p ON p.id = o.ref_id AND p.tenant_id = o.tenant_id
        LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
-      WHERE o.tenant_id = ? AND o.ref_type IN (?, ?)
-      ORDER BY o.created_at DESC LIMIT ?`, [tenantId, REF_TYPE, 'live_stream', Math.min(200, Math.max(1, limit))]);
+      WHERE o.tenant_id = ? AND o.ref_type IN (?, ?, ?)
+      ORDER BY o.created_at DESC LIMIT ?`, [tenantId, REF_TYPE, 'live_stream', 'live_stream_cancel', Math.min(200, Math.max(1, limit))]);
   const [[totals]] = await db.query(
     `SELECT SUM(status='sent') AS sent, SUM(status IN ('failed','dead')) AS failed, SUM(status IN ('pending','processing')) AS waiting
-       FROM message_outbox WHERE tenant_id=? AND ref_type IN (?, ?)`, [tenantId, REF_TYPE, 'live_stream']);
+       FROM message_outbox WHERE tenant_id=? AND ref_type IN (?, ?, ?)`, [tenantId, REF_TYPE, 'live_stream', 'live_stream_cancel']);
   return {
     rows,
     totals: { sent: Number(totals?.sent) || 0, failed: Number(totals?.failed) || 0, waiting: Number(totals?.waiting) || 0 },

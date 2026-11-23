@@ -4,14 +4,15 @@ import { Loader2, Plus } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { MessagingChannel, WhatsappCampaign } from '../../../../../lib/mysqlapi';
 import { CampaignTemplatePicker } from '../CampaignTemplatePicker';
-import type { CampaignDraft } from './campaignModel';
+import { BRANCH_FILTER, defaultChannelId, senderOptionLabel, type CampaignDraft, type CampaignSenders } from './campaignModel';
 
 type Props = {
-  draft: CampaignDraft; setDraft: Dispatch<SetStateAction<CampaignDraft>>; connectedChannels: MessagingChannel[]; courses: { id: string; title: string }[];
+  draft: CampaignDraft; setDraft: Dispatch<SetStateAction<CampaignDraft>>; connectedChannels: MessagingChannel[]; senders: CampaignSenders | null; courses: { id: string; title: string }[];
   busy: boolean; onCreate: () => void; onCancel: () => void;
 };
 
-export function CampaignComposer({ draft, setDraft, connectedChannels, courses, busy, onCreate, onCancel }: Props) {
+export function CampaignComposer({ draft, setDraft, connectedChannels, senders, courses, busy, onCreate, onCancel }: Props) {
+  const automatic = connectedChannels.find(channel => channel.id === defaultChannelId(draft.branchId, senders));
   return (
     <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4">
       <h3 className="font-bold text-gray-800 text-sm">حملة جديدة</h3>
@@ -35,6 +36,10 @@ export function CampaignComposer({ draft, setDraft, connectedChannels, courses, 
             <option value="subscribers">المشتركون</option>
             <option value="all">الكل</option>
           </select>
+          <select value={draft.branchId} onChange={e => setDraft(d => ({ ...d, branchId: e.target.value }))} aria-label="فرع الجمهور"
+            className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs">
+            {BRANCH_FILTER.map(branch => <option key={branch.value} value={branch.value}>{branch.value ? 'فرع: ' + branch.label : branch.label}</option>)}
+          </select>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {draft.audience !== 'subscribers' && (
               <>
@@ -54,19 +59,18 @@ export function CampaignComposer({ draft, setDraft, connectedChannels, courses, 
           </div>
         </div>
         <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-1">تُرسل من</label>
+          <label className="block text-sm font-semibold text-gray-700 mb-1">يتبعت من</label>
           <select
             value={draft.channelId}
             onChange={e => setDraft(d => ({ ...d, channelId: e.target.value }))}
             className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-white"
           >
-            <option value="">القناة الافتراضية للشركة</option>
-            {connectedChannels.map(c => (
-              <option key={c.id} value={c.id}>
-                {c.label}{c.ownerName ? ` — ${c.ownerName}` : ''}
-              </option>
-            ))}
+            <option value="">{automatic ? `تلقائي — ${senderOptionLabel(automatic, senders)}` : 'تلقائي — القناة الافتراضية للشركة'}</option>
+            {connectedChannels.map(c => <option key={c.id} value={c.id}>{senderOptionLabel(c, senders)}</option>)}
           </select>
+          <p className="text-[11px] text-gray-500 mt-1">
+            أرقام الشركة بس — مش رقم موظف. التلقائي: رقم خدمة العملاء، ولو الجمهور فرع الدقي فرقم الدقي.
+          </p>
         </div>
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-1">السرعة (رسالة/دقيقة)</label>

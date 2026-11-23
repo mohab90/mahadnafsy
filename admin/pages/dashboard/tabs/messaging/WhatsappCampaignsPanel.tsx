@@ -45,7 +45,7 @@ export function WhatsappCampaignsPanel({ notify }: { notify: NotifyFn }) {
       )}
 
       {c.showNew && (
-        <CampaignComposer draft={c.draft} setDraft={c.setDraft} connectedChannels={connectedChannels} courses={c.courses}
+        <CampaignComposer draft={c.draft} setDraft={c.setDraft} connectedChannels={connectedChannels} senders={c.senders} courses={c.courses}
           busy={c.busyId === 'new'} onCreate={() => void c.create()} onCancel={() => c.setShowNew(false)} />
       )}
 
