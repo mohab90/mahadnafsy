@@ -5,13 +5,13 @@ import { useNavigate } from 'react-router-dom';
 import { printReceipt } from '../../../../../lib/printReceipt';
 import { cairoDay } from '../../../../../../shared/cairoDate';
 import { TransferProofLink } from '../../../../../components/TransferProofLink';
-import { fmt, pageCount, PAGE_SIZE, paymentNumber, STATUS_LABEL, type Register, type RegisterRow } from './registerModel';
+import { fmt, institutionReceiptLabel, pageCount, PAGE_SIZE, paymentNumber, STATUS_LABEL, type Register, type RegisterRow } from './registerModel';
 
 /** The receipt carrying the operation number, printed straight from the button on the 80 mm slip (lib/printReceipt.ts). */
 function printRegisterReceipt(row: RegisterRow) {
   printReceipt({
     institute: 'معهد الدراسات النفسية',
-    title: `إيصال رقم ${paymentNumber(row.number, row.receiptBranch)}`,
+    title: `إيصال ${institutionReceiptLabel(row) ? `${institutionReceiptLabel(row)} — ` : ''}رقم ${paymentNumber(row.number, row.receiptBranch)}`,
     date: cairoDay(row.date),
     sections: [
       [{ label: 'العميل:', value: `${row.client.name || '—'}${row.client.code ? ` (${row.client.code})` : ''}` }],
@@ -50,7 +50,7 @@ export function RegisterTable({ data, error, loading, page, onPage }: Props) {
           <tbody className="divide-y divide-gray-50">
             {data?.rows.map(row => (
               <tr key={row.id} className="hover:bg-gray-50/80">
-                <td className="px-3 py-2.5 font-mono text-xs font-bold text-gray-700">{paymentNumber(row.number, row.receiptBranch)}</td>
+                <td className="px-3 py-2.5 font-mono text-xs font-bold text-gray-700">{paymentNumber(row.number, row.receiptBranch)}{institutionReceiptLabel(row) && <span className="block text-[10px] font-bold text-indigo-600">{institutionReceiptLabel(row)}</span>}</td>
                 <td className="px-3 py-2.5 text-xs text-gray-500 whitespace-nowrap">{cairoDay(row.date)}</td>
                 <td className="px-3 py-2.5">
                   {row.client.id

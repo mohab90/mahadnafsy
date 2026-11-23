@@ -12,6 +12,9 @@
 const { isPhysicalBranch } = require('./physicalBranches');
 const { branchForId } = require('./branches');
 
+const INCOME = '__INCOME__';
+const DISBURSE = '__DISBURSE__';
+
 const normalize = branch => String(branch || '').trim().toUpperCase().replace(/[-\s]+/g, '_');
 
 /** The branch's series, or null: only the physical branches number their receipts. */
@@ -24,7 +27,9 @@ const receiptSeriesOf = branch => (isPhysicalBranch(normalize(branch)) ? normali
  * number already in use (the index on tenant, branch, number serves it).
  */
 async function nextOf(conn, { tenantId, key, highest }) {
-  await conn.query('INSERT IGNORE INTO receipt_counters (tenant_id, branch, last_no) VALUES (?, ?, 0)', [tenantId, key]);
+  // ON DUPLICATE KEY (not INSERT IGNORE): a record that finds the row there takes the same exclusive lock at once, where the ignoring insert took a shared one and two desks
+  // creating the counter together ended in a deadlock.
+  await conn.query('INSERT INTO receipt_counters (tenant_id, branch, last_no) VALUES (?, ?, 0) ON DUPLICATE KEY UPDATE last_no = last_no', [tenantId, key]);
   const [[row]] = await conn.query('SELECT last_no FROM receipt_counters WHERE tenant_id = ? AND branch = ? FOR UPDATE', [tenantId, key]);
   const top = await highest();
   const next = Math.max(Number(row?.last_no || 0), Number(top || 0)) + 1;
@@ -43,6 +48,51 @@ async function nextReceiptNo(conn, { tenantId, branch }) {
     tenantId, key: series,
     highest: async () => (await conn.query('SELECT MAX(receipt_no) AS top FROM payments WHERE tenant_id = ? AND branch = ?', [tenantId, series]))[0][0]?.top,
   });
+}
+
+/**
+ * THE institute-wide receipt numbers (23 Nov 2026, the owner; migration 438), two sequences that each run 1, 2, 3 … with no hole:
+ *   income        a payment that brought money in (payments.income_no) — «إيراد»
+ *   disbursement  money paid out (disbursement_no on expenses, salary_payouts, salary_advances and the refund rows of payments) — «صرف»
+ * One counter row each in receipt_counters, locked inside the transaction that records the money: a record that rolls back gives its number back, two desks at the same instant take
+ * one number each in turn, and a number is never below one already written. A deleted or voided record keeps its number (it shows as cancelled), so a number is never skipped.
+ * They are not the Dokki / Tagamoa desk numbers above (receipt_no, expense_no), which stay.
+ */
+const nextIncomeNo = (conn, { tenantId }) => nextOf(conn, {
+  tenantId, key: INCOME,
+  highest: async () => (await conn.query('SELECT MAX(income_no) AS top FROM payments WHERE tenant_id = ?', [tenantId]))[0][0]?.top,
+});
+
+const nextDisbursementNo = (conn, { tenantId }) => nextOf(conn, {
+  tenantId, key: DISBURSE,
+  highest: async () => {
+    const [[row]] = await conn.query(
+      `SELECT GREATEST(
+         COALESCE((SELECT MAX(disbursement_no) FROM payments WHERE tenant_id = ?), 0), COALESCE((SELECT MAX(disbursement_no) FROM expenses WHERE tenant_id = ?), 0),
+         COALESCE((SELECT MAX(disbursement_no) FROM salary_payouts WHERE tenant_id = ?), 0), COALESCE((SELECT MAX(disbursement_no) FROM salary_advances WHERE tenant_id = ?), 0)) AS top`,
+      [tenantId, tenantId, tenantId, tenantId]);
+    return row?.top;
+  },
+});
+
+/**
+ * Numbers a payment row just inserted, in the caller's open transaction: money in (amount >= 0) takes the next income number, a refund row (negative) the next disbursement number.
+ * Returns the number. A caller with no transaction (a pool) gets one of its own for the two statements, so the counter row is still locked while the number is taken.
+ */
+async function stampPaymentNumber(db, { tenantId, paymentId, amount }) {
+  if (typeof db.getConnection === 'function') {
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+      const taken = await stampPaymentNumber(conn, { tenantId, paymentId, amount });
+      await conn.commit();
+      return taken;
+    } catch (error) { await conn.rollback().catch(() => {}); throw error; } finally { conn.release(); }
+  }
+  const outgoing = Number(amount) < 0;
+  const number = outgoing ? await nextDisbursementNo(db, { tenantId }) : await nextIncomeNo(db, { tenantId });
+  await db.query(`UPDATE payments SET ${outgoing ? 'disbursement_no' : 'income_no'} = ? WHERE tenant_id = ? AND id = ?`, [number, tenantId, paymentId]);
+  return number;
 }
 
 /** The branch series an expense belongs to, from its branch id («branch-daqqi»), or null. */
@@ -135,4 +185,4 @@ async function findExpenseGaps(db, { tenantId, branches }) {
   return out;
 }
 
-module.exports = { exemptSequenceNumber, receiptSeriesOf, expenseSeriesOf, nextReceiptNo, nextExpenseNo, sequenceProblems, findReceiptGaps, findExpenseGaps };
+module.exports = { INCOME, DISBURSE, nextIncomeNo, nextDisbursementNo, stampPaymentNumber, exemptSequenceNumber, receiptSeriesOf, expenseSeriesOf, nextReceiptNo, nextExpenseNo, sequenceProblems, findReceiptGaps, findExpenseGaps };

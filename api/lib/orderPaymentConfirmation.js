@@ -14,6 +14,7 @@
  * called assertWritable(). Returns { paymentId }.
  */
 const { uuidv4 } = require('./id');
+const { stampPaymentNumber } = require('./receiptNumbers');
 const { logPaymentAudit, postPaymentJournal } = require('./finance');
 const { ensureSubscriberForOrder } = require('./subscriberProvisioning');
 const { convertLeadOfPayment } = require('./leadState');
@@ -68,6 +69,7 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
      'manual_admin_confirm', order.item_title, sub?.branch || 'ONLINE_EGYPT', sub?.branch_id || branchIdForBranch(sub?.branch || 'ONLINE_EGYPT'),
      tenantId]
   );
+  await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: order.amount });
   const journalId = await postPaymentJournal({
     paymentId: payId, amount: order.amount, currency: order.currency || 'EGP',
     payType: orderType.toUpperCase() || 'OTHER', date: paidDay, actor, tenantId,

@@ -3,6 +3,7 @@
 // the entitlement, the journal, the receipt — once, however many times Paymob
 // calls. Reached from the callback and the webhook in routes/public-orders.js.
 const logger = require('./logger').child({ module: 'public-orders-route' });
+const { stampPaymentNumber } = require('./receiptNumbers');
 const crypto = require('crypto');
 const { pool } = require('./db');
 const { queuePaymentReceipt } = require('./paymentReceipt');
@@ -324,6 +325,7 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
         paidDay,
       ]
     );
+    await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: order.amount });
     if (settledEntry) {
       await grantPlanEntryAccess(conn, {
         tenantId, settled: settledEntry, subscriberId: sub.id, paymentId: payId,

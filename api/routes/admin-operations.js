@@ -12,7 +12,7 @@ const { parseLimit, parseOffset } = require('../lib/helpers');
 const { branchForId, branchIdForBranch, defaultDigitalBranch } = require('../lib/branches');
 const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
 const { postExpenseJournal } = require('../lib/finance');
-const { nextExpenseNo, expenseSeriesOf, exemptSequenceNumber } = require('../lib/receiptNumbers');
+const { nextDisbursementNo, nextExpenseNo, expenseSeriesOf, exemptSequenceNumber } = require('../lib/receiptNumbers');
 const { requireMoneyDeleteRight } = require('../lib/deleteRights');
 const { financialRecordMatches, resolveFinancialScope } = require('../lib/financialScope');
 const { assertWritable } = require('../lib/periodLock');
@@ -91,6 +91,8 @@ function shapeExpense({ staff_name: staffName, ...row }, categories) {
     branchType: branchForId(row.branch_id),
     // «رقم العملية» of a branch's expense: 1, 2, 3 … per branch (null for an online one).
     expenseNo: row.expense_no != null ? Number(row.expense_no) : null,
+    // «رقم إيصال الصرف»: the institute-wide disbursement number (lib/receiptNumbers.js nextDisbursementNo), the same for every kind of money paid out.
+    disbursementNo: row.disbursement_no != null ? Number(row.disbursement_no) : null,
     receiptBranch: expenseSeriesOf(row.branch_id),
     // «القائم بالعملية»: the name as it was when the expense was entered.
     staffName: staffName && !looksLikeAddress(staffName) ? staffName : null,
@@ -100,7 +102,7 @@ function shapeExpense({ staff_name: staffName, ...row }, categories) {
 
 const EXPENSE_COLUMNS = `e.id, e.description, e.amount, e.currency, e.fx_rate_to_egp, e.amount_egp, e.fx_source,
        e.category, e.date, e.receipt_url, e.note, e.staff_id, e.branch_id, e.box_method,
-       e.vat_rate, e.vat_amount, e.amount_before_vat, e.created_at, e.expense_no,
+       e.vat_rate, e.vat_amount, e.amount_before_vat, e.created_at, e.expense_no, e.disbursement_no,
        COALESCE(e.created_by_name, st.name) AS staff_name`;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -127,6 +129,9 @@ router.get('/api/admin/expenses/page', requireAuth, requireAdminOrStaff, require
     // the conditions after «tenant_id = ? and not deleted»: the branch, then the dates
     const where = [];
     const params = [tenantId];
+    // a receipt number typed in the search («#12»): the institute-wide disbursement number or the branch's own
+    const numberAsked = /^#?(\d{1,9})$/.exec(String(req.query.number || '').trim());
+    if (numberAsked) { where.push('AND (e.disbursement_no=? OR e.expense_no=?)'); params.push(Number(numberAsked[1]), Number(numberAsked[1])); }
     if (scope.branchId) { where.push('AND e.branch_id=?'); params.push(scope.branchId); }
     const dated = [...where];
     const datedParams = [...params];
@@ -257,16 +262,17 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
     const overdrew = e2.force === true && amount > held + 0.001;
     const noteOut = overdrew ? [e2.note ?? e2.notes ?? null, `صُرف أكبر من رصيد الخزنة (${held}) — السبب: ${overdrawReason}`].filter(Boolean).join(' | ') : (e2.note ?? e2.notes ?? null);
     const expenseNo = await nextExpenseNo(conn, { tenantId, branchId });
+    const disbursementNo = await nextDisbursementNo(conn, { tenantId });
     // Column is `note` (singular) in the real schema — inserting into `notes`
     // threw "Unknown column 'notes'" and silently broke ALL expense creation
     // (confirmed: expenses table was empty in prod). Accept either field name.
     await conn.query(
       `INSERT INTO expenses
-         (id, tenant_id, branch_id, date, description, amount, currency, category, receipt_url, note, staff_id, created_by_name, expense_no, box_method, idempotency_key, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())`,
+         (id, tenant_id, branch_id, date, description, amount, currency, category, receipt_url, note, staff_id, created_by_name, expense_no, box_method, idempotency_key, disbursement_no, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())`,
       [id, tenantId, branchId, expDate, String(e2.description || '').trim().slice(0, 2000),
        amount, currency, category, String(e2.receiptUrl || e2.receipt_url || '').slice(0, 2000) || null, noteOut,
-       req.staffRecord?.id || null, looksLikeAddress(actorName) ? 'المدير' : String(actorName).slice(0, 150), expenseNo, boxMethod, idempotencyKey]
+       req.staffRecord?.id || null, looksLikeAddress(actorName) ? 'المدير' : String(actorName).slice(0, 150), expenseNo, boxMethod, idempotencyKey, disbursementNo]
     );
     const journalId = await postExpenseJournal(
       { id, tenant_id: tenantId, branch_id: branchId, date: expDate, description: e2.description, amount, currency, category },
@@ -275,7 +281,7 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
     if (!journalId) throw new Error('Expense journal posting failed');
     await conn.commit();
     transactionStarted = false;
-    res.json({ ok: true, id, expenseNo, receiptBranch: expenseSeriesOf(branchId), category: expenseCategoryLabel(category, await loadExpenseCategories(tenantId)), branchType: branchForId(branchId), staffName: looksLikeAddress(actorName) ? 'المدير' : actorName });
+    res.json({ ok: true, id, expenseNo, disbursementNo, receiptBranch: expenseSeriesOf(branchId), category: expenseCategoryLabel(category, await loadExpenseCategories(tenantId)), branchType: branchForId(branchId), staffName: looksLikeAddress(actorName) ? 'المدير' : actorName });
   } catch (e) {
     if (transactionStarted) await conn.rollback().catch(() => {});
     // Two presses at the same instant: the unique key let one in; the other gets that one's answer (its expense number was rolled back with it).

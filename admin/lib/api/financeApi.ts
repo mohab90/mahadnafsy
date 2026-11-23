@@ -5,7 +5,7 @@ import type { ExpensesPage, AR } from '../apiTypes';
 export const financeApi = {
   listAllExpenses:         ()             => apiFetch<AR[]>('/admin/expenses', {}, A),
   // The expenses screen, a page at a time, with the figures the database adds up over the whole scope (api/routes/admin-operations.js).
-  getExpensesPage:         (query: { limit?: number; offset?: number; category?: string; from?: string; to?: string; branch?: string }): Promise<ExpensesPage> => {
+  getExpensesPage:         (query: { limit?: number; offset?: number; category?: string; from?: string; to?: string; branch?: string; number?: string }): Promise<ExpensesPage> => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '' && value !== 'all') params.set(key, String(value));
     return apiFetch<ExpensesPage>(`/admin/expenses/page?${params}`, {}, A);

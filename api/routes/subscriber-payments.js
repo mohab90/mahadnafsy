@@ -20,7 +20,7 @@ const { convertLeadOfPayment, markLeadPaymentSent } = require('../lib/leadState'
 const { enqueueFinanceEvent } = require('../lib/financeOutbox');
 const { enqueueEmailSequence } = require('../lib/emailSequence');
 const { cleanPhotoLinks } = require('../lib/googleDrive');
-const { nextReceiptNo, receiptSeriesOf } = require('../lib/receiptNumbers');
+const { nextReceiptNo, receiptSeriesOf, stampPaymentNumber } = require('../lib/receiptNumbers');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope } = require('../middleware/auth');
 const { cairoDayOf, cairoToday } = require('../lib/dates');
 const { branchIdForBranch, branchForId } = require('../lib/branches');
@@ -127,6 +127,7 @@ router.get('/api/admin/payment-boxes', requireAuth, requireAdminOrStaff, require
 async function recordSubscriberPayment(req, res) {
   let conn;
   let receiptNo = null;
+  let incomeNo = null;
   let planItem = null;
   let planBefore = null;
   try {
@@ -960,6 +961,7 @@ async function recordSubscriberPayment(req, res) {
         receiptNo,
       ]
     );
+    incomeNo = await stampPaymentNumber(conn, { tenantId: paymentTenantId, paymentId: id, amount: paymentAmount });
 
     // The pictures asked for with a certificate or a carnet (lib/googleDrive.js):
     // only their Drive LINKS are kept, on the client's file, and a later request
@@ -1222,6 +1224,8 @@ async function recordSubscriberPayment(req, res) {
       approvalRequired: storedStatus === 'pending',
       // What the printed receipt carries, for a branch that numbers them.
       ...(receiptNo ? { receiptNo, receiptBranch: receiptSeriesOf(paymentBranch) } : {}),
+      // «إيراد رقم»: the institute-wide income receipt number of every payment (lib/receiptNumbers.js nextIncomeNo).
+      incomeNo,
       ...(housed ? { housed } : {}),
     });
   } catch (e) {

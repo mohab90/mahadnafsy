@@ -26,7 +26,7 @@ const { assertWritable } = require('../lib/periodLock');
 const { branchIdForBranch } = require('../lib/branches');
 const { applyInstallmentPayment, removeInstallmentEntry } = require('../lib/installmentMath');
 const { financialRecordMatches, resolveFinancialScope } = require('../lib/financialScope');
-const { nextReceiptNo } = require('../lib/receiptNumbers');
+const { nextReceiptNo, stampPaymentNumber } = require('../lib/receiptNumbers');
 const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('../lib/paymentEntitlementAccess');
 const { agreedPrice, itemBalances, balanceFor } = require('../lib/agreedPrice');
 const { grantCourseEntitlement } = require('../lib/entitlements');
@@ -222,6 +222,7 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
           Number(plan.total_amount), `قسط رقم ${index + 1} من ${update.installmentAmounts.length} — خطة ${plan.title || planId} (بانتظار تأكيد المحاسب)`,
           effectiveDate, plan.title || null, plan.branch || 'ONLINE_EGYPT', plan.branch_id || branchIdForBranch(plan.branch || 'ONLINE_EGYPT'),
           req.tenantId, req.staffRecord?.id || null, req.user?.email || req.staffRecord?.name || 'system', waitingReceipt]);
+      await stampPaymentNumber(conn, { tenantId: req.tenantId, paymentId: payId, amount: paidAmount });
       await logPaymentAudit(payId, 'create', null, 'pending', paidAmount, plan.subscriber_id,
         req.user?.email || req.staffRecord?.name || 'system', req.tenantId, conn, true);
       await conn.commit();
@@ -267,6 +268,7 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
        plan.title || null, branch, plan.branch_id || branchIdForBranch(branch),
        req.tenantId, req.user?.email || req.staffRecord?.name || 'system', receiptNo]
     );
+    await stampPaymentNumber(conn, { tenantId: req.tenantId, paymentId: payId, amount: paidAmount });
     const journalId = await postPaymentJournal({
       paymentId: payId, amount: paidAmount, currency: plan.currency || 'EGP',
       // The day the payment is dated, not the day it is recorded: with no date the entry was filed today, so an instalment

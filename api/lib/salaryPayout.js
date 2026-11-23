@@ -14,6 +14,7 @@
 // Everything runs inside the caller's transaction, which holds the tenant's box lock (routes/hr/payouts.js).
 
 const { uuidv4 } = require('./id');
+const { nextDisbursementNo } = require('./receiptNumbers');
 const { withdraw, voidWithdrawal } = require('./boxWithdrawals');
 const { cleanIdempotencyKey } = require('./idempotency');
 
@@ -114,9 +115,9 @@ async function paySalary(db, { tenantId, actor = null, actorId = null, today, in
   });
   await db.query(
     `INSERT INTO salary_payouts
-       (id, tenant_id, payee_type, staff_id, payroll_run_id, payroll_item_id, period_month, period_year, amount, currency, box_method, withdrawal_id, journal_entry_id, idempotency_key, note, paid_by)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [id, tenantId, payee, staffId, due.runId || null, due.itemId || null, month, year, typed, currency, String(input.method || '').trim(), taken.id, taken.journalId || null, key, note.slice(0, 500), actor ? String(actor).slice(0, 255) : null]);
+       (id, tenant_id, payee_type, staff_id, payroll_run_id, payroll_item_id, period_month, period_year, amount, currency, box_method, withdrawal_id, journal_entry_id, idempotency_key, note, paid_by, disbursement_no)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [id, tenantId, payee, staffId, due.runId || null, due.itemId || null, month, year, typed, currency, String(input.method || '').trim(), taken.id, taken.journalId || null, key, note.slice(0, 500), actor ? String(actor).slice(0, 255) : null, await nextDisbursementNo(db, { tenantId })]);
   if (payee === 'lecturer') {
     const [marked] = await db.query(
       `UPDATE instructor_fees SET status = 'paid', paid_by = ?, paid_at = NOW(), payout_id = ?

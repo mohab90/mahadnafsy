@@ -28,6 +28,9 @@ interface Props {
   setExpenseBranchFilter: (branch: string) => void;
   expenseDateFrom: string;
   setExpenseDateFrom: React.Dispatch<React.SetStateAction<string>>;
+  /** The receipt-number search («صرف 12» / «#12»); shown when the screen passes it. */
+  expenseNumber?: string;
+  setExpenseNumber?: (value: string) => void;
   expenseDateTo: string;
   setExpenseDateTo: React.Dispatch<React.SetStateAction<string>>;
   filteredExpenses: ExpenseItem[];
@@ -61,6 +64,8 @@ export function FinancialExpensesPanel({
   setExpenseDateFrom,
   expenseDateTo,
   setExpenseDateTo,
+  expenseNumber,
+  setExpenseNumber,
   filteredExpenses,
   matchingCount,
   filteredTotalEGP,
@@ -145,6 +150,10 @@ export function FinancialExpensesPanel({
                   <option value="">كل الفروع</option>
                   {EXPENSE_BRANCHES.map(key => <option key={key} value={key}>{branchNameAr(key)}</option>)}
                 </select>
+              )}
+              {setExpenseNumber && (
+                <input aria-label="رقم إيصال الصرف" inputMode="numeric" placeholder="رقم إيصال الصرف" className="w-36 border border-gray-300 rounded-xl px-3 py-2 text-sm" value={expenseNumber || ''}
+                  onChange={e => setExpenseNumber(e.target.value.replace(/[^\d#]/g, ''))} />
               )}
               <input type="date" className="border border-gray-300 rounded-xl px-3 py-2 text-sm" value={expenseDateFrom} onChange={e => setExpenseDateFrom(e.target.value)} />
               <input type="date" className="border border-gray-300 rounded-xl px-3 py-2 text-sm" value={expenseDateTo} onChange={e => setExpenseDateTo(e.target.value)} />

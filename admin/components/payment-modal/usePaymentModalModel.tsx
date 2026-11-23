@@ -11,7 +11,7 @@ import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { useClientMoney } from '../../lib/clientMoney';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import { attributeNextPayment } from '../../lib/paymentAttribution';
-import { forgetReceipts, takeReceiptLabel } from '../../lib/lastReceipt';
+import { forgetReceipts, takeIncomeLabel, takeReceiptLabel } from '../../lib/lastReceipt';
 import type { DaqqiRound } from '../../types';
 import { usePaymentBoxes } from '../../lib/paymentMethods';
 import { isCashBox, isDokkiVisa, needsOperationNumber } from '../../../shared/paymentMethods';
@@ -426,7 +426,8 @@ export function usePaymentModalModel({
     // The receipt carries the branch's number once the save has been answered with it.
     const finishWith = (payload: PrintData | null) => {
       const receiptNo = takeReceiptLabel();
-      if (payload) setPrintData(receiptNo ? { ...payload, receiptNo } : payload);
+      const incomeNo = takeIncomeLabel();
+      if (payload) setPrintData({ ...payload, ...(receiptNo ? { receiptNo } : {}), ...(incomeNo ? { incomeNo } : {}) });
       else onClose();
     };
     try {

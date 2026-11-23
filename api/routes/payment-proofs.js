@@ -1,5 +1,6 @@
 'use strict';
 const logger = require('../lib/logger');
+const { stampPaymentNumber } = require('../lib/receiptNumbers');
 const express = require('express');
 const { refuseBranchManagers } = require('../lib/branchBooks');
 const router  = express.Router();
@@ -512,6 +513,7 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
          paidDay, reviewer?.id || null, reviewerName, 'manual_transfer', proof.item_title,
          proof.branch || branchForId(proof.branch_id), proof.branch_id || 'branch-other', tenantId, proof.proof_url || null]
       );
+      await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: proof.amount });
       const journalId = await postPaymentJournal({
         paymentId: payId,
         amount: proof.amount,

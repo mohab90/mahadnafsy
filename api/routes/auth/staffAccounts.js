@@ -2,6 +2,7 @@
 // Accounts made by staff: staff logins, client accounts, bulk creation.
 // One part of routes/auth.js, which puts the parts back together in order.
 const { signerName } = require('../../lib/staffNames');
+const { stampPaymentNumber } = require('../../lib/receiptNumbers');
 const { Router } = require('express');
 const {
   logger,
@@ -473,6 +474,7 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
          firstPayment.note ? String(firstPayment.note).slice(0, 2000) : null, firstPaymentStatus, req.staffRecord?.id || null,
          signerName(req), tenantId, paymentBranch, paymentBranchId, courseExpected]
       );
+      await stampPaymentNumber(conn, { tenantId, paymentId: paymentId, amount: amount });
       if (firstPaymentStatus === 'paid') {
         const journalId = await postPaymentJournal({
           paymentId, amount, currency, payType: 'COURSE',

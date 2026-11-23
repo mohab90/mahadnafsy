@@ -6,6 +6,8 @@ import { BRANCH_LABELS_AR, normalizeBranch } from '../../../../constants/branche
 
 /** «رقم العملية»: the branch's own run (الدقي #12), blank for an online expense. */
 const operationNo = (expense: ExpenseItem) => (expense.expenseNo != null ? `${expense.receiptBranch === 'TAGAMOA' ? 'التجمع' : 'الدقي'} #${expense.expenseNo}` : '—');
+/** «صرف 7»: the institute-wide disbursement receipt number. */
+const disbursementLabel = (expense: ExpenseItem) => (expense.disbursementNo != null ? `صرف ${expense.disbursementNo}` : '');
 const branchLabel = (value?: string) => { const key = normalizeBranch(value); return key ? BRANCH_LABELS_AR[key] : '—'; };
 
 interface ExpenseTableProps {
@@ -32,7 +34,7 @@ export function ExpenseTable({ filteredExpenses, matchingCount, totalEGP, loadMo
     const rows = await loadAllMatching();
     exportCSV(
       'expenses.csv',
-      rows.map((expense) => [operationNo(expense), expense.category, expense.description, String(expense.amount), expense.currency, expense.date, branchLabel(expense.branchType), expense.staffName || '']),
+      rows.map((expense) => [`${disbursementLabel(expense)} ${operationNo(expense)}`.trim(), expense.category, expense.description, String(expense.amount), expense.currency, expense.date, branchLabel(expense.branchType), expense.staffName || '']),
       ['رقم العملية', 'البند', 'الوصف', 'المبلغ', 'العملة', 'التاريخ', 'الفرع', 'القائم بالعملية']
     );
   });
@@ -53,7 +55,7 @@ export function ExpenseTable({ filteredExpenses, matchingCount, totalEGP, loadMo
         <tbody>
           {filteredExpenses.map((expense) => (
             <tr key={expense.id} className="border-b border-gray-50 hover:bg-gray-50/50">
-              <td className="py-2.5 font-mono text-xs font-bold text-gray-700 whitespace-nowrap">{operationNo(expense)}</td>
+              <td className="py-2.5 font-mono text-xs font-bold text-gray-700 whitespace-nowrap">{operationNo(expense)}{disbursementLabel(expense) && <span className="block text-[10px] font-bold text-indigo-600">{disbursementLabel(expense)}</span>}</td>
               <td className="py-2.5"><span className="bg-red-50 text-red-700 text-xs px-2 py-0.5 rounded-full border border-red-200">{expense.category}</span></td>
               <td className="py-2.5 text-gray-700">{expense.description}</td>
               <td className="py-2.5 font-bold text-red-600 tabular-nums">{Number(expense.amount).toLocaleString('ar-EG-u-nu-latn')} {expense.currency}</td>

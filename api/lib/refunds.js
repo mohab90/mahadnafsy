@@ -17,6 +17,7 @@
  * would keep treating a refunded customer as a normal paying convert.
  */
 const { logPaymentAudit, postJournalEntry, postPaymentJournal, _paymentAccountCode, toEgp } = require('./finance');
+const { stampPaymentNumber } = require('./receiptNumbers');
 const { uuidv4 } = require('./id');
 const { assertWritable } = require('./periodLock');
 const { logLeadEvent } = require('./crm');
@@ -48,6 +49,7 @@ async function insertRefundRow(conn, {
       branch || null, branchId || null,
     ],
   );
+  await stampPaymentNumber(conn, { tenantId, paymentId: refundId, amount: -amount });
   await logPaymentAudit(refundId, 'create', null, 'paid', -amount, subscriberId, actor, tenantId, conn, true);
   await postPaymentJournal({
     paymentId: refundId, amount: -amount, currency: currency || 'EGP',

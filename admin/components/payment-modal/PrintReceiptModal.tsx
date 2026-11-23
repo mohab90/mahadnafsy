@@ -19,6 +19,8 @@ export interface PrintData {
   branchLabel?: string;
   /** The branch's receipt number, «57» or «57–59» (api/lib/receiptNumbers.js); only Dokki and Tagamoa number them. */
   receiptNo?: string;
+  /** «إيراد رقم»: the institute-wide income receipt number (api/lib/receiptNumbers.js), on every payment. */
+  incomeNo?: string;
 }
 
 const money = (value: number, currency: string) => `${value.toLocaleString('ar-EG-u-nu-latn')} ${currency}`;
@@ -28,7 +30,7 @@ export function printPaymentReceipt(data: PrintData) {
   printReceipt({
     institute: data.instituteName,
     subtitle: data.branchLabel,
-    title: data.receiptNo ? `إيصال رقم ${data.receiptNo}` : 'وصل دفعة',
+    title: data.incomeNo ? `إيصال إيراد رقم ${data.incomeNo}${data.receiptNo ? ` — فرع ${data.receiptNo}` : ''}` : (data.receiptNo ? `إيصال رقم ${data.receiptNo}` : 'وصل دفعة'),
     date: data.date,
     sections: [
       [{ label: 'الاسم:', value: data.subName }, ...(data.phone ? [{ label: 'الهاتف:', value: data.phone }] : []), { label: 'الكورس:', value: data.courseName },
@@ -59,6 +61,7 @@ export const PrintReceiptModal: React.FC<{ data: PrintData; onClose: () => void 
         <div className="text-center mb-1">
           <div className="font-extrabold text-[13px]">{data.instituteName}</div>
           {data.branchLabel && <div className="text-[11px]">{data.branchLabel}</div>}
+          {data.incomeNo && <div className="mt-0.5 text-[12px] font-extrabold">إيصال إيراد رقم {data.incomeNo}</div>}
           {data.receiptNo && <div className="mt-0.5 text-[12px] font-extrabold">إيصال رقم {data.receiptNo}</div>}
           <div className="text-[10px] text-gray-500">{data.date}</div>
         </div>
