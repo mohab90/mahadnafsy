@@ -221,7 +221,7 @@ export function DaqqiRoundRow({
                             {(() => {
                               const latest = latestPresent(round.presentByLecture);
                               return (
-                                <div className="mt-0.5 whitespace-nowrap text-[10px] font-semibold text-gray-500" title={latest ? `اللي حضروا فعلًا المحاضرة ${latest.lecture}` : 'مفيش حضور اتسجل لسه'}>
+                                <div className="mt-0.5 md:whitespace-nowrap text-[10px] font-semibold text-gray-500" title={latest ? `اللي حضروا فعلًا المحاضرة ${latest.lecture}` : 'مفيش حضور اتسجل لسه'}>
                                   حاضر فعلي <span className={latest ? 'font-extrabold text-blue-700' : 'text-gray-400'}>{latest ? latest.present : '—'}</span>{latest && <span className="text-gray-400"> (م {latest.lecture})</span>}
                                 </div>
                               );
@@ -230,7 +230,7 @@ export function DaqqiRoundRow({
                           {/* Small icon buttons on one line; the week's two answers sit in the
                               same line as tiny ✓ / ✗ instead of a second full-width row. */}
                           <td className="px-1 py-2" onClick={e => e.stopPropagation()}>
-                            <div className="flex flex-nowrap items-center justify-center gap-0.5 whitespace-nowrap">
+                            <div className="flex flex-wrap md:flex-nowrap items-center justify-center gap-0.5 md:whitespace-nowrap">
                               <button onClick={() => { setDaqqiAddClientsRoundId(round.id); setDaqqiAddClientsSel(new Set()); }} className="h-4 w-4 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-blue-50 hover:text-blue-600 flex items-center justify-center transition" title="+ عملاء"><UserPlus size={9} /></button>
                               <button onClick={() => { setDaqqiEditRoundId(round.id); setDaqqiEditDraft({ courseId: round.courseId, instructorId: round.instructorId, receptionId: round.receptionId, roomId: round.room || round.roomName || round.roomId || '', dayOfWeek: round.dayOfWeek, startDate: round.startDate, timeSlot: round.timeSlot }); }} className="h-4 w-4 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-amber-50 hover:text-amber-600 flex items-center justify-center transition" title="تعديل"><Pencil size={9} /></button>
                               <button onClick={() => setDaqqiPostponeModal({ roundId: round.id, newDate: round.startDate })} className="h-4 w-4 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-orange-50 hover:text-orange-600 flex items-center justify-center transition" title="تأجيل موعد"><CalendarDays size={10} /></button>

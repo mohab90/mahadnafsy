@@ -134,7 +134,7 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
                     <td className="px-2 py-1.5">{leave.status === 'PENDING' ? 'مستني' : leave.status === 'APPROVED' ? 'اتوافق' : leave.status === 'REJECTED' ? 'اترفض' : 'اتلغى'}</td>
                     <td className="px-2 py-1.5">
                       {leave.status === 'PENDING' && (
-                        <div className="flex flex-nowrap gap-1">
+                        <div className="flex flex-wrap md:flex-nowrap gap-1">
                           <button disabled={busy === leave.id} onClick={() => void decide(leave, 'APPROVED')} className="inline-flex items-center gap-0.5 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white disabled:opacity-50"><Check size={10} /> موافقة</button>
                           <button disabled={busy === leave.id} onClick={() => void decide(leave, 'REJECTED')} className="inline-flex items-center gap-0.5 rounded-md border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-700 disabled:opacity-50"><X size={10} /> رفض</button>
                         </div>
@@ -164,7 +164,7 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
                     <td className="px-2 py-1.5">{advance.status === 'PENDING' ? 'مستني' : advance.status === 'REJECTED' ? 'اترفضت' : advance.status === 'DEDUCTED' ? 'اتخصمت' : 'اتوافق'}</td>
                     <td className="px-2 py-1.5">
                       {advance.status === 'PENDING' && (
-                        <div className="flex flex-nowrap gap-1">
+                        <div className="flex flex-wrap md:flex-nowrap gap-1">
                           <button disabled={busy === advance.id} onClick={() => void decideAdvance(advance, 'APPROVED')} className="inline-flex items-center gap-0.5 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white disabled:opacity-50"><Check size={10} /> موافقة</button>
                           <button disabled={busy === advance.id} onClick={() => void decideAdvance(advance, 'REJECTED')} className="inline-flex items-center gap-0.5 rounded-md border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-700 disabled:opacity-50"><X size={10} /> رفض</button>
                         </div>

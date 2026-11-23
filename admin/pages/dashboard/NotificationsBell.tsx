@@ -220,7 +220,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
     <div className="relative flex-shrink-0" ref={panelRef}>
       <button
         onClick={() => setOpen(o => !o)}
-        className={`relative w-8 h-8 rounded-xl grid place-items-center transition ${unread > 0 ? 'bg-primary-50 text-primary-700 hover:bg-primary-100' : 'bg-gray-100 hover:bg-primary-50 hover:text-primary-600 text-gray-500'} ${ringing ? 'animate-bounce' : ''}`}
+        className={`relative w-10 h-10 md:w-8 md:h-8 rounded-xl grid place-items-center transition ${unread > 0 ? 'bg-primary-50 text-primary-700 hover:bg-primary-100' : 'bg-gray-100 hover:bg-primary-50 hover:text-primary-600 text-gray-500'} ${ringing ? 'animate-bounce' : ''}`}
         title={loadFailed ? 'الإشعارات — تعذر التحديث' : 'الإشعارات'}
         aria-label={`${unread > 0 ? `الإشعارات — ${unread} غير مقروء` : 'الإشعارات'}${loadFailed ? ' — تعذر التحديث' : ''}`}
       >

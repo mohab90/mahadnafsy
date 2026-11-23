@@ -105,7 +105,7 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
     const status = normalizeStatus(row.status);
     const working = busy === row.id;
     return (
-      <div className="flex flex-nowrap items-center gap-1">
+      <div className="flex flex-wrap md:flex-nowrap items-center gap-1">
         <button disabled={working} onClick={() => setContactRow(row)} title="تواصل وسجّل اللي حصل" aria-label="تواصل"
           className={`${iconBtn} border-blue-600 bg-blue-600 text-white hover:bg-blue-700`}><Phone size={14} /></button>
         <button onClick={() => navigate(`/client/${row.client_code || row.subscriber_id}`)} title="ملف العميل" aria-label="ملف العميل"

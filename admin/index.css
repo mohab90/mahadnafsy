@@ -170,12 +170,12 @@ table[data-tl-fixed] th, table[data-tl-fixed] td { overflow-wrap: anywhere; }
   table.rt-stack td:empty { display: none; }
   table.rt-stack td > * { max-width: 66%; }
   table.rt-stack td[data-label=""] > * { max-width: 100%; }
-  /* The row's icon buttons were drawn for a mouse (15–27 px). A finger needs about 36. */
-  table.rt-stack td button, table.rt-stack td a[href] { min-width: 36px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; }
+  /* The row's icon buttons were drawn for a mouse (15–27 px). A finger needs 40. */
+  table.rt-stack td button, table.rt-stack td a[href] { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; }
   table.rt-stack td input[type="checkbox"] { width: 22px; height: 22px; }
   /* A card that marks itself data-touch (the interview, application and staff cards) has controls drawn for a
-     mouse: text buttons 28 px tall. On a phone each is at least 36. */
-  [data-touch] button, [data-touch] a[href], [data-touch] select { min-height: 36px; }
+     mouse: text buttons 28 px tall. On a phone each is at least 40. */
+  [data-touch] button, [data-touch] a[href], [data-touch] select { min-height: 40px; }
   [data-touch] select { padding-top: 0; padding-bottom: 0; }
 }
 
@@ -184,4 +184,27 @@ table[data-tl-fixed] th, table[data-tl-fixed] td { overflow-wrap: anywhere; }
    7-column calendar keeps its seven. */
 @media (max-width: 767px) {
   .grid-cols-3, .grid-cols-4, .grid-cols-5, .grid-cols-6 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+
+/* ── Phones: print and fingers (mobile review, 23 Nov 2026) ───────────────
+ * The panel is drawn with 9, 10 and 11 px labels (badges, captions, chips): 938 of them on the admin's own screens
+ * at 375 px, none readable at arm's length. From the phone width down, those three sizes are 12 px — the smallest the
+ * panel prints elsewhere. A counter badge drawn in a 16–20 px circle keeps its size: it holds two characters.
+ *
+ * Every control a finger must hit is at least 40 px tall (the toolbar icons were 32–36). The row icons of a card-table
+ * are 40 square. A control that cannot grow (a clear «×» inside a field, a drag handle) is `absolute`, so it is left
+ * alone; one that must stay small on purpose carries data-compact.
+ */
+@media (max-width: 767px) {
+  .text-\[9px\]:not(.w-4):not(.w-5):not(.h-4):not(.h-5),
+  .text-\[10px\]:not(.w-4):not(.w-5):not(.h-4):not(.h-5),
+  .text-\[11px\]:not(.w-4):not(.w-5):not(.h-4):not(.h-5) { font-size: 12px; line-height: 1.3; }
+
+  button:not(.absolute):not([data-compact]), [role="button"]:not(.absolute):not([data-compact]), select:not([data-compact]),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="file"]):not([type="color"]):not(.absolute):not([data-compact]) { min-height: 40px; }
+  button:not(.absolute):not([data-compact]), [role="button"]:not(.absolute):not([data-compact]) { min-width: 40px; }
+  a[href]:not(.absolute):not([data-compact]):has(> svg:only-child) { min-width: 40px; min-height: 40px; }
+  a[href]:not(.absolute):not([data-compact]):not(p a) { min-height: 40px; }
+  /* A phone number, an e-mail or a link drawn on a line of its own is a line 16 px high: a finger lands on the line above or below it. */
+  a[href^="tel:"], a[href^="mailto:"], a[href^="http"]:not([class*="block"]):not([class*="flex"]):not([class*="grid"]):not(p a):not(li a) { min-height: 40px; display: inline-flex; align-items: center; }
 }

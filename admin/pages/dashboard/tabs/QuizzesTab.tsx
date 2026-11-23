@@ -226,7 +226,7 @@ ${lectureList}
   // a course sets state — so the list jumped back to the top every time anyone
   // chose a course from far down it.
   const courseSidebar = () => (
-    <div className="w-64 flex-shrink-0 space-y-1 max-h-[640px] overflow-y-auto pr-1">
+    <div className="w-full md:w-64 md:flex-shrink-0 space-y-1 max-h-56 md:max-h-[640px] overflow-y-auto pr-1">
       <p className="text-xs font-bold text-gray-400 uppercase tracking-wider pb-1.5">الكورسات ({courses.length})</p>
       {courses.map((course: Course) => {
         const hasQuiz = courseQuizzes.some((q: CourseQuiz) => q.courseId === String(course.id));
@@ -254,7 +254,7 @@ ${lectureList}
   );
 
   return (
-    <div className="flex gap-4 min-h-96" dir="rtl">
+    <div className="flex flex-col md:flex-row gap-4 min-h-96" dir="rtl">
       {courseSidebar()}
 
       <div className="flex-1 min-w-0">
