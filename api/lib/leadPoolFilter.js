@@ -16,7 +16,7 @@ const { CONVERTED_LIST, TERMINAL_LIST } = require('./leadStatuses');
 // leadSourceGroups.ts — keep the lists identical.
 const INTERNATIONAL_BRANCHES = ['ONLINE_ABROAD', 'ONLINE_SAUDI'];
 const TERMINAL_LEAD_STATUSES = TERMINAL_LIST;
-const VIEWS = ['localNew', 'dawli', 'archive'];
+const VIEWS = ['localNew', 'dawli', 'archive', 'followUp'];
 const REASONS = ['waiting', 'closed', 'archived', 'hidden'];
 
 const escapeLike = value => String(value).replace(/[\\%_]/g, match => `\\${match}`);
@@ -35,12 +35,22 @@ const INTERNATIONAL = {
   sql: `(REGEXP_REPLACE(UPPER(TRIM(COALESCE(${BRANCH}, ''))), '[-[:space:]]+', '_') IN (?) OR TRIM(COALESCE(l.source, '')) LIKE ?)`,
   params: [INTERNATIONAL_BRANCHES, 'دولي%'],
 };
+// «داتا متابعة»: what an employee who left handed back (lib/followUpPool.js) and nobody has taken yet — it carries the mark, no sales rep and no collection officer
+// hold it, and it is still an open lead that is shown. One rule, and every other pool tab leaves these out: a lead is in «داتا متابعة» or in one of the others,
+// never in two. Taking the lead (a rep, an officer) is what moves it out; clearing the mark then is only tidiness (releaseFromFollowUpPool).
+const FOLLOW_UP = {
+  sql: `(l.followup_pool_at IS NOT NULL AND l.deleted_at IS NULL AND l.merged_into_lead_id IS NULL AND l.hidden = 0
+    AND COALESCE(l.assigned_sales_id, '') = '' AND COALESCE(l.assigned_cs_id, '') = ''
+    AND LOWER(TRIM(COALESCE(l.status, ''))) NOT IN (?))`,
+  params: [TERMINAL_LEAD_STATUSES],
+};
 // poolReasonOf(): why a lead is in a pool tab, or NULL. Beyond the browser's
 // copy, which only ever sees what this sends it: a merged or deleted lead is in
 // none, and neither is a hidden lead whose number is a client's now.
 const POOL_REASON = {
   sql: `(CASE
     WHEN l.merged_into_lead_id IS NOT NULL OR l.deleted_at IS NOT NULL THEN NULL
+    WHEN ${FOLLOW_UP.sql} THEN NULL
     WHEN LOWER(TRIM(COALESCE(l.status, ''))) IN (?) THEN NULL
     WHEN l.hidden = 1 THEN IF((TRIM(COALESCE(l.phone, '')) <> '' OR TRIM(COALESCE(l.email, '')) <> '')
         AND NOT EXISTS (SELECT 1 FROM subscribers ps WHERE ps.tenant_id = l.tenant_id AND ps.deleted_at IS NULL
@@ -50,7 +60,7 @@ const POOL_REASON = {
     WHEN COALESCE(l.assigned_sales_id, '') <> '' OR COALESCE(l.assigned_cs_id, '') <> '' THEN NULL
     WHEN LOWER(TRIM(COALESCE(l.status, ''))) IN (?) THEN 'closed'
     ELSE 'waiting' END)`,
-  params: [CONVERTED_LIST, ...ARCHIVE.params, TERMINAL_LEAD_STATUSES],
+  params: [...FOLLOW_UP.params, CONVERTED_LIST, ...ARCHIVE.params, TERMINAL_LEAD_STATUSES],
 };
 
 /**
@@ -58,6 +68,7 @@ const POOL_REASON = {
  *   localNew  isLocalNewLead — every reason, or the one asked for
  *   dawli     isDawliNewLead, or visible international archive data («داتا سعودي»)
  *   archive   visible archive data that is not international («محلي قديم»)
+ *   followUp  what a leaver handed back and nobody has taken, local or international («داتا متابعة»)
  */
 function leadPoolFilter(view, { reason = null } = {}) {
   const only = REASONS.includes(reason) ? reason : null;
@@ -69,17 +80,18 @@ function leadPoolFilter(view, { reason = null } = {}) {
   const inPool = only
     ? { sql: `${waitingFirst}${POOL_REASON.sql} = ?`, params: [...POOL_REASON.params, only] }
     : { sql: `${POOL_REASON.sql} IS NOT NULL`, params: POOL_REASON.params };
+  if (view === 'followUp') return { sql: ` AND ${FOLLOW_UP.sql}`, params: FOLLOW_UP.params };
   if (view === 'localNew') {
     return { sql: ` AND ${inPool.sql} AND NOT ${INTERNATIONAL.sql}`, params: [...inPool.params, ...INTERNATIONAL.params] };
   }
   if (view === 'dawli') {
     return {
-      sql: ` AND ((${inPool.sql} AND ${INTERNATIONAL.sql}) OR (l.hidden = 0 AND ${ARCHIVE.sql} AND ${INTERNATIONAL.sql}))`,
-      params: [...inPool.params, ...INTERNATIONAL.params, ...ARCHIVE.params, ...INTERNATIONAL.params],
+      sql: ` AND ((${inPool.sql} AND ${INTERNATIONAL.sql}) OR (l.hidden = 0 AND ${ARCHIVE.sql} AND ${INTERNATIONAL.sql} AND NOT ${FOLLOW_UP.sql}))`,
+      params: [...inPool.params, ...INTERNATIONAL.params, ...ARCHIVE.params, ...INTERNATIONAL.params, ...FOLLOW_UP.params],
     };
   }
   if (view === 'archive') {
-    return { sql: ` AND l.hidden = 0 AND ${ARCHIVE.sql} AND NOT ${INTERNATIONAL.sql}`, params: [...ARCHIVE.params, ...INTERNATIONAL.params] };
+    return { sql: ` AND l.hidden = 0 AND ${ARCHIVE.sql} AND NOT ${INTERNATIONAL.sql} AND NOT ${FOLLOW_UP.sql}`, params: [...ARCHIVE.params, ...INTERNATIONAL.params, ...FOLLOW_UP.params] };
   }
   return null;
 }

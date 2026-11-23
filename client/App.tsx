@@ -40,7 +40,6 @@ const Enrollment = React.lazy(() => import('./pages/Enrollment'));
 const Courses = React.lazy(() => import('./pages/Courses'));
 const CertificateVerify = React.lazy(() => import('./pages/CertificateVerify'));
 const RateRound = React.lazy(() => import('./pages/RateRound'));
-const CustomerAssistantWidget = React.lazy(() => import('./components/CustomerAssistantWidget'));
 const SpecialOffer = React.lazy(() => import('./components/SpecialOffer'));
 
 /** Minimal spinner shown while lazy pages load */
@@ -182,7 +181,6 @@ const AppShell: React.FC = () => {
           </main>
           <Footer mini={miniFooter} />
           <LeadCaptureWidget />
-          <Suspense fallback={null}><CustomerAssistantWidget /></Suspense>
           <Suspense fallback={null}><SpecialOffer /></Suspense>
           <WaFloat />
           <SessionTimeoutWarner />

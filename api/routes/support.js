@@ -1111,24 +1111,8 @@ const ENQUIRY_DEPARTMENTS = Object.freeze({
   hr:      'hr_inquiry',     // الموارد البشرية
 });
 
-// A visitor who is not signed in still needs to read the answer. Signed in the
-// ticket id rather than stored, so this needs no column and no migration: the
-// token *is* the proof, it cannot be guessed without the server secret, and it
-// grants nothing beyond reading and replying to that one ticket.
-const enquirySecret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-enquiry';
-const signEnquiry = (ticketId) => {
-  const sig = createHash('sha256').update(`${ticketId}.${enquirySecret()}`).digest('hex').slice(0, 32);
-  return `${Buffer.from(String(ticketId)).toString('base64url')}.${sig}`;
-};
-const readEnquiryToken = (token) => {
-  const [encoded, sig] = String(token || '').split('.');
-  if (!encoded || !sig) return null;
-  let ticketId;
-  try { ticketId = Buffer.from(encoded, 'base64url').toString('utf8'); } catch { return null; }
-  // Length-safe compare is unnecessary here (the id is public once issued and
-  // the secret never varies per request), but the check must be exact.
-  return signEnquiry(ticketId).split('.')[1] === sig ? ticketId : null;
-};
+// A visitor who is not signed in still needs to read the answer: the token (lib/enquiryToken.js) is his proof, and grants nothing beyond that one ticket.
+const { signEnquiry, readEnquiryToken } = require('../lib/enquiryToken');
 
 // GET /api/public/enquiry/:token — the conversation, for the visitor who opened it.
 router.get('/api/public/enquiry/:token', publicLimiter, async (req, res) => {

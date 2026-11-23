@@ -16,6 +16,7 @@ const { uuidv4 } = require('./id');
 const { sanitize } = require('./helpers');
 const { cairoToday } = require('./dates');
 const { canonicalChannel, CASH_BOX } = require('./paymentChannels');
+const { referenceKeyOf, zeroStrippedKeyOf } = require('./transferReferenceKey');
 
 const refused = (message, statusCode = 409, code) => Object.assign(new Error(message), { statusCode, code });
 
@@ -37,9 +38,6 @@ function cleanTransfer(input = {}) {
   };
 }
 
-/** The operation number as it is compared: no spaces or dashes, lower case. */
-const referenceKeyOf = reference => String(reference || '').replace(/[\s-]+/g, '').toLowerCase();
-
 /**
  * «اي رقم عملية مكرر امسحه وامنع التكرار دا تاني» (16 Nov 2026): an operation number is recorded once in the institute, whatever box it arrived on — the
  * same number typed on «انستا باي» and again on «فودافون كاش», or with a space, is the same transfer. Refused naming the one already there.
@@ -48,16 +46,35 @@ async function assertReferenceFree(conn, { tenantId, reference, excludeId = null
   const key = referenceKeyOf(reference);
   if (!key) return;
   const [[owner]] = await conn.query(
-    `SELECT id, method, amount, currency, received_on, recorded_by_name, payment_id FROM incoming_transfers
+    `SELECT ${COLUMNS} FROM incoming_transfers
       WHERE tenant_id=? AND LOWER(REPLACE(REPLACE(REPLACE(REPLACE(reference, ' ', ''), '-', ''), '\\t', ''), '\\n', ''))=? AND id <> ? LIMIT 1`,
     [tenantId, key, excludeId || '']);
-  if (!owner) return;
-  const day = owner.received_on instanceof Date ? owner.received_on.toISOString().slice(0, 10) : String(owner.received_on || '').slice(0, 10);
-  throw refused(
-    `رقم العملية ${reference} متسجل قبل كده على ${owner.method} بمبلغ ${money(owner.amount)} ${owner.currency || 'EGP'} يوم ${day}`
-      + `${owner.recorded_by_name ? ` (سجّله ${owner.recorded_by_name})` : ''}${owner.payment_id ? ' ومربوط بدفعة' : ''} — رقم العملية بيتسجل مرة واحدة بس`,
-    409, 'TRANSFER_DUPLICATE');
+  if (owner) throw refused(`رقم العملية ${reference} متسجل قبل كده ${whereItIs(owner)} — رقم العملية بيتسجل مرة واحدة بس`, 409, 'TRANSFER_DUPLICATE');
+  // «صفر زيادة على اليمين أو الشمال» (owner, 23 Nov 2026): the same number with another count of zeros at either end is the same transfer typed wrong.
+  const zeroKey = zeroStrippedKeyOf(reference);
+  if (!zeroKey) return;
+  const [[padded]] = await conn.query(
+    `SELECT ${COLUMNS} FROM incoming_transfers WHERE tenant_id=? AND reference_zero_key=? AND id <> ? LIMIT 1`, [tenantId, zeroKey, excludeId || '']);
+  if (padded) {
+    throw refused(
+      `رقم العملية ${reference} هو نفس رقم العملية ${padded.reference} بصفر زيادة على اليمين أو الشمال، المتسجل ${whereItIs(padded)} — راجع الرقم`,
+      409, 'TRANSFER_ZERO_DUPLICATE');
+  }
 }
+
+const COLUMNS = 'id, reference, method, amount, currency, received_on, recorded_by_name, payment_id';
+
+/** «على فودافون كاش بمبلغ … يوم … (سجّله …)»: the transfer already there — its box, amount, day, who added it, and whether a payment hangs on it. */
+function whereItIs(owner) {
+  const day = owner.received_on instanceof Date ? owner.received_on.toISOString().slice(0, 10) : String(owner.received_on || '').slice(0, 10);
+  return `على ${owner.method} بمبلغ ${money(owner.amount)} ${owner.currency || 'EGP'} يوم ${day}`
+    + `${owner.recorded_by_name ? ` (سجّله ${owner.recorded_by_name})` : ''}${owner.payment_id ? ' ومربوط بدفعة' : ''}`;
+}
+
+/** The database's own key refused it (two requests at once): the same words the check gives. */
+const duplicateRefusal = (error, t) => /zero_key/.test(String(error.message))
+  ? refused(`رقم العملية ${t.reference} هو نفس رقم عملية متسجل قبل كده بصفر زيادة على اليمين أو الشمال — راجع الرقم`, 409, 'TRANSFER_ZERO_DUPLICATE')
+  : refused(`رقم العملية ${t.reference} على ${t.method} متسجل قبل كده`, 409, 'TRANSFER_DUPLICATE');
 
 async function recordTransfer(conn, { tenantId, transfer, actor = {} }) {
   const t = cleanTransfer(transfer);
@@ -72,7 +89,7 @@ async function recordTransfer(conn, { tenantId, transfer, actor = {} }) {
         actor.id || null, actor.name || null]
     );
   } catch (error) {
-    if (error?.code === 'ER_DUP_ENTRY') throw refused(`رقم العملية ${t.reference} على ${t.method} متسجل قبل كده`, 409, 'TRANSFER_DUPLICATE');
+    if (error?.code === 'ER_DUP_ENTRY') throw duplicateRefusal(error, t);
     throw error;
   }
   return id;
@@ -292,7 +309,7 @@ async function updateTransfer(conn, { tenantId, transferId, transfer }) {
         WHERE tenant_id=? AND id=?`,
       [t.amount, t.currency, t.method, t.reference, t.senderName, t.senderPhone, t.receivedOn, t.note, tenantId, transferId]);
   } catch (error) {
-    if (error?.code === 'ER_DUP_ENTRY') throw refused(`رقم العملية ${t.reference} على ${t.method} متسجل قبل كده`, 409, 'TRANSFER_DUPLICATE');
+    if (error?.code === 'ER_DUP_ENTRY') throw duplicateRefusal(error, t);
     throw error;
   }
   return before;

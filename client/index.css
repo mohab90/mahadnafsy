@@ -301,11 +301,10 @@
   body:has([data-sticky-cta="md"]) .floating-action { bottom: 5rem; }
 }
 
-/* One floating button on a phone (16 Nov 2026 report, suggestion 14): the chat, whose panel carries the WhatsApp link and hands a question to
-   the team — «استفسر الآن» and the WhatsApp circle stay on a computer, where the chat sits above «استفسر الآن». On the booking and payment
-   pages (App.tsx data-no-floating) nothing floats over the form. */
+/* One floating button on a phone: «استفسر الآن» (23 Nov 2026, the owner: the separate chat button is gone — its panel is the assistant, and carries the
+   WhatsApp link). The WhatsApp circle stays on a computer only. On the booking and payment pages (App.tsx data-no-floating) nothing floats over the form. */
 @media (max-width: 767px) {
-  .floating-inquiry, .floating-wa { display: none; }
+  .floating-wa { display: none; }
   [data-no-floating] .floating-action { display: none; }
 }
 

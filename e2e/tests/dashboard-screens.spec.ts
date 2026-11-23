@@ -54,7 +54,7 @@ const contentLength = async (page: Page) =>
 // section, and the rest are one click away rather than one URL away.
 const SCREENS = [
   'management_hub', 'hr_requests', 'activity', 'tasks_board', 'ask_ai',
-  'leads', 'sales_hub', 'sales_daqqi_schedule', 'sales_follow_up_pool', 'sales_team',
+  'leads', 'sales_hub', 'sales_daqqi_schedule', 'sales_team',
   'online_clients', 'client', 'online_hub', 'subscriptions',
   'daqqi_schedule', 'daqqi_clients', 'daqqi_team', 'daqqi_accounting', 'daqqi_stats', 'daqqi_reports', 'waitlist',
   'tagamoa_schedule', 'tagamoa_clients', 'tagamoa_team', 'tagamoa_accounting', 'tagamoa_stats', 'tagamoa_waitlist',

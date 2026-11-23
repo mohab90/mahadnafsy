@@ -36,6 +36,7 @@ const {
 } = require('./_shared');
 const { toIdentity, phoneProblem, phoneShown } = require('../../../lib/phoneNumber');
 const { clientHoldingPhone } = require('../../../lib/phoneDuplicates');
+const { releaseFromFollowUpPool } = require('../../../lib/followUpPool');
 
 const router = Router();
 
@@ -307,6 +308,7 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
         await conn.rollback();
         return res.status(404).json({ error: 'Lead not found' });
       }
+      await releaseFromFollowUpPool(conn, tenantId, [id]);
     }
     let statusTransitionLogged = false;
     if (!isNew && String(prevStatus || '').toLowerCase() !== normalizedRequestedStatus) {

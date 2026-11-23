@@ -20,7 +20,7 @@ async function writePlacements(conn, tenantId, placements, { label, actor }) {
   const ids = placements.map(p => p.id);
   const whenSql = placements.map(() => 'WHEN id = ? THEN ?').join(' ');
   await conn.query(
-    `UPDATE leads SET assigned_sales_id = CASE ${whenSql} END, assigned_sales_name = CASE ${whenSql} END, assigned_at = NOW(), updated_at = NOW()
+    `UPDATE leads SET assigned_sales_id = CASE ${whenSql} END, assigned_sales_name = CASE ${whenSql} END, assigned_at = NOW(), followup_pool_at = NULL, updated_at = NOW()
       WHERE tenant_id=? AND id IN (${ids.map(() => '?').join(',')})`,
     [...placements.flatMap(p => [p.id, p.salesId]), ...placements.flatMap(p => [p.id, p.salesName]), tenantId, ...ids]
   );

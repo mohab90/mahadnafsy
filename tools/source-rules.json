@@ -5354,7 +5354,7 @@
     }
    },
    {
-    "file": "api/routes/public.js",
+    "file": "api/lib/certificateRender.js",
     "must": {
      "source": "COALESCE\\(c\\.hours, b\\.hours(, cc\\.item_hours)?\\) AS hours_count",
      "flags": ""
@@ -10247,7 +10247,7 @@
    {
     "file": "admin/pages/dashboard/tabs/LeadsTab.tsx",
     "must": {
-     "source": "visible=\\{subTab === 'pipeline' \\|\\| subTab === 'table' \\|\\| \\['archive', 'dawliOld', 'localNew'\\]\\.includes\\(subTab\\)\\}",
+     "source": "visible=\\{subTab === 'pipeline' \\|\\| subTab === 'table' \\|\\| \\['archive', 'dawliOld', 'localNew', 'followUp'\\]\\.includes\\(subTab\\)\\}",
      "flags": ""
     },
     "code": true
@@ -28698,7 +28698,7 @@
     }
    },
    {
-    "file": "api/routes/public.js",
+    "file": "api/lib/certificateRender.js",
     "must": {
      "source": "const qrUrl\\s+= `\\/api\\/qr\\?size=90&data=\\$\\{qrData\\}`",
      "flags": ""

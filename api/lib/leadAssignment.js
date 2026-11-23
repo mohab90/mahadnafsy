@@ -269,7 +269,7 @@ async function assignLead({ tenantId, leadId, salesId, actor = null, reason = 'L
       // assigned_at is what the intake cap counts over. The column has existed
       // for a while and nothing wrote to it — all 2,380 assigned leads had it
       // NULL — so no cap could have worked before this.
-      'UPDATE leads SET assigned_sales_id=?,assigned_sales_name=?,assigned_at=NOW(),updated_at=NOW() WHERE id=? AND tenant_id=?',
+      'UPDATE leads SET assigned_sales_id=?,assigned_sales_name=?,assigned_at=NOW(),followup_pool_at=NULL,updated_at=NOW() WHERE id=? AND tenant_id=?',
       [staff.id, staff.name, leadId, tenantId]
     );
     await logLeadEventStrict(leadId, 'assigned', reason, {

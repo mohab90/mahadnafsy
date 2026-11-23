@@ -70,7 +70,7 @@ router.post('/api/admin/leads/bulk-assign', requireAuth, requireAdminOrStaff, re
     const archive = excludeArchiveSourcesSql('l.source');
     const poolWhere = `l.tenant_id=? AND (l.assigned_sales_id IS NULL OR l.assigned_sales_id = '')
           AND (l.assigned_cs_id IS NULL OR l.assigned_cs_id = '')
-          AND l.status IN (${statusIn.map(() => '?').join(',')}) AND l.hidden=0${accessScope.sql}${archive.sql}`;
+          AND l.status IN (${statusIn.map(() => '?').join(',')}) AND l.hidden=0 AND l.followup_pool_at IS NULL${accessScope.sql}${archive.sql}`;
     const poolParams = [req.tenantId, ...statusIn, ...accessScope.params, ...archive.params];
 
     // In the order the «التوزيع» screen names; pressing the button is itself
@@ -151,7 +151,7 @@ router.post('/api/admin/leads/assign-collection', requireAuth, requireAdminOrSta
     if (ids.length) {
       await conn.query(
         `UPDATE leads SET assigned_cs_id=?, assigned_cs_name=?, source=COALESCE(?, source), hidden=0,
-                status=IF(status IN (?), 'new', status)
+                status=IF(status IN (?), 'new', status), followup_pool_at=NULL
           WHERE tenant_id=? AND id IN (${ids.map(() => '?').join(',')})`,
         [officer.id, officer.name, source, BACK_IN_PLAY, req.tenantId, ...ids]
       );
@@ -260,7 +260,7 @@ router.post('/api/admin/leads/move-to-local-new', requireAuth, requireAdminOrSta
                     ELSE JSON_OBJECT('movedToLocalNewFrom', source, 'movedToLocalNewAt', ?) END,
                   source = ?, hidden = 0,
                   status = CASE WHEN status IN (?) THEN 'new' ELSE status END,
-                  assigned_sales_id = NULL, assigned_sales_name = NULL, assigned_cs_id = NULL, assigned_cs_name = NULL,
+                  assigned_sales_id = NULL, assigned_sales_name = NULL, assigned_cs_id = NULL, assigned_cs_name = NULL, followup_pool_at = NULL,
                   updated_at = NOW()
             WHERE tenant_id = ? AND id IN (${part.map(() => '?').join(',')})
               AND COALESCE(status, '') NOT IN (?)`,

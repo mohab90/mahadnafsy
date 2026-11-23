@@ -17,7 +17,7 @@ function fakeConn(row) {
       const flat = String(sql).replace(/\s+/g, ' ').trim();
       if (/^SELECT \* FROM incoming_transfers/.test(flat)) return [[row].filter(Boolean)];
       // The operation number is free (lib/incomingTransfers.js assertReferenceFree): no other transfer carries it.
-      if (/^SELECT id, method, amount/.test(flat)) return [[]];
+      if (/^SELECT id, reference, method, amount/.test(flat)) return [[]];
       writes.push({ sql: flat, params });
       return [{ affectedRows: 1 }];
     },

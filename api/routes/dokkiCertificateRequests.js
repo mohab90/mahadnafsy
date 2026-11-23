@@ -6,21 +6,18 @@ const router = express.Router();
 const logger = require('../lib/logger');
 const { pool } = require('../lib/db');
 const { requireAuth, requireAdminOrStaff, requireAnyPermission, requirePermission } = require('../middleware/auth');
-const { resolveDataScope } = require('../constants/permissions');
+const { isBranchStaff, isDesk } = require('../lib/dokkiCertificateAccess');
 const { signerName } = require('../lib/staffNames');
 const { advanceRequest, createRequest, listRequests, roundClients, STEPS } = require('../lib/dokkiCertificateRequests');
 
-const BRANCH_ROLES = new Set(['ADMIN', 'MANAGER', 'DAQQI_MANAGER', 'RECEPTION_DAQQI']);
+
+// The branch's staff create and read; customer service and the administration process; either reads (who is who: lib/dokkiCertificateAccess.js).
 const branchStaff = [requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), (req, res, next) => {
-  if (req.isSuperAdmin) return next();
-  const scope = resolveDataScope(req.staffRecord, { fallback: 'none' });
-  const dokkiScope = scope === 'all' || scope.split(':')[1]?.split(',').includes('DAQQI');
-  if (!req.staffRecord || !BRANCH_ROLES.has(String(req.staffRecord.role || '').toUpperCase()) || !dokkiScope) return res.status(403).json({ error: 'طلب شهادات الدقي لموظفي فرع الدقي بس', code: 'DOKKI_ONLY' });
-  next();
+  if (req.isSuperAdmin || isBranchStaff(req)) return next();
+  return res.status(403).json({ error: 'طلب شهادات الدقي لموظفي فرع الدقي بس', code: 'DOKKI_ONLY' });
 }];
-// Customer service and the administration process the requests; a branch-limited account (the Dokki desk included) only asks and reads.
 const desk = [requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), (req, res, next) => {
-  if (req.isSuperAdmin || resolveDataScope(req.staffRecord, { fallback: 'none' }) === 'all') return next();
+  if (req.isSuperAdmin || isDesk(req)) return next();
   return res.status(403).json({ error: 'تجهيز الشهادات لخدمة العملاء والإدارة بس', code: 'CUSTOMER_SERVICE_ONLY' });
 }];
 const either = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_certificates', 'manage_daqqi')];
@@ -51,7 +48,7 @@ router.post('/api/admin/dokki-certificate-requests', ...branchStaff, async (req,
 
 // Customer service sees them all; the branch sees its own (the same list: this tab holds only the branch's requests).
 router.get('/api/admin/dokki-certificate-requests', ...either, async (req, res) => {
-  try { res.json(await listRequests(pool, { tenantId: req.tenantId, status: STEPS.includes(req.query.status) ? req.query.status : null })); } catch (error) { refuse(res, error, '[dokki-cert/list]'); }
+  try { res.json(await listRequests(pool, { tenantId: req.tenantId, status: STEPS.includes(req.query.status) ? req.query.status : null, roundId: String(req.query.roundId || '') || null })); } catch (error) { refuse(res, error, '[dokki-cert/list]'); }
 });
 
 router.patch('/api/admin/dokki-certificate-requests/:id/status', ...desk, async (req, res) => {

@@ -106,6 +106,14 @@ async function handBackWork(conn, { tenantId, staff, actor = 'النظام' }) {
   return { leads: leadIds.length, clients: clientIds.length, tasks: taskIds.length, taskRecipients, recipients: recipients.map(person => person.id) };
 }
 
+/** A lead somebody now holds is no longer in the pool: the mark goes with the move, so an unassigned lead that comes back later is not mistaken for a leaver's. */
+async function releaseFromFollowUpPool(db, tenantId, ids) {
+  if (!ids.length) return;
+  await db.query(
+    `UPDATE leads SET followup_pool_at=NULL WHERE tenant_id=? AND id IN (?) AND followup_pool_at IS NOT NULL
+        AND (COALESCE(assigned_sales_id,'')<>'' OR COALESCE(assigned_cs_id,'')<>'')`, [tenantId, ids]);
+}
+
 /** The pool: leads and clients with the mark and nobody assigned, newest hand-back first. */
 async function listPool(db, { tenantId, kind = 'all', search = '', limit = 50, offset = 0 }) {
   const wanted = kind === 'leads' || kind === 'clients' ? [kind] : ['leads', 'clients'];
@@ -145,7 +153,7 @@ async function distributePool(conn, { tenantId, items, people, actor = 'النظ
     for (const row of free) {
       const person = people[turn % people.length]; turn += 1;
       await conn.query(
-        `UPDATE ${table} SET assigned_sales_id=?, assigned_sales_name=?${kind === 'lead' ? ', assigned_at=NOW()' : ''} WHERE tenant_id=? AND id=? AND assigned_sales_id IS NULL`,
+        `UPDATE ${table} SET assigned_sales_id=?, assigned_sales_name=?, followup_pool_at=NULL${kind === 'lead' ? ', assigned_at=NOW()' : ''} WHERE tenant_id=? AND id=? AND assigned_sales_id IS NULL`,
         [person.id, person.name, tenantId, row.id]);
       if (kind === 'lead') {
         await conn.query(
@@ -162,4 +170,4 @@ async function distributePool(conn, { tenantId, items, people, actor = 'النظ
   return moved;
 }
 
-module.exports = { handBackWork, listPool, distributePool, colleaguesOf };
+module.exports = { handBackWork, listPool, distributePool, colleaguesOf, releaseFromFollowUpPool };

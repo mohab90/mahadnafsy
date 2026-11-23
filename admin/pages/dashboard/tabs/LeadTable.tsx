@@ -16,6 +16,8 @@ import { phoneShown } from '../../../../shared/phoneDisplay';
 import { leadSourceLabel } from '../../../../shared/leadSourceLabel';
 import { LeadTableModals, type LeadContactDraft } from './leads/LeadTableModals';
 import { LazySelect } from '../../../components/LazySelect';
+import { useIsMobile } from '../../../hooks/useIsMobile';
+import { LeadMobileCards } from './leads/LeadMobileCards';
 
 const LEAD_STATUS_CFG = STATUS_CFG;
 
@@ -62,6 +64,8 @@ type LeadTableProps = {
 
 export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, courses, bundles, navigate, updateLead, reloadLeads, deleteLead, salesStaff, isSalesOnly, canManageLeads, onSalesClick, onBook, branchOptions, sources, paging }) => {
   const toast = useToast();
+  // On a phone each lead is a card (leads/LeadMobileCards.tsx), not a row of a ten-column table.
+  const isMobile = useIsMobile();
   // Deleting a lead, or a contact on one, is the owner's list's: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).
   const canDelete = useCanDelete();
   // The eye: one small request for the one column, and the server's own words
@@ -191,8 +195,8 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
     <>
       {/* ─── Bulk Action Bar ─── */}
       {canManageLeads && selectedIds.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 bg-primary-50 border border-primary-200 rounded-xl px-4 py-3 mb-3">
-          <span className="text-sm font-bold text-primary-700">{selectedIds.length} عميل محدد</span>
+        <div className={`bg-primary-50 border border-primary-200 rounded-xl ${isMobile ? 'fixed inset-x-2 bottom-2 z-40 grid grid-cols-2 gap-2 px-3 py-2 shadow-xl [&>*]:min-w-0 [&_button]:min-h-11 [&_select]:h-11 [&_select]:w-full' : 'flex flex-wrap items-center gap-3 px-4 py-3 mb-3'}`}>
+          <span className="text-sm font-bold text-primary-700 max-md:col-span-2">{selectedIds.length} عميل محدد</span>
           <select value={bulkStatus} onChange={e => setBulkStatus(e.target.value as LeadStatus | '')}
             className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none">
             <option value="">تغيير الحالة...</option>
@@ -222,9 +226,25 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
             disabled={!bulkStatus && !bulkSalesId}
             className="px-4 py-1.5 bg-primary-600 hover:bg-primary-700 disabled:opacity-40 text-white text-sm font-bold rounded-lg transition"
           >تطبيق</button>
-          <button onClick={() => setSelectedIds([])} className="text-xs text-gray-500 hover:text-gray-700 underline">إلغاء التحديد</button>
+          <button onClick={() => setSelectedIds([])} className="text-xs text-gray-500 hover:text-gray-700 underline max-md:col-span-2">إلغاء التحديد</button>
         </div>
       )}
+      {isMobile ? (
+        <>
+          <LeadMobileCards
+            rows={pageRows} courses={courses} bundles={bundles} selectedIds={selectedIds} toggleSelect={toggleSelect}
+            canManageLeads={canManageLeads} canDelete={canDelete} isSalesOnly={isSalesOnly} salesStaff={salesStaff} sources={sources}
+            branchOptions={mergedBranchOpts} updateLead={updateLead} deleteLead={deleteLead} onBook={onBook} onSalesClick={onSalesClick}
+            branchIdOf={row => mergedBranchOpts.find(b => normBranchId(b.id) === normBranchId(row.branch) || b.label === row.branch || normBranchId(b.label) === normBranchId(row.branch))?.id ?? ''}
+            sourceMetaOf={row => crmSourceLabels[row.source] || null}
+            onProfile={row => navigate(`/client/${row.clientCode || row.id}`)}
+            onContact={row => { setContactRow(row); setContactDraft({ type: 'call', date: cairoDateTimeInput(), notes: '', outcome: '', nextFollowUp: '', newStatus: '', lostReason: '' }); }}
+            onWhatsapp={setWaMenuRow} onHistory={row => { void openHistory(row); }} onToggleHidden={row => { void toggleHidden(row); }}
+          />
+          {rows.length === 0 && <p className="mt-4 py-6 text-center text-sm text-gray-400">{paging?.loading ? 'جاري التحميل…' : 'لا توجد نتائج.'}</p>}
+          {selectedIds.length > 0 && <div className="h-28" aria-hidden />}
+        </>
+      ) : (
       <div ref={tableBodyRef} className="overflow-auto rounded-xl" style={{ maxHeight: '70vh', direction: 'rtl' }}>
         <table className="w-full min-w-[1100px] text-sm border-collapse table-fixed">
           <thead>
@@ -515,6 +535,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
         </table>
         {rows.length === 0 && <p className="text-sm text-gray-400 mt-4 text-center py-6">{paging?.loading ? 'جاري التحميل…' : 'لا توجد نتائج.'}</p>}
       </div>
+      )}
 
       {/* ── Pagination controls ──
           Pager on the right, count on the left: the floating support button

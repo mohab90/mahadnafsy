@@ -19,6 +19,12 @@ export const RETIRED_SECTION_TABS: ReadonlyArray<readonly [string, Record<string
 /** The financial hub already contained these; the menu was repeating it. */
 export const FINANCIAL_HUB_TABS = ['balance_sheet', 'cash_flow', 'budget_tracker', 'recurring_expenses'];
 
+/**
+ * «داتا متابعة» was a page of the sales menu (sales_follow_up_pool) and is the last tab of «العملاء المحتملين» now (23 Nov 2026): the old address, a bookmark or a notification
+ * link opens that tab.
+ */
+export const RETIRED_LEADS_TABS: Readonly<Record<string, string>> = { sales_follow_up_pool: 'followUp' };
+
 export type UrlTarget = { redirect: string } | { tab: string };
 
 /**
@@ -35,6 +41,7 @@ export function resolveUrlTab(urlTab: string): UrlTarget {
     const section = Object.prototype.hasOwnProperty.call(map, urlTab) ? map[urlTab] : undefined;
     if (section) return { redirect: `/dashboard/${base}/${section}` };
   }
+  if (Object.prototype.hasOwnProperty.call(RETIRED_LEADS_TABS, urlTab)) return { redirect: `/dashboard/leads?tab=${RETIRED_LEADS_TABS[urlTab]}` };
   if (FINANCIAL_HUB_TABS.includes(urlTab)) return { redirect: `/dashboard/financial_reports/${urlTab}` };
   const resolved = tabForUrl(urlTab);
   // A key that is no screen opens the first screen of the account's own menu — the four pages deleted on 18 Nov 2026 (overview, management_reports,

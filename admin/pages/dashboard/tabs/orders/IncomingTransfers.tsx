@@ -248,7 +248,9 @@ export function AddTransferModal({ boxes: allBoxes, notify, onClose, onSaved, tr
     amount: '', currency: 'EGP', method: boxes[0] || '', reference: '', senderName: '', senderPhone: '', note: '', receivedOn: cairoDateOnly(),
   });
   const [saving, setSaving] = useState(false);
-  const set = (patch: Partial<typeof form>) => setForm(current => ({ ...current, ...patch }));
+  // The refusal (a repeated number, or one with extra zeros) stays in front of the person until the form changes; a toast alone is gone in seconds.
+  const [refusal, setRefusal] = useState('');
+  const set = (patch: Partial<typeof form>) => { setRefusal(''); setForm(current => ({ ...current, ...patch })); };
   const field = 'w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200';
   const label = 'mb-1 block text-xs font-semibold text-gray-700';
   const ready = Number(form.amount) > 0 && !!form.method;
@@ -256,6 +258,7 @@ export function AddTransferModal({ boxes: allBoxes, notify, onClose, onSaved, tr
   const save = async () => {
     if (!ready) return;
     setSaving(true);
+    setRefusal('');
     try {
       if (transfer) {
         await mysqlAdmin.adminPut(`/admin/incoming-transfers/${encodeURIComponent(transfer.id)}`, { ...form, amount: Number(form.amount) });
@@ -266,7 +269,9 @@ export function AddTransferModal({ boxes: allBoxes, notify, onClose, onSaved, tr
       }
       await onSaved();
     } catch (error) {
-      notify('error', error instanceof Error ? error.message : 'تعذر حفظ التحويل');
+      const message = error instanceof Error ? error.message : 'تعذر حفظ التحويل';
+      setRefusal(message);
+      notify('error', message);
     } finally { setSaving(false); }
   };
 
@@ -302,6 +307,7 @@ export function AddTransferModal({ boxes: allBoxes, notify, onClose, onSaved, tr
           <div><label className={label}>تاريخ الوصول</label><input type="date" value={form.receivedOn} disabled={locked} onChange={e => set({ receivedOn: e.target.value })} className={field} /></div>
           <div><label className={label}>ملاحظة</label><input value={form.note} onChange={e => set({ note: e.target.value })} className={field} /></div>
         </div>
+        {refusal && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold leading-relaxed text-red-700">{refusal}</p>}
         <div className="flex gap-2 pt-1">
           <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-semibold text-gray-600 transition hover:bg-gray-50">إلغاء</button>
           <button type="button" disabled={!ready || saving} onClick={() => { void save(); }}

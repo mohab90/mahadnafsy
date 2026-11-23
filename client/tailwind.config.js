@@ -7,6 +7,8 @@ export default {
     './pages/**/*.{ts,tsx}',
     './components/**/*.{ts,tsx}',
     './context/**/*.{ts,tsx}',
+    // The floating buttons and notices live here: a class used only in this folder was never generated.
+    './shell/**/*.{ts,tsx}',
     './lib/**/*.{ts,tsx}',
     // shared/ui is outside this folder and was outside this list, so every
     // class that appears only there was never generated. Modal composes its

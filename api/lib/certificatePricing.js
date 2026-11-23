@@ -1,4 +1,5 @@
 'use strict';
+const { currencyForCountry } = require('./siteCurrency');
 /**
  * TEST-03: extracted from routes/certificates.js's inline pricing computation
  * so the nationality/type → price/currency mapping can be unit-tested without
@@ -22,9 +23,9 @@ function currencyForPriceKey(priceKey) {
 }
 
 function priceKeyForCountry(countryCode, nationality) {
-  if (countryCode === 'EG') return nationality === 'EGYPTIAN' ? 'egyptianEGP' : 'residentEGP';
-  if (countryCode === 'SA') return 'residentSAR';
-  return 'foreignUSD';
+  const currency = currencyForCountry(countryCode);
+  if (currency === 'EGP') return nationality === 'EGYPTIAN' ? 'egyptianEGP' : 'residentEGP';
+  return currency === 'SAR' ? 'residentSAR' : 'foreignUSD';
 }
 
 // `pricingConfig` is the parsed content['extra_cert_pricing'] JSON blob:

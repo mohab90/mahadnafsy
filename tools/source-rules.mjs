@@ -36,6 +36,21 @@ export const RULES = [
     mustNot: [/mysqlAdmin\.admin(?:Get|Post|Put|Patch|Delete)(?:<[\s\S]{0,300}?>)?\(\s*[`'"]\/api\//],
   },
   {
+    id: 'one-country-currency-mapping',
+    why: 'Egypt→EGP, Saudi Arabia→SAR, the rest of the world→USD is written once, in api/lib/siteCurrency.js (docs/SITE_CURRENCY_RULE_AR.md); a second mapping drifts, and a visitor is then shown one currency and charged another',
+    files: { dir: 'api', ext: ['.js'] },
+    custom: (read, list) => {
+      const out = [];
+      const files = [...list('api/lib'), ...list('api/routes'), ...list('api/middleware'), ...list('client', ['.ts', '.tsx'])].filter(name => !name.endsWith('/siteCurrency.js'));
+      for (const file of files) {
+        const text = read(file);
+        if (/countryCode\s*===?\s*['"](?:EG|SA)['"][^\n]{0,60}\?\s*['"](?:EGP|SAR)['"]/.test(text) || /['"]country['"]?\s*===?\s*['"](?:EG|SA)['"][^\n]{0,60}\?\s*['"](?:EGP|SAR)['"]/.test(text)) out.push(`${file} maps a country to a currency itself; use currencyForCountry from api/lib/siteCurrency.js`);
+        if (/(?:EG|SA)\s*:\s*['"](?:EGP|SAR)['"]/.test(text)) out.push(`${file} holds a country-to-currency table; the only one is COUNTRY_CURRENCY in api/lib/siteCurrency.js`);
+      }
+      return out;
+    },
+  },
+  {
     id: 'one-branch-currency-mapping',
     why: 'the currency a payment draft starts in comes from admin/lib/branchCurrency.ts (Saudi→SAR, abroad→USD, else EGP); a screen with its own ternary drifts',
     files: ['admin/pages/Dashboard.tsx', 'admin/pages/dashboard/DashboardQuickBooking.tsx', 'admin/pages/dashboard/tabs/LeadsTab.tsx', 'admin/pages/dashboard/tabs/online-clients-sections/ClientsTable.tsx'],

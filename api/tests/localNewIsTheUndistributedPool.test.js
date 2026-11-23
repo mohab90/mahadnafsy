@@ -85,7 +85,8 @@ test('the badge, the counter and the one list all read that predicate', () => {
   // no browser-side count to fall back on — zero until the server answers.
   assert.match(tab, /const unassignedCount = poolView === 'localNew' && leadPool\.breakdown \? leadPool\.breakdown\.waiting : \(serverLocalNewCount \?\? 0\);/);
   // The badge on every other tab is the waiting count too.
-  assert.match(read('admin/pages/dashboard/tabs/leads/useLeadPool.ts'), /view=localNew&reason=waiting&countOnly=1/);
+  assert.match(read('admin/pages/dashboard/tabs/leads/useLeadPool.ts'), /view === 'localNew' \? '&reason=waiting' : ''\}&countOnly=1/);
+  assert.match(tab, /usePoolCount\('localNew', poolRefreshKey\)/);
   assert.match(tab, /unassignedCount=\{unassignedCount\}/);
   assert.doesNotMatch(tab, /rows=\{unassignedLeads\}/, 'the tab draws the pool once, in LeadArchiveViews');
   const views = read('admin/pages/dashboard/tabs/leads/LeadArchiveViews.tsx');

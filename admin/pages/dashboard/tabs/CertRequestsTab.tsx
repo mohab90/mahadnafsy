@@ -13,7 +13,6 @@ import { CertificatePriceAudit } from './CertificatePriceAudit';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { useCanDelete } from '../../../hooks/useCanDelete';
 import { SelectionExportBar, useRowPicker } from './SelectionExportBar';
-import { UnpaidCertificatesPanel } from './UnpaidCertificatesPanel';
 import { CERT_EXPORT_COLUMNS, CERT_REQUESTS_LIMIT, canManageCertificates, certificateExportRow, hasActiveFilters, type CertRow } from './cert-requests/certRequestModel';
 import { useCertRequests } from './cert-requests/useCertRequests';
 import { CertRequestFilters } from './cert-requests/CertRequestFilters';
@@ -38,8 +37,14 @@ interface Props {
   initialTab?: 'requests' | 'pricing';
 }
 
-type InnerTab = 'requests' | 'old' | 'institute' | 'dokki' | 'extras' | 'unpaid' | 'pricing';
-const INNER_TABS = [['requests', 'طلبات الشهادات الخارجية'], ['institute', 'شهادات معهد الأونلاين'], ['dokki', 'شهادات المعهد للدقي'], ['extras', 'طلبات إضافية'], ['old', 'شهادات إضافية قديمة'], ['unpaid', 'من غير سداد'], ['pricing', 'الأسعار: شهادات وكارنيهات وكتب']] as const;
+type InnerTab = 'requests' | 'old' | 'institute' | 'dokki' | 'extras' | 'pricing';
+const INNER_TABS = [['requests', 'طلبات الشهادات الخارجية'], ['institute', 'شهادات معهد الأونلاين'], ['dokki', 'شهادات المعهد للدقي'], ['extras', 'طلبات إضافية'], ['old', 'شهادات إضافية قديمة'], ['pricing', 'الأسعار: شهادات وكارنيهات وكتب']] as const;
+
+/** The tab a link or a remembered key opens: a tab that no longer exists, or pricing for someone who cannot see it, opens the first one. */
+export function startingTab(wanted: string | undefined, canSeePricing: boolean): InnerTab {
+  const known = INNER_TABS.some(([key]) => key === wanted) && (wanted !== 'pricing' || canSeePricing);
+  return known ? wanted as InnerTab : 'requests';
+}
 
 /**
  * The certificates desk: every request with its client, branch, owner, money,
@@ -55,7 +60,7 @@ export default function CertRequestsTab({
   // Editing a certificate stays the managers'; deleting one is the owner's
   // list's: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).
   const canDelete = useCanDelete();
-  const [innerTab, setInnerTab] = useState<InnerTab>(pricing ? initialTab : 'requests');
+  const [innerTab, setInnerTab] = useState<InnerTab>(() => startingTab(initialTab, Boolean(pricing)));
   const certCatalog = useCertificateCatalog();
   const [completing, setCompleting] = useState<CertRow | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
@@ -85,7 +90,7 @@ export default function CertRequestsTab({
         ))}
       </div>
 
-      {innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'unpaid' ? <UnpaidCertificatesPanel /> : innerTab === 'dokki' ? <DokkiCertificateRequestsPanel notify={notify} mode="service" /> : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : (<>
+      {innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'dokki' ? <DokkiCertificateRequestsPanel notify={notify} mode="service" /> : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : (<>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-bold text-gray-900 flex items-center gap-2">
             <Star size={18} className="text-amber-500" /> طلبات الشهادات

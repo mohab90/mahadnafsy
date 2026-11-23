@@ -13,6 +13,7 @@ const { pool } = require('../lib/db');
 const { getPaymentGatewaySettings, isPaymobActive } = require('../lib/saasSettings');
 const { paymobLimiter, publicLimiter } = require('../middleware/rateLimits');
 const { branchIdForBranch } = require('../lib/branches');
+const { resolveClientContext } = require('../lib/clientContext');
 const { DEFAULT_TENANT_ID, platformFallback } = require('../lib/tenantScope');
 const {
   PAYMOB_HMAC_FIELDS,
@@ -270,6 +271,17 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
     const orderCurrency = String(currency || 'EGP').trim().toUpperCase();
     if (!['EGP', 'SAR', 'USD'].includes(orderCurrency)) {
       return res.status(400).json({ error: 'العملة غير مدعومة', code: 'INVALID_CURRENCY' });
+    }
+    // A course or path is sold in the currency of the visitor's country (lib/siteCurrency.js), the way checkout-intent charges it —
+    // not in whichever of the three the request names. The standalone page keeps its own choice: there the customer names the amount.
+    if (kind === 'course' || kind === 'bundle') {
+      const clientContext = await resolveClientContext(req);
+      if (!clientContext.locationResolved) {
+        return res.status(503).json({ error: 'Customer location could not be verified', code: 'LOCATION_UNAVAILABLE' });
+      }
+      if (clientContext.currency !== orderCurrency) {
+        return res.status(409).json({ error: 'العملة غير مطابقة لموقعك — حدّث الصفحة وجرّب تاني', code: 'CURRENCY_CONTEXT_MISMATCH' });
+      }
     }
 
     // The price comes from the catalogue, not from the caller. This endpoint is

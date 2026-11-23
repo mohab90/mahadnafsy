@@ -10,8 +10,8 @@
 //     A client asking for it from their own account on the site (routes/certificates.js POST /api/me/certificate-request) is not affected.
 
 const { uuidv4 } = require('./id');
-const { agreedPrice } = require('./agreedPrice');
-const { moneyOf } = require('./itemMoney');
+const { agreedPrices } = require('./agreedPrice');
+const { loadItemMoney } = require('./itemMoney');
 const { completeCourse } = require('./courseCompletion');
 const { insertNotification } = require('./notification');
 const { trackOfCourseMap } = require('./trackCertificates');
@@ -25,34 +25,42 @@ const DELIVERY_OF = Object.freeze({ PRINTED: 'PRINTED', SHIPPED: 'SHIPPED', DELI
 const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
 const fail = (message, code, statusCode = 409) => Object.assign(new Error(message), { statusCode, code });
 
-/** What a client paid of one course, against the price agreed for it: { paid, price, left, share, eligible }. */
-async function courseFigures(db, { tenantId, subscriberId, courseId }) {
-  const [rows] = await db.query(
-    `SELECT currency, SUM(amount) AS paid FROM payments
-      WHERE tenant_id=? AND subscriber_id=? AND status='paid' AND deleted_at IS NULL AND course_id=? AND bundle_id IS NULL
+/**
+ * What each client paid of the round's course — or of the track he holds it through (the track has one certificate) — against the price agreed for it:
+ * Map<subscriberId, { paid, price, left, share, currency, eligible }>. Course money only (never a certificate, a carnet or a book) plus «مدفوع قبل السيستم»;
+ * a fixed number of queries whatever the number of clients (one per client made a round of 110 take two seconds).
+ */
+async function clientsFigures(db, { tenantId, courseId, clients }) {
+  const out = new Map();
+  if (!clients.length) return out;
+  const ids = clients.map(client => client.subscriberId);
+  const items = new Map(clients.map(client => [client.subscriberId, client.trackId ? { bundleId: client.trackId, key: `bundle:${client.trackId}` } : { courseId, key: String(courseId) }]));
+  const trackClients = clients.filter(client => client.trackId);
+  const [courseRows] = await db.query(
+    `SELECT subscriber_id, currency, SUM(amount) AS paid FROM payments
+      WHERE tenant_id=? AND subscriber_id IN (?) AND status='paid' AND deleted_at IS NULL AND course_id=? AND bundle_id IS NULL
         AND COALESCE(payment_type, '') IN ('', 'COURSE', 'OTHER')
-      GROUP BY currency ORDER BY paid DESC`, [tenantId, subscriberId, courseId]);
-  const currency = rows[0]?.currency || 'EGP';
-  const prior = Number((await moneyOf(db, { tenantId, subscriberId })).priorPaid[String(courseId)]) || 0;
-  const paid = round2((Number(rows[0]?.paid) || 0) + prior);
-  const price = round2(await agreedPrice(db, { tenantId, subscriberId, courseId, bundleId: null, currency }));
-  const share = price > 0 ? paid / price : 0;
-  return { paid, price, left: Math.max(0, round2(price - paid)), share: Math.round(share * 1000) / 1000, currency, eligible: price > 0 && paid + 0.005 >= price * REQUEST_SHARE };
-}
-
-/** What a client paid of a track, against the price agreed for it — the same figures as a course's (the track has one certificate). */
-async function trackFigures(db, { tenantId, subscriberId, bundleId }) {
-  const [rows] = await db.query(
-    `SELECT currency, SUM(amount) AS paid FROM payments
-      WHERE tenant_id=? AND subscriber_id=? AND status='paid' AND deleted_at IS NULL AND bundle_id=?
+      GROUP BY subscriber_id, currency ORDER BY paid DESC`, [tenantId, ids, courseId]);
+  const [trackRows] = trackClients.length ? await db.query(
+    `SELECT subscriber_id, bundle_id, currency, SUM(amount) AS paid FROM payments
+      WHERE tenant_id=? AND subscriber_id IN (?) AND bundle_id IN (?) AND status='paid' AND deleted_at IS NULL
         AND COALESCE(payment_type, '') IN ('', 'COURSE', 'BUNDLE', 'OTHER')
-      GROUP BY currency ORDER BY paid DESC`, [tenantId, subscriberId, bundleId]);
-  const currency = rows[0]?.currency || 'EGP';
-  const prior = Number((await moneyOf(db, { tenantId, subscriberId })).priorPaid[`bundle:${bundleId}`]) || 0;
-  const paid = round2((Number(rows[0]?.paid) || 0) + prior);
-  const price = round2(await agreedPrice(db, { tenantId, subscriberId, courseId: null, bundleId, currency }));
-  const share = price > 0 ? paid / price : 0;
-  return { paid, price, left: Math.max(0, round2(price - paid)), share: Math.round(share * 1000) / 1000, currency, eligible: price > 0 && paid + 0.005 >= price * REQUEST_SHARE };
+      GROUP BY subscriber_id, bundle_id, currency ORDER BY paid DESC`, [tenantId, trackClients.map(client => client.subscriberId), [...new Set(trackClients.map(client => client.trackId))]]) : [[]];
+  // The currency a client paid most in is the one the figures are in (the first row of each, as the rows come biggest first).
+  const topPaid = new Map();
+  for (const row of courseRows) if (!items.get(row.subscriber_id)?.bundleId && !topPaid.has(row.subscriber_id)) topPaid.set(row.subscriber_id, row);
+  for (const row of trackRows) if (items.get(row.subscriber_id)?.bundleId === row.bundle_id && !topPaid.has(row.subscriber_id)) topPaid.set(row.subscriber_id, row);
+  const money = await loadItemMoney(db, { tenantId, subscriberIds: ids });
+  const currencyOf = client => topPaid.get(client.subscriberId)?.currency || 'EGP';
+  const prices = await agreedPrices(db, { tenantId, items: clients.map(client => ({ subscriberId: client.subscriberId, courseId: client.trackId ? null : courseId, bundleId: client.trackId || null, currency: currencyOf(client) })) });
+  clients.forEach((client, index) => {
+    const prior = Number(money.get(client.subscriberId)?.priorPaid[items.get(client.subscriberId).key]) || 0;
+    const paid = round2((Number(topPaid.get(client.subscriberId)?.paid) || 0) + prior);
+    const price = round2(prices[index]);
+    const share = price > 0 ? paid / price : 0;
+    out.set(client.subscriberId, { paid, price, left: Math.max(0, round2(price - paid)), share: Math.round(share * 1000) / 1000, currency: currencyOf(client), eligible: price > 0 && paid + 0.005 >= price * REQUEST_SHARE });
+  });
+  return out;
 }
 
 async function loadRound(db, { tenantId, roundId }) {
@@ -66,7 +74,7 @@ async function loadRound(db, { tenantId, roundId }) {
 async function roundClients(db, { tenantId, roundId }) {
   const round = await loadRound(db, { tenantId, roundId });
   const [attendees] = await db.query(
-    `SELECT a.subscriber_id, s.name, s.phone FROM daqqi_attendees a
+    `SELECT a.subscriber_id, s.name, s.phone, s.client_code, a.attended_lectures FROM daqqi_attendees a
        JOIN subscribers s ON s.id=a.subscriber_id AND s.tenant_id=a.tenant_id AND s.deleted_at IS NULL
       WHERE a.tenant_id=? AND a.round_id=? ORDER BY s.name`, [tenantId, roundId]);
   const [requested] = await db.query(
@@ -74,16 +82,22 @@ async function roundClients(db, { tenantId, roundId }) {
       WHERE i.tenant_id=? AND i.course_id=?`, [tenantId, round.course_id]);
   const requestOf = new Map(requested.map(row => [row.subscriber_id, row.status]));
   // 19 Nov 2026: a client who booked a track gets the track's one certificate — measured on the track's money, and asked for once whatever round of it.
-  const trackOf = await trackOfCourseMap(db, { tenantId });
-  const clients = [];
-  for (const row of attendees) {
-    const trackId = trackOf.get(`${row.subscriber_id}|${round.course_id}`) || null;
-    const figures = trackId ? await trackFigures(db, { tenantId, subscriberId: row.subscriber_id, bundleId: trackId }) : await courseFigures(db, { tenantId, subscriberId: row.subscriber_id, courseId: round.course_id });
-    const [[trackDone]] = trackId
-      ? await db.query('SELECT id FROM course_completions WHERE tenant_id=? AND subscriber_id=? AND course_id=? LIMIT 1', [tenantId, row.subscriber_id, trackId])
-      : [[null]];
-    clients.push({ subscriberId: row.subscriber_id, name: row.name, phone: row.phone, ...figures, trackId, requestStatus: requestOf.get(row.subscriber_id) || (trackDone ? 'TRACK_ISSUED' : null) });
-  }
+  // Only this round's clients are looked up: the whole tenant's track holdings were read for every round opened.
+  const trackOf = await trackOfCourseMap(db, { tenantId, subscriberIds: attendees.map(row => row.subscriber_id) });
+  const trackIds = [...new Set(trackOf.values())];
+  const [trackCertificates] = trackIds.length
+    ? await db.query("SELECT subscriber_id, course_id FROM course_completions WHERE tenant_id=? AND course_id IN (?) AND subscriber_id IN (?) AND status='active' AND deleted_at IS NULL", [tenantId, trackIds, attendees.map(row => row.subscriber_id)])
+    : [[]];
+  const trackDone = new Set(trackCertificates.map(row => `${row.subscriber_id}|${row.course_id}`));
+  const held = attendees.map(row => ({ subscriberId: row.subscriber_id, trackId: trackOf.get(`${row.subscriber_id}|${round.course_id}`) || null }));
+  const figures = await clientsFigures(db, { tenantId, courseId: round.course_id, clients: held });
+  const clients = attendees.map((row, index) => {
+    const { trackId } = held[index];
+    return {
+      subscriberId: row.subscriber_id, name: row.name, phone: row.phone, clientCode: row.client_code || null, attendedLectures: Number(row.attended_lectures) || 0, ...figures.get(row.subscriber_id), trackId,
+      requestStatus: requestOf.get(row.subscriber_id) || (trackId && trackDone.has(`${row.subscriber_id}|${trackId}`) ? 'TRACK_ISSUED' : null),
+    };
+  });
   return { round: { id: round.id, code: round.code, courseId: round.course_id }, clients };
 }
 
@@ -119,10 +133,11 @@ async function createRequest(db, { tenantId, roundId, subscriberIds, actor }) {
 }
 
 /** The requests with their clients; `branchOnly` limits them to the Dokki branch's own view. */
-async function listRequests(db, { tenantId, status = null }) {
+async function listRequests(db, { tenantId, status = null, roundId = null }) {
   const [requests] = await db.query(
     `SELECT r.*, c.title AS course_title FROM dokki_certificate_requests r LEFT JOIN courses c ON c.id=r.course_id AND c.tenant_id=r.tenant_id
-      WHERE r.tenant_id=? AND r.branch_id=?${status ? ' AND r.status=?' : ''} ORDER BY r.requested_at DESC LIMIT 300`, status ? [tenantId, DOKKI_BRANCH_ID, status] : [tenantId, DOKKI_BRANCH_ID]);
+      WHERE r.tenant_id=? AND r.branch_id=?${status ? ' AND r.status=?' : ''}${roundId ? ' AND r.round_id=?' : ''} ORDER BY r.requested_at DESC LIMIT 300`,
+    [tenantId, DOKKI_BRANCH_ID, ...(status ? [status] : []), ...(roundId ? [roundId] : [])]);
   if (!requests.length) return [];
   const [items] = await db.query(
     `SELECT i.request_id, i.subscriber_id, i.paid_amount, i.price, s.name, s.client_code FROM dokki_certificate_request_items i
@@ -154,4 +169,4 @@ async function wasRequestedByBranch(db, { tenantId, subscriberId, courseId }) {
   return Boolean(row);
 }
 
-module.exports = { DOKKI_BRANCH_ID, REQUEST_SHARE, STATUS_AR, STEPS, advanceRequest, courseFigures, createRequest, listRequests, roundClients, wasRequestedByBranch };
+module.exports = { DOKKI_BRANCH_ID, REQUEST_SHARE, STATUS_AR, STEPS, advanceRequest, createRequest, listRequests, loadRound, roundClients, wasRequestedByBranch };
