@@ -16,7 +16,7 @@ const { LIVE_STREAM_COLS, mapLiveStream } = require('../lib/mappers');
 const { recordDeliveredLecture } = require('../lib/instructorPay');
 const { PROVIDERS, integrationStatus, saveIntegration, createMeeting, deleteMeeting } = require('../lib/meetingProvider');
 const { dateOnlyInTimeZone } = require('../lib/dates');
-const { announceLiveStream, audienceOf, cancelLiveStream, holdsALiveCourse, recordAttendance, validJoin } = require('../lib/liveStreams');
+const { announceLiveStream, reachOf, cancelLiveStream, holdsALiveCourse, recordAttendance, validJoin } = require('../lib/liveStreams');
 // «خدمة العملاء ← اللايفات» (19 Nov 2026): customer service makes, edits, announces and cancels lives too, not only course management.
 const manageLives = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_courses', 'manage_lives')];
 const viewLives = [requireAuth, requireAdminOrStaff, requireAnyPermission('view_courses', 'manage_lives')];
@@ -30,8 +30,19 @@ const fail = (res, error, where) => {
 // «إعادة الإشعار»: whoever was not told yet (a changed time counts as new).
 router.post('/api/admin/live-streams/:id/announce', ...manageLives, async (req, res) => {
   try {
-    res.json({ ok: true, ...(await announceLiveStream(pool, { tenantId: req.tenantId, streamId: req.params.id })) });
+    res.json({ ok: true, ...(await announceLiveStream(pool, { tenantId: req.tenantId, streamId: req.params.id, options: req.body?.notice })) });
   } catch (error) { fail(res, error, 'announce'); }
+});
+
+// What each channel reaches, for a live not saved yet (the form) — before the one with an id below.
+router.get('/api/admin/live-streams/reach', ...viewLives, async (req, res) => {
+  try {
+    const courseId = String(req.query.courseId || '').trim();
+    res.set('Cache-Control', 'private, no-store');
+    res.json(await reachOf(pool, req.tenantId, {
+      id: '', visibility: req.query.everyone === '1' ? 'ALL_SUBSCRIBERS' : 'COURSE_SUBSCRIBERS', target_course_ids_json: JSON.stringify(courseId ? [courseId] : []),
+    }));
+  } catch (error) { fail(res, error, 'reach'); }
 });
 
 // Who the live is for, and who came.
@@ -40,15 +51,16 @@ router.get('/api/admin/live-streams/:id/audience', ...viewLives, async (req, res
     const [[stream]] = await pool.query('SELECT * FROM live_streams WHERE id=? AND tenant_id=? LIMIT 1', [req.params.id, req.tenantId]);
     if (!stream) return res.status(404).json({ error: 'اللايف مش موجود' });
     // The WhatsApp goes to the course's clients whatever the site's notice reaches (lib/liveStreams.js).
-    const audience = await audienceOf(pool, req.tenantId, { ...stream, visibility: 'COURSE_SUBSCRIBERS' });
+    const reach = await reachOf(pool, req.tenantId, stream);
     const [came] = await pool.query(
       `SELECT a.subscriber_id, a.joined_at, a.via, s.name, s.phone, s.client_code
          FROM live_stream_attendance a
          LEFT JOIN subscribers s ON s.id=a.subscriber_id AND s.tenant_id=a.tenant_id
         WHERE a.tenant_id=? AND a.stream_id=? ORDER BY a.joined_at`, [req.tenantId, stream.id]);
     res.json({
-      invited: audience.clients.length, unpaid: audience.unpaid, attendedBefore: audience.attended, targeted: audience.courseIds.length > 0,
-      announcedAt: stream.announced_at,
+      invited: reach.whatsapp + reach.noPhone, unpaid: reach.unpaid, attendedBefore: reach.attendedBefore, targeted: reach.targeted,
+      announcedAt: stream.announced_at, announcedChannels: stream.announced_channels || null,
+      reach,
       attendees: came.map(row => ({ subscriberId: row.subscriber_id, name: row.name || '', phone: row.phone || '', clientCode: row.client_code || null, joinedAt: row.joined_at, via: row.via })),
     });
   } catch (error) { fail(res, error, 'audience'); }
@@ -135,7 +147,7 @@ router.patch('/api/staff/me/live-streams/:id/status', requireAuth, requireAdminO
 router.post('/api/admin/live-streams/:id/cancel', ...manageLives, async (req, res) => {
   try {
     const [[stream]] = await pool.query('SELECT meeting_id, meeting_provider FROM live_streams WHERE id=? AND tenant_id=? LIMIT 1', [req.params.id, req.tenantId]);
-    const result = await cancelLiveStream(pool, { tenantId: req.tenantId, streamId: req.params.id, reason: req.body?.reason });
+    const result = await cancelLiveStream(pool, { tenantId: req.tenantId, streamId: req.params.id, reason: req.body?.reason, options: req.body?.notice });
     // the room the system made goes with it (best effort: an empty room costs nothing)
     if (stream?.meeting_id) deleteMeeting(req.tenantId, { provider: stream.meeting_provider, meetingId: stream.meeting_id }).catch(() => false);
     res.json({ ok: true, ...result });

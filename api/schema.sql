@@ -3676,6 +3676,7 @@ CREATE TABLE `live_streams` (
   `description` text DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `announced_at` datetime DEFAULT NULL,
+  `announced_channels` varchar(16) DEFAULT NULL,
   `started_at` datetime DEFAULT NULL,
   `ended_at` datetime DEFAULT NULL,
   `cancelled_at` datetime DEFAULT NULL,

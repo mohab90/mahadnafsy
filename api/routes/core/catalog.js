@@ -1,6 +1,6 @@
 'use strict';
 const logger = require('../../lib/logger');
-const { announceLiveStream } = require('../../lib/liveStreams');
+const { announceLiveStream, noticeOptions } = require('../../lib/liveStreams');
 const { onConsultationCompleted } = require('../../lib/consultationCompletion');
 const crypto   = require('crypto');
 const express  = require('express');
@@ -454,9 +454,9 @@ router.delete('/api/admin/quizzes/:id', requireAuth, requireAdminOrStaff, requir
 router.get('/api/admin/live-streams', requireAuth, requireAdminOrStaff, requireAnyPermission('view_courses', 'manage_lives'), async (req, res) => {
   try {
     const [rows] = await pool.query(
-      `SELECT ${LIVE_STREAM_COLS}, announced_at, cancelled_at, cancel_reason FROM live_streams WHERE tenant_id=? ORDER BY scheduled_at DESC LIMIT ?`,
+      `SELECT ${LIVE_STREAM_COLS}, announced_at, announced_channels, cancelled_at, cancel_reason FROM live_streams WHERE tenant_id=? ORDER BY scheduled_at DESC LIMIT ?`,
       [req.tenantId, parseLimit(req.query.limit, 200, 500)]);
-    res.json(rows.map(row => ({ ...mapLiveStream(row), announcedAt: row.announced_at || null, cancelledAt: row.cancelled_at || null, cancelReason: row.cancel_reason || null })));
+    res.json(rows.map(row => ({ ...mapLiveStream(row), announcedAt: row.announced_at || null, announcedChannels: row.announced_channels || null, cancelledAt: row.cancelled_at || null, cancelReason: row.cancel_reason || null })));
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 // The hour of a live as the administration sends it is the UTC wall clock («YYYY-MM-DD HH:MM»), which a bare `new Date()` would read as the server's local time.
@@ -470,6 +470,8 @@ const liveInstant = value => {
 router.post('/api/admin/live-streams', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_courses', 'manage_lives'), async (req, res) => {
   try {
     const s = req.body;
+    // what goes out with the announcement (the lives screen): checked before anything is saved, applied by announceLiveStream
+    try { noticeOptions(s.notice); } catch (error) { return res.status(400).json({ error: error.message }); }
     const id = s.id || uuidv4();
     let streamUrl        = urlValue(s.stream_url ?? s.streamUrl, { field: 'stream_url', label: 'رابط البث' });
     const scheduledInput = s.scheduled_at       ?? s.scheduledAt       ?? new Date();
@@ -550,7 +552,7 @@ router.post('/api/admin/live-streams', requireAuth, requireAdminOrStaff, require
     const moved = movedTime;
     let announced = null;
     if (status === 'UPCOMING' && (!before || !before.announced_at || moved)) {
-      announced = await announceLiveStream(pool, { tenantId: req.tenantId, streamId: id })
+      announced = await announceLiveStream(pool, { tenantId: req.tenantId, streamId: id, options: s.notice })
         .catch(error => { logger.warn('[live-streams] announce failed', { id, error: error.message }); return null; });
     }
     res.json({ ok: true, id, announced, streamUrl, systemMade: Boolean(room) });

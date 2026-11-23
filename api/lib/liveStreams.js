@@ -123,7 +123,45 @@ async function noticeClients(db, { tenantId, stream, clients, title, message, ma
   return told;
 }
 
-async function announceLiveStream(db, { tenantId, streamId }) {
+const CHANNELS = ['site', 'both', 'whatsapp'];
+/**
+ * What goes out when a live is announced or cancelled (23 Nov 2026, the lives screen): `channels` — the site's notice only, the notice and
+ * WhatsApp (today's behaviour, the default), or WhatsApp only; `reminder` — the «after two hours» reminder is queued too (an announcement
+ * only); `lecturer` — the lecturer is told. Anything else is refused.
+ */
+function noticeOptions(raw) {
+  const options = raw && typeof raw === 'object' ? raw : {};
+  const channels = options.channels === undefined || options.channels === null ? 'both' : options.channels;
+  if (!CHANNELS.includes(channels)) { const error = new Error('اختار طريقة الإشعار: الموقع، الموقع والواتساب، أو الواتساب'); error.statusCode = 400; throw error; }
+  for (const key of ['reminder', 'lecturer']) {
+    if (options[key] !== undefined && typeof options[key] !== 'boolean') { const error = new Error('اختيار التذكير والمحاضر لازم يكون نعم أو لا'); error.statusCode = 400; throw error; }
+  }
+  return { site: channels !== 'whatsapp', whatsapp: channels !== 'site', reminder: options.reminder !== false, lecturer: options.lecturer !== false };
+}
+/** The channels a live has been announced on, over every announcement. */
+const channelsUsed = (before, options) => {
+  const site = options.site || before === 'site' || before === 'both';
+  const whatsapp = options.whatsapp || before === 'whatsapp' || before === 'both';
+  return site && whatsapp ? 'both' : site ? 'site' : 'whatsapp';
+};
+
+/**
+ * How many clients each channel reaches, shown before anything is sent: the site's notice goes to the course's clients (or to every client
+ * when the live is for everyone), the WhatsApp to the course's clients who have a number.
+ */
+async function reachOf(db, tenantId, stream) {
+  const audience = await courseAudienceOf(db, tenantId, stream);
+  let site = audience.clients.length;
+  if (String(stream.visibility || '').toUpperCase() === 'ALL_SUBSCRIBERS') {
+    const [[row]] = await db.query('SELECT COUNT(*) AS n FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL', [tenantId]);
+    site = Number(row.n) || 0;
+  }
+  const whatsapp = audience.clients.filter(client => client.phone).length;
+  return { site, whatsapp, noPhone: audience.clients.length - whatsapp, unpaid: audience.unpaid, attendedBefore: audience.attended, targeted: audience.courseIds.length > 0 };
+}
+
+async function announceLiveStream(db, { tenantId, streamId, options: rawOptions }) {
+  const options = noticeOptions(rawOptions);
   const [[stream]] = await db.query('SELECT * FROM live_streams WHERE id=? AND tenant_id=? LIMIT 1', [streamId, tenantId]);
   if (!stream) { const error = new Error('اللايف مش موجود'); error.statusCode = 404; throw error; }
   if (stream.status === 'CANCELLED') { const error = new Error('اللايف ده اتلغى'); error.statusCode = 409; throw error; }
@@ -132,7 +170,7 @@ async function announceLiveStream(db, { tenantId, streamId }) {
   const lecturer = stream.instructor_name || 'المحاضر';
   const stamp = new Date(stream.scheduled_at).getTime();
   let instructorTold = false;
-  if (stream.instructor_id) {
+  if (options.lecturer && stream.instructor_id) {
     const [[staff]] = await db.query('SELECT id, name, phone FROM staff WHERE id=? AND tenant_id=? LIMIT 1', [stream.instructor_id, tenantId]);
     if (staff) {
       await insertNotification(db, 'live', '🎥 عندك لايف', `«${stream.title}» — ${when}. افتحه من «لايفاتي» في بوابة المحاضر.`,
@@ -154,11 +192,11 @@ async function announceLiveStream(db, { tenantId, streamId }) {
         AND dedupe_key NOT LIKE ?`, [tenantId, stream.id, `live:${tenantId}:${stream.id}:${stamp}:%`]);
   const audience = await courseAudienceOf(db, tenantId, stream);
   const reminderAt = stamp - 2 * 3600 * 1000;
-  const siteNotices = await noticeClients(db, {
+  const siteNotices = options.site ? await noticeClients(db, {
     tenantId, stream, clients: audience.clients, marker: `new:${stamp}`,
     title: `🎥 لايف «${stream.title}» مع ${lecturer}`, message: `الموعد: ${when}`,
-  });
-  for (const client of audience.clients) {
+  }) : 0;
+  for (const client of options.whatsapp ? audience.clients : []) {
     if (!client.phone) continue;
     const link = joinLink(stream.id, client.id);
     await outbox.enqueue({
@@ -166,7 +204,7 @@ async function announceLiveStream(db, { tenantId, streamId }) {
       dedupeKey: `live:${tenantId}:${stream.id}:${stamp}:${client.id}`,
       payload: { message: `أهلاً ${client.name || ''} 👋\nفي لايف قريب «${stream.title}» مع ${lecturer}\nالموعد: ${when}\nرابط الدخول الخاص بيك: ${link}\n— معهد الدراسات النفسية`, category: 'reminder' },
     }, db);
-    if (reminderAt > Date.now()) {
+    if (options.reminder && reminderAt > Date.now()) {
       await outbox.enqueue({
         channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream', refId: stream.id, sendAt: new Date(reminderAt), channelId: senderFor(senders, client.branch),
         dedupeKey: `live:${tenantId}:${stream.id}:${stamp}:${client.id}:reminder`,
@@ -174,15 +212,17 @@ async function announceLiveStream(db, { tenantId, streamId }) {
       }, db);
     }
   }
-  await db.query('UPDATE live_streams SET announced_at=NOW() WHERE id=? AND tenant_id=?', [stream.id, tenantId]);
-  return { instructorTold, clients: audience.clients.length, siteNotices, noPhone: audience.clients.filter(c => !c.phone).length, unpaid: audience.unpaid, attended: audience.attended, targeted: audience.courseIds.length > 0 };
+  const used = channelsUsed(stream.announced_at ? stream.announced_channels : null, options);
+  await db.query('UPDATE live_streams SET announced_at=NOW(), announced_channels=? WHERE id=? AND tenant_id=?', [used, stream.id, tenantId]);
+  return { channels: used, instructorTold, clients: audience.clients.length, siteNotices, noPhone: audience.clients.filter(c => !c.phone).length, unpaid: audience.unpaid, attended: audience.attended, targeted: audience.courseIds.length > 0 };
 }
 
 /**
  * «إلغاء اللايف»: kept, marked cancelled with why; the reminders still queued are dropped; the lecturer and the clients
  * who were told of it are told it is off (WhatsApp from the branch's number, and the notice on the site).
  */
-async function cancelLiveStream(db, { tenantId, streamId, reason }) {
+async function cancelLiveStream(db, { tenantId, streamId, reason, options: rawOptions }) {
+  const options = noticeOptions(rawOptions);
   const [[stream]] = await db.query('SELECT * FROM live_streams WHERE id=? AND tenant_id=? LIMIT 1', [streamId, tenantId]);
   if (!stream) { const error = new Error('اللايف مش موجود'); error.statusCode = 404; throw error; }
   if (stream.status === 'CANCELLED') { const error = new Error('اللايف ده اتلغى قبل كده'); error.statusCode = 409; throw error; }
@@ -196,14 +236,14 @@ async function cancelLiveStream(db, { tenantId, streamId, reason }) {
   const when = whenOf(stream.scheduled_at);
   const lecturer = stream.instructor_name || 'المحاضر';
   const text = `اللايف «${stream.title}» مع ${lecturer} (${when}) اتلغى${why ? ` — ${why}` : ''}.`;
-  if (stream.instructor_id) {
+  if (options.lecturer && stream.instructor_id) {
     await insertNotification(db, 'live', '❌ لايف اتلغى', text, { streamId: stream.id }, tenantId, stream.instructor_id);
   }
   // Only whoever was told of it hears it is off: an announced live's audience.
   if (!stream.announced_at) return { clients: 0, siteNotices: 0, droppedReminders: dropped.affectedRows };
   const audience = await courseAudienceOf(db, tenantId, stream);
-  const siteNotices = await noticeClients(db, { tenantId, stream, clients: audience.clients, marker: 'cancelled', title: '❌ لايف اتلغى', message: text });
-  for (const client of audience.clients) {
+  const siteNotices = options.site ? await noticeClients(db, { tenantId, stream, clients: audience.clients, marker: 'cancelled', title: '❌ لايف اتلغى', message: text }) : 0;
+  for (const client of options.whatsapp ? audience.clients : []) {
     if (!client.phone) continue;
     await outbox.enqueue({
       channel: 'whatsapp', recipient: client.phone, tenantId, refType: 'live_stream_cancel', refId: stream.id, channelId: senderFor(senders, client.branch),
@@ -246,4 +286,4 @@ async function recordAttendance(db, { tenantId, streamId, subscriberId, via = 'l
     [uuidv4(), tenantId, streamId, subscriberId, via]);
 }
 
-module.exports = { announceLiveStream, cancelLiveStream, audienceOf, holdsALiveCourse, joinLink, joinToken, recordAttendance, validJoin };
+module.exports = { noticeOptions, reachOf, announceLiveStream, cancelLiveStream, audienceOf, holdsALiveCourse, joinLink, joinToken, recordAttendance, validJoin };
