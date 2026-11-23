@@ -6737,8 +6737,10 @@ CREATE TABLE `incoming_transfers` (
   `linked_at` datetime DEFAULT NULL,
   `linked_by_name` varchar(191) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `reference_zero_key` varchar(191) GENERATED ALWAYS AS (case when char_length(regexp_replace(regexp_replace(lcase(`reference`),'[[:space:]-]+',''),'^0+|0+$','')) >= 6 then regexp_replace(regexp_replace(lcase(`reference`),'[[:space:]-]+',''),'^0+|0+$','') else NULL end) STORED,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_incoming_transfer_ref` (`tenant_id`,`method`,`reference`),
+  KEY `idx_incoming_transfers_zero_key` (`tenant_id`,`reference_zero_key`),
   KEY `idx_incoming_transfers_payment` (`tenant_id`,`payment_id`),
   KEY `idx_incoming_transfers_tenant` (`tenant_id`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
