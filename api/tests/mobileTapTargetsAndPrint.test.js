@@ -69,6 +69,13 @@ test('the screens the sweep found cut off now wrap or stack on a phone', () => {
   assert.ok(read('admin/pages/dashboard/tabs/DaqqiAttendanceTab.tsx').includes('flex flex-wrap md:flex-nowrap items-center'), 'the attendance round header runs off the screen');
 });
 
+test('the online manager\'s header summary (asked by every screen, 3-5 s at production scale) is a figures entry: kept 30 s, dropped by the first write', () => {
+  const route = read('api/routes/admin/stafflists.js');
+  const handler = route.slice(route.indexOf("router.get('/api/staff/online-manager-summary'"));
+  assert.match(handler.slice(0, 2500), /await cached\(`figures:online-manager-summary:\$\{tenantId\}:\$\{sc\.where\}:\$\{JSON\.stringify\(sc\.params\)\}:\$\{today\}`, 30 \* 1000/);
+  assert.match(handler.slice(0, 5500), /res\.json\(payload\);/);
+});
+
 test('the overflow check refuses anything but a local origin and measures what this review fixed', () => {
   const tool = read('tools/lab/mobile-overflow-check.cjs');
   assert.match(tool, /\(127\\\.0\\\.0\\\.1\|localhost\)/);

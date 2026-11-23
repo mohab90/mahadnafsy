@@ -221,7 +221,7 @@ export function DaqqiRoundRow({
                             {(() => {
                               const latest = latestPresent(round.presentByLecture);
                               return (
-                                <div className="mt-0.5 whitespace-nowrap text-[10px] font-semibold text-gray-500" title={latest ? `اللي حضروا فعلًا المحاضرة ${latest.lecture}` : 'مفيش حضور اتسجل لسه'}>
+                                <div className="mt-0.5 md:whitespace-nowrap text-[10px] font-semibold text-gray-500" title={latest ? `اللي حضروا فعلًا المحاضرة ${latest.lecture}` : 'مفيش حضور اتسجل لسه'}>
                                   حاضر فعلي <span className={latest ? 'font-extrabold text-blue-700' : 'text-gray-400'}>{latest ? latest.present : '—'}</span>{latest && <span className="text-gray-400"> (م {latest.lecture})</span>}
                                 </div>
                               );

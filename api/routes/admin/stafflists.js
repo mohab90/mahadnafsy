@@ -1181,6 +1181,8 @@ router.get('/api/staff/online-manager-summary', requireAuth, requireAdminOrStaff
     const tenantId = req.tenantId;
     const today = cairoToday();
     const since = addDaysToDateOnly(today, -7);
+    // Asked by every screen of the online manager (the header badges), and 3-5 s at production scale: a «figures:» entry, dropped by the first write after it and kept 30 s otherwise.
+    const payload = await cached(`figures:online-manager-summary:${tenantId}:${sc.where}:${JSON.stringify(sc.params)}:${today}`, 30 * 1000, async () => {
     const scopeParams = [tenantId, ...sc.params];
     const live = `s.deleted_at IS NULL AND (${sc.where})`;
     // The instalments due or coming within a week come from installment_entries (migration 369, lib/installmentEntries.js): a range read of the unpaid ones, not every plan's
@@ -1200,7 +1202,7 @@ router.get('/api/staff/online-manager-summary', requireAuth, requireAdminOrStaff
            JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
           WHERE s.tenant_id = ? AND ${live} AND p.deleted_at IS NULL AND p.date >= ? ORDER BY p.date DESC LIMIT 30`, [...scopeParams, since]),
     ]);
-    res.json({
+    return {
       installments: { overdue: due.overdueCount ?? due.overdue.length, upcoming: due.upcomingCount ?? due.upcoming.length, overdueRows: due.overdue.slice(0, 200), upcomingRows: due.upcoming.slice(0, 200) },
       newClients: {
         count: newClients.length,
@@ -1213,7 +1215,9 @@ router.get('/api/staff/online-manager-summary', requireAuth, requireAdminOrStaff
           paymentType: (row.payment_type || 'other').toLowerCase(), at: safeDateOnly(row.date),
         })),
       },
+    };
     });
+    res.json(payload);
   } catch (e) { logger.error('[/api/staff/online-manager-summary]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 

@@ -115,13 +115,32 @@ async function measureModal(p) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ args: ['--explicitly-allowed-ports=4084,4021,4045,4055'] });
+  const browser = await chromium.launch({ args: ['--explicitly-allowed-ports=' + new URL(ORIGIN).port] });
   const ctx = await browser.newContext({ viewport: { width: WIDTH, height: HEIGHT }, locale: 'ar-EG', hasTouch: WIDTH < 768, isMobile: WIDTH < 768, deviceScaleFactor: 1 });
   const p = await ctx.newPage();
+  const isApi = u => { try { return new URL(u).pathname.startsWith('/api/'); } catch { return false; } }; // not the dev server's /lib/api/*.ts modules
   const pendingCalls = { n: 0 };
-  p.on('request', r => { if (r.url().includes('/api/')) pendingCalls.n++; });
-  p.on('requestfinished', r => { if (r.url().includes('/api/')) pendingCalls.n = Math.max(0, pendingCalls.n - 1); });
-  p.on('requestfailed', r => { if (r.url().includes('/api/')) pendingCalls.n = Math.max(0, pendingCalls.n - 1); });
+  // Speed: every /api/ call of the screen being loaded (time, size, status) and its console errors.
+  const track = { calls: new Map(), errors: 0, failed: 0 };
+  const resetTrack = () => { track.calls = new Map(); track.errors = 0; track.failed = 0; };
+  p.on('request', r => { if (isApi(r.url())) { pendingCalls.n++; track.calls.set(r, { url: r.url().replace(ORIGIN, '').split('?')[0], t0: Date.now(), ms: null, bytes: 0, status: 0 }); } });
+  p.on('requestfinished', async r => {
+    if (!isApi(r.url())) return;
+    pendingCalls.n = Math.max(0, pendingCalls.n - 1);
+    const c = track.calls.get(r); if (!c) return;
+    c.ms = Date.now() - c.t0;
+    try { const res = await r.response(); c.status = res ? res.status() : 0; const sizes = await r.sizes(); c.bytes = sizes.responseBodySize + sizes.responseHeadersSize; } catch { /* a redirect or an aborted call */ }
+    if (c.status >= 400) track.failed++;
+  });
+  p.on('requestfailed', r => { if (isApi(r.url())) { pendingCalls.n = Math.max(0, pendingCalls.n - 1); track.failed++; const c = track.calls.get(r); if (c) c.ms = Date.now() - c.t0; } });
+  p.on('console', m => { if (m.type() === 'error') track.errors++; });
+  p.on('pageerror', () => { track.errors++; });
+  const summarizeTrack = settleMs => {
+    const list = [...track.calls.values()];
+    const slow = list.reduce((a, c) => (c.ms || 0) > (a.ms || 0) ? c : a, { ms: 0, url: '' });
+    return { settleMs, calls: list.length, kb: Math.round(list.reduce((a, c) => a + c.bytes, 0) / 1024), slowestMs: slow.ms || 0, slowest: slow.url, errors: track.errors, failed: track.failed };
+  };
+  const median = xs => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
   const settle = async () => {
     const t0 = Date.now(); let quiet = null;
     while (Date.now() - t0 < 25000) {
@@ -141,9 +160,9 @@ async function measureModal(p) {
   await p.waitForTimeout(3500); await settle();
   result.landing = p.url().replace(ORIGIN, '');
 
-  const record = async (name, url) => {
+  const record = async (name, url, speed) => {
     const m = await p.evaluate(measure, WIDTH);
-    const row = { name, url, ...m };
+    const row = { name, url, ...m, speed: speed || null };
     if (flag('shots')) await p.screenshot({ path: path.join(OUT, `${slug(name)}.png`) }).catch(() => {});
     if (flag('modals')) {
       row.modal = await measureModal(p).catch(() => null);
@@ -168,11 +187,20 @@ async function measureModal(p) {
 
   if (SCREENS_FROM) {
     const known = JSON.parse(fs.readFileSync(path.join(SCREENS_FROM, LABEL, 'result.json'), 'utf8'));
-    await record('landing', result.landing);
-    for (const s of known.screens) {
-      if (s.name === 'landing' || !s.url) continue;
-      await p.goto(`${ORIGIN}${s.url}`).catch(() => {}); await settle();
-      await record(s.name, s.url);
+    // Every screen is loaded --repeat times (default 1) and its speed is the median of the loads.
+    const repeat = Number(arg('repeat', 1));
+    const list = [{ name: 'landing', url: result.landing }, ...known.screens.filter(s => s.name !== 'landing' && s.url)];
+    for (const s of list) {
+      const runs = [];
+      for (let i = 0; i < repeat; i++) {
+        resetTrack(); const t0 = Date.now();
+        await p.goto(`${ORIGIN}${s.url}`).catch(() => {}); await settle();
+        runs.push(summarizeTrack(Date.now() - t0 - 700));
+      }
+      const speed = {};
+      for (const k of ['settleMs', 'calls', 'kb', 'slowestMs', 'errors', 'failed']) speed[k] = median(runs.map(r => r[k]));
+      speed.slowest = runs.sort((a, b) => a.slowestMs - b.slowestMs)[Math.floor(runs.length / 2)].slowest; speed.runs = repeat;
+      await record(s.name, s.url, speed);
     }
   } else {
     await record('landing', result.landing);
@@ -190,10 +218,11 @@ async function measureModal(p) {
       if (only.length && !only.includes(entry)) continue;
       await p.goto(`${ORIGIN}${result.landing}`).catch(() => {}); await settle();
       await menuButton().click().catch(() => {}); await p.waitForTimeout(300);
+      resetTrack(); const tClick = Date.now();
       const clicked = await p.evaluate(label => { const panel = document.querySelector('div.md\\:hidden.max-h-\\[70vh\\]'); const b = panel && [...panel.querySelectorAll('button')].find(x => (x.innerText || '').trim().replace(/\s+/g, ' ').replace(/ \d+\+?$/, '') === label); if (b) { b.click(); return true; } return false; }, entry);
       if (!clicked) { result.screens.push({ name: entry, missing: true, counts: {}, tables: [], tapSmall: [], tinyFont: [], clipped: [], fixedCovers: [] }); console.log(`${LABEL} ${entry} MISSING`); continue; }
-      await settle(); await p.waitForTimeout(500);
-      await record(entry, p.url().replace(ORIGIN, ''));
+      await settle(); const speed = summarizeTrack(Date.now() - tClick - 700); await p.waitForTimeout(500);
+      await record(entry, p.url().replace(ORIGIN, ''), speed);
     }
     // The person's own pages are behind the profile icon, not in the menu: the staff self-service screens.
     for (const key of only.length ? [] : ['staff_home', 'my_hr']) {
