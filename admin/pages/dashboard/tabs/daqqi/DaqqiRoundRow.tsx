@@ -17,6 +17,7 @@ import type { PaymentDraft } from '../../../../components/PaymentModal';
 import { attendeeMoney, lastContactOf, roundMoney, calcCurrentLecture, getCurrentWeekKey, courseBundles } from './daqqiScheduleUtils';
 import { DAQQI_TIME_SLOT_COLORS as timeSlotColors, DAQQI_STATUS_COLORS as statusColorsMap } from './daqqiScheduleConfig';
 import { ClientRatingModal } from './ClientRatingModal';
+import DokkiRoundCertificates from './DokkiRoundCertificates';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { satisfactionOf } from '../../../../lib/clientRatings';
 import { riskOf } from '../../../../lib/clientsAtRisk';
@@ -117,6 +118,9 @@ export function DaqqiRoundRow({
                     const isExpanded = daqqiExpandedId === round.id;
                     const { ratings, reload: reloadRatings } = useRoundRatings(isExpanded ? round.id : null);
                     const [rating, setRating] = useState<{ subscriberId: string; name: string } | null>(null);
+                    // «الشهادات» beside the roster: every client of a Dokki round with the state of his certificate (23 Nov 2026).
+                    const [section, setSection] = useState<'roster' | 'certificates'>('roster');
+                    const hasCertificates = (round.branch || 'DAQQI') === 'DAQQI';
                     const coursePrice = course?.price?.EGP ?? 0;
                     // «في الكورس نفسه قاري 0»: the round's figure left out what clients paid before
                     // the system, which is most of what Dokki's clients have paid. It is the sum of
@@ -267,8 +271,17 @@ export function DaqqiRoundRow({
                                 part of the course under it. Sky, with a bar down the
                                 side, and the list itself on white. */}
                             <td colSpan={11} className="border-b border-sky-200 border-r-4 border-r-sky-400 bg-sky-50 px-4 py-3">
-                              <p className="text-xs font-bold text-sky-900 mb-2">قائمة الحاضرين ({round.attendees.length})</p>
-                              {round.attendees.length === 0 ? (
+                              <div className="mb-2 flex flex-wrap items-center gap-2" role="tablist" aria-label="أقسام الروند">
+                                <button type="button" role="tab" aria-selected={section === 'roster'} onClick={() => setSection('roster')}
+                                  className={`rounded-lg px-3 py-1.5 text-xs font-bold ${section === 'roster' ? 'bg-sky-600 text-white' : 'bg-white text-sky-900 hover:bg-sky-100'}`}>قائمة الحاضرين ({round.attendees.length})</button>
+                                {hasCertificates && (
+                                  <button type="button" role="tab" aria-selected={section === 'certificates'} onClick={() => setSection('certificates')}
+                                    className={`rounded-lg px-3 py-1.5 text-xs font-bold ${section === 'certificates' ? 'bg-sky-600 text-white' : 'bg-white text-sky-900 hover:bg-sky-100'}`}>الشهادات</button>
+                                )}
+                              </div>
+                              {section === 'certificates' && hasCertificates ? (
+                                <div className="sticky right-0 w-[calc(100vw-5rem)] max-w-full rounded-xl border border-sky-200 bg-white p-3 lg:w-auto"><DokkiRoundCertificates roundId={round.id} notify={notify} /></div>
+                              ) : round.attendees.length === 0 ? (
                                 <p className="text-xs text-sky-800/70">لسه محدش اتسكّن في الروند ده.</p>
                               ) : (
                                 <div className="overflow-x-auto rounded-xl border border-sky-200 bg-white px-3 py-2">

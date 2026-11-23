@@ -95,7 +95,7 @@ test('the public certificate escapes every value a customer controls', () => {
   
 
   // The QR payload is a URL parameter, not markup — encoded, not escaped.
-  assert.match(handler, /encodeURIComponent\(`CERT:\$\{certCode\}\|\$\{studentName\}/);
+  assert.match(read('lib/certificateRender.js'), /encodeURIComponent\(`CERT:\$\{certCode\}\|\$\{certificate\.name\}/);
 });
 
 test('customer names in HTML mail are escaped', () => {

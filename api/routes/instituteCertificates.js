@@ -25,17 +25,6 @@ const printers = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage
 const STAGE_AR = {
   READY: 'جاهزة', PRINTED: 'اتطبعت', AT_BRANCH: 'في الفرع', SHIPPED: 'اتشحنت', DELIVERED: 'العميل استلم', RETURNED: 'مرتجع',
 };
-
-// What went out with nothing or only part paid, by cause — the audit's own queries (tools/certificates-unpaid-audit.cjs) behind a screen for the certificates desk and customer service.
-router.get('/api/admin/certificates/unpaid', ...desk, async (req, res) => {
-  try {
-    const all = require('../tools/certificates-unpaid-audit.cjs').queries(req.tenantId, 300);
-    const found = {};
-    for (const key of Object.keys(all)) [found[key]] = await pool.query(all[key].sql, all[key].params);
-    res.json({ summary: Object.fromEntries(Object.entries(found).map(([key, rows]) => [key, rows.length])), ...found });
-  } catch (e) { logger.error('[certificates/unpaid]', e.message); res.status(500).json({ error: 'Internal server error' }); }
-});
-
 // The list is served a page at a time (17 Nov 2026, 18 Nov: «أقصى 50 شهادة»): the server filters, counts over everything and cuts the page, so the screen stays light.
 const PAGE_SIZE = 50;
 const instituteFilters = query => {

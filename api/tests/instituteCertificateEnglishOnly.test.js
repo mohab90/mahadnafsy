@@ -46,11 +46,14 @@ test('the printable certificate refuses to fall back to the Arabic name or title
   const route = read('api/routes/public.js');
   const start = route.indexOf("router.get('/api/completions/:code/certificate'");
   const certificate = route.slice(start, start + 6000);
-  assert.match(certificate, /s\.name_en AS subscriber_name_en/);
-  assert.doesNotMatch(certificate, /COALESCE\(NULLIF\(s\.name_en, ''\), s\.name\)/, 'the Arabic name is no fallback');
+  // The page and the round's batch print are written from one place (lib/certificateRender.js).
+  const render = read('api/lib/certificateRender.js');
+  assert.match(render, /s\.name_en AS subscriber_name_en/);
+  assert.doesNotMatch(render, /COALESCE\(NULLIF\(s\.name_en, ''\), s\.name\)/, 'the Arabic name is no fallback');
   // The name and the course come only through the English-only rule (the desk's own change included).
-  assert.match(certificate, /effectiveCertificate\(\{/);
-  assert.match(certificate, /name_en: row\.subscriber_name_en/);
+  assert.match(render, /effectiveCertificate\(\{/);
+  assert.match(render, /name_en: row\.subscriber_name_en/);
+  assert.match(certificate, /certificateFacts\(row\)/);
   assert.match(certificate, /const studentName = certificate\.name;/);
   assert.match(certificate, /const courseName  = certificate\.course;/);
   assert.match(certificate, /res\.status\(409\)/);
