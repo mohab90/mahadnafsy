@@ -95,9 +95,11 @@ export function useFreeTransfers(payment: { amount: number; reference?: string |
   return { rows, total, loaded };
 }
 
-export function IncomingTransfersTable({ ledger, canLink, onLink, onAdd, canManage = false, canEdit = canManage, onEdit, onDelete, notify, onMerged }: {
+export function IncomingTransfersTable({ ledger, canLink, onLink, onUnlink, onAdd, canManage = false, canEdit = canManage, onEdit, onDelete, notify, onMerged }: {
   ledger: TransferLedger; canLink: boolean;
   onLink: (transfer: IncomingTransfer) => void; onAdd: () => void;
+  /** «فك الربط»: a transfer tied to the wrong payment is untied, and the payment waits for review again (23 Nov 2026). */
+  onUnlink?: (transfer: IncomingTransfer) => void;
   /** «عند المديرين صلاحيه تعديل او حذف لتحويل معين موظف رفعه غلط». */
   canManage?: boolean;
   /** Correcting one is customer service's too (the server's correctsTransfers); deleting and merging accounts are the managers' (canManage). */
@@ -190,6 +192,10 @@ export function IncomingTransfersTable({ ledger, canLink, onLink, onAdd, canMana
                       {canLink && !transfer.paymentId && (
                         <button type="button" onClick={() => onLink(transfer)} title="ربط بدفعة عميل"
                           className="rounded-lg bg-violet-600 px-2 py-1 text-[10px] font-bold text-white transition hover:bg-violet-700">🔗 ربط</button>
+                      )}
+                      {canLink && onUnlink && transfer.paymentId && (
+                        <button type="button" onClick={() => onUnlink(transfer)} title="فك ربط التحويل من الدفعة — الدفعة ترجع بانتظار المراجعة"
+                          className="rounded-lg border border-orange-200 bg-orange-50 px-2 py-1 text-[10px] font-bold text-orange-700 hover:bg-orange-100">فك الربط</button>
                       )}
                       {canEdit && onEdit && (
                         <button type="button" onClick={() => onEdit(transfer)} title={transfer.paymentId ? 'تعديل المحوِّل والملاحظة — المبلغ ورقم العملية اتأكدت بيهم دفعة' : 'تعديل التحويل'}

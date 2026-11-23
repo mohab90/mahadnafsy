@@ -69,6 +69,16 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
       await ledger.reload();
     } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر حذف التحويل'); }
   };
+  // «فك الربط»: the transfer is free again and its payment waits for review (POST /api/admin/payments/:id/unlink-transfer).
+  const unlinkTransfer = async (transfer: IncomingTransfer) => {
+    if (!transfer.paymentId) return;
+    if (!await confirmDialog(`فك ربط تحويل ${Number(transfer.amount).toLocaleString('ar-EG-u-nu-latn')} ${transfer.currency} رقم ${transfer.reference || '—'}${transfer.customerName ? ` من دفعة ${transfer.customerName}` : ''}؟ التحويل هيرجع متاح للربط، والدفعة هترجع بانتظار المراجعة.`)) return;
+    try {
+      await mysqlAdmin.adminPost(`/admin/payments/${encodeURIComponent(transfer.paymentId)}/unlink-transfer`, { reason: 'ربط غلط' });
+      notify('success', 'اتفك الربط — الدفعة رجعت بانتظار المراجعة');
+      await ledger.reload();
+    } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر فك الربط'); }
+  };
               const todayStr     = cairoDateOnly();
               const thisMonthStr = cairoMonthOnly();
               // Every figure here is the server's (or, for an employee who keeps the accounts, counted from the rows they hold): useOrdersDesk.
@@ -318,7 +328,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                   {/* ── Transfers Table (separate view) ── */}
                   {orderReviewTab === 'transfers' ? (
                     <IncomingTransfersTable ledger={ledger} canLink={canManageFinancial}
-                      onLink={row => { setLinkQuery(''); setLinkTransferModal({ row }); }} onAdd={() => setShowAddTransfer(true)}
+                      onLink={row => { setLinkQuery(''); setLinkTransferModal({ row }); }} onUnlink={transfer => { void unlinkTransfer(transfer); }} onAdd={() => setShowAddTransfer(true)}
                       canManage={canManageFinancial && canAccept} canEdit={canManageFinancial && canAcceptDirectly} notify={notify} onMerged={ledger.reload} onEdit={setEditingTransfer} onDelete={transfer => { void deleteTransfer(transfer); }} />
                   ) : (
                   /* ── Normal Orders Table ── */

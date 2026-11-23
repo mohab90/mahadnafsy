@@ -22,7 +22,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "confirm_transfers": {
     "read": 7,
-    "write": 12
+    "write": 13
   },
   "delete_subscribers": {
     "read": 1,
@@ -78,7 +78,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_financial": {
     "read": 13,
-    "write": 78
+    "write": 79
   },
   "manage_hr": {
     "read": 2,

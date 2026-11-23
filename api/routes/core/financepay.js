@@ -20,6 +20,7 @@ const { financialRecordMatches, resolveFinancialScope } = require('../../lib/fin
 const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('../../lib/paymentEntitlementAccess');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
 const { deleteTransfer, importTransfers, isCashMethod, linkTransfer, recordTransfer, updateTransfer } = require('../../lib/incomingTransfers');
+const { unlinkPaymentTransfers } = require('../../lib/unlinkPaymentTransfers');
 const { hasReason, notifyPaymentRejected, reasonOf, REASON_REQUIRED } = require('../../lib/paymentRejection');
 const { notifyPaymentOutcome } = require('../../lib/paymentNotices');
 const { writeAuditEvent } = require('../../lib/auditTrail');
@@ -369,6 +370,25 @@ function transferSearch(q) {
     params: words.map(word => `%${word.replace(/[\\%_]/g, ch => `\\${ch}`)}%`),
   };
 }
+
+// «فك الربط» (23 Nov 2026): a payment tied to the wrong transfer is untied; the transfer is free again and the payment waits for review (lib/unlinkPaymentTransfers.js).
+router.post('/api/admin/payments/:id/unlink-transfer', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await unlinkPaymentTransfers(conn, {
+      tenantId: req.tenantId, paymentId: String(req.params.id), reason: String(req.body?.reason || '').trim(),
+      actor: { id: req.staffRecord?.id, name: signerName(req), email: req.user?.email },
+    });
+    await conn.commit();
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    await conn.rollback().catch(() => {});
+    if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ error: error.message, code: error.code });
+    logger.error('[unlink-transfer]', error.message);
+    res.status(500).json({ error: 'تعذر فك الربط — جرّب تاني' });
+  } finally { conn.release(); }
+});
 
 router.get('/api/admin/incoming-transfers', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   try {
