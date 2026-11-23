@@ -32,7 +32,7 @@
  *      that is what super-admin means.
  */
 
-const { PERMISSIONS, resolvePermissions, getEffectiveRoleDefaults } = require('../constants/permissions');
+const { PERMISSIONS, RETIRED_PERMISSIONS, resolvePermissions, getEffectiveRoleDefaults } = require('../constants/permissions');
 
 const ALL_PERMISSIONS = new Set(Object.values(PERMISSIONS));
 
@@ -68,12 +68,14 @@ function readRequestedPermissions(body = {}) {
  * that sent an empty list is stored as '[]' and means exactly none.
  */
 function assertGrantable(req, body = {}, { alreadyHeld = [] } = {}) {
-  const requested = readRequestedPermissions(body);
-  if (requested === undefined) return { ok: true, permissionsJson: null };
-  if (requested === null) {
+  const asked = readRequestedPermissions(body);
+  if (asked === undefined) return { ok: true, permissionsJson: null };
+  if (asked === null) {
     return { ok: false, status: 400, body: { error: 'permissions must be an array', code: 'PERMISSIONS_MALFORMED' } };
   }
 
+  // A retired key (one the system once had) is dropped, not refused — see RETIRED_PERMISSIONS.
+  const requested = asked.filter(permission => !RETIRED_PERMISSIONS.includes(permission));
   const unknown = requested.filter(permission => !ALL_PERMISSIONS.has(permission));
   if (unknown.length) {
     return {

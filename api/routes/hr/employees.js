@@ -5,7 +5,7 @@ const { Router } = require('express');
 const router = Router();
 const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
 const { getEffectiveHrPolicy } = require('../../lib/hrPolicy');
-const { PERMISSIONS, normalizeDataScope } = require('../../constants/permissions');
+const { PERMISSIONS, RETIRED_PERMISSIONS, normalizeDataScope } = require('../../constants/permissions');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { requireHr, staffReachSql } = require('../../lib/branchHr');
 const { sqlCairoToday, cairoYearMonth } = require('../../lib/dates');
@@ -278,16 +278,19 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
           return res.status(400).json({ error: 'permissions must be an array' });
         }
         const known = new Set(Object.values(PERMISSIONS));
-        const unknown = list.map(String).filter(p => !known.has(p));
+        // A key the system no longer has (retired) is dropped, not refused: the grid sends back everything stored, and one stale name blocked every save.
+        const retired = new Set(RETIRED_PERMISSIONS);
+        const kept = list.map(String).filter(p => !retired.has(p));
+        const unknown = kept.filter(p => !known.has(p));
         if (unknown.length) {
           await conn.rollback(); transactionStarted = false;
-          return res.status(400).json({ error: `Unknown permission(s): ${unknown.join(', ')}` });
+          return res.status(400).json({ error: `صلاحيات غير معروفة: ${unknown.join(', ')}`, code: 'PERMISSIONS_UNKNOWN' });
         }
         // An emptied grid is stored as '[]' and means none. NULL is reserved for
         // "this request did not mention permissions", which is the case that
         // never reaches here. Storing NULL for an empty grid is how revoking
         // everything used to come back as the role's own list.
-        updates.permissions_json = JSON.stringify([...new Set(list.map(String))]);
+        updates.permissions_json = JSON.stringify([...new Set(kept)]);
       }
       const rawScope = req.body.data_scope !== undefined ? req.body.data_scope : req.body.dataScope;
       if (rawScope !== undefined) updates.data_scope = normalizeDataScope(rawScope);

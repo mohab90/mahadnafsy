@@ -19409,7 +19409,7 @@
    {
     "file": "api/routes/hr/employees.js",
     "must": {
-     "source": "Unknown permission\\(s\\)",
+     "source": "PERMISSIONS_UNKNOWN",
      "flags": ""
     }
    },
@@ -28197,7 +28197,7 @@
    {
     "file": "api/routes/auth/session.js",
     "must": {
-     "source": "permissions: isAdmin \\? '\\*' : staffPermissions, canDelete, canManageDeleteRights",
+     "source": "permissions: isAdmin && !gridBound \\? '\\*' : staffPermissions, canDelete, canManageDeleteRights",
      "flags": ""
     }
    }
@@ -28435,7 +28435,7 @@
    {
     "file": "admin/pages/staff-profile/StaffSettingsPanel.tsx",
     "must": {
-     "source": "permsChanged \\? \\{ permissions: payload\\.permissions \\|\\| \\[\\] \\}",
+     "source": "permsChanged \\? \\{ permissions: permsToSave \\}",
      "flags": ""
     }
    },

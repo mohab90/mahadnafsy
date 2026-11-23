@@ -33,7 +33,7 @@ const { isString, isEmail, validateBody } = require('../../middleware/validate')
 const { postPaymentJournal, logPaymentAudit } = require('../../lib/finance');
 const { assertWritable } = require('../../lib/periodLock');
 const { logLoginAttempt } = require('../../lib/loginAudit');
-const { hasPermission, FULL_ACCESS_ROLES, resolvePermissions } = require('../../constants/permissions');
+const { hasPermission, FULL_ACCESS_ROLES, isGridBound, resolvePermissions } = require('../../constants/permissions');
 const { getMfaPolicy, policyRequiresStaff } = require('../../lib/mfaPolicy');
 const { requireTenantQuota } = require('../../middleware/tenantQuota');
 const { resolveClientContext, getClientIp, hashClientIp } = require('../../lib/clientContext');
@@ -111,6 +111,7 @@ module.exports = {
   logLoginAttempt,
   hasPermission,
   FULL_ACCESS_ROLES,
+  isGridBound,
   resolvePermissions,
   getMfaPolicy,
   policyRequiresStaff,

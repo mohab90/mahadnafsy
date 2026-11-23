@@ -26,6 +26,7 @@ const {
 const {
   FULL_ACCESS_ROLES,
   ROLE_PERMS,
+  isGridBound,
   resolvePermissions,
   hasPermission: _hasPermission,
 } = require('../constants/permissions');
@@ -180,9 +181,11 @@ async function requirePlatformAdmin(req, res, next) {
   }
 }
 
-async function findActiveStaff(req, email, includePermissions = false) {
+// The saved grid always travels with the record: a manager is held to it wherever a guard asks (isGridBound), and the admin-only guards used to load a record without it,
+// so a permission check after them saw a manager with no grid and let him through.
+async function findActiveStaff(req, email) {
   return findTenantStaff(req, email, {
-    includePermissions,
+    includePermissions: true,
     query: pool.query.bind(pool),
   });
 }
@@ -434,7 +437,7 @@ async function requireAdminOrStaff(req, res, next) {
     return;
   }
   try {
-    const staff = await findActiveStaff(req, email, true);
+    const staff = await findActiveStaff(req, email);
     if (staff) {
       req.staffRecord = staff;
       // Authority comes from the role, not from the server's env list. Every
@@ -468,9 +471,12 @@ async function requireAdminOrStaff(req, res, next) {
 // DO NOT duplicate here. Use ROLE_PERMS from the import above.
 const ROLE_DEFAULT_PERMISSIONS_BE = ROLE_PERMS; // backwards-compat alias
 
+// The authority a super admin holds does not carry a manager past the grid saved for him (constants/permissions.js isGridBound).
+const passesEveryCheck = req => req.isSuperAdmin === true && !isGridBound(req.staffRecord);
+
 function requirePermission(permission) {
   return async function(req, res, next) {
-    if (req.isSuperAdmin) {
+    if (passesEveryCheck(req)) {
       if (await enforceMfa(req, res, req.staffRecord, [permission], true)) return next();
       return;
     }
@@ -486,7 +492,7 @@ function requirePermission(permission) {
 /** The inbox ('inbox') or «واتسابي» ('whatsapp'), by the rule in constants/permissions.js canUseChannel. */
 function requireChannel(channel) {
   return async function(req, res, next) {
-    if (req.isSuperAdmin) {
+    if (passesEveryCheck(req)) {
       if (await enforceMfa(req, res, req.staffRecord, ['manage_inbox'], true)) return next();
       return;
     }
@@ -578,7 +584,7 @@ function requireSelfScope(req, res, next) {
 
 function requireAnyPermission(...permissions) {
   return async function(req, res, next) {
-    if (req.isSuperAdmin) {
+    if (passesEveryCheck(req)) {
       if (await enforceMfa(req, res, req.staffRecord, permissions, true)) return next();
       return;
     }

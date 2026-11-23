@@ -143,7 +143,14 @@ const PERMISSIONS = Object.freeze({
   MANAGE_SECURITY:          'manage_security',
   VIEW_SETTINGS:            'view_settings',
   MANAGE_SETTINGS:          'manage_settings',
+  // «لوحة الإدارة» (the management page): the company-wide overview. It was opened by manage_settings, a key that also opens the whole settings section, so
+  // nobody could be given the page without the section (23 Nov 2026).
+  VIEW_MANAGEMENT:          'view_management',
 });
+
+// Keys the system once had and no longer has. A grid saved before the removal still carries them (one manager's carried ai_dev, removed on 15 Nov); the editor
+// sends the whole stored list back, and refusing the unknown name made every later save of that account fail.
+const RETIRED_PERMISSIONS = Object.freeze(['ai_dev']);
 
 // ── 3. ROLE DEFAULT PERMISSIONS ───────────────────────────────────────────────
 // '*' = wildcard (full access, bypasses all checks)
@@ -520,9 +527,33 @@ function resolveGrantedPermissions(staffRecord) {
 // branch's (lib/branchHr.js), so this opens nothing beyond it.
 const BRANCH_HR_ROLES = new Set(['daqqi_manager', 'tagamoa_manager']);
 
+/** The grid saved on the account, or null when it has none (the role's defaults apply). `[]` is a grid: every box unticked. */
+function savedGrid(staffRecord) {
+  const raw = staffRecord?.permissions_json;
+  if (!raw) return null;
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (_) { return null; }
+}
+
+/**
+ * A manager holds everything until a grid is saved for the account; from then on the grid rules, like every other job (23 Nov 2026: «لما بعدل صلاحيات حساب
+ * مش بتتحفظ»). The role used to override the saved list outright, so unticking a section for a manager changed nothing. The owner and the admin role keep everything.
+ */
+function isGridBound(staffRecord) {
+  return String(staffRecord?.role || '').toLowerCase() === 'manager' && savedGrid(staffRecord) !== null;
+}
+
+/** True when the account passes every permission check: the admin role, and a manager with no grid saved. */
+function holdsEverything(staffRecord) {
+  if (!staffRecord) return false;
+  return FULL_ACCESS_ROLES.includes(String(staffRecord.role || '').toLowerCase()) && !isGridBound(staffRecord);
+}
+
 function hasPermission(staffRecord, permission) {
   if (!staffRecord) return false;
-  if (FULL_ACCESS_ROLES.includes((staffRecord.role || '').toLowerCase())) return true;
+  if (holdsEverything(staffRecord)) return true;
   if (BRANCH_HR_ROLES.has(String(staffRecord.role || '').toLowerCase())) {
     if (permission === 'branch_hr' || permission === 'branch_books') return true;
     // The institute-wide HR boxes do not apply to a branch manager: ticked, they
@@ -565,8 +596,12 @@ const VALID_SOURCES   = new Set(['web','staff','reception','daqqi','paymob','sys
 module.exports = {
   ROLES,
   PERMISSIONS,
+  RETIRED_PERMISSIONS,
   ROLE_PERMS,
   FULL_ACCESS_ROLES,
+  savedGrid,
+  isGridBound,
+  holdsEverything,
   DATA_SCOPE,
   normalizeDataScope,
   resolveDataScope,

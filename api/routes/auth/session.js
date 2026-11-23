@@ -22,6 +22,7 @@ const {
   validateBody,
   logLoginAttempt,
   FULL_ACCESS_ROLES,
+  isGridBound,
   resolvePermissions,
   rotateSingleSession,
   closeSingleSession,
@@ -293,6 +294,7 @@ router.get('/api/auth/me', requireAuth, requireDb, async (req, res) => {
     const u = rows[0];
     let isAdmin = isInstituteOwner({ email: u.email, uid: u.id, tenantId: req.tenantId });
     let staffPermissions = null;
+    let gridBound = false;
     if (!isAdmin) {
       // Staff with a full-access role — the list requireAdmin enforces. This
       // kept a list of its own that added daqqi_manager and online_manager, so
@@ -303,6 +305,8 @@ router.get('/api/auth/me', requireAuth, requireDb, async (req, res) => {
         [req.tenantId, u.email.toLowerCase().trim()]
       ) : [[null]];
       if (staff && FULL_ACCESS_ROLES.includes(String(staff.role || '').toLowerCase())) isAdmin = true;
+      // A manager whose grid was saved holds what the grid says (constants/permissions.js isGridBound): the panel is told the list, not '*'.
+      gridBound = isGridBound(staff);
       // What this employee may do, decided once, here. The panel's first load
       // asks for a dozen lists and used to send them all whatever the account:
       // for anyone but an admin most came back 403, on every page load. It can
@@ -372,7 +376,7 @@ router.get('/api/auth/me', requireAuth, requireDb, async (req, res) => {
     }
     res.json({ uid: u.id, email: u.email, emailVerified: Boolean(u.email) && Number(u.email_unverified) !== 1,
       displayName: u.name || '', phone, isAdmin,
-      permissions: isAdmin ? '*' : staffPermissions, canDelete, canManageDeleteRights, canDeleteMoney,
+      permissions: isAdmin && !gridBound ? '*' : staffPermissions, canDelete, canManageDeleteRights, canDeleteMoney,
       ...(isStaff === undefined ? {} : { isStaff }) });
   } catch (err) {
     logger.error('[auth/me]', err);

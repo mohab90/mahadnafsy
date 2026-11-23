@@ -467,7 +467,7 @@ router.post('/api/admin/leads/:id/visibility', requireAuth, requireAdminOrStaff,
 });
 
 // ── POST /api/admin/import/daqqi — bulk import subscribers + enrollments + payments for DAQQI branch ──
-router.delete('/api/admin/leads/:id', requireAuth, requireAdmin, requirePermission('manage_leads'), async (req, res) => {
+router.delete('/api/admin/leads/:id', requireAuth, requireAdmin, requirePermission('delete_leads'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();

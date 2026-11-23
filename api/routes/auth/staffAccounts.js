@@ -219,7 +219,7 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
          email=VALUES(email), phone=VALUES(phone), role=VALUES(role), image=VALUES(image),
          specialization=VALUES(specialization), joined_at=VALUES(joined_at), is_active=1,
          notes=VALUES(notes), commission_rate=VALUES(commission_rate),
-         permissions_json=VALUES(permissions_json), monthly_target=VALUES(monthly_target),
+         permissions_json=COALESCE(VALUES(permissions_json), permissions_json), monthly_target=VALUES(monthly_target),
          monthly_target_type=VALUES(monthly_target_type),
          monthly_leads_target=VALUES(monthly_leads_target), monthly_bonus=VALUES(monthly_bonus)`,
       [

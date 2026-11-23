@@ -87,7 +87,7 @@ async function run(router, method, routePath, { as = 'anonymous', body, query = 
     req.user = { uid: 'u-owner', email: (process.env.ADMIN_EMAILS || '').split(',')[0].trim() || 'owner@unit.test', tenant_id: tenantId };
   } else if (as !== 'anonymous') {
     req.user = { uid: `u-${as.id}`, email: `${as.id}@unit.test`, tenant_id: tenantId };
-    if (harness) harness.state.staff = { data_scope: null, permissions_json: '[]', tenant_id: tenantId, ...as };
+    if (harness) harness.state.staff = { data_scope: null, permissions_json: /^(manager|admin)$/i.test(String(as.role || '')) ? null : '[]', tenant_id: tenantId, ...as };
   }
   return new Promise((resolve, reject) => {
     let settled = false;

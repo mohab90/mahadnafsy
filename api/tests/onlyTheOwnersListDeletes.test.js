@@ -211,7 +211,7 @@ test('the panel hides every delete_ permission from someone off the list', () =>
   const body = fn.slice(0, fn.indexOf('\n}\n'));
   const deleteCheck = body.indexOf("startsWith('delete_')");
   assert.ok(deleteCheck > 0, 'hasPermission no longer asks canDelete for delete_ permissions');
-  assert.ok(deleteCheck < body.indexOf('FULL_ACCESS_ROLES.includes'), 'a full-access role skips the delete check');
+  assert.ok(deleteCheck < body.indexOf('holdsEverything(staff)'), 'a full-access role skips the delete check');
   const auth = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth', 'session.js'), 'utf8');
   
 });
