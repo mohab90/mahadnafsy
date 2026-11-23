@@ -69,9 +69,10 @@ test('an internal note is kept for the staff, and the client neither sees it nor
   assert.equal(detail.body.origin, 'staff');
   assert.equal(detail.body.replies.length, 1);
   assert.equal(Number(detail.body.replies[0].is_internal), 1);
+  // A case the staff raised is not the client's to see at all (owner, 22 Nov 2026), its notes even less.
   const thread = await app.call('GET', `/api/me/tickets/${staffTicket}`, { session: client });
-  assert.equal(thread.status, 200, thread.text);
-  assert.equal(thread.body.replies.length, 0, 'the client never reads an internal note');
+  assert.equal(thread.status, 404, thread.text);
+  assert.doesNotMatch(JSON.stringify(thread.body), /كلمتها وهتدفع الخميس/);
 });
 
 test('a reply in the client\'s own conversation still reaches them', { skip }, async () => {
