@@ -117,4 +117,33 @@ const keyOf = (method, currency, catalog, options) => {
   return `${box}|${cur}`;
 };
 
-module.exports = { PAYMOB, isPaymobMethod, CATCH_ALL, boxOf, buildCatalog, currencyOfName, keyOf, loadBoxCatalog };
+/**
+ * Whether (method, currency) is a REGISTERED box — one of the institute's own list (الإعدادات ← وسائل الدفع) holding that currency, or Paymob in pounds (23 Nov 2026, the owner:
+ * «فقط اتعامل مع الخزن المسجله من السيستم»). A tenant with no list has nothing to be registered against, so every pair passes. «أخرى» is never a registered box: it is where
+ * unregistered money is read, not a place to put any.
+ */
+function isRegisteredBox(method, currency, catalog) {
+  if (!catalog?.active) return true;
+  const cur = String(currency || 'EGP').toUpperCase();
+  if (isPaymobMethod(method)) return cur === 'EGP';
+  const typed = fold(method);
+  if (!typed || collapse(method) === CATCH_ALL) return false;
+  const reading = applyAlias(canonicalChannel(method), catalog.aliases);
+  if (cur !== 'EGP') return catalog.entries.some(entry => entry.currency === cur && (entry.folded === typed || entry.key === reading || entry.canonical === reading));
+  return boxOf(method, cur, catalog).box !== CATCH_ALL;
+}
+
+/** Refuses, in Arabic, a payment, transfer or expense whose box and currency are not a registered box (nothing is written, no box is made). */
+async function assertRegisteredBox(db, tenantId, method, currency) {
+  if (!collapse(method)) return;
+  const catalog = await loadBoxCatalog(db, tenantId);
+  if (isRegisteredBox(method, currency, catalog)) return;
+  const cur = String(currency || 'EGP').toUpperCase();
+  const error = new Error(`الخزنة «${collapse(method)}» بعملة ${{ EGP: 'الجنيه', SAR: 'الريال', USD: 'الدولار' }[cur] || cur} مش مسجلة في السيستم — اختار خزنة من الخزن المسجلة (الإعدادات ← وسائل الدفع)`);
+  error.status = 400;
+  error.statusCode = 400;
+  error.code = 'BOX_NOT_REGISTERED';
+  throw error;
+}
+
+module.exports = { assertRegisteredBox, isRegisteredBox, PAYMOB, isPaymobMethod, CATCH_ALL, boxOf, buildCatalog, currencyOfName, keyOf, loadBoxCatalog };

@@ -24,7 +24,7 @@ const { listEnv } = require('../lib/platformAccess');
 const { loadExpenseCategories, expenseCategory, expenseCategoryLabel } = require('../lib/expenseCategories');
 const { canonicalChannel } = require('../lib/paymentChannels');
 const { applyAlias } = require('../lib/boxAliases');
-const { keyOf, loadBoxCatalog } = require('../lib/boxCatalog');
+const { assertRegisteredBox, keyOf, loadBoxCatalog } = require('../lib/boxCatalog');
 const { assertBoxCovers } = require('../lib/boxBalances');
 const { assertOwnBranchBox } = require('../lib/branchBooks');
 const { BOXES_BUSY, acquireBoxLock, releaseBoxLock } = require('../lib/boxLock');
@@ -244,6 +244,7 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
     const boxMethod = await expenseBox(pool, tenantId, e2.boxMethod ?? e2.box_method);
     if (!boxMethod) return res.status(400).json({ error: 'اختار الخزنة اللي هتصرف منها المصروف', code: 'EXPENSE_BOX_REQUIRED' });
     assertOwnBranchBox(req, boxMethod, currency);
+    await assertRegisteredBox(pool, tenantId, boxMethod, currency);
     const actorName = req.staffRecord?.name || req.user?.name || 'المدير';
     // The box is read, checked and written: under the tenant's box lock like every box change (lib/boxLock.js).
     boxLock = await acquireBoxLock(conn, tenantId);
@@ -337,7 +338,12 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
     // the number it leaves behind is a gap the managers are shown.
     const expenseNo = targetBranchId === oldExp.branch_id ? oldExp.expense_no : await nextExpenseNo(conn, { tenantId, branchId: targetBranchId });
     const newBox = (await expenseBox(conn, tenantId, e2.boxMethod ?? e2.box_method)) || oldExp.box_method || null;
-    if (newBox) assertOwnBranchBox(req, newBox, currency);
+    if (newBox) {
+      assertOwnBranchBox(req, newBox, currency);
+      // an expense left in the box it already held (even one no longer registered) may be edited; a NEW box or currency has to be registered
+      const catalog = await loadBoxCatalog(conn, tenantId);
+      if (!(oldExp.box_method && keyOf(oldExp.box_method, oldExp.currency, catalog) === keyOf(newBox, currency, catalog))) await assertRegisteredBox(conn, tenantId, newBox, currency);
+    }
     // The edited expense must fit the box it now leaves, the old amount counted back when it is still the same box and currency (15 Nov 2026).
     if (newBox) {
       const catalog = await loadBoxCatalog(conn, tenantId);

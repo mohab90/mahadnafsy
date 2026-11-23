@@ -13,7 +13,7 @@
 const { uuidv4 } = require('./id');
 const finance = require('./finance');
 const { applyAlias, loadBoxAliases } = require('./boxAliases');
-const { loadBoxCatalog } = require('./boxCatalog');
+const { assertRegisteredBox, loadBoxCatalog } = require('./boxCatalog');
 const { assertWritable } = require('./periodLock');
 const { cleanIdempotencyKey } = require('./idempotency');
 const { GENERAL, currentBalances, logEvent } = require('./boxBalances');
@@ -93,6 +93,7 @@ async function withdraw(db, { tenantId, actor = null, today, input }) {
   // Every kind of withdrawal is a dated movement of money — a transfer too, which posts no entry of its own — so the period is checked here by that date, once, and answers
   // the period's own message (409). Left to postJournalEntry it answered a generic 500 for the kinds that post, and the transfer was never checked at all.
   await assertWritable(date, db, tenantId);
+  await assertRegisteredBox(db, tenantId, method, currency);
   if (kind === 'transfer') {
     // The money goes to a box of the institute's list that holds this currency; a transfer to a pound box typed under a riyal amount would land in «أخرى».
     const catalog = await loadBoxCatalog(db, tenantId);

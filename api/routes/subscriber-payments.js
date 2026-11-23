@@ -8,6 +8,7 @@ const router  = express.Router();
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
 const { queuePaymentReceipt } = require('../lib/paymentReceipt');
+const { assertRegisteredBox } = require('../lib/boxCatalog');
 const { sanitize } = require('../lib/helpers');
 const { createNotification } = require('../lib/notification');
 const { notifyPaymentOutcome } = require('../lib/paymentNotices');
@@ -462,6 +463,10 @@ async function recordSubscriberPayment(req, res) {
     // Asked as paid by someone who could settle it, the method is still required even though only cash is stored settled now.
     if ((isPaid || (requestedStatus === 'paid' && canApprovePayment)) && !resolvedMethod) {
       return res.status(400).json({ error: 'لازم تحدد طريقة الدفع قبل ما تأكد السداد. من غيرها مش هيبقى معروف الفلوس وصلت إزاي.' });
+    }
+    // «فقط اتعامل مع الخزن المسجله»: a payment into a box that is not on the institute's list, or in a currency that box does not hold, is refused.
+    if (resolvedMethod) {
+      try { await assertRegisteredBox(pool, paymentTenantId, resolvedMethod, paymentCurrency); } catch (error) { if (error.status) return res.status(error.status).json({ error: error.message, code: error.code }); throw error; }
     }
     const courseId = payment.courseId || payment.course_id || null;
     const bundleId = payment.bundleId || payment.bundle_id || null;

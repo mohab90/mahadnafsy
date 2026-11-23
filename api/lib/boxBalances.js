@@ -172,13 +172,17 @@ async function listBoxes(db, { tenantId, catalog: loaded = null }) {
     put(key.slice(0, cut), key.slice(cut + 1), value.balance, false);
   }
   for (const entry of catalog.entries) put(entry.key, entry.currency, null, true);
-  if (catalog.active) put(CATCH_ALL, 'EGP', null, false);
   for (const box of boxes.values()) if (catalog.entries.some(entry => entry.key === box.method && entry.currency === box.currency)) box.listed = true;
   // An archived box (removeBox) is hidden while it holds nothing; money that comes into it again brings it back.
   const archived = await archivedKeys(db, tenantId);
   // «غير محدد»: money from payments that carry no payment method at all. It is not a box anybody keeps — it is payments waiting for someone to say where they went.
   for (const box of boxes.values()) if (box.method === UNSPECIFIED) box.review = true;
-  return { boxes: [...boxes.values()].filter(box => !archived.has(`${box.method}|${box.currency}`) || Math.abs(box.balance) > 0.004), catalog, balances };
+  // 23 Nov 2026, «امسح كل الخزن الموجودة وفقط اتعامل مع الخزن المسجله من السيستم»: only the REGISTERED boxes are boxes. «أخرى» (where money of no registered box is read, in any currency) is
+  // shown only while it holds something, as a row to be reviewed (review: true — not a box to pay from or move to); unregistered rows are listed by tools/unregistered-box-rows.cjs.
+  for (const box of boxes.values()) if (catalog.active && box.method === CATCH_ALL) box.review = true;
+  const shown = box => !archived.has(`${box.method}|${box.currency}`) || Math.abs(box.balance) > 0.004;
+  const kept = box => !(catalog.active && box.method === CATCH_ALL) || Math.abs(box.balance) > 0.004;
+  return { boxes: [...boxes.values()].filter(box => shown(box) && kept(box)), catalog, balances };
 }
 
 async function archivedKeys(db, tenantId) {
