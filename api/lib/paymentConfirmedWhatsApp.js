@@ -90,7 +90,7 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
     const values = {
       'الاسم': String(payment.name || '').trim().split(/\s+/)[0] || 'حضرتك',
       'الكورس': payment.title || payment.item_title || 'الكورس',
-      'المبلغ': `${Number(payment.amount).toLocaleString('en-US')} ${payment.currency || 'EGP'}`,
+      'المبلغ': `${Number(payment.amount).toLocaleString('en-US')} ${({ SAR: 'ر.س', USD: '$' })[String(payment.currency || 'EGP').toUpperCase()] || 'ج.م'}`,
       'الأيام': ACTIVATION_DAYS,
     };
     let kind = 'confirmed';

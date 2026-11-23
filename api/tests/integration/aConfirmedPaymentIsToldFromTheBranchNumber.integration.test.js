@@ -141,6 +141,8 @@ test('a Dokki client is written to from the Dokki number, with no link', { skip 
   const rows = await waitFor(async () => { const found = await outboxOf('pay-pw-dokki'); return found.length ? found : null; });
   assert.equal(rows[0].channel_id, 'ch-paywa-dokki');
   assert.doesNotMatch(payloadOf(rows[0]).message, /activate/);
+  // the amount reads in Arabic, as the rest of the message («1,500 ج.م», not «1,500 EGP»)
+  assert.match(payloadOf(rows[0]).message, /1,500 ج\.م/);
 });
 
 test('a number that wrote «ستوب» is not written to', { skip }, async () => {
