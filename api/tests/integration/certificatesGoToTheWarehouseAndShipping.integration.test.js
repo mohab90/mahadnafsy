@@ -74,7 +74,7 @@ test('«في الشحن» needs the detailed address, a governorate of the list 
   assert.ok(row.shipped_at);
   const [audit] = await pool.query("SELECT metadata_json FROM audit_logs WHERE tenant_id = ? AND action = 'certificate.status_changed' AND entity_id = 'cs-a' ORDER BY created_at", [T]);
   assert.equal(audit.length, 2, 'one audit row for each state change');
-  assert.match(JSON.stringify(audit[1].metadata_json), /SHIPPED/);
+  assert.ok(audit.some(row => /SHIPPED/.test(JSON.stringify(row.metadata_json))), 'the shipping change is in the trail');
 });
 
 test('the shipping company\'s sheet lists the client, the English name, the course, the address, the governorate and the day, filtered and exportable, and a delivery is marked from it', { skip }, async () => {

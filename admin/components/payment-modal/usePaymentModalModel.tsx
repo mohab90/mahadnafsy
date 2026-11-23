@@ -20,6 +20,8 @@ import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../constants/permissions';
 import { getCatalogPricing, tierForBranch, type CatalogPricing, type TierPrice } from '../../lib/catalogPricing';
 import { arabicNameProblem, englishNameProblem, nationalIdProblem } from '../../lib/bookingIdentity';
+import { cairoDateOnly } from '../../../shared/cairoDate';
+import { certificateDetailsProblem as certificateDetailsIssue } from './certificateDetails';
 import { priceIn, useExtraItemsCatalog } from '../../lib/extraItemsCatalog';
 import type { ExtraPayItem, PaymentDraft } from './paymentDraft';
 import { type PrintData } from './PrintReceiptModal';
@@ -322,7 +324,7 @@ export function usePaymentModalModel({
   // server refused it in English: 17 times on 5–7 Oct.
   // A NEW certificate request (no request picked): its course, and the client's English name — the certificate prints in English (17 Nov 2026).
   const certificateDetailsProblem = d.paymentType === 'certificate' && !d.certReqId && !!d.certType
-    ? (!d.courseId ? 'اختار الكورس (أو المسار) اللي الشهادة بتاعته فوق' : (englishNameProblem(d.nameEn) || (!(d.nameEn || '').trim() ? 'اكتب اسم العميل بالإنجليزي' : '')))
+    ? (!d.courseId ? 'اختار الكورس (أو المسار) اللي الشهادة بتاعته فوق' : certificateDetailsIssue({ nameEn: d.nameEn, startDate: d.courseStartDate, endDate: d.courseEndDate }, cairoDateOnly()))
     : '';
   const certificatesTyped = (d.paymentType !== 'certificate' || !!d.certReqId || !!d.certType)
     && (d.extraItems || []).every(item => item.type !== 'certificate' || !(Number(item.amount) > 0) || !!item.certType);

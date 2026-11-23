@@ -911,6 +911,8 @@ async function recordSubscriberPayment(req, res) {
         course_id: courseId,
         bundle_id: bundleId,
         name_en: sanitize(payment.nameEn || payment.name_en || '', 120) || null,
+        course_start_date: String(payment.courseStartDate || payment.course_start_date || '').slice(0, 10) || null,
+        course_end_date: String(payment.courseEndDate || payment.course_end_date || '').slice(0, 10) || null,
         amount: paymentAmount,
         currency: paymentCurrency,
         date: resolvedDate,

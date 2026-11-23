@@ -37,7 +37,7 @@ async function clean() {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
   }
 }
-const create = (subscriberId, body = {}) => call('post', '/api/admin/certificate-requests', { body: { subscriberId, courseId: 'co-cr-1', type: 'INSTITUTE', ...body } });
+const create = (subscriberId, body = {}) => call('post', '/api/admin/certificate-requests', { body: { subscriberId, courseId: 'co-cr-1', type: 'INSTITUTE', nameEn: 'Mona Ali Hassan', courseStartDate: '2026-01-01', courseEndDate: '2026-02-01', ...body } });
 const patch = (id, body, staff) => call('patch', '/api/admin/certificate-requests/:id', { params: { id }, body, staff });
 const row = async id => (await pool.query('SELECT status, price, paid_amount, collection_party, admin_note FROM certificate_requests WHERE id=?', [id]))[0][0];
 

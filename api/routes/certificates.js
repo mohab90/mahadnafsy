@@ -28,6 +28,7 @@ const { dateOnlyInTimeZone } = require('../lib/dates');
 const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { logFinancialAudit } = require('../lib/finance');
 const { writeAuditEvent } = require('../lib/auditTrail');
+const { checkCertificateRequestDetails } = require('../lib/certificateRequestDetails');
 const { EGYPT_GOVERNORATES, isGovernorate } = require('../lib/egyptGovernorates');
 // A date the certificate states, as YYYY-MM-DD in Cairo, or null.
 const dayOf = value => (value ? dateOnlyInTimeZone(new Date(value)) : null);
@@ -667,6 +668,11 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     const pricingConfig = await loadPricing(req.tenantId);
     if (!certificateTypeCodes(pricingConfig).has(type)) return res.status(400).json({ error: 'Invalid certificate type' });
     if (nationality && !CERT_NATS.includes(nationality)) return res.status(400).json({ error: 'Invalid nationality' });
+    // A request an employee opens (a sales rep, a collection officer, the Dokki desk) carries the client's name in English and the course's start and end dates (23 Nov 2026):
+    // the English name typed here, else the one already on the client's file.
+    const [[holder]] = await pool.query('SELECT name_en FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
+    const details = checkCertificateRequestDetails({ nameEn: b.nameEn || holder?.name_en, startDate: b.courseStartDate, endDate: b.courseEndDate });
+    if (!details.ok) return res.status(400).json({ error: details.error, code: details.code });
 
     conn = await pool.getConnection();
     await conn.beginTransaction();
@@ -729,12 +735,12 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     await withFreshCode(code => conn.query(
       `INSERT INTO certificate_requests
          (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, nationality,
-          id_number, status, price, paid_amount, currency, note, tenant_id, requested_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW())`,
+          id_number, status, price, paid_amount, currency, note, tenant_id, requested_at, course_start_date, course_end_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW(), ?, ?)`,
       [requestId, code, subscriberId, track ? null : courseId, track, type, b.customName || null,
         nameForRequest,
-        b.nameEn || null,
-       nationality, b.idNumber || null, initialStatus, finalPrice, finalCurrency, b.note || null, req.tenantId]
+        details.nameEn,
+       nationality, b.idNumber || null, initialStatus, finalPrice, finalCurrency, b.note || null, req.tenantId, details.startDate, details.endDate]
     ));
     await conn.commit();
     conn.release();
