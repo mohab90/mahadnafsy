@@ -26,6 +26,7 @@ const { canonicalChannel } = require('../lib/paymentChannels');
 const { applyAlias } = require('../lib/boxAliases');
 const { keyOf, loadBoxCatalog } = require('../lib/boxCatalog');
 const { assertBoxCovers } = require('../lib/boxBalances');
+const { assertOwnBranchBox } = require('../lib/branchBooks');
 const { BOXES_BUSY, acquireBoxLock, releaseBoxLock } = require('../lib/boxLock');
 const { cleanIdempotencyKey, isDuplicateKey } = require('../lib/idempotency');
 const { advanceToInterview, convertJoinUs } = require('./hr/talent');
@@ -111,7 +112,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   byCategory     the whole scope's amounts by category label and currency, whatever the filters — the category cards
  * The scope is the list route's: the account's financial scope and ?branch=; an account that sees only its own clients' money sees no expenses.
  */
-router.get('/api/admin/expenses/page', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/expenses/page', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'branch_books'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
     if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales') return res.json({ rows: [], total: 0, filteredTotals: [], byCategory: [] });
@@ -196,7 +197,7 @@ router.get('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePermi
 
 // الإعدادات › فئات المصاريف, for whoever records an expense — the settings
 // route itself needs manage_settings, which the accountant does not hold.
-router.get('/api/admin/expense-categories', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/expense-categories', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'branch_books'), async (req, res) => {
   try {
     const categories = await loadExpenseCategories(scopedTenantId(req));
     res.json(categories.filter(item => item.active).map(({ code, label }) => ({ code, label })));
@@ -242,6 +243,7 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
     // «لازم يكون اختيار الخزنة اللى هصرف منها الفلوس»: an expense with no box would leave every balance as it was.
     const boxMethod = await expenseBox(pool, tenantId, e2.boxMethod ?? e2.box_method);
     if (!boxMethod) return res.status(400).json({ error: 'اختار الخزنة اللي هتصرف منها المصروف', code: 'EXPENSE_BOX_REQUIRED' });
+    assertOwnBranchBox(req, boxMethod, currency);
     const actorName = req.staffRecord?.name || req.user?.name || 'المدير';
     // The box is read, checked and written: under the tenant's box lock like every box change (lib/boxLock.js).
     boxLock = await acquireBoxLock(conn, tenantId);
@@ -335,6 +337,7 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
     // the number it leaves behind is a gap the managers are shown.
     const expenseNo = targetBranchId === oldExp.branch_id ? oldExp.expense_no : await nextExpenseNo(conn, { tenantId, branchId: targetBranchId });
     const newBox = (await expenseBox(conn, tenantId, e2.boxMethod ?? e2.box_method)) || oldExp.box_method || null;
+    if (newBox) assertOwnBranchBox(req, newBox, currency);
     // The edited expense must fit the box it now leaves, the old amount counted back when it is still the same box and currency (15 Nov 2026).
     if (newBox) {
       const catalog = await loadBoxCatalog(conn, tenantId);

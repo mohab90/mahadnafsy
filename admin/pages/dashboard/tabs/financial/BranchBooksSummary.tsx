@@ -16,6 +16,7 @@ type Summary = {
   certificates: { total: number; count: number }; expenses: { total: number; count: number };
 };
 
+const BranchExpensesSection = React.lazy(() => import('./BranchExpensesSection'));
 const PaymentReviewPanel = React.lazy(() => import('./PaymentReviewPanel').then(module => ({ default: module.PaymentReviewPanel })));
 
 const egp = (value: number) => `${Math.round(value).toLocaleString('ar-EG-u-nu-latn')} ج.م`;
@@ -89,6 +90,13 @@ export default function BranchBooksSummary({ notify }: { notify: NotifyFn }) {
           ))}
         </div>
         <p className="text-xs text-gray-500">فلوس الشهادات في الشهر ده (مش محسوبة في فلوس الكورسات فوق): <strong className="text-gray-700">{egp(summary.certificates.total)}</strong></p>
+      </section>
+
+      <section className="space-y-3" data-testid="branch-expenses">
+        <h3 className="text-sm font-extrabold text-gray-700">مصروفات فرع {summary.branchLabel}</h3>
+        <React.Suspense fallback={<div className="flex items-center justify-center py-10"><span className="h-6 w-6 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" /></div>}>
+          <BranchExpensesSection branch={summary.branch} notify={notify} />
+        </React.Suspense>
       </section>
 
       {summary.branch === 'DAQQI' && (
