@@ -12,6 +12,7 @@ import {
   type SheetField, type SheetTab, type TabLayout,
 } from '../../../../../shared/sheetImport';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { useIsMobile } from '../../../../hooks/useIsMobile';
 
 /**
  * Header keys are compared with separators and case stripped, so
@@ -162,6 +163,8 @@ export interface ArchiveTabProps {
 const BACK_IN_PLAY = ['archived', 'not_interested_hidden'];
 
 export function ArchiveTab({ leads, staffMembers, addLead, updateLead, reloadLeads, notify, courses, bundles, navigate, deleteLead, addSubscriber, updateSubscriber, salesReps, isSalesOnly, canManageLeads, onBook, branchOptions, sources, title = 'محلي قديم — الاستيراد والتعيين الجماعي', defaultSource = 'محلي قديم', tabLabel, customFilter, hideImport = false, panels, matchesFilters, onShowAll }: ArchiveTabProps) {
+  // On a phone the distribution panel is folded behind its heading: its five fields stood between the filters and the first lead.
+  const isMobile = useIsMobile();
   const [archiveSheet, setArchiveSheet] = useState<ImportSheet | null>(null);
   const [archiveParseErr, setArchiveParseErr] = useState('');
   const [archiveImporting, setArchiveImporting] = useState(false);
@@ -613,10 +616,12 @@ export function ArchiveTab({ leads, staffMembers, addLead, updateLead, reloadLea
       )}
 
       {/* ── Section 2: Bulk Assign ── */}
-      {showDistributePanel && <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-4">
-        <h3 className="font-bold text-gray-800 flex items-center gap-2 text-sm">
+      {showDistributePanel && <details open={!isMobile} className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-4 max-md:p-3 max-md:[&_select]:h-11 max-md:[&_select]:w-full max-md:[&_select]:min-w-0 max-md:[&_button]:min-h-11 max-md:[&_.flex-wrap>div]:w-full">
+        <summary onClick={event => { if (!isMobile) event.preventDefault(); }}
+          className="list-none font-bold text-gray-800 flex items-center gap-2 text-sm max-md:min-h-11 max-md:cursor-pointer md:cursor-default [&::-webkit-details-marker]:hidden">
           <Users size={14} className="text-emerald-500" /> تعيين جماعي لموظف
-        </h3>
+          {isMobile && <span className="text-xs font-bold text-emerald-700">{bulkSelectedLeadIds.size > 0 ? `محدد ${bulkSelectedLeadIds.size}` : 'اضغط للفتح'}</span>}
+        </summary>
         <div className="flex flex-wrap gap-3 items-end">
           <div>
             <label className="text-xs font-bold text-gray-600 mb-1 block">القسم</label>
@@ -703,7 +708,7 @@ export function ArchiveTab({ leads, staffMembers, addLead, updateLead, reloadLea
             <button onClick={() => setBulkSelectedLeadIds(new Set())} className="text-xs px-2.5 py-1 bg-gray-100 rounded-lg hover:bg-gray-200 font-bold">إلغاء التحديد</button>
           </div>
         </div>
-      </div>}
+      </details>}
 
       {/* ── Section 3: Lead Table ── */}
       {showDataPanel && <LeadTable

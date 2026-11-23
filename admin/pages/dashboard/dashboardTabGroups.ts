@@ -54,7 +54,6 @@ export const contentHubRouteTabs = new Set<string>([
   'hr_requests',
   'staff_performance',
   'sales_daqqi_schedule',
-  'sales_follow_up_pool',
   'sales_team',
   'subscriptions',
   'consultation_calendar',

@@ -14,6 +14,7 @@ interface LeadsTabHeaderProps {
   totalOfflineLeads: number;
   overdueCount: number;
   unassignedCount?: number;
+  followUpCount?: number;
   subTab: SubTabKey;
   setSubTab: (tab: SubTabKey) => void;
   onAddLead: () => void;
@@ -38,6 +39,7 @@ export function LeadsTabHeader({
   totalOfflineLeads,
   overdueCount,
   unassignedCount = 0,
+  followUpCount = 0,
   subTab,
   setSubTab,
   onAddLead,
@@ -175,6 +177,7 @@ export function LeadsTabHeader({
           isSalesOnly={isSalesOnly}
           overdueCount={overdueCount}
           unassignedCount={unassignedCount}
+          followUpCount={followUpCount}
           setSubTab={setSubTab}
         />
       </div>

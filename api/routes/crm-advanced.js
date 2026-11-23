@@ -400,7 +400,7 @@ router.post('/api/admin/crm/leads/smart-route', requireAuth, requireAdmin, requi
       const rep = rotation.next(target);
       if (!rep) continue;
       await conn.query(
-        `UPDATE leads SET assigned_sales_id = ?, assigned_sales_name = ?, updated_at = NOW()
+        `UPDATE leads SET assigned_sales_id = ?, assigned_sales_name = ?, followup_pool_at = NULL, updated_at = NOW()
          WHERE id = ? AND tenant_id=?`,
         [rep.id, rep.name, target.id, tenantId]
       );

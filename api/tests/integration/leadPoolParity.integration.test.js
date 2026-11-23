@@ -57,9 +57,9 @@ async function fixture() {
       rnd() < 0.15 ? 'cs-1' : pick([null, '']),
       // The column is an ENUM; loose spellings live in crm_json.branch, above.
       pick(['ONLINE_EGYPT', 'DAQQI', 'ONLINE_SAUDI', 'ONLINE_ABROAD', null, null]),
-      crm ? JSON.stringify(crm) : null, created, created, rnd() < 0.1 ? 1 : 0]);
+      crm ? JSON.stringify(crm) : null, created, created, rnd() < 0.1 ? 1 : 0, rnd() < 0.2 ? created : null]);
   }
-  await pool.query(`INSERT INTO leads (id, tenant_id, client_code, name, phone, source, status, assigned_sales_id, assigned_cs_id, branch, crm_json, created_at, updated_at, hidden) VALUES ?`, [rows]);
+  await pool.query(`INSERT INTO leads (id, tenant_id, client_code, name, phone, source, status, assigned_sales_id, assigned_cs_id, branch, crm_json, created_at, updated_at, hidden, followup_pool_at) VALUES ?`, [rows]);
 }
 
 before(async () => {
@@ -73,7 +73,11 @@ after(async () => { if (!skip) { await pool.query('DELETE FROM leads WHERE tenan
 
 /** Every lead as the browser received them (hidden included), via the list route. */
 async function everyLead() {
-  const visible = await call('/api/admin/leads', { limit: '5000' });
+  const visible = (await call('/api/admin/leads', { limit: '5000' })).map(lead => ({ ...lead }));
+  // The leaver's mark is not in the list's rows: it is read the way the pool route reads it.
+  const [marked] = await pool.query('SELECT id FROM leads WHERE tenant_id=? AND followup_pool_at IS NOT NULL', [T]);
+  const mark = new Set(marked.map(r => r.id));
+  for (const lead of visible) lead.inFollowUpPool = mark.has(lead.id);
   // The list leaves hidden rows out; «محلي جديد» keeps the ones with a number,
   // so they are read whole, as the pool route would send them.
   const [hidden] = await pool.query(
@@ -84,7 +88,7 @@ async function everyLead() {
   const crmBranch = json => { try { return (typeof json === 'string' ? JSON.parse(json) : json)?.branch || null; } catch { return null; } };
   return [...visible, ...hidden.map(r => ({
     id: r.id, hidden: true, phone: r.phone, email: r.email, source: r.source, status: r.status, branch: r.branch || crmBranch(r.crm_json),
-    assignedSalesId: r.assigned_sales_id || null, assignedCsId: r.assigned_cs_id || null,
+    assignedSalesId: r.assigned_sales_id || null, assignedCsId: r.assigned_cs_id || null, inFollowUpPool: mark.has(r.id),
   }))];
 }
 
@@ -92,8 +96,9 @@ test('each pool tab returns exactly the leads the browser\'s own rules pick', { 
   const leads = await everyLead();
   const browser = {
     localNew: leads.filter(B.isLocalNewLead),
-    dawli: leads.filter(lead => B.isDawliNewLead(lead) || (!lead.hidden && B.isArchiveSource(lead.source) && B.isInternationalLead(lead))),
-    archive: leads.filter(lead => !lead.hidden && B.isArchiveSource(lead.source) && !B.isInternationalLead(lead)),
+    dawli: leads.filter(lead => B.isDawliNewLead(lead) || (!lead.hidden && B.isArchiveSource(lead.source) && B.isInternationalLead(lead) && !B.isFollowUpLead(lead))),
+    archive: leads.filter(lead => !lead.hidden && B.isArchiveSource(lead.source) && !B.isInternationalLead(lead) && !B.isFollowUpLead(lead)),
+    followUp: leads.filter(B.isFollowUpLead),
   };
   for (const [view, expected] of Object.entries(browser)) {
     const body = await call('/api/admin/leads/pool', { view });

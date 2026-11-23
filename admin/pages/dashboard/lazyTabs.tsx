@@ -63,7 +63,6 @@ export const SmsSettingsTab = lazy(() => import('./tabs/SmsSettingsTab'));
 export const StaffHomeTab = lazy(() => import('./tabs/StaffHomeTab'));
 export const SalesDaqqiScheduleTab = lazy(() => import('./tabs/SalesDaqqiScheduleTab'));
 export const DokkiTeamAndReportsTab = lazy(() => import('./tabs/daqqi/DokkiTeamAndReportsTab'));
-export const FollowUpPoolTab = lazy(() => import('./tabs/FollowUpPoolTab'));
 export const SubscriptionsTab = lazy(() => import('./tabs/SubscriptionsTab'));
 export const SystemSettingsTab = lazy(() => import('./tabs/SystemSettingsTab'));
 export const TasksBoardTab = lazy(() => import('./tabs/TasksBoardTab'));

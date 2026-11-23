@@ -31,6 +31,19 @@ export function LeadArchiveViews({ subTab, ...archiveProps }: LeadArchiveViewsPr
     );
   }
 
+  // «داتا متابعة»: the leads a leaver handed back, read from the server's own pool, in the same table and with the same distribution as «محلي جديد».
+  if (subTab === 'followUp') {
+    return (
+      <ArchiveTab
+        key={subTab}
+        {...archiveProps}
+        title="داتا متابعة — عملاء بلا مندوب مبيعات"
+        hideImport
+        customFilter={() => true}
+      />
+    );
+  }
+
   // A rep gets a plain list — no import, no bulk assign — so the heading should
   // not advertise tooling they cannot see.
   const salesOnly = archiveProps.isSalesOnly;

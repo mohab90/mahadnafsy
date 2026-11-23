@@ -53,7 +53,7 @@ import { LeadEmptyDiagnostics } from './leads/LeadEmptyDiagnostics';
 import { useLeadActions } from './leads/useLeadActions';
 import { useLeadCrmBootstrap } from './leads/useLeadCrmBootstrap';
 import { POOL_REASON_LABELS, type PoolReason } from './leads/leadSourceGroups';
-import { poolViewOf, useLeadPool, useLocalNewCount } from './leads/useLeadPool';
+import { poolViewOf, useLeadPool, usePoolCount } from './leads/useLeadPool';
 import type { TabKey } from '../navigation';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
@@ -256,8 +256,12 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
   const leadPool = useLeadPool(poolView, poolView === 'localNew' ? poolReason : null);
   // The server's count everywhere: on «محلي جديد» from the pool itself, on
   // every other tab from a count-only request; zero until it answers.
-  const serverLocalNewCount = useLocalNewCount(`${leadPool.total}:${distributing}:${archiving}`);
+  const poolRefreshKey = `${leadPool.total}:${distributing}:${archiving}`;
+  const serverLocalNewCount = usePoolCount('localNew', poolRefreshKey);
   const unassignedCount = poolView === 'localNew' && leadPool.breakdown ? leadPool.breakdown.waiting : (serverLocalNewCount ?? 0);
+  // «داتا متابعة» is the desk's, like «محلي جديد»: a rep has no such tab and asks for no count.
+  const serverFollowUpCount = usePoolCount('followUp', poolRefreshKey, !isSalesOnly);
+  const followUpCount = poolView === 'followUp' ? leadPool.total : (serverFollowUpCount ?? 0);
   // How many of each kind «محلي جديد» holds — the chips above its list.
   const poolBreakdown = subTab === 'localNew' ? leadPool.breakdown : null;
   // A distribution or a move to the archive changes the pool on the server.
@@ -461,6 +465,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
         totalOfflineLeads={offlineLeadTotal}
         overdueCount={dueFollowups ?? 0}
         unassignedCount={unassignedCount}
+        followUpCount={followUpCount}
         subTab={subTab}
         setSubTab={setSubTab}
         onAddLead={() => setShowAddLead(true)}
@@ -495,7 +500,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
       {/* The archive views render the same table with the same actions, so
           they get the same controls — they had none at all. */}
       <LeadFilterBar
-        visible={subTab === 'pipeline' || subTab === 'table' || ['archive', 'dawliOld', 'localNew'].includes(subTab)}
+        visible={subTab === 'pipeline' || subTab === 'table' || ['archive', 'dawliOld', 'localNew', 'followUp'].includes(subTab)}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
         isSalesOnly={isSalesOnly}
@@ -604,6 +609,12 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
         </Suspense>
       )}
 
+      {subTab === 'followUp' && (
+        <p className="text-xs text-gray-500">
+          عملاء محتملون كانوا على موظف ساب الشغل — مفيش حد مسؤول عنهم لحد ما مدير المبيعات يوزعهم على المندوبين من «تعيين جماعي لموظف». العميل هنا مش بيظهر في «محلي جديد».
+        </p>
+      )}
+
       {subTab === 'localNew' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -611,22 +622,22 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
               <h3 className="text-lg font-bold text-gray-900">محلي جديد — بانتظار التوزيع</h3>
               <p className="text-xs text-gray-500 mt-0.5">ليدات بدون مندوب مبيعات — وزّعها يدوياً من الجدول (عمود "المندوب") أو تلقائياً بالتساوي</p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 max-md:w-full">
               <span className="text-sm text-gray-500">غير موزّع: <strong className="text-amber-600">{unassignedCount.toLocaleString('ar-EG-u-nu-latn')}</strong></span>
               {isAdmin && <button onClick={handleDistribute} disabled={distributing || unassignedCount === 0}
-                className="flex items-center gap-1.5 bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm hover:bg-emerald-700 disabled:opacity-40 transition whitespace-nowrap">
+                className="flex items-center gap-1.5 bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm hover:bg-emerald-700 disabled:opacity-40 transition whitespace-nowrap max-md:min-h-11 max-md:flex-1">
                 {distributing ? 'جارٍ التوزيع...' : 'توزيع تلقائي'}
               </button>}
               {isAdmin && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-md:w-full">
                   <label className="flex items-center gap-1 text-xs text-gray-500">
                     أقدم من
                     <input type="date" value={archiveBefore} onChange={e => setArchiveBefore(e.target.value)}
-                      className="rounded-lg border border-gray-200 px-2 py-1.5 text-xs" />
+                      className="rounded-lg border border-gray-200 px-2 py-1.5 text-xs max-md:min-h-11" />
                   </label>
                   <button onClick={handleMoveToArchive} disabled={archiving || unassignedCount === 0}
                     title="ينقل العملاء غير الموزّعين إلى تبويب محلي قديم — بدون حذف"
-                    className="bg-gray-700 text-white px-4 py-2 rounded-xl text-sm hover:bg-gray-800 disabled:opacity-40 transition whitespace-nowrap">
+                    className="bg-gray-700 text-white px-4 py-2 rounded-xl text-sm hover:bg-gray-800 disabled:opacity-40 transition whitespace-nowrap max-md:min-h-11 max-md:flex-1">
                     {archiving ? 'جارٍ النقل...' : 'نقل للأرشيف'}
                   </button>
                 </div>
@@ -642,7 +653,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
               {(['waiting', 'archived', 'hidden', 'closed'] as const).map(reason => (
                 <button key={reason} type="button" role="tab" aria-selected={poolReason === reason}
                   onClick={() => setPoolReason(reason)}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${poolReason === reason
+                  className={`rounded-full border px-3 py-1.5 text-xs font-bold transition max-md:min-h-11 ${poolReason === reason
                     ? 'border-indigo-600 bg-indigo-600 text-white'
                     : 'border-gray-200 bg-white text-gray-700 hover:border-indigo-300'}`}>
                   {POOL_REASON_LABELS[reason]} ({poolBreakdown[reason].toLocaleString('ar-EG-u-nu-latn')})
