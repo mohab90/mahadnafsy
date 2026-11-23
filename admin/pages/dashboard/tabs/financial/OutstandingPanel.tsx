@@ -4,6 +4,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { BulkStubPanel } from '../FinancialPanels';
 import { toDialable } from '../../../../lib/whatsappLink';
 import { downloadCsv } from '../../../../../shared/csv';
+import { sendRemindersInBatches, type ReminderResult } from './outstandingReminders';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type OutstandingSub = {
@@ -108,12 +109,10 @@ export function OutstandingPanel({ notify, useBalances = useOutstanding }: { not
                   if (!outstandingReminderMsg.trim() || outstandingSelected.size === 0) return;
                   setOutstandingSending(true);
                   try {
-                    const ids = [...outstandingSelected];
-                    const res = await mysqlAdmin.adminPost<{ sent: number; failed: number }>(
+                    const r = await sendRemindersInBatches([...outstandingSelected], batch => mysqlAdmin.adminPost<ReminderResult>(
                       '/admin/payments/send-reminder',
-                      { subscriberIds: ids, message: outstandingReminderMsg }
-                    );
-                    const r = res as { sent: number; failed: number };
+                      { subscriberIds: batch, message: outstandingReminderMsg }
+                    ));
                     notify('success', `تم الإرسال: ${r.sent} رسالة ✅ (فشل: ${r.failed})`);
                     setOutstandingSelected(new Set());
                   } catch (e: unknown) {
