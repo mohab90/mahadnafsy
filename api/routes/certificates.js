@@ -18,9 +18,10 @@ const { courseShareFor } = require('../lib/certificateCourseShare');
 const { certificateNameOf, certificatePrice, setCertificatePrice, syncCertificateRequest } = require('../lib/certificatePayments');
 const { trackOfCourse, trackRequestOf } = require('../lib/trackCertificates');
 const { withFreshCode } = require('../lib/certificateCodes');
-const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { isString, isOneOf, validateBody } = require('../middleware/validate');
 const { resolveClientContext } = require('../lib/clientContext');
+const { ANOTHER_REPS, isCertificateDataRep, repMayWrite, requireCertificateDataWriter } = require('../lib/certificateDataAccess');
 const { actorName, logClientEvent } = require('../lib/clientHistory');
 const { sanitize } = require('../lib/helpers');
 const { checkArabicName, checkEnglishName, checkNationalId } = require('../lib/bookingIdentity');
@@ -459,7 +460,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
 // اسم العميل علي الشهاده ويضيف الاسم بالانجليزي … والرقم القومي» (10 Oct 2026):
 // the Arabic name printed on the certificate too, and the collection desk
 // (manage_financial) as well as customer service (manage_certificates).
-router.put('/api/admin/certificate-requests/:id/client-data', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_certificates', 'manage_financial'), async (req, res) => {
+router.put('/api/admin/certificate-requests/:id/client-data', requireAuth, requireAdminOrStaff, requireCertificateDataWriter, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const b = req.body || {};
@@ -467,13 +468,19 @@ router.put('/api/admin/certificate-requests/:id/client-data', requireAuth, requi
     const [[request]] = await conn.query(
       'SELECT * FROM certificate_requests WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
     if (!request) { await conn.rollback(); return res.status(404).json({ error: 'Not found' }); }
+    if (isCertificateDataRep(req)) {
+      const [[client]] = await conn.query('SELECT assigned_sales_id, assigned_cs_id, lead_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [request.subscriber_id, req.tenantId]);
+      if (!(await repMayWrite(conn, req, client))) { await conn.rollback(); return res.status(403).json({ error: ANOTHER_REPS }); }
+    }
     const typedArabic = String(b.nameAr ?? '').trim();
     const arabic = typedArabic ? checkArabicName(typedArabic) : { ok: true, value: null };
     if (!arabic.ok) { await conn.rollback(); return res.status(400).json({ error: arabic.error.replace('اسم العميل بالعربي', 'الاسم على الشهادة') }); }
     const english = checkEnglishName(b.nameEn);
     if (!english.ok) { await conn.rollback(); return res.status(400).json({ error: english.error }); }
     const egyptian = !request.nationality || String(request.nationality).toUpperCase() === 'EGYPTIAN';
-    const id = checkNationalId(b.idNumber, { egyptian });
+    // The id the dialog was given and sent back unchanged is not judged again (routes/misc/clientCertificateData.js).
+    const unchangedId = String(b.idNumber ?? '').replace(/[\s-]/g, '') === String(request.id_number || '').replace(/[\s-]/g, '');
+    const id = unchangedId ? { ok: true, value: null } : checkNationalId(b.idNumber, { egyptian });
     if (!id.ok) { await conn.rollback(); return res.status(400).json({ error: id.error }); }
     const date = value => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : null);
     const start = date(b.courseStartDate);

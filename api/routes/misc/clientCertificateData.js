@@ -17,7 +17,8 @@
 const express = require('express');
 const { pool } = require('../../lib/db');
 const logger = require('../../lib/logger');
-const { requireAuth, requireAdminOrStaff, requireAnyPermission } = require('../../middleware/auth');
+const { requireAuth, requireAdminOrStaff } = require('../../middleware/auth');
+const { ANOTHER_REPS, isCertificateDataRep, repMayWrite, requireCertificateDataWriter } = require('../../lib/certificateDataAccess');
 const { financialRecordMatches, resolveFinancialScope } = require('../../lib/financialScope');
 const { checkEnglishName, checkNationalId } = require('../../lib/bookingIdentity');
 const { actorName, logClientEvent } = require('../../lib/clientHistory');
@@ -25,7 +26,8 @@ const { setClientEnglishName } = require('../../lib/clientEnglishName');
 const { dateOnlyInTimeZone, safeDateOnly } = require('../../lib/dates');
 
 const router = express.Router();
-const GUARD = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_certificates', 'manage_financial')];
+// The desk and the accounts, and the sales and collection reps on their own or nobody's clients (lib/certificateDataAccess.js).
+const GUARD = [requireAuth, requireAdminOrStaff, requireCertificateDataWriter];
 const isDate = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
 // A DATE column is a calendar day as it stands; a DATETIME is UTC, read as the institute's day in Cairo.
 const calendarDay = value => (value ? safeDateOnly(value) || null : null);
@@ -33,11 +35,12 @@ const cairoDay = value => (value ? dateOnlyInTimeZone(new Date(value)) : null);
 
 async function loadSubscriber(req, db = pool, lock = false) {
   const [[row]] = await db.query(
-    `SELECT id, name, name_en, national_id, nationality, client_code, branch_id, assigned_cs_id, assigned_sales_id,
+    `SELECT id, name, name_en, national_id, nationality, client_code, branch_id, assigned_cs_id, assigned_sales_id, lead_id,
             personal_photo_url, id_photo_url
        FROM subscribers WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL LIMIT 1${lock ? ' FOR UPDATE' : ''}`,
     [req.tenantId, req.params.id]);
   if (!row) return { status: 404, error: 'العميل مش موجود' };
+  if (isCertificateDataRep(req)) return (await repMayWrite(db, req, row)) ? { row } : { status: 403, error: ANOTHER_REPS };
   let scope;
   try { scope = resolveFinancialScope(req, { allowAssigned: true }); } catch { scope = null; }
   if (!scope || !financialRecordMatches(scope, row)) return { status: 403, error: 'العميل ده خارج نطاق صلاحياتك' };
@@ -90,7 +93,10 @@ router.put('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
 
     const english = checkEnglishName(body.nameEn);
     if (!english.ok) { await conn.rollback(); return res.status(400).json({ error: english.error, code: 'NAME_EN_INVALID' }); }
-    const id = checkNationalId(body.nationalId, { egyptian: isEgyptian(row) });
+    // The dialog sends back the id it was given: one stored before today's rule (or a non-Egyptian's passport filed as Egyptian) is not judged again, so adding the
+    // English name never fails on a number nobody touched.
+    const unchangedId = String(body.nationalId ?? '').replace(/[\s-]/g, '') === String(row.national_id || '').replace(/[\s-]/g, '');
+    const id = unchangedId ? { ok: true, value: null } : checkNationalId(body.nationalId, { egyptian: isEgyptian(row) });
     if (!id.ok) { await conn.rollback(); return res.status(400).json({ error: id.error, code: 'NATIONAL_ID_INVALID' }); }
     const dates = [];
     for (const course of Array.isArray(body.courses) ? body.courses : []) {

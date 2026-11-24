@@ -50,9 +50,10 @@ export function useUnifiedClientPermissions(params: {
     permissions: currentStaff.permissions as PermissionKey[] | undefined,
   } : null, 'view_financial');
 
-  // «بيانات الشهادة»: the English name, national id and course dates — collection and
-  // customer service alike, whoever holds one of the two permissions the route asks for.
-  const canEditCertificateData = isAdmin || ['manage_certificates', 'manage_financial'].some(permission => hasPermission(currentStaff ? {
+  // «بيانات الشهادة»: the English name, national id and course dates — customer service and the accounts by permission, and the sales and collection reps
+  // on their own or nobody's clients (api/lib/certificateDataAccess.js; the server answers for a client of another rep).
+  const canEditCertificateData = isAdmin || ['sales', 'collection'].includes(String(currentStaff?.role || '').toLowerCase())
+    || ['manage_certificates', 'manage_financial'].some(permission => hasPermission(currentStaff ? {
     role: currentStaff.role as RoleKey,
     permissions: currentStaff.permissions as PermissionKey[] | undefined,
   } : null, permission as PermissionKey));
