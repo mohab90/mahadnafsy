@@ -40,7 +40,12 @@ interface Props {
 }
 
 type InnerTab = 'requests' | 'old' | 'institute' | 'dokki' | 'extras' | 'shipping' | 'pricing';
-const INNER_TABS = [['requests', 'طلبات الشهادات الخارجية'], ['institute', 'شهادات معهد الأونلاين'], ['dokki', 'شهادات المعهد للدقي'], ['extras', 'طلبات إضافية'], ['shipping', 'شركة الشحن'], ['old', 'شهادات إضافية قديمة'], ['pricing', 'الأسعار: شهادات وكارنيهات وكتب']] as const;
+// [key, the label on the tab, the full name on hover]: the pricing tab's long name moved to its hover so the row stays on one line.
+const INNER_TABS = [
+  ['requests', 'طلبات الشهادات الخارجية', undefined], ['institute', 'شهادات معهد الأونلاين', undefined], ['dokki', 'شهادات المعهد للدقي', undefined],
+  ['extras', 'طلبات إضافية', undefined], ['shipping', 'شركة الشحن', undefined], ['old', 'شهادات إضافية قديمة', undefined],
+  ['pricing', 'الأسعار', 'الأسعار: شهادات وكارنيهات وكتب'],
+] as const;
 
 /** The tab a link or a remembered key opens: a tab that no longer exists, or pricing for someone who cannot see it, opens the first one. */
 export function startingTab(wanted: string | undefined, canSeePricing: boolean): InnerTab {
@@ -84,10 +89,11 @@ export default function CertRequestsTab({
 
   return (
     <article className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-4">
-      <div className="flex flex-wrap gap-1.5 border-b border-gray-200 pb-2 -mt-1">
-        {INNER_TABS.filter(([key]) => key !== 'pricing' || pricing).map(([key, label]) => (
-          <button key={key} onClick={() => setInnerTab(key)}
-            className={`px-4 py-2 rounded-xl text-sm font-bold transition ${innerTab === key ? 'bg-amber-500 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
+      {/* 24 Nov 2026, the owner: the desk's tabs on ONE line at desktop width — small, never broken inside a label; on a phone they wrap into rows. */}
+      <div className="flex flex-wrap lg:flex-nowrap gap-1 border-b border-gray-200 pb-2 -mt-1" data-testid="cert-desk-tabs">
+        {INNER_TABS.filter(([key]) => key !== 'pricing' || pricing).map(([key, label, full]) => (
+          <button key={key} onClick={() => setInnerTab(key)} title={full}
+            className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${innerTab === key ? 'bg-amber-500 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
             {label}
           </button>
         ))}
