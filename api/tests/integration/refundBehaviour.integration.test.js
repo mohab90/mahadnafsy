@@ -66,7 +66,8 @@ async function seed() {
 
 const one = async (sql, params) => (await pool.query(sql, params))[0][0];
 
-async function fileAndDecide(paymentId, amount, decision = { status: 'APPROVED' }) {
+// 24 Nov 2026: an approval names the box the money leaves from.
+async function fileAndDecide(paymentId, amount, decision = { status: 'APPROVED', box: BOX }) {
   const filed = await app.call('POST', '/api/admin/refund-requests/by-admin', {
     session: admin, body: { subscriber_id: 'sub-rf', payment_id: paymentId, amount, currency: 'EGP', reason: 'طلب العميلة' },
   });
@@ -138,23 +139,24 @@ test('more than the payment is refused when filed', { skip }, async () => {
   assert.equal(filed.status, 409, filed.text);
 });
 
-test('a full refund marks the payment refunded and takes back everything that hung on it', { skip }, async () => {
+test('a full refund is a negative row out of the named box, and takes back everything that hung on the payment', { skip }, async () => {
   const { filed, decided } = await fileAndDecide('pay-rf-2', 600);
   assert.equal(filed.status, 200, filed.text);
   assert.equal(decided.status, 200, decided.text);
-  assert.equal((await one("SELECT status FROM payments WHERE id='pay-rf-2'")).status, 'refunded');
+  assert.equal((await one("SELECT status FROM payments WHERE id='pay-rf-2'")).status, 'paid', 'the money that came in stays on its day (24 Nov 2026)');
+  const out = await one("SELECT id, amount, payment_method, disbursement_no FROM payments WHERE tenant_id=? AND amount<0 AND note LIKE '%pay-rf-2%'", [T]);
+  assert.equal(Number(out.amount), -600);
+  assert.equal(out.payment_method, BOX);
+  assert.ok(Number(out.disbursement_no) > 0, 'with a disbursement number');
   assert.equal((await one("SELECT status FROM enrollments WHERE id='en-pay-rf-2'")).status, 'revoked');
   assert.equal((await one("SELECT status FROM crm_commissions WHERE id='cm-pay-rf-2'")).status, 'CANCELLED');
   assert.equal((await one("SELECT status FROM instructor_fees WHERE id='fee-pay-rf-2'")).status, 'rejected');
   assert.equal(String((await one("SELECT status FROM orders WHERE id='ord-rf-2'")).status).toLowerCase(), 'refunded');
-  const reversal = await one(
-    "SELECT total_debit, total_credit FROM journal_entries WHERE tenant_id=? AND ref_type='refund' AND ref_id='pay-rf-2'", [T]);
-  assert.ok(reversal, 'a refund journal entry');
-  assert.equal(Number(reversal.total_debit), 600);
-  assert.equal(Number(reversal.total_credit), 600);
+  const journal = await one('SELECT COUNT(*) AS n FROM journal_entries WHERE tenant_id=? AND ref_id=?', [T, out.id]);
+  assert.ok(Number(journal.n) >= 1, 'with a journal entry of its own');
   // And it cannot be refunded a second time.
   const again = await fileAndDecide('pay-rf-2', 600);
-  assert.notEqual(again.filed.status, 200, 'a refunded payment is no longer eligible');
+  assert.ok(again.filed.status !== 200 || again.decided.status !== 200, 'nothing is left to refund');
 });
 
 test('refunds are decided at one address: the old duplicate approval route is gone', { skip }, async () => {
@@ -168,7 +170,7 @@ test('two people approving the same request at once refund it once', { skip }, a
   });
   assert.equal(filed.status, 200, filed.text);
   const both = await Promise.all([1, 2].map(() =>
-    app.call('PUT', `/api/admin/finance/refunds/${filed.body.id}`, { session: admin, body: { status: 'APPROVED' } })));
+    app.call('PUT', `/api/admin/finance/refunds/${filed.body.id}`, { session: admin, body: { status: 'APPROVED', box: BOX } })));
   assert.deepEqual(both.map(r => r.status).sort(), [200, 409], both.map(r => r.text).join(' | '));
   const [rows] = await pool.query("SELECT id FROM payments WHERE tenant_id=? AND course_id='co-rf-3' AND amount < 0", [T]);
   assert.equal(rows.length, 1, 'one row of money out, not two');

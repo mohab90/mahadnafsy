@@ -33,19 +33,22 @@ const { ensureInvoiceForPayment, issueFinancialDocument } = require('./financial
 // them right, and whatever payment did happen keeps saying what was paid.
 async function insertRefundRow(conn, {
   tenantId, subscriberId, courseId, bundleId, amount, currency, paymentType, method,
-  branch, branchId, date, note, actor, sourcePaymentId = null,
+  branch, branchId, date, note, actor, sourcePaymentId = null, staffId = null,
 }) {
   const refundId = uuidv4();
+  // The rep who booked the money carries its refund (24 Nov 2026, the owner: «يتخصم من تارجت السيلز»): every rep figure sums payments by staff_id and date
+  // (lib/staffTargetBoard.js, lib/monthlyBonuses.js, the HR reports), so the refund comes off their sales in the month it is paid out — and in pounds, like the sale.
+  const egp = await toEgp(amount, currency || 'EGP', tenantId).catch(() => null);
   await conn.query(
     `INSERT INTO payments
-       (id, tenant_id, subscriber_id, course_id, bundle_id, amount, currency, payment_type,
-        payment_method, transaction_id, is_installment, date, note, status, staff_name,
+       (id, tenant_id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type,
+        payment_method, transaction_id, is_installment, date, note, status, staff_name, staff_id,
         source, branch, branch_id, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,'paid',?,'refund',?,?,NOW())`,
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,?,'paid',?,?,'refund',?,?,NOW())`,
     [
       refundId, tenantId, subscriberId, courseId || null, bundleId || null,
-      -amount, currency || 'EGP', paymentType || 'OTHER',
-      method || null, null, date, note, actor || null,
+      -amount, Number.isFinite(Number(egp)) && egp !== null ? -Math.abs(Number(egp)) : null, currency || 'EGP', paymentType || 'OTHER',
+      method || null, null, date, note, actor || null, staffId || null,
       branch || null, branchId || null,
     ],
   );
@@ -72,7 +75,7 @@ async function insertRefundRow(conn, {
 // from the box named on the request, against the course it was for, and the
 // client keeps the course: taking it off is a separate decision
 // (lib/clientCourseActions.js).
-async function applyUnlinkedRefund({ subscriberId, item, refundAmount, refundCurrency, method, tenantId, actor, reason = null }, conn) {
+async function applyUnlinkedRefund({ subscriberId, item, refundAmount, refundCurrency, method, tenantId, actor, reason = null, staffId = null }, conn) {
   const amount = Math.round(Number(refundAmount) * 100) / 100;
   if (!Number.isFinite(amount) || amount <= 0) {
     const error = new Error('مبلغ الاسترداد لازم يكون أكبر من صفر');
@@ -93,7 +96,7 @@ async function applyUnlinkedRefund({ subscriberId, item, refundAmount, refundCur
   const refundPaymentId = await insertRefundRow(conn, {
     tenantId, subscriberId, courseId: bundleId ? null : (key || null), bundleId,
     amount, currency: refundCurrency, paymentType: bundleId ? 'BUNDLE' : (key ? 'COURSE' : 'OTHER'), method,
-    branch: subscriber.branch, branchId: subscriber.branch_id, date: refundDate, actor,
+    branch: subscriber.branch, branchId: subscriber.branch_id, date: refundDate, actor, staffId,
     note: `استرداد${reason ? ` — ${String(reason).slice(0, 180)}` : ''}`,
   });
   return { refundPaymentId, refunded: amount, partial: true };
@@ -259,12 +262,12 @@ async function revokeAccessWithoutOtherGrant(conn, { tenantId, pay, actor }) {
 // has already row-locked and updated the refund_requests row itself — this
 // only handles the payment-side reversal. Returns { journalId, orderUpdated }
 // or null if there was no linked payment to reverse.
-async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refundCurrency, tenantId, actor, reason = null }, conn) {
+async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refundCurrency, tenantId, actor, reason = null, box = null }, conn) {
   if (!paymentId) return null;
 
   const [[pay]] = await conn.query(
     `SELECT id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type,
-            payment_method, source, status, transaction_id, branch, branch_id, date, created_at
+            payment_method, source, status, transaction_id, branch, branch_id, date, created_at, staff_id
        FROM payments WHERE id = ? AND tenant_id = ? ${subscriberId ? 'AND subscriber_id = ?' : ''} AND deleted_at IS NULL LIMIT 1 FOR UPDATE`,
     subscriberId ? [paymentId, tenantId, subscriberId] : [paymentId, tenantId]
   );
@@ -306,6 +309,10 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
   // path rewrites the payment as 'refunded' and reverses all of it, which would
   // count the part that already went back a second time.
   const isPartial = alreadyRefunded > 0.01 || paidAmount - requestedAmount > 0.01;
+  // A refund paid out of a named box (24 Nov 2026, the owner: «كل استرداد لازم يتحدد الخزنة اللي طالع منها») is always its own negative row in THAT box, the whole
+  // payment too: the row carries the disbursement number, takes the money out of the box it left from on the day it left, and comes off the booking rep's sales in
+  // that month. The payment itself stays what it was — money that came in on its day — the state partial refunds adding up to the whole already leave.
+  const paidOutOfBox = Boolean(String(box || '').trim());
   if (String(refundCurrency || '').toUpperCase() !== String(pay.currency || 'EGP').toUpperCase()) {
     const error = new Error('Refund currency must match the payment currency');
     error.status = 409;
@@ -317,14 +324,14 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
   const refundDate = dateOnlyInTimeZone();
   await assertWritable(refundDate, conn, tenantId);
 
-  if (isPartial) {
-    // Part of the money back, out of the box the money was taken into.
+  if (isPartial || paidOutOfBox) {
+    // The money back, out of the box named on the decision (the box the money was taken into, for a caller that names none).
     const refundedAmount = Math.round(requestedAmount * 100) / 100;
     const refundId = await insertRefundRow(conn, {
       tenantId, subscriberId: pay.subscriber_id, courseId: pay.course_id, bundleId: pay.bundle_id,
       amount: refundedAmount, currency: pay.currency, paymentType: pay.payment_type,
-      method: pay.payment_method, branch: pay.branch, branchId: pay.branch_id, date: refundDate, actor,
-      note: `استرداد جزئي من دفعة ${pay.id}${reason ? ` — ${String(reason).slice(0, 180)}` : ''}`,
+      method: paidOutOfBox ? String(box).trim() : pay.payment_method, branch: pay.branch, branchId: pay.branch_id, date: refundDate, actor, staffId: pay.staff_id,
+      note: `استرداد ${isPartial ? 'جزئي ' : ''}من دفعة ${pay.id}${reason ? ` — ${String(reason).slice(0, 180)}` : ''}`,
       sourcePaymentId: pay.id,
     });
 
@@ -366,6 +373,19 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
       await revokeAccessWithoutOtherGrant(conn, { tenantId, pay, actor });
       await rejectRetentionBonus(conn, { tenantId, paymentId: pay.id });
       await cancelBookingBonusesWithoutOtherPayment(conn, { tenantId, pay });
+      await conn.query(
+        `UPDATE crm_commissions SET status='CANCELLED', note=CONCAT(COALESCE(note,''),' | Cancelled because payment was refunded')
+          WHERE payment_id=? AND tenant_id=? AND status IN ('PENDING','INCLUDED_IN_PAYROLL')`,
+        [pay.id, tenantId]);
+      // The order twin and the lead's trail follow, as on the refund that rewrote the payment (below).
+      await conn.query(
+        `UPDATE orders SET status='refunded'
+          WHERE tenant_id=? AND status='paid' AND (id = ? OR (transaction_id IS NOT NULL AND transaction_id = ?))`,
+        [tenantId, pay.id, pay.transaction_id || pay.id]);
+      const [[client]] = await conn.query('SELECT lead_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [pay.subscriber_id, tenantId]);
+      if (client?.lead_id) {
+        await logLeadEvent(client.lead_id, 'payment_refunded', `تم استرداد دفعة بمبلغ ${paidAmount} ${pay.currency || 'EGP'} — بواسطة ${actor}`, { paymentId: pay.id }, tenantId, conn);
+      }
     }
 
     return {

@@ -78,7 +78,7 @@ test('half the money back: half the commission and half the instructor\'s fee', 
 test('the rest back: nothing left to pay the instructor', { skip }, async () => {
   const result = await refund(1000);
   assert.equal(result.fullyRefunded, true);
-  assert.deepEqual(await state(), { fee: ['rejected', 0], commission: ['PENDING', 0] });
+  assert.deepEqual(await state(), { fee: ['rejected', 0], commission: ['CANCELLED', 0] });
   const [[enrollment]] = await pool.query("SELECT status FROM enrollments WHERE id='enr-pr-1'");
   assert.equal(enrollment.status, 'revoked', 'nothing paid for any more: the course closes, as on a full refund');
 });

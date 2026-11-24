@@ -29,6 +29,8 @@ type PromptOptions = {
   placeholder?: string;
   confirmLabel?: string;
   multiline?: boolean;
+  /** A list to choose from instead of typing (a select); the answer is the chosen entry. */
+  choices?: string[];
 };
 
 type Mode =
@@ -38,7 +40,7 @@ type Mode =
 const Shell: React.FC<{ mode: Mode; done: () => void }> = ({ mode, done }) => {
   const isPrompt = mode.kind === 'prompt';
   const [value, setValue] = useState(isPrompt ? (mode.options.defaultValue ?? '') : '');
-  const fieldRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const fieldRef = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null>(null);
 
   const cancel = () => { if (mode.kind === 'prompt') mode.resolve(null); else mode.resolve(); done(); };
   const submit = () => { if (mode.kind === 'prompt') mode.resolve(value); else mode.resolve(); done(); };
@@ -70,7 +72,15 @@ const Shell: React.FC<{ mode: Mode; done: () => void }> = ({ mode, done }) => {
 
         {message && <p className="mb-3 whitespace-pre-line text-sm leading-relaxed text-gray-600">{message}</p>}
 
-        {isPrompt && (mode.options.multiline ? (
+        {isPrompt && (mode.options.choices ? (
+          <select
+            ref={el => { fieldRef.current = el; }}
+            value={value} onChange={event => setValue(event.target.value)}
+            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm focus:border-blue-400 focus:outline-none">
+            <option value="">{mode.options.placeholder || '— اختار —'}</option>
+            {mode.options.choices.map(choice => <option key={choice} value={choice}>{choice}</option>)}
+          </select>
+        ) : mode.options.multiline ? (
           <textarea
             ref={el => { fieldRef.current = el; }}
             rows={3} value={value} placeholder={mode.options.placeholder}

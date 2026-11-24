@@ -23,6 +23,7 @@ const {
 } = require('./_shared');
 
 const { tryJson, parseLimit, parseOffset } = require('../../lib/helpers');
+const { assertRegisteredBox, loadBoxCatalog } = require('../../lib/boxCatalog');
 
 const router = Router();
 
@@ -167,8 +168,11 @@ router.get('/api/admin/finance/refunds', requireAuth, requireAdminOrStaff, requi
       WHERE rr.tenant_id=? AND rr.deleted_at IS NULL${scopeSql} AND rr.id IN (?)
       ORDER BY rr.created_at DESC, rr.id DESC
     `, [req.tenantId, ...scopeParams, ids]);
+    // The registered boxes a refund may be paid out of (the approval asks which one: lib/boxCatalog.js).
+    const catalog = await loadBoxCatalog(pool, req.tenantId);
+    const boxes = catalog.entries.filter(entry => !entry.builtin).map(entry => ({ name: entry.name, currency: entry.currency }));
     res.json({
-      total: Number(counted?.n) || 0, counts, facets,
+      total: Number(counted?.n) || 0, counts, facets, boxes,
       rows: rows.map(row => {
         // JSON_OBJECT comes back already parsed from MariaDB, as text elsewhere.
         const lastContact = tryJson(row.last_contact, null);
@@ -236,6 +240,16 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
     // less than the customer asked for. Defaults to the requested amount so an
     // approval with no figure behaves exactly as it always did, and cannot
     // exceed it — refunding more than was requested is not an approval.
+    // 24 Nov 2026, the owner: every refund that pays money out names the box it leaves from — a registered one, in the refund's currency. The money comes out of
+    // THAT box (a negative row in it, with its disbursement number: lib/refunds.js), never silently out of the box the payment came into.
+    const box = String(req.body?.box || '').trim().slice(0, 100);
+    if (normalizedStatus === 'APPROVED') {
+      if (!box) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'اختار الخزنة اللي فلوس الاسترداد هتطلع منها', code: 'REFUND_BOX_REQUIRED' });
+      }
+      await assertRegisteredBox(conn, tenantId, box, rr.currency || 'EGP');
+    }
     let refundedAmount = null;
     if (normalizedStatus === 'APPROVED') {
       const requested = Number(rr.amount) || 0;
@@ -256,6 +270,10 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
       [normalizedStatus, notes || null, decisionNote || null, refundedAmount,
         req.staffRecord?.id || req.user?.email || null, req.params.id, tenantId]
     );
+    if (normalizedStatus === 'APPROVED') await conn.query('UPDATE refund_requests SET refund_method=? WHERE id=? AND tenant_id=?', [box, req.params.id, tenantId]);
+    // The rep who booked the money (the payment's own, else the client's sales owner) carries the refund: it comes off their sales in this month, and they are told.
+    const [[booked]] = rr.payment_id ? await conn.query('SELECT staff_id FROM payments WHERE id=? AND tenant_id=? LIMIT 1', [rr.payment_id, tenantId]) : [[null]];
+    const repId = booked?.staff_id || rr.assigned_sales_id || null;
 
     if (normalizedStatus === 'APPROVED' && rr.payment_id) {
       const reversed = await applyRefundReversal({
@@ -269,6 +287,7 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
         // is where anyone reading the ledger afterwards finds out what it was.
         // Without this it read «استرداد جزئي من دفعة <id>» and stopped there.
         reason: decisionNote || rr.reason || null,
+        box,
       }, conn);
       // No payment to reverse (it was voided or deleted after the request was made): approving would mark the request granted with
       // nothing in the books, and the payout screen would then confirm cash that no entry accounts for.
@@ -276,7 +295,7 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
     } else if (normalizedStatus === 'APPROVED') {
       await applyUnlinkedRefund({
         subscriberId: rr.subscriber_id, item: rr.course_item, refundAmount: refundedAmount,
-        refundCurrency: rr.currency, method: rr.refund_method, tenantId, actor,
+        refundCurrency: rr.currency, method: box, tenantId, actor, staffId: repId,
         reason: decisionNote || rr.reason || null,
       }, conn);
     }
@@ -285,7 +304,7 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
       tenantId, subscriberId: rr.subscriber_id, actor,
       action: `refund_${normalizedStatus.toLowerCase()}`,
       label: normalizedStatus === 'APPROVED'
-        ? `اتعمل استرداد ${refundedAmount} ${rr.currency || 'EGP'}${refundTitle ? ` لـ«${refundTitle}»` : ''}${!rr.payment_id && rr.refund_method ? ` من ${rr.refund_method}` : ''}`
+        ? `اتعمل استرداد ${refundedAmount} ${rr.currency || 'EGP'}${refundTitle ? ` لـ«${refundTitle}»` : ''} من خزنة «${box}»`
         : `طلب الاسترداد ${normalizedStatus === 'REJECTED' ? 'اترفض' : 'اتعالج'} — ${decisionNote}`,
     });
 
@@ -304,6 +323,11 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
       strict: true,
     });
     await conn.commit();
+    if (normalizedStatus === 'APPROVED' && repId) {
+      createNotification('refund', 'اتعمل استرداد لعميل من عملائك',
+        `${rr.subscriber_name || 'عميل'}: اترد ${refundedAmount} ${rr.currency || 'EGP'}${refundTitle ? ` من «${refundTitle}»` : ''} — اتخصم من مبيعاتك الشهر ده.`,
+        { refundId: req.params.id, subscriberId: rr.subscriber_id }, tenantId, repId).catch(() => {});
+    }
     res.json({ ok: true });
   } catch (e) {
     try { await conn.rollback(); } catch (_) {}

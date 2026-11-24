@@ -26,6 +26,8 @@ export function useRefundRequests({ branch, notify, staffMembers, closeMenu, fil
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({ ALL: 0 });
   const [facets, setFacets] = useState<RefundFacets>({ course: [], branch: [], owner: [], sales: [] });
+  // The registered boxes a refund may be paid out of (GET /api/admin/finance/refunds boxes), each with its currency.
+  const boxesRef = useRef<{ name: string; currency: string }[]>([]);
   const [typed, setTyped] = useState('');
   useEffect(() => { const timer = setTimeout(() => setTyped(filters.search.trim()), 300); return () => clearTimeout(timer); }, [filters.search]);
   const { statusFilter, courseFilter, branchFilter, ownerFilter, salesFilter } = filters;
@@ -71,6 +73,7 @@ export function useRefundRequests({ branch, notify, staffMembers, closeMenu, fil
       setTotal(Number(data.total) || 0);
       if (data.counts) setCounts(data.counts);
       if (data.facets) setFacets(data.facets);
+      if (Array.isArray(data.boxes)) boxesRef.current = data.boxes;
     } catch {
       notifyRef.current('تعذر تحميل طلبات الاسترداد', 'error');
     } finally { setLoading(false); }
@@ -111,6 +114,7 @@ export function useRefundRequests({ branch, notify, staffMembers, closeMenu, fil
     const requested = num(row.amount);
     let refundedAmount: number | undefined;
     let decisionNote = '';
+    let box = '';
 
     if (status === 'APPROVED') {
       // Typed, because it can now be less than the whole thing.
@@ -148,6 +152,18 @@ export function useRefundRequests({ branch, notify, staffMembers, closeMenu, fil
         decisionNote = note.trim();
         if (!decisionNote) { notify('اكتب سبب الاسترداد الجزئي', 'error'); return; }
       }
+      // 24 Nov 2026, the owner: the box the money leaves from — a registered box in the refund's currency, required (the server refuses without it).
+      const currency = String(row.currency || 'EGP').toUpperCase();
+      const choices = boxesRef.current.filter(entry => String(entry.currency || 'EGP').toUpperCase() === currency).map(entry => entry.name);
+      const picked = await promptDialog({
+        title: 'الخزنة اللي الفلوس هتطلع منها',
+        message: `هيترد ${typed} ${row.currency || ''} — اختار الخزنة. رصيدها هينزل بالمبلغ ويتسجل إيصال صرف.`,
+        ...(choices.length ? { choices, placeholder: '— اختار الخزنة —' } : { placeholder: 'اسم الخزنة زي ما هو في الإعدادات ← وسائل الدفع' }),
+        confirmLabel: 'اعتماد',
+      });
+      if (picked === null) return;
+      box = picked.trim();
+      if (!box) { notify('اختار الخزنة اللي الفلوس هتطلع منها', 'error'); return; }
     } else {
       const label = status === 'REJECTED' ? 'اكتب سبب الرفض كاملاً:' : 'اكتب ما تم عمله في الطلب:';
       const answer = await promptDialog(label);
@@ -158,7 +174,7 @@ export function useRefundRequests({ branch, notify, staffMembers, closeMenu, fil
 
     void call(`/api/admin/finance/refunds/${encodeURIComponent(row.id)}`, {
       method: 'PUT',
-      body: JSON.stringify({ status, refunded_amount: refundedAmount, decision_note: decisionNote, branch }),
+      body: JSON.stringify({ status, refunded_amount: refundedAmount, decision_note: decisionNote, branch, ...(box ? { box } : {}) }),
     }, 'تم تسجيل القرار', row.id);
   };
 
