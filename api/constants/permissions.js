@@ -170,7 +170,7 @@ const ROLE_PERMS_BASE = {
     'view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'approve_refunds',
     'view_financial', 'manage_financial', 'view_reports', 'view_activity',
     'manage_sales_team',
-    'view_staff', 'view_client_db',
+    'view_staff',
     'view_courses', 'manage_courses', 'manage_lectures',
     'view_consultations', 'manage_consultations',
     'manage_inbox', 'manage_notifications', 'bulk_whatsapp', 'ask_ai',
@@ -185,7 +185,7 @@ const ROLE_PERMS_BASE = {
     'view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'approve_refunds',
     'manage_financial', 'view_reports', 'view_activity',
     'manage_sales_team',
-    'view_staff', 'view_client_db',
+    'view_staff',
     'view_consultations', 'manage_consultations',
     'manage_inbox', 'manage_notifications', 'manage_daqqi', 'bulk_whatsapp',
     'manage_certificates',
@@ -206,7 +206,6 @@ const ROLE_PERMS_BASE = {
     'view_reports', 'view_activity',
     'manage_sales_team',
     'view_staff',
-    'view_client_db',
     'manage_inbox', 'manage_notifications',
     'bulk_whatsapp',
     'ask_ai',
@@ -252,7 +251,6 @@ const ROLE_PERMS_BASE = {
     'view_orders', 'manage_orders', 'manage_payments', 'approve_refunds',
     'view_financial', 'manage_financial',
     'view_reports',
-    'view_client_db',
     'manage_inbox', 'manage_notifications',
     'bulk_whatsapp',
     'ask_ai',
@@ -482,9 +480,14 @@ const LECTURER_BLOCKED = new Set([
   'manage_content', 'manage_payments',
 ]);
 
+// «قاعدة العملاء» (24 Nov 2026, the owner): among the employees only customer service sees it; the administration keeps it. Every other job loses the
+// box whatever its saved grid or the owner's role override says, so the menu, a typed address and the client-db routes refuse it alike.
+const CLIENT_DB_ROLES = new Set(['admin', 'manager', 'support']);
+
 function resolvePermissions(staffRecord) {
-  const perms = resolveGrantedPermissions(staffRecord);
   const role = String(staffRecord?.role || '').toLowerCase();
+  let perms = resolveGrantedPermissions(staffRecord);
+  if (Array.isArray(perms) && !CLIENT_DB_ROLES.has(role)) perms = perms.filter(permission => permission !== 'view_client_db');
   if (!LECTURER_JOB_ROLES.has(role) || !Array.isArray(perms)) return perms;
   const kept = perms.filter(permission => !LECTURER_BLOCKED.has(permission));
   return kept.includes('use_lecturer_portal') ? kept : [...kept, 'use_lecturer_portal'];
@@ -609,6 +612,7 @@ module.exports = {
   hasPermission,
   canUseChannel,
   LECTURER_JOB_ROLES,
+  CLIENT_DB_ROLES,
   setRoleOverrides,
   getRoleOverrides,
   getEffectiveRoleDefaults,

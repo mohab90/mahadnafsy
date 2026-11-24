@@ -2,6 +2,7 @@
 // screen draws them locked, with the reason, instead of letting a tick or an untick silently come back. api/tests/permissionForcing.test.js pins this table
 // to the server's own answers, so it cannot drift.
 import type { StaffPermission } from '../types';
+import { CLIENT_DB_ROLES } from './permissions';
 
 export type Forcing = { on: StaffPermission[]; off: StaffPermission[]; reason: string };
 
@@ -27,12 +28,15 @@ export const FORCED_BY_ROLE: Record<string, Forcing> = {
   expert: LECTURER,
 };
 
-export const ADMIN_ROLE_REASON = 'حساب الأدمن بيحمل كل الصلاحيات دايمًا — القائمة هنا مالهاش أثر عليه.';
+export const CLIENT_DB_REASON = 'قاعدة العملاء للإدارة وخدمة العملاء بس (قرار المالك ٢٤ نوفمبر)، فالمربع ده مقفول على أي وظيفة تانية.';
+
+export const ADMIN_ROLE_REASON ='حساب الأدمن بيحمل كل الصلاحيات دايمًا — القائمة هنا مالهاش أثر عليه.';
 
 /** 'on' or 'off' when the job fixes this box for the role, with the reason; null when the grid decides. */
 export function forcedState(role: string | null | undefined, key: string): { state: 'on' | 'off'; reason: string } | null {
   const r = String(role || '').toLowerCase();
   if (r === 'admin') return { state: 'on', reason: ADMIN_ROLE_REASON };
+  if (key === 'view_client_db' && !CLIENT_DB_ROLES.includes(r)) return { state: 'off', reason: CLIENT_DB_REASON };
   const rule = FORCED_BY_ROLE[r];
   if (!rule) return null;
   if ((rule.on as string[]).includes(key)) return { state: 'on', reason: rule.reason };
@@ -43,8 +47,9 @@ export function forcedState(role: string | null | undefined, key: string): { sta
 /** A list as the account holds it: the job's forced boxes on, its refused ones off. */
 export function applyForcing(role: string | null | undefined, list: readonly string[]): string[] {
   const r = String(role || '').toLowerCase();
+  const allowed = CLIENT_DB_ROLES.includes(r) ? [...list] : list.filter(key => key !== 'view_client_db');
   const rule = FORCED_BY_ROLE[r];
-  if (!rule) return [...list];
-  const kept = list.filter(key => !(rule.off as string[]).includes(key));
+  if (!rule) return allowed;
+  const kept = allowed.filter(key => !(rule.off as string[]).includes(key));
   return [...new Set([...kept, ...rule.on])];
 }
