@@ -124,8 +124,9 @@ test('money in no listed box is on the screen as «أخرى», marked as unliste
   assert.deepEqual([riyals.balance, riyals.unlisted], [200 - 15, true], 'riyals typed on a wallet that is not Saudi, with three riyal boxes to choose from, less the riyal expense of a pound box');
 });
 
-test('the expense form and the withdrawal pick from exactly the boxes the report shows, in the same currency and with the same balance', { skip }, async () => {
-  const { boxes: shown } = await report();
+test('the expense form and the withdrawal pick from exactly the registered boxes the report shows, in the same currency and with the same balance (the review row «أخرى» is no box to pick)', { skip }, async () => {
+  const { boxes: all } = await report();
+  const shown = all.filter(box => !box.review);
   const picker = await options();
   const flat = rows => rows.map(box => `${box.method}|${box.currency}|${box.balance}`).sort();
   assert.deepEqual(flat(picker), flat(shown));

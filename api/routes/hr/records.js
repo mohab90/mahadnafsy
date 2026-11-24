@@ -3,6 +3,7 @@ const { Router } = require('express');
 const router = Router();
 const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
 const { writeAuditEvent } = require('../../lib/auditTrail');
+const { nextDisbursementNo } = require('../../lib/receiptNumbers');
 const { parseLimit, parseOffset } = require('../../lib/helpers');
 const { financialRecordMatches, resolveFinancialScope } = require('../../lib/financialScope');
 const { dateOnlyInTimeZone } = require('../../lib/dates');
@@ -293,9 +294,9 @@ router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOr
     if (!journalId) throw new Error('Advance journal posting failed');
     await conn.query(
       `UPDATE salary_advances
-          SET status='DISBURSED',disbursed_by=?,disbursed_at=NOW(),journal_entry_id=?
+          SET status='DISBURSED',disbursed_by=?,disbursed_at=NOW(),journal_entry_id=?,disbursement_no=?
         WHERE id=? AND tenant_id=?`,
-      [actorId, journalId, advance.id, req.tenantId]
+      [actorId, journalId, await nextDisbursementNo(conn, { tenantId: req.tenantId }), advance.id, req.tenantId]
     );
     await writeAuditEvent({
       action: 'hr.advance.disbursed',

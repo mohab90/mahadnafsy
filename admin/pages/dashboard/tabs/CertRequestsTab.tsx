@@ -18,6 +18,8 @@ import { useCertRequests } from './cert-requests/useCertRequests';
 import { CertRequestFilters } from './cert-requests/CertRequestFilters';
 import { CertRequestCard } from './cert-requests/CertRequestCard';
 import { CertEditModal } from './cert-requests/CertEditModal';
+import { ShippingDialog } from './cert-requests/ShippingDialog';
+import ShippingSheetPanel from './cert-requests/ShippingSheetPanel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -37,8 +39,8 @@ interface Props {
   initialTab?: 'requests' | 'pricing';
 }
 
-type InnerTab = 'requests' | 'old' | 'institute' | 'dokki' | 'extras' | 'pricing';
-const INNER_TABS = [['requests', 'طلبات الشهادات الخارجية'], ['institute', 'شهادات معهد الأونلاين'], ['dokki', 'شهادات المعهد للدقي'], ['extras', 'طلبات إضافية'], ['old', 'شهادات إضافية قديمة'], ['pricing', 'الأسعار: شهادات وكارنيهات وكتب']] as const;
+type InnerTab = 'requests' | 'old' | 'institute' | 'dokki' | 'extras' | 'shipping' | 'pricing';
+const INNER_TABS = [['requests', 'طلبات الشهادات الخارجية'], ['institute', 'شهادات معهد الأونلاين'], ['dokki', 'شهادات المعهد للدقي'], ['extras', 'طلبات إضافية'], ['shipping', 'شركة الشحن'], ['old', 'شهادات إضافية قديمة'], ['pricing', 'الأسعار: شهادات وكارنيهات وكتب']] as const;
 
 /** The tab a link or a remembered key opens: a tab that no longer exists, or pricing for someone who cannot see it, opens the first one. */
 export function startingTab(wanted: string | undefined, canSeePricing: boolean): InnerTab {
@@ -64,6 +66,7 @@ export default function CertRequestsTab({
   const certCatalog = useCertificateCatalog();
   const [completing, setCompleting] = useState<CertRow | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
+  const [shipping, setShipping] = useState<CertRow | null>(null);
   const desk = useCertRequests({ notify, innerTab, certSearch, certTypeFilter, certStatusFilter });
   const { rows, loading, busyId, page, setPage, paging, era, load, editing, setEditing } = desk;
 
@@ -90,7 +93,7 @@ export default function CertRequestsTab({
         ))}
       </div>
 
-      {innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'dokki' ? <DokkiCertificateRequestsPanel notify={notify} mode="service" /> : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : (<>
+      {innerTab === 'shipping' ? <ShippingSheetPanel notify={notify} /> : innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'dokki' ? <DokkiCertificateRequestsPanel notify={notify} mode="service" /> : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : (<>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-bold text-gray-900 flex items-center gap-2">
             <Star size={18} className="text-amber-500" /> طلبات الشهادات
@@ -121,6 +124,11 @@ export default function CertRequestsTab({
 
         {/* 19 Nov 2026: who finished paying — counted by the server over every request. */}
         <div className="flex flex-wrap items-center gap-2">
+          {/* 23 Nov 2026: «فلتر المخزن» — the certificates that are in the warehouse. */}
+          <button type="button" onClick={() => setCertStatusFilter(certStatusFilter === 'in_warehouse' ? 'all' : 'in_warehouse')} aria-pressed={certStatusFilter === 'in_warehouse'} data-testid="warehouse-filter"
+            className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${certStatusFilter === 'in_warehouse' ? 'border-slate-700 bg-slate-700 text-white' : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'}`}>
+            فلتر المخزن ({desk.countOf(['in_warehouse']).toLocaleString('ar-EG-u-nu-latn')})
+          </button>
           {([['fee', 'خلص فلوس الشهادة', desk.finished.fee], ['both', 'خلص الشهادة والكورس', desk.finished.both]] as const).map(([key, label, count]) => (
             <button key={key} type="button" onClick={() => desk.setDoneFilter(desk.doneFilter === key ? '' : key)} aria-pressed={desk.doneFilter === key}
               className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${desk.doneFilter === key ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}`}>
@@ -154,6 +162,7 @@ export default function CertRequestsTab({
                 chosen={picker.isSelected(row.id)} onToggle={() => picker.toggle(row.id)} busy={busyId === row.id}
                 canManage={canManage} canDelete={canDelete}
                 onStatus={status => void desk.changeStatus(row, status)}
+                onWarehouse={() => void desk.changeStatus(row, 'in_warehouse')} onShip={() => setShipping(row)}
                 onComplete={() => setCompleting(row)} onEdit={() => desk.startEdit(row)} onRemove={() => void desk.remove(row)} />
             ))}
             <Pager page={page} pages={paging.pages} total={paging.total} onPage={setPage} />
@@ -161,6 +170,10 @@ export default function CertRequestsTab({
         )}
       </>)}
 
+      {shipping && (
+        <ShippingDialog row={shipping} saving={busyId === shipping.id} onClose={() => setShipping(null)}
+          onSave={async data => { if (await desk.changeStatus(shipping, 'shipped', data)) setShipping(null); }} />
+      )}
       {auditOpen && <CertificatePriceAudit notify={notify} onClose={() => setAuditOpen(false)} onFixed={() => void load()} />}
       {completing && (
         <CertDataModal row={completing} notify={notify} onClose={() => setCompleting(null)}

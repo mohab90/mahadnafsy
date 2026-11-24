@@ -2,6 +2,7 @@
 // Accounts made by staff: staff logins, client accounts, bulk creation.
 // One part of routes/auth.js, which puts the parts back together in order.
 const { signerName } = require('../../lib/staffNames');
+const { stampPaymentNumber } = require('../../lib/receiptNumbers');
 const { Router } = require('express');
 const {
   logger,
@@ -44,7 +45,7 @@ const {
 const { hrReach } = require('../../lib/branchHr');
 const { entryStatus } = require('../../lib/paymentApprovalPolicy');
 const { escapeHtml } = require('../../lib/html');
-const { requireAnyPermission, isOwnerRequest } = require('../../middleware/auth');
+const { requireAnyPermission, holdsOwnerPowers, isOwnerAddress, isOwnerRequest } = require('../../middleware/auth');
 
 const router = Router();
 
@@ -72,7 +73,7 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
   // onboard staff, not the right to create an account that can take the tenant
   // over. Checked before any connection is taken.
   const requestedRole = String(role || 'other').toUpperCase();
-  if ((!req.isSuperAdmin || !isOwnerRequest(req)) && ['ADMIN', 'MANAGER'].includes(requestedRole)) {
+  if ((!req.isSuperAdmin || !holdsOwnerPowers(req)) && ['ADMIN', 'MANAGER'].includes(requestedRole)) {
     return res.status(403).json({
       error: 'إنشاء حساب دخول بصلاحية مدير أو أدمن يحتاج صلاحية المالك',
       code: 'OWNER_REQUIRED_FOR_PRIVILEGED_ROLE',
@@ -144,7 +145,11 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
       if (row && row.tenant_id !== tenantId) {
         return refuse(403, { error: 'Staff id belongs to another tenant', code: 'STAFF_TENANT_MISMATCH' });
       }
-      if (row && (!req.isSuperAdmin || !isOwnerRequest(req))) {
+      // the owner's own file is the owner's alone, whoever holds the owner's powers
+      if (row && isOwnerAddress(row.email) && !isOwnerRequest(req)) {
+        return refuse(403, { error: 'ملف المالك للمالك بس', code: 'OWNER_FILE' });
+      }
+      if (row && (!req.isSuperAdmin || !holdsOwnerPowers(req))) {
         if (['admin', 'manager'].includes(String(row.role || '').toLowerCase())) {
           return refuse(403, {
             error: 'تعديل حساب مدير يحتاج صلاحية المالك',
@@ -473,6 +478,7 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
          firstPayment.note ? String(firstPayment.note).slice(0, 2000) : null, firstPaymentStatus, req.staffRecord?.id || null,
          signerName(req), tenantId, paymentBranch, paymentBranchId, courseExpected]
       );
+      await stampPaymentNumber(conn, { tenantId, paymentId: paymentId, amount: amount });
       if (firstPaymentStatus === 'paid') {
         const journalId = await postPaymentJournal({
           paymentId, amount, currency, payType: 'COURSE',

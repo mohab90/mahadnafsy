@@ -60,6 +60,9 @@ export interface PaymentDraft {
   /** «اسم العميل الحقيقي عربي ثلاثي … بالانجليزي … تاكيد علي رقم التليفون». */
   nameAr?: string;
   nameEn?: string;
+  /** The course's start and end dates a NEW additional certificate states — required (23 Nov 2026), checked by the server too. */
+  courseStartDate?: string;
+  courseEndDate?: string;
   phoneConfirmed?: boolean;
   /** «رقمين لنفس العميل»: the second number of a client made with the booking. */
   phone2?: string;
@@ -118,6 +121,8 @@ export const blankPaymentDraft = (opts?: {
   tierDiscountPct: 0,
   nameAr: '',
   nameEn: '',
+  courseStartDate: '',
+  courseEndDate: '',
   phoneConfirmed: false,
   itemTitle: '',
 });

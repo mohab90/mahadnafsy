@@ -22,7 +22,7 @@ function fakeDb() {
       const flat = String(sql).replace(/\s+/g, ' ').trim();
       calls.push(flat);
       const key = `${params[0]}|${params[1]}`;
-      if (/^INSERT IGNORE INTO receipt_counters/.test(flat)) { if (!counters.has(key)) counters.set(key, 0); return [{}]; }
+      if (/^INSERT INTO receipt_counters/.test(flat)) { if (!counters.has(key)) counters.set(key, 0); return [{}]; }
       if (/^SELECT last_no FROM receipt_counters/.test(flat)) return [[{ last_no: counters.get(key) }]];
       if (/^UPDATE receipt_counters SET last_no = \?/.test(flat)) { counters.set(`${params[1]}|${params[2]}`, params[0]); return [{}]; }
       return [[]];

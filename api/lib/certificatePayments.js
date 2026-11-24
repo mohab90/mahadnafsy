@@ -7,6 +7,7 @@ const { certificateKey, certificatePrices, setItemMoney } = require('./itemMoney
 const { logClientEvent } = require('./clientHistory');
 const { withFreshCode } = require('./certificateCodes');
 const { certificateName, isEnglish } = require('./certificateEnglish');
+const { assertCertificateRequestDetails } = require('./certificateRequestDetails');
 const { trackOfCourse, trackRequestOf, ONE_PER_TRACK } = require('./trackCertificates');
 
 // What a certificate costs: the figure the desk typed (the dialog fills in the
@@ -98,16 +99,18 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
       throw Object.assign(new Error(ONE_PER_TRACK.body.error), { statusCode: ONE_PER_TRACK.status, code: ONE_PER_TRACK.body.code });
     }
     const courseOrTrack = courseId || bundleId;
+    let details = null;
     const nameEn = certificateName(payment.name_en) || certificateName(client?.name_en);
     if (options.requireDetails) {
       if (!courseOrTrack) throw needed('اختار الكورس (أو المسار) اللي الشهادة بتاعته', 'CERTIFICATE_COURSE_REQUIRED');
-      if (!nameEn) throw needed('اكتب اسم العميل بالإنجليزي — الشهادة بتتطبع بالإنجليزي', 'ENGLISH_NAME_REQUIRED');
+      // the English name (Latin, two words at least) and the course's two dates, checked as the desk's form says (lib/certificateRequestDetails.js)
+      details = assertCertificateRequestDetails({ nameEn, startDate: payment.course_start_date, endDate: payment.course_end_date });
     }
     const price = await certificatePrice(db, tenantId, { stated: payment.price, type: requestedType, currency, nationality }) || (isInstallment ? null : amount);
     await withFreshCode(code => db.query(
       `INSERT INTO certificate_requests
-         (id, certificate_code, subscriber_id, course_id, bundle_id, type, status, price, paid_amount, currency, note, tenant_id, requested_at, name_ar, name_en, nationality)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         (id, certificate_code, subscriber_id, course_id, bundle_id, type, status, price, paid_amount, currency, note, tenant_id, requested_at, name_ar, name_en, nationality, course_start_date, course_end_date)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         // The course, or the track when it was paid on one (course_id is a foreign key to courses, so a track has its own column).
         requestId, code, payment.subscriber_id, courseId, bundleId, requestedType,
@@ -117,8 +120,10 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
         // row, and String(Date).slice(0, 10) is «Mon Oct 12», not a date.
         cairoDayOf(payment.date) || cairoToday(),
         certificateNameOf(client?.name),
-        nameEn,
+        details?.nameEn || nameEn,
         nationality,
+        details?.startDate || null,
+        details?.endDate || null,
       ]
     ));
     // The name goes to the client's file too when it has none, as the certificate form does.

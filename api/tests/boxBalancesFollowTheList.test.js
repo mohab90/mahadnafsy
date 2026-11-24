@@ -15,7 +15,7 @@ const { currentBalances } = require('../lib/boxBalances');
 
 const db = {
   async query(sql) {
-    if (/FROM box_aliases/.test(sql)) return [[]];
+    if (/FROM box_aliases/.test(sql) || /FROM incoming_transfers/.test(sql)) return [[]];
     if (/FROM box_balances/.test(sql)) {
       return [[
         { method: 'فودافون كاش 4645', currency: 'SAR', opening_amount: 100, baseline_at: null },

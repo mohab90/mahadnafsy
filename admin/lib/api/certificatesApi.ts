@@ -16,7 +16,9 @@ export const certificatesApi = {
   listExtraRequests: (limit = 2000) => apiFetch<ExtraRequestRow[]>(`/admin/extra-requests?limit=${limit}`, {}, A),
   /** «زر تعديل للشهادات» — the name, type, course, money, box and notes of one request. */
   updateCertificateDetails: (id: string, body: AR) => put(`/admin/certificate-requests/${encodeURIComponent(id)}/details`, body),
-  updateCertificateRequest: (id: string | number, status: string, notes?: string) =>
-    patch(`/admin/certificate-requests/${id}`, { status, notes }),
+  updateCertificateRequest: (id: string | number, status: string, notes?: string, shipping?: { address: string; governorate: string; date: string }) =>
+    patch(`/admin/certificate-requests/${id}`, { status, notes, ...(shipping ? { shipping } : {}) }),
+  /** «شركة الشحن»: the sheet of certificates sent to shipping (the server filters, counts and pages; `all=1` is the whole match for the export). */
+  getShippingSheet: (query: Record<string, string>) => apiFetch<AR>(`/admin/certificate-requests/shipping?${new URLSearchParams(query)}`, {}, A),
   deleteCertificateRequest: (id: string | number) => del(`/admin/certificate-requests/${id}`),
 };

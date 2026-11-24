@@ -37,7 +37,7 @@ async function clean() {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
   }
 }
-const create = (subscriberId, body = {}) => call('post', '/api/admin/certificate-requests', { body: { subscriberId, courseId: 'co-cr-1', type: 'INSTITUTE', ...body } });
+const create = (subscriberId, body = {}) => call('post', '/api/admin/certificate-requests', { body: { subscriberId, courseId: 'co-cr-1', type: 'INSTITUTE', nameEn: 'Mona Ali Hassan', courseStartDate: '2026-01-01', courseEndDate: '2026-02-01', ...body } });
 const patch = (id, body, staff) => call('patch', '/api/admin/certificate-requests/:id', { params: { id }, body, staff });
 const row = async id => (await pool.query('SELECT status, price, paid_amount, collection_party, admin_note FROM certificate_requests WHERE id=?', [id]))[0][0];
 
@@ -95,11 +95,12 @@ test('a request reaches the delivery stages only when paid in full, along allowe
   assert.equal(noCourseMoney.statusCode, 409);
   assert.equal(noCourseMoney.body.code, 'COURSE_NOT_PAID_ENOUGH');
   await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, amount_egp, currency, status, payment_type, date) VALUES ('p-cr-course-a', ?, 'sub-cr-a', 'co-cr-1', 2800, 2800, 'EGP', 'paid', 'COURSE', NOW())", [T]);
-  assert.equal((await patch(request.id, { status: 'SHIPPED' })).statusCode, 200, 'paid in full');
+  const shipping = { address: '12 شارع الهرم، الجيزة، الدور الثالث', governorate: 'الجيزة' };
+  assert.equal((await patch(request.id, { status: 'SHIPPED', shipping })).statusCode, 200, 'paid in full');
   assert.equal((await row(request.id)).status, 'SHIPPED');
   const [events] = await pool.query("SELECT label FROM activity_logs WHERE tenant_id=? AND action='certificate_status'", [T]);
   assert.equal(events.length, 1, 'the move is in the client\'s history');
-  assert.equal((await patch(request.id, { status: 'SHIPPED', price: 900 })).statusCode, 409, 'the price is fixed once it is paid');
+  assert.equal((await patch(request.id, { status: 'SHIPPED', price: 900, shipping })).statusCode, 409, 'the price is fixed once it is paid');
   assert.equal((await patch(request.id, { status: 'DELIVERED', notes: 'استلمت' })).statusCode, 200);
   assert.equal((await row(request.id)).admin_note, 'استلمت');
 

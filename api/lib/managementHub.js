@@ -335,7 +335,7 @@ async function certificates(tenantId, r) {
     pipeline: [
       { key: 'waiting', label: 'مستنية سعر أو دفع', count: sum('PENDING', 'PRICED') },
       { key: 'working', label: 'اتدفعت وتحت التنفيذ', count: sum('PAID', 'IN_PROGRESS', 'NOT_SENT') },
-      { key: 'shipping', label: 'اتصدرت وفي الشحن', count: sum('ISSUED', 'SHIPPED', 'AT_BRANCH') },
+      { key: 'shipping', label: 'اتصدرت وفي الشحن', count: sum('ISSUED', 'IN_WAREHOUSE', 'SHIPPED', 'AT_BRANCH') },
       { key: 'delivered', label: 'اتسلمت', count: sum('DELIVERED') },
     ],
   };

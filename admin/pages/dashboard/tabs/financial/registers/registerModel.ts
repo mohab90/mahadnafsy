@@ -6,6 +6,9 @@ export type RegisterRow = {
   /** «الدقي» / «التجمع» when `number` is that branch's own receipt number, else null. */
   receiptBranch?: string | null;
   operationNo?: number | null;
+  /** «إيراد رقم» / «صرف رقم»: the institute-wide receipt numbers (api/lib/receiptNumbers.js), one run for money in and one for money paid out. */
+  incomeNo?: number | null;
+  disbursementNo?: number | null;
   date: string;
   amount: number;
   currency: string;
@@ -36,6 +39,10 @@ export type Register = { rows: RegisterRow[]; total: number; totalEgp: number; f
 export const PAGE_SIZE = 50;
 export const STATUS_LABEL: Record<string, string> = { paid: 'مؤكدة', pending: 'قيد المراجعة', refunded: 'مستردة', failed: 'فاشلة' };
 export const fmt = (value: number) => Math.round(value).toLocaleString('ar-EG-u-nu-latn');
+/** «إيراد 12» or «صرف 7»; empty for a row recorded before the numbers existed. */
+export const institutionReceiptLabel = (row: { incomeNo?: number | null; disbursementNo?: number | null }) =>
+  (row.incomeNo != null ? `إيراد ${row.incomeNo}` : row.disbursementNo != null ? `صرف ${row.disbursementNo}` : '');
+
 export const paymentNumber = (n: number | null, branch?: string | null) => (n == null ? '—' : branch ? `${branch} #${n}` : `#${n}`);
 
 export type RegisterFilters = {

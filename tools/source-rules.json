@@ -14691,7 +14691,7 @@
    {
     "file": "api/routes/admin-operations.js",
     "must": {
-     "source": "box_method, idempotency_key, created_at\\)\\s+VALUES \\(\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,NOW\\(\\)\\)",
+     "source": "box_method, idempotency_key, disbursement_no, created_at\\)\\s+VALUES \\(\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,\\?,NOW\\(\\)\\)",
      "flags": ""
     }
    },
@@ -20165,7 +20165,7 @@
    {
     "file": "admin/pages/dashboard/tabs/cert-requests/certRequestModel.ts",
     "must": {
-     "source": "shipped: +\\{ label: 'اتشحنت'",
+     "source": "shipped: +\\{ label: 'في الشحن'",
      "flags": ""
     }
    },

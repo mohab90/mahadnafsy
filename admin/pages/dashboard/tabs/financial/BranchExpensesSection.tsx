@@ -35,6 +35,8 @@ export default function BranchExpensesSection({ branch, notify }: { branch: 'DAQ
       setExpenseBranchFilter={expense.setExpenseBranchFilter}
       expenseDateFrom={expense.expenseDateFrom}
       setExpenseDateFrom={expense.setExpenseDateFrom}
+      expenseNumber={expense.expenseNumber}
+      setExpenseNumber={expense.setExpenseNumber}
       expenseDateTo={expense.expenseDateTo}
       setExpenseDateTo={expense.setExpenseDateTo}
       filteredExpenses={expensePage.rows}

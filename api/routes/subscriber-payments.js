@@ -8,6 +8,7 @@ const router  = express.Router();
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
 const { queuePaymentReceipt } = require('../lib/paymentReceipt');
+const { assertRegisteredBox } = require('../lib/boxCatalog');
 const { sanitize } = require('../lib/helpers');
 const { createNotification } = require('../lib/notification');
 const { notifyPaymentOutcome } = require('../lib/paymentNotices');
@@ -19,7 +20,7 @@ const { convertLeadOfPayment, markLeadPaymentSent } = require('../lib/leadState'
 const { enqueueFinanceEvent } = require('../lib/financeOutbox');
 const { enqueueEmailSequence } = require('../lib/emailSequence');
 const { cleanPhotoLinks } = require('../lib/googleDrive');
-const { nextReceiptNo, receiptSeriesOf } = require('../lib/receiptNumbers');
+const { nextReceiptNo, receiptSeriesOf, stampPaymentNumber } = require('../lib/receiptNumbers');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope } = require('../middleware/auth');
 const { cairoDayOf, cairoToday } = require('../lib/dates');
 const { branchIdForBranch, branchForId } = require('../lib/branches');
@@ -126,6 +127,7 @@ router.get('/api/admin/payment-boxes', requireAuth, requireAdminOrStaff, require
 async function recordSubscriberPayment(req, res) {
   let conn;
   let receiptNo = null;
+  let incomeNo = null;
   let planItem = null;
   let planBefore = null;
   try {
@@ -462,6 +464,10 @@ async function recordSubscriberPayment(req, res) {
     // Asked as paid by someone who could settle it, the method is still required even though only cash is stored settled now.
     if ((isPaid || (requestedStatus === 'paid' && canApprovePayment)) && !resolvedMethod) {
       return res.status(400).json({ error: 'لازم تحدد طريقة الدفع قبل ما تأكد السداد. من غيرها مش هيبقى معروف الفلوس وصلت إزاي.' });
+    }
+    // «فقط اتعامل مع الخزن المسجله»: a payment into a box that is not on the institute's list, or in a currency that box does not hold, is refused.
+    if (resolvedMethod) {
+      try { await assertRegisteredBox(pool, paymentTenantId, resolvedMethod, paymentCurrency); } catch (error) { if (error.status) return res.status(error.status).json({ error: error.message, code: error.code }); throw error; }
     }
     const courseId = payment.courseId || payment.course_id || null;
     const bundleId = payment.bundleId || payment.bundle_id || null;
@@ -905,6 +911,8 @@ async function recordSubscriberPayment(req, res) {
         course_id: courseId,
         bundle_id: bundleId,
         name_en: sanitize(payment.nameEn || payment.name_en || '', 120) || null,
+        course_start_date: String(payment.courseStartDate || payment.course_start_date || '').slice(0, 10) || null,
+        course_end_date: String(payment.courseEndDate || payment.course_end_date || '').slice(0, 10) || null,
         amount: paymentAmount,
         currency: paymentCurrency,
         date: resolvedDate,
@@ -955,6 +963,7 @@ async function recordSubscriberPayment(req, res) {
         receiptNo,
       ]
     );
+    incomeNo = await stampPaymentNumber(conn, { tenantId: paymentTenantId, paymentId: id, amount: paymentAmount });
 
     // The pictures asked for with a certificate or a carnet (lib/googleDrive.js):
     // only their Drive LINKS are kept, on the client's file, and a later request
@@ -1217,6 +1226,8 @@ async function recordSubscriberPayment(req, res) {
       approvalRequired: storedStatus === 'pending',
       // What the printed receipt carries, for a branch that numbers them.
       ...(receiptNo ? { receiptNo, receiptBranch: receiptSeriesOf(paymentBranch) } : {}),
+      // «إيراد رقم»: the institute-wide income receipt number of every payment (lib/receiptNumbers.js nextIncomeNo).
+      incomeNo,
       ...(housed ? { housed } : {}),
     });
   } catch (e) {

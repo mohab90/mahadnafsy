@@ -103,7 +103,7 @@ function registerWhere(query, { base, baseParams }, channels) {
     const clauses = ['s.name LIKE ?', 's.client_code LIKE ?', 'p.transaction_id LIKE ?', 'p.sender_name LIKE ?', 'p.from_account LIKE ?', 'p.item_title LIKE ?', 'c.title LIKE ?', 'c.title_ar LIKE ?', 'b.title LIKE ?'];
     const values = [like, like, like, like, like, like, like, like, like];
     // «#1234» or a bare number is the operation number.
-    if (/^#?\d+$/.test(q)) { clauses.push('(p.payment_no = ? OR p.receipt_no = ?)'); values.push(Number(digits), Number(digits)); }
+    if (/^#?\d+$/.test(q)) { clauses.push('(p.payment_no = ? OR p.receipt_no = ? OR p.income_no = ? OR p.disbursement_no = ?)'); values.push(Number(digits), Number(digits), Number(digits), Number(digits)); }
     if (digits.length >= 8) { clauses.push('s.phone IN (?)'); values.push([...new Set([digits, ...identitySpellings(digits)])]); }
     where += ` AND (${clauses.join(' OR ')})`;
     params.push(...values);
@@ -111,7 +111,7 @@ function registerWhere(query, { base, baseParams }, channels) {
   return { where, params };
 }
 
-const REGISTER_COLUMNS = `p.id, p.payment_no, p.receipt_no, p.date, p.created_at, p.amount, p.currency, p.amount_egp, p.payment_type, p.payment_method,
+const REGISTER_COLUMNS = `p.id, p.payment_no, p.receipt_no, p.income_no, p.disbursement_no, p.date, p.created_at, p.amount, p.currency, p.amount_egp, p.payment_type, p.payment_method,
                   p.transaction_id, p.from_account, p.sender_name, p.proof_url, p.status, p.note, p.source, p.is_installment, p.branch,
                   ${SERVICE_SQL} AS service,
                   p.subscriber_id, s.name AS client_name, s.client_code, s.phone AS client_phone,
@@ -126,6 +126,9 @@ function registerRow(r) {
     receiptBranch: r.receipt_no != null ? (r.branch === 'TAGAMOA' ? 'التجمع' : 'الدقي') : null,
     branch: r.branch || null,
     operationNo: r.payment_no != null ? Number(r.payment_no) : null,
+    // the institute-wide receipt numbers: income («إيراد») for money in, disbursement («صرف») for a refund paid out (lib/receiptNumbers.js)
+    incomeNo: r.income_no != null ? Number(r.income_no) : null,
+    disbursementNo: r.disbursement_no != null ? Number(r.disbursement_no) : null,
     date: r.date,
     amount: Number(r.amount),
     currency: r.currency,

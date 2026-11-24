@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const { stampPaymentNumber } = require('../../lib/receiptNumbers');
 const { assertReferenceFree } = require('../../lib/transactionReference');
 const router = express.Router();
 const logger = require('../../lib/logger');
@@ -75,6 +76,7 @@ router.post('/api/admin/backfill-payments', requireAuth, requireAdmin, async (re
            item.transactionId || null, item.isInstallment ? 1 : 0, date, item.note || null,
            tenantId, subscriber.branch || 'ONLINE_EGYPT', subscriber.branch_id || 'branch-other', 'crm_backfill']
         );
+        await stampPaymentNumber(conn, { tenantId, paymentId: item.id, amount: amount });
         const journalId = await postPaymentJournal({
           paymentId: item.id, amount, currency: item.currency || 'EGP', payType: paymentType,
           date, actor: req.user?.email || 'backfill', tenantId,

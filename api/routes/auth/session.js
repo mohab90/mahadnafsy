@@ -358,7 +358,7 @@ router.get('/api/auth/me', requireAuth, requireDb, async (req, res) => {
     if (isAdmin || staffPermissions) {
       try {
         canDelete = await deleteRights.canDelete(req);
-        canManageDeleteRights = await deleteRights.isDeleteOwner(req);
+        canManageDeleteRights = await deleteRights.isDeleteManager(req);
         canDeleteMoney = await deleteRights.canDeleteMoneyRecords(req);
       } catch (error) { logger.warn('[auth/me] delete rights unavailable', { error: error.message }); }
     }

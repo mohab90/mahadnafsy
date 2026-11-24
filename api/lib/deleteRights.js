@@ -195,6 +195,14 @@ async function isDeleteOwner(req, db = pool) {
   return String(staff?.role || '').toLowerCase() === 'admin';
 }
 
+/** Whether this request may change WHO may delete: the owner, and an ADMIN-role account (23 Nov 2026). Deleting itself is still decided by canDelete (the saved list). */
+async function isDeleteManager(req, db = pool) {
+  if (await isDeleteOwner(req, db)) return true;
+  if (!req?.user) return false;
+  const staff = await callerStaff(req, db);
+  return String(staff?.role || '').toLowerCase() === 'admin';
+}
+
 /** May this request delete? The owner always; anyone else only from the list. */
 async function canDelete(req, { db = pool } = {}) {
   if (!req?.user) return false;
@@ -309,6 +317,7 @@ module.exports = {
   deleteRightsGuard,
   exemptionFor,
   invalidateDeleteRights,
+  isDeleteManager,
   isDeleteOwner,
   refusalMessage,
   requireMoneyDeleteRight,

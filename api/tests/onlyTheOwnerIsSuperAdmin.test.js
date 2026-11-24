@@ -25,7 +25,8 @@ test('the owner is the owner, a manager and an admin are not', () => {
 
 test('every place that guards an administrator\'s account asks for the owner, not only for full access', () => {
   for (const [rel, count] of [['routes/staff.js', 2], ['routes/auth/staffAccounts.js', 2], ['routes/hr/talent.js', 1]]) {
-    const hits = read(rel).match(/!isOwnerRequest\(req\)/g) || [];
+    // the owner, and (23 Nov 2026) an ADMIN-role account: holdsOwnerPowers, which asks isOwnerRequest first and never admits a manager
+    const hits = read(rel).match(/!holdsOwnerPowers\(req\)/g) || [];
     assert.equal(hits.length, count, rel);
   }
 });

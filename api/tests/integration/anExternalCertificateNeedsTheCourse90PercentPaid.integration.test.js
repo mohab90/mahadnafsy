@@ -80,7 +80,7 @@ test('each request carries two indicators: the course paid ✓/✗ with its perc
 });
 
 test('a new request by an employee needs the client\'s English name and the course; with them it carries both', { skip }, async () => {
-  const payment = (extra = {}) => ({ id: `c90-pay-${Math.random().toString(36).slice(2, 7)}`, subscriber_id: 'c90-c', amount: 300, currency: 'EGP', date: new Date(), cert_type: 'AIN_SHAMS', price: 300, ...extra });
+  const payment = (extra = {}) => ({ id: `c90-pay-${Math.random().toString(36).slice(2, 7)}`, subscriber_id: 'c90-c', amount: 300, currency: 'EGP', date: new Date(), cert_type: 'AIN_SHAMS', price: 300, course_start_date: '2026-01-01', course_end_date: '2026-02-01', ...extra });
   const apply = (extra, options = { requireDetails: true }) => certificatePayments.applyCertificatePayment({ ...payment(extra), certificate_request_id: `c90-new-${Math.random().toString(36).slice(2, 7)}` }, pool, T, options);
 
   await assert.rejects(apply({ course_id: 'c90-course' }), error => error.code === 'ENGLISH_NAME_REQUIRED' && /بالإنجليزي/.test(error.message), 'no English name anywhere');
@@ -117,8 +117,9 @@ test('an old request with no course shows the course its payment names, else the
 // 18 Nov 2026 (stage-2 suggestion 15): «رجوع خطوة» takes a started request one step back, and «العميل استلم» is the last step.
 test('a request can be taken back a step along the flow up to «العميل استلم», and going back is never held to the 90%', { skip }, async () => {
   await request('c90-back', 'c90-a', { status: 'DELIVERED', type: 'BACK' });
-  for (const [to, expected] of [['shipped', 'SHIPPED'], ['at_branch', 'AT_BRANCH'], ['issued', 'ISSUED'], ['in_progress', 'IN_PROGRESS'], ['paid', 'PAID']]) {
-    const moved = await call('patch', '/api/admin/certificate-requests/:id', { params: { id: 'c90-back' }, body: { status: to } });
+  for (const [to, expected] of [['shipped', 'SHIPPED'], ['at_branch', 'AT_BRANCH'], ['in_warehouse', 'IN_WAREHOUSE'], ['issued', 'ISSUED'], ['in_progress', 'IN_PROGRESS'], ['paid', 'PAID']]) {
+    // «في الشحن» takes the client's address and governorate
+    const moved = await call('patch', '/api/admin/certificate-requests/:id', { params: { id: 'c90-back' }, body: { status: to, ...(to === 'shipped' ? { shipping: { address: '12 شارع الهرم، الجيزة، الدور الثالث', governorate: 'الجيزة' } } : {}) } });
     assert.equal(moved.statusCode, 200, `${to}: ${JSON.stringify(moved.body)}`);
     assert.equal((await pool.query("SELECT status FROM certificate_requests WHERE id='c90-back'"))[0][0].status, expected);
   }

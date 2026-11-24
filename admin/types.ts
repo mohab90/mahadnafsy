@@ -918,6 +918,8 @@ export interface ExpenseItem {
   staffName?: string | null; // «القائم بالعملية» — who entered it
   /** «رقم العملية» of a Dokki / Tagamoa expense: 1, 2, 3 … per branch; null for an online one. */
   expenseNo?: number | null;
+  /** «صرف رقم»: the institute-wide disbursement receipt number of every expense. */
+  disbursementNo?: number | null;
   receiptBranch?: string | null;
   createdAt: string;
   title?: string;

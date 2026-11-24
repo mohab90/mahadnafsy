@@ -69,7 +69,7 @@ test('opening a request needs a client, a course, a known type and a known natio
 });
 
 test('a request needs a client with a full enrolment and a finished course, and not another open request of the same type', async () => {
-  const body = { subscriberId: 's-1', courseId: 'c-1', type: 'ain_shams', nationality: 'EGYPTIAN' };
+  const body = { subscriberId: 's-1', courseId: 'c-1', type: 'ain_shams', nationality: 'EGYPTIAN', nameEn: 'Mona Ali Hassan', courseStartDate: '2026-01-01', courseEndDate: '2026-02-01' };
   answerWith([[/FROM subscribers s\s+JOIN enrollments e/, []]]);
   const notEligible = await run(router, 'POST', LIST, { as: DESK, body, harness: h });
   assert.equal(notEligible.status, 409);
@@ -86,7 +86,7 @@ test('a request needs a client with a full enrolment and a finished course, and 
 
 test('the price is the tenant\'s list in the currency of the client\'s group, as a number; a typed price wins and must not be negative', async () => {
   const eligible = [/FROM subscribers s\s+JOIN enrollments e/, [{ id: 's-1' }]];
-  const open = body => run(router, 'POST', LIST, { as: DESK, body: { subscriberId: 's-1', courseId: 'c-1', type: 'ain_shams', ...body }, harness: h });
+  const open = body => run(router, 'POST', LIST, { as: DESK, body: { subscriberId: 's-1', courseId: 'c-1', type: 'ain_shams', nameEn: 'Mona Ali Hassan', courseStartDate: '2026-01-01', courseEndDate: '2026-02-01', ...body }, harness: h });
 
   answerWith([eligible]);
   const egyptian = await open({ nationality: 'EGYPTIAN' });
@@ -115,7 +115,7 @@ test('the price is the tenant\'s list in the currency of the client\'s group, as
 
 test('a request of a type the price list does not cover is opened pending, with no price invented', async () => {
   answerWith([[/FROM subscribers s\s+JOIN enrollments e/, [{ id: 's-1' }]]]);
-  const res = await run(router, 'POST', LIST, { as: DESK, body: { subscriberId: 's-1', courseId: 'c-1', type: 'INSTITUTE', nationality: 'EGYPTIAN' }, harness: h });
+  const res = await run(router, 'POST', LIST, { as: DESK, body: { subscriberId: 's-1', courseId: 'c-1', type: 'INSTITUTE', nationality: 'EGYPTIAN', nameEn: 'Mona Ali Hassan', courseStartDate: '2026-01-01', courseEndDate: '2026-02-01' }, harness: h });
   assert.equal(res.status, 201);
   assert.equal(res.body.status, 'pending');
   assert.ok(res.body.price === null || res.body.price === 0 || res.body.price === undefined);

@@ -41,8 +41,9 @@ export function useExpenseState(opts: {
   const [expenseCategoryFilter, setExpenseCategoryFilter] = useRememberedState<string>(filterKey('category'), 'all');
   // 19 Nov 2026: the main books filter their expenses by branch too (a branch's books are that branch already).
   const [expenseBranchFilter, setExpenseBranchFilter] = useRememberedState(filterKey('branch'), '');
+  const [expenseNumber, setExpenseNumber] = useRememberedState(filterKey('number'), '');
   const expensePage = useExpensesPage({
-    branch: branchFilter || expenseBranchFilter, category: expenseCategoryFilter, from: expenseDateFrom, to: expenseDateTo,
+    branch: branchFilter || expenseBranchFilter, category: expenseCategoryFilter, from: expenseDateFrom, to: expenseDateTo, number: expenseNumber,
     enabled: financialSubTab === 'expenses' || financialSubTab === 'overview' || financialSubTab === 'pl',
     pageSize: financialSubTab === 'expenses' ? 100 : 1,
   });
@@ -63,6 +64,6 @@ export function useExpenseState(opts: {
   return {
     expenseCategories, expenseDraft, setExpenseDraft, editingExpenseId, setEditingExpenseId, isExpenseFormOpen, setIsExpenseFormOpen,
     expenseDateFrom, setExpenseDateFrom, expenseDateTo, setExpenseDateTo, expenseCategoryFilter, setExpenseCategoryFilter,
-    expenseBranchFilter, setExpenseBranchFilter, expensePage, expenseBranch, openExpenseForm, saveAndReload,
+    expenseBranchFilter, setExpenseBranchFilter, expenseNumber, setExpenseNumber, expensePage, expenseBranch, openExpenseForm, saveAndReload,
   };
 }
