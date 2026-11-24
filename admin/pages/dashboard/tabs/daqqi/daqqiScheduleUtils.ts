@@ -21,14 +21,42 @@ export const blankDaqqiDraft = (): DaqqiDraftType => ({
   timeSlot: 'مساءً' as DaqqiTimeSlot,
 });
 
-export const calcCurrentLecture = (startDate: string, postponedWeeks?: string[]): number => {
-  if (!startDate) return 1;
-  const start = new Date(startDate);
-  const today = new Date(cairoDateOnly());
-  const daysDiff = Math.floor((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-  const weeksElapsed = Math.max(0, Math.floor(daysDiff / 7));
-  return Math.max(1, weeksElapsed + 1 - (postponedWeeks?.length || 0));
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Calendar days as UTC midnights: a day-only date has no zone to drift in, and
+// cairoDateOnly of a UTC midnight names that same day.
+const isoDay = (at: number) => cairoDateOnly(at);
+const dayAt = (value?: string | null) => (value ? Date.parse(String(value).slice(0, 10)) : NaN);
+const mondayOf = (at: number) => at - ((new Date(at).getUTCDay() + 6) % 7) * DAY_MS;
+
+/** The postponed weeks as Monday keys; a Sunday key (filed by the old UTC week key) is the Monday after it. */
+const postponedMondays = (postponedWeeks?: string[]): Set<string> => new Set((postponedWeeks || [])
+  .map(dayAt)
+  .filter(Number.isFinite)
+  .map(at => isoDay(new Date(at).getUTCDay() === 0 ? at + DAY_MS : mondayOf(at))));
+
+/**
+ * The lecture a round is on: the lectures HELD up to today — one a week from
+ * the start date, a postponed week not counted and not moving the course on —
+ * 1 while the first is still to come. Counted as the server counts it
+ * (api/lib/daqqiLecture.js lectureToday); the schedule reads the server's
+ * figure (round.lecture) and this only stands in when a row has none.
+ */
+export const calcCurrentLecture = (startDate: string, postponedWeeks?: string[], today: string = cairoDateOnly()): number => {
+  const start = dayAt(startDate);
+  if (!Number.isFinite(start)) return 1;
+  const days = Math.floor((dayAt(today) - start) / DAY_MS);
+  if (days < 0) return 1;
+  const postponed = postponedMondays(postponedWeeks);
+  let held = 0;
+  for (let week = 0; week <= Math.floor(days / 7); week++) {
+    if (!postponed.has(isoDay(mondayOf(start + week * 7 * DAY_MS)))) held += 1;
+  }
+  return Math.max(1, held);
 };
+
+/** The round's lecture as the server sent it, or counted here for a row without it. */
+export const roundLecture = (round: Pick<DaqqiRound, 'startDate' | 'postponedWeeks' | 'lecture'>): number =>
+  typeof round.lecture === 'number' && round.lecture > 0 ? round.lecture : calcCurrentLecture(round.startDate, round.postponedWeeks);
 
 // This week's Monday in Cairo, the key a postponed week is stored under. Built
 // on the instant and formatted in UTC, it named Sunday between midnight and

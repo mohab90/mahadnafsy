@@ -42,7 +42,7 @@ const { getDaqqiAttendees, presentBySession } = require('../lib/daqqiAttendees')
 const { attachAttendeeMoney } = require('../lib/daqqiAttendeeMoney');
 const { assignToRoundReception, seatSubscriberInRound } = require('../lib/daqqiHousing');
 const { ymd } = require('../lib/helpers');
-const { lectureToday, nextSessionDate } = require('../lib/daqqiLecture');
+const { lectureToday, nextSessionDate, roundProgress, roundHeldLectures } = require('../lib/daqqiLecture');
 const { markRoundAttendance, unmarkRoundAttendance } = require('../lib/daqqiAttendanceMark');
 const { branchIdForBranch } = require('../lib/branches');
 const { inviteToRate } = require('../lib/selfRating');
@@ -50,6 +50,25 @@ const { inviteToRate } = require('../lib/selfRating');
 const { instructorNamesFor, mysqlWeekdayFromArabic, roundDayName } = require('../lib/daqqiSchedule');
 const { sqlCairoToday, cairoToday } = require('../lib/dates');
 const { isBranchDisabled, DISABLED_BRANCH_MESSAGE } = require('../lib/enabledBranches');
+
+/**
+ * The schedule's figures for one round, from the server (24 Nov 2026): the
+ * lecture it is on, the lectures held and the postponements. Only a held lecture
+ * counts — a postponed week is shown as a postponement and moves nothing on.
+ */
+function roundFigures(r, today) {
+  let postponed = [];
+  try { postponed = JSON.parse(r.postponed_weeks_json || '[]') || []; } catch { postponed = []; }
+  const progress = roundProgress(ymd(r.start_date), postponed, today);
+  const heldLectures = roundHeldLectures(r, today);
+  const closed = ['FINISHED', 'CANCELLED'].includes(String(r.status || '').toUpperCase());
+  return {
+    lecture: closed ? heldLectures : progress.started ? Math.max(1, progress.held) : 0,
+    heldLectures,
+    postponedLectures: progress.postponed,
+    postponedCount: progress.postponedTotal,
+  };
+}
 
 function sendRouteError(res, err) {
   if (res.headersSent) return;
@@ -318,7 +337,8 @@ router.get('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requireP
 
     const tsMap = { MORNING: 'صباحاً', NOON: 'ظهراً', EVENING: 'مساءً' };
     const lecturers = await instructorNamesFor(pool, req.tenantId, rounds);
-    const result = rounds.map(r => ({
+    const today = cairoToday();
+    const result = rounds.map(r => ({ ...roundFigures(r, today),
       id: r.id,
       code: r.code,
       branch: r.branch || 'DAQQI',
@@ -1014,7 +1034,7 @@ router.get('/api/admin/daqqi/attendance-report', requireAuth, requireAdminOrStaf
 
     const [rounds] = await pool.query(
       `SELECT id, code, course_id, instructor_name, reception_name,
-              day_of_week, start_date, time_slot, status, current_lecture
+              day_of_week, start_date, time_slot, status, current_lecture, postponed_weeks_json
        FROM daqqi_rounds
        WHERE tenant_id=?${roundsFilter(req).sql} ${statusFilter ? 'AND status = ?' : ''}
        ORDER BY start_date DESC LIMIT 300`,
@@ -1035,7 +1055,7 @@ router.get('/api/admin/daqqi/attendance-report', requireAuth, requireAdminOrStaf
     const tsMap = { MORNING: 'صباحاً', NOON: 'ظهراً', EVENING: 'مساءً' };
     const result = rounds.map(r => {
       const atts = attMap[r.id] || [];
-      const totalSessions = Number(r.current_lecture || 0);
+      const totalSessions = roundHeldLectures(r);
       return {
         id: r.id,
         code: r.code,
@@ -1079,7 +1099,7 @@ router.get('/api/admin/daqqi/attendance-export', requireAuth, requireAdminOrStaf
 
     const [rounds] = await pool.query(
       `SELECT id, code, course_id, instructor_name, reception_name,
-              day_of_week, start_date, time_slot, status, current_lecture
+              day_of_week, start_date, time_slot, status, current_lecture, postponed_weeks_json
        FROM daqqi_rounds
        WHERE tenant_id=?${roundsFilter(req).sql} ${statusFilter ? 'AND status = ?' : ''}
        ORDER BY start_date DESC LIMIT 300`,
@@ -1105,7 +1125,7 @@ router.get('/api/admin/daqqi/attendance-export', requireAuth, requireAdminOrStaf
     rows.push(headers);
 
     for (const r of rounds) {
-      const total = Number(r.current_lecture || 0);
+      const total = roundHeldLectures(r);
       const statusAr = { NEW: 'جديدة', ACTIVE: 'نشطة', FINISHED: 'منتهية' }[r.status] || r.status;
       const atts = attMap[r.id] || [];
       if (!atts.length) {
@@ -1134,7 +1154,7 @@ router.get('/api/admin/daqqi/attendance-monthly', requireAuth, requireAdminOrSta
     const months = Math.min(24, Math.max(1, Number(req.query.months) || 12));
 
     const [rounds] = await pool.query(
-      `SELECT id, reception_name, instructor_name, start_date, status, current_lecture
+      `SELECT id, reception_name, instructor_name, start_date, status, current_lecture, postponed_weeks_json
        FROM daqqi_rounds
        WHERE tenant_id=?${roundsFilter(req).sql} AND start_date >= DATE_SUB(${sqlCairoToday()}, INTERVAL ? MONTH)
        ORDER BY start_date DESC LIMIT 1000`,
@@ -1161,7 +1181,7 @@ router.get('/api/admin/daqqi/attendance-monthly', requireAuth, requireAdminOrSta
         revenue: 0, pctSum: 0, pctCount: 0, receptions: {},
       });
       const atts = attByRound[r.id] || [];
-      const sessions = Number(r.current_lecture || 0);
+      const sessions = roundHeldLectures(r);
       m.rounds += 1;
       m.attendees += atts.length;
       m.sessions += sessions;

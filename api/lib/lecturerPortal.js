@@ -9,6 +9,7 @@
 
 const { sqlCairoToday } = require('./dates');
 const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
+const { roundHeldLectures } = require('./daqqiLecture');
 
 const LECTURER_ROLES = Object.freeze(['instructor', 'trainer', 'consultant', 'expert']);
 
@@ -56,14 +57,14 @@ async function myCourses(db, { tenantId, staffId }) {
 /** The rounds of the lecturer's Dokki / Tagamoa courses that are theirs. */
 async function myRounds(db, { tenantId, staffId }) {
   const [rows] = await db.query(
-    `SELECT r.id, r.code, r.status, r.current_lecture, r.day_of_week, r.time_slot, r.branch,
+    `SELECT r.id, r.code, r.status, r.current_lecture, r.postponed_weeks_json, r.day_of_week, r.time_slot, r.branch,
             DATE_FORMAT(r.start_date, '%Y-%m-%d') AS start_date, c.title AS course_title,
             (SELECT COUNT(*) FROM daqqi_attendees a WHERE a.tenant_id=r.tenant_id AND a.round_id=r.id) AS attendees
        FROM daqqi_rounds r LEFT JOIN courses c ON c.id=r.course_id AND c.tenant_id=r.tenant_id
       WHERE r.tenant_id=? AND r.instructor_id=? ORDER BY (r.status='FINISHED'), r.start_date DESC LIMIT 100`,
     [tenantId, staffId]);
   return rows.map(row => ({
-    id: row.id, code: row.code, status: String(row.status || '').toLowerCase(), currentLecture: Number(row.current_lecture) || 0,
+    id: row.id, code: row.code, status: String(row.status || '').toLowerCase(), currentLecture: roundHeldLectures(row),
     day: row.day_of_week, slot: String(row.time_slot || '').toLowerCase(), branch: row.branch, startDate: row.start_date,
     courseTitle: row.course_title || '', attendees: Number(row.attendees) || 0,
   }));
@@ -137,7 +138,8 @@ async function studentsOf(db, { tenantId, staffId }) {
       WHERE e.tenant_id=? AND e.status='active' ORDER BY e.enrolled_at DESC LIMIT 300`,
     [staffId, tenantId]);
   const [housed] = await db.query(
-    `SELECT a.subscriber_id AS id, a.name, r.id AS round_id, r.code, r.current_lecture, a.attended_lectures, c.title AS course_title
+    `SELECT a.subscriber_id AS id, a.name, r.id AS round_id, r.code, r.status, r.start_date, r.current_lecture, r.postponed_weeks_json,
+            a.attended_lectures, c.title AS course_title
        FROM daqqi_attendees a
        JOIN daqqi_rounds r ON r.id=a.round_id AND r.tenant_id=a.tenant_id AND r.instructor_id=?
        LEFT JOIN courses c ON c.id=r.course_id AND c.tenant_id=r.tenant_id
@@ -154,7 +156,7 @@ async function studentsOf(db, { tenantId, staffId }) {
     })),
     rounds: housed.map(row => ({
       id: row.id, name: row.name || '', roundId: row.round_id, round: row.code, course: row.course_title || '',
-      attended: Number(row.attended_lectures) || 0, held: Number(row.current_lecture) || 0,
+      attended: Number(row.attended_lectures) || 0, held: roundHeldLectures(row),
     })),
     lives: lives.map(row => ({ id: row.id, title: row.title, at: row.scheduled_at, attended: Number(row.attended) || 0 })),
   };
@@ -221,10 +223,16 @@ const pct = (part, whole) => (Number(whole) > 0 ? Math.round((Number(part) / Num
  * to divide yet, never a made-up zero.
  */
 async function performanceOf(db, { tenantId, staffId, therapistId = null }) {
-  const [[attendance]] = await db.query(
-    `SELECT COALESCE(SUM(a.attended_lectures), 0) AS attended, COALESCE(SUM(r.current_lecture), 0) AS held
+  // Held lectures from the dates, a postponed week not counted (24 Nov 2026), per round, times its seats.
+  const [byRound] = await db.query(
+    `SELECT r.status, r.start_date, r.current_lecture, r.postponed_weeks_json,
+            COUNT(*) AS seats, COALESCE(SUM(a.attended_lectures), 0) AS attended
        FROM daqqi_attendees a JOIN daqqi_rounds r ON r.id=a.round_id AND r.tenant_id=a.tenant_id AND r.instructor_id=?
-      WHERE a.tenant_id=? AND r.status<>'FINISHED'`, [staffId, tenantId]);
+      WHERE a.tenant_id=? AND r.status<>'FINISHED' GROUP BY r.id`, [staffId, tenantId]);
+  const attendance = byRound.reduce((sum, row) => ({
+    attended: sum.attended + (Number(row.attended) || 0),
+    held: sum.held + roundHeldLectures(row) * (Number(row.seats) || 0),
+  }), { attended: 0, held: 0 });
   const [[retention]] = await db.query(
     `SELECT COUNT(*) AS clients, COALESCE(SUM(x.courses >= 2), 0) AS repeaters FROM (
         SELECT p.subscriber_id, COUNT(DISTINCT p.course_id) AS courses

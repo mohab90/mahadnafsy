@@ -4,21 +4,90 @@ const { cairoToday } = require('./dates');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Monday of the week a date falls in — the key a postponed week is stored under. */
+function weekMonday(dateOnly) {
+  const at = Date.parse(String(dateOnly || '').slice(0, 10));
+  if (!Number.isFinite(at)) return '';
+  const weekday = new Date(at).getUTCDay();
+  return new Date(at - ((weekday + 6) % 7) * DAY_MS).toISOString().slice(0, 10);
+}
+
 /**
- * The lecture a Dokki round is on today, counted as the Dokki team's schedule
- * counts it (admin daqqiScheduleUtils.calcCurrentLecture): one session a week
- * from the start date, a postponed week not counted. 0 = it has not started.
- *
- * Read from the dates, not daqqi_rounds.current_lecture: nothing moves that
- * column on, and every open round on production read 1 on 8 Oct 2026, the
- * ones that began in August included.
+ * The postponed weeks as Monday keys. The panel once filed a week postponed
+ * between midnight and 02:00 under the Sunday before (getCurrentWeekKey built
+ * on UTC), so a Sunday key is the Monday after it; any other date is its week.
+ */
+function postponedMondays(postponedWeeks) {
+  const keys = new Set();
+  for (const raw of Array.isArray(postponedWeeks) ? postponedWeeks : []) {
+    const at = Date.parse(String(raw || '').slice(0, 10));
+    if (!Number.isFinite(at)) continue;
+    keys.add(new Date(at).getUTCDay() === 0
+      ? new Date(at + DAY_MS).toISOString().slice(0, 10)
+      : weekMonday(String(raw).slice(0, 10)));
+  }
+  return keys;
+}
+
+/**
+ * How a round stands on a day, counting only the lectures that were HELD: one
+ * session a week from the start date, a week the desk postponed («اتأجلت») not
+ * counted and not moving the course on (24 Nov 2026). A week postponed ahead of
+ * today does not take a lecture off today's count, as the old «weeks minus every
+ * postponement» did.
+ *   held      — sessions on or before the day that were not postponed
+ *   postponed — the round's sessions up to the day that were postponed
+ *   started   — the start date has come
+ */
+function roundProgress(startDate, postponedWeeks = [], today = cairoToday()) {
+  const start = Date.parse(String(startDate || '').slice(0, 10));
+  const keys = postponedMondays(postponedWeeks);
+  if (!Number.isFinite(start)) return { started: true, held: 0, postponed: 0, postponedTotal: keys.size };
+  const days = Math.floor((Date.parse(String(today).slice(0, 10)) - start) / DAY_MS);
+  const startMonday = weekMonday(new Date(start).toISOString().slice(0, 10));
+  const postponedTotal = [...keys].filter(key => key >= startMonday).length;
+  if (days < 0) return { started: false, held: 0, postponed: 0, postponedTotal };
+  let held = 0; let postponed = 0;
+  for (let week = 0; week <= Math.floor(days / 7); week++) {
+    const session = new Date(start + week * 7 * DAY_MS).toISOString().slice(0, 10);
+    if (keys.has(weekMonday(session))) postponed += 1; else held += 1;
+  }
+  return { started: true, held, postponed, postponedTotal };
+}
+
+/**
+ * The lecture a Dokki round is on today: the held lectures up to today, 1 while
+ * the first is still to be held, 0 before the start date. Read from the dates,
+ * not daqqi_rounds.current_lecture: nothing moves that column on, and every open
+ * round on production read 1 on 8 Oct 2026, the ones that began in August included.
+ * The admin's calcCurrentLecture (daqqiScheduleUtils.ts) counts the same way.
  */
 function lectureToday(startDate, postponedWeeks = [], today = cairoToday()) {
+  if (!Number.isFinite(Date.parse(String(startDate || '').slice(0, 10)))) return 1;
+  const { started, held } = roundProgress(startDate, postponedWeeks, today);
+  return started ? Math.max(1, held) : 0;
+}
+
+/**
+ * The held lectures of a round row: from the dates while it runs; a finished
+ * round keeps what was recorded on it (the dates go on counting after the end).
+ */
+function roundHeldLectures(row, today = cairoToday()) {
+  const status = String(row?.status || '').toUpperCase();
+  let postponed = [];
+  try { postponed = Array.isArray(row?.postponed_weeks_json) ? row.postponed_weeks_json : JSON.parse(row?.postponed_weeks_json || '[]') || []; } catch { postponed = []; }
+  const start = row?.start_date instanceof Date ? row.start_date.toISOString().slice(0, 10) : String(row?.start_date || '').slice(0, 10);
+  if (status === 'FINISHED' || status === 'CANCELLED') return Number(row?.current_lecture) || 0;
+  return roundProgress(start, postponed, today).held;
+}
+
+/** Is this day one of the round's sessions, and not postponed? The reminder job asks. */
+function isHeldSessionDay(startDate, postponedWeeks = [], day) {
   const start = Date.parse(String(startDate || '').slice(0, 10));
-  if (!Number.isFinite(start)) return 1;
-  const days = Math.floor((Date.parse(today) - start) / DAY_MS);
-  if (days < 0) return 0;
-  return Math.max(1, Math.floor(days / 7) + 1 - (Array.isArray(postponedWeeks) ? postponedWeeks.length : 0));
+  const at = Date.parse(String(day || '').slice(0, 10));
+  if (!Number.isFinite(start) || !Number.isFinite(at) || at < start) return false;
+  if (Math.round((at - start) / DAY_MS) % 7 !== 0) return false;
+  return !postponedMondays(postponedWeeks).has(weekMonday(String(day).slice(0, 10)));
 }
 
 /** The date of the round's next session — its start until it begins, then the next weekly slot. */
@@ -31,14 +100,6 @@ function nextSessionDate(startDate, today = cairoToday()) {
   return new Date(start + weeksAhead * 7 * DAY_MS).toISOString().slice(0, 10);
 }
 
-/** Monday of the week a date falls in — the key a postponed week is stored under. */
-function weekMonday(dateOnly) {
-  const at = Date.parse(dateOnly);
-  if (!Number.isFinite(at)) return '';
-  const weekday = new Date(at).getUTCDay();
-  return new Date(at - ((weekday + 6) % 7) * DAY_MS).toISOString().slice(0, 10);
-}
-
 /**
  * The client's next session in a round: its date, stepping over a week the
  * desk postponed, and the lecture it will be — counted as lectureToday counts,
@@ -47,13 +108,12 @@ function weekMonday(dateOnly) {
 function nextHeldSession(startDate, postponedWeeks = [], today = cairoToday()) {
   let date = nextSessionDate(startDate, today);
   if (!date) return null;
-  const postponed = new Set((Array.isArray(postponedWeeks) ? postponedWeeks : []).map(String));
+  const postponed = postponedMondays(postponedWeeks);
   // A run of postponed weeks is a handful at most; the cap is only a guard.
   for (let step = 0; step < 52 && postponed.has(weekMonday(date)); step++) {
     date = new Date(Date.parse(date) + 7 * DAY_MS).toISOString().slice(0, 10);
   }
-  const upToThen = [...postponed].filter(week => week <= date);
-  return { date, lecture: Math.max(1, lectureToday(startDate, upToThen, date)) };
+  return { date, lecture: Math.max(1, lectureToday(startDate, postponedWeeks, date)) };
 }
 
-module.exports = { lectureToday, nextHeldSession, nextSessionDate, weekMonday };
+module.exports = { lectureToday, nextHeldSession, nextSessionDate, weekMonday, postponedMondays, roundProgress, roundHeldLectures, isHeldSessionDay };

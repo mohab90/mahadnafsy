@@ -289,16 +289,20 @@ test('the performance numbers divide what there is and say nothing when there is
   const db = totals => ({
     query: async sql => {
       const text = flat(sql);
-      if (/FROM daqqi_attendees a JOIN daqqi_rounds r/.test(text)) return [[totals.attendance]];
+      if (/FROM daqqi_attendees a JOIN daqqi_rounds r/.test(text)) return [totals.attendance];
       if (/COUNT\(DISTINCT p\.course_id\)/.test(text)) return [[totals.retention]];
       if (/FROM consultations WHERE tenant_id=\? AND therapist_id=\?/.test(text)) return [[totals.consultations]];
       if (/FROM live_streams l/.test(text)) return [[totals.lives]];
       throw new Error(`unexpected: ${text}`);
     },
   });
-  const full = await performanceOf(db({ attendance: { attended: 45, held: 60 }, retention: { clients: 20, repeaters: 5 }, consultations: { completed: 9, cancelled: 1 }, lives: { lives: 4, attended: 130 } }), { tenantId: 't1', staffId: 'st1', therapistId: 'th1' });
+  // One running round of 20 seats, started 14 days ago: three lectures held, 60 seats-lectures, 45 attended.
+  const { cairoToday } = require('../lib/dates');
+  const started = new Date(Date.parse(cairoToday()) - 14 * 86400000).toISOString().slice(0, 10);
+  const round = { status: 'ACTIVE', start_date: started, current_lecture: 1, postponed_weeks_json: '[]', seats: 20, attended: 45 };
+  const full = await performanceOf(db({ attendance: [round], retention: { clients: 20, repeaters: 5 }, consultations: { completed: 9, cancelled: 1 }, lives: { lives: 4, attended: 130 } }), { tenantId: 't1', staffId: 'st1', therapistId: 'th1' });
   assert.deepEqual([full.attendanceRate, full.retentionRate, full.consultationCompletionRate, full.avgLiveAttendance], [75, 25, 90, 33]);
-  const empty = await performanceOf(db({ attendance: { attended: 0, held: 0 }, retention: { clients: 0, repeaters: 0 }, consultations: { completed: 0, cancelled: 0 }, lives: { lives: 0, attended: 0 } }), { tenantId: 't1', staffId: 'st1' });
+  const empty = await performanceOf(db({ attendance: [], retention: { clients: 0, repeaters: 0 }, consultations: { completed: 0, cancelled: 0 }, lives: { lives: 0, attended: 0 } }), { tenantId: 't1', staffId: 'st1' });
   assert.deepEqual([empty.attendanceRate, empty.retentionRate, empty.consultationCompletionRate, empty.avgLiveAttendance], [null, null, null, null]);
 });
 

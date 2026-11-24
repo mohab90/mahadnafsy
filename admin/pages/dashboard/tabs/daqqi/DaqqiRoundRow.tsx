@@ -14,7 +14,7 @@ import { WhatsAppIcon } from '../../../../components/WhatsAppIcon';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import type { DaqqiPayModalState } from './useDaqqiPaymentState';
 import type { PaymentDraft } from '../../../../components/PaymentModal';
-import { attendeeMoney, lastContactOf, roundMoney, calcCurrentLecture, getCurrentWeekKey, courseBundles } from './daqqiScheduleUtils';
+import { attendeeMoney, lastContactOf, roundMoney, roundLecture, getCurrentWeekKey, courseBundles } from './daqqiScheduleUtils';
 import { DAQQI_TIME_SLOT_COLORS as timeSlotColors, DAQQI_STATUS_COLORS as statusColorsMap } from './daqqiScheduleConfig';
 import { ClientRatingModal } from './ClientRatingModal';
 import DokkiRoundCertificates from './DokkiRoundCertificates';
@@ -196,12 +196,12 @@ export function DaqqiRoundRow({
                           </td>
                           <td className="px-1 py-2.5 text-center">
                             {status === 'active' ? (() => {
-                              const lectureNum = calcCurrentLecture(round.startDate, round.postponedWeeks);
-                              const postponeCount = (round.postponedWeeks || []).length;
+                              const lectureNum = roundLecture(round);
+                              const postponeCount = round.postponedCount ?? (round.postponedWeeks || []).length;
                               return (
                                 <div className="flex flex-col items-center gap-0.5">
                                   <span className="text-sm font-extrabold text-blue-700 bg-blue-50 rounded-full px-2 py-0.5 whitespace-nowrap">م {lectureNum}</span>
-                                  {postponeCount > 0 && <span className="text-[9px] text-amber-500 font-bold">({postponeCount} تأج)</span>}
+                                  {postponeCount > 0 && <span className="text-[9px] text-amber-500 font-bold" title="المحاضرات المؤجلة مش محسوبة في رقم المحاضرة">({postponeCount} تأجيل)</span>}
                                 </div>
                               );
                             })() : <span className="text-gray-300 text-xs">—</span>}
@@ -387,7 +387,7 @@ export function DaqqiRoundRow({
                                               <div className="flex items-center gap-1.5">
                                                 <div className="flex items-center gap-0.5">
                                                   <span className="font-extrabold text-blue-700 text-xs">{a.attendedLectures || 0}</span>
-                                                  {status === 'active' && <span className="text-gray-400 text-xs">/{calcCurrentLecture(round.startDate, round.postponedWeeks)}</span>}
+                                                  {status === 'active' && <span className="text-gray-400 text-xs">/{roundLecture(round)}</span>}
                                                 </div>
                                                 <button onClick={e => { e.stopPropagation(); handleDaqqiMarkAttendance(round.id, a.subscriberId); }} className="p-1 rounded-lg bg-teal-50 text-teal-600 hover:bg-teal-100 transition" title="تسجيل حضور"><UserCheck size={11} /></button>
                                                 <button onClick={e => { e.stopPropagation(); handleDaqqiUnmarkAttendance(round.id, a.subscriberId); }} className="p-1 rounded-lg bg-gray-50 text-gray-500 hover:bg-amber-50 hover:text-amber-600 transition" title="تراجع عن تسجيل الحضور (للمحاضرة الحالية)"><Undo2 size={11} /></button>
