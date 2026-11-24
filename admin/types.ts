@@ -637,6 +637,8 @@ export interface DaqqiRound {
   heldLectures?: number;
   postponedLectures?: number;
   postponedCount?: number;
+  /** From the server: not started, or at most two lectures held — «الجديدة بس». */
+  isNew?: boolean;
   /** Weeks the desk confirmed the lecture ran («اشتغلت تمام»). */
   heldWeeks?: string[];
   /** How many clients were marked present at each lecture, by lecture number (from the attendance marks); a lecture nobody was marked on is absent. */

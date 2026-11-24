@@ -56,6 +56,10 @@ export function useStaffOwnData({
             timeSlot: (r.time_slot || r.timeSlot || 'مساءً') as DaqqiRound['timeSlot'],
             status: ((r.status || 'new') as string).toLowerCase() as DaqqiRound['status'],
             currentLecture: Number(r.current_lecture || r.currentLecture || 0),
+            // The server's held-lecture figures (api/routes/daqqi-rounds.js roundFigures).
+            ...(typeof r.lecture === 'number' && { lecture: r.lecture }),
+            ...(typeof r.postponedCount === 'number' && { postponedCount: r.postponedCount }),
+            ...(typeof r.isNew === 'boolean' && { isNew: r.isNew }),
             attendees: Array.isArray(r.attendees) ? (r.attendees as DaqqiRound['attendees']) : [],
             postponedWeeks: r.postponedWeeks
               ? (r.postponedWeeks as string[])

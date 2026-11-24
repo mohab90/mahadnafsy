@@ -54,6 +54,11 @@ export const calcCurrentLecture = (startDate: string, postponedWeeks?: string[],
   return Math.max(1, held);
 };
 
+/** «الجديدة بس»: the server's flag, or, for a row without it, not finished and at most two lectures held. */
+export const roundIsNew = (round: Pick<DaqqiRound, 'startDate' | 'postponedWeeks' | 'status' | 'isNew'>): boolean =>
+  typeof round.isNew === 'boolean' ? round.isNew
+    : (round.status || 'new') !== 'finished' && calcCurrentLecture(round.startDate, round.postponedWeeks) <= 2;
+
 /** The round's lecture as the server sent it, or counted here for a row without it. */
 export const roundLecture = (round: Pick<DaqqiRound, 'startDate' | 'postponedWeeks' | 'lecture'>): number =>
   typeof round.lecture === 'number' && round.lecture > 0 ? round.lecture : calcCurrentLecture(round.startDate, round.postponedWeeks);

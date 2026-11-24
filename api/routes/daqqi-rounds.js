@@ -42,7 +42,7 @@ const { getDaqqiAttendees, presentBySession } = require('../lib/daqqiAttendees')
 const { attachAttendeeMoney } = require('../lib/daqqiAttendeeMoney');
 const { assignToRoundReception, seatSubscriberInRound } = require('../lib/daqqiHousing');
 const { ymd } = require('../lib/helpers');
-const { lectureToday, nextSessionDate, roundProgress, roundHeldLectures } = require('../lib/daqqiLecture');
+const { lectureToday, nextSessionDate, roundHeldLectures, roundFigures } = require('../lib/daqqiLecture');
 const { markRoundAttendance, unmarkRoundAttendance } = require('../lib/daqqiAttendanceMark');
 const { branchIdForBranch } = require('../lib/branches');
 const { inviteToRate } = require('../lib/selfRating');
@@ -50,25 +50,6 @@ const { inviteToRate } = require('../lib/selfRating');
 const { instructorNamesFor, mysqlWeekdayFromArabic, roundDayName } = require('../lib/daqqiSchedule');
 const { sqlCairoToday, cairoToday } = require('../lib/dates');
 const { isBranchDisabled, DISABLED_BRANCH_MESSAGE } = require('../lib/enabledBranches');
-
-/**
- * The schedule's figures for one round, from the server (24 Nov 2026): the
- * lecture it is on, the lectures held and the postponements. Only a held lecture
- * counts — a postponed week is shown as a postponement and moves nothing on.
- */
-function roundFigures(r, today) {
-  let postponed = [];
-  try { postponed = JSON.parse(r.postponed_weeks_json || '[]') || []; } catch { postponed = []; }
-  const progress = roundProgress(ymd(r.start_date), postponed, today);
-  const heldLectures = roundHeldLectures(r, today);
-  const closed = ['FINISHED', 'CANCELLED'].includes(String(r.status || '').toUpperCase());
-  return {
-    lecture: closed ? heldLectures : progress.started ? Math.max(1, progress.held) : 0,
-    heldLectures,
-    postponedLectures: progress.postponed,
-    postponedCount: progress.postponedTotal,
-  };
-}
 
 function sendRouteError(res, err) {
   if (res.headersSent) return;

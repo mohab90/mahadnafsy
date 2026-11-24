@@ -9,6 +9,8 @@ export const useDaqqiViewFilters = () => {
   const [daqqiFilterTimeSlot, setDaqqiFilterTimeSlot] = useRememberedState('dokki.slot', '');
   const [daqqiFilterStatus, setDaqqiFilterStatus] = useRememberedState('dokki.status', '');
   const [daqqiFilterReception, setDaqqiFilterReception] = useRememberedState('dokki.reception', '');
+  // «الجديدة بس»: rounds not started or on their first two lectures (24 Nov 2026).
+  const [daqqiOnlyNew, setDaqqiOnlyNew] = useRememberedState('dokki.onlyNew', false);
 
   const hasDaqqiFilters = Boolean(
     daqqiFilterCourse ||
@@ -16,7 +18,8 @@ export const useDaqqiViewFilters = () => {
     daqqiFilterDay ||
     daqqiFilterTimeSlot ||
     daqqiFilterStatus ||
-    daqqiFilterReception,
+    daqqiFilterReception ||
+    daqqiOnlyNew,
   );
 
   const clearDaqqiFilters = () => {
@@ -26,6 +29,7 @@ export const useDaqqiViewFilters = () => {
     setDaqqiFilterTimeSlot('');
     setDaqqiFilterStatus('');
     setDaqqiFilterReception('');
+    setDaqqiOnlyNew(false);
   };
 
   return {
@@ -43,6 +47,8 @@ export const useDaqqiViewFilters = () => {
     setDaqqiFilterStatus,
     daqqiFilterReception,
     setDaqqiFilterReception,
+    daqqiOnlyNew,
+    setDaqqiOnlyNew,
     hasDaqqiFilters,
     clearDaqqiFilters,
   };

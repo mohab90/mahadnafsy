@@ -1,6 +1,7 @@
 'use strict';
 
 const { cairoToday } = require('./dates');
+const { ymd } = require('./helpers');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -76,9 +77,33 @@ function roundHeldLectures(row, today = cairoToday()) {
   const status = String(row?.status || '').toUpperCase();
   let postponed = [];
   try { postponed = Array.isArray(row?.postponed_weeks_json) ? row.postponed_weeks_json : JSON.parse(row?.postponed_weeks_json || '[]') || []; } catch { postponed = []; }
-  const start = row?.start_date instanceof Date ? row.start_date.toISOString().slice(0, 10) : String(row?.start_date || '').slice(0, 10);
+  const start = ymd(row?.start_date);
   if (status === 'FINISHED' || status === 'CANCELLED') return Number(row?.current_lecture) || 0;
   return roundProgress(start, postponed, today).held;
+}
+
+/**
+ * The schedule's figures for one round, from the server (24 Nov 2026): the
+ * lecture it is on, the lectures held and the postponements. Only a held lecture
+ * counts — a postponed week is shown as a postponement and moves nothing on.
+ * isNew is the schedule's «الجديدة بس» button.
+ */
+function roundFigures(r, today = cairoToday()) {
+  let postponed = [];
+  try { postponed = JSON.parse(r.postponed_weeks_json || '[]') || []; } catch { postponed = []; }
+  const start = ymd(r.start_date);
+  const progress = roundProgress(start, postponed, today);
+  const heldLectures = roundHeldLectures(r, today);
+  const closed = ['FINISHED', 'CANCELLED'].includes(String(r.status || '').toUpperCase());
+  return {
+    lecture: closed ? heldLectures : progress.started ? Math.max(1, progress.held) : 0,
+    heldLectures,
+    postponedLectures: progress.postponed,
+    postponedCount: progress.postponedTotal,
+    // «الجديدة بس»: a round not started yet, or with at most its first two
+    // lectures held (24 Nov 2026) — the rounds a new client can still join.
+    isNew: !closed && (!progress.started || progress.held <= 2),
+  };
 }
 
 /** Is this day one of the round's sessions, and not postponed? The reminder job asks. */
@@ -116,4 +141,4 @@ function nextHeldSession(startDate, postponedWeeks = [], today = cairoToday()) {
   return { date, lecture: Math.max(1, lectureToday(startDate, postponedWeeks, date)) };
 }
 
-module.exports = { lectureToday, nextHeldSession, nextSessionDate, weekMonday, postponedMondays, roundProgress, roundHeldLectures, isHeldSessionDay };
+module.exports = { lectureToday, nextHeldSession, nextSessionDate, weekMonday, postponedMondays, roundProgress, roundHeldLectures, roundFigures, isHeldSessionDay };
