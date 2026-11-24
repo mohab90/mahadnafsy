@@ -28,8 +28,13 @@ export function useLecturesChaptersState(
   const lecturesLoaded = useRef(false);
   const reloadLectures = useCallback(async () => {
     try {
+      // The admin list first: the public one blanks the video of every lecture
+      // past the free preview and leaves drafts out, so an editor fed from it
+      // opened empty and saved the emptiness back. Staff without
+      // manage_lectures are refused there and read the public list.
       const [lRes, chRes] = await Promise.allSettled([
-        fetchAllPages<unknown>((limit, offset) => mysqlCatalog.listLectures(limit, offset)),
+        fetchAllPages<unknown>((limit, offset) => mysqlAdmin.listAdminLectures(limit, offset))
+          .catch(() => fetchAllPages<unknown>((limit, offset) => mysqlCatalog.listLectures(limit, offset))),
         mysqlCatalog.listChapters(1000),
       ]);
       if (lRes.status === 'fulfilled' && (lRes.value as unknown[]).length > 0)

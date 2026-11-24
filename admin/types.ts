@@ -727,6 +727,8 @@ export interface CourseLectureItem {
   thumbnail?: string;
   aiNotes?: string;        // AI-generated lecture notes (HTML)
   sortOrder?: number;
+  description?: string;    // the lecture's written content, shown under the video
+  isPublished?: boolean;   // false = a draft (a recorded lecture saved without a video)
 }
 
 export interface OrderItem {

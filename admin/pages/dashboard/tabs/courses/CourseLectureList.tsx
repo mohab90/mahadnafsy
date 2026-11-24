@@ -41,7 +41,7 @@ export function CourseLectureList({
             <div key={row.id} className="flex items-center justify-between bg-white border border-gray-200 rounded-xl p-3">
               <div>
                 <p className="font-bold text-gray-800 text-sm">{row.title}</p>
-                <p className="text-xs text-gray-500">{row.lectureType === 'live' ? 'لايف' : 'مسجلة'} • ترتيب {row.order}</p>
+                <p className="text-xs text-gray-500">{row.lectureType === 'live' ? 'لايف' : 'مسجلة'} • ترتيب {row.order}{row.isPublished === false ? ' • مسودة (مش ظاهرة للعملاء)' : ''}</p>
               </div>
               <div className="flex gap-2">
                 <button onClick={() => startEditLecture(row)} className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm">تعديل</button>
