@@ -66,7 +66,7 @@ before(async () => {
   const instalment = await book(who.dokki, 'sub-wq-dokki', { isInstallment: true, courseExpected: 30000, branch: 'DAQQI' });
   assert.equal(instalment.status, 200, instalment.text);
   born.instalment = instalment.body.id;
-  born.certificate = (await book(who.dokki, 'sub-wq-dokki', { paymentType: 'CERTIFICATE', courseId: COURSE, nameEn: 'Dina Samir Adel', certType: 'AIN_SHAMS', branch: 'DAQQI' })).body.id;
+  born.certificate = (await book(who.dokki, 'sub-wq-dokki', { paymentType: 'CERTIFICATE', courseId: COURSE, nameEn: 'Dina Samir Adel', courseStartDate: '2026-08-01', courseEndDate: '2026-10-01', certType: 'AIN_SHAMS', branch: 'DAQQI' })).body.id;
   born.cashByRep = (await book(who.rep, 'sub-wq-online', { paymentMethod: 'كاش' })).body.id;
   born.noMethodPending = (await book(who.admin, 'sub-wq-online', { status: 'pending', paymentMethod: undefined })).body.id;
   // A desk order (the orders table), and a payment with a subscriber who was later removed from the client list.
