@@ -40,49 +40,49 @@ UPDATE payments p
 -- one run by date across the four sources of money paid out
 UPDATE payments p
   JOIN (
-    SELECT src_id, ROW_NUMBER() OVER (PARTITION BY tenant_id ORDER BY at_time, src, src_id) AS rn FROM (
+    SELECT src_id, src, ROW_NUMBER() OVER (PARTITION BY tenant_id ORDER BY at_time, src, src_id) AS rn FROM (
       SELECT tenant_id, id AS src_id, 'a' AS src, created_at AS at_time FROM payments WHERE amount < 0
       UNION ALL SELECT tenant_id, id, 'b', created_at FROM expenses
       UNION ALL SELECT tenant_id, id, 'c', paid_at FROM salary_payouts
       UNION ALL SELECT tenant_id, id, 'd', COALESCE(disbursed_at, created_at) FROM salary_advances WHERE status IN ('DISBURSED', 'DEDUCTED')
     ) every
-  ) ordered ON ordered.src_id = p.id
+  ) ordered ON ordered.src_id = p.id AND ordered.src = 'a'
    SET p.disbursement_no = ordered.rn
  WHERE p.amount < 0 AND p.disbursement_no IS NULL;
 
 UPDATE expenses x
   JOIN (
-    SELECT src_id, ROW_NUMBER() OVER (PARTITION BY tenant_id ORDER BY at_time, src, src_id) AS rn FROM (
+    SELECT src_id, src, ROW_NUMBER() OVER (PARTITION BY tenant_id ORDER BY at_time, src, src_id) AS rn FROM (
       SELECT tenant_id, id AS src_id, 'a' AS src, created_at AS at_time FROM payments WHERE amount < 0
       UNION ALL SELECT tenant_id, id, 'b', created_at FROM expenses
       UNION ALL SELECT tenant_id, id, 'c', paid_at FROM salary_payouts
       UNION ALL SELECT tenant_id, id, 'd', COALESCE(disbursed_at, created_at) FROM salary_advances WHERE status IN ('DISBURSED', 'DEDUCTED')
     ) every
-  ) ordered ON ordered.src_id = x.id
+  ) ordered ON ordered.src_id = x.id AND ordered.src = 'b'
    SET x.disbursement_no = ordered.rn
  WHERE x.disbursement_no IS NULL;
 
 UPDATE salary_payouts s
   JOIN (
-    SELECT src_id, ROW_NUMBER() OVER (PARTITION BY tenant_id ORDER BY at_time, src, src_id) AS rn FROM (
+    SELECT src_id, src, ROW_NUMBER() OVER (PARTITION BY tenant_id ORDER BY at_time, src, src_id) AS rn FROM (
       SELECT tenant_id, id AS src_id, 'a' AS src, created_at AS at_time FROM payments WHERE amount < 0
       UNION ALL SELECT tenant_id, id, 'b', created_at FROM expenses
       UNION ALL SELECT tenant_id, id, 'c', paid_at FROM salary_payouts
       UNION ALL SELECT tenant_id, id, 'd', COALESCE(disbursed_at, created_at) FROM salary_advances WHERE status IN ('DISBURSED', 'DEDUCTED')
     ) every
-  ) ordered ON ordered.src_id = s.id
+  ) ordered ON ordered.src_id = s.id AND ordered.src = 'c'
    SET s.disbursement_no = ordered.rn
  WHERE s.disbursement_no IS NULL;
 
 UPDATE salary_advances a
   JOIN (
-    SELECT src_id, ROW_NUMBER() OVER (PARTITION BY tenant_id ORDER BY at_time, src, src_id) AS rn FROM (
+    SELECT src_id, src, ROW_NUMBER() OVER (PARTITION BY tenant_id ORDER BY at_time, src, src_id) AS rn FROM (
       SELECT tenant_id, id AS src_id, 'a' AS src, created_at AS at_time FROM payments WHERE amount < 0
       UNION ALL SELECT tenant_id, id, 'b', created_at FROM expenses
       UNION ALL SELECT tenant_id, id, 'c', paid_at FROM salary_payouts
       UNION ALL SELECT tenant_id, id, 'd', COALESCE(disbursed_at, created_at) FROM salary_advances WHERE status IN ('DISBURSED', 'DEDUCTED')
     ) every
-  ) ordered ON ordered.src_id = a.id
+  ) ordered ON ordered.src_id = a.id AND ordered.src = 'd'
    SET a.disbursement_no = ordered.rn
  WHERE a.disbursement_no IS NULL AND a.status IN ('DISBURSED', 'DEDUCTED');
 

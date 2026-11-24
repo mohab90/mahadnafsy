@@ -42,6 +42,8 @@ before(async () => {
   await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, branch, branch_id) VALUES ('sub-tc-1', ?, 'عميل', '1019700070', 'ONLINE_EGYPT', 'branch-online-egypt')", [T]);
   const { setTenantSetting } = require('../../lib/tenantSettings');
   await setTenantSetting('content', { 'finance.payment_methods': [BOX, 'خزنة الدقي - كاش'].join('||') }, { tenantId: T });
+  // The rule counts the transfers added from the moment it went live (migration 440 writes it for the tenants there at the deploy; this one is made after).
+  await setTenantSetting('box_rules', { transfersCountFrom: '2000-01-01T00:00:00Z' }, { tenantId: T });
 });
 after(async () => {
   if (!ENABLED) return;
@@ -109,4 +111,21 @@ test('a transfer on another box does not touch this one, and the baseline of a b
   await new Promise(resolve => setTimeout(resolve, 1200)); // the baseline is a whole second
   await transfer(30);
   assert.equal(await balance(), 30, 'a transfer added after the baseline counts');
+});
+
+// The owner's decision (23 Nov 2026): the transfers already on the ledger when the rule went live stay out of the box until they are linked — many of them have a
+// payment that was counted and never tied, and counting them would count that money twice. Only a transfer added after the moment counts on arrival.
+test('a transfer added before the rule went live stays out of its box; one added after counts', { skip }, async () => {
+  const { setTenantSetting } = require('../../lib/tenantSettings');
+  const rule = at => setTenantSetting('box_rules', { transfersCountFrom: at }, { tenantId: T });
+  const counted = await balance();
+  await rule(new Date(Date.now() + 60 * 60 * 1000).toISOString());
+  try {
+    const older = await balance();
+    await transfer(1300);
+    assert.equal(await balance(), older, 'a transfer older than the moment the rule went live is not counted');
+  } finally {
+    await rule('2000-01-01T00:00:00Z');
+  }
+  assert.equal(await balance(), counted + 1300, 'and counts once the rule covers it');
 });

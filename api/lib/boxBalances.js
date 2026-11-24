@@ -30,7 +30,7 @@ const PAID = "(p.status = 'paid' OR p.status IS NULL)";
  * (payments in; refunds; money taken out by withdrawal kind and account — salaries, advances, a partner's drawings; transfers; expenses). `since` limits all of it to what was
  * entered after it. sumsByBox adds the lines of a box up, so the statement and the balance can never disagree.
  *   payments        the paid payments merged from their raw spellings and read through the box aliases (a refund of part of one is its own negative row, line «refunds»)
- *   transfers       money that ARRIVED on the box — a row of the incoming transfers ledger (lib/incomingTransfers.js) — counted from the day it is recorded (23 Nov 2026, the owner: «دي فلوس
+ *   transfers       (only from the moment the rule went live, transfersCountFrom below) money that ARRIVED on the box — a row of the incoming transfers ledger (lib/incomingTransfers.js) — counted from the day it is recorded (23 Nov 2026, the owner: «دي فلوس
  *                   دخلت الخزنه بالفعل»). The one rule that keeps it from being counted twice: a transfer tied to a payment that is itself counted (paid, not deleted) is NOT counted here —
  *                   the payment is the one that counts that money. Tie it, and the box is unchanged; void the payment or delete the transfer, and the box goes back to what it held.
  *   refunds         partial refunds (negative payment rows) and a payment refunded in full after the box's baseline that the opening already held
@@ -38,6 +38,18 @@ const PAID = "(p.status = 'paid' OR p.status IS NULL)";
  *   transfer_out / transfer_in   between boxes of one currency
  *   expenses        recorded against the box (expenses.box_method), from created_at — or from box_effective_at, the expense's own day, when the box was given later (lib/expenseBoxAssignment.js)
  */
+/**
+ * The moment the transfers rule went live for a tenant (migration 440, tenant_settings 'box_rules'.transfersCountFrom, a UTC instant), or null. A free ledger transfer is counted in its box only
+ * when it was added at or after it: the older ones stay out until they are linked (then the payment counts). A tenant with NO setting (or an unreadable one) counts NONE of its free transfers —
+ * the safe default, the box is then as it was before the rule.
+ */
+async function transfersCountFrom(db, tenantId) {
+  const { getTenantSetting } = require('./tenantSettings');
+  const rules = await getTenantSetting('box_rules', { tenantId, fallback: {}, db }).catch(() => ({}));
+  const at = new Date(rules?.transfersCountFrom || '');
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
 async function movementsByBox(db, { tenantId, since = null, catalog = null }) {
   const boxes = catalog || await loadBoxCatalog(db, tenantId);
   const lines = new Map();
@@ -59,12 +71,13 @@ async function movementsByBox(db, { tenantId, since = null, catalog = null }) {
     add(key, 'refunds', Number(row.refunded));
   }
   // The ledger's transfers that are not (yet) the money of a counted payment: what the manager saw arrive, in the box it arrived on.
-  const [arrived] = await db.query(
+  const countFrom = await transfersCountFrom(db, tenantId);
+  const [arrived] = !countFrom ? [[]] : await db.query(
     `SELECT t.method, t.currency, SUM(t.amount) AS total FROM incoming_transfers t
-      WHERE t.tenant_id = ?${since ? ' AND t.created_at > ?' : ''}
+      WHERE t.tenant_id = ? AND t.created_at >= ?${since ? ' AND t.created_at > ?' : ''}
         AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.tenant_id = t.tenant_id AND p.id = t.payment_id AND p.deleted_at IS NULL AND (p.status = 'paid' OR p.status IS NULL))
       GROUP BY t.method, t.currency`,
-    since ? [tenantId, since] : [tenantId]);
+    since ? [tenantId, countFrom, since] : [tenantId, countFrom]);
   for (const row of arrived) add(keyOf(row.method, row.currency, boxes), 'transfers', Number(row.total));
   // A payment refunded in full is flipped to «refunded», so it drops out of the sums above. Made after the baseline that is right (it came in and went out). Made
   // before it, the opening already holds it, so what went back after the baseline (the refund's entry in the journal) is taken out here.
@@ -298,11 +311,12 @@ async function recentMovements(db, { tenantId, key, catalog, since, limit }) {
     rows.push({ at: row.at, kind: Number(row.amount) < 0 ? 'refund' : 'payment', amount: Number(row.amount), note: row.receipt_no ? `إيصال ${row.receipt_no}` : (row.transaction_id || '') });
     if (rows.length >= limit) break;
   }
-  const [arrived] = await db.query(
+  const countFrom = await transfersCountFrom(db, tenantId);
+  const [arrived] = !countFrom ? [[]] : await db.query(
     `SELECT t.method, t.currency, t.amount, t.reference, t.sender_name, t.created_at AS at FROM incoming_transfers t
-      WHERE t.tenant_id = ?${since ? ' AND t.created_at > ?' : ''}
+      WHERE t.tenant_id = ? AND t.created_at >= ?${since ? ' AND t.created_at > ?' : ''}
         AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.tenant_id = t.tenant_id AND p.id = t.payment_id AND p.deleted_at IS NULL AND (p.status = 'paid' OR p.status IS NULL))
-      ORDER BY t.created_at DESC LIMIT 5000`, since ? [tenantId, since] : [tenantId]);
+      ORDER BY t.created_at DESC LIMIT 5000`, since ? [tenantId, countFrom, since] : [tenantId, countFrom]);
   for (const row of arrived) if (mine(row.method, row.currency)) rows.push({ at: row.at, kind: 'transfer_arrived', amount: Number(row.amount), note: [row.reference ? `رقم العملية ${row.reference}` : '', row.sender_name || ''].filter(Boolean).join(' — ') });
   const [taken] = await db.query(
     `SELECT method, to_method, currency, kind, account_name, amount, note, created_at AS at FROM box_withdrawals
