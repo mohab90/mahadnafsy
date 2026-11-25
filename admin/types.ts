@@ -321,7 +321,7 @@ export interface LeadItem {
   tags?: string[];         // Custom tags / labels (e.g. "اهتمام قوي", "VIP", "مرجأ")
   dealValue?: number;      // Manual deal value in EGP (set by sales rep)
   waOptOut?: boolean;      // Lead opted out of WhatsApp messages
-  updatedAt?: string;      // Last update timestamp (for follow-up recency)
+  updatedAt?: string;      // The row's version as loaded; sent back with a save so a change made meanwhile by someone else is refused (api/routes/admin/leads/write.js)
   score?: number;          // Lead score
   internalQuickNote?: string; // Internal team-only note persisted in CRM JSON
 }

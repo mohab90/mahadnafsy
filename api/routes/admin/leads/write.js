@@ -88,7 +88,12 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       return res.status(403).json({ error: 'Lead creation is outside your data scope' });
     }
     // Extract base columns; store everything else in crm_json
-    const { id: _id, name, email, phone, source, status, notes, hidden, createdAt, created_at, clientCode, client_code, ...crmData } = l;
+    const { id: _id, name, email, phone, source, status, notes, hidden, createdAt, created_at, clientCode, client_code, updatedAt: loadedUpdatedAt, ...crmData } = l;
+    // The row changed since the screen loaded it: the save is refused, not laid over the other person's edit (25 Nov 2026, F5). A save with no version (an integration, a partial one) is not checked.
+    if (existing && loadedUpdatedAt && Math.floor(new Date(loadedUpdatedAt).getTime() / 1000) !== Math.floor(new Date(existing.updated_at).getTime() / 1000)) {
+      await conn.rollback();
+      return res.status(409).json({ error: 'حد تاني عدّل العميل ده — حدّث الصفحة', code: 'LEAD_CHANGED' });
+    }
     const incomingCommunications = Array.isArray(crmData.communications) ? crmData.communications : [];
     delete crmData.communications;
     // Sanitize at system boundary
@@ -419,9 +424,11 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       }
     }
 
+    // The new version, for the screen's next save of the same lead.
+    const [[saved]] = await conn.query('SELECT updated_at FROM leads WHERE id=? AND tenant_id=?', [id, tenantId]);
     await conn.commit();
     for (const fire of postCommitNotifications) fire().catch(() => {});
-    res.json({ ok: true, id });
+    res.json({ ok: true, id, updatedAt: saved?.updated_at || null });
   } catch (e) {
     if (conn) await conn.rollback().catch(() => {});
     logger.error('[route]', e.message); sendRouteError(res, e);

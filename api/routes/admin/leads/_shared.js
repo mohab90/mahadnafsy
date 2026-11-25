@@ -84,6 +84,8 @@ function mapLeadRow(r, communicationsByLead) {
   return { ...crm,
     id: r.id, name: r.name, email: r.email, phone: r.phone,
     source: r.source, status, notes: cleanLegacyLeadText(r.notes), createdAt: r.created_at,
+    // The version a save is checked against (routes/admin/leads/write.js): two people editing one lead no longer overwrite each other silently.
+    updatedAt: r.updated_at || undefined,
     // The ad visit that brought them (lib/visitAttribution.js), for the card.
     ...(attributionLabel(attributionOf(r)) ? { adSource: attributionLabel(attributionOf(r)) } : {}),
     branch, rawBranch: cleanLegacyLeadText(crm.rawBranch || rawBranch || ''), interestedCourseIds, clientCode, dealValue,
