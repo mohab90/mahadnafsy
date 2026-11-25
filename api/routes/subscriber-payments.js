@@ -47,7 +47,7 @@ const { seatInOwnTransaction } = require('../lib/daqqiHousing');
 const { resolveTierPrice, PRICE_TIERS } = require('../lib/priceTiers');
 const { priceMatches } = require('../lib/catalogPrice');
 const { TIER_NATIONALITY, applyBookingIdentity, nationalIdIsEgyptian, validateBookingIdentity } = require('../lib/bookingIdentity');
-const { canTouchBranch } = require('../lib/physicalBranches');
+const { boundBranch, canTouchBranch } = require('../lib/physicalBranches');
 
 const PRICE_TIER_KEYS = new Set(PRICE_TIERS.map(tier => tier.key));
 
@@ -94,14 +94,17 @@ const transactionBackoff = attempt => new Promise(resolve =>
 // sales staff who use it.
 router.get('/api/admin/payment-boxes', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), async (req, res) => {
   try {
+    // A branch's own desk is offered the boxes its branch has collected into, not every other place's box names (25 Nov 2026, logic sweep: the
+    // Tagamoa desk was listed «خزنة الدقي» and «فيزا الدقي»).
+    const bound = boundBranch(req);
     const [rows] = await pool.query(
       `SELECT payment_method AS box, COUNT(*) AS payments, SUM(amount_egp) AS egp
          FROM payments
         WHERE tenant_id = ? AND status = 'paid'
-          AND payment_method IS NOT NULL AND TRIM(payment_method) <> '' AND deleted_at IS NULL
+          AND payment_method IS NOT NULL AND TRIM(payment_method) <> '' AND deleted_at IS NULL${bound ? ' AND branch_id = ?' : ''}
         GROUP BY payment_method
         ORDER BY egp DESC`,
-      [req.tenantId],
+      bound ? [req.tenantId, branchIdForBranch(bound)] : [req.tenantId],
     );
     // The dropdown needs the names, in order of money. What each box holds is the accounts' figure: sales and reception record payments and have no
     // «view_financial», so for them the totals are left out (25 Nov 2026, comparison report S7).

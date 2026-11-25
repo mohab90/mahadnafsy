@@ -10,7 +10,7 @@ const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requi
 const { hasPermission, PERMISSIONS } = require('../constants/permissions');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
 const { requireDaqqiAccess } = require('../lib/daqqiAccess');
-const { BRANCH_ROLES, canTouchBranch, requestedBranch, roundsScopeSql } = require('../lib/physicalBranches');
+const { BRANCH_ROLES, boundBranch, canTouchBranch, requestedBranch, roundsScopeSql } = require('../lib/physicalBranches');
 
 // A round at a branch this account is not confined to is not there for it.
 async function roundOutOfReach(db, req, roundId) {
@@ -234,7 +234,9 @@ router.get('/api/admin/daqqi-performance', requireAuth, requireAdminOrStaff,
 // the picker shows and nothing else: no names, no money.
 router.get('/api/admin/daqqi-rounds/for-booking', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), async (req, res) => {
   try {
-    const branch = String(req.query.branch || 'DAQQI').toUpperCase() === 'TAGAMOA' ? 'TAGAMOA' : 'DAQQI';
+    // A branch's own desk books into its own rounds only (25 Nov 2026, logic sweep: the Tagamoa desk was handed Dokki's rounds — ?branch=DAQQI is
+    // also what is asked when nothing is said).
+    const branch = boundBranch(req) || (String(req.query.branch || 'DAQQI').toUpperCase() === 'TAGAMOA' ? 'TAGAMOA' : 'DAQQI');
     const [rounds] = await pool.query(
       `SELECT r.id, r.code, r.branch, r.course_id, r.instructor_id, r.instructor_name, r.day_of_week, r.start_date, r.time_slot, r.status, r.room,
               (SELECT COUNT(*) FROM daqqi_attendees a WHERE a.round_id = r.id AND a.tenant_id = r.tenant_id) AS seated
@@ -260,14 +262,16 @@ router.get('/api/admin/daqqi-rounds/for-booking', requireAuth, requireAdminOrSta
 // schedule alone: no attendee, no money.
 router.get('/api/admin/daqqi-rounds/sales-schedule', requireAuth, requireAdminOrStaff, requirePermission('view_leads'), async (req, res) => {
   try {
+    // A branch's own desk (its reception and manager hold view_leads too) sees its own branch's schedule.
+    const own = roundsScopeSql(req, 'r');
     const [rounds] = await pool.query(
       `SELECT r.id, r.code, r.branch, r.course_id, c.title AS course_title, r.instructor_id, r.instructor_name, r.reception_name, r.day_of_week,
               r.start_date, r.time_slot, r.room, r.postponed_weeks_json
          FROM daqqi_rounds r
          LEFT JOIN courses c ON c.id = r.course_id AND c.tenant_id = r.tenant_id
-        WHERE r.tenant_id=? AND LOWER(COALESCE(r.status,'new')) NOT IN ('finished','cancelled')
+        WHERE r.tenant_id=? AND LOWER(COALESCE(r.status,'new')) NOT IN ('finished','cancelled')${own.sql}
         ORDER BY r.start_date, r.code LIMIT 300`,
-      [req.tenantId]);
+      [req.tenantId, ...own.params]);
     const slots = { MORNING: 'صباحاً', NOON: 'ظهراً', EVENING: 'مساءً' };
     const today = cairoToday();
     const lecturers = await instructorNamesFor(pool, req.tenantId, rounds);
