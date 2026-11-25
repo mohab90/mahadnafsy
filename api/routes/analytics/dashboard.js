@@ -176,8 +176,9 @@ router.get('/api/admin/overview/content-counts', requireAuth, requireAdminOrStaf
 // institute had a few hundred payments, wrong as soon as it had more, and never
 // equal to the accounting screen. This sums payments.amount_egp — refund rows
 // included, being negative — in the Cairo day and month, for whatever the caller
-// is allowed to see.
-router.get('/api/admin/overview/revenue', requireAuth, requireAdminOrStaff, requirePermission('view_dashboard'), async (req, res) => {
+// is allowed to see. The money of the books is view_financial's, as the one screen that asks (AskAITab) already says (25 Nov 2026, logic sweep: customer
+// service, which never sees revenue, was answered the institute's all-time, month and day totals on view_dashboard alone).
+router.get('/api/admin/overview/revenue', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { allowAssigned: true });
     const clause = financialScopeClause(scope, { branchColumn: 'p.branch_id', subscriberAlias: 's' });

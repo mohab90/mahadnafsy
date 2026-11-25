@@ -49,7 +49,9 @@ router.get('/api/admin/finance/rep-commissions', requireAuth, requireAdminOrStaf
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/finance/rep-commissions]', e.message); sendRouteError(res, e); }
 });
 
-router.get('/api/admin/subscriptions-summary', requireAuth, requireAdminOrStaff, requireAnyPermission('view_subscribers', 'view_financial'), async (req, res) => {
+// The sign-ups and what they brought in: the screen (SubscriptionsTab) opens for view_financial, and the revenue in it is the accounts' — customer service,
+// which holds view_subscribers to serve every client, was answered each month's revenue (25 Nov 2026, logic sweep).
+router.get('/api/admin/subscriptions-summary', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
   try {
     const base = staffClientTools.activeClientsBase(req);
     const range = ['month', '3months', '6months', 'all'].includes(String(req.query.range)) ? String(req.query.range) : '6months';
