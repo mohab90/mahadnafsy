@@ -5,7 +5,7 @@
 // right after a client record is saved or an account is made, and once an hour for every tenant — so a person never sits in the system twice, as a client and as a login.
 //
 // The same two tiers as tools/link-site-accounts.cjs, which is how the ones that existed were linked by hand: (1) the account's number equals the client's, in whatever
-// spelling; (2) the account's e-mail, once proven, equals the client's. Only against a client no LIVE account holds, and only when exactly one client matches. A name alone
+// spelling, once the account has proven it by a WhatsApp code; (2) the account's e-mail, once proven, equals the client's. Only against a client no LIVE account holds, and only when exactly one client matches. A name alone
 // never links (anyone could sign up with a client's name and be given their courses and payments); that stays a decision of the staff (lib/siteAccountLink.js).
 
 const logger = require('./logger');
@@ -20,13 +20,16 @@ const digitsOf = value => String(value || '').replace(/\D/g, '');
 async function autoLinkAccounts(db, { tenantId, userIds = null, subscriberIds = null }) {
   const accountFilter = userIds ? ' AND u.id IN (?)' : '';
   const [accounts] = await db.query(
-    `SELECT u.id, u.email, u.phone, u.email_unverified FROM users u
+    `SELECT u.id, u.email, u.phone, u.phone_verified_at, u.email_unverified FROM users u
       WHERE u.tenant_id = ? AND u.is_active = 1${accountFilter}
         AND NOT EXISTS (SELECT 1 FROM subscribers s WHERE s.tenant_id = u.tenant_id AND s.firebase_uid = u.id AND s.deleted_at IS NULL)
         AND NOT EXISTS (SELECT 1 FROM staff st WHERE st.tenant_id = u.tenant_id AND st.deleted_at IS NULL AND st.email <> '' AND st.email = u.email)`,
     [tenantId, ...(userIds ? [userIds] : [])]);
   if (!accounts.length) return { number: 0, email: 0, contested: 0 };
 
+  // The number links only once the account has proven it by a WhatsApp code (25 Nov 2026, the owner: «خليه فعلا يتاكد ان هو الرقم بتاعه بكود واتس»):
+  // typed at sign-up it is a claim, and an old client's number would hand their courses, payments and certificates to whoever typed it (lib/phoneVerification.js).
+  for (const account of accounts) if (!account.phone_verified_at) account.phone = null;
   const emails = [...new Set(accounts.filter(a => Number(a.email_unverified) !== 1 && a.email).map(a => String(a.email).trim().toLowerCase()))];
   const spellings = [...new Set(accounts.filter(a => a.phone).flatMap(a => matchingSpellings(a.phone).map(digitsOf)).filter(Boolean))];
   if (!emails.length && !spellings.length) return { number: 0, email: 0, contested: 0 };

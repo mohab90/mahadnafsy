@@ -35,10 +35,12 @@ test('the resolver matches the number by digits, and adopts a record whose accou
 
   const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
   const seen = [];
+  // A number proven by a WhatsApp code (25 Nov 2026); an unproven one is looked up nowhere (below).
+  let proven = new Date();
   const db = {
     async query(sql, params) {
       seen.push({ sql, params });
-      if (/FROM users WHERE id=\?/.test(sql)) return [[{ email: null, phone: '1027105115', email_unverified: 0 }]];
+      if (/FROM users WHERE id=\?/.test(sql)) return [[{ email: null, phone: '1027105115', email_unverified: 0, phone_verified_at: proven }]];
       if (/phone_digits IN/.test(sql)) return [[{ id: 'client-1' }]];
       if (/s\.firebase_uid=\?/.test(sql)) return [[undefined]];
       return [{ affectedRows: 1 }];
@@ -49,6 +51,10 @@ test('the resolver matches the number by digits, and adopts a record whose accou
   const lookup = seen.find(entry => /phone_digits IN/.test(entry.sql));
   for (const spelling of ['1027105115', '01027105115', '201027105115']) assert.ok(lookup.params.includes(spelling), `${spelling} is among the spellings asked for`);
   assert.ok(seen.some(entry => /^UPDATE subscribers SET firebase_uid/.test(entry.sql.trim())), 'and the account is tied to the client for the next request');
+  proven = null;
+  seen.length = 0;
+  assert.equal(await resolveSubscriberRow({ tenantId: 't', user: { uid: 'u-2' } }, ['id'], db), null, 'a number typed and never proven finds nobody');
+  assert.ok(!seen.some(entry => /phone_digits IN/.test(entry.sql)), 'it is not even looked up');
 });
 
 test('the repair tool links the sure ones first, never merges or deletes, and backs up what it touches', () => {

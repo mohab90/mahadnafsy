@@ -51,7 +51,7 @@ test('a lead with a phone and no email can be converted', () => {
   // The account it creates carries the number, and leaves email NULL rather
   // than empty — the unique key is on (tenant_id, email), so a second empty
   // string would collide with the first.
-  assert.ok(body.includes('INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active)'));
+  assert.ok(body.includes('INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active, phone_verified_at)'));
   assert.ok(body.includes('normEmail || null, phoneForUser,'));
 
   // And an existing customer is found by either identity, so converting a

@@ -18,9 +18,10 @@ let pool, autoLinkAccounts;
 async function clean() {
   for (const table of ['subscribers', 'users', 'staff']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [TENANT]);
 }
-const user = (id, email, phone, unverified = 0) => pool.query(
-  "INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active, email_unverified) VALUES (?, ?, ?, ?, 'x', ?, 'user', 1, ?)",
-  [id, TENANT, email, phone, `حساب ${id}`, unverified]);
+// A number on an account here is proven by a WhatsApp code unless the test says otherwise (phoneProven = false): only a proven one links.
+const user = (id, email, phone, unverified = 0, phoneProven = true) => pool.query(
+  "INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active, email_unverified, phone_verified_at) VALUES (?, ?, ?, ?, 'x', ?, 'user', 1, ?, IF(?, NOW(), NULL))",
+  [id, TENANT, email, phone, `حساب ${id}`, unverified, phoneProven && phone ? 1 : 0]);
 // phone_digits is a generated column: the client's number read as digits.
 const client = (id, name, email, phone, uid = null) => pool.query(
   'INSERT INTO subscribers (id, tenant_id, client_code, name, email, phone, firebase_uid, branch, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, \'ONLINE_EGYPT\', 1)',
@@ -81,4 +82,16 @@ test('linking fills the client\'s empty e-mail and number from the account', { s
   const [[row]] = await pool.query('SELECT email, phone FROM subscribers WHERE id=? AND tenant_id=?', ['al-s7', TENANT]);
   assert.equal(row.email, 'u7@x.test');
   assert.equal(row.phone, '01015551007');
+});
+
+// 25 Nov 2026, the owner: «خليه فعلا يتاكد ان هو الرقم بتاعه بكود واتس». Typed at sign-up, a client's number is a claim: it links nobody until the account proves it.
+test('a number not proven by a WhatsApp code links the account to nobody; proven, it links', { skip }, async () => {
+  await user('al-u9', 'u9@x.test', '01015551009', 1, false);
+  await client('al-s9', 'عميل قديم', null, '01015551009');
+  const first = await autoLinkAccounts(pool, { tenantId: TENANT, userIds: ['al-u9'] });
+  assert.equal(first.number, 0);
+  assert.equal(await uidOf('al-s9'), null, 'whoever typed the number does not become the client');
+  await pool.query('UPDATE users SET phone_verified_at = NOW() WHERE id=? AND tenant_id=?', ['al-u9', TENANT]);
+  await autoLinkAccounts(pool, { tenantId: TENANT, userIds: ['al-u9'] });
+  assert.equal(await uidOf('al-s9'), 'al-u9');
 });

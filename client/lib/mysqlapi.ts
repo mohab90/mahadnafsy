@@ -333,6 +333,10 @@ export const mysqlClient = {
   getMyCompletions: () => apiFetch<AR[]>('/me/completions', {}, true),
   // «خطوتك الجاية»: the round's next session, what is owed for it, the certificates earned.
   getMyNextStep: () => apiFetch<MyNextStep>('/me/next-step', {}, true),
+  // «أكّد رقمك»: the number ties the account to an old client's record only once a WhatsApp code proves it (api/lib/phoneVerification.js).
+  getMyPhone: () => apiFetch<{ phone: string | null; verified: boolean; hasClientRecord: boolean }>('/me/phone', {}, true),
+  requestPhoneCode: () => apiFetch<{ ok: boolean; verified?: boolean; sent?: boolean }>('/me/phone/request-code', { method: 'POST', body: '{}' }, true),
+  verifyPhoneCode: (code: string) => apiFetch<{ ok: boolean; verified: boolean; linked: boolean }>('/me/phone/verify', { method: 'POST', body: JSON.stringify({ code }) }, true),
   getMyTimeline: () => apiFetch<AR[]>('/me/timeline', {}, true),
   // «يظهر انه العميل عملها تحميل»: the desk's «شهادات المعهد» sees it.
   // Joining from the site counts as attending («محضروش اللايف قبل كدا»).

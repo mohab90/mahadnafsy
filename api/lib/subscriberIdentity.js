@@ -80,7 +80,7 @@ async function resolveSubscriberRow(req, columns = ['id'], db = pool) {
   // The token is not a trustworthy source for the phone (it carries only uid and
   // email), so read the account's own identity columns.
   const [[account]] = await db.query(
-    'SELECT email, phone, email_unverified FROM users WHERE id=? AND tenant_id=? LIMIT 1',
+    'SELECT email, phone, email_unverified, phone_verified_at FROM users WHERE id=? AND tenant_id=? LIMIT 1',
     [uid, tenantId]
   );
   // An address given at sign-up and not proven yet matches nobody
@@ -88,8 +88,10 @@ async function resolveSubscriberRow(req, columns = ['id'], db = pool) {
   const email = Number(account?.email_unverified) === 1
     ? ''
     : String(account?.email || req.user?.email || '').trim().toLowerCase();
-  const variants = phoneVariants(account?.phone);
-  const digitSpellings = account?.phone ? matchingSpellings(account.phone).map(value => String(value).replace(/D/g, '')).filter(Boolean) : [];
+  // A number typed at sign-up and not proven by a WhatsApp code matches nobody either (25 Nov 2026, the owner: lib/phoneVerification.js).
+  const provenPhone = account?.phone_verified_at ? account.phone : null;
+  const variants = phoneVariants(provenPhone);
+  const digitSpellings = provenPhone ? matchingSpellings(provenPhone).map(value => String(value).replace(/D/g, '')).filter(Boolean) : [];
   const spellings = [...new Set([...digitSpellings, ...variants.map(value => value.replace(/D/g, ''))])];
 
   // The NUMBER never takes a client already linked to another LIVE account (a number typed at sign-up proves nothing). The e-mail does: it reaches this point

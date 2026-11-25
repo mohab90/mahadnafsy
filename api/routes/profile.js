@@ -34,6 +34,29 @@ router.get('/api/me/is-staff', requireAuth, async (req, res) => {
   }
 });
 
+// «أكّد رقمك» (25 Nov 2026): the account's WhatsApp number is proven by a code before it ties the account to an old client's record
+// (lib/phoneVerification.js). The site asks it of an account that has a number and no client record yet.
+const phoneVerification = require('../lib/phoneVerification');
+const phoneFailure = (res, error) => {
+  if (error.statusCode) return res.status(error.statusCode).json({ error: error.message, code: error.code });
+  logger.error('phone verification failed', { error: error.message });
+  return res.status(500).json({ error: 'حصلت مشكلة — جرب تاني' });
+};
+router.get('/api/me/phone', requireAuth, async (req, res) => {
+  try {
+    const status = await phoneVerification.phoneStatus({ tenantId: req.tenantId, userId: req.user.uid });
+    const [[client]] = await pool.query('SELECT 1 AS ok FROM subscribers WHERE tenant_id=? AND firebase_uid=? AND deleted_at IS NULL LIMIT 1', [req.tenantId, req.user.uid]);
+    res.set('Cache-Control', 'no-store');
+    res.json({ ...status, hasClientRecord: Boolean(client) });
+  } catch (error) { phoneFailure(res, error); }
+});
+router.post('/api/me/phone/request-code', requireAuth, async (req, res) => {
+  try { res.json(await phoneVerification.requestPhoneCode({ tenantId: req.tenantId, userId: req.user.uid })); } catch (error) { phoneFailure(res, error); }
+});
+router.post('/api/me/phone/verify', requireAuth, async (req, res) => {
+  try { res.json(await phoneVerification.verifyPhoneCode({ tenantId: req.tenantId, userId: req.user.uid, code: req.body?.code })); } catch (error) { phoneFailure(res, error); }
+});
+
 // Logged-in user opts in for a course / confirms interest.
 router.post('/api/me/register-interest', requireAuth, async (req, res) => {
   try {

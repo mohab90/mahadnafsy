@@ -240,8 +240,9 @@ router.post('/api/admin/leads/:id/convert', requireAuth, requireAdminOrStaff, re
       tempPass = generateTemporaryPassword();
       const hash = await bcrypt.hash(tempPass, 12);
       await conn.query(
-        'INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active) VALUES (?,?,?,?,?,?,?,1)',
-        [uuidv4(), req.tenantId, normEmail || null, phoneForUser, hash, sanitize(lead.name, 300), 'user']
+        // The lead's number, as the sales team has it: proven, so the account is that client's (lib/autoLinkAccounts.js).
+        'INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active, phone_verified_at) VALUES (?,?,?,?,?,?,?,1,IF(? IS NULL, NULL, NOW()))',
+        [uuidv4(), req.tenantId, normEmail || null, phoneForUser, hash, sanitize(lead.name, 300), 'user', phoneForUser]
       );
       isNewUser = true;
     }

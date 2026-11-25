@@ -58,7 +58,8 @@ test('in lib/, only the code, the replies and the report button send directly', 
     });
   }
   assert.deepEqual(sites.map(site => site.split(':')[0]).sort(),
-    ['inboxBot.js', 'ownerDailyReport.js', 'whatsappInbound.js', 'whatsappOtp.js']);
+    // phoneVerification.js: the code that proves a signed-in client's number (25 Nov 2026) — a code, waited for on the screen like the sign-in one.
+    ['inboxBot.js', 'ownerDailyReport.js', 'phoneVerification.js', 'whatsappInbound.js', 'whatsappOtp.js']);
 });
 
 test('the jobs and fire-and-forget sends queue under a key', () => {

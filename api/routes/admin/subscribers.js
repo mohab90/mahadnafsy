@@ -356,8 +356,9 @@ router.post('/api/staff/enrollment-welcome', requireAuth, requireAdminOrStaff, r
       // (sign-in by number reads users.phone), and the client is told to do exactly that.
       const phoneForUser = await claimWhatsAppIdentity(conn, { tenantId: req.tenantId, phone: phone ? completeForBranch(phone, branch) : null });
       await conn.execute(
-        'INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [uuidv4(), req.tenantId, normEmail, phoneForUser, hash, (name || '').trim(), 'user']
+        // The number comes from the client's own file, typed by the desk: it is proven, and ties the account to that client (lib/autoLinkAccounts.js).
+        'INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, phone_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, IF(? IS NULL, NULL, NOW()))',
+        [uuidv4(), req.tenantId, normEmail, phoneForUser, hash, (name || '').trim(), 'user', phoneForUser]
       );
       isNew = true;
     }
@@ -988,10 +989,12 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
         }
         identityToInvalidate = { oldEmail: account.email, newEmail: nextLoginEmail };
       } else if (requestedPasswordHash && nextLoginEmail) {
+        const claimedPhone = await claimWhatsAppIdentity(conn, { tenantId, phone: safePhone });
         await conn.query(
-          `INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role)
-           VALUES (?, ?, ?, ?, ?, ?, 'client')`,
-          [id, tenantId, nextLoginEmail, await claimWhatsAppIdentity(conn, { tenantId, phone: safePhone }), requestedPasswordHash, safeName || '']
+          // the client's own number from their file: proven (lib/autoLinkAccounts.js)
+          `INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, phone_verified_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'client', IF(? IS NULL, NULL, NOW()))`,
+          [id, tenantId, nextLoginEmail, claimedPhone, requestedPasswordHash, safeName || '', claimedPhone]
         );
         identityToInvalidate = { oldEmail: currentLoginEmail, newEmail: nextLoginEmail };
       }

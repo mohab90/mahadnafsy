@@ -21,6 +21,7 @@ import { useStudentPaymentProof } from '../components/student-dashboard/useStude
 import { useStudentAccountSettings } from '../components/student-dashboard/useStudentAccountSettings';
 import { StudentOverviewTab } from '../components/student-dashboard/StudentOverviewTab';
 import { StudentDashboardSectionNav } from '../components/student-dashboard/StudentDashboardSectionNav';
+import { ConfirmPhoneCard } from '../components/student-dashboard/ConfirmPhoneCard';
 import { instituteWhatsApp } from '../lib/whatsappLink';
 import { isCertificateEarned } from '../lib/certificateStatus';
 import { adminDashboardUrl } from '../lib/adminDashboard';
@@ -340,6 +341,8 @@ const UserDashboard: React.FC = () => {
           تواصل معنا لتسجيلك وبدء رحلتك في علم النفس.
         </p>
         <p className="text-xs text-gray-400">{authUser.email}</p>
+        {/* «أكّد رقمك»: an old client whose number is not proven yet lands here; the code ties them to their courses (25 Nov 2026) */}
+        <div className="w-full max-w-md text-start"><ConfirmPhoneCard /></div>
         <a
           href={`https://wa.me/${instituteWhatsApp(content)}`}
           target="_blank"
