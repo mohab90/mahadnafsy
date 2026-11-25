@@ -47,12 +47,19 @@ test('recording needs a signed-in staff member holding manage_payments; the boxe
 
 test('the boxes list counts only paid, undeleted payments of the tenant and rounds the totals', async () => {
   answerWith([[/GROUP BY payment_method/, [{ box: 'Vodafone Cash 2020', payments: '3', egp: '1500.6' }, { box: 'cash', payments: 1, egp: null }]]]);
-  const res = await run(router, 'GET', BOXES, { as: RECEPTION, harness: h });
+  const res = await run(router, 'GET', BOXES, { as: { ...ACCOUNTANT, permissions_json: perms('manage_payments', 'view_financial') }, harness: h });
   assert.equal(res.status, 200);
   assert.deepEqual(res.body, [{ box: 'Vodafone Cash 2020', payments: 3, egp: 1501 }, { box: 'cash', payments: 1, egp: 0 }]);
   assert.match(h.calls[0].sql, /status = 'paid'/);
   assert.match(h.calls[0].sql, /deleted_at IS NULL/);
   assert.deepEqual(h.calls[0].params, [TENANT]);
+});
+
+test('reception and sales get the names of the boxes, in order, and none of what each box holds (S7)', async () => {
+  answerWith([[/GROUP BY payment_method/, [{ box: 'Vodafone Cash 2020', payments: '3', egp: '1500.6' }, { box: 'cash', payments: 1, egp: null }]]]);
+  const res = await run(router, 'GET', BOXES, { as: RECEPTION, harness: h });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, [{ box: 'Vodafone Cash 2020' }, { box: 'cash' }]);
 });
 
 test('a booking without a client or without a payment is refused', async () => {
