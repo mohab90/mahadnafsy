@@ -300,10 +300,13 @@ router.get('/api/media/lectures/:lectureId', publicLimiter, async (req, res) => 
   try {
     const ticket = verifyMediaTicket(req.query.ticket, req.params.lectureId);
     if (!ticket) return res.status(401).json({ error: 'Media ticket is invalid or expired' });
+    // A ticket outlives the moment it was given (a video's lasts the lecture, up to four hours): what it opens is asked again here with the rules the ticket was given by —
+    // an enrolment that has run out or is not activated opens nothing, whatever the ticket still says (lib/learningAccess.js).
     const [[lecture]] = await pool.query(
       `SELECT cl.video_url FROM course_lectures cl
        JOIN courses c ON c.id=cl.course_id AND c.tenant_id=?
        JOIN enrollments e ON e.course_id=cl.course_id AND e.tenant_id=? AND e.subscriber_id=? AND e.status='active'
+         AND e.access_type IN ('full','limited') AND (e.expiry_date IS NULL OR e.expiry_date > UTC_TIMESTAMP())
        WHERE cl.id=? AND cl.is_published=1 LIMIT 1`,
       [ticket.tenantId, ticket.tenantId, ticket.subscriberId, ticket.lectureId]
     );
