@@ -34,6 +34,7 @@ const {
   crypto,
   completeForBranch,
 } = require('./_shared');
+const { followUpDayFromBody } = require('../../../lib/leadFollowUps');
 const { toIdentity, phoneProblem, phoneShown } = require('../../../lib/phoneNumber');
 const { clientHoldingPhone } = require('../../../lib/phoneDuplicates');
 const { releaseFromFollowUpPool } = require('../../../lib/followUpPool');
@@ -252,8 +253,12 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
     // moved from the lead's panel — or «بكرة» on the follow-ups page — snapped back to the old one on the next load, and a cleared
     // one stayed due. A new lead takes it too: the counters read the column alone (migration 349).
     const followUpGiven = Object.prototype.hasOwnProperty.call(crmData, 'nextFollowUpDate');
-    const followUpDay = followUpGiven && /^\d{4}-\d{2}-\d{2}/.test(String(crmData.nextFollowUpDate || ''))
-      ? String(crmData.nextFollowUpDate).slice(0, 10) : null;
+    const followUp = followUpGiven ? followUpDayFromBody(crmData.nextFollowUpDate) : { day: null };
+    if (followUp.invalid) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'تاريخ المتابعة مش تاريخ صحيح' });
+    }
+    const followUpDay = followUp.day;
 
     if (isNew) {
       await conn.query(
@@ -287,6 +292,14 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       // run into a duplicate lead that holds the new spelling (those are merged
       // from the duplicates screen, not by an edit).
       const keptPhone = safePhone && toIdentity(existing.phone) === toIdentity(safePhone) ? existing.phone : safePhone;
+      // A field the request does not carry is not a field it blanks: a partial save (an integration, an old screen) used to write the name as «», the number and
+      // e-mail as empty and the source as «غير محدد» over what the lead had (25 Nov 2026, comparison report F1). Sent empty on purpose, it still clears.
+      const carries = key => Object.prototype.hasOwnProperty.call(l, key);
+      const nameToStore = carries('name') ? safeName || '' : existing.name;
+      const emailToStore = carries('email') ? safeEmail || null : existing.email;
+      const phoneToStore = carries('phone') ? keptPhone : existing.phone;
+      const sourceToStore = carries('source') ? safeSource || null : existing.source;
+      const notesToStore = carries('notes') ? safeNotes || null : existing.notes;
       const [updated] = await conn.query(
         `UPDATE leads SET name=?, email=?, phone=?, source=?, notes=?, client_code=COALESCE(client_code,?),
            assigned_sales_id=IF(?,NULL,COALESCE(?,assigned_sales_id)),
@@ -297,7 +310,7 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
            interested_course_ids_json=COALESCE(?,interested_course_ids_json), hidden=COALESCE(?,hidden),
            next_follow_up_date=IF(?, ?, next_follow_up_date)
          WHERE id=? AND tenant_id=?`,
-        [safeName||'', safeEmail||null, keptPhone, safeSource||null, safeNotes||null, code,
+        [nameToStore, emailToStore, phoneToStore, sourceToStore, notesToStore, code,
          clearSales ? 1 : 0, salesId, clearSales ? 1 : 0, salesName,
          clearCs && staffRole !== 'collection' ? 1 : 0, csId, clearCs && staffRole !== 'collection' ? 1 : 0, csName,
          JSON.stringify(crmToStore), branchVal, branchId, leadClientTypeVal, courseIdsJson,

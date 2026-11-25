@@ -23,7 +23,7 @@ const {
   paymobSignedOrderId,
   paymobTransactionId,
 } = require('../lib/paymobHmac');
-const { normalizeOrderTypeForDb, normalizedOrderType } = require('../lib/orderFields');
+const { normalizeOrderTypeForDb, normalizedOrderType, sameOrderCustomer } = require('../lib/orderFields');
 const { paymobReady, postPaymobJson, buildBillingData, paymobIntention, paymobCharge, paymobIntentionReady, paymobCapture, paymobSuccess } = require('../lib/paymobGateway');
 const { finalisePaymobOrder, linkPaymobOrder, resolvePaymobMerchantOrder, syncLeadDealValue } = require('../lib/paymobFinalise');
 const { adContextFromRequest } = require('../lib/metaCapi');
@@ -338,8 +338,9 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
     // reads the column.
     // The id comes from the browser, so it may already be somebody else's: the
     // UPDATE below used to move another tenant's pending order to this one.
-    const [[existing]] = await pool.query('SELECT status, tenant_id FROM orders WHERE id=? LIMIT 1', [orderId]);
-    if (existing && (existing.tenant_id || DEFAULT_TENANT_ID) !== (req.tenantId || DEFAULT_TENANT_ID)) {
+    const [[existing]] = await pool.query('SELECT status, tenant_id, customer_email FROM orders WHERE id=? LIMIT 1', [orderId]);
+    // Another tenant's, or another customer's: re-reserving an id rewrites its notes and branch, which only the customer who made it may do.
+    if (existing && ((existing.tenant_id || DEFAULT_TENANT_ID) !== (req.tenantId || DEFAULT_TENANT_ID) || !sameOrderCustomer(existing.customer_email, customerEmail))) {
       return res.status(409).json({ error: 'رقم الطلب مستخدم — حدّث الصفحة وجرّب تاني', code: 'ORDER_ID_TAKEN' });
     }
     if (existing && String(existing.status || '').toLowerCase() === 'paid') {

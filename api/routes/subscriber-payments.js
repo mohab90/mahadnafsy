@@ -103,11 +103,12 @@ router.get('/api/admin/payment-boxes', requireAuth, requireAdminOrStaff, require
         ORDER BY egp DESC`,
       [req.tenantId],
     );
-    res.json(rows.map(row => ({
-      box: String(row.box),
-      payments: Number(row.payments) || 0,
-      egp: Math.round(Number(row.egp) || 0),
-    })));
+    // The dropdown needs the names, in order of money. What each box holds is the accounts' figure: sales and reception record payments and have no
+    // «view_financial», so for them the totals are left out (25 Nov 2026, comparison report S7).
+    const mayReadTotals = req.isSuperAdmin || hasPermission(req.staffRecord, 'view_financial');
+    res.json(rows.map(row => (mayReadTotals
+      ? { box: String(row.box), payments: Number(row.payments) || 0, egp: Math.round(Number(row.egp) || 0) }
+      : { box: String(row.box) })));
   } catch (error) {
     logger.error({ err: error }, '[payment-boxes] failed');
     res.status(500).json({ error: 'تعذّر تحميل قائمة الخزائن' });

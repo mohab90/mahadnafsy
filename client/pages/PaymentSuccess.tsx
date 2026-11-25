@@ -112,14 +112,14 @@ const PaymentSuccess: React.FC = () => {
       : 'تم استلام طلبك | معهد الدراسات النفسية';
   }, [outcome]);
 
-  // The ad's Purchase, for a card the bank accepted. Its id is the order's, the
-  // one the server's copy carries when the verified callback lands, so Meta
-  // counts the two once (lib/tracking.ts, api/lib/metaCapi.js).
+  // The ad's Purchase, once the order itself is paid — not on the redirect's say-so: ?success=true is a query string anyone can type, and it arrives before the
+  // verified callback. Its id is the order's, the one the server's copy carries when that callback lands, so Meta counts the two once
+  // (lib/tracking.ts, api/lib/metaCapi.js); a visitor the status read cannot place is left to the server's copy.
   useEffect(() => {
-    if (outcome !== 'card') return;
+    if (outcome !== 'card' || tracked.state !== 'paid') return;
     const purchase = purchaseFromReturn(searchParams);
     if (purchase) trackPurchase(purchase);
-  }, [outcome, searchParams]);
+  }, [outcome, searchParams, tracked.state]);
 
   const whatsapp = instituteWhatsApp(content);
 

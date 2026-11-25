@@ -86,7 +86,7 @@ test('creating a plan stores the amounts as numbers, the schedule as JSON, and t
   answerWith([[/FROM subscribers/, [SUBSCRIBER]]]);
   const res = await run(router, 'POST', PLAN_PATH, {
     as: ACCOUNTS, params: { subscriberId: 'sub-1' }, harness: h,
-    body: { courseId: 'c-1', title: 'Track', totalAmount: '3000.50', currency: 'SAR', notes: 'n', entries: [{ amount: '1500.25', dueDate: '2026-11-01' }, { amount: '1500.25', dueDate: '2026-12-01' }, { amount: 'junk' }] },
+    body: { courseId: 'c-1', title: 'Track', totalAmount: '3000.50', currency: 'SAR', notes: 'n', entries: [{ amount: '1000.25', dueDate: '2026-11-01' }, { amount: '1000.25', dueDate: '2026-12-01' }, { amount: '1000', dueDate: '2027-01-01' }] },
   });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.ok(res.body.id);
@@ -100,8 +100,8 @@ test('creating a plan stores the amounts as numbers, the schedule as JSON, and t
   assert.strictEqual(total, 3000.5, 'a total sent as text is stored as a number');
   assert.equal(currency, 'SAR');
   assert.equal(count, 3);
-  assert.deepEqual(JSON.parse(amounts), [1500.25, 1500.25, 0], 'an unreadable amount becomes 0, never NaN or text');
-  assert.deepEqual(JSON.parse(dueDates), ['2026-11-01', '2026-12-01', null]);
+  assert.deepEqual(JSON.parse(amounts), [1000.25, 1000.25, 1000], 'amounts sent as text are stored as numbers');
+  assert.deepEqual(JSON.parse(dueDates), ['2026-11-01', '2026-12-01', '2027-01-01']);
   assert.deepEqual(JSON.parse(paidDates), [null, null, null], 'a new plan has nothing paid');
   assert.ok(statements(/DELETE FROM installment_entries WHERE plan_id/).length === 1, 'the entry rows are rebuilt');
 });

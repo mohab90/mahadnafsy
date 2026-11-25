@@ -968,7 +968,7 @@ router.post('/api/contact', contactLimiter, scalarFields('name', 'email', 'phone
       }).catch(error => logger.warn('[contact] lead not filed', { error: error.message }));
     }
     // A message on the contact page is a Lead to the ads, whatever its subject.
-    void metaCapi.trackLead(req, { name, email, phone, leadId: id, contentName: subject || 'contact' });
+    void metaCapi.trackLead(req, { name, email, phone, leadId: id, contentName: SALES_SUBJECTS.get(subject) || 'contact' });
     res.json({ ok: true, id });
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });

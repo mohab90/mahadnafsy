@@ -98,4 +98,13 @@ async function summary(tenantId, days = 7, db = pool) {
   };
 }
 
-module.exports = { EVENTS, SUPPRESS, PROBLEMS, parseEvents, recordEvents, summary };
+/**
+ * What the outbox is told about a send. A mail the category switch held back (lib/email.js) answers { suppressed: true } — not a failure, so the outbox marked it
+ * «sent» and counted it in its campaign, though nothing left. It is reported as the refusal it is, which the outbox ends at the first attempt (lib/outbox.js PERMANENT_REFUSAL).
+ */
+function outboxResultOf(sent) {
+  if (sent && sent.suppressed) return { ok: false, reason: `category_disabled: mail of category ${sent.category || '(none)'} is switched off` };
+  return sent;
+}
+
+module.exports = { outboxResultOf, EVENTS, SUPPRESS, PROBLEMS, parseEvents, recordEvents, summary };

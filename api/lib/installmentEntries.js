@@ -1,4 +1,5 @@
 'use strict';
+const { isValidDateOnly } = require('./dates');
 
 // installment_entries (migration 369): one row per instalment of a plan, kept in step with installment_plans' parallel JSON arrays, so «what is overdue / due soon» is a range read
 // on idx_entry_due_cover (tenant_id, due_date, paid, ...) instead of every plan's arrays walked in JavaScript. The plan is the source; the table can always be rebuilt from it.
@@ -92,4 +93,22 @@ async function dueFromEntries(pool, tenantId, scope, today, soonUntil, limit = 2
   return { overdueCount, upcomingCount, capped: overdueCount + upcomingCount > COUNT_CAP, overdue, upcoming };
 }
 
-module.exports = { syncPlanEntries, rebuildInstallmentEntries, dueFromEntries };
+/**
+ * What is wrong with a schedule a plan is made from, in words for the desk — or null. The admin form already holds itself to this (every instalment above zero with a real
+ * day, the instalments adding up to the plan's total); the route did not, so a request that skipped the form stored an unreadable amount as 0, a day that does not exist, and a
+ * total the instalments did not reach (25 Nov 2026, comparison report S3).
+ */
+function planScheduleProblem(entries, total) {
+  if (!Array.isArray(entries) || !entries.length) return 'لازم قسط واحد على الأقل';
+  let sum = 0;
+  for (const entry of entries) {
+    const amount = Number(entry?.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return 'كل قسط لازم يكون مبلغه رقم أكبر من صفر';
+    if (!isValidDateOnly(entry?.dueDate)) return 'كل قسط لازم له تاريخ استحقاق صحيح';
+    sum += amount;
+  }
+  if (Math.round(sum) !== Math.round(Number(total))) return `مجموع الأقساط (${Math.round(sum * 100) / 100}) لازم يساوي إجمالي الخطة (${Number(total)})`;
+  return null;
+}
+
+module.exports = { planScheduleProblem, syncPlanEntries, rebuildInstallmentEntries, dueFromEntries };

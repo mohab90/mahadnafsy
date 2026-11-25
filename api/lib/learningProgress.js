@@ -8,7 +8,19 @@ const { resolveLectureAccess } = require('./learningAccess');
 // started where it left off last time on another device, say.
 const FIRST_SAVE_SECONDS = 90;
 const MAX_SPEED = 2;
+// Slack for a save that arrives a moment late is a share of the time since the last one, capped: a flat half minute per save let a caller who saves every second
+// be credited ~32 seconds for each (25 Nov 2026, comparison report F14); now the credit cannot outrun about 2.1 seconds of video per second that passed.
 const SLACK_SECONDS = 30;
+const SLACK_SHARE = 0.1;
+
+/** The most watch time the next save may bring the stored figure to. */
+function allowedWatchSeconds(previous) {
+  if (!previous) return FIRST_SAVE_SECONDS;
+  // Saved before this was kept: its figure stands, the next save is measured.
+  if (previous.since === null || previous.since === undefined) return Infinity;
+  const since = Math.max(0, Number(previous.since));
+  return Number(previous.watch_seconds || 0) + since * MAX_SPEED + Math.min(SLACK_SECONDS, Math.ceil(since * SLACK_SHARE));
+}
 
 async function recordLectureProgress({
   tenantId, subscriberId, lectureId, progress, watchSeconds = 0,
@@ -32,10 +44,7 @@ async function recordLectureProgress({
        FROM lecture_completions WHERE tenant_id=? AND subscriber_id=? AND lecture_id=? LIMIT 1`,
     [tenantId, subscriberId, lectureId]);
   const previous = Array.isArray(previousRows) ? previousRows[0] : null;
-  const allowed = !previous ? FIRST_SAVE_SECONDS
-    // Saved before this was kept: its figure stands, the next save is measured.
-    : previous.since === null ? Infinity
-      : Number(previous.watch_seconds || 0) + Math.max(0, Number(previous.since)) * MAX_SPEED + SLACK_SECONDS;
+  const allowed = allowedWatchSeconds(previous);
   const creditedSeconds = Math.min(normalizedWatchSeconds, allowed);
   const verifiedProgress = durationSeconds > 0
     ? Math.min(requestedProgress, Math.floor((creditedSeconds / durationSeconds) * 100))
@@ -67,4 +76,4 @@ async function recordLectureProgress({
   };
 }
 
-module.exports = { recordLectureProgress, FIRST_SAVE_SECONDS, MAX_SPEED, SLACK_SECONDS };
+module.exports = { recordLectureProgress, allowedWatchSeconds, FIRST_SAVE_SECONDS, MAX_SPEED, SLACK_SECONDS };

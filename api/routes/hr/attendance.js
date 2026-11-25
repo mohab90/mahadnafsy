@@ -438,6 +438,15 @@ router.post('/api/admin/hr/salary', requireAuth, requireAdminOrStaff, requirePer
     if (!Number.isFinite(Number(base_salary)) || Number(base_salary) < 0) {
       return res.status(400).json({ error: 'Invalid base salary' });
     }
+    // A figure in a salary structure is a monthly amount: a typo («99,999,999» for a staff member paid nothing) would be paid at the next payroll run.
+    // The same ten-million ceiling a payment has; an allowance or deduction left out counts as zero.
+    for (const [field, value] of Object.entries({ base_salary, housing_allowance, transport_allowance, food_allowance, other_fixed, deduction_social_insurance, deduction_tax })) {
+      if (value === undefined || value === null || value === '') continue;
+      const amount = Number(value);
+      if (!Number.isFinite(amount) || amount < 0 || amount > 10000000) {
+        return res.status(400).json({ error: 'المبلغ لازم يكون رقم من صفر لحد 10,000,000', code: 'SALARY_AMOUNT_INVALID', field });
+      }
+    }
     const allowancesRead = readOtherAllowances(other_allowances_json);
     if (allowancesRead.problems.length) return res.status(400).json({ error: allowancesRead.problems[0], code: 'SALARY_ALLOWANCES_INVALID' });
     const startsOn = effective_from || cairoToday();

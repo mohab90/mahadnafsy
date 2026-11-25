@@ -1,6 +1,6 @@
 'use strict';
 
-const { cairoToday } = require('./dates');
+const { cairoToday, addDaysToDateOnly } = require('./dates');
 
 const DEFAULT_POLICY = Object.freeze({
   id: null,
@@ -137,9 +137,22 @@ function calculateLeaveDays(startDate, endDate, type, policy = DEFAULT_POLICY) {
   return days;
 }
 
+/**
+ * A leave is asked for within a year behind today (a sick day entered late) and two ahead; «2020» or «2099» is a typo, and a leave that old would
+ * have approval write attendance rows and balances for years nobody is paid for. Throws a 400, or returns.
+ */
+function assertLeaveWithinReason(startDate, endDate, today = cairoToday()) {
+  const earliest = addDaysToDateOnly(today, -366);
+  const latest = addDaysToDateOnly(today, 731);
+  if (String(startDate).slice(0, 10) < earliest || String(endDate).slice(0, 10) > latest) {
+    throw Object.assign(new Error('تاريخ الإجازة بعيد عن النهاردة — راجع السنة'), { statusCode: 400 });
+  }
+}
+
 async function createLeaveRequest(db, { tenantId, staffId, type, startDate, endDate, startTime, endTime }) {
   const policy = await getEffectiveHrPolicy(db, tenantId, startDate);
   const totalDays = calculateLeaveDays(startDate, endDate, type, policy);
+  assertLeaveWithinReason(startDate, endDate);
   const window = permitWindow(type, startTime, endTime);
   const [[staff]] = await db.query(
     'SELECT id FROM staff WHERE tenant_id=? AND id=? AND is_active=1 AND deleted_at IS NULL LIMIT 1',
@@ -168,6 +181,6 @@ function leaveAllowance(policy, type) {
 
 module.exports = {
   ATTENDANCE_POLICY_COLUMNS,
-  DEFAULT_POLICY, HOUR_PERMITS, LEAVE_LABELS_AR, LEAVE_TYPES, calculateLeaveDays, createLeaveRequest,
+  DEFAULT_POLICY, HOUR_PERMITS, assertLeaveWithinReason, LEAVE_LABELS_AR, LEAVE_TYPES, calculateLeaveDays, createLeaveRequest,
   getEffectiveHrPolicy, leaveAllowance, permitWindow,
 };

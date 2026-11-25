@@ -40,6 +40,7 @@ const { branchIdForBranch } = require('../../lib/branches');
 const { movesOntoDisabledBranch, DISABLED_BRANCH_MESSAGE } = require('../../lib/enabledBranches');
 const { syncCourseEntitlements } = require('../../lib/entitlements');
 const { listCustomerTimeline } = require('../../lib/customerTimeline');
+const { claimWhatsAppIdentity } = require('../../lib/whatsappOtp');
 const { staffOwnsEmail, STAFF_EMAIL_REFUSAL } = require('../../lib/staffEmailGuard');
 function sendRouteError(res, err) {
   if (res.headersSent) return;
@@ -351,9 +352,12 @@ router.post('/api/staff/enrollment-welcome', requireAuth, requireAdminOrStaff, r
     if (!existing) {
       tempPass = generateTemporaryPassword();
       const hash = await bcrypt.hash(tempPass, 12);
+      // With the number the temporary password is sent to: a login written without one cannot be used with it
+      // (sign-in by number reads users.phone), and the client is told to do exactly that.
+      const phoneForUser = await claimWhatsAppIdentity(conn, { tenantId: req.tenantId, phone: phone ? completeForBranch(phone, branch) : null });
       await conn.execute(
-        'INSERT INTO users (id, tenant_id, email, password_hash, name, role) VALUES (?, ?, ?, ?, ?, ?)',
-        [uuidv4(), req.tenantId, normEmail, hash, (name || '').trim(), 'user']
+        'INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [uuidv4(), req.tenantId, normEmail, phoneForUser, hash, (name || '').trim(), 'user']
       );
       isNew = true;
     }
@@ -985,9 +989,9 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
         identityToInvalidate = { oldEmail: account.email, newEmail: nextLoginEmail };
       } else if (requestedPasswordHash && nextLoginEmail) {
         await conn.query(
-          `INSERT INTO users (id, tenant_id, email, password_hash, name, role)
-           VALUES (?, ?, ?, ?, ?, 'client')`,
-          [id, tenantId, nextLoginEmail, requestedPasswordHash, safeName || '']
+          `INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role)
+           VALUES (?, ?, ?, ?, ?, ?, 'client')`,
+          [id, tenantId, nextLoginEmail, await claimWhatsAppIdentity(conn, { tenantId, phone: safePhone }), requestedPasswordHash, safeName || '']
         );
         identityToInvalidate = { oldEmail: currentLoginEmail, newEmail: nextLoginEmail };
       }
