@@ -6,11 +6,16 @@ import { afterPrint, type Row, type Stage } from './instituteCertificateRules';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type Shipping = { address: string; governorate: string; date: string };
-type Reply = { rows: Row[]; total: number; pages: number; counts: { all: number; downloaded: number; printed: number; byStage: Record<string, number> }; branches: string[] };
+/** «شهادات المعهد للدقي»: a round that holds certificates, how many in all and how many the filters set leave ('none' = no Dokki round found). */
+export type RoundGroup = { id: string; code: string; courseTitle: string; startDate: string | null; count: number; shown: number };
+export type Scope = 'online' | 'dokki';
+type Reply = { rows: Row[]; total: number; pages: number; counts: { all: number; downloaded: number; printed: number; byStage: Record<string, number> }; branches: string[]; rounds?: RoundGroup[] };
 
 /** The query string of one page of the list: the server filters, searches and counts over everything, fifty a page. */
-export const certificatesQuery = (filters: { page: number; q?: string; stage?: string; branch?: string; printed?: string; downloaded?: string }): string => {
+export const certificatesQuery = (filters: { page: number; scope?: Scope; round?: string; q?: string; stage?: string; branch?: string; printed?: string; downloaded?: string }): string => {
   const params = new URLSearchParams({ page: String(filters.page) });
+  if (filters.scope === 'dokki') params.set('scope', 'dokki');
+  if (filters.scope === 'dokki' && filters.round) params.set('round', filters.round);
   if (filters.q) params.set('q', filters.q);
   if (filters.stage) params.set('stage', filters.stage);
   if (filters.branch) params.set('branch', filters.branch);
@@ -20,37 +25,42 @@ export const certificatesQuery = (filters: { page: number; q?: string; stage?: s
 };
 
 /** The data and the actions of «شهادات المعهد»: the page, its filters and counts, the sync, the stage change and the print mark. */
-export function useInstituteCertificates(notify: Notify) {
+export function useInstituteCertificates(notify: Notify, scope: Scope = 'online') {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [busy, setBusy] = useState('');
   // Remembered for the browser tab: a save or a return to the screen keeps the search, the filters and the page (lib/rememberedState.ts).
-  const [query, setQuery] = useRememberedState('instituteCerts.search', '');
-  const [stage, setStage] = useRememberedState('instituteCerts.stage', '');
-  const [branch, setBranch] = useRememberedState('instituteCerts.branch', '');
-  const [downloaded, setDownloaded] = useRememberedState('instituteCerts.downloaded', '');
-  const [printed, setPrinted] = useRememberedState('instituteCerts.printed', '');
+  // Each list keeps its own: the online one as before, the Dokki one under its own keys.
+  const key = scope === 'dokki' ? 'dokkiInstituteCerts' : 'instituteCerts';
+  const [query, setQuery] = useRememberedState(`${key}.search`, '');
+  const [stage, setStage] = useRememberedState(`${key}.stage`, '');
+  const [branch, setBranch] = useRememberedState(`${key}.branch`, '');
+  const [downloaded, setDownloaded] = useRememberedState(`${key}.downloaded`, '');
+  const [printed, setPrinted] = useRememberedState(`${key}.printed`, '');
+  const [round, setRound] = useRememberedState(`${key}.round`, '');
+  const [rounds, setRounds] = useState<RoundGroup[]>([]);
   const [paging, setPaging] = useState({ total: 0, pages: 1 });
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [serverBranches, setServerBranches] = useState<string[]>([]);
   const [searchText, setSearchText] = useState(() => query.trim());
   useEffect(() => { const timer = setTimeout(() => setSearchText(query.trim()), 300); return () => clearTimeout(timer); }, [query]);
   // A new search or filter starts at the first page; a save keeps the page that was open.
-  const [page, setPage] = useRememberedPage('instituteCerts.page', [searchText, stage, branch, downloaded, printed].join('|'), 1);
+  const [page, setPage] = useRememberedPage(`${key}.page`, [searchText, stage, branch, downloaded, printed, round].join('|'), 1);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const reply = await mysqlAdmin.adminGet<Reply>(`/admin/institute-certificates?${certificatesQuery({ page, q: searchText, stage, branch, printed, downloaded })}`);
+      const reply = await mysqlAdmin.adminGet<Reply>(`/admin/institute-certificates?${certificatesQuery({ page, scope, round, q: searchText, stage, branch, printed, downloaded })}`);
       setRows(Array.isArray(reply.rows) ? reply.rows : []);
       setPaging({ total: reply.total, pages: reply.pages });
       setCounts({ all: reply.counts.all, downloaded: reply.counts.downloaded, printed: reply.counts.printed, ...reply.counts.byStage });
       setServerBranches(reply.branches || []);
+      setRounds(reply.rounds || []);
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل شهادات المعهد');
     } finally { setLoading(false); }
-  }, [notify, page, searchText, stage, branch, printed, downloaded]);
+  }, [notify, page, scope, round, searchText, stage, branch, printed, downloaded]);
   useEffect(() => { void load(); }, [load]);
 
   const sync = async () => {
@@ -92,8 +102,8 @@ export function useInstituteCertificates(notify: Notify) {
   const branches = useMemo(() => [...new Set(serverBranches.map(key => normBranchKey(key || '')).filter(Boolean))], [serverBranches]);
 
   return {
-    rows, loading, syncing, busy, counts, branches, page, setPage, paging,
-    filters: { query, setQuery, stage, setStage, branch, setBranch, downloaded, setDownloaded, printed, setPrinted },
+    rows, loading, syncing, busy, counts, branches, rounds, page, setPage, paging,
+    filters: { query, setQuery, stage, setStage, branch, setBranch, downloaded, setDownloaded, printed, setPrinted, round, setRound },
     load, sync, move, markPrinted,
   };
 }

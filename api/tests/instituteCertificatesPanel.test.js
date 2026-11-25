@@ -62,6 +62,9 @@ test('the list is asked for with only the filters that are set', { skip }, () =>
   const { certificatesQuery } = hook.module;
   assert.equal(certificatesQuery({ page: 1 }), 'page=1');
   assert.equal(certificatesQuery({ page: 3, q: 'منى', stage: 'READY', branch: '', printed: 'no', downloaded: 'yes' }), 'page=3&q=%D9%85%D9%86%D9%89&stage=READY&printed=no&downloaded=yes');
+  // «شهادات المعهد للدقي» (25 Nov 2026): the Dokki list asks with its scope and the round chosen; the online one never sends a round.
+  assert.equal(certificatesQuery({ page: 1, scope: 'dokki', round: 'dr-1' }), 'page=1&scope=dokki&round=dr-1');
+  assert.equal(certificatesQuery({ page: 1, scope: 'online', round: 'dr-1' }), 'page=1');
 });
 
 test('a ready row offers print, full design and WhatsApp; one with something missing says what and opens the edit instead', { skip: skip || !rowView }, () => {

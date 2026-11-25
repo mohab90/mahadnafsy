@@ -99,7 +99,10 @@ export default function CertRequestsTab({
         ))}
       </div>
 
-      {innerTab === 'shipping' ? <ShippingSheetPanel notify={notify} /> : innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'dokki' ? <DokkiCertificateRequestsPanel notify={notify} mode="service" /> : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : (<>
+      {innerTab === 'shipping' ? <ShippingSheetPanel notify={notify} /> : innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'dokki' ? (
+        // 25 Nov 2026: the Dokki clients' certificates in the online list's design, round by round; the branch's requests to move step by step under it.
+        <div className="space-y-6"><InstituteCertificatesPanel notify={notify} scope="dokki" /><DokkiCertificateRequestsPanel notify={notify} mode="service" /></div>
+      ) : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : (<>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-bold text-gray-900 flex items-center gap-2">
             <Star size={18} className="text-amber-500" /> طلبات الشهادات

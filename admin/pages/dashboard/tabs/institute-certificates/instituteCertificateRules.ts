@@ -20,6 +20,8 @@ export type Row = {
   /** What prints (the desk's change on this certificate, else the client's file and the course). */
   printed: { name: string | null; course: string | null; duration: string; trainer: string };
   edits: { nameEn: string | null; courseEn: string | null; duration: string | null; trainer: string | null };
+  /** «شهادات المعهد للدقي»: the round the certificate is grouped under (null on the online list, or when no Dokki round is found). */
+  round?: { id: string; code: string; courseTitle: string } | null;
 };
 
 export const STAGES: Record<Stage, { label: string; cls: string }> = {
