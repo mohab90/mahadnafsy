@@ -69,6 +69,7 @@ router.get('/api/admin/analytics/revenue-forecast', requireAuth, requireAdminOrS
 // ones nobody's account matches) beside it.
 
 const { reasonLabel } = require('../../lib/loginReasons');
+const { FinancialScopeError, financialScopeClause, resolveFinancialScope } = require('../../lib/financialScope');
 const { clientKinds } = require('../../lib/loginClientKind');
 const SIGN_IN_OK = ['success', '2fa_success'];
 // A password step that asked for a code and was followed by the code within ten minutes finished.
@@ -363,6 +364,15 @@ router.post('/api/admin/reports/send-now', requireAuth, requireAdminOrStaff, req
 // GET /api/admin/analytics/churn-risk — clients most likely to churn
 router.get('/api/admin/analytics/churn-risk', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), async (req, res) => {
   try {
+    // The clients and what they paid are read in the account's own scope (25 Nov 2026, logic sweep: a branch manager was listed 200 clients of
+    // the online branches, with their phones and money, and an HR account the same): a branch sees its branch, a rep's scope its own clients, a
+    // scope with no clients is refused.
+    let scope;
+    try { scope = resolveFinancialScope(req, { allowAssigned: true }); } catch (error) {
+      if (error instanceof FinancialScopeError) return res.status(error.status).json({ error: 'قايمة العملاء دي مش ضمن صلاحياتك', code: error.code });
+      throw error;
+    }
+    const own = financialScopeClause(scope, { branchColumn: 's.branch_id', subscriberAlias: 's' });
     const [clients] = await pool.query(`
       -- total_paid and remaining_amount are not columns on subscribers; the
       -- money is summed from payments. This 500'd the churn-risk report.
@@ -376,14 +386,14 @@ router.get('/api/admin/analytics/churn-risk', requireAuth, requireAdminOrStaff, 
              COALESCE(pay.pending_count, 0) AS pending_count
       FROM subscribers s
       LEFT JOIN (SELECT subscriber_id,
-                        SUM(CASE WHEN status='paid' AND deleted_at IS NULL THEN amount ELSE 0 END) AS total_paid,
+                        SUM(CASE WHEN status='paid' AND deleted_at IS NULL THEN COALESCE(amount_egp, CASE WHEN currency='EGP' THEN amount ELSE 0 END) ELSE 0 END) AS total_paid,
                         MAX(CASE WHEN status='paid' THEN created_at END) AS last_payment,
                         SUM(status='pending' AND deleted_at IS NULL) AS pending_count
                    FROM payments WHERE tenant_id=? GROUP BY subscriber_id) pay ON pay.subscriber_id = s.id
-      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL
+      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL${own.sql}
         AND ((pay.last_payment IS NULL OR DATEDIFF(NOW(), pay.last_payment) > 45) OR COALESCE(pay.pending_count, 0) > 0)
       ORDER BY pending_count DESC, pay.last_payment ASC
-      LIMIT 200`, [req.tenantId, req.tenantId]);
+      LIMIT 200`, [req.tenantId, req.tenantId, ...own.params]);
 
     // Score churn risk (0-100, higher = more at risk)
     const scored = clients.map(c => {

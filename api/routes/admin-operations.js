@@ -27,6 +27,7 @@ const { applyAlias } = require('../lib/boxAliases');
 const { assertRegisteredBox, keyOf, loadBoxCatalog } = require('../lib/boxCatalog');
 const { assertBoxCovers } = require('../lib/boxBalances');
 const { assertOwnBranchBox } = require('../lib/branchBooks');
+const { PHYSICAL_BRANCHES, boundBranch } = require('../lib/physicalBranches');
 const { BOXES_BUSY, acquireBoxLock, releaseBoxLock } = require('../lib/boxLock');
 const { cleanIdempotencyKey, isDuplicateKey } = require('../lib/idempotency');
 const { advanceToInterview, convertJoinUs } = require('./hr/talent');
@@ -459,6 +460,19 @@ router.get('/api/admin/activity-logs', requireAuth, requireAdminOrStaff, require
       where.push(`(a.label LIKE ? OR a.details LIKE ? OR a.actor_name LIKE ? OR a.entity_id = ?${actors.length ? ' OR a.actor IN (?)' : ''})`);
       params.push(`%${q}%`, `%${q}%`, `%${q}%`, q);
       if (actors.length) params.push(actors);
+    }
+    // A branch's manager reads what his branch's own staff did, not the owner's, the accounts' or the other branch's (25 Nov 2026, logic sweep: the
+    // Tagamoa manager's log was the whole institute's). A branch's staff: its two roles, or an account placed in the branch.
+    const bound = boundBranch(req);
+    if (bound) {
+      const { managerRole, receptionRole } = PHYSICAL_BRANCHES[bound];
+      const [team] = await pool.query(
+        'SELECT id, email FROM staff WHERE tenant_id=? AND (UPPER(role) IN (?, ?) OR branch_id=? OR data_scope=?)',
+        [req.tenantId, managerRole, receptionRole, branchIdForBranch(bound), `branch:${bound}`]);
+      const actors = [...new Set(team.flatMap(row => [row.id, row.email]).filter(Boolean))];
+      if (!actors.length) return res.json([]);
+      where.push('a.actor IN (?)');
+      params.push(actors);
     }
     const department = String(req.query.department || '');
     const section = String(req.query.section || '');
