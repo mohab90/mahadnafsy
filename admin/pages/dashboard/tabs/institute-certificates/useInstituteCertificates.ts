@@ -5,6 +5,7 @@ import { normBranchKey } from '../../../unified-client/constants';
 import { afterPrint, type Row, type Stage } from './instituteCertificateRules';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
+type Shipping = { address: string; governorate: string; date: string };
 type Reply = { rows: Row[]; total: number; pages: number; counts: { all: number; downloaded: number; printed: number; byStage: Record<string, number> }; branches: string[] };
 
 /** The query string of one page of the list: the server filters, searches and counts over everything, fifty a page. */
@@ -63,13 +64,19 @@ export function useInstituteCertificates(notify: Notify) {
     } finally { setSyncing(false); }
   };
 
-  const move = async (row: Row, next: Stage) => {
+  /** A stage change; «في الشحن» carries the address, the governorate and the day (the server refuses it without them). True when the server took it. */
+  const move = async (row: Row, next: Stage, shipping?: Shipping): Promise<boolean> => {
     setBusy(row.id);
     try {
-      await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: next });
-      setRows(current => current.map(item => (item.id === row.id ? { ...item, status: next } : item)));
+      await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: next, ...(shipping ? { shipping } : {}) });
+      setRows(current => current.map(item => (item.id === row.id
+        ? { ...item, status: next, ...(shipping ? { shippingAddress: shipping.address, governorate: shipping.governorate, shippedAt: shipping.date } : {}) }
+        : item)));
+      if (shipping) notify('success', `${row.subscriberName}: في الشحن — ظهر في شيت «شركة الشحن»`);
+      return true;
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تغيير الحالة');
+      return false;
     } finally { setBusy(''); }
   };
 

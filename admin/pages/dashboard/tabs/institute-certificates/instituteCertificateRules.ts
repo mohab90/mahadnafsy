@@ -11,6 +11,8 @@ export type Row = {
   downloadedAt: string | null; downloads: number;
   /** Printed at the institute: when, by whom, how many times; and whether this is a track's certificate. */
   printedAt: string | null; printedBy: string | null; printCount: number; isTrack: boolean; subscriberId: string; subscriberName: string; nameEn: string | null;
+  /** «في الشحن» (25 Nov 2026): where it was sent through the shipping company, and when (YYYY-MM-DD). */
+  shippingAddress?: string | null; governorate?: string | null; shippedAt?: string | null;
   phone: string; clientCode: string | null; branch: string | null; courseTitle: string;
   nationalId: string | null; personalPhotoUrl: string | null; idPhotoUrl: string | null;
   /** The course's title in English, and what the English-only certificate still lacks. */
@@ -24,7 +26,7 @@ export const STAGES: Record<Stage, { label: string; cls: string }> = {
   READY: { label: 'جاهزة', cls: 'bg-amber-100 text-amber-800' },
   PRINTED: { label: 'اتطبعت', cls: 'bg-blue-100 text-blue-800' },
   AT_BRANCH: { label: 'في الفرع', cls: 'bg-indigo-100 text-indigo-800' },
-  SHIPPED: { label: 'اتشحنت', cls: 'bg-violet-100 text-violet-800' },
+  SHIPPED: { label: 'في الشحن', cls: 'bg-violet-100 text-violet-800' },
   DELIVERED: { label: 'العميل استلم', cls: 'bg-emerald-100 text-emerald-800' },
   RETURNED: { label: 'مرتجع', cls: 'bg-rose-100 text-rose-800' },
 };

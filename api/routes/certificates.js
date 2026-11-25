@@ -30,7 +30,8 @@ const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { logFinancialAudit } = require('../lib/finance');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { checkCertificateRequestDetails } = require('../lib/certificateRequestDetails');
-const { EGYPT_GOVERNORATES, isGovernorate } = require('../lib/egyptGovernorates');
+const { EGYPT_GOVERNORATES } = require('../lib/egyptGovernorates');
+const { checkShipping } = require('../lib/certificateShipping');
 // A date the certificate states, as YYYY-MM-DD in Cairo, or null.
 const dayOf = value => (value ? dateOnlyInTimeZone(new Date(value)) : null);
 
@@ -162,38 +163,53 @@ async function auditRequests(tenantId) {
 
 // «شركة الشحن» (23 Nov 2026): the shipping company's sheet — every certificate sent to shipping (and the ones delivered or returned), with the client, the English name on the certificate,
 // the course, the address, the governorate and the day it was sent. Filtered and counted here (by state, governorate and the day sent); `all=1` is the whole match for the export.
+// 25 Nov 2026: the institute's own certificates (course_completions) sent through the shipping company are on the same sheet — `kind` says which desk a row is from,
+// so «تم التسليم» goes back to that desk. An institute certificate is on the sheet only once it carries a governorate (a Dokki request's «sent to the branch» does not).
 const SHIPPING_STATES = { shipped: ['SHIPPED'], delivered: ['DELIVERED'], returned: ['RETURNED'], all: ['SHIPPED', 'DELIVERED', 'RETURNED'] };
+const SHIPPING_SHEET_SQL = `
+  SELECT 'request' AS kind, cr.id, cr.status, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at, cr.requested_at AS opened_at,
+         cr.name_en, cr.name_ar, s.name AS subscriber_name, s.phone AS subscriber_phone, s.name_en AS client_name_en,
+         COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cr.item_title) AS course_title
+    FROM certificate_requests cr LEFT JOIN subscribers s ON s.id=cr.subscriber_id AND s.tenant_id=cr.tenant_id
+    LEFT JOIN courses c ON c.id=cr.course_id AND c.tenant_id=cr.tenant_id LEFT JOIN bundles b ON b.id=cr.bundle_id AND b.tenant_id=cr.tenant_id
+   WHERE cr.tenant_id=?
+  UNION ALL
+  SELECT 'institute' AS kind, cc.id, cc.delivery_status, cc.shipping_address, cc.shipping_governorate, cc.shipped_at, cc.delivered_at, cc.completed_at,
+         cc.cert_name_en, NULL, s.name, s.phone, s.name_en,
+         COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title)
+    FROM course_completions cc JOIN subscribers s ON s.id=cc.subscriber_id AND s.tenant_id=cc.tenant_id
+    LEFT JOIN courses c ON c.id=cc.course_id AND c.tenant_id=cc.tenant_id LEFT JOIN bundles b ON b.id=cc.course_id AND b.tenant_id=cc.tenant_id
+   WHERE cc.tenant_id=? AND cc.status='active' AND cc.deleted_at IS NULL AND cc.shipping_governorate IS NOT NULL`;
 router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
     const states = SHIPPING_STATES[String(req.query.state || 'shipped')] || SHIPPING_STATES.shipped;
-    const where = ['cr.tenant_id=?', `cr.status IN (${states.map(() => '?').join(',')})`];
-    const params = [req.tenantId, ...states];
+    const where = [`t.status IN (${states.map(() => '?').join(',')})`];
+    const params = [...states];
     const governorate = String(req.query.governorate || '').trim();
-    if (governorate) { where.push('cr.shipping_governorate = ?'); params.push(governorate); }
+    if (governorate) { where.push('t.shipping_governorate = ?'); params.push(governorate); }
     const day = /^\d{4}-\d{2}-\d{2}$/;
-    if (day.test(String(req.query.from || ''))) { where.push('cr.shipped_at >= ?'); params.push(String(req.query.from)); }
-    if (day.test(String(req.query.to || ''))) { where.push('cr.shipped_at <= ?'); params.push(String(req.query.to)); }
+    if (day.test(String(req.query.from || ''))) { where.push('t.shipped_at >= ?'); params.push(String(req.query.from)); }
+    if (day.test(String(req.query.to || ''))) { where.push('t.shipped_at <= ?'); params.push(String(req.query.to)); }
     const q = String(req.query.q || '').trim();
     if (q) {
       const like = `%${q.replace(/[%_]/g, ch => `\\${ch}`)}%`;
-      where.push('(s.name LIKE ? OR s.phone LIKE ? OR cr.name_en LIKE ? OR s.name_en LIKE ? OR cr.shipping_address LIKE ?)');
+      where.push('(t.subscriber_name LIKE ? OR t.subscriber_phone LIKE ? OR t.name_en LIKE ? OR t.client_name_en LIKE ? OR t.shipping_address LIKE ?)');
       params.push(like, like, like, like, like);
     }
     const everything = req.query.all === '1';
     const limit = everything ? 5000 : 50;
-    const joins = 'FROM certificate_requests cr LEFT JOIN subscribers s ON s.id=cr.subscriber_id AND s.tenant_id=cr.tenant_id LEFT JOIN courses c ON c.id=cr.course_id AND c.tenant_id=cr.tenant_id LEFT JOIN bundles b ON b.id=cr.bundle_id AND b.tenant_id=cr.tenant_id';
-    const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${joins} WHERE ${where.join(' AND ')}`, params);
+    const sheet = `FROM (${SHIPPING_SHEET_SQL}) t`;
+    const scope = [req.tenantId, req.tenantId];
+    const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${sheet} WHERE ${where.join(' AND ')}`, [...scope, ...params]);
     const pages = Math.max(1, Math.ceil(Number(total.n) / limit));
     const page = everything ? 1 : Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
     const [rows] = await pool.query(
-      `SELECT cr.id, cr.status, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at, cr.name_en, cr.name_ar, s.name AS subscriber_name, s.phone AS subscriber_phone, s.name_en AS client_name_en,
-              COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cr.item_title) AS course_title
-         ${joins} WHERE ${where.join(' AND ')} ORDER BY cr.shipped_at DESC, cr.requested_at DESC, cr.id LIMIT ? OFFSET ?`, [...params, limit, (page - 1) * limit]);
-    const [byState] = await pool.query("SELECT cr.status, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id=? AND cr.status IN ('SHIPPED','DELIVERED','RETURNED') GROUP BY cr.status", [req.tenantId]);
+      `SELECT t.* ${sheet} WHERE ${where.join(' AND ')} ORDER BY t.shipped_at DESC, t.opened_at DESC, t.id LIMIT ? OFFSET ?`, [...scope, ...params, limit, (page - 1) * limit]);
+    const [byState] = await pool.query(`SELECT t.status, COUNT(*) AS n ${sheet} WHERE t.status IN ('SHIPPED','DELIVERED','RETURNED') GROUP BY t.status`, scope);
     res.json({
       rows: rows.map(row => ({
-        id: row.id, state: String(row.status).toLowerCase(), clientName: row.subscriber_name || '', phone: row.subscriber_phone || '',
-        englishName: row.client_name_en || row.name_en || '', arabicName: row.name_ar || '', course: row.course_title || '',
+        id: row.id, kind: row.kind, state: String(row.status).toLowerCase(), clientName: row.subscriber_name || '', phone: row.subscriber_phone || '',
+        englishName: (row.kind === 'institute' ? row.name_en || row.client_name_en : row.client_name_en || row.name_en) || '', arabicName: row.name_ar || '', course: row.course_title || '',
         address: row.shipping_address || '', governorate: row.shipping_governorate || '', shippedAt: dayOf(row.shipped_at), deliveredAt: row.delivered_at || null,
       })),
       total: Number(total.n), page, pages, pageSize: limit, governorates: EGYPT_GOVERNORATES,
@@ -876,18 +892,12 @@ router.patch('/api/admin/certificate-requests/:id',
     const sets = ['status=?'];
     const params = [normalizedStatus];
     // «في الشحن» (23 Nov 2026): the client's detailed address, the governorate (one of Egypt's 27) and the day it was sent — taken here, kept on the request, and the client is on the shipping
-    // company's sheet from then. A request that already holds them (stepping back and forward again) needs none repeated.
-    const shippingRefusal = (message, code) => ({ status: 400, body: { error: message, code } });
+    // company's sheet from then. The rule is lib/certificateShipping.js, shared with the institute certificates' desk.
     let refused = null;
     if (normalizedStatus === 'SHIPPED') {
-      const address = sanitize(String(shipping.address ?? request.shipping_address ?? ''), 1000).trim();
-      const governorate = String(shipping.governorate ?? request.shipping_governorate ?? '').trim();
-      const today = dateOnlyInTimeZone();
-      const sentOn = String(shipping.date || dayOf(request.shipped_at) || today).slice(0, 10);
-      if (address.length < 8) refused = shippingRefusal('اكتب عنوان العميل بالتفصيل (الشارع والمنطقة) — مطلوب علشان الشحن', 'SHIPPING_ADDRESS_REQUIRED');
-      else if (!isGovernorate(governorate)) refused = shippingRefusal('اختار المحافظة من القايمة', 'SHIPPING_GOVERNORATE_REQUIRED');
-      else if (!/^\d{4}-\d{2}-\d{2}$/.test(sentOn) || Number.isNaN(new Date(`${sentOn}T00:00:00Z`).getTime()) || sentOn > today) refused = shippingRefusal('تاريخ الشحن مش صحيح (مينفعش يكون بعد النهارده)', 'SHIPPING_DATE_INVALID');
-      else { sets.push('shipping_address=?', 'shipping_governorate=?', 'shipped_at=?'); params.push(address, governorate, sentOn); }
+      const checked = checkShipping(shipping, { address: request.shipping_address, governorate: request.shipping_governorate, day: dayOf(request.shipped_at) }, dateOnlyInTimeZone());
+      if (!checked.ok) refused = { status: 400, body: { error: checked.error, code: checked.code } };
+      else { sets.push('shipping_address=?', 'shipping_governorate=?', 'shipped_at=?'); params.push(checked.address, checked.governorate, checked.sentOn); }
     }
     if (refused) {
       await conn.rollback();

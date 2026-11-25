@@ -18,12 +18,14 @@ const { logClientEvent } = require('../lib/clientHistory');
 const { DELIVERY_STAGES, sweepInstituteCertificates } = require('../lib/instituteCertificates');
 const { hasPaidAnythingFor } = require('../lib/coursePaid');
 const { wasRequestedByBranch } = require('../lib/dokkiCertificateRequests');
+const { checkShipping } = require('../lib/certificateShipping');
+const { dateOnlyInTimeZone } = require('../lib/dates');
 
 const desk = [requireAuth, requireAdminOrStaff, requirePermission('manage_certificates')];
 // Whoever prints a certificate from the client's page records the print: the certificates desk, collection, customer service.
 const printers = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_certificates', 'manage_financial', 'manage_subscribers')];
 const STAGE_AR = {
-  READY: 'جاهزة', PRINTED: 'اتطبعت', AT_BRANCH: 'في الفرع', SHIPPED: 'اتشحنت', DELIVERED: 'العميل استلم', RETURNED: 'مرتجع',
+  READY: 'جاهزة', PRINTED: 'اتطبعت', AT_BRANCH: 'في الفرع', SHIPPED: 'في الشحن', DELIVERED: 'العميل استلم', RETURNED: 'مرتجع',
 };
 // The list is served a page at a time (17 Nov 2026, 18 Nov: «أقصى 50 شهادة»): the server filters, counts over everything and cuts the page, so the screen stays light.
 const PAGE_SIZE = 50;
@@ -60,7 +62,7 @@ router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
     const page = Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
     const [rows] = await pool.query(
       `SELECT cc.id, cc.certificate_code, cc.completed_at, cc.delivery_status, cc.delivery_updated_at, cc.delivery_updated_by,
-              cc.downloaded_at, cc.download_count, cc.printed_at, cc.printed_by, cc.print_count,
+              cc.downloaded_at, cc.download_count, cc.printed_at, cc.printed_by, cc.print_count, cc.shipping_address, cc.shipping_governorate, cc.shipped_at,
               cc.cert_name_en, ${REQUEST_NAME_EN_SQL} AS request_name_en, cc.cert_course_en, cc.cert_duration, cc.cert_trainer,
               s.id AS subscriber_id, s.name AS subscriber_name, s.name_en, s.phone, s.client_code, s.branch,
               s.national_id, s.personal_photo_url, s.id_photo_url,
@@ -89,6 +91,7 @@ router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
       status: row.delivery_status || 'READY', statusAt: row.delivery_updated_at, statusBy: row.delivery_updated_by,
       downloadedAt: row.downloaded_at, downloads: Number(row.download_count) || 0,
       printedAt: row.printed_at, printedBy: row.printed_by || null, printCount: Number(row.print_count) || 0, isTrack: Boolean(Number(row.is_track)),
+      shippingAddress: row.shipping_address || null, governorate: row.shipping_governorate || null, shippedAt: row.shipped_at ? dateOnlyInTimeZone(new Date(row.shipped_at)) : null,
       subscriberId: row.subscriber_id, subscriberName: row.subscriber_name || '', nameEn: row.name_en || null,
       phone: row.phone || '', clientCode: row.client_code || null, branch: row.branch || null, courseTitle: row.course_title || '',
       // The certificate prints in English only: what is missing before it can be printed.
@@ -301,16 +304,29 @@ router.patch('/api/admin/institute-certificates/:id/status', ...desk, async (req
   try {
     await conn.beginTransaction();
     const [[row]] = await conn.query(
-      `SELECT cc.id, cc.subscriber_id, cc.delivery_status, COALESCE(NULLIF(c.title_ar, ''), c.title, cc.item_title) AS course_title
+      `SELECT cc.id, cc.subscriber_id, cc.delivery_status, cc.shipping_address, cc.shipping_governorate, cc.shipped_at,
+              COALESCE(NULLIF(c.title_ar, ''), c.title, cc.item_title) AS course_title
          FROM course_completions cc LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id = cc.tenant_id
         WHERE cc.id = ? AND cc.tenant_id = ? AND cc.status = 'active' LIMIT 1 FOR UPDATE`, [req.params.id, req.tenantId]);
     if (!row) { await conn.rollback(); return res.status(404).json({ error: 'الشهادة مش موجودة' }); }
-    await conn.query(
-      'UPDATE course_completions SET delivery_status=?, delivery_updated_at=NOW(), delivery_updated_by=? WHERE id=? AND tenant_id=?',
-      [status, signerName(req), row.id, req.tenantId]);
+    const sets = ['delivery_status=?', 'delivery_updated_at=NOW()', 'delivery_updated_by=?'];
+    const params = [status, signerName(req)];
+    // «في الشحن» (25 Nov 2026): as the additional certificates since 439 — the address, the governorate and the day it went to the shipping company, and the
+    // certificate is on «شركة الشحن»'s sheet from then (lib/certificateShipping.js).
+    let shippedTo = '';
+    if (status === 'SHIPPED') {
+      const shipping = req.body?.shipping && typeof req.body.shipping === 'object' ? req.body.shipping : {};
+      const checked = checkShipping(shipping, { address: row.shipping_address, governorate: row.shipping_governorate, day: row.shipped_at ? dateOnlyInTimeZone(new Date(row.shipped_at)) : null }, dateOnlyInTimeZone());
+      if (!checked.ok) { await conn.rollback(); return res.status(400).json({ error: checked.error, code: checked.code }); }
+      sets.push('shipping_address=?', 'shipping_governorate=?', 'shipped_at=?', 'delivered_at=NULL');
+      params.push(checked.address, checked.governorate, checked.sentOn);
+      shippedTo = ` — ${checked.governorate}`;
+    }
+    if (status === 'DELIVERED' && row.delivery_status !== 'DELIVERED') sets.push('delivered_at=NOW()');
+    await conn.query(`UPDATE course_completions SET ${sets.join(', ')} WHERE id=? AND tenant_id=?`, [...params, row.id, req.tenantId]);
     await logClientEvent(conn, {
       tenantId: req.tenantId, subscriberId: row.subscriber_id, action: 'institute_certificate', actor: signerName(req),
-      label: `شهادة المعهد «${row.course_title || 'الكورس'}»: ${STAGE_AR[status]}`,
+      label: `شهادة المعهد «${row.course_title || 'الكورس'}»: ${STAGE_AR[status]}${shippedTo}`,
     });
     await conn.commit();
     res.json({ ok: true });

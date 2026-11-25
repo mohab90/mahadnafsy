@@ -12,6 +12,7 @@ import { AddInstituteCertificateModal } from './AddInstituteCertificateModal';
 import { InstituteCertificateRow } from './institute-certificates/InstituteCertificateRow';
 import { EXPORT_COLUMNS, STAGES, exportRow, type Row, type Stage } from './institute-certificates/instituteCertificateRules';
 import { useInstituteCertificates } from './institute-certificates/useInstituteCertificates';
+import { ShippingDialog } from './cert-requests/ShippingDialog';
 
 // «تاب في صفحه الشهادات اسمه شهادات المعهد ودا بيكون اتوماتك ومجاني لاي عميل خلص
 // فلوسه او 90 % من فلوسه … نقدر نطلع منها نسخه pdf ونعملها شير للعميل او نعملها
@@ -28,6 +29,7 @@ export default function InstituteCertificatesPanel({ notify }: { notify: NotifyF
   const [editing, setEditing] = useState<Row | null>(null);
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [shipping, setShipping] = useState<Row | null>(null);
 
   const shown = rows;
   const picker = useRowPicker(shown);
@@ -95,7 +97,7 @@ export default function InstituteCertificatesPanel({ notify }: { notify: NotifyF
               <col className="w-[22%]" />
               <col />
               <col className="w-[17%]" />
-              <col className="w-[170px]" />
+              <col className="w-[200px]" />
             </colgroup>
             <thead className="bg-gray-50 text-gray-500">
               <tr>
@@ -110,7 +112,7 @@ export default function InstituteCertificatesPanel({ notify }: { notify: NotifyF
             <tbody>
               {shown.slice(0, 1000).map(row => (
                 <InstituteCertificateRow key={row.id} row={row} selected={picker.isSelected(row.id)} busy={busy === row.id}
-                  onToggle={() => picker.toggle(row.id)} onMove={next => void data.move(row, next)} onPrinted={mode => void data.markPrinted(row, mode)}
+                  onToggle={() => picker.toggle(row.id)} onMove={next => void data.move(row, next)} onShip={() => setShipping(row)} onPrinted={mode => void data.markPrinted(row, mode)}
                   onEdit={() => setEditing(row)} onOpenClient={() => navigate(`/client/${row.clientCode || row.subscriberId}`)} />
               ))}
             </tbody>
@@ -119,6 +121,10 @@ export default function InstituteCertificatesPanel({ notify }: { notify: NotifyF
       )}
       <Pager page={page} pages={paging.pages} total={paging.total} onPage={setPage} />
       {layoutOpen && <FormLayoutModal sampleCode={rows.find(row => !row.missing?.length)?.code} notify={notify} onClose={() => setLayoutOpen(false)} />}
+      {shipping && (
+        <ShippingDialog row={shipping} saving={busy === shipping.id} onClose={() => setShipping(null)}
+          onSave={async sent => { if (await data.move(shipping, 'SHIPPED', sent)) setShipping(null); }} />
+      )}
       {adding && <AddInstituteCertificateModal notify={notify} onClose={() => setAdding(false)} onChanged={() => void data.load()} />}
       {editing && (
         <CertificateEditModal row={{ ...editing, courseTitle: editing.courseTitle }} notify={notify} onClose={() => setEditing(null)}
