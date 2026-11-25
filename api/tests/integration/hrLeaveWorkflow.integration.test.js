@@ -39,6 +39,10 @@ async function clean() {
   }
 }
 
+// A leave must fall within a year behind and two ahead of today (lib/hrPolicy.js assertLeaveWithinReason). Each test keeps a year of its own so its balances do
+// not mix with another test's, and stands on a «today» just before its dates: the file keeps passing whatever day it runs on.
+const onDay = (t, day) => t.mock.timers.enable({ apis: ['Date'], now: new Date(day + 'T10:00:00Z') });
+
 const request = async (type, startDate, endDate) => {
   const res = await call('post', '/api/admin/hr/leaves', { body: { staff_id: EMPLOYEE.id, type, start_date: startDate, end_date: endDate } });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
@@ -64,7 +68,8 @@ after(async () => {
   await pool.end();
 });
 
-test('only HR approves a leave, never the employee\'s own, and each state moves one legal way', { skip }, async () => {
+test('only HR approves a leave, never the employee\'s own, and each state moves one legal way', { skip }, async t => {
+  onDay(t, '2026-11-01');
   const { id } = await request('ANNUAL', '2026-11-09', '2026-11-11');
   const own = await status(id, 'APPROVED', EMPLOYEE);
   assert.equal(own.statusCode, 409);
@@ -76,7 +81,8 @@ test('only HR approves a leave, never the employee\'s own, and each state moves 
   assert.equal((await status(id, 'REJECTED', HR)).statusCode, 409);
 });
 
-test('an approval writes the working days tied to the leave, and cancelling takes exactly those away', { skip }, async () => {
+test('an approval writes the working days tied to the leave, and cancelling takes exactly those away', { skip }, async t => {
+  onDay(t, '2026-11-01');
   // Thursday 12 Nov to Sunday 15 Nov: Friday is the weekend of the default policy.
   const { id } = await request('ANNUAL', '2026-11-12', '2026-11-15');
   assert.equal((await status(id, 'APPROVED', HR)).statusCode, 200);
@@ -89,7 +95,8 @@ test('an approval writes the working days tied to the leave, and cancelling take
   assert.equal(row.status, 'CANCELLED');
 });
 
-test('a leave longer than what is left of the year is not approved', { skip }, async () => {
+test('a leave longer than what is left of the year is not approved', { skip }, async t => {
+  onDay(t, '2026-12-01');
   const { id } = await request('ANNUAL', '2027-01-03', '2027-03-25');
   const res = await status(id, 'APPROVED', HR);
   assert.equal(res.statusCode, 409);
@@ -97,7 +104,8 @@ test('a leave longer than what is left of the year is not approved', { skip }, a
   assert.deepEqual(await days(id), []);
 });
 
-test('a day that already has an attendance record blocks the approval, and an approved leave\'s days cannot be typed over', { skip }, async () => {
+test('a day that already has an attendance record blocks the approval, and an approved leave\'s days cannot be typed over', { skip }, async t => {
+  onDay(t, '2026-12-01');
   await pool.query("INSERT INTO attendance_logs (id, tenant_id, staff_id, date, status, source) VALUES (UUID(), ?, ?, '2026-12-14', 'PRESENT', 'MANUAL_ENTRY')", [T, EMPLOYEE.id]);
   const blocked = await request('ANNUAL', '2026-12-13', '2026-12-15');
   const refused = await status(blocked.id, 'APPROVED', HR);
@@ -123,7 +131,8 @@ test('the HR policy and the staff branch the leave workflow stands on are in the
   assert.ok(await has('attendance_logs', 'leave_id'));
 });
 
-test('a leave approved after its day was marked absent replaces the absence; a punched day still blocks', { skip }, async () => {
+test('a leave approved after its day was marked absent replaces the absence; a punched day still blocks', { skip }, async t => {
+  onDay(t, '2027-04-01');
   await pool.query(
     `INSERT INTO attendance_logs (id, tenant_id, staff_id, date, status, source) VALUES
        (UUID(), ?, ?, '2027-05-04', 'ABSENT', 'AUTO_ABSENCE'), (UUID(), ?, ?, '2027-05-05', 'ABSENT', 'MANUAL_ENTRY')`, [T, EMPLOYEE.id, T, EMPLOYEE.id]);
@@ -137,7 +146,8 @@ test('a leave approved after its day was marked absent replaces the absence; a p
   assert.deepEqual(await days(id), []);
 });
 
-test('11 Nov 2026: an annual leave past the balance left after the free days is not refused — the approval carries a warning and HR decides', { skip }, async () => {
+test('11 Nov 2026: an annual leave past the balance left after the free days is not refused — the approval carries a warning and HR decides', { skip }, async t => {
+  onDay(t, '2027-12-01');
   const rows = Array.from({ length: 18 }, (_, i) => `(UUID(), '${T}', '${EMPLOYEE.id}', '2028-01-${String(i + 1).padStart(2, '0')}', 'HOLIDAY', 'free_day', 'MANUAL_ENTRY')`).join(',');
   await pool.query(`INSERT INTO attendance_logs (id, tenant_id, staff_id, date, status, permit_used, source) VALUES ${rows}`);
   const fits = await request('ANNUAL', '2028-06-11', '2028-06-13');
@@ -151,14 +161,16 @@ test('11 Nov 2026: an annual leave past the balance left after the free days is 
   assert.deepEqual(await days(tooLong.id), ['2028-06-04 LEAVE', '2028-06-05 LEAVE', '2028-06-06 LEAVE', '2028-06-07 LEAVE'], 'and its days are written');
 });
 
-test('the leaves of one type alone are still held to the allowance (the check that was always there)', { skip }, async () => {
+test('the leaves of one type alone are still held to the allowance (the check that was always there)', { skip }, async t => {
+  onDay(t, '2028-12-01');
   const huge = await request('ANNUAL', '2029-01-01', '2029-02-28');
   const refused = await status(huge.id, 'APPROVED', HR);
   assert.equal(refused.statusCode, 409);
   assert.equal(refused.body.code, 'LEAVE_BALANCE_EXCEEDED');
 });
 
-test('11 Nov 2026: a morning permission and an evening permission on the same day do not clash; overlapping hours, or a leave on that day, still do', { skip }, async () => {
+test('11 Nov 2026: a morning permission and an evening permission on the same day do not clash; overlapping hours, or a leave on that day, still do', { skip }, async t => {
+  onDay(t, '2030-03-01');
   const permit = (type, start_time, end_time, date = '2030-03-04') =>
     call('post', '/api/admin/hr/leaves', { body: { staff_id: EMPLOYEE.id, type, start_date: date, end_date: date, start_time, end_time } });
   const morning = await permit('LATE_PERMIT', '09:00', '10:30');
@@ -175,7 +187,8 @@ test('11 Nov 2026: a morning permission and an evening permission on the same da
   assert.equal((await permit('LATE_PERMIT', '09:00', '10:00', '2030-03-05')).statusCode, 409, 'and a permission on a leave day conflicts');
 });
 
-test('11 Nov 2026: a leave across New Year spends the days that fall in each year, not all of them in the year it starts', { skip }, async () => {
+test('11 Nov 2026: a leave across New Year spends the days that fall in each year, not all of them in the year it starts', { skip }, async t => {
+  onDay(t, '2031-12-01');
   const { leaveBalanceOf } = require('../../lib/leaveBalance');
   // 15 days already taken in 2031 and 18 in 2032: seven days started on 28 Dec 2031 would be 22 in 2031 (refused) if counted whole, but are 4 + 3.
   await pool.query(
