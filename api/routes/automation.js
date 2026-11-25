@@ -6,7 +6,8 @@ const { uuidv4 } = require('../lib/id');
 
 const { pool } = require('../lib/db');
 const { tryJson } = require('../lib/helpers');
-const { runAutomationWorkflows } = require('../lib/automationEngine');
+const { runAutomationWorkflows, matchTrigger } = require('../lib/automationEngine');
+const { applyConditions } = require('../lib/automationConditions');
 const { requireAuth, requireAdmin, requirePermission } = require('../middleware/auth');
 
 // ── Automation Workflows ──────────────────────────────────────────────────────
@@ -23,6 +24,8 @@ router.get('/api/admin/automation-workflows', requireAuth, requireAdmin, require
     })));
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
+// The screen sends its dates as ISO text («…Z»), which a strict database refuses for a DATETIME: they go as dates.
+const asDate = value => { const date = value ? new Date(value) : null; return date && Number.isFinite(date.getTime()) ? date : null; };
 router.post('/api/admin/automation-workflows', requireAuth, requireAdmin, requirePermission('manage_automation'), async (req, res) => {
   try {
     const w = req.body;
@@ -31,7 +34,7 @@ router.post('/api/admin/automation-workflows', requireAuth, requireAdmin, requir
     if (foreign) return res.status(409).json({ error: 'Workflow id is unavailable' });
     const [[existing]] = await pool.query('SELECT id FROM automation_workflows WHERE id=? AND tenant_id=? LIMIT 1', [id, req.tenantId]);
     const values = [String(w.name||'').slice(0, 200), String(w.trigger||'').slice(0, 100), String(w.action||'').slice(0, 100), w.enabled?1:0,
-      JSON.stringify(w.conditions||[]), JSON.stringify(w.actionConfig||w.action_config||{}), w.lastTriggeredAt||null, Number(w.triggerCount)||0];
+      JSON.stringify(w.conditions||[]), JSON.stringify(w.actionConfig||w.action_config||{}), asDate(w.lastTriggeredAt), Number(w.triggerCount)||0];
     if (existing) {
       await pool.query(
         `UPDATE automation_workflows SET name=?, \`trigger\`=?, action=?, enabled=?, conditions_json=?, action_config_json=?, last_triggered_at=?, trigger_count=?
@@ -41,7 +44,7 @@ router.post('/api/admin/automation-workflows', requireAuth, requireAdmin, requir
       await pool.query(
         `INSERT INTO automation_workflows (id, tenant_id, name, \`trigger\`, action, enabled, conditions_json, action_config_json, last_triggered_at, trigger_count, created_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-        [id, req.tenantId, ...values, w.createdAt||new Date().toISOString()]
+        [id, req.tenantId, ...values, asDate(w.createdAt) || new Date()]
       );
     }
     res.json({ ok: true, id });
@@ -76,22 +79,10 @@ router.post('/api/admin/automation-workflows/run-single/:id', requireAuth, requi
     if (!rows.length) return res.status(404).json({ error: 'workflow not found' });
     // Delegate to run logic by temporarily enabling
     const wf = rows[0];
-    // Return match count only (dry run)
-    let matchedLeads = 0;
+    // Return match count only (dry run): the engine's own matching for every trigger it supports, and the workflow's conditions.
     const actionCfg = tryJson(wf.action_config, {});
-    if (wf.trigger === 'no_contact_x_days') {
-      const days = parseInt(actionCfg.days || '7');
-      const [[{ cnt }]] = await pool.query(`
-        SELECT COUNT(*) AS cnt FROM leads l
-        LEFT JOIN (SELECT lead_id, MAX(date) AS last_date FROM communications WHERE tenant_id=? GROUP BY lead_id) c ON c.lead_id = l.id
-        WHERE l.tenant_id=? AND l.hidden = 0 AND l.status NOT IN ('converted','lost','not_interested','no_answer_nowa','wrong_number')
-          AND DATEDIFF(NOW(), COALESCE(c.last_date, l.last_follow_up, l.created_at)) >= ?
-      `, [req.tenantId, req.tenantId, days]);
-      matchedLeads = cnt;
-    } else if (wf.trigger === 'new_lead') {
-      const [[{ cnt }]] = await pool.query(`SELECT COUNT(*) AS cnt FROM leads WHERE tenant_id=? AND hidden=0 AND status='new' AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`, [req.tenantId, parseInt(actionCfg.days||'1')]);
-      matchedLeads = cnt;
-    }
+    const { matchedLeads: found } = await matchTrigger({ ...wf, tenant_id: req.tenantId }, req.tenantId, actionCfg);
+    const matchedLeads = applyConditions(found, wf.conditions).length;
     res.json({ ok: true, dryRun: true, workflowId: wf.id, trigger: wf.trigger, action: wf.action, matchedLeads });
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });

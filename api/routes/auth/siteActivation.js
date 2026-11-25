@@ -1,4 +1,5 @@
 'use strict';
+const { isWeakPassword, WEAK_PASSWORD_MESSAGE } = require('../../lib/weakPasswords');
 // «افتح حسابك»: the personal link a new online client is sent on WhatsApp when their payment is confirmed
 // (lib/paymentConfirmedWhatsApp.js). It names the client and their course; choosing a password makes the site account,
 // ties it to their client record — so «حسابي» shows their course at once — and signs them in. The token is random, only its
@@ -61,6 +62,7 @@ router.get('/api/auth/activation/:token', registerLimiter, async (req, res) => {
 router.post('/api/auth/activation/:token', registerLimiter, async (req, res) => {
   const password = String(req.body?.password || '');
   if (password.length < 8 || password.length > 128) return res.status(400).json({ error: 'كلمة السر لازم تكون 8 حروف أو أرقام على الأقل', code: 'WEAK_PASSWORD' });
+  if (isWeakPassword(password)) return res.status(400).json({ error: WEAK_PASSWORD_MESSAGE, code: 'WEAK_PASSWORD' });
   const tenantId = req.tenantId;
   const conn = await pool.getConnection();
   let userId; let name; let email;

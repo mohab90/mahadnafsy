@@ -345,6 +345,15 @@ function sqlCairoWall(column, now = new Date()) {
   return `(${column} + INTERVAL (CASE ${whens.join(' ')} ELSE 120 END) MINUTE)`;
 }
 
+/**
+ * «Days since» in Cairo's calendar, as SQL: DATEDIFF(NOW(), x) counts UTC days, so between Cairo's midnight and 02:00/03:00 a row stood a day short (S10, 25 Nov 2026).
+ * Several columns are read as COALESCE(first non-null). Each is a plain column (sqlCairoWall).
+ */
+function sqlCairoDaysSince(...columns) {
+  const walls = columns.map(column => sqlCairoWall(column));
+  return `DATEDIFF(${sqlCairoToday()}, DATE(${walls.length > 1 ? `COALESCE(${walls.join(', ')})` : walls[0]}))`;
+}
+
 function addDaysToDateOnly(dateOnly, days) {
   if (!isValidDateOnly(dateOnly) || !Number.isInteger(days)) return '';
   const value = new Date(`${dateOnly}T00:00:00.000Z`);
@@ -385,4 +394,5 @@ module.exports = {
   sqlCairoDayStartUtc,
   sqlCairoDayEndUtc,
   sqlCairoWall,
+  sqlCairoDaysSince,
 };
