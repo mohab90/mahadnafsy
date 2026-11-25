@@ -7,6 +7,7 @@ const { pool } = require('../lib/db');
 const { ensureNotificationsTable } = require('../lib/notification');
 const { requireAuth, requireAdminOrStaff, requirePermission, requirePermissionOrOwnRows } = require('../middleware/auth');
 const { visibleBroadcastTypes, TYPE_AUDIENCE } = require('../lib/notificationAudience');
+const { PHYSICAL_BRANCH_KEYS, boundBranch } = require('../lib/physicalBranches');
 
 const viewerKey = req => req.staffRecord?.id
   ? `staff:${req.staffRecord.id}`
@@ -33,9 +34,14 @@ const visibilitySql = req => {
   const typeClause = allowedTypes.length
     ? `n.type IN (${allowedTypes.map(() => '?').join(',')}) OR `
     : '';
+  // A branch's own staff are not told of another branch's broadcasts — its late clients (lib/dokkiLateAlert.js carries the branch in data_json): the
+  // Tagamoa desk holds manage_daqqi too, and its bell read «عملاء الدقي المتأخرين» (25 Nov 2026, logic sweep).
+  const bound = boundBranch(req);
+  const others = bound ? PHYSICAL_BRANCH_KEYS.filter(key => key !== bound) : [];
+  const otherBranches = others.map(() => ` AND (n.recipient_staff_id=? OR COALESCE(n.data_json, '') NOT LIKE ?)`).join('');
   return {
-    sql: ` AND (n.recipient_staff_id=? OR ((n.recipient_staff_id IS NULL) AND (${typeClause}n.type NOT IN (${restricted.map(() => '?').join(',')}))))`,
-    params: [staffId, ...allowedTypes, ...restricted],
+    sql: ` AND (n.recipient_staff_id=? OR ((n.recipient_staff_id IS NULL) AND (${typeClause}n.type NOT IN (${restricted.map(() => '?').join(',')}))))${otherBranches}`,
+    params: [staffId, ...allowedTypes, ...restricted, ...others.flatMap(key => [staffId, `%"branch":"${key}"%`])],
   };
 };
 
