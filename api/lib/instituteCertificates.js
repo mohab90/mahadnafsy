@@ -72,6 +72,12 @@ async function candidatePairs(db, tenantId) {
   for (const [key, pair] of [...pairs]) if (dokkiIds.has(pair.subscriberId)) pairs.delete(key);
   const [certified] = await db.query('SELECT subscriber_id, course_id FROM course_completions WHERE tenant_id=?', [tenantId]);
   certified.forEach(row => pairs.delete(`${row.subscriber_id}|${row.course_id}`));
+  // 25 Nov 2026: a certificate deleted on purpose (tools/delete-institute-certificates-before-2026.cjs, migration 450) is not issued again here.
+  const [purged] = await db.query('SELECT subscriber_id, course_id FROM purged_institute_certificates WHERE tenant_id=?', [tenantId]).catch(error => {
+    if (error?.code === 'ER_NO_SUCH_TABLE') return [[]];
+    throw error;
+  });
+  purged.forEach(row => pairs.delete(`${row.subscriber_id}|${row.course_id}`));
   return [...pairs.values()];
 }
 
