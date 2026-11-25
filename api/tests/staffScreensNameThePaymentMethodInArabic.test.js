@@ -1,0 +1,15 @@
+'use strict';
+
+// Logic sweep, 25 Nov 2026: the online manager's «الطلبات والمدفوعات» printed the stored code — «TRANSFER», «CASH» — in the method column, and so did the
+// staff-payments requests and the client file's payment details. Every desk screen names the method through paymentMethodLabel (shared/paymentMethods.ts).
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { read } = require('./support/repo');
+
+test('the three screens label the method instead of printing the code', () => {
+  assert.match(read('admin/pages/dashboard/tabs/orders/OrdersOnlineManagerView.tsx'), /\{paymentMethodLabel\(\(p as \{paymentMethod\?:string\}\)\.paymentMethod\)\|\|'—'\}/);
+  assert.match(read('admin/pages/dashboard/tabs/staff-payments/StaffPaymentsTab.tsx'), /paymentMethodLabel\(request\.payment\.paymentMethod\)/);
+  assert.match(read('admin/pages/unified-client/UnifiedClientSubscriberPaymentsPanel.tsx'), /value: paymentMethodLabel\(p\.paymentMethod\)/);
+});
+

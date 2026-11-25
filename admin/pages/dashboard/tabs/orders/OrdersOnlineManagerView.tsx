@@ -1,5 +1,6 @@
 // The online manager's view of their clients' payments.
 import { plainNote } from '../../../../constants/branches';
+import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 import { cairoDateOnly, cairoMonthOnly, cairoDay } from '../../../../../shared/cairoDate';
 import { askRejectionReason } from '../../../../lib/rejectionReason';
 import { paymentOrigin, PAYMENT_ORIGIN, PAYMENT_ORIGIN_CLASS } from '../../../../lib/paymentOrigin';
@@ -148,7 +149,7 @@ export function OrdersOnlineManagerView({ props, actions }: { props: OrdersTabPr
                                 </td>
                                 <td className="px-2 py-2 border border-gray-200 text-[10px] text-gray-600 max-w-[140px] truncate" title={courseTitle}>{courseTitle}</td>
                                 <td className="px-2 py-2 border border-gray-200 text-center font-extrabold text-emerald-700">{payAmt.toLocaleString('ar-EG-u-nu-latn')} {currSymbol}</td>
-                                <td className="px-2 py-2 border border-gray-200 text-center text-[10px] text-gray-600">{(p as {paymentMethod?:string}).paymentMethod||'—'}</td>
+                                <td className="px-2 py-2 border border-gray-200 text-center text-[10px] text-gray-600">{paymentMethodLabel((p as {paymentMethod?:string}).paymentMethod)||'—'}</td>
                                 <td className="px-2 py-2 border border-gray-200 text-center">
                                   <span title={PAYMENT_ORIGIN[origin].hint} className={`text-[10px] font-bold border rounded-full px-1.5 py-0.5 whitespace-nowrap ${PAYMENT_ORIGIN_CLASS[origin]}`}>
                                     {PAYMENT_ORIGIN[origin].label}
