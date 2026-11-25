@@ -76,6 +76,23 @@ async function loadBoxesInUse(): Promise<string[]> {
 }
 
 /**
+ * The one currency a box holds, read from its name — the server's rule (api/lib/boxCatalog.js currencyOfName): «أحمد السعودية» and the Saudi banks are
+ * riyals, «ويسترن يونيون» is dollars, every other box is pounds.
+ */
+export const boxCurrency = (name: string): 'EGP' | 'SAR' | 'USD' => (/سعود|ريال|راجحي|rajhi|(^|[^a-z])(sar|stc)([^a-z]|$)/i.test(name)
+  ? 'SAR'
+  : /ويسترن|western|دولار|(^|[^a-z])usd([^a-z]|$)/i.test(name) ? 'USD' : 'EGP');
+
+/**
+ * The boxes that hold the payment's currency (25 Nov 2026, logic sweep): the dialog offered «أحمد السعودية» on a pound payment and every pound box on a
+ * riyal one, and the server refused the save («الخزنة … بعملة الجنيه مش مسجلة»). With no box in that currency the whole list is left (the server decides).
+ */
+export function boxesInCurrency(boxes: string[], currency: string): string[] {
+  const own = boxes.filter(box => boxCurrency(box) === String(currency || 'EGP').toUpperCase());
+  return own.length ? own : boxes;
+}
+
+/**
  * The boxes a person may choose when recording money: the admin's list, and
  * only that.
  *

@@ -13,7 +13,7 @@ import { mysqlAdmin } from '../../lib/mysqlapi';
 import { attributeNextPayment } from '../../lib/paymentAttribution';
 import { forgetReceipts, takeIncomeLabel, takeReceiptLabel } from '../../lib/lastReceipt';
 import type { DaqqiRound } from '../../types';
-import { usePaymentBoxes } from '../../lib/paymentMethods';
+import { boxesInCurrency, usePaymentBoxes } from '../../lib/paymentMethods';
 import { isCashBox, isDokkiVisa, needsOperationNumber } from '../../../shared/paymentMethods';
 import { useSitePrice } from '../../lib/useSitePrice';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
@@ -301,7 +301,12 @@ export function usePaymentModalModel({
   // collected into. The settings key has never been saved on this tenant, so
   // the configured half is a fallback written in code and the second half is
   // where «فودافون كاش 2020» and the other nine come from.
-  const paymentMethods: string[] = usePaymentBoxes(content['finance.payment_methods']);
+  // Only the boxes that hold the payment's currency: a pound payment into the riyal box is refused by the server.
+  const paymentMethods: string[] = boxesInCurrency(usePaymentBoxes(content['finance.payment_methods']), d.currency);
+  // A box picked before the currency changed is not one of them any more: the choice is cleared, not sent.
+  useEffect(() => {
+    if (d.paymentMethod && !paymentMethods.includes(d.paymentMethod)) set({ paymentMethod: '' });
+  }, [d.paymentMethod, paymentMethods.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // In 'new' mode the amount may be zero — enrolling a customer without
   // taking money yet is a real thing the desk does — but a name and a number
