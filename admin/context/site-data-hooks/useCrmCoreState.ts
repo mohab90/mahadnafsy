@@ -345,7 +345,7 @@ export function useCrmCoreState(
   const updateLead = useCallback(async (item: LeadItem): Promise<boolean> => {
     lastCRMWriteRef.current = Date.now();
     const prevLeads = leadsRef.current;
-    // Upsert, as updateSubscriber does: a lead opened by its page alone (no list held) is kept with its edit.
+    // Upsert, as updateSubscriber does: a lead opened alone (no list held) is kept.
     const nextLeads = leadsRef.current.some(row => row.id === item.id)
       ? leadsRef.current.map((row) => (row.id === item.id ? item : row))
       : [...leadsRef.current, item];

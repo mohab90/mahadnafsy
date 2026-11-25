@@ -211,6 +211,27 @@ CREATE TABLE `activity_logs_archive` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `ai_content_drafts`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `ai_content_drafts` (
+  `id` varchar(36) NOT NULL,
+  `tenant_id` varchar(36) NOT NULL DEFAULT 'tenant-default',
+  `kind` varchar(20) NOT NULL,
+  `course_id` varchar(36) NOT NULL,
+  `payload_json` longtext NOT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'pending',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `reviewed_by` varchar(191) DEFAULT NULL,
+  `reviewed_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_ai_drafts_queue` (`tenant_id`,`status`,`kind`,`course_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `admin_notifications`
 --
 
