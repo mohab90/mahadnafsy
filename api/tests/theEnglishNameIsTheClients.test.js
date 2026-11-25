@@ -18,8 +18,10 @@ test('setting the name writes the client, every certificate request of theirs, a
   const db = { async query(sql, params) { seen.push({ sql: sql.replace(/\s+/g, ' ').trim(), params }); return [{ affectedRows: 1 }]; } };
   assert.equal(await setClientEnglishName(db, { tenantId: 't', subscriberId: 's1', nameEn: '  Mona   Ali  ' }), true);
   assert.deepEqual(seen.map(entry => entry.sql.split(' SET ')[0]), ['UPDATE subscribers', 'UPDATE certificate_requests', 'UPDATE course_completions']);
-  assert.deepEqual(seen[0].params, ['Mona Ali', 's1', 't']);
-  assert.deepEqual(seen[1].params, ['Mona Ali', 't', 's1']);
+  // 25 Nov 2026 (migration 451): who typed it goes with it — an employee unless said otherwise — and the system's own translation is no longer marked.
+  assert.deepEqual(seen[0].params, ['Mona Ali', 'staff', 's1', 't']);
+  assert.match(seen[0].sql, /name_en_auto=NULL/);
+  assert.deepEqual(seen[1].params, ['Mona Ali', 'staff', 't', 's1']);
   assert.match(seen[2].sql, /cert_name_en=NULL/);
   assert.equal(await setClientEnglishName(db, { tenantId: 't', subscriberId: 's1', nameEn: '   ' }), false, 'a blank never erases');
   assert.equal(seen.length, 3);

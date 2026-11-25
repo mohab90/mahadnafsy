@@ -347,7 +347,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
       const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${joins} WHERE ${[...scope, ...search.where].join(' AND ')}`, [...scopeParams, ...search.params]);
       const [byStatus] = await pool.query(`SELECT cr.status, COUNT(*) AS n ${joins} WHERE ${scope.join(' AND ')} GROUP BY cr.status`, scopeParams);
       // How many of each type, over the era — what the type filter shows beside each one.
-      const [byType] = await pool.query(`SELECT cr.type, COUNT(*) AS n FROM certificate_requests cr WHERE ${scope.join(' AND ')} GROUP BY cr.type`, scopeParams);
+      const [byType] = await pool.query(`SELECT cr.type, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id = ?${era.where.map(clause => ` AND ${clause}`).join('')} GROUP BY cr.type`, [req.tenantId, ...era.params]);
       const [byPayState] = await pool.query(
         `SELECT ${PAY_STATE_SQL} AS state, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id = ? ${era.where.map(clause => `AND ${clause} `).join('')}AND cr.status IN ('PENDING','PRICED') GROUP BY state`, [req.tenantId, ...era.params]);
       const [owners] = await pool.query(`SELECT DISTINCT COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner ${joins} WHERE ${scope.join(' AND ')} LIMIT 200`, scopeParams);
