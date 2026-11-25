@@ -262,3 +262,15 @@ test('the route is limited per address, and a message that is not a question is 
   for (let i = 0; i < 10; i += 1) statuses.push((await post({ messages: [] })).status);
   assert.ok(statuses.includes(429), `a burst from one address is stopped: ${statuses.join(',')}`);
 });
+
+test('F11: «كورساتي» reads every course a client holds, not the first thirty', { skip }, async () => {
+  for (let index = 0; index < 40; index += 1) {
+    await pool.query(
+      `INSERT INTO courses (id, tenant_id, title, title_ar, description, short_description, instructor, thumbnail, category, type, price_egp, is_published, duration, level)
+       VALUES (?, ?, ?, ?, '', '', 'د. محاضر', '', 'GENERAL', 'RECORDED', 100, 1, '', '')`, [`ca-bulk-${index}`, T, `Bulk ${index}`, `كورس ${index}`]);
+    await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, status, access_type, enrolled_at) VALUES (UUID(), ?, 'ca-s1', ?, 'active', 'full', NOW())", [T, `ca-bulk-${index}`]);
+  }
+  const account = await as(mona).runTool('my_account', {});
+  assert.equal(account.courses.length, 41, 'the 40 and the one they had');
+  assert.equal(account.coursesCount, 41);
+});

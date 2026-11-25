@@ -23,6 +23,8 @@ const STRING = description => ({ type: 'string', description });
 const escapeLike = value => String(value).replace(/[\\%_]/g, match => `\\${match}`);
 const clipText = (value, max) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const MAX_HANDOFFS_PER_CHAT = 2;
+// Every course the client holds, up to a safety cap (F11): a client with more than the thirty it used to read was told the rest were not theirs.
+const MY_COURSES_LIMIT = 500;
 
 // The price the site shows for a course in a currency: the list price after the discounts running on it, from the same read as GET /api/public/prices (routes/public-pricing.js, which
 // applies the site-version prices, the Egypt tier and the marketing rules of lib/effectivePrice.js) — never the bare catalogue column.
@@ -144,7 +146,8 @@ function buildCustomerTools(ctx, { db = pool, today = cairoToday() } = {}) {
         if (!subscriber?.id) return { signedIn: false, note: 'العميل مش مسجّل دخول — قوله يسجّل دخول من الموقع عشان تشوف بياناته' };
         const [courses] = await db.query(
           `SELECT COALESCE(NULLIF(c.title_ar, ''), c.title) AS course, e.status, e.access_type, e.enrolled_at FROM enrollments e
-             LEFT JOIN courses c ON c.id = e.course_id AND c.tenant_id = e.tenant_id WHERE e.tenant_id = ? AND e.subscriber_id = ? ORDER BY e.enrolled_at DESC LIMIT 30`, [tenantId, subscriber.id]);
+             LEFT JOIN courses c ON c.id = e.course_id AND c.tenant_id = e.tenant_id WHERE e.tenant_id = ? AND e.subscriber_id = ? ORDER BY e.enrolled_at DESC LIMIT ${MY_COURSES_LIMIT}`, [tenantId, subscriber.id]);
+        const [[courseTotal]] = await db.query('SELECT COUNT(*) AS n FROM enrollments WHERE tenant_id = ? AND subscriber_id = ?', [tenantId, subscriber.id]);
         const [payments] = await db.query(
           `SELECT date, amount, currency, status, item_title, payment_type FROM payments WHERE tenant_id = ? AND subscriber_id = ? AND deleted_at IS NULL ORDER BY date DESC, created_at DESC LIMIT 20`, [tenantId, subscriber.id]);
         const [issued] = await db.query(
@@ -157,7 +160,9 @@ function buildCustomerTools(ctx, { db = pool, today = cairoToday() } = {}) {
           `SELECT COUNT(*) AS n FROM support_tickets WHERE tenant_id = ? AND subscriber_id = ? AND deleted_at IS NULL AND raised_by_staff = 0 AND status IN ('open','in_progress')`, [tenantId, subscriber.id]);
         return {
           signedIn: true, name: subscriber.name || null,
+          // All of them: the model read thirty and told a client with more that the rest were not theirs (F11, 25 Nov 2026). The count says if even this cap cut any.
           courses: courses.map(row => ({ course: row.course, status: row.status, access: row.access_type, since: dayText(row.enrolled_at) })),
+          coursesCount: Number(courseTotal?.n) || courses.length,
           payments: payments.map(row => ({ date: dayText(row.date), amount: Number(row.amount) || 0, currency: row.currency, status: row.status, item: row.item_title || row.payment_type })),
           certificates: issued.map(row => ({ course: row.course, code: row.certificate_code, issuedOn: dayText(row.completed_at) })),
           certificateRequests: requested.map(row => ({ course: row.course, status: row.status, requestedOn: dayText(row.requested_at) })),
