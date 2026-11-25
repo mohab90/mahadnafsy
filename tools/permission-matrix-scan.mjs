@@ -18,7 +18,9 @@ function walk(dir) {
 
 // requireChannel: the inbox and «واتسابي» by job — manage_inbox, or the sales and
 // collection roles (api/constants/permissions.js canUseChannel).
-const GUARD_PATTERN = /requireSelfScope|requirePermission|requireAnyPermission|requireChannel|requireAdmin\b|requireSuperAdmin|requirePlatformAdmin|requireAdminOrOnlineManager/;
+// requireCertificateDataWriter: a client's certificate data — manage_certificates / manage_financial, or the sales and collection jobs on their own or nobody's
+// clients (api/lib/certificateDataAccess.js).
+const GUARD_PATTERN = /requireSelfScope|requirePermission|requireAnyPermission|requireChannel|requireCertificateDataWriter|requireAdmin\b|requireSuperAdmin|requirePlatformAdmin|requireAdminOrOnlineManager/;
 
 // Guard lists are frequently hoisted into a shared array and spread into the
 // route (`const view = [requireAuth, requireAdminOrStaff, requirePermission(..)]`

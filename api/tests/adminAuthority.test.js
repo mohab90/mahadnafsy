@@ -63,7 +63,7 @@ test('the personal tabs are open to every staff member, and only those', () => {
   
   
   const dashboard = require('./_adminSplitSource').dashboardSource();
-  assert.match(dashboard, /return visibleMenu\(groups, access\.viewer\);/);
+  assert.match(dashboard, /visibleMenu\(menuGroupsForBranch\(DASHBOARD_MENU_GROUPS, tagamoaOn, ownBranchRole\), access\.viewer\)/);
 });
 
 test('a team-performance key opens one team screen and nothing else', () => {
