@@ -51,4 +51,13 @@ function appendTenantScope(sql, alias, tenantId, params) {
   return `${sql} AND ${prefix}tenant_id = ?`;
 }
 
-module.exports = { BRANCH_ALIASES, normalizePaymentBranch, normalizeOrderTypeForDb, normalizedOrderType, appendTenantScope };
+/**
+ * Is the order already stored under an id the same customer's? An order id comes from the browser, so a second reservation under it may be somebody else's:
+ * it is the same customer only when the address on the stored order is the one sent now (case and spaces aside). A stored order with no address cannot be claimed.
+ */
+function sameOrderCustomer(stored, sentEmail) {
+  const norm = value => String(value || '').trim().toLowerCase();
+  return Boolean(norm(stored)) && norm(stored) === norm(sentEmail);
+}
+
+module.exports = { sameOrderCustomer, BRANCH_ALIASES, normalizePaymentBranch, normalizeOrderTypeForDb, normalizedOrderType, appendTenantScope };
