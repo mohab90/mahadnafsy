@@ -395,6 +395,8 @@ function mapSubscriber(r) {
     // printed the Arabic name. Read from the column and from the CRM blob the
     // profile route writes into, so a name saved either way surfaces.
     nameEn: r.name_en || crm.nameEn || null,
+    // Which ID the booking dialog asks for (24 Nov 2026: the nationality, not the price — lib/bookingIdentity.js nationalIdIsEgyptian).
+    nationality: r.nationality ? String(r.nationality).toLowerCase() : null,
     clientCode: r.client_code || crm.clientCode || null,
     // The plan the customer is actually paying was admin-only. Their payments
     // tab declares a section for it and their dashboard computes upcoming due

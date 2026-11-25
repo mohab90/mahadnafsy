@@ -80,6 +80,7 @@ export function DashboardPaymentOverlays({
               extraCertificateRequests: subscriber.extraCertificateRequests,
               branch: subscriber.branch,
               email: subscriber.email,
+              nationality: subscriber.nationality,
             }}
             draft={subscriberDraft}
             setDraft={setSubscriberDraft}

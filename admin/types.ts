@@ -537,6 +537,8 @@ export interface SubscriberItem {
   installmentPlans?: InstallmentPlan[];
   notes?: string;
   nationalId?: string;   // رقم قومي — set on booking from staff modal
+  /** egyptian / non_egyptian_egypt / saudi_resident / international — decides which ID a booking asks for (api/lib/bookingIdentity.js nationalIdIsEgyptian). */
+  nationality?: string | null;
   /** Google Drive links of the pictures a certificate or a carnet asked for (api/lib/googleDrive.js). */
   personalPhotoUrl?: string | null;
   idPhotoUrl?: string | null;

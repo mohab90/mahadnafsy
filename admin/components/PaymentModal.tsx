@@ -391,9 +391,9 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               </div>
               {noteField}
               {!tierBooking && <div>
-                <label className="block text-xs font-bold text-gray-600 mb-1.5">الرقم القومي <span className="text-gray-400 font-normal">(اختياري)</span></label>
+                <label className="block text-xs font-bold text-gray-600 mb-1.5">الرقم القومي / الجواز <span className="text-gray-400 font-normal">(اختياري)</span></label>
                 <input
-                  type="text" dir="ltr" placeholder="14 رقم"
+                  type="text" dir="ltr" placeholder="14 رقم للمصري، أو رقم الجواز"
                   value={d.nationalId || ''}
                   onChange={e => set({ nationalId: e.target.value })}
                   className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm font-mono"

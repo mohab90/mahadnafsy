@@ -75,6 +75,23 @@ function checkNationalId(raw, { egyptian = true } = {}) {
   return { ok: true, value };
 }
 
+// Price tiers whose clients carry an Egyptian national ID, and the tiers that say the client's nationality themselves (routes/subscriber-payments.js).
+const EGYPTIAN_ID_TIERS = new Set(['DAQQI', 'TAGAMOA', 'ONLINE_EGYPT']);
+const TIER_NATIONALITY = Object.freeze({ ONLINE_EGYPT: 'EGYPTIAN', ONLINE_EGYPT_FOREIGN: 'NON_EGYPTIAN_EGYPT', DAQQI_FOREIGN: 'NON_EGYPTIAN_EGYPT' });
+
+/**
+ * Whether a booking's national ID is held to the Egyptian 14 digits (24 Nov 2026, the owner: «عميل مش مصري والسيستم طالب منه 14 رقم»). The NATIONALITY decides, not the
+ * price: a tier that names one (the desk's choice now), else the client's recorded nationality, else — nothing known — the tier (an Egyptian branch price, or no tier).
+ * A non-Egyptian gives a passport or residence number: 5–20 letters or digits (checkNationalId).
+ */
+function nationalIdIsEgyptian({ nationality = null, priceTier = null } = {}) {
+  const fromTier = TIER_NATIONALITY[String(priceTier || '').toUpperCase()];
+  if (fromTier) return fromTier === 'EGYPTIAN';
+  const recorded = String(nationality || '').trim().toUpperCase();
+  if (recorded) return recorded === 'EGYPTIAN';
+  return !priceTier || EGYPTIAN_ID_TIERS.has(String(priceTier).toUpperCase());
+}
+
 /**
  * Validate `client` from a booking: {nameAr, nameEn, nationalId, phoneConfirmed}.
  * @returns {{ok:true, identity:object}|{ok:false, error:string, code:string}}
@@ -119,4 +136,4 @@ async function applyBookingIdentity(conn, { tenantId, subscriberId, identity, na
   if (identity.nameEn) await setClientEnglishName(conn, { tenantId, subscriberId, nameEn: identity.nameEn });
 }
 
-module.exports = { checkArabicName, checkEnglishName, checkNationalId, validateBookingIdentity, applyBookingIdentity };
+module.exports = { EGYPTIAN_ID_TIERS, TIER_NATIONALITY, checkArabicName, checkEnglishName, checkNationalId, nationalIdIsEgyptian, validateBookingIdentity, applyBookingIdentity };

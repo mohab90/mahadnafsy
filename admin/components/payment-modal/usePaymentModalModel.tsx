@@ -19,7 +19,7 @@ import { useSitePrice } from '../../lib/useSitePrice';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../constants/permissions';
 import { getCatalogPricing, tierForBranch, type CatalogPricing, type TierPrice } from '../../lib/catalogPricing';
-import { arabicNameProblem, englishNameProblem, nationalIdProblem } from '../../lib/bookingIdentity';
+import { arabicNameProblem, englishNameProblem, nationalIdIsEgyptian, nationalIdProblem } from '../../lib/bookingIdentity';
 import { cairoDateOnly } from '../../../shared/cairoDate';
 import { certificateDetailsProblem as certificateDetailsIssue } from './certificateDetails';
 import { priceIn, useExtraItemsCatalog } from '../../lib/extraItemsCatalog';
@@ -314,7 +314,8 @@ export function usePaymentModalModel({
       || ((d.extraItems || []).some(item => item.type === 'course' && item.courseId && extraTierPrice(item) == null)
         ? 'في كورس مضاف مش متسعّر للفرع ده' : ''))
     : '';
-  const egyptianId = !chosenTier || ['DAQQI', 'TAGAMOA', 'ONLINE_EGYPT'].includes(chosenTier.key);
+  // The client's nationality decides which ID is asked for, not the price (lib/bookingIdentity.ts).
+  const egyptianId = nationalIdIsEgyptian({ nationality: subject.nationality, priceTier: chosenTier?.key });
   const identityProblem = tierBooking && d.courseId
     ? (arabicNameProblem(d.nameAr) || englishNameProblem(d.nameEn) || nationalIdProblem(d.nationalId, egyptianId)
       || (d.phoneConfirmed ? '' : 'أكّد رقم التليفون مع العميل'))

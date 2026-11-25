@@ -719,6 +719,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
               phone: paySubject?.phone,
               email: paySubject?.email,
               branch: paySubject?.branch,
+              nationality: paySubject?.nationality,
               enrolledCourseIds: paySubject?.enrolledCourseIds, enrolledBundleIds: paySubject?.enrolledBundleIds,
               paymentHistory: paySubject?.paymentHistory,
               customPrices: paySubject?.customPrices,
