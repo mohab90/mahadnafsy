@@ -339,12 +339,12 @@ router.get('/api/admin/reports/daily-preview', requireAuth, requireAdminOrStaff,
     // today is a Cairo day; the columns below are UTC instants.
     const [dayStart, dayEnd] = cairoDayBoundsUtc(today);
     const monthStart = cairoDayStartUtc(`${String(today).slice(0, 7)}-01`);
-    const [[{ revenue }]] = await pool.query(`SELECT COALESCE(SUM(amount_egp),0) AS revenue FROM payments WHERE tenant_id=? AND status='paid' AND created_at >= ? AND created_at < ? AND deleted_at IS NULL`, [req.tenantId, dayStart, dayEnd]);
+    const [[{ revenue }]] = await pool.query(`SELECT COALESCE(SUM(amount_egp),0) AS revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND date < ? AND deleted_at IS NULL`, [req.tenantId, dayStart, dayEnd]);
     const [[{ new_leads }]] = await pool.query(`SELECT COUNT(*) AS new_leads FROM leads WHERE tenant_id=? AND created_at >= ? AND created_at < ?`, [req.tenantId, dayStart, dayEnd]);
     const [[{ new_clients }]] = await pool.query(`SELECT COUNT(*) AS new_clients FROM subscribers WHERE tenant_id=? AND created_at >= ? AND created_at < ?`, [req.tenantId, dayStart, dayEnd]);
     const [[{ pending_payments }]] = await pool.query(`SELECT COUNT(*) AS pending_payments FROM payments WHERE tenant_id=? AND status='pending' AND amount > 0 AND deleted_at IS NULL`, [req.tenantId]);
     const [[{ failed_logins }]] = await pool.query(`SELECT COUNT(*) AS failed_logins FROM login_history WHERE tenant_id=? AND status='failed' AND created_at >= ? AND created_at < ?`, [req.tenantId, dayStart, dayEnd]).catch(() => [[{ failed_logins: 0 }]]);
-    const [[{ month_revenue }]] = await pool.query(`SELECT COALESCE(SUM(amount_egp),0) AS month_revenue FROM payments WHERE tenant_id=? AND status='paid' AND created_at >= ? AND created_at < ? AND deleted_at IS NULL`, [req.tenantId, monthStart, dayEnd]);
+    const [[{ month_revenue }]] = await pool.query(`SELECT COALESCE(SUM(amount_egp),0) AS month_revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND date < ? AND deleted_at IS NULL`, [req.tenantId, monthStart, dayEnd]);
     res.json({ date: today, revenue: parseFloat(revenue), new_leads: parseInt(new_leads), new_clients: parseInt(new_clients), pending_payments: parseInt(pending_payments), failed_logins: parseInt(failed_logins), month_revenue: parseFloat(month_revenue) });
   } catch (e) { res.status(e.statusCode || 500).json({ error: e.statusCode ? e.message : 'Internal server error' }); }
 });

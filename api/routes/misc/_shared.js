@@ -50,7 +50,7 @@ async function sendDailyReport(tenantId = DEFAULT_TENANT) {
     const monthStart = cairoDayStartUtc(`${today.slice(0, 7)}-01`);
 
     const [[{ revenue }]] = await pool.query(
-      `SELECT COALESCE(SUM(amount_egp),0) AS revenue FROM payments WHERE tenant_id=? AND status='paid' AND created_at >= ? AND created_at < ? AND deleted_at IS NULL`, [tenantId, dayStart, dayEnd]);
+      `SELECT COALESCE(SUM(amount_egp),0) AS revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND date < ? AND deleted_at IS NULL`, [tenantId, dayStart, dayEnd]);
     const [[{ new_leads }]] = await pool.query(
       `SELECT COUNT(*) AS new_leads FROM leads WHERE tenant_id=? AND created_at >= ? AND created_at < ?`, [tenantId, dayStart, dayEnd]);
     const [[{ new_clients }]] = await pool.query(
@@ -60,7 +60,7 @@ async function sendDailyReport(tenantId = DEFAULT_TENANT) {
     const [[{ failed_logins }]] = await pool.query(
       `SELECT COUNT(*) AS failed_logins FROM login_history WHERE tenant_id=? AND status='failed' AND created_at >= ? AND created_at < ?`, [tenantId, dayStart, dayEnd]).catch(() => [[{ failed_logins: 0 }]]);
     const [[{ month_revenue }]] = await pool.query(
-      `SELECT COALESCE(SUM(amount_egp),0) AS month_revenue FROM payments WHERE tenant_id=? AND status='paid' AND created_at >= ? AND deleted_at IS NULL`, [tenantId, monthStart]);
+      `SELECT COALESCE(SUM(amount_egp),0) AS month_revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND deleted_at IS NULL`, [tenantId, monthStart]);
 
     // Get admin emails from DB settings
     const [adminStaff] = await pool.query(`SELECT email FROM staff WHERE tenant_id=? AND UPPER(role)='ADMIN' AND email IS NOT NULL LIMIT 5`, [tenantId]).catch(() => [[]]);
