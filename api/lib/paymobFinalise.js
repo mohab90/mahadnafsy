@@ -65,7 +65,8 @@ async function finalisePaymobOrder(merchantOrderId, transactionId, capture = nul
   // Race condition guard: if already being processed by another concurrent webhook, skip
   if (_paymobProcessingOrders.has(merchantOrderId)) {
     logger.warn(`[paymob] Order ${merchantOrderId} already in-flight — skipping duplicate webhook`);
-    return { found: true, alreadyProcessed: true };
+    // Not «already processed»: the first call is still crediting it and may yet fail. Told as paid (F2, 25 Nov 2026), the caller showed a success for money not booked.
+    return { found: true, inFlight: true };
   }
   _paymobProcessingOrders.add(merchantOrderId);
   // Hashed because a merchant order id is caller-shaped and GET_LOCK names are
@@ -80,7 +81,7 @@ async function finalisePaymobOrder(merchantOrderId, transactionId, capture = nul
       // same order. Reporting it as already processed is what the caller does
       // with a genuine duplicate, and Paymob retries regardless.
       logger.warn(`[paymob] Order ${merchantOrderId} locked by another worker — skipping duplicate webhook`);
-      return { found: true, alreadyProcessed: true };
+      return { found: true, inFlight: true };
     }
     try {
       return await _finalisePaymobOrderInner(merchantOrderId, transactionId, capture, tenantId);
