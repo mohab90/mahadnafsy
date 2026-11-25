@@ -2,14 +2,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { Eye, Loader2, Printer, Search, Send, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
-import { FILTERS, STATE_CLASS, STATE_LABEL, certificatePageUrl, requestable, roundPrintUrl, visibleClients, type RoundCertClient, type RoundCertificates, type StateFilter } from './roundCertificatesModel';
+import { EnglishNameSourceBadge } from '../../../../components/EnglishNameSourceBadge';
+import { FILTERS, STATE_CLASS, STATE_LABEL, certificatePageUrl, requestNameOf, requestNameProblem, requestable, roundPrintUrl, visibleClients, type RoundCertClient, type RoundCertificates, type StateFilter } from './roundCertificatesModel';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 
 /** One client of the round: who, the state of his certificate and why, and what can be done with it. Everything a button does is the caller's. */
-function ClientCertificateRow({ client, picked, canRequest, onToggle, onOpenClient }: {
+function ClientCertificateRow({ client, picked, canRequest, onToggle, onOpenClient, nameEn, onNameEn }: {
   client: RoundCertClient; picked: boolean; canRequest: boolean; onToggle: () => void; onOpenClient: () => void;
+  /** The English name to send with the request, and its setter: asked only for a client picked for a request. */
+  nameEn: string; onNameEn: (value: string) => void;
 }) {
+  const asking = canRequest && picked && client.state === 'ELIGIBLE';
+  const problem = asking ? requestNameProblem(nameEn) : '';
   const certificate = client.certificate;
   const button = 'inline-flex min-h-9 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition';
   return (
@@ -29,6 +34,20 @@ function ClientCertificateRow({ client, picked, canRequest, onToggle, onOpenClie
           <span>حضر {client.attendedLectures.toLocaleString('ar-EG-u-nu-latn')} محاضرة</span>
         </div>
         {client.reason && <p className={`mt-1 text-xs ${client.state === 'ISSUED' ? 'font-bold text-red-600' : 'text-gray-600'}`}>{client.reason}</p>}
+        {!asking && client.nameEn && (
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-gray-600"><span dir="ltr" className="font-bold">{client.nameEn}</span><EnglishNameSourceBadge source={client.nameEnSource} /></div>
+        )}
+        {asking && (
+          <label className="mt-2 block text-[11px] font-bold text-gray-700">
+            الاسم بالإنجليزي (زي ما هيتطبع على الشهادة) *
+            <input dir="ltr" value={nameEn} onChange={event => onNameEn(event.target.value)} placeholder="Mohamed Ahmed Ali" data-testid="request-name-en"
+              aria-invalid={Boolean(problem)} aria-label={`الاسم بالإنجليزي لـ ${client.name}`}
+              className={`mt-1 block w-full max-w-sm rounded-lg border px-2 py-1.5 text-sm font-normal ${problem ? 'border-red-400 bg-red-50' : 'border-gray-300'}`} />
+            {problem
+              ? <span className="mt-0.5 block text-red-600">{problem}</span>
+              : client.nameEnSource === 'auto' && nameEn === client.nameEn && <span className="mt-0.5 block text-violet-700">ده ترجمة تلقائية — راجعه قبل ما تطلب</span>}
+          </label>
+        )}
       </div>
       <div className="flex basis-full flex-wrap items-center gap-1.5 sm:basis-auto sm:shrink-0">
         {certificate?.ready && (
@@ -47,10 +66,13 @@ function ClientCertificateRow({ client, picked, canRequest, onToggle, onOpenClie
  * The view: the round's certificates as the server counted them, with the filter, the search, the choice for a request and the print of the whole round.
  * No fetching here — the state is the container's, so this is the same on every screen that shows a round.
  */
-export function DokkiRoundCertificatesView({ data, filter, onFilter, query, onQuery, picked, onToggle, onTogglePage, onRequest, busy, onOpenClient }: {
+export function DokkiRoundCertificatesView({ data, filter, onFilter, query, onQuery, picked, onToggle, onTogglePage, onRequest, busy, onOpenClient, names = {}, onName = () => {} }: {
   data: RoundCertificates; filter: StateFilter; onFilter: (value: StateFilter) => void; query: string; onQuery: (value: string) => void;
   picked: Set<string>; onToggle: (id: string) => void; onTogglePage: (ids: string[], on: boolean) => void; onRequest: () => void; busy: boolean; onOpenClient: (client: RoundCertClient) => void;
+  /** The English names typed for the request (25 Nov 2026), by client. */
+  names?: Record<string, string>; onName?: (id: string, value: string) => void;
 }) {
+  const lacking = data.clients.filter(client => picked.has(client.subscriberId) && requestNameProblem(requestNameOf(client, names))).length;
   const shown = visibleClients(data.clients, filter, query);
   const shownRequestable = requestable(shown);
   return (
@@ -85,6 +107,11 @@ export function DokkiRoundCertificatesView({ data, filter, onFilter, query, onQu
             <input type="checkbox" className="h-4 w-4" checked={shownRequestable.every(client => picked.has(client.subscriberId))} onChange={event => onTogglePage(shownRequestable.map(client => client.subscriberId), event.target.checked)} />
             كل اللي يقدروا يطلبوا ({shownRequestable.length.toLocaleString('ar-EG-u-nu-latn')})
           </label>
+          {/* «اكد عليه انه يملي اسماءهم بالانجليزي»: said before anything is sent; the server refuses a request with a name missing, and names them. */}
+          <p className="basis-full font-bold text-amber-900" data-testid="english-name-reminder">
+            قبل ما تطلب: لازم تكتب اسم كل عميل بالإنجليزي زي ما هيتطبع على الشهادة (اسمين على الأقل) — الخانة بتظهر تحت كل عميل تختاره.
+            {lacking > 0 && <span className="mr-1 text-red-700">ناقص اسم {lacking.toLocaleString('ar-EG-u-nu-latn')} عميل.</span>}
+          </p>
           <button type="button" onClick={onRequest} disabled={busy || !picked.size} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 font-bold text-white disabled:opacity-50">
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} طلب الشهادات لخدمة العملاء ({picked.size.toLocaleString('ar-EG-u-nu-latn')})
           </button>
@@ -96,7 +123,8 @@ export function DokkiRoundCertificatesView({ data, filter, onFilter, query, onQu
         <ul className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
           {shown.map(client => (
             <ClientCertificateRow key={client.subscriberId} client={client} picked={picked.has(client.subscriberId)} canRequest={data.canRequest}
-              onToggle={() => onToggle(client.subscriberId)} onOpenClient={() => onOpenClient(client)} />
+              onToggle={() => onToggle(client.subscriberId)} onOpenClient={() => onOpenClient(client)}
+              nameEn={requestNameOf(client, names)} onNameEn={value => onName(client.subscriberId, value)} />
           ))}
         </ul>
       )}
@@ -113,6 +141,7 @@ export default function DokkiRoundCertificates({ roundId, notify, onChanged }: {
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [names, setNames] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     try {
@@ -120,17 +149,26 @@ export default function DokkiRoundCertificates({ roundId, notify, onChanged }: {
       setFailed('');
     } catch (error) { setFailed(error instanceof Error ? error.message : 'تعذر تحميل شهادات الروند'); }
   }, [roundId]);
-  useEffect(() => { setData(null); setPicked(new Set()); setFilter('all'); setQuery(''); void load(); }, [load]);
+  useEffect(() => { setData(null); setPicked(new Set()); setFilter('all'); setQuery(''); setNames({}); void load(); }, [load]);
 
   const toggle = (id: string) => setPicked(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const togglePage = (ids: string[], on: boolean) => setPicked(prev => { const next = new Set(prev); ids.forEach(id => (on ? next.add(id) : next.delete(id))); return next; });
   const request = async () => {
-    if (busy || !picked.size) return;
+    if (busy || !picked.size || !data) return;
+    const chosen = data.clients.filter(client => picked.has(client.subscriberId));
+    const lacking = chosen.filter(client => requestNameProblem(requestNameOf(client, names)));
+    if (lacking.length) {
+      notify('error', `اكتب الاسم بالإنجليزي لكل عميل قبل الطلب — ناقص: ${lacking.map(client => client.name).join('، ')}`);
+      return;
+    }
     setBusy(true);
     try {
-      await mysqlAdmin.adminPost('/admin/dokki-certificate-requests', { roundId, subscriberIds: [...picked] });
+      await mysqlAdmin.adminPost('/admin/dokki-certificate-requests', {
+        roundId, subscriberIds: [...picked], names: Object.fromEntries(chosen.map(client => [client.subscriberId, requestNameOf(client, names).trim()])),
+      });
       notify('success', `اتبعت طلب ${picked.size} شهادة لخدمة العملاء`);
       setPicked(new Set());
+      setNames({});
       await load();
       onChanged?.();
     } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر إرسال الطلب'); } finally { setBusy(false); }
@@ -141,6 +179,7 @@ export default function DokkiRoundCertificates({ roundId, notify, onChanged }: {
   return (
     <DokkiRoundCertificatesView data={data} filter={filter} onFilter={setFilter} query={query} onQuery={setQuery} picked={picked}
       onToggle={toggle} onTogglePage={togglePage} onRequest={() => void request()} busy={busy}
+      names={names} onName={(id, value) => setNames(prev => ({ ...prev, [id]: value }))}
       onOpenClient={client => navigate(`/client/${client.clientCode || client.subscriberId}`)} />
   );
 }

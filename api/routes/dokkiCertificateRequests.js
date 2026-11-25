@@ -23,7 +23,7 @@ const desk = [requireAuth, requireAdminOrStaff, requirePermission('manage_certif
 const either = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_certificates', 'manage_daqqi')];
 
 const refuse = (res, error, tag) => {
-  if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ error: error.message, code: error.code });
+  if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ error: error.message, code: error.code, ...(error.missing ? { missing: error.missing } : {}) });
   logger.error(tag, error.message);
   return res.status(500).json({ error: 'Internal server error' });
 };
@@ -39,6 +39,7 @@ router.post('/api/admin/dokki-certificate-requests', ...branchStaff, async (req,
     await conn.beginTransaction();
     const made = await createRequest(conn, {
       tenantId: req.tenantId, roundId: String(req.body?.roundId || ''), subscriberIds: req.body?.subscriberIds,
+      names: req.body?.names && typeof req.body.names === 'object' ? req.body.names : {},
       actor: { id: req.staffRecord?.id || null, name: signerName(req) },
     });
     await conn.commit();

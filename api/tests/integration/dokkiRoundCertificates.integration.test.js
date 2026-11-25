@@ -59,8 +59,10 @@ before(async () => {
   sales = await signInStaff(pool, app, { tenantId: T, id: 'st-rc-sales', role: 'SALES', name: 'مبيعات', permissions: ['view_dashboard'] });
   admin = await signInStaff(pool, app, { tenantId: T, id: 'st-rc-admin', role: 'ADMIN', name: 'المدير' });
   // Two of the clients are requested through the branch's own route, so their certificates exist as the branch makes them.
-  const made = await app.call('POST', '/api/admin/dokki-certificate-requests', { session: dokki, body: { roundId: 'dr-rc-1', subscriberIds: ['sub-rc-a', 'sub-rc-b'] } });
+  const made = await app.call('POST', '/api/admin/dokki-certificate-requests', { session: dokki, body: { roundId: 'dr-rc-1', subscriberIds: ['sub-rc-a', 'sub-rc-b'], names: { 'sub-rc-a': 'Client A', 'sub-rc-b': 'Bassem Ali' } } });
   assert.equal(made.status, 200, made.text);
+  // A request carries every English name since 25 Nov 2026; a certificate issued before that may still lack one — sub-rc-b stands for it.
+  await pool.query("UPDATE subscribers SET name_en = NULL, name_en_source = NULL WHERE id = 'sub-rc-b'");
 });
 after(async () => {
   if (!ENABLED) return;
@@ -140,7 +142,7 @@ test('the print is for the same people as the list, and a round of nobody prints
 });
 
 test('an eligible client is asked for through the existing request, which then shows him as issued', { skip }, async () => {
-  const asked = await app.call('POST', '/api/admin/dokki-certificate-requests', { session: dokki, body: { roundId: 'dr-rc-1', subscriberIds: ['sub-rc-c'] } });
+  const asked = await app.call('POST', '/api/admin/dokki-certificate-requests', { session: dokki, body: { roundId: 'dr-rc-1', subscriberIds: ['sub-rc-c'], names: { 'sub-rc-c': 'Karim Samy' } } });
   assert.equal(asked.status, 200, asked.text);
   const by = Object.fromEntries((await list(dokki)).body.clients.map(c => [c.subscriberId, c]));
   assert.equal(by['sub-rc-c'].state, 'ISSUED');
