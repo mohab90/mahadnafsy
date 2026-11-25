@@ -71,4 +71,9 @@ const REQUEST_NAME_EN_SQL = `(SELECT cr.name_en FROM certificate_requests cr
     WHERE cr.tenant_id = cc.tenant_id AND cr.subscriber_id = cc.subscriber_id AND TRIM(COALESCE(cr.name_en, '')) <> ''
     ORDER BY cr.requested_at DESC LIMIT 1)`;
 
-module.exports = { REQUEST_NAME_EN_SQL, isEnglish, certificateName, certificateCourse, missingForCertificate, certificateDuration, effectiveCertificate };
+/** Where that name came from (certificate_requests.name_en_source, migration 451), the same request picked the same way. */
+const REQUEST_NAME_EN_SOURCE_SQL = `(SELECT cr.name_en_source FROM certificate_requests cr
+    WHERE cr.tenant_id = cc.tenant_id AND cr.subscriber_id = cc.subscriber_id AND TRIM(COALESCE(cr.name_en, '')) <> ''
+    ORDER BY cr.requested_at DESC LIMIT 1)`;
+
+module.exports = { REQUEST_NAME_EN_SOURCE_SQL, REQUEST_NAME_EN_SQL, isEnglish, certificateName, certificateCourse, missingForCertificate, certificateDuration, effectiveCertificate };

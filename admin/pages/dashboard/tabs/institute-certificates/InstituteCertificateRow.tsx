@@ -3,6 +3,7 @@ import { waLink } from '../../../../lib/whatsappLink';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { branchLabels, normBranchKey } from '../../../unified-client/constants';
 import { SITE, certificateUrl, formPrintUrl } from '../../../../lib/certificateForm';
+import { EnglishNameSourceBadge } from '../../../../components/EnglishNameSourceBadge';
 import { STAGES, downloadedLine, isEdited, isReady, printedLine, shareText, type Row, type Stage } from './instituteCertificateRules';
 
 const iconBtn = 'inline-flex h-7 w-7 items-center justify-center rounded-md transition';
@@ -29,7 +30,12 @@ export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove,
           </td>
           <td className="px-2 py-2">
             <div className="break-words text-[11px] font-bold leading-snug text-indigo-700">{row.isTrack ? '🧭 مسار: ' : ''}{row.courseTitle}</div>
-            {row.printed?.name ? <div dir="ltr" className="break-words text-right font-bold text-gray-800">{row.printed.name}</div> : null}
+            {row.printed?.name ? (
+              <div className="flex flex-wrap items-center gap-1">
+                <span dir="ltr" className="break-words font-bold text-gray-800">{row.printed.name}</span>
+                <EnglishNameSourceBadge source={row.nameEnSource} onCorrect={onEdit} />
+              </div>
+            ) : null}
             {row.courseTitleEn && (
               <div dir="ltr" className="break-words text-right text-[11px] text-gray-500">{row.courseTitleEn}{row.printed?.duration ? ` · ${row.printed.duration}` : ''}</div>
             )}

@@ -22,6 +22,8 @@ export type Row = {
   edits: { nameEn: string | null; courseEn: string | null; duration: string | null; trainer: string | null };
   /** «شهادات المعهد للدقي»: the round the certificate is grouped under (null on the online list, or when no Dokki round is found). */
   round?: { id: string; code: string; courseTitle: string } | null;
+  /** Where the printed English name came from (25 Nov 2026): the system's translation, an employee, or the client; null = from before it was kept. */
+  nameEnSource?: 'auto' | 'staff' | 'client' | null;
 };
 
 export const STAGES: Record<Stage, { label: string; cls: string }> = {

@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Printer, RefreshCw, Ruler, Search } from 'lucide-react';
+import { Languages, Plus, Printer, RefreshCw, Ruler, Search } from 'lucide-react';
 import { cairoDateOnly } from '../../../../shared/cairoDate';
 import Pager from './management/Pager';
 import { branchLabels } from '../../unified-client/constants';
@@ -97,6 +97,13 @@ export default function InstituteCertificatesPanel({ notify, scope = 'online' }:
               <Plus size={12} /> إضافة شهادة
             </button>
           </>
+        )}
+        {rows.some(row => !row.printed?.name) && (
+          <button onClick={() => void data.autoNames()} disabled={data.naming} data-testid="auto-names"
+            title="السيستم يترجم الاسم العربي لإنجليزي للعملاء اللي في الصفحة دي ومالهمش اسم إنجليزي — وعليه علامة «ترجمة تلقائية» لحد ما موظف يصححه"
+            className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-100 disabled:opacity-50">
+            <Languages size={12} /> ترجمة الأسماء الناقصة
+          </button>
         )}
         <button onClick={() => setLayoutOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100">
           <Ruler size={12} /> مقاسات النموذج

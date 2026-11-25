@@ -32,6 +32,7 @@ const { writeAuditEvent } = require('../lib/auditTrail');
 const { checkCertificateRequestDetails } = require('../lib/certificateRequestDetails');
 const { EGYPT_GOVERNORATES } = require('../lib/egyptGovernorates');
 const { checkShipping } = require('../lib/certificateShipping');
+const { fillAutoEnglishNamesSoon, nameSource } = require('../lib/englishNameAuto');
 // A date the certificate states, as YYYY-MM-DD in Cairo, or null.
 const dayOf = value => (value ? dateOnlyInTimeZone(new Date(value)) : null);
 
@@ -358,12 +359,12 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
       paging = { total: Number(total.n), page, pages, pageSize: CERT_PAGE_SIZE, counts: Object.fromEntries([...byStatus.map(row => [String(row.status).toLowerCase(), Number(row.n)]), ...byPayState.map(row => [`pay_${row.state}`, Number(row.n)])]), owners: owners.map(row => row.owner).filter(Boolean).sort(), branches: branches.map(row => row.branch).filter(Boolean), otherEraCount: Number(otherEra[0].n), typeCounts: Object.fromEntries(byType.map(row => [String(row.type || '').toLowerCase(), Number(row.n)])), finished: { fee: finished.fee.length, both: finished.both.length } };
     }
     const [rows] = await pool.query(
-      `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.type, cr.custom_name, cr.name_ar, cr.name_en, cr.nationality,
+      `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.type, cr.custom_name, cr.name_ar, cr.name_en, cr.name_en_source, cr.nationality,
               cr.id_number, cr.status, cr.price, cr.paid_amount, cr.currency, cr.note, cr.admin_note,
               cr.collection_party, cr.requested_at, cr.issued_at, cr.course_start_date, cr.course_end_date,
               cr.warehouse_at, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at,
               s.name AS subscriber_name, s.phone AS subscriber_phone, s.client_code, s.branch,
-              s.name_en AS client_name_en, s.national_id AS client_national_id,
+              s.name_en AS client_name_en, s.name_en_source AS client_name_en_source, s.name_en_auto AS client_name_en_auto, s.national_id AS client_national_id,
               s.personal_photo_url, s.id_photo_url,
               -- The dates the certificate states, until the desk types them: the
               -- client's Dokki round, else their enrolment; the end, when it is recorded.
@@ -427,6 +428,8 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         customName: row.custom_name || null,
         nameAr: row.name_ar || null,
         nameEn: row.client_name_en || row.name_en || null,
+        // «ترجمة تلقائية» / «إدخال موظف» / «طلب العميل» beside the name (lib/englishNameAuto.js); null = from before the source was kept.
+        nameEnSource: nameSource({ nameEn: row.client_name_en, nameEnSource: row.client_name_en_source, nameEnAuto: row.client_name_en_auto, requestNameEn: row.name_en, requestNameEnSource: row.name_en_source }),
         nationality: row.nationality ? String(row.nationality).toLowerCase() : null,
         idNumber: row.id_number || row.client_national_id || null,
         // The Drive links of the pictures asked for with the certificate (api/lib/googleDrive.js).
@@ -466,6 +469,11 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         deliveredAt: row.delivered_at || null,
       };
     });
+    // A client on this page with no English name gets one made in the background (the list after shows it, marked «ترجمة تلقائية»).
+    if (paging) {
+      const unnamed = items.filter(item => !item.nameEn && item.subscriberId).map(item => item.subscriberId);
+      if (unnamed.length) fillAutoEnglishNamesSoon(pool, { tenantId: req.tenantId, subscriberIds: unnamed });
+    }
     res.json(paging ? { rows: items, ...paging } : items);
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
@@ -696,7 +704,7 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     if (nationality && !CERT_NATS.includes(nationality)) return res.status(400).json({ error: 'Invalid nationality' });
     // A request an employee opens (a sales rep, a collection officer, the Dokki desk) carries the client's name in English and the course's start and end dates (23 Nov 2026):
     // the English name typed here, else the one already on the client's file.
-    const [[holder]] = await pool.query('SELECT name_en FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
+    const [[holder]] = await pool.query('SELECT name_en, name_en_source, name_en_auto FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
     const details = checkCertificateRequestDetails({ nameEn: b.nameEn || holder?.name_en, startDate: b.courseStartDate, endDate: b.courseEndDate });
     if (!details.ok) return res.status(400).json({ error: details.error, code: details.code });
 
@@ -760,14 +768,17 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     const nameForRequest = b.nameAr || certificateNameOf((await conn.query('SELECT name FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]))[0][0]?.name);
     await withFreshCode(code => conn.query(
       `INSERT INTO certificate_requests
-         (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, nationality,
+         (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, name_en_source, nationality,
           id_number, status, price, paid_amount, currency, note, tenant_id, requested_at, course_start_date, course_end_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW(), ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW(), ?, ?)`,
       [requestId, code, subscriberId, track ? null : courseId, track, type, b.customName || null,
         nameForRequest,
-        details.nameEn,
+        details.nameEn, b.nameEn ? 'staff' : holder?.name_en_source || null,
        nationality, b.idNumber || null, initialStatus, finalPrice, finalCurrency, b.note || null, req.tenantId, details.startDate, details.endDate]
     ));
+    // 25 Nov 2026: the name the employee typed is the client's, over none or over the system's own translation (lib/englishNameAuto.js) — never over another typed one.
+    const holderIsAuto = holder?.name_en_source === 'auto' && holder?.name_en && holder.name_en === holder.name_en_auto;
+    if (b.nameEn && (!isEnglish(holder?.name_en) || holderIsAuto)) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId, nameEn: details.nameEn });
     await conn.commit();
     conn.release();
     conn = null;
@@ -1102,9 +1113,9 @@ router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
     const requestId = require('crypto').randomUUID();
     await withFreshCode(code => pool.query(
       `INSERT INTO certificate_requests
-         (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, nationality, id_number, status, price, currency, note, tenant_id, requested_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [requestId, code, sub.id, track ? null : b.courseId, track, type, b.customName || null, b.nameAr || certificateNameOf(sub.name), b.nameEn || null,
+         (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, name_en_source, nationality, id_number, status, price, currency, note, tenant_id, requested_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      [requestId, code, sub.id, track ? null : b.courseId, track, type, b.customName || null, b.nameAr || certificateNameOf(sub.name), b.nameEn || null, b.nameEn ? 'client' : null,
        nationality, b.idNumber || null, status, price, currency,
        // Say so on the row when the country could not be resolved, so the admin
        // pricing a PENDING request knows this one was priced by nationality

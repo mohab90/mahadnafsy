@@ -15,6 +15,8 @@ export type CertRow = {
   id: string; subscriberId: string | null; subscriberName: string; subscriberPhone: string; clientCode: string | null;
   branch: string | null; ownerName: string | null; courseId: string | null; courseTitle: string | null;
   type: string; customName: string | null; nameAr: string | null; nameEn: string | null; nationality: string | null;
+  /** Where nameEn came from (25 Nov 2026): the system's translation, an employee, or the client; null = from before it was kept. */
+  nameEnSource?: 'auto' | 'staff' | 'client' | null;
   idNumber: string | null; status: CertStatus; price: number | null; paid: number; remaining: number | null;
   /** Where an unpaid request's money stands (the server, from its payments); null once paid. */
   payState?: PayState | null;

@@ -5,7 +5,8 @@
 // The desk that works the certificates: manage_certificates.
 
 const express = require('express');
-const { REQUEST_NAME_EN_SQL, effectiveCertificate, isEnglish, missingForCertificate } = require('../lib/certificateEnglish');
+const { REQUEST_NAME_EN_SOURCE_SQL, REQUEST_NAME_EN_SQL, effectiveCertificate, isEnglish, missingForCertificate } = require('../lib/certificateEnglish');
+const { fillAutoEnglishNames, fillAutoEnglishNamesSoon, nameSource } = require('../lib/englishNameAuto');
 const { completeCourse } = require('../lib/courseCompletion');
 const { formLayout } = require('../lib/certificateHtml');
 const { getTenantSetting, setTenantSetting } = require('../lib/tenantSettings');
@@ -112,8 +113,8 @@ router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
     const [rows] = await pool.query(
       `SELECT ${scope.roundColumns}, cc.id, cc.certificate_code, cc.completed_at, cc.delivery_status, cc.delivery_updated_at, cc.delivery_updated_by,
               cc.downloaded_at, cc.download_count, cc.printed_at, cc.printed_by, cc.print_count, cc.shipping_address, cc.shipping_governorate, cc.shipped_at,
-              cc.cert_name_en, ${REQUEST_NAME_EN_SQL} AS request_name_en, cc.cert_course_en, cc.cert_duration, cc.cert_trainer,
-              s.id AS subscriber_id, s.name AS subscriber_name, s.name_en, s.phone, s.client_code, s.branch,
+              cc.cert_name_en, ${REQUEST_NAME_EN_SQL} AS request_name_en, ${REQUEST_NAME_EN_SOURCE_SQL} AS request_name_en_source, cc.cert_course_en, cc.cert_duration, cc.cert_trainer,
+              s.id AS subscriber_id, s.name AS subscriber_name, s.name_en, s.name_en_source, s.name_en_auto, s.phone, s.client_code, s.branch,
               s.national_id, s.personal_photo_url, s.id_photo_url,
               COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title) AS course_title, COALESCE(c.title, b.title, cc.item_title) AS course_title_main,
               COALESCE(c.title_en, b.title_en, cc.item_title_en) AS course_title_en, COALESCE(c.hours, b.hours, cc.item_hours) AS hours_count,
@@ -146,8 +147,16 @@ router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
       edits: { nameEn: row.cert_name_en || null, courseEn: row.cert_course_en || null, duration: row.cert_duration || null, trainer: row.cert_trainer || null },
       // Dokki only: the round the certificate is grouped under (null = no Dokki round found for the client).
       round: row.round_id ? { id: row.round_id, code: row.round_code || '', courseTitle: row.round_course || '' } : null,
+      // «ترجمة تلقائية» / «إدخال موظف» / «طلب العميل» beside the name (lib/englishNameAuto.js); null = from before the source was kept.
+      nameEnSource: nameSource({
+        certNameEn: row.cert_name_en, nameEn: row.name_en, nameEnSource: row.name_en_source, nameEnAuto: row.name_en_auto,
+        requestNameEn: row.request_name_en, requestNameEnSource: row.request_name_en_source,
+      }),
       };
     });
+    // A client on this page with no English name anywhere gets one made in the background; the next load shows it with its «ترجمة تلقائية» mark.
+    const unnamed = items.filter(item => !item.printed.name).map(item => item.subscriberId);
+    if (unnamed.length) fillAutoEnglishNamesSoon(pool, { tenantId: req.tenantId, subscriberIds: unnamed });
     const shown = new Map(shownByRound.map(row => [row.round_id || 'none', Number(row.n)]));
     res.json({
       rows: items, total: Number(total.n), page, pages, pageSize: PAGE_SIZE,
@@ -304,6 +313,14 @@ router.post('/api/admin/institute-certificates', ...desk, async (req, res) => {
     logger.error('[institute-certificates/add]', e.message);
     res.status(500).json({ error: 'Internal server error' });
   }
+});
+
+// «ترجمة الأسماء الناقصة» (25 Nov 2026): an English name made now for the clients given (or every certificate holder) who have none — AI, else the table.
+router.post('/api/admin/certificate-names/auto', ...desk, async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body?.subscriberIds) ? req.body.subscriberIds : null;
+    res.json({ ok: true, filled: await fillAutoEnglishNames(pool, { tenantId: req.tenantId, subscriberIds: ids, limit: 200 }) });
+  } catch (e) { logger.error('[certificate-names/auto]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 // «تحديث القائمة»: the hourly sweep, now.

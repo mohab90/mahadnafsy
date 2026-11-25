@@ -99,11 +99,26 @@ export function useInstituteCertificates(notify: Notify, scope: Scope = 'online'
     } catch { /* the print is already open; the mark can be missed, the paper cannot */ }
   };
 
+  // «ترجمة الأسماء الناقصة» (25 Nov 2026): the server makes an English name for the clients on this page who have none (AI, else its table), marked «ترجمة تلقائية».
+  const [naming, setNaming] = useState(false);
+  const autoNames = async () => {
+    const ids = [...new Set(rows.filter(row => !row.printed?.name).map(row => row.subscriberId))];
+    if (!ids.length) return;
+    setNaming(true);
+    try {
+      const result = await mysqlAdmin.adminPost<{ filled: number }>('/admin/certificate-names/auto', { subscriberIds: ids });
+      notify(result.filled ? 'success' : 'info', result.filled ? `اتترجم ${result.filled} اسم — راجعهم (عليهم علامة «ترجمة تلقائية»)` : 'مفيش أسماء ناقصة تتترجم دلوقتي — اللي اتترجم عليه علامة «ترجمة تلقائية»');
+      await load();
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر ترجمة الأسماء');
+    } finally { setNaming(false); }
+  };
+
   const branches = useMemo(() => [...new Set(serverBranches.map(key => normBranchKey(key || '')).filter(Boolean))], [serverBranches]);
 
   return {
     rows, loading, syncing, busy, counts, branches, rounds, page, setPage, paging,
     filters: { query, setQuery, stage, setStage, branch, setBranch, downloaded, setDownloaded, printed, setPrinted, round, setRound },
-    load, sync, move, markPrinted,
+    load, sync, move, markPrinted, autoNames, naming,
   };
 }
