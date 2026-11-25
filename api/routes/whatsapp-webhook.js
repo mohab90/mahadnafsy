@@ -46,7 +46,9 @@ router.post('/api/webhooks/whatsapp/meta', whatsappWebhookLimiter, async (req, r
     const route = async phoneNumberId => {
       if (!routes.has(phoneNumberId)) {
         const channel = await channelByExternalId(phoneNumberId).catch(() => null);
-        routes.set(phoneNumberId, { tenantId: channel?.tenant_id || req.tenantId, channelId: channel?.id || null });
+        // A number no channel of ours holds is not the default institute's by default (C2, 25 Nov 2026): it is logged and dropped.
+        if (!channel) logger.warn('[WhatsApp webhook] a number no channel holds — dropped', { phoneNumberId: phoneNumberId || null });
+        routes.set(phoneNumberId, channel ? { tenantId: channel.tenant_id, channelId: channel.id } : null);
       }
       return routes.get(phoneNumberId);
     };
@@ -55,7 +57,9 @@ router.post('/api/webhooks/whatsapp/meta', whatsappWebhookLimiter, async (req, r
         .map(status => ({ ...status, phoneNumberId: change.value?.metadata?.phone_number_id || null }))));
     const updated = [];
     for (const status of statuses) {
-      const { tenantId } = await route(status.phoneNumberId);
+      const routed = await route(status.phoneNumberId);
+      if (!routed) continue;
+      const { tenantId } = routed;
       updated.push(await applyDeliveryStatus({
         provider: 'meta',
         tenantId,
@@ -69,7 +73,9 @@ router.post('/api/webhooks/whatsapp/meta', whatsappWebhookLimiter, async (req, r
     // dropped: the customer answered and nobody in the institute ever knew.
     const inbound = [];
     for (const { phoneNumberId, ...message } of extractMetaMessages(req.body)) {
-      const { tenantId, channelId } = await route(phoneNumberId);
+      const routed = await route(phoneNumberId);
+      if (!routed) continue;
+      const { tenantId, channelId } = routed;
       inbound.push(await recordInboundMessage({ tenantId, channelId, ...message }));
     }
     return res.json({
