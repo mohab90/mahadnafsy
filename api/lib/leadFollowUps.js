@@ -18,7 +18,7 @@
 
 const { NEXT_FOLLOWUP } = require('./leadTableFilter');
 const { TERMINAL_SQL } = require('./leadStatuses');
-const { addDaysToDateOnly } = require('./dates');
+const { addDaysToDateOnly, isValidDateOnly } = require('./dates');
 
 /** The follow-up date, YYYY-MM-DD or NULL. */
 const FOLLOW_UP_DATE = NEXT_FOLLOWUP;
@@ -37,4 +37,16 @@ const overdueBefore = day => ({ sql: ` AND ${FOLLOW_UP_OPEN} AND l.next_follow_u
 /** ` AND …` for open leads due on or before `day` — today's and the overdue together. */
 const dueBy = day => ({ sql: ` AND ${FOLLOW_UP_OPEN} AND l.next_follow_up_date < ?`, params: [addDaysToDateOnly(day, 1)] });
 
-module.exports = { FOLLOW_UP_DATE, FOLLOW_UP_OPEN, dueOn, overdueBefore, dueBy };
+/**
+ * The day a lead's panel sent as its follow-up date: { day } for a real calendar day (the time part, if any, is dropped), { day: null } for an empty one or
+ * free text (as before: a whole-row save of an old lead carries the text it was stored with), { invalid: true } for a date-shaped value that is no day —
+ * «2026-02-31» passed the shape check and the column refused it with a 500.
+ */
+function followUpDayFromBody(raw) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (!/^\d{4}-\d{2}-\d{2}(?:$|[T\s])/.test(text)) return { day: null };
+  const day = text.slice(0, 10);
+  return isValidDateOnly(day) ? { day } : { invalid: true };
+}
+
+module.exports = { followUpDayFromBody, FOLLOW_UP_DATE, FOLLOW_UP_OPEN, dueOn, overdueBefore, dueBy };

@@ -34,6 +34,7 @@ const {
   crypto,
   completeForBranch,
 } = require('./_shared');
+const { followUpDayFromBody } = require('../../../lib/leadFollowUps');
 const { toIdentity, phoneProblem, phoneShown } = require('../../../lib/phoneNumber');
 const { clientHoldingPhone } = require('../../../lib/phoneDuplicates');
 const { releaseFromFollowUpPool } = require('../../../lib/followUpPool');
@@ -252,8 +253,12 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
     // moved from the lead's panel — or «بكرة» on the follow-ups page — snapped back to the old one on the next load, and a cleared
     // one stayed due. A new lead takes it too: the counters read the column alone (migration 349).
     const followUpGiven = Object.prototype.hasOwnProperty.call(crmData, 'nextFollowUpDate');
-    const followUpDay = followUpGiven && /^\d{4}-\d{2}-\d{2}/.test(String(crmData.nextFollowUpDate || ''))
-      ? String(crmData.nextFollowUpDate).slice(0, 10) : null;
+    const followUp = followUpGiven ? followUpDayFromBody(crmData.nextFollowUpDate) : { day: null };
+    if (followUp.invalid) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'تاريخ المتابعة مش تاريخ صحيح' });
+    }
+    const followUpDay = followUp.day;
 
     if (isNew) {
       await conn.query(
