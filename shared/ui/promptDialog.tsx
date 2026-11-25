@@ -116,13 +116,18 @@ const Shell: React.FC<{ mode: Mode; done: () => void }> = ({ mode, done }) => {
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
 
+// Which dialog is on screen. A dialog asked right after another (the refund's amount, then its box) opens before the first one's close runs: that close must not
+// clear the second, which then never answered (24 Nov 2026, found on the lab).
+let shown = 0;
+
 function open(mode: Mode) {
   if (!container) {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
   }
-  root?.render(<Shell mode={mode} done={() => queueMicrotask(() => root?.render(null))} />);
+  const mine = ++shown;
+  root?.render(<Shell key={mine} mode={mode} done={() => queueMicrotask(() => { if (shown === mine) root?.render(null); })} />);
 }
 
 export function promptDialog(input: PromptOptions | string, defaultValue?: string): Promise<string | null> {

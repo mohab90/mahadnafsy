@@ -53,7 +53,7 @@ async function buildSalesPulse({ tenantId, staffId, today = cairoToday() }, db =
       'SELECT revenue_target AS revenueTarget, leads_target AS leadsTarget FROM sales_targets WHERE tenant_id=? AND staff_id=? AND period=? LIMIT 1',
       [tenantId, staffId, today.slice(0, 7)]),
     db.query(
-      `SELECT p.date AS day, SUM(p.is_installment=0) AS bookings, SUM(${PAYMENT_EGP_SQL}) AS moneyEgp
+      `SELECT p.date AS day, SUM(p.is_installment=0 AND p.amount>0) AS bookings, SUM(${PAYMENT_EGP_SQL}) AS moneyEgp
        ${PAID_BY_REP} AND p.date >= ?
        GROUP BY p.date`,
       [tenantId, staffId, since]),
@@ -76,7 +76,8 @@ async function buildSalesPulse({ tenantId, staffId, today = cairoToday() }, db =
 
   const recent = [
     ...recentPaid.map(row => ({
-      kind: row.installment ? 'installment' : 'booking', id: `pay:${row.id}`, at: row.at, day: asDay(row.day),
+      // A refund paid out on the rep's client is its own line (24 Nov 2026): money off their month, never «حجز».
+      kind: num(row.amountEgp) < 0 ? 'refund' : row.installment ? 'installment' : 'booking', id: `pay:${row.id}`, at: row.at, day: asDay(row.day),
       name: row.name, item: row.item, amountEgp: Math.round(num(row.amountEgp)),
     })),
     ...recentLeads.map(row => ({ kind: 'lead', id: `lead:${row.id}`, at: row.at, name: row.name || '' })),

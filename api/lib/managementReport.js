@@ -80,7 +80,7 @@ async function buildManagementReport({ tenantId, from, to, today }, db = pool) {
   const [topCourses] = await db.query(
     `SELECT COALESCE(p.bundle_id, p.course_id) AS item,
             COALESCE(b.title, c.title_ar, c.title, p.item_title) AS title, IF(p.bundle_id IS NULL, 'course', 'bundle') AS kind,
-            SUM(p.is_installment=0) AS bookings, COUNT(DISTINCT p.subscriber_id) AS clients, SUM(${MONEY_EGP}) AS moneyEgp
+            SUM(p.is_installment=0 AND p.amount>0) AS bookings, COUNT(DISTINCT p.subscriber_id) AS clients, SUM(${MONEY_EGP}) AS moneyEgp
        FROM payments p
        LEFT JOIN courses c ON c.id=p.course_id AND c.tenant_id=p.tenant_id
        LEFT JOIN bundles b ON b.id=p.bundle_id AND b.tenant_id=p.tenant_id
