@@ -4,7 +4,7 @@ import { useSeo } from '../lib/useSeo';
 import PageHeader from '../components/PageHeader';
 
 const Policies: React.FC = () => {
-  useSeo({ title: 'سياسات المعهد | معهد الدراسات النفسية', path: '/policies', description: 'سياسة الخصوصية وشروط الاستخدام وسياسة الاسترداد في معهد الدراسات النفسية.' });
+  useSeo({ title: 'سياسات المعهد | معهد الدراسات النفسية', path: '/policies', description: 'سياسة الخصوصية وشروط الاستخدام وسياسة الاسترداد في معهد الدراسات النفسية.', noindex: true });
   const { content } = useSiteData();
 
   return (

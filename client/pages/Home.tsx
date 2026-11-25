@@ -106,7 +106,7 @@ const Home: React.FC = () => {
   const goalCourse = useMemo(() => (goalId ? recommendedCourse(courses, goalId) : null), [courses, goalId]);
 
   // The same title and description the page is served with (client/index.html), not a shorter one that replaces them once the app runs.
-  useSeo({ title: 'معهد الدراسات النفسية | دبلومات معتمدة في الصحة النفسية والعلاج النفسي', path: '/', description: 'معهد الدراسات النفسية — رواد التعليم النفسي منذ 2010. دبلومات معتمدة في الصحة النفسية، العلاج النفسي، الإرشاد الأسري. أكثر من 12,000 خريج في 15 دولة. سجّل الآن!' });
+  useSeo({ title: 'دبلومات الصحة النفسية والعلاج النفسي أونلاين | معهد الدراسات النفسية', path: '/', description: 'معهد الدراسات النفسية: دبلومات وكورسات في الصحة النفسية والعلاج النفسي والإرشاد الأسري والتربية الخاصة والتخاطب. تعرّف على البرامج والمسارات والمحاضرين.' });
 
   // «كورس مميز بخصم» (home.featured.*), at the price checkout charges for it
   // (lib/usePrices). This strip used to take the rule off and then its own

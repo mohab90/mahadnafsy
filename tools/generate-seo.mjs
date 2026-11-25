@@ -33,7 +33,7 @@ import { createRequire } from 'node:module';
 // between releases (api/routes/seo-pages.js) — one copy of the rules.
 const require = createRequire(import.meta.url);
 const {
-  STATIC_PAGES, render, summarise, coursePage, bundlePage, instructorPage, absoluteImage, sitemapXml, extractStaticSeo,
+  STATIC_PAGES, NOINDEX_PAGES, render, summarise, coursePage, bundlePage, instructorPage, absoluteImage, sitemapXml, extractStaticSeo,
   bodyHtml, itemListJsonLd, faqJsonLd, robotsTxt, plainText,
 } = require('../api/lib/seoPages.js');
 
@@ -70,7 +70,7 @@ function writePage(relUrl, html) {
   const courses = Array.isArray(coursesRaw) ? coursesRaw : (coursesRaw.items || []);
   const bundles = await getJson('/api/bundles?limit=200');
 
-  const urls = STATIC_PAGES.map(([loc, priority, changefreq]) => ({ loc, priority, changefreq }));
+  const urls = STATIC_PAGES.filter(([loc]) => !NOINDEX_PAGES.includes(loc)).map(([loc, priority, changefreq]) => ({ loc, priority, changefreq }));
   let pages = 0;
 
   for (const c of courses) {
@@ -78,7 +78,11 @@ function writePage(relUrl, html) {
     if (!slug) continue;
     // The list carries no description; the course's own page does. Without it the page's text is the short blurb only.
     const detail = await getJson(`/api/courses/${encodeURIComponent(slug)}`).catch(() => null);
-    const page = coursePage({ ...c, slug, description: detail?.description || c.description }, SITE);
+    // The list leaves out the long description and the SEO fields (COURSE_LIST_COLS); the course's own answer has both.
+    const page = coursePage({
+      ...c, slug, description: detail?.description || c.description,
+      seo_title: detail?.seo_title, seo_description: detail?.seo_description, seo_keywords: detail?.seo_keywords,
+    }, SITE);
     const html = render(shell, page);
     writePage(page.path, html);
     if (c.id && c.id !== slug) writePage(`/course/${c.id}`, html);
@@ -139,7 +143,7 @@ function writePage(relUrl, html) {
   // The listing pages are the site's table of contents: their body is the links a crawler follows to the products.
   const listings = {
     '/courses': courses.map(c => [`/c/${c.slug || c.id}`, c.title]),
-    '/bundles': bundles.map(b => [`/bundle/${b.id}`, b.title]),
+    '/bundles': bundles.map(b => [`/bundle/${b.slug || b.id}`, b.title]),
     '/instructors': (Array.isArray(instructors) ? instructors : []).filter(t => t.id && t.name).map(t => [`/instructor/${t.id}`, t.name]),
   };
   let sectionPages = 0;
@@ -152,7 +156,7 @@ function writePage(relUrl, html) {
     if (listings[loc]?.length) jsonLd = itemListJsonLd(listings[loc].map(([href, title]) => ({ title, url: `${SITE}${href}` })), loc);
     if (faqList.length) jsonLd = faqJsonLd(faqList, loc);
     writePage(loc, render(shell, {
-      url: `${SITE}${loc}`, title: sections[loc].title, description, type: 'website', jsonLd,
+      url: `${SITE}${loc}`, title: sections[loc].title, description, type: 'website', jsonLd, noindex: NOINDEX_PAGES.includes(loc),
       body: bodyHtml({
         heading, intro: description,
         sections: faqList.map(f => [plainText(f.question), plainText(f.answer)]),

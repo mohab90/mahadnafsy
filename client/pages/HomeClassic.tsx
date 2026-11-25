@@ -60,7 +60,7 @@ const HomeClassic: React.FC = () => {
   const offerShown = offerIsShown(content);
 
   // The same title and description the page is served with (client/index.html), not a shorter one that replaces them once the app runs.
-  useSeo({ title: 'معهد الدراسات النفسية | دبلومات معتمدة في الصحة النفسية والعلاج النفسي', path: '/', description: 'معهد الدراسات النفسية — رواد التعليم النفسي منذ 2010. دبلومات معتمدة في الصحة النفسية، العلاج النفسي، الإرشاد الأسري. أكثر من 12,000 خريج في 15 دولة. سجّل الآن!' });
+  useSeo({ title: 'دبلومات الصحة النفسية والعلاج النفسي أونلاين | معهد الدراسات النفسية', path: '/', description: 'معهد الدراسات النفسية: دبلومات وكورسات في الصحة النفسية والعلاج النفسي والإرشاد الأسري والتربية الخاصة والتخاطب. تعرّف على البرامج والمسارات والمحاضرين.' });
 
   // Gallery images — stored as JSON string in content
   const galleryImages: string[] = (() => {

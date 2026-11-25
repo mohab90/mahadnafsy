@@ -15,7 +15,7 @@ const Bundles: React.FC = () => {
   const bundles = useMemo(() => catalogBundles.map(b => withEffectivePrices(priceList, 'bundle', b)), [catalogBundles, priceList]);
   const navigate = useNavigate();
 
-  useSeo({ title: 'المسارات والباقات | معهد الدراسات النفسية', path: '/bundles', description: 'مسارات تعليمية متكاملة وباقات مجمعة بخصومات تصل إلى 40% — من المبتدئ إلى المحترف.' });
+  useSeo({ title: 'مسارات وباقات دبلومات علم النفس | معهد الدراسات النفسية', path: '/bundles', description: 'مسارات متكاملة تجمع عدة دبلومات في برنامج دراسة واحد: العلاج النفسي المتكامل، علم النفس المتكامل، العلاج بالمخططات، التخاطب والتربية الخاصة والكوتشينج الإيجابي.' });
 
   // A bundle with no courses attached has nothing to show, so the list skips
   // it. The empty-state check below uses the same list for the same reason.

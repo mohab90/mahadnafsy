@@ -20,7 +20,8 @@
  */
 
 const SITE_NAME = 'معهد الدراسات النفسية';
-const DEFAULT_DESCRIPTION = 'معهد الدراسات النفسية — رواد التعليم النفسي منذ 2010. دبلومات معتمدة في الصحة النفسية والعلاج النفسي والإرشاد الأسري.';
+// No accreditation, «best» or head-count claim: nothing in the system confirms one (SEO report 25 Nov 2026, section 5.7).
+const DEFAULT_DESCRIPTION = 'معهد الدراسات النفسية — دبلومات وكورسات في الصحة النفسية والعلاج النفسي والإرشاد الأسري وتربية الأطفال والتخاطب، أونلاين.';
 
 const STATIC_PAGES = [
   ['/', '1.0', 'weekly'], ['/courses', '0.9', 'weekly'], ['/bundles', '0.9', 'weekly'],
@@ -32,6 +33,32 @@ const STATIC_PAGES = [
   ['/contact', '0.4', 'monthly'], ['/join', '0.4', 'monthly'],
   ['/join-us', '0.4', 'monthly'], ['/policies', '0.2', 'yearly'],
 ];
+
+// Pages that stay open to visitors and crawlers but are not offered to a search: out of the sitemap, noindex in their own HTML.
+// (The policies are boilerplate that would only compete with the pages that sell — SEO report 25 Nov 2026, section 5.6.)
+const NOINDEX_PAGES = ['/policies'];
+
+/**
+ * Course addresses that used to serve a page and now belong to another: the six courses renamed from the admin on 24 Nov 2026
+ * (the old address kept opening the same page under a canonical pointing at the new one) and the six whose rename is proposed
+ * in the SEO report. {old slug: current slug}. The route answers an old address with a 301 to the current one — and only when
+ * the old address is no live course's own and the current one is a published course, so a proposed rename that has not
+ * happened yet changes nothing.
+ */
+const LEGACY_COURSE_SLUGS = {
+  'mdkhl-alm-alnfs-alayjabya': 'introduction-to-positive-psychology',
+  'nzra-amyqa-fa-altrbya': 'deep-look-at-parenting',
+  'asasyat-alsha-alnfsya': 'mental-health-fundamentals',
+  'alarshad-alasra-w-aljlsa-alarshadya': 'family-counseling-and-counseling-sessions',
+  'brnamj-alzkaaat-almtadda': 'multiple-intelligences-program',
+  'altshkhys-w-alalaj-almstwa-alawl': 'diagnosis-and-therapy-level-1',
+  'psychologicalbalance': 'psychological-balance-and-support',
+  'reparinganaddictiontherapist': 'addiction-therapist-training',
+  'utism': 'autism-spectrum-early-intervention',
+  'schema-therapy-2': 'schema-therapy-level-2',
+  'speecht-herapist': 'speech-therapist',
+  'schema': 'schema-therapy-level-1',
+};
 
 // Pages that belong to one visitor (an account, a payment, a rating link). They are in no sitemap, robots.txt keeps crawlers out
 // of them, and the app sets noindex on them as well (client/lib/useSeo.ts) for the crawler that arrives by a shared link.
@@ -250,7 +277,7 @@ const trim = (value, max) => {
 function courseTitle(course) {
   const title = String(course.title || '').trim();
   if (course.seo_title) return `${course.seo_title} | ${SITE_NAME}`;
-  const full = `${title} | دبلومة معتمدة أونلاين | ${SITE_NAME}`;
+  const full = `${title} | دورة أونلاين | ${SITE_NAME}`;
   return full.length <= 72 ? full : `${title} | ${SITE_NAME}`;
 }
 
@@ -262,7 +289,7 @@ function courseDescription(course) {
   const level = String(course.level || '').trim();
   const hours = Number(course.hours) > 0 ? `${Math.round(Number(course.hours))} ساعة تدريبية` : '';
   const facts = [level && `المستوى: ${level}`, hours].filter(Boolean).join(' · ');
-  return `${title} — دبلومة معتمدة أونلاين من ${SITE_NAME}${facts ? ` (${facts})` : ''}. سجّل الآن وابدأ التعلّم مع شهادة معتمدة.`;
+  return `${title} — دورة أونلاين من ${SITE_NAME}${facts ? ` (${facts})` : ''}. سجّل الآن وابدأ التعلّم.`;
 }
 
 /** A course's page: its address, and what the shell is rendered with. */
@@ -274,7 +301,7 @@ function coursePage(rawCourse, site) {
   const path = `/c/${slug}`;
   const description = courseDescription(course);
   const image = absoluteImage(course.thumbnail, site);
-  const keywords = course.seo_keywords || [course.title, 'دبلومة معتمدة', 'دورة أونلاين', 'معهد الدراسات النفسية'].join('، ');
+  const keywords = course.seo_keywords || [course.title, 'دورة أونلاين', 'معهد الدراسات النفسية'].join('، ');
   const body = bodyHtml({
     heading: course.title,
     intro: description,
@@ -302,8 +329,10 @@ function coursePage(rawCourse, site) {
 
 function bundlePage(rawBundle, site, firstCourseThumbnail = '') {
   const bundle = { ...rawBundle, title: String(rawBundle.title || '').trim() };
-  const url = `${site}/bundle/${encodeURIComponent(bundle.id)}`;
-  const path = `/bundle/${bundle.id}`;
+  // A track with a slug is at /bundle/<slug> (the app's links use it); one without keeps its id.
+  const key = bundle.slug || bundle.id;
+  const url = `${site}/bundle/${encodeURIComponent(key)}`;
+  const path = `/bundle/${key}`;
   const description = bundle.seo_description || summarise(bundle.short_description || bundle.shortDescription || bundle.description,
     `${bundle.title} — مسار تعليمي متكامل من ${SITE_NAME}.`);
   const image = absoluteImage(bundle.thumbnail || firstCourseThumbnail, site);
@@ -316,7 +345,8 @@ function bundlePage(rawBundle, site, firstCourseThumbnail = '') {
   return {
     path,
     url,
-    title: `${bundle.seo_title || bundle.title} — مسار | ${SITE_NAME}`,
+    // The same title the app sets once it runs (client/pages/BundleDetails.tsx): a written seo_title as it is, else the name and «مسار».
+    title: `${bundle.seo_title || `${bundle.title} — مسار`} | ${SITE_NAME}`,
     description,
     image,
     body,
@@ -394,6 +424,8 @@ Sitemap: ${site}/sitemap.xml
 
 module.exports = {
   DEFAULT_DESCRIPTION,
+  LEGACY_COURSE_SLUGS,
+  NOINDEX_PAGES,
   PRIVATE_PATHS,
   SITE_NAME,
   STATIC_PAGES,
