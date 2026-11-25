@@ -24,7 +24,7 @@ export function UnifiedClientInstallmentsPanel({
   return (
     <div id="section-installments" className="border-t-2 border-gray-100 pt-6 space-y-4">
       <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-        تعديل خطط الأقساط وتسجيل دفعاتها موقوفان مؤقتًا لحين اعتماد نموذج الدفع. العرض الحالي للقراءة فقط.
+        هنا عرض خطط الأقساط فقط. خطة القسط وتسجيل دفعاتها من نافذة الدفع بتاعة العميل.
       </div>
 
       <div className="flex items-center gap-3">

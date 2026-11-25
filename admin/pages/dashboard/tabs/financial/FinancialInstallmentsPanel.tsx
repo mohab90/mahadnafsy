@@ -29,7 +29,7 @@ export function FinancialInstallmentsPanel({ branch, today, toEGP, exportCSV, no
   return (
   <div className="space-y-4">
     <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-      إنشاء خطط الأقساط وتسجيل دفعاتها موقوفان مؤقتًا لحين اعتماد نموذج الدفع. البيانات القديمة متاحة للقراءة والتصدير فقط.
+      هنا عرض الأقساط وتصديرها فقط. خطة القسط وتسجيل دفعاتها من نافذة الدفع بتاعة العميل.
     </div>
     {failed && (
       <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">تعذر تحميل الأقساط. أعد فتح الشاشة بعد قليل — لا نعرض أرقامًا ناقصة.</div>
