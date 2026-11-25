@@ -42,9 +42,12 @@ test('the lecture is counted by the date, a postponed week not counted', () => {
 test('sales and the Dokki team read the same lecture', { skip: !adminRule() }, () => {
   const calc = adminRule();
   const { cairoToday } = require('../lib/dates');
+  const today = cairoToday();
+  const weekAgo = new Date(Date.parse(today) - 7 * 86400000).toISOString().slice(0, 10);
   for (const start of ['2026-08-04', '2026-09-22', '2026-09-26', '2026-10-02']) {
-    const expected = calc(start, ['x']);
-    assert.equal(lectureToday(start, ['x'], cairoToday()) || 1, expected, start);
+    for (const postponed of [[], ['x'], [weekAgo], [weekAgo, '2099-01-05']]) {
+      assert.equal(lectureToday(start, postponed, today) || 1, calc(start, postponed, today), `${start} ${postponed}`);
+    }
   }
 });
 

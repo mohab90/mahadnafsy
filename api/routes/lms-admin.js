@@ -5,6 +5,8 @@ const router  = express.Router();
 const { uuidv4 } = require('../lib/id');
 const { pool, cacheInvalidate } = require('../lib/db');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
+const { mapLecture } = require('../lib/mappers');
+const { parseLimit, parseOffset } = require('../lib/helpers');
 
 const mediaUrlIsValid = value => {
   const url = String(value || '').trim();
@@ -28,6 +30,31 @@ const durationSeconds = (value, explicit) => {
   if (parts.length === 3) return Math.min(86400, parts[0] * 3600 + parts[1] * 60 + parts[2]);
   return 0;
 };
+
+// GET /api/admin/lectures?limit=&offset= — the lectures as the editor needs them.
+// The panel used to read the public /api/lectures, which blanks the video of
+// every lecture past the free preview and leaves drafts out. So «تعديل» opened
+// with an empty video, and saving that form wrote the empty value back.
+router.get('/api/admin/lectures', requireAuth, requireAdminOrStaff, requirePermission('manage_lectures'), async (req, res) => {
+  try {
+    const limit  = parseLimit(req.query.limit, 500, 5000);
+    const offset = parseOffset(req.query.offset);
+    const [rows] = await pool.query(
+      `SELECT cl.id, cl.course_id, cl.chapter_id, cl.title, cl.description, cl.video_url, cl.duration,
+              cl.is_preview, cl.sort_order, cl.is_published, cl.lecture_type, cl.drip_unlock_days, cl.thumbnail
+         FROM course_lectures cl JOIN courses c ON c.id = cl.course_id
+        WHERE c.tenant_id = ? AND c.deleted_at IS NULL
+        ORDER BY cl.course_id, cl.sort_order, cl.id LIMIT ? OFFSET ?`,
+      [req.tenantId, limit, offset]
+    );
+    res.set('Cache-Control', 'no-store');
+    res.json(rows.map(row => ({
+      ...mapLecture(row),
+      lectureType: String(row.lecture_type || 'recorded').toLowerCase(),
+      thumbnail: row.thumbnail || '',
+    })));
+  } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
 
 router.post('/api/admin/lectures', requireAuth, requireAdminOrStaff, requirePermission('manage_lectures'), async (req, res) => {
   try {
@@ -53,31 +80,40 @@ router.post('/api/admin/lectures', requireAuth, requireAdminOrStaff, requirePerm
       );
       if (!chapter) return res.status(404).json({ error: 'Chapter not found in the selected course' });
     }
+    let stored = null;
     if (l.id) {
       // The ON DUPLICATE KEY UPDATE below matches by id alone. If this id already
       // belongs to a lecture row, it must be owned by this tenant — otherwise a
       // client-supplied id colliding with another tenant's row would silently
       // overwrite it. A brand-new id (no existing row yet) is fine.
       const [[anyLecture]] = await pool.query(
-        `SELECT cl.id, (c.tenant_id = ?) AS owned
+        `SELECT cl.id, (c.tenant_id = ?) AS owned, cl.video_url, cl.description, cl.is_preview,
+                cl.drip_unlock_days, cl.thumbnail
            FROM course_lectures cl JOIN courses c ON c.id = cl.course_id
           WHERE cl.id=? LIMIT 1`,
         [req.tenantId, l.id]
       );
       if (anyLecture && !anyLecture.owned) return res.status(404).json({ error: 'Lecture not found' });
+      stored = anyLecture || null;
     }
-    const videoUrl      = l.videoUrl      || l.video_url      || '';
+    // An edit keeps what the form did not send. The panel's form carries no
+    // description, preview flag or drip days, and a form loaded from the public
+    // list carried no video: each save wrote those back as empty or zero. An
+    // empty video never replaces a stored one; a different video does.
+    const has = (...keys) => keys.some(key => Object.prototype.hasOwnProperty.call(l, key) && l[key] != null);
+    const videoUrl      = l.videoUrl      || l.video_url      || stored?.video_url || '';
     const sortOrder     = l.order         ?? l.sortOrder      ?? l.sort_order     ?? 0;
     const lectureType   = (l.lectureType  || l.lecture_type   || 'RECORDED').toUpperCase();
-    const description   = String(l.description || '').slice(0, 10000);
+    const description   = has('description') ? String(l.description).slice(0, 10000) : String(stored?.description || '');
+    const thumbnail     = has('thumbnail') ? String(l.thumbnail).slice(0, 1000) : (stored?.thumbnail || null);
     if (!['RECORDED', 'LIVE'].includes(lectureType)) return res.status(400).json({ error: 'Invalid lectureType' });
     const normalizedSortOrder = Number(sortOrder);
-    const normalizedDripDays = Number(l.dripUnlockDays ?? l.drip_unlock_days ?? 0);
+    const normalizedDripDays = Number(l.dripUnlockDays ?? l.drip_unlock_days ?? stored?.drip_unlock_days ?? 0);
     if (!Number.isInteger(normalizedSortOrder) || normalizedSortOrder < 0 || normalizedSortOrder > 100000
       || !Number.isInteger(normalizedDripDays) || normalizedDripDays < 0 || normalizedDripDays > 3650) {
       return res.status(400).json({ error: 'Invalid sort order or drip days' });
     }
-    const isPreview     = l.isPreview     != null ? (l.isPreview     ? 1 : 0) : (l.is_preview     != null ? (l.is_preview     ? 1 : 0) : 0);
+    const isPreview     = l.isPreview     != null ? (l.isPreview     ? 1 : 0) : (l.is_preview     != null ? (l.is_preview     ? 1 : 0) : (stored?.is_preview ? 1 : 0));
     let isPublished     = l.isPublished   != null ? (l.isPublished   ? 1 : 0) : (l.is_published   != null ? (l.is_published   ? 1 : 0) : 1);
 
     // A recorded lecture needs a playable URL before customers can see it — but
@@ -101,17 +137,17 @@ router.post('/api/admin/lectures', requireAuth, requireAdminOrStaff, requirePerm
     await pool.query(
       `INSERT INTO course_lectures
        (id,course_id,chapter_id,title,lecture_type,video_url,duration,duration_seconds,
-        sort_order,description,is_preview,is_published,drip_unlock_days)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+        sort_order,description,is_preview,is_published,drip_unlock_days,thumbnail)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE
          title=VALUES(title), video_url=VALUES(video_url),
          chapter_id=VALUES(chapter_id), course_id=VALUES(course_id),
          lecture_type=VALUES(lecture_type),duration=VALUES(duration),duration_seconds=VALUES(duration_seconds),
          sort_order=VALUES(sort_order), description=VALUES(description),
          is_preview=VALUES(is_preview), is_published=VALUES(is_published),
-         drip_unlock_days=VALUES(drip_unlock_days)`,
+         drip_unlock_days=VALUES(drip_unlock_days), thumbnail=VALUES(thumbnail)`,
       [id, courseId, chapterId, title, lectureType, videoUrl, duration, normalizedDurationSeconds,
-        normalizedSortOrder, description, isPreview, isPublished, normalizedDripDays]
+        normalizedSortOrder, description, isPreview, isPublished, normalizedDripDays, thumbnail]
     );
     // 'courses' alone left GET /api/lectures and GET /api/chapters serving their
     // own 5-minute caches, so a lecture that was added, renamed, reordered,

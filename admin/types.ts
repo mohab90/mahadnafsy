@@ -634,6 +634,13 @@ export interface DaqqiRound {
   currentLecture?: number;
   attendees: DaqqiRoundAttendee[];
   postponedWeeks?: string[];
+  /** From the server: the lecture it is on (held lectures only; 0 = not started), the lectures held, the postponed sessions up to today and all its postponements. */
+  lecture?: number;
+  heldLectures?: number;
+  postponedLectures?: number;
+  postponedCount?: number;
+  /** From the server: not started, or at most two lectures held — «الجديدة بس». */
+  isNew?: boolean;
   /** Weeks the desk confirmed the lecture ran («اشتغلت تمام»). */
   heldWeeks?: string[];
   /** How many clients were marked present at each lecture, by lecture number (from the attendance marks); a lecture nobody was marked on is absent. */
@@ -729,6 +736,8 @@ export interface CourseLectureItem {
   thumbnail?: string;
   aiNotes?: string;        // AI-generated lecture notes (HTML)
   sortOrder?: number;
+  description?: string;    // the lecture's written content, shown under the video
+  isPublished?: boolean;   // false = a draft (a recorded lecture saved without a video)
 }
 
 export interface OrderItem {

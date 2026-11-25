@@ -11,6 +11,7 @@ const { invalidateFxCache } = require('./finance');
 const { cacheInvalidate } = require('./db');
 const { notifyWaitlistForFreedSeats } = require('./courseWaitlist');
 const { cairoToday, cairoClock, addDaysToDateOnly } = require('./dates');
+const { isHeldSessionDay } = require('./daqqiLecture');
 const { installmentPlansBySubscriber } = require('./installmentPlansBySubscriber');
 const autoMessages = require('./autoMessages');
 const { readSenders } = require('./paymentConfirmedWhatsApp');
@@ -173,23 +174,18 @@ function createScheduledJobHandlers({ pool, logger }) {
            JOIN courses c ON c.id=dr.course_id AND c.tenant_id=dr.tenant_id
           WHERE dr.status='ACTIVE'`
       );
-      // Date-only arithmetic in UTC: a calendar day has no zone to drift in.
-      const mondayOf = dateOnly => {
-        const day = new Date(`${dateOnly}T00:00:00Z`).getUTCDay();
-        return addDaysToDateOnly(dateOnly, -(day === 0 ? 6 : day - 1));
-      };
       for (const [sessionDay, label] of windows) {
         const due = rounds.filter(round => {
           const start = ymd(round.start_date);
           if (!start) return false;
-          const postponed = tryJson(round.postponed_weeks_json, []);
-          const next = addDaysToDateOnly(start,
-            (Number(round.current_lecture || 0) + postponed.length) * 7);
-          if (!next || postponed.includes(mondayOf(next))) return false;
+          // A session day of the round, not postponed — read from the dates.
+          // It was start + (current_lecture + every postponement) weeks, and
+          // nothing moves current_lecture on, so the reminder named a past week.
+          if (!isHeldSessionDay(start, tryJson(round.postponed_weeks_json, []), sessionDay)) return false;
           // Its UTC midnight is still that day in Cairo, which is how the
           // message prints it and how the dedupe key has always named it.
-          round.nextSession = new Date(`${next}T00:00:00Z`);
-          return next === sessionDay;
+          round.nextSession = new Date(`${sessionDay}T00:00:00Z`);
+          return true;
         });
         if (!due.length) continue;
         // Recipient filter, deliberately scoped to this messaging path only.

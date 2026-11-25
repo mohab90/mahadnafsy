@@ -5,6 +5,7 @@ import { mysqlAdmin } from '../../../lib/mysqlapi';
 import type { DaqqiPerformance, DaqqiRound } from '../../../types';
 import { usePhysicalBranch } from '../../../lib/physicalBranch';
 import { roleLabel } from '../../../constants/permissions';
+import { roundLecture } from './daqqi/daqqiScheduleUtils';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
@@ -361,8 +362,8 @@ const DaqqiTeamTab: React.FC<Props> = () => {
                           </div>
                           <span className="text-xs text-indigo-500">{inst?.name.split(' ')[0] || '—'}</span>
                         </div>
-                        {r.currentLecture && (
-                          <p className="text-xs text-gray-400 mt-0.5">محاضرة {r.currentLecture}</p>
+                        {r.status === 'active' && (
+                          <p className="text-xs text-gray-400 mt-0.5">محاضرة {roundLecture(r)}</p>
                         )}
                       </div>
                     );

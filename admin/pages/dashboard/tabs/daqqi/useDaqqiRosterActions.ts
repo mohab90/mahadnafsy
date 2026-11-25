@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { DaqqiRound } from '../../../../types';
 import { daqqiRuleMessage } from '../../../../context/site-data-hooks/useDaqqiRoundsState';
-import { calcCurrentLecture, getCurrentWeekKey } from './daqqiScheduleUtils';
+import { roundLecture, getCurrentWeekKey } from './daqqiScheduleUtils';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
@@ -65,7 +65,7 @@ export function useDaqqiRosterActions({ daqqiRounds, doUpdateRound, bulkSetDaqqi
     const round = daqqiRounds.find(r => r.id === roundId);
     if (!round) return;
     // The lecture the button marked: the round's dates', as the server counts it.
-    const session = Math.max(1, calcCurrentLecture(round.startDate, round.postponedWeeks) || 1);
+    const session = Math.max(1, roundLecture(round) || 1);
     if (!await confirmDialog(`إلغاء تسجيل حضور المحاضرة ${session} لهذا العميل؟`)) return;
     try {
       const response = await fetch(`/api/admin/daqqi-rounds/${encodeURIComponent(roundId)}/attendance/${encodeURIComponent(subscriberId)}/${session}`, {

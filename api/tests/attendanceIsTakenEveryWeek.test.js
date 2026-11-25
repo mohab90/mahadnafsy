@@ -62,7 +62,10 @@ test('the button marks the lecture the round is on by its dates, week after week
 });
 
 test('a postponed week is not a lecture', async () => {
-  round = { id: 'r-1', status: 'ACTIVE', current_lecture: 1, start_date: new Date(Date.now() - 22 * DAY), postponed_weeks_json: '["2026-09-28"]' };
+  // The second session's week postponed: four sessions on the dates, three held.
+  const start = new Date(Date.now() - 22 * DAY);
+  const secondWeek = require('../lib/daqqiLecture').weekMonday(new Date(start.getTime() + 7 * DAY).toISOString().slice(0, 10));
+  round = { id: 'r-1', status: 'ACTIVE', current_lecture: 1, start_date: start, postponed_weeks_json: JSON.stringify([secondWeek]) };
   marked = [];
   const res = await mark();
   assert.equal(res.body.sessionNumber, 3);

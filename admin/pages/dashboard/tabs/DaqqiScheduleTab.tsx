@@ -29,7 +29,8 @@ import {
 } from './daqqi/daqqiScheduleConfig';
 import {
   blankDaqqiDraft,
-  calcCurrentLecture,
+  roundLecture,
+  roundIsNew,
   enrolledLabels,
   daqqiOverview,
   getCurrentWeekKey,
@@ -134,6 +135,8 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     setDaqqiFilterStatus,
     daqqiFilterReception,
     setDaqqiFilterReception,
+    daqqiOnlyNew,
+    setDaqqiOnlyNew,
     hasDaqqiFilters,
     clearDaqqiFilters,
   } = useDaqqiViewFilters();
@@ -463,6 +466,11 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
               className={`px-2 py-1.5 rounded-lg border text-xs font-bold ${showFinished ? 'border-gray-400 bg-gray-700 text-white' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>
               {showFinished ? 'إخفاء المنتهية' : `إظهار المنتهية (${daqqiRounds.filter(round => round.status === 'finished').length})`}
             </button>
+            <button type="button" onClick={() => setDaqqiOnlyNew(value => !value)} aria-pressed={daqqiOnlyNew}
+              title="الروندات اللي لسه مابدأتش، أو اتعمل منها محاضرتين بالكتير (المؤجلة مش محسوبة)"
+              className={`px-2 py-1.5 rounded-lg border text-xs font-bold ${daqqiOnlyNew ? 'border-blue-500 bg-blue-600 text-white' : 'border-blue-200 bg-white text-blue-700 hover:bg-blue-50'}`}>
+              {daqqiOnlyNew ? 'كل الروندات' : `الجديدة بس (${daqqiRounds.filter(roundIsNew).length})`}
+            </button>
             {hasDaqqiFilters && (
               <button onClick={clearDaqqiFilters} className="px-2 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 text-xs font-bold flex items-center gap-1">
                 <X size={11} />مسح الفلاتر
@@ -506,7 +514,8 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
                     (!daqqiFilterTimeSlot || r.timeSlot === daqqiFilterTimeSlot) &&
                     (!daqqiFilterStatus || (r.status || 'new') === daqqiFilterStatus) &&
                     (showFinished || daqqiFilterStatus === 'finished' || r.status !== 'finished') &&
-                    (!daqqiFilterReception || r.receptionId === daqqiFilterReception)
+                    (!daqqiFilterReception || r.receptionId === daqqiFilterReception) &&
+                    (!daqqiOnlyNew || roundIsNew(r))
                   )
                   .map((round, index) => {
                     return (
@@ -595,7 +604,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
                             const dotColor = isActive ? 'bg-green-500' : isNew ? 'bg-blue-400' : 'bg-gray-400';
                             const headingColor = isActive ? 'text-green-800' : isNew ? 'text-blue-800' : 'text-gray-600';
                             const statusBadge = isActive
-                              ? <span className="text-[9px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full font-bold">م {calcCurrentLecture(r.startDate, r.postponedWeeks)}</span>
+                              ? <span className="text-[9px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full font-bold">م {roundLecture(r)}</span>
                               : isNew
                                 ? <span className="text-[9px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-bold">جديد</span>
                                 : <span className="text-[9px] bg-gray-200 text-gray-500 px-1.5 py-0.5 rounded-full font-bold">منتهي</span>;

@@ -41,7 +41,7 @@ export default function LecturesPanel({ lectureCourseId, setLectureCourseId, not
   const [expandedLectureChapters, setExpandedLectureChapters] = useState<Record<string, boolean>>({});
   const [editingLectureId, setEditingLectureId] = useState('');
   const [isLectureFormOpen, setIsLectureFormOpen] = useState(false);
-  const [lectureDraft, setLectureDraft] = useState({ title: '', lectureType: 'recorded' as 'recorded' | 'live', videoUrl: '', duration: '', order: 1, thumbnail: '', chapterId: '' });
+  const [lectureDraft, setLectureDraft] = useState({ title: '', lectureType: 'recorded' as 'recorded' | 'live', videoUrl: '', duration: '', order: 1, thumbnail: '', chapterId: '', description: '' });
   const [editingChapterId, setEditingChapterId] = useState('');
   const [isChapterFormOpen, setIsChapterFormOpen] = useState(false);
   const [chapterDraft, setChapterDraft] = useState({ title: '', order: 1 });
@@ -64,6 +64,7 @@ export default function LecturesPanel({ lectureCourseId, setLectureCourseId, not
     order: row.order,
     thumbnail: row.thumbnail || '',
     chapterId: row.chapterId || '',
+    description: row.description || '',
   });
 };
 
@@ -79,6 +80,7 @@ export default function LecturesPanel({ lectureCourseId, setLectureCourseId, not
     order: Number(lectureDraft.order) || 1,
     thumbnail: lectureDraft.thumbnail || '',
     chapterId: lectureDraft.chapterId || undefined,
+    description: lectureDraft.description,
   };
   setSaving(true);
   const saved = editingLectureId ? await updateLecture(payload) : await addLecture(payload);
@@ -86,7 +88,7 @@ export default function LecturesPanel({ lectureCourseId, setLectureCourseId, not
   if (!saved) { notify('error', 'تعذر حفظ المحاضرة.'); return; }
   setEditingLectureId('');
   setIsLectureFormOpen(false);
-  setLectureDraft({ title: '', lectureType: 'recorded', videoUrl: '', duration: '', order: 1, thumbnail: '', chapterId: '' });
+  setLectureDraft({ title: '', lectureType: 'recorded', videoUrl: '', duration: '', order: 1, thumbnail: '', chapterId: '', description: '' });
   notify('success', 'تم حفظ المحاضرة.');
 };
 
@@ -136,7 +138,7 @@ export default function LecturesPanel({ lectureCourseId, setLectureCourseId, not
               return;
             }
             setEditingLectureId('');
-            setLectureDraft({ title: '', lectureType: 'recorded', videoUrl: '', duration: '', order: 1, thumbnail: '', chapterId: '' });
+            setLectureDraft({ title: '', lectureType: 'recorded', videoUrl: '', duration: '', order: 1, thumbnail: '', chapterId: '', description: '' });
             setIsLectureFormOpen(true);
           }}
           className="bg-primary-600 hover:bg-primary-700 text-white rounded-xl px-4 py-2.5 font-bold text-sm"
@@ -167,6 +169,7 @@ export default function LecturesPanel({ lectureCourseId, setLectureCourseId, not
           <input className="md:col-span-2 border border-gray-300 rounded-xl px-4 py-2.5" placeholder="رابط الفيديو / Zoom" value={lectureDraft.videoUrl} onChange={(e) => setLectureDraft({ ...lectureDraft, videoUrl: e.target.value })} />
           <input type="number" className="border border-gray-300 rounded-xl px-4 py-2.5" placeholder="الترتيب" value={lectureDraft.order} onChange={(e) => setLectureDraft({ ...lectureDraft, order: Number(e.target.value) })} />
           <input className="md:col-span-2 border border-gray-300 rounded-xl px-4 py-2.5" placeholder="رابط صورة غلاف المحاضرة (اختياري)" value={lectureDraft.thumbnail} onChange={(e) => setLectureDraft({ ...lectureDraft, thumbnail: e.target.value })} />
+          <textarea className="md:col-span-2 border border-gray-300 rounded-xl px-4 py-2.5 min-h-[90px]" placeholder="محتوى المحاضرة (بيظهر للعميل تحت الفيديو)" value={lectureDraft.description} onChange={(e) => setLectureDraft({ ...lectureDraft, description: e.target.value })} />
         </div>
           <button onClick={() => void saveLecture()} disabled={saving} className="bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white font-bold px-5 py-2.5 rounded-xl transition">{editingLectureId ? 'تحديث المحاضرة' : 'إضافة محاضرة'}</button>
       </div>

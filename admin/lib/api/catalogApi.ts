@@ -35,6 +35,8 @@ export const catalogApi = {
   saveTestimonial:   (o: AR) => post('/admin/testimonials', o),
   deleteTestimonial: (id: string | number) => del(`/admin/testimonials/${id}`),
   // ── Lectures ──
+  // Every lecture with its video, drafts included — the editor reads these (needs manage_lectures).
+  listAdminLectures: (limit = 5000, offset = 0) => apiFetch<AR[]>(`/admin/lectures?limit=${limit}&offset=${offset}`, {}, A),
   saveLecture:   (o: AR) => post('/admin/lectures', o),
   deleteLecture: (id: string) => del(`/admin/lectures/${id}`),
   // ── Chapters ──
