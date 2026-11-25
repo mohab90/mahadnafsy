@@ -17,7 +17,7 @@ const express = require('express');
 const router = express.Router();
 const { uuidv4 } = require('./../lib/id');
 const { pool } = require('../lib/db');
-const { syncPlanEntries } = require('../lib/installmentEntries');
+const { syncPlanEntries, planScheduleProblem } = require('../lib/installmentEntries');
 const { dateOnlyInTimeZone } = require('../lib/dates');
 const { mayConfirm } = require('../lib/paymentApprovalPolicy');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
@@ -88,6 +88,9 @@ router.post('/api/admin/subscribers/:subscriberId/installment-plans', requireAut
         });
       }
     }
+
+    const scheduleProblem = planScheduleProblem(entries, total);
+    if (scheduleProblem) return res.status(400).json({ error: scheduleProblem, code: 'PLAN_SCHEDULE_INVALID' });
 
     // One open plan per course: a second one would ask for the same money twice (the plan form kept offering the same course after a plan was saved).
     if (courseId || bundleId) {
