@@ -31,6 +31,7 @@ const money = value => {
 
 // ── Column lists for hot-path queries ────────────────────────────────────────
 const COURSE_COLS = `id, course_code, slug, title, title_en, title_ar, description,
+  seo_title, seo_description, seo_keywords,
   short_description, instructor, instructor_id, thumbnail, category, type,
   price_egp, price_sar, price_usd, orig_price_egp, orig_price_sar, orig_price_usd,
   rating, students, duration, level, hours, access_months, promo_video_url, live_session_url,

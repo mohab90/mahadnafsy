@@ -89,9 +89,17 @@ router.post('/api/admin/courses', requireAuth, requireAdminOrStaff, requirePermi
     const liveUrl         = urlValue(c.live_session_url ?? c.liveSessionUrl, { field: 'live_session_url', label: 'رابط البث المباشر' }) || null;
     const certUrl         = c.certificate_template_url  ?? c.certificateTemplateUrl  ?? null;
     const certName        = c.certificate_template_name ?? c.certificateTemplateName ?? null;
-    const seoTitle        = c.seo_title        ?? null;
-    const seoDesc         = c.seo_description  ?? null;
-    const seoKeywords     = c.seo_keywords     ?? null;
+    // A key that is not in the request leaves the stored value alone (a screen that never loaded the SEO fields must not wipe them);
+    // an empty text or null clears it. «seo_title» etc. also arrive as seoTitle from callers that write camelCase.
+    const seoField = (snake, camel, max) => {
+      const value = c[snake] !== undefined ? c[snake] : c[camel];
+      if (value === undefined) return { value: null, keep: 0 };
+      const text = value == null ? '' : String(value).trim().slice(0, max);
+      return { value: text || null, keep: 1 };
+    };
+    const seoTitleField    = seoField('seo_title', 'seoTitle', 255);
+    const seoDescField     = seoField('seo_description', 'seoDescription', 500);
+    const seoKeywordsField = seoField('seo_keywords', 'seoKeywords', 500);
     const category        = c.category || 'GENERAL';
     const courseType      = c.type || 'RECORDED';
     const isPublished     = c.is_published     ?? c.isPublished     ?? false;
@@ -169,7 +177,8 @@ router.post('/api/admin/courses', requireAuth, requireAdminOrStaff, requirePermi
          certificate_template_name=VALUES(certificate_template_name),
          modules_json=VALUES(modules_json), gallery_images_json=VALUES(gallery_images_json),
          details_content_json=VALUES(details_content_json), course_modules_json=VALUES(course_modules_json),
-         seo_title=VALUES(seo_title), seo_description=VALUES(seo_description), seo_keywords=VALUES(seo_keywords),
+         seo_title=IF(?, VALUES(seo_title), seo_title), seo_description=IF(?, VALUES(seo_description), seo_description),
+         seo_keywords=IF(?, VALUES(seo_keywords), seo_keywords),
          updated_at=CURRENT_TIMESTAMP`,
       [
         id, req.tenantId, courseCode, slug, title, titleEn, titleAr,
@@ -183,7 +192,8 @@ router.post('/api/admin/courses', requireAuth, requireAdminOrStaff, requirePermi
         promoUrl, liveUrl, certUrl, certName,
         isPublished?1:0, sortOrder,
         modulesJson, galleryJson, detailsJson, courseModJson,
-        seoTitle, seoDesc, seoKeywords,
+        seoTitleField.value, seoDescField.value, seoKeywordsField.value,
+        seoTitleField.keep, seoDescField.keep, seoKeywordsField.keep,
       ]
     );
     // The course row was just written under this tenant, so the id is proven
