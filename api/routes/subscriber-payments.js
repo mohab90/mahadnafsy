@@ -46,14 +46,10 @@ const { mustLinkTransfer, entryStatus, mayConfirm, CONFIRM_ROLE_REQUIRED } = req
 const { seatInOwnTransaction } = require('../lib/daqqiHousing');
 const { resolveTierPrice, PRICE_TIERS } = require('../lib/priceTiers');
 const { priceMatches } = require('../lib/catalogPrice');
-const { validateBookingIdentity, applyBookingIdentity } = require('../lib/bookingIdentity');
+const { TIER_NATIONALITY, applyBookingIdentity, nationalIdIsEgyptian, validateBookingIdentity } = require('../lib/bookingIdentity');
 const { canTouchBranch } = require('../lib/physicalBranches');
 
 const PRICE_TIER_KEYS = new Set(PRICE_TIERS.map(tier => tier.key));
-// Tiers whose clients carry an Egyptian national ID; the others may carry a
-// passport or a residence number instead.
-const EGYPTIAN_ID_TIERS = new Set(['DAQQI', 'TAGAMOA', 'ONLINE_EGYPT']);
-const TIER_NATIONALITY = { ONLINE_EGYPT: 'EGYPTIAN', ONLINE_EGYPT_FOREIGN: 'NON_EGYPTIAN_EGYPT', DAQQI_FOREIGN: 'NON_EGYPTIAN_EGYPT' };
 
 /**
  * Money recorded from a collection account is the manager's to confirm —
@@ -567,7 +563,9 @@ async function recordSubscriberPayment(req, res) {
     let bookingIdentity = null;
     const bookingClient = req.body.client || payment.client;
     if (priceTier || bookingClient) {
-      const checked = validateBookingIdentity(bookingClient, { egyptian: !priceTier || EGYPTIAN_ID_TIERS.has(priceTier) });
+      // The client's nationality decides which ID is asked for, not the price (lib/bookingIdentity.js nationalIdIsEgyptian).
+      const [[holder]] = subscriber_id ? await pool.query('SELECT nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriber_id, req.tenantId]) : [[null]];
+      const checked = validateBookingIdentity(bookingClient, { egyptian: nationalIdIsEgyptian({ nationality: holder?.nationality, priceTier }) });
       if (!checked.ok) return res.status(400).json({ error: checked.error, code: checked.code });
       bookingIdentity = checked.identity;
     }

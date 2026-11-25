@@ -23,7 +23,7 @@ test('every certificate card carries the warehouse and the shipping buttons, and
 
 test('the desk has the «شركة الشحن» tab and the warehouse filter, and no tab is called «من غير سداد»', () => {
   const tab = read(`${TABS}/CertRequestsTab.tsx`);
-  assert.match(tab, /\['shipping', 'شركة الشحن'\]/);
+  assert.match(tab, /\['shipping', 'شركة الشحن', undefined\]/);
   assert.match(tab, /data-testid="warehouse-filter"[\s\S]*فلتر المخزن/);
   for (const file of ['CertRequestsTab.tsx', 'InstituteCertificatesPanel.tsx', 'DokkiCertificateRequestsPanel.tsx', 'ExtraRequestsPanel.tsx', 'cert-requests/CertRequestFilters.tsx']) {
     assert.equal(read(`${TABS}/${file}`).includes('من غير سداد'), false, file);

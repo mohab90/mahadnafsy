@@ -24,7 +24,8 @@ function bundle() {
   const at = rel => JSON.stringify(path.join(ROOT, rel));
   const entry = [
     `export { canOpenTab, viewerOf, visibleMenu } from ${at('admin/lib/access')};`,
-    `export { DASHBOARD_MENU_GROUPS, TOP_LEVEL_MENU_ITEMS } from ${at('admin/pages/dashboard/navigation')};`,
+    `export { DASHBOARD_MENU_GROUPS, TOP_LEVEL_MENU_ITEMS, TOP_LEVEL_MENU_ROLE } from ${at('admin/pages/dashboard/navigation')};`,
+    `export { placeTopLevel } from ${at('admin/pages/dashboard/shell/dashboardRules')};`,
     `export { TAB_PERMISSION_MAP } from ${at('admin/pages/dashboard/tabPermissionMap')};`,
     `export { PERMISSION_NOTES } from ${at('admin/constants/permissionNotes')};`,
     `export { describePermission } from ${at('admin/constants/permissionDetails')};`,
@@ -146,10 +147,27 @@ test('a manager holds everything until a grid is saved, then exactly the grid; t
   assert.equal(server.hasPermission({ role: 'manager', permissions_json: '[]' }, 'view_leads'), false);
 });
 
-test('«قاعدة العملاء» stands outside every group, for each account that may open it', { skip }, () => {
+// 24 Nov 2026, the owner: «قاعدة العملاء» stands outside for Hazem (the manager job), stays inside «الأونلاين» for the administration, and among the employees
+// customer service alone has it — the menu, a typed address and the client-db routes.
+test('«قاعدة العملاء»: outside the groups for the manager job only, inside «الأونلاين» for the admin, among employees customer service only', { skip }, () => {
   assert.deepEqual(lib.TOP_LEVEL_MENU_ITEMS.map(item => item.key), ['client']);
-  assert.ok(!lib.DASHBOARD_MENU_GROUPS.some(group => group.items.some(item => item.key === 'client')), 'it is still inside a group');
+  assert.equal(lib.TOP_LEVEL_MENU_ROLE, 'manager');
+  assert.ok(lib.DASHBOARD_MENU_GROUPS.find(group => group.key === 'online').items.some(item => item.key === 'client'), 'back inside «الأونلاين»');
   assert.equal(lib.TAB_PERMISSION_MAP.client, 'view_client_db', 'its permission is kept');
+  const place = (role, mayOpen = () => true) => lib.placeTopLevel(lib.DASHBOARD_MENU_GROUPS, lib.TOP_LEVEL_MENU_ITEMS, role, lib.TOP_LEVEL_MENU_ROLE, mayOpen);
+  const inGroups = placed => placed.groups.some(group => group.items.some(item => item.key === 'client'));
+  assert.deepEqual(place('manager').topLevel.map(item => item.key), ['client']);
+  assert.equal(inGroups(place('manager')), false, 'the manager sees it once, outside');
+  assert.deepEqual(place('admin').topLevel, []);
+  assert.equal(inGroups(place('admin')), true, 'the admin keeps it inside its group');
+  assert.deepEqual(place('manager', () => false).topLevel, [], 'a manager whose grid lacks it is not offered it');
+  const allowed = ['admin', 'manager', 'support'];
+  for (const role of Object.keys(server.ROLE_PERMS)) {
+    const ticked = server.hasPermission({ role, permissions_json: JSON.stringify(['view_client_db']) }, 'view_client_db');
+    assert.equal(ticked, allowed.includes(role), `${role}: a ticked «قاعدة العملاء»`);
+    assert.equal(lib.forcedState(role, 'view_client_db')?.state === 'off', !allowed.includes(role), `${role}: the permission screen shows the lock`);
+  }
+  assert.equal(server.hasPermission({ role: 'support' }, 'view_client_db'), true, 'customer service has it by default');
 });
 
 // The list given on 23 Nov 2026 to the account «hazem» (a manager): no Dokki, no accounts section, no marketing, no content, no settings; in money only

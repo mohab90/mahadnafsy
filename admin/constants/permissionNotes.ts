@@ -239,7 +239,7 @@ export const PERMISSION_NOTES: Record<StaffPermission, PermissionNote> = {
   },
   view_client_db: {
     does: 'قاعدة العملاء الموحدة: البحث في كل عميل وليد وأرشيف وحساب موقع.',
-    doesNot: 'لا يعدّل ولا يحذف ولا يصدّر.',
+    doesNot: 'لا يعدّل ولا يحذف ولا يصدّر. ومن الموظفين بيشتغل لخدمة العملاء بس — أي وظيفة تانية مقفول عليها حتى لو اتعلّم.',
   },
 
   ask_ai: {

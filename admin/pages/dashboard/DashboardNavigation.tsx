@@ -18,7 +18,7 @@ import { LECTURER_ROLES } from '../../constants/permissions';
 import { NotificationsBell, type NotificationsBellProps } from './NotificationsBell';
 import { GlobalSearch, canUseGlobalSearch } from './GlobalSearch';
 import type { StaffMember } from '../../types';
-import { TOP_LEVEL_MENU_ITEMS, type TabKey } from './navigation';
+import type { TabKey } from './navigation';
 import { isProfileTab } from './my-profile/profileTabs';
 import { branchOfRole, PHYSICAL_BRANCHES } from '../../lib/physicalBranch';
 
@@ -43,7 +43,7 @@ type Props = {
   isSalesCollectionManager: boolean;
   isAdmin: boolean;
   visibleMenuGroups: VisibleMenuGroup[];
-  /** Entries that stand outside every group (navigation.tsx TOP_LEVEL_MENU_ITEMS), already filtered to what the account may open. */
+  /** Entries that stand outside every group (navigation.tsx TOP_LEVEL_MENU_ITEMS) — the manager job only — already filtered to what the account may open. */
   topLevelItems: VisibleMenuGroup['items'];
   activeTab: TabKey;
   setActiveTab: (tab: TabKey) => void;
@@ -208,11 +208,7 @@ function CompactRoleNav({
   // A role's bar is a hand-written list; it offers only what the account may open, by the rule the gate applies
   // (lib/access.ts). The list can narrow what the menu would show, never widen it.
   const { canOpenTab } = useAccess();
-  // The entries that stand outside every group go first, on every bar, unless the bar lists one itself.
-  const own = (entry: CompactEntry) => (isGroup(entry) ? entry.items.map(item => item.key) : [entry.key]);
-  const listedKeys = new Set(listed.flatMap(own));
-  const standalone: CompactEntry[] = TOP_LEVEL_MENU_ITEMS.filter(item => !listedKeys.has(item.key));
-  const tabs = [...standalone, ...listed]
+  const tabs = listed
     .map(entry => (isGroup(entry) ? { ...entry, items: entry.items.filter(item => canOpenTab(item.key)) } : entry))
     .filter(entry => (isGroup(entry) ? entry.items.length > 0 : canOpenTab(entry.key)));
   const navigate = useNavigate();
@@ -696,7 +692,6 @@ export function DashboardNavigation(props: Props) {
                 <CompactRoleNav
                   tabs={[
                     { key: 'online_clients', label: 'عملاء الأونلاين', icon: UserCheck },
-                    { key: 'client', label: 'قاعدة العملاء', icon: UserSearch },
                     { key: 'registrations', label: 'التسجيلات', icon: UserPlus },
                     { key: 'refund_requests', label: 'طلبات الاسترداد', icon: RotateCcw },
                     { key: 'orders', label: 'الطلبات والمدفوعات', icon: CreditCard },

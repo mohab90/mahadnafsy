@@ -16,6 +16,8 @@ export interface SubjectInfo {
   extraCertificateRequests?: ExtraCertificateRequest[];
   branch?: string;
   email?: string;
+  /** The client's recorded nationality: which ID the booking asks for (lib/bookingIdentity.ts nationalIdIsEgyptian). */
+  nationality?: string | null;
   /** Prices agreed per course/track, and money paid before the system (crm_json.priorPaid). */
   customPrices?: Record<string, number>;
   priorPaid?: Record<string, number>;

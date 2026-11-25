@@ -293,7 +293,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleKey, PermissionKey[] | '*'> = 
     'view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'approve_refunds',
     'view_financial', 'manage_financial', 'view_reports', 'view_activity',
     'manage_sales_team',
-    'view_staff', 'view_client_db',
+    'view_staff',
     'view_courses', 'manage_courses', 'manage_lectures',
     'view_consultations', 'manage_consultations',
     'manage_inbox', 'manage_notifications', 'bulk_whatsapp', 'ask_ai',
@@ -306,7 +306,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleKey, PermissionKey[] | '*'> = 
     'view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'approve_refunds',
     'manage_financial', 'view_reports', 'view_activity',
     'manage_sales_team',
-    'view_staff', 'view_client_db',
+    'view_staff',
     'view_consultations', 'manage_consultations',
     'manage_inbox', 'manage_notifications', 'manage_daqqi', 'bulk_whatsapp',
     'manage_certificates',
@@ -324,7 +324,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleKey, PermissionKey[] | '*'> = 
     'view_reports', 'view_activity',
     'manage_sales_team',
     'view_staff',
-    'view_client_db',
     'manage_inbox', 'manage_notifications',
     'bulk_whatsapp',
     'ask_ai',
@@ -354,7 +353,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleKey, PermissionKey[] | '*'> = 
     'view_orders', 'manage_orders', 'manage_payments', 'approve_refunds',
     'view_financial', 'manage_financial',
     'view_reports',
-    'view_client_db',
     'manage_inbox', 'manage_notifications',
     'bulk_whatsapp',
     'ask_ai',
@@ -508,9 +506,13 @@ export function resolvePermissions(staff: {
   // and the API resolves it the same way. Null or absent means no override, so
   // the role's defaults apply — the two used to be one case here, which made
   // "revoke everything" read as "use the role defaults" on both sides.
-  if (Array.isArray(staff.permissions)) return staff.permissions;
-  return getEffectiveRoleDefaults(staff.role);
+  const perms = Array.isArray(staff.permissions) ? staff.permissions : getEffectiveRoleDefaults(staff.role);
+  // «قاعدة العملاء» is the administration's and customer service's only (api/constants/permissions.js CLIENT_DB_ROLES).
+  return Array.isArray(perms) && !CLIENT_DB_ROLES.includes(String(staff.role).toLowerCase()) ? perms.filter(key => key !== 'view_client_db') : perms;
 }
+
+/** The jobs that may hold «قاعدة العملاء» — api/constants/permissions.js CLIENT_DB_ROLES. */
+export const CLIENT_DB_ROLES: readonly string[] = ['admin', 'manager', 'support'];
 
 /**
  * A manager holds everything until a grid is saved for the account; from then on the grid rules, like every other job (api/constants/permissions.js

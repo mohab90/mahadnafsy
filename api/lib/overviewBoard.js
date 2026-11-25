@@ -36,7 +36,7 @@ async function periods(tenantId, today) {
   const money = Object.keys(days).map(key => `
       COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS ${key}_course,
       COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS ${key}_cert,
-      COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${COURSE_MONEY} AND p.is_installment = 0 THEN 1 END), 0) AS ${key}_bookings`).join(',');
+      COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 END), 0) AS ${key}_bookings`).join(',');
   const leadSums = Object.keys(days).map(key => `COALESCE(SUM(l.created_at >= ? AND l.created_at < ?), 0) AS ${key}`).join(', ');
   const expenseSums = Object.keys(days).map(key => `COALESCE(SUM(CASE WHEN ${onDay('e.date')} THEN COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0)) END), 0) AS ${key}`).join(', ');
   const moneyParams = Object.keys(days).flatMap(key => {

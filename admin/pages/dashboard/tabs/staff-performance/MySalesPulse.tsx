@@ -106,7 +106,8 @@ export default function MySalesPulse({ staffId, staffName }: { staffId: string; 
       const unseen = seen ? fresh.recent.filter(event => !seen.has(event.id)) : [];
       const next = new Set([...(seen || []), ...fresh.recent.map(event => event.id)]);
       writeSet(seenKey, next);
-      const items: Celebration[] = unseen.slice(0, 5).reverse().map(event => event.kind === 'lead'
+      // A refund is told by its notification, not celebrated.
+      const items: Celebration[] = unseen.filter(event => event.kind !== 'refund').slice(0, 5).reverse().map(event => event.kind === 'lead'
         ? { id: event.id, emoji: '🎯', title: 'عميل جديد وصلك!', subtitle: `${event.name || 'عميل جديد'} — كلّمه دلوقتي وهو سخن 📞`, tone: 'soft' as const }
         : { id: event.id, emoji: event.kind === 'installment' ? '💳' : '🎉', title: event.kind === 'installment' ? 'قسط جديد اتدفع!' : 'حجز جديد! مبروك',
             subtitle: `${event.name || 'عميل'}${event.item ? ` · ${event.item}` : ''} — ${money(event.amountEgp || 0)} ج.م`, tone: 'win' as const });
@@ -306,10 +307,10 @@ export default function MySalesPulse({ staffId, staffName }: { staffId: string; 
           <ul className="space-y-2">
             {pulse.recent.map(event => (
               <li key={event.id} className="flex items-center gap-3 rounded-xl px-3 py-2 bg-gray-50">
-                <span className="text-xl">{event.kind === 'lead' ? '🎯' : event.kind === 'installment' ? '💳' : '🎉'}</span>
+                <span className="text-xl">{event.kind === 'lead' ? '🎯' : event.kind === 'installment' ? '💳' : event.kind === 'refund' ? '↩️' : '🎉'}</span>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-gray-800 truncate">
-                    {event.kind === 'lead' ? `عميل جديد: ${event.name || '—'}` : `${event.kind === 'installment' ? 'قسط' : 'حجز'} — ${event.name || 'عميل'}`}
+                    {event.kind === 'lead' ? `عميل جديد: ${event.name || '—'}` : `${event.kind === 'installment' ? 'قسط' : event.kind === 'refund' ? 'استرداد' : 'حجز'} —${event.name || 'عميل'}`}
                   </p>
                   {event.kind !== 'lead' && <p className="text-[11px] text-gray-500 truncate">{event.item || ''}{event.item ? ' · ' : ''}{money(event.amountEgp || 0)} ج.م</p>}
                 </div>

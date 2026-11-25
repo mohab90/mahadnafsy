@@ -26,20 +26,33 @@ function tables({ pay = payment(), req = request(), refundedBefore = 0 } = {}) {
     return undefined;
   };
 }
-const approve = body => run(router, 'PUT', '/api/admin/finance/refunds/:id', { as: ACCOUNTS, params: { id: 'rf-1' }, body: { status: 'APPROVED', ...body }, harness: h });
+const approve = body => run(router, 'PUT', '/api/admin/finance/refunds/:id', { as: ACCOUNTS, params: { id: 'rf-1' }, body: { status: 'APPROVED', box: 'cash', ...body }, harness: h });
 test.beforeEach(() => { h.calls.length = 0; h.state.transactions.length = 0; h.state.staff = null; });
 
-test('a full refund marks the payment refunded and posts ONE balanced reversal (revenue debited, cash credited), then commits once', async () => {
-  tables();
-  const res = await approve({});
+// 24 Nov 2026, the owner: a refund names the box it is paid out of. The whole payment back is then its own negative row in THAT box (with its disbursement number,
+// on the booking rep, on the refund's day) — the payment stays the money that came in on its day; it is no longer rewritten to «refunded».
+test('a full refund from a named box writes ONE negative row in that box on the booking rep, posts ONE balanced reversal, and commits once', async () => {
+  tables({ pay: payment({ staff_id: 'st-rep' }) });
+  const res = await approve({ box: 'خزنة الدقي' });
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  assert.deepEqual(statements(/UPDATE payments SET status='refunded'/)[0].params.slice(1), ['pay-1', TENANT]);
-  assert.equal(statements(/INSERT INTO journal_entries/).length, 1);
+  assert.equal(statements(/UPDATE payments SET status='refunded'/).length, 0, 'the payment that came in is not rewritten');
+  const rows = statements(/INSERT INTO payments/);
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0].params.includes(-1000), 'the whole amount, out');
+  assert.ok(rows[0].params.includes('خزنة الدقي'), 'out of the box the decision named');
+  assert.ok(rows[0].params.includes('st-rep'), 'on the rep who booked the money');
+  assert.equal(statements(/SET disbursement_no = ?/).length, 1, 'with its disbursement number');
   const lines = statements(/INSERT INTO journal_entry_lines/);
-  assert.equal(lines.length, 2);
-  assert.deepEqual(lines.map(l => [l.params[2], l.params[4], l.params[5]]).sort(), [['1100', 0, 1000], ['4900', 1000, 0]]);
-  assert.equal(statements(/INSERT INTO payments/).length, 0, 'a full refund rewrites the payment, it adds no negative row');
+  assert.deepEqual(lines.map(l => l.params[4] - l.params[5]).sort((a, b) => a - b), [-1000, 1000]);
   assert.equal(h.state.transactions.filter(t => t === 'commit').length, 1);
+});
+
+test('an approval with no box, or a box that is not registered, is refused and books nothing', async () => {
+  tables();
+  const none = await approve({ box: '' });
+  assert.equal(none.status, 400);
+  assert.equal(none.body.code, 'REFUND_BOX_REQUIRED');
+  assert.equal(statements(/INSERT INTO payments/).length, 0);
 });
 
 test('a partial refund writes one negative row and its reversing entry; one that exceeds what is left of the payment is refused and books nothing', async () => {

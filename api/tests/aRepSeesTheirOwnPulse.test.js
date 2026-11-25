@@ -21,7 +21,7 @@ function db() {
       if (/SUM\(created_at >= \? AND created_at < \?\) AS freshLeads/.test(flat)) return [[{ rep: 'st-sama', newLeads: 4, freshLeads: 2 }]];
       if (/SUM\(assigned_sales_id IS NULL/.test(flat)) return [[{ total: 30, unassigned: 0 }]];
       if (/followUpsDue/.test(flat)) return [[{ rep: 'st-sama', followUpsDue: 2, followUpsOverdue: 1 }]];
-      if (/AS rep, SUM\(p\.is_installment=0\) AS bookings/.test(flat)) {
+      if (/AS rep, SUM\(p\.is_installment=0 AND p\.amount>0\) AS bookings/.test(flat)) {
         const monthly = params[1] === '2026-10-01';
         return [[{ rep: 'st-sama', bookings: monthly ? 6 : 1, installments: 0, moneyEgp: monthly ? 21000 : 3500 }]];
       }

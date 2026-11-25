@@ -219,7 +219,7 @@ router.get('/api/staff/client/:code', requireAuth, requireAdminOrStaff, requireP
     const [subRows] = await pool.query(
        `SELECT id, firebase_uid, client_code, lead_id, name, email, phone, phone2, branch,
        is_active, notes, client_type, client_status, market, assigned_sales_id, assigned_sales_name, assigned_cs_id, assigned_cs_name,
-       crm_json, created_at, updated_at
+       crm_json, name_en, national_id, nationality, created_at, updated_at
        FROM subscribers
        WHERE tenant_id=? AND deleted_at IS NULL AND is_active=1 AND (id=? OR client_code=?) LIMIT 1`, [req.tenantId, code, code]
     );
@@ -285,6 +285,10 @@ router.get('/api/staff/client/:code', requireAuth, requireAdminOrStaff, requireP
         assignedSalesName: r.assigned_sales_name || null,
         assignedCsId: r.assigned_cs_id || null,
         assignedCsName: r.assigned_cs_name || null,
+        // «بيانات الشهادة» on the file reads these: without them a rep saved the English name and the file still said «ناقص» (24 Nov 2026).
+        nameEn: r.name_en || crm.nameEn || null,
+        nationalId: r.national_id || null,
+        nationality: r.nationality ? String(r.nationality).toLowerCase() : null,
         updatedAt: safeIsoString(r.updated_at) || null,
       };
       return res.json({ type: 'subscriber', data: (await withMoneyItems(pool, req.tenantId, [subscriberRow]))[0] });

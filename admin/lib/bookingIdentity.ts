@@ -34,6 +34,19 @@ export function englishNameProblem(raw: string | null | undefined): string {
   return '';
 }
 
+/**
+ * Whether a booking's ID is held to the Egyptian 14 digits — the mirror of api/lib/bookingIdentity.js nationalIdIsEgyptian (24 Nov 2026, the owner): the tier's own
+ * nationality, else the client's recorded one, else (nothing known) an Egyptian branch price or no tier. A non-Egyptian gives a passport: 5–20 letters or digits.
+ */
+const TIER_NATIONALITY: Record<string, string> = { ONLINE_EGYPT: 'EGYPTIAN', ONLINE_EGYPT_FOREIGN: 'NON_EGYPTIAN_EGYPT', DAQQI_FOREIGN: 'NON_EGYPTIAN_EGYPT' };
+export function nationalIdIsEgyptian({ nationality, priceTier }: { nationality?: string | null; priceTier?: string | null }): boolean {
+  const fromTier = TIER_NATIONALITY[String(priceTier || '').toUpperCase()];
+  if (fromTier) return fromTier === 'EGYPTIAN';
+  const recorded = String(nationality || '').trim().toUpperCase();
+  if (recorded) return recorded === 'EGYPTIAN';
+  return !priceTier || ['DAQQI', 'TAGAMOA', 'ONLINE_EGYPT'].includes(String(priceTier).toUpperCase());
+}
+
 export function nationalIdProblem(raw: string | null | undefined, egyptian = true): string {
   const value = String(raw ?? '').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[\s-]/g, '');
   if (!value) return '';

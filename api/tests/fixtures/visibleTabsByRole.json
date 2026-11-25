@@ -332,7 +332,6 @@
    "activity",
    "ask_ai",
    "cert_requests",
-   "client",
    "consultations",
    "course_waitlist",
    "courses",
@@ -366,7 +365,6 @@
    "ask_ai",
    "cert_pricing",
    "cert_requests",
-   "client",
    "consultation_calendar",
    "consultations",
    "course_waitlist",
@@ -407,7 +405,6 @@
   ],
   "bar": [
    "bundles",
-   "client",
    "community",
    "courses",
    "discounts",
@@ -428,7 +425,6 @@
   "menu": [
    "activity",
    "cert_requests",
-   "client",
    "consultations",
    "customer_inbox",
    "cx_team",
@@ -460,7 +456,6 @@
    "branch_hr",
    "cert_pricing",
    "cert_requests",
-   "client",
    "consultation_calendar",
    "consultations",
    "customer_inbox",
@@ -518,7 +513,6 @@
   "menu": [
    "activity",
    "ask_ai",
-   "client",
    "customer_inbox",
    "cx_team",
    "daqqi_accounting",
@@ -543,7 +537,6 @@
    "activity",
    "analytics",
    "ask_ai",
-   "client",
    "customer_inbox",
    "cx_team",
    "daqqi_accounting",
@@ -641,7 +634,6 @@
  "collection": {
   "menu": [
    "ask_ai",
-   "client",
    "customer_inbox",
    "cx_team",
    "daqqi_accounting",
@@ -664,7 +656,6 @@
   "gate": [
    "analytics",
    "ask_ai",
-   "client",
    "customer_inbox",
    "cx_team",
    "daqqi_accounting",
@@ -999,7 +990,6 @@
   "menu": [
    "activity",
    "cert_requests",
-   "client",
    "consultations",
    "customer_inbox",
    "cx_team",
@@ -1031,7 +1021,6 @@
    "branch_hr",
    "cert_pricing",
    "cert_requests",
-   "client",
    "consultation_calendar",
    "consultations",
    "customer_inbox",

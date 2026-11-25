@@ -59,6 +59,8 @@ test('the table reads the routes (a floor, so a narrowed scan cannot pass for a 
 test('an account holding only one key is not refused by the routes that ask for that key, and the key is missing from the refusals of the account holding all the others', { skip, timeout: 900000 }, async () => {
   const leaks = []; const refused = []; const jobRules = []; let allowedChecked = 0; let refusedChecked = 0;
   for (const key of KEYS) {
+    // «قاعدة العملاء» is the administration's and customer service's only (24 Nov 2026): the job decides it, below, not this account's grid.
+    if (key === 'view_client_db') continue;
     const asks = rows.filter(row => row.needs.some(group => group.includes(key)));
     if (!asks.length) continue;
     await setGrid('st-pm-only', [key]);
@@ -90,6 +92,14 @@ test('the boxes a job decides open and close the same routes whatever the grid s
   const open = async (who, key) => (await call(first(key), sessions[who])).status !== 403;
   // customer service confirms transfers by its job; a branch manager runs his branch's HR and books and is shut out of the institute's.
   assert.equal(await open('support', 'confirm_transfers'), true, 'support / confirm_transfers');
+  // «قاعدة العملاء»: customer service holds it by its grid; any other job is refused it even ticked (api/constants/permissions.js CLIENT_DB_ROLES).
+  await setGrid('st-pm-support', ['view_client_db']);
+  assert.equal(await open('support', 'view_client_db'), true, 'support / view_client_db');
+  await setGrid('st-pm-only', ['view_client_db']);
+  assert.equal(await open('only', 'view_client_db'), false, 'other job / view_client_db, ticked');
+  await setGrid('st-pm-dokkimgr', ['view_client_db']);
+  assert.equal(await open('dokkimgr', 'view_client_db'), false, 'daqqi_manager / view_client_db, ticked');
+  await setGrid('st-pm-dokkimgr', []);
   assert.equal(await open('dokkimgr', 'branch_hr'), true, 'daqqi_manager / branch_hr');
   assert.equal(await open('dokkimgr', 'view_hr'), false, 'daqqi_manager / view_hr');
   assert.equal(await open('dokkimgr', 'view_financial'), false, 'daqqi_manager / view_financial');

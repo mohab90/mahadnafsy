@@ -14,6 +14,7 @@ const stub = (rel, exports) => { const file = require.resolve(rel); require.cach
 
 let subscriber;
 let otherHolder = null;
+let leadRow = null;
 const writes = [];
 const connection = {
   beginTransaction: async () => {},
@@ -23,6 +24,7 @@ const connection = {
   query: async (sql, params = []) => {
     const flat = String(sql).replace(/\s+/g, ' ').trim();
     if (/^SELECT id, name, name_en, national_id/.test(flat)) return [subscriber ? [subscriber] : []];
+    if (/^SELECT assigned_sales_id, assigned_cs_id FROM leads/.test(flat)) return [leadRow ? [leadRow] : []];
     if (/^SELECT name, client_code FROM subscribers WHERE tenant_id = \? AND national_id/.test(flat)) return [otherHolder ? [otherHolder] : []];
     writes.push({ sql: flat, params });
     return [[]];
@@ -118,3 +120,54 @@ test('a client who is not there, or outside the caller’s scope, is not touched
 });
 
 
+
+// 24 Nov 2026: «التحصيل أو السيلز لما يعدّل بيانات العميل ويضيف الاسم بالإنجليزي بيطلع error ومبيتحفظش». Collection was held to the clients assigned to it as
+// customer service, so a client it opened from the search was refused; sales held neither permission. Both now write on their own or nobody's clients.
+async function putAs(staffRecord, body) {
+  writes.length = 0;
+  const out = {};
+  await put({ tenantId: 't1', params: { id: 's1' }, body, staffRecord, isSuperAdmin: false }, {
+    status(code) { out.status = code; return this; }, json(value) { out.body = value; return this; },
+  });
+  return out;
+}
+const nameWritten = () => writes.some(w => w.sql && /^UPDATE subscribers SET name_en=\?/.test(w.sql) && w.params[0] === 'Mona Said Ali');
+
+test('collection and sales add the English name to a client of theirs or of nobody, not to another rep\'s', async () => {
+  for (const rep of [{ id: 'st-col', role: 'collection', data_scope: 'assigned_cs' }, { id: 'st-sal', role: 'SALES', data_scope: 'assigned_sales' }]) {
+    subscriber = { id: 's1', name: 'منى', nationality: null, branch_id: 'branch-online-egypt', assigned_cs_id: null, assigned_sales_id: null };
+    let out = await putAs(rep, { nameEn: 'Mona Said Ali' });
+    assert.equal(out.status, undefined, `${rep.role}, nobody's client: ${JSON.stringify(out.body)}`);
+    assert.ok(nameWritten(), `${rep.role}: the English name is saved`);
+    subscriber = { ...subscriber, assigned_sales_id: rep.id };
+    out = await putAs(rep, { nameEn: 'Mona Said Ali' });
+    assert.equal(out.status, undefined, `${rep.role}, own client`);
+    subscriber = { ...subscriber, assigned_sales_id: 'someone-else', assigned_cs_id: 'someone-else' };
+    out = await putAs(rep, { nameEn: 'Mona Said Ali' });
+    assert.equal(out.status, 403, `${rep.role}, another rep's client`);
+    assert.ok(!nameWritten());
+    subscriber = { ...subscriber, assigned_sales_id: null, assigned_cs_id: null };
+    out = await putAs(rep, { nameEn: 'mona' });
+    assert.equal(out.status, 400, 'the certificate rule still holds: Latin letters, two words at least');
+    assert.equal(out.body.code, 'NAME_EN_INVALID');
+  }
+});
+
+test('an id stored before today\'s rule, sent back untouched, does not stop the English name from saving', async () => {
+  subscriber = { id: 's1', name: 'منى', nationality: null, national_id: '12345', branch_id: 'branch-online-egypt', assigned_cs_id: null, assigned_sales_id: null };
+  const out = await putAs({ id: 'st-col', role: 'collection', data_scope: 'assigned_cs' }, { nameEn: 'Mona Said Ali', nationalId: '12345' });
+  assert.equal(out.status, undefined, JSON.stringify(out.body));
+  assert.ok(nameWritten());
+  const changed = await putAs({ id: 'st-col', role: 'collection', data_scope: 'assigned_cs' }, { nameEn: 'Mona Said Ali', nationalId: '123456' });
+  assert.equal(changed.status, 400, 'a number that was changed is checked');
+});
+
+test('a rep writes on a client whose lead is theirs, as the file lets them in', async () => {
+  subscriber = { id: 's1', name: 'منى', nationality: null, lead_id: 'l1', branch_id: 'branch-online-egypt', assigned_cs_id: null, assigned_sales_id: 'someone-else' };
+  leadRow = { assigned_sales_id: 'st-sal', assigned_cs_id: null };
+  const out = await putAs({ id: 'st-sal', role: 'sales', data_scope: 'assigned_sales' }, { nameEn: 'Mona Said Ali' });
+  assert.equal(out.status, undefined, JSON.stringify(out.body));
+  leadRow = { assigned_sales_id: 'someone-else', assigned_cs_id: null };
+  assert.equal((await putAs({ id: 'st-sal', role: 'sales', data_scope: 'assigned_sales' }, { nameEn: 'Mona Said Ali' })).status, 403);
+  leadRow = null;
+});

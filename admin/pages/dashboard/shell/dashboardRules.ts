@@ -18,6 +18,20 @@ export function menuGroupsForBranch<G extends MenuGroup>(groups: readonly G[], t
 }
 
 /**
+ * Which entries stand outside the groups, and the groups without them (24 Nov 2026, the owner): for the manager job the standalone entries the account may
+ * open go first and leave their group; for every other account nothing stands outside and the groups are unchanged («قاعدة العملاء» stays in «الأونلاين»).
+ */
+export function placeTopLevel<I extends { key: string }, G extends { items: I[] }>(
+  groups: readonly G[], topLevel: readonly I[], role: string | null | undefined, topLevelRole: string, mayOpen: (key: string) => boolean,
+): { groups: G[]; topLevel: I[] } {
+  if (String(role || '').toLowerCase() !== topLevelRole) return { groups: [...groups], topLevel: [] };
+  const outside = topLevel.filter(item => mayOpen(item.key));
+  const keys = new Set(outside.map(item => item.key));
+  const inside = groups.map(group => ({ ...group, items: group.items.filter(item => !keys.has(item.key)) })).filter(group => group.items.length > 0);
+  return { groups: inside, topLevel: outside };
+}
+
+/**
  * A tagamoa_* address draws the Dokki screen for the Tagamoa branch, so the gate sees a Dokki name; a Dokki employee asking for Tagamoa's is refused here, before
  * the screen asks Tagamoa's data (which the server refuses them: the lab's role sweep, 7 Nov 2026).
  */

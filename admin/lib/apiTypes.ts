@@ -329,7 +329,7 @@ export type SalesPulse = {
   target: { revenue: number; leads: number };
   streak: number;
   bestDay: { day: string; bookings: number; moneyEgp: number } | null;
-  recent: Array<{ kind: 'booking' | 'installment' | 'lead'; id: string; at: string; day?: string; name: string; item?: string; amountEgp?: number }>;
+  recent: Array<{ kind: 'booking' | 'installment' | 'refund' | 'lead'; id: string; at: string; day?: string; name: string; item?: string; amountEgp?: number }>;
 };
 
 /** One round of «جدول الدقي» — the schedule a rep can sell, never who sits in it. */

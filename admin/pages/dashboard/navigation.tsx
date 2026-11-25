@@ -165,13 +165,16 @@ type DashboardMenuGroup = {
 };
 
 /**
- * Entries that stand on the bar by themselves, outside every group, for each account that may open them («حط زرار قاعدة العملاء بره», 23 Nov 2026): the
- * client database is looked up all day, from every desk, and was one click deeper inside «الأونلاين». Drawn first on the management bar and on every role bar,
- * on the desktop and in the phone menu.
+ * Entries that stand on the bar by themselves, outside every group, for the manager job only (24 Nov 2026, the owner: «قاعدة العملاء» stands outside for
+ * Hazem — the manager account — and stays inside «الأونلاين» for the administration). The admin role keeps it in its group; the role bars list it themselves
+ * (customer service's). Drawn first on the management bar, on the desktop and in the phone menu (shell/dashboardRules.ts placeTopLevel).
  */
 export const TOP_LEVEL_MENU_ITEMS: DashboardMenuItem[] = [
   { key: 'client', label: 'قاعدة العملاء', icon: UserSearch },
 ];
+
+/** The job whose management bar draws TOP_LEVEL_MENU_ITEMS outside the groups. */
+export const TOP_LEVEL_MENU_ROLE = 'manager';
 
 export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
   {
@@ -217,6 +220,7 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
     color: 'text-blue-600',
     items: [
       { key: 'online_clients', label: 'عملاء الأونلاين', icon: UserCheck },
+      { key: 'client', label: 'قاعدة العملاء', icon: UserSearch },
       { key: 'online_hub', label: 'فريق الأونلاين والتحصيل', icon: Monitor },
       { key: 'subscriptions', label: 'الاشتراكات المتكررة', icon: RotateCcw },
     ],

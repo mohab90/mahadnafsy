@@ -15,7 +15,8 @@ import type { StaffMember, StaffPermission } from '../../types';
 import { mysqlAdmin, mysqlAuth } from '../../lib/mysqlapi';
 import { ROLE_LABELS, PERMISSION_LABELS, ROLE_OPTIONS, ROLE_PRESETS, PERM_CATEGORIES, ROLE_DEFAULT_PERMISSIONS } from './staffProfileConstants';
 import { canOpenTab, viewerOf } from '../../lib/access';
-import { DASHBOARD_MENU_GROUPS, TOP_LEVEL_MENU_ITEMS } from '../dashboard/navigation';
+import { DASHBOARD_MENU_GROUPS, TOP_LEVEL_MENU_ITEMS, TOP_LEVEL_MENU_ROLE } from '../dashboard/navigation';
+import { placeTopLevel } from '../dashboard/shell/dashboardRules';
 import { ADMIN_ROLE_REASON, applyForcing, forcedState, FORCED_BY_ROLE } from '../../constants/permissionForcing';
 import { describePermission } from '../../constants/permissionDetails';
 import { ROLE_DATA_SCOPE } from '../../constants/permissions';
@@ -582,10 +583,10 @@ export default function StaffSettingsPanel({
                 <div className="flex flex-wrap gap-1.5">
                   {(() => {
                     const viewer = viewerOf({ isAdmin: false, role: draft.role, staffPermissions: applyForcing(draft.role, draft.permissions || []) });
-                    const outside = TOP_LEVEL_MENU_ITEMS.filter(item => canOpenTab(viewer, item.key));
+                    const { groups, topLevel: outside } = placeTopLevel(DASHBOARD_MENU_GROUPS, TOP_LEVEL_MENU_ITEMS, draft.role, TOP_LEVEL_MENU_ROLE, key => canOpenTab(viewer, key));
                     return [...outside.map(item => (
                       <span key={item.key} className="flex items-center gap-1 text-[10px] px-2.5 py-1 rounded-full border font-bold bg-emerald-50 text-emerald-700 border-emerald-200">{item.label} (خارج المجموعات)</span>
-                    )), ...DASHBOARD_MENU_GROUPS.map(group => {
+                    )), ...groups.map(group => {
                       const open = group.items.filter(item => canOpenTab(viewer, item.key)).length;
                       return (
                         <span key={group.key} title={group.items.filter(item => canOpenTab(viewer, item.key)).map(item => item.label).join('، ')}

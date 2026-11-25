@@ -68,7 +68,23 @@ test('a name on the certificate that is not a full Arabic name is refused', { sk
   assert.match(res.body.error, /الاسم على الشهادة|حروف عربي/);
 });
 
-test('a role with neither customer service nor collection rights cannot', { skip }, async () => {
-  const res = await call({ nameEn: 'Mona Ali' }, SALES);
+// 24 Nov 2026: sales adds the English name too, on a client of theirs or of nobody (lib/certificateDataAccess.js); another rep's client stays refused.
+test('sales writes on a client of nobody\'s or their own, not on another rep\'s', { skip }, async () => {
+  await pool.query("UPDATE subscribers SET assigned_sales_id='st-other', assigned_cs_id=NULL WHERE id='sub-cd-1'");
+  const refused = await call({ nameEn: 'Mona Ali' }, SALES);
+  assert.equal(refused.statusCode, 403);
+  assert.match(refused.body.error, /زميل تاني/);
+  await pool.query("UPDATE subscribers SET assigned_sales_id=NULL WHERE id='sub-cd-1'");
+  const open = await call({ nameEn: 'Mona Ahmed Hassan' }, SALES);
+  assert.equal(open.statusCode, 200, JSON.stringify(open.body));
+  await pool.query("UPDATE subscribers SET assigned_sales_id='st-cd-sal' WHERE id='sub-cd-1'");
+  const own = await call({ nameEn: 'Mona Ahmed Ali' }, SALES);
+  assert.equal(own.statusCode, 200, JSON.stringify(own.body));
+  const [[client]] = await pool.query("SELECT name_en FROM subscribers WHERE id='sub-cd-1'");
+  assert.equal(client.name_en, 'Mona Ahmed Ali');
+});
+
+test('a job with neither the desk\'s rights nor a rep\'s cannot', { skip }, async () => {
+  const res = await call({ nameEn: 'Mona Ali' }, { id: 'st-cd-hr', name: 'HR', role: 'hr' });
   assert.equal(res.statusCode, 403);
 });
