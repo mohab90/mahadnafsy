@@ -60,7 +60,7 @@ const BundleDetails: React.FC = () => {
   const priceAvailable = (bundle?.price?.[currency] ?? 0) > 0;
   useSeo({
     title: (bundle?.seo_title || (bundle?.title ? `${bundle.title} — مسار` : 'المسارات والباقات')) + ' | معهد الدراسات النفسية',
-    path: bundle?.id ? `/bundle/${bundle.id}` : '/bundles',
+    path: bundle?.id ? `/bundle/${bundle.slug || bundle.id}` : '/bundles',
     description: seoSummary(bundle?.seo_description || bundle?.shortDescription || bundle?.description,
       'مسار تعليمي متكامل من معهد الدراسات النفسية.'),
     image: bundle?.thumbnail || bundle?.courses?.[0]?.thumbnail,

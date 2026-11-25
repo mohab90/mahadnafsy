@@ -25,7 +25,7 @@ const router = express.Router();
 const logger = require('../lib/logger').child({ module: 'seo-pages-route' });
 const { pool, cached } = require('../lib/db');
 const { publicLimiter } = require('../middleware/rateLimits');
-const { STATIC_PAGES, render, coursePage, bundlePage, sitemapXml } = require('../lib/seoPages');
+const { STATIC_PAGES, NOINDEX_PAGES, LEGACY_COURSE_SLUGS, render, coursePage, bundlePage, sitemapXml } = require('../lib/seoPages');
 
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 const SHELL_URL_TTL_MS = 60 * 1000;
@@ -71,7 +71,7 @@ const courses = tenantId => cached(`courses-seo:${tenantId}`, CATALOG_TTL_MS, as
 
 const bundles = tenantId => cached(`bundles-seo:${tenantId}`, CATALOG_TTL_MS, async () => {
   const [rows] = await pool.query(
-    `SELECT b.id, b.title, b.seo_title, b.seo_description, b.short_description, LEFT(b.description, 2000) AS description,
+    `SELECT b.id, b.slug, b.title, b.seo_title, b.seo_description, b.short_description, LEFT(b.description, 2000) AS description,
             b.thumbnail, b.updated_at, b.created_at,
             (SELECT c.thumbnail FROM bundle_courses bc
                JOIN courses c ON c.id=bc.course_id AND c.tenant_id=bc.tenant_id
@@ -99,13 +99,13 @@ const events = tenantId => cached(`community:${tenantId}:events-seo`, CATALOG_TT
 
 /** Everything the sitemap lists, in the order the release's generator lists it. */
 async function sitemapUrls(tenantId) {
-  const urls = STATIC_PAGES.map(([loc, priority, changefreq]) => ({ loc, priority, changefreq }));
+  const urls = STATIC_PAGES.filter(([loc]) => !NOINDEX_PAGES.includes(loc)).map(([loc, priority, changefreq]) => ({ loc, priority, changefreq }));
   for (const course of await courses(tenantId)) {
     const slug = course.slug || course.id;
     if (slug) urls.push({ loc: `/c/${slug}`, priority: '0.8', changefreq: 'weekly', lastmod: course.updated_at || course.created_at });
   }
   for (const bundle of await bundles(tenantId)) {
-    urls.push({ loc: `/bundle/${bundle.id}`, priority: '0.8', changefreq: 'weekly', lastmod: bundle.updated_at || bundle.created_at });
+    urls.push({ loc: `/bundle/${bundle.slug || bundle.id}`, priority: '0.8', changefreq: 'weekly', lastmod: bundle.updated_at || bundle.created_at });
   }
   for (const instructor of await instructors(tenantId).catch(() => [])) {
     urls.push({ loc: `/instructor/${instructor.id}`, priority: '0.6', changefreq: 'monthly', lastmod: instructor.created_at });
@@ -138,12 +138,20 @@ router.get('/api/seo/page/:kind(c|course|bundle)/:key', publicLimiter, async (re
     const key = String(req.params.key || '').slice(0, 200);
     let page = null;
     if (req.params.kind === 'bundle') {
-      const bundle = (await bundles(req.tenantId)).find(row => String(row.id) === key);
+      const list = await bundles(req.tenantId);
+      const bundle = list.find(row => row.slug && String(row.slug) === key) || list.find(row => String(row.id) === key);
+      // One address per track: a track with a slug answers its id with a 301 to the slug, so the two are never two pages.
+      if (bundle && bundle.slug && String(bundle.slug) !== key) return res.redirect(301, `${siteUrl()}/bundle/${encodeURIComponent(bundle.slug)}`);
       if (bundle) page = bundlePage(bundle, siteUrl(), bundle.first_course_thumbnail);
     } else {
       const list = await courses(req.tenantId);
       const course = list.find(row => String(row.slug || '') === key) || list.find(row => String(row.id) === key);
       if (course) page = coursePage({ ...course, slug: course.slug || course.id }, siteUrl());
+      else if (Object.hasOwn(LEGACY_COURSE_SLUGS, key)) {
+        // A renamed course's old address: 301 to the current one, never a 404 (and never before the rename has happened).
+        const current = list.find(row => String(row.slug || '') === LEGACY_COURSE_SLUGS[key]);
+        if (current) return res.redirect(301, `${siteUrl()}/c/${encodeURIComponent(current.slug)}`);
+      }
     }
     if (!page) return res.status(404).type('text/plain').send('not found');
     const html = render(await loadShell(), page);
