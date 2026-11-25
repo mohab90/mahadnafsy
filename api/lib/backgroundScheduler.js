@@ -235,6 +235,7 @@ function startBackgroundScheduler({ pool, logger, port }) {
 
   const outbox = require('./outbox');
   const email = require('./email');
+  const { outboxResultOf } = require('./emailDelivery');
   const sms = require('./otpProvider');
   const messenger = require('./messenger');
   const financeOutbox = require('./financeOutbox');
@@ -271,8 +272,8 @@ function startBackgroundScheduler({ pool, logger, port }) {
     await outbox.drain({
       // A category queued with the message (a receipt is 'payment') survives
       // EMAIL_OUTBOUND_CATEGORIES the way the direct send does.
-      email: ({ recipient, subject, body, html, tenantId, category }) =>
-        email.sendEmail(recipient, subject, html || body || '', { tenantId, category }),
+      email: async ({ recipient, subject, body, html, tenantId, category }) =>
+        outboxResultOf(await email.sendEmail(recipient, subject, html || body || '', { tenantId, category })),
       // channelId decides which identity it goes out from — the company
       // number, or the rep's own WhatsApp the campaign was composed against.
       // The category the message was queued with. Every queued message was
