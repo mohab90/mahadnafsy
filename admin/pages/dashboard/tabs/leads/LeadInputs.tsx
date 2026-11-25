@@ -45,8 +45,10 @@ export function TagInput({ tags, onChange }: { tags: string[]; onChange: (t: str
 }
 
 
-export function MultiSelectDropdown({ label, options, selected, onChange }: {
+export function MultiSelectDropdown({ label, options, selected, onChange, compact = false }: {
   label: string;
+  /** The small size of a filter row of small selects (the certificates desk). */
+  compact?: boolean;
   options: { value: string; label: string }[];
   selected: Set<string>;
   onChange: (s: Set<string>) => void;
@@ -71,8 +73,8 @@ export function MultiSelectDropdown({ label, options, selected, onChange }: {
   return (
     <div className="relative" ref={ref}>
       <button
-        onClick={() => setOpen(o => !o)}
-        className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border transition ${
+        type="button" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open}
+        className={`flex items-center gap-1.5 border transition ${compact ? 'whitespace-nowrap rounded-lg px-2 py-1.5 text-xs' : 'px-3 py-2 rounded-xl text-sm'} ${
           selected.size > 0
             ? 'bg-indigo-600 text-white border-indigo-600'
             : 'bg-white border-gray-200 text-gray-700 hover:border-indigo-300'

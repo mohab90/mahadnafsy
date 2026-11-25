@@ -1,7 +1,7 @@
 import React, { Suspense, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { useRememberedState } from '../../lib/rememberedState';
 
-import type { Course, ExtraCertificateType } from '../../types';
+import type { Course } from '../../types';
 import { compressInstituteGalleryFiles } from './dashboardGallery';
 import { DashboardContentHubAdvancedPanel } from './DashboardContentHubAdvancedPanel';
 import { DashboardHomeOfferPanel } from './DashboardHomeOfferPanel';
@@ -224,7 +224,7 @@ export function DashboardDirectContentRoutes({
             certSearch={certSearch}
             setCertSearch={setCertSearch}
             certTypeFilter={certTypeFilter}
-            setCertTypeFilter={(value) => setCertTypeFilter(value as ExtraCertificateType | 'all')}
+            setCertTypeFilter={setCertTypeFilter}
             certStatusFilter={certStatusFilter}
             setCertStatusFilter={setCertStatusFilter}
             initialTab={activeTab === 'cert_pricing' ? 'pricing' : 'requests'}

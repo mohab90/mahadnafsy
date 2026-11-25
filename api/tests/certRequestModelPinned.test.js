@@ -65,7 +65,16 @@ test('the query carries the page and the era, and only the filters that are set'
   assert.equal(requestQuery({ ...none, status: 'delivered' }).get('statuses'), 'delivered');
   assert.equal(requestQuery({ ...none, status: 'lost' }).get('statuses'), 'lost', 'a status that is not in the list is passed on as it is');
   const all = requestQuery({ page: 3, era: 'old', searchText: 'منى', type: 'american_board', status: 'unpaid', branch: 'ONLINE_EGYPT', owner: 'نشوى', party: 'cash' });
-  assert.deepEqual([...all.keys()], ['page', 'era', 'q', 'type', 'statuses', 'branch', 'owner', 'party']);
+  assert.deepEqual([...all.keys()], ['page', 'era', 'q', 'types', 'statuses', 'branch', 'owner', 'party']);
+  // 25 Nov 2026: several types at once — remembered as one text, sent as `types=a,b`; 'all' and an empty choice are every type.
+  assert.equal(all.get('types'), 'american_board');
+  assert.equal(requestQuery({ ...none, type: 'ain_shams,national_council' }).get('types'), 'ain_shams,national_council');
+  assert.equal(requestQuery({ ...none, type: '' }).has('types'), false);
+  const { typesOfFilter, filterOfTypes } = model;
+  assert.deepEqual(typesOfFilter('all'), []);
+  assert.deepEqual(typesOfFilter('a,b,a'), ['a', 'b']);
+  assert.equal(filterOfTypes(new Set()), 'all');
+  assert.equal(filterOfTypes(['a', 'b']), 'a,b');
   assert.equal(all.get('page'), '3');
   assert.equal(all.get('era'), 'old');
   assert.equal(all.get('q'), 'منى');
@@ -102,6 +111,8 @@ test('the lists of the filters: branches once each, parties split and sorted, co
   const none = { search: '', type: 'all', status: 'all', branch: '', owner: '', party: '' };
   assert.equal(hasActiveFilters(none), false);
   for (const set of [{ search: 'x' }, { type: 'a' }, { status: 'paid' }, { branch: 'b' }, { owner: 'o' }, { party: 'p' }]) assert.equal(hasActiveFilters({ ...none, ...set }), true, JSON.stringify(set));
+  assert.equal(hasActiveFilters({ ...none, type: 'a,b' }), true);
+  assert.equal(hasActiveFilters({ ...none, type: '' }), false, 'an emptied choice is no filter');
 });
 
 test('the edit starts from what the request says, in the capitals the server stores, and says what it changed', { skip }, () => {
@@ -208,7 +219,13 @@ test('the filter row offers «مسح» only when a filter is set, and shows the 
   assert.doesNotMatch(plain, /مسح/);
   assert.match(plain, /كل الحالات \(12\)/);
   assert.match(plain, /في انتظار تأكيد الدفعة \(10\)/, 'both unpaid statuses stand in one entry');
-  assert.match(plain, /البورد الأمريكي/);
+  // 25 Nov 2026: the type is a choice of several (a closed list until clicked): the button says how many are chosen, or the one chosen with the server's count.
+  assert.match(plain, /كل أنواع الشهادات/);
+  const one = drawn('CertRequestFilters.tsx', 'CertRequestFilters', { ...base, type: 'american_board', typeCounts: { american_board: 3 } });
+  assert.match(one, /البورد الأمريكي \(3\)/);
+  assert.match(one, /مسح/);
+  const two = drawn('CertRequestFilters.tsx', 'CertRequestFilters', { ...base, type: 'american_board,institute', types: [...base.types, { key: 'institute', label: 'شهادة المعهد' }] });
+  assert.match(two, /كل أنواع الشهادات \(2\)/);
   assert.match(plain, /نشوى/);
   assert.match(plain, /نقدي/, 'a party by its name');
   const filtered = drawn('CertRequestFilters.tsx', 'CertRequestFilters', { ...base, owner: 'نشوى' });

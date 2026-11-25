@@ -290,8 +290,9 @@ function pagedCertificateSearch(query) {
     where.push("(s.name LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ? OR cr.name_ar LIKE ? OR cr.name_en LIKE ? OR s.name_en LIKE ? OR COALESCE(NULLIF(c.title_ar, ''), c.title) LIKE ?)");
     params.push(like, like, like, like, like, like, like);
   }
-  const type = String(query.type || '').toUpperCase().replace(/[^A-Z0-9_]/g, '');
-  if (type) { where.push('cr.type = ?'); params.push(type); }
+  // 25 Nov 2026, «لما اعمل فلتر كل انواع الشهادات اقدر اعمل اكتر من واحدة مع بعض»: `types=A,B` is any of them (`type` is the one-type form screens sent before).
+  const types = [...new Set(String(query.types ?? query.type ?? '').toUpperCase().split(',').map(item => item.replace(/[^A-Z0-9_]/g, '')).filter(Boolean))].slice(0, 30);
+  if (types.length) { where.push(`cr.type IN (${types.map(() => '?').join(',')})`); params.push(...types); }
   const statuses = String(query.statuses || '').toUpperCase().split(',').filter(item => CERT_STATUSES.includes(item));
   if (statuses.length) { where.push(`cr.status IN (${statuses.map(() => '?').join(',')})`); params.push(...statuses); }
   if (PAY_STATES.includes(String(query.payState || ''))) { where.push(`(${PAY_STATE_SQL}) = ?`); params.push(String(query.payState)); }
@@ -344,6 +345,8 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
       const scope = ['cr.tenant_id=?', ...era.where]; const scopeParams = [req.tenantId, ...era.params];
       const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${joins} WHERE ${[...scope, ...search.where].join(' AND ')}`, [...scopeParams, ...search.params]);
       const [byStatus] = await pool.query(`SELECT cr.status, COUNT(*) AS n ${joins} WHERE ${scope.join(' AND ')} GROUP BY cr.status`, scopeParams);
+      // How many of each type, over the era — what the type filter shows beside each one.
+      const [byType] = await pool.query(`SELECT cr.type, COUNT(*) AS n FROM certificate_requests cr WHERE ${scope.join(' AND ')} GROUP BY cr.type`, scopeParams);
       const [byPayState] = await pool.query(
         `SELECT ${PAY_STATE_SQL} AS state, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id = ? ${era.where.map(clause => `AND ${clause} `).join('')}AND cr.status IN ('PENDING','PRICED') GROUP BY state`, [req.tenantId, ...era.params]);
       const [owners] = await pool.query(`SELECT DISTINCT COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner ${joins} WHERE ${scope.join(' AND ')} LIMIT 200`, scopeParams);
@@ -352,7 +355,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
       const pages = Math.max(1, Math.ceil(Number(total.n) / CERT_PAGE_SIZE));
       const page = Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
       offset = (page - 1) * CERT_PAGE_SIZE;
-      paging = { total: Number(total.n), page, pages, pageSize: CERT_PAGE_SIZE, counts: Object.fromEntries([...byStatus.map(row => [String(row.status).toLowerCase(), Number(row.n)]), ...byPayState.map(row => [`pay_${row.state}`, Number(row.n)])]), owners: owners.map(row => row.owner).filter(Boolean).sort(), branches: branches.map(row => row.branch).filter(Boolean), otherEraCount: Number(otherEra[0].n), finished: { fee: finished.fee.length, both: finished.both.length } };
+      paging = { total: Number(total.n), page, pages, pageSize: CERT_PAGE_SIZE, counts: Object.fromEntries([...byStatus.map(row => [String(row.status).toLowerCase(), Number(row.n)]), ...byPayState.map(row => [`pay_${row.state}`, Number(row.n)])]), owners: owners.map(row => row.owner).filter(Boolean).sort(), branches: branches.map(row => row.branch).filter(Boolean), otherEraCount: Number(otherEra[0].n), typeCounts: Object.fromEntries(byType.map(row => [String(row.type || '').toLowerCase(), Number(row.n)])), finished: { fee: finished.fee.length, both: finished.both.length } };
     }
     const [rows] = await pool.query(
       `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.type, cr.custom_name, cr.name_ar, cr.name_en, cr.nationality,

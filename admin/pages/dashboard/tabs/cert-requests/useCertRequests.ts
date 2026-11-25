@@ -29,6 +29,7 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
   const [partyFilter, setPartyFilter] = useRememberedState('certs.party', '');
   const [doneFilter, setDoneFilter] = useRememberedState<FinishedFilter>('certs.done', '');
   const [finished, setFinished] = useState({ fee: 0, both: 0 });
+  const [typeCounts, setTypeCounts] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<{ row: CertRow; draft: EditDraft } | null>(null);
 
   // Fifty a page, from the server (18 Nov 2026): it filters, searches and counts over everything.
@@ -51,6 +52,7 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
       setRows(reply.rows); setPaging({ total: reply.total, pages: reply.pages, otherEraCount: reply.otherEraCount });
       setServerCounts(reply.counts); setServerOwners(reply.owners); setServerBranches(reply.branches);
       setFinished(reply.finished || { fee: 0, both: 0 });
+      setTypeCounts(reply.typeCounts || {});
     } catch (error) {
       notify('error', error instanceof Error ? `تعذر تحميل الشهادات: ${error.message}` : 'تعذر تحميل الشهادات');
     } finally { setLoading(false); }
@@ -111,7 +113,7 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
   return {
     rows, loading, busyId, page, setPage, paging, era, load,
     branchFilter, setBranchFilter, ownerFilter, setOwnerFilter, partyFilter, setPartyFilter, doneFilter, setDoneFilter, finished, clearFilters,
-    owners: serverOwners, branches, parties, countOf, everything,
+    owners: serverOwners, branches, parties, countOf, everything, typeCounts,
     editing, setEditing, startEdit, saveEdit, changeStatus, remove,
   };
 }

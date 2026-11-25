@@ -65,3 +65,15 @@ test('extra requests: 50 a page, the old ones (before 1 Oct) are their own list,
   const plain = await get(requests, '/api/admin/certificate-requests', {});
   assert.ok(Array.isArray(plain) && plain.length === 55);
 });
+
+test('extra requests: several types at once (types=a,b), the one-type form still read, and each type counted over the era', { skip }, async () => {
+  // 25 Nov 2026, «لما اعمل فلتر كل انواع الشهادات اقدر اعمل اكتر من واحدة مع بعض».
+  const two = await get(requests, '/api/admin/certificate-requests', { page: '1', era: 'new', types: 't12,T13' });
+  assert.deepEqual(two.rows.map(row => row.id).sort(), ['cp-r12', 'cp-r13']);
+  assert.equal(two.total, 2);
+  const one = await get(requests, '/api/admin/certificate-requests', { page: '1', era: 'new', type: 'T14' });
+  assert.deepEqual(one.rows.map(row => row.id), ['cp-r14']);
+  assert.equal(two.typeCounts.t12, 1);
+  assert.equal(Object.keys(two.typeCounts).length, 43, 'every type of the era, whatever the types chosen');
+  assert.equal(two.typeCounts.t0, undefined, 'a type of the other era is not counted');
+});

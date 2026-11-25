@@ -75,6 +75,10 @@ export default function CertRequestsTab({
   const desk = useCertRequests({ notify, innerTab, certSearch, certTypeFilter, certStatusFilter });
   const { rows, loading, busyId, page, setPage, paging, era, load, editing, setEditing } = desk;
 
+  // The type filter offers the types on the price list and any other type a request of this era carries (a type taken off the list still has its requests).
+  const filterTypes = [...certCatalog.types, ...Object.keys(desk.typeCounts)
+    .filter(key => key && !certCatalog.types.some(type => type.key.toLowerCase() === key))
+    .map(key => ({ key, label: certCatalog.label(key) }))];
   const picker = useRowPicker(rows);
   const downloadExcel = async () => {
     const chosen = picker.chosen.length ? picker.chosen : rows;
@@ -124,7 +128,7 @@ export default function CertRequestsTab({
 
         <CertRequestFilters
           search={certSearch} onSearch={setCertSearch}
-          type={certTypeFilter} onType={setCertTypeFilter} types={certCatalog.types}
+          type={certTypeFilter} onType={setCertTypeFilter} types={filterTypes} typeCounts={desk.typeCounts}
           status={certStatusFilter} onStatus={setCertStatusFilter} everything={desk.everything} countOf={desk.countOf}
           branch={desk.branchFilter} onBranch={desk.setBranchFilter} branches={desk.branches}
           owner={desk.ownerFilter} onOwner={desk.setOwnerFilter} owners={desk.owners}

@@ -1,14 +1,16 @@
 // The certificates desk's filter row: search, type, status (with the server's counts), branch, owner, collection party, and «مسح».
 import { Search, X } from 'lucide-react';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
-import { branchName, hasActiveFilters, STATUS_FILTERS, type CertStatus, type PayState } from './certRequestModel';
+import { MultiSelectDropdown } from '../leads/LeadInputs';
+import { branchName, filterOfTypes, hasActiveFilters, STATUS_FILTERS, typesOfFilter, type CertStatus, type PayState } from './certRequestModel';
 
 // «صغر كل الفلاتر تكون علي صف واحد».
 const select = 'border border-gray-300 rounded-lg px-2 py-1.5 text-xs max-w-[150px] focus:outline-none focus:ring-2 focus:ring-primary-400';
 
 type Props = {
   search: string; onSearch: (value: string) => void;
-  type: string; onType: (value: string) => void; types: Array<{ key: string; label: string }>;
+  /** 'all', or several type keys joined with commas (certRequestModel.ts typesOfFilter); typeCounts are the server's, per lower-case key. */
+  type: string; onType: (value: string) => void; types: Array<{ key: string; label: string }>; typeCounts?: Record<string, number>;
   status: string; onStatus: (value: string) => void; everything: number; countOf: (match: CertStatus[], payState?: PayState) => number;
   branch: string; onBranch: (value: string) => void; branches: string[];
   owner: string; onOwner: (value: string) => void; owners: string[];
@@ -25,10 +27,10 @@ export function CertRequestFilters(p: Props) {
         <input value={p.search} onChange={e => p.onSearch(e.target.value)} placeholder="اسم، تليفون، كود، كورس…"
           className="w-full border border-gray-300 rounded-lg pr-7 pl-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary-400" />
       </div>
-      <select value={p.type} onChange={e => p.onType(e.target.value)} className={select} aria-label="نوع الشهادة">
-        <option value="all">كل أنواع الشهادات</option>
-        {p.types.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
-      </select>
+      <div data-testid="cert-type-filter">
+        <MultiSelectDropdown compact label="كل أنواع الشهادات" selected={new Set(typesOfFilter(p.type))} onChange={chosen => p.onType(filterOfTypes(chosen))}
+          options={p.types.map(({ key, label }) => ({ value: key, label: `${label} (${(p.typeCounts?.[key.toLowerCase()] ?? 0).toLocaleString('ar-EG-u-nu-latn')})` }))} />
+      </div>
       <select value={p.status} onChange={e => p.onStatus(e.target.value)} className={select} aria-label="الحالة">
         <option value="all">كل الحالات ({p.everything})</option>
         {STATUS_FILTERS.map(item => <option key={item.key} value={item.key}>{item.label} ({p.countOf(item.match, item.payState)})</option>)}
