@@ -85,7 +85,7 @@ test('its page names it, canonicalises to it, and tells Google it is a course', 
   assert.ok((res.removed || []).includes('Content-Security-Policy'));
   const html = res.body;
   // No seo_title written: the name, what it is, and who it is from.
-  assert.match(html, /<title>العلاج المعرفي \| دبلومة معتمدة أونلاين \| معهد الدراسات النفسية<\/title>/);
+  assert.match(html, /<title>العلاج المعرفي \| دورة أونلاين \| معهد الدراسات النفسية<\/title>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/mahadnafsy\.com\/c\/cbt"/);
   assert.match(html, /<meta property="og:image" content="https:\/\/mahadnafsy\.com\/uploads\/cbt\.jpg"/);
   assert.match(html, /content="دبلومة &lt;العلاج&gt; المعرفي السلوكي"/);

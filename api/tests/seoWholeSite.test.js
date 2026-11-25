@@ -65,12 +65,12 @@ test('a course page has its own heading, text and facts inside #root, breadcrumb
 });
 
 test('the title and description are written when nobody wrote them, and never longer than a result can show', () => {
-  assert.equal(seo.courseTitle({ title: 'التوازن و الدعم النفسي' }), 'التوازن و الدعم النفسي | دبلومة معتمدة أونلاين | معهد الدراسات النفسية');
+  assert.equal(seo.courseTitle({ title: 'التوازن و الدعم النفسي' }), 'التوازن و الدعم النفسي | دورة أونلاين | معهد الدراسات النفسية');
   assert.equal(seo.courseTitle({ title: 'اخصائي العلاج بالمخططات المعرفية "Schema 1" المستوى الأول' }),
     'اخصائي العلاج بالمخططات المعرفية "Schema 1" المستوى الأول | معهد الدراسات النفسية', 'a long name keeps the institute only');
   assert.equal(seo.courseTitle({ title: 'x', seo_title: 'عنوان مكتوب' }), 'عنوان مكتوب | معهد الدراسات النفسية', 'what the admin wrote wins');
   const none = seo.courseDescription({ title: 'تحليل أنماط الشخصية MBTI', level: 'مبتدئ', hours: 12 });
-  assert.match(none, /^تحليل أنماط الشخصية MBTI — دبلومة معتمدة أونلاين من معهد الدراسات النفسية \(المستوى: مبتدئ · 12 ساعة تدريبية\)/);
+  assert.match(none, /^تحليل أنماط الشخصية MBTI — دورة أونلاين من معهد الدراسات النفسية \(المستوى: مبتدئ · 12 ساعة تدريبية\)/);
   assert.equal(seo.courseDescription({ title: 'x', seo_description: 'مكتوب' }), 'مكتوب');
 });
 

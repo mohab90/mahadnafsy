@@ -31,7 +31,7 @@ const Consultations: React.FC = () => {
 
     const currencySymbol = currency === 'EGP' ? 'ج.م' : currency === 'SAR' ? 'ر.س' : '$';
 
-    useSeo({ title: 'العيادة النفسية | معهد الدراسات النفسية', path: '/consultations', description: 'استشارات نفسية أونلاين مع نخبة من المعالجين المتخصصين في معهد الدراسات النفسية.' });
+    useSeo({ title: 'العيادة النفسية: جلسات واستشارات نفسية | معهد الدراسات النفسية', path: '/consultations', description: 'احجز جلسة أو استشارة نفسية مع معالجين وأخصائيين نفسيين من معهد الدراسات النفسية، وتعرّف على المواعيد والمعالجين المتاحين.' });
 
     const consultationTherapists = useMemo(() => therapists.filter(isConsultationEnabled), [therapists]);
     const availableSlots = selectedTherapist ? getTherapistActiveSlots(selectedTherapist, selectedDate) : [];

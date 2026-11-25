@@ -78,7 +78,11 @@ function writePage(relUrl, html) {
     if (!slug) continue;
     // The list carries no description; the course's own page does. Without it the page's text is the short blurb only.
     const detail = await getJson(`/api/courses/${encodeURIComponent(slug)}`).catch(() => null);
-    const page = coursePage({ ...c, slug, description: detail?.description || c.description }, SITE);
+    // The list leaves out the long description and the SEO fields (COURSE_LIST_COLS); the course's own answer has both.
+    const page = coursePage({
+      ...c, slug, description: detail?.description || c.description,
+      seo_title: detail?.seo_title, seo_description: detail?.seo_description, seo_keywords: detail?.seo_keywords,
+    }, SITE);
     const html = render(shell, page);
     writePage(page.path, html);
     if (c.id && c.id !== slug) writePage(`/course/${c.id}`, html);

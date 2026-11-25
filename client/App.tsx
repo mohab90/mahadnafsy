@@ -164,6 +164,9 @@ const AppShell: React.FC = () => {
               <Route path="/policies" element={lazyPage(<Policies />)} />
               <Route path="/privacy" element={<Navigate to="/policies" replace />} />
               <Route path="/terms" element={<Navigate to="/policies" replace />} />
+              {/* The addresses the policies are looked for at: the page that holds them, not a copy of the front page answered 200. */}
+              <Route path="/policies/privacy" element={<Navigate to="/policies" replace />} />
+              <Route path="/policies/terms" element={<Navigate to="/policies" replace />} />
               <Route path="/contact" element={lazyPage(<Contact />)} />
               <Route path="/faq" element={lazyPage(<Faq />)} />
               <Route path="/ticket-rating" element={lazyPage(<TicketRating />)} />

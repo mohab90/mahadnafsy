@@ -21,7 +21,7 @@ type CourseSeoSource = {
 export function courseSeoTitle(course: CourseSeoSource): string {
   const title = String(course.title || '').trim();
   if (course.seo_title) return `${course.seo_title} | ${SITE_NAME}`;
-  const full = `${title} | دبلومة معتمدة أونلاين | ${SITE_NAME}`;
+  const full = `${title} | دورة أونلاين | ${SITE_NAME}`;
   return full.length <= 72 ? full : `${title} | ${SITE_NAME}`;
 }
 
@@ -32,5 +32,5 @@ export function courseSeoDescription(course: CourseSeoSource): string {
   const level = String(course.level || '').trim();
   const hours = Number(course.hours) > 0 ? `${Math.round(Number(course.hours))} ساعة تدريبية` : '';
   const facts = [level && `المستوى: ${level}`, hours].filter(Boolean).join(' · ');
-  return `${title} — دبلومة معتمدة أونلاين من ${SITE_NAME}${facts ? ` (${facts})` : ''}. سجّل الآن وابدأ التعلّم مع شهادة معتمدة.`;
+  return `${title} — دورة أونلاين من ${SITE_NAME}${facts ? ` (${facts})` : ''}. سجّل الآن وابدأ التعلّم.`;
 }
