@@ -6,6 +6,7 @@ const { mailer, sendEmail } = require('../../lib/email');
 const { sendWhatsApp } = require('../../lib/whatsapp');
 const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, invalidateIdentity , requirePermission } = require('../../middleware/auth');
 const express = require('express');
+const { FinancialScopeError, financialScopeClause, requireWholeBooks, resolveFinancialScope } = require('../../lib/financialScope');
 const router = express.Router();
 const ROUTE_LOCAL_CRONS_ENABLED = false;
 const { sendDailyReport, scheduleDailyReport, runFollowUpReminders, scheduleFollowUpReminders, runPaymentDueReminders, schedulePaymentReminders, getSysConfig, setSysConfig, SYS_DEFAULTS, KV_ALLOWED_KEYS } = require('./_shared');
@@ -13,7 +14,7 @@ const { createNotification } = require('../../lib/notification');
 const { cairoToday, cairoDayBoundsUtc, cairoDayStartUtc, cairoMonthStart, sqlCairoWall } = require('../../lib/dates');
 
 // GET /api/admin/analytics/revenue-forecast?months=3
-router.get('/api/admin/analytics/revenue-forecast', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), async (req, res) => {
+router.get('/api/admin/analytics/revenue-forecast', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), requireWholeBooks, async (req, res) => {
   try {
     const months = Math.min(parseInt(req.query.months || 3), 12);
 
@@ -69,7 +70,6 @@ router.get('/api/admin/analytics/revenue-forecast', requireAuth, requireAdminOrS
 // ones nobody's account matches) beside it.
 
 const { reasonLabel } = require('../../lib/loginReasons');
-const { FinancialScopeError, financialScopeClause, resolveFinancialScope } = require('../../lib/financialScope');
 const { clientKinds } = require('../../lib/loginClientKind');
 const SIGN_IN_OK = ['success', '2fa_success'];
 // A password step that asked for a code and was followed by the code within ten minutes finished.
@@ -333,7 +333,7 @@ router.get('/api/admin/security/stats', requireAuth, requireAdmin, async (req, r
 // ═══════════════════════════════════════════════════════════════════════════
 
 
-router.get('/api/admin/reports/daily-preview', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), async (req, res) => {
+router.get('/api/admin/reports/daily-preview', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), requireWholeBooks, async (req, res) => {
   try {
     const today = req.query.date || cairoToday();
     // today is a Cairo day; the columns below are UTC instants.

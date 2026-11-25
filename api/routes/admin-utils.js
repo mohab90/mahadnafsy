@@ -10,7 +10,7 @@ const { streamCsv } = require('../lib/csvExport');
 const { sendEmail } = require('../lib/email');
 const { sendWhatsApp } = require('../lib/whatsapp');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission, requireAdminOrOnlineManagerOrCollection, requireAdminOrOnlineManager } = require('../middleware/auth');
-const { financialRecordMatches, financialScopeClause, resolveFinancialScope } = require('../lib/financialScope');
+const { financialRecordMatches, financialScopeClause, requireWholeBooks, resolveFinancialScope } = require('../lib/financialScope');
 const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
 const { leadScope } = require('../lib/leadAccess');
@@ -201,7 +201,7 @@ router.get('/api/admin/backups/download/:filename', requireAuth, requireAdmin, a
 // ── FEATURE: Revenue Forecasting ─────────────────────────────────────────
 // ═══════════════════════════════════════════════════════════════════════════
 
-router.get('/api/admin/forecast', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), async (req, res) => {
+router.get('/api/admin/forecast', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), requireWholeBooks, async (req, res) => {
   try {
     // Last 12 months actuals
     const [monthly] = await pool.query(`
