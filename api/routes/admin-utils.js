@@ -17,6 +17,7 @@ const { leadScope } = require('../lib/leadAccess');
 const { sqlCairoToday, cairoToday, cairoClock, addDaysToDateOnly, cairoDayStartUtc } = require('../lib/dates');
 const { itemBalances, balanceFor, itemKey } = require('../lib/agreedPrice');
 const { weeklyMoney } = require('../lib/weeklySummary');
+const { escapeHtml } = require('../lib/html');
 const { itemTitle, parseItem } = require('../lib/clientCourseActions');
 const { logClientEvent } = require('../lib/clientHistory');
 
@@ -353,15 +354,15 @@ if (ROUTE_LOCAL_CRONS_ENABLED) setInterval(async () => {
     let emailsSent = 0;
     for (const [email, { name, leads }] of Object.entries(byStaff)) {
       const rows = leads.map(l =>
-        `<tr><td style="padding:6px 10px;border-bottom:1px solid #eee">${l.lead_name||'—'}</td>
-         <td style="padding:6px 10px;border-bottom:1px solid #eee">${l.phone||'—'}</td>
+        `<tr><td style="padding:6px 10px;border-bottom:1px solid #eee">${escapeHtml(l.lead_name||'—')}</td>
+         <td style="padding:6px 10px;border-bottom:1px solid #eee">${escapeHtml(l.phone||'—')}</td>
          <td style="padding:6px 10px;border-bottom:1px solid #eee;color:#e53e3e;font-weight:bold">${l.days_overdue} يوم</td>
          <td style="padding:6px 10px;border-bottom:1px solid #eee">${l.next_follow_up_date}</td></tr>`
       ).join('');
       const html = `
         <div dir="rtl" style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f9fafb;border-radius:12px">
           <h2 style="color:#2d3748;margin-bottom:8px">📋 تذكير: متابعات متأخرة</h2>
-          <p style="color:#4a5568">أهلاً ${name}، لديك <strong style="color:#e53e3e">${leads.length}</strong> متابعة متأخرة تحتاج إجراء اليوم:</p>
+          <p style="color:#4a5568">أهلاً ${escapeHtml(name)}، لديك <strong style="color:#e53e3e">${leads.length}</strong> متابعة متأخرة تحتاج إجراء اليوم:</p>
           <table style="width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden;margin-top:12px">
             <thead><tr style="background:#fed7d7;color:#822727">
               <th style="padding:8px 10px;text-align:right">العميل</th>
@@ -472,9 +473,9 @@ if (ROUTE_LOCAL_CRONS_ENABLED) setInterval(async () => {
     // Send email summary to admin
     const tableRows = overdueList.map(item =>
       `<tr>
-        <td style="padding:6px 10px;border-bottom:1px solid #eee">${item.subName || '—'}</td>
-        <td style="padding:6px 10px;border-bottom:1px solid #eee">${item.subPhone || '—'}</td>
-        <td style="padding:6px 10px;border-bottom:1px solid #eee">${item.planTitle}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #eee">${escapeHtml(item.subName || '—')}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #eee">${escapeHtml(item.subPhone || '—')}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #eee">${escapeHtml(item.planTitle)}</td>
         <td style="padding:6px 10px;border-bottom:1px solid #eee">${item.installmentNum}/${item.totalInstallments}</td>
         <td style="padding:6px 10px;border-bottom:1px solid #eee;font-weight:bold">${item.amount.toLocaleString()} ${item.currency}</td>
         <td style="padding:6px 10px;border-bottom:1px solid #eee;color:#e53e3e;font-weight:bold">${item.daysOverdue} يوم</td>
@@ -596,9 +597,9 @@ router.post('/api/me/refund-request', requireAuth, async (req, res) => {
       `طلب استرداد جديد — ${sub.name}`,
       `<div dir="rtl" style="font-family:Arial,sans-serif;padding:20px">
         <h2 style="color:#2d3748">طلب استرداد جديد</h2>
-        <p><strong>العميل:</strong> ${sub.name} (${sub.email || '—'})</p>
-        <p><strong>المبلغ:</strong> ${amount} ${currency}</p>
-        <p><strong>السبب:</strong> ${reason}</p>
+        <p><strong>العميل:</strong> ${escapeHtml(sub.name)} (${escapeHtml(sub.email || '—')})</p>
+        <p><strong>المبلغ:</strong> ${escapeHtml(amount)} ${escapeHtml(currency)}</p>
+        <p><strong>السبب:</strong> ${escapeHtml(reason)}</p>
         <p style="color:#718096;font-size:13px">تسجيل الدخول للنظام لمراجعة الطلب</p>
       </div>`,
       { tenantId, category: 'staff_alert' }
