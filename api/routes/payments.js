@@ -1,4 +1,5 @@
 'use strict';
+const { hideRevenueFromSupport } = require('../lib/supportRevenue');
 const logger = require('../lib/logger');
 const express = require('express');
 const router  = express.Router();
@@ -222,7 +223,7 @@ router.get('/api/admin/payments/summary', requireAuth, requireAdminOrStaff, requ
 
 // GET /api/admin/payments/review — Central payment review: all payments with full details
 // Supports: status=pending|paid|failed|all, paymentType, staffId, source, dateFrom, dateTo, search, page
-router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'confirm_transfers', 'branch_books'), async (req, res) => {
+router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'confirm_transfers', 'branch_books'), hideRevenueFromSupport(['typeSummary.*.totalEGP']), async (req, res) => {
   try {
     const { status, paymentType, staffId, source, branch, dateFrom, dateTo, search, page = 1, limit: qLimit = 100 } = req.query;
     if ((dateFrom && !isValidDateOnly(dateFrom)) || (dateTo && !isValidDateOnly(dateTo)) || (dateFrom && dateTo && dateFrom > dateTo)) {

@@ -1,4 +1,5 @@
 'use strict';
+const { hideRevenueFromSupport } = require('../../lib/supportRevenue');
 const { loadPlacements, placeCourse, ownOrPlaced } = require('../../lib/coursePlacement');
 const { CONVERTED_SQL, TERMINAL_SQL } = require('../../lib/leadStatuses');
 const { FOLLOW_UP_DATE: NEXT_FOLLOWUP, FOLLOW_UP_OPEN } = require('../../lib/leadFollowUps');
@@ -1279,7 +1280,7 @@ router.get('/api/staff/overview-summary', requireAuth, requireAdminOrStaff, requ
 // The screen filtered every online client and downloaded every payment of the period to work these out.
 // ────────────────────────────────────────────────────────────
 const ONLINE_BRANCHES = ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD'];
-router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), async (req, res) => {
+router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), hideRevenueFromSupport(['paid.total', 'weekly.*.value', 'collectionWeekly.*.value', 'staff.*.revenue', 'staff.*.collected']), async (req, res) => {
   try {
     const tenantId = req.tenantId;
     const range = ['today', '7d', '30d', 'month', 'all'].includes(String(req.query.range)) ? String(req.query.range) : 'month';

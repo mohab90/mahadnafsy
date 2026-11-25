@@ -1,4 +1,5 @@
 'use strict';
+const { hideRevenueFromSupport } = require('../lib/supportRevenue');
 const logger = require('../lib/logger');
 const { syncRoundLectures } = require('../lib/instructorPay');
 const express = require('express');
@@ -135,7 +136,7 @@ function isoDt(v) {
  * this response names a student.
  */
 router.get('/api/admin/daqqi-performance', requireAuth, requireAdminOrStaff,
-  requireAnyPermission(PERMISSIONS.MANAGE_DAQQI, PERMISSIONS.VIEW_PERF_DAQQI), async (req, res) => {
+  requireAnyPermission(PERMISSIONS.MANAGE_DAQQI, PERMISSIONS.VIEW_PERF_DAQQI), hideRevenueFromSupport(['revenue', 'byInstructor.*.revenue', 'byReception.*.revenue']), async (req, res) => {
     try {
       // One branch's figures when asked (?branch=), else every branch this account reaches.
       const scope = roundsFilter(req, 'r');
@@ -1130,7 +1131,7 @@ router.get('/api/admin/daqqi/attendance-export', requireAuth, requireAdminOrStaf
 });
 
 // ── Monthly attendance report — aggregate rounds by month ──
-router.get('/api/admin/daqqi/attendance-monthly', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, async (req, res) => {
+router.get('/api/admin/daqqi/attendance-monthly', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, hideRevenueFromSupport(['months.*.revenue', 'totals.revenue']), async (req, res) => {
   try {
     const months = Math.min(24, Math.max(1, Number(req.query.months) || 12));
 

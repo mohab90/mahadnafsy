@@ -1,4 +1,5 @@
 'use strict';
+const { hideRevenueFromSupport } = require('../lib/supportRevenue');
 
 // GET /api/admin/finance/payments-register — the payments, one page at a time,
 // filtered and counted in the database.
@@ -155,7 +156,7 @@ function registerRow(r) {
 }
 
 router.get('/api/admin/finance/payments-register', requireAuth, requireAdminOrStaff,
-  requireAnyPermission('view_financial', 'view_orders'), async (req, res) => {
+  requireAnyPermission('view_financial', 'view_orders'), hideRevenueFromSupport(['totalEgp', 'facets.channels.*.amountEgp']), async (req, res) => {
     try {
       const population = registerBase(req);
       if (!population) return res.json({ rows: [], total: 0, totalEgp: 0, facets: { channels: [], staff: [], types: [] } });
@@ -271,7 +272,7 @@ const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
 const monthAfter = month => { const [year, number] = month.split('-').map(Number); return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, '0')}`; };
 
 router.get('/api/admin/finance/revenue-breakdown', requireAuth, requireAdminOrStaff,
-  requireAnyPermission('view_financial', 'view_orders'), async (req, res) => {
+  requireAnyPermission('view_financial', 'view_orders'), hideRevenueFromSupport(), async (req, res) => {
     try {
       const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
       const scopeClause = financialScopeClause(scope, { branchColumn: 'p.branch_id', subscriberAlias: 's' });

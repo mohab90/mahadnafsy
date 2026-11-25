@@ -1,4 +1,5 @@
 'use strict';
+const { hideRevenueFromSupport } = require('../../lib/supportRevenue');
 
 // GET /api/admin/analytics-summary?range=all|today|yesterday|7d|30d — the figures «تقارير وإحصاءات تفصيلية» draws
 // (lib/analyticsSummary.js). Each section is counted over what the person may see and left null for a role that may not
@@ -97,7 +98,7 @@ async function clientsSection(req, days, months) {
 }
 
 // The screens that draw it — «الرئيسية» and «إحصائيات الدقي» — open on any of these; each section then needs its own.
-router.get('/api/admin/analytics-summary', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_daqqi', 'view_reports', 'view_orders', 'view_leads', 'view_subscribers'), async (req, res) => {
+router.get('/api/admin/analytics-summary', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_daqqi', 'view_reports', 'view_orders', 'view_leads', 'view_subscribers'), hideRevenueFromSupport(['orders.monthly.*.amounts.*.amount']), async (req, res) => {
   try {
     const range = RANGES.includes(String(req.query.range)) ? String(req.query.range) : 'all';
     const today = cairoToday();

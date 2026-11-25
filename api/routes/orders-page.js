@@ -1,4 +1,5 @@
 'use strict';
+const { hideRevenueFromSupport } = require('../lib/supportRevenue');
 
 // GET /api/admin/orders/page — «الطلبات والمدفوعات», one page at a time, filtered and counted in the database (6 Nov 2026).
 //
@@ -83,7 +84,7 @@ const TABS = {
 };
 const TAB_CASE = `CASE WHEN type = 'transfer' THEN NULL WHEN status = 'pending' THEN 'review' WHEN status = 'paid' THEN 'accepted' WHEN status IN ('failed', 'refunded') THEN 'failed' END`;
 
-router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePermission('view_orders'), async (req, res) => {
+router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePermission('view_orders'), hideRevenueFromSupport(['totals.*', 'stats.revenue.*', 'stats.today.*', 'stats.month.*', 'stats.daily.*.*']), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
     const scopeFor = column => financialScopeClause(scope, { branchColumn: column, subscriberAlias: 's' });
