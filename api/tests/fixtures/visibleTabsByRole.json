@@ -356,7 +356,6 @@
    "subscriptions",
    "tagamoa_accounting",
    "tasks_board",
-   "team_inbox",
    "whatsapp_web"
   ],
   "gate": [
@@ -399,7 +398,6 @@
    "subscriptions",
    "tagamoa_accounting",
    "tasks_board",
-   "team_inbox",
    "tickets",
    "whatsapp_web"
   ],
@@ -447,7 +445,6 @@
    "service_hub",
    "staff_performance",
    "tasks_board",
-   "team_inbox",
    "whatsapp_web"
   ],
   "gate": [
@@ -489,7 +486,6 @@
    "staff_performance",
    "staff_settings",
    "tasks_board",
-   "team_inbox",
    "tickets",
    "whatsapp_web"
   ],
@@ -530,7 +526,6 @@
    "subscriptions",
    "tagamoa_accounting",
    "tasks_board",
-   "team_inbox",
    "whatsapp_web"
   ],
   "gate": [
@@ -563,7 +558,6 @@
    "subscriptions",
    "tagamoa_accounting",
    "tasks_board",
-   "team_inbox",
    "tickets",
    "whatsapp_web"
   ],
@@ -594,7 +588,6 @@
    "sales_daqqi_schedule",
    "service_hub",
    "staff_performance",
-   "team_inbox",
    "whatsapp_web"
   ],
   "gate": [
@@ -617,7 +610,6 @@
    "staff_home",
    "staff_performance",
    "staff_settings",
-   "team_inbox",
    "tickets",
    "whatsapp_web"
   ],
@@ -650,7 +642,6 @@
    "subscriptions",
    "tagamoa_accounting",
    "tasks_board",
-   "team_inbox",
    "whatsapp_web"
   ],
   "gate": [
@@ -713,7 +704,6 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "team_inbox",
    "whatsapp_web"
   ],
   "gate": [
@@ -749,7 +739,6 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "team_inbox",
    "tickets",
    "whatsapp_web"
   ],
@@ -786,7 +775,6 @@
    "sales_daqqi_schedule",
    "service_hub",
    "staff_performance",
-   "team_inbox",
    "whatsapp_web"
   ],
   "gate": [
@@ -815,7 +803,6 @@
    "staff_home",
    "staff_performance",
    "staff_settings",
-   "team_inbox",
    "tickets",
    "whatsapp_web"
   ],
@@ -879,7 +866,6 @@
    "subscriptions",
    "tagamoa_accounting",
    "tasks_board",
-   "team_inbox",
    "whatsapp_web"
   ],
   "gate": [
@@ -902,7 +888,6 @@
    "subscriptions",
    "tagamoa_accounting",
    "tasks_board",
-   "team_inbox",
    "tickets",
    "whatsapp_web"
   ],
@@ -1012,7 +997,6 @@
    "tagamoa_stats",
    "tagamoa_team",
    "tasks_board",
-   "team_inbox",
    "whatsapp_web"
   ],
   "gate": [
@@ -1060,7 +1044,6 @@
    "tagamoa_stats",
    "tagamoa_team",
    "tasks_board",
-   "team_inbox",
    "tickets",
    "whatsapp_web"
   ],
@@ -1098,7 +1081,6 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "team_inbox",
    "whatsapp_web"
   ],
   "gate": [
@@ -1132,7 +1114,6 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
-   "team_inbox",
    "tickets",
    "whatsapp_web"
   ],

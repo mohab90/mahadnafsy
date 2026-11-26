@@ -376,18 +376,21 @@ test('a sheet\'s leads know their sheet, and removing the sheet can take the unt
 
 // ── the message screens and the collection officer's name (7 Oct) ───────────
 
-test('every rep has the inbox and «واتسابي», collection «واتسابي» only, whatever their grid says', () => {
+// 26 Nov 2026: the shared inbox has its own box, ticked per person («مفتوح لحازم ورودينا ودنيا وسما وشيماء فقط»); «واتسابي» still goes by the job.
+test('every rep has «واتسابي», collection too; the inbox only whoever holds its own box, whatever the job', () => {
   const { canUseChannel } = require('../constants/permissions');
   const narrowed = ['view_dashboard', 'view_leads', 'manage_leads'];
   const rep = { role: 'SALES', permissions_json: JSON.stringify(narrowed) };
+  const inboxRep = { role: 'SALES', permissions_json: JSON.stringify([...narrowed, 'use_team_inbox']) };
   const officer = { role: 'COLLECTION', permissions_json: JSON.stringify([...narrowed, 'manage_inbox']) };
   const support = { role: 'SUPPORT', permissions_json: JSON.stringify(['manage_inbox']) };
   const hr = { role: 'HR', permissions_json: JSON.stringify(['view_hr']) };
-  assert.equal(canUseChannel(rep, 'inbox'), true, 'Donia Wael, Rawan Tamer and Shimaa Abid had lost manage_inbox');
+  assert.equal(canUseChannel(rep, 'inbox'), false, 'a rep without the box no longer opens the inbox');
+  assert.equal(canUseChannel(inboxRep, 'inbox'), true);
   assert.equal(canUseChannel(rep, 'whatsapp'), true);
   assert.equal(canUseChannel(officer, 'inbox'), false);
   assert.equal(canUseChannel(officer, 'whatsapp'), true);
-  assert.equal(canUseChannel(support, 'inbox'), true);
+  assert.equal(canUseChannel(support, 'inbox'), false, 'manage_inbox opens tickets and refunds, not the inbox');
   assert.equal(canUseChannel(hr, 'inbox'), false);
   
   

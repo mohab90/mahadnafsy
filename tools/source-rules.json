@@ -20319,7 +20319,7 @@
    {
     "file": "api/lib/inboxThreads.js",
     "must": {
-     "source": "if \\(settings\\?\\.autoAssign\\) \\{\\s*const rep = await assignUnowned\\(db, tenantId, thread\\.id\\);",
+     "source": "if \\(thread && !thread\\.assigned_staff_id\\) \\{\\s*const rep = await assignUnowned\\(db, tenantId, thread\\.id\\);",
      "flags": ""
     }
    }

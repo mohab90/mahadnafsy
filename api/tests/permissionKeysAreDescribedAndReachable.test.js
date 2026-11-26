@@ -101,7 +101,8 @@ test('an account holding only one box is offered exactly the menu entries that b
     const viewer = lib.viewerOf({ isAdmin: false, role: 'other', serverPermissions: [key], canDelete: true, dataScope: 'all' });
     const offered = entries.filter(entry => lib.canOpenTab(viewer, entry.key)).map(entry => entry.key).sort();
     const expected = entries.filter(entry => {
-      if (entry.key === 'team_inbox') return key === 'manage_inbox';
+      // The inbox has its own box since 26 Nov 2026; «واتسابي» still goes by the job, else manage_inbox.
+      if (entry.key === 'team_inbox') return key === 'use_team_inbox';
       if (entry.key === 'whatsapp_web') return key === 'manage_inbox';
       const gate = lib.TAB_PERMISSION_MAP[entry.key];
       return gate === null || (Array.isArray(gate) ? gate : [gate]).includes(key);
@@ -190,7 +191,8 @@ test('the list given to a manager hides the five sections and keeps every other 
   assert.deepEqual(offered.filter(entry => entry.group === 'finance').map(entry => entry.key), ['orders'], 'in money only orders and payments');
   const kept = entries.filter(entry => ![...removed, 'finance'].includes(entry.group) && lib.canOpenTab(viewer('*'), entry.key)).map(entry => entry.key);
   const lost = kept.filter(key => !offered.some(entry => entry.key === key));
-  // Only what hangs on a key of the removed sections: recurring subscriptions (accounts) and the Dokki ratings.
-  assert.deepEqual(lost.sort(), ['ratings', 'subscriptions']);
+  // Only what hangs on a key of the removed sections: recurring subscriptions (accounts) and the Dokki ratings — and the inbox until its own box
+  // is ticked for him (26 Nov 2026: tools/grant-team-inbox.cjs).
+  assert.deepEqual(lost.sort(), ['ratings', 'subscriptions', 'team_inbox']);
   for (const key of HAZEM) assert.ok(KEYS.includes(key), `${key} is not a permission`);
 });

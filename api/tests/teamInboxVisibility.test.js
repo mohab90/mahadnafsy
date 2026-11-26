@@ -27,33 +27,38 @@ test('the default is the shared pool, and «own» always carries the automatic d
   assert.deepEqual(visibility.clean({ repVisibility: 'everything', autoAssign: 'yes' }), { repVisibility: 'pool', autoAssign: true, signReplies: false, triageStaffIds: [] }, 'an unknown mode is the pool');
 });
 
-test('a rep opens her own conversations; in the pool also the ones nobody has taken; in «own» nobody else\'s; the people who see everything open all', () => {
+// 26 Nov 2026, the owner: «حازم مدير مش هياخد رسايل لكن هيشوفهم كلهم … واللى خد رسايل التاني ميشوفهاش سواء واتس او ماسنجر او انستجرام».
+// An agent opens only the conversations handed to her, whatever the stored mode; the supervisors (owner, admin, manager) open all.
+test('an agent opens only her own conversations, in either mode; the supervisors open all', () => {
   const mine = { assigned_staff_id: 'rep1' };
   const colleagues = { assigned_staff_id: 'rep2' };
   const nobodys = { assigned_staff_id: null };
-  const may = (thread, settings, extra = {}) => visibility.mayOpenThread({ seesAll: false, me: 'rep1', thread, settings, ...extra });
-  assert.equal(may(mine, POOL), true);
-  assert.equal(may(nobodys, POOL), true);
-  assert.equal(may(colleagues, POOL), false);
-  assert.equal(may(mine, OWN), true);
-  assert.equal(may(nobodys, OWN), false, 'in «own» the ones nobody has are not a rep\'s');
-  assert.equal(may(colleagues, OWN), false);
-  assert.equal(may(nobodys, OWN, { me: null }), false, 'an account with no staff row is nobody\'s rep');
-  for (const thread of [mine, colleagues, nobodys]) {
-    assert.equal(may(thread, OWN, { seesAll: true }), true, 'the owner and the sales manager see all');
-    assert.equal(may(thread, POOL, { seesAll: true }), true);
+  for (const settings of [POOL, OWN]) {
+    const may = (thread, extra = {}) => visibility.mayOpenThread({ seesAll: false, me: 'rep1', thread, settings, ...extra });
+    assert.equal(may(mine), true);
+    assert.equal(may(colleagues), false, 'a colleague conversation is hers alone');
+    assert.equal(may(nobodys), false, 'a conversation nobody holds is not an agent one');
+    assert.equal(may(mine, { me: null }), false, 'an account with no staff row is no agent');
+    for (const thread of [mine, colleagues, nobodys]) assert.equal(may(thread, { seesAll: true }), true, 'the owner and Hazem see all');
   }
 });
 
-test('in «own» a rep has one list, whatever she asks for; managers keep all three', () => {
-  const view = (seesAll, requested, settings) => visibility.allowedView({ seesAll, requested, settings });
-  assert.equal(view(false, 'all', OWN), 'mine');
-  assert.equal(view(false, 'unassigned', OWN), 'mine');
-  assert.equal(view(false, 'all', POOL), 'all');
-  assert.equal(view(false, 'unassigned', POOL), 'unassigned');
-  assert.equal(view(true, 'unassigned', OWN), 'unassigned');
-  assert.equal(view(true, 'all', OWN), 'all');
-  assert.equal(view(true, 'nonsense', OWN), 'mine');
+test('an agent has one list, hers, whatever she asks for; the supervisors keep all three', () => {
+  const view = (seesAll, requested) => visibility.allowedView({ seesAll, requested, settings: POOL });
+  assert.equal(view(false, 'all'), 'mine');
+  assert.equal(view(false, 'unassigned'), 'mine');
+  assert.equal(view(true, 'unassigned'), 'unassigned');
+  assert.equal(view(true, 'all'), 'all');
+  assert.equal(view(true, 'nonsense'), 'mine');
+});
+
+test('a supervisor is the owner, the admin role or a manager — Hazem with his saved grid too; an agent is anyone else', () => {
+  const { isInboxSupervisor } = require('../lib/inboxAccess');
+  assert.equal(isInboxSupervisor(null, true), true, 'the owner');
+  assert.equal(isInboxSupervisor({ role: 'ADMIN' }), true);
+  assert.equal(isInboxSupervisor({ role: 'MANAGER', permissions_json: JSON.stringify(['use_team_inbox', 'view_leads']) }), true, 'Hazem');
+  assert.equal(isInboxSupervisor({ role: 'SALES', permissions_json: JSON.stringify(['use_team_inbox']) }), false);
+  assert.equal(isInboxSupervisor({ role: 'SUPPORT' }), false);
 });
 
 test('a reply carries the rep\'s first name only when the option is on', () => {
@@ -65,7 +70,15 @@ test('a reply carries the rep\'s first name only when the option is on', () => {
   assert.equal(visibility.signed('', 'منى', on), '', 'a template has no text to sign');
 });
 
-function threadDb({ existing = { id: 'th1', assigned_staff_id: null } } = {}) {
+// The staff table as the distribution reads it: two agents (one already busier), Hazem, and a rep without the box.
+const STAFF = [
+  { id: 'agentA', name: 'رودينا', role: 'SALES', permissions_json: JSON.stringify(['use_team_inbox']), open_threads: 3 },
+  { id: 'agentB', name: 'دنيا', role: 'SUPPORT', permissions_json: JSON.stringify(['use_team_inbox']), open_threads: 1 },
+  { id: 'hazem', name: 'حازم', role: 'MANAGER', permissions_json: JSON.stringify(['use_team_inbox']), open_threads: 0 },
+  { id: 'rep9', name: 'سيلز', role: 'SALES', permissions_json: JSON.stringify(['view_leads']), open_threads: 0 },
+];
+
+function threadDb({ existing = { id: 'th1', assigned_staff_id: null }, staff = STAFF } = {}) {
   const calls = [];
   return {
     calls,
@@ -73,6 +86,7 @@ function threadDb({ existing = { id: 'th1', assigned_staff_id: null } } = {}) {
       const flat = sql.replace(/\s+/g, ' ');
       calls.push({ sql: flat, params });
       if (/^SELECT id, assigned_staff_id FROM inbox_threads/.test(flat)) return [[existing]];
+      if (/FROM staff s WHERE/.test(flat)) return [staff];
       if (/^UPDATE inbox_threads SET assigned_staff_id=\?/.test(flat)) return [{ affectedRows: 1 }];
       if (/^SELECT id FROM inbox_threads/.test(flat)) return [[{ id: 'a' }, { id: 'b' }, { id: 'c' }]];
       return [{ affectedRows: 1 }];
@@ -80,52 +94,43 @@ function threadDb({ existing = { id: 'th1', assigned_staff_id: null } } = {}) {
   };
 }
 
-test('with the distribution on, a new conversation is given to the next rep and she is told; with it off, it waits to be taken', async () => {
-  const assignment = require('../lib/leadAssignment');
+test('a new conversation goes at once to the agent holding the fewest — never Hazem, never a rep without the box — and she is told', async () => {
   const notification = require('../lib/notification');
-  const original = { rep: assignment.getNextSalesRep, notify: notification.createNotification };
+  const original = notification.createNotification;
   const told = [];
-  assignment.getNextSalesRep = async () => ({ id: 'rep7', name: 'منى' });
   notification.createNotification = async (...args) => { told.push(args); };
   try {
-    visibility._cache.set('t1', { value: OWN, at: Date.now() });
-    const db = threadDb();
-    const made = await threads.upsertThread(db, { tenantId: 't1', platform: 'instagram', contactKey: 'ig:123' });
-    assert.equal(made.assigned_staff_id, 'rep7');
-    const update = db.calls.find(call => /^UPDATE inbox_threads SET assigned_staff_id=\?, assigned_at=NOW\(\) WHERE tenant_id=\? AND id=\? AND assigned_staff_id IS NULL/.test(call.sql));
-    assert.deepEqual(update.params, ['rep7', 't1', 'th1'], 'only a conversation still nobody\'s, and only in this tenant');
-    assert.equal(told[0][5], 'rep7');
-    assert.match(told[0][2], /انستجرام/);
-
-    visibility._cache.set('t1', { value: POOL, at: Date.now() });
-    const waiting = await threads.upsertThread(threadDb(), { tenantId: 't1', platform: 'messenger', contactKey: 'm1' });
-    assert.equal(waiting.assigned_staff_id, null);
-
-    // already owned: left alone, nobody asked
-    visibility._cache.set('t1', { value: OWN, at: Date.now() });
+    for (const settings of [POOL, OWN]) {
+      visibility._cache.set('t1', { value: settings, at: Date.now() });
+      told.length = 0;
+      const db = threadDb();
+      const made = await threads.upsertThread(db, { tenantId: 't1', platform: 'instagram', contactKey: 'ig:123' });
+      assert.equal(made.assigned_staff_id, 'agentB', 'whatever the stored mode says');
+      const update = db.calls.find(call => /^UPDATE inbox_threads SET assigned_staff_id=\?, assigned_at=NOW\(\) WHERE tenant_id=\? AND id=\? AND assigned_staff_id IS NULL/.test(call.sql));
+      assert.deepEqual(update.params, ['agentB', 't1', 'th1'], 'only a conversation still nobody holds, and only in this tenant');
+      assert.equal(told[0][5], 'agentB');
+      assert.match(told[0][2], /انستجرام/);
+    }
     told.length = 0;
-    const owned = await threads.upsertThread(threadDb({ existing: { id: 'th2', assigned_staff_id: 'rep1' } }), { tenantId: 't1', platform: 'whatsapp', contactKey: '2010' });
-    assert.equal(owned.assigned_staff_id, 'rep1');
+    const owned = await threads.upsertThread(threadDb({ existing: { id: 'th2', assigned_staff_id: 'agentA' } }), { tenantId: 't1', platform: 'whatsapp', contactKey: '2010' });
+    assert.equal(owned.assigned_staff_id, 'agentA', 'already owned: left alone');
     assert.equal(told.length, 0);
+    const waiting = await threads.upsertThread(threadDb({ staff: [STAFF[2], STAFF[3]] }), { tenantId: 't1', platform: 'messenger', contactKey: 'm1' });
+    assert.equal(waiting.assigned_staff_id, null, 'no agent: it waits for a supervisor');
   } finally {
-    assignment.getNextSalesRep = original.rep;
-    notification.createNotification = original.notify;
+    notification.createNotification = original;
     visibility._cache.clear();
   }
 });
 
-test('switching the distribution on gives out the open conversations nobody has, and stops when there is no rep to give them to', async () => {
-  const assignment = require('../lib/leadAssignment');
-  const original = assignment.getNextSalesRep;
-  let turn = 0;
-  assignment.getNextSalesRep = async () => (turn++ < 2 ? { id: `rep${turn}`, name: 'x' } : null);
-  try {
-    const db = threadDb();
-    assert.equal(await threads.distributeWaiting(db, 't1'), 2);
-    const select = db.calls.find(call => /^SELECT id FROM inbox_threads/.test(call.sql));
-    assert.match(select.sql, /status='open' AND assigned_staff_id IS NULL/);
-    assert.deepEqual(select.params, ['t1', 500]);
-  } finally { assignment.getNextSalesRep = original; }
+test('the waiting conversations are given out to the agents, and none when there is no agent', async () => {
+  const db = threadDb();
+  assert.equal(await threads.distributeWaiting(db, 't1'), 3);
+  const select = db.calls.find(call => /^SELECT id FROM inbox_threads/.test(call.sql));
+  assert.match(select.sql, /status='open' AND assigned_staff_id IS NULL/);
+  assert.deepEqual(select.params, ['t1', 500]);
+  assert.ok(db.calls.filter(call => /^UPDATE inbox_threads/.test(call.sql)).every(call => ['agentA', 'agentB'].includes(call.params[0])));
+  assert.equal(await threads.distributeWaiting(threadDb({ staff: [STAFF[2]] }), 't1'), 0, 'Hazem alone is no agent');
 });
 
 test('the inbox routes and the screen follow the setting, and only the people who see everything change it', () => {

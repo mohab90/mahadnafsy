@@ -93,6 +93,8 @@ for (const bar of bars) {
     // Their own profile and their own HR file: offered to everyone because
     // everyone can open them.
     if (allowed === EVERY_STAFF_MEMBER) continue;
+    // «صندوق الرسائل» is ticked per person, never brought by a job (26 Nov 2026): the bar offers it and shows it only to whoever holds it.
+    if (allowed.length === 1 && allowed[0] === 'use_team_inbox') continue;
     if (allowed === null) {
       findings.push({ role, key, label, why: 'the tab has no gate, so the sidebar would hide it' });
       continue;

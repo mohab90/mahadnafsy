@@ -120,6 +120,9 @@ const PERMISSIONS = Object.freeze({
   // «خدمة العملاء ← اللايفات» (19 Nov 2026): make, edit, announce and cancel lives.
   MANAGE_LIVES:             'manage_lives',
   // Messaging
+  // «صندوق الرسائل» (26 Nov 2026, the owner: «عاوز صندوق الرسايل يبقي مفتوح لحازم ورودينا ودنيا وسما وشيماء فقط»): the one key to the shared
+  // inbox, ticked per person on the permission screen. No job brings it; the owner and the admin hold everything.
+  USE_TEAM_INBOX:           'use_team_inbox',
   MANAGE_INBOX:             'manage_inbox',
   MANAGE_NOTIFICATIONS:     'manage_notifications',
   MANAGE_CHANNEL_SETTINGS:  'manage_channel_settings',
@@ -584,6 +587,8 @@ const DOKKI_WHATSAPP_ROLES = ['reception_daqqi', 'daqqi_manager'];
 // 3 Nov 2026, «زر واتسابي يظهر لموظفين الدقي ولخدمة العملاء والـ HR»: customer service and HR have it too, each on their own number.
 const WHATSAPP_ROLES = [...DOKKI_WHATSAPP_ROLES, 'support', 'hr'];
 function canUseChannel(staffRecord, channel) {
+  // The shared inbox goes by its own permission only (26 Nov 2026) — not by the job (every sales rep had it) nor by manage_inbox, which also opens refunds and tickets.
+  if (channel === 'inbox') return hasPermission(staffRecord, 'use_team_inbox');
   const role = String(staffRecord?.role || '').toLowerCase();
   if (role === 'sales') return true;
   if (role === 'collection') return channel === 'whatsapp';

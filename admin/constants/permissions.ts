@@ -104,6 +104,7 @@ export const PERMISSIONS = {
   MANAGE_SALES_TEAM:        'manage_sales_team',
   MANAGE_CERTIFICATES:      'manage_certificates',
   MANAGE_LIVES:             'manage_lives',
+  USE_TEAM_INBOX:           'use_team_inbox',
   MANAGE_INBOX:             'manage_inbox',
   MANAGE_NOTIFICATIONS:     'manage_notifications',
   MANAGE_CHANNEL_SETTINGS:  'manage_channel_settings',
@@ -183,7 +184,8 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   manage_sales_team:       'إدارة فريق المبيعات (التارجت والعروض)',
   manage_certificates:     'الشهادات (الأسعار والطلبات)',
   manage_lives:            'اللايفات (إضافة وتعديل وإلغاء وإشعار العملاء)',
-  manage_inbox:            'إدارة الرسائل الواردة',
+  use_team_inbox:          'صندوق الرسائل (واتساب الشركة وماسنجر)',
+  manage_inbox:            'إدارة مشاكل العملاء والتذاكر والاستردادات',
   manage_notifications:    'إدارة الإشعارات',
   manage_channel_settings: 'إعدادات قنوات التواصل',
   bulk_whatsapp:           'إرسال واتساب جماعي',
@@ -263,7 +265,7 @@ export const PERMISSION_CATEGORIES: { label: string; perms: PermissionKey[] }[] 
   },
   {
     label: 'المراسلات والإشعارات',
-    perms: ['manage_inbox', 'manage_notifications', 'manage_channel_settings', 'bulk_whatsapp'],
+    perms: ['use_team_inbox', 'manage_inbox', 'manage_notifications', 'manage_channel_settings', 'bulk_whatsapp'],
   },
   {
     label: 'إدارة الدقي',

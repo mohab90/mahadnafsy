@@ -52,11 +52,13 @@ async function call(method, path, { staffId, params = {}, query = {}, body = {},
   };
   await handler(method, path)({
     params, body, query, headers: {}, tenantId: TENANT, user: { uid: staffId },
-    staffRecord: { id: staffId, name: staffId, role: all ? 'admin' : 'sales', data_scope: all ? 'all' : null },
+    staffRecord: { id: staffId, name: staffId, role: all ? 'admin' : 'sales', data_scope: all ? 'all' : null, permissions_json: all ? null : AGENT_BOX },
     isSuperAdmin: false, ip: '127.0.0.1', get: () => undefined,
   }, res);
   return res;
 }
+// The reps hold «صندوق الرسائل» (26 Nov 2026): without it a rep cannot open the inbox nor be handed a conversation.
+const AGENT_BOX = JSON.stringify(['view_leads', 'manage_leads', 'use_team_inbox']);
 const thread = async contactKey => {
   const [[row]] = await pool.query('SELECT * FROM inbox_threads WHERE tenant_id=? AND contact_key=?', [TENANT, contactKey]);
   return row;
@@ -73,9 +75,9 @@ before(async () => {
   const channels = require('../../lib/messagingChannels');
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES
-       ('ti-rep-1', ?, 'سارة', 'ti1@example.test', '1019100001', 'SALES', 1, '2025-01-01'),
-       ('ti-rep-2', ?, 'أحمد', 'ti2@example.test', '1019100002', 'SALES', 1, '2025-01-01')`, [TENANT, TENANT]);
+    `INSERT INTO staff (id, tenant_id, name, email, phone, role, permissions_json, is_active, joined_at) VALUES
+       ('ti-rep-1', ?, 'سارة', 'ti1@example.test', '1019100001', 'SALES', ?, 1, '2025-01-01'),
+       ('ti-rep-2', ?, 'أحمد', 'ti2@example.test', '1019100002', 'SALES', ?, 1, '2025-01-01')`, [TENANT, AGENT_BOX, TENANT, AGENT_BOX]);
   await pool.query(
     `INSERT INTO leads (id, tenant_id, name, phone, source, status, hidden, assigned_sales_id, created_at)
      VALUES ('ti-lead', ?, 'منى', '01012340001', 'فيسبوك', 'new', 0, 'ti-rep-1', NOW())`, [TENANT]);
@@ -121,21 +123,16 @@ test('a message to the company number opens a conversation with the lead\'s own 
   assert.equal((await thread(LEAD_PHONE)).unread_count, 0, 'opening your own marks it read');
 });
 
-test('nobody\'s conversation is taken by whoever answers first; the reply carries Meta\'s ticks', { skip }, async () => {
+test('a conversation nobody owns is handed at once to the agent holding the fewest; the reply carries Meta\'s ticks', { skip }, async () => {
   await inbound.recordInboundMessage({
     tenantId: TENANT, providerMessageId: 'wa-in-2', from: CLIENT_PHONE, body: 'محتاجة الشهادة',
     timestamp: Math.floor(Date.now() / 1000),
   });
   const row = await thread(CLIENT_PHONE);
-  assert.equal(row.assigned_staff_id, null, 'a client with no CS is nobody\'s yet');
-  // Nobody's client is nobody's conversation for a rep (data scope); the people who see everything have it in their queue.
-  const hidden = await call('get', '/api/admin/team-inbox/threads', { staffId: 'ti-rep-2', query: { view: 'unassigned' } });
-  assert.equal(hidden.body.threads.length, 0);
-  assert.deepEqual((await call('get', '/api/admin/team-inbox/threads', { staffId: 'ti-boss', all: true, query: { view: 'unassigned' } })).body.threads.map(t => t.id), [row.id]);
-  // Once the client is hers, it is her conversation to answer — and answering it takes it.
-  await pool.query("UPDATE subscribers SET assigned_sales_id='ti-rep-2' WHERE id='ti-client'");
-  const queue = await call('get', '/api/admin/team-inbox/threads', { staffId: 'ti-rep-2', query: { view: 'unassigned' } });
-  assert.deepEqual(queue.body.threads.map(t => t.id), [row.id]);
+  assert.equal(row.assigned_staff_id, 'ti-rep-2', 'rep 1 already holds one conversation, rep 2 none');
+  // Hers alone: rep 1 does not see it; the people who see everything do.
+  assert.equal((await call('get', '/api/admin/team-inbox/threads', { staffId: 'ti-rep-1', query: { view: 'all' } })).body.threads.some(t => t.id === row.id), false);
+  assert.ok((await call('get', '/api/admin/team-inbox/threads', { staffId: 'ti-boss', all: true, query: { view: 'all' } })).body.threads.some(t => t.id === row.id));
 
   sent.length = 0;
   const reply = await call('post', '/api/admin/team-inbox/threads/:id/reply',
@@ -149,7 +146,7 @@ test('nobody\'s conversation is taken by whoever answers first; the reply carrie
   assert.equal(after.last_direction, 'OUT');
 
   const claim = await call('post', '/api/admin/team-inbox/threads/:id/claim', { staffId: 'ti-rep-1', params: { id: row.id } });
-  assert.equal(claim.statusCode, 404, 'a colleague\'s client is outside her scope, taken or not');
+  assert.equal(claim.statusCode, 404, 'a colleague\'s conversation does not exist for her');
 
   const [[out]] = await pool.query(
     "SELECT provider_message_id, delivery_status, thread_id, subscriber_id FROM communications WHERE tenant_id=? AND id=?",
@@ -222,7 +219,7 @@ test('a rep hands their conversation to a colleague, who is told', { skip }, asy
   assert.equal((await thread(LEAD_PHONE)).assigned_staff_id, 'ti-rep-2');
   const back = await call('post', '/api/admin/team-inbox/threads/:id/assign',
     { staffId: 'ti-rep-1', params: { id: row.id }, body: { staffId: 'ti-rep-1' } });
-  assert.equal(back.statusCode, 403, 'no longer theirs to move');
+  assert.equal(back.statusCode, 404, 'no longer theirs: it does not exist for them any more');
   const [[note]] = await pool.query(
     "SELECT COUNT(*) AS n FROM notifications WHERE tenant_id=? AND type='inbox'", [TENANT]);
   assert.ok(note.n >= 1);

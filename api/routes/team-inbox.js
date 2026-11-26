@@ -25,19 +25,19 @@ const inboxMedia = require('../lib/inboxMedia');
 const { toDialable } = require('../lib/phoneNumber');
 const { sendMessengerMessage, PLATFORM: SOCIAL } = require('../lib/messenger');
 const { getSendableChannel } = require('../lib/messagingChannels');
-const { distributeWaiting, isWindowOpen, recordOnThread, PLATFORMS } = require('../lib/inboxThreads');
+const { distributeWaiting, inboxStaff, isWindowOpen, recordOnThread, PLATFORMS } = require('../lib/inboxThreads');
 const { loadSettings: loadBotSettings } = require('../lib/inboxBot');
 const { createNotification } = require('../lib/notification');
-const { resolveDataScope } = require('../constants/permissions');
 const { allowedView, mayOpenThread, saveTeamInboxSettings, signed, teamInboxSettings } = require('../lib/teamInboxSettings');
-const { inboxAccess, threadScopeSql } = require('../lib/inboxAccess');
+const { inboxAccess, isInboxSupervisor, threadScopeSql } = require('../lib/inboxAccess');
 const { requireAuth, requireAdminOrStaff, requireChannel } = require('../middleware/auth');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
 const { canDelete, refusalMessage, resolveDeleteRights, REFUSAL_CODE } = require('../lib/deleteRights');
 
 const guard = [requireAuth, requireAdminOrStaff, requireChannel('inbox')];
 const me = req => req.staffRecord?.id || null;
-const seesAll = req => resolveDataScope(req.staffRecord, { isSuperAdmin: req.isSuperAdmin }) === 'all';
+// The supervisors (owner, admin, manager) see and manage the whole inbox; the agents their own conversations (lib/inboxAccess.js).
+const seesAll = req => isInboxSupervisor(req.staffRecord, req.isSuperAdmin);
 
 const TYPE = { whatsapp: 'WHATSAPP', messenger: 'MESSENGER', instagram: 'INSTAGRAM' };
 
@@ -232,6 +232,7 @@ router.post('/api/admin/team-inbox/threads/:id/assign', ...guard, async (req, re
         'SELECT id, name FROM staff WHERE tenant_id=? AND id=? AND is_active=1 AND deleted_at IS NULL LIMIT 1',
         [req.tenantId, staffId]);
       if (!target) throw refuse(404, 'الموظف مش موجود');
+      if (!(await inboxStaff(pool, req.tenantId)).some(row => row.id === target.id)) throw refuse(400, `${target.name} معندوش صلاحية صندوق الرسائل`);
     }
     await pool.query(
       'UPDATE inbox_threads SET assigned_staff_id=?, assigned_at=IF(? IS NULL, NULL, NOW()) WHERE tenant_id=? AND id=?',
@@ -557,11 +558,9 @@ router.delete('/api/admin/team-inbox/quick-replies/:id', ...guard, async (req, r
 /** Who a conversation can be handed to. */
 router.get('/api/admin/team-inbox/agents', ...guard, async (req, res) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT id, name, role FROM staff
-        WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL ORDER BY name LIMIT 500`,
-      [req.tenantId]);
-    res.json(rows);
+    // Only the people who may open the inbox (26 Nov 2026): a conversation handed to anyone else would sit where nobody can read it.
+    const rows = await inboxStaff(pool, req.tenantId);
+    res.json(rows.map(({ id, name, role }) => ({ id, name, role })).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar')));
   } catch (error) { fail(res, error, '[team-inbox agents]'); }
 });
 

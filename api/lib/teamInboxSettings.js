@@ -53,15 +53,15 @@ async function saveTeamInboxSettings(tenantId, patch, { actorId = null, db = poo
  * May this person open this conversation? `seesAll` is the data scope «everything»; `me` the rep's staff id; the thread's
  * assigned_staff_id says whose it is (null: nobody's).
  */
-function mayOpenThread({ seesAll, me, thread, settings }) {
+// An agent opens only the conversations handed to her, whatever the stored visibility mode says (26 Nov 2026, lib/inboxAccess.js).
+function mayOpenThread({ seesAll, me, thread }) {
   if (seesAll) return true;
-  if (settings?.repVisibility === 'own') return Boolean(me) && thread.assigned_staff_id === me;
-  return !thread.assigned_staff_id || thread.assigned_staff_id === me;
+  return Boolean(me) && thread.assigned_staff_id === me;
 }
 
 /** The list a rep may ask for: in «own» there is only «mine». */
-function allowedView({ seesAll, requested, settings }) {
-  if (!seesAll && settings?.repVisibility === 'own') return 'mine';
+function allowedView({ seesAll, requested }) {
+  if (!seesAll) return 'mine';
   return ['mine', 'unassigned', 'all'].includes(requested) ? requested : 'mine';
 }
 

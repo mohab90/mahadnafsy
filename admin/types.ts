@@ -386,6 +386,7 @@ export type StaffPermission =
   | 'manage_certificates'
   | 'manage_lives'
   // Messaging & inbox
+  | 'use_team_inbox'
   | 'manage_inbox'
   | 'manage_notifications'
   | 'manage_channel_settings'

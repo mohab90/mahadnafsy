@@ -63,22 +63,18 @@ test('a sales offer reaches the reps, and the inbox bot\'s hand-over the inbox t
   }
 });
 
-test('the bot hands a conversation to the rep who owns its lead before the whole team', async () => {
+// 26 Nov 2026: the agent holding the conversation is told, else the supervisors — never the lead's sales rep, who cannot open the inbox.
+test('the bot hands a conversation to the agent who holds it, else to the supervisors, never to every rep', async () => {
   const notification = require('../lib/notification');
   const sent = [];
   const original = notification.createNotification;
   notification.createNotification = async (...args) => { sent.push(args); };
   try {
     const { handOff } = require('../lib/inboxBot');
-    // The lead's rep is told; with no owner, the people who triage (everyone whose scope is «everything», plus the named ones) — never a broadcast.
-    const db = { query: async sql => {
-      if (/FROM leads WHERE/.test(sql)) return [[{ assigned_sales_id: 'rep-1', assigned_cs_id: null }]];
-      if (/is_active=1 AND deleted_at IS NULL AND id IN/.test(sql)) return [[{ id: 'rep-1' }]];
-      return [{ affectedRows: 1 }];
-    } };
-    await handOff(db, 't', { id: 'th-1', lead_id: 'lead-1', assigned_staff_id: null }, 'سؤال');
+    const db = { query: async () => [{ affectedRows: 1 }] };
+    await handOff(db, 't', { id: 'th-1', lead_id: 'lead-1', assigned_staff_id: 'agent-1' }, 'سؤال');
     assert.equal(sent[0][0], 'inbox');
-    assert.equal(sent[0][5], 'rep-1');
+    assert.equal(sent[0][5], 'agent-1');
     sent.length = 0;
     const orphan = { query: async sql => {
       if (/FROM leads WHERE/.test(sql)) return [[]];

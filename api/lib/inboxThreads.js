@@ -39,6 +39,9 @@ async function upsertThread(db, {
   if (!PLATFORMS.includes(platform)) throw new Error(`unknown platform ${platform}`);
   const key = String(contactKey || '').slice(0, 64);
   if (!key) throw new Error('contact key is required');
+  // The lead's or client's own rep keeps their conversation only when they are an inbox agent (26 Nov 2026): a rep without «صندوق الرسائل»,
+  // or a supervisor, would hold a conversation no agent can see — it goes to the distribution below instead.
+  if (ownerStaffId && !(await inboxStaff(db, tenantId).catch(() => [])).some(row => row.id === ownerStaffId)) ownerStaffId = null;
   await db.query(
     `INSERT INTO inbox_threads
        (id, tenant_id, platform, contact_key, channel_id, lead_id, subscriber_id, contact_name,
@@ -57,15 +60,13 @@ async function upsertThread(db, {
   const [[thread]] = await db.query(
     'SELECT id, assigned_staff_id FROM inbox_threads WHERE tenant_id=? AND platform=? AND contact_key=? LIMIT 1',
     [tenantId, platform, key]);
-  // With the automatic distribution on («own» visibility needs it), a conversation nobody owns is given to a rep now, by the lead round-robin.
+  // A conversation nobody owns is handed to an agent at once (26 Nov 2026): an agent sees only what she holds, so one left unassigned would
+  // reach no agent at all.
   if (thread && !thread.assigned_staff_id) {
-    const settings = await require('./teamInboxSettings').teamInboxSettings(tenantId, db).catch(() => null);
-    if (settings?.autoAssign) {
-      const rep = await assignUnowned(db, tenantId, thread.id);
-      if (rep) {
-        thread.assigned_staff_id = rep.id;
-        require('./notification').createNotification('inbox', 'محادثة جديدة ليكي', `محادثة جديدة على ${PLATFORM_LABEL[platform] || platform}`, { threadId: thread.id }, tenantId, rep.id).catch(() => {});
-      }
+    const rep = await assignUnowned(db, tenantId, thread.id);
+    if (rep) {
+      thread.assigned_staff_id = rep.id;
+      require('./notification').createNotification('inbox', 'محادثة جديدة ليكي', `محادثة جديدة على ${PLATFORM_LABEL[platform] || platform}`, { threadId: thread.id }, tenantId, rep.id).catch(() => {});
     }
   }
   return thread;
@@ -73,9 +74,26 @@ async function upsertThread(db, {
 
 const PLATFORM_LABEL = { whatsapp: 'واتساب', messenger: 'ماسنجر', instagram: 'انستجرام' };
 
-/** Give a conversation nobody has to a rep, by the same round-robin that distributes leads. Null when there is no rep to give it to. */
+/** The active staff who may open the shared inbox (the «صندوق الرسائل» permission, 26 Nov 2026), each with the open conversations they hold. */
+async function inboxStaff(db, tenantId) {
+  const { canUseChannel } = require('../constants/permissions');
+  const [rows] = await db.query(
+    `SELECT s.id, s.name, s.role, s.permissions_json,
+            (SELECT COUNT(*) FROM inbox_threads t WHERE t.tenant_id = s.tenant_id AND t.assigned_staff_id = s.id AND t.status = 'open') AS open_threads
+       FROM staff s WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL`, [tenantId]);
+  // Supervisors (owner, admin, manager — Hazem) watch every conversation and are never handed one.
+  const { isInboxSupervisor } = require('./inboxAccess');
+  return rows.filter(row => canUseChannel(row, 'inbox') && !isInboxSupervisor(row));
+}
+
+/**
+ * Give a conversation nobody has to whoever holds the fewest open ones among the staff who may open the inbox. It went by the sales
+ * round-robin, which handed conversations to reps who cannot open the inbox since it became a permission of its own (26 Nov 2026).
+ * Null when nobody may.
+ */
 async function assignUnowned(db, tenantId, threadId) {
-  const rep = await require('./leadAssignment').getNextSalesRep(tenantId, db, { lead: { source: 'inbox', courseIds: [] } }).catch(() => null);
+  const people = await inboxStaff(db, tenantId).catch(() => []);
+  const rep = people.sort((a, b) => Number(a.open_threads) - Number(b.open_threads) || String(a.id).localeCompare(String(b.id)))[0] || null;
   if (!rep) return null;
   const [taken] = await db.query(
     'UPDATE inbox_threads SET assigned_staff_id=?, assigned_at=NOW() WHERE tenant_id=? AND id=? AND assigned_staff_id IS NULL',
@@ -119,4 +137,4 @@ async function recordOnThread(db, { tenantId, threadId, communicationId, directi
   }
 }
 
-module.exports = { PLATFORMS, REPLY_WINDOW_MS, isWindowOpen, upsertThread, recordOnThread, assignUnowned, distributeWaiting };
+module.exports = { PLATFORMS, REPLY_WINDOW_MS, isWindowOpen, upsertThread, recordOnThread, assignUnowned, distributeWaiting, inboxStaff };

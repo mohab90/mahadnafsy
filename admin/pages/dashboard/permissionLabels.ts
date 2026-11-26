@@ -56,7 +56,8 @@ export const PERMISSION_LABELS: Record<StaffPermission, string> = {
   manage_lives: 'اللايفات (إضافة وتعديل وإلغاء وإشعار العملاء)',
   manage_sales_team: 'إدارة فريق المبيعات (التارجت والعروض)',
   // Messaging & inbox
-  manage_inbox: 'إدارة صندوق الوارد والمحادثات',
+  use_team_inbox: 'صندوق الرسائل (واتساب الشركة وماسنجر)',
+  manage_inbox: 'إدارة مشاكل العملاء والتذاكر والاستردادات',
   manage_notifications: 'إدارة الإشعارات',
   manage_channel_settings: 'إعدادات قنوات التواصل',
   bulk_whatsapp: 'إرسال واتساب جماعي',
