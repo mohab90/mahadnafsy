@@ -9,9 +9,9 @@ import { TabErrorBoundary } from '../../../shared/ui/TabErrorBoundary';
 import type { TabKey } from './navigation';
 import type { NotifyFn } from '../../types';
 import { TeamReportPanel } from './tabs/reports/TeamReportPanel';
-import TeamHubPage from './tabs/management/TeamHubPage';
+import CxReportPage from './tabs/reports/CxReportPage';
+import HrReportPage from './tabs/reports/HrReportPage';
 import { usePhysicalBranch } from '../../lib/physicalBranch';
-import { useAccess } from '../../hooks/useAccess';
 import { DokkiWeeklyPanel } from './tabs/daqqi/DokkiWeeklyPanel';
 import { useSiteData } from '../../context/SiteDataContext';
 import {
@@ -27,7 +27,6 @@ import {
   TeamInboxTab,
   ServiceHubTab,
   DaqqiAttendanceTab,
-  CxTeamTab,
   FinancialBranchTab,
   FinancialReportsHub,
   HrTab,
@@ -73,20 +72,6 @@ const spinnerClassByTone: Record<NonNullable<NotifyTabEntry['spinner']>, string>
   amber: 'border-amber-500',
 };
 
-// Each team's daily report opens its team's screen, as the sales team's does.
-// The team report answers manage_sales_team and view_perf_cx only (api/routes/misc/teamHub.js); the figures below it answer manage_inbox too, so an
-// account with that alone, the accountant's among them, sees the figures and not a refused report.
-function CxTeamWithReport({ notify }: { notify: NotifyFn }) {
-  const { can } = useAccess();
-  const readsTeamReport = can('manage_sales_team') || can('view_perf_cx');
-  return (
-    <div className="space-y-6">
-      {readsTeamReport && <TeamHubPage dept="support" />}
-      <CxTeamTab notify={notify} />
-    </div>
-  );
-}
-
 // «فريق وتقارير الموارد البشرية» (18 Nov 2026): the same team page as every department, one switch away from the HR system, which stays what the page opens on.
 function HrWithTeamPage({ notify }: { notify: NotifyFn }) {
   const [view, setView] = React.useState<'system' | 'team'>('system');
@@ -97,7 +82,7 @@ function HrWithTeamPage({ notify }: { notify: NotifyFn }) {
           <button key={key} type="button" onClick={() => setView(key)} className={`rounded-xl px-3 py-1.5 text-xs font-bold ${view === key ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>{label}</button>
         ))}
       </div>
-      {view === 'team' ? <TeamHubPage dept="hr" /> : <HrTab notify={notify} />}
+      {view === 'team' ? <HrReportPage notify={notify} /> : <HrTab notify={notify} />}
     </div>
   );
 }
@@ -132,7 +117,7 @@ const notifyTabs: NotifyTabEntry[] = [
   { key: 'nps_dashboard', Component: NpsDashboardTab, spinner: 'primary' },
   // One page for the team and the reports (17 Nov 2026); «daqqi_reports» stays as an old address of the same page (notifications, bookmarks).
   { key: 'daqqi_team', Component: DokkiTeamAndReportsTab, spinner: 'primary' },
-  { key: 'cx_team', Component: CxTeamWithReport, spinner: 'primary' },
+  { key: 'cx_team', Component: CxReportPage, spinner: 'primary' },
   { key: 'daqqi_accounting', Component: FinancialBranchTab, branchFilter: 'daqqi', spinner: 'emerald' },
   { key: 'daqqi_stats', Component: DaqqiStatsWithAttendance, spinner: 'blue' },
   { key: 'daqqi_reports', Component: DokkiTeamAndReportsTab, spinner: 'blue' },
