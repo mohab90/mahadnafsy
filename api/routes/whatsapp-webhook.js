@@ -9,6 +9,7 @@ const {
 } = require('../lib/whatsappInbound');
 const { channelByExternalId } = require('../lib/messagingChannels');
 const { whatsappWebhookLimiter } = require('../middleware/rateLimits');
+const metaWebhook = require('../lib/metaWebhook');
 const logger = require('../lib/logger');
 
 const router = express.Router();
@@ -19,24 +20,17 @@ function safeEqual(left, right) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-router.get('/api/webhooks/whatsapp/meta', whatsappWebhookLimiter, (req, res) => {
-  let token = '';
-  try { token = resolveSecret('WHATSAPP_WEBHOOK_VERIFY_TOKEN'); } catch (_) {}
-  const verified = req.query['hub.mode'] === 'subscribe'
-    && token
-    && safeEqual(req.query['hub.verify_token'], token);
-  if (!verified) return res.sendStatus(403);
-  return res.status(200).send(String(req.query['hub.challenge'] || ''));
+// The verify token and the app secret are the ones «قنوات المراسلة» shows and keeps (lib/metaWebhook.js), the .env ones still counting.
+router.get('/api/webhooks/whatsapp/meta', whatsappWebhookLimiter, async (req, res) => {
+  const challenge = await metaWebhook.answerSubscription(req.query, req.tenantId).catch(() => null);
+  if (challenge === null) return res.sendStatus(403);
+  return res.status(200).send(challenge);
 });
 
 router.post('/api/webhooks/whatsapp/meta', whatsappWebhookLimiter, async (req, res) => {
-  let appSecret = '';
-  try { appSecret = resolveSecret('WHATSAPP_APP_SECRET'); } catch (_) {}
-  if (!appSecret) return res.status(503).json({ error: 'WhatsApp webhook secret is not configured' });
-  const expected = `sha256=${crypto.createHmac('sha256', appSecret).update(req.rawBody || Buffer.alloc(0)).digest('hex')}`;
-  if (!safeEqual(req.headers['x-hub-signature-256'], expected)) {
-    return res.status(401).json({ error: 'Invalid WhatsApp webhook signature' });
-  }
+  const signature = await metaWebhook.checkSignature(req.rawBody, req.headers['x-hub-signature-256'], req.tenantId);
+  if (signature === 'no-secret') return res.status(503).json({ error: 'WhatsApp webhook secret is not configured' });
+  if (signature !== 'ok') return res.status(401).json({ error: 'Invalid WhatsApp webhook signature' });
 
   try {
     // The number a change was sent to says whose it is: one Meta app can carry

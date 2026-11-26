@@ -130,7 +130,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_settings": {
     "read": 8,
-    "write": 26
+    "write": 27
   },
   "manage_staff": {
     "read": 1,

@@ -25,7 +25,8 @@ const { verifyMessengerCredentials } = require('../lib/messenger');
 const { verifyWapilot, listWapilotInstances } = require('../lib/whatsappWapilot');
 const { toDialable } = require('../lib/phoneNumber');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
-const { FULL_ACCESS_ROLES } = require('../constants/permissions');
+const { FULL_ACCESS_ROLES, hasPermission } = require('../constants/permissions');
+const metaWebhook = require('../lib/metaWebhook');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
 
 const manage = [requireAuth, requireAdminOrStaff, requirePermission('manage_settings')];
@@ -117,17 +118,25 @@ router.get('/api/admin/messaging/channels/health', ...view, async (req, res) => 
     const [rows] = await pool.query(
       `SELECT channel_id, MAX(created_at) AS last_at, SUM(created_at >= NOW() - INTERVAL 7 DAY) AS week
          FROM communications WHERE tenant_id = ? AND direction = 'IN' AND channel_id IS NOT NULL GROUP BY channel_id`, [req.tenantId]);
+    // The app secret and the verify token live in «قنوات المراسلة» now (lib/metaWebhook.js); the .env ones still count. The token itself is
+    // shown only to whoever may change the settings, to copy into Meta.
+    const meta = await metaWebhook.webhookSettings(req.tenantId);
+    const mayManage = Boolean(req.isSuperAdmin) || hasPermission(req.staffRecord, 'manage_settings');
+    const appSecret = meta.appSecret || has('WHATSAPP_APP_SECRET');
     res.json({
       webhooks: {
-        whatsapp: { url: `${origin}/api/webhooks/whatsapp/meta`, appSecret: has('WHATSAPP_APP_SECRET'), verifyToken: has('WHATSAPP_WEBHOOK_VERIFY_TOKEN') },
-        messenger: {
-          url: `${origin}/api/webhooks/messenger`,
-          appSecret: has('MESSENGER_APP_SECRET') || has('WHATSAPP_APP_SECRET'), verifyToken: has('MESSENGER_WEBHOOK_VERIFY_TOKEN'),
-        },
+        whatsapp: { url: `${origin}/api/webhooks/whatsapp/meta`, appSecret, verifyToken: Boolean(meta.verifyToken) },
+        messenger: { url: `${origin}/api/webhooks/messenger`, appSecret: appSecret || has('MESSENGER_APP_SECRET'), verifyToken: Boolean(meta.verifyToken) },
       },
+      meta: mayManage ? { verifyToken: meta.verifyToken, appSecretTail: meta.appSecretTail, appSecretInScreen: meta.appSecretInScreen } : null,
       channels: Object.fromEntries(rows.map(row => [row.channel_id, { lastInboundAt: row.last_at, inboundThisWeek: Number(row.week) || 0 }])),
     });
   } catch (error) { fail(res, error, 'channel health failed'); }
+});
+
+// The Meta app's secret (Settings ← Basic of the app the number and the page are subscribed to), typed once here; '' removes it.
+router.put('/api/admin/messaging/meta-app-secret', ...manage, async (req, res) => {
+  try { res.json(await metaWebhook.saveAppSecret(req.tenantId, req.body?.appSecret)); } catch (error) { fail(res, error, 'meta app secret save failed'); }
 });
 
 router.post('/api/admin/messaging/channels', ...manage, async (req, res) => {

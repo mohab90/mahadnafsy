@@ -1,8 +1,8 @@
 import { Fragment } from 'react';
 import { Radio, Plus, Loader2, Building2, User } from 'lucide-react';
-import { copyText } from '../../../../../shared/copyText';
 import { AddChannelForm } from './channels/AddChannelForm';
 import { ChannelRow } from './channels/ChannelRow';
+import { MetaReceivingSetup } from './channels/MetaReceivingSetup';
 import { useMessagingChannels } from './channels/useMessagingChannels';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -46,25 +46,7 @@ export function MessagingChannelsPanel({ notify }: { notify: NotifyFn }) {
         <p>• <b>رقم الأكواد والإشعارات (OTP):</b> القناة اللي عليها علامة «الافتراضية» تحت. سيبها لرقم الأكواد (01200400031) ومتغيّرهاش غير لو عايز تنقل الأكواد لرقم تاني.</p>
       </div>
 
-      {health && (
-        <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3 text-sm">
-          <p className="font-bold text-gray-800">استقبال الرسائل في الصندوق</p>
-          <p className="text-xs text-gray-500">القناة «متصلة» معناها إن التوكن سليم للإرسال. عشان الرسايل توصل للصندوق لازم ميتا تعرف تبعت لعنوان الـ Webhook ده، والسيرفر يكون معاه الأسرار.</p>
-          {([['whatsapp', 'واتساب Cloud API'], ['messenger', 'ماسنجر وانستجرام']] as const).map(([key, label]) => {
-            const item = health.webhooks[key];
-            return (
-              <div key={key} className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="w-28 shrink-0 font-bold text-gray-700">{label}</span>
-                <code className="rounded bg-gray-50 px-2 py-1 font-mono" dir="ltr">{item.url}</code>
-                <button type="button" onClick={() => { void copyText(item.url).then(() => notify('success', 'اتنسخ العنوان')); }}
-                  className="rounded-lg bg-teal-50 px-2 py-1 font-bold text-teal-700 hover:bg-teal-100">نسخ</button>
-                <span className={item.appSecret ? 'text-emerald-700' : 'text-red-600'}>{item.appSecret ? '✓ App Secret' : '✗ App Secret مش متحط على السيرفر'}</span>
-                <span className={item.verifyToken ? 'text-emerald-700' : 'text-red-600'}>{item.verifyToken ? '✓ Verify Token' : '✗ Verify Token مش متحط على السيرفر'}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {health && <MetaReceivingSetup health={health} notify={notify} onSaveSecret={m.saveAppSecret} />}
 
       {showAdd && (
         <AddChannelForm draft={m.draft} setDraft={m.setDraft} wapilotInstances={m.wapilotInstances} busyId={m.busyId}

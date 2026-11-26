@@ -13,6 +13,8 @@ type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 export type ChannelHealth = {
   webhooks: Record<'whatsapp' | 'messenger', { url: string; appSecret: boolean; verifyToken: boolean }>;
   channels: Record<string, { lastInboundAt: string | null; inboundThisWeek: number }>;
+  /** What Meta must be given, for whoever may change the settings (api/lib/metaWebhook.js); null for the others. */
+  meta: { verifyToken: string; appSecretTail: string | null; appSecretInScreen: boolean } | null;
 };
 
 export function useMessagingChannels(notify: NotifyFn) {
@@ -89,10 +91,18 @@ export function useMessagingChannels(notify: NotifyFn) {
   const test = (channel: MessagingChannel) => act(channel.id, () => mysqlAdmin.testMessagingChannel(channel.id), testOkMessage(channel));
   const makeDefault = (channel: MessagingChannel) => act(channel.id, () => mysqlAdmin.setDefaultMessagingChannel(channel.id), 'أصبحت القناة الافتراضية');
   const toggleActive = (channel: MessagingChannel) => act(channel.id, () => mysqlAdmin.updateMessagingChannel(channel.id, { isActive: channel.is_active === 0 }), toggleOkMessage(channel));
+  /** Saves the Meta app's secret typed in the receiving box, then reads the health again. */
+  const saveAppSecret = async (appSecret: string) => {
+    try {
+      await mysqlAdmin.adminPut('/admin/messaging/meta-app-secret', { appSecret });
+      notify('success', appSecret ? 'اتحفظ الـ App Secret' : 'اتشال الـ App Secret');
+      await load();
+    } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر الحفظ'); }
+  };
   const remove = (channel: MessagingChannel) => act(channel.id, () => mysqlAdmin.deleteMessagingChannel(channel.id), 'تم حذف القناة');
 
   return {
     loading, busyId, showAdd, setShowAdd, wapilotInstances, editId, edit, setEdit, health, draft, setDraft, company, staff,
-    add, loadWapilotInstances, saveEdit, toggleEdit, test, makeDefault, toggleActive, remove,
+    add, loadWapilotInstances, saveEdit, toggleEdit, test, makeDefault, toggleActive, remove, saveAppSecret,
   };
 }
