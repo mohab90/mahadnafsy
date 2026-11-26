@@ -2,6 +2,7 @@ import type { ReactNode, RefObject } from 'react';
 import { BookmarkPlus, Clock, FileText, Loader2, Paperclip, Send, Smile, X } from 'lucide-react';
 import type { NotifyFn } from '../../../../../types';
 import { SuggestReplyButton } from '../../../../../components/WhatsAppChatTools';
+import { VoiceNoteButton } from '../../../../../components/VoiceNoteButton';
 import { ATTACH_ACCEPT, COMPOSER_ICON, EMOJIS, type Attachment, type Chat, type Template } from './waTypes';
 
 type Props = {
@@ -61,7 +62,7 @@ export default function ComposerBar(props: Props) {
       {attachment && (
         <div className="flex items-center gap-2 border-t border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-700">
           <Paperclip size={14} className="shrink-0 text-gray-500" />
-          <span className="min-w-0 flex-1 truncate font-semibold">{attachment.fileName}</span>
+          <span className="min-w-0 flex-1 truncate font-semibold">{attachment.voice ? '🎤 رسالة صوتية جاهزة للإرسال' : attachment.fileName}</span>
           <span className="shrink-0 text-gray-400">{Math.max(1, Math.round(attachment.size / 1024))} ك.ب</span>
           <button type="button" onClick={() => setAttachment(null)} aria-label="شيل المرفق" className="rounded-full p-1 text-gray-500 hover:bg-gray-200"><X size={14} /></button>
         </div>
@@ -79,6 +80,7 @@ export default function ComposerBar(props: Props) {
           className={`${COMPOSER_ICON} ${showEmoji ? 'bg-green-100 text-green-700' : 'text-gray-500 hover:bg-gray-200'}`}><Smile size={20} /></button>
         <button type="button" onClick={() => fileInput.current?.click()} disabled={disabled} title="إرفاق صورة أو ملف" aria-label="إرفاق صورة أو ملف"
           className={`${COMPOSER_ICON} text-gray-500 hover:bg-gray-200 disabled:opacity-40`}><Paperclip size={20} /></button>
+        <VoiceNoteButton disabled={disabled} className={COMPOSER_ICON} onRecorded={note => setAttachment(note)} onError={message => notify('error', message)} />
         <button type="button" onClick={() => setShowTemplates(value => !value)} title="قوالب جاهزة" aria-label="قوالب جاهزة" aria-expanded={showTemplates}
           className={`${COMPOSER_ICON} ${showTemplates ? 'bg-green-100 text-green-700' : 'text-gray-500 hover:bg-gray-200'}`}><FileText size={20} /></button>
         {active && <SuggestReplyButton jid={active.jid} disabled={disabled} notify={notify} onReply={reply => setDraft(reply)} />}

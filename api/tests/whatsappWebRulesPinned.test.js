@@ -30,8 +30,10 @@ test('a send goes to the open chat or to the typed number, with the file as base
   assert.equal(rules.nothingToSend('   ', null), true);
   assert.equal(rules.nothingToSend('', file), false, 'a file alone is a message');
   assert.equal(rules.nothingToSend('hi', null), false);
-  assert.equal(rules.fileTooBig(5 * 1024 * 1024), false, '5 MB exactly is allowed');
-  assert.equal(rules.fileTooBig(5 * 1024 * 1024 + 1), true);
+  // 7 MB since 26 Nov 2026 (api/lib/inboxMedia.js): a voice note, a short video or a phone photo fits.
+  assert.equal(rules.fileTooBig(7 * 1024 * 1024), false, '7 MB exactly is allowed');
+  assert.equal(rules.fileTooBig(7 * 1024 * 1024 + 1), true);
+  assert.deepEqual(rules.sendBody({ jid: 'j1' }, null, '', { ...file, voice: true }).media.voice, true, 'a recorded voice note says so');
   assert.equal(rules.fileTooBig(0), false);
 });
 

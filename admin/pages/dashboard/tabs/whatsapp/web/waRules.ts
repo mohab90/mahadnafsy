@@ -15,7 +15,7 @@ export function chatsQuery(search: string, filter: string): string {
 export function sendBody(target: { jid: string } | null, newPhone: string | null, text: string, attachment: Attachment | null) {
   return {
     ...(target ? { jid: target.jid } : { phone: newPhone }), text,
-    ...(attachment ? { media: { fileName: attachment.fileName, mimeType: attachment.mimeType, base64: attachment.base64 } } : {}),
+    ...(attachment ? { media: { fileName: attachment.fileName, mimeType: attachment.mimeType, base64: attachment.base64, ...(attachment.voice ? { voice: true } : {}) } } : {}),
   };
 }
 

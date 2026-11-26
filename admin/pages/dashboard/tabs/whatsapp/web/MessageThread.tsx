@@ -1,9 +1,9 @@
-import type { RefObject } from 'react';
+import { memo, type RefObject } from 'react';
 import Ticks from './Ticks';
 import { timeOf, type Message } from './waTypes';
 
-/** The messages of the open chat, newest at the bottom; a message typed on the phone says so. */
-export default function MessageThread({ messages, bottom }: { messages: Message[]; bottom: RefObject<HTMLDivElement | null> }) {
+/** The messages of the open chat, newest at the bottom; a message typed on the phone says so. Drawn again only when they change. */
+export default memo(function MessageThread({ messages, bottom }: { messages: Message[]; bottom: RefObject<HTMLDivElement | null> }) {
   return (
     <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto bg-[#efeae2] px-4 py-3">
       {messages.map(message => (
@@ -20,4 +20,4 @@ export default function MessageThread({ messages, bottom }: { messages: Message[
       <div ref={bottom} />
     </div>
   );
-}
+});

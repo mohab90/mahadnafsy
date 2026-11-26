@@ -169,8 +169,8 @@ test('an attachment goes out as an image or a document with its caption, is stor
   const [[stored]] = await pool.query("SELECT kind, sent_by_system FROM wa_web_messages WHERE tenant_id=? AND wa_id='MEDIA-2'", [TENANT]);
   assert.deepEqual([stored.kind, stored.sent_by_system], ['document', 1]);
 
-  const big = await call('post', '/api/staff/whatsapp-web/send', { staffId: 'wa-rep-1', body: { jid: LEAD_JID, media: { fileName: 'big.pdf', mimeType: 'application/pdf', base64: Buffer.alloc(6 * 1024 * 1024).toString('base64') } } });
-  assert.equal(big.statusCode, 400);
+  const big = await call('post', '/api/staff/whatsapp-web/send', { staffId: 'wa-rep-1', body: { jid: LEAD_JID, media: { fileName: 'big.pdf', mimeType: 'application/pdf', base64: Buffer.alloc(8 * 1024 * 1024).toString('base64') } } });
+  assert.equal(big.statusCode, 400, 'past the 7 MB cap (lib/inboxMedia.js)');
   const odd = await call('post', '/api/staff/whatsapp-web/send', { staffId: 'wa-rep-1', body: { jid: LEAD_JID, media: { fileName: 'run.exe', mimeType: 'application/x-msdownload', base64: png } } });
   assert.equal(odd.statusCode, 400);
   assert.equal(sent.length, 2, 'the refused ones were never sent');

@@ -1,16 +1,16 @@
 import { useRef, useState } from 'react';
-import type { NotifyFn } from '../../../../../types';
 import type { Attachment } from './waTypes';
 import { fileTooBig } from './waRules';
 
-/** The file waiting to be sent with the next message: read as base64, refused above 5 MB. */
-export function useWaAttachment(notify: NotifyFn) {
+/** The file waiting to be sent with the next message: read as base64, refused above 7 MB. */
+// Only «error» is used, so any screen's notify fits (the inbox's also takes «warning»).
+export function useWaAttachment(notify: (type: 'error', text: string) => void) {
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const pickFile = async (file: File | null) => {
     if (!file) return;
-    if (fileTooBig(file.size)) { notify('error', 'الملف أكبر من 5 ميجا'); return; }
+    if (fileTooBig(file.size)) { notify('error', 'الملف أكبر من 7 ميجا'); return; }
     const base64 = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result).split(',')[1] || '');

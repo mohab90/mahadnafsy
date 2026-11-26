@@ -366,23 +366,12 @@ async function sentToday(tenantId, staffId) {
   return Number(row?.n || 0);
 }
 
-// What the drawer's attach button may send: a picture, a PDF, an office file or a text file — never an executable — up to 5 MB
-// (the API reads 10 MB of JSON, and base64 is a third larger than the file).
-const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
-const MEDIA_TYPES = new Set([
-  'image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/plain',
-  'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-]);
-function checkedMedia({ fileName, mimeType, base64 }) {
-  const type = String(mimeType || '').toLowerCase();
-  if (!MEDIA_TYPES.has(type)) throw new WaWebError(400, 'نوع الملف ده مش مسموح — صورة أو PDF أو ملف مكتبي');
-  const buffer = Buffer.from(String(base64 || ''), 'base64');
-  if (!buffer.length) throw new WaWebError(400, 'الملف فاضي');
-  if (buffer.length > MEDIA_MAX_BYTES) throw new WaWebError(400, 'الملف أكبر من 5 ميجا');
-  const name = Array.from(String(fileName || 'file'), ch => (ch === '/' || ch.charCodeAt(0) === 92 || ch.charCodeAt(0) < 32 ? '_' : ch)).join('').slice(0, 120) || 'file';
-  return { buffer, mimeType: type, fileName: name, image: type.startsWith('image/') };
+// What the attach and microphone buttons may send (lib/inboxMedia.js): a picture, a video, a voice note or other audio, a PDF, an office or
+// a text file — never an executable — up to 7 MB (the API reads 10 MB of JSON, and base64 is a third larger than the file). A recorded voice
+// note goes out as a WhatsApp voice message (Ogg/Opus, ptt), 26 Nov 2026.
+const inboxMedia = require('./inboxMedia');
+function checkedMedia(media) {
+  try { return inboxMedia.readMedia(media); } catch (error) { throw new WaWebError(400, error.message); }
 }
 
 /**
@@ -415,13 +404,17 @@ async function sendText(tenantId, staffId, { jid, phone, text, media = null }) {
     const [found] = await session.sock.onWhatsApp(to).catch(() => []);
     if (found && found.exists === false) throw new WaWebError(404, 'الرقم ده مش عليه واتساب');
   }
-  const content = !file ? { text: body }
-    : file.image ? { image: file.buffer, ...(body ? { caption: body } : {}) }
-      : { document: file.buffer, mimetype: file.mimeType, fileName: file.fileName, ...(body ? { caption: body } : {}) };
+  const caption = body ? { caption: body } : {};
+  const ready = file ? await inboxMedia.forWhatsApp(file).catch(error => { throw new WaWebError(400, error.message); }) : null;
+  const content = !ready ? { text: body }
+    : ready.kind === 'image' ? { image: ready.buffer, ...caption }
+      : ready.kind === 'video' ? { video: ready.buffer, mimetype: ready.mimeType, ...caption }
+        : ready.kind === 'audio' ? { audio: ready.buffer, mimetype: ready.mimeType === 'audio/ogg' ? 'audio/ogg; codecs=opus' : ready.mimeType, ptt: ready.voice === true }
+          : { document: ready.buffer, mimetype: ready.mimeType, fileName: ready.fileName, ...caption };
   const sent = await session.sock.sendMessage(to, content);
   const row = store.parseWaMessage({ ...sent, key: { ...(sent?.key || {}), remoteJid: sent?.key?.remoteJid || to, fromMe: true } })
     || { jid: to, phone: store.phoneOfJid(to), waId: String(sent?.key?.id || `local-${Date.now()}`), fromMe: true,
-      body: body || `[ملف] ${file?.fileName || ''}`.trim(), kind: !file ? 'text' : file.image ? 'image' : 'document', sentAt: new Date() };
+      body: body || inboxMedia.mediaLabel(file, ''), kind: !file ? 'text' : file.kind, sentAt: new Date() };
   await store.recordMessages(tenantId, staffId, [row], { sentBySystem: true, countUnread: false });
   // The phone may have echoed the message back before this line ran, in which
   // case it was stored as sent from the phone; it was sent from here.

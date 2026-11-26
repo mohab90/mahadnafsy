@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BarChart3, Bot, Check, CheckCheck, FileText, Hand, IdCard, Inbox, Loader2, Lock, RotateCcw, Search, Send, Settings2, StickyNote, UserRound, Zap } from 'lucide-react';
+import { BarChart3, Bot, Check, CheckCheck, FileText, Hand, IdCard, Inbox, Loader2, Lock, Paperclip, RotateCcw, Search, Send, Settings2, StickyNote, UserRound, X, Zap } from 'lucide-react';
+import { VoiceNoteButton } from '../../../../components/VoiceNoteButton';
+import { useWaAttachment } from './web/useWaAttachment';
+import { ATTACH_ACCEPT } from './web/waTypes';
 import { InboxVisibilitySettings } from './InboxVisibilitySettings';
 import { ContactPanel, InboxStatsPanel, LabelEditor, QuickRepliesManager, QuickReplyPicker, fillReply, useQuickReplies, waitingFor, type QuickReply } from './inboxExtras';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useVisibleInterval } from '../../../../../shared/useVisibleInterval';
+import { keepIfSame } from '../../../../../shared/keepIfSame';
 import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
 
 /**
@@ -97,6 +101,8 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
   const [managing, setManaging] = useState(false);
   const [picker, setPicker] = useState(false);
   const quick = useQuickReplies(notify);
+  // A picture, file or voice note waiting to go with the next reply (api/lib/inboxMedia.js).
+  const { attachment, setAttachment, fileInput, pickFile } = useWaAttachment(notify);
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
     mysqlAdmin.adminGet<{ label: string; count: number }[]>(`${API}/labels`).then(setKnownLabels, () => {});
@@ -113,20 +119,25 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
         mysqlAdmin.adminGet<{ threads: Thread[]; seesAll: boolean; repVisibility?: 'pool' | 'own' }>(`${API}/threads?${query}`),
         mysqlAdmin.adminGet<Counts>(`${API}/counts`),
       ]);
-      setThreads(list.threads);
+      setThreads(current => keepIfSame(current, list.threads));
       setSeesAll(list.seesAll);
       if (list.seesAll && !pickedView.current) { pickedView.current = true; setViewState('all'); }
       setRepVisibility(list.repVisibility === 'own' ? 'own' : 'pool');
-      setCounts(badge);
+      setCounts(current => keepIfSame(current, badge));
     } catch (error) { notify('error', errorText(error)); }
   }, [view, platform, closed, search, labelFilter, waitingOnly, notify]);
   useVisibleInterval(loadThreads, 10000);
+  // A filter or the search answers at once (the search when typing pauses), not on the next ten-second tick.
+  useEffect(() => {
+    const id = window.setTimeout(() => { void loadThreads(); }, search ? 300 : 0);
+    return () => window.clearTimeout(id);
+  }, [loadThreads, search]);
 
   const loadThread = useCallback(async () => {
     if (!activeId) return;
     try {
       const data = await mysqlAdmin.adminGet<{ thread: Thread; messages: Message[]; notes: Note[]; botEnabled?: boolean }>(`${API}/threads/${activeId}`);
-      setActive(data.thread);
+      setActive(current => keepIfSame(current, data.thread));
       setBotEnabled(!!data.botEnabled);
       setNotes(current => (current.length === (data.notes || []).length ? current : data.notes || []));
       setMessages(current => (current.length === data.messages.length && current.at(-1)?.delivery_status === data.messages.at(-1)?.delivery_status
@@ -137,7 +148,7 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [messages.length, activeId]);
 
   const open = (thread: Thread) => {
-    setActiveId(thread.id); setActive(thread); setMessages([]); setNotes([]); setDraft(''); setTemplate(null); setNoteMode(false); setPicker(false);
+    setActiveId(thread.id); setActive(thread); setMessages([]); setNotes([]); setDraft(''); setTemplate(null); setNoteMode(false); setPicker(false); setAttachment(null);
   };
 
   const addNote = async () => {
@@ -202,14 +213,15 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
 
   const send = async () => {
     if (!active) return;
+    const media = attachment ? { fileName: attachment.fileName, mimeType: attachment.mimeType, base64: attachment.base64, voice: attachment.voice === true } : undefined;
     const body = template
       ? { template: { name: template.name, language: template.language, params } }
-      : { text: draft.trim() };
-    if (!template && !draft.trim()) return;
+      : { text: draft.trim(), ...(media ? { media } : {}) };
+    if (!template && !draft.trim() && !media) return;
     setSending(true);
     try {
       await mysqlAdmin.adminPost(`${API}/threads/${active.id}/reply`, body);
-      setDraft(''); setTemplate(null);
+      setDraft(''); setTemplate(null); setAttachment(null);
       await Promise.all([loadThread(), loadThreads()]);
     } catch (error) { notify('error', errorText(error)); }
     finally { setSending(false); }
@@ -394,7 +406,17 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
                   <button type="button" onClick={addNote} disabled={sending || !draft.trim()} className="h-[42px] rounded-xl bg-amber-500 px-3 text-sm font-bold text-white disabled:opacity-40">حفظ الملاحظة</button>
                 </footer>
               ) : active.windowOpen && !template ? (
+                <>
+                {attachment && (
+                  <div className="flex items-center gap-2 border-t border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-700">
+                    <Paperclip size={14} className="shrink-0 text-gray-500" />
+                    <span className="min-w-0 flex-1 truncate font-semibold">{attachment.voice ? '🎤 رسالة صوتية جاهزة للإرسال' : attachment.fileName}</span>
+                    <span className="shrink-0 text-gray-400">{Math.max(1, Math.round(attachment.size / 1024))} ك.ب</span>
+                    <button type="button" onClick={() => setAttachment(null)} aria-label="شيل المرفق" className="rounded-full p-1 text-gray-500 hover:bg-gray-200"><X size={14} /></button>
+                  </div>
+                )}
                 <footer className="relative flex items-end gap-2 border-t border-gray-100 p-3">
+                  <input ref={fileInput} type="file" hidden accept={ATTACH_ACCEPT} onChange={e => { void pickFile(e.target.files?.[0] || null); e.target.value = ''; }} />
                   {picker && <QuickReplyPicker list={quick.list} query={draft.slice(1)} onPick={pickReply} onManage={() => { setPicker(false); setManaging(true); }} />}
                   <button type="button" title="ملاحظة داخلية" onClick={() => { setNoteMode(true); setPicker(false); }}
                     className="flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-gray-200 text-amber-600 hover:bg-amber-50"><StickyNote size={18} /></button>
@@ -404,14 +426,18 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
                     <button type="button" title="ابعت قالب" onClick={() => { setParams([]); setTemplate(NO_TEMPLATE); }}
                       className="flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50"><FileText size={18} /></button>
                   )}
+                  <button type="button" title="إرفاق صورة أو ملف" aria-label="إرفاق صورة أو ملف" onClick={() => fileInput.current?.click()}
+                    className="flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50"><Paperclip size={18} /></button>
+                  <VoiceNoteButton className="flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-gray-200" onRecorded={note => setAttachment(note)} onError={message => notify('error', message)} />
                   <textarea value={draft} onChange={e => typing(e.target.value)} rows={1} placeholder="اكتب رسالة — أو / للردود السريعة"
                     onKeyDown={e => { if (e.key === 'Escape') setPicker(false); if (e.key === 'Enter' && !e.shiftKey && !picker) { e.preventDefault(); void send(); } }}
                     className="max-h-32 min-h-[42px] flex-1 resize-y rounded-xl border border-gray-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" />
-                  <button type="button" onClick={send} disabled={sending || !draft.trim()}
+                  <button type="button" onClick={send} disabled={sending || (!draft.trim() && !attachment)}
                     className="flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
                     {sending ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} className="rotate-180" />}
                   </button>
                 </footer>
+                </>
               ) : active.platform === 'whatsapp' ? (
                 <TemplateComposer
                   windowOpen={active.windowOpen}

@@ -20,7 +20,9 @@ const router = express.Router();
 const logger = require('../lib/logger').child({ module: 'team-inbox' });
 const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
-const { sendWhatsApp, sendWhatsAppTemplate, listMetaTemplates } = require('../lib/whatsapp');
+const { isCategoryOpen, sendWhatsApp, sendWhatsAppTemplate, listMetaTemplates } = require('../lib/whatsapp');
+const inboxMedia = require('../lib/inboxMedia');
+const { toDialable } = require('../lib/phoneNumber');
 const { sendMessengerMessage, PLATFORM: SOCIAL } = require('../lib/messenger');
 const { getSendableChannel } = require('../lib/messagingChannels');
 const { distributeWaiting, isWindowOpen, recordOnThread, PLATFORMS } = require('../lib/inboxThreads');
@@ -267,7 +269,9 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
     let thread = await visibleThread(req, req.params.id);
     const text = String(req.body?.text || '').trim().slice(0, 4000);
     const template = req.body?.template && req.body.template.name ? req.body.template : null;
-    if (!text && !template) throw refuse(400, 'اكتب الرسالة');
+    // A picture, a file or a recorded voice note (lib/inboxMedia.js), with the text as its caption.
+    const file = template ? null : inboxMedia.readMedia(req.body?.media);
+    if (!text && !template && !file) throw refuse(400, 'اكتب الرسالة');
     if (template && thread.platform !== 'whatsapp') throw refuse(400, 'القوالب للواتساب بس');
     if (!template && !isWindowOpen(thread.last_inbound_at)) {
       throw refuse(409, thread.platform === 'whatsapp'
@@ -290,7 +294,23 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
     const outgoing = signed(text, req.staffRecord?.name, await teamInboxSettings(req.tenantId));
     // Direct, not queued: a reply typed in the conversation, and the person
     // who typed it is told here whether WhatsApp took it.
-    if (thread.platform === 'whatsapp') {
+    if (file && thread.platform === 'whatsapp') {
+      // Files go out from the Cloud API number (Meta's media store); the reply switch is the same as for text.
+      if (!await isCategoryOpen('inbox_reply', req.tenantId)) throw refuse(409, SEND_FAILURES.category_disabled);
+      const resolved = (channelId && await getSendableChannel({ tenantId: req.tenantId, channelId, kind: 'whatsapp' }).catch(() => null))
+        || await getSendableChannel({ tenantId: req.tenantId, kind: 'whatsapp' }).catch(() => null);
+      if (!resolved || resolved.row.provider !== 'meta') throw refuse(409, 'الملفات بتتبعت من رقم الواتساب Cloud API بس — القناة دي مش منه');
+      channelId = resolved.row.id;
+      result = await inboxMedia.sendWhatsAppMedia(toDialable(thread.contact_key) || thread.contact_key, file, outgoing, resolved.credentials);
+    } else if (file) {
+      const resolved = (channelId && await getSendableChannel({ tenantId: req.tenantId, channelId, kind: 'messenger' }).catch(() => null))
+        || await getSendableChannel({ tenantId: req.tenantId, kind: 'messenger' }).catch(() => null);
+      if (!resolved) throw refuse(409, SEND_FAILURES.not_configured);
+      channelId = resolved.row.id;
+      result = await inboxMedia.sendMessengerMedia(thread.contact_key, file, resolved.credentials);
+      // Messenger carries no caption: the text goes after the file as its own message.
+      if (result.ok && text) await sendMessengerMessage(thread.contact_key, outgoing, resolved.credentials).catch(() => null);
+    } else if (thread.platform === 'whatsapp') {
       result = template
         ? await sendWhatsAppTemplate(thread.contact_key, template, { tenantId: req.tenantId, channelId, category: 'inbox_reply' })
         : await sendWhatsApp(thread.contact_key, outgoing, { tenantId: req.tenantId, channelId, category: 'inbox_reply' });
@@ -314,7 +334,7 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
 
     const shown = template
       ? `📋 قالب «${template.name}»${(template.params || []).length ? `: ${template.params.join(' · ')}` : ''}`
-      : outgoing;
+      : file ? inboxMedia.mediaLabel(file, text ? outgoing : '') : outgoing;
     const prefix = thread.platform === 'whatsapp' ? '' : SOCIAL[thread.platform].idPrefix;
     const id = uuidv4();
     const now = new Date();

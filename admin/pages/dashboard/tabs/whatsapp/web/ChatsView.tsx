@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { keepIfSame } from '../../../../../../shared/keepIfSame';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { MessageCircle } from 'lucide-react';
 import { mysqlAdmin } from '../../../../../lib/mysqlapi';
@@ -60,8 +61,8 @@ export default function ChatsView({ notify, onSent, disabled, embedded, openTarg
     try {
       const query = chatsQuery(search, filter);
       const { chats: rows } = await mysqlAdmin.adminGet<{ chats: Chat[] }>(`${API}/chats${query}`);
-      setChats(rows);
-      setActive(current => (current ? rows.find(row => row.jid === current.jid) || current : current));
+      setChats(current => keepIfSame(current, rows));
+      setActive(current => (current ? keepIfSame(current, rows.find(row => row.jid === current.jid) || current) : current));
     } catch (error) { notify('error', errorText(error)); }
   }, [search, filter, notify]);
 
@@ -69,7 +70,7 @@ export default function ChatsView({ notify, onSent, disabled, embedded, openTarg
     try {
       const result = await mysqlAdmin.adminGet<{ messages: Message[]; interest?: Interest | null; leadId?: string | null; subscriberId?: string | null }>(
         `${API}/messages?jid=${encodeURIComponent(jid)}${rematch ? '&rematch=1' : ''}`);
-      setMessages(result.messages);
+      setMessages(current => keepIfSame(current, result.messages));
       if (result.interest !== undefined) setInterest(result.interest);
       // The number matched just now (or since): the header follows at once.
       if (result.leadId || result.subscriberId) {

@@ -19,7 +19,8 @@ export type Chat = {
 export type Message = { id: number; waId: string; fromMe: boolean; sentBySystem: boolean; body: string; kind: string; status?: string | null; sentAt: string };
 export type Template = { id: string; title: string; body: string };
 export type StatRow = { staffId: string; staffName: string | null; day: string; sentBySystem: number; sentFromPhone: number; received: number };
-export type Attachment = { fileName: string; mimeType: string; base64: string; size: number };
+/** A file waiting to go, or a recorded voice note (voice: sent as a WhatsApp voice message). */
+export type Attachment = { fileName: string; mimeType: string; base64: string; size: number; voice?: boolean };
 
 // The list's questions, in the order a rep asks them.
 export const FILTERS = [
@@ -46,8 +47,9 @@ export const timeOf = (iso: string | null) => {
     : { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: CAIRO_TIME_ZONE });
 };
 export const COMPOSER_ICON = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition';
-export const ATTACH_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx';
-export const ATTACH_MAX_BYTES = 5 * 1024 * 1024;
+export const ATTACH_ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4,video/quicktime,audio/*,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx';
+// The server's cap (api/lib/inboxMedia.js): the signed-in body is 10 MB of JSON and base64 is a third larger than the file.
+export const ATTACH_MAX_BYTES = 7 * 1024 * 1024;
 export const EMOJIS = ['😀', '😊', '😂', '🙏', '👍', '👋', '🌿', '❤️', '🎉', '✅', '⭐', '📚', '📞', '💬', '🕐', '💳', '🤝', '😍', '🙌', '👏', '🔔', '📌', '✨', '💡'];
 export const HEADER_ICON = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100';
 export const chatTitle = (chat: Chat) => chat.crmName || chat.name || (chat.phone ? `+${chat.phone}` : 'محادثة');
