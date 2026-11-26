@@ -116,8 +116,8 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requir
       return res.json({ ok: true, mode: 'edited', ...result });
     }
 
-    // The transfers that confirmed it must still cover the new figure (and be in its currency): refused here, before the corrected payment is recorded, not after.
-    const confirmedBy = await assertTransfersCover(pool, { tenantId: req.tenantId, paymentId: pay.id, newAmount: amount, newCurrency: currency });
+    // The transfers that confirmed it must still cover the new figure (and be in its currency): refused here before anything is recorded, and again under the lock below.
+    await assertTransfersCover(pool, { tenantId: req.tenantId, paymentId: pay.id, newAmount: amount, newCurrency: currency });
 
     // A different payment: recorded the way every payment is, then the old one voided.
     const keepsTxn = Boolean(pay.transaction_id) && (body.transactionId === undefined || body.transactionId === pay.transaction_id);
@@ -154,34 +154,40 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requir
     asRecording.body = { subscriber_id: pay.subscriber_id, payment };
     // A correction is not a new booking: nobody is told of it as one.
     asRecording.isPaymentCorrection = true;
+    // One transaction: the original is locked (SELECT … FOR UPDATE) before anything is decided, the corrected payment is written, the original voided and the
+    // transfers moved — all or nothing. A confirmation or a second correction at the same moment waits for the lock, then finds the payment changed.
+    let confirmedBy = [];
+    asRecording.beforeRecordInTransaction = async conn => {
+      const [[locked]] = await conn.query(
+        `SELECT status, amount, currency, course_id, bundle_id, transaction_id FROM payments
+          WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`, [pay.id, req.tenantId]);
+      const same = locked && String(locked.status || '').toLowerCase() === String(pay.status || '').toLowerCase()
+        && Math.abs(Number(locked.amount) - Number(pay.amount)) < 0.001 && locked.currency === pay.currency
+        && (locked.course_id || null) === (pay.course_id || null) && (locked.bundle_id || null) === (pay.bundle_id || null)
+        && (locked.transaction_id || null) === (pay.transaction_id || null);
+      if (!same) {
+        throw Object.assign(new Error('الدفعة دي اتغيرت أو اتأكدت من حد تاني — حدّث الصفحة وراجعها قبل ما تصححها'), { statusCode: 409, code: 'PAYMENT_CHANGED' });
+      }
+      confirmedBy = await assertTransfersCover(conn, { tenantId: req.tenantId, paymentId: pay.id, newAmount: amount, newCurrency: currency });
+    };
+    asRecording.afterRecordInTransaction = async (conn, newId) => {
+      await voidPayment(conn, { tenantId: req.tenantId, paymentId: pay.id, actor: actorOf(req), reason: `اتعدّلت: ${reason}` });
+      // The corrected payment is confirmed by the same transfers the old one was (all of them, voiding freed them). Linked as any payment is: a smaller
+      // corrected amount leaves the rest of the last transfer free, one it no longer needs is free whole, and a bigger one that they do not cover was refused above.
+      if (newId && confirmedBy.length) {
+        await linkTransfer(conn, {
+          tenantId: req.tenantId, paymentId: newId, link: { transferIds: confirmedBy.map(row => row.id) }, actor: { id: req.staffRecord?.id, name: actorOf(req) } });
+      }
+      if (keepsTxn && newId) {
+        await conn.query('UPDATE payments SET transaction_id=NULL WHERE id=? AND tenant_id=?', [pay.id, req.tenantId]);
+        await conn.query('UPDATE payments SET transaction_id=? WHERE id=? AND tenant_id=?', [pay.transaction_id, newId, req.tenantId]);
+      }
+    };
     await recorder(asRecording, fakeRes);
     if (captured.statusCode >= 400 || !captured.body) {
       return res.status(captured.statusCode || 500).json(captured.body || { error: 'تعذر تسجيل الدفعة المصححة' });
     }
     const newId = captured.body.id || null;
-    try {
-      await inTransaction(async conn => {
-        await voidPayment(conn, { tenantId: req.tenantId, paymentId: pay.id, actor: actorOf(req), reason: `اتعدّلت: ${reason}` });
-        // The corrected payment is confirmed by the same transfers the old one was (all of them, voiding freed them). Linked as any payment is: a smaller
-        // corrected amount leaves the rest of the last transfer free, one it no longer needs is free whole, and a bigger one that they do not cover was refused above.
-        if (newId && confirmedBy.length) {
-          await linkTransfer(conn, {
-            tenantId: req.tenantId, paymentId: newId, link: { transferIds: confirmedBy.map(row => row.id) }, actor: { id: req.staffRecord?.id, name: actorOf(req) } });
-        }
-        if (keepsTxn && newId) {
-          await conn.query('UPDATE payments SET transaction_id=NULL WHERE id=? AND tenant_id=?', [pay.id, req.tenantId]);
-          await conn.query('UPDATE payments SET transaction_id=? WHERE id=? AND tenant_id=?', [pay.transaction_id, newId, req.tenantId]);
-        }
-      });
-    } catch (error) {
-      // The old one could not be voided: undo the new one rather than leave both.
-      if (newId) {
-        await inTransaction(conn => voidPayment(conn, {
-          tenantId: req.tenantId, paymentId: newId, actor: actorOf(req), reason: 'تراجع عن تعديل ما كملش',
-        })).catch(undo => logger.error('[payments correct] could not undo the new payment', undo));
-      }
-      throw error;
-    }
     res.json({ ok: true, mode: 'replaced', oldId: pay.id, newId, result: captured.body });
   } catch (error) { fail(res, error, '[payments correct]'); }
 });

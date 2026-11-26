@@ -1,4 +1,5 @@
 'use strict';
+const { hideRevenueFromSupport } = require('../../lib/supportRevenue');
 
 // Figures about the clients that the courses and customer-care screens show, counted by the database (lib/clientFigures.js):
 //   GET /api/admin/nps-summary?period=month|quarter|year&courseId=   «الدعم والجودة» ← NPS
@@ -49,7 +50,7 @@ router.get('/api/admin/finance/rep-commissions', requireAuth, requireAdminOrStaf
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/finance/rep-commissions]', e.message); sendRouteError(res, e); }
 });
 
-router.get('/api/admin/subscriptions-summary', requireAuth, requireAdminOrStaff, requireAnyPermission('view_subscribers', 'view_financial'), async (req, res) => {
+router.get('/api/admin/subscriptions-summary', requireAuth, requireAdminOrStaff, requireAnyPermission('view_subscribers', 'view_financial'), hideRevenueFromSupport(['filtered.revenue', 'months.*.revenue', 'courses.*.revenue']), async (req, res) => {
   try {
     const base = staffClientTools.activeClientsBase(req);
     const range = ['month', '3months', '6months', 'all'].includes(String(req.query.range)) ? String(req.query.range) : '6months';

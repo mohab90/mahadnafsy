@@ -345,14 +345,20 @@ export function useCrmCoreState(
   const updateLead = useCallback(async (item: LeadItem): Promise<boolean> => {
     lastCRMWriteRef.current = Date.now();
     const prevLeads = leadsRef.current;
-    // Upsert, as updateSubscriber does: a lead opened by its page alone (no list held) is kept with its edit.
+    // Upsert, as updateSubscriber does: a lead opened alone (no list held) is kept.
     const nextLeads = leadsRef.current.some(row => row.id === item.id)
       ? leadsRef.current.map((row) => (row.id === item.id ? item : row))
       : [...leadsRef.current, item];
     leadsRef.current = nextLeads;
     setLeads(nextLeads);
     try {
-      await mysqlAdmin.saveLead(item as unknown as Record<string,unknown>);
+      const saved = await mysqlAdmin.saveLead(item as unknown as Record<string,unknown>);
+      // The version the server now holds, so the next save of this lead from this screen is not read as stale.
+      if (saved?.updatedAt) {
+        const versioned = leadsRef.current.map(row => (row.id === item.id ? { ...row, updatedAt: saved.updatedAt as string } : row));
+        leadsRef.current = versioned;
+        setLeads(versioned);
+      }
     } catch (error) {
       leadsRef.current = prevLeads;
       setLeads(prevLeads);
@@ -363,11 +369,13 @@ export function useCrmCoreState(
       window.dispatchEvent(new CustomEvent('site-persist-error', {
         detail: { field: 'lead', name: item.name, reason },
       }));
+      // Someone else saved this lead first: show what they saved (the message above says so), not the copy this screen still holds.
+      if (reason.includes('حدّث الصفحة')) void reloadLeads({ only: [item.id] }).catch(() => {});
       return false;
     }
     trackRef.current('update', 'lead', item.name);
     return true;
-  }, [lastCRMWriteRef, leadsRef]);
+  }, [lastCRMWriteRef, leadsRef, reloadLeads]);
 
   // Updates local state only — no API call. Use for bulk auto-convert on mount.
   const markLeadsConverted = (ids: string[]) => {

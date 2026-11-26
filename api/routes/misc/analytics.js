@@ -10,7 +10,7 @@ const router = express.Router();
 const ROUTE_LOCAL_CRONS_ENABLED = false;
 const { sendDailyReport, scheduleDailyReport, runFollowUpReminders, scheduleFollowUpReminders, runPaymentDueReminders, schedulePaymentReminders, getSysConfig, setSysConfig, SYS_DEFAULTS, KV_ALLOWED_KEYS } = require('./_shared');
 const { createNotification } = require('../../lib/notification');
-const { cairoToday, cairoDayBoundsUtc, cairoDayStartUtc, cairoMonthStart, sqlCairoWall } = require('../../lib/dates');
+const { cairoToday, cairoDayBoundsUtc, cairoDayStartUtc, cairoMonthStart, sqlCairoWall, sqlCairoDaysSince } = require('../../lib/dates');
 
 // GET /api/admin/analytics/revenue-forecast?months=3
 router.get('/api/admin/analytics/revenue-forecast', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), async (req, res) => {
@@ -371,7 +371,7 @@ router.get('/api/admin/analytics/churn-risk', requireAuth, requireAdminOrStaff, 
       -- (last_payment keeps counting a deleted paid row, as it always did; total_paid and pending_count do not.)
       SELECT s.id, s.client_code, s.name, s.phone, s.email, s.branch, s.created_at,
              COALESCE(pay.total_paid, 0) AS total_paid,
-             DATEDIFF(NOW(), s.created_at) AS days_old,
+             ${sqlCairoDaysSince('s.created_at')} AS days_old,
              pay.last_payment,
              COALESCE(pay.pending_count, 0) AS pending_count
       FROM subscribers s
@@ -381,7 +381,7 @@ router.get('/api/admin/analytics/churn-risk', requireAuth, requireAdminOrStaff, 
                         SUM(status='pending' AND deleted_at IS NULL) AS pending_count
                    FROM payments WHERE tenant_id=? GROUP BY subscriber_id) pay ON pay.subscriber_id = s.id
       WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL
-        AND ((pay.last_payment IS NULL OR DATEDIFF(NOW(), pay.last_payment) > 45) OR COALESCE(pay.pending_count, 0) > 0)
+        AND ((pay.last_payment IS NULL OR ${sqlCairoDaysSince('pay.last_payment')} > 45) OR COALESCE(pay.pending_count, 0) > 0)
       ORDER BY pending_count DESC, pay.last_payment ASC
       LIMIT 200`, [req.tenantId, req.tenantId]);
 

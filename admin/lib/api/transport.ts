@@ -223,7 +223,7 @@ async function apiFetchInner<T>(path: string, options: RequestInit = {}, auth = 
 
 // ── What the calls of every domain share ──
 export const A = true; // auth flag
-export const post = (path: string, body: unknown) => apiFetch<{ ok: boolean; id?: string; code?: string }>(path, { method: 'POST', body: JSON.stringify(body) }, A);
+export const post = (path: string, body: unknown) => apiFetch<{ ok: boolean; id?: string; code?: string; updatedAt?: string | null }>(path, { method: 'POST', body: JSON.stringify(body) }, A);
 export const patch = (path: string, body: unknown) => apiFetch<{ ok: boolean }>(path, { method: 'PATCH', body: JSON.stringify(body) }, A);
 export const del = (path: string) => apiFetch<{ ok: boolean }>(path, { method: 'DELETE' }, A);
 export const put = (path: string, body: unknown) => apiFetch<{ ok: boolean }>(path, { method: 'PUT', body: JSON.stringify(body) }, A);

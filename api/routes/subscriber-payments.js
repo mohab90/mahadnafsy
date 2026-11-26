@@ -659,6 +659,8 @@ async function recordSubscriberPayment(req, res) {
         }
         await conn.beginTransaction();
         await assertWritable(resolvedDate, conn, paymentTenantId);
+        // A correction locks the payment it replaces first (routes/payment-corrections.js), in this same transaction.
+        if (req.beforeRecordInTransaction) await req.beforeRecordInTransaction(conn);
         // What was left on the item before this payment: its instalment plans follow from it once the payment is written (lib/planFollowsMoney.js).
         planItem = subscriber_id && (courseId || bundleId) && ['COURSE', 'BUNDLE'].includes(safeType) && !isRetake
           ? { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId } : null;
@@ -1115,6 +1117,8 @@ async function recordSubscriberPayment(req, res) {
         throw Object.assign(new Error('الطلب ده اتراجع بالفعل'), { statusCode: 409 });
       }
     }
+        // …and voids it here, so the old and the corrected payment are never both live, nor both gone.
+        if (req.afterRecordInTransaction) await req.afterRecordInTransaction(conn, id);
         await conn.commit();
         await conn.query('SELECT RELEASE_LOCK(?)', [paymentLockName]).catch(() => {});
         conn.release();

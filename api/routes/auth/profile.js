@@ -1,4 +1,5 @@
 'use strict';
+const { isWeakPassword, WEAK_PASSWORD_MESSAGE } = require('../../lib/weakPasswords');
 // A signed-in user changing their own name, contact or password.
 // One part of routes/auth.js, which puts the parts back together in order.
 const { Router } = require('express');
@@ -159,6 +160,7 @@ router.put('/api/auth/update-password', requireAuth, async (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
   if (!currentPassword || !newPassword) return res.status(400).json({ error: 'Both passwords required' });
   if (newPassword.length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters' });
+  if (isWeakPassword(newPassword)) return res.status(400).json({ error: WEAK_PASSWORD_MESSAGE, code: 'WEAK_PASSWORD' });
   const conn = await pool.getConnection();
   try {
     const [rows] = await conn.execute('SELECT password_hash FROM users WHERE id = ? AND tenant_id=?', [req.user.uid, req.tenantId]);

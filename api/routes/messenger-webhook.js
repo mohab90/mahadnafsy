@@ -31,6 +31,12 @@ async function recordMessengerPayload(body, tenantId) {
   let recorded = 0;
   for (const message of messages) {
     const routed = await channelByExternalId(message.pageId).catch(() => null);
+    // A Page no channel of ours holds is dropped and logged, not recorded under the default institute (C2, 25 Nov 2026). Instagram names its account, not the Page, so
+    // it keeps the tenant's own Messenger channel as before — and with none, it is dropped too.
+    if (!routed && !(message.platform === 'instagram' && fallback?.row?.id)) {
+      logger.warn('[Messenger webhook] a page no channel holds — dropped', { pageId: message.pageId || null, platform: message.platform });
+      continue;
+    }
     const result = await recordInboundMessenger({
       tenantId: routed?.tenant_id || tenantId,
       channelId: routed?.id || fallback?.row?.id || null,

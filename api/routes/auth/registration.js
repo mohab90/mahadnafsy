@@ -1,4 +1,5 @@
 'use strict';
+const { isWeakPassword, WEAK_PASSWORD_MESSAGE } = require('../../lib/weakPasswords');
 // Sign-up: /api/auth/register and /api/user/signup.
 // One part of routes/auth.js, which puts the parts back together in order.
 const { Router } = require('express');
@@ -63,7 +64,7 @@ const PHONE_TAKEN_MESSAGE = 'الرقم ده عليه حساب عندنا بال
 const validateSignup = validateBody({
   email:    v => isEmail(v) || 'البريد الإلكتروني مطلوب وصحيح',
   phone:    v => isPlausibleNumber(normalizeWhatsAppNumber(v)) || 'رقم الهاتف (واتساب) مطلوب وصحيح',
-  password: v => isString(v, 200) && (v || '').length >= 8 || 'Password must be at least 8 characters',
+  password: v => (isString(v, 200) && (v || '').length >= 8 ? (isWeakPassword(v) ? WEAK_PASSWORD_MESSAGE : true) : 'Password must be at least 8 characters'),
 });
 
 // One handler, two addresses. The website signs up at /api/user/signup

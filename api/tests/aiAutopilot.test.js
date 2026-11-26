@@ -97,7 +97,7 @@ test('one task failing does not stop the others, and without a key nothing runs'
   const db = fakeDb({ courses: [COURSE], settings: AI_SETTINGS });
   const result = await autopilot.runAutopilot({ tenantId: 't', date: '2026-09-30' }, db);
   assert.equal(result.done.seo.error, 'quota exceeded');
-  assert.equal(result.done.communityPosts.status, 'approved');
+  assert.equal(result.done.communityPosts.status, 'pending', 'review before publish is on by default (25 Nov 2026)');
   assert.equal(result.done.quizzes, 1);
   assert.ok(result.done.studyArticles?.error || result.done.studyArticles?.title, 'a Wednesday brings the study article');
   const none = await autopilot.runAutopilot({ tenantId: 't', date: '2026-09-30' }, fakeDb({ courses: [COURSE] }));
@@ -105,3 +105,24 @@ test('one task failing does not stop the others, and without a key nothing runs'
 });
 
 
+
+test('review before publish is the default, and with it nothing reaches a course or the community without approval', async () => {
+  assert.equal(autopilot.DEFAULTS.reviewBeforePublish, true);
+  answers = {
+    'بيانات SEO': '{"title":"عنوان مولد","description":"وصف مولد","keywords":"أ، ب"}',
+    'اختيار من متعدد': JSON.stringify({ questions: Array.from({ length: 6 }, (_, i) => ({ question: `س${i}`, options: ['أ', 'ب', 'ج', 'د'], correctIndex: 1 })) }),
+  };
+  const db = fakeDb({ courses: [COURSE], settings: AI_SETTINGS });
+  const result = await autopilot.runAutopilot({ tenantId: 't', date: '2026-10-01', only: 'seo' }, db);
+  assert.equal(result.done.seo, 1);
+  assert.ok(!db.writes.some(write => write.sql.startsWith('UPDATE courses')), 'no course text is changed');
+  assert.ok(db.writes.some(write => write.sql.startsWith('INSERT INTO ai_content_drafts')), 'it waits as a draft');
+  const quizDb = fakeDb({ courses: [COURSE], settings: AI_SETTINGS });
+  await autopilot.runAutopilot({ tenantId: 't', date: '2026-10-01', only: 'quizzes' }, quizDb);
+  assert.ok(!quizDb.writes.some(write => write.sql.startsWith('INSERT INTO course_quizzes')), 'no quiz reaches the students');
+  assert.ok(quizDb.writes.some(write => write.sql.startsWith('INSERT INTO ai_content_drafts')));
+  // Switched off by the owner, it publishes as before.
+  const live = fakeDb({ courses: [COURSE], settings: { ...AI_SETTINGS, ai_autopilot: { reviewBeforePublish: false } } });
+  await autopilot.runAutopilot({ tenantId: 't', date: '2026-10-01', only: 'seo' }, live);
+  assert.ok(live.writes.some(write => write.sql.startsWith('UPDATE courses')));
+});

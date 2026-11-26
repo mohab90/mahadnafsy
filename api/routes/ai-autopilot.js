@@ -8,7 +8,7 @@ const logger = require('../lib/logger').child({ module: 'ai-autopilot-route' });
 const { pool } = require('../lib/db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { setTenantSetting } = require('../lib/tenantSettings');
-const { DEFAULTS, SECTION, autopilotSettings } = require('../lib/aiAutopilot');
+const { DEFAULTS, SECTION, autopilotSettings, editDraft, listDrafts, reviewDraft } = require('../lib/aiAutopilot');
 const { cairoToday } = require('../lib/dates');
 
 const router = express.Router();
@@ -32,8 +32,10 @@ router.get('/api/admin/ai/autopilot', requireAuth, requireAdmin, async (req, res
       "SELECT entity_id AS date, label, at FROM activity_logs WHERE tenant_id=? AND entity='ai-autopilot' ORDER BY at DESC LIMIT 10",
       [req.tenantId]
     );
+    const drafts = await listDrafts(req.tenantId);
     res.json({
       settings,
+      drafts,
       status: {
         published: Number(courses?.published) || 0, missingSeo: Number(courses?.missingSeo) || 0,
         withoutQuiz: Number(courses?.withoutQuiz) || 0,
@@ -61,6 +63,23 @@ router.put('/api/admin/ai/autopilot', requireAuth, requireAdmin, async (req, res
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+// What the autopilot wrote and is waiting for a person (lib/aiAutopilot.js): the SEO text and quizzes. Community posts wait in the community moderation list.
+const refusal = (res, error, where) => {
+  if (error?.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ error: error.message });
+  logger.error(where, error.message);
+  return res.status(500).json({ error: 'Internal server error' });
+};
+router.post('/api/admin/ai/autopilot/drafts/:id/edit', requireAuth, requireAdmin, async (req, res) => {
+  try { res.json({ ok: true, payload: await editDraft({ tenantId: req.tenantId, id: req.params.id, changes: req.body || {} }) }); }
+  catch (error) { refusal(res, error, '[ai-autopilot draft edit]'); }
+});
+for (const [action, approve] of [['approve', true], ['reject', false]]) {
+  router.post(`/api/admin/ai/autopilot/drafts/:id/${action}`, requireAuth, requireAdmin, async (req, res) => {
+    try { res.json({ ok: true, ...await reviewDraft({ tenantId: req.tenantId, id: req.params.id, approve, actor: req.user?.email || req.user?.uid }) }); }
+    catch (error) { refusal(res, error, '[ai-autopilot draft review]'); }
+  });
+}
 
 // Queued, not run in the request: a quiz takes the model a while, and three
 // of them outlast the proxy's timeout.

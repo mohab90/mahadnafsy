@@ -1,4 +1,5 @@
 'use strict';
+const { isWeakPassword, WEAK_PASSWORD_MESSAGE } = require('../../lib/weakPasswords');
 // Forgotten passwords: the code, its check, the new password.
 // One part of routes/auth.js, which puts the parts back together in order.
 const { Router } = require('express');
@@ -379,6 +380,7 @@ router.post('/api/auth/reset-password', resetPasswordLimiter, async (req, res) =
   const { resetToken, newPassword } = req.body || {};
   if (!resetToken || !newPassword) return res.status(400).json({ error: 'البيانات مطلوبة' });
   if (newPassword.length < 8) return res.status(400).json({ error: 'كلمة المرور يجب أن تكون 8 أحرف على الأقل' });
+  if (isWeakPassword(newPassword)) return res.status(400).json({ error: WEAK_PASSWORD_MESSAGE, code: 'WEAK_PASSWORD' });
   try {
     const payload = jwt.verify(resetToken, JWT_SECRET, { algorithms: ['HS256'] });
     if (payload.purpose !== 'reset') return res.status(400).json({ error: 'رمز غير صالح' });

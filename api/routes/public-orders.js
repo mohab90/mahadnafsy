@@ -402,9 +402,11 @@ router.post('/api/paymob/verify', paymobLimiter, async (req, res) => {
     // was deliberately NOT credited, and reporting it as paid would tell the
     // caller the opposite of what just happened.
     const refused = result.amountMismatch ? 'amount_mismatch' : result.currencyMismatch ? 'currency_mismatch' : null;
+    // Another call is still crediting this order (F2): not paid yet, asked again by the page, which reads the order's own status.
     res.json({
       ok: true, verified: true,
-      paid: !!result.found && !refused,
+      paid: !!result.found && !refused && !result.inFlight,
+      ...(result.inFlight ? { pending: true } : {}),
       alreadyProcessed: !!result.alreadyProcessed,
       ...(refused ? { refused } : {}),
     });
