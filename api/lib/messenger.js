@@ -180,11 +180,26 @@ function isWithinReplyWindow(lastInboundAt) {
 }
 
 /** Messenger (or Instagram) webhook body → the messages in it. */
+/** What a verified post that yielded no message carried — its shape, never its text — so a dropped kind shows in the log. */
+function describeMessengerPayload(payload) {
+  return {
+    object: payload?.object || null,
+    entries: (payload?.entry || []).map(entry => ({
+      keys: Object.keys(entry || {}).filter(key => !['id', 'time'].includes(key)),
+      events: [...(entry?.messaging || []), ...(entry?.standby || [])].map(event => Object.keys(event || {}).filter(key => !['sender', 'recipient', 'timestamp'].includes(key))
+        .concat(event?.message?.is_echo ? ['echo'] : [])),
+      fields: (entry?.changes || []).map(change => change?.field),
+    })),
+  };
+}
+
 function extractMessengerMessages(payload) {
   const platform = payload?.object === 'page' ? 'messenger' : payload?.object === 'instagram' ? 'instagram' : null;
   if (!platform) return [];
+  // A page whose Meta inbox (Business Suite) is the primary receiver gets its messages under `standby`, not `messaging`
+  // (26 Nov 2026: the first Messenger posts arrived signed and verified, and both were dropped as empty). Both are read.
   return (payload.entry || []).flatMap(entry =>
-    (entry.messaging || [])
+    [...(entry.messaging || []), ...(entry.standby || [])]
       // Echoes are the page's own outbound messages coming back; recording them
       // would duplicate every reply an agent sends.
       .filter(event => event.message && !event.message.is_echo)
@@ -350,6 +365,7 @@ async function recordInboundMessenger({ tenantId, channelId, providerMessageId, 
 }
 
 module.exports = {
+  describeMessengerPayload,
   PLATFORM,
   REPLY_WINDOW_MS,
   verifyMessengerCredentials,

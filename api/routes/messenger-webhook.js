@@ -7,7 +7,7 @@
  * unsigned webhook is an open endpoint for writing into the CRM.
  */
 const express = require('express');
-const { extractMessengerMessages, recordInboundMessenger } = require('../lib/messenger');
+const { describeMessengerPayload, extractMessengerMessages, recordInboundMessenger } = require('../lib/messenger');
 const { getSendableChannel, channelByExternalId } = require('../lib/messagingChannels');
 const { whatsappWebhookLimiter } = require('../middleware/rateLimits');
 const logger = require('../lib/logger');
@@ -20,7 +20,10 @@ const metaWebhook = require('../lib/metaWebhook');
 /** The messages a verified Page event carries, recorded on their channel. */
 async function recordMessengerPayload(body, tenantId) {
   const messages = extractMessengerMessages(body);
-  if (!messages.length) return 0;
+  if (!messages.length) {
+    logger.info('[Messenger webhook] a verified post carried no message', describeMessengerPayload(body));
+    return 0;
+  }
   // The page a message came to says whose it is (Instagram names the account
   // instead, so it falls back to the tenant's page). The reply window is kept
   // on the lead by recordInboundMessenger.
@@ -34,6 +37,7 @@ async function recordMessengerPayload(body, tenantId) {
       ...message,
     });
     if (result?.recorded) recorded += 1;
+    else logger.info('[Messenger webhook] a message was not recorded', { reason: result?.reason || 'unknown', platform: message.platform });
   }
   return recorded;
 }

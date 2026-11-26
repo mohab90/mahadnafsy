@@ -114,3 +114,18 @@ test('checking the channel subscribes the page, and settles for messages when le
   assert.equal(check.subscribedFields, 'messages,messaging_postbacks');
   assert.ok(calls.some(call => call.url.endsWith('/page-1/subscribed_apps')), 'the page is subscribed to the app');
 });
+
+// 26 Nov 2026: a page whose Meta inbox is the primary receiver gets messages under `standby`; both verified posts were dropped as empty.
+test('a message filed under standby is read like one under messaging; an echo is still left out', () => {
+  const { extractMessengerMessages, describeMessengerPayload } = require('../lib/messenger');
+  const body = { object: 'page', entry: [{ id: 'page-1', time: 1, standby: [
+    { sender: { id: 'psid-9' }, recipient: { id: 'page-1' }, timestamp: 1764150000000, message: { mid: 'm.standby.1', text: 'سلام' } },
+    { sender: { id: 'page-1' }, recipient: { id: 'psid-9' }, timestamp: 1764150000001, message: { mid: 'm.echo.1', text: 'رد', is_echo: true } },
+  ] }] };
+  const messages = extractMessengerMessages(body);
+  assert.equal(messages.length, 1);
+  assert.deepEqual([messages[0].psid, messages[0].pageId, messages[0].body], ['psid-9', 'page-1', 'سلام']);
+  const shape = describeMessengerPayload(body);
+  assert.deepEqual(shape.entries[0].keys, ['standby']);
+  assert.ok(!JSON.stringify(shape).includes('سلام'), 'the log never carries the text');
+});
