@@ -374,10 +374,14 @@ async function runPaymentReviewSweep(tenantId = DEFAULT_TENANT) {
       const who = row.subscriber_name || row.staff_name || "عميل";
       // amount_egp is empty until a payment is approved (or converted), so a payment waiting for review read «null ج.م». It is the
       // amount it was entered in, in that currency, when there is no pound figure yet.
-      const shown = row.amount_egp != null ? `${Number(row.amount_egp)} ج.م` : `${Number(row.amount)} ${row.currency || 'ج.م'}`;
+      // The method and the currency in words (26 Nov 2026, logic sweep: the alert read «500 EGP … — CASH»).
+      const CURRENCY_WORD = { EGP: 'ج.م', SAR: 'ر.س', USD: 'دولار' };
+      const shown = row.amount_egp != null ? `${Number(row.amount_egp)} ج.م` : `${Number(row.amount)} ${CURRENCY_WORD[String(row.currency || 'EGP').toUpperCase()] || row.currency}`;
+      const { canonicalChannel } = require('../../lib/paymentChannels');
+      const method = /^\s*(cash|كاش)\s*$/i.test(String(row.payment_method || '')) ? 'كاش' : canonicalChannel(row.payment_method);
       await createNotification(
         'payment', '⏰ دفعة مستنية مراجعة أكتر من 24 ساعة',
-        `${shown} من «${who}»${row.payment_method ? ` — ${row.payment_method}` : ''} · مستنية ${row.age_hours} ساعة`,
+        `${shown} من «${who}»${row.payment_method ? ` — ${method}` : ''} · مستنية ${row.age_hours} ساعة`,
         { paymentId: row.id }, tenantId, null
       ).catch(() => {});
       await pool.query(

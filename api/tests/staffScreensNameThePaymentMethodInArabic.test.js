@@ -28,3 +28,9 @@ test('the orders list names an untitled row by its kind in Arabic («other» was
   const screen = read('admin/pages/dashboard/tabs/orders/OrdersAdminView.tsx');
   assert.match(screen, /if \(t === 'other'\) return 'أخرى';/);
 });
+
+test('the «waiting over 24 hours» alert names the method and the currency in words («500 EGP … — CASH» before)', () => {
+  const job = read('api/routes/misc/_shared.js');
+  assert.match(job, /const CURRENCY_WORD = \{ EGP: 'ج\.م', SAR: 'ر\.س', USD: 'دولار' \};/);
+  assert.match(job, /row\.payment_method \? ` — \$\{method\}` : ''/);
+});
