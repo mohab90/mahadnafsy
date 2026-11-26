@@ -4,6 +4,8 @@ import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { mysqlAdmin, type LeadSegment } from '../../../../lib/mysqlapi';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { leadSourceLabel } from '../../../../../shared/leadSourceLabel';
+// The CRM's own words for every lead status («no_answer_wa», «closed» were printed as codes — 26 Nov 2026).
+import { crmStatusLabels } from '../../dashboardShared';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -124,7 +126,7 @@ export function SegmentationTab({ notify }: { notify: NotifyFn }) {
           <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setActivePreset(null); }}
             className="border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white">
             <option value="all">كل الحالات</option>
-            {statuses.map(s => <option key={s} value={s}>{STATUS_LABEL_SEG[s] || s}</option>)}
+            {statuses.map(s => <option key={s} value={s}>{STATUS_LABEL_SEG[s] || crmStatusLabels[s] || s}</option>)}
           </select>
           <select value={srcFilter} onChange={e => { setSrcFilter(e.target.value); setActivePreset(null); }}
             className="border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white">

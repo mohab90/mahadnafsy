@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus, Upload } from 'lucide-react';
 import { defaultMeetingBaseUrls, meetingProviderLabels } from '../../../../lib/consultations';
+import { roleLabel } from '../../../../constants/permissions';
 import type { ConsultationItem, StaffMember, Therapist, TherapistAvailabilitySlot } from '../../../../types';
 import { useRef, useState } from 'react';
 import { useSiteData, useEnsureSiteLists } from '../../../../context/SiteDataContext';
@@ -183,7 +184,7 @@ export function CourseInstructorsPanel({ activeTab, notify }: Props) {
                     the filter here just never matched it. */}
                 <option value="">بدون ربط — يُحفظ باسم المحاضر فقط</option>
                 {staffMembers.filter(item => item.status === 'active')
-                  .map(item => <option key={item.id} value={item.id}>{item.name}{item.role ? ` — ${item.role}` : ''}</option>)}
+                  .map(item => <option key={item.id} value={item.id}>{item.name}{item.role ? ` — ${roleLabel(item.role)}` : ''}</option>)}
               </select>
               <input className="border border-gray-300 rounded-xl px-4 py-2.5" placeholder="التخصص الرئيسي" value={therapistDraft.specialty} onChange={(e) => setTherapistDraft({ ...therapistDraft, specialty: e.target.value })} />
               <input className="border border-gray-300 rounded-xl px-4 py-2.5" placeholder="المسمى الوظيفي" value={therapistDraft.title || ''} onChange={(e) => setTherapistDraft({ ...therapistDraft, title: e.target.value })} />

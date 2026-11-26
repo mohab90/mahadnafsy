@@ -9,6 +9,12 @@ type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type Account = { code: string; name: string };
 type LineDraft = { account_code: string; account_name: string; debit: string; credit: string };
 type JournalLine = { id: string; entry_id: string; account_code: string; account_name: string; debit: number; credit: number };
+// What made the entry, in words (26 Nov 2026, logic sweep: «payment_unconfirm», «expense_reversal» were printed as codes).
+const REF_TYPE_WORDS: Record<string, string> = {
+  payment: 'دفعة', payment_void: 'إلغاء دفعة', payment_unconfirm: 'رجوع دفعة للمراجعة', payment_unconfirm_undo: 'تأكيد دفعة تاني',
+  expense: 'مصروف', expense_reversal: 'عكس مصروف', refund: 'استرداد', payroll: 'مرتبات', manual: 'قيد يدوي',
+};
+const refTypeWords = (type: string) => REF_TYPE_WORDS[String(type || '').toLowerCase()] || 'قيد';
 type JournalEntry = { id: string; ref_type: string; entry_date: string; description: string; total_debit: number; total_credit: number; posted_by: string };
 
 export default function JournalEntriesTab({ notify }: { notify: NotifyFn }) {
@@ -141,8 +147,8 @@ export default function JournalEntriesTab({ notify }: { notify: NotifyFn }) {
             <div key={entry.id} className="overflow-hidden rounded-xl border border-gray-200 bg-white">
               <div className="flex flex-wrap items-center justify-between gap-2 bg-gray-50 px-4 py-3">
                 <div>
-                  <div className="font-black text-gray-900">{entry.description || entry.ref_type}</div>
-                  <div className="text-xs text-gray-500">{new Date(entry.entry_date).toLocaleDateString('ar-EG-u-nu-latn', { timeZone: CAIRO_TIME_ZONE })} - {entry.ref_type}</div>
+                  <div className="font-black text-gray-900">{entry.description || refTypeWords(entry.ref_type)}</div>
+                  <div className="text-xs text-gray-500">{new Date(entry.entry_date).toLocaleDateString('ar-EG-u-nu-latn', { timeZone: CAIRO_TIME_ZONE })} - {refTypeWords(entry.ref_type)}</div>
                 </div>
                 <div className="text-sm font-black text-gray-700" dir="ltr">{money(entry.total_debit)} / {money(entry.total_credit)} ج.م</div>
               </div>

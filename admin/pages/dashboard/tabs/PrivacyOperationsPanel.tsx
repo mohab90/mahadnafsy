@@ -97,7 +97,7 @@ const PrivacyOperationsPanel: React.FC<Props> = ({ notify }) => {
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <h3 className="font-bold text-gray-900">سياسة الإقامة والاحتفاظ بالبيانات</h3>
-              <p className="text-xs text-gray-500">منطقة النشر الفعلية: {policy.deployment_region}</p>
+              <p className="text-xs text-gray-500">منطقة النشر الفعلية: {policy.deployment_region === 'not_configured' || !policy.deployment_region ? 'مش متظبطة' : policy.deployment_region}</p>
             </div>
             <span className={`rounded-full px-3 py-1 text-xs font-bold ${policy.residency_verified ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
               {policy.residency_verified ? 'تم التحقق' : 'غير متحقق'}
