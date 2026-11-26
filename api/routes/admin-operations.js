@@ -28,6 +28,7 @@ const { assertRegisteredBox, keyOf, loadBoxCatalog } = require('../lib/boxCatalo
 const { assertBoxCovers } = require('../lib/boxBalances');
 const { assertOwnBranchBox } = require('../lib/branchBooks');
 const { PHYSICAL_BRANCHES, boundBranch } = require('../lib/physicalBranches');
+const { STOPPED_BRANCH_MESSAGE, isStoppedBranch } = require('../lib/enabledBranches');
 const { BOXES_BUSY, acquireBoxLock, releaseBoxLock } = require('../lib/boxLock');
 const { cleanIdempotencyKey, isDuplicateKey } = require('../lib/idempotency');
 const { advanceToInterview, convertJoinUs } = require('./hr/talent');
@@ -239,6 +240,8 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
     const scope = resolveFinancialScope(req, { requestedBranch: e2.branchType || e2.branch || null });
     const branchCode = scope.branch || defaultDigitalBranch(e2.branchType || e2.branch);
     const branchId = scope.branchId || branchIdForBranch(branchCode);
+    // No new expense is filed under a stopped branch (26 Nov 2026: «التجمع واقف»).
+    if (isStoppedBranch(branchCode)) return res.status(400).json({ error: STOPPED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
     const expDate = expenseDate(e2.date);
     const amount = Number(e2.amount);
     const currency = String(e2.currency || 'EGP').toUpperCase();

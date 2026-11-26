@@ -1,5 +1,6 @@
 'use strict';
 const logger = require('../../lib/logger');
+const { isStoppedBranch } = require('../../lib/enabledBranches');
 const { isIP } = require('node:net');
 const bcrypt   = require('../../lib/passwordHash');
 const { uuidv4 } = require('../../lib/id');
@@ -129,6 +130,8 @@ router.get('/api/admin/sys-config/public', async (req, res) => {
     const values = await Promise.all(sections.map(k => getSysConfig(k, req.tenantId)));
     const result = {};
     sections.forEach((k, i) => { result[k] = values[i] ?? SYS_DEFAULTS[k]; });
+    // A stopped branch is never offered as working, whatever the saved list says (26 Nov 2026: «التجمع واقف»).
+    if (Array.isArray(result.branches)) result.branches = result.branches.map(branch => (isStoppedBranch(branch?.key) ? { ...branch, is_active: false } : branch));
     res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json(result);
   } catch (e) { res.status(500).json({ error: 'Internal server error' }); }

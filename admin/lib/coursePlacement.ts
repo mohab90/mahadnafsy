@@ -25,3 +25,5 @@ export const PLACEMENT_BRANCHES: Array<[string, string]> = [
   ['ONLINE_EGYPT', '🌐 أونلاين — مصر'], ['ONLINE_SAUDI', '🇸🇦 أونلاين — السعودية'], ['ONLINE_ABROAD', '🌍 أونلاين — دولي'],
   ['DAQQI', '🏢 فرع الدقي'], ['TAGAMOA', '🏢 فرع التجمع'],
 ];
+/** The branches a course may be moved to now: the Tagamoa branch is stopped (26 Nov 2026) — the server refuses it (lib/enabledBranches.js). */
+export const PLACEABLE_BRANCHES = PLACEMENT_BRANCHES.filter(([key]) => key !== 'TAGAMOA');

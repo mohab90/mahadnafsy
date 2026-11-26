@@ -3,7 +3,7 @@ import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useStaticData } from '../../../context/siteDataSlices';
 import { moneyItemsOf, moneyLineTitle } from '../../../lib/agreedPrice';
 import { clientCurrency } from './onlineClientsUtils';
-import { itemBranch, PLACEMENT_BRANCHES } from '../../../lib/coursePlacement';
+import { itemBranch, PLACEABLE_BRANCHES, PLACEMENT_BRANCHES } from '../../../lib/coursePlacement';
 import type { SubscriberItem } from '../../../types';
 
 // «لو العميل بيحضر كورس اونلاين وكورس حضور محتاجين نقدر نقسم العميل بين الفروع، وفي زر تحويل اونلاين ممكن يبقى
@@ -53,7 +53,7 @@ export function CoursePlacementForm({ row, onBack, onDone }: {
           <select value={chosen[item.item] || OWN} onChange={event => setChosen(current => ({ ...current, [item.item]: event.target.value }))}
             className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold">
             <option value={OWN}>↩️ فرع العميل ({branchName(row.branch)})</option>
-            {PLACEMENT_BRANCHES.filter(([key]) => key !== row.branch).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            {PLACEABLE_BRANCHES.filter(([key]) => key !== row.branch).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
       ))}

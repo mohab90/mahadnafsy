@@ -13,6 +13,7 @@
  */
 
 const { getDaqqiAttendees } = require('./daqqiAttendees');
+const { isStoppedBranch } = require('./enabledBranches');
 const { attachAttendeeMoney } = require('./daqqiAttendeeMoney');
 const { lectureToday } = require('./daqqiLecture');
 const { cairoClock, cairoToday } = require('./dates');
@@ -102,6 +103,8 @@ async function sendDueDokkiDailyBriefs(db, { tenantId, now = new Date() }) {
   if (clock.minutes < SEND_FROM_MINUTES) return 0;
   let sent = 0;
   for (const branch of Object.keys(MANAGER_ROLE)) {
+    // A stopped branch (lib/enabledBranches.js) gets no brief and no report: it is not running (26 Nov 2026).
+    if (isStoppedBranch(branch)) continue;
     const brief = await buildDokkiDailyBrief(db, { tenantId, branch, today: clock.date });
     if (!brief.rounds.length) continue;
     const receptionIds = [...new Set(brief.rounds.map(round => round.receptionId).filter(Boolean))];

@@ -23,6 +23,10 @@ const { normalizeBranch } = require('./branches');
 const { DEFAULT_TENANT } = require('../middleware/tenantContext');
 
 const OFF_BY_DEFAULT = Object.freeze(['TAGAMOA']);
+// Stopped by the owner whatever the settings row says (26 Nov 2026, said for the fourth time: «التجمع حاليا واقف … الفرع واقف حاليا ممنوع تبعتله عملاء ولا تخليه
+// اصلا شغال»): a row switched on in الإعدادات ← الفروع does not reopen it. Reopening the branch is taking it off this list.
+const STOPPED = Object.freeze(['TAGAMOA']);
+const isStoppedBranch = branch => STOPPED.includes(normalizeBranch(branch, null));
 
 /** The canonical keys that may not be chosen, from the branches table. */
 async function disabledBranchKeys(tenantId = DEFAULT_TENANT, db = pool) {
@@ -38,6 +42,7 @@ async function disabledBranchKeys(tenantId = DEFAULT_TENANT, db = pool) {
   } catch { /* no table: the defaults below decide */ }
   for (const key of OFF_BY_DEFAULT) if (!on.has(key)) off.add(key);
   for (const key of on) off.delete(key);
+  for (const key of STOPPED) off.add(key);
   return off;
 }
 
@@ -61,5 +66,6 @@ async function movesOntoDisabledBranch(newBranch, currentBranch, tenantId = DEFA
 }
 
 const DISABLED_BRANCH_MESSAGE = 'الفرع ده متقفل في الإعدادات — اختار فرع شغال';
+const STOPPED_BRANCH_MESSAGE = 'الفرع ده واقف حاليًا ومينفعش يتحجز عليه — اختار فرع شغال';
 
-module.exports = { disabledBranchKeys, isBranchDisabled, movesOntoDisabledBranch, DISABLED_BRANCH_MESSAGE };
+module.exports = { STOPPED, isStoppedBranch, disabledBranchKeys, isBranchDisabled, movesOntoDisabledBranch, DISABLED_BRANCH_MESSAGE, STOPPED_BRANCH_MESSAGE };

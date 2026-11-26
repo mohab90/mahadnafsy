@@ -9,7 +9,8 @@ import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { branchNameAr } from '../../../../constants/branches';
 
 /** The branches the main books' expenses can be filtered by. */
-const EXPENSE_BRANCHES = ['ONLINE_EGYPT', 'DAQQI', 'TAGAMOA'];
+// The Tagamoa branch is stopped (26 Nov 2026): no new expense is filed under it.
+const EXPENSE_BRANCHES = ['ONLINE_EGYPT', 'DAQQI'];
 
 type ExpenseDraft = Omit<ExpenseItem, 'id' | 'createdAt'>;
 

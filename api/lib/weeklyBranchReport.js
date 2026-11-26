@@ -15,6 +15,7 @@
 // paid for it, less what was paid before the system).
 
 const { pool } = require('./db');
+const { isStoppedBranch } = require('./enabledBranches');
 const { addDaysToDateOnly, cairoClock, cairoDayStartUtc, cairoToday, isValidDateOnly } = require('./dates');
 const { branchForId, normalizeBranch, BRANCH_LABELS_AR } = require('./branches');
 const { priorPaidTotalSql } = require('./itemMoney');
@@ -193,7 +194,8 @@ async function buildWeeklyBranchReport({ tenantId, week, today = cairoToday() },
     aging.set(branch, buckets);
   }
 
-  const branches = [...BRANCHES, 'OTHER'].map(branch => {
+  // A stopped branch is not a line of the week (26 Nov 2026): it is not running.
+  const branches = [...BRANCHES.filter(branch => !isStoppedBranch(branch)), 'OTHER'].map(branch => {
     const incomeEgp = Math.round(num(income.byBranch.get(branch)));
     const expensesEgp = Math.round(num(expenses.byBranch.get(branch)));
     const buckets = aging.get(branch);

@@ -33,6 +33,7 @@ const {
 } = require('./_shared');
 
 const { toIdentity } = require('../../../lib/phoneNumber');
+const { STOPPED_BRANCH_MESSAGE, isBranchDisabled } = require('../../../lib/enabledBranches');
 const { escapeHtml } = require('../../../lib/html');
 const { clientHoldingPhone, phoneInUse, spellingsOf } = require('../../../lib/phoneDuplicates');
 
@@ -226,6 +227,12 @@ router.post('/api/admin/leads/:id/convert', requireAuth, requireAdminOrStaff, re
     let tempPass = null;
     let isNewUser = false;
     let existingUser = null;
+    // A lead that asked for a stopped branch stays a lead (the owner keeps those to call when it opens, 18 Nov 2026) and is not made a client there
+    // (26 Nov 2026: «التجمع واقف … ممنوع تبعتله عملاء»): its branch is changed to a working one first.
+    if (lead.branch && await isBranchDisabled(lead.branch, req.tenantId, conn)) {
+      await conn.rollback().catch(() => {});
+      return res.status(400).json({ error: STOPPED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
+    }
     // A lead carrying a staff member's address is not turned into a login for
     // it (lib/staffEmailGuard.js) — the new account would be that staff member.
     if (normEmail && await staffOwnsEmail(conn, req.tenantId, normEmail, ADMIN_EMAILS)) {

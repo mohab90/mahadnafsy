@@ -11,13 +11,16 @@ const logger = require('../lib/logger').child({ route: 'catalog-pricing' });
 const { pool, cacheInvalidate } = require('../lib/db');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
 const { PRICE_TIERS, getItemPricing, listCatalogPricing, saveItemPricing } = require('../lib/priceTiers');
+const { isStoppedBranch } = require('../lib/enabledBranches');
+// A stopped branch's price is not offered to book at (26 Nov 2026: «التجمع واقف»); its stored prices stay.
+const LIVE_TIERS = () => PRICE_TIERS.filter(tier => !isStoppedBranch(tier.branch));
 
 const router = express.Router();
 const TYPES = new Set(['course', 'bundle']);
 
 router.get('/api/admin/catalog-pricing', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_payments', 'manage_courses'), async (req, res) => {
   try {
-    res.json({ tiers: PRICE_TIERS, items: await listCatalogPricing(pool, req.tenantId) });
+    res.json({ tiers: LIVE_TIERS(), items: await listCatalogPricing(pool, req.tenantId) });
   } catch (e) { logger.error('[catalog-pricing list]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
@@ -26,7 +29,7 @@ router.get('/api/admin/catalog-pricing/:type/:id', requireAuth, requireAdminOrSt
     if (!TYPES.has(req.params.type)) return res.status(400).json({ error: 'type must be course or bundle' });
     const pricing = await getItemPricing(pool, { tenantId: req.tenantId, type: req.params.type, itemId: req.params.id });
     if (!pricing) return res.status(404).json({ error: 'الكورس أو المسار مش موجود' });
-    res.json({ tiers: PRICE_TIERS, ...pricing });
+    res.json({ tiers: LIVE_TIERS(), ...pricing });
   } catch (e) { logger.error('[catalog-pricing get]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 

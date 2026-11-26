@@ -11,6 +11,7 @@
  */
 
 const { getDaqqiAttendees } = require('./daqqiAttendees');
+const { isStoppedBranch } = require('./enabledBranches');
 const { attachAttendeeMoney } = require('./daqqiAttendeeMoney');
 const { lectureToday } = require('./daqqiLecture');
 const { addDaysToDateOnly, cairoClock, cairoToday } = require('./dates');
@@ -98,6 +99,8 @@ async function sendDueDokkiWeeklyReports(db, { tenantId, now = new Date() }) {
   if (weekday !== 6 || clock.minutes < 10 * 60) return 0;
   let sent = 0;
   for (const branch of Object.keys(MANAGER_ROLE)) {
+    // A stopped branch (lib/enabledBranches.js) gets no brief and no report: it is not running (26 Nov 2026).
+    if (isStoppedBranch(branch)) continue;
     const [managers] = await db.query(
       `SELECT id, name, phone FROM staff WHERE tenant_id = ? AND role = ? AND is_active = 1 AND deleted_at IS NULL`,
       [tenantId, MANAGER_ROLE[branch]]);

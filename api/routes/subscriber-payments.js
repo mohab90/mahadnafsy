@@ -23,7 +23,8 @@ const { cleanPhotoLinks } = require('../lib/googleDrive');
 const { nextReceiptNo, receiptSeriesOf, stampPaymentNumber } = require('../lib/receiptNumbers');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope } = require('../middleware/auth');
 const { cairoDayOf, cairoToday } = require('../lib/dates');
-const { branchIdForBranch, branchForId } = require('../lib/branches');
+const { branchIdForBranch, branchForId, normalizeBranch } = require('../lib/branches');
+const { STOPPED_BRANCH_MESSAGE, disabledBranchKeys } = require('../lib/enabledBranches');
 const { assertWritable } = require('../lib/periodLock');
 const { agreedPrice, agreedPriceDetail, isItemPaymentType, setAgreedPrice } = require('../lib/agreedPrice');
 const { planRetake } = require('../lib/courseRetake');
@@ -520,6 +521,20 @@ async function recordSubscriberPayment(req, res) {
     // catalogue (lib/priceTiers.js), so a booking is never charged a figure
     // somebody typed. A figure the screen computed has to agree with it.
     const priceTier = String(payment.priceTier || '').toUpperCase() || null;
+    // 26 Nov 2026, the owner (the fourth time): «التجمع واقف … ممنوع تبعتله عملاء». No booking puts a client, a payment or a branch price on a stopped branch
+    // (lib/enabledBranches.js); an old client of that branch still pays what they owe — the payment's branch is then their own, not one chosen now.
+    {
+      const tierBranch = priceTier ? PRICE_TIERS.find(tier => tier.key === priceTier)?.branch : null;
+      const placed = [
+        VALID_BRANCHES.has(chosenBranch) ? chosenBranch : null,
+        tierBranch,
+        createFromLead || createFromDraft ? subRow.branch : null,
+      ].filter(Boolean);
+      const off = placed.length ? await disabledBranchKeys(paymentTenantId) : new Set();
+      if (placed.some(branch => off.has(normalizeBranch(branch, null)))) {
+        return res.status(400).json({ error: STOPPED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
+      }
+    }
     // «رجع يظهر للمديرين ولحساب هنا فقط انه يدخل سعر مختلف للعميل»: a price set
     // for this client at booking, by someone allowed to (set_client_price),
     // stands instead of the branch price.
