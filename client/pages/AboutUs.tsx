@@ -6,6 +6,10 @@ import { useSeo } from '../lib/useSeo';
 import { cdnImg, cdnSrcSet } from '../lib/img';
 import PageHeader from '../components/PageHeader';
 
+// «منذ 2010»: one number for the years, worked out from the founding year — the page said «15 عاماً» in its header and «13+» beside the story (logic sweep, 26 Nov 2026).
+const FOUNDED = 2010;
+const YEARS_SINCE_FOUNDING = new Date().getFullYear() - FOUNDED;
+
 const AboutUs: React.FC = () => {
     useSeo({ title: 'عن المعهد | معهد الدراسات النفسية', path: '/about', description: 'معهد الدراسات النفسية — رواد التعليم النفسي منذ 2010، وأكثر من 12,000 خريج في 15 دولة.' });
     const { content, therapists } = useSiteData();
@@ -32,7 +36,7 @@ const AboutUs: React.FC = () => {
             { icon: Users, label: '12,000+ خريج', sub: 'في الوطن العربي' },
             { icon: Globe, label: '15+ دولة', sub: 'نصل إليها' },
             { icon: Award, label: '50+ برنامج', sub: 'معتمد دولياً' },
-            { icon: GraduationCap, label: '15 عاماً', sub: 'من التميز' },
+            { icon: GraduationCap, label: `${YEARS_SINCE_FOUNDING} عاماً`, sub: 'من التميز' },
           ].map(({ icon: Icon, label, sub }) => (
             <div key={label} className="flex items-center gap-2.5 rounded-2xl border border-line bg-white px-3 py-3 text-right">
               <span className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-primary-50 text-primary-700"><Icon size={18} /></span>
@@ -59,7 +63,7 @@ const AboutUs: React.FC = () => {
               className="h-64 w-full rounded-[28px] bg-sand object-cover sm:h-80"
             />
             <div className="absolute -bottom-6 left-6 hidden rounded-[20px] border border-line bg-white px-6 py-4 shadow-[0_30px_50px_-25px_rgba(26,15,18,.35)] md:block">
-              <p className="text-center text-3xl font-black tabular-nums text-primary-700">13+</p>
+              <p className="text-center text-3xl font-black tabular-nums text-primary-700">{YEARS_SINCE_FOUNDING}+</p>
               <p className="text-center text-sm text-muted">عاماً من التميز الأكاديمي</p>
             </div>
           </div>
