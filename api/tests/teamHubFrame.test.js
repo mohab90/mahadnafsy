@@ -1,11 +1,12 @@
 'use strict';
-// «فريق وتقارير X» (Sales, Online, Customer service, HR): how a cell reads, how the team is ordered, and the table drawn from a known answer.
+// «فريق وتقارير X» (every department, admin/components/reports): how a cell reads, how the team is ordered, who stands on the podium, how far a target is reached,
+// and the ranking drawn from a known answer.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { renderAdmin } = require('./_renderAdmin');
 
-const rules = renderAdmin('admin/pages/dashboard/tabs/management/team-hub/teamHubRules.ts');
-const view = renderAdmin('admin/pages/dashboard/tabs/management/team-hub/TeamHubTable.tsx', { automaticJsx: true });
+const rules = renderAdmin('admin/components/reports/reportFigures.ts');
+const view = renderAdmin('admin/components/reports/RankingTable.tsx', { automaticJsx: true });
 const skip = !rules && 'admin dependencies are not installed';
 
 const hub = (over = {}) => ({
@@ -62,8 +63,8 @@ test('the two addresses carry the department, the period and the person', { skip
 });
 
 test('the table draws the ranked team with group headings and totals, red for a bad figure above zero, and the list behind an open person', { skip: skip || !view }, () => {
-  const { TeamHubTable } = view.module; const { orderRows } = rules.module;
-  const draw = props => view.markup(view.React.createElement(TeamHubTable, { hub: hub(), rows: orderRows(hub().rows, null), loading: false, sort: null, sortBy() {}, open: null, drill: null, toggle() {}, ...props }));
+  const { RankingTable } = view.module; const { orderRows } = rules.module;
+  const draw = props => view.markup(view.React.createElement(RankingTable, { hub: hub(), rows: orderRows(hub().rows, null), loading: false, sort: null, sortBy() {}, open: null, drill: null, toggle() {}, ...props }));
   const html = draw({});
   assert.ok(html.indexOf('سلمى') < html.indexOf('نور') && html.indexOf('نور') < html.indexOf('هدى'), 'ranked');
   assert.match(html, /إجمالي أ/); assert.match(html, /إجمالي ب/); assert.match(html, /colSpan="4"[^>]*>أ</);
@@ -76,4 +77,35 @@ test('the table draws the ranked team with group headings and totals, red for a 
   assert.match(draw({ open: 'a', drill: null }), /بتتحمل…/); assert.match(draw({ open: 'a', drill: [] }), /مفيش تفاصيل في الفترة دي/);
   assert.match(draw({ hub: hub({ rows: [], groups: [] }), rows: [] }), /مفيش موظفين في الفريق ده/);
   assert.match(draw({ hub: hub({ note: 'الأرقام بالجنيه' }) }), /الأرقام بالجنيه/);
+});
+
+test('the podium is the three highest above zero on the podium column, ties in rank order; nobody stands on nothing', { skip }, () => {
+  const { podium } = rules.module;
+  const rows = [
+    { id: 'a', name: 'a', money: 300, rank: 2 }, { id: 'b', name: 'b', money: 900, rank: 1 }, { id: 'c', name: 'c', money: 300, rank: 1 },
+    { id: 'd', name: 'd', money: 0 }, { id: 'e', name: 'e', money: null }, { id: 'f', name: 'f', money: 50 },
+  ];
+  assert.deepEqual(podium(rows, 'money').map(r => r.id), ['b', 'c', 'a']);
+  assert.deepEqual(podium(rows.slice(3), 'money').map(r => r.id), ['f']);
+  assert.deepEqual(podium(rows, undefined), []);
+  assert.deepEqual(rows.map(r => r.id), ['a', 'b', 'c', 'd', 'e', 'f'], 'the answer is not reordered');
+});
+
+test('a target is reached as a whole percent, null without a target, never below zero; the bar colour follows it', { skip }, () => {
+  const { targetProgress, progressTone } = rules.module;
+  assert.equal(targetProgress(750, 1000), 75); assert.equal(targetProgress(1500, 1000), 150); assert.equal(targetProgress(-20, 1000), 0);
+  assert.equal(targetProgress(500, 0), null); assert.equal(targetProgress(500, null), null);
+  assert.equal(progressTone(null), 'bg-gray-300'); assert.equal(progressTone(100), 'bg-emerald-500'); assert.equal(progressTone(60), 'bg-indigo-500');
+  assert.equal(progressTone(30), 'bg-amber-400'); assert.equal(progressTone(29), 'bg-rose-500');
+});
+
+test('a chart writes at most sixteen labels whatever the length of the period', { skip }, () => {
+  const { labelStep } = rules.module;
+  assert.equal(labelStep(7), 1); assert.equal(labelStep(16), 1); assert.equal(labelStep(31), 2); assert.equal(labelStep(93), 6); assert.equal(labelStep(0), 1);
+});
+
+test('the ranking names what it ranks: a source page says «المصدر» and no team', { skip: skip || !view }, () => {
+  const { RankingTable } = view.module;
+  const html = view.markup(view.React.createElement(RankingTable, { hub: hub({ rowLabel: 'المصدر', groups: [], rows: [] }), rows: [], loading: false, sort: null, sortBy() {}, open: null, drill: null, toggle() {} }));
+  assert.match(html, /ترتيب المصادر/); assert.match(html, />المصدر</); assert.match(html, /مفيش بيانات في الفترة دي/);
 });
