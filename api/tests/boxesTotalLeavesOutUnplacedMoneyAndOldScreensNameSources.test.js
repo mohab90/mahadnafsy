@@ -30,7 +30,7 @@ test('the client names every source the server names, with the same words', () =
 });
 
 test('the old screens read a source through the label, not as stored', () => {
-  assert.match(read('admin/pages/dashboard/tabs/sales-performance/SalesReportSection.tsx'), /leadSourceLabel\(row\.source\)/);
+  assert.match(read('api/lib/teamHub.js'), /leadSourceLabel\(row\.source\)/, 'the sales report page names its sources on the server');
   assert.match(read('api/lib/managementReport.js'), /topSources: namedSources\(sources\)/);
   for (const raw of ['whatsapp', 'referral', 'website', 'facebook', 'instagram', 'google']) assert.match(leadSourceLabel(raw), /[؀-ۿ]/, raw);
 });

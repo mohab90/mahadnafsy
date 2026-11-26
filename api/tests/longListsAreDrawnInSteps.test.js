@@ -39,11 +39,7 @@ test('the orders table is a page of the server\'s list: counts, totals and the e
 });
 
 test('the reps\' revenue on the sales hub and the staff performance screens is the database\'s, and neither downloads the orders to add it up', () => {
-  for (const file of ['SalesHubTab.tsx']) {
-    const source = admin('pages', 'dashboard', 'tabs', file);
-    assert.ok(source.includes('agg?.revenueEgp'), `${file} reads revenueEgp`);
-    assert.equal(source.includes('orders.filter('), false, `${file} adds nothing up from orders`);
-  }
+  assert.ok(admin('pages', 'dashboard', 'tabs', 'sales-performance', 'SalesFollowUpsAndPosts.tsx').includes('`/admin/leads/table?${query}`'),'each rep\'s open leads are a page from the server');
   assert.equal(admin('pages', 'dashboard', 'tabs', 'SalesTeamTab.tsx').includes('orders.filter('), false);
   const lists = admin('pages', 'dashboard', 'tabSiteLists.ts');
   // 11 Nov 2026: the team and performance screens read the server's figures alone; 18 Nov: the board's follow-ups list is each rep's page from the server.

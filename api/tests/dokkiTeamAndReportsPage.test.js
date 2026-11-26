@@ -20,12 +20,11 @@ const late = () => ({ count: 2, amountDue: 3000, clients: [
   { subscriberId: 's1', name: 'منى', phone: '01011112222', roundCode: 'R-9', course: 'الأسرة', lecturesSinceLastPayment: 4, amountDue: 2000, lastPaymentDate: '2026-10-01' },
 ] });
 
-test('the three addresses carry the branch and the period, the branch encoded', { skip }, () => {
-  const { reportUrl, lateUrl, teamUrl } = rules.module;
+test('the two addresses carry the branch and the period, the branch encoded', { skip }, () => {
+  const { reportUrl, lateUrl } = rules.module;
   assert.equal(reportUrl('DAQQI', '2026-11-01', '2026-11-18'), '/admin/dokki/reports?branch=DAQQI&period=custom&from=2026-11-01&to=2026-11-18');
   assert.equal(reportUrl('TAGAMOA city', 'a', 'b'), '/admin/dokki/reports?branch=TAGAMOA%20city&period=custom&from=a&to=b');
   assert.equal(lateUrl('DAQQI'), '/admin/dokki/late-collection?branch=DAQQI');
-  assert.equal(teamUrl('daqqi', '2026-11-01', '2026-11-18'), '/admin/reports/teams/daqqi?from=2026-11-01&to=2026-11-18');
 });
 
 test('one client late in two rounds is two rows', { skip }, () => {

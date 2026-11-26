@@ -97,9 +97,9 @@ test('a visitor sees a pop-up as often as marketing chose, and sees a changed on
   assert.equal(popupWasSeen({ 'popup.version': 'v2', 'popup.frequency': 'once' }, seen, T0 + HOUR), false);
 });
 
-test('the controls live in التسويق ← الخصومات and the site reads the same helpers', () => {
+test('the controls live in التسويق ← العروض والشرائح and the site reads the same helpers', () => {
   const hub = read('admin/pages/dashboard/tabs/MarketingHubTab.tsx');
-  assert.match(hub, /activeSubTab === 'discounts'[\s\S]{0,200}<SiteOffersPanel notify=\{notify\} \/>/, 'the panel opens the discounts tab');
+  assert.match(hub, /activeSubTab === 'offers'[\s\S]{0,200}<SiteOffersPanel notify=\{notify\} \/>/, 'the panel opens the offers view');
 
   const panel = read('admin/pages/dashboard/tabs/marketing-hub-sections/SiteOffersPanel.tsx');
   for (const key of ['offer.enabled', 'offer.courseId', 'offer.durationHours', 'offer.timerStartedAt', 'offer.price.EGP', 'offer.price.SAR', 'offer.price.USD',

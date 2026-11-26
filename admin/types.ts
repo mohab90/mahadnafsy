@@ -1398,26 +1398,6 @@ export interface LeadStats {
   /** Open leads by score band (≥70, 40–69, <40), for the performance page's «توزيع السكور». */
   scoreBands?: { high: number; mid: number; low: number };
 }
-/** GET /admin/leads/staff-performance — per-rep lead counts inside a date
- *  range, keyed by staff id. */
-export interface StaffLeadPerformance {
-  /** The lower bound applied, or null for no bound. Echoed back so a caller can
-   *  tell which range the numbers describe. */
-  from: string | null;
-  byStaff: Record<string, {
-    leads: number;
-    converted: number;
-    contacted: number;
-    /** Open leads of this rep due today, as every screen counts them (api/lib/leadFollowUps.js). */
-    followUpsToday?: number;
-    /** What this rep collected in the range, in EGP (paid payments, api/routes/admin/leads/insights.js) — absent for an account that may not see money. */
-    revenueEgp?: number;
-    /** Lead count per lowercased status, so a caller can derive lost, active or
-     *  anything else without the response growing a field for each. */
-    byStatus: Record<string, number>;
-  }>;
-}
-
 /** GET /admin/reports/sales-performance — this month per rep, computed in SQL.
  *  email and commission are absent for a caller who holds only the performance
  *  key: pay is a different question from performance. */

@@ -4800,17 +4800,9 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/SalesHubTab.tsx",
+    "file": "api/lib/teamHub.js",
     "must": {
-     "source": "agg\\?\\.revenueEgp",
-     "flags": ""
-    },
-    "code": true
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/SalesHubTab.tsx",
-    "mustNot": {
-     "source": "sum \\+ \\(o\\.amount \\|\\| 0\\)",
+     "source": "SUM\\(CASE WHEN p\\.is_installment=0 THEN \\$\\{PAYMENT_EGP_SQL\\} ELSE 0 END\\)",
      "flags": ""
     },
     "code": true
@@ -4823,17 +4815,9 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/hooks/useLeadCrmTabState.ts",
+    "file": "api/lib/teamHub.js",
     "must": {
-     "source": "targetEGP: Number\\(row\\.revenueTarget\\)",
-     "flags": ""
-    },
-    "code": true
-   },
-   {
-    "file": "admin/pages/dashboard/hooks/useLeadCrmTabState.ts",
-    "must": {
-     "source": "month: String\\(row\\.period \\|\\| period\\)",
+     "source": "buildStaffTargetBoard\\(tenantId, \\{ month: to\\.slice\\(0, 7\\), onlyKinds: kinds \\}\\)",
      "flags": ""
     },
     "code": true
@@ -4841,7 +4825,7 @@
    {
     "file": "admin/pages/dashboard/hooks/useLeadCrmTabState.ts",
     "mustNot": {
-     "source": "rows as unknown as SalesTarget\\[\\]",
+     "source": "listSalesTargets",
      "flags": ""
     },
     "code": true
@@ -6859,9 +6843,7 @@
     },
     "files": [
      "admin/pages/dashboard/tabs/OnlineTeamTab.tsx",
-     "admin/pages/dashboard/tabs/online-team/CollectionMembersSection.tsx",
      "admin/pages/dashboard/tabs/online-team/OnlineLoadSection.tsx",
-     "admin/pages/dashboard/tabs/online-team/OnlineMembersSection.tsx",
      "admin/pages/dashboard/tabs/online-team/OnlineOverviewSection.tsx",
      "admin/pages/dashboard/tabs/online-team/TargetsSection.tsx",
      "admin/pages/dashboard/tabs/online-team/TeamBits.tsx",
@@ -14072,24 +14054,24 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/SalesPerformancePage.tsx",
-    "must": {
-     "source": "section === 'month' && <SalesTeamTab",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/SalesPerformancePage.tsx",
-    "must": {
-     "source": "section === 'report' && <SalesReportSection",
-     "flags": ""
-    }
-   },
-   {
     "file": "admin/pages/dashboard/navigation.tsx",
     "code": true,
     "mustNot": {
      "source": "key: 'sales_reports'|key: 'online_team'|key: 'sales_planning'|key: 'analytics_hub'|key: 'archived_clients'|key: 'installment_plans'",
+     "flags": ""
+    }
+   },
+   {
+    "file": "admin/pages/dashboard/tabs/SalesPerformancePage.tsx",
+    "must": {
+     "source": "view === 'team' && <TeamReport dept=\"sales\"",
+     "flags": ""
+    }
+   },
+   {
+    "file": "admin/pages/dashboard/tabs/SalesPerformancePage.tsx",
+    "must": {
+     "source": "view === 'followups' && <SalesFollowUpsAndPosts",
      "flags": ""
     }
    }
@@ -14101,16 +14083,16 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "admin/pages/dashboard/tabs/sales-performance/SalesReportSection.tsx",
+    "file": "admin/pages/dashboard/tabs/online-team/OnlineLoadSection.tsx",
     "must": {
-     "source": "sales-breakdown",
+     "source": "getOnlinePerformance",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/online-team/OnlineLoadSection.tsx",
+    "file": "admin/components/reports/useTeamHub.ts",
     "must": {
-     "source": "getOnlinePerformance",
+     "source": "adminGet<Hub>\\(teamHubUrl\\(dept, from, to\\)\\)",
      "flags": ""
     }
    }
@@ -16404,13 +16386,13 @@
   "class": "b"
  },
  {
-  "id": "menuRestructure4Nov: 4 Nov 2026: the marketing hub keeps four sections and reads its overview from the server",
+  "id": "menuRestructure4Nov: the marketing hub keeps its sections (three since 25 Nov 2026) and reads its report from the server",
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
     "file": "admin/pages/dashboard/tabs/MarketingHubTab.tsx",
     "must": {
-     "source": "type SubTab = 'overview' \\| 'discounts' \\| 'automation' \\| 'segmentation';",
+     "source": "type SubTab = 'overview' \\| 'offers' \\| 'automation';",
      "flags": ""
     }
    },
@@ -16429,23 +16411,16 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/marketing-hub-sections/MarketingOverview.tsx",
+    "file": "admin/pages/dashboard/tabs/MarketingHubTab.tsx",
     "must": {
-     "source": "\\/admin\\/marketing\\/overview\\?range=",
+     "source": "<TeamReport dept=\"marketing\"",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/marketing-hub-sections/MarketingOverview.tsx",
-    "mustNot": {
-     "source": "useSiteData",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/analytics/sales.js",
+    "file": "api/routes/misc/teamHub.js",
     "must": {
-     "source": "router\\.get\\('\\/api\\/admin\\/marketing\\/overview', requireAuth, requireAdminOrStaff, requirePermission\\('manage_channel_settings'\\)",
+     "source": "marketing: \\['manage_channel_settings'\\]",
      "flags": ""
     }
    }
@@ -25663,14 +25638,14 @@
    {
     "file": "admin/pages/dashboard/GeneralDashboardTabs.tsx",
     "must": {
-     "source": "key: 'cx_team', Component: CxTeamWithReport",
+     "source": "key: 'cx_team', Component: CxReportPage",
      "flags": ""
     }
    },
    {
-    "file": "admin/pages/dashboard/GeneralDashboardTabs.tsx",
+    "file": "admin/pages/dashboard/tabs/reports/CxReportPage.tsx",
     "must": {
-     "source": "function CxTeamWithReport[\\s\\S]{0,300}<CxTeamTab notify=\\{notify\\} \\/>",
+     "source": "<CxTeamTab notify=\\{notify\\} \\/>",
      "flags": ""
     }
    },

@@ -50,19 +50,18 @@ before(async () => {
 });
 after(async () => { if (ENABLED) { await clean(); await pool.end(); setTimeout(() => process.exit(), 300).unref(); } });
 
-test('sales performance, breakdown, marketing overview and goals count 1,300 — the certificate and the carneh are collection', { skip }, async () => {
+test('sales performance, the sales and marketing report pages and goals count 1,300 — the certificate and the carneh are collection', { skip }, async () => {
   const sales = require('../../routes/analytics/sales');
   const today = cairoToday();
   const month = `${today.slice(0, 8)}01`;
   const performance = await call(sales, '/api/admin/reports/sales-performance', { from: month, to: today });
   assert.equal(Number(performance.staff.find(row => row.id === 'cm-rep').revenue_egp), 1300);
-  const breakdown = await call(sales, '/api/admin/reports/sales-breakdown', { from: month, to: today });
-  assert.equal(breakdown.revenue, 1300);
-  assert.equal(breakdown.payments, 2);
-  assert.equal(breakdown.byStaff.find(row => row.staffId === 'cm-rep').revenue, 1300);
-  const overview = await call(sales, '/api/admin/marketing/overview', { range: 'month' });
-  assert.equal(overview.current.revenue, 1300);
-  assert.equal(overview.daily.reduce((sum, day) => sum + day.revenue, 0), 1300, 'the daily line agrees with the total');
+  const { buildTeamHub } = require('../../lib/teamHub');
+  const team = await buildTeamHub('sales', { tenantId: T, from: month, to: today, today });
+  assert.equal(team.rows.find(row => row.id === 'cm-rep').salesEgp, 1300, 'the sales report page');
+  assert.equal(team.series.points.reduce((sum, day) => sum + day.value, 0), 1300, 'the daily line agrees with the total');
+  const marketing = await buildTeamHub('marketing', { tenantId: T, from: month, to: today, today });
+  assert.equal(marketing.kpis.find(item => item.key === 'revenue').value, 1300, 'the marketing report page');
   const goals = await call(sales, '/api/admin/sales-goals/vs-actual', { period: today.slice(0, 7) });
   assert.equal(goals.actual.revenue, 1300);
 });

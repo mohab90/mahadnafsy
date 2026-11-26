@@ -24,13 +24,13 @@ test('the eNPS survey is gone from the menu, the screens, the API and the staff 
 
 
 
-test('4 Nov 2026: the marketing hub keeps four sections and reads its overview from the server', () => {
+test('4 Nov 2026: the marketing hub keeps its sections (three since 25 Nov) and reads its report from the server', () => {
   const hub = read('admin/pages/dashboard/tabs/MarketingHubTab.tsx');
   
   for (const gone of ['campaigns', 'notifications_tab', 'performance', "'leads'"]) assert.ok(!hub.includes(`key: ${gone.startsWith("'") ? gone : `'${gone}'`}`), `${gone} is gone from the hub`);
   
   
-  const overview = read('admin/pages/dashboard/tabs/marketing-hub-sections/MarketingOverview.tsx');
+  assert.match(hub, /<TeamReport dept="marketing"/, 'the report view reads the server (GET /api/admin/team-hub/marketing)');
   
   
   

@@ -17,7 +17,7 @@ let pool; let hub;
 const RANGE = { from: '2026-11-10', to: '2026-11-12', today: '2026-11-12' };
 
 async function clean() {
-  for (const table of ['communications', 'payments', 'courses', 'leads', 'subscribers', 'attendance_logs', 'leaves', 'staff', 'hr_departments']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
+  for (const table of ['communications', 'payments', 'courses', 'leads', 'subscribers', 'attendance_logs', 'leaves', 'daqqi_attendance_events', 'daqqi_attendees', 'daqqi_rounds', 'staff', 'hr_departments']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
 }
 const staff = (id, name, role, dept = null) => pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, department_id) VALUES (?,?,?,?,?,?,1,'2025-01-01',?)", [id, T, name, `${id}@x.test`, '0100', role, dept]);
 let phones = 0;
@@ -41,6 +41,15 @@ before(async () => {
   const pay = (id, amount, installment) => pool.query(
     "INSERT INTO payments (id, tenant_id, subscriber_id, branch, branch_id, amount, amount_egp, currency, payment_type, course_id, is_installment, date, status) VALUES (?,?, 'th-sub', 'ONLINE_EGYPT', 'branch-online-egypt', ?, ?, 'EGP', 'COURSE', 'th-c', ?, '2026-11-11 12:00:00', 'paid')", [id, T, amount, amount, installment]);
   await pay('th-pay1', 1000, 0); await pay('th-pay2', 500, 1);
+  // A refund paid out of a box on the 12th carries the booking rep (lib/refunds.js): it comes off their sales in the month it is paid out.
+  await pool.query("INSERT INTO subscribers (id, tenant_id, name, branch, branch_id, is_active, created_at) VALUES ('th-refsub', ?, 'عميل استرد', 'ONLINE_EGYPT', 'branch-online-egypt', 1, NOW())", [T]);
+  await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, staff_id, branch, amount, amount_egp, currency, payment_type, is_installment, date, status, source) VALUES ('th-ref', ?, 'th-refsub', 'th-s1', 'ONLINE_EGYPT', -200, -200, 'EGP', 'COURSE', 0, '2026-11-12 10:00:00', 'paid', 'refund')", [T]);
+  // Dokki: a reception member running a round that started on Saturday 31 Oct, with one client who came on the 10th.
+  await staff('th-rec', 'ريسبشن', 'RECEPTION_DAQQI');
+  await pool.query("INSERT INTO subscribers (id, tenant_id, name, branch, is_active, created_at) VALUES ('th-dsub', ?, 'عميل دقي', 'DAQQI', 1, NOW())", [T]);
+  await pool.query("INSERT INTO daqqi_rounds (id, tenant_id, code, course_id, instructor_name, reception_id, reception_name, day_of_week, start_date, time_slot, status, current_lecture, branch) VALUES ('th-r1', ?, 'TH1', 'th-c', 'محاضر', 'th-rec', 'ريسبشن', 'SAT', '2026-10-31', 'MORNING', 'ACTIVE', 1, 'DAQQI')", [T]);
+  await pool.query("INSERT INTO daqqi_attendees (tenant_id, round_id, subscriber_id, name, phone, booked_at) VALUES (?, 'th-r1', 'th-dsub', 'عميل دقي', '0100', '2026-10-30 10:00:00')", [T]);
+  await pool.query("INSERT INTO daqqi_attendance_events (id, tenant_id, round_id, subscriber_id, session_number, status, source, marked_at) VALUES ('th-ev1', ?, 'th-r1', 'th-dsub', 2, 'PRESENT', 'MANUAL', '2026-11-10 12:00:00')", [T]);
   // HR: attendance in the period
   await pool.query("INSERT INTO attendance_logs (id, tenant_id, staff_id, branch, date, status, late_minutes, deduction_days) VALUES ('th-a1', ?, 'th-s1', 'ONLINE_EGYPT', '2026-11-10', 'PRESENT', 0, 0), ('th-a2', ?, 'th-s1', 'ONLINE_EGYPT', '2026-11-11', 'LATE', 25, 0.25), ('th-a3', ?, 'th-s2', 'ONLINE_EGYPT', '2026-11-11', 'ABSENT', 0, 1)", [T, T, T]);
 });
@@ -58,7 +67,7 @@ test('sales: leads received, contacted, contact rate, bookings, conversion, sale
   const card = key => sales.kpis.find(item => item.key === key);
   assert.equal(card('leads').value, 5);
   assert.equal(card('contactRate').value, 60);
-  assert.equal(card('collectedEgp').value, 1500);
+  assert.equal(card('collectedEgp').value, 1300, '1,500 in, less the 200 paid back on the 12th');
   assert.ok(sales.columns.every(column => column.label && !/^[a-zA-Z]+$/.test(column.label)), 'every column is named in Arabic');
   const drill = await hub.personDrill('sales', { tenantId: T, personId: 'th-s1', from: RANGE.from, to: RANGE.to });
   assert.equal(drill.length, 4);
@@ -84,4 +93,41 @@ test('online and support answer the same shape', { skip }, async () => {
   }
   assert.equal((await hub.buildTeamHub('support', { tenantId: T, ...RANGE })).rows[0].name, 'دعم');
   assert.equal(await hub.buildTeamHub('nope', { tenantId: T, ...RANGE }), null);
+});
+
+test('sales: the refund paid out on the booking of a rep is theirs in the period, and the page has its alerts, line and lists', { skip }, async () => {
+  const sales = await hub.buildTeamHub('sales', { tenantId: T, ...RANGE });
+  assert.equal(sales.rows.find(row => row.id === 'th-s1').refundsEgp, 200);
+  assert.equal(sales.rows.find(row => row.id === 'th-s2').refundsEgp, 0);
+  assert.equal(sales.podiumKey, 'collectedEgp');
+  assert.equal(sales.series.points.length, 3, 'one point per day of the period');
+  assert.deepEqual(sales.breakdowns.map(item => item.key), ['sources', 'courses', 'status']);
+  assert.ok(sales.columns.some(column => column.key === 'targetPct'));
+});
+
+test('Dokki: the rounds, the lectures they held in the period, the attendance and the reception member who runs them', { skip }, async () => {
+  const dokki = await hub.buildTeamHub('daqqi', { tenantId: T, ...RANGE });
+  const card = key => dokki.kpis.find(item => item.key === key);
+  assert.equal(card('rounds').value, 1);
+  assert.equal(card('held').value, 0, 'no Saturday between the 10th and the 12th');
+  const reception = dokki.rows.find(row => row.id === 'th-rec');
+  assert.deepEqual([reception.rounds, reception.lecturesHeld], [1, 0]);
+  const wide = await hub.buildTeamHub('daqqi', { tenantId: T, from: '2026-11-01', to: '2026-11-12', today: '2026-11-12' });
+  assert.equal(wide.kpis.find(item => item.key === 'held').value, 1, 'the Saturday of the 7th');
+  assert.equal(wide.kpis.find(item => item.key === 'attendance').value, 100, 'one client, one lecture, one mark');
+  assert.match(wide.breakdowns[0].rows[0].label, /^TH1 — /);
+});
+
+test('marketing: the sources ranked, and the same shape as every department', { skip }, async () => {
+  const page = await hub.buildTeamHub('marketing', { tenantId: T, ...RANGE });
+  assert.equal(page.rowLabel, 'المصدر');
+  assert.equal(page.kpis.find(item => item.key === 'leads').value, 5);
+  assert.equal(page.rows.length, 1);
+  assert.equal(page.rows[0].leads, 5);
+});
+
+test('customer service carries no money of the institute', { skip }, async () => {
+  const page = await hub.buildTeamHub('support', { tenantId: T, ...RANGE });
+  assert.ok(page.kpis.every(item => item.format !== 'egp'), 'no money card');
+  assert.ok(page.columns.every(column => column.format !== 'egp'), 'no money column');
 });

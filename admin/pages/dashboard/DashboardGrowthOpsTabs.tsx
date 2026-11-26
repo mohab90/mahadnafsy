@@ -1,5 +1,4 @@
 import { Suspense } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import {
   DaqqiScheduleTab,
@@ -10,8 +9,7 @@ import {
 } from './lazyTabs';
 import type { TabKey } from './navigation';
 import { TabErrorBoundary } from '../../../shared/ui/TabErrorBoundary';
-import type { DaqqiRound, LeadItem, SalesTarget, StaffMember, SubscriberItem } from '../../types';
-import TeamHubPage from './tabs/management/TeamHubPage';
+import type { DaqqiRound, LeadItem, StaffMember, SubscriberItem } from '../../types';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -30,7 +28,6 @@ type Props = {
   salesOwnDaqqiRounds: DaqqiRound[] | null;
   isReceptionDaqqi: boolean;
   isSupport: boolean;
-  leadsSalesTargets: SalesTarget[];
 };
 
 const fallback = (color: string) => (
@@ -50,10 +47,7 @@ export function DashboardGrowthOpsTabs({
   salesOwnDaqqiRounds,
   isReceptionDaqqi,
   isSupport,
-  leadsSalesTargets,
 }: Props) {
-  // «ملف» on a sales rep opens that employee's own staff page.
-  const navigate = useNavigate();
   if (activeTab === 'leads') {
     return (
       <Suspense fallback={fallback('border-primary-500')}>
@@ -97,8 +91,6 @@ export function DashboardGrowthOpsTabs({
         <TabErrorBoundary>
           <SalesPerformancePage
             notify={notify}
-            salesTargets={leadsSalesTargets}
-            onOpenStaffProfile={(staffId: string) => navigate(`/staff/${staffId}`)}
             leadsTabProps={{
               staffSelf, salesDataLoading, fetchSalesData, setActiveTab, branchFilter,
             }}
@@ -125,10 +117,7 @@ export function DashboardGrowthOpsTabs({
     return (
       <Suspense fallback={fallback('border-teal-500')}>
         <TabErrorBoundary>
-          <div className="space-y-6">
-            <TeamHubPage dept="online" />
-            <OnlineTeamTab notify={notify} />
-          </div>
+          <OnlineTeamTab notify={notify} />
         </TabErrorBoundary>
       </Suspense>
     );

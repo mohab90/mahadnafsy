@@ -45,7 +45,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 14
   },
   "manage_channel_settings": {
-    "read": 4,
+    "read": 5,
     "write": 6
   },
   "manage_community": {
@@ -205,7 +205,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 0
   },
   "view_perf_daqqi": {
-    "read": 1,
+    "read": 3,
     "write": 0
   },
   "view_perf_online": {

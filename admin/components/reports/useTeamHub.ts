@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { mysqlAdmin } from '../../../../../lib/mysqlapi';
-import { nextSort, orderRows, teamHubUrl, teamPersonUrl, type Hub, type Row, type Sort } from './teamHubRules';
+import { mysqlAdmin } from '../../lib/mysqlapi';
+import { nextSort, orderRows, teamHubUrl, teamPersonUrl, type Hub, type Row, type Sort } from './reportFigures';
 
 type DrillItem = { day: string; text: string };
 

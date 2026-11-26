@@ -137,28 +137,3 @@ test('the month boundary is Cairo\'s too', () => {
   assert.equal(cairoMonthOnly(firstOfMonth), '2026-10');
   assert.equal(firstOfMonth.toISOString().slice(0, 7), '2026-09', 'the premise');
 });
-
-test('a date range starts where the institute\'s day starts', () => {
-  // Five screens declared their own getRangeStart, three byte-identical, and
-  // all five built «آخر ٧ أيام» as `new Date(+d - 7 * 86400000)` formatted in
-  // UTC — a day early for the same three hours every night.
-  const helper = codeOnly(fs.readFileSync(path.join(ROOT, 'admin', 'lib', 'rangeStart.ts'), 'utf8'));
-  
-  
-
-  const screens = [
-    // OnlineTeamTab asks the server for its period (GET /api/admin/online-team-summary starts it on the institute's day).
-    'admin/pages/dashboard/tabs/SalesHubTab.tsx',
-  ];
-  for (const rel of screens) {
-    const source = codeOnly(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
-    assert.match(source, /rangeStartDate\(/, `${rel} does not use the shared range`);
-    assert.ok(!/function getRangeStart/.test(source), `${rel} declares its own again`);
-  }
-
-  // Whole days off the Cairo day, not milliseconds off an instant — which is
-  // also what keeps the boundary right across a daylight-saving change.
-  const cairo = codeOnly(fs.readFileSync(path.join(ROOT, 'shared', 'cairoDate.ts'), 'utf8'));
-  
-  
-});

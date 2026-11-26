@@ -1,4 +1,4 @@
-// «أداء فريق خدمة العملاء» — the section's only team screen.
+// «أداء فريق خدمة العملاء» — the ticket figures of the section's report page, for an account that holds manage_inbox without the team report (the accountant).
 //
 // خدمة العملاء had none: every tab in it is one customer's problem in detail —
 // the inbox, the tickets, the refunds, the consultations, the certificates. So
@@ -14,6 +14,7 @@ import React, { useEffect, useState } from 'react';
 import { Headphones, Clock, ShieldAlert, Star, Inbox } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import type { CxPerformance } from '../../../types';
+import { Kpi } from './ManagementHubTab';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn }
@@ -77,25 +78,13 @@ const CxTeamTab: React.FC<Props> = ({ notify }) => {
 
   return (
     <div className="space-y-5" dir="rtl">
-      <div className="bg-gradient-to-l from-rose-700 to-pink-600 rounded-2xl p-5 text-white">
-        <h2 className="text-xl font-bold flex items-center gap-2"><Headphones size={22} /> أداء فريق خدمة العملاء</h2>
-        <p className="text-rose-200 text-sm mt-0.5">
-          التذاكر وزمن أول رد ونسبة الحل وتقييم العملاء — بدون فتح محتوى أي تذكرة
-        </p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4">
-          {[
-            { label: 'إجمالي التذاكر', value: totals.tickets },
-            { label: 'مفتوحة الآن', value: totals.open, bg: 'bg-rose-500/30' },
-            { label: 'نسبة الحل', value: resolutionRate === null ? '—' : `${resolutionRate}%` },
-            { label: 'متوسط أول رد', value: readableMinutes(totals.avgFirstResponseMinutes), small: true },
-            { label: 'تقييم العملاء', value: totals.avgCsat === null ? '—' : `${totals.avgCsat} / 5`, small: true },
-          ].map(card => (
-            <div key={card.label} className={`${card.bg || 'bg-white/15'} rounded-xl p-3 text-center`}>
-              <div className={`font-black ${card.small ? 'text-base' : 'text-2xl'}`}>{card.value}</div>
-              <div className="text-xs text-rose-200 mt-0.5">{card.label}</div>
-            </div>
-          ))}
-        </div>
+      <p className="text-[11px] text-gray-400">كل التذاكر من أول السيستم — زمن أول رد ونسبة الحل وتقييم العملاء، من غير فتح محتوى أي تذكرة</p>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <Kpi label="إجمالي التذاكر" value={String(totals.tickets)} />
+        <Kpi label="مفتوحة دلوقتي" value={String(totals.open)} tone="text-red-600" />
+        <Kpi label="نسبة الحل" value={resolutionRate === null ? '—' : `${resolutionRate}%`} tone="text-emerald-700" />
+        <Kpi label="متوسط أول رد" value={readableMinutes(totals.avgFirstResponseMinutes)} />
+        <Kpi label="تقييم العملاء" value={totals.avgCsat === null ? '—' : `${totals.avgCsat} / 5`} tone="text-amber-600" />
       </div>
 
       {(totals.slaBreached > 0 || totals.unassigned > 0) && (

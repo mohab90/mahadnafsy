@@ -4,7 +4,7 @@
  *   • the public certificate escapes every value a customer controls (lib/certificateHtml.js);
  *   • a course page tells a search engine it is a course, with no price, and nothing in it can close the script it sits in (lib/seoPages.js);
  *   • a lead status is classified once, in one module (lib/leadStatuses.js);
- *   • a date range starts at Cairo's day, counted on the calendar, not in milliseconds (shared/cairoDate.ts, admin/lib/rangeStart.ts).
+ *   • a date range starts at Cairo's day, counted on the calendar, not in milliseconds (shared/cairoDate.ts).
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -60,8 +60,7 @@ test('a lead status is classified once: terminal, converted and interested are v
 });
 
 const cairo = bundle('shared/cairoDate.ts');
-const range = bundle('admin/lib/rangeStart.ts');
-test('a date range starts at Cairo\'s day, counted on the calendar', { skip: !cairo || !range ? 'esbuild is not installed' : false }, () => {
+test('a date range starts at Cairo\'s day, counted on the calendar', { skip: !cairo ? 'esbuild is not installed' : false }, () => {
   const justAfterCairoMidnight = new Date('2027-01-15T22:30:00Z'); // 16 Jan 00:30 in Cairo
   assert.equal(cairo.cairoDateOnly(justAfterCairoMidnight), '2027-01-16', 'Cairo is already tomorrow while UTC is still today');
   assert.equal(cairo.cairoDaysAgo(7, justAfterCairoMidnight), '2027-01-09');
@@ -74,12 +73,4 @@ test('a date range starts at Cairo\'s day, counted on the calendar', { skip: !ca
   assert.equal(cairo.CAIRO_TIME_ZONE, 'Africa/Cairo');
   // Across the daylight-saving change (the last Friday of April in Cairo): 7 days before 30 April is 23 April on the calendar.
   assert.equal(cairo.cairoDaysAgo(7, new Date('2027-04-30T10:00:00Z')), '2027-04-23');
-  const today = cairo.cairoDateOnly();
-  assert.equal(range.rangeStartDate('today'), today);
-  assert.equal(range.rangeStartDate('7d'), range.rangeStartDate('week'));
-  assert.equal(range.rangeStartDate('30d'), cairo.cairoDaysAgo(30));
-  assert.equal(range.rangeStartDate('3months'), cairo.cairoDaysAgo(90));
-  assert.equal(range.rangeStartDate('month'), `${cairo.cairoMonthOnly()}-01`);
-  assert.equal(range.rangeStartDate('all'), '2000-01-01');
-  assert.equal(range.rangeStartDate('whatever-a-screen-invents'), '2000-01-01');
 });
