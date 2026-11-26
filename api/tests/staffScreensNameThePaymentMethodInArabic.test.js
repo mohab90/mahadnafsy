@@ -13,3 +13,8 @@ test('the three screens label the method instead of printing the code', () => {
   assert.match(read('admin/pages/unified-client/UnifiedClientSubscriberPaymentsPanel.tsx'), /value: paymentMethodLabel\(p\.paymentMethod\)/);
 });
 
+
+test('the notifications screen names every kind it lists (26 Nov 2026: «followup», «client_live», «client_ticket_reply» were printed as codes)', () => {
+  const screen = read('admin/pages/dashboard/tabs/NotifInboxMgmtTab.tsx');
+  for (const kind of ['followup', 'client_live', 'client_ticket_reply']) assert.match(screen, new RegExp(` ${kind}: '[^']*[\u0621-\u064A]`), kind);
+});
