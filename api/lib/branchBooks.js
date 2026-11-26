@@ -68,10 +68,8 @@ const FALLBACK_BOX = {
   TAGAMOA: { cash: 'كاش التجمع', visa: 'فيزا التجمع' },
 };
 
-// 25 Nov 2026, the owner: the manager's cash box read «خزنة الإداري». Every name with «خزنة» in it is read as the desk's cash (lib/paymentChannels.js — all the cash is at
-// the Dokki desk), so a listed box under another name was the branch's box and gave it its name. The box is named for its branch: a listed name that says the branch is
-// kept, any other is shown under the branch's own name (its money still counts — it IS the branch's cash, as the payments read it). The stored name is renamed by
-// tools/rename-box.cjs.
+// 25 Nov 2026, the owner: «خزنة الإداري» (a box of its own) showed in the Dokki manager's accounts, because every «خزنة …» was read as the desk's cash. It no longer is
+// (lib/paymentChannels.js), so it is neither shown nor counted here. Two listed spellings of the desk's own cash still add up into one, named by the one that says the branch.
 const namesBranch = (branch, method) => fold(method).includes(fold(PHYSICAL_BRANCHES[branch].label));
 
 async function boxesOf(tenantId, branch) {
@@ -83,11 +81,22 @@ async function boxesOf(tenantId, branch) {
     const method = found[kind] && namesBranch(branch, found[kind].method) ? found[kind].method : box.method;
     found[kind] = { method, balance: num((found[kind]?.balance || 0) + box.balance) };
   }
-  for (const kind of ['cash', 'visa']) {
-    if (!found[kind]) found[kind] = { method: FALLBACK_BOX[branch][kind], balance: 0 };
-    else if (!namesBranch(branch, found[kind].method)) found[kind].method = FALLBACK_BOX[branch][kind];
-  }
+  for (const kind of ['cash', 'visa']) if (!found[kind]) found[kind] = { method: FALLBACK_BOX[branch][kind], balance: 0 };
   return found;
+}
+
+/**
+ * A payment a branch manager records goes into one of her branch's boxes: its cash, its visa, or a Vodafone Cash / InstaPay box (the wallets the branch takes money on).
+ * Any other box — «خزنة الإداري», a bank, a riyal box — is refused in Arabic. Everyone else is not bound here (the registered-box rule still holds for all).
+ */
+function assertBranchPaymentBox(req, method) {
+  const branch = managerBranch(req);
+  if (!branch || !method || ownBox(branch, method)) return;
+  const error = new Error(`«${method}» مش من خزن فرع ${PHYSICAL_BRANCHES[branch].label} — سجّل الدفعة في خزنة الفرع أو فيزا الفرع أو فودافون كاش أو إنستاباي`);
+  error.status = 403;
+  error.statusCode = 403;
+  error.code = 'BRANCH_MANAGER_OWN_BOX_ONLY';
+  throw error;
 }
 
 /**
@@ -110,6 +119,9 @@ const allPeriods = (today = cairoToday()) => PERIODS.map(([key]) => {
 // The branch's own payments: filed under the branch and the client in it (as the month and the boxes report read them).
 const BRANCH_PAYMENTS = `FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
   WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.branch_id = ? AND (s.id IS NULL OR s.branch_id = p.branch_id)`;
+
+/** A box of the branch: its cash, its visa, or a Vodafone Cash / InstaPay box. */
+const ownBox = (branch, method) => Boolean(method) && Boolean(boxKind(branch, method) || walletOf(method));
 
 /** Which wallet a payment's box is — 'vodafone' (every «فودافون كاش ####»), 'instapay' (every InstaPay box) — by the one spelling rule, or null. */
 function walletOf(method) {
@@ -174,7 +186,8 @@ async function branchIncome(tenantId, branch, { period: periodKey = 'month', sea
   }
   const [methods] = await pool.query(`SELECT p.payment_method AS method, COUNT(*) AS n ${BRANCH_PAYMENTS}${where} GROUP BY p.payment_method`, params);
   const byBox = new Map();
-  for (const row of methods) {
+  // Only the branch's own boxes (its cash, its visa, the wallets): a payment filed under the branch into another box («خزنة الإداري») is not shown to her.
+  for (const row of methods.filter(entry => ownBox(branch, entry.method))) {
     const name = canonicalChannel(row.method);
     if (!byBox.has(name)) byBox.set(name, { method: name, count: 0, spellings: [] });
     const entry = byBox.get(name);
@@ -183,8 +196,8 @@ async function branchIncome(tenantId, branch, { period: periodKey = 'month', sea
   }
   let boxWhere = '';
   const boxParams = [];
-  if (box) {
-    const spellings = byBox.get(String(box))?.spellings || [];
+  {
+    const spellings = box ? (byBox.get(String(box))?.spellings || []) : [...byBox.values()].flatMap(entry => entry.spellings);
     const named = spellings.filter(value => value !== null);
     const parts = [named.length ? `p.payment_method IN (${named.map(() => '?').join(',')})` : null, spellings.includes(null) ? 'p.payment_method IS NULL' : null].filter(Boolean);
     boxWhere = parts.length ? ` AND (${parts.join(' OR ')})` : ' AND 1 = 0';
@@ -259,5 +272,5 @@ async function branchMonthSummary(tenantId, branch, { period: periodKey = 'month
 }
 
 module.exports = {
-  allPeriods, assertOwnBranchBox, boxKind, branchIncome, branchMonthSummary, isBranchManager, monthBounds, ownBranchBoxOnly, periodBounds, refuseBranchManagers, walletOf,
+  allPeriods, assertBranchPaymentBox, assertOwnBranchBox, boxKind, branchIncome, branchMonthSummary, isBranchManager, monthBounds, ownBranchBoxOnly, periodBounds, refuseBranchManagers, walletOf,
 };

@@ -2,7 +2,7 @@
 /**
  * 25 Nov 2026, the owner, for the Dokki manager's accounts page: a «الإيرادات» tab and a «المصروفات» tab with their own filters, the periods اليوم / أمس / الأسبوع / آخر 15 يوم /
  * الشهر in Cairo days worked out by the server, and beside «رصيد فيزا الدقي» the branch's income into its Vodafone Cash boxes and into its InstaPay boxes for the period.
- * Her cash box read «خزنة الإداري»: it is named for the branch («خزنة الدقي»), and its money still counts in it.
+ * «خزنة الإداري» is a box of its own (the owner, 25 Nov 2026), not Dokki's: she neither sees it, nor counts its money, nor records into it.
  * Real MariaDB, over HTTP. Runs only with DB_* (or TEST_DB_*).
  */
 const { test, before, after } = require('node:test');
@@ -28,7 +28,7 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await ensureTenant(pool, T);
   const { setTenantSetting } = require('../../lib/tenantSettings');
-  // The stored list as the owner found it: the desk's cash listed twice, the second time as «خزنة الإداري» (the two read alike, so each kept its own name and the last one named her box).
+  // The stored list: the administrative safe is a box of its own beside the Dokki desk's cash.
   await setTenantSetting('content', { 'finance.payment_methods': 'خزنة الدقي||خزنة الإداري||فيزا الدقي||فودافون كاش 7722||فودافون كاش 4645||انستا باي الدقي||كاش التجمع' }, { tenantId: T, actorId: 'it' });
   for (const [id, branch, branchId, phone] of [['sub-di-d', 'DAQQI', 'branch-daqqi', '01077711001'], ['sub-di-t', 'TAGAMOA', 'branch-tagamoa', '01077711002']]) {
     await pool.query(
@@ -36,6 +36,7 @@ before(async () => {
        VALUES (?, ?, 'منى عادل', ?, ?, ?, ?, 1, UTC_TIMESTAMP())`, [id, T, phone, `${id}@example.test`, branch, branchId]);
   }
   await pay('pay-di-cash', { method: 'خزنة الدقي', amount: 1000 });
+  await pay('pay-di-admin-safe', { method: 'خزنة الإداري', amount: 400 });
   await pay('pay-di-vf1', { method: 'فودافون كاش 7722', amount: 500 });
   await pay('pay-di-vf2', { method: 'فودافون كاش 4645', amount: 250, days: 1 });
   await pay('pay-di-vf-wait', { method: 'فودافون كاش 7722', amount: 90, status: 'pending' });
@@ -55,12 +56,26 @@ after(async () => {
 
 const get = (session, path) => app.call('GET', path, { session });
 
-test('her cash box is «خزنة الدقي», not the stored «خزنة الإداري», and its money is still in it', { skip }, async () => {
+test('«خزنة الإداري» is not Dokki\'s box: not her box, not in her balance, not offered to her, refused for her expense and her payment', { skip }, async () => {
   const res = await get(dokki, '/api/admin/branch-books/summary');
   assert.equal(res.status, 200, res.text);
-  assert.equal(res.body.boxes.cash.method, 'خزنة الدقي');
-  assert.equal(res.body.boxes.cash.balance, 1000);
+  assert.match(res.body.boxes.cash.method, /الدقي/);
+  assert.equal(res.body.boxes.cash.balance, 1000, 'the 400 in the administrative safe is not hers');
   assert.equal(res.body.boxes.visa.method, 'فيزا الدقي');
+  assert.equal(JSON.stringify(res.body).includes('الإداري'), false);
+  const options = await get(dokki, '/api/admin/finance/box-options');
+  assert.equal(options.status, 200, options.text);
+  assert.equal(options.body.some(box => /الإداري/.test(box.method)), false, options.text);
+  const income = await get(dokki, '/api/admin/branch-books/income?period=today&status=all');
+  assert.equal(income.body.boxes.some(box => /الإداري/.test(box.method)), false, 'her income list has no such box');
+  assert.equal(income.body.rows.some(row => row.box === 'خزنة الإداري'), false);
+  const expense = await app.call('POST', '/api/admin/expenses', { session: dokki, body: { date: new Date().toISOString().slice(0, 10), description: 'ورق', amount: 10, currency: 'EGP', category: 'أخرى', boxMethod: 'خزنة الإداري', branchType: 'DAQQI' } });
+  assert.equal(expense.status, 403, expense.text);
+  const payment = await app.call('POST', '/api/admin/subscriber-payments', { session: dokki, body: { subscriber_id: 'sub-di-d', payment: { amount: 50, currency: 'EGP', paymentType: 'OTHER', paymentMethod: 'خزنة الإداري', status: 'pending', note: 'x' } } });
+  assert.equal(payment.status, 403, payment.text);
+  assert.equal(payment.body.code, 'BRANCH_MANAGER_OWN_BOX_ONLY');
+  const [[stored]] = await pool.query("SELECT COUNT(*) AS n FROM payments WHERE tenant_id = ? AND payment_method = 'خزنة الإداري'", [T]);
+  assert.equal(Number(stored.n), 1, 'nothing was written');
 });
 
 test('the periods are Cairo days from the server, and the wallets are the branch\'s Vodafone Cash and InstaPay income of the period chosen', { skip }, async () => {
@@ -88,7 +103,7 @@ test('the periods are Cairo days from the server, and the wallets are the branch
 test('«الإيرادات»: the branch\'s payments of the period, with box, status and search filters and the server\'s total', { skip }, async () => {
   const today = await get(dokki, '/api/admin/branch-books/income?period=today');
   assert.equal(today.status, 200, today.text);
-  assert.deepEqual(today.body.rows.map(row => row.id).sort(), ['pay-di-cash', 'pay-di-vf1', 'pay-di-visa']);
+  assert.deepEqual(today.body.rows.map(row => row.id).sort(), ['pay-di-cash', 'pay-di-vf1', 'pay-di-visa'], 'the money in «خزنة الإداري» is not a box of her branch, even filed under Dokki');
   assert.equal(today.body.totals.egp, 1620);
   const cash = today.body.rows.find(row => row.id === 'pay-di-cash');
   assert.equal(cash.box, 'خزنة الدقي - كاش', 'every spelling of the cash box is the one box');

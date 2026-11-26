@@ -48,7 +48,11 @@ const PROVIDERS = [
 // 19 Nov 2026: «خزنة الدقي - انستا باي» was the cash box because it says «خزنة» — and confirmed itself as it was typed. A box that names a
 // transfer, a wallet, a card or a gateway is that, whatever else it says.
 const NOT_CASH = /انستا|instapay|insta pay|فود|فدافون|vodafone|اورانج|orange|اتصالات|etisalat|وي باي|we ?pay|محفظ|wallet|بنك|bank|تحويل|transfer|فيزا|visa|بطاق|card|ماستر|master|فوري|fawry|paymob|باي ?موب|اونلاين|online/;
-const isCash = text => !NOT_CASH.test(text) && (/^(كاش|cash)$/.test(text) || /خزن|نقد/.test(text));
+// 25 Nov 2026, the owner: «خزنة الإداري» is a box of its own, not the Dokki desk's cash — it was read as the Dokki cash box because it says «خزنة», and showed in the Dokki
+// manager's accounts. A safe is the desk's cash only when it names nothing but the desk: «خزنة», «خزنة الدقي», «خزنة الفرع», «كاش», «نقدي», «خزنة الدقي - كاش».
+const DESK_CASH_WORD = /^(ال)?(خزنه|خزينه|دقي|فرع|كاش|cash|نقدي|نقدا|نقد|نقديه)$/;
+const isCash = text => !NOT_CASH.test(text) && (/^(كاش|cash)$/.test(text)
+  || (/خزن|نقد/.test(text) && text.split(/[\s\-–—:،,/()]+/).filter(Boolean).every(word => DESK_CASH_WORD.test(word))));
 
 /** «فيزا الدقي»: the card machine at the Dokki desk — a card box that names the Dokki branch. */
 const isDokkiVisa = method => {

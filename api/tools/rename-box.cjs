@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * 25 Nov 2026, the owner: «خزنة الإداري» is «خزنة الدقي», and «البنك السعودي» (shown in pounds) is «فودافون كاش 4645». A box's name is its line in الإعدادات ← وسائل الدفع
+ * 25 Nov 2026, the owner: «البنك السعودي» (shown in pounds) is «فودافون كاش 4645». (Not for «خزنة الإداري»: that is a box of its own — the owner, 25 Nov.) A box's name is its line in الإعدادات ← وسائل الدفع
  * (content['finance.payment_methods']); what was typed on the payments, expenses and withdrawals is evidence and is never rewritten. So renaming a box is:
  *
  *   1. the settings list: the old name is replaced by the new one in its place (or just taken out when the new one is already listed);
@@ -14,8 +14,8 @@
  * The whole of it runs in ONE transaction, and the boxes are read again inside it: the run is refused (rolled back) unless every currency's total over all the boxes is the same
  * after as before — renaming moves money between names, it never makes or loses any. Without --apply the transaction is rolled back after printing what would change.
  *
- *   node tools/rename-box.cjs --from "خزنة الإداري" --to "خزنة الدقي"                 # dry run: the plan, the boxes before and after, nothing written
- *   node tools/rename-box.cjs --from "خزنة الإداري" --to "خزنة الدقي" --apply [--backup <file>]
+ *   node tools/rename-box.cjs --from "البنك السعودي" --to "فودافون كاش 4645"                 # dry run: the plan, the boxes before and after, nothing written
+ *   node tools/rename-box.cjs --from "البنك السعودي" --to "فودافون كاش 4645" --apply [--backup <file>]
  *   node tools/rename-box.cjs --undo <backup file> [--apply]
  *   --currency EGP|SAR|USD (default EGP: the currency of the box being renamed)   --tenant <id> (default DEFAULT_TENANT_ID)
  *
