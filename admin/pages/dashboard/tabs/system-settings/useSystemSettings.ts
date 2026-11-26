@@ -59,7 +59,8 @@ export function useSystemSettings(notify: NotifyFn) {
           headers: adminHeaders(true),
           body: JSON.stringify(patch),
         });
-        if (!res.ok) throw new Error(await res.text());
+        // The server's own words (a box that still holds money is not taken off the list, 25 Nov 2026), not the raw JSON.
+        if (!res.ok) { const text = await res.text(); let said = text; try { said = JSON.parse(text).error || text; } catch { /* plain text */ } throw new Error(said); }
 
         // وسائل الدفع covers the cash boxes (content) and the customer's
         // channels (the gateway section), so both go in one press.

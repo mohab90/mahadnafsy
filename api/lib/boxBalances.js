@@ -370,6 +370,32 @@ async function removeBox(db, { tenantId, method, currency, actor = null }) {
   return { result, before: 0, after: 0 };
 }
 
+/**
+ * الإعدادات ← وسائل الدفع saved with fewer boxes (25 Nov 2026, «مسح الخزن مش شغال»): a box taken off the list that still holds money would vanish and its money
+ * reappear under «أخرى». Refused, in Arabic, naming each box and what it holds — move it to another box or zero it on the boxes page first, as «حذف» there says.
+ */
+async function assertRemovedBoxesEmpty(db, { tenantId, before, after }) {
+  const names = value => String(value || '').split('||').map(name => name.trim()).filter(Boolean);
+  const kept = new Set(names(after));
+  const removed = names(before).filter(name => !kept.has(name));
+  if (!removed.length) return;
+  const catalog = await loadBoxCatalog(db, tenantId);
+  if (!catalog.active) return;
+  const balances = await currentBalances(db, { tenantId, catalog });
+  const holding = [];
+  for (const name of removed) {
+    const entry = catalog.entries.find(item => item.name === name);
+    if (!entry) continue;
+    // A name that is one box with another listed name that stays (two spellings of one box) takes nothing away.
+    if (catalog.entries.some(item => item !== entry && item.key === entry.key && item.currency === entry.currency && kept.has(item.name))) continue;
+    const balance = balances.get(`${entry.key}|${entry.currency}`)?.balance || 0;
+    if (Math.abs(balance) > 0.004) holding.push(`«${name}» فيها ${balance} ${entry.currency}`);
+  }
+  if (holding.length) {
+    throw fail(`مينفعش تمسح خزنة فيها رصيد: ${holding.join('، ')} — حوّل رصيدها لخزنة تانية أو صفّرها من صفحة الخزائن الأول، وبعدين امسحها. سجلها كله بيفضل محفوظ.`, 'BOX_NOT_EMPTY', 409);
+  }
+}
+
 const cleanCurrency = value => {
   const currency = String(value || 'EGP').toUpperCase();
   if (!['EGP', 'SAR', 'USD'].includes(currency)) throw fail('العملة لازم تكون EGP أو SAR أو USD', 'BOX_CURRENCY');
@@ -445,4 +471,4 @@ async function recentEvents(db, { tenantId, limit = 30 }) {
   }));
 }
 
-module.exports = { UNSPECIFIED, GENERAL, archivedKeys, boxStatement, removeBox, assertBoxCovers, configuredBoxes, currencyOfName, currentBalances, listBoxes, logEvent, mergeBoxes, movementsByBox, recentEvents, resetAll, resetBox, setBoxBalance, setTotalBalance, sumsByBox, totalOf, writeBox };
+module.exports = { UNSPECIFIED, GENERAL, archivedKeys, assertRemovedBoxesEmpty, boxStatement, removeBox, assertBoxCovers, configuredBoxes, currencyOfName, currentBalances, listBoxes, logEvent, mergeBoxes, movementsByBox, recentEvents, resetAll, resetBox, setBoxBalance, setTotalBalance, sumsByBox, totalOf, writeBox };

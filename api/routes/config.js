@@ -334,6 +334,10 @@ router.patch('/api/admin/content', requireAuth, requireAdmin, async (req, res) =
   try {
     const existing = await getTenantSetting('content', { tenantId: req.tenantId, fallback: {} });
     const merged = stampManualRates(existing, { ...existing, ...req.body });
+    // A box taken off الإعدادات ← وسائل الدفع while it holds money is refused (lib/boxBalances.js assertRemovedBoxesEmpty, 25 Nov 2026).
+    if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'finance.payment_methods')) {
+      await require('../lib/boxBalances').assertRemovedBoxesEmpty(pool, { tenantId: req.tenantId, before: existing['finance.payment_methods'], after: req.body['finance.payment_methods'] });
+    }
     await saveContentAndBranchCatalog(req, merged);
     invalidateFxCache(req.tenantId);
     cacheInvalidate('site_content');
@@ -342,7 +346,7 @@ router.patch('/api/admin/content', requireAuth, requireAdmin, async (req, res) =
     res.json({ ok: true });
   } catch (e) {
     logger.error('[route]', e.message);
-    res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error', code: e.code });
+    res.status(e.status || e.statusCode || 500).json({ error: e.status || e.statusCode ? e.message : 'Internal server error', code: e.code });
   }
 });
 
