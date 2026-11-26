@@ -495,6 +495,32 @@ export function getEffectiveRoleDefaults(role: RoleKey): PermissionKey[] | '*' {
   return ROLE_DEFAULT_PERMISSIONS[role] ?? [];
 }
 
+/**
+ * 25 Nov 2026 (Hazem, a manager with a saved grid: «اي حاجه مفتوحه عنده تكون عنده كل الصلاحيات»): a screen ticked for a manager brings that screen's own actions.
+ * The API's SCREEN_ACTIONS (api/constants/permissions.js) is the same map; deleting, exporting and bulk WhatsApp stay as ticked.
+ */
+export const SCREEN_ACTIONS: Partial<Record<PermissionKey, PermissionKey[]>> = {
+  view_financial: ['manage_financial', 'manage_payments', 'confirm_transfers', 'approve_refunds'],
+  view_orders: ['manage_orders', 'manage_payments', 'confirm_transfers'],
+  view_subscribers: ['manage_subscribers', 'manage_payments'],
+  view_client_db: ['manage_subscribers'],
+  view_leads: ['manage_leads'],
+  view_courses: ['manage_courses', 'manage_lectures', 'manage_bundles', 'manage_lives'],
+  view_consultations: ['manage_consultations'],
+  view_contacts: ['manage_contacts'],
+  view_hr: ['manage_hr'],
+  view_staff: ['manage_staff'],
+  view_settings: ['manage_settings'],
+  view_security: ['manage_security'],
+  view_community: ['manage_community'],
+  view_join_us: ['manage_join_us'],
+};
+export function withScreenActions(perms: PermissionKey[]): PermissionKey[] {
+  const out = new Set(perms);
+  for (const key of perms) for (const action of SCREEN_ACTIONS[key] || []) out.add(action);
+  return [...out];
+}
+
 // ── 9. HELPER: resolve effective permissions for a staff member ───────────────
 /**
  * Returns the effective permissions for a staff member.
@@ -508,7 +534,9 @@ export function resolvePermissions(staff: {
   // and the API resolves it the same way. Null or absent means no override, so
   // the role's defaults apply — the two used to be one case here, which made
   // "revoke everything" read as "use the role defaults" on both sides.
-  const perms = Array.isArray(staff.permissions) ? staff.permissions : getEffectiveRoleDefaults(staff.role);
+  let perms = Array.isArray(staff.permissions) ? staff.permissions : getEffectiveRoleDefaults(staff.role);
+  // A manager's ticked screen brings its own actions (api/constants/permissions.js SCREEN_ACTIONS, 25 Nov 2026).
+  if (String(staff.role).toLowerCase() === 'manager' && Array.isArray(perms)) perms = withScreenActions(perms);
   // «قاعدة العملاء» is the administration's and customer service's only (api/constants/permissions.js CLIENT_DB_ROLES).
   return Array.isArray(perms) && !CLIENT_DB_ROLES.includes(String(staff.role).toLowerCase()) ? perms.filter(key => key !== 'view_client_db') : perms;
 }

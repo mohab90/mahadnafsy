@@ -46,6 +46,10 @@ interface Props {
   notify: (type: 'success' | 'error' | 'info', text: string) => void;
   /** الدقي / التجمع: every expense on this screen is the branch's. */
   fixedBranch?: string | null;
+  /** false where the screen has its own «إضافة مصروف» outside this panel (the branch manager's accounts page). */
+  addButton?: boolean;
+  /** Put before the filters (the branch page's period buttons). */
+  filtersStart?: React.ReactNode;
 }
 
 export function FinancialExpensesPanel({
@@ -78,6 +82,8 @@ export function FinancialExpensesPanel({
   deleteExpense,
   notify,
   fixedBranch = null,
+  addButton = true,
+  filtersStart = null,
 }: Props) {
   const freshDraft = (): ExpenseDraft => ({ category: expenseCategories[0] || 'أخرى', description: '', amount: 0, currency: 'EGP', date: cairoDateOnly(), receiptUrl: '', branchType: fixedBranch || 'ONLINE_EGYPT' });
   const closeForm = () => { setIsExpenseFormOpen(false); setEditingExpenseId(''); };
@@ -125,7 +131,7 @@ export function FinancialExpensesPanel({
   <article className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h4 className="font-bold text-gray-800 flex items-center gap-2"><Wallet size={16} className="text-red-500" />سجل المصروفات</h4>
-              <button type="button" onClick={() => { setEditingExpenseId(''); setExpenseDraft(freshDraft()); setIsExpenseFormOpen(true); }} className="flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-xl text-sm font-bold"><Plus size={14}/>إضافة مصروف</button>
+              {addButton && <button type="button" onClick={() => { setEditingExpenseId(''); setExpenseDraft(freshDraft()); setIsExpenseFormOpen(true); }} className="flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-xl text-sm font-bold"><Plus size={14}/>إضافة مصروف</button>}
             </div>
             {isExpenseFormOpen && (
               <ExpenseForm
@@ -140,6 +146,7 @@ export function FinancialExpensesPanel({
               />
             )}
             {/* Filters */}
+            {filtersStart}
             <div className="flex gap-3 flex-wrap">
               <select className="border border-gray-300 rounded-xl px-3 py-2 text-sm" value={expenseCategoryFilter} onChange={e => setExpenseCategoryFilter(e.target.value)}>
                 <option value="all">كل البنود</option>

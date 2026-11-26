@@ -46,7 +46,14 @@ const isSpecific = canonical => SPECIFIC_NAMES.has(canonical) || /\d{3,}/.test(c
  */
 function buildCatalog(listed, aliases = new Map()) {
   const names = [...new Set(listed.map(collapse).filter(Boolean))];
-  const drafts = names.map(name => ({ name, currency: currencyOfName(name), spelled: canonicalChannel(name), canonical: applyAlias(canonicalChannel(name), aliases), folded: fold(name) }));
+  // 25 Nov 2026, «البنك السعودي» shown in pounds: an old merge pointed «فودافون كاش 4645» at the Saudi bank, so the pound wallet was listed under the riyal box's name. A merge
+  // never names a box after one of another currency: such an alias is not followed for a listed box (its money stays in it, under its own name).
+  const named = name => {
+    const spelled = canonicalChannel(name);
+    const merged = applyAlias(spelled, aliases);
+    return merged !== spelled && currencyOfName(merged) !== currencyOfName(name) ? spelled : merged;
+  };
+  const drafts = names.map(name => ({ name, currency: currencyOfName(name), spelled: canonicalChannel(name), canonical: named(name), folded: fold(name) }));
   // A box is named by what the owner typed unless the spelling rules found its specific name (its number, أحمد السعودية, the cash box) or a merge moved it: «بنك الراجحي» is
   // not «تحويل بنكي» and «فودافون كاش السعودية» is not «فودافون كاش». Two listed boxes that read alike and hold one currency (the two bank transfers) keep their own names too.
   const sameReading = draft => drafts.filter(other => other.spelled === draft.spelled && other.currency === draft.currency).length > 1;

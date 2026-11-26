@@ -20520,7 +20520,7 @@
  },
  {
   "id": "theSameAccountIsOneAccountOnTheLedger: the merge is the managers\\",
-  "why": "moved from a unit test that matched source text",
+  "why": "moved from a unit test that matched source text; 25 Nov 2026: the duplicate-accounts banner is gone from the transfers page (the owner), the server merge stays",
   "checks": [
    {
     "file": "api/routes/core/financepay.js",
@@ -20551,9 +20551,11 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/orders/IncomingTransfers.tsx",
-    "must": {
-     "source": "<TransferAccountsMerge notify=\\{notify\\} onMerged=\\{onMerged\\} \\/>",
+    "files": [
+     "admin/pages/dashboard/tabs/orders/IncomingTransfers.tsx"
+    ],
+    "mustNot": {
+     "source": "TransferAccountsMerge",
      "flags": ""
     }
    }
@@ -20784,7 +20786,7 @@
    {
     "file": "admin/pages/dashboard/tabs/orders/IncomingTransfers.tsx",
     "must": {
-     "source": "adminGet<\\{ rows: IncomingTransfer\\[\\]; total: number; figures: TransferFigures; boxes: string\\[\\] \\}>\\(`\\/admin\\/incoming-transfers\\?\\$\\{params\\}`\\)",
+     "source": "adminGet<\\{ rows: IncomingTransfer\\[\\]; total: number; figures: TransferFigures; boxes: string\\[\\]; range\\?: \\{ from: string; to: string \\} \\}>\\(`\\/admin\\/incoming-transfers\\?\\$\\{params\\}`\\)",
      "flags": ""
     }
    },

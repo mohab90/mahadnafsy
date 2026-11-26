@@ -3,7 +3,7 @@ const { signerName } = require('../lib/staffNames');
 const logger = require('../lib/logger');
 const { createHash } = require('node:crypto');
 const express = require('express');
-const { refuseBranchManagers } = require('../lib/branchBooks');
+const { assertBranchPaymentBox, refuseBranchManagers } = require('../lib/branchBooks');
 const router  = express.Router();
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
@@ -464,7 +464,8 @@ async function recordSubscriberPayment(req, res) {
     }
     // «فقط اتعامل مع الخزن المسجله»: a payment into a box that is not on the institute's list, or in a currency that box does not hold, is refused.
     if (resolvedMethod) {
-      try { await assertRegisteredBox(pool, paymentTenantId, resolvedMethod, paymentCurrency); } catch (error) { if (error.status) return res.status(error.status).json({ error: error.message, code: error.code }); throw error; }
+      // 25 Nov 2026: a branch manager records into her branch's own boxes only (lib/branchBooks.js), never «خزنة الإداري» or another branch's or company box.
+      try { assertBranchPaymentBox(req, resolvedMethod); await assertRegisteredBox(pool, paymentTenantId, resolvedMethod, paymentCurrency); } catch (error) { if (error.status) return res.status(error.status).json({ error: error.message, code: error.code }); throw error; }
     }
     const courseId = payment.courseId || payment.course_id || null;
     const bundleId = payment.bundleId || payment.bundle_id || null;

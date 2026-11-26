@@ -84,12 +84,12 @@ test('a Dokki week marked held is a lecture at the instructor\'s rate â€” once â
   res = await save(['2026-09-26', '2026-10-03']);
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   await save(['2026-09-26', '2026-10-03']); // the screen saves the round again
-  assert.deepEqual(await fees("fee_type='lecture'"), [
+  assert.deepEqual(await fees("fee_type='lecture' AND lecture_date < '2026-11-01'"), [
     { staff_id: 'st-dr-a', fee_type: 'lecture', status: 'pending', total_amount: 500, hours: null, source_key: 'daqqi:rd-1:2026-09-26' },
     { staff_id: 'st-dr-a', fee_type: 'lecture', status: 'pending', total_amount: 500, hours: null, source_key: 'daqqi:rd-1:2026-10-03' },
   ], 'the therapist is paid through their staff account, 500 a lecture, one row a week');
   await save(['2026-09-26']);
-  assert.equal((await fees("fee_type='lecture'")).length, 1, 'the week unmarked takes its pending fee back');
+  assert.equal((await fees("fee_type='lecture' AND lecture_date < '2026-11-01'")).length, 1, 'the week unmarked takes its pending fee back (the sessions from 1 Nov earn theirs from the dates)');
 });
 
 test('an online session that ended is a lecture paid by the hour for its own length', { skip }, async () => {

@@ -1,23 +1,23 @@
-import { useMemo } from 'react';
+import type React from 'react';
 import { useSiteData } from '../../../../context/SiteDataContext';
 import type { BranchType } from '../../../../types';
 import { FinancialExpensesPanel } from './FinancialExpensesPanel';
-import { useExpenseState } from './useExpenseState';
+import type { useExpenseState } from './useExpenseState';
 import { useFxRates } from './useFxRates';
 import { exportCSV } from './financialExports';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 /**
- * «مصروفات الفرع» inside «حسابات الفرع» (23 Nov 2026, the owner: the Dokki manager lost the expenses page and «إضافة مصروف»). It is the books' own expenses panel and state,
- * fixed to the manager's branch: the list and its totals come from the server's page route (scoped there to the branch), the form offers the branch's own cash and visa
- * boxes only, and the server refuses any other box or branch.
+ * «المصروفات» inside «حسابات الفرع» (23 Nov 2026, the owner: the Dokki manager lost the expenses page and «إضافة مصروف»). It is the books' own expenses panel, fixed to the
+ * manager's branch: the list and its totals come from the server's page route (scoped there to the branch), the form offers the branch's own cash and visa boxes only, and the
+ * server refuses any other box or branch. The state is the page's (25 Nov 2026: «إضافة مصروف» sits outside the tabs and opens this form), the period buttons come in `periods`.
  */
-export default function BranchExpensesSection({ branch, notify }: { branch: 'DAQQI' | 'TAGAMOA'; notify: NotifyFn }) {
+export default function BranchExpensesSection({ branch, notify, expense, periods }: {
+  branch: 'DAQQI' | 'TAGAMOA'; notify: NotifyFn; expense: ReturnType<typeof useExpenseState>; periods: React.ReactNode;
+}) {
   const { addExpense, updateExpense, deleteExpense, content, setContentValue } = useSiteData();
   const { toEGP } = useFxRates(content, setContentValue, notify);
-  const registerQuery = useMemo(() => new URLSearchParams(), []);
-  const expense = useExpenseState({ branchFilter: branch.toLowerCase(), financialSubTab: 'expenses', registerQuery, setRegisterQuery: () => undefined });
   const { expensePage } = expense;
   const totalEGP = expensePage.filteredTotals.reduce((sum, item) => sum + toEGP(item.amount, item.currency), 0);
   return (
@@ -50,6 +50,8 @@ export default function BranchExpensesSection({ branch, notify }: { branch: 'DAQ
       updateExpense={expense.saveAndReload(updateExpense)}
       deleteExpense={expense.saveAndReload(deleteExpense)}
       notify={notify}
+      addButton={false}
+      filtersStart={periods}
     />
   );
 }

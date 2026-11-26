@@ -6,7 +6,8 @@
 // Read-only. The figures are the instructor_fees rows the HR panel reads (routes/hr/compensation.js «أجور المحاضرين»): the same table, the same rule for what counts
 // (rejected fees count for nothing; approved, in a payroll run and paid are the approved total).
 
-const { instructorStaffId, lectureFeeProblem, parseWeeks } = require('./instructorPay');
+const { FEES_FROM_DATES_SINCE, heldSessions, instructorStaffId, lectureFeeProblem, parseWeeks } = require('./instructorPay');
+const { cairoToday } = require('./dates');
 
 const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
 const dayText = value => String(value instanceof Date ? value.toISOString() : value || '').slice(0, 10);
@@ -68,20 +69,24 @@ async function retentionProposals(db, { tenantId, year, month, rates }) {
 /**
  * @returns {Promise<{ year, month, branch, lecturers: object[], totals: object, automaticRetention: boolean }>}
  */
-async function lecturerAccounts(db, { tenantId, year, month, branch, automaticRetention = false }) {
+async function lecturerAccounts(db, { tenantId, year, month, branch, automaticRetention = false, today = cairoToday() }) {
   const prefix = monthKey(year, month);
   const [rounds] = await db.query(
-    `SELECT r.id, r.code, r.course_id, c.title AS course_title, r.instructor_id, r.instructor_name, r.day_of_week, r.held_weeks_json, r.status
+    `SELECT r.id, r.code, r.course_id, c.title AS course_title, r.instructor_id, r.instructor_name, r.day_of_week, r.start_date, r.postponed_weeks_json, r.held_weeks_json, r.current_lecture, r.status
        FROM daqqi_rounds r LEFT JOIN courses c ON c.id = r.course_id AND c.tenant_id = r.tenant_id
-      WHERE r.tenant_id = ? AND r.branch = ? AND r.status IN ('ACTIVE', 'FINISHED')`, [tenantId, branch]);
+      WHERE r.tenant_id = ? AND r.branch = ? AND (r.status IN ('ACTIVE', 'FINISHED') OR (r.status = 'NEW' AND r.start_date <= ?))`, [tenantId, branch, today]);
 
-  // The lectures held in this month, by the week's key, the date the fee carries.
+  // The lectures held in this month (25 Nov 2026): every session up to today that was not postponed, as the schedule counts them (lib/instructorPay.js heldSessions) —
+  // not only the weeks someone pressed ✓ for.
   const held = [];
   const staffOf = new Map();
   for (const round of rounds) {
-    for (const week of parseWeeks(round.held_weeks_json)) {
-      // A held week is filed under its key (the week's Monday, as the fee itself is: lib/instructorPay.js syncRoundLectures).
-      const date = week;
+    // Before FEES_FROM_DATES_SINCE a lecture was paid when its week was pressed ✓ (filed under the week's key), and those months stay as they were settled.
+    const sessions = [
+      ...parseWeeks(round.held_weeks_json).filter(week => week < FEES_FROM_DATES_SINCE).map(week => ({ week, date: week })),
+      ...heldSessions(round, today).filter(session => session.date >= FEES_FROM_DATES_SINCE),
+    ];
+    for (const { week, date } of sessions) {
       if (date.slice(0, 7) !== prefix) continue;
       if (!staffOf.has(round.instructor_id || `name:${round.instructor_name}`)) staffOf.set(round.instructor_id || `name:${round.instructor_name}`, await instructorStaffId(db, { tenantId, instructorId: round.instructor_id }));
       held.push({ round, week, date, staffId: staffOf.get(round.instructor_id || `name:${round.instructor_name}`) });

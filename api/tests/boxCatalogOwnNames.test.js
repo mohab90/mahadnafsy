@@ -55,3 +55,14 @@ test('the audit tool refuses to start without explicit database settings', () =>
   assert.equal(run.status, 2);
   assert.match(run.stderr, /refusing to run without explicit database settings/);
 });
+
+test('a merge never names a pound box after a riyal box: «فودافون كاش 4645» merged into «البنك السعودي» stays «فودافون كاش 4645» in pounds (25 Nov 2026)', () => {
+  const aliases = new Map([['فودافون كاش 4645', 'البنك السعودي'], ['فودافون كاش 1010', 'فودافون كاش 1079']]);
+  const catalog = buildCatalog(['البنك السعودي', 'فودافون كاش 4645', 'فودافون كاش 1079', 'فودافون كاش 1010'], aliases);
+  const keys = catalog.entries.map(entry => `${entry.key}|${entry.currency}`);
+  assert.ok(keys.includes('فودافون كاش 4645|EGP'), keys.join(', '));
+  assert.ok(!keys.includes('البنك السعودي|EGP'), 'no pound box under the Saudi bank\'s name');
+  assert.ok(keys.includes('البنك السعودي|SAR'));
+  assert.equal(keyOf('فودافون كاش 4645', 'EGP', catalog), 'فودافون كاش 4645|EGP', 'its payments are in it');
+  assert.equal(keyOf('فودافون كاش 1010', 'EGP', catalog), 'فودافون كاش 1079|EGP', 'a merge within one currency still holds');
+});

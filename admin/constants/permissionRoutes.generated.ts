@@ -9,7 +9,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 2
   },
   "branch_books": {
-    "read": 4,
+    "read": 5,
     "write": 1
   },
   "branch_hr": {

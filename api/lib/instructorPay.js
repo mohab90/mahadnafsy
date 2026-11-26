@@ -165,6 +165,79 @@ async function syncRoundLectures(db, { tenantId, round, previousHeld, actor = nu
 }
 
 /**
+ * 25 Nov 2026, the owner: «حساب المحاضرين مش بيتحسب، والسيستم مش بيعد المحاضرات اللي المحاضر اداها». A Dokki fee was written only when the desk pressed ✓ for the
+ * CURRENT week (syncRoundLectures above); a week nobody pressed in time — and a past week cannot be pressed — never earned one, while the schedule, the portal and
+ * the reports count every session up to today that was not postponed (lib/daqqiLecture.js, 24 Nov 2026). The fee now follows that same count: every held session of
+ * the round (weekly from its start, a postponed week skipped, a finished round stopped at the lectures recorded on it) earns its lecture fee, keyed as the ✓ keys it
+ * (daqqi:<round>:<week's Monday>) so a week pressed and counted is one fee; a week postponed after its fee was written takes the fee back while nobody approved it.
+ * Sessions before FEES_FROM_DATES_SINCE are left as they were: those months were settled by the ✓ marks and payroll, and are not paid again.
+ */
+const FEES_FROM_DATES_SINCE = '2026-11-01';
+
+/** The held sessions of a round on or before `today`: [{ week (Monday key), date }]. */
+function heldSessions(round, today) {
+  const { postponedMondays, weekMonday } = require('./daqqiLecture');
+  const start = String(round.start_date instanceof Date ? round.start_date.toISOString() : round.start_date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start > today) return [];
+  const postponed = postponedMondays(parseWeeks(round.postponed_weeks_json));
+  const finished = ['FINISHED', 'CANCELLED'].includes(String(round.status || '').toUpperCase());
+  const cap = finished ? Number(round.current_lecture) || 0 : Infinity;
+  const out = [];
+  for (let at = Date.parse(start); out.length < cap; at += 7 * 24 * 3600 * 1000) {
+    const date = new Date(at).toISOString().slice(0, 10);
+    if (date > today) break;
+    if (!postponed.has(weekMonday(date))) out.push({ week: weekMonday(date), date });
+  }
+  return out;
+}
+
+/**
+ * Writes the lecture fee of every held session of these rounds (from FEES_FROM_DATES_SINCE) that has none, and takes back the pending fee of a week since postponed.
+ * Idempotent: a session with a fee is skipped. Returns { recorded, withdrawn, skipped } (skipped: the lecturer has no account or no rate — the accounts screen names why).
+ */
+async function syncRoundFeesFromDates(db, { tenantId, rounds, today, actor = null }) {
+  const out = { recorded: 0, withdrawn: 0, skipped: 0 };
+  const list = rounds.filter(round => round && round.id && String(round.branch || 'DAQQI').toUpperCase() !== 'ONLINE');
+  if (!list.length) return out;
+  const [existing] = await db.query("SELECT source_key FROM instructor_fees WHERE tenant_id = ? AND daqqi_round_id IN (?) AND source_key LIKE 'daqqi:%'", [tenantId, list.map(round => round.id)]);
+  const have = new Set(existing.map(row => row.source_key));
+  for (const round of list) {
+    const sessions = heldSessions(round, today).filter(session => session.date >= FEES_FROM_DATES_SINCE);
+    for (const { week, date } of sessions) {
+      const sourceKey = `daqqi:${round.id}:${week}`;
+      if (have.has(sourceKey)) continue;
+      const result = await recordDeliveredLecture(db, {
+        tenantId, instructorId: round.instructor_id, courseId: round.course_id || null, roundId: round.id, sourceKey, date, actor, kind: 'branch',
+        note: `محاضرة روند ${round.code || ''} — ${date}`.trim(),
+      });
+      if (result.recorded) { out.recorded += 1; have.add(sourceKey); } else out.skipped += 1;
+    }
+    const { postponedMondays } = require('./daqqiLecture');
+    for (const week of postponedMondays(parseWeeks(round.postponed_weeks_json))) {
+      const sourceKey = `daqqi:${round.id}:${week}`;
+      if (have.has(sourceKey) && await withdrawDeliveredLecture(db, { tenantId, sourceKey })) out.withdrawn += 1;
+    }
+  }
+  return out;
+}
+
+/** The branch's running and finished rounds (a NEW one whose start has come runs too), synced as above. */
+async function syncBranchLectureFees(db, { tenantId, branch = null, instructorStaffIds = null, today, actor = null }) {
+  const where = ['r.tenant_id = ?', "(r.status IN ('ACTIVE', 'FINISHED') OR (r.status = 'NEW' AND r.start_date <= ?))"];
+  const params = [tenantId, today];
+  if (branch) { where.push('r.branch = ?'); params.push(branch); }
+  const [rounds] = await db.query(
+    `SELECT r.id, r.code, r.branch, r.course_id, r.instructor_id, r.start_date, r.status, r.current_lecture, r.postponed_weeks_json
+       FROM daqqi_rounds r WHERE ${where.join(' AND ')}`, params);
+  let mine = rounds;
+  if (instructorStaffIds) {
+    mine = [];
+    for (const round of rounds) if (instructorStaffIds.includes(await instructorStaffId(db, { tenantId, instructorId: round.instructor_id }))) mine.push(round);
+  }
+  return syncRoundFeesFromDates(db, { tenantId, rounds: mine, today, actor });
+}
+
+/**
  * A client who studied with an instructor pays for another of their courses:
  * the instructor's retention bonus, once per client and course. Runs inside
  * the payment's transaction (lib/paymentCompensation.js).
@@ -256,5 +329,9 @@ module.exports = {
   recordDeliveredLecture,
   withdrawDeliveredLecture,
   syncRoundLectures,
+  FEES_FROM_DATES_SINCE,
+  heldSessions,
+  syncBranchLectureFees,
+  syncRoundFeesFromDates,
   recordRetentionBonus,
 };

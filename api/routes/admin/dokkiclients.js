@@ -23,6 +23,7 @@ const { readFilters } = require('../../lib/staffClientsView');
 const { readBranchFacts, overviewOf, candidatesOf } = require('../../lib/dokkiClients');
 const { staffClientTools } = require('./stafflists');
 const { lecturerAccounts } = require('../../lib/lecturerAccounts');
+const { syncBranchLectureFees } = require('../../lib/instructorPay');
 const { AUTOMATIC_BONUSES } = require('../../lib/paymentCompensation');
 
 const guards = [requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess];
@@ -134,6 +135,9 @@ router.get('/api/admin/dokki/lecturer-accounts', requireAuth, requireAdminOrStaf
     const month = Number(req.query.month);
     const year = Number(req.query.year);
     if (!(month >= 1 && month <= 12) || !(year >= 2000 && year <= 2100)) return res.status(400).json({ error: 'شهر أو سنة غير صالحة' });
+    // Every held lecture of the branch earns its fee first (lib/instructorPay.js syncBranchLectureFees, 25 Nov 2026), so the month read below counts them.
+    await syncBranchLectureFees(pool, { tenantId: req.tenantId, branch, today: cairoToday(), actor: req.staffRecord?.id || null })
+      .catch(error => logger.warn('[dokki/lecturer-accounts] held-lecture fees not synced:', error.message));
     res.json(await lecturerAccounts(pool, { tenantId: req.tenantId, year, month, branch, automaticRetention: AUTOMATIC_BONUSES }));
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/dokki/lecturer-accounts]', e.message); sendRouteError(res, e); }
 });

@@ -14,7 +14,7 @@ import { attributeNextPayment } from '../../lib/paymentAttribution';
 import { forgetReceipts, takeIncomeLabel, takeReceiptLabel } from '../../lib/lastReceipt';
 import type { DaqqiRound } from '../../types';
 import { usePaymentBoxes } from '../../lib/paymentMethods';
-import { isCashBox, isDokkiVisa, needsOperationNumber } from '../../../shared/paymentMethods';
+import { isBranchManagerBox, isCashBox, isDokkiVisa, needsOperationNumber } from '../../../shared/paymentMethods';
 import { useSitePrice } from '../../lib/useSitePrice';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../constants/permissions';
@@ -301,7 +301,10 @@ export function usePaymentModalModel({
   // collected into. The settings key has never been saved on this tenant, so
   // the configured half is a fallback written in code and the second half is
   // where «فودافون كاش 2020» and the other nine come from.
-  const paymentMethods: string[] = usePaymentBoxes(content['finance.payment_methods']);
+  const allBoxes: string[] = usePaymentBoxes(content['finance.payment_methods']);
+  // A branch manager is offered her branch's boxes only (the server refuses any other: api/lib/branchBooks.js assertBranchPaymentBox).
+  const managedBranch = ({ daqqi_manager: 'DAQQI', tagamoa_manager: 'TAGAMOA' } as Record<string, 'DAQQI' | 'TAGAMOA'>)[String(currentStaff?.role || '').toLowerCase()];
+  const paymentMethods: string[] = managedBranch && !isAdmin ? allBoxes.filter(box => isBranchManagerBox(managedBranch, box)) : allBoxes;
 
   // In 'new' mode the amount may be zero — enrolling a customer without
   // taking money yet is a real thing the desk does — but a name and a number

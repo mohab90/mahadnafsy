@@ -2,7 +2,7 @@
 
 const { signerName } = require('../../lib/staffNames');
 const express = require('express');
-const { refuseBranchManagers } = require('../../lib/branchBooks');
+const { periodBounds, refuseBranchManagers } = require('../../lib/branchBooks');
 const router = express.Router();
 const logger = require('../../lib/logger');
 const { pool } = require('../../lib/db');
@@ -413,8 +413,14 @@ router.get('/api/admin/incoming-transfers', requireAuth, requireAdminOrStaff, re
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
     const state = String(req.query.state || '');
     const box = String(req.query.box || '');
-    const where = `WHERE t.tenant_id=?${box ? ' AND t.method = ?' : ''}${state === 'free' ? ' AND t.payment_id IS NULL' : state === 'linked' ? ' AND t.payment_id IS NOT NULL' : ''}${search.sql}`;
-    const params = [req.tenantId, ...(box ? [box] : []), ...search.params];
+    // 25 Nov 2026 (one search, one filter bar): the day it arrived — a quick period worked out here in Cairo days (اليوم/أمس/الأسبوع/آخر 15 يوم/الشهر), or a from–to range.
+    const isDay = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+    const period = req.query.period ? periodBounds(String(req.query.period)) : null;
+    const from = period ? period.from : (isDay(req.query.from) ? String(req.query.from) : '');
+    const to = period ? period.to : (isDay(req.query.to) ? String(req.query.to) : '');
+    const where = `WHERE t.tenant_id=?${box ? ' AND t.method = ?' : ''}${state === 'free' ? ' AND t.payment_id IS NULL' : state === 'linked' ? ' AND t.payment_id IS NOT NULL' : ''}`
+      + `${from ? ' AND t.received_on >= ?' : ''}${to ? ' AND t.received_on <= ?' : ''}${search.sql}`;
+    const params = [req.tenantId, ...(box ? [box] : []), ...(from ? [from] : []), ...(to ? [to] : []), ...search.params];
     const [[rows], [[count]], [figures], [byCurrency], [boxes]] = await Promise.all([
       pool.query(`SELECT ${TRANSFER_COLUMNS} ${TRANSFER_FROM} ${where} ORDER BY t.received_on DESC, t.created_at DESC LIMIT ? OFFSET ?`, [...params, limit, offset]),
       pool.query(`SELECT COUNT(*) AS n ${TRANSFER_FROM} ${where}`, params),
@@ -429,8 +435,10 @@ router.get('/api/admin/incoming-transfers', requireAuth, requireAdminOrStaff, re
       rows: rows.map(transferRow), total: Number(count.n) || 0,
       figures: { count: all, linked, free: all - linked, byCurrency: Object.fromEntries(byCurrency.map(row => [row.currency, Number(row.amount) || 0])) },
       boxes: boxes.map(row => row.method),
+      range: { from, to },
     });
   } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     logger.error('[incoming-transfers/list]', error.message);
     res.status(500).json({ error: 'Internal server error' });
   }

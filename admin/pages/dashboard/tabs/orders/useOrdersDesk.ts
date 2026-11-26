@@ -21,7 +21,7 @@ const OWN_GROUP: Record<ReviewTab, string> = { review: 'pending', accepted: 'pai
 type OwnPayment = {
   id: string; clientId: string; clientName: string; clientEmail?: string; courseId: string | null; bundleId: string | null;
   amount: number; currency: string; paymentType: string; paymentMethod: string | null; at: string; status?: string;
-  staffId: string | null; staffName: string | null;
+  staffId: string | null; staffName: string | null; branchReviewedBy?: string | null;
 };
 type OwnPage = {
   rows: OwnPayment[]; total: number;
@@ -35,7 +35,7 @@ const ownOrders = (rows: OwnPayment[], titleOf?: (courseId: string | null, bundl
   customerName: p.clientName, customerEmail: p.clientEmail,
   status: (p.status === 'pending' || p.status === 'failed' || p.status === 'refunded' ? p.status : 'paid') as OrderItem['status'],
   createdAt: p.at, transactionId: p.id,
-  staffId: p.staffId || undefined, staffName: p.staffName || undefined,
+  staffId: p.staffId || undefined, staffName: p.staffName || undefined, branchReviewedBy: p.branchReviewedBy || undefined,
 }));
 
 export interface OrdersDesk {

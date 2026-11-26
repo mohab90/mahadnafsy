@@ -69,3 +69,17 @@ test('the «ربط» dialogs get the free transfers, the likeliest for the payme
   assert.equal(byAmount.body.rows[0].amount, 777);
   assert.ok(byAmount.body.rows.every(row => !row.paymentId));
 });
+
+test('one filter bar (25 Nov 2026): the day it arrived, by a from–to range or a quick period of Cairo days worked out by the server, beside the box, state and search', { skip }, async () => {
+  const day = await get({ from: '2026-01-01', to: '2026-01-01', state: 'all' });
+  assert.equal(day.body.total, 24, 'the 24 transfers of 1 January');
+  assert.deepEqual(day.body.range, { from: '2026-01-01', to: '2026-01-01' });
+  const twoDaysInsta = await get({ from: '2026-01-01', to: '2026-01-02', box: 'انستا باي', state: 'all' });
+  assert.equal(twoDaysInsta.body.total, 24);
+  const today = await get({ period: 'today', state: 'all' });
+  assert.equal(today.body.total, 0, 'nothing arrived today');
+  assert.equal(today.body.range.from, today.body.range.to);
+  const week = await get({ period: 'week' });
+  assert.equal(week.body.range.from < week.body.range.to, true);
+  assert.equal((await get({ period: 'year' })).statusCode, 400);
+});

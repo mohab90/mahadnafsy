@@ -245,7 +245,8 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                     </button>
                   </div>
 
-                  {/* ── Filters ── */}
+                  {/* ── Filters ── (the orders' own; the transfers tab has its one bar in IncomingTransfersTable, 25 Nov 2026) */}
+                  {orderReviewTab !== 'transfers' && (
                   <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm space-y-3">
                     <div className="flex flex-wrap gap-2 items-center">
                       {/* Search */}
@@ -325,11 +326,13 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                     </div>
                   </div>
 
+                  )}
+
                   {/* ── Transfers Table (separate view) ── */}
                   {orderReviewTab === 'transfers' ? (
                     <IncomingTransfersTable ledger={ledger} canLink={canManageFinancial}
                       onLink={row => { setLinkQuery(''); setLinkTransferModal({ row }); }} onUnlink={transfer => { void unlinkTransfer(transfer); }} onAdd={() => setShowAddTransfer(true)}
-                      canManage={canManageFinancial && canAccept} canEdit={canManageFinancial && canAcceptDirectly} notify={notify} onMerged={ledger.reload} onEdit={setEditingTransfer} onDelete={transfer => { void deleteTransfer(transfer); }} />
+                      canManage={canManageFinancial && canAccept} canEdit={canManageFinancial && canAcceptDirectly} onEdit={setEditingTransfer} onDelete={transfer => { void deleteTransfer(transfer); }} />
                   ) : (
                   /* ── Normal Orders Table ── */
                   <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
@@ -440,6 +443,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                 </td>
                                 <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-500">
                                   <ExecutorLink staffId={row.staffId} name={row.staffName} reference={`الدفعة #${row.id.slice(-6)}`} notify={notify} />
+                                  {row.branchReviewedBy && <span className="mt-0.5 block rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold text-teal-700" title={`راجعها ${row.branchReviewedBy}`}>✓ راجعها الدقي</span>}
                                 </td>
                                 <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[11px] font-bold text-gray-800 whitespace-nowrap" dir="ltr">
                                   {fmtDate}

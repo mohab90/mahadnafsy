@@ -7,7 +7,6 @@ import { foldText } from '../../../../../shared/sheetImport';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useRememberedPage, useRememberedState } from '../../../../lib/rememberedState';
 import { toEgp } from '../../../../lib/money';
-import { TransferAccountsMerge } from './TransferAccountsMerge';
 import { OperationNumberNote } from '../../../../components/payment-modal/OperationNumberNote';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -52,10 +51,14 @@ export function useIncomingTransfers(enabled: boolean) {
   const [query, setQuery] = useRememberedState('transfers.search', '');
   const [box, setBox] = useRememberedState('transfers.box', '');
   // A linked transfer leaves the list: it is shown on its payment (19 Nov 2026). The linked ones stay reachable as their own view.
-  const [state, setState] = useRememberedState<'free' | 'linked'>('transfers.view', 'free');
+  const [state, setState] = useRememberedState<'free' | 'linked' | 'all'>('transfers.view', 'free');
+  // 25 Nov 2026 (one search, one filter bar): the day it arrived — a quick period (the server's Cairo days) or a from–to range.
+  const [period, setPeriod] = useRememberedState('transfers.period', '');
+  const [from, setFrom] = useRememberedState('transfers.from', '');
+  const [to, setTo] = useRememberedState('transfers.to', '');
   const [debounced, setDebounced] = useState(() => query.trim());
   useEffect(() => { const timer = setTimeout(() => setDebounced(query.trim()), 300); return () => clearTimeout(timer); }, [query]);
-  const [page, setPage] = useRememberedPage('transfers.page', `${debounced}|${box}|${state}`);
+  const [page, setPage] = useRememberedPage('transfers.page', `${debounced}|${box}|${state}|${period}|${from}|${to}`);
   const reload = useCallback(async () => {
     if (!enabled) return;
     setLoading(true);
@@ -63,13 +66,30 @@ export function useIncomingTransfers(enabled: boolean) {
       const params = new URLSearchParams({ limit: String(PAGE), offset: String(page * PAGE) });
       if (debounced) params.set('q', debounced);
       if (box) params.set('box', box);
-      if (state) params.set('state', state);
-      const answer = await mysqlAdmin.adminGet<{ rows: IncomingTransfer[]; total: number; figures: TransferFigures; boxes: string[] }>(`/admin/incoming-transfers?${params}`);
+      if (state !== 'all') params.set('state', state);
+      if (period) params.set('period', period);
+      else {
+        if (from) params.set('from', from);
+        if (to) params.set('to', to);
+      }
+      const answer = await mysqlAdmin.adminGet<{ rows: IncomingTransfer[]; total: number; figures: TransferFigures; boxes: string[]; range?: { from: string; to: string } }>(`/admin/incoming-transfers?${params}`);
       setTransfers(answer.rows || []); setTotal(answer.total || 0); setFigures(answer.figures); setBoxes(answer.boxes || []);
+      setShownRange(answer.range || { from: '', to: '' });
     } catch { /* what is on screen stays */ } finally { setLoading(false); }
-  }, [enabled, page, debounced, box, state]);
+  }, [enabled, page, debounced, box, state, period, from, to]);
   useEffect(() => { void reload(); }, [reload]);
-  return { transfers, total, figures, boxes, loading, reload, query, setQuery, box, setBox, state, setState, page, setPage, pageSize: PAGE };
+  // A quick period is the server's days; typing a date leaves the period.
+  const [shownRange, setShownRange] = useState({ from: '', to: '' });
+  const pickPeriod = (key: string) => { setPeriod(key); setFrom(''); setTo(''); };
+  const pickDay = (which: 'from' | 'to', value: string) => {
+    if (period) { setFrom(shownRange.from); setTo(shownRange.to); setPeriod(''); }
+    (which === 'from' ? setFrom : setTo)(value);
+  };
+  const clear = () => { setQuery(''); setBox(''); setState('free'); setPeriod(''); setFrom(''); setTo(''); };
+  return {
+    transfers, total, figures, boxes, loading, reload, query, setQuery, box, setBox, state, setState, page, setPage, pageSize: PAGE,
+    period, pickPeriod, from: period ? shownRange.from : from, to: period ? shownRange.to : to, pickDay, clear,
+  };
 }
 export type TransferLedger = ReturnType<typeof useIncomingTransfers>;
 
@@ -95,7 +115,9 @@ export function useFreeTransfers(payment: { amount: number; reference?: string |
   return { rows, total, loaded };
 }
 
-export function IncomingTransfersTable({ ledger, canLink, onLink, onUnlink, onAdd, canManage = false, canEdit = canManage, onEdit, onDelete, notify, onMerged }: {
+const PERIODS: [string, string][] = [['today', 'اليوم'], ['yesterday', 'أمس'], ['week', 'الأسبوع'], ['d15', 'آخر 15 يوم'], ['month', 'الشهر']];
+
+export function IncomingTransfersTable({ ledger, canLink, onLink, onUnlink, onAdd, canManage = false, canEdit = canManage, onEdit, onDelete }: {
   ledger: TransferLedger; canLink: boolean;
   onLink: (transfer: IncomingTransfer) => void; onAdd: () => void;
   /** «فك الربط»: a transfer tied to the wrong payment is untied, and the payment waits for review again (23 Nov 2026). */
@@ -106,18 +128,14 @@ export function IncomingTransfersTable({ ledger, canLink, onLink, onUnlink, onAd
   canEdit?: boolean;
   onEdit?: (transfer: IncomingTransfer) => void;
   onDelete?: (transfer: IncomingTransfer) => void;
-  /** «حساب 1010 وحساب 1079 دول حساب واحد»: the managers merge an account's names (TransferAccountsMerge). */
-  notify?: Notify;
-  onMerged?: () => void | Promise<void>;
 }) {
-  const { transfers: shown, loading, figures, boxes, query, setQuery, box, setBox, state, setState, page, setPage, pageSize, total } = ledger;
+  const { transfers: shown, loading, figures, boxes, query, setQuery, box, setBox, state, setState, page, setPage, pageSize, total, period, pickPeriod, from, to, pickDay, clear } = ledger;
   const totalEgp = Object.entries(figures.byCurrency).reduce((sum, [currency, amount]) => sum + toEgp(amount, currency), 0);
   const cell = 'px-3 py-2.5 border-l border-gray-100';
-  const filtered = Boolean(query.trim() || box || state === 'linked');
+  const filtered = Boolean(query.trim() || box || state !== 'free' || period || from || to);
   const field = 'rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-200';
   return (
     <div className="space-y-3">
-      {canManage && notify && onMerged && <TransferAccountsMerge notify={notify} onMerged={onMerged} />}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { label: 'إجمالي التحويلات', value: figures.count.toLocaleString('ar-EG-u-nu-latn'), cls: 'bg-blue-50 border-blue-200 text-blue-700' },
@@ -142,9 +160,19 @@ export function IncomingTransfersTable({ ledger, canLink, onLink, onUnlink, onAd
             <option value="">كل الحسابات</option>
             {boxes.map(name => <option key={name} value={name}>{name}</option>)}
           </select>
-          <select value={state} onChange={event => setState(event.target.value as typeof state)} className={field}>
-            <option value="free">لسه مش مربوطة</option><option value="linked">المربوطة (أرشيف)</option>
+          <select value={state} onChange={event => setState(event.target.value as typeof state)} className={field} aria-label="الحالة">
+            <option value="free">لسه مش مربوطة</option><option value="linked">المربوطة (أرشيف)</option><option value="all">كل الحالات</option>
           </select>
+          {PERIODS.map(([key, label]) => (
+            <button key={key} type="button" onClick={() => pickPeriod(period === key ? '' : key)} aria-pressed={period === key}
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${period === key ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{label}</button>
+          ))}
+          <input type="date" value={from} onChange={event => pickDay('from', event.target.value)} className={field} title="من تاريخ" aria-label="من تاريخ" />
+          <span className="text-xs text-gray-400">—</span>
+          <input type="date" value={to} onChange={event => pickDay('to', event.target.value)} className={field} title="إلى تاريخ" aria-label="إلى تاريخ" />
+          {filtered && (
+            <button type="button" onClick={clear} className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-500 hover:bg-red-100">✕ مسح الفلاتر</button>
+          )}
           <span className="text-[11px] text-gray-500">{total.toLocaleString('ar-EG-u-nu-latn')} تحويل</span>
           {total > pageSize && (
             <span className="flex items-center gap-1 text-[11px] text-gray-600">

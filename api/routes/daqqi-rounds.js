@@ -1,7 +1,7 @@
 'use strict';
 const { hideRevenueFromSupport } = require('../lib/supportRevenue');
 const logger = require('../lib/logger');
-const { syncRoundLectures } = require('../lib/instructorPay');
+const { syncRoundFeesFromDates, syncRoundLectures } = require('../lib/instructorPay');
 const express = require('express');
 const router = express.Router();
 const { uuidv4 } = require('../lib/id');
@@ -621,6 +621,12 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
         previousHeld: existing ? existing.held_weeks_json : '[]',
         actor: req.staffRecord?.id || null,
       });
+    }
+    // Every held session earns its fee and a week postponed takes its unapproved fee back, from the dates (25 Nov 2026, lib/instructorPay.js syncRoundFeesFromDates).
+    {
+      const [[saved]] = await conn.query(
+        'SELECT id, code, branch, course_id, instructor_id, start_date, status, current_lecture, postponed_weeks_json FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [id, req.tenantId]);
+      if (saved) await syncRoundFeesFromDates(conn, { tenantId: req.tenantId, rounds: [saved], today: cairoToday(), actor: req.staffRecord?.id || null });
     }
 
     if (Array.isArray(d.attendees)) {
