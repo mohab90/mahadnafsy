@@ -127,7 +127,27 @@ function financialScopeClause(scope, { branchColumn, subscriberAlias = 's' } = {
   return { sql: ' AND 1=0', params: [] };
 }
 
+/**
+ * Route guard for the institute's whole takings (a month-by-month revenue, a forecast, a day's revenue): view_financial and a reach over every branch
+ * and client. view_reports alone is a branch manager's, HR's and a collection officer's too, and none of them reads the institute's books (25 Nov 2026,
+ * logic sweep: /forecast, /analytics/revenue-forecast, /funnel/attribution and /reports/daily-preview answered them on view_reports).
+ */
+function requireWholeBooks(req, res, next) {
+  if (req.isSuperAdmin) return next();
+  const { hasPermission } = require('../constants/permissions');
+  let whole = false;
+  try {
+    const scope = resolveFinancialScope(req);
+    whole = scope.kind === 'all' && !scope.branchId;
+  } catch { whole = false; }
+  if (!whole || !hasPermission(req.staffRecord, 'view_financial')) {
+    return res.status(403).json({ error: 'إيرادات المعهد كله للحسابات بس', code: 'WHOLE_BOOKS_ONLY' });
+  }
+  return next();
+}
+
 module.exports = {
+  requireWholeBooks,
   FinancialScopeError,
   financialRecordMatches,
   financialScopeClause,

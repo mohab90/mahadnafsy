@@ -1,6 +1,7 @@
 'use strict';
 const { hideRevenueFromSupport } = require('../../lib/supportRevenue');
 const { loadPlacements, placeCourse, ownOrPlaced } = require('../../lib/coursePlacement');
+const { STOPPED_BRANCH_MESSAGE, isBranchDisabled } = require('../../lib/enabledBranches');
 const { CONVERTED_SQL, TERMINAL_SQL } = require('../../lib/leadStatuses');
 const { FOLLOW_UP_DATE: NEXT_FOLLOWUP, FOLLOW_UP_OPEN } = require('../../lib/leadFollowUps');
 const { ARCHIVE_SOURCE_PREFIXES } = require('../../lib/leadArchive');
@@ -964,6 +965,8 @@ router.put('/api/admin/subscribers/:id/course-branch', requireAuth, requireAdmin
       `SELECT s.id, s.name, s.branch FROM subscribers s WHERE s.id = ? AND s.tenant_id = ? AND s.deleted_at IS NULL AND (${scope.clause})`,
       [req.params.id, req.tenantId, ...scope.params]);
     if (!subscriber) return res.status(404).json({ error: 'Not found' });
+    // A course is not moved to a stopped branch (26 Nov 2026: «التجمع واقف … ممنوع تبعتله عملاء»).
+    if (req.body?.branch && await isBranchDisabled(req.body.branch, req.tenantId)) return res.status(400).json({ error: STOPPED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
     const actor = req.staffRecord?.name || req.user?.email || 'staff';
     const placed = await placeCourse(pool, { tenantId: req.tenantId, subscriberId: subscriber.id, item: req.body?.item, branch: req.body?.branch, actor });
     const { logClientEvent } = require('../../lib/clientHistory');

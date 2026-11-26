@@ -177,7 +177,7 @@ router.get('/api/admin/overview/content-counts', requireAuth, requireAdminOrStaf
 // institute had a few hundred payments, wrong as soon as it had more, and never
 // equal to the accounting screen. This sums payments.amount_egp — refund rows
 // included, being negative — in the Cairo day and month, for whatever the caller
-// is allowed to see.
+// is allowed to see. Customer service is never answered the institute's takings (25–26 Nov 2026: S7 and the logic sweep).
 router.get('/api/admin/overview/revenue', requireAuth, requireAdminOrStaff, requirePermission('view_dashboard'), hideRevenueFromSupport(), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { allowAssigned: true });

@@ -3,6 +3,27 @@
 // minutes after boot and then daily, logging any violation and raising an admin
 // notification on a CRITICAL one (cross-tenant money). Read-only; never mutates.
 const logger = require('./logger');
+
+// What each check found, in the words the staff read (26 Nov 2026, logic sweep: the bell said «فحص المطابقة اكتشف خللاً حرجاً: paid/refunded payments have an
+// immutable numbered invoice …» — the check's English name). The log keeps the English names.
+const CHECK_IN_WORDS = Object.freeze({
+  payment_tenant_match: 'دفعات متسجلة على حساب معهد غير معهد العميل',
+  enrollment_tenant_match: 'اشتراكات متسجلة على حساب معهد غير معهد العميل',
+  crmjson_payment_ahead_of_table: 'عملاء ملفهم فيه دفعات أكتر من جدول المدفوعات',
+  nonpositive_paid: 'دفعات مدفوعة بمبلغ صفر أو بالسالب',
+  dup_transaction: 'رقم عملية متكرر على أكتر من دفعة',
+  payment_without_invoice: 'دفعات مدفوعة من غير فاتورة مرقّمة',
+  refund_without_credit_note: 'استردادات من غير إشعار دائن مربوط بفاتورتها',
+  unlinkable_paid_orders: 'طلبات كورس مدفوعة ناقصها الدفعة أو القيد أو العميل أو الاشتراك',
+  orphan_customer_users: 'حسابات سجّلت لوحدها ولسه مستنية حد يراجعها',
+  converted_leads_without_subscriber: 'ليدز اتحولت لعملاء من غير ملف عميل مربوط',
+  full_access_below_price: 'وصول كامل لكورس أكتر من اللي العميل دفعه',
+  paid_course_no_access_at_all: 'دفعة كورس مدفوعة والعميل مش قادر يفتح أي حاجة',
+  payment_course_differs_from_enrollment: 'دفعة على كورس غير الكورس اللي العميل مشترك فيه',
+  agreed_price_two_copies: 'السعر المتفق عليه مختلف بين الدفعات',
+  client_money_readings_differ: 'اللي على العميل بيظهر برقمين مختلفين في الشاشات',
+  certificate_price_two_copies: 'سعر الشهادة المتفق عليه مختلف عن طلبها',
+});
 const { runReconcile } = require('./reconcileChecks');
 const { DEFAULT_TENANT } = require('../middleware/tenantContext');
 
@@ -54,7 +75,7 @@ async function runOnce(pool) {
       if (dupe) {
         logger.info(`[reconcile-job] نفس ${keys.length} نتيجة اتبلّغت النهارده — مش هكررها`);
       } else {
-        const summary = criticals.map(c => `${c.name} (${c.n})`).join('؛ ');
+        const summary = criticals.map(c => `${CHECK_IN_WORDS[c.key] || 'فحص تاني'} (${c.n})`).join('؛ ');
         await createNotification('system', TITLE,
           `فحص المطابقة اكتشف خللاً حرجاً: ${summary}. راجع الآن.`, { checks: keys },
           DEFAULT_TENANT);

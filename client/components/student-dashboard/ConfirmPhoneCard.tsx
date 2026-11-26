@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { mysqlClient } from '../../lib/mysqlapi';
+import { phoneShown } from '../../../shared/phoneDisplay';
 
 // «أكّد رقمك» (25 Nov 2026, the owner: «خليه فعلا يتاكد ان هو الرقم بتاعه بكود واتس»). An account whose WhatsApp number is not proven
 // is tied to no old client record, so somebody who typed a client's number does not see their courses or payments. The card shows
@@ -63,7 +64,7 @@ export function ConfirmPhoneCard() {
         <div className="min-w-0 flex-1">
           <h3 className="font-extrabold text-amber-900">أكّد رقم الواتساب بتاعك</h3>
           <p className="mt-1 text-sm text-amber-800">
-            لو كنت مشترك معانا قبل كده، أكّد رقمك <span dir="ltr" className="font-bold">{phone}</span> بكود هيوصلك على واتساب، وكورساتك ومدفوعاتك وشهاداتك هتظهر هنا.
+            لو كنت مشترك معانا قبل كده، أكّد رقمك <span dir="ltr" className="font-bold">{phoneShown(phone)}</span> بكود هيوصلك على واتساب، وكورساتك ومدفوعاتك وشهاداتك هتظهر هنا.
           </p>
           {!sent ? (
             <button type="button" onClick={() => { void send(); }} disabled={busy}

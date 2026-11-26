@@ -43,13 +43,16 @@ before(async () => {
 });
 after(async () => { if (ENABLED) { await clean(); await pool.end(); } });
 
-test('Tagamoa with no active row is off; a branch with an inactive row is off; switching it on turns it on', { skip }, async () => {
+test('Tagamoa with no active row is off; a branch with an inactive row is off; switching it on turns it on — except the stopped Tagamoa', { skip }, async () => {
   assert.equal(await enabled.isBranchDisabled('TAGAMOA', T), true, 'built in but hidden until turned on');
   assert.equal(await enabled.isBranchDisabled('الدقي', T), false, 'any spelling of an enabled branch');
   await setBranch('ONLINE_SAUDI', 0);
   assert.equal(await enabled.isBranchDisabled('SAUDI', T), true);
+  await setBranch('ONLINE_SAUDI', 1);
+  assert.equal(await enabled.isBranchDisabled('SAUDI', T), false, 'switching a branch on turns it on');
+  // 26 Nov 2026, the owner: «التجمع واقف» — a settings row switched on does not reopen it.
   await setBranch('TAGAMOA', 1);
-  assert.equal(await enabled.isBranchDisabled('التجمع', T), false);
+  assert.equal(await enabled.isBranchDisabled('التجمع', T), true);
   await setBranch('TAGAMOA', 0);
   assert.equal(await enabled.isBranchDisabled('TAGAMOA', T), true);
 });

@@ -50,7 +50,7 @@ async function sendDailyReport(tenantId = DEFAULT_TENANT) {
     const monthStart = cairoDayStartUtc(`${today.slice(0, 7)}-01`);
 
     const [[{ revenue }]] = await pool.query(
-      `SELECT COALESCE(SUM(amount_egp),0) AS revenue FROM payments WHERE tenant_id=? AND status='paid' AND created_at >= ? AND created_at < ? AND deleted_at IS NULL`, [tenantId, dayStart, dayEnd]);
+      `SELECT COALESCE(SUM(amount_egp),0) AS revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND date < ? AND deleted_at IS NULL`, [tenantId, dayStart, dayEnd]);
     const [[{ new_leads }]] = await pool.query(
       `SELECT COUNT(*) AS new_leads FROM leads WHERE tenant_id=? AND created_at >= ? AND created_at < ?`, [tenantId, dayStart, dayEnd]);
     const [[{ new_clients }]] = await pool.query(
@@ -60,7 +60,7 @@ async function sendDailyReport(tenantId = DEFAULT_TENANT) {
     const [[{ failed_logins }]] = await pool.query(
       `SELECT COUNT(*) AS failed_logins FROM login_history WHERE tenant_id=? AND status='failed' AND created_at >= ? AND created_at < ?`, [tenantId, dayStart, dayEnd]).catch(() => [[{ failed_logins: 0 }]]);
     const [[{ month_revenue }]] = await pool.query(
-      `SELECT COALESCE(SUM(amount_egp),0) AS month_revenue FROM payments WHERE tenant_id=? AND status='paid' AND created_at >= ? AND deleted_at IS NULL`, [tenantId, monthStart]);
+      `SELECT COALESCE(SUM(amount_egp),0) AS month_revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND deleted_at IS NULL`, [tenantId, monthStart]);
 
     // Get admin emails from DB settings
     const [adminStaff] = await pool.query(`SELECT email FROM staff WHERE tenant_id=? AND UPPER(role)='ADMIN' AND email IS NOT NULL LIMIT 5`, [tenantId]).catch(() => [[]]);
@@ -377,10 +377,14 @@ async function runPaymentReviewSweep(tenantId = DEFAULT_TENANT) {
       const who = row.subscriber_name || row.staff_name || "عميل";
       // amount_egp is empty until a payment is approved (or converted), so a payment waiting for review read «null ج.م». It is the
       // amount it was entered in, in that currency, when there is no pound figure yet.
-      const shown = row.amount_egp != null ? `${Number(row.amount_egp)} ج.م` : `${Number(row.amount)} ${row.currency || 'ج.م'}`;
+      // The method and the currency in words (26 Nov 2026, logic sweep: the alert read «500 EGP … — CASH»).
+      const CURRENCY_WORD = { EGP: 'ج.م', SAR: 'ر.س', USD: 'دولار' };
+      const shown = row.amount_egp != null ? `${Number(row.amount_egp)} ج.م` : `${Number(row.amount)} ${CURRENCY_WORD[String(row.currency || 'EGP').toUpperCase()] || row.currency}`;
+      const { canonicalChannel } = require('../../lib/paymentChannels');
+      const method = /^\s*(cash|كاش)\s*$/i.test(String(row.payment_method || '')) ? 'كاش' : canonicalChannel(row.payment_method);
       await createNotification(
         'payment', '⏰ دفعة مستنية مراجعة أكتر من 24 ساعة',
-        `${shown} من «${who}»${row.payment_method ? ` — ${row.payment_method}` : ''} · مستنية ${row.age_hours} ساعة`,
+        `${shown} من «${who}»${row.payment_method ? ` — ${method}` : ''} · مستنية ${row.age_hours} ساعة`,
         { paymentId: row.id }, tenantId, null
       ).catch(() => {});
       await pool.query(

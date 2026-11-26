@@ -167,7 +167,7 @@ async function createRequest(db, { tenantId, roundId, subscriberIds, actor, name
       'INSERT INTO dokki_certificate_request_items (id, tenant_id, request_id, subscriber_id, course_id, paid_amount, price, completion_id) VALUES (?,?,?,?,?,?,?,?)',
       [uuidv4(), tenantId, id, subscriberId, round.course_id, client.paid, client.price, completed.id || null]);
   }
-  await insertNotification(db, 'certificate', 'طلب شهادات معهد من الدقي', `${ids.length} شهادة — روند ${round.code} — من ${actor.name || 'فرع الدقي'}`, { requestId: id, tab: 'certificates' }, tenantId, null);
+  await insertNotification(db, 'certificate', 'طلب شهادات معهد من الدقي', `${ids.length} شهادة — روند ${round.code} — من ${actor.name || 'فرع الدقي'}`, { requestId: id, tab: 'certificates', branch: 'DAQQI' }, tenantId, null);
   return { id, count: ids.length };
 }
 

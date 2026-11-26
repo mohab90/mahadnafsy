@@ -110,6 +110,9 @@ test('a branch manager cannot pay from another branch\'s box, a company box or a
 });
 
 test('the owner\'s accounts still pay an expense from any box', { skip }, async () => {
-  const res = await call(admin, 'POST', '/api/admin/expenses', expense({ boxMethod: 'كاش التجمع', branchType: 'TAGAMOA', description: 'من المدير', force: true, forceReason: 'اختبار' }));
+  // Filed under Dokki: the Tagamoa branch is stopped and takes no new expense (26 Nov 2026) — the box is still any box.
+  const res = await call(admin, 'POST', '/api/admin/expenses', expense({ boxMethod: 'كاش التجمع', branchType: 'DAQQI', description: 'من المدير', force: true, forceReason: 'اختبار' }));
   assert.equal(res.status, 200, res.text);
+  const stopped = await call(admin, 'POST', '/api/admin/expenses', expense({ boxMethod: 'كاش التجمع', branchType: 'TAGAMOA', description: 'على فرع واقف', force: true, forceReason: 'اختبار' }));
+  assert.equal(stopped.status, 400, stopped.text);
 });

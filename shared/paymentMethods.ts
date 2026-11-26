@@ -117,6 +117,14 @@ export const isCashBox = (box?: string | null): boolean => {
   const text = String(box || '');
   return !NOT_CASH.test(text) && (/نقد|خزن/.test(text) || /^\s*(cash|كاش)\s*$/i.test(text));
 };
+/**
+ * The Dokki cash box: a till that names no other place (26 Nov 2026 — «خزنة الإداري» and «خزنة التجمع» are tills of their own, not the Dokki cash, and are not
+ * confirmed as they are typed). The server's rule is api/lib/paymentChannels.js isCash.
+ */
+const fold = (value: string) => value.replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase().trim();
+const CASH_TILL_WORDS = /^(و?ال)?(خزنه|خزينه|نقدي|نقدا|نقد|كاش|cash|دقي|فرع|-|–)$/;
+export const isDokkiCashBox = (box?: string | null): boolean =>
+  isCashBox(box) && fold(String(box || '')).split(/[\s/()]+/).filter(Boolean).every(word => CASH_TILL_WORDS.test(word));
 /** «فيزا الدقي»: the card machine at the Dokki desk. The server's rule is api/lib/paymentChannels.js isDokkiVisa. */
 export const isDokkiVisa = (box?: string | null): boolean =>
   /فيزا|visa|بطاق|card|ماكين|\bpos\b/i.test(String(box || '')) && /دقي|daqqi|dokki/i.test(String(box || ''));

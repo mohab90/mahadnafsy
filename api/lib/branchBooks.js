@@ -47,9 +47,12 @@ function boxKind(branch, method) {
 /** The branch a manager is confined to, or null (the owner's and every other role's). */
 const managerBranch = req => (isBranchManager(req) ? PHYSICAL_BRANCH_OF_ROLE[String(req.staffRecord.role).toUpperCase()] : null);
 
-/** Whether `box` ({ method, currency }) is one a branch manager may pay from: his branch's own cash or visa box, in pounds. Everyone else: every box. */
+/**
+ * Whether `box` ({ method, currency }) is one a branch's account may pay from: his branch's own cash or visa box, in pounds — the branch manager, and since 26 Nov
+ * 2026 any account placed in one branch (an accountant with data scope «branch:DAQQI» was offered «خزنة الإداري» and every other box). Everyone else: every box.
+ */
 function ownBranchBoxOnly(req, box) {
-  const branch = managerBranch(req);
+  const branch = managerBranch(req) || require('./physicalBranches').boundBranch(req);
   return !branch || (box.currency === 'EGP' && !!boxKind(branch, box.method));
 }
 

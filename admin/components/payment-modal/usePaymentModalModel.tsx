@@ -13,15 +13,15 @@ import { mysqlAdmin } from '../../lib/mysqlapi';
 import { attributeNextPayment } from '../../lib/paymentAttribution';
 import { forgetReceipts, takeIncomeLabel, takeReceiptLabel } from '../../lib/lastReceipt';
 import type { DaqqiRound } from '../../types';
-import { usePaymentBoxes } from '../../lib/paymentMethods';
-import { isCashBox, isDokkiVisa, needsOperationNumber } from '../../../shared/paymentMethods';
+import { boxesInCurrency, usePaymentBoxes } from '../../lib/paymentMethods';
+import { isDokkiCashBox, isDokkiVisa, needsOperationNumber } from '../../../shared/paymentMethods';
 import { useSitePrice } from '../../lib/useSitePrice';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../constants/permissions';
 import { getCatalogPricing, tierForBranch, type CatalogPricing, type TierPrice } from '../../lib/catalogPricing';
 import { arabicNameProblem, englishNameProblem, nationalIdIsEgyptian, nationalIdProblem } from '../../lib/bookingIdentity';
 import { cairoDateOnly } from '../../../shared/cairoDate';
-import { certificateDetailsProblem as certificateDetailsIssue } from './certificateDetails';
+import { certificateDetailsProblem as certificateDetailsIssue, hasExtraCertificate } from './certificateDetails';
 import { priceIn, useExtraItemsCatalog } from '../../lib/extraItemsCatalog';
 import type { ExtraPayItem, PaymentDraft } from './paymentDraft';
 import { type PrintData } from './PrintReceiptModal';
@@ -301,10 +301,14 @@ export function usePaymentModalModel({
   // collected into. The settings key has never been saved on this tenant, so
   // the configured half is a fallback written in code and the second half is
   // where «فودافون كاش 2020» and the other nine come from.
-  const allBoxes: string[] = usePaymentBoxes(content['finance.payment_methods']);
   // Every registered box, for a branch's staff too (the owner, 26 Nov 2026: a branch client may pay on an online wallet and be recorded from
   // the branch). An expense still leaves the branch's own boxes only (api/lib/branchBooks.js assertOwnBranchBox).
-  const paymentMethods: string[] = allBoxes;
+  // Only the boxes that hold the payment's currency: a pound payment into the riyal box is refused by the server.
+  const paymentMethods: string[] = boxesInCurrency(usePaymentBoxes(content['finance.payment_methods']), d.currency);
+  // A box picked before the currency changed is not one of them any more: the choice is cleared, not sent.
+  useEffect(() => {
+    if (d.paymentMethod && !paymentMethods.includes(d.paymentMethod)) set({ paymentMethod: '' });
+  }, [d.paymentMethod, paymentMethods.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // In 'new' mode the amount may be zero — enrolling a customer without
   // taking money yet is a real thing the desk does — but a name and a number
@@ -327,7 +331,9 @@ export function usePaymentModalModel({
   // already open — the main item and any extra one. Sent without either, the
   // server refused it in English: 17 times on 5–7 Oct.
   // A NEW certificate request (no request picked): its course, and the client's English name — the certificate prints in English (17 Nov 2026).
-  const certificateDetailsProblem = d.paymentType === 'certificate' && !d.certReqId && !!d.certType
+  // An added certificate row is a new request for the course chosen above, and asks the same (26 Nov 2026).
+  const extraCertificate = d.paymentType !== 'certificate' && hasExtraCertificate(d);
+  const certificateDetailsProblem = (d.paymentType === 'certificate' && !d.certReqId && !!d.certType) || extraCertificate
     ? (!d.courseId ? 'اختار الكورس (أو المسار) اللي الشهادة بتاعته فوق' : certificateDetailsIssue({ nameEn: d.nameEn, startDate: d.courseStartDate, endDate: d.courseEndDate }, cairoDateOnly()))
     : '';
   const certificatesTyped = (d.paymentType !== 'certificate' || !!d.certReqId || !!d.certType)
@@ -369,7 +375,7 @@ export function usePaymentModalModel({
   // Cash taken into the Dokki box at a desk is confirmed as it is entered (api/lib/paymentApprovalPolicy.js confirmsOnEntry, paymentChannels.js isCash): the summary said «بانتظار المحاسب» (16 Nov 2026 report, Dokki).
   const CASH_TAKERS = ['admin', 'manager', 'accountant', 'support', 'online_manager', 'sales_collection_manager', 'daqqi_manager', 'tagamoa_manager', 'reception_daqqi', 'reception_tagamoa'];
   // 19 Nov 2026: the Dokki cash box and the Dokki visa, and nothing else («خزنة الدقي - انستا باي» waits for review and a transfer).
-  const confirmsOnEntry = (isCashBox(d.paymentMethod) || isDokkiVisa(d.paymentMethod))
+  const confirmsOnEntry = (isDokkiCashBox(d.paymentMethod) || isDokkiVisa(d.paymentMethod))
     && (isAdmin || CASH_TAKERS.includes(String(currentStaff?.role || '').toLowerCase()));
 
   // ── Build print data ───────────────────────────────────────────────────
@@ -505,7 +511,7 @@ export function usePaymentModalModel({
   const extraOptions = d.paymentType === 'carneh' ? extraItems.carnets : d.paymentType === 'book' ? extraItems.books : [];
 
   return {
-    mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, certificateDetailsProblem, photoNeed, photoMissing, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, ownPrice, priceReasonMissing, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
+    mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, certificateDetailsProblem, extraCertificate, photoNeed, photoMissing, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, ownPrice, priceReasonMissing, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
   };
 }
 

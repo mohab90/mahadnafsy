@@ -1,4 +1,5 @@
 import { takePendingPhotos } from './paymentPhotos';
+import { extraCertificateFields } from '../components/payment-modal/certificateDetails';
 import { noteReceipt } from './lastReceipt';
 import type { PaymentDraft } from '../components/PaymentModal';
 import { mysqlAdmin } from './mysqlapi';
@@ -107,6 +108,8 @@ export async function createClientWithPayment(
       // A certificate's price travels too: without it the server could only take
       // the payment for the whole price (api/lib/certificatePayments.js).
       courseExpected: paymentType === 'course' || paymentType === 'certificate' ? (Number(draft.customExpected) || undefined) : undefined,
+      // A certificate: its type, the course it is for, the English name and the course's dates (26 Nov 2026: none of them was sent, and the server refused it).
+      ...(paymentType === 'certificate' ? { certType: draft.certType || undefined, ...extraCertificateFields(draft) } : {}),
       paymentMethod: draft.paymentMethod,
       transactionId: draft.transactionId || undefined,
       fromAccountNumber: draft.fromAccountNumber || undefined,
@@ -136,6 +139,7 @@ export async function createClientWithPayment(
           ? (extraBundle ? { bundleId: String(extra.courseId).slice(7) } : { courseId: extra.courseId })
           : {}),
         ...(extra.type === 'course' && Number(extra.customExpected) > 0 ? { courseExpected: Number(extra.customExpected) } : {}),
+        ...(extra.type === 'certificate' && extra.certType ? { certType: extra.certType, ...extraCertificateFields(draft) } : {}),
         paymentMethod: draft.paymentMethod,
         at: draft.date,
         note: [extra.label, draft.note].filter(Boolean).join(' | ') || undefined,

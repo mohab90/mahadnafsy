@@ -1,4 +1,5 @@
 import React, { Suspense, type Dispatch, type SetStateAction } from 'react';
+import { paymentMethodLabel } from '../../../shared/paymentMethods';
 import { ModalFallback } from '../../../shared/ui/ModalFallback';
 import { CreditCard, Pencil, Plus, Printer, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 
@@ -236,7 +237,7 @@ export function UnifiedClientSubscriberPaymentsPanel({
                         sections: [
                           [{ label: 'العميل:', value: clientName }],
                           [{ label: 'الخدمة:', value: courseName || ptLabels[p.paymentType || ''] || 'دفعة' }, { label: 'النوع:', value: ptLabels[p.paymentType || ''] || '—' },
-                            { label: 'وسيلة الدفع:', value: p.paymentMethod || '—' }, ...(p.transactionId ? [{ label: 'رقم العملية:', value: p.transactionId }] : [])],
+                            { label: 'وسيلة الدفع:', value: paymentMethodLabel(p.paymentMethod) || '—' }, ...(p.transactionId ? [{ label: 'رقم العملية:', value: p.transactionId }] : [])],
                           [{ label: 'المبلغ:', value: `${Number(p.amount).toLocaleString('ar-EG-u-nu-latn')} ${p.currency || 'EGP'}`, strong: true }, ...(p.staffName ? [{ label: 'بواسطة:', value: p.staffName }] : [])],
                         ],
                         footer: ['mahadnafsy.com'],

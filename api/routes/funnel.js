@@ -7,6 +7,7 @@
 const { CONVERTED_SQL, TERMINAL_SQL } = require('../lib/leadStatuses');
 const logger = require('../lib/logger');
 const express = require('express');
+const { requireWholeBooks } = require('../lib/financialScope');
 const router = express.Router();
 const { pool, cached } = require('../lib/db');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, optionalAuth } = require('../middleware/auth');
@@ -95,7 +96,7 @@ router.get('/api/admin/funnel', requireAuth, requireAdminOrStaff, requirePermiss
 // ── Conversion ATTRIBUTION — which lead source (or salesperson) turns into
 // subscriptions + revenue. Answers "where does our money actually come from?".
 // GET /api/admin/funnel/attribution?by=source|sales&from&to
-router.get('/api/admin/funnel/attribution', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), async (req, res) => {
+router.get('/api/admin/funnel/attribution', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), requireWholeBooks, async (req, res) => {
   try {
     const by = req.query.by === 'sales' ? 'sales' : 'source';
     const { from, to } = req.query;

@@ -23,7 +23,8 @@ const { cleanPhotoLinks } = require('../lib/googleDrive');
 const { nextReceiptNo, receiptSeriesOf, stampPaymentNumber } = require('../lib/receiptNumbers');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope } = require('../middleware/auth');
 const { cairoDayOf, cairoToday } = require('../lib/dates');
-const { branchIdForBranch, branchForId } = require('../lib/branches');
+const { branchIdForBranch, branchForId, normalizeBranch } = require('../lib/branches');
+const { STOPPED_BRANCH_MESSAGE, disabledBranchKeys } = require('../lib/enabledBranches');
 const { assertWritable } = require('../lib/periodLock');
 const { agreedPrice, agreedPriceDetail, isItemPaymentType, setAgreedPrice } = require('../lib/agreedPrice');
 const { planRetake } = require('../lib/courseRetake');
@@ -47,7 +48,7 @@ const { seatInOwnTransaction } = require('../lib/daqqiHousing');
 const { resolveTierPrice, PRICE_TIERS } = require('../lib/priceTiers');
 const { priceMatches } = require('../lib/catalogPrice');
 const { TIER_NATIONALITY, applyBookingIdentity, nationalIdIsEgyptian, validateBookingIdentity } = require('../lib/bookingIdentity');
-const { canTouchBranch } = require('../lib/physicalBranches');
+const { boundBranch, canTouchBranch } = require('../lib/physicalBranches');
 
 const PRICE_TIER_KEYS = new Set(PRICE_TIERS.map(tier => tier.key));
 
@@ -94,14 +95,17 @@ const transactionBackoff = attempt => new Promise(resolve =>
 // sales staff who use it.
 router.get('/api/admin/payment-boxes', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), async (req, res) => {
   try {
+    // A branch's own desk is offered the boxes its branch has collected into, not every other place's box names (25 Nov 2026, logic sweep: the
+    // Tagamoa desk was listed «خزنة الدقي» and «فيزا الدقي»).
+    const bound = boundBranch(req);
     const [rows] = await pool.query(
       `SELECT payment_method AS box, COUNT(*) AS payments, SUM(amount_egp) AS egp
          FROM payments
         WHERE tenant_id = ? AND status = 'paid'
-          AND payment_method IS NOT NULL AND TRIM(payment_method) <> '' AND deleted_at IS NULL
+          AND payment_method IS NOT NULL AND TRIM(payment_method) <> '' AND deleted_at IS NULL${bound ? ' AND branch_id = ?' : ''}
         GROUP BY payment_method
         ORDER BY egp DESC`,
-      [req.tenantId],
+      bound ? [req.tenantId, branchIdForBranch(bound)] : [req.tenantId],
     );
     // The dropdown needs the names, in order of money. What each box holds is the accounts' figure: sales and reception record payments and have no
     // «view_financial», so for them the totals are left out (25 Nov 2026, comparison report S7).
@@ -519,6 +523,20 @@ async function recordSubscriberPayment(req, res) {
     // catalogue (lib/priceTiers.js), so a booking is never charged a figure
     // somebody typed. A figure the screen computed has to agree with it.
     const priceTier = String(payment.priceTier || '').toUpperCase() || null;
+    // 26 Nov 2026, the owner (the fourth time): «التجمع واقف … ممنوع تبعتله عملاء». No booking puts a client, a payment or a branch price on a stopped branch
+    // (lib/enabledBranches.js); an old client of that branch still pays what they owe — the payment's branch is then their own, not one chosen now.
+    {
+      const tierBranch = priceTier ? PRICE_TIERS.find(tier => tier.key === priceTier)?.branch : null;
+      const placed = [
+        VALID_BRANCHES.has(chosenBranch) ? chosenBranch : null,
+        tierBranch,
+        createFromLead || createFromDraft ? subRow.branch : null,
+      ].filter(Boolean);
+      const off = placed.length ? await disabledBranchKeys(paymentTenantId) : new Set();
+      if (placed.some(branch => off.has(normalizeBranch(branch, null)))) {
+        return res.status(400).json({ error: STOPPED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
+      }
+    }
     // «رجع يظهر للمديرين ولحساب هنا فقط انه يدخل سعر مختلف للعميل»: a price set
     // for this client at booking, by someone allowed to (set_client_price),
     // stands instead of the branch price.

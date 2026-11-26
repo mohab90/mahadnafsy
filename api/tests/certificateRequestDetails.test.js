@@ -37,7 +37,9 @@ test('the form says the same: the helper, its fields in the payment dialog and t
   const read = file => fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
   const helper = read('admin/components/payment-modal/certificateDetails.ts');
   for (const text of ['اكتب اسم العميل بالإنجليزي', 'اكتب تاريخ بداية الكورس', 'اكتب تاريخ نهاية الكورس', 'تاريخ نهاية الكورس لازم يكون بعد بدايته']) assert.ok(helper.includes(text), text);
-  const item = read('admin/components/payment-modal/PaymentItemSection.tsx');
+  // The fields moved to their own component (26 Nov 2026), drawn for the main certificate and for an added one.
+  assert.match(read('admin/components/payment-modal/PaymentItemSection.tsx'), /\{d\.certType && <CertificateDetailsFields m=\{m\} \/>\}/);
+  const item = read('admin/components/payment-modal/CertificateDetailsFields.tsx');
   assert.match(item, /data-testid="cert-course-start"/);
   assert.match(item, /data-testid="cert-course-end"/);
   assert.match(read('admin/components/payment-modal/usePaymentModalModel.tsx'), /certificateDetailsIssue\(\{ nameEn: d\.nameEn, startDate: d\.courseStartDate, endDate: d\.courseEndDate \}/);

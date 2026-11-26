@@ -4,6 +4,7 @@ import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
 import { JobApplicantsPanel } from './JobApplicantsPanel';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { BRANCH_LABELS_AR } from '../../../../shared/branchLabels';
+import { branchNameAr } from '../../../constants/branches';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Job { id: string; title: string; branch: string | null; employment_type: string; description: string | null; requirements: string | null; salary_min: number | null; salary_max: number | null; status: string; applicant_count?: number; created_at?: string; }
@@ -40,7 +41,7 @@ export default function JobPostingsPanel({ notify }: { notify: Notify }) {
   }, []);
   const branchOptions = useMemo(
     () => realBranches.length > 0
-      ? realBranches.map(b => [b.id, b.internal_only ? `${b.label} (داخلي)` : b.label] as [string, string])
+      ? realBranches.map(b => [b.id, b.internal_only ? `${branchNameAr(b.label, b.label)} (داخلي)` : branchNameAr(b.label, b.label)] as [string, string])
       : Object.entries(FALLBACK_BRANCH_LABELS),
     [realBranches],
   );

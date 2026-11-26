@@ -366,6 +366,8 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                               const t = (row.itemTitle || '').toLowerCase().trim();
                               if (t === 'course') return 'كورس'; if (t === 'certificate') return 'شهادة';
                               if (t === 'consultation') return 'استشارة'; if (t === 'bundle') return 'مسار تعليمي';
+                              // 26 Nov 2026 (logic sweep): a row with no title but its kind printed the kind's code («other»).
+                              if (t === 'other') return 'أخرى'; if (t === 'book') return 'كتاب'; if (t === 'carneh') return 'كارنيه';
                               // The site names a booking in English (lead-capture-crm.js canonicalTitle): «Consultation - <therapist>», «Express consultation» (17 Nov 2026, staging).
                               if (t === 'express consultation') return 'جلسة استشارة سريعة';
                               if (t.startsWith('consultation - ')) return `استشارة — ${String(row.itemTitle).trim().slice('consultation - '.length)}`;

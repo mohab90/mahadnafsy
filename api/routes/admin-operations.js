@@ -27,6 +27,8 @@ const { applyAlias } = require('../lib/boxAliases');
 const { assertRegisteredBox, keyOf, loadBoxCatalog } = require('../lib/boxCatalog');
 const { assertBoxCovers } = require('../lib/boxBalances');
 const { assertOwnBranchBox } = require('../lib/branchBooks');
+const { PHYSICAL_BRANCHES, boundBranch } = require('../lib/physicalBranches');
+const { STOPPED_BRANCH_MESSAGE, isStoppedBranch } = require('../lib/enabledBranches');
 const { BOXES_BUSY, acquireBoxLock, releaseBoxLock } = require('../lib/boxLock');
 const { cleanIdempotencyKey, isDuplicateKey } = require('../lib/idempotency');
 const { advanceToInterview, convertJoinUs } = require('./hr/talent');
@@ -238,6 +240,8 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
     const scope = resolveFinancialScope(req, { requestedBranch: e2.branchType || e2.branch || null });
     const branchCode = scope.branch || defaultDigitalBranch(e2.branchType || e2.branch);
     const branchId = scope.branchId || branchIdForBranch(branchCode);
+    // No new expense is filed under a stopped branch (26 Nov 2026: «التجمع واقف»).
+    if (isStoppedBranch(branchCode)) return res.status(400).json({ error: STOPPED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
     const expDate = expenseDate(e2.date);
     const amount = Number(e2.amount);
     const currency = String(e2.currency || 'EGP').toUpperCase();
@@ -459,6 +463,19 @@ router.get('/api/admin/activity-logs', requireAuth, requireAdminOrStaff, require
       where.push(`(a.label LIKE ? OR a.details LIKE ? OR a.actor_name LIKE ? OR a.entity_id = ?${actors.length ? ' OR a.actor IN (?)' : ''})`);
       params.push(`%${q}%`, `%${q}%`, `%${q}%`, q);
       if (actors.length) params.push(actors);
+    }
+    // A branch's manager reads what his branch's own staff did, not the owner's, the accounts' or the other branch's (25 Nov 2026, logic sweep: the
+    // Tagamoa manager's log was the whole institute's). A branch's staff: its two roles, or an account placed in the branch.
+    const bound = boundBranch(req);
+    if (bound) {
+      const { managerRole, receptionRole } = PHYSICAL_BRANCHES[bound];
+      const [team] = await pool.query(
+        'SELECT id, email FROM staff WHERE tenant_id=? AND (UPPER(role) IN (?, ?) OR branch_id=? OR data_scope=?)',
+        [req.tenantId, managerRole, receptionRole, branchIdForBranch(bound), `branch:${bound}`]);
+      const actors = [...new Set(team.flatMap(row => [row.id, row.email]).filter(Boolean))];
+      if (!actors.length) return res.json([]);
+      where.push('a.actor IN (?)');
+      params.push(actors);
     }
     const department = String(req.query.department || '');
     const section = String(req.query.section || '');

@@ -6,6 +6,7 @@ const { mailer, sendEmail } = require('../../lib/email');
 const { sendWhatsApp } = require('../../lib/whatsapp');
 const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, invalidateIdentity , requirePermission } = require('../../middleware/auth');
 const express = require('express');
+const { FinancialScopeError, financialScopeClause, requireWholeBooks, resolveFinancialScope } = require('../../lib/financialScope');
 const router = express.Router();
 const ROUTE_LOCAL_CRONS_ENABLED = false;
 const { sendDailyReport, scheduleDailyReport, runFollowUpReminders, scheduleFollowUpReminders, runPaymentDueReminders, schedulePaymentReminders, getSysConfig, setSysConfig, SYS_DEFAULTS, KV_ALLOWED_KEYS } = require('./_shared');
@@ -13,7 +14,7 @@ const { createNotification } = require('../../lib/notification');
 const { cairoToday, cairoDayBoundsUtc, cairoDayStartUtc, cairoMonthStart, sqlCairoWall, sqlCairoDaysSince } = require('../../lib/dates');
 
 // GET /api/admin/analytics/revenue-forecast?months=3
-router.get('/api/admin/analytics/revenue-forecast', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), async (req, res) => {
+router.get('/api/admin/analytics/revenue-forecast', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), requireWholeBooks, async (req, res) => {
   try {
     const months = Math.min(parseInt(req.query.months || 3), 12);
 
@@ -332,18 +333,18 @@ router.get('/api/admin/security/stats', requireAuth, requireAdmin, async (req, r
 // ═══════════════════════════════════════════════════════════════════════════
 
 
-router.get('/api/admin/reports/daily-preview', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), async (req, res) => {
+router.get('/api/admin/reports/daily-preview', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), requireWholeBooks, async (req, res) => {
   try {
     const today = req.query.date || cairoToday();
     // today is a Cairo day; the columns below are UTC instants.
     const [dayStart, dayEnd] = cairoDayBoundsUtc(today);
     const monthStart = cairoDayStartUtc(`${String(today).slice(0, 7)}-01`);
-    const [[{ revenue }]] = await pool.query(`SELECT COALESCE(SUM(amount_egp),0) AS revenue FROM payments WHERE tenant_id=? AND status='paid' AND created_at >= ? AND created_at < ? AND deleted_at IS NULL`, [req.tenantId, dayStart, dayEnd]);
+    const [[{ revenue }]] = await pool.query(`SELECT COALESCE(SUM(amount_egp),0) AS revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND date < ? AND deleted_at IS NULL`, [req.tenantId, dayStart, dayEnd]);
     const [[{ new_leads }]] = await pool.query(`SELECT COUNT(*) AS new_leads FROM leads WHERE tenant_id=? AND created_at >= ? AND created_at < ?`, [req.tenantId, dayStart, dayEnd]);
     const [[{ new_clients }]] = await pool.query(`SELECT COUNT(*) AS new_clients FROM subscribers WHERE tenant_id=? AND created_at >= ? AND created_at < ?`, [req.tenantId, dayStart, dayEnd]);
     const [[{ pending_payments }]] = await pool.query(`SELECT COUNT(*) AS pending_payments FROM payments WHERE tenant_id=? AND status='pending' AND amount > 0 AND deleted_at IS NULL`, [req.tenantId]);
     const [[{ failed_logins }]] = await pool.query(`SELECT COUNT(*) AS failed_logins FROM login_history WHERE tenant_id=? AND status='failed' AND created_at >= ? AND created_at < ?`, [req.tenantId, dayStart, dayEnd]).catch(() => [[{ failed_logins: 0 }]]);
-    const [[{ month_revenue }]] = await pool.query(`SELECT COALESCE(SUM(amount_egp),0) AS month_revenue FROM payments WHERE tenant_id=? AND status='paid' AND created_at >= ? AND created_at < ? AND deleted_at IS NULL`, [req.tenantId, monthStart, dayEnd]);
+    const [[{ month_revenue }]] = await pool.query(`SELECT COALESCE(SUM(amount_egp),0) AS month_revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND date < ? AND deleted_at IS NULL`, [req.tenantId, monthStart, dayEnd]);
     res.json({ date: today, revenue: parseFloat(revenue), new_leads: parseInt(new_leads), new_clients: parseInt(new_clients), pending_payments: parseInt(pending_payments), failed_logins: parseInt(failed_logins), month_revenue: parseFloat(month_revenue) });
   } catch (e) { res.status(e.statusCode || 500).json({ error: e.statusCode ? e.message : 'Internal server error' }); }
 });
@@ -363,6 +364,15 @@ router.post('/api/admin/reports/send-now', requireAuth, requireAdminOrStaff, req
 // GET /api/admin/analytics/churn-risk — clients most likely to churn
 router.get('/api/admin/analytics/churn-risk', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), async (req, res) => {
   try {
+    // The clients and what they paid are read in the account's own scope (25 Nov 2026, logic sweep: a branch manager was listed 200 clients of
+    // the online branches, with their phones and money, and an HR account the same): a branch sees its branch, a rep's scope its own clients, a
+    // scope with no clients is refused.
+    let scope;
+    try { scope = resolveFinancialScope(req, { allowAssigned: true }); } catch (error) {
+      if (error instanceof FinancialScopeError) return res.status(error.status).json({ error: 'قايمة العملاء دي مش ضمن صلاحياتك', code: error.code });
+      throw error;
+    }
+    const own = financialScopeClause(scope, { branchColumn: 's.branch_id', subscriberAlias: 's' });
     const [clients] = await pool.query(`
       -- total_paid and remaining_amount are not columns on subscribers; the
       -- money is summed from payments. This 500'd the churn-risk report.
@@ -376,14 +386,14 @@ router.get('/api/admin/analytics/churn-risk', requireAuth, requireAdminOrStaff, 
              COALESCE(pay.pending_count, 0) AS pending_count
       FROM subscribers s
       LEFT JOIN (SELECT subscriber_id,
-                        SUM(CASE WHEN status='paid' AND deleted_at IS NULL THEN amount ELSE 0 END) AS total_paid,
+                        SUM(CASE WHEN status='paid' AND deleted_at IS NULL THEN amount_egp ELSE 0 END) AS total_paid,
                         MAX(CASE WHEN status='paid' THEN created_at END) AS last_payment,
                         SUM(status='pending' AND deleted_at IS NULL) AS pending_count
                    FROM payments WHERE tenant_id=? GROUP BY subscriber_id) pay ON pay.subscriber_id = s.id
-      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL
+      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL${own.sql}
         AND ((pay.last_payment IS NULL OR ${sqlCairoDaysSince('pay.last_payment')} > 45) OR COALESCE(pay.pending_count, 0) > 0)
       ORDER BY pending_count DESC, pay.last_payment ASC
-      LIMIT 200`, [req.tenantId, req.tenantId]);
+      LIMIT 200`, [req.tenantId, req.tenantId, ...own.params]);
 
     // Score churn risk (0-100, higher = more at risk)
     const scored = clients.map(c => {

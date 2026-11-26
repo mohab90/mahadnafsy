@@ -13,6 +13,10 @@ import type {
 import { mapServerInstallmentPlan } from './installmentPlanMapper';
 import { bookingTierFields } from '../../lib/bookingIdentity';
 import { moneyItemsOf, isCoursePayment } from '../../lib/agreedPrice';
+import { certificateRequestFields } from '../../components/payment-modal/certificateDetails';
+import { DEFAULT_CERT_TYPES } from '../../lib/certificateCatalog';
+// The note names the type in words («شهادة المعهد», not «institute»); a type the institute added keeps its own key. No hook: the page is drawn outside the site data too.
+const certificateTypeWords = (type: string) => DEFAULT_CERT_TYPES.find(item => item.key === String(type).toLowerCase())?.label || type;
 
 interface Params {
   lead?: LeadItem;
@@ -260,7 +264,7 @@ export function useUnifiedClientPayments(params: Params) {
       discount: discount || undefined,
       certId: draft.certReqId || undefined,
       certType: draft.certType || undefined,
-      nameEn: draft.paymentType === 'certificate' && draft.nameEn ? draft.nameEn : undefined,
+      ...(draft.paymentType === 'certificate' ? certificateRequestFields(draft) : {}),
       itemTitle: draft.itemTitle || undefined,
       paymentMethod: draft.paymentMethod || undefined,
       fromAccountNumber: draft.fromAccountNumber || undefined,
@@ -275,7 +279,7 @@ export function useUnifiedClientPayments(params: Params) {
       note: [
         draft.note || undefined,
         bundle ? `مسار تعليمي: ${bundle.title}` : undefined,
-        draft.certType || undefined,
+        draft.certType ? certificateTypeWords(draft.certType) : undefined,
       ].filter(Boolean).join(' | ') || undefined,
       at: draft.date,
     };

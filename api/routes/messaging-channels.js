@@ -237,7 +237,9 @@ router.post('/api/admin/messaging/wapilot/instances', ...manage, bulkOperationLi
 router.get('/api/staff/me/whatsapp-channel', ...selfChannel, async (req, res) => {
   try {
     const staffId = selfStaffId(req);
-    if (!staffId) return res.status(403).json({ error: 'حساب موظف مطلوب' });
+    // The owner's account has no staff row, so it has no WhatsApp of its own: that is «none», not an error (26 Nov 2026, logic sweep: «الحملات ← واتساب»
+    // answered the owner 403 on every opening). Connecting one still needs a staff account (PUT below).
+    if (!staffId) return res.json(null);
     const [mine] = await channels.listChannels({
       tenantId: req.tenantId, kind: 'whatsapp', ownerStaffId: staffId,
     });

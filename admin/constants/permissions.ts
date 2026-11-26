@@ -306,10 +306,9 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleKey, PermissionKey[] | '*'> = 
     'view_leads', 'manage_leads', 'export_leads',
     'view_subscribers', 'manage_subscribers', 'export_subscribers',
     'view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'approve_refunds',
-    'manage_financial', 'view_reports', 'view_activity',
+    'manage_financial', 'view_reports',
     'manage_sales_team',
     'view_staff',
-    'view_consultations', 'manage_consultations',
     'manage_inbox', 'manage_notifications', 'manage_daqqi', 'bulk_whatsapp',
     'manage_certificates',
   ],
@@ -576,6 +575,8 @@ export function hasPermission(
     if (permission === 'view_hr' || permission === 'manage_hr') return false;
     // The accounts and the approval of transfers are not a branch manager's (22 Nov 2026); his branch's books are (branch_books).
     if (permission === 'view_financial' || permission === 'confirm_transfers') return false;
+    // The consultations (online only) and the activity log are not a branch manager's (26 Nov 2026) — the API holds the same line.
+    if (permission === 'view_consultations' || permission === 'manage_consultations' || permission === 'view_activity') return false;
   }
   // The API holds the same line: customer service confirms transfers whatever its saved grid says.
   if (permission === 'confirm_transfers' && String(staff.role || '').toLowerCase() === 'support') return true;

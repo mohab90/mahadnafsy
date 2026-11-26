@@ -15,7 +15,7 @@
 const { uuidv4 } = require('./id');
 const { sanitize } = require('./helpers');
 const { cairoToday } = require('./dates');
-const { canonicalChannel, CASH_BOX } = require('./paymentChannels');
+const { isTill } = require('./paymentChannels');
 const { referenceKeyOf, zeroStrippedKeyOf } = require('./transferReferenceKey');
 const { assertRegisteredBox } = require('./boxCatalog');
 
@@ -262,7 +262,8 @@ async function releaseTransfer(conn, { tenantId, paymentId }) {
  */
 // «كاش» alone is cash; «فودافون كاش» is a wallet. Same rule as shared/paymentMethods.ts isCashBox.
 // One rule with the channels (lib/paymentChannels.js): «خزنة الدقي - انستا باي» is InstaPay, not the cash box.
-const isCashMethod = method => canonicalChannel(method) === CASH_BOX;
+// 26 Nov 2026: any till is counted — «خزنة الإداري» too, which is no longer read as the Dokki cash box (lib/paymentChannels.js isTill).
+const isCashMethod = method => isTill(method);
 
 /**
  * «رفع ملف التحويلات» — a sheet of what arrived, one row per transfer. Each row

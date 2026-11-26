@@ -317,7 +317,7 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds }: {
                       <UserPlus size={16} className="mt-0.5 text-violet-600" />
                       <div className="min-w-0 flex-1">
                         <div className="font-extrabold text-gray-900">{request.name}</div>
-                        <div className="text-[11px] text-gray-500">{item || '—'} · {request.payment.paymentMethod || '—'} · {cairoDay(request.createdAt)}</div>
+                        <div className="text-[11px] text-gray-500">{item || '—'} · {paymentMethodLabel(request.payment.paymentMethod) || '—'} · {cairoDay(request.createdAt)}</div>
                       </div>
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.tone}`}>{badge.label}</span>
                     </div>

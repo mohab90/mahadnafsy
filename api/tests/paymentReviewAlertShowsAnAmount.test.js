@@ -12,7 +12,8 @@ const sweep = source.slice(source.indexOf('async function runPaymentReviewSweep'
 
 test('the overdue-review alert names the amount it was entered in when there is no pound figure yet', () => {
   assert.match(sweep, /SELECT p\.id, p\.amount, p\.currency, p\.amount_egp,/);
-  assert.match(sweep, /const shown = row\.amount_egp != null \? `\$\{Number\(row\.amount_egp\)\} ج\.م` : `\$\{Number\(row\.amount\)\} \$\{row\.currency \|\| 'ج\.م'\}`;/);
+  // 26 Nov 2026: the currency is named in words (the alert read «500 EGP»).
+  assert.match(sweep, /const shown = row\.amount_egp != null \? `\$\{Number\(row\.amount_egp\)\} ج\.م` : `\$\{Number\(row\.amount\)\} \$\{CURRENCY_WORD\[/);
   assert.match(sweep, /`\$\{shown\} من «\$\{who\}»/);
   assert.doesNotMatch(sweep, /\$\{row\.amount_egp\}/, 'a figure that is empty until approval is never printed raw');
 });

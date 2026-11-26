@@ -8,8 +8,8 @@ export type Forcing = { on: StaffPermission[]; off: StaffPermission[]; reason: s
 
 const BRANCH_MANAGER: Forcing = {
   on: ['branch_hr', 'branch_books'],
-  off: ['view_hr', 'manage_hr', 'view_financial', 'confirm_transfers'],
-  reason: 'مدير الفرع: موارد بشرية وحسابات فرعه دايمًا مفتوحة، وموارد المعهد كله وحسابات المعهد وتأكيد التحويلات مقفولة عليه.',
+  off: ['view_hr', 'manage_hr', 'view_financial', 'confirm_transfers', 'view_consultations', 'manage_consultations', 'view_activity'],
+  reason: 'مدير الفرع: موارد بشرية وحسابات فرعه دايمًا مفتوحة، وموارد المعهد كله وحسابات المعهد وتأكيد التحويلات والاستشارات (أونلاين بس) وسجل النشاط مقفولة عليه.',
 };
 const LECTURER: Forcing = {
   on: ['use_lecturer_portal'],

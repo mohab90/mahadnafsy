@@ -50,6 +50,7 @@ router.get('/api/admin/finance/rep-commissions', requireAuth, requireAdminOrStaf
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/finance/rep-commissions]', e.message); sendRouteError(res, e); }
 });
 
+// Customer service is answered the sign-ups without their revenue (report-fixes-2 S7 + the logic sweep, 25–26 Nov 2026).
 router.get('/api/admin/subscriptions-summary', requireAuth, requireAdminOrStaff, requireAnyPermission('view_subscribers', 'view_financial'), hideRevenueFromSupport(['filtered.revenue', 'months.*.revenue', 'courses.*.revenue']), async (req, res) => {
   try {
     const base = staffClientTools.activeClientsBase(req);

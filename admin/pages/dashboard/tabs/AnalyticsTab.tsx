@@ -62,6 +62,10 @@ const AnalyticsTab: React.FC<Props> = () => {
   const subsTotal = clientFigures?.total ?? 0;
   // ── KPIs (filtered) ──────────────────────────────────────────
   const paidInRange = orderFigures?.inRange ?? [];
+  // The server leaves the orders section out for an account that may not read the institute's takings (api/routes/admin/analyticssummary.js): its money is
+  // «مش متاح», never «0 ج.م» — zero would say the institute earned nothing (logic sweep, 26 Nov 2026).
+  const moneyWithheld = !!summary && orderFigures === null;
+  const egpOrWithheld = (amount: number) => (moneyWithheld ? 'مش متاح' : Math.round(amount).toLocaleString('ar-EG-u-nu-latn') + ' ج.م');
   const { paidCount, totalRevEGP, avgOrderAmt, revByCourse, revByBundle, revByConsult } = revenueFigures(paidInRange, sumEgp);
   const { filteredLeadCount, leadsWith, convRate, funnelStats, leadsBySource, maxSrc } = leadFigures(leadRows);
 
@@ -184,10 +188,10 @@ const AnalyticsTab: React.FC<Props> = () => {
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { label: `الإيراد — ${timeLabel}`,  value: Math.round(totalRevEGP).toLocaleString('ar-EG-u-nu-latn') + ' ج.م', icon: Wallet },
-            { label: 'متوسط قيمة الطلب',        value: Math.round(avgOrderAmt).toLocaleString('ar-EG-u-nu-latn') + ' ج.م', icon: Receipt },
+            { label: `الإيراد — ${timeLabel}`,  value: egpOrWithheld(totalRevEGP), icon: Wallet },
+            { label: 'متوسط قيمة الطلب',        value: egpOrWithheld(avgOrderAmt), icon: Receipt },
             { label: 'معدل تحويل العملاء',       value: convRate + '%',                                             icon: TrendingUp },
-            { label: 'طلبات معلقة (كل الوقت)', value: pendingCount,                                        icon: Clock },
+            { label: 'طلبات معلقة (كل الوقت)', value: moneyWithheld ? 'مش متاح' : pendingCount,                                        icon: Clock },
           ].map(k => (
             <div key={k.label} className="bg-white/10 backdrop-blur-sm rounded-xl p-3">
               <k.icon size={16} className="text-white/70 mb-1" />
@@ -199,7 +203,7 @@ const AnalyticsTab: React.FC<Props> = () => {
       </div>
 
       {/* MONTHLY REVENUE CHART */}
-      {show('sales') && (
+      {show('sales') && !moneyWithheld && (
         <article className="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm">
           <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><TrendingUp size={17} className="text-emerald-500" />الإيراد الشهري (آخر 6 أشهر)</h3>
           <p className="text-xs text-gray-400 mb-5">الرسم البياني يعرض دائمًا 6 أشهر كاملة بغض النظر عن فلتر الوقت</p>

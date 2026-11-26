@@ -421,9 +421,7 @@
  },
  "daqqi_manager": {
   "menu": [
-   "activity",
    "cert_requests",
-   "consultations",
    "customer_inbox",
    "cx_team",
    "daqqi_accounting",
@@ -448,13 +446,10 @@
    "whatsapp_web"
   ],
   "gate": [
-   "activity",
    "analytics",
    "branch_hr",
    "cert_pricing",
    "cert_requests",
-   "consultation_calendar",
-   "consultations",
    "customer_inbox",
    "cx_team",
    "daqqi_accounting",
@@ -973,9 +968,7 @@
  },
  "tagamoa_manager": {
   "menu": [
-   "activity",
    "cert_requests",
-   "consultations",
    "customer_inbox",
    "cx_team",
    "interviews",
@@ -1000,13 +993,10 @@
    "whatsapp_web"
   ],
   "gate": [
-   "activity",
    "analytics",
    "branch_hr",
    "cert_pricing",
    "cert_requests",
-   "consultation_calendar",
-   "consultations",
    "customer_inbox",
    "cx_team",
    "daqqi_accounting",

@@ -186,10 +186,9 @@ const ROLE_PERMS_BASE = {
     'view_leads', 'manage_leads', 'export_leads',
     'view_subscribers', 'manage_subscribers', 'export_subscribers',
     'view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'approve_refunds',
-    'manage_financial', 'view_reports', 'view_activity',
+    'manage_financial', 'view_reports',
     'manage_sales_team',
     'view_staff',
-    'view_consultations', 'manage_consultations',
     'manage_inbox', 'manage_notifications', 'manage_daqqi', 'bulk_whatsapp',
     'manage_certificates',
   ],
@@ -559,6 +558,7 @@ function resolveGrantedPermissions(staffRecord) {
 // and the tab refused the Dokki manager it was built for. The reach stays the
 // branch's (lib/branchHr.js), so this opens nothing beyond it.
 const BRANCH_HR_ROLES = new Set(['daqqi_manager', 'tagamoa_manager']);
+const BRANCH_MANAGER_NEVER = new Set(['view_consultations', 'manage_consultations', 'view_activity']);
 
 /** The grid saved on the account, or null when it has none (the role's defaults apply). `[]` is a grid: every box unticked. */
 function savedGrid(staffRecord) {
@@ -594,6 +594,8 @@ function hasPermission(staffRecord, permission) {
     if (permission === 'view_hr' || permission === 'manage_hr') return false;
     // Nor do the accounts or the approval of transfers (22 Nov 2026): ticked in an old grid, they opened the whole accounts shell and the queue of bookings to link and approve.
     if (permission === 'view_financial' || permission === 'confirm_transfers') return false;
+    // 26 Nov 2026, the owner: the consultations are online only, and the activity log (سجل النشاط) is not the branch manager's — off whatever an old grid says.
+    if (BRANCH_MANAGER_NEVER.has(permission)) return false;
   }
   // Customer service confirms the transfers that arrive whatever its grid says (1 Nov 2026: «هنا هي اللي بتأكد التحويلات»): a grid saved before the
   // box existed has no tick for it, and the account got «Permission denied» on every transfer. The box is not a way to take it away.

@@ -22,6 +22,9 @@ const { staffClientTools } = require('./stafflists');
 async function ordersSection(req, days, months) {
   let scope;
   try { scope = resolveFinancialScope(req, { requestedBranch: null, allowAssigned: true }); } catch { return null; }
+  // The institute's whole takings are the accounts' (view_financial). Customer service reaches every client (scope «all») to serve them, not to read
+  // what the institute earned (25 Nov 2026, logic sweep: «خدمة العملاء» was answered every month's revenue here).
+  if (scope.kind === 'all' && !scope.branchId && !req.isSuperAdmin && !hasPermission(req.staffRecord, 'view_financial')) return null;
   const forOrders = financialScopeClause(scope, { branchColumn: 'o.branch_id', subscriberAlias: 's' });
   const forPayments = financialScopeClause(scope, { branchColumn: 'p.branch_id', subscriberAlias: 's' });
   const [[orderRows], [payRows]] = await Promise.all([
