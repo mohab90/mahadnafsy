@@ -78,7 +78,6 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
   const [search, setSearch] = useState('');
   const [threads, setThreads] = useState<Thread[]>([]);
   const [seesAll, setSeesAll] = useState(false);
-  const [repVisibility, setRepVisibility] = useState<'pool' | 'own'>('pool');
   const [showSettings, setShowSettings] = useState(false);
   const [counts, setCounts] = useState<Counts | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -116,13 +115,13 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
       if (labelFilter) query.set('label', labelFilter);
       if (waitingOnly) query.set('waiting', '1');
       const [list, badge] = await Promise.all([
-        mysqlAdmin.adminGet<{ threads: Thread[]; seesAll: boolean; repVisibility?: 'pool' | 'own' }>(`${API}/threads?${query}`),
+        mysqlAdmin.adminGet<{ threads: Thread[]; seesAll: boolean }>(`${API}/threads?${query}`),
         mysqlAdmin.adminGet<Counts>(`${API}/counts`),
       ]);
       setThreads(current => keepIfSame(current, list.threads));
       setSeesAll(list.seesAll);
-      if (list.seesAll && !pickedView.current) { pickedView.current = true; setViewState('all'); }
-      setRepVisibility(list.repVisibility === 'own' ? 'own' : 'pool');
+      // A supervisor starts on «الكل» and has no «محادثاتي»; an agent has only hers.
+      if (list.seesAll && (!pickedView.current || view === 'mine')) { pickedView.current = true; setViewState('all'); }
       setCounts(current => keepIfSame(current, badge));
     } catch (error) { notify('error', errorText(error)); }
   }, [view, platform, closed, search, labelFilter, waitingOnly, notify]);
@@ -231,24 +230,51 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
     ? template.body.replace(/\{\{(\d+)\}\}/g, (_, n) => params[Number(n) - 1] || `{{${n}}}`)
     : ''), [template, params]);
 
-  const tab = (key: View, label: string, badge?: number | null) => (
-    <button key={key} type="button" onClick={() => setView(key)}
-      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold ${view === key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
-      {label}{badge ? <span className="rounded-full bg-indigo-600 px-1.5 text-[10px] text-white">{badge}</span> : null}
+  // The lists (26 Nov 2026): the supervisors see «الكل» first — on the right — then «مش مستلمة»; they are never handed a conversation, so
+  // they have no «محادثاتي». An agent sees only hers, so she has one list and no switch.
+  const tab = (key: View, label: string, Icon: typeof Inbox, count?: number | null, alert = false) => (
+    <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)}
+      className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${view === key ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-white hover:text-gray-900'}`}>
+      <Icon size={15} />{label}
+      {count != null && (
+        <span className={`min-w-[1.5rem] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold ${view === key ? 'bg-white/25 text-white' : alert && count > 0 ? 'bg-rose-500 text-white' : 'bg-gray-200 text-gray-600'}`}>{count}</span>
+      )}
     </button>
   );
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm">
-        <Inbox size={20} className="text-indigo-600" />
-        <h2 className="ml-2 font-bold text-gray-800">صندوق الرسائل</h2>
-        <div className="flex rounded-xl bg-gray-100 p-1">
-          {tab('mine', 'محادثاتي', counts?.mineUnread)}
-          {(seesAll || repVisibility !== 'own') && tab('unassigned', 'مش مستلمة', counts?.unassigned)}
-          {(seesAll || repVisibility !== 'own') && tab('all', seesAll ? 'الكل' : 'محادثاتي + المش مستلمة')}
+      <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><Inbox size={19} /></span>
+          <h2 className="font-extrabold text-gray-800">صندوق الرسائل</h2>
         </div>
-        <div className="flex gap-1">
+        {seesAll ? (
+          <div className="flex rounded-2xl bg-gray-100 p-1" role="tablist" aria-label="القايمة">
+            {tab('all', 'الكل', Inbox, counts?.all)}
+            {tab('unassigned', 'مش مستلمة', Hand, counts?.unassigned, true)}
+          </div>
+        ) : (
+          <span className="flex items-center gap-2 rounded-2xl bg-indigo-50 px-4 py-2 text-sm font-bold text-indigo-700">
+            <UserRound size={15} />محادثاتي
+            <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[11px] text-white">{counts?.mine ?? 0}</span>
+            {counts?.mineUnread ? <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] text-white">{counts.mineUnread} جديدة</span> : null}
+          </span>
+        )}
+        <div className="mr-auto flex flex-wrap gap-1.5">
+          {seesAll && (
+            <button type="button" onClick={() => setShowSettings(v => !v)} aria-pressed={showSettings}
+              className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${showSettings ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+              <Settings2 size={13} /> مين يشوف إيه
+            </button>
+          )}
+          <button type="button" onClick={() => { setManaging(true); void quick.load(); }} className="flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-50"><Zap size={13} className="text-amber-500" /> الردود السريعة</button>
+          <button type="button" onClick={() => setShowStats(v => !v)} aria-pressed={showStats} className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${showStats ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}><BarChart3 size={13} /> سرعة الرد</button>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
+        <div className="flex flex-wrap gap-1">
           {(['', 'whatsapp', 'messenger', 'instagram'] as const).map(key => (
             <button key={key || 'any'} type="button" onClick={() => setPlatform(key)}
               className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold ${platform === key ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-500'}`}>
@@ -268,18 +294,9 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
             {knownLabels.map(l => <option key={l.label} value={l.label}>{l.label} ({l.count})</option>)}
           </select>
         )}
-        <div className="mr-auto flex gap-1.5">
-          {seesAll && (
-            <button type="button" onClick={() => setShowSettings(v => !v)} aria-pressed={showSettings}
-              className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold ${showSettings ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
-              <Settings2 size={13} /> مين يشوف إيه
-            </button>
-          )}
-          <button type="button" onClick={() => { setManaging(true); void quick.load(); }} className="flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-50"><Zap size={13} className="text-amber-500" /> الردود السريعة</button>
-          <button type="button" onClick={() => setShowStats(v => !v)} aria-pressed={showStats} className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold ${showStats ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}><BarChart3 size={13} /> سرعة الرد</button>
-        </div>
       </div>
-      {showSettings && seesAll && <InboxVisibilitySettings notify={notify} onSaved={() => { setView('mine'); void loadThreads(); }} />}
+      </div>
+      {showSettings && seesAll && <InboxVisibilitySettings notify={notify} onSaved={() => { void loadThreads(); }} />}
       {showStats && <InboxStatsPanel notify={notify} />}
       {managing && <QuickRepliesManager list={quick.list} reload={quick.load} onClose={() => setManaging(false)} notify={notify} />}
 
@@ -352,10 +369,6 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
                 </button>}
                 <button type="button" onClick={() => setShowContact(v => !v)} aria-pressed={showContact} title="بيانات العميل"
                   className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${showContact ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600'}`}><IdCard size={13} /> العميل</button>
-                {!active.assigned_staff_id && (
-                  <button type="button" onClick={() => act('claim', {}, 'استلمت المحادثة')}
-                    className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600"><Hand size={14} /> استلام</button>
-                )}
                 <select aria-label="تحويل المحادثة" value="" onFocus={loadAgents} onChange={e => transfer(e.target.value)}
                   className="rounded-lg border border-gray-200 px-2 py-1.5 text-xs text-gray-600">
                   <option value="">تحويل لزميل…</option>

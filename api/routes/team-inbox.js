@@ -198,23 +198,13 @@ router.get('/api/admin/team-inbox/threads/:id', ...guard, async (req, res) => {
 });
 
 /** Take an unowned conversation. */
+// Nobody takes a conversation by hand any more (26 Nov 2026): the agents are handed them as they arrive, and a supervisor hands one over
+// with «تحويل». A conversation the caller cannot see is still a 404, as on every route here.
 router.post('/api/admin/team-inbox/threads/:id/claim', ...guard, async (req, res) => {
   try {
-    if (!me(req)) throw refuse(403, 'الحساب ده مش مربوط بموظف — حوّلها لموظف بدل ما تستلمها');
-    if (!seesAll(req) && (await teamInboxSettings(req.tenantId)).repVisibility === 'own') {
-      throw refuse(403, 'المحادثات بتتوزع على المندوبات تلقائياً — مفيش استلام يدوي', 'AUTO_ASSIGNED');
-    }
-    // Only a conversation the caller's data scope reaches can be taken (404 for any other).
     await visibleThread(req, req.params.id);
-    const [result] = await pool.query(
-      `UPDATE inbox_threads SET assigned_staff_id=?, assigned_at=NOW()
-        WHERE tenant_id=? AND id=? AND assigned_staff_id IS NULL`,
-      [me(req), req.tenantId, req.params.id]);
-    if (!result.affectedRows) {
-      const thread = await visibleThread(req, req.params.id);
-      if (thread.assigned_staff_id !== me(req)) throw refuse(409, `زميلك ${thread.assigned_name || ''} استلمها قبلك`.trim(), 'THREAD_TAKEN');
-    }
-    res.json({ ok: true });
+    if (seesAll(req)) throw refuse(403, 'المشرف مش بيستلم محادثات — حوّلها لواحدة من البنات', 'SUPERVISOR_NO_CLAIM');
+    throw refuse(403, 'المحادثات بتتوزع عليكي تلقائياً — مفيش استلام يدوي', 'AUTO_ASSIGNED');
   } catch (error) { fail(res, error, '[team-inbox claim]'); }
 });
 
@@ -282,7 +272,8 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
 
     // Answering an unowned conversation takes it — the same conditional
     // UPDATE as «استلام», so two reps answering at once cannot both win.
-    if (!thread.assigned_staff_id && me(req)) {
+    // A supervisor (Hazem) answers without taking it: a supervisor is never handed a conversation (26 Nov 2026).
+    if (!thread.assigned_staff_id && me(req) && !seesAll(req)) {
       const [taken] = await pool.query(
         'UPDATE inbox_threads SET assigned_staff_id=?, assigned_at=NOW() WHERE tenant_id=? AND id=? AND assigned_staff_id IS NULL',
         [me(req), req.tenantId, thread.id]);

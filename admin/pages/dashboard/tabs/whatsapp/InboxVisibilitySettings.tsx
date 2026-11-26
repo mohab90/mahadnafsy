@@ -9,9 +9,8 @@ type Readiness = { whatsapp: Platform; messenger: Platform; instagram: Platform 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 /**
- * «كل واحدة هترد يظهرلها رسايلها فقط باسمها، واحنا بس اللي بنشوف كله»: who sees which conversation in the inbox, for the owner and the sales
- * manager. «محادثاتها بس» gives every new conversation (WhatsApp, Messenger, Instagram) to a rep automatically, by the lead round-robin; she
- * sees only hers, and the people who see everything still do. api/lib/teamInboxSettings.js.
+ * Who sees what in the inbox: the rule the owner set on 26 Nov 2026, stated here (api/lib/inboxAccess.js), the agents it gives conversations
+ * to, the one option left (signing replies), and whether each channel brings messages in.
  */
 export function InboxVisibilitySettings({ notify, onSaved }: { notify: NotifyFn; onSaved: () => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -40,45 +39,22 @@ export function InboxVisibilitySettings({ notify, onSaved }: { notify: NotifyFn;
   };
 
   if (!settings) return <div className="flex items-center gap-2 rounded-2xl border border-gray-100 bg-white p-4 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> بيحمّل الإعدادات…</div>;
-  const own = settings.repVisibility === 'own';
   return (
     <div className="space-y-3 rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm" dir="rtl">
       <h3 className="flex items-center gap-2 text-sm font-bold text-gray-800"><Users size={16} className="text-indigo-600" /> مين يشوف إيه في صندوق الرسائل</h3>
-      {!canEdit && <p className="text-xs text-amber-700">الإعدادات دي للإدارة بس — ده الوضع الحالي.</p>}
-      <label className="flex items-start gap-2 text-sm text-gray-700">
-        <input type="checkbox" className="mt-1" checked={own} disabled={!canEdit || busy}
-          onChange={event => void save(event.target.checked ? { repVisibility: 'own', autoAssign: true } : { repVisibility: 'pool' })} />
-        <span>
-          <b>كل مندوبة تشوف محادثاتها بس</b> — واتساب وماسنجر وانستجرام. كل محادثة جديدة بتتوزع تلقائي على مندوبة، والإدارة بس هي اللي تشوف كله وتحوّل بين المندوبات.
-          <span className="block text-xs text-gray-500">لو مقفولة: المندوبة بتشوف محادثاتها والمحادثات اللي محدش استلمها، وبتستلم بالرد.</span>
-        </span>
-      </label>
-      <label className="flex items-start gap-2 text-sm text-gray-700">
-        <input type="checkbox" className="mt-1" checked={settings.autoAssign} disabled={!canEdit || busy || own}
-          onChange={event => void save({ autoAssign: event.target.checked })} />
-        <span>توزيع المحادثات الجديدة تلقائي على المندوبات{own ? ' (لازم في الوضع ده)' : ''}</span>
-      </label>
-      <label className="flex items-start gap-2 text-sm text-gray-700">
+      {/* The rule since 26 Nov 2026 (api/lib/inboxAccess.js) — stated, not switched: the owner decided it. */}
+      <ul className="list-disc space-y-1 ps-5 text-sm text-gray-700">
+        <li>الصندوق مفتوح بس للي متعلّم عندهم «صندوق الرسائل» في الصلاحيات.</li>
+        <li><b>الإدارة والمدير</b> بيشوفوا كل المحادثات، ومش بيتوزع عليهم محادثات.</li>
+        <li><b>كل موظفة</b> بتشوف المحادثات اللي معاها بس — واتساب وماسنجر وانستجرام — ومحدش بيشوف محادثات التانية.</li>
+        <li>كل محادثة جديدة بتروح تلقائي للي معاها أقل محادثات مفتوحة، والمدير يقدر يحوّل بينهم.</li>
+      </ul>
+      {agents.length > 0 && <p className="text-xs text-gray-500">اللي بيتوزع عليهم دلوقتي: {agents.map(agent => agent.name).join('، ')}</p>}
+      <label className="flex items-start gap-2 border-t border-gray-100 pt-3 text-sm text-gray-700">
         <input type="checkbox" className="mt-1" checked={settings.signReplies} disabled={!canEdit || busy}
           onChange={event => void save({ signReplies: event.target.checked })} />
-        <span>اسم المندوبة تحت كل رد للعميل (مثال: «— منى»)</span>
+        <span>اسم الموظفة تحت كل رد للعميل (مثال: «— منى»)</span>
       </label>
-      <div className="space-y-1 border-t border-gray-100 pt-3">
-        <p className="text-xs font-bold text-gray-600">مين يستلم المحادثات اللي لسه مش مربوطة بليد أو عميل (رقم غريب)</p>
-        <p className="text-xs text-gray-500">كل موظف بيشوف محادثات الليدز والعملاء بتوعه بس. الإدارة بتشوف الكل، ومحادثة رقم غريب بتظهر للإدارة وللأسماء اللي تختارها هنا.</p>
-        <div className="flex flex-wrap gap-2">
-          {agents.map(agent => {
-            const on = settings.triageStaffIds.includes(agent.id);
-            return (
-              <button key={agent.id} type="button" disabled={!canEdit || busy}
-                onClick={() => void save({ triageStaffIds: on ? settings.triageStaffIds.filter(id => id !== agent.id) : [...settings.triageStaffIds, agent.id] })}
-                className={`rounded-full border px-3 py-1 text-xs ${on ? 'border-indigo-300 bg-indigo-50 font-bold text-indigo-700' : 'border-gray-200 text-gray-500'}`}>
-                {agent.name}
-              </button>
-            );
-          })}
-        </div>
-      </div>
       {readiness && (
         <div className="space-y-1 border-t border-gray-100 pt-3">
           <p className="text-xs font-bold text-gray-600">القنوات اللي بتوصّل رسايل للصندوق</p>
