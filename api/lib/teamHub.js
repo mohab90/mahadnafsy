@@ -20,6 +20,7 @@ const { buildOnlineTeamReport, buildSupportTeamReport } = require('./teamReports
 const { salesPaymentSql } = require('./salesMoney');
 const { buildStaffTargetBoard } = require('./staffTargetBoard');
 const { leadSourceLabel } = require('./leadSourceLabels');
+const { CONVERTED_SQL } = require('./leadStatuses');
 const { num, round1, pct, change, previousRange, rank, kpi, daySeries, alertIf } = require('./teamHubKit');
 const { branchHub } = require('./teamHubBranch');
 const { marketingHub } = require('./teamHubMarketing');
@@ -60,7 +61,7 @@ async function salesExtras(db, { tenantId, from, to }) {
          FROM payments p WHERE p.tenant_id=? AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status='paid') AND ${salesPaymentSql('p')} AND p.date >= ? AND p.date < ?
         GROUP BY k`, [tenantId, from, dayAfter]),
     db.query(
-      `SELECT COALESCE(NULLIF(l.source, ''), 'غير محدد') AS source, COUNT(*) AS leads, SUM(l.status IN ('converted','won')) AS converted
+      `SELECT COALESCE(NULLIF(l.source, ''), 'غير محدد') AS source, COUNT(*) AS leads, SUM(l.status IN ${CONVERTED_SQL}) AS converted
          FROM leads l WHERE l.tenant_id=? AND l.hidden=0 AND l.created_at >= ? AND l.created_at < ? GROUP BY 1`, [tenantId, startUtc, endUtc]),
     db.query(
       `SELECT COALESCE(c.title_ar, c.title, NULLIF(p.item_title, ''), 'غير محدد') AS title, COUNT(*) AS n, SUM(${PAYMENT_EGP_SQL}) AS egp

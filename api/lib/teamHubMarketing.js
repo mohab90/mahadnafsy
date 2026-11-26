@@ -15,10 +15,14 @@ const { financialScopeClause, resolveFinancialScope } = require('./financialScop
 const { leadSourceLabel } = require('./leadSourceLabels');
 const { loadExpenseCategories } = require('./expenseCategories');
 const { hasPermission } = require('../constants/permissions');
+const { INTERESTED_LEAD_STATUSES, CONVERTED_LIST, CONVERTED_SQL } = require('./leadStatuses');
+
+const sqlList = list => `(${list.map(status => `'${status}'`).join(',')})`;
 const { num, pct, change, previousRange, rank, kpi, daySeries, alertIf } = require('./teamHubKit');
 
-const INTERESTED = "('interested','interested_booking','interested_followup','converted','won')";
-const CONVERTED = "('converted','won')";
+// Interested counts the ones who went on to convert too: they were interested first.
+const INTERESTED = sqlList([...INTERESTED_LEAD_STATUSES, ...CONVERTED_LIST]);
+const CONVERTED = CONVERTED_SQL;
 const MARKETING_LABEL = /تسويق|اعلان|إعلان|ads|marketing/i;
 
 /** The expense codes that are marketing: MARKETING, and any category of the institute's own list named for marketing or ads. */
