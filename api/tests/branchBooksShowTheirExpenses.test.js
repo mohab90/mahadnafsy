@@ -13,7 +13,9 @@ test('the branch books screen draws the expenses section, built on the books\' o
   assert.match(summary, /<BranchExpensesSection branch=\{summary\.branch\}/);
   const section = read('admin/pages/dashboard/tabs/financial/BranchExpensesSection.tsx');
   assert.match(section, /<FinancialExpensesPanel/);
-  assert.match(section, /useExpenseState\(\{ branchFilter: branch\.toLowerCase\(\)/);
+  // 25 Nov 2026: the state is the page's (its «إضافة مصروف» sits outside the tabs) and is handed to the section.
+  assert.match(section, /expense: ReturnType<typeof useExpenseState>/);
+  assert.match(summary, /const expense = useExpenseState\(\{ branchFilter: branchKey \|\| 'daqqi'/);
 });
 
 test('the expenses list and categories answer a holder of branch_books, and an expense is checked against the manager\'s own boxes', () => {

@@ -91,8 +91,10 @@ export default function BranchBooksSummary({ notify }: { notify: NotifyFn }) {
   const boxes = [
     { key: 'cash', label: `رصيد ${summary.boxes.cash.method}`, value: egp(summary.boxes.cash.balance), note: 'الرصيد دلوقتي', icon: Wallet },
     { key: 'visa', label: `رصيد ${summary.boxes.visa.method}`, value: egp(summary.boxes.visa.balance), note: 'الرصيد دلوقتي', icon: CreditCard },
-    ...([['vodafone', 'دخل فودافون كاش', Smartphone], ['instapay', 'دخل إنستاباي', Zap]] as const).map(([key, label, icon]) => {
-      const wallet = summary.wallets[key];
+    ...[
+      { key: 'wallet-vf', wallet: summary.wallets.vodafone, label: 'دخل فودافون كاش', icon: Smartphone },
+      { key: 'wallet-ip', wallet: summary.wallets.instapay, label: 'دخل إنستاباي', icon: Zap },
+    ].map(({ key, wallet, label, icon }) => {
       return {
         key, label, value: egp(wallet.total), icon,
         note: `${summary.period.label}: ${count(wallet.count)} دفعة مؤكدة${wallet.pendingCount ? ` + ${egp(wallet.pending)} في ${count(wallet.pendingCount)} مستنية المراجعة` : ''}`,
