@@ -46,7 +46,7 @@ test('the main certificate payment sends the dates on every save path', () => {
   const file = read('admin/pages/unified-client/useUnifiedClientPayments.ts');
   assert.match(file, /draft\.paymentType === 'certificate' \? certificateRequestFields\(draft\)/);
   // the note names the type in words, not its code («institute»)
-  assert.match(file, /draft\.certType \? certCatalog\.label\(draft\.certType\) : undefined/);
+  assert.match(file, /draft\.certType \? certificateTypeWords\(draft\.certType\) : undefined/);
 });
 
 test('the dialog asks for the name and dates for an added certificate too', () => {
