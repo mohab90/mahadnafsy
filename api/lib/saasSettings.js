@@ -58,8 +58,8 @@ const DEFAULT_OTP_PROVIDER = {
 };
 
 const DEFAULT_BRANCH_WORKSPACES = [
-  { key: 'online_egypt', slug: 'online-egypt', label: 'Online Egypt', type: 'online', is_active: true, timezone: 'Africa/Cairo', currency: 'EGP', modules: ['clients', 'leads', 'payments'], tabs: ['online_clients', 'leads', 'orders'] },
-  { key: 'daqqi', slug: 'daqqi', label: 'Daqqi Branch', type: 'physical', is_active: true, timezone: 'Africa/Cairo', currency: 'EGP', modules: ['clients', 'schedule', 'payments'], tabs: ['daqqi_schedule', 'online_clients', 'orders'] },
+  { key: 'online_egypt', slug: 'online-egypt', label: 'أونلاين — مصر', type: 'online', is_active: true, timezone: 'Africa/Cairo', currency: 'EGP', modules: ['clients', 'leads', 'payments'], tabs: ['online_clients', 'leads', 'orders'] },
+  { key: 'daqqi', slug: 'daqqi', label: 'فرع الدقي', type: 'physical', is_active: true, timezone: 'Africa/Cairo', currency: 'EGP', modules: ['clients', 'schedule', 'payments'], tabs: ['daqqi_schedule', 'online_clients', 'orders'] },
 ];
 
 function mergeObject(defaults, value) {

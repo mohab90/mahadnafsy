@@ -18,3 +18,8 @@ test('the notifications screen names every kind it lists (26 Nov 2026: «followu
   const screen = read('admin/pages/dashboard/tabs/NotifInboxMgmtTab.tsx');
   for (const kind of ['followup', 'client_live', 'client_ticket_reply']) assert.match(screen, new RegExp(` ${kind}: '[^']*[\u0621-\u064A]`), kind);
 });
+
+test('the branch workspaces are named in Arabic by default (26 Nov 2026: «Online Egypt», «Daqqi Branch»)', () => {
+  const { DEFAULT_BRANCH_WORKSPACES } = require('../lib/saasSettings');
+  for (const workspace of DEFAULT_BRANCH_WORKSPACES) assert.match(workspace.label, /[ء-ي]/, workspace.key);
+});
