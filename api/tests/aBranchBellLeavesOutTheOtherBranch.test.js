@@ -29,3 +29,8 @@ test('an account over both branches sees both', async () => {
   await harness.run(notifications, 'GET', '/api/admin/notifications', { as: support, harness: h });
   assert.doesNotMatch(lastList().sql, /NOT LIKE/);
 });
+
+test('the Dokki certificate request says its branch, so the other branch\'s bell leaves it out', () => {
+  const { read } = require('./support/repo');
+  assert.match(read('api/lib/dokkiCertificateRequests.js'), /'طلب شهادات معهد من الدقي'[^\n]*\{ requestId: id, tab: 'certificates', branch: 'DAQQI' \}/);
+});
