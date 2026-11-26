@@ -18,9 +18,11 @@ const onlineManager = { id: 'st-om', role: 'ONLINE_MANAGER', permissions_json: J
 const hr = { id: 'st-hr', role: 'HR', permissions_json: JSON.stringify(['view_activity', 'view_reports']) };
 const lastFrom = text => [...h.calls].reverse().find(call => call.sql.includes(text));
 
-test('a branch manager reads what his own branch staff did', async () => {
+test('a branch manager is refused the activity log (26 Nov 2026), and an account placed in one branch reads its staff only', async () => {
   h.calls.length = 0;
-  const res = await harness.run(operations, 'GET', '/api/admin/activity-logs', { as: tagamoaManager, harness: h });
+  assert.equal((await harness.run(operations, 'GET', '/api/admin/activity-logs', { as: tagamoaManager, harness: h })).status, 403);
+  const placed = { id: 'st-ta', role: 'ACCOUNTANT', data_scope: 'branch:TAGAMOA', permissions_json: JSON.stringify(['view_activity']) };
+  const res = await harness.run(operations, 'GET', '/api/admin/activity-logs', { as: placed, harness: h });
   assert.equal(res.status, 200);
   const team = lastFrom('SELECT id, email FROM staff');
   assert.deepEqual(team.params.slice(1), ['TAGAMOA_MANAGER', 'RECEPTION_TAGAMOA', 'branch-tagamoa', 'branch:TAGAMOA']);
