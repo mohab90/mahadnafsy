@@ -11402,7 +11402,7 @@
    {
     "file": "admin/pages/dashboard/tabs/whatsapp/TeamInboxTab.tsx",
     "must": {
-     "source": "if \\(list\\.seesAll && !pickedView\\.current\\) \\{ pickedView\\.current = true; setViewState\\('all'\\); \\}",
+     "source": "if \\(list\\.seesAll && \\(!pickedView\\.current \\|\\| view === 'mine'\\)\\) \\{ pickedView\\.current = true; setViewState\\('all'\\); \\}",
      "flags": ""
     }
    },
@@ -20298,14 +20298,14 @@
    {
     "file": "admin/pages/dashboard/tabs/whatsapp/TeamInboxTab.tsx",
     "must": {
-     "source": "\\{\\(seesAll \\|\\| repVisibility !== 'own'\\) && tab\\('unassigned'",
+     "source": "\\{seesAll \\? \\([\\s\\S]{0,200}\\{tab\\('all', 'الكل'[\\s\\S]{0,80}\\{tab\\('unassigned', 'مش مستلمة'",
      "flags": ""
     }
    },
    {
     "file": "admin/pages/dashboard/tabs/whatsapp/TeamInboxTab.tsx",
     "must": {
-     "source": "\\{\\(seesAll \\|\\| repVisibility !== 'own'\\) && tab\\('all'",
+     "source": "\\) : \\([\\s\\S]{0,200}محادثاتي[\\s\\S]{0,200}counts\\?\\.mine \\?\\? 0",
      "flags": ""
     }
    },
