@@ -1,5 +1,4 @@
 'use strict';
-const { hideRevenueFromSupport } = require('../../lib/supportRevenue');
 // «لوحة KPI للمدير» — one request, one answer, the numbers a manager opens the panel for: the money (against the same days of last month, not the whole of it),
 // the leads and what became of them, the clients, who is at work today, what waits for a decision, who collected most, and the last thirty days.
 //
@@ -178,7 +177,7 @@ router.get('/api/admin/overview/content-counts', requireAuth, requireAdminOrStaf
 // equal to the accounting screen. This sums payments.amount_egp — refund rows
 // included, being negative — in the Cairo day and month, for whatever the caller
 // is allowed to see. Customer service is never answered the institute's takings (25–26 Nov 2026: S7 and the logic sweep).
-router.get('/api/admin/overview/revenue', requireAuth, requireAdminOrStaff, requirePermission('view_dashboard'), hideRevenueFromSupport(), async (req, res) => {
+router.get('/api/admin/overview/revenue', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { allowAssigned: true });
     const clause = financialScopeClause(scope, { branchColumn: 'p.branch_id', subscriberAlias: 's' });
