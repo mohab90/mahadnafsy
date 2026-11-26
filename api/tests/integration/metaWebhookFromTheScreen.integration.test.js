@@ -92,3 +92,19 @@ test('the secret typed in the screen is kept sealed, accepts a signed post, and 
   assert.equal(page.status, 200, 'the page webhook trusts the same app secret');
   assert.equal((await metaWebhook.saveAppSecret(T, '')).saved, false);
 });
+
+// 26 Nov 2026, the first real message: the number belonged to a HIDDEN lead (a login duplicate). The inbound path looked only at visible leads,
+// could not create a second lead with the same number, and dropped the message. A hidden lead is the last resort, matched by its digits.
+test('a message from a number only a hidden lead holds lands on that lead, not nowhere', { skip }, async () => {
+  await metaWebhook.saveAppSecret(T, SECRET);
+  await pool.query("DELETE FROM leads WHERE tenant_id=? AND id='lead-hidden-wa'", [T]);
+  await pool.query("INSERT INTO leads (id, tenant_id, name, phone, source, status, hidden, created_at) VALUES ('lead-hidden-wa', ?, 'مخفي', '+20 101 555 9002', 'website', 'new', 1, NOW())", [T]);
+  const body = { object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: 'pn-test-1' },
+    messages: [{ from: '201015559002', id: `wamid.hidden.${Date.now()}`, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: 'رسالة اختبار الصندوق 2' } }] } }] }] };
+  const signed = await invoke('POST', '/api/webhooks/whatsapp/meta', { body, signWith: SECRET });
+  assert.equal(signed.body.inbound, 1, JSON.stringify(signed.body));
+  const [[row]] = await pool.query("SELECT lead_id FROM communications WHERE tenant_id=? AND provider_message_id=?", [T, body.entry[0].changes[0].value.messages[0].id]);
+  assert.equal(row.lead_id, 'lead-hidden-wa');
+  await pool.query("DELETE FROM leads WHERE tenant_id=? AND id='lead-hidden-wa'", [T]).catch(() => {});
+  await metaWebhook.saveAppSecret(T, '');
+});

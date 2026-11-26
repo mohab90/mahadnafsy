@@ -17,7 +17,7 @@
  */
 const { pool } = require('./db');
 const { uuidv4 } = require('./id');
-const { toIdentity, toDialable } = require('./phoneNumber');
+const { toIdentity, toDialable, matchingSpellings } = require('./phoneNumber');
 const { createNotification } = require('./notification');
 const { getNextSalesRep } = require('./leadAssignment');
 const { upsertThread, recordOnThread } = require('./inboxThreads');
@@ -129,21 +129,26 @@ async function identifySender(db, tenantId, phone) {
     identity, `0${identity}`, `+${identity}`,
     dialable, `+${dialable}`, `00${dialable}`,
   ].filter(Boolean))];
-  const placeholders = variants.map(() => '?').join(',');
+  // By the digits (phone_digits, migrations 351/352), in every spelling the number is stored in: a client written «+20 10…» or «0020…» is the
+  // same person. A hidden lead (a login duplicate, tools/hide-login-duplicate-leads.cjs) still owns its number — the database refuses a second
+  // lead with it — so it is the last resort rather than nobody: on 26 Nov 2026 the first WhatsApp message into the inbox found the number taken
+  // by a hidden lead, could neither match nor create one, and was dropped.
+  const digits = [...new Set([...variants, ...matchingSpellings(phone)].map(value => String(value).replace(/\D/g, '')).filter(Boolean))];
+  const placeholders = digits.map(() => '?').join(',');
 
   const [[subscriber]] = await db.query(
     `SELECT id, name, assigned_cs_id AS staff_id FROM subscribers
-      WHERE tenant_id=? AND phone IN (${placeholders}) AND deleted_at IS NULL
+      WHERE tenant_id=? AND phone_digits IN (${placeholders}) AND deleted_at IS NULL
       ORDER BY created_at DESC LIMIT 1`,
-    [tenantId, ...variants]
+    [tenantId, ...digits]
   );
   if (subscriber) return { kind: 'subscriber', ...subscriber };
 
   const [[lead]] = await db.query(
     `SELECT id, name, assigned_sales_id AS staff_id FROM leads
-      WHERE tenant_id=? AND phone IN (${placeholders}) AND hidden=0
-      ORDER BY created_at DESC LIMIT 1`,
-    [tenantId, ...variants]
+      WHERE tenant_id=? AND phone_digits IN (${placeholders})
+      ORDER BY hidden ASC, created_at DESC LIMIT 1`,
+    [tenantId, ...digits]
   );
   return lead ? { kind: 'lead', ...lead } : null;
 }

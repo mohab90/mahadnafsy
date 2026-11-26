@@ -91,8 +91,9 @@ async function resolveSubscriberRow(req, columns = ['id'], db = pool) {
   // A number typed at sign-up and not proven by a WhatsApp code matches nobody either (25 Nov 2026, the owner: lib/phoneVerification.js).
   const provenPhone = account?.phone_verified_at ? account.phone : null;
   const variants = phoneVariants(provenPhone);
-  const digitSpellings = provenPhone ? matchingSpellings(provenPhone).map(value => String(value).replace(/D/g, '')).filter(Boolean) : [];
-  const spellings = [...new Set([...digitSpellings, ...variants.map(value => value.replace(/D/g, ''))])];
+  // \D, not D: the letter «D» was being stripped, so a «+20…» spelling never matched the digits column
+  const digitSpellings = provenPhone ? matchingSpellings(provenPhone).map(value => String(value).replace(/\D/g, '')).filter(Boolean) : [];
+  const spellings = [...new Set([...digitSpellings, ...variants.map(value => value.replace(/\D/g, ''))].filter(Boolean))];
 
   // The NUMBER never takes a client already linked to another LIVE account (a number typed at sign-up proves nothing). The e-mail does: it reaches this point
   // only once proven (an unproven one is '' above), it is unique per account, and it is the address on the record — so a client who also signs in another way
