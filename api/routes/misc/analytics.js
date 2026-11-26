@@ -386,7 +386,7 @@ router.get('/api/admin/analytics/churn-risk', requireAuth, requireAdminOrStaff, 
              COALESCE(pay.pending_count, 0) AS pending_count
       FROM subscribers s
       LEFT JOIN (SELECT subscriber_id,
-                        SUM(CASE WHEN status='paid' AND deleted_at IS NULL THEN COALESCE(amount_egp, CASE WHEN currency='EGP' THEN amount ELSE 0 END) ELSE 0 END) AS total_paid,
+                        SUM(CASE WHEN status='paid' AND deleted_at IS NULL THEN amount_egp ELSE 0 END) AS total_paid,
                         MAX(CASE WHEN status='paid' THEN created_at END) AS last_payment,
                         SUM(status='pending' AND deleted_at IS NULL) AS pending_count
                    FROM payments WHERE tenant_id=? GROUP BY subscriber_id) pay ON pay.subscriber_id = s.id
