@@ -40,7 +40,9 @@ const { storeMediaImage } = require('../lib/mediaImages');
 const { sendRouteError } = require('../lib/helpers');
 const { markRoundAttendance, unmarkRoundAttendance } = require('../lib/daqqiAttendanceMark');
 const { lectureToday } = require('../lib/daqqiLecture');
+const { syncBranchLectureFees } = require('../lib/instructorPay');
 const { ymd } = require('../lib/helpers');
+const { cairoToday } = require('../lib/dates');
 const { publicLimiter } = require('../middleware/rateLimits');
 const { createNotification } = require('../lib/notification');
 const {
@@ -423,6 +425,9 @@ router.get('/api/staff/lecturer/earnings', ...guard, async (req, res) => {
   try {
     const month = Number(req.query.month) || null;
     const year = Number(req.query.year) || null;
+    // The held Dokki lectures earn their fee before the money is read (lib/instructorPay.js syncBranchLectureFees, 25 Nov 2026).
+    await syncBranchLectureFees(pool, { tenantId: req.lecturer.tenantId, instructorStaffIds: [req.lecturer.staffId], today: cairoToday() })
+      .catch(error => logger.warn('[lecturer/earnings] held-lecture fees not synced:', error.message));
     res.json(await earningsOf(pool, { ...req.lecturer, month, year }));
   } catch (error) { fail(res, error, 'earnings'); }
 });
