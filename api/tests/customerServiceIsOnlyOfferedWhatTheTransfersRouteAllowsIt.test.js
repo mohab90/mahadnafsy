@@ -17,7 +17,7 @@ test('the transfers table offers edit to customer service and delete and merge t
   const table = read('admin/pages/dashboard/tabs/orders/IncomingTransfers.tsx');
   assert.match(table, /\{canEdit && onEdit && \(/);
   assert.match(table, /\{canManage && onDelete && !transfer\.paymentId && \(/);
-  assert.match(table, /\{canManage && notify && onMerged && <TransferAccountsMerge/);
+  assert.doesNotMatch(table, /TransferAccountsMerge/, 'the duplicate-accounts banner is gone (25 Nov 2026)');
 });
 
 test('the server holds the same line', () => {

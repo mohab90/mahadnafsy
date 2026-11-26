@@ -245,7 +245,8 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                     </button>
                   </div>
 
-                  {/* ── Filters ── */}
+                  {/* ── Filters ── (the orders' own; the transfers tab has its one bar in IncomingTransfersTable, 25 Nov 2026) */}
+                  {orderReviewTab !== 'transfers' && (
                   <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm space-y-3">
                     <div className="flex flex-wrap gap-2 items-center">
                       {/* Search */}
@@ -325,11 +326,13 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                     </div>
                   </div>
 
+                  )}
+
                   {/* ── Transfers Table (separate view) ── */}
                   {orderReviewTab === 'transfers' ? (
                     <IncomingTransfersTable ledger={ledger} canLink={canManageFinancial}
                       onLink={row => { setLinkQuery(''); setLinkTransferModal({ row }); }} onUnlink={transfer => { void unlinkTransfer(transfer); }} onAdd={() => setShowAddTransfer(true)}
-                      canManage={canManageFinancial && canAccept} canEdit={canManageFinancial && canAcceptDirectly} notify={notify} onMerged={ledger.reload} onEdit={setEditingTransfer} onDelete={transfer => { void deleteTransfer(transfer); }} />
+                      canManage={canManageFinancial && canAccept} canEdit={canManageFinancial && canAcceptDirectly} onEdit={setEditingTransfer} onDelete={transfer => { void deleteTransfer(transfer); }} />
                   ) : (
                   /* ── Normal Orders Table ── */
                   <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">

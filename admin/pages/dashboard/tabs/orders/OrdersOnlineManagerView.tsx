@@ -69,7 +69,7 @@ export function OrdersOnlineManagerView({ props, actions }: { props: OrdersTabPr
                   )}
                   {showTransfers && canManageFinancial && (
                     <IncomingTransfersTable ledger={ledger} canLink={false}
-                      onLink={() => undefined} onAdd={() => setAddingTransfer(true)} notify={notify} />
+                      onLink={() => undefined} onAdd={() => setAddingTransfer(true)} />
                   )}
                   {addingTransfer && (
                     <AddTransferModal boxes={paymentBoxes} notify={notify} onClose={() => setAddingTransfer(false)}
