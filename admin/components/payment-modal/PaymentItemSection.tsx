@@ -1,6 +1,7 @@
 // «3»: what the payment is for — the course, track, certificate, carnet, book or consultation, the branch price
 // for a new course booking, the instalment's course, the course being completed into a track.
 import { formatMoney } from '../../lib/catalogPricing';
+import { CertificateDetailsFields } from './CertificateDetailsFields';
 import { certificateTypesToBook } from '../../lib/certificateCatalog';
 import { priceIn } from '../../lib/extraItemsCatalog';
 import type { PaymentDraft } from './paymentDraft';
@@ -11,7 +12,7 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
     courses, bundles, certCatalog, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, pricingError, tracksOnly,
     tierBooking, tierOptions, chosenTier, tierPct, tierPx, chooseTier, pickCourse, _effPx, _hasDiscount, _amtPaid,
     enrolledOptions, tracksHolding, upgradeCandidates, upgrading, upgradeSource, certRequests, certBasePrice,
-    tierProblem, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions, certificateDetailsProblem,
+    tierProblem, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
   } = m;
   // A new certificate is booked from every type on offer, less the ones this client already requested for this same course; an instalment pays one of
   // the requests already open (for this course, or all of them before a course is chosen).
@@ -315,26 +316,7 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
                         </select>
                       </label>
                     )}
-                    {/* «اسم العميل بالإنجليزي إجباري» (17 Nov 2026): the certificate prints in English, and the request says which course it is for. */}
-                    {d.certType && (
-                      <div className="mt-2 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/60 p-2.5">
-                        <label className="block text-[11px] font-bold text-amber-900">اسم العميل بالإنجليزي <span className="text-red-500">*</span>
-                          <input type="text" dir="ltr" value={d.nameEn || ''} placeholder="Ahmed Mohamed Ali" onChange={e => set({ nameEn: e.target.value })}
-                            className={`mt-1 w-full rounded-xl border px-3 py-2 text-sm font-normal ${certificateDetailsProblem ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white'}`} />
-                        </label>
-                        <div className="grid grid-cols-2 gap-2">
-                          <label className="block text-[11px] font-bold text-amber-900">بداية الكورس <span className="text-red-500">*</span>
-                            <input type="date" value={d.courseStartDate || ''} onChange={e => set({ courseStartDate: e.target.value })} data-testid="cert-course-start"
-                              className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-normal" />
-                          </label>
-                          <label className="block text-[11px] font-bold text-amber-900">نهاية الكورس <span className="text-red-500">*</span>
-                            <input type="date" value={d.courseEndDate || ''} onChange={e => set({ courseEndDate: e.target.value })} data-testid="cert-course-end"
-                              className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-normal" />
-                          </label>
-                        </div>
-                        {certificateDetailsProblem && <p className="text-[11px] font-bold text-red-600">{certificateDetailsProblem}</p>}
-                      </div>
-                    )}
+                    {d.certType && <CertificateDetailsFields m={m} />}
                     {d.certType && (
                       certBasePrice(d.certType, d.currency) > 0 ? (
                         <p className="mt-1 text-[11px] text-gray-600">

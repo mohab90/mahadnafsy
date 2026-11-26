@@ -4,11 +4,12 @@ import type { PaymentItemType } from '../../types';
 import { formatMoney } from '../../lib/catalogPricing';
 import type { ExtraPayItem } from './paymentDraft';
 import type { PaymentModalModel } from './usePaymentModalModel';
+import { CertificateDetailsFields } from './CertificateDetailsFields';
 
 export function PaymentExtrasSection({ m }: { m: PaymentModalModel }) {
   const {
     lockPrice, courses, bundles, certCatalog, extraItems, d, set, catalogPricing, sysPrice, tierBooking, _grandTotal,
-    enrolledOptions, heldCids,
+    enrolledOptions, heldCids, extraCertificate,
   } = m;
   return (
     <>
@@ -183,6 +184,8 @@ export function PaymentExtrasSection({ m }: { m: PaymentModalModel }) {
           })}
         </div>
       )}
+      {/* An added certificate: the name and dates its new request needs */}
+      {extraCertificate && <CertificateDetailsFields m={m} />}
     </>
   );
 }

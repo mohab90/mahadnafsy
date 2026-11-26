@@ -1,5 +1,6 @@
 import type { Bundle, Course, PaymentHistoryEntry } from '../types';
 import type { PaymentDraft } from '../components/PaymentModal';
+import { extraCertificateFields } from '../components/payment-modal/certificateDetails';
 
 /**
  * The payments behind a payment dialog's «الإضافات» — each added row, recorded on
@@ -44,7 +45,10 @@ export function extraPaymentEntries(
       entries.push({
         ...base,
         paymentType: item.type,
-        ...(item.type === 'certificate' && item.certType ? { certType: item.certType } : {}),
+        // A certificate added here is a new request for the course chosen above, with the name and dates the dialog asked for (certificateDetails.ts).
+        ...(item.type === 'certificate' && item.certType
+          ? { certType: item.certType, ...extraCertificateFields(draft) }
+          : {}),
         isInstallment: false,
         note: [item.label, ...noteParts].filter(Boolean).join(' | ') || undefined,
       });

@@ -19,3 +19,31 @@ export function certificateDetailsProblem(input: { nameEn?: string; startDate?: 
   if (end > cairoDaysAhead(366, `${today}T12:00:00Z`)) return 'تاريخ نهاية الكورس بعيد قوي — راجعه';
   return '';
 }
+
+/**
+ * What a payment for a NEW certificate request sends besides its type: the English name and the course's two dates the desk typed (26 Nov 2026: the
+ * dialog asked for the dates and every save path dropped them, so the server refused «اكتب تاريخ بداية الكورس» after the rep had typed them). Empty
+ * values are left out; the server checks what is required.
+ */
+export function certificateRequestFields(draft: { nameEn?: string; courseStartDate?: string; courseEndDate?: string }): {
+  nameEn?: string; courseStartDate?: string; courseEndDate?: string;
+} {
+  return {
+    ...(draft.nameEn?.trim() ? { nameEn: draft.nameEn.trim() } : {}),
+    ...(draft.courseStartDate ? { courseStartDate: draft.courseStartDate } : {}),
+    ...(draft.courseEndDate ? { courseEndDate: draft.courseEndDate } : {}),
+  };
+}
+
+/** Whether the dialog's added rows hold a certificate to be paid (a new request: its course is the one chosen above). */
+export const hasExtraCertificate = (draft: { extraItems?: Array<{ type: string; certType?: string; amount?: string | number }> }): boolean =>
+  (draft.extraItems || []).some(item => item.type === 'certificate' && !!item.certType && Number(item.amount) > 0);
+
+/** An added certificate row: a new request for the course (or track, «bundle:<id>») chosen above, with the dialog's name and dates. */
+export function extraCertificateFields(draft: { courseId?: string; nameEn?: string; courseStartDate?: string; courseEndDate?: string }): {
+  courseId?: string; bundleId?: string; nameEn?: string; courseStartDate?: string; courseEndDate?: string;
+} {
+  const target = draft.courseId || '';
+  const course = !target ? {} : target.startsWith('bundle:') ? { bundleId: target.slice('bundle:'.length) } : { courseId: target };
+  return { ...course, ...certificateRequestFields(draft) };
+}

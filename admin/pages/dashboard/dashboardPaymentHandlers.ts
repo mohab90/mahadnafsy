@@ -12,6 +12,7 @@ import { priceForCurrency } from './dashboardHelpers';
 import { announceRoundsChanged, housingOutcome } from '../../lib/daqqiHousing';
 import { bookingTierFields } from '../../lib/bookingIdentity';
 import { branchNameAr } from '../../constants/branches';
+import { certificateRequestFields, extraCertificateFields } from '../../components/payment-modal/certificateDetails';
 
 type Notify = (type: 'success' | 'error' | 'info', msg: string) => void;
 
@@ -149,7 +150,7 @@ export async function handleSubPaymentFn(draft: PaymentDraft, deps: HandleSubPay
       bundleId: bundleId || undefined,
       certId: subPayDraft.certReqId || undefined,
       certType: subPayDraft.certType || undefined,
-      nameEn: subPayDraft.paymentType === 'certificate' && subPayDraft.nameEn ? subPayDraft.nameEn : undefined,
+      ...(subPayDraft.paymentType === 'certificate' ? certificateRequestFields(subPayDraft) : {}),
       itemTitle: subPayDraft.itemTitle || undefined,
       note: [noteParts.join(' | '), isBundleSelection && bundle ? `مسار تعليمي: ${bundle.title}` : undefined].filter(Boolean).join(' | ') || undefined,
       ...txnFields,
@@ -262,7 +263,7 @@ export async function handleSubPaymentFn(draft: PaymentDraft, deps: HandleSubPay
       amount: Number(i.amount),
       currency: subPayDraft.currency,
       paymentType: i.type,
-      ...(i.type === 'certificate' && i.certType ? { certType: i.certType } : {}),
+      ...(i.type === 'certificate' && i.certType ? { certType: i.certType, ...extraCertificateFields(subPayDraft) } : {}),
       isInstallment: false,
       note: [i.label, ...noteParts].filter(Boolean).join(' | ') || undefined,
       paymentMethod: subPayDraft.paymentMethod || undefined,
@@ -412,6 +413,7 @@ export async function handleLeadPaymentFn(draft: PaymentDraft, deps: HandleLeadP
       currency: leadPayDraft.currency,
       paymentType: leadPayDraft.paymentType,
       courseId: leadPayDraft.courseId || undefined,
+      ...(leadPayDraft.paymentType === 'certificate' ? { certType: leadPayDraft.certType || undefined, ...certificateRequestFields(leadPayDraft) } : {}),
       itemTitle: leadPayDraft.itemTitle || undefined,
       isInstallment: false,
       note: noteParts.join(' | ') || undefined,
@@ -434,7 +436,7 @@ export async function handleLeadPaymentFn(draft: PaymentDraft, deps: HandleLeadP
       amount: Number(item.amount),
       currency: leadPayDraft.currency,
       paymentType: item.type,
-      ...(item.type === 'certificate' && item.certType ? { certType: item.certType } : {}),
+      ...(item.type === 'certificate' && item.certType ? { certType: item.certType, ...extraCertificateFields(leadPayDraft) } : {}),
       note: [item.label, ...noteParts].filter(Boolean).join(' | ') || undefined,
       paymentMethod: leadPayDraft.paymentMethod || undefined,
       transactionId: leadPayDraft.transactionId || undefined,
