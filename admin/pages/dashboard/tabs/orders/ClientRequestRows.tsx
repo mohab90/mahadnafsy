@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pencil } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { cairoDateOnly, cairoStamp } from '../../../../../shared/cairoDate';
-import { isCashBox, paymentMethodLabel } from '../../../../../shared/paymentMethods';
+import { isDokkiCashBox, paymentMethodLabel } from '../../../../../shared/paymentMethods';
 import { BRANCH_LABELS_AR, normalizeBranch, plainNote } from '../../../../constants/branches';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { askRejectionReason } from '../../../../lib/rejectionReason';
@@ -144,7 +144,7 @@ export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcce
         <td className="px-3 py-2.5 text-center">
           <div className="flex items-center justify-center gap-1">
             {/* Whoever accepts a payment outright accepts this one; cash has no transfer to tie it to. Everybody else has «ربط». */}
-            {(canAcceptDirectly || (canAcceptCash && isCashBox(row.payment.paymentMethod || ''))) && (
+            {(canAcceptDirectly || (canAcceptCash && isDokkiCashBox(row.payment.paymentMethod || ''))) && (
               <button type="button" disabled={busy} onClick={() => void approve(row, null)}
                 className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded-lg font-bold transition disabled:opacity-50">✓ قبول</button>
             )}
