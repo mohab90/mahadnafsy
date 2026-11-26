@@ -10,6 +10,15 @@ const { logLeadEvent } = require('../../lib/crm');
 const { sanitize } = require('../../lib/helpers');
 const { DEFAULT_TENANT_ID } = require('../../lib/tenantScope');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
+
+// «تفاصيل الكورس» from the client's row (26 Nov 2026, the owner: «زر تفاصيل الكورس وتعديل سعر الكورس منه خليه مفتوح عن حازم … واي حاجه
+// مفتوحه عنده خلي صلاحيتها كامله»): the manager job (Hazem) changes a client's price, currency and course access from the client screens
+// he holds (view_subscribers), without the accounts (manage_financial) the owner took away from him. Every other job is unchanged.
+const managerWithClientsOr = guard => (req, res, next) => {
+  const role = String(req.staffRecord?.role || '').toLowerCase();
+  if (role === 'manager' && require('../../constants/permissions').hasPermission(req.staffRecord, 'view_subscribers')) return next();
+  return guard(req, res, next);
+};
 const { requireDeleteRight } = require('../../lib/deleteRights');
 const { itemBalances, balanceFor, itemKey, setAgreedPrice, setPriorPaid } = require('../../lib/agreedPrice');
 const { moneyOf } = require('../../lib/itemMoney');
@@ -124,7 +133,7 @@ const refuseCollection = (req, res, message) => {
   return false;
 };
 
-router.put('/api/admin/subscribers/:id/course-access/:enrollmentId', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+router.put('/api/admin/subscribers/:id/course-access/:enrollmentId', requireAuth, requireAdminOrStaff, managerWithClientsOr(requireAnyPermission('manage_financial', 'confirm_transfers')), async (req, res) => {
   if (refuseCollection(req, res, 'صلاحية الكورسات مش من شغل التحصيل')) return;
   try {
     const tenantId = req.tenantId || DEFAULT_TENANT_ID;
@@ -212,7 +221,7 @@ router.get('/api/admin/clients/:id/money', requireAuth, requireAdminOrStaff, req
 // written on every payment for it and on the client (lib/agreedPrice.js), so
 // the online table, the payment dialog, the receipt and the collections list
 // all read the new number.
-router.put('/api/admin/subscribers/:id/item-money', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.put('/api/admin/subscribers/:id/item-money', requireAuth, requireAdminOrStaff, managerWithClientsOr(requirePermission('manage_financial')), async (req, res) => {
   if (refuseCollection(req, res, 'سعر الكورس بيتغير من الحسابات أو الإدارة بس')) return;
   const conn = await pool.getConnection();
   try {
@@ -272,7 +281,7 @@ router.put('/api/admin/subscribers/:id/item-money', requireAuth, requireAdminOrS
 // POST /api/admin/subscribers/:id/currency — move an online client to جنيه، ريال or دولار and, with `convert`, turn
 // their agreed prices and «مدفوع قبل السيستم» into it at the system's rate (lib/clientCurrency.js). `dryRun` answers
 // with what would change and writes nothing, for the panel to ask before it does. Money, so item-money's gate.
-router.post('/api/admin/subscribers/:id/currency', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/subscribers/:id/currency', requireAuth, requireAdminOrStaff, managerWithClientsOr(requirePermission('manage_financial')), async (req, res) => {
   if (refuseCollection(req, res, 'عملة العميل بتتغير من الحسابات أو الإدارة بس')) return;
   const tenantId = req.tenantId || DEFAULT_TENANT_ID;
   const scoped = await scopedSubscriber(req, req.params.id, tenantId).catch(() => ({ status: 500, error: 'Internal server error' }));
