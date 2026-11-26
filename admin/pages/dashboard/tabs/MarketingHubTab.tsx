@@ -1,25 +1,26 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Megaphone, Zap, BarChart3, Tag, CheckCircle, X, Hash, Copy, Layers, Award, ArrowUpRight, ArrowDownRight,
+  Megaphone, Zap, BarChart3, Tag, CheckCircle, X, Hash, Copy, Award, ArrowUpRight, ArrowDownRight, type LucideIcon,
 } from 'lucide-react';
 import { SegmentationTab } from './marketing-hub-sections/SegmentationTab';
 import { SiteOffersPanel } from './marketing-hub-sections/SiteOffersPanel';
-import { MarketingOverview } from './marketing-hub-sections/MarketingOverview';
 const AutomationTab = lazy(() => import('./AutomationTab'));
 import { useSiteData } from '../../../context/SiteDataContext';
 import { isTabKey } from '../navigation';
 import { useAccess } from '../../../hooks/useAccess';
+import { ReportPage, TeamReport } from '../../../components/reports/ReportPage';
+import { useReportRange } from './management/reportKit';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
-type SubTab = 'overview' | 'discounts' | 'automation' | 'segmentation';
+type SubTab = 'overview' | 'offers' | 'automation';
 
 interface Props { notify: NotifyFn; }
 
 /**
  * مركز التسويق: four sections, each with a job (4 Nov 2026, «سيب فقط نظرة عامة، الخصومات، الأتوميشن، الشرائح — الباقي شيله»). The leads list, the campaigns, the
  * notifications and the performance tabs are gone: the leads have their own screens, the campaigns and the inbox have theirs, and the performance tab drew what the overview
- * now draws from the server. The automation section is the real automation page — it was a switch panel that sent nothing.
+ * now draws from the server. The automation section is the real automation page — it was a switch panel that sent nothing. Since 25 Nov 2026 three views (below).
  */
 function pct(val: number, total: number) {
   return total === 0 ? 0 : Math.min(100, Math.round((val / total) * 100));
@@ -62,12 +63,16 @@ const StatCard: React.FC<{
 
 // Each section keeps the permission it was reached with: the automation page is the one door to the automation rules now (it left the menu, 4 Nov 2026), so whoever holds
 // only manage_automation opens the hub and sees that section alone.
-const SUB_TABS: { key: SubTab; label: string; icon: React.ElementType; permission: string }[] = [
-  { key: 'overview', label: 'نظرة عامة', icon: BarChart3, permission: 'manage_channel_settings' },
-  { key: 'discounts', label: 'الخصومات', icon: Tag, permission: 'manage_channel_settings' },
+// 25 Nov 2026 («مش عاوز يبقي فيها تابات كتير»): three views. «التقارير والأداء» is the department's report in the frame of every section (GET /api/admin/team-hub/marketing:
+// the sources ranked with their leads, contact, interest, conversion and their clients' money; the period's cards, the leads day by day, the lead's path, and the
+// marketing spend and cost per lead for whoever reads the books). «الخصومات» and «الشرائح» are one view, «العروض والشرائح» — the offers and who they are for.
+const SUB_TABS: { key: SubTab; label: string; icon: LucideIcon; permission: string }[] = [
+  { key: 'overview', label: 'التقارير والأداء', icon: BarChart3, permission: 'manage_channel_settings' },
+  { key: 'offers', label: 'العروض والشرائح', icon: Tag, permission: 'manage_channel_settings' },
   { key: 'automation', label: 'الأتوميشن', icon: Zap, permission: 'manage_automation' },
-  { key: 'segmentation', label: 'الشرائح', icon: Layers, permission: 'manage_channel_settings' },
 ];
+// The addresses of the two views that are one now.
+const OLD_PARAM: Record<string, SubTab> = { discounts: 'offers', segmentation: 'offers' };
 
 const MarketingHubTab: React.FC<Props> = ({ notify }) => {
   const { discounts } = useSiteData();
@@ -76,7 +81,8 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
   const sections = useMemo(() => SUB_TABS.filter(tab => can(tab.permission)), [can]);
   // /dashboard/marketing_hub/automation (the old address of the automation page redirects there) opens that section.
   const { param } = useParams<{ param?: string }>();
-  const [chosen, setChosen] = useState<SubTab>(SUB_TABS.some(tab => tab.key === param) ? param as SubTab : 'overview');
+  const [chosen, setChosen] = useState<SubTab>(SUB_TABS.some(tab => tab.key === param) ? param as SubTab : OLD_PARAM[String(param)] || 'overview');
+  const period = useReportRange();
   const activeSubTab = (sections.find(tab => tab.key === chosen) || sections[0])?.key;
 
   const activeDiscounts = useMemo(() => discounts.filter(d => d.isActive), [discounts]);
@@ -86,30 +92,12 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
   }), [discounts]);
 
   return (
-    <div className="space-y-5" dir="rtl">
-
-      <div className="bg-gradient-to-l from-rose-700 to-pink-600 rounded-2xl p-5 text-white">
-        <h2 className="text-xl font-bold flex items-center gap-2">
-          <Megaphone size={22} /> مركز التسويق الشامل
-        </h2>
-        <p className="text-rose-200 text-sm mt-0.5">نظرة عامة · الخصومات · الأتوميشن · الشرائح</p>
-      </div>
-
-      <div className="flex gap-2 bg-gray-100 rounded-xl p-1 overflow-x-auto">
-        {sections.map(({ key, label, icon: Icon }) => (
-          <button key={key} onClick={() => setChosen(key)}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all ${
-              activeSubTab === key ? 'bg-white shadow-sm text-rose-700 font-bold' : 'text-gray-500 hover:text-gray-700'
-            }`}>
-            <Icon size={15} /> {label}
-          </button>
-        ))}
-      </div>
-
-      {activeSubTab === 'overview' && <MarketingOverview notify={notify} />}
+    <ReportPage icon={Megaphone} title="مركز التسويق الشامل" subtitle="المصادر والتحويل والتكلفة · العروض والشرائح · الأتوميشن" accent="pink"
+      period={period} showPeriod={activeSubTab === 'overview'} views={sections} view={activeSubTab} onView={key => setChosen(key as SubTab)}>
+      {activeSubTab === 'overview' && <TeamReport dept="marketing" period={period} />}
 
       {/* ════════════════════ DISCOUNTS ════════════════════ */}
-      {activeSubTab === 'discounts' && (
+      {activeSubTab === 'offers' && (
         <div className="space-y-5">
 
           <SiteOffersPanel notify={notify} />
@@ -225,10 +213,8 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
         </Suspense>
       )}
 
-      {activeSubTab === 'segmentation' && (
-        <SegmentationTab notify={notify} />
-      )}
-    </div>
+      {activeSubTab === 'offers' && <SegmentationTab notify={notify} />}
+    </ReportPage>
   );
 };
 

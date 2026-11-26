@@ -1,7 +1,8 @@
 'use strict';
 /**
- * 4 Nov 2026: «نظرة عامة» of مركز التسويق reads GET /api/admin/marketing/overview — leads by status and source, collected EGP money, a daily line, the period before it for
- * comparison, and the leads nobody touched in two days — instead of counting the whole lead and order tables in the browser. Runs only with DB_*.
+ * «تقارير وأداء التسويق» (25 Nov 2026; «نظرة عامة» of مركز التسويق before it, GET /api/admin/marketing/overview, 4 Nov 2026): lib/teamHubMarketing.js on a real
+ * MariaDB — the sources ranked with their leads and conversions, the collected EGP money against the period before, a line per day, the leads nobody touched in
+ * two days, and the marketing spend only for whoever reads the books. Runs only with DB_*.
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -15,22 +16,15 @@ const skip = !ENABLED && 'no DB_* configured';
 const T = 'tenant-marketing-overview-it';
 // The institute's day is Cairo's; the database session's CURDATE() is UTC's, which is still yesterday between 00:00 and 02:00 Cairo (the test failed in that window).
 const { cairoToday, addDaysToDateOnly } = require('../../lib/dates');
-let pool, router;
+let pool, hub;
 
 async function clean() {
   for (const table of ['payments', 'leads', 'subscribers']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
 }
-const get = async query => {
-  const layer = router.stack.find(l => l.route?.path === '/api/admin/marketing/overview');
-  const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
-  await layer.route.stack.at(-1).handle({ params: {}, query, body: {}, headers: {}, tenantId: T, user: { uid: 'admin' }, staffRecord: null, isSuperAdmin: true, ip: '1', get: () => undefined }, res);
-  return res;
-};
-
 before(async () => {
   if (!ENABLED) return;
   ({ pool } = require('../../lib/db'));
-  router = require('../../routes/analytics/sales');
+  hub = require('../../lib/teamHub');
   await clean();
   await pool.query("INSERT INTO subscribers (id, tenant_id, client_code, name, phone, branch) VALUES ('mo-s1', ?, 'MO1', 'عميل', '1019300001', 'ONLINE_EGYPT')", [T]);
   await pool.query(
@@ -50,29 +44,26 @@ before(async () => {
 });
 after(async () => { if (ENABLED) { await clean(); await pool.end(); } });
 
-test('7 days: this week\'s leads and money, the week before it, a line per day, and the leads nobody touched', { skip }, async () => {
-  const { body, statusCode } = await get({ range: '7d' });
-  assert.equal(statusCode, 200);
-  assert.equal(body.range, '7d');
-  assert.deepEqual(body.current.leads.map(row => [row.status, row.source, row.n]).sort(), [['converted', 'facebook', 1], ['new', 'facebook', 1]]);
-  assert.equal(body.current.revenue, 1250, 'the paid 1,000 of today and the 250 paid at 14:30; the pending 500 and the 10-day-old payment are outside');
-  assert.deepEqual(body.previous.leads.map(row => [row.status, row.source, row.n]), [['new', 'instagram', 1]], 'the week before holds the lead of ten days ago');
-  assert.equal(body.previous.revenue, 1400);
-  assert.equal(body.daily.length, 7, 'one point per day of the range');
-  assert.equal(body.daily.at(-1).leads, 2);
-  assert.equal(body.daily.at(-1).converted, 1);
-  assert.equal(body.daily.at(-1).revenue, 1250, 'today\'s last day holds the payment made at 14:30 too');
-  assert.equal(body.untouchedLeads, 1, 'the new lead of 10 days ago; the hidden one does not count');
+const week = () => ({ tenantId: T, from: addDaysToDateOnly(cairoToday(), -6), to: cairoToday(), today: cairoToday() });
+const card = (page, key) => page.kpis.find(item => item.key === key);
+
+test('7 days: the leads of this week by source and money against the week before, a line per day, and the leads nobody touched', { skip }, async () => {
+  const page = await hub.buildTeamHub('marketing', week());
+  assert.equal(page.rowLabel, 'المصدر');
+  assert.equal(card(page, 'leads').value, 2, 'the two visible leads of this week; the hidden one and the one of ten days ago are outside');
+  assert.equal(card(page, 'converted').value, 1);
+  assert.equal(card(page, 'conversion').value, 50);
+  assert.equal(card(page, 'revenue').value, 1250, 'the paid 1,000 of today and the 250 paid at 14:30; the pending 500 and the 10-day-old payment are outside');
+  assert.equal(card(page, 'revenue').change, -11, '1,250 against the 1,400 of the week before');
+  assert.equal(page.rows.length, 1, 'one source this week');
+  assert.deepEqual([page.rows[0].leads, page.rows[0].converted, page.rows[0].conversion, page.rows[0].rank], [2, 1, 50, 1]);
+  assert.equal(page.series.points.length, 7, 'one point per day of the range');
+  assert.deepEqual([page.series.points.at(-1).value, page.series.points.at(-1).second], [2, 1]);
+  assert.match(page.alerts.find(item => item.key === 'untouched').text, /^1 ليد/, 'the new lead of 10 days ago; the hidden one does not count');
 });
 
-test('all time has nothing to compare with and still draws only thirty days', { skip }, async () => {
-  const { body } = await get({ range: 'all' });
-  assert.equal(body.previous, null);
-  assert.equal(body.current.revenue, 2650);
-  assert.equal(body.current.leads.reduce((sum, row) => sum + row.n, 0), 3);
-  assert.equal(body.daily.length, 30);
-});
-
-test('an unknown range is the month', { skip }, async () => {
-  assert.equal((await get({ range: 'nonsense' })).body.range, 'month');
+test('the marketing spend and what a lead costs are for whoever reads the books', { skip }, async () => {
+  assert.ok(card(await hub.buildTeamHub('marketing', week()), 'spend'), 'the owner sees it');
+  const marketer = { tenantId: T, isSuperAdmin: false, staffRecord: { id: 'mk', role: 'support', permissions_json: JSON.stringify(['manage_channel_settings', 'view_leads']), data_scope: 'all' } };
+  assert.equal(card(await hub.buildTeamHub('marketing', { ...week(), viewer: marketer }), 'spend'), undefined, 'a marketer without view_financial does not');
 });
