@@ -488,14 +488,14 @@ const LECTURER_BLOCKED = new Set([
 const CLIENT_DB_ROLES = new Set(['admin', 'manager', 'support']);
 
 // 25 Nov 2026, the owner about Hazem (a manager with a saved grid): «يسجّل ويتعامل مع فلوس العملاء، واي حاجه مفتوحه عنده تكون عنده كل الصلاحيات». For a manager, a
-// screen ticked in the grid brings that screen's own actions — its manage, edit and confirm keys — so nothing he can open is read-only to him. Deleting, exporting and
-// bulk WhatsApp are not a screen's actions and stay as ticked (admin/constants/permissions.ts holds the same map).
+// screen ticked in the grid brings that screen's own actions — its manage, edit and confirm keys — so nothing he can open is read-only to him; and since 26 Nov 2026
+// («أيوه اديهله») the delete and export of the clients and leads screens too. Bulk WhatsApp stays as ticked (admin/constants/permissions.ts holds the same map).
 const SCREEN_ACTIONS = Object.freeze({
   view_financial: ['manage_financial', 'manage_payments', 'confirm_transfers', 'approve_refunds'],
   view_orders: ['manage_orders', 'manage_payments', 'confirm_transfers'],
-  view_subscribers: ['manage_subscribers', 'manage_payments'],
+  view_subscribers: ['manage_subscribers', 'manage_payments', 'delete_subscribers', 'export_subscribers'],
   view_client_db: ['manage_subscribers'],
-  view_leads: ['manage_leads'],
+  view_leads: ['manage_leads', 'delete_leads', 'export_leads'],
   view_courses: ['manage_courses', 'manage_lectures', 'manage_bundles', 'manage_lives'],
   view_consultations: ['manage_consultations'],
   view_contacts: ['manage_contacts'],

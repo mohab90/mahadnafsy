@@ -86,20 +86,6 @@ async function boxesOf(tenantId, branch) {
 }
 
 /**
- * A payment a branch manager records goes into one of her branch's boxes: its cash, its visa, or a Vodafone Cash / InstaPay box (the wallets the branch takes money on).
- * Any other box — «خزنة الإداري», a bank, a riyal box — is refused in Arabic. Everyone else is not bound here (the registered-box rule still holds for all).
- */
-function assertBranchPaymentBox(req, method) {
-  const branch = managerBranch(req);
-  if (!branch || !method || ownBox(branch, method)) return;
-  const error = new Error(`«${method}» مش من خزن فرع ${PHYSICAL_BRANCHES[branch].label} — سجّل الدفعة في خزنة الفرع أو فيزا الفرع أو فودافون كاش أو إنستاباي`);
-  error.status = 403;
-  error.statusCode = 403;
-  error.code = 'BRANCH_MANAGER_OWN_BOX_ONLY';
-  throw error;
-}
-
-/**
  * The periods the branch screen filters by (25 Nov 2026: «اليوم / أمس / الأسبوع / آخر 15 يوم / الشهر»), as Cairo days worked out here, never by the browser's clock:
  * { key, label, from, to } with both days included. «الأسبوع» is the last seven days with today, «آخر 15 يوم» fifteen, «الشهر» the Cairo month so far.
  */
@@ -272,5 +258,5 @@ async function branchMonthSummary(tenantId, branch, { period: periodKey = 'month
 }
 
 module.exports = {
-  allPeriods, assertBranchPaymentBox, assertOwnBranchBox, boxKind, branchIncome, branchMonthSummary, isBranchManager, monthBounds, ownBranchBoxOnly, periodBounds, refuseBranchManagers, walletOf,
+  allPeriods, assertOwnBranchBox, boxKind, branchIncome, branchMonthSummary, isBranchManager, monthBounds, ownBranchBoxOnly, periodBounds, refuseBranchManagers, walletOf,
 };

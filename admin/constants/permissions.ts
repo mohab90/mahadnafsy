@@ -497,14 +497,15 @@ export function getEffectiveRoleDefaults(role: RoleKey): PermissionKey[] | '*' {
 
 /**
  * 25 Nov 2026 (Hazem, a manager with a saved grid: «اي حاجه مفتوحه عنده تكون عنده كل الصلاحيات»): a screen ticked for a manager brings that screen's own actions.
- * The API's SCREEN_ACTIONS (api/constants/permissions.js) is the same map; deleting, exporting and bulk WhatsApp stay as ticked.
+ * The API's SCREEN_ACTIONS (api/constants/permissions.js) is the same map; since 26 Nov 2026 the clients' and leads' delete and export come with their screens too;
+ * bulk WhatsApp stays as ticked.
  */
 export const SCREEN_ACTIONS: Partial<Record<PermissionKey, PermissionKey[]>> = {
   view_financial: ['manage_financial', 'manage_payments', 'confirm_transfers', 'approve_refunds'],
   view_orders: ['manage_orders', 'manage_payments', 'confirm_transfers'],
-  view_subscribers: ['manage_subscribers', 'manage_payments'],
+  view_subscribers: ['manage_subscribers', 'manage_payments', 'delete_subscribers', 'export_subscribers'],
   view_client_db: ['manage_subscribers'],
-  view_leads: ['manage_leads'],
+  view_leads: ['manage_leads', 'delete_leads', 'export_leads'],
   view_courses: ['manage_courses', 'manage_lectures', 'manage_bundles', 'manage_lives'],
   view_consultations: ['manage_consultations'],
   view_contacts: ['manage_contacts'],

@@ -121,20 +121,6 @@ export const isCashBox = (box?: string | null): boolean => {
 export const isDokkiVisa = (box?: string | null): boolean =>
   /فيزا|visa|بطاق|card|ماكين|\bpos\b/i.test(String(box || '')) && /دقي|daqqi|dokki/i.test(String(box || ''));
 /**
- * The boxes a branch manager records a payment into (25 Nov 2026: «خزنة الإداري» is a box of its own and not Dokki's): her branch's cash and visa, and the Vodafone Cash and
- * InstaPay boxes. The server's rule is api/lib/branchBooks.js assertBranchPaymentBox (a «خزنة …» is the desk's cash only when it names nothing but the desk).
- */
-const DESK_CASH_WORD = /^(ال)?(خزنه|خزنة|خزينه|خزينة|دقي|دقى|فرع|كاش|cash|نقدي|نقدى|نقدا|نقداً|نقد|نقديه|نقدية)$/i;
-const isDeskCash = (box: string): boolean => !NOT_CASH.test(box)
-  && (/^\s*(cash|كاش)\s*$/i.test(box) || (/نقد|خزن/.test(box) && box.split(/[\s\-–—:،,/()]+/).filter(Boolean).every(word => DESK_CASH_WORD.test(word))));
-export const isBranchManagerBox = (branch: 'DAQQI' | 'TAGAMOA', box?: string | null): boolean => {
-  const text = String(box || '').trim();
-  if (!text) return false;
-  if (/فود|فدافون|vodafone|انستا|instapay|insta pay/i.test(text)) return true;
-  if (branch === 'TAGAMOA') return /التجمع/.test(text) && !/بنك|bank|تحويل|transfer|محفظ|wallet/i.test(text);
-  return isDokkiVisa(text) || isDeskCash(text);
-};
-/**
  * A transfer, a wallet (Vodafone Cash, Orange, WE…) or InstaPay is entered with its operation number — the number is what stops one transfer being recorded twice.
  * Cash is counted, a card or an online payment has its provider's own reference. The server's rule is api/lib/transactionReference.js referenceRequiredFor.
  */
