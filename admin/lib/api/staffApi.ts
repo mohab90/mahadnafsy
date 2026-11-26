@@ -1,6 +1,6 @@
 // Staff, their file, pay, bonuses, targets and performance. Spread into mysqlAdmin (lib/mysqlapi.ts); the names of the calls are unchanged.
 import { apiFetch, A, post, del, put } from './transport';
-import type { CxPerformance, DaqqiPerformance, OnlinePerformance, SalesTeamPerformance, StaffLeadPerformance } from '../../types';
+import type { CxPerformance, DaqqiPerformance, OnlinePerformance, SalesTeamPerformance } from '../../types';
 import type { BonusPlan, BonusLevel, BonusAdjustmentKind, MonthlyBonuses, LateBooking, RoundProgress, CollectionSheetReport, SalesSheetReport, AR, SalesPulse } from '../apiTypes';
 
 export const staffApi = {
@@ -15,8 +15,6 @@ export const staffApi = {
   // the table to count rows per person.
   // «إحصائياتي» for the signed-in rep (api/lib/salesPulse.js).
   getMyPulse: () => apiFetch<SalesPulse>('/admin/crm/my-pulse', {}, A),
-  getStaffLeadPerformance: (from?: string | null): Promise<StaffLeadPerformance> =>
-    apiFetch(`/admin/leads/staff-performance${from ? `?from=${encodeURIComponent(from)}` : ''}`, {}, A),
   // The Dokki team's figures, computed on the server. «فريق دقي» used to derive
   // every number in the browser from the whole rounds array, so showing
   // somebody the team's performance meant handing them every attendee's name

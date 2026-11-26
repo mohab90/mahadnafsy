@@ -1,97 +1,52 @@
 import { Suspense, lazy, type ComponentProps } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { BarChart3, CalendarDays, FileText, Target, Trophy, TrendingUp } from 'lucide-react';
-import { useAccess } from '../../../hooks/useAccess';
+import { Flame, Target, TrendingUp, Users } from 'lucide-react';
 import type { SalesTarget } from '../../../types';
+import { ReportPage, TeamReport, useReportView, type ReportView } from '../../../components/reports/ReportPage';
+import { useReportRange } from './management/reportKit';
 
-const TeamHubPage = lazy(() => import('./management/TeamHubPage'));
 const CrmCoachingButton = lazy(() => import('./leads/CrmCoachingPanel').then(module => ({ default: module.CrmCoachingButton })));
 const LeadsTab = lazy(() => import('./LeadsTab'));
-const SalesHubTab = lazy(() => import('./SalesHubTab'));
-const SalesTeamTab = lazy(() => import('./SalesTeamTab'));
-const SalesReportSection = lazy(() => import('./sales-performance/SalesReportSection'));
+const SalesFollowUpsAndPosts = lazy(() => import('./sales-performance/SalesFollowUpsAndPosts'));
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type LeadsTabProps = Omit<ComponentProps<typeof LeadsTab>, 'notify' | 'performanceOnly'>;
 
 /**
- * «أداء المبيعات» — what were three screens and a tab, on one page:
+ * «فريق وتقارير المبيعات» — three views where there were five tabs and five more inside «لوحة الفريق» (25 Nov 2026, the owner: «مش عاوز يبقي فيها تابات كتير»):
  *
- *   «تاب اداء الفريق لازم يتشال من هنا ويكون صفحه لوحدة من برة القسم وادمج
- *   معاها صفحه مركز المبيعات وصفحه فريق المبيعات والتشغيل … دمج بذكاء».
- *
- * By the question each part answers, the day's first:
- *   الفريق النهارده   per rep for a day or a period: calls, the leads handed to
- *                     them (new and older, lead by lead), follow-ups, bookings,
- *                     money — the leads screen's «أداء الفريق» report
- *   الأداء والأهداف   conversion per rep against the month's target, the weekly
- *                     scorecard and the charts — the rest of that tab
- *   لوحة الفريق       the leaderboard, follow-ups and the team's posts — «مركز المبيعات»
- *   الشهر             the month's leads, conversions and revenue per rep — «فريق المبيعات والتشغيل»
- *   التقرير           the leads by status and source and the money by employee and by course — «تقارير المبيعات», removed as a page on 5 Nov 2026
- *                     (manage_sales_team, like its endpoint). The day's report («الفريق النهارده») is the team's own and is left as it is.
+ *   الفريق والأرقام       the period's cards, the day-by-day money, the top three, every rep ranked with leads, contact rate, bookings, conversion, sales,
+ *                         collected, refunds taken off (since 24 Nov), target progress, response time and overdue follow-ups; the leads by source and by
+ *                         state, and the best-selling courses. It is what «الفريق النهارده», «الشهر» (pick «الشهر»), «التقرير» and the leaderboard, team cards
+ *                         and targets of «لوحة الفريق» each showed a piece of.
+ *   الأهداف والتوزيع      each rep against the month's target with its edit, the weekly scorecard, the redistribution of idle leads and the charts (the leads
+ *                         screen's «الأداء والأهداف», unchanged).
+ *   المتابعات والتحفيز    each rep's open leads and the team's motivation posts — what «لوحة الفريق» had that is work, not figures.
  */
-const SECTIONS = [
-  { key: 'today', label: 'الفريق النهارده', icon: CalendarDays },
-  { key: 'performance', label: 'الأداء والأهداف', icon: Target },
-  { key: 'board', label: 'لوحة الفريق', icon: Trophy },
-  { key: 'month', label: 'الشهر', icon: BarChart3 },
-  { key: 'report', label: 'التقرير', icon: FileText },
-] as const;
-type SectionKey = typeof SECTIONS[number]['key'];
+const VIEWS: ReportView[] = [
+  { key: 'team', label: 'الفريق والأرقام', icon: Users },
+  { key: 'targets', label: 'الأهداف والتوزيع', icon: Target },
+  { key: 'followups', label: 'المتابعات والتحفيز', icon: Flame },
+];
 
-const fallback = (
-  <div className="flex items-center justify-center p-16">
-    <span className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-  </div>
-);
+const fallback = <div className="flex items-center justify-center p-16"><span className="h-6 w-6 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" /></div>;
 
-export default function SalesPerformancePage({ notify, salesTargets, onOpenStaffProfile, leadsTabProps }: {
+export default function SalesPerformancePage({ notify, leadsTabProps }: {
   notify: NotifyFn;
-  salesTargets: SalesTarget[];
+  salesTargets?: SalesTarget[];
   onOpenStaffProfile?: (staffId: string) => void;
   leadsTabProps: LeadsTabProps;
 }) {
-  // In the address, so a link can open a section and a reload keeps it.
-  const [params, setParams] = useSearchParams();
-  const canReport = useAccess().can('manage_sales_team');
-  const sections = SECTIONS.filter(item => item.key !== 'report' || canReport);
-  const requested = params.get('section') as SectionKey | null;
-  const section: SectionKey = sections.some(item => item.key === requested) ? requested as SectionKey : 'today';
-  const choose = (key: SectionKey) => setParams(current => {
-    const next = new URLSearchParams(current);
-    next.set('section', key);
-    return next;
-  }, { replace: true });
-
+  const period = useReportRange();
+  const { view, choose } = useReportView(VIEWS);
   return (
-    <div className="space-y-4" dir="rtl">
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-l from-indigo-600 to-violet-700 p-4 text-white">
-        <div>
-          <h2 className="flex items-center gap-2 text-xl font-bold"><TrendingUp size={22} /> فريق وتقارير المبيعات</h2>
-          <p className="mt-0.5 text-sm text-indigo-100">النهارده، الأهداف، الترتيب والشهر — كل السيلز في صفحة واحدة</p>
-        </div>
-        <Suspense fallback={null}><CrmCoachingButton notify={notify} /></Suspense>
-      </header>
-
-      <nav className="flex gap-1.5 overflow-x-auto rounded-xl bg-gray-100 p-1" role="tablist" aria-label="أقسام أداء المبيعات">
-        {sections.map(({ key, label, icon: Icon }) => (
-          <button key={key} type="button" role="tab" aria-selected={section === key} onClick={() => choose(key)}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-2 text-sm transition ${section === key
-              ? 'bg-white font-bold text-indigo-700 shadow-sm'
-              : 'text-gray-500 hover:text-gray-700'}`}>
-            <Icon size={15} /> {label}
-          </button>
-        ))}
-      </nav>
-
+    <ReportPage icon={TrendingUp} title="فريق وتقارير المبيعات" subtitle="مين باع، مين حصّل، ومين محتاج متابعة — كل السيلز في صفحة واحدة" accent="emerald"
+      period={period} showPeriod={view !== 'targets'} views={VIEWS} view={view} onView={choose}
+      actions={<Suspense fallback={null}><CrmCoachingButton notify={notify} /></Suspense>}>
       <Suspense fallback={fallback}>
-        {section === 'today' && <TeamHubPage dept="sales" />}
-        {section === 'performance' && <LeadsTab notify={notify} {...leadsTabProps} performanceOnly />}
-        {section === 'board' && <SalesHubTab notify={notify} salesTargets={salesTargets} onOpenStaffProfile={onOpenStaffProfile} />}
-        {section === 'month' && <SalesTeamTab notify={notify} salesTargets={salesTargets} onOpenStaffProfile={onOpenStaffProfile} />}
-        {section === 'report' && <SalesReportSection />}
+        {view === 'team' && <TeamReport dept="sales" period={period} />}
+        {view === 'targets' && <LeadsTab notify={notify} {...leadsTabProps} performanceOnly />}
+        {view === 'followups' && <SalesFollowUpsAndPosts notify={notify} from={period.dates.from} />}
       </Suspense>
-    </div>
+    </ReportPage>
   );
 }

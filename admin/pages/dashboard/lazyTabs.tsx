@@ -53,7 +53,6 @@ export const QuizzesTab = lazy(() => import('./tabs/QuizzesTab'));
 export const CourseWaitlistTab = lazy(() => import('./tabs/CourseWaitlistTab'));
 export const RecurringExpensesTab = lazy(() => import('./tabs/RecurringExpensesTab'));
 export const RegistrationsTab = lazy(() => import('./tabs/RegistrationsTab'));
-export const SalesHubTab = lazy(() => import('./tabs/SalesHubTab'));
 export const SalesPerformancePage = lazy(() => import('./tabs/SalesPerformancePage'));
 export const SalesTeamTab = lazy(() => import('./tabs/SalesTeamTab'));
 export const SecurityDashboardTab = lazy(() => import('./tabs/SecurityDashboardTab'));
