@@ -6,6 +6,7 @@
 const express = require('express');
 const router = express.Router();
 const logger = require('../lib/logger');
+const { hideRevenueFromSupport } = require('../lib/supportRevenue');
 const { pool, cached } = require('../lib/db');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { requireDaqqiAccess, requireDaqqiManager } = require('../lib/daqqiAccess');
@@ -41,7 +42,8 @@ router.get('/api/admin/daqqi/daily-brief', requireAuth, requireAdminOrStaff, req
 
 // «تقارير الدقي»: the figures of a period (lib/dokkiReports.js), the late clients behind «التحصيل المتأخر», and the count the badge shows.
 const dokkiGuard = [requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess];
-router.get('/api/admin/dokki/reports', ...dokkiGuard, async (req, res) => {
+// Customer service works the Dokki schedule, not its takings: the money of the period answers at 0 for it (the counts stay) — lib/supportRevenue.js.
+router.get('/api/admin/dokki/reports', ...dokkiGuard, hideRevenueFromSupport(['expectedCollection.amount', 'actualCollection.amount', 'certificates.amount', 'lateCollection.amountDue', 'lateCollection.overdueInstalmentsAmount']), async (req, res) => {
   try {
     // The expected and actual collection, the rotation and the late clients of a period: 0.7 s at production size, held 30 s per branch and period and dropped by the next write.
     const options = { tenantId: req.tenantId, branch: requestedBranch(req), period: String(req.query.period || 'week'), from: req.query.from, to: req.query.to };
