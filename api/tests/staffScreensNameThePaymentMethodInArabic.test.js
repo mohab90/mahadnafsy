@@ -23,3 +23,8 @@ test('the branch workspaces are named in Arabic by default (26 Nov 2026: «Onlin
   const { DEFAULT_BRANCH_WORKSPACES } = require('../lib/saasSettings');
   for (const workspace of DEFAULT_BRANCH_WORKSPACES) assert.match(workspace.label, /[ء-ي]/, workspace.key);
 });
+
+test('the orders list names an untitled row by its kind in Arabic («other» was printed)', () => {
+  const screen = read('admin/pages/dashboard/tabs/orders/OrdersAdminView.tsx');
+  assert.match(screen, /if \(t === 'other'\) return 'أخرى';/);
+});
