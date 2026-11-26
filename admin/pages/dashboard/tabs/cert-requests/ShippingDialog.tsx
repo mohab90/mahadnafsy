@@ -4,11 +4,12 @@ import { Loader2, Truck } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
 import { EGYPT_GOVERNORATES } from '../../../../constants/egyptGovernorates';
-import type { CertRow } from './certRequestModel';
+/** What the dialog reads of a certificate: an additional one (CertRow) or an institute one (institute-certificates/instituteCertificateRules.ts Row). */
+type Shippable = { subscriberName: string; shippingAddress?: string | null; governorate?: string | null; shippedAt?: string | null };
 
 const field = 'w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none';
 
-type Props = { row: CertRow; saving: boolean; onClose: () => void; onSave: (shipping: { address: string; governorate: string; date: string }) => void };
+type Props = { row: Shippable; saving: boolean; onClose: () => void; onSave: (shipping: { address: string; governorate: string; date: string }) => void };
 
 export function ShippingDialog({ row, saving, onClose, onSave }: Props) {
   const [address, setAddress] = useState(row.shippingAddress || '');

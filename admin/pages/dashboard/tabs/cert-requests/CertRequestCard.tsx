@@ -6,6 +6,7 @@ import { cairoDay } from '../../../../../shared/cairoDate';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 import { webLink } from '../../../../lib/webLink';
 import { missingCertData } from '../CertDataModal';
+import { EnglishNameSourceBadge } from '../../../../components/EnglishNameSourceBadge';
 import {
   branchName, cardFigures, NATIONALITIES, num, PAID_STAGES, STATUS_META, statusMetaOf, stepBack, UNPAID,
   type CertRow, type CertStatus,
@@ -80,6 +81,7 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
             <div className="flex flex-wrap gap-x-3 text-gray-800">
               <span>{row.nameAr || '—'}</span>
               {row.nameEn && <span className="text-gray-500" dir="ltr">{row.nameEn}</span>}
+              {row.nameEn && <EnglishNameSourceBadge source={row.nameEnSource} onCorrect={canManage ? onEdit : undefined} />}
             </div>
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]">

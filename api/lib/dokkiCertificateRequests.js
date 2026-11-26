@@ -15,6 +15,9 @@ const { loadItemMoney } = require('./itemMoney');
 const { completeCourse } = require('./courseCompletion');
 const { insertNotification } = require('./notification');
 const { trackOfCourseMap } = require('./trackCertificates');
+const { checkEnglishName } = require('./bookingIdentity');
+const { setClientEnglishName } = require('./clientEnglishName');
+const { nameSource } = require('./englishNameAuto');
 
 const DOKKI_BRANCH_ID = 'branch-daqqi';
 const REQUEST_SHARE = 0.8;
@@ -74,7 +77,7 @@ async function loadRound(db, { tenantId, roundId }) {
 async function roundClients(db, { tenantId, roundId }) {
   const round = await loadRound(db, { tenantId, roundId });
   const [attendees] = await db.query(
-    `SELECT a.subscriber_id, s.name, s.phone, s.client_code, a.attended_lectures FROM daqqi_attendees a
+    `SELECT a.subscriber_id, s.name, s.phone, s.client_code, s.name_en, s.name_en_source, s.name_en_auto, a.attended_lectures FROM daqqi_attendees a
        JOIN subscribers s ON s.id=a.subscriber_id AND s.tenant_id=a.tenant_id AND s.deleted_at IS NULL
       WHERE a.tenant_id=? AND a.round_id=? ORDER BY s.name`, [tenantId, roundId]);
   const [requested] = await db.query(
@@ -95,14 +98,47 @@ async function roundClients(db, { tenantId, roundId }) {
     const { trackId } = held[index];
     return {
       subscriberId: row.subscriber_id, name: row.name, phone: row.phone, clientCode: row.client_code || null, attendedLectures: Number(row.attended_lectures) || 0, ...figures.get(row.subscriber_id), trackId,
+      // The English name on the client's file, when it is one a certificate can print, and where it came from (25 Nov 2026).
+      nameEn: englishOnFile(row), nameEnSource: englishOnFile(row) ? nameSource({ nameEn: row.name_en, nameEnSource: row.name_en_source, nameEnAuto: row.name_en_auto }) : null,
       requestStatus: requestOf.get(row.subscriber_id) || (trackId && trackDone.has(`${row.subscriber_id}|${trackId}`) ? 'TRACK_ISSUED' : null),
     };
   });
   return { round: { id: round.id, code: round.code, courseId: round.course_id }, clients };
 }
 
+/** The file's English name when a certificate can print it (Latin letters, two words at least), else null. */
+function englishOnFile(row) {
+  const checked = checkEnglishName(row.name_en);
+  return checked.ok && checked.value && checked.value.includes(' ') ? checked.value : null;
+}
+
+/**
+ * «لما موظف الدقي يرفع عملاء يتعملهم شهادات معهد اكد عليه انه يملي اسماءهم بالانجليزي» (25 Nov 2026): every client asked for carries the English name the
+ * certificate prints — typed now by the branch (names[subscriberId]), or already on the file and typed by a person (a name the system translated must be confirmed:
+ * the screen offers it filled in). Returns the names typed now, or throws with every client that lacks one, each by name.
+ */
+function englishNamesForRequest(picked, names) {
+  const typed = new Map();
+  const missing = [];
+  for (const client of picked) {
+    const raw = String(names?.[client.subscriberId] ?? '').replace(/\s+/g, ' ').trim();
+    if (raw) {
+      const checked = checkEnglishName(raw);
+      if (checked.ok && checked.value && checked.value.includes(' ')) { typed.set(client.subscriberId, checked.value); continue; }
+      missing.push({ subscriberId: client.subscriberId, name: client.name, error: checked.ok ? 'اكتب الاسم بالإنجليزي كامل (اسمين على الأقل)' : checked.error });
+      continue;
+    }
+    if (client.nameEn && client.nameEnSource !== 'auto') continue;
+    missing.push({ subscriberId: client.subscriberId, name: client.name, error: client.nameEn ? 'الاسم ده ترجمة تلقائية — راجعه وأكّده' : 'الاسم بالإنجليزي ناقص' });
+  }
+  if (missing.length) {
+    throw Object.assign(fail(`اكتب اسم كل عميل بالإنجليزي زي ما هيتطبع على الشهادة (اسمين على الأقل) — ناقص: ${missing.map(item => item.name).join('، ')}`, 'ENGLISH_NAMES_REQUIRED', 400), { missing });
+  }
+  return typed;
+}
+
 /** Makes the request inside the caller's transaction: checks every client on the server, issues their digital certificates, tells customer service. */
-async function createRequest(db, { tenantId, roundId, subscriberIds, actor }) {
+async function createRequest(db, { tenantId, roundId, subscriberIds, actor, names = {} }) {
   const ids = [...new Set((subscriberIds || []).map(String).filter(Boolean))];
   if (!ids.length || ids.length > 200) throw fail('اختار عميل واحد على الأقل (لحد 200)', 'CLIENTS_REQUIRED', 400);
   const round = await loadRound(db, { tenantId, roundId });
@@ -114,6 +150,9 @@ async function createRequest(db, { tenantId, roundId, subscriberIds, actor }) {
     if (!client.eligible) throw fail(`${client.name}: دفع ${client.paid} من ${client.price} — لازم 80% على الأقل`, 'CLIENT_NOT_ELIGIBLE');
     if (client.requestStatus) throw fail(client.requestStatus === 'TRACK_ISSUED' ? `${client.name}: حاجز مسار وشهادة المسار طلعت قبل كده` : `${client.name}: شهادته اتطلبت قبل كده`, 'ALREADY_REQUESTED');
   }
+  const typedNames = englishNamesForRequest(ids.map(id => byId.get(id)), names);
+  // The names the branch typed are the clients' own from now on — every certificate of theirs prints them (lib/clientEnglishName.js).
+  for (const [subscriberId, nameEn] of typedNames) await setClientEnglishName(db, { tenantId, subscriberId, nameEn });
   const id = uuidv4();
   await db.query(
     `INSERT INTO dokki_certificate_requests (id, tenant_id, branch_id, round_id, round_code, course_id, requested_by, requested_by_name) VALUES (?,?,?,?,?,?,?,?)`,
@@ -169,4 +208,4 @@ async function wasRequestedByBranch(db, { tenantId, subscriberId, courseId }) {
   return Boolean(row);
 }
 
-module.exports = { DOKKI_BRANCH_ID, REQUEST_SHARE, STATUS_AR, STEPS, advanceRequest, createRequest, listRequests, loadRound, roundClients, wasRequestedByBranch };
+module.exports = { englishNamesForRequest, DOKKI_BRANCH_ID, REQUEST_SHARE, STATUS_AR, STEPS, advanceRequest, createRequest, listRequests, loadRound, roundClients, wasRequestedByBranch };

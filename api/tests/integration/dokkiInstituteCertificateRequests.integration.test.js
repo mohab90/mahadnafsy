@@ -79,12 +79,23 @@ test('a request holds eligible clients only, issues their certificates, tells cu
   assert.equal(short.status, 409, short.text);
   assert.equal(short.body.code, 'CLIENT_NOT_ELIGIBLE');
   assert.equal((await one('SELECT COUNT(*) AS n FROM dokki_certificate_requests WHERE tenant_id=?', [T])).n, 0, 'nothing was written');
-  const made = await app.call('POST', '/api/admin/dokki-certificate-requests', { session: dokki, body: { roundId: 'dr-dc-1', subscriberIds: ['sub-dc-a', 'sub-dc-b'] } });
+  // 25 Nov 2026, «اكد عليه انه يملي اسماءهم بالانجليزي»: every client asked for carries the English name the certificate prints — each one missing is named.
+  const nameless = await app.call('POST', '/api/admin/dokki-certificate-requests', { session: dokki, body: { roundId: 'dr-dc-1', subscriberIds: ['sub-dc-a', 'sub-dc-b'], names: { 'sub-dc-a': 'Mona' } } });
+  assert.equal(nameless.status, 400, nameless.text);
+  assert.equal(nameless.body.code, 'ENGLISH_NAMES_REQUIRED');
+  assert.deepEqual(nameless.body.missing.map(item => item.subscriberId), ['sub-dc-a', 'sub-dc-b'], 'a one-word name is no name; a missing one is listed too');
+  assert.match(nameless.body.error, /عميلة أ، عميلة ب/);
+  assert.equal((await one('SELECT COUNT(*) AS n FROM dokki_certificate_requests WHERE tenant_id=?', [T])).n, 0, 'nothing was written');
+  const made = await app.call('POST', '/api/admin/dokki-certificate-requests', { session: dokki, body: { roundId: 'dr-dc-1', subscriberIds: ['sub-dc-a', 'sub-dc-b'], names: { 'sub-dc-a': 'Mona  Ali', 'sub-dc-b': 'Hoda Samir' } } });
   assert.equal(made.status, 200, made.text);
+  const named = await one("SELECT name_en, name_en_source FROM subscribers WHERE id='sub-dc-a'");
+  assert.deepEqual([named.name_en, named.name_en_source], ['Mona Ali', 'staff'], 'the typed name is the client\'s, an employee\'s entry');
+  const listed = await app.call('GET', '/api/admin/dokki-certificate-requests/round-clients?roundId=dr-dc-1', { session: dokki });
+  assert.equal(listed.body.clients.find(client => client.subscriberId === 'sub-dc-b').nameEn, 'Hoda Samir');
   assert.equal(made.body.count, 2);
   assert.equal((await one("SELECT COUNT(*) AS n FROM course_completions WHERE tenant_id=? AND course_id='co-dc-1' AND subscriber_id IN ('sub-dc-a','sub-dc-b')", [T])).n, 2, 'their digital certificates exist');
   assert.ok((await one("SELECT COUNT(*) AS n FROM notifications WHERE tenant_id=? AND title LIKE '%شهادات معهد%'", [T])).n >= 1, 'the bell');
-  const again = await app.call('POST', '/api/admin/dokki-certificate-requests', { session: dokki, body: { roundId: 'dr-dc-1', subscriberIds: ['sub-dc-a'] } });
+  const again = await app.call('POST', '/api/admin/dokki-certificate-requests', { session: dokki, body: { roundId: 'dr-dc-1', subscriberIds: ['sub-dc-a'], names: { 'sub-dc-a': 'Mona Ali' } } });
   assert.equal(again.body.code, 'ALREADY_REQUESTED');
 });
 

@@ -30,7 +30,9 @@ const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { logFinancialAudit } = require('../lib/finance');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { checkCertificateRequestDetails } = require('../lib/certificateRequestDetails');
-const { EGYPT_GOVERNORATES, isGovernorate } = require('../lib/egyptGovernorates');
+const { EGYPT_GOVERNORATES } = require('../lib/egyptGovernorates');
+const { checkShipping } = require('../lib/certificateShipping');
+const { fillAutoEnglishNamesSoon, nameSource } = require('../lib/englishNameAuto');
 // A date the certificate states, as YYYY-MM-DD in Cairo, or null.
 const dayOf = value => (value ? dateOnlyInTimeZone(new Date(value)) : null);
 
@@ -162,38 +164,53 @@ async function auditRequests(tenantId) {
 
 // «شركة الشحن» (23 Nov 2026): the shipping company's sheet — every certificate sent to shipping (and the ones delivered or returned), with the client, the English name on the certificate,
 // the course, the address, the governorate and the day it was sent. Filtered and counted here (by state, governorate and the day sent); `all=1` is the whole match for the export.
+// 25 Nov 2026: the institute's own certificates (course_completions) sent through the shipping company are on the same sheet — `kind` says which desk a row is from,
+// so «تم التسليم» goes back to that desk. An institute certificate is on the sheet only once it carries a governorate (a Dokki request's «sent to the branch» does not).
 const SHIPPING_STATES = { shipped: ['SHIPPED'], delivered: ['DELIVERED'], returned: ['RETURNED'], all: ['SHIPPED', 'DELIVERED', 'RETURNED'] };
+const SHIPPING_SHEET_SQL = `
+  SELECT 'request' AS kind, cr.id, cr.status, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at, cr.requested_at AS opened_at,
+         cr.name_en, cr.name_ar, s.name AS subscriber_name, s.phone AS subscriber_phone, s.name_en AS client_name_en,
+         COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cr.item_title) AS course_title
+    FROM certificate_requests cr LEFT JOIN subscribers s ON s.id=cr.subscriber_id AND s.tenant_id=cr.tenant_id
+    LEFT JOIN courses c ON c.id=cr.course_id AND c.tenant_id=cr.tenant_id LEFT JOIN bundles b ON b.id=cr.bundle_id AND b.tenant_id=cr.tenant_id
+   WHERE cr.tenant_id=?
+  UNION ALL
+  SELECT 'institute' AS kind, cc.id, cc.delivery_status, cc.shipping_address, cc.shipping_governorate, cc.shipped_at, cc.delivered_at, cc.completed_at,
+         cc.cert_name_en, NULL, s.name, s.phone, s.name_en,
+         COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title)
+    FROM course_completions cc JOIN subscribers s ON s.id=cc.subscriber_id AND s.tenant_id=cc.tenant_id
+    LEFT JOIN courses c ON c.id=cc.course_id AND c.tenant_id=cc.tenant_id LEFT JOIN bundles b ON b.id=cc.course_id AND b.tenant_id=cc.tenant_id
+   WHERE cc.tenant_id=? AND cc.status='active' AND cc.deleted_at IS NULL AND cc.shipping_governorate IS NOT NULL`;
 router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
     const states = SHIPPING_STATES[String(req.query.state || 'shipped')] || SHIPPING_STATES.shipped;
-    const where = ['cr.tenant_id=?', `cr.status IN (${states.map(() => '?').join(',')})`];
-    const params = [req.tenantId, ...states];
+    const where = [`t.status IN (${states.map(() => '?').join(',')})`];
+    const params = [...states];
     const governorate = String(req.query.governorate || '').trim();
-    if (governorate) { where.push('cr.shipping_governorate = ?'); params.push(governorate); }
+    if (governorate) { where.push('t.shipping_governorate = ?'); params.push(governorate); }
     const day = /^\d{4}-\d{2}-\d{2}$/;
-    if (day.test(String(req.query.from || ''))) { where.push('cr.shipped_at >= ?'); params.push(String(req.query.from)); }
-    if (day.test(String(req.query.to || ''))) { where.push('cr.shipped_at <= ?'); params.push(String(req.query.to)); }
+    if (day.test(String(req.query.from || ''))) { where.push('t.shipped_at >= ?'); params.push(String(req.query.from)); }
+    if (day.test(String(req.query.to || ''))) { where.push('t.shipped_at <= ?'); params.push(String(req.query.to)); }
     const q = String(req.query.q || '').trim();
     if (q) {
       const like = `%${q.replace(/[%_]/g, ch => `\\${ch}`)}%`;
-      where.push('(s.name LIKE ? OR s.phone LIKE ? OR cr.name_en LIKE ? OR s.name_en LIKE ? OR cr.shipping_address LIKE ?)');
+      where.push('(t.subscriber_name LIKE ? OR t.subscriber_phone LIKE ? OR t.name_en LIKE ? OR t.client_name_en LIKE ? OR t.shipping_address LIKE ?)');
       params.push(like, like, like, like, like);
     }
     const everything = req.query.all === '1';
     const limit = everything ? 5000 : 50;
-    const joins = 'FROM certificate_requests cr LEFT JOIN subscribers s ON s.id=cr.subscriber_id AND s.tenant_id=cr.tenant_id LEFT JOIN courses c ON c.id=cr.course_id AND c.tenant_id=cr.tenant_id LEFT JOIN bundles b ON b.id=cr.bundle_id AND b.tenant_id=cr.tenant_id';
-    const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${joins} WHERE ${where.join(' AND ')}`, params);
+    const sheet = `FROM (${SHIPPING_SHEET_SQL}) t`;
+    const scope = [req.tenantId, req.tenantId];
+    const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${sheet} WHERE ${where.join(' AND ')}`, [...scope, ...params]);
     const pages = Math.max(1, Math.ceil(Number(total.n) / limit));
     const page = everything ? 1 : Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
     const [rows] = await pool.query(
-      `SELECT cr.id, cr.status, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at, cr.name_en, cr.name_ar, s.name AS subscriber_name, s.phone AS subscriber_phone, s.name_en AS client_name_en,
-              COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cr.item_title) AS course_title
-         ${joins} WHERE ${where.join(' AND ')} ORDER BY cr.shipped_at DESC, cr.requested_at DESC, cr.id LIMIT ? OFFSET ?`, [...params, limit, (page - 1) * limit]);
-    const [byState] = await pool.query("SELECT cr.status, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id=? AND cr.status IN ('SHIPPED','DELIVERED','RETURNED') GROUP BY cr.status", [req.tenantId]);
+      `SELECT t.* ${sheet} WHERE ${where.join(' AND ')} ORDER BY t.shipped_at DESC, t.opened_at DESC, t.id LIMIT ? OFFSET ?`, [...scope, ...params, limit, (page - 1) * limit]);
+    const [byState] = await pool.query(`SELECT t.status, COUNT(*) AS n ${sheet} WHERE t.status IN ('SHIPPED','DELIVERED','RETURNED') GROUP BY t.status`, scope);
     res.json({
       rows: rows.map(row => ({
-        id: row.id, state: String(row.status).toLowerCase(), clientName: row.subscriber_name || '', phone: row.subscriber_phone || '',
-        englishName: row.client_name_en || row.name_en || '', arabicName: row.name_ar || '', course: row.course_title || '',
+        id: row.id, kind: row.kind, state: String(row.status).toLowerCase(), clientName: row.subscriber_name || '', phone: row.subscriber_phone || '',
+        englishName: (row.kind === 'institute' ? row.name_en || row.client_name_en : row.client_name_en || row.name_en) || '', arabicName: row.name_ar || '', course: row.course_title || '',
         address: row.shipping_address || '', governorate: row.shipping_governorate || '', shippedAt: dayOf(row.shipped_at), deliveredAt: row.delivered_at || null,
       })),
       total: Number(total.n), page, pages, pageSize: limit, governorates: EGYPT_GOVERNORATES,
@@ -274,8 +291,9 @@ function pagedCertificateSearch(query) {
     where.push("(s.name LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ? OR cr.name_ar LIKE ? OR cr.name_en LIKE ? OR s.name_en LIKE ? OR COALESCE(NULLIF(c.title_ar, ''), c.title) LIKE ?)");
     params.push(like, like, like, like, like, like, like);
   }
-  const type = String(query.type || '').toUpperCase().replace(/[^A-Z0-9_]/g, '');
-  if (type) { where.push('cr.type = ?'); params.push(type); }
+  // 25 Nov 2026, «لما اعمل فلتر كل انواع الشهادات اقدر اعمل اكتر من واحدة مع بعض»: `types=A,B` is any of them (`type` is the one-type form screens sent before).
+  const types = [...new Set(String(query.types ?? query.type ?? '').toUpperCase().split(',').map(item => item.replace(/[^A-Z0-9_]/g, '')).filter(Boolean))].slice(0, 30);
+  if (types.length) { where.push(`cr.type IN (${types.map(() => '?').join(',')})`); params.push(...types); }
   const statuses = String(query.statuses || '').toUpperCase().split(',').filter(item => CERT_STATUSES.includes(item));
   if (statuses.length) { where.push(`cr.status IN (${statuses.map(() => '?').join(',')})`); params.push(...statuses); }
   if (PAY_STATES.includes(String(query.payState || ''))) { where.push(`(${PAY_STATE_SQL}) = ?`); params.push(String(query.payState)); }
@@ -328,6 +346,8 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
       const scope = ['cr.tenant_id=?', ...era.where]; const scopeParams = [req.tenantId, ...era.params];
       const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${joins} WHERE ${[...scope, ...search.where].join(' AND ')}`, [...scopeParams, ...search.params]);
       const [byStatus] = await pool.query(`SELECT cr.status, COUNT(*) AS n ${joins} WHERE ${scope.join(' AND ')} GROUP BY cr.status`, scopeParams);
+      // How many of each type, over the era — what the type filter shows beside each one.
+      const [byType] = await pool.query(`SELECT cr.type, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id = ?${era.where.map(clause => ` AND ${clause}`).join('')} GROUP BY cr.type`, [req.tenantId, ...era.params]);
       const [byPayState] = await pool.query(
         `SELECT ${PAY_STATE_SQL} AS state, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id = ? ${era.where.map(clause => `AND ${clause} `).join('')}AND cr.status IN ('PENDING','PRICED') GROUP BY state`, [req.tenantId, ...era.params]);
       const [owners] = await pool.query(`SELECT DISTINCT COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner ${joins} WHERE ${scope.join(' AND ')} LIMIT 200`, scopeParams);
@@ -336,15 +356,15 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
       const pages = Math.max(1, Math.ceil(Number(total.n) / CERT_PAGE_SIZE));
       const page = Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
       offset = (page - 1) * CERT_PAGE_SIZE;
-      paging = { total: Number(total.n), page, pages, pageSize: CERT_PAGE_SIZE, counts: Object.fromEntries([...byStatus.map(row => [String(row.status).toLowerCase(), Number(row.n)]), ...byPayState.map(row => [`pay_${row.state}`, Number(row.n)])]), owners: owners.map(row => row.owner).filter(Boolean).sort(), branches: branches.map(row => row.branch).filter(Boolean), otherEraCount: Number(otherEra[0].n), finished: { fee: finished.fee.length, both: finished.both.length } };
+      paging = { total: Number(total.n), page, pages, pageSize: CERT_PAGE_SIZE, counts: Object.fromEntries([...byStatus.map(row => [String(row.status).toLowerCase(), Number(row.n)]), ...byPayState.map(row => [`pay_${row.state}`, Number(row.n)])]), owners: owners.map(row => row.owner).filter(Boolean).sort(), branches: branches.map(row => row.branch).filter(Boolean), otherEraCount: Number(otherEra[0].n), typeCounts: Object.fromEntries(byType.map(row => [String(row.type || '').toLowerCase(), Number(row.n)])), finished: { fee: finished.fee.length, both: finished.both.length } };
     }
     const [rows] = await pool.query(
-      `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.type, cr.custom_name, cr.name_ar, cr.name_en, cr.nationality,
+      `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.type, cr.custom_name, cr.name_ar, cr.name_en, cr.name_en_source, cr.nationality,
               cr.id_number, cr.status, cr.price, cr.paid_amount, cr.currency, cr.note, cr.admin_note,
               cr.collection_party, cr.requested_at, cr.issued_at, cr.course_start_date, cr.course_end_date,
               cr.warehouse_at, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at,
               s.name AS subscriber_name, s.phone AS subscriber_phone, s.client_code, s.branch,
-              s.name_en AS client_name_en, s.national_id AS client_national_id,
+              s.name_en AS client_name_en, s.name_en_source AS client_name_en_source, s.name_en_auto AS client_name_en_auto, s.national_id AS client_national_id,
               s.personal_photo_url, s.id_photo_url,
               -- The dates the certificate states, until the desk types them: the
               -- client's Dokki round, else their enrolment; the end, when it is recorded.
@@ -408,6 +428,8 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         customName: row.custom_name || null,
         nameAr: row.name_ar || null,
         nameEn: row.client_name_en || row.name_en || null,
+        // «ترجمة تلقائية» / «إدخال موظف» / «طلب العميل» beside the name (lib/englishNameAuto.js); null = from before the source was kept.
+        nameEnSource: nameSource({ nameEn: row.client_name_en, nameEnSource: row.client_name_en_source, nameEnAuto: row.client_name_en_auto, requestNameEn: row.name_en, requestNameEnSource: row.name_en_source }),
         nationality: row.nationality ? String(row.nationality).toLowerCase() : null,
         idNumber: row.id_number || row.client_national_id || null,
         // The Drive links of the pictures asked for with the certificate (api/lib/googleDrive.js).
@@ -447,6 +469,11 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         deliveredAt: row.delivered_at || null,
       };
     });
+    // A client on this page with no English name gets one made in the background (the list after shows it, marked «ترجمة تلقائية»).
+    if (paging) {
+      const unnamed = items.filter(item => !item.nameEn && item.subscriberId).map(item => item.subscriberId);
+      if (unnamed.length) fillAutoEnglishNamesSoon(pool, { tenantId: req.tenantId, subscriberIds: unnamed });
+    }
     res.json(paging ? { rows: items, ...paging } : items);
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
@@ -677,7 +704,7 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     if (nationality && !CERT_NATS.includes(nationality)) return res.status(400).json({ error: 'Invalid nationality' });
     // A request an employee opens (a sales rep, a collection officer, the Dokki desk) carries the client's name in English and the course's start and end dates (23 Nov 2026):
     // the English name typed here, else the one already on the client's file.
-    const [[holder]] = await pool.query('SELECT name_en FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
+    const [[holder]] = await pool.query('SELECT name_en, name_en_source, name_en_auto FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
     const details = checkCertificateRequestDetails({ nameEn: b.nameEn || holder?.name_en, startDate: b.courseStartDate, endDate: b.courseEndDate });
     if (!details.ok) return res.status(400).json({ error: details.error, code: details.code });
 
@@ -741,14 +768,17 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     const nameForRequest = b.nameAr || certificateNameOf((await conn.query('SELECT name FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]))[0][0]?.name);
     await withFreshCode(code => conn.query(
       `INSERT INTO certificate_requests
-         (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, nationality,
+         (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, name_en_source, nationality,
           id_number, status, price, paid_amount, currency, note, tenant_id, requested_at, course_start_date, course_end_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW(), ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW(), ?, ?)`,
       [requestId, code, subscriberId, track ? null : courseId, track, type, b.customName || null,
         nameForRequest,
-        details.nameEn,
+        details.nameEn, b.nameEn ? 'staff' : holder?.name_en_source || null,
        nationality, b.idNumber || null, initialStatus, finalPrice, finalCurrency, b.note || null, req.tenantId, details.startDate, details.endDate]
     ));
+    // 25 Nov 2026: the name the employee typed is the client's, over none or over the system's own translation (lib/englishNameAuto.js) — never over another typed one.
+    const holderIsAuto = holder?.name_en_source === 'auto' && holder?.name_en && holder.name_en === holder.name_en_auto;
+    if (b.nameEn && (!isEnglish(holder?.name_en) || holderIsAuto)) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId, nameEn: details.nameEn });
     await conn.commit();
     conn.release();
     conn = null;
@@ -876,18 +906,12 @@ router.patch('/api/admin/certificate-requests/:id',
     const sets = ['status=?'];
     const params = [normalizedStatus];
     // «في الشحن» (23 Nov 2026): the client's detailed address, the governorate (one of Egypt's 27) and the day it was sent — taken here, kept on the request, and the client is on the shipping
-    // company's sheet from then. A request that already holds them (stepping back and forward again) needs none repeated.
-    const shippingRefusal = (message, code) => ({ status: 400, body: { error: message, code } });
+    // company's sheet from then. The rule is lib/certificateShipping.js, shared with the institute certificates' desk.
     let refused = null;
     if (normalizedStatus === 'SHIPPED') {
-      const address = sanitize(String(shipping.address ?? request.shipping_address ?? ''), 1000).trim();
-      const governorate = String(shipping.governorate ?? request.shipping_governorate ?? '').trim();
-      const today = dateOnlyInTimeZone();
-      const sentOn = String(shipping.date || dayOf(request.shipped_at) || today).slice(0, 10);
-      if (address.length < 8) refused = shippingRefusal('اكتب عنوان العميل بالتفصيل (الشارع والمنطقة) — مطلوب علشان الشحن', 'SHIPPING_ADDRESS_REQUIRED');
-      else if (!isGovernorate(governorate)) refused = shippingRefusal('اختار المحافظة من القايمة', 'SHIPPING_GOVERNORATE_REQUIRED');
-      else if (!/^\d{4}-\d{2}-\d{2}$/.test(sentOn) || Number.isNaN(new Date(`${sentOn}T00:00:00Z`).getTime()) || sentOn > today) refused = shippingRefusal('تاريخ الشحن مش صحيح (مينفعش يكون بعد النهارده)', 'SHIPPING_DATE_INVALID');
-      else { sets.push('shipping_address=?', 'shipping_governorate=?', 'shipped_at=?'); params.push(address, governorate, sentOn); }
+      const checked = checkShipping(shipping, { address: request.shipping_address, governorate: request.shipping_governorate, day: dayOf(request.shipped_at) }, dateOnlyInTimeZone());
+      if (!checked.ok) refused = { status: 400, body: { error: checked.error, code: checked.code } };
+      else { sets.push('shipping_address=?', 'shipping_governorate=?', 'shipped_at=?'); params.push(checked.address, checked.governorate, checked.sentOn); }
     }
     if (refused) {
       await conn.rollback();
@@ -1089,9 +1113,9 @@ router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
     const requestId = require('crypto').randomUUID();
     await withFreshCode(code => pool.query(
       `INSERT INTO certificate_requests
-         (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, nationality, id_number, status, price, currency, note, tenant_id, requested_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [requestId, code, sub.id, track ? null : b.courseId, track, type, b.customName || null, b.nameAr || certificateNameOf(sub.name), b.nameEn || null,
+         (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, name_en_source, nationality, id_number, status, price, currency, note, tenant_id, requested_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      [requestId, code, sub.id, track ? null : b.courseId, track, type, b.customName || null, b.nameAr || certificateNameOf(sub.name), b.nameEn || null, b.nameEn ? 'client' : null,
        nationality, b.idNumber || null, status, price, currency,
        // Say so on the row when the country could not be resolved, so the admin
        // pricing a PENDING request knows this one was priced by nationality

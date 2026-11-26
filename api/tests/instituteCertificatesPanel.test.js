@@ -62,16 +62,23 @@ test('the list is asked for with only the filters that are set', { skip }, () =>
   const { certificatesQuery } = hook.module;
   assert.equal(certificatesQuery({ page: 1 }), 'page=1');
   assert.equal(certificatesQuery({ page: 3, q: 'منى', stage: 'READY', branch: '', printed: 'no', downloaded: 'yes' }), 'page=3&q=%D9%85%D9%86%D9%89&stage=READY&printed=no&downloaded=yes');
+  // «شهادات المعهد للدقي» (25 Nov 2026): the Dokki list asks with its scope and the round chosen; the online one never sends a round.
+  assert.equal(certificatesQuery({ page: 1, scope: 'dokki', round: 'dr-1' }), 'page=1&scope=dokki&round=dr-1');
+  assert.equal(certificatesQuery({ page: 1, scope: 'online', round: 'dr-1' }), 'page=1');
 });
 
 test('a ready row offers print, full design and WhatsApp; one with something missing says what and opens the edit instead', { skip: skip || !rowView }, () => {
   const { InstituteCertificateRow } = rowView.module;
   const draw = props => rowView.markup(rowView.React.createElement('table', null, rowView.React.createElement('tbody', null,
-    rowView.React.createElement(InstituteCertificateRow, { selected: false, busy: false, onToggle() {}, onMove() {}, onPrinted() {}, onEdit() {}, onOpenClient() {}, ...props }))));
+    rowView.React.createElement(InstituteCertificateRow, { selected: false, busy: false, onToggle() {}, onMove() {}, onShip() {}, onPrinted() {}, onEdit() {}, onOpenClient() {}, ...props }))));
   const ready = draw({ row: row() });
   assert.match(ready, /منى أحمد/); assert.match(ready, /Family Counselling/); assert.match(ready, /wa\.me\//); assert.match(ready, /MHD-0001/);
   assert.match(ready, /لسه ما اتطبعتش من الشركة/); assert.match(ready, /العميل لسه منزّلهاش/); assert.doesNotMatch(ready, /ناقص:/);
-  for (const label of ['جاهزة', 'اتطبعت', 'في الفرع', 'اتشحنت', 'العميل استلم', 'مرتجع']) assert.match(ready, new RegExp(label));
+  for (const label of ['جاهزة', 'اتطبعت', 'في الفرع', 'في الشحن', 'العميل استلم', 'مرتجع']) assert.match(ready, new RegExp(label));
+  assert.match(ready, /data-testid="institute-ship"/, '«في الشحن» beside every online institute certificate (25 Nov 2026)');
+  assert.doesNotMatch(ready, /شركة الشحن ·/, 'no shipping line before it is sent');
+  const shipped = draw({ row: row({ status: 'SHIPPED', governorate: 'الجيزة', shippedAt: '2026-11-25', shippingAddress: '14 شارع التحرير' }) });
+  assert.match(shipped, /شركة الشحن · الجيزة · 2026-11-25/);
   const missing = draw({ row: row({ missing: ['المدة', 'المحاضر'] }) });
   assert.match(missing, /ناقص: المدة، المحاضر — اضغط «تعديل» وكمّله/);
   assert.doesNotMatch(missing, /wa\.me\//, 'a certificate that is not ready is not shared');

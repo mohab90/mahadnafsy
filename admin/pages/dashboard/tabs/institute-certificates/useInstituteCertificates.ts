@@ -5,11 +5,17 @@ import { normBranchKey } from '../../../unified-client/constants';
 import { afterPrint, type Row, type Stage } from './instituteCertificateRules';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
-type Reply = { rows: Row[]; total: number; pages: number; counts: { all: number; downloaded: number; printed: number; byStage: Record<string, number> }; branches: string[] };
+type Shipping = { address: string; governorate: string; date: string };
+/** «شهادات المعهد للدقي»: a round that holds certificates, how many in all and how many the filters set leave ('none' = no Dokki round found). */
+export type RoundGroup = { id: string; code: string; courseTitle: string; startDate: string | null; count: number; shown: number };
+export type Scope = 'online' | 'dokki';
+type Reply = { rows: Row[]; total: number; pages: number; counts: { all: number; downloaded: number; printed: number; byStage: Record<string, number> }; branches: string[]; rounds?: RoundGroup[] };
 
 /** The query string of one page of the list: the server filters, searches and counts over everything, fifty a page. */
-export const certificatesQuery = (filters: { page: number; q?: string; stage?: string; branch?: string; printed?: string; downloaded?: string }): string => {
+export const certificatesQuery = (filters: { page: number; scope?: Scope; round?: string; q?: string; stage?: string; branch?: string; printed?: string; downloaded?: string }): string => {
   const params = new URLSearchParams({ page: String(filters.page) });
+  if (filters.scope === 'dokki') params.set('scope', 'dokki');
+  if (filters.scope === 'dokki' && filters.round) params.set('round', filters.round);
   if (filters.q) params.set('q', filters.q);
   if (filters.stage) params.set('stage', filters.stage);
   if (filters.branch) params.set('branch', filters.branch);
@@ -19,37 +25,42 @@ export const certificatesQuery = (filters: { page: number; q?: string; stage?: s
 };
 
 /** The data and the actions of «شهادات المعهد»: the page, its filters and counts, the sync, the stage change and the print mark. */
-export function useInstituteCertificates(notify: Notify) {
+export function useInstituteCertificates(notify: Notify, scope: Scope = 'online') {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [busy, setBusy] = useState('');
   // Remembered for the browser tab: a save or a return to the screen keeps the search, the filters and the page (lib/rememberedState.ts).
-  const [query, setQuery] = useRememberedState('instituteCerts.search', '');
-  const [stage, setStage] = useRememberedState('instituteCerts.stage', '');
-  const [branch, setBranch] = useRememberedState('instituteCerts.branch', '');
-  const [downloaded, setDownloaded] = useRememberedState('instituteCerts.downloaded', '');
-  const [printed, setPrinted] = useRememberedState('instituteCerts.printed', '');
+  // Each list keeps its own: the online one as before, the Dokki one under its own keys.
+  const key = scope === 'dokki' ? 'dokkiInstituteCerts' : 'instituteCerts';
+  const [query, setQuery] = useRememberedState(`${key}.search`, '');
+  const [stage, setStage] = useRememberedState(`${key}.stage`, '');
+  const [branch, setBranch] = useRememberedState(`${key}.branch`, '');
+  const [downloaded, setDownloaded] = useRememberedState(`${key}.downloaded`, '');
+  const [printed, setPrinted] = useRememberedState(`${key}.printed`, '');
+  const [round, setRound] = useRememberedState(`${key}.round`, '');
+  const [rounds, setRounds] = useState<RoundGroup[]>([]);
   const [paging, setPaging] = useState({ total: 0, pages: 1 });
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [serverBranches, setServerBranches] = useState<string[]>([]);
   const [searchText, setSearchText] = useState(() => query.trim());
   useEffect(() => { const timer = setTimeout(() => setSearchText(query.trim()), 300); return () => clearTimeout(timer); }, [query]);
   // A new search or filter starts at the first page; a save keeps the page that was open.
-  const [page, setPage] = useRememberedPage('instituteCerts.page', [searchText, stage, branch, downloaded, printed].join('|'), 1);
+  const [page, setPage] = useRememberedPage(`${key}.page`, [searchText, stage, branch, downloaded, printed, round].join('|'), 1);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const reply = await mysqlAdmin.adminGet<Reply>(`/admin/institute-certificates?${certificatesQuery({ page, q: searchText, stage, branch, printed, downloaded })}`);
+      const reply = await mysqlAdmin.adminGet<Reply>(`/admin/institute-certificates?${certificatesQuery({ page, scope, round, q: searchText, stage, branch, printed, downloaded })}`);
       setRows(Array.isArray(reply.rows) ? reply.rows : []);
       setPaging({ total: reply.total, pages: reply.pages });
       setCounts({ all: reply.counts.all, downloaded: reply.counts.downloaded, printed: reply.counts.printed, ...reply.counts.byStage });
       setServerBranches(reply.branches || []);
+      setRounds(reply.rounds || []);
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل شهادات المعهد');
     } finally { setLoading(false); }
-  }, [notify, page, searchText, stage, branch, printed, downloaded]);
+  }, [notify, page, scope, round, searchText, stage, branch, printed, downloaded]);
   useEffect(() => { void load(); }, [load]);
 
   const sync = async () => {
@@ -63,13 +74,19 @@ export function useInstituteCertificates(notify: Notify) {
     } finally { setSyncing(false); }
   };
 
-  const move = async (row: Row, next: Stage) => {
+  /** A stage change; «في الشحن» carries the address, the governorate and the day (the server refuses it without them). True when the server took it. */
+  const move = async (row: Row, next: Stage, shipping?: Shipping): Promise<boolean> => {
     setBusy(row.id);
     try {
-      await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: next });
-      setRows(current => current.map(item => (item.id === row.id ? { ...item, status: next } : item)));
+      await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: next, ...(shipping ? { shipping } : {}) });
+      setRows(current => current.map(item => (item.id === row.id
+        ? { ...item, status: next, ...(shipping ? { shippingAddress: shipping.address, governorate: shipping.governorate, shippedAt: shipping.date } : {}) }
+        : item)));
+      if (shipping) notify('success', `${row.subscriberName}: في الشحن — ظهر في شيت «شركة الشحن»`);
+      return true;
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تغيير الحالة');
+      return false;
     } finally { setBusy(''); }
   };
 
@@ -82,11 +99,26 @@ export function useInstituteCertificates(notify: Notify) {
     } catch { /* the print is already open; the mark can be missed, the paper cannot */ }
   };
 
+  // «ترجمة الأسماء الناقصة» (25 Nov 2026): the server makes an English name for the clients on this page who have none (AI, else its table), marked «ترجمة تلقائية».
+  const [naming, setNaming] = useState(false);
+  const autoNames = async () => {
+    const ids = [...new Set(rows.filter(row => !row.printed?.name).map(row => row.subscriberId))];
+    if (!ids.length) return;
+    setNaming(true);
+    try {
+      const result = await mysqlAdmin.adminPost<{ filled: number }>('/admin/certificate-names/auto', { subscriberIds: ids });
+      notify(result.filled ? 'success' : 'info', result.filled ? `اتترجم ${result.filled} اسم — راجعهم (عليهم علامة «ترجمة تلقائية»)` : 'مفيش أسماء ناقصة تتترجم دلوقتي — اللي اتترجم عليه علامة «ترجمة تلقائية»');
+      await load();
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر ترجمة الأسماء');
+    } finally { setNaming(false); }
+  };
+
   const branches = useMemo(() => [...new Set(serverBranches.map(key => normBranchKey(key || '')).filter(Boolean))], [serverBranches]);
 
   return {
-    rows, loading, syncing, busy, counts, branches, page, setPage, paging,
-    filters: { query, setQuery, stage, setStage, branch, setBranch, downloaded, setDownloaded, printed, setPrinted },
-    load, sync, move, markPrinted,
+    rows, loading, syncing, busy, counts, branches, rounds, page, setPage, paging,
+    filters: { query, setQuery, stage, setStage, branch, setBranch, downloaded, setDownloaded, printed, setPrinted, round, setRound },
+    load, sync, move, markPrinted, autoNames, naming,
   };
 }

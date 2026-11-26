@@ -297,7 +297,10 @@ function scheduleAccountLinking() {
 function scheduleAutoCertificateSweep() {
   const { runAutoCertificateSweep } = require('../../lib/autoCertificate');
   const { sweepInstituteCertificates } = require('../../lib/instituteCertificates');
-  const sweep = tenantId => runAutoCertificateSweep(tenantId).then(() => sweepInstituteCertificates(tenantId));
+  const { fillAutoEnglishNames } = require('../../lib/englishNameAuto');
+  // 25 Nov 2026: then an English name for every certificate holder who has none (lib/englishNameAuto.js).
+  const sweep = tenantId => runAutoCertificateSweep(tenantId).then(() => sweepInstituteCertificates(tenantId))
+    .then(() => fillAutoEnglishNames(pool, { tenantId })).catch(error => logger.warn('[auto-certificate] sweep failed', error.message));
   setTimeout(() => {
     forEachActiveTenant(sweep);
     setInterval(() => forEachActiveTenant(sweep), 60 * 60 * 1000).unref?.();

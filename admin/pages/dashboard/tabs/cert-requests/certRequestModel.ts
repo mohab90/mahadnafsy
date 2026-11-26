@@ -15,6 +15,8 @@ export type CertRow = {
   id: string; subscriberId: string | null; subscriberName: string; subscriberPhone: string; clientCode: string | null;
   branch: string | null; ownerName: string | null; courseId: string | null; courseTitle: string | null;
   type: string; customName: string | null; nameAr: string | null; nameEn: string | null; nationality: string | null;
+  /** Where nameEn came from (25 Nov 2026): the system's translation, an employee, or the client; null = from before it was kept. */
+  nameEnSource?: 'auto' | 'staff' | 'client' | null;
   idNumber: string | null; status: CertStatus; price: number | null; paid: number; remaining: number | null;
   /** Where an unpaid request's money stands (the server, from its payments); null once paid. */
   payState?: PayState | null;
@@ -43,7 +45,16 @@ export type CertRequestsReply = {
   counts: Record<string, number>; owners: string[]; branches: string[];
   /** «خلص فلوس الشهادة» / «خلص الشهادة والكورس»: how many, over every request of the era. */
   finished?: { fee: number; both: number };
+  /** How many requests of each type (lower-case key) the era holds: the type filter's counts. */
+  typeCounts?: Record<string, number>;
 };
+
+/**
+ * The type filter (25 Nov 2026, «اقدر اعمل اكتر من واحدة مع بعض»): several types at once, remembered as one text — 'all' (or empty) for every type, else the keys joined
+ * with commas — so the remembered value of a single type from before still reads as that type.
+ */
+export const typesOfFilter = (value: string): string[] => (value && value !== 'all' ? [...new Set(value.split(',').map(item => item.trim()).filter(Boolean))] : []);
+export const filterOfTypes = (types: Iterable<string>): string => [...types].join(',') || 'all';
 
 /** The two quick filters by money finished: the certificate's fee, or the fee and the course. */
 export type FinishedFilter = '' | 'fee' | 'both';
@@ -109,7 +120,8 @@ export const branchName = (branch: string | null) => (branch ? branchLabels[norm
 export function requestQuery(args: { page: number; era: 'old' | 'new'; searchText: string; type: string; status: string; branch: string; owner: string; party: string; done?: FinishedFilter }): URLSearchParams {
   const params = new URLSearchParams({ page: String(args.page), era: args.era });
   if (args.searchText) params.set('q', args.searchText);
-  if (args.type !== 'all') params.set('type', args.type);
+  const types = typesOfFilter(args.type);
+  if (types.length) params.set('types', types.join(','));
   const filter = STATUS_FILTERS.find(item => item.key === args.status);
   if (args.status !== 'all') params.set('statuses', (filter?.match || [args.status]).join(','));
   if (filter?.payState) params.set('payState', filter.payState);
@@ -122,7 +134,7 @@ export function requestQuery(args: { page: number; era: 'old' | 'new'; searchTex
 
 /** Whether any filter is set, so the empty list says «no results» rather than «no requests yet». */
 export const hasActiveFilters = (f: { search: string; type: string; status: string; branch: string; owner: string; party: string }): boolean =>
-  Boolean(f.search || f.type !== 'all' || f.status !== 'all' || f.branch || f.owner || f.party);
+  Boolean(f.search || typesOfFilter(f.type).length || f.status !== 'all' || f.branch || f.owner || f.party);
 
 /** The branches the filter offers: the server's, as their canonical keys, once each. */
 export const branchesOf = (serverBranches: string[]): string[] => [...new Set(serverBranches.map(key => normBranchKey(key)).filter(Boolean))];

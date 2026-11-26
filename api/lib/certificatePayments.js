@@ -87,7 +87,7 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
     // it one. A payment not marked as an instalment is the whole of it, and is its price.
     const isInstallment = Boolean(Number(payment.is_installment) || payment.isInstallment === true);
     // The client's own nationality prices it and is kept on the request, so the price list is read the same way afterwards.
-    const [[client]] = await db.query('SELECT name, name_en, nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [payment.subscriber_id, tenantId]).catch(() => [[]]);
+    const [[client]] = await db.query('SELECT name, name_en, name_en_source, name_en_auto, nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [payment.subscriber_id, tenantId]).catch(() => [[]]);
     const nationality = client?.nationality || null;
     // A request opened by an EMPLOYEE (17 Nov 2026, the owner): the certificate prints in English, so the client's English name is required — typed here, or already on the
     // client's file — and the request says which course (or track) it is for. A request opened by the system (an old payment, the client's own proof) is not held to it.
@@ -127,7 +127,13 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
       ]
     ));
     // The name goes to the client's file too when it has none, as the certificate form does.
-    if (nameEn && !isEnglish(client?.name_en)) await db.query("UPDATE subscribers SET name_en=? WHERE id=? AND tenant_id=? AND (name_en IS NULL OR name_en='')", [nameEn, payment.subscriber_id, tenantId]);
+    // The file takes the name when it has none, or only the one the system made (25 Nov 2026: a name an employee typed beats the system's translation).
+    const fileIsAuto = client?.name_en_source === 'auto' && client?.name_en && client.name_en === client.name_en_auto;
+    if (nameEn && (!isEnglish(client?.name_en) || (fileIsAuto && certificateName(payment.name_en)))) {
+      await db.query(
+        "UPDATE subscribers SET name_en=?, name_en_source='staff', name_en_auto=NULL WHERE id=? AND tenant_id=? AND (name_en IS NULL OR name_en='' OR (name_en_source='auto' AND name_en=name_en_auto))",
+        [nameEn, payment.subscriber_id, tenantId]);
+    }
   }
 
   return requestId;

@@ -75,6 +75,10 @@ export default function CertRequestsTab({
   const desk = useCertRequests({ notify, innerTab, certSearch, certTypeFilter, certStatusFilter });
   const { rows, loading, busyId, page, setPage, paging, era, load, editing, setEditing } = desk;
 
+  // The type filter offers the types on the price list and any other type a request of this era carries (a type taken off the list still has its requests).
+  const filterTypes = [...certCatalog.types, ...Object.keys(desk.typeCounts)
+    .filter(key => key && !certCatalog.types.some(type => type.key.toLowerCase() === key))
+    .map(key => ({ key, label: certCatalog.label(key) }))];
   const picker = useRowPicker(rows);
   const downloadExcel = async () => {
     const chosen = picker.chosen.length ? picker.chosen : rows;
@@ -99,7 +103,10 @@ export default function CertRequestsTab({
         ))}
       </div>
 
-      {innerTab === 'shipping' ? <ShippingSheetPanel notify={notify} /> : innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'dokki' ? <DokkiCertificateRequestsPanel notify={notify} mode="service" /> : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : (<>
+      {innerTab === 'shipping' ? <ShippingSheetPanel notify={notify} /> : innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'dokki' ? (
+        // 25 Nov 2026: the Dokki clients' certificates in the online list's design, round by round; the branch's requests to move step by step under it.
+        <div className="space-y-6"><InstituteCertificatesPanel notify={notify} scope="dokki" /><DokkiCertificateRequestsPanel notify={notify} mode="service" /></div>
+      ) : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : (<>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-bold text-gray-900 flex items-center gap-2">
             <Star size={18} className="text-amber-500" /> طلبات الشهادات
@@ -121,7 +128,7 @@ export default function CertRequestsTab({
 
         <CertRequestFilters
           search={certSearch} onSearch={setCertSearch}
-          type={certTypeFilter} onType={setCertTypeFilter} types={certCatalog.types}
+          type={certTypeFilter} onType={setCertTypeFilter} types={filterTypes} typeCounts={desk.typeCounts}
           status={certStatusFilter} onStatus={setCertStatusFilter} everything={desk.everything} countOf={desk.countOf}
           branch={desk.branchFilter} onBranch={desk.setBranchFilter} branches={desk.branches}
           owner={desk.ownerFilter} onOwner={desk.setOwnerFilter} owners={desk.owners}

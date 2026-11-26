@@ -6957,3 +6957,25 @@ CREATE TABLE `bonus_adjustments` (
   KEY `idx_bonus_adj_month` (`tenant_id`,`for_year`,`for_month`,`revoked_at`),
   KEY `idx_bonus_adj_payment` (`tenant_id`,`payment_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 25 Nov 2026 (migration 450): a deleted pre-2026 institute certificate's (client, course), skipped by the hourly sweep.
+CREATE TABLE purged_institute_certificates (
+  tenant_id varchar(64) NOT NULL,
+  subscriber_id varchar(36) NOT NULL,
+  course_id varchar(36) NOT NULL,
+  certificate_code varchar(50) NULL DEFAULT NULL,
+  completed_at datetime NULL DEFAULT NULL,
+  purged_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  purged_by varchar(120) NULL DEFAULT NULL,
+  PRIMARY KEY (tenant_id, subscriber_id, course_id),
+  KEY idx_purged_institute_code (certificate_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 25 Nov 2026 (migration 451): what the AI answered for an Arabic name, asked once.
+CREATE TABLE english_name_translations (
+  name_ar_key varchar(191) NOT NULL,
+  name_en varchar(300) NOT NULL,
+  method varchar(10) NOT NULL DEFAULT 'ai',
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (name_ar_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

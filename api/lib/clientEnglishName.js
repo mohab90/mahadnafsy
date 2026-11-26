@@ -5,12 +5,17 @@
 // a name corrected later stayed wrong on the copies. Now whoever types it sets it here, and every copy of that client follows; the reads prefer the client's
 // (lib/certificateEnglish.js, lib/certificateVerification.js, routes/certificates.js).
 
-/** Sets the client's English name and makes every certificate of theirs carry it. Runs inside the caller's transaction. */
-async function setClientEnglishName(db, { tenantId, subscriberId, nameEn }) {
+/**
+ * Sets the client's English name and makes every certificate of theirs carry it. Runs inside the caller's transaction.
+ * source (25 Nov 2026, migration 451): who typed it — 'staff' (an employee, the default: every path here is a staff screen) or 'client'. A name the system made
+ * (lib/englishNameAuto.js) is written there, not here; one typed here over it is the typist's.
+ */
+async function setClientEnglishName(db, { tenantId, subscriberId, nameEn, source = 'staff' }) {
   const name = String(nameEn ?? '').replace(/\s+/g, ' ').trim();
   if (!subscriberId || !name) return false;
-  await db.query('UPDATE subscribers SET name_en=? WHERE id=? AND tenant_id=?', [name, subscriberId, tenantId]);
-  await db.query('UPDATE certificate_requests SET name_en=? WHERE tenant_id=? AND subscriber_id=?', [name, tenantId, subscriberId]);
+  const who = source === 'client' ? 'client' : 'staff';
+  await db.query('UPDATE subscribers SET name_en=?, name_en_source=?, name_en_auto=NULL WHERE id=? AND tenant_id=?', [name, who, subscriberId, tenantId]);
+  await db.query('UPDATE certificate_requests SET name_en=?, name_en_source=? WHERE tenant_id=? AND subscriber_id=?', [name, who, tenantId, subscriberId]);
   // A name typed on one issued certificate is no longer a second spelling of the same person.
   await db.query('UPDATE course_completions SET cert_name_en=NULL WHERE tenant_id=? AND subscriber_id=? AND cert_name_en IS NOT NULL', [tenantId, subscriberId]);
   return true;

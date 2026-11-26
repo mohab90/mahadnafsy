@@ -1,16 +1,17 @@
-import { Download, ExternalLink, FileText, Pencil, Printer, Share2 } from 'lucide-react';
+import { Download, ExternalLink, FileText, Pencil, Printer, Share2, Truck } from 'lucide-react';
 import { waLink } from '../../../../lib/whatsappLink';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { branchLabels, normBranchKey } from '../../../unified-client/constants';
 import { SITE, certificateUrl, formPrintUrl } from '../../../../lib/certificateForm';
+import { EnglishNameSourceBadge } from '../../../../components/EnglishNameSourceBadge';
 import { STAGES, downloadedLine, isEdited, isReady, printedLine, shareText, type Row, type Stage } from './instituteCertificateRules';
 
 const iconBtn = 'inline-flex h-7 w-7 items-center justify-center rounded-md transition';
 
 /** One certificate of «شهادات المعهد»: who, what prints, where it stands, and the six things the desk does with it. The state is the caller's. */
-export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove, onPrinted, onEdit, onOpenClient }: {
+export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove, onShip, onPrinted, onEdit, onOpenClient }: {
   row: Row; selected: boolean; busy: boolean;
-  onToggle: () => void; onMove: (next: Stage) => void; onPrinted: (mode: 'full' | 'form') => void; onEdit: () => void; onOpenClient: () => void;
+  onToggle: () => void; onMove: (next: Stage) => void; onShip: () => void; onPrinted: (mode: 'full' | 'form') => void; onEdit: () => void; onOpenClient: () => void;
 }) {
   const share = waLink(row.phone, shareText(row));
   const ready = isReady(row);
@@ -29,7 +30,12 @@ export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove,
           </td>
           <td className="px-2 py-2">
             <div className="break-words text-[11px] font-bold leading-snug text-indigo-700">{row.isTrack ? '🧭 مسار: ' : ''}{row.courseTitle}</div>
-            {row.printed?.name ? <div dir="ltr" className="break-words text-right font-bold text-gray-800">{row.printed.name}</div> : null}
+            {row.printed?.name ? (
+              <div className="flex flex-wrap items-center gap-1">
+                <span dir="ltr" className="break-words font-bold text-gray-800">{row.printed.name}</span>
+                <EnglishNameSourceBadge source={row.nameEnSource} onCorrect={onEdit} />
+              </div>
+            ) : null}
             {row.courseTitleEn && (
               <div dir="ltr" className="break-words text-right text-[11px] text-gray-500">{row.courseTitleEn}{row.printed?.duration ? ` · ${row.printed.duration}` : ''}</div>
             )}
@@ -44,11 +50,17 @@ export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove,
             )}
           </td>
           <td className="px-2 py-2">
-            <select value={row.status} disabled={busy} onChange={event => onMove(event.target.value as Stage)}
+            {/* «في الشحن» needs the address and the governorate: choosing it opens the shipping dialog instead of moving at once. */}
+            <select value={row.status} disabled={busy} onChange={event => (event.target.value === 'SHIPPED' ? onShip() : onMove(event.target.value as Stage))}
               className={`w-full rounded-lg border-0 px-1.5 py-1 text-[11px] font-bold ${STAGES[row.status]?.cls || ''} disabled:opacity-50`} aria-label="حالة الشهادة">
               {(Object.keys(STAGES) as Stage[]).map(key => <option key={key} value={key}>{STAGES[key].label}</option>)}
             </select>
             {row.statusBy && <div className="mt-0.5 text-[10px] text-gray-400">{row.statusBy}{row.statusAt ? ` · ${cairoDay(row.statusAt)}` : ''}</div>}
+            {row.governorate && (
+              <div className="mt-0.5 text-[10px] font-bold text-violet-700" title={row.shippingAddress || ''} data-testid="institute-shipping-line">
+                <Truck size={10} className="inline" /> شركة الشحن · {row.governorate}{row.shippedAt ? ` · ${row.shippedAt}` : ''}
+              </div>
+            )}
             <div className="mt-1 space-y-0.5">
               {printed
                 ? <span className="block rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700"><Printer size={10} className="inline" /> {printed}</span>
@@ -77,6 +89,8 @@ export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove,
               )}
               <button onClick={onEdit} title="تعديل الاسم أو الكورس أو المدة أو المحاضر"
                 className={`${iconBtn} border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100`}><Pencil size={13} /></button>
+              <button onClick={onShip} disabled={busy} title="في الشحن — ابعتها لشركة الشحن (العنوان والمحافظة)" data-testid="institute-ship"
+                className={`${iconBtn} bg-cyan-600 text-white hover:bg-cyan-700 disabled:opacity-50`}><Truck size={13} /></button>
               {share && ready && (
                 <a href={share} target="_blank" rel="noreferrer" title="ابعتها للعميل على الواتساب"
                   className={`${iconBtn} bg-emerald-600 text-white hover:bg-emerald-700`}><Share2 size={13} /></a>

@@ -1,5 +1,6 @@
 // «شهادات الروند»: what the server says about a Dokki round's clients and their institute certificates (api/lib/dokkiRoundCertificates.js), and the small rules the screen adds.
 import { API_BASE } from '../../../../lib/api/base';
+import { englishNameProblem } from '../../../../lib/bookingIdentity';
 
 export type CertState = 'ISSUED' | 'REQUESTED' | 'ELIGIBLE' | 'NOT_ELIGIBLE';
 export type RoundCertClient = {
@@ -7,6 +8,8 @@ export type RoundCertClient = {
   paid: number; price: number; left: number; share: number; currency: string;
   state: CertState; reason: string; requestStatus: string | null; requestStatusAr: string | null;
   certificate: { code: string; issuedAt: string; ready: boolean; missing: string[] } | null;
+  /** The English name on the client's file (one a certificate can print) and where it came from (25 Nov 2026). */
+  nameEn?: string | null; nameEnSource?: 'auto' | 'staff' | 'client' | null;
 };
 export type RoundCertificates = {
   round: { id: string; code: string; courseId: string; courseTitle: string };
@@ -39,6 +42,16 @@ export function visibleClients(clients: RoundCertClient[], filter: StateFilter, 
   const text = query.trim().toLowerCase();
   return clients.filter(client => (filter === 'all' || client.state === filter)
     && (!text || [client.name, client.phone, client.clientCode].some(value => String(value || '').toLowerCase().includes(text))));
+}
+
+/**
+ * «لما موظف الدقي يرفع عملاء يتعملهم شهادات معهد اكد عليه انه يملي اسماءهم بالانجليزي» (25 Nov 2026): the English name the branch sends for a client — what it
+ * typed, else the one on file (a system translation shows filled in, to be checked) — and what is wrong with it ('' when it can go). The server checks again.
+ */
+export const requestNameOf = (client: Pick<RoundCertClient, 'subscriberId' | 'nameEn'>, typed: Record<string, string>): string => typed[client.subscriberId] ?? client.nameEn ?? '';
+export function requestNameProblem(name: string): string {
+  if (!name.trim()) return 'اكتب اسمه بالإنجليزي زي ما هيتطبع على الشهادة';
+  return englishNameProblem(name);
 }
 
 /** The clients the branch may ask for now: eligible and without a certificate. */

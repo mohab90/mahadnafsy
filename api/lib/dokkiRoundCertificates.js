@@ -59,6 +59,7 @@ async function roundCertificates(db, { tenantId, roundId }) {
     if (state === 'ISSUED') { summary.issued += 1; if (certificate.ready) summary.ready += 1; } else if (state === 'REQUESTED') summary.requested += 1; else if (state === 'ELIGIBLE') summary.eligible += 1; else summary.notEligible += 1;
     return {
       subscriberId: client.subscriberId, name: client.name, phone: client.phone, clientCode: client.clientCode, attendedLectures: client.attendedLectures,
+      nameEn: client.nameEn || null, nameEnSource: client.nameEnSource || null,
       paid: client.paid, price: client.price, left: client.left, share: client.share, currency: client.currency, trackId: client.trackId,
       state, reason: reasonOf(client, certificate), requestStatus: client.requestStatus === 'TRACK_ISSUED' ? null : client.requestStatus,
       requestStatusAr: STATUS_AR[client.requestStatus] || null, certificate,

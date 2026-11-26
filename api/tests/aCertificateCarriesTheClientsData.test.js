@@ -49,7 +49,7 @@ test('anyone on the desk completes the English name, the national ID and the dat
   // 3 Nov 2026: the English name is the client's, set once and followed by every certificate of theirs (lib/clientEnglishName.js).
   const named = writes.find(write => /^UPDATE subscribers SET name_en=\?/.test(write.sql));
   assert.deepEqual(named.params.slice(0, 1), ['Yasmine Mohamed Elhady']);
-  assert.ok(writes.some(write => /^UPDATE certificate_requests SET name_en=\? WHERE tenant_id=\? AND subscriber_id=\?/.test(write.sql)), 'every request of theirs');
+  assert.ok(writes.some(write => /^UPDATE certificate_requests SET name_en=\?, name_en_source=\? WHERE tenant_id=\? AND subscriber_id=\?/.test(write.sql)), 'every request of theirs');
   assert.ok(writes.some(write => /^UPDATE subscribers SET national_id=COALESCE\(NULLIF\(national_id, ''\), \?\)/.test(write.sql)), 'and the id fills a blank');
   assert.match(history.sql, /^INSERT INTO activity_logs/);
 });

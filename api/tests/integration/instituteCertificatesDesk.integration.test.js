@@ -88,7 +88,9 @@ test('printing records who and when and moves a READY certificate on; the delive
   assert.deepEqual([printed.delivery_status, Number(printed.print_count), !!printed.printed_by], ['PRINTED', 2, true]);
   assert.equal((await call(desk, 'post', '/api/admin/institute-certificates/:id/printed', { params: { id: 'nope' }, body: {} })).statusCode, 404);
   assert.equal((await call(desk, 'patch', '/api/admin/institute-certificates/:id/status', { params: { id: cert.id }, body: { status: 'LOST' } })).statusCode, 400);
-  assert.equal((await call(desk, 'patch', '/api/admin/institute-certificates/:id/status', { params: { id: cert.id }, body: { status: 'shipped' } })).statusCode, 200);
+  // 25 Nov 2026: «في الشحن» is the shipping company's — refused without the address and the governorate (lib/certificateShipping.js).
+  assert.equal((await call(desk, 'patch', '/api/admin/institute-certificates/:id/status', { params: { id: cert.id }, body: { status: 'shipped' } })).statusCode, 400);
+  assert.equal((await call(desk, 'patch', '/api/admin/institute-certificates/:id/status', { params: { id: cert.id }, body: { status: 'shipped', shipping: { address: '3 شارع النيل، العجوزة، الدور الأول', governorate: 'الجيزة' } } })).statusCode, 200);
   assert.equal((await rowOf(cert.id)).delivery_status, 'SHIPPED');
 });
 

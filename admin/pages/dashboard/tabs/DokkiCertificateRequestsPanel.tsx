@@ -33,8 +33,9 @@ export default function DokkiCertificateRequestsPanel({ notify, mode }: { notify
   }, [notify, roundId]);
   useEffect(() => { void loadRequests(); }, [loadRequests]);
   useEffect(() => {
+    if (mode !== 'branch') return;
     mysqlAdmin.adminGet<{ rounds: RoundOption[] }>('/admin/dokki-rounds/certificates').then(answer => setRounds(answer.rounds), error => notify('error', error instanceof Error ? error.message : 'تعذر تحميل الرواندات'));
-  }, [notify]);
+  }, [notify, mode]);
 
   const move = async (request: Request) => {
     const next = NEXT[request.status];
@@ -45,14 +46,15 @@ export default function DokkiCertificateRequestsPanel({ notify, mode }: { notify
 
   return (
     <div className="space-y-4" dir="rtl">
-      <section className="space-y-3 rounded-2xl border border-gray-200 p-4">
+      {/* The branch picks a round to ask for its clients' certificates; the desk sees them in «شهادات المعهد للدقي»'s list above this (25 Nov 2026). */}
+      {mode === 'branch' && <section className="space-y-3 rounded-2xl border border-gray-200 p-4">
         <h3 className="font-bold text-gray-900">شهادات عملاء الروند</h3>
         <select value={roundId} onChange={event => setRoundId(event.target.value)} aria-label="الروند" className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm sm:w-auto sm:min-w-[320px]">
           <option value="">— اختار الروند —</option>
           {rounds.map(round => <option key={round.id} value={round.id}>{round.code}{round.courseTitle ? ` — ${round.courseTitle}` : ''} ({round.clients.toLocaleString('ar-EG-u-nu-latn')} عميل)</option>)}
         </select>
         {roundId ? <DokkiRoundCertificates roundId={roundId} notify={notify} onChanged={() => void loadRequests()} /> : <p className="text-xs text-gray-400">اختار روند عشان تشوف شهادة كل عميل فيه وتطبعها.</p>}
-      </section>
+      </section>}
       <section className="space-y-3">
         <h3 className="font-bold text-gray-900">{mode === 'service' ? 'طلبات فرع الدقي' : 'حالة طلباتنا'}{roundId ? ' — الروند المختار' : ''}</h3>
         {requests.map(request => (
