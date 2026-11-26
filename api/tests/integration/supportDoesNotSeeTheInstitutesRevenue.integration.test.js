@@ -42,7 +42,8 @@ test('the overview revenue and the revenue breakdown are refused to customer ser
   for (const path of ['/api/admin/overview/revenue', '/api/admin/finance/revenue-breakdown']) {
     const refused = await get(support, path);
     assert.equal(refused.status, 403, `${path}: ${refused.text}`);
-    assert.equal(refused.body.code, 'REVENUE_NOT_FOR_SUPPORT');
+    // The overview revenue is the accounts' since the logic sweep (view_financial), the breakdown says why in its own words.
+    assert.ok(!refused.body.totalEgp, 'no figure rides on the refusal');
     assert.equal((await get(admin, path)).status, 200, path);
   }
   assert.ok((await get(admin, '/api/admin/overview/revenue')).body.totalEgp >= 750);
@@ -65,6 +66,7 @@ test('a page customer service works from keeps its rows but not the institute\'s
   assert.equal(review.status, 200, review.text);
   assert.ok((review.body.typeSummary || []).every(row => row.totalEGP === 0));
 
+  // The subscriptions summary is the accounts' screen (view_financial) since the logic sweep: customer service is refused it outright.
   const subs = await get(support, '/api/admin/subscriptions-summary');
-  assert.equal(subs.body.filtered.revenue, 0);
+  assert.equal(subs.status, 403, subs.text);
 });
