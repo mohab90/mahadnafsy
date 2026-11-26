@@ -484,9 +484,36 @@ const LECTURER_BLOCKED = new Set([
 // box whatever its saved grid or the owner's role override says, so the menu, a typed address and the client-db routes refuse it alike.
 const CLIENT_DB_ROLES = new Set(['admin', 'manager', 'support']);
 
+// 25 Nov 2026, the owner about Hazem (a manager with a saved grid): «يسجّل ويتعامل مع فلوس العملاء، واي حاجه مفتوحه عنده تكون عنده كل الصلاحيات». For a manager, a
+// screen ticked in the grid brings that screen's own actions — its manage, edit and confirm keys — so nothing he can open is read-only to him. Deleting, exporting and
+// bulk WhatsApp are not a screen's actions and stay as ticked (admin/constants/permissions.ts holds the same map).
+const SCREEN_ACTIONS = Object.freeze({
+  view_financial: ['manage_financial', 'manage_payments', 'confirm_transfers', 'approve_refunds'],
+  view_orders: ['manage_orders', 'manage_payments', 'confirm_transfers'],
+  view_subscribers: ['manage_subscribers', 'manage_payments'],
+  view_client_db: ['manage_subscribers'],
+  view_leads: ['manage_leads'],
+  view_courses: ['manage_courses', 'manage_lectures', 'manage_bundles', 'manage_lives'],
+  view_consultations: ['manage_consultations'],
+  view_contacts: ['manage_contacts'],
+  view_hr: ['manage_hr'],
+  view_staff: ['manage_staff'],
+  view_settings: ['manage_settings'],
+  view_security: ['manage_security'],
+  view_community: ['manage_community'],
+  view_join_us: ['manage_join_us'],
+});
+/** The grid with every ticked screen's own actions added (a manager's rule; pure). */
+function withScreenActions(perms) {
+  const out = new Set(perms);
+  for (const key of perms) for (const action of SCREEN_ACTIONS[key] || []) out.add(action);
+  return [...out];
+}
+
 function resolvePermissions(staffRecord) {
   const role = String(staffRecord?.role || '').toLowerCase();
   let perms = resolveGrantedPermissions(staffRecord);
+  if (role === 'manager' && Array.isArray(perms)) perms = withScreenActions(perms);
   if (Array.isArray(perms) && !CLIENT_DB_ROLES.has(role)) perms = perms.filter(permission => permission !== 'view_client_db');
   if (!LECTURER_JOB_ROLES.has(role) || !Array.isArray(perms)) return perms;
   const kept = perms.filter(permission => !LECTURER_BLOCKED.has(permission));
@@ -597,6 +624,8 @@ const VALID_PAY_TYPES = new Set(['COURSE','CERTIFICATE','CONSULTATION','BOOK','C
 const VALID_SOURCES   = new Set(['web','staff','reception','daqqi','paymob','system']);
 
 module.exports = {
+  SCREEN_ACTIONS,
+  withScreenActions,
   ROLES,
   PERMISSIONS,
   RETIRED_PERMISSIONS,
