@@ -1,11 +1,11 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Users } from 'lucide-react';
+import { BarChart3, CalendarDays, Users } from 'lucide-react';
 import { usePhysicalBranch } from '../../../../lib/physicalBranch';
+import { useAccess } from '../../../../hooks/useAccess';
 import type { NotifyFn } from '../../../../types';
 import { Card } from '../ManagementHubTab';
-import { ReportFilterBar, useReportRange } from '../management/reportKit';
-import { TeamReportTable } from '../reports/TeamReportTable';
+import { useReportRange } from '../management/reportKit';
+import { ReportPage, TeamReport, useReportView, type ReportView } from '../../../../components/reports/ReportPage';
 import DaqqiTeamTab from '../DaqqiTeamTab';
 import { DokkiKpiStrip } from './team-reports/DokkiKpiStrip';
 import { DokkiLateClients } from './team-reports/DokkiLateClients';
@@ -13,44 +13,43 @@ import { DokkiRotationAndCertificates } from './team-reports/DokkiRotationAndCer
 import { useDokkiTeamReports } from './team-reports/useDokkiTeamReports';
 
 /**
- * «فريق وتقارير الدقي» (17 Nov 2026, the owner): «تقارير الدقي» and «فريق الدقي» are ONE page — the branch's figures for the period (expected, actual and late
- * collection, rotation, certificates), its team's table, the late clients and the certificates — under the same period buttons as «لوحة الإدارة». The old team screen
- * (the members, their stats and the schedule) is the second tab. Tagamoa has the same page.
+ * «فريق وتقارير الدقي / التجمع» (17 Nov 2026; one frame with every department's page on 25 Nov 2026). Two views:
+ *   التقارير والفريق   the branch's collection for the period (expected, actual, late, rotation, certificates), then its rounds and team
+ *                      (GET /api/admin/team-hub/daqqi): running rounds, lectures held, attendance, the money of the rounds' clients, attendance day
+ *                      by day, the top three, each manager and reception member ranked with the rounds they run, lectures held, attendance, new clients,
+ *                      payments and money recorded, calls and leads — then every round's lectures and attendance, the late clients, rotation and certificates.
+ *   الفريق والجدول     the members, their stats and the schedule (unchanged).
  */
+const VIEWS: ReportView[] = [
+  { key: 'reports', label: 'التقارير والفريق', icon: BarChart3 },
+  { key: 'team', label: 'الفريق والجدول', icon: CalendarDays },
+];
+
 export default function DokkiTeamAndReportsTab({ notify }: { notify: NotifyFn }) {
   const navigate = useNavigate();
   const branch = usePhysicalBranch();
+  const { can } = useAccess();
+  // As /api/admin/team-hub/daqqi (and /api/admin/reports/teams before it) answers; the server also checks the branch is the viewer's. The Tagamoa branch is
+  // stopped (the owner, 26 Nov 2026): it has no team report.
+  const readsTeam = branch.filter === 'daqqi' && (can('manage_sales_team') || can('view_perf_daqqi'));
   const period = useReportRange();
+  const { view, choose } = useReportView(VIEWS);
   const { from, to } = period.dates;
-  const [view, setView] = useState<'reports' | 'team'>('reports');
-  const { report, late, team, loading } = useDokkiTeamReports(branch, from, to, period.refresh, notify);
+  const { report, late, loading } = useDokkiTeamReports(branch, from, to, period.refresh, notify);
 
   return (
-    <div className="space-y-4" dir="rtl">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="flex items-center gap-2 text-xl font-extrabold text-gray-800"><Users size={22} className="text-teal-600" /> فريق وتقارير {branch.label}</h2>
-        <div className="flex gap-1">
-          {([['reports', 'التقارير والفريق'], ['team', 'الفريق والجدول']] as const).map(([key, label]) => (
-            <button key={key} type="button" onClick={() => setView(key)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold ${view === key ? 'bg-teal-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>{label}</button>
-          ))}
-        </div>
-      </div>
-
+    <ReportPage icon={Users} title={`فريق وتقارير ${branch.label}`} subtitle="التحصيل والروندات والحضور والفريق والمتأخرين" accent="teal"
+      period={period} showPeriod={view === 'reports'} views={VIEWS} view={view} onView={choose}>
       {view === 'team' ? <DaqqiTeamTab notify={notify} /> : (
         <>
-          <ReportFilterBar range={period.range} from={period.from} to={period.to} set={period.set} reload={period.reload} loading={loading} />
           {report && <DokkiKpiStrip report={report} />}
-
-          <Card title={`فريق ${branch.label}`} icon={<Users size={16} className="text-teal-600" />} loading={loading}>
-            {team ? <TeamReportTable team={branch.filter} rows={team.rows} totals={team.totals} /> : <p className="py-3 text-center text-xs text-gray-400">تقرير الفريق مش متاح لحسابك</p>}
-          </Card>
-
+          {readsTeam
+            ? <TeamReport dept={branch.filter} period={period} />
+            : <Card title={`فريق ${branch.label}`} icon={<Users size={16} className="text-teal-600" />}><p className="py-3 text-center text-xs text-gray-400">تقرير الفريق مش متاح لحسابك</p></Card>}
           <DokkiLateClients late={late} loading={loading} onOpenClient={id => navigate(`/client/${encodeURIComponent(id)}`)} />
-
           {report && <DokkiRotationAndCertificates report={report} onOpenCertificates={() => navigate('/dashboard/cert_requests')} />}
         </>
       )}
-    </div>
+    </ReportPage>
   );
 }
