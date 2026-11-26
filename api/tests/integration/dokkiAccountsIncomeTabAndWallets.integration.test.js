@@ -56,7 +56,8 @@ after(async () => {
 
 const get = (session, path) => app.call('GET', path, { session });
 
-test('«خزنة الإداري» is not Dokki\'s box: not her box, not in her balance, not offered to her, refused for her expense and her payment', { skip }, async () => {
+// A payment is not refused for its box (the owner's decision of 26 Nov 2026: a branch client may pay into any registered box and be recorded from the branch).
+test('«خزنة الإداري» is not Dokki\'s box: not her box, not in her balance, not offered to her, refused for her expense', { skip }, async () => {
   const res = await get(dokki, '/api/admin/branch-books/summary');
   assert.equal(res.status, 200, res.text);
   assert.match(res.body.boxes.cash.method, /الدقي/);
@@ -72,10 +73,7 @@ test('«خزنة الإداري» is not Dokki\'s box: not her box, not in her b
   const expense = await app.call('POST', '/api/admin/expenses', { session: dokki, body: { date: new Date().toISOString().slice(0, 10), description: 'ورق', amount: 10, currency: 'EGP', category: 'أخرى', boxMethod: 'خزنة الإداري', branchType: 'DAQQI' } });
   assert.equal(expense.status, 403, expense.text);
   const payment = await app.call('POST', '/api/admin/subscriber-payments', { session: dokki, body: { subscriber_id: 'sub-di-d', payment: { amount: 50, currency: 'EGP', paymentType: 'OTHER', paymentMethod: 'خزنة الإداري', status: 'pending', note: 'x' } } });
-  assert.equal(payment.status, 403, payment.text);
-  assert.equal(payment.body.code, 'BRANCH_MANAGER_OWN_BOX_ONLY');
-  const [[stored]] = await pool.query("SELECT COUNT(*) AS n FROM payments WHERE tenant_id = ? AND payment_method = 'خزنة الإداري'", [T]);
-  assert.equal(Number(stored.n), 1, 'nothing was written');
+  assert.notEqual(payment.body?.code, 'BRANCH_MANAGER_OWN_BOX_ONLY', 'a payment is not refused for its box any more');
 });
 
 test('the periods are Cairo days from the server, and the wallets are the branch\'s Vodafone Cash and InstaPay income of the period chosen', { skip }, async () => {
