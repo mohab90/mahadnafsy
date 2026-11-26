@@ -13,9 +13,8 @@ test('the report is drawn for exactly the permissions its route answers', () => 
   const readers = /support:\s*\[([^\]]*)\]/.exec(route);
   assert.ok(readers);
   const routePermissions = readers[1].split(',').map(item => item.trim().replace(/'/g, ''));
-  const tabs = read('admin/pages/dashboard/GeneralDashboardTabs.tsx');
-  const body = /function CxTeamWithReport[\s\S]*?\n}\n/.exec(tabs);
-  assert.ok(body);
-  for (const permission of routePermissions) assert.match(body[0], new RegExp(`can\\('${permission}'\\)`));
-  assert.match(body[0], /readsTeamReport && <TeamHubPage dept="support" \/>/);
+  const page = read('admin/pages/dashboard/tabs/reports/CxReportPage.tsx');
+  for (const permission of routePermissions) assert.match(page, new RegExp(`can\\('${permission}'\\)`));
+  assert.match(page, /readsTeamReport \? <TeamReport dept="support"/, 'the team report only for its readers; the ticket figures otherwise');
+  assert.match(read('admin/pages/dashboard/GeneralDashboardTabs.tsx'), /key: 'cx_team', Component: CxReportPage/);
 });
