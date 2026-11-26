@@ -17,7 +17,7 @@ export function RankingTable({ hub, rows, loading, sort, sortBy, open, drill, to
         <table className="w-full min-w-[760px] text-xs" data-testid="team-hub-table">
           <thead className="text-gray-500">
             <tr className="border-b border-gray-100">
-              <th className="w-8 py-2 text-right">#</th><th className="sticky right-0 bg-white text-right">{rowLabel}</th>
+              <th className="w-8 py-2 text-right">#</th><th className="text-right">{rowLabel}</th>
               {columns.map(column => (
                 <th key={column.key} className="cursor-pointer select-none whitespace-nowrap px-1 text-right" onClick={() => sortBy(column.key)}>
                   {column.label}{sort?.key === column.key && (sort.desc ? <ArrowDown size={10} className="mr-0.5 inline" /> : <ArrowUp size={10} className="mr-0.5 inline" />)}
@@ -33,7 +33,7 @@ export function RankingTable({ hub, rows, loading, sort, sortBy, open, drill, to
                 )}
                 <tr className={`border-t border-gray-100 ${row.drill ? 'cursor-pointer hover:bg-gray-50' : ''}`} onClick={() => { void toggle(row); }}>
                   <td className="py-1.5 text-gray-400">{row.rank ?? ''}</td>
-                  <td className="sticky right-0 whitespace-nowrap bg-white py-1.5 font-bold text-gray-800">{row.drill && (open === row.id ? <ChevronDown size={11} className="ml-1 inline text-gray-400" /> : <ChevronLeft size={11} className="ml-1 inline text-gray-400" />)}{row.name}</td>
+                  <td className="whitespace-nowrap py-1.5 font-bold text-gray-800">{row.drill && (open === row.id ? <ChevronDown size={11} className="ml-1 inline text-gray-400" /> : <ChevronLeft size={11} className="ml-1 inline text-gray-400" />)}{row.name}</td>
                   {columns.map(column => (
                     <td key={column.key} className={`whitespace-nowrap px-1 ${column.bad && Number(row[column.key]) > 0 ? 'text-red-600' : 'text-gray-800'}`}>
                       {formatCell(row[column.key], column.format)}
