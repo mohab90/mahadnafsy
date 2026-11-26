@@ -75,7 +75,7 @@ test('the model hands the shell exactly the names Dashboard.tsx and the screens 
     'deleteCommunityEvent', 'deleteCommunityLibraryItem', 'deleteCommunityPost', 'deleteCommunityVideo', 'deleteOrder', 'deleteSubscriber', 'dropdownRect',
     'exportFilteredOrdersCsv', 'fetchSalesData', 'filteredContent', 'handleClientDbBook', 'handleLeadPayment', 'handleSubPayment', 'hasPermission', 'inboxUnreadCount',
     'instituteBranches', 'instituteGalleryUploadRef', 'instituteGalleryUrlInput', 'isAdmin', 'isCollectionRole', 'isDaqqiManager', 'isNonAdminStaff', 'isOnlineManager',
-    'isReceptionDaqqi', 'isSalesCollectionManager', 'isSalesOnly', 'isSupport', 'leadPayDraft', 'leadPayRow', 'leads', 'leadsSalesTargets', 'lectureCourseId',
+    'isReceptionDaqqi', 'isSalesCollectionManager', 'isSalesOnly', 'isSupport', 'leadPayDraft', 'leadPayRow', 'leads', 'lectureCourseId',
     'linkOrderModal', 'linkTransferModal', 'navigate', 'navigateToTab', 'newContentKey', 'newContentValue', 'notifError', 'notifOpen', 'notifRef', 'notifRows', 'notifUnread',
     'notify', 'omOrdReviewTab', 'onlineManagerSummary', 'onlineMgrAcademyOpen', 'onlineMgrFollowupBadge', 'onlineMgrFollowupOpen', 'onlineMgrNewEventsBadge',
     'onlineMgrNewEventsOpen', 'onlineTeamMembers', 'orderDateFrom', 'orderDateTo', 'orderMethodFilter', 'orderReviewTab', 'orderSearch', 'orderStaffFilter',

@@ -8,7 +8,7 @@ import { useSubscriberModals } from '../hooks/useSubscriberModals';
 import { useOrdersFinanceState } from '../hooks/useOrdersFinanceState';
 import { useLeadCrmTabState } from '../hooks/useLeadCrmTabState';
 
-export function useDashboardPanelState({ content, mayViewLeads }: { content: Record<string, string>; mayViewLeads: boolean }) {
+export function useDashboardPanelState({ content }: { content: Record<string, string> }) {
   const {
     searchText, setSearchText,
     newContentKey, setNewContentKey,
@@ -43,8 +43,7 @@ export function useDashboardPanelState({ content, mayViewLeads }: { content: Rec
     quickBookSearch, setQuickBookSearch,
     leadPayRow, setLeadPayRow,
     leadPayDraft, setLeadPayDraft,
-    leadsSalesTargets,
-  } = useLeadCrmTabState(mayViewLeads);
+  } = useLeadCrmTabState();
 
   const {
     setLeadsFollowupFilter,
@@ -81,7 +80,7 @@ export function useDashboardPanelState({ content, mayViewLeads }: { content: Rec
     daqqiSubSearch, setDaqqiSubSearch, daqqiAccDateFrom, setDaqqiAccDateFrom, daqqiAccDateTo, setDaqqiAccDateTo,
     refundActionSaving, setRefundActionSaving, subPayRow, setSubPayRow, subPayDraft, setSubPayDraft,
     salesNotifOpen, setSalesNotifOpen, onlineMgrFollowupOpen, setOnlineMgrFollowupOpen, onlineMgrNewEventsOpen, setOnlineMgrNewEventsOpen,
-    quickBookOpen, setQuickBookOpen, quickBookSearch, setQuickBookSearch, leadPayRow, setLeadPayRow, leadPayDraft, setLeadPayDraft, leadsSalesTargets,
+    quickBookOpen, setQuickBookOpen, quickBookSearch, setQuickBookSearch, leadPayRow, setLeadPayRow, leadPayDraft, setLeadPayDraft,
     setLeadsFollowupFilter, onlineMgrAcademyOpen, setOnlineMgrAcademyOpen, activeDropdownGroup, setActiveDropdownGroup, dropdownRect, setDropdownRect,
     orderSearch, setOrderSearch, orderStatusFilter, setOrderStatusFilter, orderTypeFilter, setOrderTypeFilter, orderMethodFilter, setOrderMethodFilter,
     orderDateFrom, setOrderDateFrom, orderDateTo, setOrderDateTo, orderReviewTab, setOrderReviewTab, orderStaffFilter, setOrderStaffFilter,

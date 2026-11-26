@@ -38,7 +38,7 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
     subscriberCourseFilter, setSubscriberCourseFilter, refundActionSaving, setRefundActionSaving, subPayRow,
     setSubPayRow, subPayDraft, setSubPayDraft, salesNotifOpen, setSalesNotifOpen, onlineMgrFollowupOpen,
     setOnlineMgrFollowupOpen, onlineMgrNewEventsOpen, setOnlineMgrNewEventsOpen, quickBookOpen, setQuickBookOpen,
-    quickBookSearch, setQuickBookSearch, leadPayRow, setLeadPayRow, leadPayDraft, setLeadPayDraft, leadsSalesTargets,
+    quickBookSearch, setQuickBookSearch, leadPayRow, setLeadPayRow, leadPayDraft, setLeadPayDraft,
     setLeadsFollowupFilter, notifRows, setNotifRows, notifUnread, setNotifUnread, notifOpen, setNotifOpen, notifRef,
     notifError, refreshNotifs, orderSearch, setOrderSearch, orderStatusFilter, setOrderStatusFilter, orderTypeFilter,
     setOrderTypeFilter, orderMethodFilter, setOrderMethodFilter, orderDateFrom, setOrderDateFrom, orderDateTo,
@@ -389,7 +389,6 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
                   salesOwnDaqqiRounds={salesOwnDaqqiRounds}
                   isReceptionDaqqi={isReceptionDaqqi}
                   isSupport={isSupport}
-                  leadsSalesTargets={leadsSalesTargets}
                 />
               </Suspense>
             )}

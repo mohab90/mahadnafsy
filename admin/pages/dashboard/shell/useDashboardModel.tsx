@@ -87,7 +87,7 @@ export function useDashboardModel() {
 
   const { notify, toastShow } = useDashboardNotify();
 
-  const panel = useDashboardPanelState({ content, mayViewLeads: access.can('view_leads') });
+  const panel = useDashboardPanelState({ content });
 
   const staffPanel = useDashboardStaffPanel({
     isAdmin, isOnlineManager, authUser, currentStaff, staffSelf, activeTab, onProfilePage, mayViewLeads: access.can('view_leads'),
