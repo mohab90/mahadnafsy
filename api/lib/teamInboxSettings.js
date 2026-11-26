@@ -16,7 +16,7 @@ const { getTenantSetting, setTenantSetting } = require('./tenantSettings');
 
 const SECTION = 'team_inbox';
 const MODES = ['pool', 'own'];
-const DEFAULTS = { repVisibility: 'pool', autoAssign: false, signReplies: false, triageStaffIds: [] };
+const DEFAULTS = { repVisibility: 'pool', autoAssign: false, signReplies: false, triageStaffIds: [], noAutoAssignStaffIds: [] };
 const TTL_MS = 30 * 1000;
 const cache = new Map();
 
@@ -29,6 +29,9 @@ function clean(input = {}) {
     signReplies: Boolean(input.signReplies),
     // Who besides the people who see everything answers a conversation linked to no lead and no client yet (lib/inboxAccess.js).
     triageStaffIds: [...new Set((Array.isArray(input.triageStaffIds) ? input.triageStaffIds : []).map(String).filter(Boolean))].slice(0, 50),
+    // Agents who work in the inbox but are never handed a conversation by the distribution — the Meta review account (26 Nov 2026), so no
+    // customer's conversation reaches it on its own. A supervisor may still hand one over by hand.
+    noAutoAssignStaffIds: [...new Set((Array.isArray(input.noAutoAssignStaffIds) ? input.noAutoAssignStaffIds : []).map(String).filter(Boolean))].slice(0, 50),
   };
 }
 

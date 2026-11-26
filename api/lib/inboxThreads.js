@@ -92,7 +92,9 @@ async function inboxStaff(db, tenantId) {
  * Null when nobody may.
  */
 async function assignUnowned(db, tenantId, threadId) {
-  const people = await inboxStaff(db, tenantId).catch(() => []);
+  const settings = await require('./teamInboxSettings').teamInboxSettings(tenantId, db).catch(() => null);
+  const kept = new Set(settings?.noAutoAssignStaffIds || []);
+  const people = (await inboxStaff(db, tenantId).catch(() => [])).filter(row => !kept.has(row.id));
   const rep = people.sort((a, b) => Number(a.open_threads) - Number(b.open_threads) || String(a.id).localeCompare(String(b.id)))[0] || null;
   if (!rep) return null;
   const [taken] = await db.query(

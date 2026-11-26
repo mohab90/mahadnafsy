@@ -20,11 +20,11 @@ const POOL = visibility.clean({});
 const OWN = visibility.clean({ repVisibility: 'own' });
 
 test('the default is the shared pool, and «own» always carries the automatic distribution', () => {
-  assert.deepEqual(POOL, { repVisibility: 'pool', autoAssign: false, signReplies: false, triageStaffIds: [] });
-  assert.deepEqual(OWN, { repVisibility: 'own', autoAssign: true, signReplies: false, triageStaffIds: [] }, 'a conversation nobody can see would be a lost customer');
-  assert.deepEqual(visibility.clean({ repVisibility: 'own', autoAssign: false, signReplies: 1 }), { repVisibility: 'own', autoAssign: true, signReplies: true, triageStaffIds: [] });
+  assert.deepEqual(POOL, { repVisibility: 'pool', autoAssign: false, signReplies: false, triageStaffIds: [], noAutoAssignStaffIds: [] });
+  assert.deepEqual(OWN, { repVisibility: 'own', autoAssign: true, signReplies: false, triageStaffIds: [], noAutoAssignStaffIds: [] }, 'a conversation nobody can see would be a lost customer');
+  assert.deepEqual(visibility.clean({ repVisibility: 'own', autoAssign: false, signReplies: 1 }), { repVisibility: 'own', autoAssign: true, signReplies: true, triageStaffIds: [], noAutoAssignStaffIds: [] });
   assert.deepEqual(visibility.clean({ triageStaffIds: ['a', 'a', '', 7] }).triageStaffIds, ['a', '7'], 'the triage staff are a clean list of ids');
-  assert.deepEqual(visibility.clean({ repVisibility: 'everything', autoAssign: 'yes' }), { repVisibility: 'pool', autoAssign: true, signReplies: false, triageStaffIds: [] }, 'an unknown mode is the pool');
+  assert.deepEqual(visibility.clean({ repVisibility: 'everything', autoAssign: 'yes' }), { repVisibility: 'pool', autoAssign: true, signReplies: false, triageStaffIds: [], noAutoAssignStaffIds: [] }, 'an unknown mode is the pool');
 });
 
 // 26 Nov 2026, the owner: «حازم مدير مش هياخد رسايل لكن هيشوفهم كلهم … واللى خد رسايل التاني ميشوفهاش سواء واتس او ماسنجر او انستجرام».
@@ -121,6 +121,14 @@ test('a new conversation goes at once to the agent holding the fewest — never 
     notification.createNotification = original;
     visibility._cache.clear();
   }
+});
+
+test('an agent kept out of the distribution (the Meta review account) is never handed a conversation on its own', async () => {
+  visibility._cache.set('t1', { value: visibility.clean({ noAutoAssignStaffIds: ['agentB'] }), at: Date.now() });
+  try {
+    const made = await threads.upsertThread(threadDb(), { tenantId: 't1', platform: 'whatsapp', contactKey: '2011' });
+    assert.equal(made.assigned_staff_id, 'agentA', 'agent B holds fewer, but is kept out');
+  } finally { visibility._cache.clear(); }
 });
 
 test('the waiting conversations are given out to the agents, and none when there is no agent', async () => {
