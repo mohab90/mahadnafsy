@@ -1414,7 +1414,8 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
         `SELECT p.id, p.subscriber_id, p.course_id, p.bundle_id, p.amount, p.currency, p.payment_type, p.payment_method,
                 p.transaction_id, p.is_installment, p.course_expected, p.\`date\`, p.note, p.status, p.staff_id, p.staff_name,
                 p.from_account, p.sender_name, p.source, p.item_title, p.cert_type, p.certificate_request_id, p.branch,
-                s.name AS client_name, s.client_code, s.email AS client_email
+                s.name AS client_name, s.client_code, s.email AS client_email,
+                (SELECT pbr.reviewed_by FROM payment_branch_reviews pbr WHERE pbr.tenant_id = p.tenant_id AND pbr.payment_id = p.id AND pbr.reviewed_at IS NOT NULL LIMIT 1) AS branch_reviewed_by
            ${filtered} ORDER BY p.\`date\` DESC, p.created_at DESC LIMIT ? OFFSET ?`, [...baseParams, ...params, limit, offset]),
     ]);
     const executors = await resolvePaymentExecutors(pool, req.tenantId, payRows);
@@ -1431,6 +1432,8 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
         staffName: executors.get(String(p.id)) ?? p.staff_name ?? null, fromAccountNumber: p.from_account || null, senderName: p.sender_name || null,
         source: p.source || null, itemTitle: p.item_title || null, certType: p.cert_type || null,
         certId: p.certificate_request_id || null, branch: p.branch || null,
+        // «راجعها الدقي»: the Dokki manager checked this desk payment against her receipts (moved here from the accounts' «مراجعة الدفعات» tab, 25 Nov 2026).
+        branchReviewedBy: p.branch_reviewed_by || null,
       })),
     };
     // tabs=1: how many payments each group holds under the other filters, the money (in pounds) of the group asked

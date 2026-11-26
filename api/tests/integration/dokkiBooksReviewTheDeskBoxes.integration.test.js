@@ -69,6 +69,12 @@ test('«تأكيد» and «ملاحظة» are kept, and the accountant sees what
   assert.deepEqual(general.body.rows.map(row => [row.id, row.branchReviewedBy]), [['pay-ddr-cash', 'مديرة الدقي']]);
   const waiting = await review(accountant, 'status=all&branchReview=waiting');
   assert.ok(!waiting.body.rows.some(row => row.id === 'pay-ddr-cash'));
+  // 25 Nov 2026: the accounts' review tab is gone; the payments page carries the mark.
+  const owner = await signInStaff(pool, app, { tenantId: T, id: 'st-ddr-admin', role: 'ADMIN', name: 'المدير' });
+  const desk = await app.call('GET', '/api/staff/payments?limit=50', { session: owner });
+  assert.equal(desk.status, 200, desk.text);
+  assert.equal(desk.body.rows.find(row => row.id === 'pay-ddr-cash')?.branchReviewedBy, 'مديرة الدقي');
+  assert.equal(desk.body.rows.find(row => row.id === 'pay-ddr-visa')?.branchReviewedBy, null, 'a note is not a review');
 });
 
 test('a transfer, a waiting payment or another branch\'s payment is not reviewed here', { skip }, async () => {

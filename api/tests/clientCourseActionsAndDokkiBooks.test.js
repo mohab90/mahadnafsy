@@ -166,7 +166,7 @@ test('«حسابات الدقي»: its boxes first, its own payments, no riyal, 
   const list = utils.slice(utils.indexOf('BRANCH_SUB_TABS'), utils.indexOf('];', utils.indexOf('BRANCH_SUB_TABS')));
   const offered = [...list.matchAll(/'([a-z_]+)'/g)].map(match => match[1]);
   // The period statement too: GET /api/admin/finance/statement scopes it to the branch's own money, in pounds.
-  assert.deepEqual(offered, ['statement', 'boxes', 'orders', 'expenses', 'lecturers', 'review', 'proofs', 'refunds', 'installments', 'aging', 'sequence']);
+  assert.deepEqual(offered, ['statement', 'boxes', 'orders', 'expenses', 'lecturers', 'proofs', 'refunds', 'installments', 'aging', 'sequence']);
 });
 
 

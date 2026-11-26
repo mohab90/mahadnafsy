@@ -22,7 +22,6 @@ import { hasPermission } from '../../../constants/permissions';
 import type { PermissionKey, RoleKey } from '../../../constants/permissions';
 import { useSubscriberStats } from '../hooks/useSubscriberStats';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
-import { usePendingReviewCount } from './financial/usePendingReviewCount';
 import { BRANCH_SUB_TABS, type FinancialSubTab } from './financial/financialTabUtils';
 import SalaryPayoutsPanel from './financial/SalaryPayoutsPanel';
 import LecturerAccountsPanel from './financial/LecturerAccountsPanel';
@@ -45,7 +44,6 @@ const MonthlyRevenuePanel = React.lazy(() => import('./financial/MonthlyRevenueP
 const OutstandingPanel = React.lazy(() => import('./financial/OutstandingPanel').then(module => ({ default: module.OutstandingPanel })));
 const ReconciliationPanel = React.lazy(() => import('./financial/ReconciliationPanel'));
 const PaymentProofsPanel = React.lazy(() => import('./financial/PaymentProofsPanel').then(module => ({ default: module.PaymentProofsPanel })));
-const PaymentReviewPanel = React.lazy(() => import('./financial/PaymentReviewPanel').then(module => ({ default: module.PaymentReviewPanel })));
 const PeriodClosingPanel = React.lazy(() => import('./FinancialPanels').then(module => ({ default: module.PeriodClosingPanel })));
 const FinanceAdvancesPanel = React.lazy(() => import('./hr-sections/HrAdvancesPanel'));
 const FinanceOperationsPanel = React.lazy(() => import('./financial/FinanceOperationsPanel'));
@@ -64,7 +62,6 @@ export default function FinancialTab({ notify, branchFilter }: {
     authUser, isAdmin, currentStaff,
   } = useSiteData();
   // The payments waiting for review, counted by the server.
-  const pendingReview = usePendingReviewCount(branchFilter);
 
   // POST /api/admin/fx-rates/refresh is requirePermission('manage_financial'),
   // and محاسبة الدقي opens on manage_daqqi — so reception_daqqi was shown a
@@ -189,7 +186,6 @@ export default function FinancialTab({ notify, branchFilter }: {
         activeTab={financialSubTab}
         allowed={aggregate ? (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS.filter(screen => screen !== 'overview')) : (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS).filter(screen => screen !== 'cockpit' && screen !== 'boxes')}
         pendingProofsCount={pendingProofsCount}
-        pendingReviewCount={pendingReview}
         onChange={setFinancialSubTab}
         onOpenProofs={() => { if (!allProofs) loadAllProofs(); }}
       />
@@ -407,7 +403,6 @@ export default function FinancialTab({ notify, branchFilter }: {
       {/* ── Audit Log ─────────────────────────────────────────────────── */}
       {financialSubTab === 'audit' && <AuditLogPanel />}
 
-      {financialSubTab === 'review' && <PaymentReviewPanel notify={notify} branchFilter={branchFilter} reloadSubscribers={reloadSubscribers} actorEmail={authUser?.email} sarRate={sarRate} usdRate={usdRate} />}
 
       {/* ── Period Closing ──────────────────────────────────────────────── */}
       {financialSubTab === 'period_closing' && (

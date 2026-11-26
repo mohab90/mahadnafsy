@@ -66,7 +66,8 @@ const allPrimaries: Primary[] = [
     icon: CreditCard,
     leaves: [
       ['orders', 'الإيرادات', CreditCard],
-      ['review', 'مراجعة الدفعات', Eye],
+      // «مراجعة الدفعات» is gone (25 Nov 2026): it was the payments page's «قيد المراجعة» again — the same waiting payments, accepted here without the transfer
+      // they must be linked to. Its one mark of its own, «راجعها الدقي», is on the payments page now.
       ['proofs', 'إيصالات التحويل', Receipt],
       ['paymob', 'مدفوعات باي موب', CreditCard],
     ],
@@ -129,7 +130,6 @@ interface FinancialSubTabsProps {
   /** The screens this view offers; every one when absent. */
   allowed?: FinancialSubTab[];
   pendingProofsCount: number;
-  pendingReviewCount: number;
   onChange: (tab: FinancialSubTab) => void;
   onOpenProofs: () => void;
 }
@@ -137,7 +137,6 @@ interface FinancialSubTabsProps {
 export function FinancialSubTabs({
   activeTab,
   pendingProofsCount,
-  pendingReviewCount,
   onChange,
   onOpenProofs,
   allowed,
@@ -159,7 +158,7 @@ export function FinancialSubTabs({
   // itself once you have already opened the right screen is a queue nobody
   // discovers.
   const pendingFor = (primary: Primary) => primary.leaves.reduce((sum, [key]) => (
-    sum + (key === 'proofs' ? pendingProofsCount : key === 'review' ? pendingReviewCount : 0)
+    sum + (key === 'proofs' ? pendingProofsCount : 0)
   ), 0);
 
   return (
@@ -190,7 +189,7 @@ export function FinancialSubTabs({
         <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-gray-100 p-1">
           {active.leaves.map(([key, label, Icon]) => {
             const isActive = key === activeTab;
-            const pending = key === 'proofs' ? pendingProofsCount : key === 'review' ? pendingReviewCount : 0;
+            const pending = key === 'proofs' ? pendingProofsCount : 0;
             return (
               <button
                 key={key}

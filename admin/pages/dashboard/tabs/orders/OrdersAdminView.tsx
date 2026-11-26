@@ -443,6 +443,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                 </td>
                                 <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-500">
                                   <ExecutorLink staffId={row.staffId} name={row.staffName} reference={`الدفعة #${row.id.slice(-6)}`} notify={notify} />
+                                  {row.branchReviewedBy && <span className="mt-0.5 block rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold text-teal-700" title={`راجعها ${row.branchReviewedBy}`}>✓ راجعها الدقي</span>}
                                 </td>
                                 <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[11px] font-bold text-gray-800 whitespace-nowrap" dir="ltr">
                                   {fmtDate}
