@@ -74,6 +74,9 @@ after(async () => {
   await pool.end();
 });
 
+// The Tagamoa branch is stopped (lib/enabledBranches.js STOPPED, 26 Nov 2026); these tests keep its screens working for the day it reopens, so they reopen it here.
+require('../../lib/enabledBranches').STOPPED.delete('TAGAMOA');
+
 test('each branch has its own price; an unpriced Egyptian tier reads the online price', { skip }, async () => {
   const pricing = await tiers.getItemPricing(pool, { tenantId: TENANT, type: 'course', itemId: 'co-bp-1' });
   const byKey = Object.fromEntries(pricing.tiers.map(t => [t.key, t]));
@@ -122,7 +125,8 @@ test('a typed price that is not the catalogue price is refused', { skip }, async
 
 test('no discount where the course has none, and no booking without the Arabic triple name', { skip }, async () => {
   const noDiscount = await book({ subscriber_id: 'sub-bp-2', client: { ...CLIENT, nationalId: '' }, payment: payment({ priceTier: 'TAGAMOA', branch: undefined, useDiscount: true }) });
-  assert.equal(noDiscount.body?.code, 'TIER_NOT_PRICED', JSON.stringify([noDiscount.statusCode, noDiscount.body]));
+  // 26 Nov 2026: the Tagamoa branch is off on this tenant (no active row) and a booking at its price is refused before anything is priced.
+  assert.equal(noDiscount.body?.code, 'BRANCH_DISABLED', JSON.stringify([noDiscount.statusCode, noDiscount.body]));
   const shortName = await book({ subscriber_id: 'sub-bp-2', client: { ...CLIENT, nameAr: 'أحمد محمد', nationalId: '' }, payment: payment({ priceTier: 'DAQQI' }) });
   assert.equal(shortName.body?.code, 'NAME_AR_REQUIRED');
   const sameId = await book({ subscriber_id: 'sub-bp-2', client: CLIENT, payment: payment({ priceTier: 'DAQQI' }) });

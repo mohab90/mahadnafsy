@@ -72,6 +72,9 @@ after(async () => {
 
 const ROUNDS = '/api/admin/daqqi-rounds';
 
+// The Tagamoa branch is stopped (lib/enabledBranches.js STOPPED, 26 Nov 2026); these tests keep its screens working for the day it reopens, so they reopen it here.
+require('../../lib/enabledBranches').STOPPED.delete('TAGAMOA');
+
 test('a round made on the Tagamoa screen is a Tagamoa round', { skip }, async () => {
   const res = await call('post', ROUNDS, {
     body: { id: 'rd-tg-1', branch: 'TAGAMOA', courseId: 'co-tg-1', startDate: '2026-10-11', dayOfWeek: 'الأحد', timeSlot: 'مساءً', room: 'قاعة 1' },

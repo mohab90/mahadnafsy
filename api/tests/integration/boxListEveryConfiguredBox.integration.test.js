@@ -131,8 +131,9 @@ test('the expense form and the withdrawal pick from exactly the registered boxes
   const flat = rows => rows.map(box => `${box.method}|${box.currency}|${box.balance}`).sort();
   assert.deepEqual(flat(picker), flat(shown));
   const noBooks = await options(staff('st-bl-x', ['manage_financial'], { data_scope: 'branch:DAQQI' }));
-  assert.deepEqual(noBooks.map(box => `${box.method}|${box.currency}`).sort(), shown.map(box => `${box.method}|${box.currency}`).sort(), 'whoever records an expense sees every box');
-  assert.ok(noBooks.every(box => box.balance === null), 'but not the balances');
+  // 26 Nov 2026 (logic sweep #16): an account placed in one branch pays from its branch's own boxes only — not «خزنة الإداري», the online wallets or the riyal box.
+  assert.deepEqual(noBooks.map(box => `${box.method}|${box.currency}`).sort(), ['خزنة الدقي - كاش|EGP'], 'a Dokki account is offered the Dokki boxes');
+  assert.ok(noBooks.every(box => box.balance === null), 'and not the balances');
 });
 
 test('a transfer goes only to a listed box that holds the same currency', { skip }, async () => {
