@@ -47,11 +47,15 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   metaWebhook = require('../../lib/metaWebhook');
   await pool.query("DELETE FROM tenant_settings WHERE tenant_id=? AND section='meta_webhook'", [T]);
+  // The number the test posts to is one of the institute's channels: a message to a number no channel holds is dropped (report-fixes-2, C2).
+  await pool.query("DELETE FROM messaging_channels WHERE tenant_id=? AND external_id='pn-test-1'", [T]);
+  await require('../../lib/messagingChannels').createChannel({ tenantId: T, kind: 'whatsapp', provider: 'meta', label: 'رقم الاختبار', credentials: { metaPhoneId: 'pn-test-1', metaToken: 'test-token' } });
   invoke = makeInvoke();
 });
 after(async () => {
   if (!ENABLED) return;
   await pool.query("DELETE FROM tenant_settings WHERE tenant_id=? AND section='meta_webhook'", [T]);
+  await pool.query("DELETE FROM messaging_channels WHERE tenant_id=? AND external_id='pn-test-1'", [T]).catch(() => {});
   await pool.query("DELETE FROM communications WHERE tenant_id=? AND content LIKE 'رسالة اختبار الصندوق%'", [T]).catch(() => {});
   await pool.end();
 });

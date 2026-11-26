@@ -44,7 +44,8 @@ test('dry run lists what he gains and writes nothing; --apply writes it with a b
   assert.match(tool('--staff', 'st-mr-hazem', '--apply', '--backup', file), /applied/);
   const now = await grid();
   for (const key of [...GRID, 'manage_leads', 'manage_payments', 'confirm_transfers']) assert.ok(now.includes(key), key);
-  assert.equal(now.includes('delete_leads'), false, 'deleting is not added');
+  assert.equal(now.includes('delete_leads'), true, 'the leads screen brings its delete (the owner, 26 Nov 2026)');
+  assert.equal(now.includes('bulk_whatsapp'), false, 'bulk WhatsApp is not added');
   tool('--undo', file, '--apply');
   assert.deepEqual(await grid(), GRID);
   fs.rmSync(file, { force: true });
