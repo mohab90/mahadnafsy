@@ -365,7 +365,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
               cr.warehouse_at, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at,
               s.name AS subscriber_name, s.phone AS subscriber_phone, s.client_code, s.branch,
               s.name_en AS client_name_en, s.name_en_source AS client_name_en_source, s.name_en_auto AS client_name_en_auto, s.national_id AS client_national_id,
-              s.personal_photo_url, s.id_photo_url,
+              s.personal_photo_url, s.id_photo_url, s.qualification_photo_url,
               -- The dates the certificate states, until the desk types them: the
               -- client's Dokki round, else their enrolment; the end, when it is recorded.
               COALESCE((SELECT MIN(dr.start_date) FROM daqqi_attendees da
@@ -435,6 +435,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         // The Drive links of the pictures asked for with the certificate (api/lib/googleDrive.js).
         personalPhotoUrl: row.personal_photo_url || null,
         idPhotoUrl: row.id_photo_url || null,
+        qualificationPhotoUrl: row.qualification_photo_url || null,
         courseStartDate: dayOf(row.course_start_date),
         courseEndDate: dayOf(row.course_end_date),
         suggestedStart: dayOf(row.suggested_start),

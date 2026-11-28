@@ -6,7 +6,7 @@
 // body that is not theirs is refused, never followed.
 //
 //   GET  /api/me/photos     { driveOn, personal: bool, id: bool } — whether each is on file
-//   POST /api/me/photos     { kind: 'personal'|'id', dataUrl }      — upload one
+//   POST /api/me/photos     { kind: 'personal'|'id'|'qualification', dataUrl } — upload one
 
 const express = require('express');
 const logger = require('../lib/logger').child({ module: 'me-photos-route' });
@@ -22,10 +22,10 @@ const CLIENT_MAX_BYTES = 5 * 1024 * 1024;
 router.get('/api/me/photos', requireAuth, async (req, res) => {
   try {
     const me = await resolveSubscriberRow(req, ['id']);
-    if (!me) return res.json({ driveOn: isConfigured(), personal: false, id: false });
+    if (!me) return res.json({ driveOn: isConfigured(), personal: false, id: false, qualification: false });
     const links = await clientPhotoLinks({ tenantId: req.tenantId, subscriberId: me.id });
     // The client is told it is on file, not given the link: the Drive file opens for the institute only.
-    res.json({ driveOn: isConfigured(), personal: Boolean(links.personal), id: Boolean(links.id) });
+    res.json({ driveOn: isConfigured(), personal: Boolean(links.personal), id: Boolean(links.id), qualification: Boolean(links.qualification) });
   } catch (error) {
     logger.error('[me/photos/get]', error.message);
     res.status(500).json({ error: 'تعذّر تحميل صورك — جرّب تاني.' });

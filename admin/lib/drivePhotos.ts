@@ -8,7 +8,7 @@ import { mysqlAdmin } from './mysqlapi';
  * السيستم لينك الصورة فقط». The picture goes to Google Drive (api/lib/googleDrive.js);
  * the system keeps the link, on the client, and the payment carries it there.
  */
-export type PhotoKind = 'personal' | 'id';
+export type PhotoKind = 'personal' | 'id' | 'qualification';
 
 /** What the picker offers: the types the API accepts (and a phone's HEIC is converted by the browser's picker). */
 export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp';
@@ -52,7 +52,9 @@ export function useDriveConfigured(): boolean | null {
 }
 
 /** The links already on a client's file (so a picture is asked for once). */
-export function fetchClientPhotoLinks(subscriberId: string): Promise<{ personal: string | null; id: string | null }> {
-  return mysqlAdmin.adminGet<{ personal: string | null; id: string | null }>(`/admin/subscribers/${encodeURIComponent(subscriberId)}/photos`)
-    .catch(() => ({ personal: null, id: null }));
+export type PhotoLinksOnFile = { personal: string | null; id: string | null; qualification: string | null };
+export function fetchClientPhotoLinks(subscriberId: string): Promise<PhotoLinksOnFile> {
+  return mysqlAdmin.adminGet<Partial<PhotoLinksOnFile>>(`/admin/subscribers/${encodeURIComponent(subscriberId)}/photos`)
+    .then(links => ({ personal: links.personal || null, id: links.id || null, qualification: links.qualification || null }))
+    .catch(() => ({ personal: null, id: null, qualification: null }));
 }

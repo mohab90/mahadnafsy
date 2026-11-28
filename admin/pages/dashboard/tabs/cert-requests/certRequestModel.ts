@@ -36,7 +36,7 @@ export type CertRow = {
   /** «في المخزن» / «في الشحن» (23 Nov 2026): when it went into the warehouse, the address, the governorate and the day it was sent to the shipping company. */
   warehouseAt?: string | null; shippingAddress?: string | null; governorate?: string | null; shippedAt?: string | null; deliveredAt?: string | null;
   /** Drive links of the pictures asked for with the certificate. */
-  personalPhotoUrl: string | null; idPhotoUrl: string | null;
+  personalPhotoUrl: string | null; idPhotoUrl: string | null; qualificationPhotoUrl?: string | null;
 };
 
 /** What GET /api/admin/certificate-requests answers: a page, and the counts, owners and branches over everything the filters leave. */
@@ -198,6 +198,7 @@ export const CERT_EXPORT_COLUMNS: ExportColumn[] = [
   { header: 'تاريخ الإصدار', key: 'issuedAt', width: 14 },
   { header: 'رابط الصورة الشخصية', key: 'personalPhoto', width: 40 },
   { header: 'رابط صورة الهوية', key: 'idPhoto', width: 40 },
+  { header: 'رابط صورة المؤهل', key: 'qualificationPhoto', width: 40 },
 ];
 export function certificateExportRow(row: CertRow, typeLabel: string): Record<string, unknown> {
   return {
@@ -209,6 +210,6 @@ export function certificateExportRow(row: CertRow, typeLabel: string): Record<st
     price: row.due ?? row.systemPrice ?? row.price ?? '', paid: row.paid, remaining: row.remaining ?? '', currency: row.currency,
     party: (row.collectionParty || '').split('، ').filter(Boolean).map(paymentMethodLabel).join('، '), status: (STATUS_META[row.status] || STATUS_META.pending).label,
     adminNote: row.adminNote || '', requestedAt: row.requestedAt ? cairoDay(row.requestedAt) : '', issuedAt: row.issuedAt ? cairoDay(row.issuedAt) : '',
-    personalPhoto: row.personalPhotoUrl || '', idPhoto: row.idPhotoUrl || '',
+    personalPhoto: row.personalPhotoUrl || '', idPhoto: row.idPhotoUrl || '', qualificationPhoto: row.qualificationPhotoUrl || '',
   };
 }

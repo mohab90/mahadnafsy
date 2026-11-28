@@ -39,7 +39,7 @@ test('the sheet is the client\'s whole row and ends with the picture links', () 
     const source = read(`${TABS}/${file}`);
     const columns = source.slice(source.indexOf(`const ${last}`));
     const keys = [...columns.slice(0, columns.indexOf('];')).matchAll(/key: '(\w+)'/g)].map(match => match[1]);
-    assert.deepEqual(keys.slice(-2), ['personalPhoto', 'idPhoto'], `${file} ends with the two links`);
+    assert.deepEqual(keys.slice(-3), ['personalPhoto', 'idPhoto', 'qualificationPhoto'], `${file} ends with the three links`);
     for (const wanted of ['client', 'clientCode', 'phone', 'nameEn']) assert.ok(keys.includes(wanted), `${file} has ${wanted}`);
   }
   assert.ok(read(`${TABS}/cert-requests/certRequestModel.ts`).includes("{ header: 'الرقم القومي / الهوية', key: 'idNumber'"));

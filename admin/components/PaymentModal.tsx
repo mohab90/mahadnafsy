@@ -304,13 +304,13 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
           )}
 
           {/* ── 4b: the pictures a certificate or a carnet asks for → Google Drive ── */}
-          {(photoNeed.personal || photoNeed.id) && (
+          {(photoNeed.personal || photoNeed.id || photoNeed.qualification) && (
             <div className="border-2 border-sky-200 bg-sky-50/60 rounded-xl p-3 space-y-2">
               <p className="text-xs font-extrabold text-sky-800">📷 الصور المطلوبة (بتترفع على جوجل درايف)</p>
               {driveOn === false && (
                 <p className="text-[11px] font-bold text-amber-700">رفع الصور على جوجل درايف لسه غير مُفعّل — الصورة مش مطلوبة دلوقتي، وهتتطلب أول ما المسئول يفعّله.</p>
               )}
-              {(['personal', 'id'] as const).filter(kind => photoNeed[kind]).map(kind => (
+              {(['personal', 'id', 'qualification'] as const).filter(kind => photoNeed[kind]).map(kind => (
                 <PhotoPicker
                   key={kind}
                   kind={kind}

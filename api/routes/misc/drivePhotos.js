@@ -68,7 +68,7 @@ async function clientInScope(req) {
 router.get('/api/admin/subscribers/:id/photos', ...FILE_GUARD, async (req, res) => {
   try {
     const row = await clientInScope(req);
-    if (!row) return res.json({ personal: null, id: null, driveOn: isConfigured() });
+    if (!row) return res.json({ personal: null, id: null, qualification: null, driveOn: isConfigured() });
     res.json({ ...await clientPhotoLinks({ tenantId: req.tenantId, subscriberId: row.id }), driveOn: isConfigured() });
   } catch (error) {
     logger.error('[drive-photo/links]', error.message);

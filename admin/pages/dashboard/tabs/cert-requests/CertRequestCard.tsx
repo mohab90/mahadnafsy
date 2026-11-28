@@ -93,6 +93,7 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
             )}
             {row.personalPhotoUrl && <a href={webLink(row.personalPhotoUrl)} target="_blank" rel="noreferrer" className="font-bold text-blue-600 hover:underline">الصورة الشخصية</a>}
             {row.idPhotoUrl && <a href={webLink(row.idPhotoUrl)} target="_blank" rel="noreferrer" className="font-bold text-blue-600 hover:underline">صورة الهوية</a>}
+            {row.qualificationPhotoUrl && <a href={webLink(row.qualificationPhotoUrl)} target="_blank" rel="noreferrer" className="font-bold text-blue-600 hover:underline">صورة المؤهل</a>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {missing.length > 0 && <span className="font-bold text-red-600">ناقص: {missing.join('، ')}</span>}

@@ -16,6 +16,8 @@ const { cairoToday } = require('./dates');
 const KINDS = Object.freeze({
   personal: { column: 'personal_photo_url', file: 'صورة-شخصية', label: 'الصورة الشخصية' },
   id: { column: 'id_photo_url', file: 'صورة-البطاقة', label: 'صورة البطاقة' },
+  // 28 Nov 2026: the qualification asked for with a certificate (migration 455).
+  qualification: { column: 'qualification_photo_url', file: 'صورة-المؤهل', label: 'صورة المؤهل' },
   // An expense's receipt: it goes to Drive like the others, but no client row keeps it — the expense keeps the link (routes/admin-operations.js).
   receipt: { column: null, file: 'إيصال-مصروف', label: 'إيصال المصروف' },
 });
@@ -32,7 +34,7 @@ function photoError(status, code, message) {
 
 /** The picture checked: kind known, a real JPEG/PNG/WebP within the size. Throws a photoError. */
 function checkKind(kind) {
-  if (!KINDS[kind]) throw photoError(400, 'PHOTO_KIND_INVALID', 'نوع الصورة غير معروف — صورة شخصية أو صورة بطاقة.');
+  if (!KINDS[kind]) throw photoError(400, 'PHOTO_KIND_INVALID', 'نوع الصورة غير معروف — صورة شخصية أو صورة بطاقة أو صورة المؤهل.');
 }
 
 function checkPhoto(kind, dataUrl, maxBytes = MAX_BYTES) {
@@ -86,7 +88,7 @@ async function uploadClientPhoto({ kind, dataUrl, who = '', maxBytes = MAX_BYTES
 async function storeClientPhoto({ tenantId, subscriberId, kind, dataUrl, actor, source = 'staff', maxBytes }, deps = {}) {
   const db = deps.db || pool;
   checkKind(kind);
-  if (!KINDS[kind].column) throw photoError(400, 'PHOTO_KIND_INVALID', 'نوع الصورة غير معروف — صورة شخصية أو صورة بطاقة.');
+  if (!KINDS[kind].column) throw photoError(400, 'PHOTO_KIND_INVALID', 'نوع الصورة غير معروف — صورة شخصية أو صورة بطاقة أو صورة المؤهل.');
   if (!(deps.isConfigured || isConfigured)()) throw driveFailure({ code: 'DRIVE_NOT_CONFIGURED' });
   checkPhoto(kind, dataUrl, maxBytes);
   const [[client]] = await db.query(
@@ -102,12 +104,12 @@ async function storeClientPhoto({ tenantId, subscriberId, kind, dataUrl, actor, 
   return { url };
 }
 
-/** The links on a client's row: { personal, id } (Drive links only). */
+/** The links on a client's row: { personal, id, qualification } (Drive links only). */
 async function clientPhotoLinks({ tenantId, subscriberId }, db = pool) {
   const [[row]] = await db.query(
-    'SELECT personal_photo_url, id_photo_url FROM subscribers WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL LIMIT 1',
+    'SELECT personal_photo_url, id_photo_url, qualification_photo_url FROM subscribers WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL LIMIT 1',
     [tenantId, subscriberId]);
-  return { personal: cleanDriveLink(row?.personal_photo_url), id: cleanDriveLink(row?.id_photo_url) };
+  return { personal: cleanDriveLink(row?.personal_photo_url), id: cleanDriveLink(row?.id_photo_url), qualification: cleanDriveLink(row?.qualification_photo_url) };
 }
 
 /** Answer a failure of the functions above: { error, code } in Arabic. */

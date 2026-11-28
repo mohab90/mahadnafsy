@@ -14,7 +14,7 @@ export type Row = {
   /** «في الشحن» (25 Nov 2026): where it was sent through the shipping company, and when (YYYY-MM-DD). */
   shippingAddress?: string | null; governorate?: string | null; shippedAt?: string | null;
   phone: string; clientCode: string | null; branch: string | null; courseTitle: string;
-  nationalId: string | null; personalPhotoUrl: string | null; idPhotoUrl: string | null;
+  nationalId: string | null; personalPhotoUrl: string | null; idPhotoUrl: string | null; qualificationPhotoUrl?: string | null;
   /** The course's title in English, and what the English-only certificate still lacks. */
   courseTitleEn: string | null; missing: string[];
   /** What prints (the desk's change on this certificate, else the client's file and the course). */
@@ -51,13 +51,14 @@ export const EXPORT_COLUMNS: ExportColumn[] = [
   { header: 'رابط الشهادة', key: 'link', width: 50 },
   { header: 'رابط الصورة الشخصية', key: 'personalPhoto', width: 40 },
   { header: 'رابط صورة الهوية', key: 'idPhoto', width: 40 },
+  { header: 'رابط صورة المؤهل', key: 'qualificationPhoto', width: 40 },
 ];
 export const exportRow = (row: Row): Record<string, unknown> => ({
   client: row.subscriberName, clientCode: row.clientCode || '', phone: row.phone,
   branch: row.branch ? branchLabels[normBranchKey(row.branch)] || row.branch : '', course: row.courseTitle,
   nameEn: row.nameEn || '', nationalId: row.nationalId || '', code: row.code, issuedAt: cairoDay(row.issuedAt),
   status: STAGES[row.status]?.label || row.status, downloaded: row.downloadedAt ? cairoDay(row.downloadedAt) : 'لسه',
-  link: certificateUrl(row.code), personalPhoto: row.personalPhotoUrl || '', idPhoto: row.idPhotoUrl || '',
+  link: certificateUrl(row.code), personalPhoto: row.personalPhotoUrl || '', idPhoto: row.idPhotoUrl || '', qualificationPhoto: row.qualificationPhotoUrl || '',
 });
 
 /** A certificate that lacks nothing English is ready to print; otherwise the edit dialog opens instead of a print. */

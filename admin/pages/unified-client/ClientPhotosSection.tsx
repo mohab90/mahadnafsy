@@ -5,11 +5,11 @@ import { arabicReason } from '../../lib/apiErrorText';
 import { PHOTO_ACCEPT, type PhotoKind } from '../../lib/drivePhotos';
 import { webLink } from '../../lib/webLink';
 
-type Links = { personal: string | null; id: string | null; driveOn: boolean };
-const TITLES: Record<PhotoKind, string> = { personal: 'الصورة الشخصية', id: 'صورة البطاقة' };
+type Links = { personal: string | null; id: string | null; qualification?: string | null; driveOn: boolean };
+const TITLES: Record<PhotoKind, string> = { personal: 'الصورة الشخصية', id: 'صورة البطاقة', qualification: 'صورة المؤهل' };
 
 /**
- * The client's personal photo and identity card, inside «بيانات الشهادة»: each opens from its
+ * The client's personal photo, identity card and qualification (28 Nov 2026), inside «بيانات الشهادة»: each opens from its
  * Google Drive link («افتح»), and the desk can upload or replace one — it goes to Drive and the
  * client's file keeps the link only (POST /api/admin/subscribers/:id/photos).
  */
@@ -48,7 +48,7 @@ export function ClientPhotosSection({ subscriberId, notify }: {
       {!links.driveOn && (
         <p className="rounded-xl bg-amber-50 p-2.5 text-[11px] font-bold text-amber-800">رفع الصور على جوجل درايف مش متفعّل لسه — الإدارة تتابعه من الإعدادات ← جوجل درايف.</p>
       )}
-      {(['personal', 'id'] as PhotoKind[]).map(kind => (
+      {(['personal', 'id', 'qualification'] as PhotoKind[]).map(kind => (
         <div key={kind} className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-100 bg-gray-50/60 px-3 py-2">
           <span className="text-xs font-bold text-gray-800">{TITLES[kind]}</span>
           {links[kind]

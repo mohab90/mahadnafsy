@@ -96,8 +96,10 @@ test('only a Drive file link is ever stored', () => {
     assert.equal(drive.cleanDriveLink(bad), null, String(bad));
   }
   assert.deepEqual(drive.cleanPhotoLinks({ personal: 'https://evil.example/x', id: 'https://drive.google.com/open?id=ABCDEFGHIJKL' }),
-    { personal: null, id: 'https://drive.google.com/open?id=ABCDEFGHIJKL' });
-  assert.deepEqual(drive.cleanPhotoLinks(undefined), { personal: null, id: null });
+    { personal: null, id: 'https://drive.google.com/open?id=ABCDEFGHIJKL', qualification: null });
+  assert.deepEqual(drive.cleanPhotoLinks(undefined), { personal: null, id: null, qualification: null });
+  // 28 Nov 2026: the qualification's link rides on the payment like the other two.
+  assert.equal(drive.cleanPhotoLinks({ qualification: 'https://drive.google.com/file/d/ABCDEFGHIJKL/view' }).qualification, 'https://drive.google.com/file/d/ABCDEFGHIJKL/view');
 });
 
 test('the payment keeps only the links, on the client, and the dialog asks for what the item needs', () => {
@@ -129,22 +131,22 @@ const photoNeeds = loadNeeds();
 const labels = { american_board: 'شهادة البورد الأمريكي', doc: 'توثيق الشهادات', ain_shams: 'شهادة جامعة عين شمس' };
 const labelOf = type => labels[type] || String(type || '');
 
-test('a board certificate and a carnet need the personal photo, documentation needs the identity', { skip: !photoNeeds }, () => {
-  assert.deepEqual(photoNeeds({ paymentType: 'certificate', certType: 'american_board', extraItems: [] }, labelOf), { personal: 'required', id: null });
-  assert.deepEqual(photoNeeds({ paymentType: 'carneh', certType: '', extraItems: [] }, labelOf), { personal: 'required', id: null });
-  assert.deepEqual(photoNeeds({ paymentType: 'certificate', certType: 'doc', extraItems: [] }, labelOf), { personal: null, id: 'required' });
-  assert.deepEqual(photoNeeds({ paymentType: 'certificate', certType: 'ain_shams', extraItems: [] }, labelOf), { personal: 'optional', id: null });
-  assert.deepEqual(photoNeeds({ paymentType: 'course', certType: '', extraItems: [] }, labelOf), { personal: null, id: null });
+test('a board certificate and a carnet need the personal photo, documentation needs the identity, and any certificate has room for the qualification', { skip: !photoNeeds }, () => {
+  assert.deepEqual(photoNeeds({ paymentType: 'certificate', certType: 'american_board', extraItems: [] }, labelOf), { personal: 'required', id: null, qualification: 'optional' });
+  assert.deepEqual(photoNeeds({ paymentType: 'carneh', certType: '', extraItems: [] }, labelOf), { personal: 'required', id: null, qualification: null });
+  assert.deepEqual(photoNeeds({ paymentType: 'certificate', certType: 'doc', extraItems: [] }, labelOf), { personal: null, id: 'required', qualification: 'optional' });
+  assert.deepEqual(photoNeeds({ paymentType: 'certificate', certType: 'ain_shams', extraItems: [] }, labelOf), { personal: 'optional', id: null, qualification: 'optional' });
+  assert.deepEqual(photoNeeds({ paymentType: 'course', certType: '', extraItems: [] }, labelOf), { personal: null, id: null, qualification: null });
 });
 
 test('an added row asks too, but only when it carries an amount', { skip: !photoNeeds }, () => {
   const draft = extra => ({ paymentType: 'course', certType: '', extraItems: extra });
-  assert.deepEqual(photoNeeds(draft([{ type: 'carneh', label: '', amount: '100' }]), labelOf), { personal: 'required', id: null });
-  assert.deepEqual(photoNeeds(draft([{ type: 'carneh', label: '', amount: '' }]), labelOf), { personal: null, id: null });
+  assert.deepEqual(photoNeeds(draft([{ type: 'carneh', label: '', amount: '100' }]), labelOf), { personal: 'required', id: null, qualification: null });
+  assert.deepEqual(photoNeeds(draft([{ type: 'carneh', label: '', amount: '' }]), labelOf), { personal: null, id: null, qualification: null });
   assert.deepEqual(photoNeeds(draft([
     { type: 'certificate', label: '', amount: '300', certType: 'doc' },
     { type: 'certificate', label: '', amount: '300', certType: 'american_board' },
-  ]), labelOf), { personal: 'required', id: 'required' });
+  ]), labelOf), { personal: 'required', id: 'required', qualification: 'optional' });
 });
 
 test('the upload route refuses a bad kind, says Drive is not set up, and refuses a non-image', async () => {

@@ -36,7 +36,7 @@ const cairoDay = value => (value ? dateOnlyInTimeZone(new Date(value)) : null);
 async function loadSubscriber(req, db = pool, lock = false) {
   const [[row]] = await db.query(
     `SELECT id, name, name_en, national_id, nationality, client_code, branch_id, assigned_cs_id, assigned_sales_id, lead_id,
-            personal_photo_url, id_photo_url
+            personal_photo_url, id_photo_url, qualification_photo_url
        FROM subscribers WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL LIMIT 1${lock ? ' FOR UPDATE' : ''}`,
     [req.tenantId, req.params.id]);
   if (!row) return { status: 404, error: 'العميل مش موجود' };

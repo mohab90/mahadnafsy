@@ -115,7 +115,7 @@ router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
               cc.downloaded_at, cc.download_count, cc.printed_at, cc.printed_by, cc.print_count, cc.shipping_address, cc.shipping_governorate, cc.shipped_at,
               cc.cert_name_en, ${REQUEST_NAME_EN_SQL} AS request_name_en, ${REQUEST_NAME_EN_SOURCE_SQL} AS request_name_en_source, cc.cert_course_en, cc.cert_duration, cc.cert_trainer,
               s.id AS subscriber_id, s.name AS subscriber_name, s.name_en, s.name_en_source, s.name_en_auto, s.phone, s.client_code, s.branch,
-              s.national_id, s.personal_photo_url, s.id_photo_url,
+              s.national_id, s.personal_photo_url, s.id_photo_url, s.qualification_photo_url,
               COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title) AS course_title, COALESCE(c.title, b.title, cc.item_title) AS course_title_main,
               COALESCE(c.title_en, b.title_en, cc.item_title_en) AS course_title_en, COALESCE(c.hours, b.hours, cc.item_hours) AS hours_count,
               ((b.id IS NOT NULL AND c.id IS NULL) OR (b.id IS NULL AND c.id IS NULL AND cc.item_is_track = 1)) AS is_track,
@@ -141,7 +141,7 @@ router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
       // The certificate prints in English only: what is missing before it can be printed.
       courseTitleEn: printed.course,
       missing: missingForCertificate({ nameEn: row.cert_name_en || row.name_en || row.request_name_en, courseTitleEn: row.cert_course_en || row.course_title_en, courseTitle: row.course_title_main }),
-      nationalId: row.national_id || null, personalPhotoUrl: row.personal_photo_url || null, idPhotoUrl: row.id_photo_url || null,
+      nationalId: row.national_id || null, personalPhotoUrl: row.personal_photo_url || null, idPhotoUrl: row.id_photo_url || null, qualificationPhotoUrl: row.qualification_photo_url || null,
       // What is printed on it, and what the desk changed on this certificate (null = as the sources say).
       printed,
       edits: { nameEn: row.cert_name_en || null, courseEn: row.cert_course_en || null, duration: row.cert_duration || null, trainer: row.cert_trainer || null },

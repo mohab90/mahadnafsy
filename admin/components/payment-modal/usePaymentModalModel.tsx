@@ -4,7 +4,7 @@
 // PaymentPersonSection) draw their parts of it from the same model.
 import { useEffect, useState } from 'react';
 import { arabicReason } from '../../lib/apiErrorText';
-import { attachPhotosToNextPayment, fetchClientPhotoLinks, photoNeeds, uploadClientPhoto, useDriveConfigured, type PhotoKind, type PhotoLinks } from '../../lib/drivePhotos';
+import { attachPhotosToNextPayment, fetchClientPhotoLinks, photoNeeds, uploadClientPhoto, useDriveConfigured, type PhotoKind, type PhotoLinks, type PhotoLinksOnFile } from '../../lib/drivePhotos';
 import { useCrmData, useStaticData } from '../../context/siteDataSlices';
 import { useEnsureSiteLists } from '../../context/SiteDataContext';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
@@ -60,12 +60,12 @@ export function usePaymentModalModel({
   // the link is kept (lib/drivePhotos.ts). A client who already has one on file is not asked again.
   const driveOn = useDriveConfigured();
   const [photos, setPhotos] = useState<PhotoLinks>({});
-  const [photoOnFile, setPhotoOnFile] = useState<{ personal: string | null; id: string | null }>({ personal: null, id: null });
+  const [photoOnFile, setPhotoOnFile] = useState<PhotoLinksOnFile>({ personal: null, id: null, qualification: null });
   const [photoBusy, setPhotoBusy] = useState<PhotoKind | null>(null);
   const [photoError, setPhotoError] = useState('');
   useEffect(() => {
     // Never another client's links while this one's are on their way.
-    setPhotoOnFile({ personal: null, id: null });
+    setPhotoOnFile({ personal: null, id: null, qualification: null });
     if (mode !== 'subscriber' || !subject.id) return undefined;
     let alive = true;
     fetchClientPhotoLinks(subject.id).then(links => { if (alive) setPhotoOnFile(links); });
@@ -455,6 +455,7 @@ export function usePaymentModalModel({
       attachPhotosToNextPayment({
         personal: photoNeed.personal ? photos.personal : undefined,
         id: photoNeed.id ? photos.id : undefined,
+        qualification: photoNeed.qualification ? photos.qualification : undefined,
       });
       if (upgrading && upgradeFrom) {
         // The course becomes part of the track first, its money with it; the

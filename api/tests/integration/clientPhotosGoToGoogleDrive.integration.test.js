@@ -91,7 +91,7 @@ test('a client uploads their photo from the site: it lands in the Drive folder a
   assert.match(file.name, /^صورة-شخصية-/);
   // The client is told it is on file, never handed the link.
   const mine = await app.call('GET', '/api/me/photos', { session: client });
-  assert.deepEqual(mine.body, { driveOn: true, personal: true, id: false });
+  assert.deepEqual(mine.body, { driveOn: true, personal: true, id: false, qualification: false });
   // The desk opens it by its link.
   const desk = await app.call('GET', '/api/admin/subscribers/sub-dp-1/photos', { session: admin });
   assert.equal(desk.status, 200, desk.text);
@@ -107,6 +107,19 @@ test('the identity card too, and the desk can upload one onto the client file', 
   const desk = await app.call('POST', '/api/admin/subscribers/sub-dp-2/photos', { session: admin, body: { kind: 'id', dataUrl: PNG } });
   assert.equal(desk.status, 200, desk.text);
   assert.equal((await row('sub-dp-2')).id_photo_url, desk.body.url);
+});
+
+test('the qualification (28 Nov 2026) goes to Drive the same way: from the site, from the desk, and the client is told it is on file', { skip }, async () => {
+  const mine = await app.call('POST', '/api/me/photos', { session: client, body: { kind: 'qualification', dataUrl: JPEG } });
+  assert.equal(mine.status, 200, mine.text);
+  const [[saved]] = await pool.query('SELECT qualification_photo_url FROM subscribers WHERE tenant_id=? AND id=?', [T, 'sub-dp-1']);
+  assert.match(saved.qualification_photo_url, /^https:\/\/drive\.google\.com\/file\/d\//);
+  const onFile = await app.call('GET', '/api/me/photos', { session: client });
+  assert.equal(onFile.body.qualification, true);
+  const desk = await app.call('POST', '/api/admin/subscribers/sub-dp-2/photos', { session: admin, body: { kind: 'qualification', dataUrl: PNG } });
+  assert.equal(desk.status, 200, desk.text);
+  const links = await app.call('GET', '/api/admin/subscribers/sub-dp-2/photos', { session: admin });
+  assert.equal(links.body.qualification, desk.body.url);
 });
 
 test('a client cannot upload onto someone else\'s record', { skip }, async () => {

@@ -22,4 +22,5 @@ export const PAYMENT_TYPE_TILES: Array<{ v: PaymentItemType | 'track'; ic: strin
 export const PHOTO_COPY: Record<PhotoKind, { icon: string; title: string; why: string }> = {
   personal: { icon: '🙂', title: 'صورة شخصية', why: 'للكارنيه وشهادة البورد' },
   id: { icon: '🪪', title: 'صورة الهوية', why: 'للتوثيق' },
+  qualification: { icon: '🎓', title: 'صورة المؤهل', why: 'للشهادة' },
 };

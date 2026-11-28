@@ -476,6 +476,7 @@ router.get('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requirePe
         nationalId: r.national_id || crm.nationalId || null,
         personalPhotoUrl: r.personal_photo_url || null,
         idPhotoUrl: r.id_photo_url || null,
+        qualificationPhotoUrl: r.qualification_photo_url || null,
         paymentHistory,  // authoritative from payments table
         extraCertificateRequests: certificatesBySub[r.id] || [],
         branch: (() => { const rb = r.branch || crm.branch || null; if (!rb) return null; const nb = rb.toUpperCase().replace(/[-\s]/g,'_'); return ['DAQQI','TAGAMOA','ONLINE_EGYPT','ONLINE_SAUDI','ONLINE_ABROAD','OTHER'].includes(nb) ? nb : rb; })(),

@@ -303,10 +303,10 @@ function cleanDriveLink(value) {
   return link.length <= 500 && DRIVE_LINK.test(link) ? link : null;
 }
 
-/** { personal, id } of whatever a payment carried, each a clean Drive link or null. */
+/** { personal, id, qualification } of whatever a payment carried, each a clean Drive link or null. */
 function cleanPhotoLinks(photos) {
   const source = photos && typeof photos === 'object' ? photos : {};
-  return { personal: cleanDriveLink(source.personal), id: cleanDriveLink(source.id) };
+  return { personal: cleanDriveLink(source.personal), id: cleanDriveLink(source.id), qualification: cleanDriveLink(source.qualification) };
 }
 
 function resetTokenCache() { cached = { token: null, expiresAt: 0, who: '' }; }

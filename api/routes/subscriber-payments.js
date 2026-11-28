@@ -990,11 +990,12 @@ async function recordSubscriberPayment(req, res) {
     // only their Drive LINKS are kept, on the client's file, and a later request
     // reuses them. A link that is not a Drive file's is dropped, not stored.
     const photoLinks = cleanPhotoLinks(payment.photos);
-    if (photoLinks.personal || photoLinks.id) {
+    if (photoLinks.personal || photoLinks.id || photoLinks.qualification) {
       await conn.query(
-        `UPDATE subscribers SET personal_photo_url = COALESCE(?, personal_photo_url), id_photo_url = COALESCE(?, id_photo_url)
+        `UPDATE subscribers SET personal_photo_url = COALESCE(?, personal_photo_url), id_photo_url = COALESCE(?, id_photo_url),
+                qualification_photo_url = COALESCE(?, qualification_photo_url)
           WHERE id = ? AND tenant_id = ?`,
-        [photoLinks.personal, photoLinks.id, subscriber_id, paymentTenantId]);
+        [photoLinks.personal, photoLinks.id, photoLinks.qualification, subscriber_id, paymentTenantId]);
     }
 
     // A price the desk entered is the client's price for the item from now on,

@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, CheckCircle2, IdCard } from 'lucide-react';
+import { Camera, CheckCircle2, GraduationCap, IdCard } from 'lucide-react';
 import { compressImage } from '../../../shared/imageCompress';
 import { mysqlClient } from '../../lib/mysqlapi';
 
-type Kind = 'personal' | 'id';
-type OnFile = { driveOn: boolean; personal: boolean; id: boolean };
+type Kind = 'personal' | 'id' | 'qualification';
+type OnFile = { driveOn: boolean; personal: boolean; id: boolean; qualification?: boolean };
 
 const KINDS: { kind: Kind; title: string; why: string; Icon: typeof Camera }[] = [
   { kind: 'personal', title: 'صورتك الشخصية', why: 'خلفية فاتحة ووشّك واضح — بتتطبع على الكارنيه والشهادات الدولية.', Icon: Camera },
   { kind: 'id', title: 'صورة بطاقتك', why: 'الوش اللي فيه الصورة والرقم القومي، واضح ومن غير انعكاس.', Icon: IdCard },
+  // 28 Nov 2026: the qualification goes to Google Drive too.
+  { kind: 'qualification', title: 'صورة المؤهل', why: 'شهادة التخرج أو آخر مؤهل دراسي، واضحة ومقروءة.', Icon: GraduationCap },
 ];
 
 /**
@@ -34,7 +36,7 @@ export const MyPhotosCard: React.FC = () => {
     try {
       const dataUrl = await compressImage(file, 'receipt');
       await mysqlClient.uploadMyPhoto(kind, dataUrl);
-      setOnFile(current => ({ driveOn: true, personal: false, id: false, ...current, [kind]: true }));
+      setOnFile(current => ({ driveOn: true, personal: false, id: false, qualification: false, ...current, [kind]: true }));
       setMessage({ kind, ok: true, text: 'اترفعت ووصلت للمعهد ✓' });
     } catch (error) {
       setMessage({ kind, ok: false, text: error instanceof Error && /[؀-ۿ]/.test(error.message) ? error.message : 'معرفناش نرفع الصورة — جرّب تاني.' });
