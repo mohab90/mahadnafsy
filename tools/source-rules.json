@@ -10852,7 +10852,7 @@
    {
     "file": "api/routes/admin/stafflists.js",
     "must": {
-     "source": "router\\.get\\('\\/api\\/staff\\/subscribers', requireAuth, requireAdminOrStaff, requirePermission\\('view_subscribers'\\)",
+     "source": "router\\.get\\('\\/api\\/staff\\/subscribers', requireAuth, requireAdminOrStaff, requireAnyPermission\\('view_subscribers', 'manage_daqqi'\\)",
      "flags": ""
     }
    },

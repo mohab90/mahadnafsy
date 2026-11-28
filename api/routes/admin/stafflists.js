@@ -743,7 +743,9 @@ async function staffClientsPage(req, sc) {
   };
 }
 
-router.get('/api/staff/subscribers', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), async (req, res) => {
+// manage_daqqi too (28 Nov 2026): the Dokki schedule reads the clients it seats or moves by their ids from here, and a branch manager whose grid has the Dokki box
+// and not «عرض المشتركين» was answered «Permission denied: view_subscribers» — the screen said «تعذر تحميل العملاء المختارين» on every add. The scope is hers either way.
+router.get('/api/staff/subscribers', requireAuth, requireAdminOrStaff, requireAnyPermission('view_subscribers', 'manage_daqqi'), async (req, res) => {
   try {
     const sc = staffSubscriberScope(req);
     if (sc.none) return res.json([]);

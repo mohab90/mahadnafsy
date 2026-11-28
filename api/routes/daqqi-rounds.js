@@ -428,7 +428,7 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
     const heldJson = heldWeeks ? JSON.stringify(heldWeeks) : null;
     // The branch the round runs at: its own when it exists, else the one the
     // screen it was made on belongs to. Rooms clash only within a branch.
-    const [[known]] = await conn.query('SELECT branch FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [id, req.tenantId]);
+    const [[known]] = await conn.query('SELECT branch, room, day_of_week, time_slot FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [id, req.tenantId]);
     const roundBranch = known ? known.branch : requestedBranch(req);
     if (!canTouchBranch(req, roundBranch)) {
       const error = new Error('Round not found');
@@ -447,7 +447,13 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
     // editing a round does not report a conflict with its own booking. A round
     // with no room set takes part in no clash: you cannot conflict over a hall
     // nobody named.
-    if (room) {
+    //
+    // 28 Nov 2026 (Nashwa: «القاعة محجوزة» on every save, and a new round refused in a hall whose course had ended): the hall is asked about only when this save
+    // takes it — a new round, or a change of its hall, day or slot. Adding clients to a round, moving its start date or marking a lecture rewrites the same row,
+    // and was refused over a booking that was there before, by the round itself. A round marked finished holds no hall, so saving it asks nothing either.
+    const takesHall = status !== 'FINISHED'
+      && (!known || known.room !== room || String(known.day_of_week || '') !== String(dayOfWeek) || known.time_slot !== timeSlot);
+    if (room && takesHall) {
       const [[clash]] = await conn.query(
         `SELECT id, code FROM daqqi_rounds
            WHERE tenant_id=? AND branch=? AND room=? AND day_of_week=? AND time_slot=?
@@ -477,6 +483,7 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
       // room is free text here and an entity there. A round naming something
       // that is not a defined classroom clashes with nothing, which is the rule
       // the check above already applies.
+      // A booking that is over holds nothing: only one still to come (or running) can take the hall.
       const bookingDay = mysqlWeekdayFromArabic(dayOfWeek);
       if (bookingDay) {
         const [[roomBooking]] = await conn.query(
@@ -486,6 +493,7 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
                ON pc.id = cb.classroom_id AND pc.tenant_id = cb.tenant_id
             WHERE cb.tenant_id = ? AND pc.name = ?
               AND DAYOFWEEK(cb.start_time) = ?
+              AND cb.end_time > NOW()
             LIMIT 1`,
           [req.tenantId, room, bookingDay]
         );
