@@ -75,15 +75,24 @@ test('the decision: one client by number, the name breaking a tie, several → A
   assert.deepEqual(sheet.decide({}), { status: 'UNMATCHED', by: null, subscriberId: null, candidates: [], leadId: null });
 });
 
-test('the desk has the «شهادات المخزن» tab, and the panel carries the three-way toggle, the four results and the client it is tied to', () => {
-  const tab = read('admin/pages/dashboard/tabs/CertRequestsTab.tsx');
-  assert.match(tab, /\['warehouse_sheet', 'شهادات المخزن'/);
-  assert.match(tab, /innerTab === 'warehouse_sheet' \? <WarehouseSheetPanel notify=\{notify\} \/>/);
-  const panel = read('admin/pages/dashboard/tabs/cert-requests/WarehouseSheetPanel.tsx');
-  assert.match(panel, /\[\['all', 'الاتنين'\], \['INTERNATIONAL', 'دولي فقط'\], \['LOCAL', 'محلي فقط'\]\]/);
-  for (const text of ['مربوطة بعميل', 'أكتر من عميل', 'ليد بس', 'مش لاقيين العميل', 'العميل على السيستم']) assert.ok(panel.includes(text), text);
-  assert.match(panel, /getWarehouseCertificates\(query\(\{ all: '1' \}\)\)/, 'the export is the whole match, not the page');
+test('29 Nov 2026: the sheet certificates sit in the external certificates tabs in the same row — the client on the system as the name, «ربط بعميل» for one not tied — with «دولي فقط / محلي فقط / الاتنين»', () => {
+  const desk = read('admin/pages/dashboard/tabs/cert-requests/ExternalCertificatesDesk.tsx');
+  assert.match(desk, /const SHEET_KINDS = \[\['all', 'الاتنين'\], \['INTERNATIONAL', 'دولي فقط'\], \['LOCAL', 'محلي فقط'\]\] as const;/);
+  assert.match(desk, /<SheetCertCard key=\{row\.id\}/);
+  const card = read('admin/pages/dashboard/tabs/cert-requests/SheetCertCard.tsx');
+  assert.match(card, /\{client \? \([\s\S]*client\.name[\s\S]*\) : \([\s\S]*row\.clientName/, 'the client on the system is the name; the sheet name only for one not tied');
+  assert.match(card, /\{!client && \([\s\S]*data-testid="sheet-link-client"[\s\S]*ربط بعميل/);
+  for (const gone of ['مش لاقيين العميل', 'ليد بس', 'سطر ']) assert.equal(card.includes(gone), false, 'no extra: ' + gone);
+  assert.equal(fs.existsSync(path.join(__dirname, '..', '..', 'admin/pages/dashboard/tabs/cert-requests/WarehouseSheetPanel.tsx')), false, 'the separate screen is gone');
   assert.equal(read('api/lib/registerRoutes.js').includes("'../routes/warehouse-certificates'"), true);
+});
+
+test('a re-import keeps what the desk did: the status, the shipping and a client tied by hand', () => {
+  const lib = read('api/lib/warehouseSheet.js');
+  assert.match(lib, /ON DUPLICATE KEY UPDATE/);
+  assert.equal(/DELETE FROM warehouse_sheet_certificates/.test(lib), false, 'nothing is deleted');
+  for (const column of ['match_status', 'subscriber_id', 'candidate_ids']) assert.match(lib, new RegExp(column + ' = IF\\(linked_by IS NULL, VALUES\\(' + column + '\\), ' + column + '\\)'), column);
+  assert.equal(/status = VALUES\(status\)/.test(lib), false, 'the status is never overwritten');
 });
 
 test('the import tool is a dry run unless --apply, and backs up the rows it replaces', () => {

@@ -12,7 +12,8 @@
  *   --only=INTERNATIONAL | --only=LOCAL                                # one sheet; the other's rows are left as they are
  *   --sheet-id=<id>                                                    # another Google Sheet (shared by link) with the same two tabs
  *
- * The import replaces a sheet as a whole, so it can be run again whenever the sheet changes. --apply writes a JSON copy of the rows it replaces first
+ * The import updates each line in place and adds new ones, so it can be run again whenever the sheet changes; what the desk did (the status, the shipping, a client
+ * tied by hand) stays (29 Nov 2026). --apply writes a JSON copy of the rows it touches first
  * (warehouse-certificates-backup-<time>.json in the working directory). The review CSV (warehouse-certificates-review-<time>.csv) lists every row that is not MATCHED.
  * Reads the .env beside it (DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME); DEFAULT_TENANT_ID picks the tenant.
  */

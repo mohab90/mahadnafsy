@@ -182,6 +182,26 @@ async function uploadImage({ name, mimeType, buffer }, { env = process.env, fetc
 }
 
 /**
+ * Read one of the system's own files back (29 Nov 2026, «خلي السيستم يعرض الصورة»): the desk opens a client's picture through the system, which reads it from Drive
+ * with its own account, so the folder is shared with nobody. Resolves { buffer, mimeType, name }. The id comes from a link the system stored, never from a caller.
+ */
+async function readFile(fileId, { env = process.env, fetchImpl = global.fetch, now = Date.now } = {}) {
+  const config = readConfig(env);
+  if (!config.configured) throw notConfigured();
+  const id = encodeURIComponent(String(fileId));
+  const meta = await driveCall(config, { url: `${config.urls.api}/files/${id}?fields=id,name,mimeType&supportsAllDrives=true`, code: 'DRIVE_READ_FAILED' }, { fetchImpl, now });
+  const buffer = await driveCall(config, { url: `${config.urls.api}/files/${id}?alt=media&supportsAllDrives=true`, raw: true, code: 'DRIVE_READ_FAILED' }, { fetchImpl, now });
+  return { buffer, mimeType: String(meta.mimeType || 'application/octet-stream'), name: meta.name || '' };
+}
+
+/** The Drive file id of a link the system stored (…/file/d/<id>/… or …open?id=<id>), or null. */
+function fileIdOf(link) {
+  const clean = cleanDriveLink(link);
+  if (!clean) return null;
+  return (clean.match(/\/file\/d\/([A-Za-z0-9_-]{10,})/) || clean.match(/[?&]id=([A-Za-z0-9_-]{10,})/) || [])[1] || null;
+}
+
+/**
  * «اختبار الاتصال»: sign in, find the folder, upload a 1-pixel picture, read it back, put it in
  * the bin. Resolves { ok, mode, folder, steps:[{ key, ok, message }] } — every message in Arabic.
  */
@@ -324,6 +344,6 @@ function publicStatus(env = process.env) {
 }
 
 module.exports = {
-  readConfig, isConfigured, uploadImage, testConnection, describeDriveError, publicStatus,
+  readConfig, isConfigured, uploadImage, readFile, fileIdOf, testConnection, describeDriveError, publicStatus,
   cleanDriveLink, cleanPhotoLinks, resetTokenCache, safeName, TEST_PIXEL,
 };

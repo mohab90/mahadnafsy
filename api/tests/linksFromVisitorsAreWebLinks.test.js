@@ -52,8 +52,6 @@ test('every screen that opens a link from a record goes through webLink', () => 
   const guarded = [
     ['admin/pages/dashboard/tabs/join-us/ApplicationCard.tsx', 'app.linkedin'],
     ['admin/pages/dashboard/tabs/JobApplicantsPanel.tsx', 'row.cv_url'],
-    ['admin/pages/dashboard/tabs/cert-requests/CertRequestCard.tsx', 'row.personalPhotoUrl'],
-    ['admin/pages/dashboard/tabs/cert-requests/CertRequestCard.tsx', 'row.idPhotoUrl'],
     ['admin/components/payment-modal/PhotoPicker.tsx', 'link'],
     ['admin/pages/TherapistPortal.tsx', 'item.meetingLink'],
     ['admin/pages/InstructorLivePanel.tsx', 'live.streamUrl'],
@@ -67,6 +65,10 @@ test('every screen that opens a link from a record goes through webLink', () => 
     ['client/components/student-dashboard/StudentMaterialsTab.tsx', 'material.url'],
     ['client/pages/Community.tsx', 'item.downloadUrl'],
   ];
+  // 29 Nov 2026: the certificate card opens a client's picture through the system (photoViewUrl), never the Drive link itself.
+  const card = read('admin/pages/dashboard/tabs/cert-requests/CertRequestCard.tsx');
+  assert.ok(card.includes('href={photoViewUrl(API_BASE, row.subscriberId as string, kind)}'));
+  assert.doesNotMatch(card, /href={[^}]*PhotoUrl/);
   for (const [file, expression] of guarded) {
     const source = read(file);
     assert.ok(source.includes(`href={webLink(${expression})}`), `${file} opens ${expression} unguarded`);

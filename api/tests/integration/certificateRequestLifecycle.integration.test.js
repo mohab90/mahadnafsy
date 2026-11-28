@@ -106,7 +106,7 @@ test('a request reaches the delivery stages only when paid in full, along allowe
 
   await pool.query("INSERT INTO certificate_requests (id, certificate_code, subscriber_id, course_id, type, status, price, paid_amount, currency, tenant_id) VALUES ('cr-taken', 'MAHADTAKEN', 'sub-cr-c', 'co-cr-1', 'OTHER', 'PAID', 500, 500, 'EGP', ?)", [T]);
   await pool.query("UPDATE enrollments SET status='revoked' WHERE tenant_id=? AND subscriber_id='sub-cr-c'", [T]);
-  const taken = await patch('cr-taken', { status: 'ISSUED' });
+  const taken = await patch('cr-taken', { status: 'IN_WAREHOUSE' });
   assert.equal(taken.statusCode, 409, 'a refund took the course away: no certificate on it');
   assert.equal((await row('cr-taken')).status, 'PAID');
 });

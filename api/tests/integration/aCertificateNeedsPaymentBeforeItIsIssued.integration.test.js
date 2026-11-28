@@ -61,7 +61,7 @@ after(async () => {
 
 test('a request with nothing paid is not issued, and the refusal carries the amounts', { skip }, async () => {
   await request('cr-cp-none', 'sub-cp-none', { status: 'PRICED', price: 500, paid: 0 });
-  const refused = await call(requests, 'patch', '/api/admin/certificate-requests/:id', { params: { id: 'cr-cp-none' }, body: { status: 'ISSUED' } });
+  const refused = await call(requests, 'patch', '/api/admin/certificate-requests/:id', { params: { id: 'cr-cp-none' }, body: { status: 'IN_WAREHOUSE' } });
   assert.equal(refused.statusCode, 409, JSON.stringify(refused.body));
   assert.equal(refused.body.code, 'CERTIFICATE_NOT_PAID');
   assert.equal(refused.body.nothingPaid, true);
@@ -72,7 +72,7 @@ test('a request with nothing paid is not issued, and the refusal carries the amo
 
 test('a part paid request is refused with what is left to pay', { skip }, async () => {
   await request('cr-cp-part', 'sub-cp-part', { status: 'PRICED', price: 500, paid: 200 });
-  const refused = await call(requests, 'patch', '/api/admin/certificate-requests/:id', { params: { id: 'cr-cp-part' }, body: { status: 'ISSUED' } });
+  const refused = await call(requests, 'patch', '/api/admin/certificate-requests/:id', { params: { id: 'cr-cp-part' }, body: { status: 'IN_WAREHOUSE' } });
   assert.equal(refused.statusCode, 409, JSON.stringify(refused.body));
   assert.equal(refused.body.nothingPaid, false);
   assert.deepEqual([refused.body.paid, refused.body.remaining], [200, refused.body.due - 200]);

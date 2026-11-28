@@ -84,7 +84,7 @@ function listScope(scope) {
          ${joins}
         WHERE cc.tenant_id = ? AND cc.status = 'active' AND cc.deleted_at IS NULL
           -- A Dokki client's (and a Tagamoa client's) institute certificate is the branch's own («شهادات المعهد للدقي»).
-          AND COALESCE(s.branch, '') NOT IN ('DAQQI', 'TAGAMOA')`,
+          AND COALESCE(s.branch, '') NOT IN (${scope === 'all' ? "'TAGAMOA'" : "'DAQQI', 'TAGAMOA'"})`,
     roundColumns: 'NULL AS round_id, NULL AS round_code, NULL AS round_start, NULL AS round_course',
     order: 'cc.completed_at DESC',
   };
@@ -92,7 +92,8 @@ function listScope(scope) {
 
 router.get('/api/admin/institute-certificates', ...desk, async (req, res) => {
   try {
-    const scopeName = req.query.scope === 'dokki' ? 'dokki' : 'online';
+    // 29 Nov 2026, «تاب شهادات المعهد يبقي جواه الكل واونلاين والدقي»: 'all' is the online clients' and Dokki's together (the stopped Tagamoa branch stays out).
+    const scopeName = ['dokki', 'all'].includes(req.query.scope) ? req.query.scope : 'online';
     const scope = listScope(scopeName);
     const filter = instituteFilters({ ...req.query, scope: scopeName });
     const base = scope.from;

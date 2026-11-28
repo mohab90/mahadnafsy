@@ -122,6 +122,21 @@ test('the qualification (28 Nov 2026) goes to Drive the same way: from the site,
   assert.equal(links.body.qualification, desk.body.url);
 });
 
+test('29 Nov 2026: the desk opens a picture through the system — the bytes from Drive, never cached — and only for a client in its scope', { skip }, async () => {
+  const res = await fetch(app.base + '/api/admin/subscribers/sub-dp-1/photos/personal/view', { headers: { Cookie: admin.cookie, 'X-Tenant-Id': T } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'private, no-store');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.ok(Buffer.from(await res.arrayBuffer()).equals(TEST_PIXEL), 'the same bytes the client sent');
+  const none = await app.call('GET', '/api/admin/subscribers/sub-dp-2/photos/personal/view', { session: admin });
+  assert.equal(none.status, 404, none.text);
+  assert.equal(none.body.code, 'PHOTO_NOT_ON_FILE');
+  const badKind = await app.call('GET', '/api/admin/subscribers/sub-dp-1/photos/receipt/view', { session: admin });
+  assert.equal(badKind.status, 400);
+  const outsider = await app.call('GET', '/api/admin/subscribers/sub-dp-1/photos/personal/view', { session: client });
+  assert.ok([401, 403].includes(outsider.status), 'a client cannot read it');
+});
+
 test('a client cannot upload onto someone else\'s record', { skip }, async () => {
   const before = await row('sub-dp-2');
   const res = await app.call('POST', '/api/me/photos', { session: client, body: { kind: 'personal', dataUrl: PNG, subscriberId: 'sub-dp-2' } });

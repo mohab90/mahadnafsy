@@ -42,5 +42,5 @@ test('the qualification is a picture kind with its own column, and every screen 
   assert.match(read('admin/components/PaymentModal.tsx'), /\['personal', 'id', 'qualification'\] as const/);
   assert.match(read('admin/pages/unified-client/ClientPhotosSection.tsx'), /\['personal', 'id', 'qualification'\] as PhotoKind\[\]/);
   assert.match(read('client/components/student-dashboard/MyPhotosCard.tsx'), /kind: 'qualification', title: 'صورة المؤهل'/);
-  assert.match(read('admin/pages/dashboard/tabs/cert-requests/CertRequestCard.tsx'), /row\.qualificationPhotoUrl && <a/);
+  assert.match(read('admin/pages/dashboard/tabs/cert-requests/CertRequestCard.tsx'), /\['qualification', 'صورة المؤهل'\]/);
 });

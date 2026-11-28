@@ -5,28 +5,29 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useRememberedPage, useRememberedState } from '../../../../lib/rememberedState';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import {
-  branchesOf, countOfStatuses, draftOf, editResultText, partiesOf, requestQuery, STATUS_META,
-  type CertRequestsReply, type CertRow, type CertStatus, type EditDraft, type FinishedFilter, type PayState,
+  branchesOf, countOfStatuses, draftOf, editResultText, requestQuery, STATUS_META,
+  type CertRequestsReply, type CertRow, type CertStatus, type CertTab, type EditDraft, type FinishedFilter, type PayState,
 } from './certRequestModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 type Args = {
   notify: NotifyFn;
-  /** The requests of the new era or of the old («شهادات إضافية قديمة»: before 1 Oct 2026); any other inner tab asks for nothing. */
-  innerTab: string;
+  /** «الشهادات الخارجية»'s tab (29 Nov 2026): its era and its statuses (certRequestModel.ts CERT_TABS). */
+  tab: CertTab;
+  /** After a certificate moved: the tabs' counts are read again. */
+  onMoved?: () => void;
   certSearch: string;
   certTypeFilter: string;
   certStatusFilter: string;
 };
 
-export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, certStatusFilter }: Args) {
+export function useCertRequests({ notify, tab, onMoved, certSearch, certTypeFilter, certStatusFilter }: Args) {
   const [rows, setRows] = useState<CertRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [branchFilter, setBranchFilter] = useRememberedState('certs.branch', '');
   const [ownerFilter, setOwnerFilter] = useRememberedState('certs.owner', '');
-  const [partyFilter, setPartyFilter] = useRememberedState('certs.party', '');
   const [doneFilter, setDoneFilter] = useRememberedState<FinishedFilter>('certs.done', '');
   const [finished, setFinished] = useState({ fee: 0, both: 0 });
   const [typeCounts, setTypeCounts] = useState<Record<string, number>>({});
@@ -38,16 +39,14 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
   const [serverOwners, setServerOwners] = useState<string[]>([]);
   const [serverBranches, setServerBranches] = useState<string[]>([]);
   const [searchText, setSearchText] = useState(() => certSearch.trim());
-  const era = innerTab === 'old' ? 'old' : 'new';
   useEffect(() => { const timer = setTimeout(() => setSearchText(certSearch.trim()), 300); return () => clearTimeout(timer); }, [certSearch]);
   // A new search or filter starts at the first page; a save or a return to the desk keeps the page that was open.
-  const [page, setPage] = useRememberedPage('certs.page', [searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter, doneFilter, era].join('|'), 1);
+  const [page, setPage] = useRememberedPage('certs.page', [searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, doneFilter, tab].join('|'), 1);
 
   const load = useCallback(async () => {
-    if (innerTab !== 'requests' && innerTab !== 'old') return;
     setLoading(true);
     try {
-      const params = requestQuery({ page, era, searchText, type: certTypeFilter, status: certStatusFilter, branch: branchFilter, owner: ownerFilter, party: partyFilter, done: doneFilter });
+      const params = requestQuery({ page, tab, searchText, type: certTypeFilter, status: certStatusFilter, branch: branchFilter, owner: ownerFilter, done: doneFilter });
       const reply = await mysqlAdmin.adminGet<CertRequestsReply>(`/admin/certificate-requests?${params}`);
       setRows(reply.rows); setPaging({ total: reply.total, pages: reply.pages, otherEraCount: reply.otherEraCount });
       setServerCounts(reply.counts); setServerOwners(reply.owners); setServerBranches(reply.branches);
@@ -56,7 +55,7 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
     } catch (error) {
       notify('error', error instanceof Error ? `تعذر تحميل الشهادات: ${error.message}` : 'تعذر تحميل الشهادات');
     } finally { setLoading(false); }
-  }, [notify, innerTab, page, era, searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, partyFilter, doneFilter]);
+  }, [notify, tab, page, searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, doneFilter]);
   useEffect(() => { void load(); }, [load]);
 
   const changeStatus = async (row: CertRow, status: CertStatus, shipping?: { address: string; governorate: string; date: string }) => {
@@ -64,9 +63,9 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
     setBusyId(row.id);
     try {
       await mysqlAdmin.updateCertificateRequest(row.id, status, undefined, shipping);
-      // the server stamps the dates and keeps the address: read the page again so the card shows what was saved
-      if (shipping || status === 'in_warehouse') await load();
-      else setRows(prev => prev.map(item => (item.id === row.id ? { ...item, status } : item)));
+      // The certificate leaves this tab for its status's, and the server stamped who and when: the page and the tabs' counts are read again.
+      await load();
+      onMoved?.();
       notify('success', `${row.subscriberName}: ${STATUS_META[status].label}`);
       return true;
     } catch (error) {
@@ -104,16 +103,15 @@ export function useCertRequests({ notify, innerTab, certSearch, certTypeFilter, 
   };
 
   const branches = useMemo(() => branchesOf(serverBranches), [serverBranches]);
-  const parties = useMemo(() => partiesOf(rows), [rows]);
   const countOf = (match: CertStatus[], payState?: PayState) => countOfStatuses(serverCounts, match, payState);
   const everything = Object.values(serverCounts).reduce((sum, n) => sum + n, 0);
   const startEdit = (row: CertRow) => setEditing({ row, draft: draftOf(row) });
-  const clearFilters = () => { setBranchFilter(''); setOwnerFilter(''); setPartyFilter(''); setDoneFilter(''); };
+  const clearFilters = () => { setBranchFilter(''); setOwnerFilter(''); setDoneFilter(''); };
 
   return {
-    rows, loading, busyId, page, setPage, paging, era, load,
-    branchFilter, setBranchFilter, ownerFilter, setOwnerFilter, partyFilter, setPartyFilter, doneFilter, setDoneFilter, finished, clearFilters,
-    owners: serverOwners, branches, parties, countOf, everything, typeCounts,
+    rows, loading, busyId, page, setPage, paging, load,
+    branchFilter, setBranchFilter, ownerFilter, setOwnerFilter, doneFilter, setDoneFilter, finished, clearFilters,
+    owners: serverOwners, branches, countOf, everything, typeCounts,
     editing, setEditing, startEdit, saveEdit, changeStatus, remove,
   };
 }

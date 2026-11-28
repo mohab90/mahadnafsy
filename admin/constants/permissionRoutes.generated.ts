@@ -41,8 +41,8 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 2
   },
   "manage_certificates": {
-    "read": 10,
-    "write": 14
+    "read": 14,
+    "write": 16
   },
   "manage_channel_settings": {
     "read": 5,
@@ -77,7 +77,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 4
   },
   "manage_financial": {
-    "read": 12,
+    "read": 13,
     "write": 77
   },
   "manage_hr": {
@@ -117,7 +117,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 2
   },
   "manage_payments": {
-    "read": 9,
+    "read": 10,
     "write": 7
   },
   "manage_sales_team": {

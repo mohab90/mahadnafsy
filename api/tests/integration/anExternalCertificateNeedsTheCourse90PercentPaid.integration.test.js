@@ -117,7 +117,7 @@ test('an old request with no course shows the course its payment names, else the
 // 18 Nov 2026 (stage-2 suggestion 15): «رجوع خطوة» takes a started request one step back, and «العميل استلم» is the last step.
 test('a request can be taken back a step along the flow up to «العميل استلم», and going back is never held to the 90%', { skip }, async () => {
   await request('c90-back', 'c90-a', { status: 'DELIVERED', type: 'BACK' });
-  for (const [to, expected] of [['shipped', 'SHIPPED'], ['at_branch', 'AT_BRANCH'], ['in_warehouse', 'IN_WAREHOUSE'], ['issued', 'ISSUED'], ['in_progress', 'IN_PROGRESS'], ['paid', 'PAID']]) {
+  for (const [to, expected] of [['shipped', 'SHIPPED'], ['in_warehouse', 'IN_WAREHOUSE'], ['in_progress', 'IN_PROGRESS'], ['paid', 'PAID']]) {
     // «في الشحن» takes the client's address and governorate
     const moved = await call('patch', '/api/admin/certificate-requests/:id', { params: { id: 'c90-back' }, body: { status: to, ...(to === 'shipped' ? { shipping: { address: '12 شارع الهرم، الجيزة، الدور الثالث', governorate: 'الجيزة' } } : {}) } });
     assert.equal(moved.statusCode, 200, `${to}: ${JSON.stringify(moved.body)}`);

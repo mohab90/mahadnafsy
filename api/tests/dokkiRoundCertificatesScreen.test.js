@@ -63,9 +63,12 @@ test('the tab «من غير سداد» is gone: not in the tabs, not in the scre
   assert.ok(!fs.existsSync(path.join(ROOT, 'admin/pages/dashboard/tabs/UnpaidCertificatesPanel.tsx')));
   assert.ok(!fs.readFileSync(path.join(ROOT, 'api/routes/instituteCertificates.js'), 'utf8').includes('certificates/unpaid'), 'nothing else used its route');
   const desk = renderAdmin('admin/pages/dashboard/tabs/CertRequestsTab.tsx').module;
-  assert.equal(desk.startingTab('unpaid', true), 'requests');
-  assert.equal(desk.startingTab(undefined, false), 'requests');
-  assert.equal(desk.startingTab('pricing', false), 'requests');
+  // 29 Nov 2026: the tabs are «الشهادات الخارجية», «شهادات المعهد», «طلبات إضافية», «الأسعار»; an old key opens the tab that holds it now.
+  assert.equal(desk.startingTab('unpaid', true), 'external');
+  assert.equal(desk.startingTab(undefined, false), 'external');
+  assert.equal(desk.startingTab('requests', false), 'external');
+  assert.equal(desk.startingTab('pricing', false), 'external');
   assert.equal(desk.startingTab('pricing', true), 'pricing');
-  assert.equal(desk.startingTab('dokki', false), 'dokki');
+  assert.equal(desk.startingTab('dokki', false), 'institute');
+  assert.equal(desk.startingTab('shipping', false), 'external');
 });

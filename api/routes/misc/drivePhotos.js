@@ -18,8 +18,8 @@ const express = require('express');
 const { pool } = require('../../lib/db');
 const logger = require('../../lib/logger');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
-const { isConfigured, publicStatus, testConnection } = require('../../lib/googleDrive');
-const { uploadClientPhoto, storeClientPhoto, clientPhotoLinks, sendPhotoError } = require('../../lib/clientPhotos');
+const { isConfigured, publicStatus, testConnection, readFile, fileIdOf } = require('../../lib/googleDrive');
+const { KINDS, uploadClientPhoto, storeClientPhoto, clientPhotoLinks, sendPhotoError } = require('../../lib/clientPhotos');
 const { financialRecordMatches, resolveFinancialScope } = require('../../lib/financialScope');
 
 const router = express.Router();
@@ -73,6 +73,28 @@ router.get('/api/admin/subscribers/:id/photos', ...FILE_GUARD, async (req, res) 
   } catch (error) {
     logger.error('[drive-photo/links]', error.message);
     res.status(500).json({ error: 'تعذّر قراءة صور العميل' });
+  }
+});
+
+// 29 Nov 2026, «خلي السيستم يعرض الصورة»: a client's picture opened through the system — read from Drive with the system's own account and sent to the member
+// of staff who may see the client (the same scope as the links above), so the Drive folder is shared with nobody and stays private. Never cached by a browser
+// or a proxy: an identity card.
+router.get('/api/admin/subscribers/:id/photos/:kind/view', ...FILE_GUARD, async (req, res) => {
+  try {
+    const kind = String(req.params.kind || '');
+    if (!KINDS[kind] || !KINDS[kind].column) return res.status(400).json({ error: 'نوع الصورة غير معروف', code: 'PHOTO_KIND_INVALID' });
+    const row = await clientInScope(req);
+    if (!row) return res.status(403).json({ error: 'العميل ده خارج نطاق صلاحياتك', code: 'OUT_OF_SCOPE' });
+    const links = await clientPhotoLinks({ tenantId: req.tenantId, subscriberId: row.id });
+    const fileId = fileIdOf(links[kind]);
+    if (!fileId) return res.status(404).json({ error: 'الصورة دي مش مرفوعة', code: 'PHOTO_NOT_ON_FILE' });
+    const file = await readFile(fileId);
+    const type = /^image\/(jpeg|png|webp|gif)$/.test(file.mimeType) ? file.mimeType : 'application/octet-stream';
+    res.set({ 'Content-Type': type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
+    res.send(file.buffer);
+  } catch (error) {
+    logger.error('[drive-photo/view]', error.code || '', error.message);
+    res.status(502).json({ error: 'معرفناش نجيب الصورة من جوجل درايف دلوقتي — جرّب تاني.', code: error.code || 'DRIVE_READ_FAILED' });
   }
 });
 

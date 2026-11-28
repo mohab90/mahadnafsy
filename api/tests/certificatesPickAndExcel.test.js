@@ -15,7 +15,7 @@ const read = rel => fs.readFileSync(path.join(__dirname, '../..', rel), 'utf8');
 const TABS = 'admin/pages/dashboard/tabs';
 
 test('both certificate screens use the same selection bar and download an Excel sheet', () => {
-  for (const file of ['CertRequestsTab.tsx', 'InstituteCertificatesPanel.tsx']) {
+  for (const file of ['cert-requests/ExternalCertificatesDesk.tsx', 'InstituteCertificatesPanel.tsx']) {
     const source = read(`${TABS}/${file}`);
     assert.match(source, /useRowPicker\(/, file);
     assert.match(source, /<SelectionExportBar picker=\{picker\} shown=\{(rows|shown)\.length\}/, file);

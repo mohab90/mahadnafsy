@@ -1,0 +1,90 @@
+// The parts every certificate row of «الشهادات الخارجية» carries (29 Nov 2026) — a request of the desk and a certificate of the warehouse sheet alike: the five buttons
+// that move it (each press kept with who and when), the last move with the whole list on demand, the last contact with the client, and the row's actions
+// (تعديل، تواصل، واتساب، دفع).
+import { useState } from 'react';
+import { CreditCard, History, MessageCircle, MessageSquareText, Pencil } from 'lucide-react';
+import { cairoDateTime } from '../../../../../shared/cairoDate';
+import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { waLink } from '../../../../lib/whatsappLink';
+import { MOVE_BUTTONS, STATUS_META, type CertStatus, type LastContact, type StatusChange } from './certRequestModel';
+
+const TONE: Record<string, { on: string; off: string }> = {
+  purple: { on: 'border-purple-400 bg-purple-100 text-purple-800', off: 'border-purple-200 text-purple-700 hover:bg-purple-50' },
+  slate: { on: 'border-slate-400 bg-slate-200 text-slate-800', off: 'border-slate-300 text-slate-700 hover:bg-slate-100' },
+  cyan: { on: 'border-cyan-400 bg-cyan-100 text-cyan-800', off: 'border-cyan-300 text-cyan-700 hover:bg-cyan-50' },
+  emerald: { on: 'border-emerald-400 bg-emerald-100 text-emerald-800', off: 'border-emerald-300 text-emerald-700 hover:bg-emerald-50' },
+  rose: { on: 'border-rose-400 bg-rose-100 text-rose-700', off: 'border-rose-300 text-rose-700 hover:bg-rose-50' },
+};
+
+const labelOf = (status: string) => STATUS_META[status as CertStatus]?.label || status;
+
+/** في الجهة / في المخزن / في الشحن / العميل استلم / مرتجع: the one it is in is lit and not pressable. */
+export function MoveButtons({ status, busy, onMove }: { status: string; busy: boolean; onMove: (status: CertStatus) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1" data-testid="cert-move-buttons">
+      {MOVE_BUTTONS.map(button => {
+        const on = status === button.status;
+        return (
+          <button key={button.status} type="button" disabled={busy || on} onClick={() => onMove(button.status)} aria-pressed={on} data-testid={`cert-move-${button.status}`}
+            className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition disabled:cursor-default ${on ? TONE[button.tone].on : `${TONE[button.tone].off} disabled:opacity-50`}`}>
+            {button.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** «آخر تغيير: في المخزن — نشوى، 29/11 21:30», and the whole list on a click (GET /admin/certificate-status-history). */
+export function StatusChangeLine({ kind, id, last }: { kind: 'request' | 'sheet'; id: string; last?: StatusChange | null }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<StatusChange[] | null>(null);
+  if (!last) return <p className="text-[10px] text-gray-400">مفيش تغيير حالة متسجّل لسه</p>;
+  const toggle = async () => {
+    setOpen(value => !value);
+    if (list) return;
+    try { setList((await mysqlAdmin.adminGet<{ changes: StatusChange[] }>(`/admin/certificate-status-history?kind=${kind}&id=${encodeURIComponent(id)}`)).changes); }
+    catch { setList([]); }
+  };
+  return (
+    <div className="text-[10px] text-gray-500" data-testid="cert-last-change">
+      <button type="button" onClick={() => void toggle()} className="flex items-center gap-1 hover:text-gray-800" title="سجل تغييرات الحالة">
+        <History size={11} /> <b className="text-gray-700">{labelOf(last.status)}</b> — {last.by || 'غير معروف'}، {cairoDateTime(last.at)}
+      </button>
+      {open && (
+        <ul className="mt-1 space-y-0.5 rounded-lg bg-gray-50 p-1.5">
+          {list === null ? <li>جاري التحميل…</li> : list.map((change, index) => (
+            <li key={index}>{change.from ? `${labelOf(change.from)} ← ` : ''}<b>{labelOf(change.status)}</b> — {change.by || 'غير معروف'}، {cairoDateTime(change.at)}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** «ملاحظات التواصل في صف العميل»: the last contact the team logged with the client. */
+export function LastContactLine({ contact }: { contact?: LastContact | null }) {
+  if (!contact) return <p className="text-[11px] text-gray-400">مفيش تواصل متسجّل مع العميل</p>;
+  return (
+    <p className="rounded-lg bg-sky-50 px-2.5 py-1.5 text-[11px] leading-relaxed text-sky-900" data-testid="cert-last-contact">
+      <MessageSquareText size={11} className="ml-1 inline" />
+      <b>آخر تواصل ({cairoDateTime(contact.at)}{contact.by ? ` — ${contact.by}` : ''}):</b> {[contact.outcome, contact.notes].filter(Boolean).join(' — ')}
+    </p>
+  );
+}
+
+/** تعديل (the managers') · تواصل · واتساب · دفع — «تواصل» and «دفع» open in this page. */
+export function RowActions({ phone, onEdit, onContact, onWhatsApp, onPay, payLabel }: {
+  phone?: string | null; onEdit?: () => void; onContact?: () => void; onWhatsApp?: () => void; onPay?: () => void; payLabel?: string;
+}) {
+  const button = 'flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition';
+  const whatsapp = phone ? waLink(phone) : '';
+  return (
+    <div className="flex flex-wrap items-center gap-1" data-testid="cert-row-actions">
+      {onEdit && <button type="button" onClick={onEdit} className={`${button} border-indigo-200 text-indigo-700 hover:bg-indigo-50`}><Pencil size={11} /> تعديل</button>}
+      {onContact && <button type="button" onClick={onContact} data-testid="cert-contact" className={`${button} border-sky-200 text-sky-700 hover:bg-sky-50`}><MessageSquareText size={11} /> تواصل</button>}
+      {whatsapp && <a href={whatsapp} target="_blank" rel="noreferrer" onClick={onWhatsApp} data-testid="cert-whatsapp" className={`${button} border-green-200 text-green-700 hover:bg-green-50`}><MessageCircle size={11} /> واتساب</a>}
+      {onPay && <button type="button" onClick={onPay} data-testid="cert-pay" className={`${button} border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700`}><CreditCard size={11} /> {payLabel || 'دفع'}</button>}
+    </div>
+  );
+}

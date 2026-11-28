@@ -23,20 +23,24 @@ const row = (over = {}) => ({
   personalPhotoUrl: null, idPhotoUrl: null, ...over,
 });
 
-test('a request goes back one step along its way, and an unpaid one has nowhere to go back to', { skip }, () => {
-  const { stepBack } = model;
-  assert.equal(stepBack('paid'), null, 'the first stage');
-  assert.equal(stepBack('not_sent'), null, '«تحت المراجعة» is the same stage as paid');
-  assert.equal(stepBack('in_progress'), 'paid');
-  assert.equal(stepBack('issued'), 'in_progress');
-  assert.equal(stepBack('in_warehouse'), 'issued', '«في المخزن» comes after the certificate is in the company');
-  assert.equal(stepBack('at_branch'), 'in_warehouse');
-  assert.equal(stepBack('shipped'), 'at_branch');
-  assert.equal(stepBack('delivered'), 'shipped');
-  assert.equal(stepBack('returned'), 'shipped', 'a returned one goes back to shipped, as before 18 Nov (the owner did not agree to «delivered»)');
-  assert.equal(stepBack('pending'), null);
-  assert.equal(stepBack('priced'), null);
-  assert.equal(stepBack('something_new'), null, 'a status the desk does not know is not moved');
+test('29 Nov 2026: five buttons move a paid certificate, each status has its tab, and «موجودة في الشركة» / «في الفرع» are gone', { skip }, () => {
+  const { MOVE_BUTTONS, CERT_TABS, PAID_STAGES, tabOf, statusFiltersOf } = model;
+  assert.deepEqual(MOVE_BUTTONS.map(button => [button.status, button.label]), [['in_progress', 'في الجهة'], ['in_warehouse', 'في المخزن'], ['shipped', 'في الشحن'], ['delivered', 'العميل استلم'], ['returned', 'مرتجع']]);
+  assert.deepEqual(PAID_STAGES, ['paid', 'in_progress', 'in_warehouse', 'shipped', 'delivered', 'returned']);
+  assert.deepEqual(CERT_TABS.map(tab => tab.label), ['طلبات جديدة', 'شهادات المخزن', 'الشحن', 'شهادات مُسلّمة', 'مرتجع', 'شهادات قديمة', 'الكل']);
+  // Every status of a request is in exactly one tab besides «الكل», for a new request and for an old one.
+  const statuses = ['pending', 'priced', 'paid', 'not_sent', 'in_progress', 'in_warehouse', 'issued', 'at_branch', 'shipped', 'delivered', 'returned'];
+  for (const status of statuses) {
+    for (const era of ['new', 'old']) {
+      const tabs = CERT_TABS.filter(tab => tab.key !== 'all' && (tab.era === 'all' || tab.era === era) && tab.statuses.includes(status));
+      assert.equal(tabs.length, 1, status + ' (' + era + ') is in one tab');
+    }
+  }
+  assert.equal(tabOf('nonsense').key, 'new');
+  assert.deepEqual(statusFiltersOf('shipping'), [], 'a tab of one status has no status filter');
+  assert.ok(statusFiltersOf('new').every(item => item.match.every(status => tabOf('new').statuses.includes(status))), "the filter offers the tab's own statuses");
+  assert.equal(statusFiltersOf('all').length, model.STATUS_FILTERS.length);
+  assert.equal(model.photoViewUrl('/api', 's 1', 'qualification'), '/api/admin/subscribers/s%201/photos/qualification/view');
 });
 
 test('the status filter stands for both unpaid statuses and for «تحت المراجعة» as paid and not_sent', { skip }, () => {
@@ -50,11 +54,16 @@ test('the status filter stands for both unpaid statuses and for «تحت الم�
   assert.equal(STATUS_META.pending.label, STATUS_META.priced.label, 'unpaid reads one way whatever it is called inside');
 });
 
-test('the query carries the page and the era, and only the filters that are set', { skip }, () => {
+test("the query carries the page, the tab's era and statuses, and only the filters that are set", { skip }, () => {
   const { requestQuery } = model;
-  const none = { page: 1, era: 'new', searchText: '', type: 'all', status: 'all', branch: '', owner: '', party: '' };
-  assert.equal(requestQuery(none).toString(), 'page=1&era=new');
-  assert.equal(requestQuery({ ...none, status: 'unpaid' }).get('statuses'), 'pending,priced');
+  const none = { page: 1, tab: 'all', searchText: '', type: 'all', status: 'all', branch: '', owner: '' };
+  assert.equal(requestQuery(none).toString(), 'page=1&era=all');
+  assert.equal(requestQuery({ ...none, tab: 'shipping' }).get('statuses'), 'shipped');
+  assert.equal(requestQuery({ ...none, tab: 'warehouse' }).get('statuses'), 'in_warehouse,issued,at_branch');
+  assert.equal(requestQuery({ ...none, tab: 'new' }).get('era'), 'new');
+  assert.equal(requestQuery({ ...none, tab: 'new' }).get('statuses'), 'pending,priced,paid,not_sent,in_progress');
+  assert.equal(requestQuery({ ...none, tab: 'new', status: 'unpaid' }).get('statuses'), 'pending,priced', 'the filter narrows the tab');
+  assert.equal(requestQuery({ ...none, tab: 'shipping', status: 'unpaid' }).get('statuses'), 'shipped', 'a filter outside the tab never widens it');
   assert.equal(requestQuery({ ...none, status: 'paid' }).get('statuses'), 'paid,not_sent');
   const awaiting = requestQuery({ ...none, status: 'unpaid_awaiting' });
   assert.deepEqual([awaiting.get('statuses'), awaiting.get('payState')], ['pending,priced', 'awaiting']);
@@ -62,11 +71,8 @@ test('the query carries the page and the era, and only the filters that are set'
   assert.equal(model.countOfStatuses({ pending: 3, priced: 4 }, ['pending', 'priced']), 7);
   assert.equal(model.statusMetaOf({ status: 'priced', payState: 'partial' }).label, 'مدفوع جزء ومتأكد');
   assert.equal(model.statusMetaOf({ status: 'shipped', payState: null }).label, model.STATUS_META.shipped.label);
-  assert.equal(requestQuery({ ...none, status: 'delivered' }).get('statuses'), 'delivered');
-  assert.equal(requestQuery({ ...none, status: 'lost' }).get('statuses'), 'lost', 'a status that is not in the list is passed on as it is');
-  const all = requestQuery({ page: 3, era: 'old', searchText: 'منى', type: 'american_board', status: 'unpaid', branch: 'ONLINE_EGYPT', owner: 'نشوى', party: 'cash' });
-  assert.deepEqual([...all.keys()], ['page', 'era', 'q', 'types', 'statuses', 'branch', 'owner', 'party']);
-  // 25 Nov 2026: several types at once — remembered as one text, sent as `types=a,b`; 'all' and an empty choice are every type.
+  const all = requestQuery({ page: 3, tab: 'old', searchText: 'منى', type: 'american_board', status: 'unpaid', branch: 'ONLINE_EGYPT', owner: 'نشوى' });
+  assert.deepEqual([...all.keys()], ['page', 'era', 'q', 'types', 'statuses', 'branch', 'owner'], '«كل جهات التحصيل» is gone');
   assert.equal(all.get('types'), 'american_board');
   assert.equal(requestQuery({ ...none, type: 'ain_shams,national_council' }).get('types'), 'ain_shams,national_council');
   assert.equal(requestQuery({ ...none, type: '' }).has('types'), false);
@@ -100,17 +106,15 @@ test('a card shows the price this client owes, how much of it is paid (never mor
   assert.deepEqual([suggested.start, suggested.end], ['2026-09-01', '2026-10-01'], 'until typed, the round’s dates are shown');
 });
 
-test('the lists of the filters: branches once each, parties split and sorted, counts added up over the statuses', { skip }, () => {
-  const { branchesOf, partiesOf, countOfStatuses, hasActiveFilters } = model;
+test('the lists of the filters: branches once each, counts added up over the statuses', { skip }, () => {
+  const { branchesOf, countOfStatuses, hasActiveFilters } = model;
   assert.deepEqual(branchesOf(['ONLINE_EGYPT', 'online-egypt', 'DAQQI', '']), ['ONLINE_EGYPT', 'DAQQI'].map(key => branchesOf([key])[0]));
   assert.deepEqual(branchesOf([]), []);
-  assert.deepEqual(partiesOf([{ collectionParty: 'vodafone_cash، cash' }, { collectionParty: 'cash' }, { collectionParty: null }, { collectionParty: '' }]), ['cash', 'vodafone_cash']);
-  assert.deepEqual(partiesOf([]), []);
   assert.equal(countOfStatuses({ pending: 3, priced: 2, paid: 10 }, ['pending', 'priced']), 5);
   assert.equal(countOfStatuses({}, ['pending', 'priced']), 0);
-  const none = { search: '', type: 'all', status: 'all', branch: '', owner: '', party: '' };
+  const none = { search: '', type: 'all', status: 'all', branch: '', owner: '' };
   assert.equal(hasActiveFilters(none), false);
-  for (const set of [{ search: 'x' }, { type: 'a' }, { status: 'paid' }, { branch: 'b' }, { owner: 'o' }, { party: 'p' }]) assert.equal(hasActiveFilters({ ...none, ...set }), true, JSON.stringify(set));
+  for (const set of [{ search: 'x' }, { type: 'a' }, { status: 'paid' }, { branch: 'b' }, { owner: 'o' }]) assert.equal(hasActiveFilters({ ...none, ...set }), true, JSON.stringify(set));
   assert.equal(hasActiveFilters({ ...none, type: 'a,b' }), true);
   assert.equal(hasActiveFilters({ ...none, type: '' }), false, 'an emptied choice is no filter');
 });
@@ -159,25 +163,31 @@ const drawn = (file, componentName, props) => {
   return r.markup(r.React.createElement(MemoryRouter, null, r.React.createElement(r.module[componentName], props)));
 };
 const noop = () => {};
-const cardProps = (over = {}) => ({ row: row(), typeLabel: 'البورد الأمريكي', chosen: false, onToggle: noop, busy: false, canManage: true, canDelete: true, onStatus: noop, onComplete: noop, onEdit: noop, onRemove: noop, ...over });
+const cardProps = (over = {}) => ({ row: row(), typeLabel: 'البورد الأمريكي', chosen: false, onToggle: noop, busy: false, canManage: true, canDelete: true, onMove: noop, onComplete: noop, onEdit: noop, onRemove: noop, onContact: noop, onWhatsApp: noop, onPay: noop, ...over });
 
-test('a paid request’s card offers the stages and a step back; an unpaid one offers to pay what is left, and no stage', t => {
-  const paid = drawn('CertRequestCard.tsx', 'CertRequestCard', cardProps({ row: row({ status: 'issued' }) }));
+test('a paid request’s card offers the five buttons (the one it is in lit), who moved it last, the last contact, and تعديل / تواصل / واتساب / دفع; an unpaid one offers to pay what is left and no button', t => {
+  const last = { status: 'in_warehouse', from: 'paid', by: 'نشوى', at: '2026-11-28T19:30:00Z' };
+  const contact = { notes: 'هتستلم من الفرع', outcome: 'رد ومحتاج متابعة', type: 'call', at: '2026-11-27T10:00:00Z', by: 'روضة' };
+  const paid = drawn('CertRequestCard.tsx', 'CertRequestCard', cardProps({ row: row({ status: 'in_warehouse', lastChange: last, lastContact: contact }) }));
   if (paid === null) return t.skip('admin dependencies are not installed here');
-  assert.match(paid, /aria-label="حالة الشهادة"/, 'a select of the stages');
-  assert.match(paid, /data-testid="cert-step-back"/);
-  assert.match(paid, /رجّع الطلب خطوة لـ «في الجهة المسئولة»/);
+  assert.doesNotMatch(paid, /aria-label="حالة الشهادة"/, 'no status list any more');
+  assert.doesNotMatch(paid, /cert-step-back/);
+  for (const label of ['في الجهة', 'في المخزن', 'في الشحن', 'العميل استلم', 'مرتجع']) assert.ok(paid.includes('>' + label + '</button>'), label);
+  assert.match(paid, /aria-pressed="true" data-testid="cert-move-in_warehouse"/, 'the one it is in is lit');
+  assert.match(paid, /نشوى/, 'who moved it');
+  assert.match(paid, /هتستلم من الفرع/, 'the last contact');
+  assert.match(paid, /data-testid="cert-contact"/);
+  assert.match(paid, /data-testid="cert-whatsapp"/);
+  assert.match(paid, /data-testid="cert-pay"/);
   assert.match(paid, /مكتمل ✓/);
-  assert.match(paid, /✓ الكورس 100%/);
-  assert.match(paid, /✓ رسوم الشهادة/);
+  assert.match(paid, /الكورس: 100%/);
   assert.match(paid, /منى أحمد علي/);
+  assert.doesNotMatch(paid, /التحصيل:/, 'no payment method under the price');
   const unpaid = drawn('CertRequestCard.tsx', 'CertRequestCard', cardProps({ row: row({ status: 'pending', paid: 100, remaining: 800, complete: false, feePaid: false, coursePaid: { met: false, percent: 40, paid: 1200, price: 3000 } }) }));
-  assert.doesNotMatch(unpaid, /aria-label="حالة الشهادة"/, 'no stage to move an unpaid request to');
-  assert.doesNotMatch(unpaid, /cert-step-back/);
+  assert.doesNotMatch(unpaid, /cert-move-buttons/, 'no button moves an unpaid request');
   assert.match(unpaid, /في انتظار تأكيد الدفعة/);
   assert.match(unpaid, /دفع 800/);
-  assert.match(unpaid, /✗ الكورس 40%/);
-  assert.match(unpaid, /✗ رسوم الشهادة/);
+  assert.match(unpaid, /الكورس: 40%/);
   assert.match(unpaid, /text-red-600">800</, 'what is left, in red');
 });
 
@@ -188,23 +198,24 @@ test('a card says what is missing, who may edit and delete, and that a request w
   assert.match(bare, /اسم فارغ — محتاج الاسم ثلاثي/);
   assert.match(bare, /ناقص:/);
   assert.match(bare, /تكملة البيانات/);
-  assert.doesNotMatch(bare, /aria-label="تعديل الشهادة"/, 'editing is the managers’');
+  assert.doesNotMatch(bare, / تعديل<\/button>/, 'editing is the managers’');
   assert.doesNotMatch(bare, /aria-label="حذف الشهادة"/, 'deleting is the owner’s list’s');
   const managerOnly = drawn('CertRequestCard.tsx', 'CertRequestCard', cardProps({ canManage: true, canDelete: false }));
-  assert.match(managerOnly, /aria-label="تعديل الشهادة"/);
+  assert.match(managerOnly, / تعديل<\/button>/);
   assert.doesNotMatch(managerOnly, /aria-label="حذف الشهادة"/);
   const both = drawn('CertRequestCard.tsx', 'CertRequestCard', cardProps());
   assert.match(both, /aria-label="حذف الشهادة"/);
-  assert.match(both, /aria-label="ملف العميل"/);
+  assert.match(both, /data-testid="cert-client-name"/, 'the name opens the client page');
   const suggested = drawn('CertRequestCard.tsx', 'CertRequestCard', cardProps({ row: row({ nameAr: null, nameEn: null, nameSuggested: 'منى أحمد علي' }) }));
   assert.match(suggested, /\(من اسم العميل\)/);
 });
 
-test('a link a visitor typed is a web link on the card, never a script', t => {
+test('a picture opens through the system, never by the stored link (29 Nov 2026, the folder is shared with nobody)', t => {
   const html = drawn('CertRequestCard.tsx', 'CertRequestCard', cardProps({ row: row({ personalPhotoUrl: 'javascript:alert(1)', idPhotoUrl: 'https://drive.google.com/file/d/abc' }) }));
   if (html === null) return t.skip('admin dependencies are not installed here');
   assert.doesNotMatch(html, /href="javascript:/i);
-  assert.match(html, /href="https:\/\/drive\.google\.com\/file\/d\/abc"/);
+  assert.doesNotMatch(html, /drive\.google\.com/);
+  assert.match(html, /href="\/api\/admin\/subscribers\/[^"]+\/photos\/id\/view"/);
   assert.match(html, /صورة الهوية/);
 });
 
@@ -212,7 +223,7 @@ test('the filter row offers «مسح» only when a filter is set, and shows the 
   const base = {
     search: '', onSearch: noop, type: 'all', onType: noop, types: [{ key: 'american_board', label: 'البورد الأمريكي' }],
     status: 'all', onStatus: noop, everything: 12, countOf: match => match.length * 5, branch: '', onBranch: noop, branches: ['ONLINE_EGYPT'],
-    owner: '', onOwner: noop, owners: ['نشوى'], party: '', onParty: noop, parties: ['cash'], onClear: noop,
+    owner: '', onOwner: noop, owners: ['نشوى'], onClear: noop, statusFilters: model ? model.STATUS_FILTERS : [],
   };
   const plain = drawn('CertRequestFilters.tsx', 'CertRequestFilters', base);
   if (plain === null) return t.skip('admin dependencies are not installed here');
@@ -227,7 +238,9 @@ test('the filter row offers «مسح» only when a filter is set, and shows the 
   const two = drawn('CertRequestFilters.tsx', 'CertRequestFilters', { ...base, type: 'american_board,institute', types: [...base.types, { key: 'institute', label: 'شهادة المعهد' }] });
   assert.match(two, /كل أنواع الشهادات \(2\)/);
   assert.match(plain, /نشوى/);
-  assert.match(plain, /نقدي/, 'a party by its name');
+  assert.doesNotMatch(plain, /كل جهات التحصيل/, '«كل جهات التحصيل» is gone');
+  const noStatus = drawn('CertRequestFilters.tsx', 'CertRequestFilters', { ...base, statusFilters: [] });
+  assert.doesNotMatch(noStatus, /كل الحالات/, 'a tab of one status has no status filter');
   const filtered = drawn('CertRequestFilters.tsx', 'CertRequestFilters', { ...base, owner: 'نشوى' });
   assert.match(filtered, /مسح/);
 });

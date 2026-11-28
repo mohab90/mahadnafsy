@@ -8,13 +8,14 @@ type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type Shipping = { address: string; governorate: string; date: string };
 /** «شهادات المعهد للدقي»: a round that holds certificates, how many in all and how many the filters set leave ('none' = no Dokki round found). */
 export type RoundGroup = { id: string; code: string; courseTitle: string; startDate: string | null; count: number; shown: number };
-export type Scope = 'online' | 'dokki';
+/** «شهادات المعهد» (29 Nov 2026): الكل / أونلاين / الدقي. */
+export type Scope = 'online' | 'dokki' | 'all';
 type Reply = { rows: Row[]; total: number; pages: number; counts: { all: number; downloaded: number; printed: number; byStage: Record<string, number> }; branches: string[]; rounds?: RoundGroup[] };
 
 /** The query string of one page of the list: the server filters, searches and counts over everything, fifty a page. */
 export const certificatesQuery = (filters: { page: number; scope?: Scope; round?: string; q?: string; stage?: string; branch?: string; printed?: string; downloaded?: string }): string => {
   const params = new URLSearchParams({ page: String(filters.page) });
-  if (filters.scope === 'dokki') params.set('scope', 'dokki');
+  if (filters.scope === 'dokki' || filters.scope === 'all') params.set('scope', filters.scope);
   if (filters.scope === 'dokki' && filters.round) params.set('round', filters.round);
   if (filters.q) params.set('q', filters.q);
   if (filters.stage) params.set('stage', filters.stage);
@@ -32,7 +33,7 @@ export function useInstituteCertificates(notify: Notify, scope: Scope = 'online'
   const [busy, setBusy] = useState('');
   // Remembered for the browser tab: a save or a return to the screen keeps the search, the filters and the page (lib/rememberedState.ts).
   // Each list keeps its own: the online one as before, the Dokki one under its own keys.
-  const key = scope === 'dokki' ? 'dokkiInstituteCerts' : 'instituteCerts';
+  const key = scope === 'dokki' ? 'dokkiInstituteCerts' : scope === 'all' ? 'allInstituteCerts' : 'instituteCerts';
   const [query, setQuery] = useRememberedState(`${key}.search`, '');
   const [stage, setStage] = useRememberedState(`${key}.stage`, '');
   const [branch, setBranch] = useRememberedState(`${key}.branch`, '');

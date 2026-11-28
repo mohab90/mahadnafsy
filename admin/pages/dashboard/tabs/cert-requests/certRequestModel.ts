@@ -37,7 +37,13 @@ export type CertRow = {
   warehouseAt?: string | null; shippingAddress?: string | null; governorate?: string | null; shippedAt?: string | null; deliveredAt?: string | null;
   /** Drive links of the pictures asked for with the certificate. */
   personalPhotoUrl: string | null; idPhotoUrl: string | null; qualificationPhotoUrl?: string | null;
+  /** «كل زر ادوس عليه يتحفظ تاريخ التغير ومين نفذه» (29 Nov 2026): the last move, who and when. */
+  lastChange?: StatusChange | null;
+  /** «ملاحظات التواصل في صف العميل»: the last contact the team logged with the client. */
+  lastContact?: LastContact | null;
 };
+export type StatusChange = { status: string; from: string | null; by: string; at: string };
+export type LastContact = { notes: string; outcome: string; type: string; at: string; by: string };
 
 /** What GET /api/admin/certificate-requests answers: a page, and the counts, owners and branches over everything the filters leave. */
 export type CertRequestsReply = {
@@ -87,20 +93,46 @@ export const PAY_STATE_META: Record<PayState, { label: string; badge: string }> 
 /** The badge a request carries: an unpaid one by where its money stands, the rest by their stage. */
 export const statusMetaOf = (row: Pick<CertRow, 'status' | 'payState'>) =>
   (UNPAID.includes(row.status) && row.payState ? PAY_STATE_META[row.payState] : null) || STATUS_META[row.status] || STATUS_META.pending;
-// The way a paid request goes, ending at «العميل استلم»; «رجوع خطوة» takes it one step back along it (a returned one goes back to shipped).
-const FLOW: CertStatus[] = ['paid', 'in_progress', 'issued', 'in_warehouse', 'at_branch', 'shipped', 'delivered'];
-export const stepBack = (status: CertStatus): CertStatus | null => {
-  // A returned request is counted at the end of the flow, so one step back is «shipped» (as before 18 Nov; the flow is to be redesigned).
-  const at = status === 'returned' ? FLOW.length - 1 : FLOW.indexOf(status === 'not_sent' ? 'paid' : status);
-  return at > 0 ? FLOW[at - 1] : null;
-};
-export const PAID_STAGES: CertStatus[] = ['paid', 'in_progress', 'issued', 'in_warehouse', 'at_branch', 'shipped', 'delivered', 'returned'];
+// 29 Nov 2026, the owner: «موجودة في الشركة» and «في الفرع» are gone; a paid certificate moves with five buttons, and each status has its tab.
+export const PAID_STAGES: CertStatus[] = ['paid', 'in_progress', 'in_warehouse', 'shipped', 'delivered', 'returned'];
+/** The buttons that move a paid certificate (a request, or one of the warehouse sheet), in the order the work goes. */
+export const MOVE_BUTTONS: Array<{ status: CertStatus; label: string; tone: string }> = [
+  { status: 'in_progress', label: 'في الجهة', tone: 'purple' },
+  { status: 'in_warehouse', label: 'في المخزن', tone: 'slate' },
+  { status: 'shipped', label: 'في الشحن', tone: 'cyan' },
+  { status: 'delivered', label: 'العميل استلم', tone: 'emerald' },
+  { status: 'returned', label: 'مرتجع', tone: 'rose' },
+];
+/** «الشهادات الخارجية»'s tabs: a certificate is in the tab of its status (the server counts them: GET /admin/certificate-requests/tab-counts). */
+export type CertTab = 'new' | 'warehouse' | 'shipping' | 'delivered' | 'returned' | 'old' | 'all';
+const BEFORE_WAREHOUSE: CertStatus[] = ['pending', 'priced', 'paid', 'not_sent', 'in_progress'];
+export const CERT_TABS: Array<{ key: CertTab; label: string; era: 'new' | 'old' | 'all'; statuses: CertStatus[]; sheet: string[] | null }> = [
+  { key: 'new', label: 'طلبات جديدة', era: 'new', statuses: BEFORE_WAREHOUSE, sheet: ['in_progress'] },
+  { key: 'warehouse', label: 'شهادات المخزن', era: 'all', statuses: ['in_warehouse', 'issued', 'at_branch'], sheet: ['in_warehouse'] },
+  { key: 'shipping', label: 'الشحن', era: 'all', statuses: ['shipped'], sheet: ['shipped'] },
+  { key: 'delivered', label: 'شهادات مُسلّمة', era: 'all', statuses: ['delivered'], sheet: ['delivered'] },
+  { key: 'returned', label: 'مرتجع', era: 'all', statuses: ['returned'], sheet: ['returned'] },
+  { key: 'old', label: 'شهادات قديمة', era: 'old', statuses: BEFORE_WAREHOUSE, sheet: null },
+  { key: 'all', label: 'الكل', era: 'all', statuses: [], sheet: [] },
+];
+export const tabOf = (key: string) => CERT_TABS.find(tab => tab.key === key) || CERT_TABS[0];
+/** A client's picture opened through the system (29 Nov 2026, «خلي السيستم يعرض الصورة»): the Drive folder is shared with nobody. */
+export const photoViewUrl = (apiBase: string, subscriberId: string, kind: 'personal' | 'id' | 'qualification') =>
+  `${apiBase}/admin/subscribers/${encodeURIComponent(subscriberId)}/photos/${kind}/view`;
 // The filter: the eight, «في انتظار تأكيد الدفعة» standing for both unpaid ones.
 export const STATUS_FILTERS: Array<{ key: string; label: string; match: CertStatus[]; payState?: PayState }> = [
   { key: 'unpaid', label: 'لسه ماخلصش دفع (الكل)', match: UNPAID },
   ...(Object.keys(PAY_STATE_META) as PayState[]).map(state => ({ key: `unpaid_${state}`, label: `— ${PAY_STATE_META[state].label}`, match: UNPAID, payState: state })),
   ...PAID_STAGES.map(stage => ({ key: stage, label: STATUS_META[stage].label, match: stage === 'paid' ? ['paid', 'not_sent'] as CertStatus[] : [stage] })),
 ];
+
+/** The status filter of a tab: only the statuses the tab holds (none when that leaves one choice or fewer). */
+export const statusFiltersOf = (key: CertTab) => {
+  const tab = tabOf(key);
+  if (!tab.statuses.length) return STATUS_FILTERS;
+  const own = STATUS_FILTERS.filter(item => item.match.every(status => tab.statuses.includes(status)));
+  return own.length > 1 ? own : [];
+};
 
 export const NATIONALITIES: Record<string, string> = {
   egyptian: '🇪🇬 مصري',
@@ -117,31 +149,32 @@ export const num = (value: number | null | undefined) => (value == null ? '—' 
 export const branchName = (branch: string | null) => (branch ? branchLabels[normBranchKey(branch)] || branch : '—');
 
 /** The query of the list: the page, the era, and only the filters that are set («كل…» is no filter). The status filter stands for every status it covers. */
-export function requestQuery(args: { page: number; era: 'old' | 'new'; searchText: string; type: string; status: string; branch: string; owner: string; party: string; done?: FinishedFilter }): URLSearchParams {
-  const params = new URLSearchParams({ page: String(args.page), era: args.era });
+export function requestQuery(args: { page: number; tab: CertTab; searchText: string; type: string; status: string; branch: string; owner: string; done?: FinishedFilter }): URLSearchParams {
+  const tab = tabOf(args.tab);
+  const params = new URLSearchParams({ page: String(args.page), era: tab.era });
   if (args.searchText) params.set('q', args.searchText);
   const types = typesOfFilter(args.type);
   if (types.length) params.set('types', types.join(','));
   const filter = STATUS_FILTERS.find(item => item.key === args.status);
-  if (args.status !== 'all') params.set('statuses', (filter?.match || [args.status]).join(','));
+  // The tab's statuses, narrowed by the status filter when one is chosen inside it.
+  const chosen = args.status !== 'all' ? (filter?.match || [args.status as CertStatus]) : [];
+  // The filter offers only the tab's own statuses (statusFiltersOf), so the two always meet.
+  const inTab = tab.statuses.length ? chosen.filter(status => tab.statuses.includes(status)) : chosen;
+  const statuses = inTab.length ? inTab : tab.statuses;
+  if (statuses.length) params.set('statuses', statuses.join(','));
   if (filter?.payState) params.set('payState', filter.payState);
   if (args.branch) params.set('branch', args.branch);
   if (args.owner) params.set('owner', args.owner);
-  if (args.party) params.set('party', args.party);
   if (args.done) params.set('done', args.done);
   return params;
 }
 
 /** Whether any filter is set, so the empty list says «no results» rather than «no requests yet». */
-export const hasActiveFilters = (f: { search: string; type: string; status: string; branch: string; owner: string; party: string }): boolean =>
-  Boolean(f.search || typesOfFilter(f.type).length || f.status !== 'all' || f.branch || f.owner || f.party);
+export const hasActiveFilters = (f: { search: string; type: string; status: string; branch: string; owner: string }): boolean =>
+  Boolean(f.search || typesOfFilter(f.type).length || f.status !== 'all' || f.branch || f.owner);
 
 /** The branches the filter offers: the server's, as their canonical keys, once each. */
 export const branchesOf = (serverBranches: string[]): string[] => [...new Set(serverBranches.map(key => normBranchKey(key)).filter(Boolean))];
-
-/** The collection parties of the rows on screen (a request may carry several, joined with «،»), sorted, once each. */
-export const partiesOf = (rows: Pick<CertRow, 'collectionParty'>[]): string[] =>
-  [...new Set(rows.flatMap(row => String(row.collectionParty || '').split('، ')).filter(Boolean))].sort();
 
 /** How many requests stand in the statuses of one filter, from the server's counts per status. */
 export const countOfStatuses = (counts: Record<string, number>, match: CertStatus[], payState?: PayState): number =>

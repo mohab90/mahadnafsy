@@ -71,7 +71,9 @@ test('paid in full, anyone on the desk moves it, and freely between the paid sta
 
 test('a certificate paid in full at its price moves on after the price list rises; one paid nothing does not', async () => {
   request = { id: 'cr-1', subscriber_id: 's-1', course_id: null, type: 'AMERICAN_BOARD', status: 'IN_PROGRESS', price: 1500, paid_amount: 1500, currency: 'EGP' };
-  assert.equal((await call('patch', '/api/admin/certificate-requests/:id', { ...support, body: { status: 'AT_BRANCH' } })).statusCode, 200);
+  assert.equal((await call('patch', '/api/admin/certificate-requests/:id', { ...support, body: { status: 'IN_WAREHOUSE' } })).statusCode, 200);
+  // «موجودة في الشركة» and «في الفرع» are gone (29 Nov 2026): nothing moves into them.
+  assert.equal((await call('patch', '/api/admin/certificate-requests/:id', { ...support, body: { status: 'AT_BRANCH' } })).statusCode, 400);
   request = { ...request, status: 'PAID', price: 1800, paid_amount: 0 };
   assert.equal((await call('patch', '/api/admin/certificate-requests/:id', { ...support, body: { status: 'IN_PROGRESS' } })).statusCode, 409);
 });

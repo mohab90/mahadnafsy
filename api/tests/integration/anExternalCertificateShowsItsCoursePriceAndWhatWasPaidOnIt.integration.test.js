@@ -57,5 +57,6 @@ test('the list gives the course\'s price and what was paid on it, without the ce
 test('the card draws both figures from the server\'s answer', { skip: false }, () => {
   const card = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'admin', 'pages', 'dashboard', 'tabs', 'cert-requests', 'CertRequestCard.tsx'), 'utf8');
   assert.match(card, /data-testid="cert-course-money"/);
-  assert.match(card, /سعر الكورس \{num\(row\.coursePaid\.price\)\} — دفع \{num\(row\.coursePaid\.paid\)\}/);
+  // 29 Nov 2026, the redesigned row: «الكورس: 40% (1,200 من 3,000)».
+  assert.ok(card.includes('({num(row.coursePaid.paid)} من {num(row.coursePaid.price)})'));
 });

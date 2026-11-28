@@ -33,6 +33,7 @@ const { checkCertificateRequestDetails } = require('../lib/certificateRequestDet
 const { EGYPT_GOVERNORATES } = require('../lib/egyptGovernorates');
 const { checkShipping } = require('../lib/certificateShipping');
 const { fillAutoEnglishNamesSoon, nameSource } = require('../lib/englishNameAuto');
+const { recordStatusChange, lastChanges, statusHistory, lastContacts } = require('../lib/certificateStatusChanges');
 // A date the certificate states, as YYYY-MM-DD in Cairo, or null.
 const dayOf = value => (value ? dateOnlyInTimeZone(new Date(value)) : null);
 
@@ -58,12 +59,16 @@ const POST_PAYMENT_STATUSES = new Set(['PAID','IN_PROGRESS','NOT_SENT','ISSUED',
 // يقدر يعمل تغير حالة الشهاده» (8 Oct 2026). Unpaid (PENDING / PRICED) is «في
 // انتظار تأكيد الدفعة» and leaves it only paid in full; once paid, the desk moves
 // it freely between the seven. NOT_SENT is offered no more.
-const PAID_STAGES = ['PAID', 'IN_PROGRESS', 'ISSUED', 'IN_WAREHOUSE', 'AT_BRANCH', 'SHIPPED', 'DELIVERED', 'RETURNED'];
+// 29 Nov 2026, the owner: «موجودة في الشركة» and «في الفرع» are gone («الغيهم اصلا») — the desk moves a paid certificate with five buttons: في الجهة، في المخزن، في الشحن،
+// العميل استلم، مرتجع. A request still in one of the two (none on 29 Nov) can leave it, never go into it.
+const PAID_STAGES = ['PAID', 'IN_PROGRESS', 'IN_WAREHOUSE', 'SHIPPED', 'DELIVERED', 'RETURNED'];
+const RETIRED_STAGES = ['ISSUED', 'AT_BRANCH'];
 const CERT_TRANSITIONS = new Map([
   ['PENDING', new Set(['PRICED', ...PAID_STAGES])],
   ['PRICED', new Set(PAID_STAGES)],
   ['NOT_SENT', new Set(PAID_STAGES)],
   ...PAID_STAGES.map(stage => [stage, new Set(PAID_STAGES.filter(other => other !== stage))]),
+  ...RETIRED_STAGES.map(stage => [stage, new Set(PAID_STAGES)]),
 ]);
 
 // Deleting and editing a certificate are the managers' («عند المديرين اقدر امسح
@@ -327,6 +332,55 @@ function finishedPaying(tenantId, scope, scopeParams) {
   });
 }
 
+// 29 Nov 2026, the owner: the external certificates' tabs — «طلبات جديدة»، «شهادات المخزن»، «الشحن»، «مُسلّمة»، «مرتجع»، «شهادات قديمة»، «الكل» — each a set of statuses
+// (a certificate is in the tab of its status, and moves with the buttons), «جديدة» and «قديمة» split by the day the old system ended. The warehouse sheet's
+// certificates (warehouse_sheet_certificates) are counted in the tab of theirs. The screen asks each tab with era + statuses; this answers every tab's count at once.
+const BEFORE_WAREHOUSE = ['PENDING', 'PRICED', 'PAID', 'NOT_SENT', 'IN_PROGRESS'];
+const CERT_TABS = {
+  new: { era: 'new', statuses: BEFORE_WAREHOUSE },
+  warehouse: { statuses: ['IN_WAREHOUSE', ...RETIRED_STAGES] },
+  shipping: { statuses: ['SHIPPED'] },
+  delivered: { statuses: ['DELIVERED'] },
+  returned: { statuses: ['RETURNED'] },
+  old: { era: 'old', statuses: BEFORE_WAREHOUSE },
+  all: {},
+};
+const SHEET_TAB_OF = { IN_PROGRESS: 'new', IN_WAREHOUSE: 'warehouse', SHIPPED: 'shipping', DELIVERED: 'delivered', RETURNED: 'returned' };
+router.get('/api/admin/certificate-requests/tab-counts', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT status, requested_at >= ? AS is_new, COUNT(*) AS n FROM certificate_requests WHERE tenant_id = ? GROUP BY status, is_new`, [OLD_CERTIFICATES_BEFORE, req.tenantId]);
+    const counts = Object.fromEntries(Object.keys(CERT_TABS).map(key => [key, 0]));
+    for (const row of rows) {
+      const status = String(row.status).toUpperCase();
+      for (const [key, tab] of Object.entries(CERT_TABS)) {
+        if (tab.statuses && !tab.statuses.includes(status)) continue;
+        if (tab.era === 'new' && !Number(row.is_new)) continue;
+        if (tab.era === 'old' && Number(row.is_new)) continue;
+        counts[key] += Number(row.n);
+      }
+    }
+    const [sheet] = await pool.query('SELECT status, COUNT(*) AS n FROM warehouse_sheet_certificates WHERE tenant_id = ? GROUP BY status', [req.tenantId]);
+    const sheetCounts = Object.fromEntries(Object.keys(CERT_TABS).map(key => [key, 0]));
+    for (const row of sheet) {
+      const tab = SHEET_TAB_OF[String(row.status).toUpperCase()];
+      if (tab) sheetCounts[tab] += Number(row.n);
+      sheetCounts.all += Number(row.n);
+    }
+    res.json({ counts, sheetCounts, tabs: CERT_TABS });
+  } catch (e) { logger.error('[certificate-tab-counts]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
+// «كل زر ادوس عليه يتحفظ تاريخ التغير ومين نفذه»: every move of one certificate (a request, or a sheet certificate), newest first.
+router.get('/api/admin/certificate-status-history', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+  try {
+    const kind = req.query.kind === 'sheet' ? 'sheet' : 'request';
+    const id = String(req.query.id || '').slice(0, 36);
+    if (!id) return res.status(400).json({ error: 'id required' });
+    res.json({ changes: await statusHistory(pool, { tenantId: req.tenantId, kind, id }) });
+  } catch (e) { logger.error('[certificate-status-history]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
 router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
     const paged = req.query.page !== undefined;
@@ -352,7 +406,9 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         `SELECT ${PAY_STATE_SQL} AS state, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id = ? ${era.where.map(clause => `AND ${clause} `).join('')}AND cr.status IN ('PENDING','PRICED') GROUP BY state`, [req.tenantId, ...era.params]);
       const [owners] = await pool.query(`SELECT DISTINCT COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner ${joins} WHERE ${scope.join(' AND ')} LIMIT 200`, scopeParams);
       const [branches] = await pool.query(`SELECT DISTINCT s.branch AS branch ${joins} WHERE ${scope.join(' AND ')}`, scopeParams);
-      const [otherEra] = await pool.query(`SELECT COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id=? AND cr.requested_at ${req.query.era === 'old' ? '>=' : '<'} ?`, [req.tenantId, OLD_CERTIFICATES_BEFORE]);
+      const [otherEra] = req.query.era === 'old' || req.query.era === 'new'
+        ? await pool.query(`SELECT COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id=? AND cr.requested_at ${req.query.era === 'old' ? '>=' : '<'} ?`, [req.tenantId, OLD_CERTIFICATES_BEFORE])
+        : [[{ n: 0 }]];
       const pages = Math.max(1, Math.ceil(Number(total.n) / CERT_PAGE_SIZE));
       const page = Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
       offset = (page - 1) * CERT_PAGE_SIZE;
@@ -470,6 +526,15 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         deliveredAt: row.delivered_at || null,
       };
     });
+    // 29 Nov 2026: who moved each one last and when, and the last contact logged with its client (the page only: 50 rows, two queries).
+    if (paging) {
+      const changes = await lastChanges(pool, { tenantId: req.tenantId, kind: 'request', ids: items.map(item => item.id) });
+      const contacts = await lastContacts(pool, { tenantId: req.tenantId, subscriberIds: items.map(item => item.subscriberId) });
+      for (const item of items) {
+        item.lastChange = changes.get(String(item.id)) || null;
+        item.lastContact = item.subscriberId ? contacts.get(String(item.subscriberId)) || null : null;
+      }
+    }
     // A client on this page with no English name gets one made in the background (the list after shows it, marked «ترجمة تلقائية»).
     if (paging) {
       const unnamed = items.filter(item => !item.nameEn && item.subscriberId).map(item => item.subscriberId);
@@ -838,6 +903,12 @@ router.patch('/api/admin/certificate-requests/:id',
       return res.status(404).json({ error: 'Not found' });
     }
     const currentStatus = String(request.status).toUpperCase();
+    if (currentStatus !== normalizedStatus && RETIRED_STAGES.includes(normalizedStatus)) {
+      await conn.rollback();
+      conn.release();
+      conn = null;
+      return res.status(400).json({ error: 'الحالة دي اتلغت — استخدم زراير في الجهة، في المخزن، في الشحن، العميل استلم، مرتجع.', code: 'STATUS_RETIRED' });
+    }
     if (currentStatus !== normalizedStatus && !CERT_TRANSITIONS.get(currentStatus)?.has(normalizedStatus)) {
       await conn.rollback();
       conn.release();
@@ -960,6 +1031,7 @@ router.patch('/api/admin/certificate-requests/:id',
       await recordIssuedInstituteCertificate(conn, { ...request, status: normalizedStatus, issued_at: issued_at || request.issued_at });
     }
     if (currentStatus !== normalizedStatus) {
+      await recordStatusChange(conn, { tenantId: req.tenantId, kind: 'request', id: request.id, from: currentStatus, to: normalizedStatus, req });
       await writeAuditEvent({
         action: 'certificate.status_changed', entityType: 'certificate_request', entityId: request.id, req, db: conn,
         metadata: { fromStatus: currentStatus, toStatus: normalizedStatus, governorate: normalizedStatus === 'SHIPPED' ? String(shipping.governorate ?? request.shipping_governorate ?? '') : undefined, shippedOn: normalizedStatus === 'SHIPPED' ? String(shipping.date || '') || undefined : undefined },

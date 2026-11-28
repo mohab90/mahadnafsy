@@ -38,7 +38,10 @@ const NotForLecturers: React.FC<{ children: React.ReactNode }> = ({ children }) 
 /** An employee's or a client's page opens UNDER the dashboard's menu bar («شريط القائمة اللي فوق بيختفي … يبقى ثابت والصفحة من تحته»); a lecturer has no dashboard, so gets the page alone. */
 const UnderTheMenu: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAdmin, currentStaff } = useSiteData();
+  const location = useLocation();
   if (!isAdmin && currentStaff && LECTURER_ROLES.includes(String(currentStaff.role || '').toLowerCase())) return <>{children}</>;
+  // ?embed=1: the page opened inside a window of another screen (the certificates desk's «دفع», 29 Nov 2026) — the page alone, without the menu around it.
+  if (new URLSearchParams(location.search).get('embed') === '1') return <>{children}</>;
   return <Dashboard page={children} />;
 };
 

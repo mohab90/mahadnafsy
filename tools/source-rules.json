@@ -11522,7 +11522,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+    "file": "admin/pages/dashboard/tabs/cert-requests/ExternalCertificatesDesk.tsx",
     "must": {
      "source": "<CertificatePriceAudit ",
      "flags": ""
@@ -20165,6 +20165,8 @@
     },
     "files": [
      "admin/pages/dashboard/tabs/CertRequestsTab.tsx",
+     "admin/pages/dashboard/tabs/cert-requests/ExternalCertificatesDesk.tsx",
+     "admin/pages/dashboard/tabs/cert-requests/SheetCertCard.tsx",
      "admin/pages/dashboard/tabs/cert-requests/CertEditModal.tsx",
      "admin/pages/dashboard/tabs/cert-requests/CertRequestCard.tsx",
      "admin/pages/dashboard/tabs/cert-requests/CertRequestFilters.tsx",

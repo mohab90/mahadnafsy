@@ -20,7 +20,5 @@ export const certificatesApi = {
     patch(`/admin/certificate-requests/${id}`, { status, notes, ...(shipping ? { shipping } : {}) }),
   /** «شركة الشحن»: the sheet of certificates sent to shipping (the server filters, counts and pages; `all=1` is the whole match for the export). */
   getShippingSheet: (query: Record<string, string>) => apiFetch<AR>(`/admin/certificate-requests/shipping?${new URLSearchParams(query)}`, {}, A),
-  /** «شهادات المخزن»: the warehouse sheet's certificates with the client each is tied to (sheet = all | INTERNATIONAL | LOCAL; match; q; page; all=1 for the export). */
-  getWarehouseCertificates: (query: Record<string, string>) => apiFetch<AR>(`/admin/warehouse-certificates?${new URLSearchParams(query)}`, {}, A),
   deleteCertificateRequest: (id: string | number) => del(`/admin/certificate-requests/${id}`),
 };

@@ -163,3 +163,44 @@ test('only the certificates desk opens it, and another tenant sees none of it', 
   assert.equal(res.status, 200, res.text);
   assert.equal(res.body.total, 0);
 });
+
+// 29 Nov 2026: the sheet certificates move through the external certificates tabs with the same buttons, «ربط بعميل» ties one by hand, and a re-import keeps both.
+const sheetId = async name => (await rowNamed(name)).id;
+
+test('a sheet certificate starts in the warehouse; «في الشحن» needs the address and the governorate; each press is kept with who and when', { skip }, async () => {
+  const id = await sheetId('نادر ابراهيم السيد محمود');
+  assert.equal((await rowNamed('نادر ابراهيم السيد محمود')).status, 'IN_WAREHOUSE');
+  const noAddress = await app.call('PATCH', `/api/admin/warehouse-certificates/${id}/status`, { session: desk, body: { status: 'SHIPPED', shipping: { address: 'شارع', governorate: 'القاهرة' } } });
+  assert.equal(noAddress.status, 400);
+  assert.equal(noAddress.body.code, 'SHIPPING_ADDRESS_REQUIRED');
+  const shipped = await app.call('PATCH', `/api/admin/warehouse-certificates/${id}/status`, { session: desk, body: { status: 'SHIPPED', shipping: { address: '12 شارع الهرم، الجيزة، الدور الثالث', governorate: 'الجيزة' } } });
+  assert.equal(shipped.status, 200, shipped.text);
+  const inTab = await get({ statuses: 'SHIPPED' });
+  assert.deepEqual(inTab.body.rows.map(row => row.clientName), ['نادر ابراهيم السيد محمود']);
+  assert.deepEqual([inTab.body.rows[0].governorate, inTab.body.rows[0].lastChange.status, inTab.body.rows[0].lastChange.by], ['الجيزة', 'shipped', 'الشهادات']);
+  const history = await app.call('GET', `/api/admin/certificate-status-history?kind=sheet&id=${id}`, { session: desk });
+  assert.deepEqual(history.body.changes.map(change => [change.from, change.status]), [['in_warehouse', 'shipped']]);
+  const counts = await app.call('GET', '/api/admin/certificate-requests/tab-counts', { session: desk });
+  assert.equal(counts.body.sheetCounts.shipping, 1);
+  assert.equal(counts.body.sheetCounts.warehouse, 8);
+  const wrong = await app.call('PATCH', `/api/admin/warehouse-certificates/${id}/status`, { session: desk, body: { status: 'AT_BRANCH' } });
+  assert.equal(wrong.status, 400);
+});
+
+test('«ربط بعميل»: the search finds the client by any spelling of the number, the link is kept, and a re-import leaves it and the status alone', { skip }, async () => {
+  const found = await app.call('GET', '/api/admin/warehouse-certificates/client-search?q=966533651632', { session: desk });
+  assert.deepEqual(found.body.clients.map(client => client.id), ['ws-sara']);
+  const id = await sheetId('محذوف');
+  const linked = await app.call('PATCH', `/api/admin/warehouse-certificates/${id}/link`, { session: desk, body: { subscriberId: 'ws-rana' } });
+  assert.equal(linked.status, 200, linked.text);
+  const missing = await app.call('PATCH', `/api/admin/warehouse-certificates/${id}/link`, { session: desk, body: { subscriberId: 'ws-gone' } });
+  assert.equal(missing.status, 404, 'a deleted client cannot be linked');
+  await runTool('--apply');
+  const after = await rowNamed('محذوف');
+  assert.deepEqual([after.subscriber_id, after.match_status, after.linked_by], ['ws-rana', 'MATCHED', 'الشهادات'], 'the hand-made link stays');
+  assert.equal((await rowNamed('نادر ابراهيم السيد محمود')).status, 'SHIPPED', 'the status stays');
+  const [[n]] = await pool.query('SELECT COUNT(*) AS n FROM warehouse_sheet_certificates WHERE tenant_id = ?', [T]);
+  assert.equal(Number(n.n), 9, 'not doubled');
+  const list = await get({ q: '1212121212' });
+  assert.equal(list.body.rows[0].client.name, 'رانا ممدوح حسن علي', 'the client on the system is the one shown');
+});
