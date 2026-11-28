@@ -175,12 +175,13 @@ async function messageOpenWindow({ tenantId, platform, text, staffId = null }, d
 }
 
 /** Name and number of everyone who wrote to the page and left a number. */
+// The conversations' own leads are hidden from the CRM lists (lib/messenger.js), so hidden is not a reason to leave one out.
 async function audienceRows(tenantId, db = pool) {
   const [rows] = await db.query(
     `SELECT l.name, l.phone, l.source, l.status, l.created_at
        FROM leads l
       WHERE l.tenant_id = ? AND l.source IN ('messenger_inbound','instagram_inbound')
-        AND l.phone IS NOT NULL AND l.phone <> '' AND l.hidden = 0 AND l.deleted_at IS NULL
+        AND l.phone IS NOT NULL AND l.phone <> '' AND l.deleted_at IS NULL
         AND COALESCE(l.is_unsubscribed, 0) = 0
       ORDER BY l.created_at DESC LIMIT 50000`, [tenantId]);
   return rows;

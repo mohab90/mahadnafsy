@@ -25,6 +25,7 @@ const { notifyInbox } = require('./inboxAccess');
 const { scheduleBotReply } = require('./inboxBot');
 const { setMarketingConsent, isSuppressed } = require('./marketingConsent');
 const logger = require('./logger');
+const { isPlaceholderName } = require('./socialProfile');
 
 const MAX_BODY = 4000;
 const INBOUND_LEAD_SOURCE = 'whatsapp_inbound';
@@ -163,7 +164,7 @@ async function identifySender(db, tenantId, phone) {
  *
  * @returns {Promise<{kind: 'lead', id: string, name: string, staff_id: string|null}|null>}
  */
-async function createLeadFromInbound({ tenantId, from, text }, db = pool) {
+async function createLeadFromInbound({ tenantId, from, text, profileName = null }, db = pool) {
   const dialable = toDialable(from);
   if (!dialable) return null;
 
@@ -172,7 +173,7 @@ async function createLeadFromInbound({ tenantId, from, text }, db = pool) {
   // and the wa.me links elsewhere keep matching this row.
   const identity = toIdentity(from);
   const storedPhone = /^1[0125]\d{8}$/.test(identity) ? `0${identity}` : dialable;
-  const name = `واتساب ${storedPhone}`;
+  const name = String(profileName || '').trim().slice(0, 120) || `واتساب ${storedPhone}`;
 
   try {
     const rep = await getNextSalesRep(tenantId, db, {
@@ -182,7 +183,7 @@ async function createLeadFromInbound({ tenantId, from, text }, db = pool) {
       `INSERT INTO leads
          (id, tenant_id, name, phone, source, status, notes,
           assigned_sales_id, assigned_sales_name, hidden, created_at)
-       VALUES (?,?,?,?,?, 'new', ?, ?, ?, 0, NOW())`,
+       VALUES (?,?,?,?,?, 'new', ?, ?, ?, 1, NOW())`,
       [
         id, tenantId, name, storedPhone, INBOUND_LEAD_SOURCE,
         // The message itself is the most useful thing a rep can see first.
@@ -205,7 +206,7 @@ async function createLeadFromInbound({ tenantId, from, text }, db = pool) {
  * @param {object} message { providerMessageId, from, body, timestamp }
  * @returns {Promise<{recorded: boolean, reason?: string, id?: string}>}
  */
-async function recordInboundMessage({ tenantId, channelId = null, providerMessageId, from, body, timestamp }, db = pool) {
+async function recordInboundMessage({ tenantId, channelId = null, providerMessageId, from, body, timestamp, profileName = null }, db = pool) {
   if (!providerMessageId || !from) return { recorded: false, reason: 'incomplete' };
   const text = String(body || '').slice(0, MAX_BODY).trim();
 
@@ -216,10 +217,17 @@ async function recordInboundMessage({ tenantId, channelId = null, providerMessag
   // nowhere for a human to see it before it exists.
   let isNewLead = false;
   if (!sender) {
-    const created = await createLeadFromInbound({ tenantId, from, text }, db);
+    const created = await createLeadFromInbound({ tenantId, from, text, profileName }, db);
     if (!created) return { recorded: false, reason: 'unknown_sender' };
     sender = created;
     isNewLead = created.isNew === true;
+  }
+
+  // A number the system named by the number itself takes the name the customer gave WhatsApp.
+  const named = String(profileName || '').trim().slice(0, 120);
+  if (named && sender.kind === 'lead' && isPlaceholderName(sender.name)) {
+    await db.query("UPDATE leads SET name=?, updated_at=updated_at WHERE tenant_id=? AND id=? AND name LIKE 'واتساب %'", [named, tenantId, sender.id])
+      .then(() => { sender.name = named; }).catch(error => logger.warn('[wa-inbound] profile name not saved', error.message));
   }
 
   const id = uuidv4();
@@ -251,7 +259,7 @@ async function recordInboundMessage({ tenantId, channelId = null, providerMessag
       tenantId, platform: 'whatsapp', contactKey: toDialable(from), channelId,
       leadId: sender.kind === 'lead' ? sender.id : null,
       subscriberId: sender.kind === 'subscriber' ? sender.id : null,
-      contactName: sender.name || null, ownerStaffId: sender.staff_id || null,
+      contactName: isPlaceholderName(sender.name) ? (named || null) : sender.name, ownerStaffId: sender.staff_id || null,
     });
     await recordOnThread(db, { tenantId, threadId: thread.id, communicationId: id, direction: 'IN', text, at: when });
     owner = thread.assigned_staff_id || owner;
@@ -313,6 +321,8 @@ function extractMetaMessages(payload) {
           || message.interactive?.button_reply?.title || message.interactive?.list_reply?.title
           || MEDIA_LABEL[message.type] || '',
         timestamp: message.timestamp,
+        // The name the customer gave WhatsApp, which the webhook sends beside the number.
+        profileName: (change.value?.contacts || []).find(contact => contact.wa_id === message.from)?.profile?.name || null,
       }))
     )
   );

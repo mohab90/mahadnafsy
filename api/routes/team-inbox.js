@@ -23,9 +23,10 @@ const { uuidv4 } = require('../lib/id');
 const { isCategoryOpen, sendWhatsApp, sendWhatsAppTemplate, listMetaTemplates } = require('../lib/whatsapp');
 const inboxMedia = require('../lib/inboxMedia');
 const { toDialable } = require('../lib/phoneNumber');
-const { sendMessengerMessage, PLATFORM: SOCIAL } = require('../lib/messenger');
+const { sendMessengerMessage, explainMetaError, PLATFORM: SOCIAL } = require('../lib/messenger');
+const { displayName, fillSocialName, isPlaceholderName } = require('../lib/socialProfile');
 const { getSendableChannel } = require('../lib/messagingChannels');
-const { distributeWaiting, inboxStaff, isWindowOpen, recordOnThread, PLATFORMS } = require('../lib/inboxThreads');
+const { distributeWaiting, inboxStaff, isWindowOpen, recordOnThread, replyMode, PLATFORMS } = require('../lib/inboxThreads');
 const { loadSettings: loadBotSettings } = require('../lib/inboxBot');
 const { createNotification } = require('../lib/notification');
 const { allowedView, mayOpenThread, saveTeamInboxSettings, signed, teamInboxSettings } = require('../lib/teamInboxSettings');
@@ -73,8 +74,12 @@ const parseLabels = raw => {
 };
 const present = row => ({
   ...row,
+  // Never blank: the real name, else the number, else the channel and the end of the id.
+  display_name: displayName({ name: row.name, platform: row.platform, contactKey: row.contact_key, phone: row.phone }),
   unread_count: Number(row.unread_count) || 0,
   windowOpen: isWindowOpen(row.last_inbound_at),
+  // How a reply goes out now: text | human_agent | template | closed.
+  replyMode: replyMode(row.platform, row.last_inbound_at),
   labels: parseLabels(row.labels),
   bot_paused: !!row.bot_paused,
   bot_replies: Number(row.bot_replies) || 0,
@@ -124,6 +129,9 @@ router.get('/api/admin/team-inbox/threads', ...guard, async (req, res) => {
     else if (view === 'unassigned') where.push('t.assigned_staff_id IS NULL');
     else if (!access.wide) { where.push('(t.assigned_staff_id = ? OR t.assigned_staff_id IS NULL)'); params.push(me(req)); }
     if (PLATFORMS.includes(req.query.platform)) { where.push('t.platform = ?'); params.push(req.query.platform); }
+    // «مع مين»: one agent's conversations — for the people who oversee others (a rep's list is hers alone).
+    const staffFilter = String(req.query.staff || '').trim();
+    if (staffFilter && access.wide) { where.push('t.assigned_staff_id = ?'); params.push(staffFilter.slice(0, 64)); }
     where.push('t.status = ?'); params.push(req.query.status === 'closed' ? 'closed' : 'open');
     if (req.query.unread === '1') where.push('t.unread_count > 0');
     // Waiting on us: the customer spoke last.
@@ -143,6 +151,10 @@ router.get('/api/admin/team-inbox/threads', ...guard, async (req, res) => {
         WHERE t.tenant_id = ? AND ${where.join(' AND ')}
         ORDER BY t.last_message_at DESC LIMIT ?`,
       [req.tenantId, ...params, limit]);
+    // Conversations whose person Meta has not yet named are asked about in the background; the next poll shows the name.
+    for (const row of rows.filter(r => r.platform !== 'whatsapp' && isPlaceholderName(r.name)).slice(0, 5)) {
+      void fillSocialName(pool, { tenantId: req.tenantId, platform: row.platform, contactKey: row.contact_key, channelId: row.channel_id, leadId: row.lead_id });
+    }
     res.json({ threads: rows.map(present), hasMore: rows.length === limit, seesAll: access.wide, repVisibility: settings.repVisibility });
   } catch (error) { fail(res, error, '[team-inbox list]'); }
 });
@@ -174,6 +186,10 @@ router.get('/api/admin/team-inbox/counts', ...guard, async (req, res) => {
 router.get('/api/admin/team-inbox/threads/:id', ...guard, async (req, res) => {
   try {
     const thread = await visibleThread(req, req.params.id);
+    // Opening a conversation Meta has not named yet asks for the name now, so the header is not «زائر ماسنجر».
+    if (thread.platform !== 'whatsapp' && isPlaceholderName(thread.name)) {
+      thread.name = await fillSocialName(pool, { tenantId: req.tenantId, platform: thread.platform, contactKey: thread.contact_key, channelId: thread.channel_id, leadId: thread.lead_id }) || thread.name;
+    }
     const [messages] = await pool.query(
       `SELECT c.id, c.type, c.direction, c.date, c.notes AS text, c.delivery_status,
               c.staff_id, st.name AS staff_name, (c.outcome = 'BOT') AS by_bot
@@ -264,11 +280,11 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
     const file = template ? null : inboxMedia.readMedia(req.body?.media);
     if (!text && !template && !file) throw refuse(400, 'اكتب الرسالة');
     if (template && thread.platform !== 'whatsapp') throw refuse(400, 'القوالب للواتساب بس');
-    if (!template && !isWindowOpen(thread.last_inbound_at)) {
-      throw refuse(409, thread.platform === 'whatsapp'
-        ? 'عدّت 24 ساعة على آخر رسالة من العميل — ميتا مش هتوصّل رسالة عادية. ابعت قالب.'
-        : 'عدّت 24 ساعة على آخر رسالة من العميل — مش هينفع رد لحد ما يبعت تاني.', 'WINDOW_CLOSED');
-    }
+    // After 24 hours: WhatsApp takes a template only; Messenger and Instagram take a person's reply for 7 days (HUMAN_AGENT), then nothing.
+    const mode = replyMode(thread.platform, thread.last_inbound_at);
+    if (!template && mode === 'template') throw refuse(409, 'عدّت 24 ساعة على آخر رسالة من العميل — ميتا مش هتوصّل رسالة عادية. ابعت قالب.', 'WINDOW_CLOSED');
+    if (!template && mode === 'closed') throw refuse(409, 'عدّى 7 أيام على آخر رسالة من العميل — ميتا مش هتقبل رد لحد ما يبعت تاني.', 'WINDOW_CLOSED');
+    const humanAgent = mode === 'human_agent';
 
     // Answering an unowned conversation takes it — the same conditional
     // UPDATE as «استلام», so two reps answering at once cannot both win.
@@ -299,9 +315,9 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
         || await getSendableChannel({ tenantId: req.tenantId, kind: 'messenger' }).catch(() => null);
       if (!resolved) throw refuse(409, SEND_FAILURES.not_configured);
       channelId = resolved.row.id;
-      result = await inboxMedia.sendMessengerMedia(thread.contact_key, file, resolved.credentials);
+      result = await inboxMedia.sendMessengerMedia(thread.contact_key, file, resolved.credentials, { humanAgent });
       // Messenger carries no caption: the text goes after the file as its own message.
-      if (result.ok && text) await sendMessengerMessage(thread.contact_key, outgoing, resolved.credentials).catch(() => null);
+      if (result.ok && text) await sendMessengerMessage(thread.contact_key, outgoing, resolved.credentials, { humanAgent }).catch(() => null);
     } else if (thread.platform === 'whatsapp') {
       result = template
         ? await sendWhatsAppTemplate(thread.contact_key, template, { tenantId: req.tenantId, channelId, category: 'inbox_reply' })
@@ -313,13 +329,12 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
         || await getSendableChannel({ tenantId: req.tenantId, kind: 'messenger' }).catch(() => null);
       if (!resolved) throw refuse(409, SEND_FAILURES.not_configured);
       channelId = resolved.row.id;
-      result = await sendMessengerMessage(thread.contact_key, outgoing, resolved.credentials);
+      result = await sendMessengerMessage(thread.contact_key, outgoing, resolved.credentials, { humanAgent });
     }
     if (!result?.ok) {
       const reason = typeof result?.reason === 'string' ? result.reason : null;
-      const metaMessage = result?.reason?.error?.message;
       return res.status(502).json({
-        error: (reason && SEND_FAILURES[reason]) || (metaMessage ? `ميتا رفضت: ${metaMessage}` : 'لم يتم الإرسال'),
+        error: (reason && SEND_FAILURES[reason]) || explainMetaError(result?.reason, { humanAgent }) || 'لم يتم الإرسال',
         reason: reason || undefined,
       });
     }

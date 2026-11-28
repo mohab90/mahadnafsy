@@ -23,6 +23,7 @@ const { uuidv4 } = require('./id');
 const { createNotification } = require('./notification');
 const { upsertThread, recordOnThread } = require('./inboxThreads');
 const logger = require('./logger');
+const { isPlaceholderName, fillSocialName } = require('./socialProfile');
 
 /**
  * Instagram Direct rides the same Messenger Platform: the same webhook (object
@@ -51,7 +52,7 @@ const REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
  * @param {string} psid       page-scoped recipient id
  * @param {object} credentials { pageAccessToken, pageId }
  */
-async function sendMessengerMessage(psid, text, credentials = {}) {
+async function sendMessengerMessage(psid, text, credentials = {}, { humanAgent = false } = {}) {
   const token = credentials.pageAccessToken || credentials.accessToken;
   if (!token) return { ok: false, provider: 'messenger', reason: 'not_configured' };
   if (!psid) return { ok: false, provider: 'messenger', reason: 'invalid_recipient' };
@@ -61,8 +62,9 @@ async function sendMessengerMessage(psid, text, credentials = {}) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       recipient: { id: psid },
-      // RESPONSE is the only type valid inside the 24h window without a tag.
-      messaging_type: 'RESPONSE',
+      // RESPONSE is the only type valid inside the 24h window without a tag. After it, up to 7 days from the customer's last message, a person's
+      // reply goes as MESSAGE_TAG / HUMAN_AGENT (the «Human Agent» feature of the Meta app).
+      ...(humanAgent ? { messaging_type: 'MESSAGE_TAG', tag: 'HUMAN_AGENT' } : { messaging_type: 'RESPONSE' }),
       message: { text: String(text || '').slice(0, 2000) },
     }),
     signal: AbortSignal.timeout(Number(process.env.MESSENGER_TIMEOUT_MS || 8000)),
@@ -73,6 +75,31 @@ async function sendMessengerMessage(psid, text, credentials = {}) {
     return { ok: false, provider: 'messenger', reason: data };
   }
   return { ok: true, provider: 'messenger', idMessage: data.message_id };
+}
+
+/**
+ * What Meta's refusal of a send means to the person who typed the reply, in Arabic, with Meta's own words after it. A bare «لم يتم الإرسال» left
+ * the rep and the owner guessing between a closed window, a missing permission, an expired token and a wrong id — each has a different fix.
+ * @param {any} reason  the body Graph answered with ({ error: { code, error_subcode, message } })
+ */
+function explainMetaError(reason, { humanAgent = false } = {}) {
+  const error = reason?.error;
+  if (!error) return null;
+  const { code, error_subcode: sub } = error;
+  const theirs = `(رد ميتا: ${String(error.message || '').slice(0, 200)}${code ? ` — كود ${code}${sub ? `/${sub}` : ''}` : ''})`;
+  let ours;
+  if (code === 190 || code === 102) ours = 'التوكن بتاع الصفحة انتهى أو اتلغى — جدّده من «قنوات المراسلة ← تعديل»';
+  else if (code === 10 && sub === 2018278) ours = humanAgent
+    ? 'عدّى 7 أيام على آخر رسالة من العميل، فميتا مش هتقبل رد'
+    : 'عدّى 24 ساعة على آخر رسالة من العميل';
+  else if (code === 10 || code === 200 || code === 299) ours = humanAgent
+    ? 'ميتا رفضت الرد بعد 24 ساعة: ميزة Human Agent لازم تتفعّل للتطبيق من App Review (صلاحية pages_messaging)'
+    : 'التطبيق ملوش صلاحية الرد (pages_messaging) — أو لسه في وضع Development والعميل مش من أصحاب التطبيق';
+  else if (code === 551) ours = 'العميل مش متاح للرسايل — بلّغ عن الصفحة أو مسح المحادثة';
+  else if (code === 100 || code === 2018001) ours = 'الـID بتاع العميل مش تابع للصفحة اللي التوكن بتاعها — اتأكد إن القناة هي صفحة الماسنجر/الانستجرام نفسها';
+  else if (code === 4 || code === 17 || code === 613 || code === 32) ours = 'ميتا حدّت عدد الرسايل مؤقتاً — استنى شوية وجرّب';
+  else ours = 'ميتا رفضت الرسالة';
+  return `${ours} ${theirs}`;
 }
 
 /**
@@ -150,7 +177,8 @@ async function pageTokenFrom(pageId, token) {
  */
 async function subscribePageToApp(pageId, token) {
   let reason = null;
-  for (const fields of ['messages,messaging_postbacks,leadgen', 'messages,messaging_postbacks']) {
+  // standby: a page whose Meta inbox is the primary receiver delivers its messages under it (extractMessengerMessages reads both).
+  for (const fields of ['messages,messaging_postbacks,standby,messaging_handovers,leadgen', 'messages,messaging_postbacks,standby', 'messages,messaging_postbacks']) {
     try {
       const response = await fetch(`${GRAPH}/${encodeURIComponent(pageId)}/subscribed_apps`, {
         method: 'POST',
@@ -179,7 +207,6 @@ function isWithinReplyWindow(lastInboundAt) {
   return Number.isFinite(at) && Date.now() - at < REPLY_WINDOW_MS;
 }
 
-/** Messenger (or Instagram) webhook body → the messages in it. */
 /** What a verified post that yielded no message carried — its shape, never its text — so a dropped kind shows in the log. */
 function describeMessengerPayload(payload) {
   return {
@@ -193,6 +220,7 @@ function describeMessengerPayload(payload) {
   };
 }
 
+/** Messenger (or Instagram) webhook body → the messages in it. */
 function extractMessengerMessages(payload) {
   const platform = payload?.object === 'page' ? 'messenger' : payload?.object === 'instagram' ? 'instagram' : null;
   if (!platform) return [];
@@ -240,7 +268,7 @@ async function createLeadFromMessenger({ tenantId, psid, text, platform = 'messe
       `INSERT INTO leads
          (id, tenant_id, name, source, status, notes, ${p.idColumn},
           ${p.windowColumn}, assigned_sales_id, assigned_sales_name, hidden, created_at)
-       VALUES (?,?,?,?, 'new', ?, ?, NOW(), ?, ?, 0, NOW())`,
+       VALUES (?,?,?,?, 'new', ?, ?, NOW(), ?, ?, 1, NOW())`,
       [id, tenantId, name, p.source, String(text || '').slice(0, 500) || null, psid,
        rep?.id || null, rep?.name || null]
     );
@@ -253,7 +281,7 @@ async function createLeadFromMessenger({ tenantId, psid, text, platform = 'messe
     logger.warn('[messenger] lead creation failed, re-checking', error.message);
     const [[existing]] = await db.query(
       `SELECT id, name, assigned_sales_id FROM leads
-        WHERE tenant_id=? AND ${p.idColumn}=? AND hidden=0 LIMIT 1`,
+        WHERE tenant_id=? AND ${p.idColumn}=? LIMIT 1`,
       [tenantId, psid]
     );
     return existing || null;
@@ -279,7 +307,7 @@ async function recordInboundMessenger({ tenantId, channelId, providerMessageId, 
 
   let [[lead]] = await db.query(
     `SELECT id, name, assigned_sales_id FROM leads
-      WHERE tenant_id=? AND ${p.idColumn}=? AND hidden=0 LIMIT 1`,
+      WHERE tenant_id=? AND ${p.idColumn}=? LIMIT 1`,
     [tenantId, psid]
   );
 
@@ -330,11 +358,16 @@ async function recordInboundMessenger({ tenantId, channelId, providerMessageId, 
   try {
     const thread = await upsertThread(db, {
       tenantId, platform, contactKey: psid, channelId: channelId || null,
-      leadId: lead?.id || null, contactName: lead?.name || null, ownerStaffId: lead?.assigned_sales_id || null,
+      leadId: lead?.id || null, contactName: isPlaceholderName(lead?.name) ? null : lead.name, ownerStaffId: lead?.assigned_sales_id || null,
     });
     await recordOnThread(db, { tenantId, threadId: thread.id, communicationId: id, direction: 'IN', text, at: when });
     owner = thread.assigned_staff_id || owner;
     threadId = thread.id;
+    // The webhook names the sender by an id only; the name is a second call to Meta (lib/socialProfile.js).
+    if (!quiet && isPlaceholderName(lead?.name)) {
+      const name = await fillSocialName(db, { tenantId, platform, contactKey: psid, channelId: channelId || null, leadId: lead?.id || null });
+      if (name && lead) lead.name = name;
+    }
   } catch (error) {
     logger.warn('[messenger] team inbox update failed', error.message);
   }
@@ -371,6 +404,7 @@ module.exports = {
   verifyMessengerCredentials,
   subscribePageToApp,
   sendMessengerMessage,
+  explainMetaError,
   isWithinReplyWindow,
   extractMessengerMessages,
   recordInboundMessenger,

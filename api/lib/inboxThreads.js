@@ -18,12 +18,27 @@ const { uuidv4 } = require('./id');
 
 const PLATFORMS = ['whatsapp', 'messenger', 'instagram'];
 const REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const HUMAN_AGENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Meta lets a business answer in plain text for 24 h after the customer's last message. */
 function isWindowOpen(lastInboundAt, now = Date.now()) {
   if (!lastInboundAt) return false;
   const at = new Date(lastInboundAt).getTime();
   return Number.isFinite(at) && now - at < REPLY_WINDOW_MS;
+}
+
+/**
+ * How a reply to this conversation may go out now:
+ *   text         inside 24 hours of the customer's last message — a plain reply
+ *   human_agent  Messenger / Instagram, 24 hours to 7 days — a person's reply, sent as MESSAGE_TAG / HUMAN_AGENT
+ *   template     WhatsApp after 24 hours — only an approved template
+ *   closed       Messenger / Instagram after 7 days — Meta takes nothing until the customer writes again
+ */
+function replyMode(platform, lastInboundAt, now = Date.now()) {
+  if (isWindowOpen(lastInboundAt, now)) return 'text';
+  if (platform === 'whatsapp') return 'template';
+  const at = new Date(lastInboundAt).getTime();
+  return lastInboundAt && Number.isFinite(at) && now - at < HUMAN_AGENT_WINDOW_MS ? 'human_agent' : 'closed';
 }
 
 /**
@@ -139,4 +154,4 @@ async function recordOnThread(db, { tenantId, threadId, communicationId, directi
   }
 }
 
-module.exports = { PLATFORMS, REPLY_WINDOW_MS, isWindowOpen, upsertThread, recordOnThread, assignUnowned, distributeWaiting, inboxStaff };
+module.exports = { PLATFORMS, REPLY_WINDOW_MS, HUMAN_AGENT_WINDOW_MS, isWindowOpen, replyMode, upsertThread, recordOnThread, assignUnowned, distributeWaiting, inboxStaff };

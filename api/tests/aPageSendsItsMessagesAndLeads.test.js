@@ -111,7 +111,7 @@ test('checking the channel subscribes the page, and settles for messages when le
   const check = await realMessenger.verifyMessengerCredentials({ pageAccessToken: 'page-token' });
   assert.equal(check.ok, true);
   assert.equal(check.subscribed, true);
-  assert.equal(check.subscribedFields, 'messages,messaging_postbacks');
+  assert.equal(check.subscribedFields, 'messages,messaging_postbacks,standby', 'standby stays subscribed: a page whose Meta inbox is the primary receiver delivers its messages under it');
   assert.ok(calls.some(call => call.url.endsWith('/page-1/subscribed_apps')), 'the page is subscribed to the app');
 });
 

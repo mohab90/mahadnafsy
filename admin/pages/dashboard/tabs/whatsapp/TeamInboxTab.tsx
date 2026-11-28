@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BarChart3, Bot, Check, CheckCheck, FileText, Hand, IdCard, Inbox, Loader2, Lock, Paperclip, RotateCcw, Search, Send, Settings2, StickyNote, UserRound, X, Zap } from 'lucide-react';
 import { VoiceNoteButton } from '../../../../components/VoiceNoteButton';
 import { useWaAttachment } from './web/useWaAttachment';
@@ -27,6 +27,10 @@ type Thread = {
   status: 'open' | 'closed'; unread_count: number; last_direction: 'IN' | 'OUT' | null; last_preview: string | null;
   last_message_at: string | null; last_inbound_at: string | null; windowOpen: boolean;
   labels: string[]; bot_paused: boolean; bot_replies: number;
+  /** The name, else the number, else the channel and the end of the id — never blank (api/lib/socialProfile.js displayName). */
+  display_name: string;
+  /** How a reply goes out now: a plain text, a human-agent text (Messenger/Instagram 24 h – 7 days), a WhatsApp template, or nothing. */
+  replyMode: 'text' | 'human_agent' | 'template' | 'closed';
 };
 type Note = { id: string; body: string; date: string; staff_name: string | null };
 type Message = {
@@ -40,10 +44,17 @@ type Agent = { id: string; name: string; role: string };
 type View = 'mine' | 'unassigned' | 'all';
 
 const API = '/admin/team-inbox';
-const PLATFORM: Record<Platform, { label: string; dot: string; bubble: string }> = {
-  whatsapp: { label: 'واتساب', dot: 'bg-green-500', bubble: 'bg-[#d9fdd3]' },
-  messenger: { label: 'ماسنجر', dot: 'bg-blue-500', bubble: 'bg-blue-50' },
-  instagram: { label: 'انستجرام', dot: 'bg-pink-500', bubble: 'bg-pink-50' },
+const PLATFORM: Record<Platform, { label: string; dot: string; bubble: string; badge: string }> = {
+  whatsapp: { label: 'واتساب', dot: 'bg-green-500', bubble: 'bg-[#d9fdd3]', badge: 'bg-green-100 text-green-700' },
+  messenger: { label: 'ماسنجر', dot: 'bg-blue-500', bubble: 'bg-blue-50', badge: 'bg-blue-100 text-blue-700' },
+  instagram: { label: 'انستجرام', dot: 'bg-pink-500', bubble: 'bg-pink-50', badge: 'bg-pink-100 text-pink-700' },
+};
+// Which way the reply about to be sent goes — said above the box, so nobody types into a mode they did not know.
+const MODE_NOTE: Record<Thread['replyMode'], string> = {
+  text: 'رد عادي — جوه 24 ساعة من آخر رسالة من العميل',
+  human_agent: 'رد موظف (Human Agent) — عدّت 24 ساعة، وميتا بتقبله لحد 7 أيام من آخر رسالة من العميل',
+  template: 'عدّت 24 ساعة — واتساب بيقبل قالب متوافق عليه بس',
+  closed: 'عدّى 7 أيام — ميتا مش هتقبل رد لحد ما العميل يبعت تاني',
 };
 // The composer is open with nothing picked yet.
 const NO_TEMPLATE: Template = { name: '', language: '', body: '', params: 0, category: '' };
@@ -56,7 +67,7 @@ const timeOf = (iso: string | null) => {
     ? { hour: 'numeric', minute: '2-digit', timeZone: CAIRO_TIME_ZONE }
     : { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: CAIRO_TIME_ZONE });
 };
-const titleOf = (t: Thread) => t.name || (t.platform === 'whatsapp' ? `+${t.contact_key}` : PLATFORM[t.platform].label);
+const titleOf = (t: Thread) => t.display_name || t.name || (t.platform === 'whatsapp' ? `+${t.contact_key}` : PLATFORM[t.platform].label);
 
 function Ticks({ status }: { status: string | null }) {
   if (status === 'failed') return <span className="text-red-500">⚠ ما وصلتش</span>;
@@ -68,6 +79,8 @@ function Ticks({ status }: { status: string | null }) {
 
 export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
   const navigate = useNavigate();
+  // «عملاء السوشيال» links to a conversation by its id.
+  const [searchParams] = useSearchParams();
   const [view, setViewState] = useState<View>('mine');
   // Someone who sees every conversation (the owner, the managers) has none of their own to begin with: «محادثاتي» opened empty and read as
   // an inbox with nothing in it. They land on «الكل» until they pick a view themselves.
@@ -80,7 +93,7 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
   const [seesAll, setSeesAll] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [counts, setCounts] = useState<Counts | null>(null);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(searchParams.get('thread'));
   const [active, setActive] = useState<Thread | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
@@ -94,6 +107,8 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
   const [noteMode, setNoteMode] = useState(false);
   const [labelFilter, setLabelFilter] = useState('');
   const [waitingOnly, setWaitingOnly] = useState(false);
+  // «مع مين»: one agent's conversations (for the people who see everyone's).
+  const [staffFilter, setStaffFilter] = useState('');
   const [knownLabels, setKnownLabels] = useState<{ label: string; count: number }[]>([]);
   const [showContact, setShowContact] = useState(false);
   const [showStats, setShowStats] = useState(false);
@@ -114,6 +129,7 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
       if (search.trim()) query.set('q', search.trim());
       if (labelFilter) query.set('label', labelFilter);
       if (waitingOnly) query.set('waiting', '1');
+      if (staffFilter) query.set('staff', staffFilter);
       const [list, badge] = await Promise.all([
         mysqlAdmin.adminGet<{ threads: Thread[]; seesAll: boolean }>(`${API}/threads?${query}`),
         mysqlAdmin.adminGet<Counts>(`${API}/counts`),
@@ -124,7 +140,7 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
       if (list.seesAll && (!pickedView.current || view === 'mine')) { pickedView.current = true; setViewState('all'); }
       setCounts(current => keepIfSame(current, badge));
     } catch (error) { notify('error', errorText(error)); }
-  }, [view, platform, closed, search, labelFilter, waitingOnly, notify]);
+  }, [view, platform, closed, search, labelFilter, waitingOnly, staffFilter, notify]);
   useVisibleInterval(loadThreads, 10000);
   // A filter or the search answers at once (the search when typing pauses), not on the next ten-second tick.
   useEffect(() => {
@@ -144,6 +160,8 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
     } catch (error) { notify('error', errorText(error)); setActiveId(null); }
   }, [activeId, notify]);
   useVisibleInterval(loadThread, activeId ? 5000 : 60000);
+  // A conversation opened from a link has no row to start from: it is read at once.
+  useEffect(() => { if (activeId && !active) void loadThread(); }, [activeId, active, loadThread]);
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [messages.length, activeId]);
 
   const open = (thread: Thread) => {
@@ -194,6 +212,8 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
     if (agents) return;
     try { setAgents(await mysqlAdmin.adminGet<Agent[]>(`${API}/agents`)); } catch (error) { notify('error', errorText(error)); }
   };
+  // The people who see everyone's conversations pick an agent from the filter, so the names are there from the start.
+  useEffect(() => { if (seesAll && !agents) void loadAgents(); }, [seesAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadTemplates = async () => {
     if (templates) return;
@@ -288,6 +308,12 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
         <label className="flex items-center gap-1.5 text-xs text-gray-500">
           <input type="checkbox" checked={waitingOnly} onChange={e => setWaitingOnly(e.target.checked)} /> مستنيين رد
         </label>
+        {seesAll && (
+          <select aria-label="الموظفة" value={staffFilter} onChange={e => setStaffFilter(e.target.value)} onFocus={loadAgents} className="rounded-lg border border-gray-200 px-2 py-1 text-xs text-gray-600">
+            <option value="">كل الموظفين</option>
+            {(agents || []).map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+          </select>
+        )}
         {knownLabels.length > 0 && (
           <select aria-label="التصنيف" value={labelFilter} onChange={e => setLabelFilter(e.target.value)} className="rounded-lg border border-gray-200 px-2 py-1 text-xs text-gray-600">
             <option value="">كل التصنيفات</option>
@@ -324,7 +350,10 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-semibold text-gray-800">{titleOf(thread)}</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold text-gray-800">{titleOf(thread)}</span>
+                      <span className={`shrink-0 rounded px-1.5 text-[10px] font-bold ${PLATFORM[thread.platform].badge}`}>{PLATFORM[thread.platform].label}</span>
+                    </span>
                     <span className="shrink-0 text-[10px] text-gray-400">{timeOf(thread.last_message_at)}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
@@ -418,8 +447,9 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
                     className="max-h-32 min-h-[42px] flex-1 resize-y rounded-xl border border-amber-200 px-3 py-2 text-sm focus:outline-none" />
                   <button type="button" onClick={addNote} disabled={sending || !draft.trim()} className="h-[42px] rounded-xl bg-amber-500 px-3 text-sm font-bold text-white disabled:opacity-40">حفظ الملاحظة</button>
                 </footer>
-              ) : active.windowOpen && !template ? (
+              ) : (active.replyMode === 'text' || active.replyMode === 'human_agent') && !template ? (
                 <>
+                <p className={`border-t px-3 py-1.5 text-[11px] ${active.replyMode === 'human_agent' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-gray-100 bg-gray-50 text-gray-500'}`}>{MODE_NOTE[active.replyMode]}</p>
                 {attachment && (
                   <div className="flex items-center gap-2 border-t border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-700">
                     <Paperclip size={14} className="shrink-0 text-gray-500" />
@@ -460,7 +490,7 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
                 />
               ) : (
                 <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 p-3 text-sm text-amber-700">
-                  <span>عدّت 24 ساعة على آخر رسالة من العميل — {PLATFORM[active.platform].label} مش هيقبل رد لحد ما يبعت تاني.</span>
+                  <span>{MODE_NOTE.closed} ({PLATFORM[active.platform].label}).</span>
                   <button type="button" onClick={() => setNoteMode(true)} className="flex items-center gap-1 rounded-lg border border-amber-200 px-2.5 py-1 text-xs font-bold"><StickyNote size={13} /> ملاحظة داخلية</button>
                 </footer>
               )}

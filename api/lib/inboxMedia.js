@@ -112,13 +112,14 @@ async function sendWhatsAppMedia(to, file, caption, credentials) {
 }
 
 /** Sends a file to a Messenger/Instagram user inside the reply window (one request, the file attached). */
-async function sendMessengerMedia(psid, file, credentials) {
+async function sendMessengerMedia(psid, file, credentials, { humanAgent = false } = {}) {
   const token = credentials?.pageAccessToken || credentials?.accessToken;
   if (!token) return { ok: false, provider: 'messenger', reason: 'not_configured' };
   const ready = await forMessenger(file);
   const form = new FormData();
   form.append('recipient', JSON.stringify({ id: psid }));
-  form.append('messaging_type', 'RESPONSE');
+  form.append('messaging_type', humanAgent ? 'MESSAGE_TAG' : 'RESPONSE');
+  if (humanAgent) form.append('tag', 'HUMAN_AGENT');
   form.append('message', JSON.stringify({ attachment: { type: ready.kind === 'document' ? 'file' : ready.kind, payload: { is_reusable: false } } }));
   form.append('filedata', blobOf(ready), ready.fileName);
   const res = await fetch(`${GRAPH}/me/messages?access_token=${encodeURIComponent(token)}`, { method: 'POST', body: form, signal: AbortSignal.timeout(60_000) });
