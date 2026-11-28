@@ -3,6 +3,7 @@ const { Router } = require('express');
 const router = Router();
 const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
 const { writeAuditEvent } = require('../../lib/auditTrail');
+const { holdsOwnerPowers } = require('../../middleware/auth');
 const { nextDisbursementNo } = require('../../lib/receiptNumbers');
 const { parseLimit, parseOffset } = require('../../lib/helpers');
 const { financialRecordMatches, resolveFinancialScope } = require('../../lib/financialScope');
@@ -188,10 +189,15 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
       return res.status(409).json({ error: `Invalid advance transition: ${advance.status} → ${status}` });
     }
     const actorStaffId = String(req.staffRecord?.id || '');
-    if (status === 'APPROVED' && actorStaffId
-        && [advance.staff_id, advance.requested_by].some(id => String(id || '') === actorStaffId)) {
-      await conn.rollback(); transactionStarted = false;
-      return res.status(409).json({ error: 'لا يجوز اعتماد سلفة لنفسك', code: 'HR_SELF_APPROVAL' });
+    // Nobody approves an advance that is theirs. An advance one only raised for another employee is approved by someone else — except by the account that holds the owner's
+    // powers (the ADMIN role, Walid, 28 Nov 2026: he records an advance for an employee and could not confirm it, and the answer said «لنفسك» about an advance that was not his).
+    if (status === 'APPROVED' && actorStaffId) {
+      const mine = String(advance.staff_id || '') === actorStaffId;
+      const raisedByMe = String(advance.requested_by || '') === actorStaffId;
+      if (mine || (raisedByMe && !holdsOwnerPowers(req))) {
+        await conn.rollback(); transactionStarted = false;
+        return res.status(409).json({ error: mine ? 'لا يجوز اعتماد سلفة لنفسك' : 'السلفة دي إنت اللي سجّلتها — لازم حد تاني يعتمدها', code: 'HR_SELF_APPROVAL' });
+      }
     }
     const nextMonth = deduct_month ?? advance.deduct_month;
     const nextYear = deduct_year ?? advance.deduct_year;
@@ -271,9 +277,14 @@ router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOr
       return res.status(409).json({ error: 'Only approved advances can be disbursed' });
     }
     const actorId = req.staffRecord?.id || req.user?.uid || null;
-    if (!actorId || String(actorId) === String(advance.approved_by || '')) {
+    // One person approves, another pays out (the owner's powers — the owner, the ADMIN role — may do both); and nobody pays out an advance that is theirs.
+    if (!actorId || (String(actorId) === String(advance.approved_by || '') && !holdsOwnerPowers(req))) {
       await conn.rollback(); transactionStarted = false;
-      return res.status(409).json({ error: 'Advance approval and disbursement require separate actors', code: 'ADVANCE_SOD' });
+      return res.status(409).json({ error: 'اللي اعتمد السلفة مش هو اللي يصرفها — لازم حد تاني يصرفها (فصل المهام)', code: 'ADVANCE_SOD' });
+    }
+    if (String(actorId) === String(advance.staff_id || '')) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(409).json({ error: 'لا يجوز صرف سلفة لنفسك', code: 'ADVANCE_SOD' });
     }
     const amountEgp = await toEgp(Number(advance.amount), advance.currency, req.tenantId);
     if (!Number.isFinite(amountEgp) || amountEgp <= 0) {

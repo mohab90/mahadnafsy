@@ -147,3 +147,40 @@ test('an instructor fee is approved by neither the instructor nor whoever raised
   assert.equal(approved.body.status, 'approved');
   assert.equal((await patch(TWO, { status: 'rejected' })).statusCode, 409, 'an approved fee does not become rejected');
 });
+
+// 28 Nov 2026, Walid (the ADMIN role, which holds the owner's powers): he recorded an advance for an employee and could not confirm it — the refusal said «لنفسك» about an
+// advance that was not his — and one he approved he could not pay out. The ADMIN role does both; the advance that is HIS own is still approved and paid by someone else.
+test('the ADMIN role approves an advance it raised for an employee and pays it out; its own advance is approved and paid by someone else, and the HR role is held to the rule as before', { skip }, async () => {
+  const ADMIN = { id: 'st-sod-admin', name: 'وليد', role: 'ADMIN', permissions_json: null };
+  await pool.query(
+    `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES (?, ?, 'وليد', 'admin-sod@example.test', '1012340204', 'ADMIN', 1, '2024-01-01')`, [ADMIN.id, T]);
+  await pool.query(
+    `INSERT INTO salary_advances (id, tenant_id, staff_id, amount, currency, requested_by, status, deduct_month, deduct_year) VALUES
+       ('adv-sod-a', ?, ?, 300, 'EGP', ?, 'PENDING', 12, 2026),
+       ('adv-sod-b', ?, ?, 300, 'EGP', ?, 'PENDING', 12, 2026),
+       ('adv-sod-c', ?, ?, 300, 'EGP', ?, 'PENDING', 12, 2026)`,
+    [T, EMP.id, ADMIN.id, T, ADMIN.id, ADMIN.id, T, EMP.id, ONE.id]);
+  const status = (id, staff, to = 'APPROVED') => call(records, 'put', '/api/admin/hr/advances/:advId/status', { params: { advId: id }, body: { status: to }, staff });
+  const payOut = (id, staff) => call(records, 'put', '/api/admin/hr/advances/:advId/disburse', { params: { advId: id }, body: { box: 'خزنة الاختبار', currency: 'EGP', force: true }, staff });
+
+  assert.equal((await status('adv-sod-a', ADMIN)).statusCode, 200, 'the one he recorded for an employee');
+  const paid = await payOut('adv-sod-a', ADMIN);
+  assert.equal(paid.statusCode, 200, JSON.stringify(paid.body));
+
+  const own = await status('adv-sod-b', ADMIN);
+  assert.equal([own.statusCode, own.body.code].join(), '409,HR_SELF_APPROVAL', 'his own advance');
+  assert.match(own.body.error, /لنفسك/);
+  assert.equal((await status('adv-sod-b', ONE)).statusCode, 200, 'someone else approves it');
+  const ownPay = await payOut('adv-sod-b', ADMIN);
+  assert.equal([ownPay.statusCode, ownPay.body.code].join(), '409,ADVANCE_SOD', 'and does not pay it to himself either');
+  assert.equal((await payOut('adv-sod-b', TWO)).statusCode, 200);
+
+  // The HR role keeps the rule, and is told why in Arabic: an advance it raised itself waits for someone else.
+  const raised = await status('adv-sod-c', ONE);
+  assert.equal([raised.statusCode, raised.body.code].join(), '409,HR_SELF_APPROVAL');
+  assert.match(raised.body.error, /سجّلتها/);
+  assert.equal((await status('adv-sod-c', TWO)).statusCode, 200);
+  const same = await payOut('adv-sod-c', TWO);
+  assert.equal(same.statusCode, 409);
+  assert.match(same.body.error, /فصل المهام/);
+});

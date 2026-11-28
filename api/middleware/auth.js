@@ -263,6 +263,14 @@ async function optionalAuth(req, res, next) {
  * permissions are right (3 Nov 2026: «اقدر اشوف هو بيشوف ايه وبيقدر يعدل ايه»). The browser tab sends `X-Preview-Staff: <staff id>`. Only the owner's own session is believed;
  * the request then runs as that employee for every read, and every write is refused. Sign-in, refresh and sign-out (/api/auth) stay the owner's own.
  */
+/**
+ * Who may read the panel as another employee: the owner, and an account whose job is ADMIN (Walid, 28 Nov 2026: the preview button was his, and every request behind it
+ * answered «المعاينة للمالك بس»). Not the manager job, and nobody below. routes/hr/staff-file.js asks the same question before it records the preview.
+ */
+function mayPreviewAccounts({ isOwner, role }) {
+  return Boolean(isOwner) || String(role || '').toLowerCase() === 'admin';
+}
+
 async function applyPreview(req, res) {
   try {
     return await applyPreviewUnchecked(req, res);
@@ -279,8 +287,13 @@ async function applyPreviewUnchecked(req, res) {
   const path = String(req.originalUrl || req.url || '').split('?')[0];
   const method = String(req.method || 'GET').toUpperCase();
   if (path.startsWith('/api/auth/') && method !== 'GET') return true;
-  if (!isInstituteOwner({ email: req.user.email, uid: req.user.uid, tenantId: req.user.tenant_id })) {
-    res.status(403).json({ error: 'المعاينة للمالك بس', code: 'PREVIEW_OWNER_ONLY' });
+  // The owner, or an account whose job is ADMIN (the button is theirs, so the reads behind it are too).
+  const previewer = mayPreviewAccounts({
+    isOwner: isInstituteOwner({ email: req.user.email, uid: req.user.uid, tenantId: req.user.tenant_id }),
+    role: (await findActiveStaff(req, req.user.email).catch(() => null))?.role,
+  });
+  if (!previewer) {
+    res.status(403).json({ error: 'المعاينة للمالك وللإدارة (دور أدمن) بس', code: 'PREVIEW_OWNER_ONLY' });
     return false;
   }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
@@ -611,7 +624,7 @@ function requireAnyPermission(...permissions) {
 
 module.exports = {
   ADMIN_EMAILS, ADMIN_UIDS, PLATFORM_ADMIN_EMAILS, PLATFORM_ADMIN_UIDS,
-  ROLE_DEFAULT_PERMISSIONS_BE, holdsOwnerPowers, isInstituteOwner, isOwnerAddress, isOwnerRequest, isPlatformAdminIdentity,
+  ROLE_DEFAULT_PERMISSIONS_BE, holdsOwnerPowers, mayPreviewAccounts, isInstituteOwner, isOwnerAddress, isOwnerRequest, isPlatformAdminIdentity,
   hasSignedToken, optionalAuth, requireAuth, requireAdmin, requireSuperAdmin, requirePlatformAdmin,
   requireAdminOrOnlineManager, requireAdminOrOnlineManagerOrCollection,
   requireAdminOrStaff, requirePermission, requirePermissionOrSelf, requirePermissionOrOwnRows, requireSelfScope, requireChannel,

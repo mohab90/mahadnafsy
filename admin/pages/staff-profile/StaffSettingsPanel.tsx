@@ -21,7 +21,7 @@ import { ADMIN_ROLE_REASON, applyForcing, forcedState, FORCED_BY_ROLE } from '..
 import { describePermission } from '../../constants/permissionDetails';
 import { ROLE_DATA_SCOPE } from '../../constants/permissions';
 import { cairoMonthStart } from '../../../shared/cairoDate';
-import { previewUrl } from '../../lib/previewMode';
+import { canPreviewAccounts, previewUrl } from '../../lib/previewMode';
 
 const createStaffAccount = async (staff: StaffMember, password: string): Promise<void> => {
   await mysqlAdmin.createStaffAccount({ ...staff, staffId: staff.id, password } as unknown as Record<string, unknown>);
@@ -568,7 +568,7 @@ export default function StaffSettingsPanel({
               <div className="bg-gradient-to-l from-gray-50 to-white border border-gray-200 rounded-xl p-4">
                 <p className="text-xs font-bold text-gray-600 mb-3 flex flex-wrap items-center gap-1.5">
                   <Eye size={12} /> ملخص الوصول — التبويبات المتاحة لهذا الموظف
-                  {isAdmin && currentStaff?.id !== draft.id && (
+                  {canPreviewAccounts(isAdmin, currentStaff, draft.id) && (
                     <button type="button" onClick={() => {
                       void mysqlAdmin.adminPost(`/admin/hr/staff/${encodeURIComponent(draft.id)}/preview-start`, {}).catch(() => undefined);
                       window.open(previewUrl({ id: draft.id, name: draft.name }), '_blank');

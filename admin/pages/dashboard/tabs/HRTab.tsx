@@ -21,7 +21,7 @@ import HrMonthSheet from './hr-sections/HrMonthSheet';
 import HrInstructorPayPanel from './hr-sections/HrInstructorPayPanel';
 import HrStaffCard, { type StaffBasics, type StaffMonth, type StaffBoardRow } from './hr-sections/HrStaffCard';
 import StaffMessageDialog from './hr-sections/StaffMessageDialog';
-import { previewUrl } from '../../../lib/previewMode';
+import { canPreviewAccounts, previewUrl } from '../../../lib/previewMode';
 import { SalaryPayoutDialog } from './financial/SalaryPayoutDialog';
 import { departmentOfRole, departmentRank, isLecturerRole } from '../../../../shared/staffDepartment';
 import { roleLabel } from '../../../constants/permissions';
@@ -288,7 +288,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
                     onEdit={() => navigate(`/staff/${member.id}?tab=settings`)}
                     onPay={canManageFinance ? () => setPaying({ id: member.id, name: member.name }) : undefined}
                     onMessage={canManageHr ? () => setMessaging({ id: member.id, name: member.name }) : undefined}
-                    onPreview={isAdmin && currentStaff?.id !== member.id ? () => {
+                    onPreview={canPreviewAccounts(isAdmin, currentStaff, member.id) ? () => {
                       void mysqlAdmin.adminPost(`/admin/hr/staff/${encodeURIComponent(member.id)}/preview-start`, {}).catch(() => undefined);
                       window.open(previewUrl({ id: member.id, name: member.name }), '_blank');
                     } : undefined} />

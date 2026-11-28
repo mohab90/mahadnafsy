@@ -52,6 +52,23 @@ test('nobody but the owner can ask for it', async () => {
   assert.equal(res.body.code, 'PREVIEW_OWNER_ONLY');
 });
 
+// 28 Nov 2026, Walid: an account whose job is ADMIN holds the owner's powers and the HR card offers it the button; every request behind it answered «للمالك بس».
+test('an account whose job is ADMIN previews too — no manager, no one below', async () => {
+  const before = rows.staff;
+  rows.staff = { ...before, role: 'ADMIN' };
+  const admin = await call({ email: 'walid@example.test' });
+  assert.equal(admin.proceed, true);
+  assert.equal(admin.req.isPreview, true);
+  assert.equal((await call({ email: 'walid@example.test', method: 'POST' })).res.body.code, 'PREVIEW_READ_ONLY', 'still read only');
+  for (const role of ['MANAGER', 'HR', 'SALES']) {
+    rows.staff = { ...before, role };
+    const refused = await call({ email: 'someone@example.test' });
+    assert.equal(refused.proceed, false, role);
+    assert.equal(refused.res.body.code, 'PREVIEW_OWNER_ONLY', role);
+  }
+  rows.staff = before;
+});
+
 test('no header, no preview; sign-in, refresh and sign-out stay the owner\'s own', async () => {
   const plain = await call({ preview: '' });
   assert.equal(plain.proceed, true);

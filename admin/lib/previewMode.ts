@@ -14,6 +14,14 @@ export function getPreview(): Preview | null {
   } catch { return null; }
 }
 
+/**
+ * Whether the button «معاينة الحساب» is offered: the owner, and an account whose job is ADMIN — the server's rule (api/middleware/auth.js mayPreviewAccounts), so a button is
+ * never shown that every request behind it would refuse. Never on one's own card.
+ */
+export function canPreviewAccounts(isAdmin: boolean, me: { id?: string; role?: string } | null | undefined, target: string): boolean {
+  return isAdmin && me?.id !== target && (!me || String(me.role || '').toLowerCase() === 'admin');
+}
+
 /** The link that opens the preview of one employee in a new tab. */
 export function previewUrl(staff: Preview): string {
   const { origin, pathname } = window.location;

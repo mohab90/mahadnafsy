@@ -15,7 +15,7 @@ const { hrError } = require('./_shared');
 const logger = require('../../lib/logger').child({ module: 'hr-staff-file' });
 const { pool } = require('../../lib/db');
 const { uuidv4 } = require('../../lib/id');
-const { requireAuth, requireAdminOrStaff, requirePermission } = require('../../middleware/auth');
+const { requireAuth, requireAdminOrStaff, requirePermission, mayPreviewAccounts, isOwnerRequest } = require('../../middleware/auth');
 const { hasPermission } = require('../../constants/permissions');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { normalizeLevels, parseSchemeInput } = require('../../lib/bonusPlan');
@@ -175,7 +175,7 @@ router.put('/api/admin/hr/staff/:staffId/pay', ...managePay, async (req, res) =>
 // whose account; the preview itself is a header on ordinary reads.
 router.post('/api/admin/hr/staff/:staffId/preview-start', ...manage, async (req, res) => {
   try {
-    if (!req.isSuperAdmin) return res.status(403).json({ error: 'المعاينة للمالك بس', code: 'PREVIEW_OWNER_ONLY' });
+    if (!mayPreviewAccounts({ isOwner: isOwnerRequest(req), role: req.staffRecord?.role })) return res.status(403).json({ error: 'المعاينة للمالك وللإدارة (دور أدمن) بس', code: 'PREVIEW_OWNER_ONLY' });
     const [[staff]] = await pool.query(
       'SELECT id, name FROM staff WHERE tenant_id=? AND id=? AND is_active=1 AND deleted_at IS NULL LIMIT 1', [req.tenantId, req.params.staffId]);
     if (!staff) return res.status(404).json({ error: 'الموظف مش موجود' });
