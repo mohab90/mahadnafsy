@@ -6,10 +6,11 @@
 const { REQUEST_NAME_EN_SQL, effectiveCertificate, missingForCertificate } = require('./certificateEnglish');
 const { certificateHtml } = require('./certificateHtml');
 const { escapeHtml } = require('./html');
+const { ymd } = require('./helpers');
 
 /** What a certificate page is written from: the completion with its client, course or track, and the course's trainer. */
 const CERTIFICATE_SELECT = `cc.certificate_code, cc.completed_at, cc.tenant_id, cc.subscriber_id, cc.course_id,
-              cc.cert_name_en, cc.cert_course_en, cc.cert_duration, cc.cert_trainer,
+              cc.cert_name_en, cc.cert_course_en, cc.cert_duration, cc.cert_trainer, cc.cert_start_date, cc.cert_end_date,
               s.name AS subscriber_name, s.name_en AS subscriber_name_en, ${REQUEST_NAME_EN_SQL} AS request_name_en, s.client_code,
               COALESCE(c.title, b.title, cc.item_title) AS course_title, COALESCE(c.title_en, b.title_en, cc.item_title_en) AS course_title_en,
               COALESCE(c.hours, b.hours, cc.item_hours) AS hours_count,
@@ -35,6 +36,9 @@ function certificateFacts(row) {
   return { certificate, missing };
 }
 
+/** The dates the course ran, as the branch gave them when it asked for the certificate (null when it did not). */
+const courseRange = row => (row.cert_start_date && row.cert_end_date ? { start: ymd(row.cert_start_date), end: ymd(row.cert_end_date) } : null);
+
 const cairoDate = (value, options) => new Date(value || Date.now()).toLocaleDateString('en-US', { ...options, timeZone: 'Africa/Cairo' });
 
 /** The full-design certificate (the `.cert` block) of a row whose facts are complete. */
@@ -46,7 +50,7 @@ function certificateMarkup(row, certificate, clientBase) {
   return certificateHtml({
     studentName: certificate.name, courseName: certificate.course, duration: certificate.duration, trainer: certificate.trainer,
     serialNo: row.client_code || certCode.slice(-8).toUpperCase(), issuedAt: cairoDate(row.completed_at, { year: 'numeric', month: 'long', day: 'numeric' }),
-    qrUrl, verifyUrl, certCode, year: cairoDate(row.completed_at, { year: 'numeric' }),
+    qrUrl, verifyUrl, certCode, year: cairoDate(row.completed_at, { year: 'numeric' }), range: courseRange(row),
   });
 }
 
@@ -111,4 +115,4 @@ ${printable.length ? printable.join('\n') : '<div class="note">مفيش شهاد
 </body></html>`;
 }
 
-module.exports = { CERTIFICATE_FROM, CERTIFICATE_LIVE, CERTIFICATE_PAGE_CSS, CERTIFICATE_SELECT, batchCertificatesPage, certificateFacts, certificateMarkup };
+module.exports = { courseRange, CERTIFICATE_FROM, CERTIFICATE_LIVE, CERTIFICATE_PAGE_CSS, CERTIFICATE_SELECT, batchCertificatesPage, certificateFacts, certificateMarkup };

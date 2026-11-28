@@ -40,6 +40,7 @@ router.post('/api/admin/dokki-certificate-requests', ...branchStaff, async (req,
     const made = await createRequest(conn, {
       tenantId: req.tenantId, roundId: String(req.body?.roundId || ''), subscriberIds: req.body?.subscriberIds,
       names: req.body?.names && typeof req.body.names === 'object' ? req.body.names : {},
+      startDate: req.body?.startDate, endDate: req.body?.endDate,
       actor: { id: req.staffRecord?.id || null, name: signerName(req) },
     });
     await conn.commit();

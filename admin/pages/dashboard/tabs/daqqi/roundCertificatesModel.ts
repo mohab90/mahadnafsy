@@ -12,7 +12,7 @@ export type RoundCertClient = {
   nameEn?: string | null; nameEnSource?: 'auto' | 'staff' | 'client' | null;
 };
 export type RoundCertificates = {
-  round: { id: string; code: string; courseId: string; courseTitle: string };
+  round: { id: string; code: string; courseId: string; courseTitle: string; /** The round's first day, offered as the course's start. */ startDate?: string | null };
   summary: { total: number; issued: number; ready: number; requested: number; eligible: number; notEligible: number };
   clients: RoundCertClient[];
   canRequest: boolean;

@@ -18,6 +18,7 @@ const { trackOfCourseMap } = require('./trackCertificates');
 const { checkEnglishName } = require('./bookingIdentity');
 const { setClientEnglishName } = require('./clientEnglishName');
 const { nameSource } = require('./englishNameAuto');
+const { ymd } = require('./helpers');
 
 const DOKKI_BRANCH_ID = 'branch-daqqi';
 const REQUEST_SHARE = 0.8;
@@ -67,7 +68,7 @@ async function clientsFigures(db, { tenantId, courseId, clients }) {
 }
 
 async function loadRound(db, { tenantId, roundId }) {
-  const [[round]] = await db.query('SELECT id, code, course_id, branch FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [roundId, tenantId]);
+  const [[round]] = await db.query('SELECT id, code, course_id, branch, start_date FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [roundId, tenantId]);
   if (!round) throw fail('الروند مش موجود', 'ROUND_NOT_FOUND', 404);
   if (String(round.branch || '').toUpperCase() !== 'DAQQI') throw fail('الروند ده مش بتاع فرع الدقي', 'ROUND_NOT_DOKKI', 403);
   return round;
@@ -103,7 +104,8 @@ async function roundClients(db, { tenantId, roundId }) {
       requestStatus: requestOf.get(row.subscriber_id) || (trackId && trackDone.has(`${row.subscriber_id}|${trackId}`) ? 'TRACK_ISSUED' : null),
     };
   });
-  return { round: { id: round.id, code: round.code, courseId: round.course_id }, clients };
+  // The round's start is offered as the course's first day; the branch gives the last when it asks.
+  return { round: { id: round.id, code: round.code, courseId: round.course_id, startDate: ymd(round.start_date) || null }, clients };
 }
 
 /** The file's English name when a certificate can print it (Latin letters, two words at least), else null. */
@@ -137,10 +139,25 @@ function englishNamesForRequest(picked, names) {
   return typed;
 }
 
+/**
+ * The dates the course ran, which the certificates print («بداية ونهاية الكورس», 28 Nov 2026). Both or neither; a day that is a date, the end not before the start.
+ * @returns {{start: string, end: string}|null}
+ */
+function courseDates(startDate, endDate) {
+  const start = String(startDate || '').trim();
+  const end = String(endDate || '').trim();
+  if (!start && !end) return null;
+  const real = value => /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+  if (!real(start) || !real(end)) throw fail('اكتب تاريخ بداية الكورس ونهايته (الاتنين مع بعض)', 'COURSE_DATES_INVALID', 400);
+  if (end < start) throw fail('نهاية الكورس قبل بدايته', 'COURSE_DATES_ORDER', 400);
+  return { start, end };
+}
+
 /** Makes the request inside the caller's transaction: checks every client on the server, issues their digital certificates, tells customer service. */
-async function createRequest(db, { tenantId, roundId, subscriberIds, actor, names = {} }) {
+async function createRequest(db, { tenantId, roundId, subscriberIds, actor, names = {}, startDate = null, endDate = null }) {
   const ids = [...new Set((subscriberIds || []).map(String).filter(Boolean))];
   if (!ids.length || ids.length > 200) throw fail('اختار عميل واحد على الأقل (لحد 200)', 'CLIENTS_REQUIRED', 400);
+  const dates = courseDates(startDate, endDate);
   const round = await loadRound(db, { tenantId, roundId });
   const { clients } = await roundClients(db, { tenantId, roundId });
   const byId = new Map(clients.map(client => [client.subscriberId, client]));
@@ -163,6 +180,9 @@ async function createRequest(db, { tenantId, roundId, subscriberIds, actor, name
       tenantId, subscriberId, courseId: round.course_id, bundleId: client.trackId || null, actor: actor.name || 'فرع الدقي', requireFullProgress: false, requireEnrollment: false, sendEmail: false, requirePayment: false,
       reason: `شهادة المعهد${client.trackId ? ' للمسار' : ''} — طلب فرع الدقي (دفع ${Math.round(client.share * 100)}%)`,
     }, db);
+    if (dates && completed.id) {
+      await db.query('UPDATE course_completions SET cert_start_date=?, cert_end_date=? WHERE tenant_id=? AND id=?', [dates.start, dates.end, tenantId, completed.id]);
+    }
     await db.query(
       'INSERT INTO dokki_certificate_request_items (id, tenant_id, request_id, subscriber_id, course_id, paid_amount, price, completion_id) VALUES (?,?,?,?,?,?,?,?)',
       [uuidv4(), tenantId, id, subscriberId, round.course_id, client.paid, client.price, completed.id || null]);
@@ -208,4 +228,4 @@ async function wasRequestedByBranch(db, { tenantId, subscriberId, courseId }) {
   return Boolean(row);
 }
 
-module.exports = { englishNamesForRequest, DOKKI_BRANCH_ID, REQUEST_SHARE, STATUS_AR, STEPS, advanceRequest, createRequest, listRequests, loadRound, roundClients, wasRequestedByBranch };
+module.exports = { courseDates, englishNamesForRequest, DOKKI_BRANCH_ID, REQUEST_SHARE, STATUS_AR, STEPS, advanceRequest, createRequest, listRequests, loadRound, roundClients, wasRequestedByBranch };

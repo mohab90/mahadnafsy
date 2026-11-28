@@ -33,7 +33,7 @@ const { DEFAULT_TENANT_ID } = require('../lib/tenantScope');
 const { capturePublicLead } = require('../lib/publicLead');
 const metaCapi = require('../lib/metaCapi');
 const joinApplication = require('../lib/joinApplication');
-const { CERTIFICATE_FROM, CERTIFICATE_LIVE, CERTIFICATE_SELECT, certificateFacts, certificateMarkup } = require('../lib/certificateRender');
+const { CERTIFICATE_FROM, CERTIFICATE_LIVE, CERTIFICATE_SELECT, certificateFacts, certificateMarkup, courseRange } = require('../lib/certificateRender');
 const { verifyCertificate } = require('../lib/certificateVerification');
 const { SYSTEM_SEARCH_PERMISSIONS, searchSystem } = require('../lib/systemSearch');
 const { scalarFields } = require('../lib/inputFields');
@@ -578,7 +578,7 @@ router.get('/api/completions/:code/certificate', publicLimiter, async (req, res)
     const layout = formMode ? await getTenantSetting('certificate_form_layout', { tenantId: row.tenant_id, fallback: {} }) : {};
     const cert = formMode
       ? certificateFormHtml({
-        studentName, courseName, duration: certificate.duration, certCode, year: issuedYear,
+        studentName, courseName, duration: certificate.duration, certCode, year: issuedYear, range: courseRange(row),
         nameTop: req.query.nameTop ?? layout.nameTop, courseTop: req.query.courseTop ?? layout.courseTop,
         hoursTop: req.query.hoursTop ?? layout.hoursTop, codeTop: req.query.codeTop ?? layout.codeTop,
       })

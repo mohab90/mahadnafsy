@@ -1306,6 +1306,8 @@ CREATE TABLE `course_completions` (
   `cert_name_en` varchar(160) DEFAULT NULL,
   `cert_course_en` varchar(255) DEFAULT NULL,
   `cert_duration` varchar(80) DEFAULT NULL,
+  `cert_start_date` date DEFAULT NULL,
+  `cert_end_date` date DEFAULT NULL,
   `cert_trainer` varchar(160) DEFAULT NULL,
   `status` varchar(24) NOT NULL DEFAULT 'active',
   `version` int(11) NOT NULL DEFAULT 1,
@@ -6978,4 +6980,13 @@ CREATE TABLE english_name_translations (
   method varchar(10) NOT NULL DEFAULT 'ai',
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (name_ar_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 28 Nov 2026 (migration 452): which social contacts (Messenger / WhatsApp / Instagram) a rep added as a lead, so none is added twice.
+CREATE TABLE social_contact_adds (
+  tenant_id varchar(64) NOT NULL,
+  lead_id varchar(36) NOT NULL,
+  added_by varchar(36) NULL DEFAULT NULL,
+  added_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (tenant_id, lead_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

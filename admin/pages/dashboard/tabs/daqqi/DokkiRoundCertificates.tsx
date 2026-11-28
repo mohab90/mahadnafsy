@@ -66,11 +66,13 @@ function ClientCertificateRow({ client, picked, canRequest, onToggle, onOpenClie
  * The view: the round's certificates as the server counted them, with the filter, the search, the choice for a request and the print of the whole round.
  * No fetching here — the state is the container's, so this is the same on every screen that shows a round.
  */
-export function DokkiRoundCertificatesView({ data, filter, onFilter, query, onQuery, picked, onToggle, onTogglePage, onRequest, busy, onOpenClient, names = {}, onName = () => {} }: {
+export function DokkiRoundCertificatesView({ data, filter, onFilter, query, onQuery, picked, onToggle, onTogglePage, onRequest, busy, onOpenClient, names = {}, onName = () => {}, dates = { start: '', end: '' }, onDates = () => {} }: {
   data: RoundCertificates; filter: StateFilter; onFilter: (value: StateFilter) => void; query: string; onQuery: (value: string) => void;
   picked: Set<string>; onToggle: (id: string) => void; onTogglePage: (ids: string[], on: boolean) => void; onRequest: () => void; busy: boolean; onOpenClient: (client: RoundCertClient) => void;
   /** The English names typed for the request (25 Nov 2026), by client. */
   names?: Record<string, string>; onName?: (id: string, value: string) => void;
+  /** The days the course ran, printed on the certificates (28 Nov 2026): both are asked before a request goes. */
+  dates?: { start: string; end: string }; onDates?: (next: { start: string; end: string }) => void;
 }) {
   const lacking = data.clients.filter(client => picked.has(client.subscriberId) && requestNameProblem(requestNameOf(client, names))).length;
   const shown = visibleClients(data.clients, filter, query);
@@ -112,7 +114,16 @@ export function DokkiRoundCertificatesView({ data, filter, onFilter, query, onQu
             قبل ما تطلب: لازم تكتب اسم كل عميل بالإنجليزي زي ما هيتطبع على الشهادة (اسمين على الأقل) — الخانة بتظهر تحت كل عميل تختاره.
             {lacking > 0 && <span className="mr-1 text-red-700">ناقص اسم {lacking.toLocaleString('ar-EG-u-nu-latn')} عميل.</span>}
           </p>
-          <button type="button" onClick={onRequest} disabled={busy || !picked.size} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 font-bold text-white disabled:opacity-50">
+          <div className="flex basis-full flex-wrap items-end gap-3" data-testid="course-dates">
+            <label className="text-[11px] font-bold text-amber-900">بداية الكورس *
+              <input type="date" value={dates.start} onChange={event => onDates({ ...dates, start: event.target.value })} className="mt-1 block rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-sm font-normal" />
+            </label>
+            <label className="text-[11px] font-bold text-amber-900">نهاية الكورس *
+              <input type="date" value={dates.end} min={dates.start || undefined} onChange={event => onDates({ ...dates, end: event.target.value })} className="mt-1 block rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-sm font-normal" />
+            </label>
+            <span className="pb-2 text-[11px] text-amber-800">بتتطبع على الشهادة: «from … to …»</span>
+          </div>
+          <button type="button" onClick={onRequest} disabled={busy || !picked.size || !dates.start || !dates.end || dates.end < dates.start} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 font-bold text-white disabled:opacity-50">
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} طلب الشهادات لخدمة العملاء ({picked.size.toLocaleString('ar-EG-u-nu-latn')})
           </button>
         </div>
@@ -142,14 +153,18 @@ export default function DokkiRoundCertificates({ roundId, notify, onChanged }: {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [names, setNames] = useState<Record<string, string>>({});
+  // The course's first and last day: the round's start is offered, the end is the branch's to give.
+  const [dates, setDates] = useState({ start: '', end: '' });
 
   const load = useCallback(async () => {
     try {
-      setData(await mysqlAdmin.adminGet<RoundCertificates>(`/admin/dokki-rounds/${encodeURIComponent(roundId)}/certificates`));
+      const loaded = await mysqlAdmin.adminGet<RoundCertificates>(`/admin/dokki-rounds/${encodeURIComponent(roundId)}/certificates`);
+      setData(loaded);
       setFailed('');
+      setDates(current => (current.start ? current : { ...current, start: loaded.round.startDate || '' }));
     } catch (error) { setFailed(error instanceof Error ? error.message : 'تعذر تحميل شهادات الروند'); }
   }, [roundId]);
-  useEffect(() => { setData(null); setPicked(new Set()); setFilter('all'); setQuery(''); setNames({}); void load(); }, [load]);
+  useEffect(() => { setData(null); setPicked(new Set()); setFilter('all'); setQuery(''); setNames({}); setDates({ start: '', end: '' }); void load(); }, [load]);
 
   const toggle = (id: string) => setPicked(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const togglePage = (ids: string[], on: boolean) => setPicked(prev => { const next = new Set(prev); ids.forEach(id => (on ? next.add(id) : next.delete(id))); return next; });
@@ -164,7 +179,7 @@ export default function DokkiRoundCertificates({ roundId, notify, onChanged }: {
     setBusy(true);
     try {
       await mysqlAdmin.adminPost('/admin/dokki-certificate-requests', {
-        roundId, subscriberIds: [...picked], names: Object.fromEntries(chosen.map(client => [client.subscriberId, requestNameOf(client, names).trim()])),
+        roundId, subscriberIds: [...picked], startDate: dates.start, endDate: dates.end, names: Object.fromEntries(chosen.map(client => [client.subscriberId, requestNameOf(client, names).trim()])),
       });
       notify('success', `اتبعت طلب ${picked.size} شهادة لخدمة العملاء`);
       setPicked(new Set());
@@ -179,7 +194,7 @@ export default function DokkiRoundCertificates({ roundId, notify, onChanged }: {
   return (
     <DokkiRoundCertificatesView data={data} filter={filter} onFilter={setFilter} query={query} onQuery={setQuery} picked={picked}
       onToggle={toggle} onTogglePage={togglePage} onRequest={() => void request()} busy={busy}
-      names={names} onName={(id, value) => setNames(prev => ({ ...prev, [id]: value }))}
+      names={names} onName={(id, value) => setNames(prev => ({ ...prev, [id]: value }))} dates={dates} onDates={setDates}
       onOpenClient={client => navigate(`/client/${client.clientCode || client.subscriberId}`)} />
   );
 }

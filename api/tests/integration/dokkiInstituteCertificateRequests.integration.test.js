@@ -124,3 +124,25 @@ test('no other path issues a Dokki client\'s institute certificate: not the swee
   assert.equal(added.status, 409, added.text);
   assert.equal(added.body.code, 'DOKKI_CERT_VIA_BRANCH');
 });
+
+test('28 Nov 2026: the branch gives the days the course ran when it asks; both or neither, in order, and the certificate prints them', { skip }, async () => {
+  await pool.query("UPDATE courses SET title_en='Counselling Skills', hours=60 WHERE id='co-dc-1' AND tenant_id=?", [T]);
+  const ask = body => app.call('POST', '/api/admin/dokki-certificate-requests', {
+    session: dokki, body: { roundId: 'dr-dc-1', subscriberIds: ['sub-dc-e'], names: { 'sub-dc-e': 'Huda Samir' }, ...body },
+  });
+  const half = await ask({ startDate: '2026-11-03' });
+  assert.equal([half.status, half.body.code].join(), '400,COURSE_DATES_INVALID', half.text);
+  const odd = await ask({ startDate: '2026-12-15', endDate: '2026-11-03' });
+  assert.equal([odd.status, odd.body.code].join(), '400,COURSE_DATES_ORDER', odd.text);
+  assert.equal((await one("SELECT COUNT(*) AS n FROM course_completions WHERE tenant_id=? AND subscriber_id='sub-dc-e'", [T])).n, 0, 'nothing was written');
+  // The round's own start is on the screen's list, to be offered as the first day.
+  const listed = await app.call('GET', '/api/admin/dokki-rounds/dr-dc-1/certificates', { session: dokki });
+  assert.equal(listed.body.round.startDate, '2026-09-01');
+  const made = await ask({ startDate: '2026-11-03', endDate: '2026-12-15' });
+  assert.equal(made.status, 200, made.text);
+  const row = await one("SELECT certificate_code, cert_start_date, cert_end_date FROM course_completions WHERE tenant_id=? AND subscriber_id='sub-dc-e'", [T]);
+  assert.deepEqual([row.cert_start_date, row.cert_end_date], ['2026-11-03', '2026-12-15']);
+  const page = await app.call('GET', `/api/completions/${row.certificate_code}/certificate?staff=1`, {});
+  assert.equal(page.status, 200, page.text.slice(0, 300));
+  assert.match(page.text, /completed 60 training hours from 3 Nov 2026 to 15 Dec 2026/);
+});

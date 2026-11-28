@@ -47,25 +47,34 @@ const fitSize = (text, widthPx, maxPx, minPx) => Math.max(minPx, Math.min(maxPx,
 
 const SERIF = "Georgia,'Times New Roman',serif";
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** «2026-11-03» → «3 Nov 2026»; '' for anything that is not a date. */
+function courseDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
+  return match && MONTHS[Number(match[2]) - 1] ? `${Number(match[3])} ${MONTHS[Number(match[2]) - 1]} ${match[1]}` : '';
+}
+
 /**
  * «completed 60 training hours in 2026» — under the course, in its own lettering, a little smaller.
  * The hours are the course's («60 Hours» → 60); a duration that is not hours is written as it is.
  */
-function trainingLine(duration, year) {
+function trainingLine(duration, year, range = null) {
   const text = String(duration || '').trim();
   if (!text) return '';
   const hours = /^(\d+(?:\.\d+)?)\s*hours?$/i.exec(text);
-  const when = year ? ` in ${escapeHtml(String(year))}` : '';
+  // The dates the course ran, when the branch gave both; else the year it was completed.
+  const [from, to] = [courseDate(range?.start), courseDate(range?.end)];
+  const when = from && to ? ` from ${from} to ${to}` : year ? ` in ${escapeHtml(String(year))}` : '';
   return hours ? `completed ${hours[1]} training hours${when}` : `completed ${escapeHtml(text)} of training${when}`;
 }
 
 /** The whole certificate: the picture, with the client's own lines written on it. */
-function certificateHtml({ studentName, courseName, duration, trainer, serialNo, issuedAt, qrUrl, verifyUrl, certCode, year }) {
+function certificateHtml({ studentName, courseName, duration, trainer, serialNo, issuedAt, qrUrl, verifyUrl, certCode, year, range }) {
   const nameSize = fitSize(studentName, 470, 30, 14);
   // «كبر حجم اسم الكورس وخليه بولد واسود فاقع وتحت شوية»: larger, solid black, lower; the sentence under
   // it is the same lettering, a little smaller, and the certificate's own code under that.
   const courseSize = fitSize(courseName, 480, 29, 15);
-  const line = trainingLine(duration, year);
+  const line = trainingLine(duration, year, range);
   const lineSize = Math.max(11, Math.round(courseSize * 0.62));
   const lines = [
     `<div style="position:absolute;left:57px;width:486px;top:398px;height:50px;display:flex;align-items:flex-end;justify-content:center;text-align:center;font-family:${SERIF};font-size:${nameSize}px;font-weight:900;color:#000;letter-spacing:1px;line-height:1.2;padding-bottom:3px;white-space:nowrap">${escapeHtml(studentName)}</div>`,
@@ -97,12 +106,12 @@ ${lines}
  * duration, in centimetres from the top of an A4 sheet. On screen the picture shows
  * faintly behind them so the desk can see where they will land; it is not printed.
  */
-function certificateFormHtml({ studentName, courseName, duration, nameTop, courseTop, hoursTop, codeTop, certCode, year }) {
+function certificateFormHtml({ studentName, courseName, duration, nameTop, courseTop, hoursTop, codeTop, certCode, year, range }) {
   const at = formLayout({ nameTop, courseTop, hoursTop, codeTop });
   // The sheet is 21 cm = 595 pt wide; the name may use 17 cm of it.
   const namePt = Math.max(15, Math.min(32, Math.floor(482 / (studentName.length * 0.74))));
   const coursePt = Math.max(15, Math.min(30, Math.floor(482 / (courseName.length * 0.68))));
-  const line = trainingLine(duration, year);
+  const line = trainingLine(duration, year, range);
   const linePt = Math.max(12, Math.round(coursePt * 0.62));
   const band = (top, height, inner) =>
     `<div style="position:absolute;left:0;width:21cm;top:calc(${top}cm - ${height / 2}cm);height:${height}cm;display:flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap">${inner}</div>`;
@@ -115,4 +124,4 @@ ${certCode ? band(line ? at.codeTop : at.courseTop + 1.25, 0.7, `<span style="fo
 </div>`;
 }
 
-module.exports = { certificateHtml, certificateFormHtml, formLayout, formOffsets, trainingLine, FORM_DEFAULTS, TEMPLATE_URL };
+module.exports = { certificateHtml, certificateFormHtml, formLayout, formOffsets, trainingLine, courseDate, FORM_DEFAULTS, TEMPLATE_URL };
