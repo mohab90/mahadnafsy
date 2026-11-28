@@ -30,7 +30,7 @@ export type ClientRow = {
 
 export type ClientDbTypeFilter = 'all' | 'subscriber' | 'subscriber_online' | 'subscriber_daqqi' | 'subscriber_regular' | 'lead' | 'lead_local' | 'lead_intl' | 'registration';
 export type ClientDbSort = 'date_desc' | 'date_asc' | 'name_asc';
-export type ClientDbView = 'clients' | 'accounts' | 'archive';
+export type ClientDbView = 'clients' | 'accounts' | 'social' | 'archive';
 
 export const PAGE_SIZE = 50;
 

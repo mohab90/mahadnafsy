@@ -77,6 +77,7 @@ const routeModules = [
   ['/', '../routes/whatsapp-web-crm'],
   ['/', '../routes/staff-announcements'],
   ['/', '../routes/team-inbox'],
+  ['/', '../routes/social-contacts'],
   ['/', '../routes/inbox-bot'],
   ['/', '../routes/page-audience'],
   ['/', '../routes/payment-corrections'],

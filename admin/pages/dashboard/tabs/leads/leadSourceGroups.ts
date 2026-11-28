@@ -71,10 +71,14 @@ export const isFollowUpLead = (lead: PoolLead): boolean => Boolean(lead.inFollow
  * anyone can call — the junk the clean-up hid — and stays hidden. The server's
  * copy is api/lib/leadPoolFilter.js POOL_REASON; keep the two in step.
  */
+/** «عملاء السوشيال»: whoever wrote on Messenger, WhatsApp or Instagram has a tab of his own, not a place in a pool (api/lib/leadPoolFilter.js SOCIAL_SOURCES). */
+const SOCIAL_SOURCES = new Set(['messenger_inbound', 'instagram_inbound', 'whatsapp_inbound']);
+
 export type PoolReason = 'waiting' | 'closed' | 'archived' | 'hidden';
 
 export const poolReasonOf = (lead: PoolLead): PoolReason | null => {
   const status = String(lead.status || '').trim().toLowerCase();
+  if (lead.hidden && SOCIAL_SOURCES.has(String(lead.source || ''))) return null;
   if (isFollowUpLead(lead)) return null;
   if (CONVERTED_LEAD_STATUSES.has(status)) return null;
   if (lead.hidden) return String(lead.phone || '').trim() || String(lead.email || '').trim() ? 'hidden' : null;

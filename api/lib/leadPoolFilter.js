@@ -14,6 +14,8 @@ const { ARCHIVE_SOURCE_PREFIXES } = require('./leadArchive');
 const { CONVERTED_LIST, TERMINAL_LIST } = require('./leadStatuses');
 
 // leadSourceGroups.ts — keep the lists identical.
+// «عملاء السوشيال»: whoever wrote on Messenger, WhatsApp or Instagram has a tab of his own (routes/social-contacts.js), not a place in a pool.
+const SOCIAL_SOURCES = ['messenger_inbound', 'instagram_inbound', 'whatsapp_inbound'];
 const INTERNATIONAL_BRANCHES = ['ONLINE_ABROAD', 'ONLINE_SAUDI'];
 const TERMINAL_LEAD_STATUSES = TERMINAL_LIST;
 const VIEWS = ['localNew', 'dawli', 'archive', 'followUp'];
@@ -50,6 +52,7 @@ const FOLLOW_UP = {
 const POOL_REASON = {
   sql: `(CASE
     WHEN l.merged_into_lead_id IS NOT NULL OR l.deleted_at IS NOT NULL THEN NULL
+    WHEN l.hidden = 1 AND l.source IN (?) THEN NULL
     WHEN ${FOLLOW_UP.sql} THEN NULL
     WHEN LOWER(TRIM(COALESCE(l.status, ''))) IN (?) THEN NULL
     WHEN l.hidden = 1 THEN IF((TRIM(COALESCE(l.phone, '')) <> '' OR TRIM(COALESCE(l.email, '')) <> '')
@@ -60,7 +63,7 @@ const POOL_REASON = {
     WHEN COALESCE(l.assigned_sales_id, '') <> '' OR COALESCE(l.assigned_cs_id, '') <> '' THEN NULL
     WHEN LOWER(TRIM(COALESCE(l.status, ''))) IN (?) THEN 'closed'
     ELSE 'waiting' END)`,
-  params: [...FOLLOW_UP.params, CONVERTED_LIST, ...ARCHIVE.params, TERMINAL_LEAD_STATUSES],
+  params: [SOCIAL_SOURCES, ...FOLLOW_UP.params, CONVERTED_LIST, ...ARCHIVE.params, TERMINAL_LEAD_STATUSES],
 };
 
 /**

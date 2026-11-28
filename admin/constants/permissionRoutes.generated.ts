@@ -153,8 +153,8 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 0
   },
   "view_client_db": {
-    "read": 4,
-    "write": 0
+    "read": 5,
+    "write": 1
   },
   "view_community": {
     "read": 2,

@@ -5,6 +5,7 @@ import { useBranches } from '../../../hooks/useBranches';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { LoginAccountsPanel } from './client-db/LoginAccountsPanel';
 import ArchivedClientsTab from './ArchivedClientsTab';
+import { SocialContactsPanel } from './client-db/SocialContactsPanel';
 import { downloadCsv } from '../../../../shared/csv';
 import { branchNameAr } from '../../../constants/branches';
 import { useRememberedState } from '../../../lib/rememberedState';
@@ -74,6 +75,8 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
           ['clients', 'قاعدة العملاء'],
           // The accounts and their sign-in log are one page (client-db/LoginAccountsPanel).
           ['accounts', 'تسجيلات الدخول'],
+          // Everyone who wrote on Messenger, WhatsApp or Instagram — kept out of «العملاء المحتملين» until a rep adds them.
+          ['social', 'عملاء السوشيال'],
           ...(canSeeArchive ? [['archive', '🗄️ الأرشيف']] as const : []),
         ] as const).map(([key, label]) => (
           <button
@@ -106,7 +109,8 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
             void actions.convertThenBook({ id: row.id, name: row.name || '', type: 'registration' } as ClientRow);
           }}
         />
-      ) : view === 'archive' ? <ArchivedClientsTab notify={notify} /> : (<>
+      ) : view === 'social' ? <SocialContactsPanel notify={notify} courses={allCourseOptions} onAdded={list.refreshPage} />
+      : view === 'archive' ? <ArchivedClientsTab notify={notify} /> : (<>
         <ClientDbFilters
           search={list.search} onSearch={value => { list.setSearch(value); list.setPage(0); picks.clear(); }}
           typeFilter={list.typeFilter} onType={refilter(list.setTypeFilter)}

@@ -51,7 +51,7 @@ async function fixture() {
     const crm = rnd() < 0.15 ? { branch: pick(['ONLINE_SAUDI', 'online abroad', 'DAQQI', ' ONLINE-SAUDI ']) } : null;
     const created = new Date(Date.now() - i * 60000);
     rows.push([`lp-${String(i).padStart(4, '0')}`, T, `LP${i}`, `name ${i}`, `10${String(19100000 + i)}`,
-      pick(['facebook', 'website', 'محلي قديم', 'محلي قديم — موزّع', 'دولي قديم', 'استيراد يناير', 'دولي — سعودية', ' محلي قديم', '']),
+      pick(['facebook', 'website', 'محلي قديم', 'محلي قديم — موزّع', 'دولي قديم', 'استيراد يناير', 'دولي — سعودية', ' محلي قديم', '', 'messenger_inbound', 'instagram_inbound', 'whatsapp_inbound']),
       pick(['new', 'NEW', 'contacted', 'interested', 'converted', 'lost', 'archived', 'wrong_number', 'not_interested', 'follow_up', ' new']),
       rnd() < 0.45 ? pick(['s-1', 's-2']) : pick([null, '']),
       rnd() < 0.15 ? 'cs-1' : pick([null, '']),
