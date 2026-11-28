@@ -20,6 +20,7 @@ import { CertRequestCard } from './cert-requests/CertRequestCard';
 import { CertEditModal } from './cert-requests/CertEditModal';
 import { ShippingDialog } from './cert-requests/ShippingDialog';
 import ShippingSheetPanel from './cert-requests/ShippingSheetPanel';
+import WarehouseSheetPanel from './cert-requests/WarehouseSheetPanel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -39,11 +40,13 @@ interface Props {
   initialTab?: 'requests' | 'pricing';
 }
 
-type InnerTab = 'requests' | 'old' | 'institute' | 'dokki' | 'extras' | 'shipping' | 'pricing';
+type InnerTab = 'requests' | 'old' | 'institute' | 'dokki' | 'extras' | 'shipping' | 'warehouse_sheet' | 'pricing';
 // [key, the label on the tab, the full name on hover]: the pricing tab's long name moved to its hover so the row stays on one line.
 const INNER_TABS = [
   ['requests', 'طلبات الشهادات الخارجية', undefined], ['institute', 'شهادات معهد الأونلاين', undefined], ['dokki', 'شهادات المعهد للدقي', undefined],
-  ['extras', 'طلبات إضافية', undefined], ['shipping', 'شركة الشحن', undefined], ['old', 'شهادات إضافية قديمة', undefined],
+  ['extras', 'طلبات إضافية', undefined], ['shipping', 'شركة الشحن', undefined],
+  // 28 Nov 2026, the owner: «تاب جديد اسمها شهادات المخزن» — the warehouse sheet («دولي 26», «محلي 26»), each certificate tied to its client.
+  ['warehouse_sheet', 'شهادات المخزن', 'شهادات المخزن: دولي 26 ومحلي 26'], ['old', 'شهادات إضافية قديمة', undefined],
   ['pricing', 'الأسعار', 'الأسعار: شهادات وكارنيهات وكتب'],
 ] as const;
 
@@ -103,7 +106,7 @@ export default function CertRequestsTab({
         ))}
       </div>
 
-      {innerTab === 'shipping' ? <ShippingSheetPanel notify={notify} /> : innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'dokki' ? (
+      {innerTab === 'shipping' ? <ShippingSheetPanel notify={notify} /> : innerTab === 'warehouse_sheet' ? <WarehouseSheetPanel notify={notify} /> : innerTab === 'institute' ? <InstituteCertificatesPanel notify={notify} /> : innerTab === 'dokki' ? (
         // 25 Nov 2026: the Dokki clients' certificates in the online list's design, round by round; the branch's requests to move step by step under it.
         <div className="space-y-6"><InstituteCertificatesPanel notify={notify} scope="dokki" /><DokkiCertificateRequestsPanel notify={notify} mode="service" /></div>
       ) : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : (<>
