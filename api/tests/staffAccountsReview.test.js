@@ -104,7 +104,8 @@ test('booking is on every account, and every account may record it', () => {
   const { ROLE_PERMS } = require('../constants/permissions');
   // Not the lecturer's jobs: their account is the portal (they land there, never on this page).
   const portalOnly = ['instructor', 'trainer', 'consultant', 'expert'];
-  for (const [role, perms] of Object.entries(ROLE_PERMS).filter(([name]) => !portalOnly.includes(name))) {
+  // Nor the marketing manager, who records no booking and is not offered the button (the owner, 29 Nov 2026).
+  for (const [role, perms] of Object.entries(ROLE_PERMS).filter(([name]) => ![...portalOnly, 'marketing_manager'].includes(name))) {
     assert.ok(perms === '*' || perms.includes('manage_payments'), `${role} cannot record the booking it is offered`);
   }
 });

@@ -24617,7 +24617,7 @@
      "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
-     "source": "\\n      <Suspense fallback=\\{null\\}>\\s*<DashboardQuickBooking",
+     "source": "\\n      \\{\\(currentStaff\\?\\.role\\?\\.toLowerCase\\(\\) !== 'marketing_manager' \\|\\| hasPermission\\('manage_payments'\\)\\) && <Suspense fallback=\\{null\\}>\\s*<DashboardQuickBooking",
      "flags": ""
     }
    }

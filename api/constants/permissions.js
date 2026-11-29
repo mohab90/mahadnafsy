@@ -315,8 +315,7 @@ const ROLE_PERMS_BASE = {
     'manage_channel_settings', 'manage_automation',
     'manage_content', 'manage_discounts',
     'view_reports',
-    // Recording a booking is every account's (the payment waits for accounts to approve it) — not the same as seeing the money.
-    'manage_payments',
+    // No manage_payments: the one office job that does not record a booking (the owner, 29 Nov 2026).
     'manage_notifications',
     'ask_ai',
   ],

@@ -456,10 +456,10 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
         </div>
       </div>
 
-      {/* On every account: «لازم يكون ظاهر لكل الحسابات». Every role holds
-          manage_payments for it (api/constants/permissions.js), so the save is
-          not refused; a payment from someone who cannot approve waits PENDING. */}
-      <Suspense fallback={null}>
+      {/* On every account: «لازم يكون ظاهر لكل الحسابات». Every office role holds manage_payments for it
+          (api/constants/permissions.js), so the save is not refused — but the marketing manager, who records no booking
+          (the owner, 29 Nov 2026) and is offered it only with the box ticked by hand; a payment from someone who cannot approve waits PENDING. */}
+      {(currentStaff?.role?.toLowerCase() !== 'marketing_manager' || hasPermission('manage_payments')) && <Suspense fallback={null}>
         <DashboardQuickBooking
           open={quickBookOpen}
           search={quickBookSearch}
@@ -473,7 +473,7 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
           setSubPayDraft={setSubPayDraft}
           navigate={navigate}
         />
-      </Suspense>
+      </Suspense>}
 
       {/* «واتسابي» in a drawer over any screen, above the round search button. */}
       <WhatsAppBubble notify={notify} />

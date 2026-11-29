@@ -18,9 +18,14 @@ test('the role exists with the marketing permissions and none of the money ones'
   }
   for (const refused of [
     'manage_leads', 'delete_leads', 'export_leads', 'view_subscribers', 'view_financial', 'manage_financial', 'approve_refunds', 'confirm_transfers',
-    'view_hr', 'manage_hr', 'view_staff', 'manage_staff', 'manage_settings', 'manage_security', 'view_orders', 'manage_orders', 'use_team_inbox',
+    'view_hr', 'manage_hr', 'view_staff', 'manage_staff', 'manage_settings', 'manage_security', 'view_orders', 'manage_orders', 'manage_payments', 'use_team_inbox',
   ]) assert.ok(!hasPermission(marketing, refused), `must not hold ${refused}`);
   assert.equal(DATA_SCOPE.marketing_manager, 'all', 'every lead, to read its source and its place in the funnel');
+});
+
+test('it records no booking, so the search-and-book button is not offered to it; every other account keeps it', () => {
+  const shell = read('admin/pages/Dashboard.tsx').split('\n').map(line => line.trim()).join(' ');
+  assert.ok(shell.includes("{(currentStaff?.role?.toLowerCase() !== 'marketing_manager' || hasPermission('manage_payments')) && <Suspense fallback={null}> <DashboardQuickBooking"));
 });
 
 test('it holds the permission each marketing screen asks for', () => {

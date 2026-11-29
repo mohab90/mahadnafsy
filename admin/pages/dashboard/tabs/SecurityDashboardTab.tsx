@@ -17,7 +17,7 @@ interface MfaPolicy {
 }
 
 // The server's default (api/lib/mfaPolicy.js): every role that sees money or
-// changes permissions. manage_payments is not offered — every role holds it.
+// changes permissions. manage_payments is not offered — nearly every role holds it.
 const MFA_ROLES = [
   ['admin', 'مدير النظام'],
   ['manager', 'مدير عام'],

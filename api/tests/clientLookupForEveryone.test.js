@@ -58,7 +58,8 @@ test('the route is registered for staff, behind the permission every role holds'
   const { hasPermission, ROLES } = require('../constants/permissions');
   // The lecturer's jobs are the portal and nothing else (constants/permissions.js LECTURER_BLOCKED): they never reach this button.
   const portalOnly = ['instructor', 'trainer', 'consultant', 'expert'];
-  for (const role of Object.values(ROLES).filter(name => !portalOnly.includes(name))) assert.ok(hasPermission({ role }, 'manage_payments'), `${role} holds manage_payments, so the button works for it`);
+  // Nor the marketing manager, who is not offered it (the owner, 29 Nov 2026).
+  for (const role of Object.values(ROLES).filter(name => ![...portalOnly, 'marketing_manager'].includes(name))) assert.ok(hasPermission({ role }, 'manage_payments'), `${role} holds manage_payments, so the button works for it`);
 });
 
 test("a rep finds somebody else's client, told whose it is, and may not open the file", async () => {
