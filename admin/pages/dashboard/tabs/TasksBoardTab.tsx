@@ -4,25 +4,14 @@ import {
   CheckSquare, Plus, X, Trash2, 
   User, Calendar, Check,
 } from 'lucide-react';
-import { useCrmData } from '../../../context/siteDataSlices';
+import { useCrmData, useStaticData } from '../../../context/siteDataSlices';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
+import {
+  applyTaskFilters, departmentOptions, isOverdue, NO_FILTERS, quickCounts,
+  type BoardTask as Task, type Column, type Priority, type QuickView, type TaskFilters,
+} from './tasks-board/tasksBoardModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
-type Priority = 'low' | 'medium' | 'high' | 'urgent';
-type Column = 'todo' | 'inprogress' | 'done';
-
-interface Task {
-  id: string;
-  title: string;
-  description?: string;
-  column: Column;
-  priority: Priority;
-  assigneeId?: string;
-  dueDate?: string;
-  tags?: string[];
-  createdAt: string;
-  completedAt?: string;
-}
 
 const PRIORITY_CONFIG: Record<Priority, { label: string; color: string; bg: string; icon: string }> = {
   low:    { label: 'منخفضة', color: 'text-gray-500', bg: 'bg-gray-100', icon: '🔵' },
@@ -38,17 +27,23 @@ const COLUMNS: { key: Column; label: string; color: string; dotColor: string }[]
 ];
 
 const TODAY = cairoDateOnly();
+const QUICK_VIEWS: [QuickView, string][] = [['all', 'الكل'], ['mine', 'مهامي'], ['overdue', 'المتأخرة'], ['today', 'النهارده']];
+/** The owner, the admin and the general manager see everyone's tasks; the server gives everyone else only the ones assigned to them (api/routes/campaigns.js taskManager). */
+const SEES_EVERYONE = ['admin', 'owner', 'manager'];
 
 interface Props { notify: NotifyFn; }
 
 const TasksBoardTab: React.FC<Props> = ({ notify }) => {
-  const { staffMembers } = useCrmData();
+  const { staffMembers, currentStaff } = useCrmData();
+  const { isAdmin } = useStaticData();
+  const seesEveryone = isAdmin || SEES_EVERYONE.includes(String(currentStaff?.role || '').toLowerCase());
+  const myId = currentStaff?.id;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'kanban' | 'list'>('kanban');
   const [addingColumn, setAddingColumn] = useState<Column | null>(null);
-  const [filterPriority, setFilterPriority] = useState<Priority | 'all'>('all');
-  const [filterAssignee, setFilterAssignee] = useState<string>('all');
+  const [filters, setFilters] = useState<TaskFilters>(NO_FILTERS);
+  const setFilter = (patch: Partial<TaskFilters>) => setFilters(current => ({ ...current, ...patch }));
   const [draft, setDraft] = useState<Partial<Task>>({});
 
   const loadTasks = useCallback(async () => {
@@ -76,6 +71,7 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
   useEffect(() => { void loadTasks(); }, [loadTasks]);
 
   const teamMembers = staffMembers.filter(s => s.status === 'active');
+  const departments = departmentOptions(teamMembers);
 
   const addTask = useCallback(async () => {
     if (!draft.title?.trim()) { notify('error', 'اكتب عنوان المهمة'); return; }
@@ -126,17 +122,16 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
     }
   }, [tasks, notify]);
 
-  const filtered = tasks.filter(t => {
-    if (filterPriority !== 'all' && t.priority !== filterPriority) return false;
-    if (filterAssignee !== 'all' && t.assigneeId !== filterAssignee) return false;
-    return true;
-  });
+  const context = { today: TODAY, myId, members: teamMembers };
+  const filtered = applyTaskFilters(tasks, filters, context);
+  // The quick views count what the other filters leave, so the number on a chip is what pressing it shows.
+  const counts = quickCounts(applyTaskFilters(tasks, { ...filters, quick: 'all' }, context), context);
 
   const stats = {
     total: tasks.length,
     done: tasks.filter(t => t.column === 'done').length,
     inprogress: tasks.filter(t => t.column === 'inprogress').length,
-    overdue: tasks.filter(t => t.dueDate && t.dueDate < TODAY && t.column !== 'done').length,
+    overdue: tasks.filter(t => isOverdue(t, TODAY)).length,
     urgent: tasks.filter(t => t.priority === 'urgent' && t.column !== 'done').length,
   };
 
@@ -153,7 +148,7 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold flex items-center gap-2"><CheckSquare size={22} /> لوحة المهام</h2>
-            <p className="text-indigo-200 text-sm mt-0.5">تتبع وإدارة مهام الفريق بنظام Kanban</p>
+            <p className="text-indigo-200 text-sm mt-0.5">{seesEveryone ? 'تتبع وإدارة مهام الفريق بنظام Kanban' : 'مهامك إنت — اللي اتسندت ليك'}</p>
           </div>
           <div className="flex gap-2">
             {(['kanban','list'] as const).map(v => (
@@ -180,22 +175,41 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
         </div>
       </div>
 
+      {/* Quick views */}
+      <div className="flex flex-wrap items-center gap-2">
+        {QUICK_VIEWS.filter(([key]) => key !== 'mine' || (seesEveryone && myId)).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setFilter({ quick: key })} aria-pressed={filters.quick === key}
+            className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${filters.quick === key ? 'bg-indigo-600 text-white' : key === 'overdue' && counts.overdue > 0 ? 'bg-red-50 text-red-600 hover:bg-red-100' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+            {label} <span className="opacity-70">({counts[key]})</span>
+          </button>
+        ))}
+        <input type="search" value={filters.search} onChange={e => setFilter({ search: e.target.value })} placeholder="ابحث في المهام..." aria-label="بحث في المهام"
+          className="mr-auto min-w-[10rem] flex-1 sm:flex-none sm:w-56 border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+      </div>
+
       {/* Filters */}
       <div className="flex flex-wrap gap-3 items-center">
-        <select value={filterPriority} onChange={e => setFilterPriority(e.target.value as Priority | 'all')}
+        <select value={filters.priority} onChange={e => setFilter({ priority: e.target.value as Priority | 'all' })} aria-label="الأولوية"
           className="border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
           <option value="all">كل الأولويات</option>
           {Object.entries(PRIORITY_CONFIG).map(([k, v]) => (
             <option key={k} value={k}>{v.icon} {v.label}</option>
           ))}
         </select>
-        <select value={filterAssignee} onChange={e => setFilterAssignee(e.target.value)}
-          className="border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
-          <option value="all">كل الموظفين</option>
-          {teamMembers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        {(filterPriority !== 'all' || filterAssignee !== 'all') && (
-          <button onClick={() => { setFilterPriority('all'); setFilterAssignee('all'); }}
+        {seesEveryone && (<>
+          <select value={filters.department} onChange={e => setFilter({ department: e.target.value })} aria-label="القسم"
+            className="border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+            <option value="all">كل الأقسام</option>
+            {departments.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+          <select value={filters.assignee} onChange={e => setFilter({ assignee: e.target.value })} aria-label="الموظف"
+            className="border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+            <option value="all">كل الموظفين</option>
+            {teamMembers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </>)}
+        {JSON.stringify(filters) !== JSON.stringify(NO_FILTERS) && (
+          <button onClick={() => setFilters(NO_FILTERS)}
             className="text-xs text-rose-500 hover:text-rose-700 flex items-center gap-1">
             <X size={12} /> مسح التصفية
           </button>
@@ -246,11 +260,13 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
                         className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none">
                         {Object.entries(PRIORITY_CONFIG).map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
                       </select>
-                      <select value={draft.assigneeId || ''} onChange={e => setDraft(p => ({ ...p, assigneeId: e.target.value || undefined }))}
-                        className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none">
-                        <option value="">— مسؤول —</option>
-                        {teamMembers.map(s => <option key={s.id} value={s.id}>{s.name.split(' ')[0]}</option>)}
-                      </select>
+                      {seesEveryone && (
+                        <select value={draft.assigneeId || ''} onChange={e => setDraft(p => ({ ...p, assigneeId: e.target.value || undefined }))}
+                          className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none">
+                          <option value="">— مسؤول —</option>
+                          {teamMembers.map(s => <option key={s.id} value={s.id}>{s.name.split(' ')[0]}</option>)}
+                        </select>
+                      )}
                     </div>
                     <input type="date" value={draft.dueDate || ''} onChange={e => setDraft(p => ({ ...p, dueDate: e.target.value }))}
                       className="w-full text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none" />
@@ -267,10 +283,10 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
                 )}
                 {colTasks.map(task => {
                   const assignee = teamMembers.find(s => s.id === task.assigneeId);
-                  const isOverdue = task.dueDate && task.dueDate < TODAY && task.column !== 'done';
+                  const late = isOverdue(task, TODAY);
                   const p = PRIORITY_CONFIG[task.priority];
                   return (
-                    <div key={task.id} className={`bg-white rounded-xl border p-3 shadow-sm space-y-2 ${isOverdue ? 'border-red-200' : 'border-gray-100'}`}>
+                    <div key={task.id} className={`bg-white rounded-xl border p-3 shadow-sm space-y-2 ${late ? 'border-red-200' : 'border-gray-100'}`}>
                       <div className="flex items-start gap-2">
                         <button onClick={() => moveTask(task.id, task.column === 'done' ? 'inprogress' : 'done')}
                           className={`mt-0.5 shrink-0 w-4 h-4 rounded border-2 flex items-center justify-center transition-colors ${task.column === 'done' ? 'bg-green-500 border-green-500 text-white' : 'border-gray-300 hover:border-green-400'}`}>
@@ -290,7 +306,7 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
                           </span>
                         )}
                         {task.dueDate && (
-                          <span className={`text-xs px-1.5 py-0.5 rounded-full flex items-center gap-0.5 ${isOverdue ? 'bg-red-50 text-red-600' : 'bg-gray-50 text-gray-500'}`}>
+                          <span className={`text-xs px-1.5 py-0.5 rounded-full flex items-center gap-0.5 ${late ? 'bg-red-50 text-red-600' : 'bg-gray-50 text-gray-500'}`}>
                             <Calendar size={9} /> {task.dueDate}
                           </span>
                         )}
@@ -333,9 +349,9 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
               const assignee = teamMembers.find(s => s.id === task.assigneeId);
               const col = COLUMNS.find(c => c.key === task.column)!;
               const p = PRIORITY_CONFIG[task.priority];
-              const isOverdue = task.dueDate && task.dueDate < TODAY && task.column !== 'done';
+              const late = isOverdue(task, TODAY);
               return (
-                <div key={task.id} className={`px-4 py-3 flex items-center gap-3 hover:bg-gray-50 ${isOverdue ? 'bg-red-50/50' : ''}`}>
+                <div key={task.id} className={`px-4 py-3 flex items-center gap-3 hover:bg-gray-50 ${late ? 'bg-red-50/50' : ''}`}>
                   <button onClick={() => moveTask(task.id, task.column === 'done' ? 'todo' : 'done')}
                     className={`shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center ${task.column === 'done' ? 'bg-green-500 border-green-500 text-white' : 'border-gray-300 hover:border-green-400'}`}>
                     {task.column === 'done' && <Check size={11} />}
@@ -348,7 +364,7 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
                     <span className={`px-2 py-0.5 rounded-full ${p.bg} ${p.color}`}>{p.icon} {p.label}</span>
                     <span className={`px-2 py-0.5 rounded-full font-medium ${col.dotColor.replace('bg-', 'bg-').replace('-500', '-100')} text-gray-600`}>{col.label}</span>
                     {assignee && <span className="text-gray-400">{assignee.name.split(' ')[0]}</span>}
-                    {task.dueDate && <span className={isOverdue ? 'text-red-500 font-bold' : 'text-gray-400'}>{task.dueDate}</span>}
+                    {task.dueDate && <span className={late ? 'text-red-500 font-bold' : 'text-gray-400'}>{task.dueDate}</span>}
                     <button onClick={() => deleteTask(task.id)} className="text-gray-300 hover:text-red-400 mr-1"><Trash2 size={13} /></button>
                   </div>
                 </div>

@@ -86,3 +86,8 @@ test('a manager sees every task, and «my» narrows even a manager to their own'
   assert.deepEqual(titles(await call('get', '/api/admin/tasks', { staff: MGR, query: { my: 'true' } })), ['مهمة المدير']);
   assert.equal((await make(EMP, 'x', { priority: 'whenever' })).statusCode, 400, 'a priority that is not one is refused');
 });
+
+test('an employee cannot ask for another employee\'s tasks by naming them', { skip }, async () => {
+  const named = await call('get', '/api/admin/tasks', { staff: EMP, query: { assigned_to: EMP2.id, assignee: EMP2.id, department: 'المبيعات' } });
+  assert.deepEqual(titles(named), ['حاولت أسندها', 'مهمتي'], 'only the tasks assigned to her, whatever filter she sends');
+});
