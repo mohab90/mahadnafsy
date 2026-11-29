@@ -13,7 +13,7 @@ import { InstituteCertificateRow } from './institute-certificates/InstituteCerti
 import { EXPORT_COLUMNS, STAGES, exportRow, type Row, type Stage } from './institute-certificates/instituteCertificateRules';
 import { useInstituteCertificates, type Scope } from './institute-certificates/useInstituteCertificates';
 import { roundPrintUrl } from './daqqi/roundCertificatesModel';
-import { ShippingDialog } from './cert-requests/ShippingDialog';
+import { hasAddress, ShippingDialog } from './cert-requests/ShippingDialog';
 
 // «تاب في صفحه الشهادات اسمه شهادات المعهد ودا بيكون اتوماتك ومجاني لاي عميل خلص
 // فلوسه او 90 % من فلوسه … نقدر نطلع منها نسخه pdf ونعملها شير للعميل او نعملها
@@ -36,6 +36,9 @@ export default function InstituteCertificatesPanel({ notify, scope = 'online' }:
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [shipping, setShipping] = useState<Row | null>(null);
+  const [addressing, setAddressing] = useState<Row | null>(null);
+  // The address is on the certificate: it ships today, with nothing asked.
+  const ship = (row: Row) => (hasAddress(row) ? void data.move(row, 'SHIPPED', { address: String(row.shippingAddress), governorate: String(row.governorate), date: cairoDateOnly() }) : setShipping(row));
 
   const shown = rows;
   const picker = useRowPicker(shown);
@@ -160,7 +163,7 @@ export default function InstituteCertificatesPanel({ notify, scope = 'online' }:
                     </tr>
                   )}
                   <InstituteCertificateRow row={row} selected={picker.isSelected(row.id)} busy={busy === row.id}
-                    onToggle={() => picker.toggle(row.id)} onMove={next => void data.move(row, next)} onShip={() => setShipping(row)} onPrinted={mode => void data.markPrinted(row, mode)}
+                    onToggle={() => picker.toggle(row.id)} onMove={next => void data.move(row, next)} onShip={() => ship(row)} onAddress={() => setAddressing(row)} onPrinted={mode => void data.markPrinted(row, mode)}
                     onEdit={() => setEditing(row)} onOpenClient={() => navigate(`/client/${row.clientCode || row.subscriberId}`)} />
                 </Fragment>
               ))}
@@ -170,6 +173,10 @@ export default function InstituteCertificatesPanel({ notify, scope = 'online' }:
       )}
       <Pager page={page} pages={paging.pages} total={paging.total} onPage={setPage} />
       {layoutOpen && <FormLayoutModal sampleCode={rows.find(row => !row.missing?.length)?.code} notify={notify} onClose={() => setLayoutOpen(false)} />}
+      {addressing && (
+        <ShippingDialog addressOnly row={addressing} saving={busy === addressing.id} onClose={() => setAddressing(null)}
+          onSave={async kept => { if (await data.keepAddress(addressing, kept)) setAddressing(null); }} />
+      )}
       {shipping && (
         <ShippingDialog row={shipping} saving={busy === shipping.id} onClose={() => setShipping(null)}
           onSave={async sent => { if (await data.move(shipping, 'SHIPPED', sent)) setShipping(null); }} />

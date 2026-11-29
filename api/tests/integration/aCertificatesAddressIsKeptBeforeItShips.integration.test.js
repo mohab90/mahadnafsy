@@ -71,3 +71,19 @@ test('a client\'s certificates stand together, in the requests and in the sheet'
   const sheet = await app.call('GET', '/api/admin/warehouse-certificates?page=1', { session: desk });
   assert.deepEqual(sheet.body.rows.map(row => row.id), ['ws-ca-1', 'ws-ca-3', 'ws-ca-2']);
 });
+
+test('an institute certificate keeps its address too; delivered by hand it is not on the shipping company\'s sheet, shipped it is', { skip }, async () => {
+  await pool.query("INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('co-ca', ?, 'ك', '', '', '', '', 'GENERAL', 'RECORDED', 1000)", [T]);
+  await pool.query("INSERT INTO course_completions (id, tenant_id, subscriber_id, course_id, certificate_code, status, delivery_status, completed_at) VALUES ('cc-ca', ?, 'sub-ca-2', 'co-ca', 'CC-CA', 'active', 'PRINTED', NOW())", [T]);
+  assert.equal((await patch('institute-certificates/cc-ca/address', { ...ADDRESS, governorate: 'x' })).status, 400);
+  assert.equal((await patch('institute-certificates/cc-ca/address', ADDRESS)).status, 200);
+  const onSheet = async () => {
+    const sheet = await app.call('GET', '/api/admin/certificate-requests/shipping?state=all', { session: desk });
+    assert.equal(sheet.status, 200, sheet.text);
+    return JSON.stringify(sheet.body).includes('cc-ca');
+  };
+  assert.equal((await patch('institute-certificates/cc-ca/status', { status: 'DELIVERED' })).status, 200);
+  assert.equal(await onSheet(), false, 'handed over in the branch: the company never had it');
+  assert.equal((await patch('institute-certificates/cc-ca/status', { status: 'SHIPPED', shipping: { date: cairoToday() } })).status, 200);
+  assert.equal(await onSheet(), true);
+});

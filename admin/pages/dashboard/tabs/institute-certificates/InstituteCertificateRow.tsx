@@ -1,17 +1,18 @@
-import { Download, ExternalLink, FileText, Pencil, Printer, Share2, Truck } from 'lucide-react';
+import { Download, ExternalLink, FileText, MapPin, Pencil, Printer, Share2, Truck } from 'lucide-react';
 import { waLink } from '../../../../lib/whatsappLink';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { branchLabels, normBranchKey } from '../../../unified-client/constants';
 import { SITE, certificateUrl, formPrintUrl } from '../../../../lib/certificateForm';
 import { EnglishNameSourceBadge } from '../../../../components/EnglishNameSourceBadge';
+import { hasAddress } from '../cert-requests/ShippingDialog';
 import { STAGES, downloadedLine, isEdited, isReady, printedLine, shareText, type Row, type Stage } from './instituteCertificateRules';
 
 const iconBtn = 'inline-flex h-7 w-7 items-center justify-center rounded-md transition';
 
 /** One certificate of «شهادات المعهد»: who, what prints, where it stands, and the six things the desk does with it. The state is the caller's. */
-export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove, onShip, onPrinted, onEdit, onOpenClient }: {
+export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove, onShip, onAddress, onPrinted, onEdit, onOpenClient }: {
   row: Row; selected: boolean; busy: boolean;
-  onToggle: () => void; onMove: (next: Stage) => void; onShip: () => void; onPrinted: (mode: 'full' | 'form') => void; onEdit: () => void; onOpenClient: () => void;
+  onToggle: () => void; onMove: (next: Stage) => void; onShip: () => void; onAddress: () => void; onPrinted: (mode: 'full' | 'form') => void; onEdit: () => void; onOpenClient: () => void;
 }) {
   const share = waLink(row.phone, shareText(row));
   const ready = isReady(row);
@@ -56,9 +57,12 @@ export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove,
               {(Object.keys(STAGES) as Stage[]).map(key => <option key={key} value={key}>{STAGES[key].label}</option>)}
             </select>
             {row.statusBy && <div className="mt-0.5 text-[10px] text-gray-400">{row.statusBy}{row.statusAt ? ` · ${cairoDay(row.statusAt)}` : ''}</div>}
-            {row.governorate && (
+            <button type="button" onClick={onAddress} disabled={busy} data-testid="institute-address" className={`mt-0.5 flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-[10px] font-bold ${hasAddress(row) ? 'border-cyan-300 bg-cyan-50 text-cyan-800' : 'border-gray-300 text-gray-600'} hover:bg-cyan-100`}>
+              <MapPin size={10} /> {hasAddress(row) ? 'العنوان ✓' : 'العنوان والمحافظة'}
+            </button>
+            {row.governorate && row.shippedAt && (
               <div className="mt-0.5 text-[10px] font-bold text-violet-700" title={row.shippingAddress || ''} data-testid="institute-shipping-line">
-                <Truck size={10} className="inline" /> شركة الشحن · {row.governorate}{row.shippedAt ? ` · ${row.shippedAt}` : ''}
+                <Truck size={10} className="inline" /> شركة الشحن · {row.governorate} · {row.shippedAt}
               </div>
             )}
             <div className="mt-1 space-y-0.5">

@@ -170,7 +170,8 @@ async function auditRequests(tenantId) {
 // «شركة الشحن» (23 Nov 2026): the shipping company's sheet — every certificate sent to shipping (and the ones delivered or returned), with the client, the English name on the certificate,
 // the course, the address, the governorate and the day it was sent. Filtered and counted here (by state, governorate and the day sent); `all=1` is the whole match for the export.
 // 25 Nov 2026: the institute's own certificates (course_completions) sent through the shipping company are on the same sheet — `kind` says which desk a row is from,
-// so «تم التسليم» goes back to that desk. An institute certificate is on the sheet only once it carries a governorate (a Dokki request's «sent to the branch» does not).
+// so «تم التسليم» goes back to that desk. An institute certificate is on the sheet only once it was sent through the company: it carries a governorate and
+// the day it went (an address may be kept on it earlier, 29 Nov; a Dokki request's «sent to the branch» carries neither).
 const SHIPPING_STATES = { shipped: ['SHIPPED'], delivered: ['DELIVERED'], returned: ['RETURNED'], all: ['SHIPPED', 'DELIVERED', 'RETURNED'] };
 const SHIPPING_SHEET_SQL = `
   SELECT 'request' AS kind, cr.id, cr.status, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at, cr.requested_at AS opened_at,
@@ -185,7 +186,7 @@ const SHIPPING_SHEET_SQL = `
          COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title)
     FROM course_completions cc JOIN subscribers s ON s.id=cc.subscriber_id AND s.tenant_id=cc.tenant_id
     LEFT JOIN courses c ON c.id=cc.course_id AND c.tenant_id=cc.tenant_id LEFT JOIN bundles b ON b.id=cc.course_id AND b.tenant_id=cc.tenant_id
-   WHERE cc.tenant_id=? AND cc.status='active' AND cc.deleted_at IS NULL AND cc.shipping_governorate IS NOT NULL`;
+   WHERE cc.tenant_id=? AND cc.status='active' AND cc.deleted_at IS NULL AND cc.shipping_governorate IS NOT NULL AND cc.shipped_at IS NOT NULL`;
 router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
     const states = SHIPPING_STATES[String(req.query.state || 'shipped')] || SHIPPING_STATES.shipped;

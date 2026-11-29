@@ -91,6 +91,20 @@ export function useInstituteCertificates(notify: Notify, scope: Scope = 'online'
     } finally { setBusy(''); }
   };
 
+  /** «العنوان والمحافظة», kept before it is shipped. True when the server took it. */
+  const keepAddress = async (row: Row, { address, governorate }: Shipping): Promise<boolean> => {
+    setBusy(row.id);
+    try {
+      await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/address`, { address, governorate });
+      setRows(current => current.map(item => (item.id === row.id ? { ...item, shippingAddress: address, governorate } : item)));
+      notify('success', 'اتسجل العنوان والمحافظة');
+      return true;
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر حفظ العنوان');
+      return false;
+    } finally { setBusy(''); }
+  };
+
   // «أي شهادة اتطبعت في المعهد لازم يظهر عليها علامة»: every print from here is recorded (and READY moves to «اتطبعت»).
   const markPrinted = async (row: Row, mode: 'full' | 'form') => {
     try {
@@ -120,6 +134,6 @@ export function useInstituteCertificates(notify: Notify, scope: Scope = 'online'
   return {
     rows, loading, syncing, busy, counts, branches, rounds, page, setPage, paging,
     filters: { query, setQuery, stage, setStage, branch, setBranch, downloaded, setDownloaded, printed, setPrinted, round, setRound },
-    load, sync, move, markPrinted, autoNames, naming,
+    load, sync, move, keepAddress, markPrinted, autoNames, naming,
   };
 }

@@ -19,7 +19,7 @@ const { logClientEvent } = require('../lib/clientHistory');
 const { DELIVERY_STAGES, sweepInstituteCertificates } = require('../lib/instituteCertificates');
 const { hasPaidAnythingFor } = require('../lib/coursePaid');
 const { wasRequestedByBranch } = require('../lib/dokkiCertificateRequests');
-const { checkShipping } = require('../lib/certificateShipping');
+const { checkAddress, checkShipping } = require('../lib/certificateShipping');
 const { dateOnlyInTimeZone } = require('../lib/dates');
 
 const desk = [requireAuth, requireAdminOrStaff, requirePermission('manage_certificates')];
@@ -365,6 +365,18 @@ router.put('/api/admin/institute-certificates/:id/edit', ...desk, async (req, re
     logger.error('[institute-certificates/edit]', e.message);
     res.status(500).json({ error: 'Internal server error' });
   } finally { conn.release(); }
+});
+
+// «العنوان والمحافظة», kept before it is shipped: «في الشحن» then asks for nothing (29 Nov 2026).
+router.patch('/api/admin/institute-certificates/:id/address', ...desk, async (req, res) => {
+  try {
+    const checked = checkAddress(req.body, dateOnlyInTimeZone());
+    if (!checked.ok) return res.status(400).json({ error: checked.error, code: checked.code });
+    const [result] = await pool.query("UPDATE course_completions SET shipping_address=?, shipping_governorate=? WHERE id=? AND tenant_id=? AND status='active'",
+      [checked.address, checked.governorate, req.params.id, req.tenantId]);
+    if (!result.affectedRows) return res.status(404).json({ error: 'الشهادة مش موجودة' });
+    res.json({ ok: true });
+  } catch (e) { logger.error('[institute-certificates/address]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 router.patch('/api/admin/institute-certificates/:id/status', ...desk, async (req, res) => {
