@@ -15,7 +15,7 @@ export function useStickyBarOffset() {
     observer.current?.disconnect();
     observer.current = null;
     if (!node) return;
-    const publish = () => document.documentElement.style.setProperty(STICKY_BAR_VAR, `${TOP_GAP + node.offsetHeight}px`);
+    const publish = () => document.documentElement.style.setProperty(STICKY_BAR_VAR, `${TOP_GAP + node.getBoundingClientRect().height}px`);
     publish();
     if (typeof ResizeObserver === 'undefined') return;
     observer.current = new ResizeObserver(publish);
