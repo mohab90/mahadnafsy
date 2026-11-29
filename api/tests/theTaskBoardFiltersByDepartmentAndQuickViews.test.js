@@ -17,6 +17,7 @@ const members = [
   { id: 'b', role: 'daqqi_manager' },
   { id: 'c', role: 'support' },
   { id: 'd', role: 'sales', department: 'التسويق' },
+  { id: 'e', role: 'reception_tagamoa' },
 ];
 const task = (id, extra = {}) => ({ id, title: `مهمة ${id}`, column: 'todo', priority: 'medium', createdAt: '2026-11-01', ...extra });
 const tasks = [
@@ -35,7 +36,7 @@ test('a department narrows the board to the tasks of its people, the HR-named de
   assert.deepEqual(run({ department: 'التسويق' }), ['t5'], 'the department HR named wins over the job\'s');
   assert.deepEqual(run({ department: 'خدمة العملاء' }), ['t4']);
   assert.deepEqual(run({ department: 'الدقي', assignee: 'a' }), [], 'both filters apply');
-  assert.deepEqual(model.departmentOptions(members), ['المبيعات', 'الدقي', 'خدمة العملاء', 'التسويق']);
+  assert.deepEqual(model.departmentOptions(members), ['المبيعات', 'الدقي', 'خدمة العملاء', 'التسويق'], 'the stopped Tagamoa branch is not offered');
 });
 
 test('the quick views are the viewer\'s own, the late ones and today\'s — a finished task is neither late nor due', { skip }, () => {

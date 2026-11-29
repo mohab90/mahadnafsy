@@ -35,7 +35,8 @@ export const departmentOfMember = (member: Member) => String(member.department |
 
 /** The departments of these employees, in the order the directory lists them. */
 export function departmentOptions(members: Member[]): string[] {
-  return [...new Set(members.map(departmentOfMember))].sort((a, b) => departmentRank(a) - departmentRank(b) || a.localeCompare(b, 'ar'));
+  // Not the Tagamoa branch: it is stopped and is offered nowhere (the owner, 26 Nov 2026).
+  return [...new Set(members.map(departmentOfMember))].filter(department => department !== 'التجمع').sort((a, b) => departmentRank(a) - departmentRank(b) || a.localeCompare(b, 'ar'));
 }
 
 const isOpen = (task: BoardTask) => task.column !== 'done';
