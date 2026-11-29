@@ -235,7 +235,7 @@ function dropFiguresAfterWrites(req, res, next) {
         cacheInvalidateLocal('figures:');
         // only a write that can change a client's list row makes the next list wait for fresh facts (lib/clientListFacts.js)
         const facts = require('./clientListFacts');
-        if (facts.changesClientFacts(req)) facts.noteWrite();
+        if (facts.changesClientFacts(req)) facts.noteWrite(req.staffRecord?.id || req.user?.uid || null);
       }
     });
   }

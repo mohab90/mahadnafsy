@@ -48,3 +48,22 @@ test('a quick refresh is still waited for, so what was just saved is in the list
   assert.equal(result.facts.length, IDS.length);
   facts.forget();
 });
+
+// 29 Nov 2026, «صفحه عملاء الاونلاين تقيله جدا جدا»: every staff save anywhere made everybody's next list wait for a comparison of every client.
+test('only the person who saved waits for the refresh; somebody else\'s list is drawn from what is held and the refresh runs behind it', async () => {
+  facts.forget();
+  const { db, shapeLite, catalogue } = standIn(200);
+  await facts.factsFor(db, { tenantId: T, ids: IDS, shapeLite, catalogue, viewer: 'st-a' });
+  await facts.settled(T);
+  facts.noteWrite('st-writer');
+
+  let started = Date.now();
+  const other = await facts.factsFor(db, { tenantId: T, ids: IDS, shapeLite, catalogue, viewer: 'st-other' });
+  assert.ok(Date.now() - started < 150, `somebody else's list waited ${Date.now() - started} ms`);
+  assert.equal(other.facts.length, IDS.length);
+
+  started = Date.now();
+  await facts.factsFor(db, { tenantId: T, ids: IDS, shapeLite, catalogue, viewer: 'st-writer' });
+  assert.ok(Date.now() - started >= 150, `the writer's own list did not wait for the refresh (${Date.now() - started} ms)`);
+  facts.forget();
+});

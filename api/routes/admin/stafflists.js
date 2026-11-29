@@ -716,7 +716,7 @@ async function scopeView(req, sc, filters, context) {
   const tenantId = req.tenantId;
   const catalogue = await scopeCatalogue(tenantId);
   const ids = await scopeIds(tenantId, sc);
-  const { facts, version } = await factsFor(pool, { tenantId, ids, catalogue, shapeLite: clientFactsSource(tenantId).shapeLite });
+  const { facts, version } = await factsFor(pool, { tenantId, ids, catalogue, shapeLite: clientFactsSource(tenantId).shapeLite, viewer: req.staffRecord?.id || req.user?.uid || null });
   const today = cairoToday();
   // Held while nothing it is drawn from moves: the same clients (the ids), the same facts (the version), the same rounds, the same
   // day: a pure function of those, so a write that moves none of them (most do not) leaves it as it is; one that does moves its key.

@@ -22,6 +22,9 @@ const { clientFacts } = require('./staffClientsView');
 
 // After a write in this process the next list waits for a refresh; without one, a refresh starts behind a list every MAX_AGE_MS (writes by a job, a script or another process).
 const MAX_AGE_MS = 60 * 1000;
+// Somebody else's write is brought in behind the list, no more often than this (29 Nov 2026, «صفحه عملاء الاونلاين تقيله جدا جدا»: with the whole staff
+// saving — a lead's follow-up, an inbox reply, an HR entry — every list waited for a comparison of every client, and the comparisons ran back to back).
+const OTHERS_GAP_MS = 10 * 1000;
 // The longest a list after a write waits for the refresh that holds it.
 const WRITE_WAIT_MS = 3000;
 /** Wait for the promise, but no longer than ms (it goes on behind). */
@@ -78,14 +81,23 @@ function catalogueSignature(catalogue) {
 
 // Per tenant, in this process: { byId: Map(id -> { signature, sortAt, createdAt, facts }), version, loaded, refreshing, startedAt }
 const tenants = new Map();
+// Any write that can change a client's row; one that named nobody (a job, a webhook, a test), which every next list waits for; and each writer's own last write,
+// which only that person's next list waits for — what they just saved is in it, and nobody waits for somebody else's save.
 let lastWriteAt = 0;
+let sharedWriteAt = 0;
+const writerAt = new Map();
+const ownWriteOf = viewer => Math.max(sharedWriteAt, viewer ? writerAt.get(String(viewer)) || 0 : 0);
 const stateOf = tenantId => {
   if (!tenants.has(tenantId)) tenants.set(tenantId, { byId: new Map(), version: 0, loaded: null, refreshing: null, startedAt: 0 });
   return tenants.get(tenantId);
 };
 
-/** A write succeeded in this process (lib/httpApp.js): the next list starts a refresh. */
-function noteWrite() { lastWriteAt = Date.now(); }
+/** A write succeeded in this process (lib/httpApp.js): the writer's next list waits for a refresh, everybody else's starts one behind it. */
+function noteWrite(writer = null) {
+  const now = Date.now();
+  lastWriteAt = now;
+  if (writer) writerAt.set(String(writer), now); else sharedWriteAt = now;
+}
 
 // The client-side routes that record or settle a payment (checkout, Paymob's callback and webhook, a payment proof, an order, an instalment's checkout).
 const CLIENT_PAYMENT_ENTRY = /^\/api\/(orders\/reserve|payments\/paymob-init|paymob\/verify|webhooks\/paymob|me\/payment-proof|me\/installments\/[^/]+\/entries\/[^/]+\/checkout)\/?$/;
@@ -155,11 +167,12 @@ async function refreshFacts(db, { tenantId, shapeLite, catalogue, force = false,
 function startRefresh(db, options) {
   const st = stateOf(options.tenantId);
   if (!st.refreshing) {
-    // a refresh begun after a write holds it: a list asked while it runs waits for it (see factsFor)
-    st.coversWrite = st.startedAt < lastWriteAt;
-    st.startedAt = Date.now();
+    const began = Date.now();
+    st.startedAt = began;
     st.rebuilding = Boolean(options.rebuild);
     st.refreshing = refreshFacts(db, options)
+      // what is held now holds every write made before this refresh began (see factsFor)
+      .then(() => { st.coveredUpTo = Math.max(st.coveredUpTo || 0, began); })
       .catch(error => { logger.error('[client-list-facts] refresh failed', { tenantId: options.tenantId, error: error.message }); })
       .finally(() => { st.refreshing = null; st.rebuilding = false; });
   }
@@ -170,7 +183,7 @@ function startRefresh(db, options) {
  * The facts of the clients with these ids, in the lists' order (newest subscription, then newest client, then id — the
  * order the scope query used), and the version of what is held (for the caller's cache key).
  */
-async function factsFor(db, { tenantId, ids, shapeLite, catalogue }) {
+async function factsFor(db, { tenantId, ids, shapeLite, catalogue, viewer = null }) {
   const st = stateOf(tenantId);
   if (!st.loaded) st.loaded = loadStored(db, tenantId, st);
   const stored = await st.loaded;
@@ -180,7 +193,7 @@ async function factsFor(db, { tenantId, ids, shapeLite, catalogue }) {
   } else if (st.rebuilding) {
     // The full rebuild the server started at boot (warm) is running, ~90 s at 30,000 clients: no list waits for it, with or without a write since. It is drawn from
     // what is held (the facts of the version before, as good as ever: only their signatures differ) and the rebuild brings the rest in.
-  } else if (st.startedAt < lastWriteAt || (st.refreshing && st.coversWrite)) {
+  } else if (ownWriteOf(viewer) > (st.coveredUpTo || 0)) {
     // A write since the last refresh began (a payment, an enrolment, a follow-up…): the list waits for the refresh and is drawn from it. It was drawn from
     // what was held and refreshed behind it, at most every ten seconds, so a payment showed only a list or two later (19 Nov 2026, «دفعات مش بتظهر عند خدمة
     // العملاء او بتتأخر»). A refresh already running began before that write and cannot hold it: it is waited for, then one more is made.
@@ -189,8 +202,9 @@ async function factsFor(db, { tenantId, ids, shapeLite, catalogue }) {
     if (st.scheduled) { clearTimeout(st.scheduled); st.scheduled = null; }
     const deadline = Date.now() + Number(process.env.CLIENT_FACTS_WRITE_WAIT_MS ?? WRITE_WAIT_MS);
     if (st.refreshing) await within(st.refreshing, deadline - Date.now());
-    if (st.startedAt < lastWriteAt && !st.refreshing) await within(startRefresh(db, { tenantId, shapeLite, catalogue }), deadline - Date.now());
-  } else if (!st.scheduled && !st.refreshing && Date.now() - st.startedAt > MAX_AGE_MS) {
+    if (st.startedAt < ownWriteOf(viewer) && !st.refreshing) await within(startRefresh(db, { tenantId, shapeLite, catalogue }), deadline - Date.now());
+  } else if (!st.scheduled && !st.refreshing && Date.now() - st.startedAt > (st.startedAt < lastWriteAt ? OTHERS_GAP_MS : MAX_AGE_MS)) {
+    // somebody else's write (or none for a while): brought in behind this list, which is drawn from what is held
     // a moment later, not beside this list's own queries (the comparison is ~1.5 s of database work at 30,000 clients)
     st.scheduled = setTimeout(() => { st.scheduled = null; startRefresh(db, { tenantId, shapeLite, catalogue }); }, REFRESH_DELAY_MS);
     st.scheduled.unref?.();
@@ -227,7 +241,7 @@ const factsVersion = tenantId => stateOf(tenantId).version;
 /** For the tests: forget what this process holds. */
 function forget() {
   for (const st of tenants.values()) if (st.scheduled) clearTimeout(st.scheduled);
-  tenants.clear(); lastWriteAt = 0;
+  tenants.clear(); lastWriteAt = 0; sharedWriteAt = 0; writerAt.clear();
 }
 
 /** For the tests: the refresh a list asked for, once it has run. */
