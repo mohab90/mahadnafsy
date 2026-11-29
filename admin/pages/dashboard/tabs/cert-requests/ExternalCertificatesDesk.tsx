@@ -19,7 +19,7 @@ import { SelectionExportBar, useRowPicker } from '../SelectionExportBar';
 import { CertEditModal } from './CertEditModal';
 import { CertRequestCard } from './CertRequestCard';
 import { CertRequestFilters } from './CertRequestFilters';
-import { ShippingDialog } from './ShippingDialog';
+import { hasAddress, ShippingDialog } from './ShippingDialog';
 import ShippingSheetPanel from './ShippingSheetPanel';
 import { LinkClientDialog, SheetCertCard, type SheetCert } from './SheetCertCard';
 import { useCertRequests } from './useCertRequests';
@@ -54,6 +54,7 @@ export default function ExternalCertificatesDesk(props: Props) {
   const { rows, loading, busyId, page, setPage, paging, load, editing, setEditing } = desk;
   const certCatalog = useCertificateCatalog();
   const picker = useRowPicker(rows);
+  const [addressing, setAddressing] = useState<Shipping | null>(null);
 
   // The sheet's certificates of this tab, under the requests.
   const [sheet, setSheet] = useState<SheetPage | null>(null);
@@ -73,6 +74,7 @@ export default function ExternalCertificatesDesk(props: Props) {
     try { setSheet(await mysqlAdmin.adminGet<SheetPage>(`/admin/warehouse-certificates?${params}`)); } catch { setSheet(null); }
   }, [current.sheet, sheetPage, searchText, sheetKind]);
   useEffect(() => { void loadSheet(); }, [loadSheet]);
+  const sheetPicker = useRowPicker(sheet?.rows || []);
 
   const [shipping, setShipping] = useState<Shipping | null>(null);
   const [contact, setContact] = useState<{ person: Person; type: 'call' | 'whatsapp' } | null>(null);
@@ -83,12 +85,14 @@ export default function ExternalCertificatesDesk(props: Props) {
   const [companySheet, setCompanySheet] = useState(false);
 
   const refreshAll = () => { void load(); void loadSheet(); void loadCounts(); };
-  const moveRequest = (row: CertRow, status: CertStatus) => { if (status === 'shipped') setShipping({ kind: 'request', row }); else void desk.changeStatus(row, status); };
+  // The address is on the certificate: it ships today, with nothing asked — today, not the day of an earlier shipment that came back.
+  const knownShipping = (row: { shippingAddress?: string | null; governorate?: string | null }) => ({ address: String(row.shippingAddress), governorate: String(row.governorate), date: cairoDateOnly() });
+  const moveRequest = (row: CertRow, status: CertStatus) => { if (status === 'shipped' && !hasAddress(row)) setShipping({ kind: 'request', row }); else void desk.changeStatus(row, status, status === 'shipped' ? knownShipping(row) : undefined); };
   const moveSheet = async (row: SheetCert, status: CertStatus, data?: { address: string; governorate: string; date: string }) => {
-    if (status === 'shipped' && !data) { setShipping({ kind: 'sheet', row }); return false; }
+    if (status === 'shipped' && !data && !hasAddress(row)) { setShipping({ kind: 'sheet', row }); return false; }
     setSheetBusy(row.id);
     try {
-      await mysqlAdmin.adminPatch(`/admin/warehouse-certificates/${encodeURIComponent(row.id)}/status`, { status, ...(data ? { shipping: data } : {}) });
+      await mysqlAdmin.adminPatch(`/admin/warehouse-certificates/${encodeURIComponent(row.id)}/status`, { status, ...(data ? { shipping: data } : status === 'shipped' ? { shipping: knownShipping(row) } : {}) });
       notify('success', `${row.client?.name || row.clientName}: ${STATUS_META[status].label}`);
       await loadSheet(); void loadCounts();
       return true;
@@ -108,6 +112,32 @@ export default function ExternalCertificatesDesk(props: Props) {
       { filename: `certificates-${cairoDateOnly()}`, title: 'الشهادات' });
     notify('success', `تم تنزيل ${chosen.length} شهادة في ملف Excel${picker.chosen.length ? ' (المحدد فقط)' : ' (كل المعروض)'}.`);
   };
+  const downloadSheet = async () => {
+    const chosen = sheetPicker.chosen.length ? sheetPicker.chosen : sheet?.rows || [];
+    await exportToExcel(chosen.map(row => ({
+      client: row.client?.name || row.clientName, code: row.client?.clientCode || '', phone: row.client?.phone || row.phone, type: row.certificateType, course: row.course,
+      sheet: row.sheet === 'INTERNATIONAL' ? 'دولي 26' : 'محلي 26', status: STATUS_META[row.status]?.label || row.status, governorate: row.governorate, address: row.shippingAddress || row.address,
+    })), [
+      { header: 'اسم العميل', key: 'client', width: 28 }, { header: 'كود العميل', key: 'code', width: 12 }, { header: 'التليفون', key: 'phone', width: 16 },
+      { header: 'نوع الشهادة', key: 'type', width: 20 }, { header: 'الكورس', key: 'course', width: 26 }, { header: 'الشيت', key: 'sheet', width: 10 },
+      { header: 'الحالة', key: 'status', width: 14 }, { header: 'المحافظة', key: 'governorate', width: 14 }, { header: 'العنوان', key: 'address', width: 40 },
+    ], { filename: `warehouse-certificates-${cairoDateOnly()}`, title: 'شهادات المخزن' });
+    notify('success', `تم تنزيل ${chosen.length} شهادة في ملف Excel${sheetPicker.chosen.length ? ' (المحدد فقط)' : ' (كل المعروض)'}.`);
+  };
+  const saveAddress = async (data: { address: string; governorate: string }) => {
+    if (!addressing) return;
+    setSheetBusy(addressing.row.id);
+    try {
+      const path = addressing.kind === 'request' ? 'certificate-requests' : 'warehouse-certificates';
+      await mysqlAdmin.adminPatch(`/admin/${path}/${encodeURIComponent(addressing.row.id)}/address`, { address: data.address, governorate: data.governorate });
+      notify('success', 'اتسجل العنوان والمحافظة');
+      setAddressing(null);
+      void load(); void loadSheet();
+    } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر حفظ العنوان'); }
+    finally { setSheetBusy(''); }
+  };
+  const shippableOf = (item: Shipping) => (item.kind === 'request' ? item.row
+    : { subscriberName: item.row.client?.name || item.row.clientName, shippingAddress: item.row.shippingAddress || item.row.address, governorate: item.row.governorate, shippedAt: item.row.shippedAt });
   const countOfTab = (key: CertTab) => (tabCounts ? (tabCounts.counts[key] || 0) + (tabCounts.sheetCounts[key] || 0) : null);
   const parties = [...new Set(rows.flatMap(row => String(row.collectionParty || '').split('، ')).filter(Boolean))];
   const filtered = hasActiveFilters({ search: certSearch, type: certTypeFilter, status: certStatusFilter, branch: desk.branchFilter, owner: desk.ownerFilter }) || Boolean(desk.doneFilter);
@@ -152,23 +182,21 @@ export default function ExternalCertificatesDesk(props: Props) {
         status={certStatusFilter} onStatus={setCertStatusFilter} everything={desk.everything} countOf={desk.countOf} statusFilters={statusFiltersOf(current.key)}
         branch={desk.branchFilter} onBranch={desk.setBranchFilter} branches={desk.branches}
         owner={desk.ownerFilter} onOwner={desk.setOwnerFilter} owners={desk.owners}
-        onClear={() => { setCertSearch(''); setCertTypeFilter('all'); setCertStatusFilter('all'); desk.clearFilters(); }} />
-
-      {/* 19 Nov 2026: who finished paying — counted by the server over every request. */}
-      <div className="flex flex-wrap items-center gap-2">
+        onClear={() => { setCertSearch(''); setCertTypeFilter('all'); setCertStatusFilter('all'); desk.clearFilters(); }}>
+        {/* 19 Nov 2026: who finished paying — counted by the server over every request; in the filters' own row (29 Nov). */}
         {([['fee', 'خلص فلوس الشهادة', desk.finished.fee], ['both', 'خلص الشهادة والكورس', desk.finished.both]] as const).map(([key, label, count]) => (
           <button key={key} type="button" onClick={() => desk.setDoneFilter(desk.doneFilter === key ? '' : key)} aria-pressed={desk.doneFilter === key}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${desk.doneFilter === key ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}`}>
+            className={`rounded-lg border whitespace-nowrap px-2 py-1.5 text-[11px] font-bold transition ${desk.doneFilter === key ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}`}>
             ✓ {label} ({count.toLocaleString('ar-EG-u-nu-latn')})
           </button>
         ))}
-      </div>
+      </CertRequestFilters>
 
       <SelectionExportBar picker={picker} shown={rows.length} onDownload={downloadExcel} notify={notify} />
 
       {loading && !rows.length ? (
         <div className="py-16 text-center text-gray-400"><Loader2 size={20} className="mx-auto animate-spin" /></div>
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 ? (sheet && sheet.total > 0 ? null :
         <div className="py-10 text-center text-gray-400">
           <Star size={30} className="mx-auto mb-2 text-gray-200" />
           <p>{filtered ? 'لا توجد نتائج مطابقة للفلتر' : 'مفيش طلبات في التاب ده'}</p>
@@ -178,8 +206,8 @@ export default function ExternalCertificatesDesk(props: Props) {
           <label className="flex items-center gap-2 px-1 text-[11px] font-bold text-gray-500">
             <input type="checkbox" checked={picker.allSelected} onChange={picker.toggleAll} aria-label="تحديد كل الشهادات المعروضة" /> تحديد كل المعروض
           </label>
-          {rows.map(row => (
-            <CertRequestCard key={row.id} row={row} typeLabel={certCatalog.label(row.type, row.customName)}
+          {rows.map((row, index) => (
+            <CertRequestCard key={row.id} row={row} follows={Boolean(row.subscriberId) && rows[index - 1]?.subscriberId === row.subscriberId} onAddress={() => setAddressing({ kind: 'request', row })} typeLabel={certCatalog.label(row.type, row.customName)}
               chosen={picker.isSelected(row.id)} onToggle={() => picker.toggle(row.id)} busy={busyId === row.id}
               canManage={canManage} canDelete={canDelete} onMove={status => moveRequest(row, status)}
               onComplete={() => setCompleting(row)} onEdit={() => desk.startEdit(row)} onRemove={() => void desk.remove(row)}
@@ -204,8 +232,10 @@ export default function ExternalCertificatesDesk(props: Props) {
               ))}
             </div>
           </div>
-          {sheet.rows.map(row => (
-            <SheetCertCard key={row.id} row={row} busy={sheetBusy === row.id} onMove={status => void moveSheet(row, status)} onLink={() => setLinking(row)}
+          <SelectionExportBar picker={sheetPicker} shown={sheet.rows.length} onDownload={downloadSheet} notify={notify} />
+          {sheet.rows.map((row, index) => (
+            <SheetCertCard key={row.id} row={row} follows={Boolean(row.client) && sheet.rows[index - 1]?.client?.id === row.client?.id}
+              chosen={sheetPicker.isSelected(row.id)} onToggle={() => sheetPicker.toggle(row.id)} onAddress={() => setAddressing({ kind: 'sheet', row })} busy={sheetBusy === row.id} onMove={status => void moveSheet(row, status)} onLink={() => setLinking(row)}
               onContact={() => row.client && setContact({ person: { id: row.client.id, name: row.client.name }, type: 'call' })}
               onWhatsApp={() => row.client && whatsApp({ id: row.client.id, name: row.client.name })} />
           ))}
@@ -213,9 +243,10 @@ export default function ExternalCertificatesDesk(props: Props) {
         </section>
       )}
 
+      {addressing && <ShippingDialog addressOnly row={shippableOf(addressing)} saving={sheetBusy === addressing.row.id} onClose={() => setAddressing(null)} onSave={data => void saveAddress(data)} />}
       {shipping && (
         <ShippingDialog
-          row={shipping.kind === 'request' ? shipping.row : { subscriberName: shipping.row.client?.name || shipping.row.clientName, shippingAddress: shipping.row.shippingAddress || shipping.row.address, governorate: shipping.row.governorate, shippedAt: shipping.row.shippedAt }}
+          row={shippableOf(shipping)}
           saving={shipping.kind === 'request' ? busyId === shipping.row.id : sheetBusy === shipping.row.id} onClose={() => setShipping(null)}
           onSave={async data => {
             const done = shipping.kind === 'request' ? await desk.changeStatus(shipping.row, 'shipped', data) : await moveSheet(shipping.row, 'shipped', data);

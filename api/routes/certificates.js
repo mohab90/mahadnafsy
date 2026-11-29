@@ -31,7 +31,7 @@ const { logFinancialAudit } = require('../lib/finance');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { checkCertificateRequestDetails } = require('../lib/certificateRequestDetails');
 const { EGYPT_GOVERNORATES } = require('../lib/egyptGovernorates');
-const { checkShipping } = require('../lib/certificateShipping');
+const { checkAddress, checkShipping } = require('../lib/certificateShipping');
 const { fillAutoEnglishNamesSoon, nameSource } = require('../lib/englishNameAuto');
 const { recordStatusChange, lastChanges, statusHistory, lastContacts } = require('../lib/certificateStatusChanges');
 // A date the certificate states, as YYYY-MM-DD in Cairo, or null.
@@ -456,7 +456,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
             GROUP BY p.certificate_request_id, p.tenant_id
          ) lp ON lp.certificate_request_id = cr.id AND lp.tenant_id = cr.tenant_id
         WHERE cr.tenant_id=?${req.query.subscriber_id ? ' AND cr.subscriber_id=?' : ''}${extraWhere.length ? ` AND ${extraWhere.join(' AND ')}` : ''}
-        ORDER BY cr.requested_at DESC LIMIT ? OFFSET ?`, [req.tenantId, req.tenantId, ...(req.query.subscriber_id ? [String(req.query.subscriber_id)] : []), ...extraParams, limit, offset]);
+        ORDER BY ${paged ? 'MAX(cr.requested_at) OVER (PARTITION BY COALESCE(cr.subscriber_id, cr.id)) DESC, COALESCE(cr.subscriber_id, cr.id), ' : ''}cr.requested_at DESC LIMIT ? OFFSET ?`, [req.tenantId, req.tenantId, ...(req.query.subscriber_id ? [String(req.query.subscriber_id)] : []), ...extraParams, limit, offset]);
     const pricing = await loadPricing(req.tenantId);
     const agreedPrices = await certificatePrices(pool, { tenantId: req.tenantId, subscriberIds: req.query.subscriber_id ? [String(req.query.subscriber_id)] : (paged ? [...new Set(rows.map(row => row.subscriber_id).filter(Boolean))] : null) });
     // «الكورس اتدفع ✓/✗»: on the newest 300 requests (a figure each costs a few queries), measured the way the clients' tables measure the course.
@@ -553,6 +553,17 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
 // اسم العميل علي الشهاده ويضيف الاسم بالانجليزي … والرقم القومي» (10 Oct 2026):
 // the Arabic name printed on the certificate too, and the collection desk
 // (manage_financial) as well as customer service (manage_certificates).
+// «العنوان والمحافظة», kept on the request before it is shipped: «في الشحن» then asks for nothing (29 Nov 2026).
+router.patch('/api/admin/certificate-requests/:id/address', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+  try {
+    const checked = checkAddress(req.body, dateOnlyInTimeZone());
+    if (!checked.ok) return res.status(400).json({ error: checked.error, code: checked.code });
+    const [result] = await pool.query('UPDATE certificate_requests SET shipping_address=?, shipping_governorate=? WHERE id=? AND tenant_id=?', [checked.address, checked.governorate, req.params.id, req.tenantId]);
+    if (!result.affectedRows) return res.status(404).json({ error: 'Not found' });
+    res.json({ ok: true });
+  } catch (error) { logger.error('[certificate-requests/address]', error.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
 router.put('/api/admin/certificate-requests/:id/client-data', requireAuth, requireAdminOrStaff, requireCertificateDataWriter, async (req, res) => {
   const conn = await pool.getConnection();
   try {

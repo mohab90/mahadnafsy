@@ -8,6 +8,7 @@
  *
  *   GET   /api/admin/warehouse-certificates?statuses=&sheet=&match=&q=&page=   the list (statuses: the tab's)
  *   PATCH /api/admin/warehouse-certificates/:id/status   { status, shipping }   a button
+ *   PATCH /api/admin/warehouse-certificates/:id/address  { address, governorate }  kept before it is shipped
  *   PATCH /api/admin/warehouse-certificates/:id/link     { subscriberId|null }  «ربط بعميل» (null unties)
  *   GET   /api/admin/warehouse-certificates/client-search?q=                    the clients a link can pick
  */
@@ -15,7 +16,7 @@ const express = require('express');
 const logger = require('../lib/logger');
 const { pool } = require('../lib/db');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
-const { checkShipping } = require('../lib/certificateShipping');
+const { checkAddress, checkShipping } = require('../lib/certificateShipping');
 const { dateOnlyInTimeZone } = require('../lib/dates');
 const { matchingSpellings } = require('../lib/phoneNumber');
 const { actorName } = require('../lib/clientHistory');
@@ -60,7 +61,7 @@ router.get('/api/admin/warehouse-certificates', ...desk, async (req, res) => {
     const [rows] = await pool.query(
       `SELECT w.*, s.name AS client_record_name, s.client_code, s.phone AS client_phone, s.branch AS client_branch, l.name AS lead_name
          ${from} WHERE ${where.join(' AND ')}
-        ORDER BY FIELD(w.sheet, 'INTERNATIONAL', 'LOCAL'), w.sheet_row LIMIT ? OFFSET ?`, [...params, limit, (page - 1) * limit]);
+        ORDER BY FIELD(w.sheet, 'INTERNATIONAL', 'LOCAL'), MIN(w.sheet_row) OVER (PARTITION BY w.sheet, COALESCE(w.subscriber_id, w.id)), COALESCE(w.subscriber_id, w.id), w.sheet_row LIMIT ? OFFSET ?`, [...params, limit, (page - 1) * limit]);
     // The chips count over the search, the sheet and the tab, not over the chosen result, so every chip says what clicking it would show.
     const [byMatch] = await pool.query(`SELECT w.match_status, COUNT(*) AS n ${from} WHERE ${base.join(' AND ')} GROUP BY w.match_status`, baseParams);
     const [bySheet] = await pool.query('SELECT sheet, COUNT(*) AS n, MAX(imported_at) AS imported_at FROM warehouse_sheet_certificates WHERE tenant_id = ? GROUP BY sheet', [req.tenantId]);
@@ -126,6 +127,18 @@ router.patch('/api/admin/warehouse-certificates/:id/status', ...desk, async (req
     logger.error('[warehouse-certificates/status]', e.message);
     res.status(500).json({ error: 'Internal server error' });
   } finally { if (conn) conn.release(); }
+});
+
+// «العنوان والمحافظة», kept before it is shipped: «في الشحن» then asks for nothing.
+router.patch('/api/admin/warehouse-certificates/:id/address', ...desk, async (req, res) => {
+  try {
+    const checked = checkAddress(req.body, dateOnlyInTimeZone());
+    if (!checked.ok) return res.status(400).json({ error: checked.error, code: checked.code });
+    const [result] = await pool.query('UPDATE warehouse_sheet_certificates SET shipping_address = ?, shipping_governorate = ? WHERE id = ? AND tenant_id = ?',
+      [checked.address, checked.governorate, req.params.id, req.tenantId]);
+    if (!result.affectedRows) return res.status(404).json({ error: 'Not found' });
+    res.json({ ok: true });
+  } catch (e) { logger.error('[warehouse-certificates/address]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 // «ربط بعميل»: tie a sheet certificate to a client by hand (a re-import of the sheet keeps it), or untie it with null.

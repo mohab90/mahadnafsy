@@ -2,7 +2,7 @@
 // that move it (each press kept with who and when), the last move with the whole list on demand, the last contact with the client, and the row's actions
 // (تعديل، تواصل، واتساب، دفع).
 import { useState } from 'react';
-import { CreditCard, History, MessageCircle, MessageSquareText, Pencil } from 'lucide-react';
+import { CreditCard, History, MapPin, MessageCircle, MessageSquareText, Pencil } from 'lucide-react';
 import { cairoDateTime } from '../../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { waLink } from '../../../../lib/whatsappLink';
@@ -74,8 +74,8 @@ export function LastContactLine({ contact }: { contact?: LastContact | null }) {
 }
 
 /** تعديل (the managers') · تواصل · واتساب · دفع — «تواصل» and «دفع» open in this page. */
-export function RowActions({ phone, onEdit, onContact, onWhatsApp, onPay, payLabel }: {
-  phone?: string | null; onEdit?: () => void; onContact?: () => void; onWhatsApp?: () => void; onPay?: () => void; payLabel?: string;
+export function RowActions({ phone, onEdit, onContact, onWhatsApp, onPay, payLabel, onAddress, addressKnown }: {
+  onAddress?: () => void; addressKnown?: boolean; phone?: string | null; onEdit?: () => void; onContact?: () => void; onWhatsApp?: () => void; onPay?: () => void; payLabel?: string;
 }) {
   const button = 'flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition';
   const whatsapp = phone ? waLink(phone) : '';
@@ -84,6 +84,7 @@ export function RowActions({ phone, onEdit, onContact, onWhatsApp, onPay, payLab
       {onEdit && <button type="button" onClick={onEdit} className={`${button} border-indigo-200 text-indigo-700 hover:bg-indigo-50`}><Pencil size={11} /> تعديل</button>}
       {onContact && <button type="button" onClick={onContact} data-testid="cert-contact" className={`${button} border-sky-200 text-sky-700 hover:bg-sky-50`}><MessageSquareText size={11} /> تواصل</button>}
       {whatsapp && <a href={whatsapp} target="_blank" rel="noreferrer" onClick={onWhatsApp} data-testid="cert-whatsapp" className={`${button} border-green-200 text-green-700 hover:bg-green-50`}><MessageCircle size={11} /> واتساب</a>}
+      {onAddress && <button type="button" onClick={onAddress} data-testid="cert-address" className={`${button} ${addressKnown ? 'border-cyan-300 bg-cyan-50 text-cyan-800' : 'border-gray-300 text-gray-600'} hover:bg-cyan-100`}><MapPin size={11} /> {addressKnown ? 'العنوان ✓' : 'العنوان والمحافظة'}</button>}
       {onPay && <button type="button" onClick={onPay} data-testid="cert-pay" className={`${button} border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700`}><CreditCard size={11} /> {payLabel || 'دفع'}</button>}
     </div>
   );

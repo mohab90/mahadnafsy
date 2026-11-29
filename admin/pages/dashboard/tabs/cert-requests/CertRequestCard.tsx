@@ -7,6 +7,7 @@ import { cairoDay } from '../../../../../shared/cairoDate';
 import { API_BASE } from '../../../../lib/api/base';
 import { missingCertData } from '../CertDataModal';
 import { EnglishNameSourceBadge } from '../../../../components/EnglishNameSourceBadge';
+import { hasAddress } from './ShippingDialog';
 import { LastContactLine, MoveButtons, RowActions, StatusChangeLine } from './CertDeskParts';
 import { branchName, cardFigures, NATIONALITIES, num, photoViewUrl, statusMetaOf, UNPAID, type CertRow, type CertStatus } from './certRequestModel';
 
@@ -20,12 +21,14 @@ type Props = {
   /** A button: «في الشحن» opens the dialog that takes the address and the governorate, the others move it at once. */
   onMove: (status: CertStatus) => void;
   onComplete: () => void; onEdit: () => void; onRemove: () => void;
-  onContact: () => void; onWhatsApp: () => void; onPay: () => void;
+  onContact: () => void; onWhatsApp: () => void; onPay: () => void; onAddress: () => void;
+  /** Not the first of this client's certificates: the name is above, once. */
+  follows: boolean;
 };
 
 const PHOTOS = [['personal', 'الصورة الشخصية'], ['id', 'صورة الهوية'], ['qualification', 'صورة المؤهل']] as const;
 
-export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canManage, canDelete, onMove, onComplete, onEdit, onRemove, onContact, onWhatsApp, onPay }: Props) {
+export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canManage, canDelete, onMove, onComplete, onEdit, onRemove, onContact, onWhatsApp, onPay, onAddress, follows }: Props) {
   const navigate = useNavigate();
   const meta = statusMetaOf(row);
   const missing = missingCertData(row);
@@ -34,11 +37,11 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
   const openClient = () => { if (row.subscriberId) navigate(`/client/${row.clientCode || row.subscriberId}`); };
   const onFile = { personal: row.personalPhotoUrl, id: row.idPhotoUrl, qualification: row.qualificationPhotoUrl };
   return (
-    <div className={`rounded-2xl border text-xs shadow-sm ${chosen ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white'} hover:border-amber-200`} data-testid="cert-row">
+    <div className={`rounded-2xl border text-xs shadow-sm ${follows ? 'ms-6 ' : ''}${chosen ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white'} hover:border-amber-200`} data-testid="cert-row">
       {/* The client and what can be done with them */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-100 px-3 py-2">
         <input type="checkbox" checked={chosen} onChange={onToggle} aria-label={`تحديد شهادة ${row.subscriberName}`} />
-        <div className="min-w-0">
+        {follows ? <span className="text-[11px] font-bold text-gray-400">↳ شهادة تانية لنفس العميل</span> : <div className="min-w-0">
           <button type="button" onClick={openClient} disabled={!row.subscriberId} data-testid="cert-client-name"
             className="truncate text-right text-sm font-extrabold text-gray-900 hover:text-primary-700 hover:underline disabled:no-underline">{row.subscriberName || '—'}</button>
           <div className="flex flex-wrap items-center gap-1 text-[10px]">
@@ -47,11 +50,12 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
             <span className="rounded bg-teal-50 px-1.5 font-bold text-teal-700">{branchName(row.branch)}</span>
             {row.ownerName && <span className="rounded bg-indigo-50 px-1.5 font-bold text-indigo-700">{row.ownerName}</span>}
           </div>
-        </div>
+        </div>}
         <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${meta.badge}`} data-testid="cert-status">{meta.label}</span>
         <div className="ms-auto flex items-center gap-1">
           <RowActions phone={row.subscriberPhone} onEdit={canManage ? onEdit : undefined} onContact={row.subscriberId ? onContact : undefined}
-            onWhatsApp={onWhatsApp} onPay={row.subscriberId ? onPay : undefined} payLabel={row.remaining ? `دفع ${num(row.remaining)}` : 'دفع'} />
+            onWhatsApp={onWhatsApp} onPay={row.subscriberId ? onPay : undefined} payLabel={row.remaining ? `دفع ${num(row.remaining)}` : 'دفع'}
+            onAddress={onAddress} addressKnown={hasAddress(row)} />
           {canManage && canDelete && (
             <button onClick={onRemove} disabled={busy} title="حذف الشهادة (للمديرين)" aria-label="حذف الشهادة"
               className="rounded-lg p-1.5 text-red-500 transition hover:bg-red-50 hover:text-red-700"><Trash2 size={14} /></button>
@@ -131,7 +135,7 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
       </div>
 
       <div className="space-y-1.5 px-3 pb-3">
-        <LastContactLine contact={row.lastContact} />
+        {!follows && <LastContactLine contact={row.lastContact} />}
         {row.adminNote && <p className="rounded-lg bg-gray-50 px-2.5 py-1.5 text-[11px] leading-relaxed text-gray-600"><b className="text-gray-500">ملاحظات: </b>{row.adminNote}</p>}
       </div>
     </div>

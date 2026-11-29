@@ -14,7 +14,8 @@ test('every certificate row carries the five buttons that move it — «في ا�
   assert.match(parts, /data-testid=\{`cert-move-\$\{button\.status\}`\}/);
   for (const file of ['CertRequestCard.tsx', 'SheetCertCard.tsx']) assert.match(read(TABS + '/cert-requests/' + file), /<MoveButtons status=\{row\.status\} busy=\{busy\} onMove=\{onMove\} \/>/, file);
   const desk = read(TABS + '/cert-requests/ExternalCertificatesDesk.tsx');
-  assert.match(desk, /if \(status === 'shipped'\) setShipping\(\{ kind: 'request', row \}\)/, '«في الشحن» asks for the address first');
+  assert.match(desk, /if \(status === 'shipped' && !hasAddress\(row\)\) setShipping\(\{ kind: 'request', row \}\)/, '«في الشحن» asks for the address when the certificate has none');
+  assert.match(desk, /status === 'shipped' && !data && !hasAddress\(row\)/, 'and so does a warehouse certificate');
   const dialog = read(TABS + '/cert-requests/ShippingDialog.tsx');
   assert.match(dialog, /عنوان العميل بالتفصيل \*/);
   assert.match(dialog, /المحافظة \*/);

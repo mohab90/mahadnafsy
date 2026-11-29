@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { hasAddress } from './ShippingDialog';
 import { LastContactLine, MoveButtons, RowActions, StatusChangeLine } from './CertDeskParts';
 import { STATUS_META, type CertStatus, type LastContact, type StatusChange } from './certRequestModel';
 
@@ -19,16 +20,17 @@ export type SheetCert = {
 };
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
-export function SheetCertCard({ row, busy, onMove, onLink, onContact, onWhatsApp }: {
-  row: SheetCert; busy: boolean; onMove: (status: CertStatus) => void; onLink: () => void; onContact: () => void; onWhatsApp: () => void;
+export function SheetCertCard({ row, busy, onMove, onLink, onContact, onWhatsApp, onAddress, chosen, onToggle, follows }: {
+  onAddress: () => void; chosen: boolean; onToggle: () => void; /** Not the first of this client's certificates. */ follows: boolean; row: SheetCert; busy: boolean; onMove: (status: CertStatus) => void; onLink: () => void; onContact: () => void; onWhatsApp: () => void;
 }) {
   const navigate = useNavigate();
   const client = row.client;
   const meta = STATUS_META[row.status] || STATUS_META.in_warehouse;
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white text-xs shadow-sm hover:border-amber-200" data-testid="sheet-cert-row">
+    <div className={`rounded-2xl border text-xs shadow-sm hover:border-amber-200 ${follows ? 'ms-6 ' : ''}${chosen ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white'}`} data-testid="sheet-cert-row">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-100 px-3 py-2">
-        <div className="min-w-0">
+        <input type="checkbox" checked={chosen} onChange={onToggle} aria-label={`تحديد شهادة ${client?.name || row.clientName}`} />
+        {follows ? <span className="text-[11px] font-bold text-gray-400">↳ شهادة تانية لنفس العميل</span> : <div className="min-w-0">
           {client ? (
             <button type="button" onClick={() => navigate(`/client/${client.clientCode || client.id}`)} data-testid="cert-client-name"
               className="truncate text-right text-sm font-extrabold text-gray-900 hover:text-primary-700 hover:underline">{client.name}</button>
@@ -40,14 +42,14 @@ export function SheetCertCard({ row, busy, onMove, onLink, onContact, onWhatsApp
             {client?.clientCode && <span className="rounded bg-gray-100 px-1.5 font-bold text-gray-500" dir="ltr">{client.clientCode}</span>}
             {!client && <span className="rounded bg-rose-100 px-1.5 font-bold text-rose-700">مش مربوطة بعميل على السيستم</span>}
           </div>
-        </div>
+        </div>}
         <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${meta.badge}`}>{meta.label}</span>
         <div className="ms-auto flex items-center gap-1">
           {!client && (
             <button type="button" onClick={onLink} data-testid="sheet-link-client"
               className="flex items-center gap-1 rounded-lg border border-amber-400 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"><Link2 size={11} /> ربط بعميل</button>
           )}
-          {client && <RowActions phone={client.phone} onContact={onContact} onWhatsApp={onWhatsApp} />}
+          <RowActions phone={client?.phone} onContact={client ? onContact : undefined} onWhatsApp={onWhatsApp} onAddress={onAddress} addressKnown={hasAddress(row)} />
         </div>
       </div>
       <div className="grid gap-3 p-3 md:grid-cols-2 xl:grid-cols-[1.7fr_0.9fr_1.4fr]">
@@ -69,7 +71,7 @@ export function SheetCertCard({ row, busy, onMove, onLink, onContact, onWhatsApp
           <StatusChangeLine kind="sheet" id={row.id} last={row.lastChange} />
         </div>
       </div>
-      {client && <div className="px-3 pb-3"><LastContactLine contact={row.lastContact} /></div>}
+      {client && !follows && <div className="px-3 pb-3"><LastContactLine contact={row.lastContact} /></div>}
     </div>
   );
 }

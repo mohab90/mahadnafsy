@@ -1,4 +1,5 @@
 // The certificates desk's filter row: search, type, status (the tab's own, with the server's counts), branch, owner, and «مسح». («كل جهات التحصيل» went, 29 Nov 2026.)
+import type { ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
 import { MultiSelectDropdown } from '../leads/LeadInputs';
 import { branchName, filterOfTypes, hasActiveFilters, typesOfFilter, type CertStatus, type PayState } from './certRequestModel';
@@ -16,6 +17,8 @@ type Props = {
   branch: string; onBranch: (value: string) => void; branches: string[];
   owner: string; onOwner: (value: string) => void; owners: string[];
   onClear: () => void;
+  /** More of the same row: the two «خلص» buttons. */
+  children?: ReactNode;
 };
 
 export function CertRequestFilters(p: Props) {
@@ -43,6 +46,7 @@ export function CertRequestFilters(p: Props) {
         <option value="">كل المسئولين</option>
         {p.owners.map(owner => <option key={owner} value={owner}>{owner}</option>)}
       </select>
+      {p.children}
       {hasFilters && (
         <button onClick={p.onClear} className="text-[11px] font-bold px-2 py-1.5 rounded-lg bg-gray-100 text-gray-600 flex items-center gap-1 whitespace-nowrap">
           <X size={11} /> مسح

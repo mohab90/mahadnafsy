@@ -4,6 +4,7 @@ import { BarChart3, Bot, Check, CheckCheck, FileText, Hand, IdCard, Inbox, Loade
 import { VoiceNoteButton } from '../../../../components/VoiceNoteButton';
 import { useWaAttachment } from './web/useWaAttachment';
 import { ATTACH_ACCEPT } from './web/waTypes';
+import { InboxActions } from './InboxActions';
 import { InboxVisibilitySettings } from './InboxVisibilitySettings';
 import { ContactPanel, InboxStatsPanel, LabelEditor, QuickRepliesManager, QuickReplyPicker, fillReply, useQuickReplies, waitingFor, type QuickReply } from './inboxExtras';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
@@ -31,6 +32,8 @@ type Thread = {
   display_name: string;
   /** How a reply goes out now: a plain text, a human-agent text (Messenger/Instagram 24 h – 7 days), a WhatsApp template, or nothing. */
   replyMode: 'text' | 'human_agent' | 'template' | 'closed';
+  /** Only wrote so far: neither a client nor a lead anybody works. */
+  unadded: boolean;
 };
 type Note = { id: string; body: string; date: string; staff_name: string | null };
 type Message = {
@@ -409,6 +412,7 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
                       className="flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-600 hover:bg-gray-50"><Lock size={13} /> قفل</button>
                   : <button type="button" onClick={() => act('status', { status: 'open' }, 'اتفتحت')}
                       className="flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-600 hover:bg-gray-50"><RotateCcw size={13} /> فتح</button>}
+                <InboxActions key={active.id} thread={active} notify={notify} onProfile={id => navigate(`/client/${id}`)} onChanged={() => { void loadThread(); void loadThreads(); }} />
                 <div className="w-full">
                   <LabelEditor threadId={active.id} labels={active.labels || []} known={knownLabels.map(l => l.label)} notify={notify}
                     onSaved={labels => { setActive({ ...active, labels }); void loadThreads(); }} />

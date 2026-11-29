@@ -29,4 +29,9 @@ function checkShipping(typed = {}, stored = {}, today) {
   return { ok: true, address, governorate, sentOn };
 }
 
-module.exports = { checkShipping };
+/** The address and the governorate alone, kept on a certificate before it is shipped («العنوان والمحافظة», 29 Nov 2026), under the same rule. */
+function checkAddress(typed = {}, today) {
+  return checkShipping({ address: typed.address, governorate: typed.governorate }, {}, today);
+}
+
+module.exports = { checkAddress, checkShipping };
