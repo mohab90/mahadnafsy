@@ -115,7 +115,10 @@ async function main() {
     console.log(`\nللمراجعة: ${review.length} سطر في ${file}`);
     if (!map.size) {
       console.log('\nاللايفات على السيستم:');
-      for (const live of lives.slice(0, 60)) console.log(`  ${live.id} | ${live.day} | ${live.status} | ${live.title} | ${live.courses || ''}`);
+      const [courses] = await db.query("SELECT id, COALESCE(NULLIF(title_ar, ''), title) AS title FROM courses WHERE tenant_id=?", [TENANT]);
+      const titles = new Map(courses.map(course => [String(course.id), course.title]));
+      const coursesOf = live => { try { return (JSON.parse(live.courses || '[]') || []).map(id => titles.get(String(id)) || id).join('، '); } catch { return ''; } };
+      for (const live of lives) console.log(`  ${live.id} | ${live.day} | ${live.status} | ${live.title} | ${coursesOf(live) || 'كل المشتركين'}`);
     }
     if (!APPLY) { console.log('\nتقرير بس — مفيش حاجة اتكتبت.'); return; }
     await db.beginTransaction();
