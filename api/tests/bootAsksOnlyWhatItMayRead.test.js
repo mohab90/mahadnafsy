@@ -84,7 +84,7 @@ test('a list a permission opens is asked for when the account holds it', () => {
 test('content goes straight to the public copy for everyone but an admin', () => {
   
   const getter = client.slice(client.indexOf('getContent:'), client.indexOf('getDiscounts:'));
-  assert.ok(getter.includes("apiFetch<AR>('/content')"), 'the public copy is the fallback');
+  assert.ok(getter.includes('publicContent()') && client.includes("apiFetch<AR>('/content')"), 'the public copy is the fallback');
 });
 
 test('the management messages bell shows only for those who can read it', () => {

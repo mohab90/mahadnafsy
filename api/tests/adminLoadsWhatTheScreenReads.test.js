@@ -28,13 +28,13 @@ const codeOnly = source => source
 function loadLists() {
   const strip = rel => require('node:module').stripTypeScriptTypes(read(rel))
     .replace(/^import .*$/gm, '').replace(/^export /gm, '');
-  const js = strip('admin/context/site-data-hooks/siteLists.ts') + strip('admin/pages/dashboard/tabSiteLists.ts');
+  const js = strip('admin/context/site-data-hooks/siteLists.ts') + strip('admin/pages/dashboard/tabPermissionMap.ts') + strip('admin/pages/dashboard/tabSiteLists.ts');
   const box = { exports: {} };
   // eslint-disable-next-line no-new-func
-  new Function('module', js + '\nmodule.exports = { SITE_LISTS, SITE_LIST_KEYS, listOfKey, tabSiteLists, listsForTab };')(box);
+  new Function('module', js + '\nmodule.exports = { SITE_LISTS, SITE_LIST_KEYS, listOfKey, tabSiteLists, listsForTab, TAB_PERMISSION_MAP };')(box);
   return box.exports;
 }
-const { SITE_LISTS, SITE_LIST_KEYS, listOfKey, tabSiteLists, listsForTab } = loadLists();
+const { SITE_LISTS, SITE_LIST_KEYS, listOfKey, tabSiteLists, listsForTab, TAB_PERMISSION_MAP } = loadLists();
 
 /** The context keys a module reads from any of the site-data hooks. */
 function contextKeys(source) {
@@ -108,8 +108,12 @@ function closure(entries) {
   return [...seen].map(file => path.relative(ROOT, file).split(path.sep).join('/'));
 }
 
-test('a screen nobody has read through gets every list, as it had before', () => {
-  assert.deepEqual([...listsForTab('no_such_screen')], [...SITE_LISTS]);
+test('a screen nobody has read through gets every list, as it had before; a key that is no screen gets none', () => {
+  const unread = Object.keys(TAB_PERMISSION_MAP).find(tab => !Object.prototype.hasOwnProperty.call(tabSiteLists, tab) && !tab.startsWith('tagamoa_'));
+  assert.ok(unread, 'a screen not read through yet');
+  assert.deepEqual([...listsForTab(unread)], [...SITE_LISTS]);
+  // 29 Nov 2026: an old address on its way to the screen it redirects to loaded every list first.
+  for (const old of ['no_such_screen', 'overview', 'kpi_dashboard', 'management_reports', 'waitlist']) assert.deepEqual([...listsForTab(old)], [], old);
   // Read through since: the heaviest screens open on their own lists.
   // The client screens and the CRM page from the server for every account, the administration included: neither
   // asks for the clients or the leads any more (staffListTabs.ts, LeadsTab.tsx).
