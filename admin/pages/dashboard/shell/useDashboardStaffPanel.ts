@@ -56,7 +56,8 @@ export function useDashboardStaffPanel({ isAdmin, isOnlineManager, authUser, cur
   // to be the leads loaded on every screen (the 500 newest for an admin, all of them for an employee) to count
   // their follow-ups. Refreshed every two minutes and after a write anywhere (crmChanged).
   // Only for a role that may see leads: the count is refused (403) to the others.
-  const countsOwnFollowups = !!currentStaff && mayViewLeads;
+  // Not for the owner and the admin (29 Nov 2026): follow-ups are the reps' work, and a count of everyone's on the administration's bell was noise.
+  const countsOwnFollowups = !!currentStaff && mayViewLeads && !isAdmin;
   const dueFollowups = useDueFollowups(countsOwnFollowups);
   // The online manager's badges and panels: the server counts and lists them (useOnlineManagerSummary).
   const onlineManagerSummary = useOnlineManagerSummary(isOnlineManager);

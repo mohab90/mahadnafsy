@@ -24830,7 +24830,7 @@
      "admin/pages/dashboard/shell/useTableLayouts.ts"
     ],
     "must": {
-     "source": "const countsOwnFollowups = !!currentStaff && mayViewLeads;",
+     "source": "const countsOwnFollowups = !!currentStaff && mayViewLeads && !isAdmin;",
      "flags": ""
     }
    }

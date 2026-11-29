@@ -10,7 +10,7 @@
 const { pool } = require('./db');
 const logger = require('./logger').child({ lib: 'staff-push' });
 const { sendPushNotification } = require('./push');
-const { TYPE_AUDIENCE, inAudience } = require('./notificationAudience');
+const { TYPE_AUDIENCE, ADMINISTRATION_TYPES, isAdministration, inAudience } = require('./notificationAudience');
 
 const parse = value => (typeof value === 'string' ? JSON.parse(value) : value);
 
@@ -24,7 +24,8 @@ async function pushToStaff({ tenantId, type, title, message, recipientStaffId = 
   const audience = TYPE_AUDIENCE[type];
   const targets = rows.filter(row => {
     if (recipientStaffId) return row.staff_id === recipientStaffId;
-    if (row.is_admin) return true;
+    // The administration's phones get the same short list its bell shows, not everything it holds the permission for.
+    if (row.is_admin || isAdministration(row)) return ADMINISTRATION_TYPES.includes(type);
     if (!row.staff_id) return false;
     return !audience || inAudience({ role: row.role, permissions_json: row.permissions_json, tenant_id: row.tenant_id }, audience);
   });

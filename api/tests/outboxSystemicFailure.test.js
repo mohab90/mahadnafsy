@@ -15,8 +15,6 @@ const { isSystemicFailure } = require('../lib/outbox');
 test('channel-level faults are recognised as systemic', () => {
   const channelFaults = [
     'Invalid login: 535 5.7.8 Error: authentication failed: (reason unavailable)',
-    'daily_limit_reached',
-    'category_disabled',
     'connect ETIMEDOUT 172.65.255.143:465',
     'connect ENETUNREACH 2606:4700:90:0:f225:a1af:129b:4ba1:465',
     'Connection timeout',
@@ -24,6 +22,20 @@ test('channel-level faults are recognised as systemic', () => {
   for (const fault of channelFaults) {
     assert.strictEqual(isSystemicFailure(fault), true, `should be systemic: ${fault}`);
   }
+});
+
+// 29 Nov 2026: «اشعار بيقولي قناة الواتساب مقفولة وهي مش مقفولة». A kind of message kept shut on purpose and a spent daily budget are not an outage.
+test('a message kind kept shut and a spent daily budget are not the channel being down', () => {
+  for (const fault of ['category_disabled', 'daily_limit_reached']) {
+    assert.strictEqual(isSystemicFailure(fault), false, `must not read as an outage: ${fault}`);
+  }
+});
+
+test('a shut message kind is announced to nobody, and an outage only while the channel delivers nothing', () => {
+  const source = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'outbox.js'), 'utf8');
+  assert.ok(source.includes('category_disabled|إرسال هذا النوع من الرسائل موقوف/.test(String(e.message || e))'), 'a shut kind is not announced');
+  assert.ok(source.includes('systemic && (await channelDeliveredLately(row.tenant_id, row.channel)'));
+  assert.ok(source.includes('if (!systemic && !staffId) return;'), 'a fault of no channel and no owner reaches no bell');
 });
 
 test('faults belonging to one recipient are not systemic', () => {

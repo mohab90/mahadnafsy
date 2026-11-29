@@ -6,7 +6,7 @@ const router = express.Router();
 const { pool } = require('../lib/db');
 const { ensureNotificationsTable } = require('../lib/notification');
 const { requireAuth, requireAdminOrStaff, requirePermission, requirePermissionOrOwnRows } = require('../middleware/auth');
-const { visibleBroadcastTypes, TYPE_AUDIENCE } = require('../lib/notificationAudience');
+const { visibleBroadcastTypes, TYPE_AUDIENCE, ADMINISTRATION_TYPES, isAdministration } = require('../lib/notificationAudience');
 const { PHYSICAL_BRANCH_KEYS, boundBranch } = require('../lib/physicalBranches');
 
 const viewerKey = req => req.staffRecord?.id
@@ -25,8 +25,14 @@ const WINDOW_SQL = ' AND n.created_at >= NOW() - INTERVAL 30 DAY';
  * and what it holds is decided per row.
  */
 const visibilitySql = req => {
-  if (req.isSuperAdmin) return { sql: '', params: [] };
   const staffId = req.staffRecord?.id || '';
+  // The owner and the admin: only what needs a decision or a repair, whoever it was addressed to — not every rep's follow-ups and messages (lib/notificationAudience.js).
+  if (req.isSuperAdmin || isAdministration(req.staffRecord)) {
+    return {
+      sql: ` AND n.type IN (${ADMINISTRATION_TYPES.map(() => '?').join(',')}) AND (n.recipient_staff_id IS NULL OR n.recipient_staff_id=?)`,
+      params: [...ADMINISTRATION_TYPES, staffId],
+    };
+  }
   const allowedTypes = visibleBroadcastTypes(req.staffRecord);
   const restricted = Object.keys(TYPE_AUDIENCE);
 

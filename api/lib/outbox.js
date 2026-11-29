@@ -74,12 +74,16 @@ async function enqueue({ channel, recipient, subject, payload, tenantId = DEFAUL
 // One notice per channel per hour says the same thing and leaves the inbox
 // usable. Per-recipient faults are excluded on purpose: an invalid number is
 // one customer to fix, and the rep who owns them should still hear about it.
+//
+// 29 Nov 2026, the owner: «اشعار بيقولي قناة الواتساب مقفولة وهي مش مقفولة». «category_disabled» (a kind of message the owner keeps shut on purpose) and
+// «daily_limit_reached» (the number's daily budget is spent) were counted as the channel being down, so a closed message kind announced «قناة واتساب متوقفة»
+// while every other message went through. Neither is an outage: the first is a decision and is announced to nobody, the second reaches the rep like any
+// undelivered message. An outage is credentials refused or the provider unreachable — and only while nothing else on that channel has gone through lately.
 const SYSTEMIC_FAILURE = [
   /authentication failed|Invalid login|535/i,
-  /daily_limit_reached/i,
-  /category_disabled/i,
   /ETIMEDOUT|ENETUNREACH|ECONNREFUSED|Connection timeout/i,
 ];
+const OUTAGE_NOTICE_HOURS = 12;
 
 function isSystemicFailure(message) {
   const text = String(message || '');
@@ -92,7 +96,7 @@ async function channelAlreadyAnnounced(tenantId, channel) {
     // notice silenced every other tenant's for the hour.
     const [[recent]] = await pool.query(
       `SELECT id FROM notifications
-        WHERE tenant_id=? AND type=? AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)
+        WHERE tenant_id=? AND type=? AND created_at > DATE_SUB(NOW(), INTERVAL ${OUTAGE_NOTICE_HOURS} HOUR)
           AND data_json LIKE ? LIMIT 1`,
       [tenantId, 'delivery_failed', `%"channelOutage":"${channel}"%`]
     );
@@ -103,13 +107,26 @@ async function channelAlreadyAnnounced(tenantId, channel) {
     return false;
   }
 }
+/** A message on this channel went through in the last half hour: whatever failed, the channel is not down. */
+async function channelDeliveredLately(tenantId, channel) {
+  try {
+    const [[recent]] = await pool.query(
+      `SELECT id FROM message_outbox
+        WHERE tenant_id=? AND channel=? AND status='sent' AND sent_at > DATE_SUB(NOW(), INTERVAL 30 MINUTE) LIMIT 1`,
+      [tenantId, channel]);
+    return !!recent;
+  } catch (lookupError) {
+    logger.warn('[outbox] channel health lookup failed', lookupError.message);
+    return false;
+  }
+}
 async function announceDeadLetter(row, error) {
   if (row.ref_type === 'whatsapp_campaign' || row.ref_type === 'email_campaign' || row.ref_type === 'sms_campaign') {
     return;
   }
   // A channel-level fault is announced once an hour, not once per message.
   const systemic = isSystemicFailure(error?.message || error);
-  if (systemic && await channelAlreadyAnnounced(row.tenant_id, row.channel)) return;
+  if (systemic && (await channelDeliveredLately(row.tenant_id, row.channel) || await channelAlreadyAnnounced(row.tenant_id, row.channel))) return;
   const { createNotification } = require('./notification');
   const recipient = String(row.recipient || '').slice(0, 40);
 
@@ -142,6 +159,9 @@ async function announceDeadLetter(row, error) {
     // Identifying the owner is a nicety; the notification itself is the point.
     logger.warn('[outbox] dead-letter owner lookup failed', lookupError.message);
   }
+
+  // A message nobody owns and the channel is not at fault for: «صحة الرسايل» lists it; a notice to everyone would only reach the administration, which has no use for it.
+  if (!systemic && !staffId) return;
 
   const channelLabel = row.channel === 'email' ? 'إيميل'
     : row.channel === 'messenger' ? 'ماسنجر' : 'واتساب';
@@ -342,7 +362,8 @@ async function deliver(m, senders, workerId) {
     if (dead) {
       const optedOut = isOptOutRefusal(e.message || e);
       await finalizeCampaign(m, false, true, optedOut ? { skipReason: 'ألغى الاشتراك' } : {});
-      if (!optedOut) {
+      // A kind of message the owner keeps shut is a decision, not a fault: nobody is told it «لم تصل».
+      if (!optedOut && !/category_disabled|إرسال هذا النوع من الرسائل موقوف/.test(String(e.message || e))) {
         await announceDeadLetter(m, e).catch(error =>
           logger.warn('[outbox] dead-letter notice failed', error.message));
       }

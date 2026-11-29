@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const rows = new Map();
 const claimSizes = [];
 const notices = [];
+let clientOwner = null;
 
 function handle(sql, params = []) {
   const flat = String(sql).replace(/\s+/g, ' ').trim();
@@ -53,6 +54,7 @@ function handle(sql, params = []) {
     }
     return [{ affectedRows: ids.length }];
   }
+  if (/FROM subscribers s/.test(flat)) return [clientOwner ? [{ staff_id: clientOwner, name: 'منى' }] : []];
   return [[]];
 }
 
@@ -143,11 +145,26 @@ test('a number that wrote «ستوب» is not retried, and nobody is told the me
   assert.equal(row.last_error, 'opted_out');
   assert.equal(notices.length, 0);
 
-  // A real failure that gives up is still announced.
+  // A real failure that gives up is announced to the employee whose client it is.
+  clientOwner = 'rep-1';
   seed(1, { attempts: outbox.MAX_ATTEMPTS - 1 });
   await outbox.drain({ whatsapp: async () => ({ ok: false, reason: 'invalid_number' }) });
   assert.equal(rows.get('m1').status, 'dead');
   assert.equal(notices.length, 1);
+  assert.equal(notices[0][5], 'rep-1');
+
+  // One nobody owns reaches no bell: the only audience of a notice to everyone is the administration, which hears of channel outages and nothing smaller (29 Nov 2026).
+  clientOwner = null;
+  seed(1, { attempts: outbox.MAX_ATTEMPTS - 1 });
+  await outbox.drain({ whatsapp: async () => ({ ok: false, reason: 'invalid_number' }) });
+  assert.equal(notices.length, 0);
+
+  // A message kind the owner keeps shut is a decision: dead at once, announced to nobody.
+  clientOwner = 'rep-1';
+  seed(1);
+  await outbox.drain({ whatsapp: async () => ({ ok: false, reason: 'category_disabled' }) });
+  assert.equal(rows.get('m1').status, 'dead');
+  assert.equal(notices.length, 0);
 });
 
 test('the claim and the refresh are scoped to the worker that holds the row', () => {

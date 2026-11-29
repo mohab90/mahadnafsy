@@ -1,6 +1,6 @@
 'use strict';
 
-const { hasPermission } = require('../constants/permissions');
+const { hasPermission, FULL_ACCESS_ROLES } = require('../constants/permissions');
 
 // Who a broadcast of each type is for. A notification addressed to a person
 // by name is always theirs; these govern the unaddressed ones, which is where
@@ -54,13 +54,27 @@ const TYPE_AUDIENCE = Object.freeze({
   delivery_failed: { perms: ADMINS },
 });
 
+// «الإشعارات بتاعت الادارة ملهاش لازمة» (29 Nov 2026): the owner and the admin hold every permission, so every type above reached them — a rep's follow-ups,
+// every «رسالة جديدة», every lead handed to somebody else. The administration is told of what needs a decision or a repair, and of nothing else: this
+// list is the whole rule, for the bell and for the phone. Money waiting to be decided (payments, refunds, instalments paid late), staff requests (leave, advances,
+// payouts), a ticket the team escalated, and the system itself failing (an alert, a channel that is really down). A rep's own work — follow-ups, leads, messages,
+// consultations, certificates — stays with the rep and the managers who run them.
+const ADMINISTRATION_TYPES = Object.freeze([
+  'payment', 'refund', 'warning', 'hr', 'payroll',
+  'ticket', 'escalation_critical', 'escalation_repeated', 'installment_late',
+  'system', 'alert', 'delivery_failed',
+]);
+
+/** The owner's and the admin's accounts: the ones that hold everything and so need a list of what they are told. */
+const isAdministration = staff => FULL_ACCESS_ROLES.includes(String(staff?.role || '').toLowerCase());
+
 const inAudience = (staff, audience) =>
   (audience.roles || []).includes(String(staff?.role || '').toLowerCase())
   || audience.perms.some(perm => hasPermission(staff, perm));
 
 /** The broadcast types this employee's bell shows. */
-const visibleBroadcastTypes = staff => Object.entries(TYPE_AUDIENCE)
-  .filter(([, audience]) => inAudience(staff, audience))
-  .map(([type]) => type);
+const visibleBroadcastTypes = staff => (isAdministration(staff)
+  ? [...ADMINISTRATION_TYPES]
+  : Object.entries(TYPE_AUDIENCE).filter(([, audience]) => inAudience(staff, audience)).map(([type]) => type));
 
-module.exports = { TYPE_AUDIENCE, inAudience, visibleBroadcastTypes };
+module.exports = { TYPE_AUDIENCE, ADMINISTRATION_TYPES, isAdministration, inAudience, visibleBroadcastTypes };

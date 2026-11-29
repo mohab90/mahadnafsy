@@ -36,7 +36,9 @@ test('the managers get the team\'s figures, and what has no owner', () => {
   assert.deepEqual(summary.team, { overdue: 2, today: 3 });
   assert.deepEqual(summary.unowned, { overdue: 1, today: 0 });
   assert.equal(teamMessage(summary), '3 النهاردة · 2 متأخرة — الأكتر تأخيرا — منى: 1 — بدون مسئول: 1');
-  assert.ok(visibleBroadcastTypes({ role: 'manager', permissions: ['manage_sales_team'] }).includes('followup_team'));
+  // The sales managers; not the owner and the admin (29 Nov 2026), whose bell holds money and failures only (lib/notificationAudience.js).
+  assert.ok(visibleBroadcastTypes({ role: 'online_manager' }).includes('followup_team'));
+  assert.ok(!visibleBroadcastTypes({ role: 'admin' }).includes('followup_team'));
   assert.ok(!visibleBroadcastTypes({ role: 'reception_daqqi', permissions: [] }).includes('followup_team'));
 });
 
