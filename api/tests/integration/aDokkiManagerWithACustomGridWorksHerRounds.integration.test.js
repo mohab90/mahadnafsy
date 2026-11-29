@@ -70,3 +70,23 @@ test('she asks for a round\'s certificates with the days the course ran', { skip
   });
   assert.equal(asked.status, 200, asked.text);
 });
+
+test('29 Nov 2026: she moves a running round to another day and slot, and marks and reads its attendance', { skip }, async () => {
+  await pool.query(
+    `INSERT INTO daqqi_rounds (id, code, course_id, instructor_name, reception_name, day_of_week, start_date, time_slot, status, tenant_id, branch, room)
+     VALUES ('dr-dg-3', '9303', 'co-dg-1', 'م', '', 'الثلاثاء', DATE_SUB(NOW(), INTERVAL 15 DAY), 'EVENING', 'ACTIVE', ?, 'DAQQI', 'قاعة 4')`, [T]);
+  await pool.query("INSERT INTO daqqi_attendees (round_id, subscriber_id, tenant_id, name, phone, booked_at) VALUES ('dr-dg-3', 'sub-dg-1', ?, 'عميلة 1', '0100', NOW())", [T]);
+  const [[{ d: started }]] = await pool.query("SELECT DATE_FORMAT(start_date, '%Y-%m-%d') AS d FROM daqqi_rounds WHERE id='dr-dg-3'");
+  const moved = await app.call('POST', '/api/admin/daqqi-rounds', {
+    session: nashwa, body: { id: 'dr-dg-3', branch: 'DAQQI', courseId: 'co-dg-1', dayOfWeek: 'الخميس', timeSlot: 'صباحاً', room: 'قاعة 4', status: 'active', startDate: started },
+  });
+  assert.equal(moved.status, 200, moved.text);
+  const [[round]] = await pool.query("SELECT day_of_week FROM daqqi_rounds WHERE id='dr-dg-3'");
+  assert.equal(round.day_of_week, 'الخميس');
+  const mark = await app.call('POST', '/api/admin/daqqi-rounds/dr-dg-3/attendance', { session: nashwa, body: { subscriberId: 'sub-dg-1', sessionNumber: 1 } });
+  assert.equal(mark.status, 201, mark.text);
+  const list = await app.call('GET', '/api/admin/daqqi-rounds/dr-dg-3/attendance', { session: nashwa });
+  assert.equal(list.status, 200, list.text);
+  const undo = await app.call('DELETE', '/api/admin/daqqi-rounds/dr-dg-3/attendance/sub-dg-1/1', { session: nashwa });
+  assert.equal(undo.status, 200, undo.text);
+});
