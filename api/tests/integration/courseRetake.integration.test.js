@@ -17,7 +17,7 @@ const TENANT = 'tenant-retake-it';
 let pool; let planRetake;
 
 const clean = async () => {
-  for (const table of ['payments', 'enrollments', 'subscribers', 'bundle_courses', 'bundles', 'courses']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [TENANT]).catch(() => {});
+  for (const table of ['payments', 'client_item_money', 'daqqi_attendees', 'daqqi_rounds', 'enrollments', 'subscribers', 'bundle_courses', 'bundles', 'courses']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [TENANT]).catch(() => {});
 };
 const pay = (id, amount, expected, status = 'paid') => pool.query(
   `INSERT INTO payments (id, tenant_id, subscriber_id, course_id, date, payment_no, amount, currency, amount_egp, payment_type, payment_method, status, course_expected, is_installment)
@@ -101,4 +101,39 @@ test('a track and a course inside it: refused while the track owes, then half pr
   assert.equal(inside.ok, true, JSON.stringify(inside));
   assert.equal(inside.half, 1000);
   assert.equal(inside.expected, 1000, 'the course had no money of its own: only the retake is owed on it');
+});
+
+// 29 Nov 2026 (Hind Samy: «ماخدش ده قبل كده» about a diploma that is on her file): what the dialog offers is what the server takes — the one rule of what a client
+// holds (lib/clientMoney.js), however it came to be hers.
+const person = async (id, phone) => pool.query('INSERT INTO subscribers (id, tenant_id, name, phone) VALUES (?, ?, ?, ?)', [id, TENANT, id, phone]);
+const ask = (subscriberId, item) => planRetake(pool, { tenantId: TENANT, subscriberId, currency: 'EGP', amount: 1, ...item });
+
+test('a course paid before the system, nothing left of it, is retaken', { skip }, async () => {
+  await person('sub-rt-prior', '1017000003');
+  await pool.query("INSERT INTO client_item_money (tenant_id, subscriber_id, item_key, agreed_price, prior_paid) VALUES (?, 'sub-rt-prior', 'c-rt-1', 3000, 3000)", [TENANT]);
+  const plan = await ask('sub-rt-prior', { courseId: 'c-rt-1' });
+  assert.equal(plan.ok, true, JSON.stringify(plan));
+  assert.equal(plan.expected, 4500);
+});
+
+test('a course inside a track paid before the system is retaken, and so is the track', { skip }, async () => {
+  await person('sub-rt-track', '1017000004');
+  await pool.query("INSERT INTO client_item_money (tenant_id, subscriber_id, item_key, agreed_price, prior_paid) VALUES (?, 'sub-rt-track', 'bundle:b-rt-1', 5000, 5000)", [TENANT]);
+  assert.equal((await ask('sub-rt-track', { courseId: 'c-rt-2' })).ok, true);
+  assert.equal((await ask('sub-rt-track', { bundleId: 'b-rt-1' })).ok, true);
+});
+
+test('a client seated in the course\'s round, and one whose enrolment has run out, took the course', { skip }, async () => {
+  await person('sub-rt-seat', '1017000005'); await person('sub-rt-old', '1017000006');
+  await pool.query("INSERT INTO daqqi_rounds (id, code, course_id, instructor_name, reception_name, day_of_week, start_date, time_slot, status, tenant_id) VALUES ('dr-rt', '9901', 'c-rt-1', 'م', '', 'الأحد', NOW(), 'EVENING', 'FINISHED', ?)", [TENANT]);
+  await pool.query("INSERT INTO daqqi_attendees (round_id, subscriber_id, tenant_id, name, phone, booked_at) VALUES ('dr-rt', 'sub-rt-seat', ?, 'x', '1', NOW())", [TENANT]);
+  await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, status, enrolled_at) VALUES (UUID(), ?, 'sub-rt-old', 'c-rt-1', 'expired', NOW())", [TENANT]);
+  assert.equal((await ask('sub-rt-seat', { courseId: 'c-rt-1' })).ok, true);
+  assert.equal((await ask('sub-rt-old', { courseId: 'c-rt-1' })).ok, true);
+});
+
+test('a course still owing under a price of the client\'s own is refused whatever way it is held', { skip }, async () => {
+  await person('sub-rt-owes', '1017000007');
+  await pool.query("INSERT INTO client_item_money (tenant_id, subscriber_id, item_key, agreed_price, prior_paid) VALUES (?, 'sub-rt-owes', 'c-rt-1', 3000, 1000)", [TENANT]);
+  assert.equal((await ask('sub-rt-owes', { courseId: 'c-rt-1' })).code, 'RETAKE_PREVIOUS_UNPAID');
 });

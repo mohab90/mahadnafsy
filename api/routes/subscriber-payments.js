@@ -28,6 +28,7 @@ const { STOPPED_BRANCH_MESSAGE, disabledBranchKeys } = require('../lib/enabledBr
 const { assertWritable } = require('../lib/periodLock');
 const { agreedPrice, agreedPriceDetail, isItemPaymentType, setAgreedPrice } = require('../lib/agreedPrice');
 const { planRetake } = require('../lib/courseRetake');
+const { openTrackRequest } = require('../lib/trackCertificates');
 const { pickCollectionOfficer, subscriberMarket } = require('../lib/collectionDistribution');
 const { hasPermission } = require('../constants/permissions');
 const { applyCertificatePayment, decideCertificatePrice, setCertificatePrice } = require('../lib/certificatePayments');
@@ -372,7 +373,7 @@ async function recordSubscriberPayment(req, res) {
     if (safeType === 'CERTIFICATE' && !suppliedCertificateRequestId && !certType) {
       return res.status(400).json({ error: 'اختار نوع الشهادة (أو طلب شهادة موجود) قبل تسجيل دفعها', code: 'CERTIFICATE_TYPE_REQUIRED' });
     }
-    const certificateRequestId = safeType === 'CERTIFICATE'
+    let certificateRequestId = safeType === 'CERTIFICATE'
       ? (suppliedCertificateRequestId || uuidv4())
       : null;
     // A normal recorder can only attribute a payment to themselves. Finance
@@ -920,8 +921,12 @@ async function recordSubscriberPayment(req, res) {
       // The certificate's full price is the server's — the one agreed for this client's certificate, else the price list's. The figure the dialog
       // states is a price change, recorded only for an account that may set a client's price and refused (409) for anyone else (lib/certificatePayments.js).
       const [[holder]] = await conn.query('SELECT nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriber_id, paymentTenantId]);
+      // An instalment that names no request pays the track's open one — it is not a second certificate (lib/trackCertificates.js).
+      const payingRequestId = suppliedCertificateRequestId
+        || await openTrackRequest(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId, type: certType, currency: paymentCurrency });
+      if (payingRequestId) certificateRequestId = payingRequestId;
       const decided = await decideCertificatePrice(conn, paymentTenantId, {
-        requestId: suppliedCertificateRequestId, type: String(certType || '').toUpperCase(), currency: paymentCurrency,
+        requestId: payingRequestId, type: String(certType || '').toUpperCase(), currency: paymentCurrency,
         nationality: holder?.nationality || null, stated: courseExpected, canSetPrice: canSetClientPrice,
       });
       const certActor = req.staffRecord?.name || req.user?.name || req.user?.email || null;
