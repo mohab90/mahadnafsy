@@ -6831,6 +6831,53 @@ CREATE TABLE `live_stream_attendance` (
   KEY `idx_live_attendance_subscriber` (`tenant_id`,`subscriber_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- warehouse_sheet_certificates: migration 454 (and 456).
+CREATE TABLE `warehouse_sheet_certificates` (
+  `id` varchar(36) NOT NULL DEFAULT uuid(),
+  `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
+  `sheet` enum('INTERNATIONAL','LOCAL') NOT NULL,
+  `sheet_row` int(11) NOT NULL COMMENT 'the line in the sheet, the header being line 1',
+  `entry_date` date DEFAULT NULL,
+  `client_name` varchar(255) NOT NULL,
+  `course` varchar(500) DEFAULT NULL,
+  `certificate_type` varchar(255) DEFAULT NULL,
+  `phone` varchar(64) DEFAULT NULL,
+  `address` text DEFAULT NULL,
+  `notes` text DEFAULT NULL,
+  `match_status` enum('MATCHED','AMBIGUOUS','LEAD_ONLY','UNMATCHED') NOT NULL DEFAULT 'UNMATCHED',
+  `match_by` enum('PHONE','NAME','PHONE_AND_NAME') DEFAULT NULL,
+  `subscriber_id` varchar(36) DEFAULT NULL,
+  `lead_id` varchar(100) DEFAULT NULL,
+  `candidate_ids` text DEFAULT NULL COMMENT 'JSON: the client ids that fit an AMBIGUOUS row',
+  `imported_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `status` enum('IN_PROGRESS','IN_WAREHOUSE','SHIPPED','DELIVERED','RETURNED') NOT NULL DEFAULT 'IN_WAREHOUSE',
+  `shipping_address` text DEFAULT NULL,
+  `shipping_governorate` varchar(40) DEFAULT NULL,
+  `shipped_at` date DEFAULT NULL,
+  `delivered_at` datetime DEFAULT NULL,
+  `linked_by` varchar(160) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_warehouse_sheet_row` (`tenant_id`,`sheet`,`sheet_row`),
+  KEY `idx_warehouse_sheet_match` (`tenant_id`,`sheet`,`match_status`),
+  KEY `idx_warehouse_sheet_subscriber` (`subscriber_id`),
+  KEY `idx_warehouse_sheet_status` (`tenant_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- certificate_status_changes: migration 456.
+CREATE TABLE `certificate_status_changes` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
+  `item_kind` enum('request','sheet') NOT NULL,
+  `item_id` varchar(36) NOT NULL,
+  `from_status` varchar(20) DEFAULT NULL,
+  `to_status` varchar(20) NOT NULL,
+  `actor_id` varchar(64) DEFAULT NULL,
+  `actor_name` varchar(160) DEFAULT NULL,
+  `changed_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_certificate_status_changes_item` (`tenant_id`,`item_kind`,`item_id`,`changed_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- social_posts: migration 457 — the Facebook and Instagram posts.
 CREATE TABLE social_posts (
   id VARCHAR(36) NOT NULL,
