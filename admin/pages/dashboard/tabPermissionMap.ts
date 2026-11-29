@@ -26,7 +26,7 @@ export const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffP
   analytics:          'view_reports',
   ask_ai:             'ask_ai',
   // Every employee's (29 Nov 2026, the owner: «كل الحسابات لازم يظهرلها واتسابي ولوحة المهام»): GET /api/admin/tasks scopes anyone who is not the owner, the admin or the
-  // general manager to the tasks assigned to them, so the screen needs no permission. It stands in the «شغلي» group beside «واتسابي», not in «الإدارة».
+  // general manager to the tasks assigned to them, so the screen needs no permission. It stands in «الإدارة» beside «واتسابي».
   tasks_board:        null,
   // Running the online-clients desk, not merely reading a subscriber record:
   // sales reps hold view_subscribers so they can see who a lead converted into,

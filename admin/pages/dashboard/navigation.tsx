@@ -180,16 +180,6 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
   // «كل الحسابات لازم يظهرلها واتسابي ولوحة المهام» (29 Nov 2026): the two screens every employee has, in a group of their own — in «الإدارة» and «المبيعات» they
   // would have put those whole sections in the menu of an account that has nothing else there.
   {
-    key: 'my_work',
-    label: 'شغلي',
-    icon: FileText,
-    color: 'text-indigo-600',
-    items: [
-      { key: 'tasks_board', label: 'لوحة المهام', icon: FileText },
-      { key: 'whatsapp_web', label: 'واتسابي', icon: MessageCircle },
-    ],
-  },
-  {
     key: 'admin',
     label: 'الإدارة',
     icon: LayoutDashboard,
@@ -206,6 +196,9 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
       { key: 'ask_ai', label: 'مساعد AI', icon: Zap },
       // «في قسم الإدارة أبعت رسالة فيديو أو صور أو كلام بشكل مميز يظهر بوب أب للموظفين».
       { key: 'staff_announcements', label: 'رسالة للموظفين', icon: Megaphone },
+      // Every employee's two: their own WhatsApp and their own tasks (29 Nov 2026, the owner: inside «الإدارة», not a menu of their own).
+      { key: 'tasks_board', label: 'لوحة المهام', icon: FileText },
+      { key: 'whatsapp_web', label: 'واتسابي', icon: MessageCircle },
     ],
   },
   {

@@ -44,6 +44,29 @@ async function fetchSocialProfile(platform, id, token) {
   }
 }
 
+/**
+ * The same person, read from the page's own conversation list: who takes part in the conversation with this id. Meta answers it to the page's token without the
+ * separate profile permission the lookup above needs, so a page whose app is not yet reviewed for it still sees the names (29 Nov 2026).
+ */
+async function fetchConversationName(platform, id, pageId, token) {
+  if (!id || !pageId || !token) return null;
+  try {
+    const response = await fetch(`${GRAPH}/${encodeURIComponent(pageId)}/conversations?platform=${platform}&user_id=${encodeURIComponent(id)}&fields=participants&access_token=${encodeURIComponent(token)}`,
+      { signal: AbortSignal.timeout(Number(process.env.MESSENGER_TIMEOUT_MS || 4000)) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      logger.warn('[social-profile] conversation lookup refused', { platform, code: data?.error?.code, message: String(data?.error?.message || '').slice(0, 120) });
+      return null;
+    }
+    const person = (data.data || []).flatMap(item => item.participants?.data || []).find(one => String(one.id) === String(id));
+    const name = String(person?.name || (person?.username ? `@${person.username}` : '')).trim().slice(0, 120);
+    return name ? { name } : null;
+  } catch (error) {
+    logger.warn('[social-profile] conversation lookup failed', error.message);
+    return null;
+  }
+}
+
 // One try per person per ten minutes: a person Meta will not name must not be asked about on every poll of the list.
 const TRIED = new Map();
 const RETRY_MS = 10 * 60 * 1000;
@@ -62,7 +85,9 @@ async function fillSocialName(db, { tenantId, platform, contactKey, channelId = 
     const { getSendableChannel } = require('./messagingChannels');
     const resolved = (channelId && await getSendableChannel({ tenantId, channelId, kind: 'messenger' }, db).catch(() => null))
       || await getSendableChannel({ tenantId, kind: 'messenger' }, db).catch(() => null);
-    const profile = await fetchSocialProfile(platform, contactKey, resolved?.credentials?.pageAccessToken || resolved?.credentials?.accessToken);
+    const token = resolved?.credentials?.pageAccessToken || resolved?.credentials?.accessToken;
+    const profile = await fetchSocialProfile(platform, contactKey, token)
+      || await fetchConversationName(platform, contactKey, resolved?.credentials?.pageId, token);
     if (!profile) return null;
     await db.query('UPDATE inbox_threads SET contact_name=? WHERE tenant_id=? AND platform=? AND contact_key=?', [profile.name, tenantId, platform, contactKey]);
     if (leadId) {
@@ -77,4 +102,4 @@ async function fillSocialName(db, { tenantId, platform, contactKey, channelId = 
   }
 }
 
-module.exports = { isPlaceholderName, displayName, fetchSocialProfile, fillSocialName };
+module.exports = { isPlaceholderName, displayName, fetchSocialProfile, fetchConversationName, fillSocialName };

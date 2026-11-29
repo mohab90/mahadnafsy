@@ -95,15 +95,18 @@ test('every quick action on the landing page opens for the role it is offered to
   assert.deepEqual(findings, [], 'these are dead buttons on the page every employee lands on');
 });
 
-test('the task board belongs to every employee, in a group of its own, and the server gives each only their own tasks', () => {
+test('the task board belongs to every employee, inside «الإدارة» and never its first screen, and the server gives each only their own tasks', () => {
   // 29 Nov 2026, «كل الحسابات لازم يظهرلها واتسابي ولوحة المهام»: GET /api/admin/tasks scopes anyone who is not the owner, the admin or the general manager to the
   // tasks assigned to them (tests/integration/staffTasksAreTheirOwn.integration.test.js), so the tab needs no permission. It used to sit in «الإدارة», where a
-  // looser gate would have put that whole section in every employee's menu; it stands in «شغلي», beside «واتسابي», now.
+  // looser gate would have put that whole section in every employee's menu; the owner put both back inside «الإدارة» the same day.
   const fsSync = require('node:fs');
   const gates = fsSync.readFileSync(path.join(ROOT, 'admin/pages/dashboard/tabPermissionMap.ts'), 'utf8');
   assert.ok(gates.includes('tasks_board:        null,'), 'every employee opens the board');
   const menu = fsSync.readFileSync(path.join(ROOT, 'admin/pages/dashboard/navigation.tsx'), 'utf8');
-  const myWork = menu.slice(menu.indexOf("key: 'my_work'"), menu.indexOf("key: 'admin'"));
+  const admin = menu.slice(menu.indexOf("key: 'admin'"));
+  const myWork = admin.slice(0, admin.indexOf('    ],'));
+  assert.ok(!menu.includes("key: 'my_work'"), 'no menu of their own (the owner, 29 Nov 2026)');
+  assert.equal(myWork.slice(myWork.indexOf('items:')).match(/key: '(.*?)'/)[1], 'management_hub', 'the administration still lands on its own screen');
   assert.ok(myWork.includes("key: 'tasks_board'") && myWork.includes("key: 'whatsapp_web'"), 'the two screens every employee has');
   assert.equal((menu.match(/key: 'tasks_board'/g) || []).length, 1, 'the board is in one group only');
   // The role bars offer both whatever their own list says.
