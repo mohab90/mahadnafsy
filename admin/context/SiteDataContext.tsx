@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { BUNDLES, COURSES, TESTIMONIALS, THERAPISTS } from '../constants';
 import type { CertificateChoice } from './site-data-hooks/useCatalogState';
 import { AuthUser, Bundle, ConsultationItem, ContactMessage, Course, Currency, DaqqiRound, DiscountRule, ExpenseItem, JoinUsApplication, NotificationBroadcast, Therapist, LeadItem, NewLeadDraft, StaffMember, SubscriberItem, CourseLectureItem, CourseChapterItem, OrderItem, TestimonialItem, CommunityPostItem, CommunityLibraryItem, CommunityVideoItem, CommunityEventItem, ActivityLogItem, AutomationWorkflow, AdminAiConfig, AiAgentConfig, MessagingChannelsConfig, InboxConversation, FacebookLeadAdsConfig, CourseQuiz, QuizAttempt, LiveStream, LeadStats } from '../types';
-import { mysqlCatalog, mysqlAdmin, mysqlClient } from '../lib/mysqlapi';
+import { mysqlCatalog, mysqlAdmin } from '../lib/mysqlapi';
 import { useAuth } from './AuthContext';
 import { StaticDataContext, CrmDataContext, FinanceDataContext } from './siteDataSlices';
 import { useDiscountsState } from './site-data-hooks/useDiscountsState';
@@ -208,7 +208,6 @@ export interface SiteDataShape {
   staffSelf: StaffMember | null;
   staffSelfLoading: boolean;
   remoteReady: boolean;
-  mySubscriberLoaded: boolean;
   reloadLectures: () => Promise<void>;
   /** Fetch lectures+chapters once, for a screen that reads them. See useEnsureLectures. */
   ensureLectures: () => Promise<void>;
@@ -363,126 +362,8 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // See useSignedInStaff for why the fallback matters.
   const { currentStaff, staffSelf, staffSelfLoading } = useSignedInStaff(isAdmin, authUser?.email, staffMembers);
 
-  // ── Per-user subscriber loaded flag ─────────────────────────────────────────────────────────
-  const [mySubscriberLoaded, setMySubscriberLoaded] = useState(false);
-
-  // ── Per-user subscriber loader (for non-admin/staff clients) ─────────────────────────────────
-  // extracting authUser email into a ref so the refresh closure doesn't need authUser in deps
-  const _subEmailRef = React.useRef<string | null>(null);
-  useEffect(() => { _subEmailRef.current = authUser?.email ?? null; }, [authUser?.email]);
-
-  // One aggregate request per signed-in staff session. Deliberately not tied to
-  // the full leads load: the whole point is that a screen showing totals should
-  // not have to wait for — or force — 26,878 rows to arrive first.
-  // Only for someone who may see leads: everyone else was refused (403), on
-  // every sign-in — 39 times on 5–7 Oct.
-  const canSeeLeadStats = isAdmin || hasPermission(
-    currentStaff ? { role: currentStaff.role as RoleKey, permissions: currentStaff.permissions as PermissionKey[] | undefined } : null,
-    'view_leads');
-  useEffect(() => {
-    if (!authUser?.email || !canSeeLeadStats) return;
-    void refreshLeadStats();
-  }, [authUser?.email, canSeeLeadStats, refreshLeadStats]);
-
-  const _applySubscriberData = React.useCallback((mySub: unknown) => {
-    const raw = mySub as unknown as SubscriberItem & { enrolledCoursesData?: Course[] };
-    const typedSub = { ...raw, enrolledCourseIds: Array.isArray(raw.enrolledCourseIds) ? raw.enrolledCourseIds : [] };
-    setSubscribers(prev => {
-      const idx = prev.findIndex(s => s.id === typedSub.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = { ...next[idx], ...typedSub };
-        return next;
-      }
-      const norm = (_subEmailRef.current || '').toLowerCase().trim();
-      return [typedSub, ...prev.filter(s => s.email?.toLowerCase().trim() !== norm)];
-    });
-    // Merge enrolled course objects (may include unpublished courses not returned by /api/courses)
-    if (Array.isArray(raw.enrolledCoursesData) && raw.enrolledCoursesData.length > 0) {
-      setCourses(prev => {
-        const existingIds = new Set(prev.map(c => c.id));
-        const newCourses = (raw.enrolledCoursesData as Course[]).filter(c => !existingIds.has(c.id));
-        return newCourses.length > 0 ? [...prev, ...newCourses] : prev;
-      });
-    }
-    setMySubscriberLoaded(true);
-    // Empty on purpose: every value read here is a state setter. They are stable
-    // for the life of the provider, but they arrive from a custom state hook
-    // rather than a useState call the rule can see, so it cannot prove that.
-    // Listing them would make this callback — and everything memoized on it —
-    // rebuild on each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Silent refresh (no loading spinner) — used for polling & visibility change
-  const refreshMySubscriber = React.useCallback(() => {
-    if (!_subEmailRef.current) return;
-    mysqlClient.getMySubscriber().then((mySub) => {
-      if (mySub) _applySubscriberData(mySub);
-    }).catch(() => {/* silent */});
-  }, [_applySubscriberData]);
-
-  useEffect(() => {
-    if (!authUser || isAdmin) return;
-    setMySubscriberLoaded(false);
-    let cancelled = false;
-    let attempts = 0;
-    const load = () => {
-      attempts++;
-      mysqlClient.getMySubscriber().then((mySub) => {
-        if (cancelled) return;
-        if (mySub) {
-          _applySubscriberData(mySub);
-        } else if (attempts < 3) {
-          // Server may be auto-creating the subscriber record — retry after 2s
-          setTimeout(() => { if (!cancelled) load(); }, 2000);
-        } else {
-          setMySubscriberLoaded(true);
-        }
-      }).catch(() => {
-        if (!cancelled && attempts < 3) {
-          // Network/auth error — retry after 3s
-          setTimeout(() => { if (!cancelled) load(); }, 3000);
-        } else {
-          setMySubscriberLoaded(true);
-        }
-      });
-    };
-    load();
-
-    // Poll every 5 minutes so newly-granted courses appear without re-login
-    const pollId = setInterval(() => { if (document.visibilityState !== 'visible') return; if (!cancelled) refreshMySubscriber(); }, 5 * 60 * 1000);
-
-    // Refresh when the browser tab regains focus
-    const onVisible = () => { if (!cancelled && document.visibilityState === 'visible') refreshMySubscriber(); };
-    document.addEventListener('visibilitychange', onVisible);
-
-    return () => {
-      cancelled = true;
-      clearInterval(pollId);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-    // Keyed on the signed-in identity. This installs a poll and a visibility
-    // listener; authUser is replaced on every token refresh, so depending on it
-    // would tear both down and re-install them — with an extra fetch each time —
-    // for a user who has not changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authUser?.uid, isAdmin]);
-
-  // ── Per-user consultations loader ─────────────────────────────────────────────────────────────
-  useEffect(() => {
-    if (!authUser?.email || isAdmin) return;
-    let cancelled = false;
-    mysqlClient.getMyConsultations().then((list) => {
-      if (cancelled) return;
-      setConsultations((list as unknown as ConsultationItem[]).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')));
-    }).catch(() => {});
-    return () => { cancelled = true; };
-    // Keyed on uid rather than authUser?.email: the consultations endpoint
-    // resolves the client from the account, and re-fetching on every token
-    // refresh would repeat the call for the same person.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authUser?.uid, isAdmin]);
+  // The panel is the staff's: no account here is a client, so nothing asks for «my subscription» or «my consultations» (29 Nov 2026: two requests on
+  // every sign-in and a poll every five minutes, for state no screen read).
 
   const { loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists } = useAdminDataRuntime({
     authUser, isHydratingRef, dbContentLoadedRef, lastCRMWriteRef,
@@ -753,7 +634,6 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     staffSelf,
     staffSelfLoading,
     remoteReady,
-    mySubscriberLoaded,
     reloadLectures,
     ensureLectures,
     reloadLeads,
