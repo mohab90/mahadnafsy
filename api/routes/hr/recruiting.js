@@ -22,7 +22,7 @@ const ONBOARDING_CATEGORIES = new Set(['documents', 'training', 'setup', 'meetin
 const STAFF_ROLES = new Set([
   'instructor', 'trainer', 'expert', 'sales', 'manager', 'admin', 'support',
   'reception_daqqi', 'collection', 'accountant', 'consultant', 'other',
-  'online_manager', 'daqqi_manager', 'sales_collection_manager', 'hr',
+  'online_manager', 'daqqi_manager', 'sales_collection_manager', 'hr', 'marketing_manager',
   'tagamoa_manager', 'reception_tagamoa',
 ]);
 

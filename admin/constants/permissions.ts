@@ -21,6 +21,8 @@ export const ROLES = {
   TAGAMOA_MANAGER:          'tagamoa_manager',
   RECEPTION_TAGAMOA:        'reception_tagamoa',
   HR:                       'hr',
+  // «مسئول تسويق» (29 Nov 2026): the marketing section and the leads' sources, and no money, accounts, payroll or HR.
+  MARKETING_MANAGER:        'marketing_manager',
   ACCOUNTANT:               'accountant',
   CONSULTANT:               'consultant',
   EXPERT:                   'expert',
@@ -45,6 +47,7 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
   tagamoa_manager:          'مدير التجمع',
   reception_tagamoa:        'ريسبشن التجمع',
   hr:                       'موارد بشرية',
+  marketing_manager:        'مسئول تسويق',
   accountant:               'محاسب',
   consultant:               'مستشار',
   expert:                   'خبير',
@@ -399,6 +402,19 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleKey, PermissionKey[] | '*'> = 
     'ask_ai',
   ],
 
+  // Mirrors api/constants/permissions.js.
+  marketing_manager: [
+    'view_dashboard',
+    'view_leads',
+    'manage_channel_settings', 'manage_automation',
+    'manage_content', 'manage_discounts',
+    'view_reports',
+    // Recording a booking is every account's (the payment waits for accounts to approve it) — not the same as seeing the money.
+    'manage_payments',
+    'manage_notifications',
+    'ask_ai',
+  ],
+
   accountant: [
     'view_dashboard',
     'view_orders', 'manage_orders', 'manage_payments', 'approve_refunds',
@@ -464,6 +480,7 @@ export const ROLE_DATA_SCOPE: Record<RoleKey, DataScope> = {
   support:                  'all',
   hr:                       'none',
   accountant:               'all',
+  marketing_manager:        'all',
   consultant:               'assigned_sales',
   expert:                   'none',
   trainer:                  'none',
@@ -585,23 +602,14 @@ export function hasPermission(
   return perms.includes(permission);
 }
 
-// The two message screens go by the job, not by the permission grid: «اي سيلز
-// لازم يكون شغاله عنده صندوق البريد والواتس اب عشان في سيلز مش شغال عتدهم … اما
-// مسئول التحصيل يظهرله واتسابي فقط انما صندوق البريد لا». Three reps' own grids
-// (Donia Wael, Rawan Tamer, Shimaa Abid on 7 Oct) had lost manage_inbox, and
-// both screens refused them. Everyone else still needs manage_inbox.
-// The Dokki desk and its manager have «واتسابي» too (29 Oct 2026: «في رسيبشن الدقي ومدير الدقي محتاج يظهرلهم تاب واتسابي»): their own number, in the
-// system, like the sales and collection reps. The shared inbox stays on manage_inbox.
-const WHATSAPP_ROLES = ['reception_daqqi', 'daqqi_manager', 'support', 'hr']; // mirrors api/constants/permissions.js
+// «واتسابي» is every employee's own number (29 Nov 2026, the owner: «كل الحسابات لازم يظهرلها واتسابي ولوحة المهام»): no job and no grid decides it. The shared inbox
+// goes by use_team_inbox only. Mirrors api/constants/permissions.js.
 export function canUseChannel(
   staff: { role: RoleKey; permissions?: PermissionKey[] } | null | undefined,
   channel: 'inbox' | 'whatsapp',
 ): boolean {
-  const role = String(staff?.role || '').toLowerCase();
-  if (role === 'sales') return true;
-  if (role === 'collection') return channel === 'whatsapp';
-  if (channel === 'whatsapp' && WHATSAPP_ROLES.includes(role)) return true;
-  return hasPermission(staff, 'manage_inbox' as PermissionKey);
+  if (channel === 'inbox') return hasPermission(staff, 'use_team_inbox' as PermissionKey);
+  return Boolean(staff);
 }
 
 /**

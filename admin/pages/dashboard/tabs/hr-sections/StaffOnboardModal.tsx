@@ -22,7 +22,7 @@ export type OnboardResult = {
  * dashboard; the API validates the value against its own STAFF_ROLES set.
  */
 const HIRE_ROLES: RoleKey[] = [
-  'sales', 'collection', 'support', 'reception_daqqi', 'reception_tagamoa', 'accountant', 'hr',
+  'sales', 'collection', 'support', 'reception_daqqi', 'reception_tagamoa', 'accountant', 'hr', 'marketing_manager',
   'online_manager', 'daqqi_manager', 'tagamoa_manager', 'sales_collection_manager', 'manager', 'admin',
   'instructor', 'trainer', 'expert', 'consultant', 'other',
 ];

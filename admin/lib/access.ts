@@ -74,14 +74,9 @@ export function can(viewer: Viewer, permission: string): boolean {
   return viewer.permissions === '*' || viewer.permissions.includes(permission);
 }
 
-/** «واتسابي» goes by the job (every rep, collection, the Dokki desk…, else manage_inbox); the shared inbox by its own permission only (26 Nov 2026). */
+/** «واتسابي» is every employee's; the shared inbox goes by its own permission only (api/constants/permissions.js canUseChannel). */
 function canUseChannel(viewer: Viewer, channel: 'inbox' | 'whatsapp'): boolean {
-  if (channel === 'inbox') return can(viewer, 'use_team_inbox');
-  if (viewer.role === 'sales') return true;
-  if (viewer.role === 'collection') return channel === 'whatsapp';
-  // The Dokki desk and its manager, customer service and HR have «واتسابي» on their own numbers (api/constants/permissions.js WHATSAPP_ROLES).
-  if (channel === 'whatsapp' && ['reception_daqqi', 'daqqi_manager', 'support', 'hr'].includes(viewer.role)) return true;
-  return can(viewer, 'manage_inbox');
+  return channel === 'inbox' ? can(viewer, 'use_team_inbox') : true;
 }
 
 /**

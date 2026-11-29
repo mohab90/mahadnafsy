@@ -583,6 +583,7 @@
    "sales_daqqi_schedule",
    "service_hub",
    "staff_performance",
+   "tasks_board",
    "whatsapp_web"
   ],
   "gate": [
@@ -605,6 +606,7 @@
    "staff_home",
    "staff_performance",
    "staff_settings",
+   "tasks_board",
    "tickets",
    "whatsapp_web"
   ],
@@ -699,6 +701,7 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
+   "tasks_board",
    "whatsapp_web"
   ],
   "gate": [
@@ -734,6 +737,7 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
+   "tasks_board",
    "tickets",
    "whatsapp_web"
   ],
@@ -770,6 +774,7 @@
    "sales_daqqi_schedule",
    "service_hub",
    "staff_performance",
+   "tasks_board",
    "whatsapp_web"
   ],
   "gate": [
@@ -798,6 +803,7 @@
    "staff_home",
    "staff_performance",
    "staff_settings",
+   "tasks_board",
    "tickets",
    "whatsapp_web"
   ],
@@ -840,6 +846,59 @@
    "nps_dashboard",
    "offboarding",
    "staff_announcements",
+   "staff_home",
+   "staff_performance",
+   "staff_settings",
+   "tasks_board",
+   "whatsapp_web"
+  ],
+  "bar": null
+ },
+ "marketing_manager": {
+  "menu": [
+   "ask_ai",
+   "campaigns",
+   "content_hub",
+   "integrations",
+   "leads",
+   "marketing_hub",
+   "notif_inbox",
+   "sales_daqqi_schedule",
+   "staff_performance",
+   "tasks_board",
+   "whatsapp_web"
+  ],
+  "gate": [
+   "about_page",
+   "analytics",
+   "ask_ai",
+   "campaigns",
+   "content_hub",
+   "discounts",
+   "footer_settings",
+   "home_offer",
+   "institute_gallery",
+   "integrations",
+   "leads",
+   "marketing_hub",
+   "my_hr",
+   "notif_inbox",
+   "notifications",
+   "nps_dashboard",
+   "page_bundle_details",
+   "page_bundles",
+   "page_community",
+   "page_consultations",
+   "page_contact",
+   "page_course_details",
+   "page_courses",
+   "page_instructors",
+   "page_joinus",
+   "page_misc",
+   "policies",
+   "registrations",
+   "sales_daqqi_schedule",
+   "site_design",
    "staff_home",
    "staff_performance",
    "staff_settings",
@@ -895,7 +954,8 @@
    "online_clients",
    "sales_daqqi_schedule",
    "staff_performance",
-   "tasks_board"
+   "tasks_board",
+   "whatsapp_web"
   ],
   "gate": [
    "analytics",
@@ -910,27 +970,33 @@
    "staff_home",
    "staff_performance",
    "staff_settings",
-   "tasks_board"
+   "tasks_board",
+   "whatsapp_web"
   ],
   "bar": null
  },
  "trainer": {
   "menu": [
-   "consultations"
+   "consultations",
+   "tasks_board",
+   "whatsapp_web"
   ],
   "gate": [
    "consultation_calendar",
    "consultations",
    "my_hr",
    "staff_home",
-   "staff_settings"
+   "staff_settings",
+   "tasks_board",
+   "whatsapp_web"
   ],
   "bar": null
  },
  "expert": {
   "menu": [
    "consultations",
-   "tasks_board"
+   "tasks_board",
+   "whatsapp_web"
   ],
   "gate": [
    "analytics",
@@ -940,29 +1006,39 @@
    "nps_dashboard",
    "staff_home",
    "staff_settings",
-   "tasks_board"
+   "tasks_board",
+   "whatsapp_web"
   ],
   "bar": null
  },
  "instructor": {
   "menu": [
-   "consultations"
+   "consultations",
+   "tasks_board",
+   "whatsapp_web"
   ],
   "gate": [
    "consultation_calendar",
    "consultations",
    "my_hr",
    "staff_home",
-   "staff_settings"
+   "staff_settings",
+   "tasks_board",
+   "whatsapp_web"
   ],
   "bar": null
  },
  "other": {
-  "menu": [],
+  "menu": [
+   "tasks_board",
+   "whatsapp_web"
+  ],
   "gate": [
    "my_hr",
    "staff_home",
-   "staff_settings"
+   "staff_settings",
+   "tasks_board",
+   "whatsapp_web"
   ],
   "bar": null
  },
@@ -1071,6 +1147,7 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
+   "tasks_board",
    "whatsapp_web"
   ],
   "gate": [
@@ -1104,6 +1181,7 @@
    "tagamoa_schedule",
    "tagamoa_stats",
    "tagamoa_team",
+   "tasks_board",
    "tickets",
    "whatsapp_web"
   ],

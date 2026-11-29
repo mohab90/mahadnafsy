@@ -30,6 +30,8 @@ const ROLES = Object.freeze({
   TAGAMOA_MANAGER:          'tagamoa_manager',
   RECEPTION_TAGAMOA:        'reception_tagamoa',
   HR:                       'hr',
+  // «مسئول تسويق» (29 Nov 2026): the marketing section and the leads' sources, and no money, accounts, payroll or HR.
+  MARKETING_MANAGER:        'marketing_manager',
   ACCOUNTANT:               'accountant',
   CONSULTANT:               'consultant',
   EXPERT:                   'expert',
@@ -305,6 +307,20 @@ const ROLE_PERMS_BASE = {
     'ask_ai',
   ],
 
+  // Campaigns, the Meta/page audiences, the offers and coupons, the site's pages and blog (SEO), the marketing reports and the leads' sources and funnel — read-only on the
+  // leads themselves (the social tab is among them), and nothing of money, accounts, payroll or HR. The shared team inbox is ticked per person (use_team_inbox), like for everyone.
+  [ROLES.MARKETING_MANAGER]: [
+    'view_dashboard',
+    'view_leads',
+    'manage_channel_settings', 'manage_automation',
+    'manage_content', 'manage_discounts',
+    'view_reports',
+    // Recording a booking is every account's (the payment waits for accounts to approve it) — not the same as seeing the money.
+    'manage_payments',
+    'manage_notifications',
+    'ask_ai',
+  ],
+
   [ROLES.ACCOUNTANT]: [
     'view_dashboard',
     'view_orders', 'manage_orders', 'manage_payments', 'approve_refunds',
@@ -387,6 +403,8 @@ const DATA_SCOPE = Object.freeze({
   [ROLES.SUPPORT]:     'all',
   [ROLES.HR]:          'none',
   [ROLES.ACCOUNTANT]:  'all',
+  // Every lead, to read its source and where it stands in the funnel.
+  [ROLES.MARKETING_MANAGER]: 'all',
   [ROLES.CONSULTANT]:  'assigned_sales',
   [ROLES.EXPERT]:      'none',
   [ROLES.TRAINER]:     'none',
@@ -605,24 +623,12 @@ function hasPermission(staffRecord, permission) {
   return perms.includes(permission);
 }
 
-// The two message screens go by the job, not by the permission grid: «اي سيلز
-// لازم يكون شغاله عنده صندوق البريد والواتس اب عشان في سيلز مش شغال عتدهم … اما
-// مسئول التحصيل يظهرله واتسابي فقط انما صندوق البريد لا». Three reps' own grids
-// (Donia Wael, Rawan Tamer, Shimaa Abid on 7 Oct) had lost manage_inbox, and
-// both screens refused them. Everyone else still needs manage_inbox.
-// The Dokki desk and its manager have «واتسابي» too (29 Oct 2026: «في رسيبشن الدقي ومدير الدقي محتاج يظهرلهم تاب واتسابي»): their own number, in the
-// system, like the sales and collection reps. The shared inbox stays on manage_inbox.
-const DOKKI_WHATSAPP_ROLES = ['reception_daqqi', 'daqqi_manager'];
-// 3 Nov 2026, «زر واتسابي يظهر لموظفين الدقي ولخدمة العملاء والـ HR»: customer service and HR have it too, each on their own number.
-const WHATSAPP_ROLES = [...DOKKI_WHATSAPP_ROLES, 'support', 'hr'];
+// «واتسابي» is every employee's own number (29 Nov 2026, the owner: «كل الحسابات لازم يظهرلها واتسابي ولوحة المهام»): no job and no permission grid decides it, and
+// the API scopes every chat to the person signed in. The shared inbox goes by its own permission only (26 Nov 2026) — not by the job (every sales rep had it) nor by
+// manage_inbox, which also opens refunds and tickets.
 function canUseChannel(staffRecord, channel) {
-  // The shared inbox goes by its own permission only (26 Nov 2026) — not by the job (every sales rep had it) nor by manage_inbox, which also opens refunds and tickets.
   if (channel === 'inbox') return hasPermission(staffRecord, 'use_team_inbox');
-  const role = String(staffRecord?.role || '').toLowerCase();
-  if (role === 'sales') return true;
-  if (role === 'collection') return channel === 'whatsapp';
-  if (channel === 'whatsapp' && WHATSAPP_ROLES.includes(role)) return true;
-  return hasPermission(staffRecord, 'manage_inbox');
+  return Boolean(staffRecord);
 }
 
 // ── Shared domain constants (single source of truth for all routes) ──────────

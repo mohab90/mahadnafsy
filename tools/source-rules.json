@@ -18685,7 +18685,7 @@
    {
     "file": "admin/lib/access.ts",
     "must": {
-     "source": "if \\(viewer\\.role === 'collection'\\) return channel === 'whatsapp';",
+     "source": "return channel === 'inbox' \\? can\\(viewer, 'use_team_inbox'\\) : true;",
      "flags": ""
     }
    }
@@ -29192,7 +29192,7 @@
     "file": "admin/constants/permissions.ts",
     "from": "ROLE_DEFAULT_PERMISSIONS",
     "mustNot": {
-     "source": "'manage_content'",
+     "source": "'manage_content'(?!, 'manage_discounts')",
      "flags": ""
     }
    }

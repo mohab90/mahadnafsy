@@ -33,7 +33,7 @@ test('the boxes the settings list names are boxes, written the way the boxes scr
 
 
 
-test('«واتسابي» is open to the Dokki desk and its manager, customer service and HR, and to nobody else by this rule', () => {
+test('«واتسابي» is open to every employee, whatever the job; the shared inbox still goes by its own permission', () => {
   const { canUseChannel } = require('../constants/permissions');
   for (const role of ['reception_daqqi', 'daqqi_manager']) {
     assert.equal(canUseChannel({ role, permissions_json: '[]' }, 'whatsapp'), true, role);
@@ -41,7 +41,9 @@ test('«واتسابي» is open to the Dokki desk and its manager, customer ser
   assert.equal(canUseChannel({ role: 'reception_daqqi', permissions_json: '[]' }, 'inbox'), false, 'the shared inbox still goes by manage_inbox');
   // 3 Nov 2026: customer service and HR have it too ("زر واتسابي يظهر لموظفين الدقي ولخدمة العملاء والـ HR").
   for (const role of ['support', 'hr']) assert.equal(canUseChannel({ role, permissions_json: '[]' }, 'whatsapp'), true, role);
-  assert.equal(canUseChannel({ role: 'reception_tagamoa', permissions_json: '[]' }, 'whatsapp'), false, 'not asked for the Tagamoa desk');
+  // 29 Nov 2026, «كل الحسابات لازم يظهرلها واتسابي»: the Tagamoa desk too, and the jobs that had no number of their own.
+  for (const role of ['reception_tagamoa', 'accountant', 'other', 'instructor', 'marketing_manager']) assert.equal(canUseChannel({ role, permissions_json: '[]' }, 'whatsapp'), true, role);
+  assert.equal(canUseChannel(null, 'whatsapp'), false, 'no staff record, no number');
   const nav = fs.readFileSync(path.join(__dirname, '..', '..', 'admin', 'pages', 'dashboard', 'DashboardNavigation.tsx'), 'utf8');
   const desk = nav.slice(nav.indexOf('{isReceptionDaqqi && !isDaqqiManager'), nav.indexOf('Customer service horizontal nav'));
   const manager = nav.slice(nav.indexOf('{isDaqqiManager && !isAdmin'), nav.indexOf('Sales & Collection Manager horizontal nav'));

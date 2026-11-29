@@ -7,13 +7,13 @@ const BY_ROLE: Record<string, string> = {
   tagamoa_manager: 'التجمع', reception_tagamoa: 'التجمع',
   sales: 'المبيعات', sales_collection_manager: 'المبيعات',
   collection: 'التحصيل أونلاين', online_manager: 'التحصيل أونلاين',
-  support: 'خدمة العملاء', hr: 'الموارد البشرية', accountant: 'الحسابات',
+  support: 'خدمة العملاء', hr: 'الموارد البشرية', accountant: 'الحسابات', marketing_manager: 'التسويق',
   admin: 'الإدارة', manager: 'الإدارة',
   consultant: 'المستشارون والمحاضرون', expert: 'المستشارون والمحاضرون', trainer: 'المستشارون والمحاضرون', instructor: 'المستشارون والمحاضرون',
 };
 
 /** Sales, collection, the branches, the administrative departments, customer service; anything else follows by name. */
-export const DEPARTMENT_ORDER = ['المبيعات', 'التحصيل أونلاين', 'الدقي', 'التجمع', 'الإدارة', 'الموارد البشرية', 'الحسابات', 'خدمة العملاء'];
+export const DEPARTMENT_ORDER = ['المبيعات', 'التحصيل أونلاين', 'الدقي', 'التجمع', 'الإدارة', 'الموارد البشرية', 'الحسابات', 'خدمة العملاء', 'التسويق'];
 
 /** Roles whose pay is by the lecture, hour or consultation: they have their own tab and are not in the staff directory. */
 const LECTURER_ROLES = new Set(['instructor', 'trainer', 'expert', 'consultant']);

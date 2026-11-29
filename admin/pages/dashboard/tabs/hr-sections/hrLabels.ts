@@ -17,7 +17,7 @@ export const ROLE_COLORS: Record<string, string> = {
   collection: 'bg-orange-100 text-orange-700', accountant: 'bg-amber-100 text-amber-700',
   reception_daqqi: 'bg-cyan-100 text-cyan-700', daqqi_manager: 'bg-cyan-100 text-cyan-700',
   consultant: 'bg-rose-100 text-rose-700', expert: 'bg-pink-100 text-pink-700',
-  online_manager: 'bg-violet-100 text-violet-700',
+  online_manager: 'bg-violet-100 text-violet-700', marketing_manager: 'bg-fuchsia-100 text-fuchsia-700',
   sales_collection_manager: 'bg-sky-100 text-sky-700', hr: 'bg-lime-100 text-lime-700',
   other: 'bg-gray-100 text-gray-700',
 };

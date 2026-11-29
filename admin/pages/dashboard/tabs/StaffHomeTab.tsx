@@ -174,16 +174,9 @@ export default function StaffHomeTab({ staff, notify, onNavigate, hideHeader = f
     const base = [
       { label: 'بياناتي وطلباتي', icon: UserCog, tab: 'staff_settings', color: 'bg-sky-50 text-sky-600 border-sky-200' },
       { label: 'ملفي الوظيفي', icon: Briefcase, tab: 'my_hr', color: 'bg-violet-50 text-violet-600 border-violet-200' },
+      // Every employee's board (29 Nov 2026): the server gives each only the tasks assigned to them.
+      { label: 'لوحة المهام', icon: CheckCircle, tab: 'tasks_board', color: 'bg-indigo-50 text-indigo-600 border-indigo-200' },
     ];
-    // Only for whoever can open it. «لوحة المهام» is in the الإدارة group, so
-    // it is gated on view_reports — and this row was offering it to every
-    // employee, which meant sales, reception, trainers, instructors and «موظف»
-    // clicked it on their own landing page and got «غير مصرح بالوصول». Their
-    // own tasks are on this page regardless: the panel above loads them with
-    // ?my=true.
-    if (hasPermission(staff as unknown as { role: RoleKey; permissions?: PermissionKey[] }, 'view_reports')) {
-      base.push({ label: 'لوحة المهام', icon: CheckCircle, tab: 'tasks_board', color: 'bg-indigo-50 text-indigo-600 border-indigo-200' });
-    }
     // The rest is the person's own work, and it is different work for each of
     // them: the HR manager was offered the same row as a salesperson. Chosen by
     // what the account may open, so a permission granted in الإعدادات shows up

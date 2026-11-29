@@ -101,9 +101,9 @@ test('an account holding only one box is offered exactly the menu entries that b
     const viewer = lib.viewerOf({ isAdmin: false, role: 'other', serverPermissions: [key], canDelete: true, dataScope: 'all' });
     const offered = entries.filter(entry => lib.canOpenTab(viewer, entry.key)).map(entry => entry.key).sort();
     const expected = entries.filter(entry => {
-      // The inbox has its own box since 26 Nov 2026; «واتسابي» still goes by the job, else manage_inbox.
+      // The inbox has its own box since 26 Nov 2026; «واتسابي» is every employee's (29 Nov 2026).
       if (entry.key === 'team_inbox') return key === 'use_team_inbox';
-      if (entry.key === 'whatsapp_web') return key === 'manage_inbox';
+      if (entry.key === 'whatsapp_web') return true;
       const gate = lib.TAB_PERMISSION_MAP[entry.key];
       return gate === null || (Array.isArray(gate) ? gate : [gate]).includes(key);
     }).map(entry => entry.key).sort();

@@ -15,7 +15,7 @@ export const ROLE_LABELS: Record<string, string> = {
   manager: 'مدير', admin: 'أدمن', support: 'مسئول خدمة عملاء',
   reception_daqqi: 'ريسبشن الدقي', collection: 'مسئول تحصيل',
   accountant: 'محاسب', consultant: 'استشاري', daqqi_manager: 'مدير الدقي', online_manager: 'مدير أونلاين',
-  sales_collection_manager: 'مدير المبيعات والتحصيل', hr: 'موارد بشرية',
+  sales_collection_manager: 'مدير المبيعات والتحصيل', hr: 'موارد بشرية', marketing_manager: 'مسئول تسويق',
   other: 'أخرى',
 };
 
@@ -97,6 +97,7 @@ export const ROLE_OPTIONS: { value: StaffMember['role']; label: string }[] = [
   { value: 'collection', label: 'مسئول تحصيل' },
   { value: 'support', label: 'مسئول خدمة عملاء' },
   { value: 'hr', label: 'موارد بشرية' },
+  { value: 'marketing_manager', label: 'مسئول تسويق' },
   { value: 'accountant', label: 'محاسب' },
   { value: 'trainer', label: 'مدرب' },
   { value: 'consultant', label: 'استشاري' },
@@ -126,6 +127,7 @@ export const ROLE_PRESETS = [
   { role:'daqqi_manager',             icon:'🏢', label:'مدير الدقي',              desc:'إدارة فرع الدقي + الجداول + الحضور' },
   { role:'tagamoa_manager',           icon:'🏢', label:'مدير التجمع',             desc:'إدارة فرع التجمع + الجداول + الحضور' },
   { role:'hr',                       icon:'🧑‍💼', label:'موارد بشرية',              desc:'إدارة الفريق + الطلبات الوظيفية + التقارير' },
+  { role:'marketing_manager',        icon:'📣', label:'مسئول تسويق',             desc:'الحملات + الجمهور + العروض + المحتوى + مصادر الليدات (بدون مالية)' },
   { role:'reception_daqqi',          icon:'🏢', label:'ريسبشن الدقي',            desc:'ليدات + عملاء الدقي + الجدول' },
   { role:'reception_tagamoa',        icon:'🏢', label:'ريسبشن التجمع',           desc:'ليدات + عملاء التجمع + الجدول' },
   { role:'manager',                  icon:'👔', label:'مدير',                     desc:'وصول كامل لكل الأقسام' },

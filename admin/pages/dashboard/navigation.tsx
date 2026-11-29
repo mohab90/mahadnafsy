@@ -177,6 +177,18 @@ export const TOP_LEVEL_MENU_ITEMS: DashboardMenuItem[] = [
 export const TOP_LEVEL_MENU_ROLE = 'manager';
 
 export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
+  // «كل الحسابات لازم يظهرلها واتسابي ولوحة المهام» (29 Nov 2026): the two screens every employee has, in a group of their own — in «الإدارة» and «المبيعات» they
+  // would have put those whole sections in the menu of an account that has nothing else there.
+  {
+    key: 'my_work',
+    label: 'شغلي',
+    icon: FileText,
+    color: 'text-indigo-600',
+    items: [
+      { key: 'tasks_board', label: 'لوحة المهام', icon: FileText },
+      { key: 'whatsapp_web', label: 'واتسابي', icon: MessageCircle },
+    ],
+  },
   {
     key: 'admin',
     label: 'الإدارة',
@@ -187,7 +199,6 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
       // The four were deleted on 18 Nov 2026 (the owner's decision): their addresses, and every link to them, open the first screen of the account's own menu (/dashboard).
       { key: 'management_hub', label: 'لوحة الإدارة', icon: BarChart3 },
       { key: 'activity', label: 'سجل النشاط', icon: Activity },
-      { key: 'tasks_board', label: 'لوحة المهام', icon: FileText },
       // Sits under الإدارة by request. It previously had its own heading
       // because ask_ai is also granted to sales and support, so for those roles
       // an "الإدارة" heading now appears carrying this single item — the menu
@@ -205,7 +216,6 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
     items: [
       { key: 'leads', label: 'العملاء المحتملون', icon: UserPlus },
       { key: 'team_inbox', label: 'صندوق الرسائل', icon: Inbox },
-      { key: 'whatsapp_web', label: 'واتسابي', icon: MessageCircle },
       // The Dokki courses a rep can still sell: not started, or on lecture 1–2.
       { key: 'sales_daqqi_schedule', label: 'جدول الدقي', icon: CalendarDays },
       // The team's numbers in one page: the leads screen's «أداء الفريق», this

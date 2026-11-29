@@ -119,7 +119,7 @@ const ROLE_DEPARTMENTS = {
   online_manager: 'الأونلاين', sales: 'المبيعات', sales_collection_manager: 'المبيعات والتحصيل',
   collection: 'التحصيل', support: 'خدمة العملاء',
   daqqi_manager: 'فرع الدقي', reception_daqqi: 'فرع الدقي',
-  accountant: 'الحسابات', hr: 'الموارد البشرية',
+  accountant: 'الحسابات', hr: 'الموارد البشرية', marketing_manager: 'التسويق',
   instructor: 'التدريب', trainer: 'التدريب', expert: 'التدريب', consultant: 'الاستشارات',
 };
 function departmentOf({ role, hrDepartment, isOwner = false } = {}) {

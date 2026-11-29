@@ -25,17 +25,9 @@ export const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffP
   management_hub:     ['manage_settings', 'view_management'],
   analytics:          'view_reports',
   ask_ai:             'ask_ai',
-  // Stays on view_reports even though GET /api/admin/tasks asks only for
-  // view_dashboard. This tab sits in the الإدارة group, and a group is shown
-  // when any one of its items is — so view_dashboard here would put الإدارة in
-  // every employee's sidebar, which is the leak
-  // staffAccessControlPersistence.test.js exists to prevent.
-  //
-  // The employee's own tasks are not lost by that: «ملفي الشخصي» loads them
-  // itself through ?my=true and lists them on the page. It is the quick action
-  // to the full board that is now conditional, rather than offered to everyone
-  // and refusing five roles.
-  tasks_board:        'view_reports',
+  // Every employee's (29 Nov 2026, the owner: «كل الحسابات لازم يظهرلها واتسابي ولوحة المهام»): GET /api/admin/tasks scopes anyone who is not the owner, the admin or the
+  // general manager to the tasks assigned to them, so the screen needs no permission. It stands in the «شغلي» group beside «واتسابي», not in «الإدارة».
+  tasks_board:        null,
   // Running the online-clients desk, not merely reading a subscriber record:
   // sales reps hold view_subscribers so they can see who a lead converted into,
   // and gating this on it put the whole الأونلاين group in their sidebar.

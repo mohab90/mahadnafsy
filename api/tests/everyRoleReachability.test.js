@@ -95,23 +95,22 @@ test('every quick action on the landing page opens for the role it is offered to
   assert.deepEqual(findings, [], 'these are dead buttons on the page every employee lands on');
 });
 
-test('the task board is offered only to whoever can open it', () => {
-  // GET /api/admin/tasks asks only for view_dashboard and scopes a non-manager
-  // to their own rows, so the tab could in principle be that loose — but it
-  // lives in the الإدارة group, and a group appears when any one of its items
-  // does. Loosening the gate would have put الإدارة in every employee's
-  // sidebar, which staffAccessControlPersistence.test.js exists to prevent.
-  //
-  // So the gate stays and the button is conditional. The employee's own tasks
-  // are on «ملفي الشخصي» either way: the panel above loads them with ?my=true.
+test('the task board belongs to every employee, in a group of its own, and the server gives each only their own tasks', () => {
+  // 29 Nov 2026, «كل الحسابات لازم يظهرلها واتسابي ولوحة المهام»: GET /api/admin/tasks scopes anyone who is not the owner, the admin or the general manager to the
+  // tasks assigned to them (tests/integration/staffTasksAreTheirOwn.integration.test.js), so the tab needs no permission. It used to sit in «الإدارة», where a
+  // looser gate would have put that whole section in every employee's menu; it stands in «شغلي», beside «واتسابي», now.
   const fsSync = require('node:fs');
-  const gates = fsSync.readFileSync(path.join(ROOT, 'admin/pages/dashboard/dashboardShared.tsx'), 'utf8') + fsSync.readFileSync(path.join(ROOT, 'admin/pages/dashboard/tabPermissionMap.ts'), 'utf8');
-  assert.ok(gates.includes("tasks_board:        'view_reports',"),
-    'loosening this puts the الإدارة group in every employee sidebar');
+  const gates = fsSync.readFileSync(path.join(ROOT, 'admin/pages/dashboard/tabPermissionMap.ts'), 'utf8');
+  assert.ok(gates.includes('tasks_board:        null,'), 'every employee opens the board');
+  const menu = fsSync.readFileSync(path.join(ROOT, 'admin/pages/dashboard/navigation.tsx'), 'utf8');
+  const myWork = menu.slice(menu.indexOf("key: 'my_work'"), menu.indexOf("key: 'admin'"));
+  assert.ok(myWork.includes("key: 'tasks_board'") && myWork.includes("key: 'whatsapp_web'"), 'the two screens every employee has');
+  assert.equal((menu.match(/key: 'tasks_board'/g) || []).length, 1, 'the board is in one group only');
+  // The role bars offer both whatever their own list says.
+  const nav = fsSync.readFileSync(path.join(ROOT, 'admin/pages/dashboard/DashboardNavigation.tsx'), 'utf8');
+  assert.ok(nav.includes('EVERY_EMPLOYEE_TABS'));
 
   const home = fsSync.readFileSync(path.join(ROOT, 'admin/pages/dashboard/tabs/StaffHomeTab.tsx'), 'utf8');
-  assert.ok(home.includes("hasPermission(staff as unknown as { role: RoleKey; permissions?: PermissionKey[] }, 'view_reports')"),
-    'the quick action is offered again to roles that cannot open it');
   // And the page still shows them their own tasks regardless.
   assert.ok(home.includes("'/api/admin/tasks?limit=5&my=true'"),
     'the employee lost the only view of their own tasks');

@@ -202,6 +202,11 @@ function RoleBell() {
   return bell ? <NotificationsBell {...bell} /> : null;
 }
 
+const EVERY_EMPLOYEE_TABS: { key: TabKey; label: string; icon: LucideIcon }[] = [
+  { key: 'tasks_board', label: 'لوحة المهام', icon: FileText },
+  { key: 'whatsapp_web', label: 'واتسابي', icon: MessageCircle },
+];
+
 function CompactRoleNav({
   tabs: listed, activeTab, setActiveTab, currentStaff, salesDataLoading, staffNotifBadge,
   setSalesNotifOpen, notify, extraTabsSlot, extraHeaderButtons,
@@ -209,7 +214,9 @@ function CompactRoleNav({
   // A role's bar is a hand-written list; it offers only what the account may open, by the rule the gate applies
   // (lib/access.ts). The list can narrow what the menu would show, never widen it.
   const { canOpenTab } = useAccess();
-  const tabs = listed
+  // «لوحة المهام» and «واتسابي» are on every employee's bar (29 Nov 2026), whatever the job's own list says.
+  const everyone = EVERY_EMPLOYEE_TABS.filter(wanted => !listed.some(entry => (isGroup(entry) ? entry.items.some(item => item.key === wanted.key) : entry.key === wanted.key)));
+  const tabs = [...listed, ...everyone]
     .map(entry => (isGroup(entry) ? { ...entry, items: entry.items.filter(item => canOpenTab(item.key)) } : entry))
     .filter(entry => (isGroup(entry) ? entry.items.length > 0 : canOpenTab(entry.key)));
   const navigate = useNavigate();
