@@ -27,6 +27,8 @@ const { sendMessengerMessage, explainMetaError, PLATFORM: SOCIAL } = require('..
 const { displayName, fillSocialName, isPlaceholderName } = require('../lib/socialProfile');
 const { getSendableChannel } = require('../lib/messagingChannels');
 const { distributeWaiting, inboxStaff, isWindowOpen, recordOnThread, replyMode, PLATFORMS } = require('../lib/inboxThreads');
+const { NOTE: LINK_NOTE, linkThreadByPhone } = require('../lib/inboxPhoneLink');
+const { addSocialContact } = require('./social-contacts');
 const { loadSettings: loadBotSettings } = require('../lib/inboxBot');
 const { createNotification } = require('../lib/notification');
 const { allowedView, mayOpenThread, saveTeamInboxSettings, signed, teamInboxSettings } = require('../lib/teamInboxSettings');
@@ -63,7 +65,7 @@ const refuse = (statusCode, message, code) => Object.assign(new Error(message), 
 const THREAD_COLUMNS = `t.id, t.platform, t.contact_key, t.channel_id, t.lead_id, t.subscriber_id,
   COALESCE(s.name, l.name, t.contact_name) AS name, COALESCE(s.phone, l.phone) AS phone,
   t.assigned_staff_id, st.name AS assigned_name, t.status, t.unread_count, t.last_direction,
-  t.last_preview, t.last_message_at, t.last_inbound_at, t.labels, t.bot_paused, t.bot_replies`;
+  t.last_preview, t.last_message_at, t.last_inbound_at, t.labels, t.bot_paused, t.bot_replies, l.hidden AS lead_hidden`;
 const THREAD_JOINS = `
   LEFT JOIN leads l       ON l.id = t.lead_id AND l.tenant_id = t.tenant_id
   LEFT JOIN subscribers s ON s.id = t.subscriber_id AND s.tenant_id = t.tenant_id
@@ -82,8 +84,12 @@ const present = row => ({
   replyMode: replyMode(row.platform, row.last_inbound_at),
   labels: parseLabels(row.labels),
   bot_paused: !!row.bot_paused,
+  unadded: isUnadded(row),
   bot_replies: Number(row.bot_replies) || 0,
 });
+
+/** Only wrote so far: not a client, nor a lead anybody works. «إضافة كليد» is what makes it one. */
+const isUnadded = row => !row.subscriber_id && (!row.lead_id || Boolean(Number(row.lead_hidden)));
 
 /** A label as stored: trimmed, single-spaced, at most 30 characters. */
 const cleanLabel = value => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 30);
@@ -185,7 +191,14 @@ router.get('/api/admin/team-inbox/counts', ...guard, async (req, res) => {
 /** One conversation with its messages, oldest first. Opening your own marks it read. */
 router.get('/api/admin/team-inbox/threads/:id', ...guard, async (req, res) => {
   try {
-    const thread = await visibleThread(req, req.params.id);
+    let thread = await visibleThread(req, req.params.id);
+    // A number written in a conversation from before numbers were read is looked up when it is opened.
+    if (isUnadded(thread)) {
+      const [said] = await pool.query("SELECT notes FROM communications WHERE tenant_id=? AND thread_id=? AND direction='IN' ORDER BY date DESC LIMIT 50", [req.tenantId, thread.id]);
+      const linked = await linkThreadByPhone(pool, { tenantId: req.tenantId, threadId: thread.id, texts: said.map(row => row.notes) })
+        .catch(error => { logger.warn('[team-inbox] phone link failed', error.message); return null; });
+      if (linked) thread = await visibleThread(req, thread.id);
+    }
     // Opening a conversation Meta has not named yet asks for the name now, so the header is not «زائر ماسنجر».
     if (thread.platform !== 'whatsapp' && isPlaceholderName(thread.name)) {
       thread.name = await fillSocialName(pool, { tenantId: req.tenantId, platform: thread.platform, contactKey: thread.contact_key, channelId: thread.channel_id, leadId: thread.lead_id }) || thread.name;
@@ -211,6 +224,41 @@ router.get('/api/admin/team-inbox/threads/:id', ...guard, async (req, res) => {
     const bot = await loadBotSettings(req.tenantId).catch(() => null);
     res.json({ thread: present(thread), messages: messages.reverse(), notes: notes.reverse(), botEnabled: !!(bot?.enabled && bot.platforms[thread.platform]) });
   } catch (error) { fail(res, error, '[team-inbox thread]'); }
+});
+
+/**
+ * «إضافة كليد» from inside the conversation { phone, name, courseId }: the same add as «عملاء السوشيال». A number that is already a client's or a lead's ties the
+ * conversation to that person instead of refusing (29 Nov 2026).
+ */
+router.post('/api/admin/team-inbox/threads/:id/lead', ...guard, async (req, res) => {
+  try {
+    const thread = await visibleThread(req, req.params.id);
+    if (!isUnadded(thread)) throw refuse(409, 'المحادثة دي مربوطة بعميل أو ليد بالفعل', 'ALREADY_LINKED');
+    if (!thread.lead_id) throw refuse(409, 'المحادثة دي مالهاش سجل لسه — استنى رسالة جديدة من العميل', 'NO_CONTACT');
+    let answer;
+    try {
+      answer = await addSocialContact(req, thread.lead_id);
+    } catch (error) {
+      const holder = error.code === 'PHONE_IN_USE' ? error.details : null;
+      if (!holder?.existingId) throw error;
+      const client = holder.type === 'subscriber';
+      await pool.query(`UPDATE inbox_threads SET ${client ? 'subscriber_id' : 'lead_id'}=? WHERE tenant_id=? AND id=?`, [holder.existingId, req.tenantId, thread.id]);
+      answer = { ok: true, linked: client ? 'client' : 'lead', leadId: holder.existingId };
+    }
+    res.json(answer);
+  } catch (error) { fail(res, error, '[team-inbox add lead]'); }
+});
+
+/** «فك الربط»: the conversation was tied to the wrong client. It is not tied again by itself (lib/inboxPhoneLink.js reads this note). */
+router.post('/api/admin/team-inbox/threads/:id/unlink', ...guard, async (req, res) => {
+  try {
+    const thread = await visibleThread(req, req.params.id);
+    if (!thread.subscriber_id) throw refuse(409, 'المحادثة دي مش مربوطة بعميل', 'NOT_LINKED');
+    await pool.query('UPDATE inbox_threads SET subscriber_id=NULL WHERE tenant_id=? AND id=?', [req.tenantId, thread.id]);
+    await pool.query('INSERT INTO inbox_notes (id, tenant_id, thread_id, staff_id, body) VALUES (?,?,?,?,?)',
+      [uuidv4(), req.tenantId, thread.id, me(req), `${LINK_NOTE} — اتفك الربط من ${thread.name || 'العميل'}`]);
+    res.json({ ok: true });
+  } catch (error) { fail(res, error, '[team-inbox unlink]'); }
 });
 
 /** Take an unowned conversation. */

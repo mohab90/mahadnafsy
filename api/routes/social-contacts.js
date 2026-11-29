@@ -101,6 +101,11 @@ router.get('/api/admin/social-contacts', ...guard, async (req, res) => {
  * who is not in sales leaves it with the rep it already has). A number that is already a client's, or another lead's, is refused naming who holds it.
  */
 router.post('/api/admin/social-contacts/:id/add', ...guard, async (req, res) => {
+  try { res.json(await addSocialContact(req, req.params.id)); } catch (error) { fail(res, error, '[social-contacts add]'); }
+});
+
+/** The same add from inside the conversation (routes/team-inbox.js), under the inbox's own gate. Throws a refusal with statusCode, code and details. */
+async function addSocialContact(req, contactId) {
   let conn;
   let lock = null;
   try {
@@ -125,7 +130,7 @@ router.post('/api/admin/social-contacts/:id/add', ...guard, async (req, res) => 
     const [[contact]] = await conn.query(
       `SELECT id, source, client_code, assigned_sales_id, assigned_sales_name, crm_json FROM leads
         WHERE tenant_id=? AND id=? AND source IN (${SOURCE_MARKS}) AND deleted_at IS NULL LIMIT 1 FOR UPDATE`,
-      [req.tenantId, req.params.id, ...SOURCES]);
+      [req.tenantId, contactId, ...SOURCES]);
     if (!contact) throw refuse(404, 'العميل ده مش موجود في عملاء السوشيال');
     const [[done]] = await conn.query('SELECT added_at FROM social_contact_adds WHERE tenant_id=? AND lead_id=? LIMIT 1', [req.tenantId, contact.id]);
     if (done) throw refuse(409, 'العميل ده اتضاف قبل كده', 'ALREADY_ADDED');
@@ -163,17 +168,18 @@ router.post('/api/admin/social-contacts/:id/add', ...guard, async (req, res) => 
       metadata: { channel: SOURCE_PLATFORM[contact.source], courseId, assignedTo: repId }, req, db: conn,
     });
     await conn.commit();
-    res.json({ ok: true, leadId: contact.id, assignedTo: repName });
+    return { ok: true, leadId: contact.id, assignedTo: repName };
   } catch (error) {
     if (conn) await conn.rollback().catch(() => {});
-    fail(res, error, '[social-contacts add]');
+    throw error;
   } finally {
     if (conn) {
       if (lock) await conn.query('SELECT RELEASE_LOCK(?)', [lock]).catch(() => {});
       conn.release();
     }
   }
-});
+}
 
 module.exports = router;
+module.exports.addSocialContact = addSocialContact;
 module.exports.SOURCE_PLATFORM = SOURCE_PLATFORM;

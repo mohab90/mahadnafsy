@@ -363,6 +363,11 @@ async function recordInboundMessenger({ tenantId, channelId, providerMessageId, 
     await recordOnThread(db, { tenantId, threadId: thread.id, communicationId: id, direction: 'IN', text, at: when });
     owner = thread.assigned_staff_id || owner;
     threadId = thread.id;
+    // A number the customer wrote that is somebody's on the system ties the conversation to them.
+    if (text) {
+      await require('./inboxPhoneLink').linkThreadByPhone(db, { tenantId, threadId, texts: [text] })
+        .catch(error => logger.warn('[messenger] phone link failed', error.message));
+    }
     // The webhook names the sender by an id only; the name is a second call to Meta (lib/socialProfile.js).
     if (!quiet && isPlaceholderName(lead?.name)) {
       const name = await fillSocialName(db, { tenantId, platform, contactKey: psid, channelId: channelId || null, leadId: lead?.id || null });
