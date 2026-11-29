@@ -72,7 +72,7 @@ export function RetakeDialog({ subjectId, subjectName, options, courses, bundles
   };
 
   return (
-    <Modal open onClose={onClose} title={`إعادة كورس بخصم ${RETAKE_PERCENT_OFF}%`} subtitle={subjectName} size="md" layer="over">
+    <Modal open onClose={onClose} title={`إعادة كورس أو مسار بخصم ${RETAKE_PERCENT_OFF}%`} subtitle={subjectName} size="md" layer="over">
       <div className="space-y-3 px-5 pb-5 pt-3 text-sm" dir="rtl">
         {options.length === 0 ? (
           <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">العميل ماخدش أي كورس أو مسار قبل كده — الإعادة للي خده بس. اختار «حجز جديد».</p>
