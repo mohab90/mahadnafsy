@@ -4,6 +4,16 @@ import type { AR, SectionTabsWire } from '../apiTypes';
 
 // Set when /admin/content has answered 403 for this signed-in account (see getContent below).
 let adminContentRefused = false;
+// The public content, asked once by whoever needs it first in the same few seconds (the panel's loader and the employee's own data both read it at sign-in).
+let contentRequest: { at: number; request: Promise<AR> } | null = null;
+const publicContent = (): Promise<AR> => {
+  if (!contentRequest || Date.now() - contentRequest.at > 10_000) {
+    const request = apiFetch<AR>('/content');
+    contentRequest = { at: Date.now(), request };
+    request.catch(() => { contentRequest = null; });
+  }
+  return contentRequest.request.then(content => structuredClone(content));
+};
 
 export const siteApi = {
   getSettings:             ()             => apiFetch<AR>('/admin/settings', {}, A),
@@ -14,12 +24,12 @@ export const siteApi = {
   // rather than collecting the 403 first.
   getContent:              async (admin = true) => {
     // Once the admin route has refused this account (a 403 on 75% of its calls in the production log), the public one is asked directly.
-    if (!admin || adminContentRefused) return apiFetch<AR>('/content');
+    if (!admin || adminContentRefused) return publicContent();
     try {
       return await apiFetch<AR>('/admin/content', {}, A);
     } catch (error) {
       if (error instanceof Error && /permission|403|صلاحية/i.test(error.message)) adminContentRefused = true;
-      return await apiFetch<AR>('/content');
+      return await publicContent();
     }
   },
   getDiscounts:            ()             => apiFetch<AR[]>('/admin/discounts', {}, A),

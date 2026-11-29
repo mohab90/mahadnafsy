@@ -1,4 +1,5 @@
 import { SITE_LISTS, type SiteList } from '../../context/site-data-hooks/siteLists';
+import { TAB_PERMISSION_MAP } from './tabPermissionMap';
 
 /**
  * Which of the on-demand lists (context/site-data-hooks/siteLists.ts) each
@@ -150,8 +151,11 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
 const dokkiScreenOf = (tab: string): string =>
   tab.startsWith('tagamoa_') ? `daqqi_${tab.slice('tagamoa_'.length)}` : tab;
 
-/** The lists to load when `tab` opens: its own, or all of them for a screen nobody has listed. */
+/** The lists to load when `tab` opens: its own, or all of them for a screen nobody has listed — none for a key that is no screen. */
 export function listsForTab(tab: string): readonly SiteList[] {
+  // An old address (overview, kpi_dashboard, management_reports, waitlist, automation…) is on its way to the screen it redirects to (shell/dashboardRoutes.ts):
+  // it loaded every list first, ~25 requests and 2-3 s before the real screen asked for its own (29 Nov 2026, the speed sweep).
+  if (!Object.prototype.hasOwnProperty.call(TAB_PERMISSION_MAP, tab)) return [];
   const screen = dokkiScreenOf(tab);
   return Object.prototype.hasOwnProperty.call(tabSiteLists, screen) ? tabSiteLists[screen] : SITE_LISTS;
 }
