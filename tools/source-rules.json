@@ -16386,13 +16386,13 @@
   "class": "b"
  },
  {
-  "id": "menuRestructure4Nov: the marketing hub keeps its sections (three since 25 Nov 2026) and reads its report from the server",
+  "id": "menuRestructure4Nov: the marketing hub keeps its sections (three since 25 Nov 2026, the posts with them since 30 Nov) and reads its report from the server",
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
     "file": "admin/pages/dashboard/tabs/MarketingHubTab.tsx",
     "must": {
-     "source": "type SubTab = 'overview' \\| 'offers' \\| 'automation';",
+     "source": "type SubTab = 'overview' \\| 'offers' \\| 'automation' \\| 'posts';",
      "flags": ""
     }
    },

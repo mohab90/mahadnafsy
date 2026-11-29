@@ -35,6 +35,8 @@ export default function CsLivesTab({ notify }: { notify: NotifyFn }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [roomMaker, setRoomMaker] = useState(false);
   const [view, setView] = useState<'upcoming' | 'past' | 'cancelled'>('upcoming');
+  // «الكل» or one course's, in the view on show (30 Nov 2026).
+  const [course, setCourse] = useState('');
   const [notice, setNotice] = useState<NoticeChoice>(defaultNotice);
   const [reach, setReach] = useState<Reach | null>(null);
   const [reachLoading, setReachLoading] = useState(false);
@@ -76,8 +78,13 @@ export default function CsLivesTab({ notify }: { notify: NotifyFn }) {
   // A saved live is announced again only when it has not been, or when its time moved.
   const announces = Boolean(draft && (!draft.id || !draft.announced || draft.at !== draft.originalAt));
 
-  const shown = lives.filter(live => (view === 'cancelled' ? live.status === 'cancelled'
+  const ofView = lives.filter(live => (view === 'cancelled' ? live.status === 'cancelled'
     : view === 'upcoming' ? ['upcoming', 'live'].includes(live.status) : live.status === 'ended'));
+  const courseTabs = [...new Set(ofView.flatMap(live => live.targetCourseIds))].map(id => ({ id, title: courseTitle([id]), count: ofView.filter(live => live.targetCourseIds.includes(id)).length }))
+    .sort((a, b) => a.title.localeCompare(b.title, 'ar'));
+  // A course with no live in this view has no tab here: «الكل» is shown.
+  const chosen = courseTabs.some(tab => tab.id === course) ? course : '';
+  const shown = chosen ? ofView.filter(live => live.targetCourseIds.includes(chosen)) : ofView;
   const counts = {
     upcoming: lives.filter(live => ['upcoming', 'live'].includes(live.status)).length,
     past: lives.filter(live => live.status === 'ended').length,
@@ -152,6 +159,17 @@ export default function CsLivesTab({ notify }: { notify: NotifyFn }) {
           </button>
         ))}
       </div>
+
+      {courseTabs.length > 0 && (
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="الكورس" data-testid="live-course-tabs">
+          {[{ id: '', title: 'الكل', count: ofView.length }, ...courseTabs].map(tab => (
+            <button key={tab.id || 'all'} type="button" role="tab" aria-selected={chosen === tab.id} onClick={() => setCourse(tab.id)}
+              className={`rounded-full border px-3 py-1 text-xs font-bold ${chosen === tab.id ? 'border-rose-600 bg-rose-600 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+              {tab.title} ({tab.count})
+            </button>
+          ))}
+        </div>
+      )}
 
       {loading ? <div className="flex justify-center py-10 text-slate-400"><Loader2 className="animate-spin" /></div> : shown.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-slate-200 bg-white py-12 text-center text-sm text-slate-400">مفيش لايفات هنا.</p>

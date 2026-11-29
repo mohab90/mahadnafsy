@@ -4,6 +4,7 @@ import {
   Megaphone, Zap, BarChart3, Tag, CheckCircle, X, Hash, Copy, Award, ArrowUpRight, ArrowDownRight, type LucideIcon,
 } from 'lucide-react';
 import { SegmentationTab } from './marketing-hub-sections/SegmentationTab';
+import { SocialPostsPanel } from './marketing-hub-sections/SocialPostsPanel';
 import { SiteOffersPanel } from './marketing-hub-sections/SiteOffersPanel';
 const AutomationTab = lazy(() => import('./AutomationTab'));
 import { useSiteData } from '../../../context/SiteDataContext';
@@ -13,7 +14,7 @@ import { ReportPage, TeamReport } from '../../../components/reports/ReportPage';
 import { useReportRange } from './management/reportKit';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
-type SubTab = 'overview' | 'offers' | 'automation';
+type SubTab = 'overview' | 'offers' | 'automation' | 'posts';
 
 interface Props { notify: NotifyFn; }
 
@@ -68,6 +69,7 @@ const StatCard: React.FC<{
 // marketing spend and cost per lead for whoever reads the books). «الخصومات» and «الشرائح» are one view, «العروض والشرائح» — the offers and who they are for.
 const SUB_TABS: { key: SubTab; label: string; icon: LucideIcon; permission: string }[] = [
   { key: 'overview', label: 'التقارير والأداء', icon: BarChart3, permission: 'manage_channel_settings' },
+  { key: 'posts', label: 'النشر والجدولة', icon: Megaphone, permission: 'manage_channel_settings' },
   { key: 'offers', label: 'العروض والشرائح', icon: Tag, permission: 'manage_channel_settings' },
   { key: 'automation', label: 'الأتوميشن', icon: Zap, permission: 'manage_automation' },
 ];
@@ -94,6 +96,7 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
   return (
     <ReportPage icon={Megaphone} title="مركز التسويق الشامل" subtitle="المصادر والتحويل والتكلفة · العروض والشرائح · الأتوميشن" accent="pink"
       period={period} showPeriod={activeSubTab === 'overview'} views={sections} view={activeSubTab} onView={key => setChosen(key as SubTab)}>
+      {activeSubTab === 'posts' && <SocialPostsPanel notify={notify} />}
       {activeSubTab === 'overview' && <TeamReport dept="marketing" period={period} />}
 
       {/* ════════════════════ DISCOUNTS ════════════════════ */}

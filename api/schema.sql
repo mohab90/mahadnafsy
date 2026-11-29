@@ -5352,7 +5352,7 @@ CREATE TABLE `staff` (
   `name` varchar(255) NOT NULL,
   `email` varchar(255) NOT NULL,
   `phone` varchar(50) NOT NULL,
-  `role` enum('INSTRUCTOR','TRAINER','EXPERT','SALES','MANAGER','ADMIN','SUPPORT','RECEPTION_DAQQI','COLLECTION','ACCOUNTANT','CONSULTANT','OTHER','ONLINE_MANAGER','DAQQI_MANAGER','SALES_COLLECTION_MANAGER','HR','TAGAMOA_MANAGER','RECEPTION_TAGAMOA') NOT NULL,
+  `role` enum('INSTRUCTOR','TRAINER','EXPERT','SALES','MANAGER','ADMIN','SUPPORT','RECEPTION_DAQQI','COLLECTION','ACCOUNTANT','CONSULTANT','OTHER','ONLINE_MANAGER','DAQQI_MANAGER','SALES_COLLECTION_MANAGER','HR','TAGAMOA_MANAGER','RECEPTION_TAGAMOA','MARKETING_MANAGER') NOT NULL,
   `image` text DEFAULT NULL,
   `specialization` varchar(255) DEFAULT NULL,
   `joined_at` datetime NOT NULL,
@@ -6829,6 +6829,25 @@ CREATE TABLE `live_stream_attendance` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_live_attendance` (`tenant_id`,`stream_id`,`subscriber_id`),
   KEY `idx_live_attendance_subscriber` (`tenant_id`,`subscriber_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- social_posts: migration 457 — the Facebook and Instagram posts.
+CREATE TABLE social_posts (
+  id VARCHAR(36) NOT NULL,
+  tenant_id VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+  message TEXT NOT NULL,
+  image_url VARCHAR(255) NULL DEFAULT NULL,
+  targets VARCHAR(60) NOT NULL,
+  scheduled_at DATETIME NOT NULL,
+  status ENUM('SCHEDULED','PUBLISHING','PUBLISHED','PARTIAL','FAILED','CANCELLED') NOT NULL DEFAULT 'SCHEDULED',
+  results TEXT NULL,
+  published_at DATETIME NULL DEFAULT NULL,
+  created_by VARCHAR(64) NULL DEFAULT NULL,
+  created_by_name VARCHAR(160) NULL DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_social_posts_due (status, scheduled_at),
+  KEY idx_social_posts_list (tenant_id, scheduled_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- backfill_263_dokki_owners: migration 263 — the Dokki clients given their round's reception, for the rollback.

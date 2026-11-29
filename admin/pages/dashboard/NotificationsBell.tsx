@@ -42,15 +42,15 @@ const TYPES: Record<string, { label: string; icon: LucideIcon; tone: string; tab
   installment_late: { label: 'أقساط متأخرة', icon: AlertTriangle, tone: 'text-rose-700 bg-rose-100', tab: 'management_hub', severity: 'important' },
   followup_team: { label: 'متابعات الفريق', icon: AlarmClock, tone: 'text-amber-700 bg-amber-100', severity: 'followup' },
   payment: { label: 'مدفوعات', icon: Banknote, tone: 'text-emerald-600 bg-emerald-50', tab: 'financial' },
-  refund: { label: 'استرداد', icon: RotateCcw, tone: 'text-rose-600 bg-rose-50', tab: 'refund_requests' },
+  refund: { label: 'استرداد', icon: RotateCcw, tone: 'text-rose-600 bg-rose-50', tab: 'refund_requests', severity: 'important' },
   subscriber: { label: 'عملاء', icon: Users, tone: 'text-sky-600 bg-sky-50', tab: 'online_clients' },
   lead: { label: 'محتملون', icon: UserPlus, tone: 'text-indigo-600 bg-indigo-50', tab: 'leads' },
   ticket: { label: 'تذاكر', icon: Ticket, tone: 'text-amber-600 bg-amber-50', tab: 'customer_inbox' },
   hr: { label: 'موارد بشرية', icon: Users, tone: 'text-violet-600 bg-violet-50', tab: 'my_hr' },
   certificate: { label: 'شهادات', icon: Award, tone: 'text-teal-600 bg-teal-50', tab: 'cert_requests' },
-  system: { label: 'النظام', icon: Settings, tone: 'text-slate-600 bg-slate-100' },
+  system: { label: 'النظام', icon: Settings, tone: 'text-slate-600 bg-slate-100', severity: 'important' },
   alert: { label: 'تنبيه', icon: AlertTriangle, tone: 'text-red-600 bg-red-50', severity: 'critical' },
-  warning: { label: 'تحذير', icon: AlertTriangle, tone: 'text-orange-600 bg-orange-50' },
+  warning: { label: 'تحذير', icon: AlertTriangle, tone: 'text-orange-600 bg-orange-50', severity: 'important' },
   info: { label: 'معلومة', icon: Info, tone: 'text-blue-600 bg-blue-50' },
 };
 const FALLBACK = { label: 'عام', icon: Info, tone: 'text-gray-500 bg-gray-100' } as (typeof TYPES)[string];

@@ -4,7 +4,7 @@ import { AlertTriangle, BarChart3, CalendarDays, Landmark, RefreshCw, Vault, Wal
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import {
-  Bars, BRANCH_OPTIONS, Card, DEPARTMENT_OPTIONS, egp, Kpi, num, queryOf, RANGES, Stat, Trend, useSection,
+  Bars, Card, DEPARTMENT_OPTIONS, egp, Kpi, num, queryOf, RANGES, Stat, Trend, useSection,
   type Collection, type Filters, type Money,
 } from '../ManagementHubTab';
 
@@ -24,7 +24,7 @@ const STORAGE = 'finance-summary-filters';
 
 function load(): Filters & { category: string } {
   const base = { range: 'month' as const, from: cairoDay(new Date()), to: cairoDay(new Date()), branch: '', department: '', category: '' };
-  try { return { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}') }; } catch { return base; }
+  try { return { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}'), branch: '' }; } catch { return base; }
 }
 
 /** `useSectionData` reads one block of the page; a test hands in one that answers with known figures. */
@@ -71,7 +71,6 @@ export function FinancialSummaryPanel({ useSectionData = useSection }: { useSect
           </div>
         )}
         <span className="mx-1 hidden h-5 w-px bg-gray-200 sm:block" />
-        <select aria-label="الفرع" value={filters.branch} onChange={event => set({ branch: event.target.value })} className={select}>{BRANCH_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
         <select aria-label="القسم" value={filters.department} onChange={event => set({ department: event.target.value })} className={select}>{DEPARTMENT_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
         <select aria-label="بند المصروفات" value={filters.category} onChange={event => set({ category: event.target.value })} className={select}>
           <option value="">كل بنود المصروفات</option>{categories.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}

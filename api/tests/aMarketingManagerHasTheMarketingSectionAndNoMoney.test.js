@@ -61,3 +61,12 @@ test('the screen\'s defaults equal the server\'s', () => {
   assert.deepEqual(listed, [...ROLE_PERMS.marketing_manager].sort());
   assert.ok(path.isAbsolute(ROOT));
 });
+
+test('the column that holds an employee\'s job knows every role of the code', () => {
+  // 30 Nov 2026: the role was shipped without it and nobody could be given the job.
+  const schema = read('api/schema.sql');
+  const staff = schema.slice(schema.indexOf('CREATE TABLE `staff`'));
+  const role = staff.slice(staff.indexOf('`role` enum('));
+  const held = [...role.slice(0, role.indexOf(')')).matchAll(/'([A-Z_]+)'/g)].map(match => match[1].toLowerCase());
+  assert.deepEqual(Object.values(ROLES).filter(name => !held.includes(name)), []);
+});

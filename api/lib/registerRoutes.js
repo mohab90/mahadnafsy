@@ -79,6 +79,7 @@ const routeModules = [
   ['/', '../routes/staff-announcements'],
   ['/', '../routes/team-inbox'],
   ['/', '../routes/social-contacts'],
+  ['/', '../routes/social-posts'],
   ['/', '../routes/inbox-bot'],
   ['/', '../routes/page-audience'],
   ['/', '../routes/payment-corrections'],

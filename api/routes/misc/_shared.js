@@ -688,6 +688,8 @@ function startSharedRouteJobs() {
   schedulePaymentReminders();
   scheduleConsultationReminders();
   scheduleCampaignPages();
+  // The Facebook and Instagram posts whose hour has come.
+  require('../../lib/socialPublisher').scheduleSocialPosts();
 }
 
 // A WhatsApp campaign's next page of recipients, every minute, while its queue is less than half an hour ahead (lib/whatsappCampaigns.js).

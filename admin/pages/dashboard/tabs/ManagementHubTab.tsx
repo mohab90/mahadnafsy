@@ -54,8 +54,7 @@ type Live = { online: number; idle: number; clientsOnline: number; staff: { id: 
 type Alerts = { items: { key: string; tone: string; text: string; to: string }[] };
 
 export const RANGES: [RangeKey, string][] = [['today', 'النهارده'], ['yesterday', 'امبارح'], ['week', 'الأسبوع'], ['15', '15 يوم'], ['month', 'الشهر'], ['custom', 'فترة معينة']];
-export const BRANCH_OPTIONS: [string, string][] = [['', 'كل الفروع'], ['DAQQI', 'الدقي'], ['TAGAMOA', 'التجمع'], ['ONLINE_EGYPT', 'أونلاين مصر'], ['ONLINE_SAUDI', 'أونلاين السعودية'], ['ONLINE_ABROAD', 'أونلاين دولي'], ['OTHER', 'أخرى']];
-export const DEPARTMENT_OPTIONS: [string, string][] = [['', 'كل الأقسام'], ['dokki', 'الدقي'], ['tagamoa', 'التجمع'], ['online', 'الأونلاين']];
+export const DEPARTMENT_OPTIONS: [string, string][] = [['', 'كل الأقسام'], ['dokki', 'الدقي'], ['online', 'الأونلاين']];
 const PAYROLL_LABEL: Record<string, string> = { DRAFT: 'مسودة', CALCULATED: 'اتحسب', APPROVED: 'معتمد', PAID: 'اتصرف', CANCELLED: 'ملغي' };
 const TONE: Record<string, string> = { red: 'border-red-200 bg-red-50 text-red-800', rose: 'border-rose-200 bg-rose-50 text-rose-800', amber: 'border-amber-200 bg-amber-50 text-amber-800', sky: 'border-sky-200 bg-sky-50 text-sky-800' };
 const STORAGE = 'mgmt-hub-filters';
