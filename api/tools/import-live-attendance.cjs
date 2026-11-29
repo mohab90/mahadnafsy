@@ -53,7 +53,13 @@ function readWorkbook(bytes) {
 }
 
 const firstName = name => String(name || '').trim().split(/\s+/)[0].replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[ً-ْـ]/g, '');
-const cleanNumber = raw => String(raw || '').replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x660)).replace(/[^\d+]/g, '');
+/** The numbers of a cell: a sheet keeps a number typed as one in exponent form (1.012345678E9), and a person types two with a slash between. */
+function numbersOf(raw) {
+  const text = String(raw || '').replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x660)).trim();
+  if (/^\d(?:\.\d+)?E\+?\d+$/i.test(text)) return [Number(text).toFixed(0)];
+  return text.split(/[\\/،,]/).map(part => part.replace(/[^\d+]/g, '')).filter(part => part.length >= 8);
+}
+const identitiesOf = raw => [...new Set(numbersOf(raw).map(number => toIdentity(number)).filter(identity => identity && identity.length >= 8))];
 
 /** What becomes of one tab's rows: { matched: [{ row, client }], review: [{ row, why, clients }] }. `clients`: [{ id, name, name_ar, phone, phone2 }]. */
 function matchTab(rows, clients) {
@@ -66,8 +72,8 @@ function matchTab(rows, clients) {
   const matched = new Map();
   const review = [];
   for (const row of rows.filter(item => item.A)) {
-    const identity = toIdentity(cleanNumber(row.B));
-    const found = identity && identity.length >= 8 ? bySpelling.get(identity) || [] : null;
+    const identities = identitiesOf(row.B);
+    const found = identities.length ? [...new Set(identities.flatMap(identity => bySpelling.get(identity) || []))] : null;
     if (found === null) review.push({ row, why: 'من غير رقم صالح', clients: [] });
     else if (!found.length) review.push({ row, why: 'الرقم مش لعميل على السيستم', clients: [] });
     else if (found.length > 1) review.push({ row, why: 'الرقم لأكتر من عميل', clients: found });
@@ -99,7 +105,7 @@ async function main() {
   try {
     const [lives] = await db.query("SELECT id, title, DATE_FORMAT(scheduled_at, '%Y-%m-%d') AS day, status, target_course_ids_json AS courses FROM live_streams WHERE tenant_id=? ORDER BY scheduled_at DESC", [TENANT]);
     for (const id of map.values()) if (!lives.some(live => live.id === id)) throw new Error(`مفيش لايف رقمه ${id}`);
-    const spellings = [...new Set(tabs.flatMap(tab => tab.rows).map(row => toIdentity(cleanNumber(row.B))).filter(Boolean).flatMap(phone => [phone, ...matchingSpellings(phone)]))];
+    const spellings = [...new Set(tabs.flatMap(tab => tab.rows).flatMap(row => identitiesOf(row.B)).flatMap(phone => [phone, ...matchingSpellings(phone)]))];
     const [clients] = await db.query('SELECT id, name, name_ar, phone, phone2 FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND (phone IN (?) OR phone2 IN (?))', [TENANT, spellings, spellings]);
     const review = [];
     const add = [];

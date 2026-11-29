@@ -24,3 +24,10 @@ test('a shared number, another name on the number, an unknown number and no numb
   assert.deepEqual(result.matched, []);
   assert.deepEqual(why(result), ['الرقم لأكتر من عميل', 'الرقم مطابق والاسم مختلف', 'الرقم مش لعميل على السيستم', 'من غير رقم صالح']);
 });
+
+test('a number the sheet kept in exponent form, with or without its country code, and two numbers in one cell', () => {
+  const result = run(['أمينة', '1.017900001E9'], ['منى', '2.01017900004E11'], ['أمينة', '01017900001 / 01017900001']);
+  assert.deepEqual(result.matched.map(item => item.client.id).sort(), ['a', 'd']);
+  // two numbers of two different clients are not one person's
+  assert.deepEqual(why(run(['أمينة', '01017900001 / 01017900004'])), ['الرقم لأكتر من عميل']);
+});
