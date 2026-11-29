@@ -8855,7 +8855,7 @@
    {
     "file": "admin/lib/api/siteApi.ts",
     "must": {
-     "source": "if \\(!admin \\|\\| adminContentRefused\\) return apiFetch<AR>\\('\\/content'\\)",
+     "source": "if \\(!admin \\|\\| adminContentRefused\\) return publicContent\\(\\)",
      "flags": ""
     }
    },

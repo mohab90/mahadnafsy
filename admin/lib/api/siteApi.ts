@@ -4,15 +4,16 @@ import type { AR, SectionTabsWire } from '../apiTypes';
 
 // Set when /admin/content has answered 403 for this signed-in account (see getContent below).
 let adminContentRefused = false;
-// The public content, asked once by whoever needs it first in the same few seconds (the panel's loader and the employee's own data both read it at sign-in).
-let contentRequest: { at: number; request: Promise<AR> } | null = null;
+// The public content: callers that ask while a request is on its way share it (the panel's loader and the employee's own data both read it at sign-in).
+let contentRequest: Promise<AR> | null = null;
 const publicContent = (): Promise<AR> => {
-  if (!contentRequest || Date.now() - contentRequest.at > 10_000) {
+  if (!contentRequest) {
     const request = apiFetch<AR>('/content');
-    contentRequest = { at: Date.now(), request };
-    request.catch(() => { contentRequest = null; });
+    contentRequest = request;
+    const done = () => { if (contentRequest === request) contentRequest = null; };
+    request.then(done, done);
   }
-  return contentRequest.request.then(content => structuredClone(content));
+  return contentRequest.then(content => structuredClone(content));
 };
 
 export const siteApi = {

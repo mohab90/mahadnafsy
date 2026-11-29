@@ -18,7 +18,7 @@ const { ROOT, read } = require('./support/repo');
 function loadLists() {
   const strip = rel => require('node:module').stripTypeScriptTypes(read(rel))
     .replace(/^import .*$/gm, '').replace(/^export /gm, '');
-  const js = strip('admin/context/site-data-hooks/siteLists.ts') + strip('admin/pages/dashboard/tabSiteLists.ts');
+  const js = strip('admin/context/site-data-hooks/siteLists.ts') + strip('admin/pages/dashboard/tabPermissionMap.ts') + strip('admin/pages/dashboard/tabSiteLists.ts');
   const box = { exports: {} };
   // eslint-disable-next-line no-new-func
   new Function('module', js + '\nmodule.exports = { SITE_LISTS, listsForTab };')(box);
@@ -35,8 +35,9 @@ test('a Tagamoa tab loads what the Dokki screen it draws loads, not every list',
     assert.deepEqual([...listsForTab(tagamoa)], [...listsForTab(dokki)], tagamoa);
     assert.notEqual(listsForTab(tagamoa), SITE_LISTS, `${tagamoa} still loads every list`);
   }
-  // A screen nobody has listed still gets everything.
-  assert.equal(listsForTab('a_screen_nobody_listed'), SITE_LISTS);
+  // A real screen nobody has listed still gets everything; a key that is no screen gets nothing (29 Nov 2026).
+  assert.equal(listsForTab('analytics'), SITE_LISTS);
+  assert.deepEqual([...listsForTab('a_screen_nobody_listed')], []);
 });
 
 test('the duplicate staff-performance and retention analytics routes are gone; the per-rep and the hub ones are the sources', () => {

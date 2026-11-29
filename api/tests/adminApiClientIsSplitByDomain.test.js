@@ -92,8 +92,12 @@ test('a refused /admin/content is remembered: the public route is asked directly
   assert.deepEqual(await api.mysqlAdmin.getContent(), { site: 'public' });
   assert.deepEqual(calls.map(call => call.url.replace(/^.*\/api/, '')), ['/admin/content', '/content']);
   calls.length = 0;
-  // 29 Nov 2026: the public copy is shared by whoever asks in the same few seconds (the panel's loader and the employee's own data both read it at sign-in).
-  assert.deepEqual(await api.mysqlAdmin.getContent(), { site: 'public' });
-  assert.deepEqual(await api.mysqlAdmin.getContent(false), { site: 'public' });
-  assert.deepEqual(calls, [], 'no second 403 is collected, and the public copy is asked once');
+  await api.mysqlAdmin.getContent();
+  assert.deepEqual(calls.map(call => call.url.replace(/^.*\/api/, '')), ['/content'], 'no second 403 is collected');
+  calls.length = 0;
+  // 29 Nov 2026: two callers while the request is on its way share it (the panel's loader and the employee's own data both read it at sign-in).
+  script = [ok({ site: 'public' })];
+  const [first, second] = await Promise.all([api.mysqlAdmin.getContent(false), api.mysqlAdmin.getContent(false)]);
+  assert.deepEqual([first, second], [{ site: 'public' }, { site: 'public' }]);
+  assert.deepEqual(calls.map(call => call.url.replace(/^.*\/api/, '')), ['/content'], 'a caller that is not an admin goes there directly, once for both');
 });
