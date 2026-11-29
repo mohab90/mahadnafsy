@@ -99,12 +99,12 @@ test('a screen opens with the whole table it needs only for an account that may 
   assert.equal(plan({ activeTab: clientsOnly }).full, 'subscribers');
   assert.equal(plan({ activeTab: clientsOnly, clientsArePaged: true }).full, null, '«عملائي» pages from the server: no full list');
   assert.equal(plan({ activeTab: clientsOnly, mayReadClients: false }).full, null);
-  assert.equal(plan({ activeTab: 'a_screen_nobody_has_listed' }).full, null);
+  assert.equal(plan({ activeTab: 'analytics' }).full, null);
 
-  // the lists: a screen nobody has mapped gets every list; the payments desk is a page of the server's list and asks the context for none
-  const every = [...lists.listsForTab('a_screen_nobody_has_listed')];
+  // the lists: a screen nobody has mapped (analytics) gets every list — a key that is no screen gets none (tabSiteLists.ts); the payments desk is a page of the server's list and asks the context for none
+  const every = [...lists.listsForTab('analytics')];
   assert.ok(every.includes('orders') && every.includes('subscribers') && every.includes('leads'), 'an unmapped screen cannot open on an empty array it takes for "none"');
-  assert.deepEqual([...plan({ activeTab: 'a_screen_nobody_has_listed' }).lists], every);
+  assert.deepEqual([...plan({ activeTab: 'analytics' }).lists], every);
   for (const over of [{}, { usesStaffScopedData: true, readsOwnPayments: true }, { usesStaffScopedData: true, readsOwnPayments: false }]) {
     assert.deepEqual([...plan({ activeTab: 'orders' }, over).lists], [], 'the payments desk loads no list through the context');
   }
