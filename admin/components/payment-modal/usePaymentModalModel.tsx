@@ -257,7 +257,12 @@ export function usePaymentModalModel({
   const tracksHolding = (courseId: string) => bundles.filter(b => (b.courses || []).some(course => course.id === courseId));
   // «إعادة»: only for a client who holds a course (not a track) — the one they take again.
   const [retakeOpen, setRetakeOpen] = useState(false);
-  const retakeOptions = enrolledOptions.filter(opt => !opt.isBnd);
+  // 29 Nov 2026 («زر الاعاده مش بيفتح كل الكورسات والمسارات»): every course and track the client holds, and each course inside a held track
+  // (it carries the track's remainder: the server checks the track was paid up, api/lib/courseRetake.js).
+  const retakeOptions = [...enrolledOptions, ...enrolledOptions.filter(opt => opt.isBnd).flatMap(track =>
+    (bundles.find(b => `bundle:${b.id}` === track.cid)?.courses || []).map(course => ({
+      ...track, cid: course.id, label: `${course.titleAr || course.title} (من ${track.label})`, isBnd: false,
+    })))].filter((opt, index, all) => all.findIndex(other => other.cid === opt.cid) === index);
   const canRetake = mode === 'subscriber' && Boolean(subject.id) && retakeOptions.length > 0;
   const upgradeCandidates = mode === 'subscriber' && subject.id
     ? enrolledOptions.filter(opt => !opt.isBnd && tracksHolding(opt.cid).length > 0)

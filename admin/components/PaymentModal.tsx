@@ -31,7 +31,7 @@ export { blankPaymentDraft } from './payment-modal/paymentDraft';
 const PaymentModal: React.FC<PaymentModalProps> = (props) => {
   const m = usePaymentModalModel(props);
   const {
-    mode, subject, onClose, requirePaymentApproval, lockPrice, courses, staffMembers, canSetPrice, printData,
+    mode, subject, onClose, requirePaymentApproval, lockPrice, courses, bundles, staffMembers, canSetPrice, printData,
     setPrintData, submitting, submitError, driveOn, photos, photoOnFile, photoBusy, photoError, asksWhoBroughtIt,
     broughtBy, setBroughtBy, setUpgradeFrom, d, set, tracksOnly, setTracksOnly, personName, courseLabel, tierBooking,
     chosenTier, tierPct, bookingBranch, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal,
@@ -476,6 +476,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
             subjectName={subject.name}
             options={retakeOptions.map(opt => ({ cid: opt.cid, label: opt.label, remaining: opt.remaining }))}
             courses={courses}
+            bundles={bundles}
             currency={d.currency}
             branch={bookingBranch || undefined}
             paymentMethods={paymentMethods}

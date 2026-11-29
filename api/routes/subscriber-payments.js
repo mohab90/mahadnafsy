@@ -614,7 +614,7 @@ async function recordSubscriberPayment(req, res) {
     // catalogue and is added to what the client agreed for the course; the access they hold is left as it is.
     if (isRetake) {
       const plan = await planRetake(pool, {
-        tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, currency: paymentCurrency, amount: paymentAmount,
+        tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId, currency: paymentCurrency, amount: paymentAmount,
       });
       if (!plan.ok) return res.status(plan.status).json({ error: plan.error, code: plan.code });
       resolvedExpected = plan.expected;

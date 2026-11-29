@@ -3,7 +3,7 @@ import { Modal } from '../../shared/ui/Modal';
 import { cairoDateOnly } from '../../shared/cairoDate';
 import { arabicReason } from '../lib/apiErrorText';
 import { useSiteData } from '../context/SiteDataContext';
-import type { Course } from '../types';
+import type { Bundle, Course } from '../types';
 
 type RetakeOption = { cid: string; label: string; remaining: number | null };
 type Currency = 'EGP' | 'SAR' | 'USD';
@@ -17,13 +17,14 @@ const RETAKE_PERCENT_OFF = 50;
  * كورس واحده قبل كدا بخصم 50%» (14 Oct 2026). The price shown is the course's list price in
  * the chosen currency, halved; the server works it out again from the catalogue
  * (api/lib/courseRetake.js) and refuses a course the client did not take, one still owing, or an
- * amount above the retake price. Only the courses the client holds are offered.
+ * amount above the retake price. Only what the client holds is offered: its courses, its tracks, and each course inside a held track (29 Nov 2026).
  */
-export function RetakeDialog({ subjectId, subjectName, options, courses, currency: startCurrency, branch, paymentMethods, onClose, onDone }: {
+export function RetakeDialog({ subjectId, subjectName, options, courses, bundles, currency: startCurrency, branch, paymentMethods, onClose, onDone }: {
   subjectId: string;
   subjectName: string;
   options: RetakeOption[];
   courses: Course[];
+  bundles: Bundle[];
   currency: Currency;
   branch?: string;
   paymentMethods: string[];
@@ -41,7 +42,9 @@ export function RetakeDialog({ subjectId, subjectName, options, courses, currenc
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const listPrice = (id: string) => Number((courses.find(course => course.id === id)?.price as unknown as Record<string, number> | undefined)?.[currency]) || 0;
+  // A track's option is 'bundle:<id>'; a course's is its id.
+  const itemOf = (id: string) => (id.startsWith('bundle:') ? bundles.find(bundle => `bundle:${bundle.id}` === id) : courses.find(course => course.id === id));
+  const listPrice = (id: string) => Number((itemOf(id)?.price as unknown as Record<string, number> | undefined)?.[currency]) || 0;
   const retakePrice = (id: string) => Math.round(listPrice(id) * (100 - RETAKE_PERCENT_OFF) / 100);
   const price = courseId ? retakePrice(courseId) : 0;
   const owing = useMemo(() => options.find(option => option.cid === courseId)?.remaining || 0, [options, courseId]);
@@ -58,7 +61,7 @@ export function RetakeDialog({ subjectId, subjectName, options, courses, currenc
     setError('');
     try {
       await recordSubscriberPayment(subjectId, {
-        paymentType: 'course', courseId, amount: paying, currency, paymentMethod: method, date,
+        paymentType: 'course', ...(courseId.startsWith('bundle:') ? { bundleId: courseId.slice('bundle:'.length) } : { courseId }), amount: paying, currency, paymentMethod: method, date,
         retake: true, isInstallment: false, ...(branch ? { branch } : {}),
         transactionId: transactionId.trim() || undefined, note: note.trim() || undefined,
       });
@@ -72,11 +75,11 @@ export function RetakeDialog({ subjectId, subjectName, options, courses, currenc
     <Modal open onClose={onClose} title={`إعادة كورس بخصم ${RETAKE_PERCENT_OFF}%`} subtitle={subjectName} size="md" layer="over">
       <div className="space-y-3 px-5 pb-5 pt-3 text-sm" dir="rtl">
         {options.length === 0 ? (
-          <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">العميل ماخدش أي كورس قبل كده — الإعادة للكورس اللي خلّصه بس. اختار «حجز جديد».</p>
+          <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">العميل ماخدش أي كورس أو مسار قبل كده — الإعادة للي خده بس. اختار «حجز جديد».</p>
         ) : (
           <>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-bold text-gray-600">الكورس اللي هيعيده</p>
+              <p className="text-xs font-bold text-gray-600">الكورس أو المسار اللي هيعيده</p>
               <select value={currency} onChange={event => { setCurrency(event.target.value as Currency); setAmount(''); }} className="rounded-lg border border-gray-200 px-2 py-1 text-xs font-bold" aria-label="العملة">
                 <option value="EGP">ج.م</option><option value="SAR">ر.س</option><option value="USD">$</option>
               </select>
@@ -89,7 +92,7 @@ export function RetakeDialog({ subjectId, subjectName, options, courses, currenc
                   <button key={option.cid} type="button" disabled={blocked || half <= 0} onClick={() => choose(option.cid)}
                     className={`flex w-full items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 text-right transition ${courseId === option.cid ? 'border-red-500 bg-red-50' : 'border-gray-200 bg-white hover:border-red-300'} disabled:cursor-not-allowed disabled:opacity-50`}>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-bold text-gray-800">🎓 {option.label}</span>
+                      <span className="block truncate text-sm font-bold text-gray-800">{option.cid.startsWith('bundle:') ? '📚' : '🎓'} {option.label}</span>
                       {blocked && <span className="text-[11px] font-bold text-amber-600">لسه عليه متبقي {money(option.remaining || 0)} — اقفله الأول</span>}
                       {!blocked && half <= 0 && <span className="text-[11px] text-gray-500">مفيش سعر للكورس بالعملة دي</span>}
                     </span>
