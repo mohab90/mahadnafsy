@@ -6,6 +6,8 @@
  *
  *   node tools/import-live-attendance.cjs                          # report: every tab's counts, the lives on the system, and the review CSV; writes nothing
  *   node tools/import-live-attendance.cjs --map=<tab>:<live id> …  # the same for these tabs, each on its live (repeat --map)
+ *   node tools/import-live-attendance.cjs --create=<tab>:<course id> …  # the tab has no live: an ENDED one is made for the course (no notice goes out; its day is the day of
+ *                                                                  # the recording and it says so). Run again, the same live is found, not made twice.
  *   … --apply                                                      # records them; a JSON of the rows added is written first, for the undo
  *   --file=<book.xlsx>                                             # a downloaded copy instead of the sheet on Google
  *
@@ -18,7 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const API_ROOT = path.join(__dirname, '..');
-const { matchingSpellings, toIdentity } = require(path.join(API_ROOT, 'lib', 'phoneNumber.js'));
+const { toIdentity } = require(path.join(API_ROOT, 'lib', 'phoneNumber.js'));
 const { uuidv4 } = require(path.join(API_ROOT, 'lib', 'id.js'));
 
 const SHEET = '1kJoOL7ISOiJosIsbH2tDXhhFJA85gr1hPRvBzChfgUw';
@@ -91,7 +93,11 @@ async function main() {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const args = name => process.argv.filter(value => value.startsWith(`--${name}=`)).map(value => value.slice(name.length + 3));
   const map = new Map(args('map').map(pair => [pair.slice(0, pair.lastIndexOf(':')).trim(), pair.slice(pair.lastIndexOf(':') + 1).trim()]));
-  if (APPLY && !map.size) throw new Error('--apply محتاج --map=<تاب>:<لايف> لكل تاب هيتسجل');
+  // One live per course, always the same id: a second run finds it.
+  const create = new Map(args('create').map(pair => [pair.slice(0, pair.lastIndexOf(':')).trim(), pair.slice(pair.lastIndexOf(':') + 1).trim()]));
+  const liveOf = course => `sheet-${require('crypto').createHash('sha256').update(`${TENANT}|${course}`).digest('hex').slice(0, 30)}`;
+  for (const [tab, course] of create) { if (map.has(tab)) throw new Error(`«${tab}» مكتوب مرتين`); map.set(tab, liveOf(course)); }
+  if (APPLY && !map.size) throw new Error('--apply محتاج --map أو --create لكل تاب هيتسجل');
   let bytes;
   if (args('file')[0]) bytes = fs.readFileSync(args('file')[0]);
   else {
@@ -104,15 +110,23 @@ async function main() {
   const db = await mysql.createConnection({ host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 3306), user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME });
   try {
     const [lives] = await db.query("SELECT id, title, DATE_FORMAT(scheduled_at, '%Y-%m-%d') AS day, status, target_course_ids_json AS courses FROM live_streams WHERE tenant_id=? ORDER BY scheduled_at DESC", [TENANT]);
-    for (const id of map.values()) if (!lives.some(live => live.id === id)) throw new Error(`مفيش لايف رقمه ${id}`);
-    const spellings = [...new Set(tabs.flatMap(tab => tab.rows).flatMap(row => identitiesOf(row.B)).flatMap(phone => [phone, ...matchingSpellings(phone)]))];
-    const [clients] = await db.query('SELECT id, name, name_ar, phone, phone2 FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND (phone IN (?) OR phone2 IN (?))', [TENANT, spellings, spellings]);
+    for (const [tab, id] of map) if (!create.has(tab) && !lives.some(live => live.id === id)) throw new Error(`مفيش لايف رقمه ${id}`);
+    const [named] = create.size ? await db.query("SELECT id, COALESCE(NULLIF(title_ar, ''), title) AS title FROM courses WHERE tenant_id=? AND deleted_at IS NULL AND id IN (?)", [TENANT, [...create.values()]]) : [[]];
+    const courseTitle = new Map(named.map(course => [String(course.id), course.title]));
+    for (const course of create.values()) if (!courseTitle.has(course)) throw new Error(`مفيش كورس رقمه ${course}`);
+    // Every client, compared by the number's identity: one stored in another spelling is found, and a number two people hold is seen to be two people's.
+    const [clients] = await db.query('SELECT id, name, name_ar, phone, phone2 FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL', [TENANT]);
     const review = [];
     const add = [];
     for (const tab of tabs.filter(item => !map.size || map.has(item.name))) {
       const result = matchTab(tab.rows, clients);
       console.log(`${tab.name}: ${tab.rows.filter(row => row.A).length} سطر — هيتسجل ${result.matched.length} — للمراجعة ${result.review.length}${map.has(tab.name) ? ` — على لايف ${map.get(tab.name)}` : ''}`);
       review.push(...result.review.map(item => [tab.name, item.row.A, item.row.B || '', item.why, item.clients.map(client => client.name).join(' / ')]));
+      if (create.has(tab.name)) {
+        const ids = result.matched.map(item => item.client.id);
+        const [[held]] = ids.length ? await db.query('SELECT COUNT(DISTINCT subscriber_id) AS n FROM enrollments WHERE tenant_id=? AND course_id=? AND subscriber_id IN (?)', [TENANT, create.get(tab.name), ids]) : [[{ n: 0 }]];
+        console.log(`    ← ${courseTitle.get(create.get(tab.name))}: ${held.n} من ${ids.length} مشتركين في الكورس`);
+      }
       if (map.has(tab.name)) add.push(...result.matched.map(({ client }) => ({ stream: map.get(tab.name), subscriber: client.id })));
     }
     const csv = [['التاب', 'الاسم في الشيت', 'الرقم', 'السبب', 'العميل على السيستم'], ...review].map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -128,16 +142,24 @@ async function main() {
     }
     if (!APPLY) { console.log('\nتقرير بس — مفيش حاجة اتكتبت.'); return; }
     await db.beginTransaction();
+    const made = [];
+    for (const course of new Set(create.values())) {
+      const [done] = await db.query(
+        `INSERT IGNORE INTO live_streams (id, tenant_id, title, instructor_name, scheduled_at, ended_at, stream_url, visibility, target_course_ids_json, status, description)
+         VALUES (?, ?, ?, 'غير محدد', NOW(), NOW(), '', 'COURSE_SUBSCRIBERS', ?, 'ENDED', 'حضور سابق اتسجل من الشيت — التاريخ هو يوم التسجيل مش يوم اللايف')`,
+        [liveOf(course), TENANT, `حضور سابق — ${courseTitle.get(course)}`.slice(0, 500), JSON.stringify([course])]);
+      if (done.affectedRows) made.push(liveOf(course));
+    }
     const [have] = await db.query('SELECT stream_id, subscriber_id FROM live_stream_attendance WHERE tenant_id=? AND stream_id IN (?) FOR UPDATE', [TENANT, [...map.values()]]);
     const held = new Set(have.map(row => `${row.stream_id}|${row.subscriber_id}`));
     const rows = [...new Map(add.filter(item => !held.has(`${item.stream}|${item.subscriber}`)).map(item => [`${item.stream}|${item.subscriber}`, { id: uuidv4(), ...item }])).values()];
     const undo = path.join(process.cwd(), `live-attendance-added-${stamp}.json`);
-    fs.writeFileSync(undo, JSON.stringify(rows, null, 1));
+    fs.writeFileSync(undo, JSON.stringify({ lives: made, attendance: rows }, null, 1));
     for (const row of rows) {
       await db.query("INSERT INTO live_stream_attendance (id, tenant_id, stream_id, subscriber_id, via, joined_at) SELECT ?, ?, id, ?, 'sheet', scheduled_at FROM live_streams WHERE id=? AND tenant_id=?", [row.id, TENANT, row.subscriber, row.stream, TENANT]);
     }
     await db.commit();
-    console.log(`\nاتسجل ${rows.length} حضور (${add.length - rows.length} كانوا متسجلين أو مكررين). اللي اتضاف: ${undo}`);
+    console.log(`\nاتعمل ${made.length} لايف واتسجل ${rows.length} حضور (${add.length - rows.length} كانوا متسجلين أو مكررين). اللي اتضاف: ${undo}`);
   } finally { await db.end(); }
 }
 
