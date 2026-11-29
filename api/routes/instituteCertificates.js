@@ -86,7 +86,8 @@ function listScope(scope) {
           -- A Dokki client's (and a Tagamoa client's) institute certificate is the branch's own («شهادات المعهد للدقي»).
           AND COALESCE(s.branch, '') NOT IN (${scope === 'all' ? "'TAGAMOA'" : "'DAQQI', 'TAGAMOA'"})`,
     roundColumns: 'NULL AS round_id, NULL AS round_code, NULL AS round_start, NULL AS round_course',
-    order: 'cc.completed_at DESC',
+    // A client's certificates together, in the place of their newest (30 Nov 2026).
+    order: 'MAX(cc.completed_at) OVER (PARTITION BY cc.subscriber_id) DESC, cc.subscriber_id, cc.completed_at DESC',
   };
 }
 

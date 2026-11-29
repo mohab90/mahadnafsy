@@ -162,7 +162,7 @@ export default function InstituteCertificatesPanel({ notify, scope = 'online' }:
                       </td>
                     </tr>
                   )}
-                  <InstituteCertificateRow row={row} selected={picker.isSelected(row.id)} busy={busy === row.id}
+                  <InstituteCertificateRow row={row} follows={index > 0 && shown[index - 1].subscriberId === row.subscriberId && (!dokki || shown[index - 1].round?.id === row.round?.id)} selected={picker.isSelected(row.id)} busy={busy === row.id}
                     onToggle={() => picker.toggle(row.id)} onMove={next => void data.move(row, next)} onShip={() => ship(row)} onAddress={() => setAddressing(row)} onPrinted={mode => void data.markPrinted(row, mode)}
                     onEdit={() => setEditing(row)} onOpenClient={() => navigate(`/client/${row.clientCode || row.subscriberId}`)} />
                 </Fragment>

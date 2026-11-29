@@ -65,7 +65,8 @@ const refuse = (statusCode, message, code) => Object.assign(new Error(message), 
 const THREAD_COLUMNS = `t.id, t.platform, t.contact_key, t.channel_id, t.lead_id, t.subscriber_id,
   COALESCE(s.name, l.name, t.contact_name) AS name, COALESCE(s.phone, l.phone) AS phone,
   t.assigned_staff_id, st.name AS assigned_name, t.status, t.unread_count, t.last_direction,
-  t.last_preview, t.last_message_at, t.last_inbound_at, t.labels, t.bot_paused, t.bot_replies, l.hidden AS lead_hidden`;
+  t.last_preview, t.last_message_at, t.last_inbound_at, t.labels, t.bot_paused, t.bot_replies, l.hidden AS lead_hidden,
+  (t.platform <> 'whatsapp' AND t.lead_id IS NOT NULL AND COALESCE(CASE t.platform WHEN 'messenger' THEN l.${SOCIAL.messenger.idColumn} ELSE l.${SOCIAL.instagram.idColumn} END, '') <> t.contact_key) AS lead_tied`;
 const THREAD_JOINS = `
   LEFT JOIN leads l       ON l.id = t.lead_id AND l.tenant_id = t.tenant_id
   LEFT JOIN subscribers s ON s.id = t.subscriber_id AND s.tenant_id = t.tenant_id
@@ -85,6 +86,8 @@ const present = row => ({
   labels: parseLabels(row.labels),
   bot_paused: !!row.bot_paused,
   unadded: isUnadded(row),
+  // Tied to somebody by a number, not the record the conversation began with: «فك الربط» is offered.
+  tied: Boolean(row.subscriber_id) || Boolean(Number(row.lead_tied)),
   bot_replies: Number(row.bot_replies) || 0,
 });
 
@@ -253,8 +256,12 @@ router.post('/api/admin/team-inbox/threads/:id/lead', ...guard, async (req, res)
 router.post('/api/admin/team-inbox/threads/:id/unlink', ...guard, async (req, res) => {
   try {
     const thread = await visibleThread(req, req.params.id);
-    if (!thread.subscriber_id) throw refuse(409, 'المحادثة دي مش مربوطة بعميل', 'NOT_LINKED');
-    await pool.query('UPDATE inbox_threads SET subscriber_id=NULL WHERE tenant_id=? AND id=?', [req.tenantId, thread.id]);
+    if (!present(thread).tied) throw refuse(409, 'المحادثة دي مش مربوطة بحد', 'NOT_LINKED');
+    // Back to the record the conversation began with: the client off it, or the lead the number named replaced by the person who wrote.
+    const [[own]] = !thread.subscriber_id && SOCIAL[thread.platform]
+      ? await pool.query(`SELECT id FROM leads WHERE tenant_id=? AND ${SOCIAL[thread.platform].idColumn}=? AND deleted_at IS NULL LIMIT 1`, [req.tenantId, thread.contact_key]) : [[]];
+    if (thread.subscriber_id) await pool.query('UPDATE inbox_threads SET subscriber_id=NULL WHERE tenant_id=? AND id=?', [req.tenantId, thread.id]);
+    else await pool.query('UPDATE inbox_threads SET lead_id=? WHERE tenant_id=? AND id=?', [own?.id || null, req.tenantId, thread.id]);
     await pool.query('INSERT INTO inbox_notes (id, tenant_id, thread_id, staff_id, body) VALUES (?,?,?,?,?)',
       [uuidv4(), req.tenantId, thread.id, me(req), `${LINK_NOTE} — اتفك الربط من ${thread.name || 'العميل'}`]);
     res.json({ ok: true });

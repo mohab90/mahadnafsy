@@ -10,7 +10,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { ClientContactDialog } from '../../../unified-client/ClientContactLog';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
-type ThreadRef = { id: string; lead_id: string | null; subscriber_id: string | null; name: string | null; phone: string | null; display_name: string; platform: string; contact_key: string; unadded: boolean };
+type ThreadRef = { id: string; lead_id: string | null; subscriber_id: string | null; name: string | null; phone: string | null; display_name: string; platform: string; contact_key: string; unadded: boolean; tied: boolean };
 type Open = 'lead' | 'contact' | 'pay' | null;
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'حصل خطأ');
@@ -40,7 +40,7 @@ export function InboxActions({ thread, notify, onChanged, onProfile }: { thread:
       <button type="button" onClick={() => setOpen('contact')} className={`${button} border-sky-200 text-sky-700 hover:bg-sky-50`}><MessageSquareText size={13} /> تسجيل تواصل</button>
       <button type="button" onClick={() => setOpen('pay')} className={`${button} border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700`}><CreditCard size={13} /> دفع وحجز</button>
       <button type="button" onClick={() => onProfile(person)} className={`${button} border-indigo-200 text-indigo-700 hover:bg-indigo-50`}><IdCard size={13} /> الملف الشخصي</button>
-      {thread.subscriber_id && <button type="button" onClick={() => void unlink()} title="المحادثة مربوطة بعميل غلط" className={`${button} border-gray-200 text-gray-500 hover:bg-gray-50`}><Link2Off size={13} /> فك الربط</button>}
+      {thread.tied && <button type="button" onClick={() => void unlink()} title="المحادثة مربوطة بالشخص الغلط" className={`${button} border-gray-200 text-gray-500 hover:bg-gray-50`}><Link2Off size={13} /> فك الربط</button>}
       {open === 'contact' && (thread.subscriber_id
         ? <ClientContactDialog subscriber={{ id: thread.subscriber_id, name: thread.display_name }} initialType="whatsapp" notify={notify} onClose={close} onSaved={onChanged} />
         : <LeadContactDialog leadId={person} name={thread.display_name} notify={notify} onClose={close} onDone={() => { close(); onChanged(); }} />)}

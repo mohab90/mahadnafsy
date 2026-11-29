@@ -34,6 +34,8 @@ type Thread = {
   replyMode: 'text' | 'human_agent' | 'template' | 'closed';
   /** Only wrote so far: neither a client nor a lead anybody works. */
   unadded: boolean;
+  /** Tied to somebody by a number: «فك الربط» is offered. */
+  tied: boolean;
 };
 type Note = { id: string; body: string; date: string; staff_name: string | null };
 type Message = {

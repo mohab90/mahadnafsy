@@ -69,7 +69,14 @@ test('a number two people share, or two numbers, tie nobody; a lead\'s number ti
   assert.equal((await says('psid-iw-2', '01017700002')).subscriber_id, null);
   assert.equal((await says('psid-iw-6', '01017700001 او 01017700003')).subscriber_id, null);
   assert.equal((await says('psid-iw-3', 'رقمي +201017700009')).lead_id, 'lead-iw');
-  assert.equal((await says('psid-iw-3', 'تمام')).lead_id, 'lead-iw');
+  const tied = await says('psid-iw-3', 'تمام');
+  assert.equal(tied.lead_id, 'lead-iw');
+  // Untied, it is back on the record the conversation began with — and one that was never tied has nothing to untie.
+  assert.equal((await app.call('GET', url(tied), { session: rep })).body.thread.tied, true);
+  assert.equal((await app.call('POST', url(tied, '/unlink'), { session: rep, body: {} })).status, 200);
+  const back = await app.call('GET', url(tied), { session: rep });
+  assert.deepEqual([back.body.thread.tied, back.body.thread.unadded], [false, true]);
+  assert.equal((await app.call('POST', url(tied, '/unlink'), { session: rep, body: {} })).status, 409);
 });
 
 test('an old conversation with a number in it is tied when it is opened', { skip }, async () => {

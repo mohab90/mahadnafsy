@@ -49,6 +49,10 @@ export function SheetCertCard({ row, busy, onMove, onLink, onContact, onWhatsApp
             <button type="button" onClick={onLink} data-testid="sheet-link-client"
               className="flex items-center gap-1 rounded-lg border border-amber-400 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"><Link2 size={11} /> ربط بعميل</button>
           )}
+          {client && (
+            <button type="button" onClick={onLink} data-testid="sheet-relink" title={`الاسم في الشيت: ${row.clientName}`}
+              className="flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1 text-[11px] font-bold text-gray-500 hover:bg-gray-50"><Link2 size={11} /> تغيير الربط</button>
+          )}
           <RowActions phone={client?.phone} onContact={client ? onContact : undefined} onWhatsApp={onWhatsApp} onAddress={onAddress} addressKnown={hasAddress(row)} />
         </div>
       </div>
@@ -92,11 +96,11 @@ export function LinkClientDialog({ row, notify, onClose, onLinked }: { row: Shee
     }, 300);
     return () => clearTimeout(timer);
   }, [q]);
-  const pick = async (person: Person) => {
-    setSaving(person.id);
+  const pick = async (person: Person | null) => {
+    setSaving(person?.id || 'none');
     try {
-      await mysqlAdmin.adminPatch(`/admin/warehouse-certificates/${encodeURIComponent(row.id)}/link`, { subscriberId: person.id });
-      notify('success', `اتربطت بـ ${person.name}`);
+      await mysqlAdmin.adminPatch(`/admin/warehouse-certificates/${encodeURIComponent(row.id)}/link`, { subscriberId: person?.id || null });
+      notify('success', person ? `اتربطت بـ ${person.name}` : 'اتشال الربط');
       onLinked();
     } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر الربط'); }
     finally { setSaving(''); }
@@ -105,6 +109,12 @@ export function LinkClientDialog({ row, notify, onClose, onLinked }: { row: Shee
   return (
     <Modal open onClose={onClose} size="md" tone="indigo" icon={<Link2 size={16} />} title="ربط بعميل على السيستم" subtitle={`${row.clientName}${row.phone ? ` — ${row.phone}` : ''}`}>
       <div className="space-y-3">
+        {row.client && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <span>مربوطة دلوقتي بـ <b>{row.client.name}</b> <span dir="ltr">{row.client.phone}</span></span>
+            <button type="button" disabled={Boolean(saving)} onClick={() => void pick(null)} data-testid="sheet-unlink" className="rounded-lg border border-rose-300 px-2 py-1 font-bold text-rose-700 hover:bg-rose-50">شيل الربط</button>
+          </div>
+        )}
         <label className="relative block">
           <Search size={13} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input value={q} onChange={event => setQ(event.target.value)} placeholder="اسم، رقم، كود عميل" autoFocus

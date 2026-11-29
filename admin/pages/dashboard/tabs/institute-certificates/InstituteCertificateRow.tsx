@@ -10,8 +10,8 @@ import { STAGES, downloadedLine, isEdited, isReady, printedLine, shareText, type
 const iconBtn = 'inline-flex h-7 w-7 items-center justify-center rounded-md transition';
 
 /** One certificate of «شهادات المعهد»: who, what prints, where it stands, and the six things the desk does with it. The state is the caller's. */
-export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove, onShip, onAddress, onPrinted, onEdit, onOpenClient }: {
-  row: Row; selected: boolean; busy: boolean;
+export function InstituteCertificateRow({ row, follows, selected, busy, onToggle, onMove, onShip, onAddress, onPrinted, onEdit, onOpenClient }: {
+  row: Row; /** Not the first of this client's certificates: the name is above, once. */ follows: boolean; selected: boolean; busy: boolean;
   onToggle: () => void; onMove: (next: Stage) => void; onShip: () => void; onAddress: () => void; onPrinted: (mode: 'full' | 'form') => void; onEdit: () => void; onOpenClient: () => void;
 }) {
   const share = waLink(row.phone, shareText(row));
@@ -25,9 +25,11 @@ export function InstituteCertificateRow({ row, selected, busy, onToggle, onMove,
             <input type="checkbox" checked={selected} onChange={onToggle} aria-label={`تحديد شهادة ${row.subscriberName}`} />
           </td>
           <td className="px-2 py-2">
+            {follows ? <div className="text-[11px] font-bold text-gray-400">↳ شهادة تانية لنفس العميل</div> : <>
             <div className="break-words font-bold leading-snug text-gray-800">{row.subscriberName}</div>
             {row.phone && <div className="text-right text-[11px] text-gray-500" dir="ltr">{row.phone}</div>}
             <div className="text-[10px] text-gray-400">{row.branch ? branchLabels[normBranchKey(row.branch)] || row.branch : ''}</div>
+            </>}
           </td>
           <td className="px-2 py-2">
             <div className="break-words text-[11px] font-bold leading-snug text-indigo-700">{row.isTrack ? '🧭 مسار: ' : ''}{row.courseTitle}</div>

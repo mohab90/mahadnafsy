@@ -87,3 +87,23 @@ test('an institute certificate keeps its address too; delivered by hand it is no
   assert.equal((await patch('institute-certificates/cc-ca/status', { status: 'SHIPPED', shipping: { date: cairoToday() } })).status, 200);
   assert.equal(await onSheet(), true);
 });
+
+test('a warehouse certificate tied to the wrong client is tied to another, or to nobody; the institute list keeps a client\'s certificates together', { skip }, async () => {
+  const link = subscriberId => patch('warehouse-certificates/ws-ca-2/link', { subscriberId });
+  const read = async () => (await pool.query("SELECT subscriber_id AS s, match_status AS m FROM warehouse_sheet_certificates WHERE id='ws-ca-2'"))[0][0];
+  assert.equal((await link('sub-ca-1')).status, 200);
+  assert.deepEqual({ ...(await read()) }, { s: 'sub-ca-1', m: 'MATCHED' });
+  assert.equal((await link(null)).status, 200);
+  assert.deepEqual({ ...(await read()) }, { s: null, m: 'UNMATCHED' });
+  for (const [id, sub, day] of [['cc-g1', 'sub-ca-1', '2026-10-01'], ['cc-g2', 'sub-ca-2', '2026-10-02'], ['cc-g3', 'sub-ca-1', '2026-10-03']]) {
+    await pool.query("INSERT INTO course_completions (id, tenant_id, subscriber_id, course_id, certificate_code, status, completed_at) VALUES (?, ?, ?, ?, ?, 'active', ?)", [id, T, sub, id === 'cc-g3' ? 'co-ca-x' : 'co-ca-' + id, id, day]);
+  }
+  for (const scope of ['online', 'all']) {
+    const list = await app.call('GET', '/api/admin/institute-certificates?page=1&scope=' + scope, { session: desk });
+    assert.equal(list.status, 200, list.text);
+    const people = list.body.rows ? list.body.rows : list.body.items;
+    const order = people.map(row => row.subscriberId);
+    assert.ok(people.length >= 4, String(people.length));
+    assert.equal(order.filter((id, index) => id !== order[index - 1]).length, new Set(order).size, 'nobody appears twice apart: ' + order);
+  }
+});
