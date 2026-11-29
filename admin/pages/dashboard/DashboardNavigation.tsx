@@ -14,6 +14,7 @@ import { HrRequestsBadge } from './HrRequestsBadge';
 import { useSiteData } from '../../context/SiteDataContext';
 import MessagesBell from './MessagesBell';
 import { useAccess } from '../../hooks/useAccess';
+import { useStickyBarOffset } from '../../hooks/useStickyBarOffset';
 import { LECTURER_ROLES } from '../../constants/permissions';
 import { NotificationsBell, type NotificationsBellProps } from './NotificationsBell';
 import { GlobalSearch, canUseGlobalSearch } from './GlobalSearch';
@@ -220,10 +221,11 @@ function CompactRoleNav({
   // Same as the admin bar: on a phone the tabs wrapped into three or four rows
   // of buttons above the page. Below md they fold into ☰ and open downwards.
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const barRef = useStickyBarOffset();
   const pick = (key: TabKey) => { setActiveTab(key); setMenuOpen(false); };
   return (
     <nav className="sticky top-3 z-40 mb-4" dir="rtl">
-      <div className="flex flex-wrap md:flex-nowrap items-center gap-1 md:gap-2 bg-white/95 backdrop-blur border border-gray-200 rounded-2xl px-2 md:px-3 py-2 shadow-sm">
+      <div ref={barRef} className="flex flex-wrap md:flex-nowrap items-center gap-1 md:gap-2 bg-white/95 backdrop-blur border border-gray-200 rounded-2xl px-2 md:px-3 py-2 shadow-sm">
         <BrandMark />
         <div className="md:hidden flex-1 basis-10 min-w-0">
           <button type="button" onClick={() => setMenuOpen(open => !open)} aria-expanded={menuOpen} aria-label="القائمة"
@@ -299,6 +301,7 @@ function CompactRoleNav({
 }
 
 export function DashboardNavigation(props: Props) {
+  const barRef = useStickyBarOffset();
   const {
     isSalesOnly, isCollectionRole, isReceptionDaqqi, isSupport, isOnlineManager, isDaqqiManager,
     isSalesCollectionManager, isAdmin, visibleMenuGroups, topLevelItems, activeTab, setActiveTab,
@@ -382,7 +385,7 @@ export function DashboardNavigation(props: Props) {
           // at z-50 and above, and a nav over those would cover every one.
           <div className="sticky top-3 z-40 mb-4" dir="rtl">
             {/* Single bar */}
-            <div className="flex flex-wrap md:flex-nowrap items-center gap-1 md:gap-2 bg-white/95 backdrop-blur border border-gray-200 rounded-2xl px-2 md:px-3 py-2 shadow-sm">
+            <div ref={barRef} className="flex flex-wrap md:flex-nowrap items-center gap-1 md:gap-2 bg-white/95 backdrop-blur border border-gray-200 rounded-2xl px-2 md:px-3 py-2 shadow-sm">
               {/* Brand — the institute's own mark and nothing else.
                   This was a shield glyph, «لوحة الإدارة» and a pulsing «متصل»
                   under it: three lines telling somebody already inside the

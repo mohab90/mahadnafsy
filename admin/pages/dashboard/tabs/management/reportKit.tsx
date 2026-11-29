@@ -37,17 +37,20 @@ export function useReportRange() {
   return { ...state, set, dates, refresh, reload: () => setRefresh(value => value + 1) };
 }
 
-/** The period buttons of every report page: the management page's own bar, sticky under the top bar. */
+/**
+ * The period buttons of every report page and of the management page: one bar, sticky directly under the pinned top bar (its height is published by useStickyBarOffset,
+ * so there is no gap whatever the top bar's height is) and one row on a phone — it scrolls sideways instead of wrapping into several rows.
+ */
 export function ReportFilterBar({ range, from, to, set, reload, loading = false, children }: {
   range: RangeKey; from: string; to: string; set: (patch: Partial<ReportRange>) => void; reload: () => void; loading?: boolean; children?: React.ReactNode;
 }) {
   const field = 'rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 outline-none focus:border-indigo-400';
   return (
-    <div className="sticky top-[84px] z-30 flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white/95 p-2.5 shadow-md backdrop-blur" data-testid="report-filters">
-      <div className="flex flex-wrap gap-1">
+    <div className="sticky top-[var(--dash-nav-bottom,68px)] z-30 flex flex-nowrap items-center gap-2 overflow-x-auto rounded-2xl border border-gray-200 bg-white/95 p-2 shadow-md backdrop-blur [&>*]:shrink-0 [scrollbar-width:none] sm:p-2.5" data-testid="report-filters">
+      <div className="flex gap-1">
         {RANGES.map(([key, label]) => (
           <button key={key} type="button" onClick={() => set({ range: key })}
-            className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${range === key ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>{label}</button>
+            className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition ${range === key ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>{label}</button>
         ))}
       </div>
       {range === 'custom' && (
@@ -57,7 +60,7 @@ export function ReportFilterBar({ range, from, to, set, reload, loading = false,
         </div>
       )}
       {children}
-      <button type="button" onClick={reload} className="mr-auto flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50" aria-label="تحديث">
+      <button type="button" onClick={reload} className="mr-auto flex items-center gap-1 whitespace-nowrap rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50" aria-label="تحديث">
         <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> تحديث
       </button>
     </div>

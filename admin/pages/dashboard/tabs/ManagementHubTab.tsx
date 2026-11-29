@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, BarChart3, CalendarDays, CheckCircle2, GraduationCap, Landmark, RefreshCw, Users, Wallet } from 'lucide-react';
+import { AlertTriangle, BarChart3, CalendarDays, CheckCircle2, GraduationCap, Landmark, Users, Wallet } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { cairoDay } from '../../../../shared/cairoDate';
 import { DASHBOARD_MENU_GROUPS } from '../navigation';
@@ -9,6 +9,7 @@ import type { NotifyFn } from '../../../types';
 import BranchDetailsCard, { type BranchBoard } from './management/BranchDetailsCard';
 import CompanyTeamCard, { type CompanyTeam } from './management/CompanyTeamCard';
 import LateInstalmentsCard, { type LateInstalments } from './management/LateInstalmentsCard';
+import { ReportFilterBar } from './management/reportKit';
 
 /**
  * «لوحة الإدارة»: the owner's one page (api/lib/managementHub.js). Replaces «نظرة عامة», «تقارير الإدارة», «لوحة KPI» and «مين فاتح السيستم دلوقتي», which stay reachable
@@ -69,7 +70,8 @@ const today = () => cairoDay(new Date());
 
 function loadFilters(): Filters {
   const base: Filters = { range: 'month', from: today(), to: today(), branch: '', department: '' };
-  try { return { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}') }; } catch { return base; }
+  // The branch filter is gone from this page (29 Nov 2026): a branch saved by the old bar must not go on narrowing the figures out of sight.
+  try { return { ...base, ...JSON.parse(localStorage.getItem(STORAGE) || '{}'), branch: '' }; } catch { return base; }
 }
 export const queryOf = (filters: Filters, category = '') => {
   const params = new URLSearchParams({ range: filters.range });
@@ -208,26 +210,11 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
           <h2 className="flex items-center gap-2 text-xl font-extrabold text-gray-800"><BarChart3 size={22} className="text-indigo-600" /> لوحة الإدارة</h2>
           <p className="mt-0.5 text-xs text-gray-400">{m ? `من ${m.range.from} إلى ${m.range.to} (${m.range.days} يوم) — مقارنة بـ ${m.range.prevFrom} → ${m.range.prevTo}` : 'بتتحمل…'}</p>
         </div>
-        <button type="button" onClick={() => setRefresh(value => value + 1)} className="flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50"><RefreshCw size={12} /> تحديث</button>
       </div>
 
-      <div className="sticky top-[84px] z-30 flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white/95 p-2.5 shadow-md backdrop-blur" data-testid="hub-filters">
-        <div className="flex flex-wrap gap-1">
-          {RANGES.map(([key, label]) => (
-            <button key={key} type="button" onClick={() => set({ range: key })}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${filters.range === key ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>{label}</button>
-          ))}
-        </div>
-        {filters.range === 'custom' && (
-          <div className="flex items-center gap-1 text-xs text-gray-500">
-            من <input type="date" value={filters.from} max={filters.to} onChange={event => set({ from: event.target.value })} className={select} />
-            إلى <input type="date" value={filters.to} min={filters.from} onChange={event => set({ to: event.target.value })} className={select} />
-          </div>
-        )}
-        <span className="mx-1 hidden h-5 w-px bg-gray-200 sm:block" />
-        <select aria-label="الفرع" value={filters.branch} onChange={event => set({ branch: event.target.value })} className={select}>{BRANCH_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+      <ReportFilterBar range={filters.range} from={filters.from} to={filters.to} set={set} reload={() => setRefresh(value => value + 1)}>
         <select aria-label="القسم" value={filters.department} onChange={event => set({ department: event.target.value })} className={select}>{DEPARTMENT_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-      </div>
+      </ReportFilterBar>
 
       {alerts.data && alerts.data.items.length > 0 && (
         <div className="flex flex-wrap gap-2">
