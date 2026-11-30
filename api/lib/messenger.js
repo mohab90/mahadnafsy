@@ -52,7 +52,34 @@ const REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
  * @param {string} psid       page-scoped recipient id
  * @param {object} credentials { pageAccessToken, pageId }
  */
-async function sendMessengerMessage(psid, text, credentials = {}, { humanAgent = false } = {}) {
+// Meta's «another app is controlling this thread now»: its own AI agent on the Page (Business AI), or another app, holds the conversation (30 Nov 2026).
+const HELD_BY_ANOTHER_APP = 2018300;
+const isHeldByAnotherApp = data => data?.error?.code === 10 && data.error.error_subcode === HELD_BY_ANOTHER_APP;
+
+/** A person answers now: the conversation is taken from whatever app holds it. Meta allows it to the Page's default app (Conversation routing) only. */
+async function takeThreadControl(psid, token) {
+  try {
+    const response = await fetch(`${GRAPH}/me/take_thread_control?access_token=${encodeURIComponent(token)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient: { id: psid }, metadata: 'a member of staff answers' }),
+      signal: AbortSignal.timeout(Number(process.env.MESSENGER_TIMEOUT_MS || 8000)),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data?.success) return true;
+    logger.warn('[Messenger] the conversation was not handed over', { code: data?.error?.code, message: String(data?.error?.message || '').slice(0, 160) });
+  } catch (error) { logger.warn('[Messenger] the conversation was not handed over', { message: error.message }); }
+  return false;
+}
+
+/** The reply; refused because another app holds the conversation, it is taken and sent once more. */
+async function sendMessengerMessage(psid, text, credentials = {}, options = {}) {
+  const first = await postMessengerMessage(psid, text, credentials, options);
+  if (first.ok || !isHeldByAnotherApp(first.reason)) return first;
+  if (!await takeThreadControl(psid, credentials.pageAccessToken || credentials.accessToken)) return first;
+  return postMessengerMessage(psid, text, credentials, options);
+}
+
+async function postMessengerMessage(psid, text, credentials = {}, { humanAgent = false } = {}) {
   const token = credentials.pageAccessToken || credentials.accessToken;
   if (!token) return { ok: false, provider: 'messenger', reason: 'not_configured' };
   if (!psid) return { ok: false, provider: 'messenger', reason: 'invalid_recipient' };
@@ -92,6 +119,7 @@ function explainMetaError(reason, { humanAgent = false } = {}) {
   else if (code === 10 && sub === 2018278) ours = humanAgent
     ? 'عدّى 7 أيام على آخر رسالة من العميل، فميتا مش هتقبل رد'
     : 'عدّى 24 ساعة على آخر رسالة من العميل';
+  else if (isHeldByAnotherApp(reason)) ours = 'المحادثة ماسكها تطبيق تاني على الصفحة (غالباً وكيل ميتا الذكي اللي بيرد أوتوماتيك) — من Meta Business Suite: اقفل الرد بالذكاء الاصطناعي أو خلّي «توجيه المحادثات» على السيستم';
   else if (code === 10 || code === 200 || code === 299) ours = humanAgent
     ? 'ميتا رفضت الرد بعد 24 ساعة: ميزة Human Agent لازم تتفعّل للتطبيق من App Review (صلاحية pages_messaging)'
     : 'التطبيق ملوش صلاحية الرد (pages_messaging) — أو لسه في وضع Development والعميل مش من أصحاب التطبيق';
