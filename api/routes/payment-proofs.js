@@ -7,6 +7,7 @@ const router  = express.Router();
 const { mayConfirm, CONFIRM_ROLE_REQUIRED } = require('../lib/paymentApprovalPolicy');
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
+const { trackPaidOrder } = require('../lib/metaCapi');
 const { queuePaymentReceipt } = require('../lib/paymentReceipt');
 const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
 const { tryJson } = require('../lib/helpers');
@@ -628,6 +629,7 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
 
     await conn.commit();
     transactionStarted = false;
+    if (action === 'approve') void trackPaidOrder(pool, { tenantId, orderId: proof.order_id });
 
     // Send WhatsApp notification to subscriber (best-effort, after commit)
     try {

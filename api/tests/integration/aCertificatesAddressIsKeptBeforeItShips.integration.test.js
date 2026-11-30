@@ -15,6 +15,7 @@ const { startApp, signInStaff, ensureTenant } = require('./support/http');
 const { cairoToday } = require('../../lib/dates');
 
 const T = 'tenant-cert-addr-it';
+const { completeCertificateData } = require('./support/certificateData');
 let pool; let app; let desk;
 
 before(async () => {
@@ -50,6 +51,7 @@ test('an address with no street or no governorate is refused, and so is a certif
 });
 
 test('kept, it does not move the certificate; «في الشحن» then ships it with nothing typed, on today', { skip }, async () => {
+  await completeCertificateData(pool, T);
   for (const [kind, table, id] of [['certificate-requests', 'certificate_requests', 'cr-ca-1'], ['warehouse-certificates', 'warehouse_sheet_certificates', 'ws-ca-1']]) {
     const read = async () => (await pool.query(`SELECT status, shipping_governorate AS g, DATE_FORMAT(shipped_at, '%Y-%m-%d') AS d FROM ${table} WHERE id=?`, [id]))[0][0];
     const kept = await patch(`${kind}/${id}/address`, ADDRESS);

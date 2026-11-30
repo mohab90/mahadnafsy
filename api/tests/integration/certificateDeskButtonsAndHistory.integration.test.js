@@ -15,6 +15,7 @@ const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
 
 const T = 'tenant-cert-desk-buttons-it';
+const { completeCertificateData } = require('./support/certificateData');
 let pool; let app; let desk; let sales;
 const call = (method, route, body, session = desk) => app.call(method, route, { session, body });
 
@@ -42,6 +43,7 @@ after(async () => {
 });
 
 test('a button moves the certificate and keeps who pressed it and when; the history lists every press', { skip }, async () => {
+  await completeCertificateData(pool, T);
   const toWarehouse = await call('PATCH', '/api/admin/certificate-requests/cb-a', { status: 'IN_WAREHOUSE' });
   assert.equal(toWarehouse.status, 200, toWarehouse.text);
   const received = await call('PATCH', '/api/admin/certificate-requests/cb-a', { status: 'DELIVERED' });

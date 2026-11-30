@@ -34,7 +34,7 @@ test('an issued institute request is recorded as a completion under the SAME cod
   assert.match(sql, /NOT EXISTS \(SELECT 1 FROM course_completions WHERE tenant_id=\? AND subscriber_id=\? AND course_id=\?\)/);
   assert.match(sql, /NOT EXISTS \(SELECT 1 FROM course_completions WHERE certificate_code=\?\)/);
   assert.ok(params.includes('MHAD-OLD-00042'), 'the old code is kept, so the QR on the paper resolves');
-  assert.ok(params.includes('Mona Ali'), 'the English name written on the request is what prints');
+  assert.ok(!params.includes('Mona Ali'), 'no copy of the name: the client\'s prints, else the request\'s (30 Nov 2026), so a correction is never outlived by it');
   assert.ok(params.includes('READY'));
 });
 

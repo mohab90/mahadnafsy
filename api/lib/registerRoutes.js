@@ -80,6 +80,8 @@ const routeModules = [
   ['/', '../routes/team-inbox'],
   ['/', '../routes/social-contacts'],
   ['/', '../routes/social-posts'],
+  ['/', '../routes/google-analytics'],
+  ['/', '../routes/extra-requests'],
   ['/', '../routes/inbox-bot'],
   ['/', '../routes/page-audience'],
   ['/', '../routes/payment-corrections'],

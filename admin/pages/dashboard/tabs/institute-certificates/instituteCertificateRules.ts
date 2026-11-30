@@ -35,6 +35,13 @@ export const STAGES: Record<Stage, { label: string; cls: string }> = {
   RETURNED: { label: 'مرتجع', cls: 'bg-rose-100 text-rose-800' },
 };
 
+export const isDokkiRow = (row: Pick<Row, 'branch'>): boolean => normBranchKey(row.branch || '') === 'DAQQI';
+/** The buttons beside a certificate (30 Nov 2026): an online one is shipped, then received or returned; a Dokki one is at the branch, then received. */
+export const movesOf = (row: Pick<Row, 'branch'>): Stage[] => (isDokkiRow(row) ? ['AT_BRANCH', 'DELIVERED'] : ['SHIPPED', 'DELIVERED', 'RETURNED']);
+/** «وبعدها العميل استلم او مرتجع»: after it was sent (online) or put at the branch (Dokki). */
+export const mayMove = (row: Pick<Row, 'branch' | 'status'>, next: Stage): boolean =>
+  row.status !== next && (next === movesOf(row)[0] || !['READY', 'PRINTED'].includes(row.status));
+
 // The download: the client's whole row, ending with the Drive links of the pictures on file.
 export const EXPORT_COLUMNS: ExportColumn[] = [
   { header: 'اسم العميل', key: 'client', width: 26 },

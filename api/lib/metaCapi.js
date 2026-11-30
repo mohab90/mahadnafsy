@@ -26,6 +26,7 @@ const { DEFAULT_TENANT_ID, platformFallback } = require('./tenantScope');
 const { resolveSecret } = require('./secretResolver');
 const { toDialable } = require('./phoneNumber');
 const { getClientIp } = require('./clientContext');
+const googleAnalytics = require('./googleAnalytics');
 
 // The pixel the site has always loaded — client/index.html, fbq('init', …). A
 // test reads both, so the two cannot drift apart. It is this institute's alone:
@@ -105,6 +106,8 @@ function adContextFromRequest(req) {
     fbc,
     url,
     eventId: EVENT_ID.test(eventId) ? eventId : '',
+    // Google's visitor id («GA1.1.<id>»): the sale approved later is the same visitor's (lib/googleAnalytics.js).
+    ga: (/^GA\d\.\d\.(\d{1,15}\.\d{1,15})$/.exec(readCookie(req, '_ga')) || [])[1] || '',
   };
 }
 
@@ -345,6 +348,23 @@ function trackPurchase({ tenantId, order, adContext }) {
   }));
 }
 
+/**
+ * Purchase for an order paid by TRANSFER (30 Nov 2026): only a card payment told the ads of a sale, and most sales here are transfers, so Meta and Google saw
+ * none of them. Called after the approval is committed; under the same id a browser's copy would carry. Never throws.
+ */
+async function trackPaidOrder(db, { tenantId, orderId }) {
+  try {
+    if (!orderId) return;
+    const [[order]] = await db.query("SELECT * FROM orders WHERE id=? AND tenant_id=? AND status='paid' LIMIT 1", [orderId, tenantId]);
+    if (!order) return;
+    let adContext = null;
+    try { adContext = JSON.parse(order.notes || '{}')?.adContext || null; } catch { adContext = null; }
+    // An order with no visit behind it (a member of staff typed it) is nobody's click.
+    if (!adContext || adContext.consent === false) return;
+    await Promise.all([trackPurchase({ tenantId, order, adContext }), googleAnalytics.sendPurchase({ order, clientId: adContext.ga })]);
+  } catch (error) { logger.warn('[meta-capi] paid order not told', { error: error.message }); }
+}
+
 module.exports = {
   SITE_PIXEL_ID,
   adContextFromRequest,
@@ -355,6 +375,7 @@ module.exports = {
   purchaseEventId,
   sendTestEvent,
   trackLead,
+  trackPaidOrder,
   trackPurchase,
   _test: { loadConfig, sendEvent, normalizeEmail, normalizePhone, normalizeName, configCache },
 };

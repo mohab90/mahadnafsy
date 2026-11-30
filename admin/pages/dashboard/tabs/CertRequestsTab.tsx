@@ -44,8 +44,9 @@ export function startingTab(wanted: string | undefined, canSeePricing: boolean):
   return known ? key as InnerTab : 'external';
 }
 
-type InstituteScope = 'all' | 'online' | 'dokki';
-const INSTITUTE_TABS: Array<[InstituteScope, string]> = [['all', 'الكل'], ['online', 'أونلاين'], ['dokki', 'الدقي']];
+type InstituteScope = 'all' | 'online' | 'dokki' | 'shipped' | 'delivered' | 'returned';
+const INSTITUTE_TABS: Array<[InstituteScope, string]> = [['all', 'الكل'], ['online', 'أونلاين'], ['dokki', 'الدقي'], ['shipped', 'الشحن'], ['delivered', 'شهادات مُسلّمة'], ['returned', 'مرتجع']];
+const STAGE_OF = { shipped: 'SHIPPED', delivered: 'DELIVERED', returned: 'RETURNED' } as const;
 
 /** The certificates section of the dashboard. */
 export default function CertRequestsTab({
@@ -86,7 +87,8 @@ export default function CertRequestsTab({
           {/* 25 Nov 2026: the Dokki clients' certificates round by round, and the branch's requests to move step by step under them. */}
           {institute === 'dokki'
             ? <div className="space-y-6"><InstituteCertificatesPanel notify={notify} scope="dokki" /><DokkiCertificateRequestsPanel notify={notify} mode="service" /></div>
-            : <InstituteCertificatesPanel key={institute} notify={notify} scope={institute} />}
+            : institute === 'all' || institute === 'online' ? <InstituteCertificatesPanel key={institute} notify={notify} scope={institute} />
+              : <InstituteCertificatesPanel key={institute} notify={notify} scope="all" stage={STAGE_OF[institute]} />}
         </div>
       ) : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : null}
     </article>

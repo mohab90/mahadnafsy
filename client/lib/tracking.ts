@@ -155,6 +155,11 @@ export function trackPaymentMethodChosen(): void {
 export function trackAddPaymentInfo(order: { value: number; currency: string; method: 'card' | 'transfer' }): void {
   fbq('track', 'AddPaymentInfo', { value: order.value, currency: order.currency }, { eventID: newEventId() });
   gtag('event', 'add_payment_info', { value: order.value, currency: order.currency, payment_type: order.method });
+  if (order.method === 'transfer') {
+    // «صفحة شكراً لشرائك» (30 Nov 2026): the receipt is in and the visitor sees the thank-you. Its own event, so a campaign can aim at it; Purchase follows the approval.
+    fbq('track', 'SubmitApplication', { value: order.value, currency: order.currency, content_category: 'transfer_receipt' }, { eventID: newEventId() });
+    gtag('event', 'receipt_sent', { value: order.value, currency: order.currency });
+  }
   funnelStep('pay_start');
 }
 

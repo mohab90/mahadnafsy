@@ -17,6 +17,7 @@ const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
 
 const T = 'tenant-cert-ship-it';
+const { completeCertificateData } = require('./support/certificateData');
 let pool; let app; let desk;
 
 const call = (method, route, body) => app.call(method, route, { session: desk, body });
@@ -44,6 +45,7 @@ after(async () => {
 });
 
 test('«في المخزن» sets the state and the day, and the list filters by it', { skip }, async () => {
+  await completeCertificateData(pool, T);
   const res = await call('PATCH', '/api/admin/certificate-requests/cs-a', { status: 'IN_WAREHOUSE' });
   assert.equal(res.status, 200, res.text);
   const [[row]] = await pool.query("SELECT status, warehouse_at FROM certificate_requests WHERE id = 'cs-a'");

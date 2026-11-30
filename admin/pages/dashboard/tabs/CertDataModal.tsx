@@ -11,10 +11,13 @@ import { mysqlAdmin } from '../../../lib/mysqlapi';
 export type CertDataRow = {
   id: string; subscriberName: string; nameAr?: string | null; nameEn: string | null; idNumber: string | null; nationality: string | null;
   courseStartDate: string | null; courseEndDate: string | null; suggestedStart: string | null; suggestedEnd: string | null;
+  /** The server's answer, the one it moves the certificate by. */
+  missing?: string[];
 };
 
 /** What a certificate still lacks before it can be issued. */
 export function missingCertData(row: CertDataRow): string[] {
+  if (row.missing) return row.missing;
   const missing: string[] = [];
   if (!row.nameEn) missing.push('الاسم بالإنجليزي');
   if (!row.idNumber) missing.push(!row.nationality || row.nationality === 'egyptian' ? 'الرقم القومي' : 'رقم الهوية');
@@ -67,14 +70,14 @@ export function CertDataModal({ row, onClose, onSaved, notify }: {
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-xs font-bold text-gray-700">بداية الكورس
             <input type="date" value={form.courseStartDate} onChange={set('courseStartDate')} className={`${field} mt-1`} />
-            {!row.courseStartDate && row.suggestedStart && <span className="text-[10px] font-normal text-gray-400">من السيستم — راجعه</span>}
+            {!row.courseStartDate && row.suggestedStart && <span className="text-[10px] font-normal text-amber-700">اقتراح من السيستم — راجعه واحفظ</span>}
           </label>
           <label className="block text-xs font-bold text-gray-700">نهاية الكورس
             <input type="date" value={form.courseEndDate} onChange={set('courseEndDate')} className={`${field} mt-1`} />
             {!row.courseEndDate && row.suggestedEnd && <span className="text-[10px] font-normal text-gray-400">من السيستم — راجعه</span>}
           </label>
         </div>
-        <p className="text-[11px] text-gray-400">الاسم والرقم القومي بيتحفظوا في ملف العميل كمان لو مش موجودين.</p>
+        <p className="text-[11px] text-gray-400">البيانات دي مصدرها واحد: بتتحفظ في ملف العميل وبتظهر في كل الشاشات وفي شيت الشهادات.</p>
         <div className="flex gap-2 pt-1">
           <button onClick={onClose} className="flex-1 rounded-xl border border-gray-200 py-2 text-sm hover:bg-gray-50">إلغاء</button>
           <button disabled={saving} onClick={() => void save()} className="flex-1 rounded-xl bg-amber-600 py-2 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-50">

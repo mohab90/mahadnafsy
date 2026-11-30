@@ -6,7 +6,7 @@
  */
 const { actorName } = require('./clientHistory');
 
-const KINDS = new Set(['request', 'sheet']);
+const KINDS = new Set(['request', 'sheet', 'extra']);
 
 /** One press, written on the caller's connection (inside its transaction). A move to the status it already has is not a change and writes nothing. */
 async function recordStatusChange(db, { tenantId, kind, id, from, to, req }) {

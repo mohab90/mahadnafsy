@@ -31,3 +31,15 @@ test('a number the sheet kept in exponent form, with or without its country code
   // two numbers of two different clients are not one person's
   assert.deepEqual(why(run(['أمينة', '01017900001 / 01017900004'])), ['الرقم لأكتر من عميل']);
 });
+
+test('the same person in Latin letters or a slip of a letter is matched; another person on the number is not', () => {
+  const { sameName } = require('../tools/import-live-attendance.cjs');
+  for (const [a, b] of [['مريم احمد سمير', 'Mariam Ahmed Samir'], ['ساره مصطفي كامل', 'Sara mostafa kamel'], ['ريهام عثمان محمد الحاوي', 'Reham othman elhawy'], ['بشيوى هاني لبيب', 'بيشوي هاني لبيب'],
+    ['عبد الله صالح علي احمد', 'عبدالله صالح علي'], ['وائل شعبان محمود', 'دكتور وائل شعبان محمود عبد المنعم'], ['علا شريف', 'Ola Sherif'], ['هبه احمد كامل محمد', 'Heba Ahmed Kamel'], ['جون نشأت', 'چون نشأت بنداس']]) {
+    assert.equal(sameName(a, b), true, a + ' / ' + b);
+  }
+  for (const [a, b] of [['نهى محمد على النشار', 'احمد محمود عبدالخالق داود'], ['شيرين محمد زكي', 'نهي محمد علي النشار'], ['محمود كامل زكى حميد', 'شيرين محمد ذكي'], ['حسام حسن محفوظ', 'سلمان بن اكرم بن قادريخش'],
+    ['ندا عبدالفتاح احمد', 'اسيا عبد الرحمن'], ['فن الكلام و التاثير', 'محمود كامل زكي حميد مسلم'], ['احمد محمد محمد', 'asdasd'], ['ياسمين محمد حسن محمد صقر', 'ابتسام حكيم محمد يونس'], ['مي محمد', 'منى محمد']]) {
+    assert.equal(sameName(a, b), false, a + ' / ' + b);
+  }
+});

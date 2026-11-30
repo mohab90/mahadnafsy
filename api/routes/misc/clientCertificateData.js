@@ -11,8 +11,8 @@
 //
 // The name and the id are the CLIENT's (subscribers.name_en / national_id), so every
 // certificate — the institute's free one, a board's, an attestation — reads them from
-// one place; the dates are the ENROLMENT's (enrollments.course_start_date / _end_date).
-// Saving also fills the same blanks on that client's open certificate requests.
+// one place; the dates are the client's for that course or track (client_course_dates, lib/certificateData.js),
+// the same row the certificates desk reads and writes.
 
 const express = require('express');
 const { pool } = require('../../lib/db');
@@ -22,6 +22,8 @@ const { ANOTHER_REPS, isCertificateDataRep, repMayWrite, requireCertificateDataW
 const { financialRecordMatches, resolveFinancialScope } = require('../../lib/financialScope');
 const { checkEnglishName, checkNationalId } = require('../../lib/bookingIdentity');
 const { actorName, logClientEvent } = require('../../lib/clientHistory');
+const { setClientNationalId, setItemDates } = require('../../lib/certificateData');
+const { trackOfCourseMap } = require('../../lib/trackCertificates');
 const { setClientEnglishName } = require('../../lib/clientEnglishName');
 const { dateOnlyInTimeZone, safeDateOnly } = require('../../lib/dates');
 
@@ -55,21 +57,41 @@ router.get('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
     if (found.error) return res.status(found.status).json({ error: found.error });
     const { row } = found;
     const [courses] = await pool.query(
-      `SELECT e.course_id, e.course_start_date, e.course_end_date, e.enrolled_at, e.completed_at,
+      `SELECT e.course_id, ccd.start_date AS course_start_date, ccd.end_date AS course_end_date, e.enrolled_at, e.completed_at,
               COALESCE(NULLIF(c.title_ar, ''), c.title) AS title, c.title_en,
               (SELECT MIN(dr.start_date) FROM daqqi_attendees da
                  JOIN daqqi_rounds dr ON dr.id = da.round_id AND dr.tenant_id = da.tenant_id
                 WHERE da.tenant_id = e.tenant_id AND da.subscriber_id = e.subscriber_id AND dr.course_id = e.course_id) AS round_start
          FROM enrollments e
          JOIN courses c ON c.id = e.course_id AND c.tenant_id = e.tenant_id AND c.deleted_at IS NULL
+         LEFT JOIN client_course_dates ccd ON ccd.tenant_id = e.tenant_id AND ccd.subscriber_id = e.subscriber_id AND ccd.item_id = e.course_id
         WHERE e.tenant_id = ? AND e.subscriber_id = ? AND e.course_id IS NOT NULL AND e.status = 'active'
         ORDER BY e.enrolled_at DESC`,
       [req.tenantId, row.id]);
+    // A course held through a track is certified as the track; and a request tied to no course keeps its dates itself. Both are offered here, so what the
+    // certificates desk asks for can be typed on the client's page too.
+    const trackOf = await trackOfCourseMap(pool, { tenantId: req.tenantId, subscriberId: row.id });
+    const trackIds = [...new Set(trackOf.values())];
+    const [tracks] = trackIds.length ? await pool.query(
+      `SELECT b.id AS course_id, b.title, ccd.start_date AS course_start_date, ccd.end_date AS course_end_date FROM bundles b
+         LEFT JOIN client_course_dates ccd ON ccd.tenant_id = b.tenant_id AND ccd.subscriber_id = ? AND ccd.item_id = b.id
+        WHERE b.tenant_id = ? AND b.id IN (?)`, [row.id, req.tenantId, trackIds]) : [[]];
+    const [loose] = await pool.query(
+      `SELECT COALESCE(cr.bundle_id, cr.course_id, cr.id) AS course_id, COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cr.item_title, NULLIF(cr.custom_name, ''), cr.type) AS title,
+              MAX(ccd.start_date) AS course_start_date, MAX(ccd.end_date) AS course_end_date
+         FROM certificate_requests cr
+         LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id = cr.tenant_id
+         LEFT JOIN bundles b ON b.id = cr.bundle_id AND b.tenant_id = cr.tenant_id
+         LEFT JOIN client_course_dates ccd ON ccd.tenant_id = cr.tenant_id AND ccd.subscriber_id = cr.subscriber_id AND ccd.item_id = COALESCE(cr.bundle_id, cr.course_id, cr.id)
+        WHERE cr.tenant_id = ? AND cr.subscriber_id = ? GROUP BY 1, 2`, [req.tenantId, row.id]);
+    const listed = new Set([...courses, ...tracks].map(item => String(item.course_id)));
+    const others = [...tracks.map(item => ({ ...item, title: `مسار: ${item.title}` })),
+      ...loose.filter(item => !listed.has(String(item.course_id))).map(item => ({ ...item, title: `شهادة: ${item.title || ''}` }))];
     res.json({
       id: row.id, name: row.name, clientCode: row.client_code || null,
       nameEn: row.name_en || '', nationalId: row.national_id || '', egyptian: isEgyptian(row),
-      courses: courses.map(course => ({
-        courseId: course.course_id, title: course.title || '', titleEn: course.title_en || null,
+      courses: [...others, ...courses].map(course => ({
+        courseId: course.course_id, title: course.title || '', titleEn: course.title_en || (others.includes(course) ? course.title : null),
         start: calendarDay(course.course_start_date), end: calendarDay(course.course_end_date),
         // What the system knows when nobody typed it: the Dokki round, else the enrolment; the end, once completed.
         suggestedStart: calendarDay(course.round_start) || cairoDay(course.enrolled_at),
@@ -109,40 +131,12 @@ router.put('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
       if (course.courseId && (start || end)) dates.push({ courseId: String(course.courseId), start, end });
     }
 
-    if (id.value) {
-      const [[other]] = await conn.query(
-        'SELECT name, client_code FROM subscribers WHERE tenant_id = ? AND national_id = ? AND id <> ? AND deleted_at IS NULL LIMIT 1',
-        [req.tenantId, id.value, row.id]);
-      if (other) {
-        await conn.rollback();
-        return res.status(409).json({ error: `الرقم القومي ده متسجل لعميل تاني: ${other.name || ''}${other.client_code ? ` (${other.client_code})` : ''}`, code: 'NATIONAL_ID_TAKEN' });
-      }
-    }
-    // The desk is SETTING these (unlike a booking, which only fills blanks): what is typed replaces.
-    if (english.value || id.value) {
-      await conn.query(
-        'UPDATE subscribers SET name_en = COALESCE(?, name_en), national_id = COALESCE(?, national_id) WHERE id = ? AND tenant_id = ?',
-        [english.value, id.value, row.id, req.tenantId]);
-    }
+    // The desk is SETTING these (unlike a booking, which only fills blanks): what is typed replaces, once, where every screen reads it (lib/certificateData.js).
+    await setClientNationalId(conn, { tenantId: req.tenantId, subscriberId: row.id, nationalId: id.value });
     for (const date of dates) {
-      await conn.query(
-        `UPDATE enrollments SET course_start_date = COALESCE(?, course_start_date), course_end_date = COALESCE(?, course_end_date)
-          WHERE tenant_id = ? AND subscriber_id = ? AND course_id = ?`,
-        [date.start, date.end, req.tenantId, row.id, date.courseId]);
-      // The same blanks on this course's open certificate requests.
-      await conn.query(
-        `UPDATE certificate_requests
-            SET course_start_date = COALESCE(course_start_date, ?), course_end_date = COALESCE(course_end_date, ?)
-          WHERE tenant_id = ? AND subscriber_id = ? AND course_id = ? AND status <> 'DELIVERED'`,
-        [date.start, date.end, req.tenantId, row.id, date.courseId]);
+      await setItemDates(conn, { tenantId: req.tenantId, subscriberId: row.id, itemId: date.courseId, start: date.start, end: date.end, actor: actorName(req) });
     }
     if (english.value) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId: row.id, nameEn: english.value });
-    if (id.value) {
-      await conn.query(
-        `UPDATE certificate_requests SET id_number = COALESCE(NULLIF(id_number, ''), ?)
-          WHERE tenant_id = ? AND subscriber_id = ? AND status <> 'DELIVERED'`,
-        [id.value, req.tenantId, row.id]);
-    }
     await logClientEvent(conn, {
       tenantId: req.tenantId, subscriberId: row.id, action: 'certificate_data', actor: actorName(req),
       label: `بيانات الشهادة${english.value ? ` · ${english.value}` : ''}${id.value ? ' · الرقم القومي' : ''}${dates.length ? ` · تواريخ ${dates.length} كورس` : ''}`,
@@ -152,6 +146,7 @@ router.put('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
   } catch (error) {
     await conn.rollback().catch(() => {});
     if (error?.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'الرقم القومي ده متسجل لعميل تاني', code: 'NATIONAL_ID_TAKEN' });
+    if (error?.code === 'NATIONAL_ID_TAKEN') return res.status(409).json({ error: error.message, code: error.code });
     logger.error('[certificate-data/put]', error.message);
     res.status(500).json({ error: 'تعذّر حفظ بيانات الشهادة' });
   } finally { conn.release(); }

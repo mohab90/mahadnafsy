@@ -15,6 +15,7 @@ const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'integration-test-jwt-secret-0123456789';
 const skip = !ENABLED && 'no DB_* configured';
 const T = 'tenant-certreq-it';
+const { completeCertificateData } = require('./support/certificateData');
 let pool; let router;
 
 const MANAGER = { id: 'st-cr-mgr', name: 'المديرة', role: 'manager', permissions_json: '["manage_certificates"]' };
@@ -80,6 +81,7 @@ test('a request is made for a client who holds the course in full and finished i
 });
 
 test('a request reaches the delivery stages only when paid in full, along allowed steps, never once the course was taken back, and its price is fixed after payment', { skip }, async () => {
+  await completeCertificateData(pool, T);
   const [[request]] = await pool.query("SELECT id FROM certificate_requests WHERE tenant_id=? AND subscriber_id='sub-cr-a'", [T]);
   assert.equal((await patch(request.id, { status: 'LOST' })).statusCode, 400, 'not a stage');
   assert.equal((await patch('nope', { status: 'PAID' })).statusCode, 404);
@@ -105,6 +107,7 @@ test('a request reaches the delivery stages only when paid in full, along allowe
   assert.equal((await row(request.id)).admin_note, 'استلمت');
 
   await pool.query("INSERT INTO certificate_requests (id, certificate_code, subscriber_id, course_id, type, status, price, paid_amount, currency, tenant_id) VALUES ('cr-taken', 'MAHADTAKEN', 'sub-cr-c', 'co-cr-1', 'OTHER', 'PAID', 500, 500, 'EGP', ?)", [T]);
+  await completeCertificateData(pool, T);
   await pool.query("UPDATE enrollments SET status='revoked' WHERE tenant_id=? AND subscriber_id='sub-cr-c'", [T]);
   const taken = await patch('cr-taken', { status: 'IN_WAREHOUSE' });
   assert.equal(taken.statusCode, 409, 'a refund took the course away: no certificate on it');

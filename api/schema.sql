@@ -780,6 +780,8 @@ CREATE TABLE `certificate_requests` (
   `item_title` varchar(500) DEFAULT NULL COMMENT 'the deleted course or track title, kept when the admin chose to keep the name',
   `item_title_en` varchar(500) DEFAULT NULL,
   `item_is_track` tinyint(1) DEFAULT NULL,
+  `wanted_at` datetime DEFAULT NULL,
+  `wanted_by` varchar(160) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_certificate_active_request` (`tenant_id`,`subscriber_id`,`course_id`,`type`,`active_request_marker`),
   UNIQUE KEY `uq_certificate_requests_code` (`certificate_code`),
@@ -6856,6 +6858,8 @@ CREATE TABLE `warehouse_sheet_certificates` (
   `shipped_at` date DEFAULT NULL,
   `delivered_at` datetime DEFAULT NULL,
   `linked_by` varchar(160) DEFAULT NULL,
+  `wanted_at` datetime DEFAULT NULL,
+  `wanted_by` varchar(160) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_warehouse_sheet_row` (`tenant_id`,`sheet`,`sheet_row`),
   KEY `idx_warehouse_sheet_match` (`tenant_id`,`sheet`,`match_status`),
@@ -6867,7 +6871,7 @@ CREATE TABLE `warehouse_sheet_certificates` (
 CREATE TABLE `certificate_status_changes` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
-  `item_kind` enum('request','sheet') NOT NULL,
+  `item_kind` enum('request','sheet','extra') NOT NULL,
   `item_id` varchar(36) NOT NULL,
   `from_status` varchar(20) DEFAULT NULL,
   `to_status` varchar(20) NOT NULL,
@@ -6876,6 +6880,41 @@ CREATE TABLE `certificate_status_changes` (
   `changed_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `idx_certificate_status_changes_item` (`tenant_id`,`item_kind`,`item_id`,`changed_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- client_course_dates: migration 459.
+CREATE TABLE `client_course_dates` (
+  `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
+  `subscriber_id` varchar(36) NOT NULL DEFAULT '',
+  `item_id` varchar(80) NOT NULL,
+  `start_date` date DEFAULT NULL,
+  `end_date` date DEFAULT NULL,
+  `updated_by` varchar(160) DEFAULT NULL,
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`tenant_id`,`subscriber_id`,`item_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE extra_request_tracking (
+  tenant_id VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+  payment_id VARCHAR(64) NOT NULL,
+  stage ENUM('PRINTING','OFFICE','AT_BRANCH','SHIPPED','DELIVERED','RETURNED') NOT NULL,
+  item_label VARCHAR(255) NULL DEFAULT NULL,
+  shipping_address TEXT NULL,
+  shipping_governorate VARCHAR(40) NULL DEFAULT NULL,
+  shipped_at DATE NULL DEFAULT NULL,
+  delivered_at DATETIME NULL DEFAULT NULL,
+  updated_by VARCHAR(160) NULL DEFAULT NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (tenant_id, payment_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE dokki_book_stock (
+  tenant_id VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+  item_id VARCHAR(80) NOT NULL,
+  counted INT NOT NULL,
+  counted_at DATETIME NOT NULL,
+  counted_by VARCHAR(160) NULL DEFAULT NULL,
+  PRIMARY KEY (tenant_id, item_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- social_posts: migration 457 — the Facebook and Instagram posts.

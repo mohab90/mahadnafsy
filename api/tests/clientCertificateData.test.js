@@ -62,16 +62,17 @@ test('customer service sets the English name, the national id and each course’
   assert.equal(result.status, undefined);
   assert.deepEqual(result.body, { ok: true });
   const sql = writes.filter(w => w.sql).map(w => w.sql);
-  assert.ok(sql.some(text => /UPDATE subscribers SET name_en = COALESCE\(\?, name_en\), national_id = COALESCE\(\?, national_id\)/.test(text)), 'the client keeps the name and the id');
-  assert.equal(sql.filter(text => /^UPDATE enrollments SET course_start_date/.test(text)).length, 2, 'one update per course');
-  assert.ok(sql.some(text => /^UPDATE certificate_requests SET course_start_date = COALESCE\(course_start_date, \?\)/.test(text)), 'an open request is filled from them');
+  assert.ok(sql.some(text => /UPDATE subscribers SET national_id = \?/.test(text)), 'the client keeps the id');
+  // 30 Nov 2026: one row per course, the one the certificates desk reads (lib/certificateData.js).
+  assert.equal(sql.filter(text => /^INSERT INTO client_course_dates/.test(text)).length, 2, 'one row per course');
+  assert.ok(!sql.some(text => /course_start_date/.test(text)), 'and no copy beside it');
   // 3 Nov 2026: the name replaces, on the client and on every certificate request of theirs (lib/clientEnglishName.js).
   assert.ok(sql.some(text => /^UPDATE subscribers SET name_en=\?/.test(text)));
   assert.ok(sql.some(text => /^UPDATE certificate_requests SET name_en=\?, name_en_source=\? WHERE tenant_id=\? AND subscriber_id=\?/.test(text)));
   assert.ok(writes.some(w => w.event && w.event.action === 'certificate_data'), 'the client’s history says who set it');
   assert.equal(writes.at(-1), 'COMMIT');
-  const enrol = writes.find(w => w.sql && /^UPDATE enrollments/.test(w.sql));
-  assert.deepEqual(enrol.params, ['2026-03-01', '2026-06-01', 't1', 's1', 'c1']);
+  const dated = writes.find(w => w.sql && /^INSERT INTO client_course_dates/.test(w.sql));
+  assert.deepEqual(dated.params, ['t1', 's1', 'c1', '2026-03-01', '2026-06-01', 'منى']);
 });
 
 test('an English name with Arabic letters, a bad Egyptian id and reversed dates are refused in Arabic', async () => {
@@ -86,7 +87,7 @@ test('an English name with Arabic letters, a bad Egyptian id and reversed dates 
   assert.equal(reversed.status, 400);
   assert.equal(reversed.body.code, 'COURSE_DATES_INVALID');
   assert.equal(writes.at(-1), 'ROLLBACK');
-  assert.ok(!writes.some(w => w.sql && /^UPDATE/.test(w.sql)), 'nothing was written');
+  assert.ok(!writes.some(w => w.sql && /^(UPDATE|INSERT)/.test(w.sql)), 'nothing was written');
 });
 
 test('a non-Egyptian client may carry a passport number, an Egyptian one only 14 digits', async () => {
@@ -116,7 +117,7 @@ test('a client who is not there, or outside the caller’s scope, is not touched
     status(code) { out.status = code; return this; }, json(value) { out.body = value; return this; },
   });
   assert.equal(out.status, 403);
-  assert.ok(!writes.some(w => w.sql && /^UPDATE/.test(w.sql)));
+  assert.ok(!writes.some(w => w.sql && /^(UPDATE|INSERT)/.test(w.sql)));
 });
 
 

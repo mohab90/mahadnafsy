@@ -20,6 +20,7 @@ const { resolvePaymentExecutors } = require('../lib/paymentExecutor');
 const { assertWritable } = require('../lib/periodLock');
 const { confirmOrderPayment } = require('../lib/orderPaymentConfirmation');
 const { linkTransfer, planTransferCover } = require('../lib/incomingTransfers');
+const { trackPaidOrder } = require('../lib/metaCapi');
 const { queuePaymentReceipt } = require('../lib/paymentReceipt');
 const { financialRecordMatches, financialScopeClause, resolveFinancialScope } = require('../lib/financialScope');
 const { normalizeJourneyState } = require('../lib/journeyStates');
@@ -388,6 +389,7 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
       [actorId, 'اتأكدت من شاشة الطلبات', req.tenantId, order.id]);
 
     await conn.commit();
+    void trackPaidOrder(pool, { tenantId: req.tenantId, orderId: order.id });
     queuePaymentReceipt(req.tenantId, paymentId);
     void notifyPaymentOutcome({
       outcome: 'approved', tenantId: req.tenantId, subscriberId: order.subscriber_id, amount: order.amount, currency: order.currency,

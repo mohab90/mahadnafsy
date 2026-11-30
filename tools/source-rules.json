@@ -16392,7 +16392,7 @@
    {
     "file": "admin/pages/dashboard/tabs/MarketingHubTab.tsx",
     "must": {
-     "source": "type SubTab = 'overview' \\| 'offers' \\| 'automation' \\| 'posts';",
+     "source": "type SubTab = 'overview' \\| 'offers' \\| 'automation' \\| 'posts' \\| 'analytics';",
      "flags": ""
     }
    },

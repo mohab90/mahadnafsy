@@ -23,7 +23,9 @@ const fs = require('node:fs');
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FILES_URL = 'https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink';
-const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+// --analytics: the same consent for reading Google Analytics in the system (lib/googleAnalytics.js), and nothing of Drive.
+const ANALYTICS = process.argv.includes('--analytics');
+const SCOPE = ANALYTICS ? 'https://www.googleapis.com/auth/analytics.readonly' : 'https://www.googleapis.com/auth/drive.file';
 const FOLDER_NAME = 'صور العملاء — معهد الدراسات النفسية';
 
 function arg(name) {
@@ -89,6 +91,12 @@ async function main() {
   const tokens = await tokenResponse.json();
   if (!tokenResponse.ok || !tokens.refresh_token) {
     throw new Error(`Google did not give a refresh token (${tokenResponse.status} ${tokens.error || ''}). Remove the app from https://myaccount.google.com/permissions and run again.`);
+  }
+
+  if (ANALYTICS) {
+    console.log('\nالسطر ده سري — يتحط في ملف .env على السيرفر بس:\n');
+    console.log(`GOOGLE_ANALYTICS_REFRESH_TOKEN=${tokens.refresh_token}\n`);
+    return;
   }
 
   const folderResponse = await fetch(FILES_URL, {

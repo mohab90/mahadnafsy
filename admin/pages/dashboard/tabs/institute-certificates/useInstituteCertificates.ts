@@ -26,7 +26,7 @@ export const certificatesQuery = (filters: { page: number; scope?: Scope; round?
 };
 
 /** The data and the actions of «شهادات المعهد»: the page, its filters and counts, the sync, the stage change and the print mark. */
-export function useInstituteCertificates(notify: Notify, scope: Scope = 'online') {
+export function useInstituteCertificates(notify: Notify, scope: Scope = 'online', fixedStage: Stage | '' = '') {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -35,7 +35,9 @@ export function useInstituteCertificates(notify: Notify, scope: Scope = 'online'
   // Each list keeps its own: the online one as before, the Dokki one under its own keys.
   const key = scope === 'dokki' ? 'dokkiInstituteCerts' : scope === 'all' ? 'allInstituteCerts' : 'instituteCerts';
   const [query, setQuery] = useRememberedState(`${key}.search`, '');
-  const [stage, setStage] = useRememberedState(`${key}.stage`, '');
+  const [chosenStage, setStage] = useRememberedState(`${key}.stage`, '');
+  // «الشحن» / «مُسلّمة» / «مرتجع» are tabs of one stage.
+  const stage = fixedStage || chosenStage;
   const [branch, setBranch] = useRememberedState(`${key}.branch`, '');
   const [downloaded, setDownloaded] = useRememberedState(`${key}.downloaded`, '');
   const [printed, setPrinted] = useRememberedState(`${key}.printed`, '');
@@ -80,7 +82,7 @@ export function useInstituteCertificates(notify: Notify, scope: Scope = 'online'
     setBusy(row.id);
     try {
       await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: next, ...(shipping ? { shipping } : {}) });
-      setRows(current => current.map(item => (item.id === row.id
+      setRows(current => current.filter(item => !fixedStage || item.id !== row.id || next === fixedStage).map(item => (item.id === row.id
         ? { ...item, status: next, ...(shipping ? { shippingAddress: shipping.address, governorate: shipping.governorate, shippedAt: shipping.date } : {}) }
         : item)));
       if (shipping) notify('success', `${row.subscriberName}: في الشحن — ظهر في شيت «شركة الشحن»`);

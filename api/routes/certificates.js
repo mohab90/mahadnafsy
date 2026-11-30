@@ -26,6 +26,7 @@ const { actorName, logClientEvent } = require('../lib/clientHistory');
 const { sanitize } = require('../lib/helpers');
 const { checkArabicName, checkEnglishName, checkNationalId } = require('../lib/bookingIdentity');
 const { dateOnlyInTimeZone } = require('../lib/dates');
+const { DATES_JOIN, NEEDS_DATA, datesOfItem, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates } = require('../lib/certificateData');
 const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { logFinancialAudit } = require('../lib/finance');
 const { writeAuditEvent } = require('../lib/auditTrail');
@@ -186,7 +187,13 @@ const SHIPPING_SHEET_SQL = `
          COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title)
     FROM course_completions cc JOIN subscribers s ON s.id=cc.subscriber_id AND s.tenant_id=cc.tenant_id
     LEFT JOIN courses c ON c.id=cc.course_id AND c.tenant_id=cc.tenant_id LEFT JOIN bundles b ON b.id=cc.course_id AND b.tenant_id=cc.tenant_id
-   WHERE cc.tenant_id=? AND cc.status='active' AND cc.deleted_at IS NULL AND cc.shipping_governorate IS NOT NULL AND cc.shipped_at IS NOT NULL`;
+   WHERE cc.tenant_id=? AND cc.status='active' AND cc.deleted_at IS NULL AND cc.shipping_governorate IS NOT NULL AND cc.shipped_at IS NOT NULL
+  UNION ALL
+  SELECT 'extra' AS kind, p.id, t.stage, t.shipping_address, t.shipping_governorate, t.shipped_at, t.delivered_at, p.created_at,
+         NULL, NULL, s.name, s.phone, s.name_en, COALESCE(t.item_label, p.item_title, IF(p.payment_type='CARNEH', 'كارنيه', IF(p.payment_type='BOOK', 'كتاب', 'توثيق إضافي')))
+    FROM extra_request_tracking t JOIN payments p ON p.id=t.payment_id AND p.tenant_id=t.tenant_id AND p.deleted_at IS NULL
+    LEFT JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id
+   WHERE t.tenant_id=? AND t.shipped_at IS NOT NULL`;
 router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
     const states = SHIPPING_STATES[String(req.query.state || 'shipped')] || SHIPPING_STATES.shipped;
@@ -206,7 +213,7 @@ router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdmin
     const everything = req.query.all === '1';
     const limit = everything ? 5000 : 50;
     const sheet = `FROM (${SHIPPING_SHEET_SQL}) t`;
-    const scope = [req.tenantId, req.tenantId];
+    const scope = [req.tenantId, req.tenantId, req.tenantId];
     const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${sheet} WHERE ${where.join(' AND ')}`, [...scope, ...params]);
     const pages = Math.max(1, Math.ceil(Number(total.n) / limit));
     const page = everything ? 1 : Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
@@ -306,6 +313,7 @@ function pagedCertificateSearch(query) {
   const branch = String(query.branch || '').toUpperCase().replace(/[^A-Z_]/g, '');
   if (branch) { where.push('s.branch = ?'); params.push(branch); }
   if (query.owner) { where.push("COALESCE(s.assigned_cs_name, s.assigned_sales_name) = ?"); params.push(String(query.owner).slice(0, 120)); }
+  if (query.wanted === '1') where.push('cr.wanted_at IS NOT NULL');
   if (query.party) { where.push('(cr.collection_party LIKE ? OR cr.note LIKE ?)'); const like = `%${String(query.party).slice(0, 80)}%`; params.push(like, like); }
   return { where, params };
 }
@@ -368,14 +376,17 @@ router.get('/api/admin/certificate-requests/tab-counts', requireAuth, requireAdm
       if (tab) sheetCounts[tab] += Number(row.n);
       sheetCounts.all += Number(row.n);
     }
-    res.json({ counts, sheetCounts, tabs: CERT_TABS });
+    const [[wanted]] = await pool.query(
+      `SELECT (SELECT COUNT(*) FROM certificate_requests WHERE tenant_id = ? AND wanted_at IS NOT NULL) + (SELECT COUNT(*) FROM warehouse_sheet_certificates WHERE tenant_id = ? AND wanted_at IS NOT NULL) AS n`,
+      [req.tenantId, req.tenantId]);
+    res.json({ counts, sheetCounts, tabs: CERT_TABS, wanted: Number(wanted.n) });
   } catch (e) { logger.error('[certificate-tab-counts]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 // «كل زر ادوس عليه يتحفظ تاريخ التغير ومين نفذه»: every move of one certificate (a request, or a sheet certificate), newest first.
 router.get('/api/admin/certificate-status-history', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
-    const kind = req.query.kind === 'sheet' ? 'sheet' : 'request';
+    const kind = ['sheet', 'extra'].includes(req.query.kind) ? req.query.kind : 'request';
     const id = String(req.query.id || '').slice(0, 36);
     if (!id) return res.status(400).json({ error: 'id required' });
     res.json({ changes: await statusHistory(pool, { tenantId: req.tenantId, kind, id }) });
@@ -418,7 +429,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
     const [rows] = await pool.query(
       `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.type, cr.custom_name, cr.name_ar, cr.name_en, cr.name_en_source, cr.nationality,
               cr.id_number, cr.status, cr.price, cr.paid_amount, cr.currency, cr.note, cr.admin_note,
-              cr.collection_party, cr.requested_at, cr.issued_at, cr.course_start_date, cr.course_end_date,
+              cr.collection_party, cr.requested_at, cr.issued_at, ccd.start_date AS course_start_date, ccd.end_date AS course_end_date, cr.wanted_at, cr.wanted_by,
               cr.warehouse_at, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at,
               s.name AS subscriber_name, s.phone AS subscriber_phone, s.client_code, s.branch,
               s.name_en AS client_name_en, s.name_en_source AS client_name_en_source, s.name_en_auto AS client_name_en_auto, s.national_id AS client_national_id,
@@ -446,6 +457,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
          LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id=cr.tenant_id AND s.deleted_at IS NULL
          LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id=cr.tenant_id AND c.deleted_at IS NULL
          LEFT JOIN bundles b ON b.id = cr.bundle_id AND b.tenant_id=cr.tenant_id
+         ${DATES_JOIN}
          LEFT JOIN (
            SELECT p.certificate_request_id, p.tenant_id, COALESCE(MAX(p.course_id), MAX(p.bundle_id)) AS item_id,
                   COALESCE(MAX(NULLIF(c2.title_ar, '')), MAX(c2.title), MAX(b2.title), MAX(NULLIF(p.item_title, ''))) AS item_course_title
@@ -488,7 +500,10 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         // «ترجمة تلقائية» / «إدخال موظف» / «طلب العميل» beside the name (lib/englishNameAuto.js); null = from before the source was kept.
         nameEnSource: nameSource({ nameEn: row.client_name_en, nameEnSource: row.client_name_en_source, nameEnAuto: row.client_name_en_auto, requestNameEn: row.name_en, requestNameEnSource: row.name_en_source }),
         nationality: row.nationality ? String(row.nationality).toLowerCase() : null,
-        idNumber: row.id_number || row.client_national_id || null,
+        idNumber: row.client_national_id || row.id_number || null,
+        missing: missingCertificateData({ nameEn: row.client_name_en || row.name_en, idNumber: row.client_national_id || row.id_number, nationality: row.nationality, start: row.course_start_date, end: row.course_end_date }),
+        // «مطلوبة للشحن»: marked by the desk while it is in the warehouse.
+        wanted: Boolean(row.wanted_at), wantedBy: row.wanted_by || null, wantedAt: row.wanted_at || null,
         // The Drive links of the pictures asked for with the certificate (api/lib/googleDrive.js).
         personalPhotoUrl: row.personal_photo_url || null,
         idPhotoUrl: row.id_photo_url || null,
@@ -565,6 +580,18 @@ router.patch('/api/admin/certificate-requests/:id/address', requireAuth, require
   } catch (error) { logger.error('[certificate-requests/address]', error.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
+// «مطلوبة للشحن» on and off: only a certificate that is in the warehouse.
+router.patch('/api/admin/certificate-requests/:id/wanted', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+  try {
+    const on = req.body?.wanted === true;
+    const [result] = await pool.query(
+      `UPDATE certificate_requests SET wanted_at=${on ? 'NOW()' : 'NULL'}, wanted_by=? WHERE id=? AND tenant_id=?${on ? " AND status IN ('IN_WAREHOUSE','ISSUED','AT_BRANCH')" : ''}`,
+      [on ? (actorName(req) || '').slice(0, 160) : null, req.params.id, req.tenantId]);
+    if (!result.affectedRows) return res.status(409).json({ error: 'الشهادة دي مش في المخزن', code: 'NOT_IN_WAREHOUSE' });
+    res.json({ ok: true, wanted: on });
+  } catch (error) { logger.error('[certificate-requests/wanted]', error.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
 router.put('/api/admin/certificate-requests/:id/client-data', requireAuth, requireAdminOrStaff, requireCertificateDataWriter, async (req, res) => {
   const conn = await pool.getConnection();
   try {
@@ -584,7 +611,9 @@ router.put('/api/admin/certificate-requests/:id/client-data', requireAuth, requi
     if (!english.ok) { await conn.rollback(); return res.status(400).json({ error: english.error }); }
     const egyptian = !request.nationality || String(request.nationality).toUpperCase() === 'EGYPTIAN';
     // The id the dialog was given and sent back unchanged is not judged again (routes/misc/clientCertificateData.js).
-    const unchangedId = String(b.idNumber ?? '').replace(/[\s-]/g, '') === String(request.id_number || '').replace(/[\s-]/g, '');
+    const [[holder]] = request.subscriber_id ? await conn.query('SELECT national_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [request.subscriber_id, req.tenantId]) : [[null]];
+    const plain = value => String(value ?? '').replace(/[\s-]/g, '');
+    const unchangedId = plain(b.idNumber) === plain(holder?.national_id || request.id_number);
     const id = unchangedId ? { ok: true, value: null } : checkNationalId(b.idNumber, { egyptian });
     if (!id.ok) { await conn.rollback(); return res.status(400).json({ error: id.error }); }
     const date = value => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : null);
@@ -593,15 +622,18 @@ router.put('/api/admin/certificate-requests/:id/client-data', requireAuth, requi
     if (start && end && end < start) { await conn.rollback(); return res.status(400).json({ error: 'تاريخ النهاية قبل تاريخ البداية' }); }
     await conn.query(
       `UPDATE certificate_requests
-          SET name_ar=COALESCE(?, name_ar), name_en=COALESCE(?, name_en), id_number=COALESCE(?, id_number),
-              course_start_date=COALESCE(?, course_start_date), course_end_date=COALESCE(?, course_end_date)
+          SET name_ar=COALESCE(?, name_ar), name_en=COALESCE(?, name_en), id_number=COALESCE(?, id_number)
         WHERE id=? AND tenant_id=?`,
-      [arabic.value, english.value, id.value, start, end, request.id, req.tenantId]);
-    if (request.subscriber_id && (arabic.value || english.value || id.value)) {
-      await conn.query(
-        `UPDATE subscribers SET national_id=COALESCE(NULLIF(national_id, ''), ?)
-          WHERE id=? AND tenant_id=?`,
-        [id.value, request.subscriber_id, req.tenantId]);
+      [arabic.value, english.value, id.value, request.id, req.tenantId]);
+    // One end typed alone is judged against the one already kept.
+    const kept = await datesOfItem(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId: itemOfRequest(request) });
+    if ((start || end) && (start || dayOf(kept.start) || '') && (end || dayOf(kept.end) || '') && (end || dayOf(kept.end)) < (start || dayOf(kept.start))) {
+      await conn.rollback(); return res.status(400).json({ error: 'تاريخ النهاية قبل تاريخ البداية' });
+    }
+    await setItemDates(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId: itemOfRequest(request), start, end, actor: actorName(req) });
+    if (request.subscriber_id && (arabic.value || english.value || id.value || start || end)) {
+      // The id is the client's: it replaces theirs, and every request of theirs follows (lib/certificateData.js).
+      await setClientNationalId(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, nationalId: id.value });
       // The English name is the client's: it replaces theirs and every certificate of theirs follows (lib/clientEnglishName.js).
       if (english.value) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, nameEn: english.value });
       await logClientEvent(conn, {
@@ -614,46 +646,10 @@ router.put('/api/admin/certificate-requests/:id/client-data', requireAuth, requi
   } catch (e) {
     await conn.rollback().catch(() => {});
     if (e?.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'الرقم القومي ده متسجل لعميل تاني' });
+    if (e?.code === 'NATIONAL_ID_TAKEN') return res.status(409).json({ error: e.message, code: e.code });
     logger.error('[certificate-requests/client-data]', e.message);
     res.status(500).json({ error: 'Internal server error' });
   } finally { conn.release(); }
-});
-
-// «طلبات إضافية» beside the certificates: a carnet, a book, or an extra
-// attestation (توثيق) a client paid for. They were payments and nothing else,
-// so the desk that hands them over never saw them: «لما العميل بيطلب كارنيه مش
-// بيظهر … المفروض يظهر عند خدمة العملاء في تاب جوه الشهادات».
-router.get('/api/admin/extra-requests', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
-  try {
-    const limit = parseLimit(req.query.limit, 2000, 5000);
-    const [rows] = await pool.query(
-      `SELECT p.id, p.subscriber_id, p.payment_type, p.amount, p.currency, p.status, p.date, p.item_title, p.note,
-              p.payment_method, p.staff_name, p.branch,
-              s.name AS subscriber_name, s.phone AS subscriber_phone, s.client_code
-         FROM payments p
-         LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
-        WHERE p.tenant_id=? AND p.deleted_at IS NULL AND p.status IN ('paid','pending')
-          AND (p.payment_type IN ('CARNEH','BOOK')
-               OR (p.payment_type='OTHER' AND (p.item_title LIKE '%توثيق%' OR p.note LIKE '%توثيق%')))
-        ORDER BY p.date DESC, p.created_at DESC LIMIT ?`, [req.tenantId, limit]);
-    res.json(rows.map(row => ({
-      id: row.id,
-      subscriberId: row.subscriber_id,
-      subscriberName: row.subscriber_name || '',
-      subscriberPhone: row.subscriber_phone || '',
-      clientCode: row.client_code || null,
-      kind: row.payment_type === 'CARNEH' ? 'carnet' : row.payment_type === 'BOOK' ? 'book' : 'attestation',
-      title: row.item_title || null,
-      amount: Number(row.amount) || 0,
-      currency: row.currency || 'EGP',
-      status: row.status,
-      date: row.date,
-      method: row.payment_method || null,
-      takenBy: row.staff_name || null,
-      branch: row.branch || null,
-      note: row.note || null,
-    })));
-  } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 // «زر تعديل للشهادات». What a request says — the name on it, its type, course,
@@ -688,9 +684,22 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
       sets.push(`${column}=?`); params.push(value); changed.push(label);
     };
     text('nameAr', 'name_ar', 'الاسم بالعربي');
+    // Typed and not a name the certificate can print: said, never kept on the request while every screen goes on showing the client's.
+    if (String(b.nameEn ?? '').trim()) {
+      const english = checkEnglishName(b.nameEn);
+      if (!english.ok) { await conn.rollback(); return res.status(400).json({ error: english.error }); }
+    }
     text('nameEn', 'name_en', 'الاسم بالإنجليزي');
     text('customName', 'custom_name', 'اسم الشهادة');
-    text('idNumber', 'id_number', 'رقم البطاقة', 50);
+    const [[holderNow]] = request.subscriber_id ? await conn.query('SELECT name_en, national_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [request.subscriber_id, req.tenantId]) : [[null]];
+    const typedId = String(b.idNumber ?? '').replace(/[\s-]/g, '');
+    const newId = typedId && typedId !== String(holderNow?.national_id || request.id_number || '').replace(/[\s-]/g, '');
+    if (newId) {
+      const id = checkNationalId(typedId, { egyptian: !(b.nationality ?? request.nationality) || String(b.nationality ?? request.nationality).toUpperCase() === 'EGYPTIAN' });
+      if (!id.ok) { await conn.rollback(); return res.status(400).json({ error: id.error }); }
+      text('idNumber', 'id_number', 'رقم البطاقة', 50);
+      await setClientNationalId(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, nationalId: id.value });
+    }
     text('collectionParty', 'collection_party', 'جهة التحصيل', 160);
     text('adminNote', 'admin_note', 'الملاحظات', 2000);
     if (b.type !== undefined) {
@@ -741,6 +750,13 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
       }
     }
     if (!sets.length && priceTyped === undefined) { await conn.rollback(); return res.json({ ok: true, changed: [] }); }
+    // The request moved to another course: the dates typed for it go with it, unless that course has its own.
+    if (changed.includes('الكورس') && !request.bundle_id) {
+      const was = await datesOfItem(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId: itemOfRequest(request) });
+      const itemId = String(b.courseId || '').trim() || request.id;
+      const now = await datesOfItem(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId });
+      await setItemDates(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId, start: now.start || was.start, end: now.end || was.end, actor: actorName(req) });
+    }
     if (sets.length) await conn.query(`UPDATE certificate_requests SET ${sets.join(', ')} WHERE id=? AND tenant_id=?`, [...params, request.id, req.tenantId]);
     if (priceTyped !== undefined) {
       if (priceTyped <= 0) { await conn.rollback(); return res.status(400).json({ error: 'السعر لازم يكون رقم أكبر من صفر' }); }
@@ -749,7 +765,7 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
     // «الاسم بالإنجليزي أنا مدخله قبل كده من صفحة الشهادات»: an English name typed on a request is the client's name, so it fills the blank on
     // their file too — the institute's certificate and every other one read it from there.
     const typedNameEn = b.nameEn === undefined ? '' : sanitize(String(b.nameEn ?? ''), 255).trim();
-    if (request.subscriber_id && typedNameEn && isEnglish(typedNameEn)) {
+    if (request.subscriber_id && typedNameEn && typedNameEn !== (holderNow?.name_en || '')) {
       await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, nameEn: typedNameEn });
     }
     if (request.subscriber_id) {
@@ -763,6 +779,7 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
   } catch (e) {
     await conn.rollback().catch(() => {});
     if (e?.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'فيه طلب شهادة مفتوح بنفس النوع والكورس للعميل ده' });
+    if (e?.code === 'NATIONAL_ID_TAKEN') return res.status(409).json({ error: e.message, code: e.code });
     logger.error('[certificate-details]', e.message);
     res.status(500).json({ error: 'Internal server error' });
   } finally { conn.release(); }
@@ -782,7 +799,7 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     if (nationality && !CERT_NATS.includes(nationality)) return res.status(400).json({ error: 'Invalid nationality' });
     // A request an employee opens (a sales rep, a collection officer, the Dokki desk) carries the client's name in English and the course's start and end dates (23 Nov 2026):
     // the English name typed here, else the one already on the client's file.
-    const [[holder]] = await pool.query('SELECT name_en, name_en_source, name_en_auto FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
+    const [[holder]] = await pool.query('SELECT name_en, name_en_source FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
     const details = checkCertificateRequestDetails({ nameEn: b.nameEn || holder?.name_en, startDate: b.courseStartDate, endDate: b.courseEndDate });
     if (!details.ok) return res.status(400).json({ error: details.error, code: details.code });
 
@@ -854,9 +871,9 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
         details.nameEn, b.nameEn ? 'staff' : holder?.name_en_source || null,
        nationality, b.idNumber || null, initialStatus, finalPrice, finalCurrency, b.note || null, req.tenantId, details.startDate, details.endDate]
     ));
-    // 25 Nov 2026: the name the employee typed is the client's, over none or over the system's own translation (lib/englishNameAuto.js) — never over another typed one.
-    const holderIsAuto = holder?.name_en_source === 'auto' && holder?.name_en && holder.name_en === holder.name_en_auto;
-    if (b.nameEn && (!isEnglish(holder?.name_en) || holderIsAuto)) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId, nameEn: details.nameEn });
+    // What the employee typed here is the client's (30 Nov 2026: a second spelling kept on the request alone was read by nobody, so it looked unsaved).
+    await setItemDates(conn, { tenantId: req.tenantId, subscriberId, itemId: track || courseId, start: details.startDate, end: details.endDate, actor: actorName(req) });
+    if (b.nameEn && details.nameEn !== holder?.name_en) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId, nameEn: details.nameEn });
     await conn.commit();
     conn.release();
     conn = null;
@@ -978,6 +995,19 @@ router.patch('/api/admin/certificate-requests/:id',
         });
       }
     }
+    // «لما يكون ناقص بيانات لازم تبقي كامله الاول» (30 Nov 2026): judged here, so no screen and no bulk move passes it.
+    if (currentStatus !== normalizedStatus && (NEEDS_DATA.has(normalizedStatus) || (PRE_START_STATUSES.has(currentStatus) && STARTS_THE_WORK.has(normalizedStatus)))) {
+      const [[holder]] = request.subscriber_id ? await conn.query('SELECT name, name_en, national_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [request.subscriber_id, req.tenantId]) : [[null]];
+      const dates = await datesOfItem(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId: itemOfRequest(request) });
+      const missing = missingCertificateData({ nameEn: holder?.name_en || request.name_en, idNumber: holder?.national_id || request.id_number, nationality: request.nationality, ...dates });
+      if (missing.length) {
+        await conn.rollback();
+        conn.release();
+        conn = null;
+        const name = holder?.name || request.name_ar || '';
+        return res.status(409).json({ error: `العميل «${name}» ناقص بيانات: ${missing.join('، ')} — كمّلها الأول («تكملة البيانات»).`, code: 'CERTIFICATE_DATA_MISSING', missing });
+      }
+    }
     if ((linkedPayment || POST_PAYMENT_STATUSES.has(currentStatus))
       && ((normalizedPrice !== undefined && Number(normalizedPrice) !== Number(request.price))
         || (normalizedCurrency && normalizedCurrency !== String(request.currency || '').toUpperCase()))) {
@@ -1005,6 +1035,8 @@ router.patch('/api/admin/certificate-requests/:id',
     }
     if (normalizedStatus === 'IN_WAREHOUSE' && currentStatus !== 'IN_WAREHOUSE') sets.push('warehouse_at=NOW()');
     if (normalizedStatus === 'DELIVERED' && currentStatus !== 'DELIVERED') sets.push('delivered_at=NOW()');
+    // Moved on: no longer wanted from the warehouse.
+    if (normalizedStatus !== currentStatus) sets.push('wanted_at=NULL', 'wanted_by=NULL');
     if (notes !== undefined) { sets.push('admin_note=?'); params.push(notes); }
     if (normalizedCurrency) { sets.push('currency=?'); params.push(normalizedCurrency); }
     if (issued_at) { sets.push('issued_at=?'); params.push(issued_at); }

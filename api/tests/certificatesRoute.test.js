@@ -144,7 +144,7 @@ test('a non-Egyptian\'s passport number is accepted as 5 to 20 letters or digits
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const update = statements(/UPDATE certificate_requests\s+SET name_ar=COALESCE/)[0];
   assert.equal(update.params[2], 'AB123456');
-  assert.deepEqual(update.params.slice(5), ['cr-1', TENANT]);
+  assert.deepEqual(update.params.slice(3), ['cr-1', TENANT]);
 });
 
 test('a manager\'s detail edit: unknown type or nationality, a negative or text price, and an amount paid on a payment row are each refused', async () => {

@@ -137,7 +137,8 @@ async function recordIssuedInstituteCertificate(db, request) {
       WHERE NOT EXISTS (SELECT 1 FROM course_completions WHERE tenant_id=? AND subscriber_id=? AND course_id=?)
         AND NOT EXISTS (SELECT 1 FROM course_completions WHERE certificate_code=?)`,
     [require('./id').uuidv4(), request.subscriber_id, request.course_id, request.certificate_code, request.issued_at || null,
-      DELIVERY_OF_REQUEST[String(request.status || '').toUpperCase()] || 'READY', String(request.name_en || '').trim() || null,
+      // No copy of the name: the certificate prints the client's, and a copy would outlive a correction of it.
+      DELIVERY_OF_REQUEST[String(request.status || '').toUpperCase()] || 'READY', null,
       request.tenant_id, request.tenant_id, request.subscriber_id, request.course_id, request.certificate_code]);
   return Boolean(result?.affectedRows);
 }

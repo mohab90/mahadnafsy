@@ -2,7 +2,7 @@
 // all in one design. A certificate is in the tab of its status and moves with the buttons on its row (each press kept with who and when). The warehouse sheet's
 // certificates («دولي 26»، «محلي 26») are in the same tabs, under the requests. «تواصل» and «دفع» open here, in a window over the list.
 import { useCallback, useEffect, useState } from 'react';
-import { CreditCard, Loader2, RefreshCw, ShieldCheck, Star, Truck } from 'lucide-react';
+import { CreditCard, Loader2, PackageSearch, RefreshCw, ShieldCheck, Star, Truck } from 'lucide-react';
 import type { Course } from '../../../../types';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
 import { Modal } from '../../../../../shared/ui/Modal';
@@ -16,6 +16,7 @@ import Pager from '../management/Pager';
 import { CertDataModal } from '../CertDataModal';
 import { CertificatePriceAudit } from '../CertificatePriceAudit';
 import { SelectionExportBar, useRowPicker } from '../SelectionExportBar';
+import { BulkMoveBar } from './BulkMoveBar';
 import { CertEditModal } from './CertEditModal';
 import { CertRequestCard } from './CertRequestCard';
 import { CertRequestFilters } from './CertRequestFilters';
@@ -24,7 +25,7 @@ import ShippingSheetPanel from './ShippingSheetPanel';
 import { LinkClientDialog, SheetCertCard, type SheetCert } from './SheetCertCard';
 import { useCertRequests } from './useCertRequests';
 import {
-  CERT_EXPORT_COLUMNS, CERT_TABS, certificateExportRow, hasActiveFilters, STATUS_META, statusFiltersOf, tabOf, type CertRow, type CertStatus, type CertTab,
+  CERT_EXPORT_COLUMNS, CERT_TABS, certificateExportRow, hasActiveFilters, MOVE_BUTTONS, STATUS_META, UNPAID, statusFiltersOf, tabOf, type CertRow, type CertStatus, type CertTab,
 } from './certRequestModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -34,10 +35,12 @@ type Props = {
   certTypeFilter: string; setCertTypeFilter: (v: string) => void;
   certStatusFilter: string; setCertStatusFilter: (v: string) => void;
 };
-type TabCounts = { counts: Record<CertTab, number>; sheetCounts: Record<CertTab, number> };
+type TabCounts = { counts: Record<CertTab, number>; sheetCounts: Record<CertTab, number>; wanted?: number };
 type SheetPage = { rows: SheetCert[]; total: number; page: number; pages: number };
 type Shipping = { kind: 'request'; row: CertRow } | { kind: 'sheet'; row: SheetCert };
 type Person = { id: string; name: string };
+/** The moves a certificate makes only with its data complete (api/lib/certificateData.js). */
+const NEEDS_DATA: CertStatus[] = ['in_progress', 'in_warehouse', 'shipped'];
 const SHEET_KINDS = [['all', 'الاتنين'], ['INTERNATIONAL', 'دولي فقط'], ['LOCAL', 'محلي فقط']] as const;
 
 export default function ExternalCertificatesDesk(props: Props) {
@@ -50,7 +53,11 @@ export default function ExternalCertificatesDesk(props: Props) {
   }, []);
   useEffect(() => { void loadCounts(); }, [loadCounts]);
 
-  const desk = useCertRequests({ notify, tab: current.key, onMoved: () => void loadCounts(), certSearch, certTypeFilter, certStatusFilter });
+  // «ويقدر المخزن يعمل فلتر بالمطلوب عشان يجيبه»: both lists of the warehouse tab, only those marked as wanted.
+  const [wantedOnly, setWantedOnly] = useRememberedState('certs.wanted', false);
+  const wanted = wantedOnly && current.key === 'warehouse';
+  const [completing, setCompleting] = useState<CertRow | null>(null);
+  const desk = useCertRequests({ notify, tab: current.key, wanted, onMoved: () => void loadCounts(), certSearch, certTypeFilter, certStatusFilter });
   const { rows, loading, busyId, page, setPage, paging, load, editing, setEditing } = desk;
   const certCatalog = useCertificateCatalog();
   const picker = useRowPicker(rows);
@@ -64,15 +71,16 @@ export default function ExternalCertificatesDesk(props: Props) {
   const [sheetBusy, setSheetBusy] = useState('');
   const [searchText, setSearchText] = useState(certSearch.trim());
   useEffect(() => { const timer = setTimeout(() => setSearchText(certSearch.trim()), 300); return () => clearTimeout(timer); }, [certSearch]);
-  useEffect(() => { setSheetPage(1); }, [tab, searchText, sheetKind]);
+  useEffect(() => { setSheetPage(1); }, [tab, searchText, sheetKind, wanted]);
   const loadSheet = useCallback(async () => {
     if (current.sheet === null) { setSheet(null); return; }
     const params = new URLSearchParams({ page: String(sheetPage) });
     if (current.sheet.length) params.set('statuses', current.sheet.join(','));
     if (searchText) params.set('q', searchText);
     if (sheetKind !== 'all') params.set('sheet', sheetKind);
+    if (wanted) params.set('wanted', '1');
     try { setSheet(await mysqlAdmin.adminGet<SheetPage>(`/admin/warehouse-certificates?${params}`)); } catch { setSheet(null); }
-  }, [current.sheet, sheetPage, searchText, sheetKind]);
+  }, [current.sheet, sheetPage, searchText, sheetKind, wanted]);
   useEffect(() => { void loadSheet(); }, [loadSheet]);
   const sheetPicker = useRowPicker(sheet?.rows || []);
 
@@ -80,14 +88,17 @@ export default function ExternalCertificatesDesk(props: Props) {
   const [contact, setContact] = useState<{ person: Person; type: 'call' | 'whatsapp' } | null>(null);
   const [paying, setPaying] = useState<CertRow | null>(null);
   const [linking, setLinking] = useState<SheetCert | null>(null);
-  const [completing, setCompleting] = useState<CertRow | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
   const [companySheet, setCompanySheet] = useState(false);
 
   const refreshAll = () => { void load(); void loadSheet(); void loadCounts(); };
   // The address is on the certificate: it ships today, with nothing asked — today, not the day of an earlier shipment that came back.
   const knownShipping = (row: { shippingAddress?: string | null; governorate?: string | null }) => ({ address: String(row.shippingAddress), governorate: String(row.governorate), date: cairoDateOnly() });
-  const moveRequest = (row: CertRow, status: CertStatus) => { if (status === 'shipped' && !hasAddress(row)) setShipping({ kind: 'request', row }); else void desk.changeStatus(row, status, status === 'shipped' ? knownShipping(row) : undefined); };
+  const moveRequest = (row: CertRow, status: CertStatus) => {
+    // Incomplete: said, and the dialog that completes it opens (the server holds the same line).
+    if (NEEDS_DATA.includes(status) && row.missing?.length) { notify('error', `العميل «${row.subscriberName}» ناقص بيانات: ${row.missing.join('، ')} — كمّلها الأول`); setCompleting(row); return; }
+    if (status === 'shipped' && !hasAddress(row)) setShipping({ kind: 'request', row }); else void desk.changeStatus(row, status, status === 'shipped' ? knownShipping(row) : undefined);
+  };
   const moveSheet = async (row: SheetCert, status: CertStatus, data?: { address: string; governorate: string; date: string }) => {
     if (status === 'shipped' && !data && !hasAddress(row)) { setShipping({ kind: 'sheet', row }); return false; }
     setSheetBusy(row.id);
@@ -98,6 +109,23 @@ export default function ExternalCertificatesDesk(props: Props) {
       return true;
     } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تحديث حالة الشهادة'); return false; }
     finally { setSheetBusy(''); }
+  };
+  const setWanted = async (kind: 'certificate-requests' | 'warehouse-certificates', row: { id: string; wanted?: boolean }) => {
+    setSheetBusy(row.id);
+    try {
+      await mysqlAdmin.adminPatch(`/admin/${kind}/${encodeURIComponent(row.id)}/wanted`, { wanted: !row.wanted });
+      notify('success', row.wanted ? 'اتلغى طلبها' : 'اتعلّمت مطلوبة للشحن');
+      await (kind === 'certificate-requests' ? load() : loadSheet()); void loadCounts();
+    } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر الحفظ'); }
+    finally { setSheetBusy(''); }
+  };
+  // «احددهم كلهم مع بعض في الجهة او احركهم للمخزن او لشركة الشحن»: the same calls the single buttons make; shipping takes the address each one holds.
+  const bulkMoves = MOVE_BUTTONS.map(button => ({ stage: button.status, label: button.label }));
+  const requestBlocked = (row: CertRow, status: CertStatus) => {
+    if (row.status === status) return `هي أصلاً «${STATUS_META[status].label}»`;
+    if (UNPAID.includes(row.status)) return 'رسوم الشهادة لسه ما اتدفعتش كاملة';
+    const missing = [...(NEEDS_DATA.includes(status) ? row.missing || [] : []), ...(status === 'shipped' && !hasAddress(row) ? ['العنوان والمحافظة'] : [])];
+    return missing.length ? `العميل «${row.subscriberName}» ناقص بيانات: ${missing.join('، ')}` : '';
   };
   // «واتساب» opens the chat drawer when there is one; else the chat opens in WhatsApp and the contact log opens here to note it.
   const whatsApp = (person: Person) => { if (!whatsAppBubbleMounted()) setContact({ person, type: 'whatsapp' }); };
@@ -142,6 +170,12 @@ export default function ExternalCertificatesDesk(props: Props) {
   const parties = [...new Set(rows.flatMap(row => String(row.collectionParty || '').split('، ')).filter(Boolean))];
   const filtered = hasActiveFilters({ search: certSearch, type: certTypeFilter, status: certStatusFilter, branch: desk.branchFilter, owner: desk.ownerFilter }) || Boolean(desk.doneFilter);
 
+  const wantedButton = (
+    <button type="button" aria-pressed={wantedOnly} onClick={() => setWantedOnly(!wantedOnly)} data-testid="wanted-filter"
+      className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${wantedOnly ? 'bg-red-600 text-white' : 'border border-red-200 text-red-700 hover:bg-red-50'}`}>
+      <PackageSearch size={12} /> المطلوب للشحن{tabCounts?.wanted != null ? ` (${tabCounts.wanted.toLocaleString('ar-EG-u-nu-latn')})` : ''}
+    </button>
+  );
   return (
     <div className="space-y-4" data-testid="external-certificates">
       <div className="flex flex-wrap gap-1 rounded-2xl bg-gray-50 p-1" role="tablist" aria-label="الشهادات الخارجية" data-testid="external-cert-tabs">
@@ -192,7 +226,12 @@ export default function ExternalCertificatesDesk(props: Props) {
         ))}
       </CertRequestFilters>
 
+      {/* «الفلتر يكون زر»: stands by itself when the sheet's own buttons are not shown */}
+      {current.key === 'warehouse' && !(sheet && (sheet.total > 0 || sheetKind !== 'all')) && wantedButton}
+
       <SelectionExportBar picker={picker} shown={rows.length} onDownload={downloadExcel} notify={notify} />
+      <BulkMoveBar picker={picker} moves={bulkMoves} nameOf={row => row.subscriberName} blocked={requestBlocked} notify={notify} onDone={refreshAll}
+        move={(row, status) => mysqlAdmin.updateCertificateRequest(row.id, status, undefined, status === 'shipped' ? knownShipping(row) : undefined)} />
 
       {loading && !rows.length ? (
         <div className="py-16 text-center text-gray-400"><Loader2 size={20} className="mx-auto animate-spin" /></div>
@@ -208,7 +247,7 @@ export default function ExternalCertificatesDesk(props: Props) {
           </label>
           {rows.map((row, index) => (
             <CertRequestCard key={row.id} row={row} follows={Boolean(row.subscriberId) && rows[index - 1]?.subscriberId === row.subscriberId} onAddress={() => setAddressing({ kind: 'request', row })} typeLabel={certCatalog.label(row.type, row.customName)}
-              chosen={picker.isSelected(row.id)} onToggle={() => picker.toggle(row.id)} busy={busyId === row.id}
+              chosen={picker.isSelected(row.id)} onToggle={() => picker.toggle(row.id)} busy={busyId === row.id || sheetBusy === row.id} onWanted={() => void setWanted('certificate-requests', row)}
               canManage={canManage} canDelete={canDelete} onMove={status => moveRequest(row, status)}
               onComplete={() => setCompleting(row)} onEdit={() => desk.startEdit(row)} onRemove={() => void desk.remove(row)}
               onContact={() => row.subscriberId && setContact({ person: { id: row.subscriberId, name: row.subscriberName }, type: 'call' })}
@@ -230,12 +269,16 @@ export default function ExternalCertificatesDesk(props: Props) {
                 <button key={key} type="button" aria-pressed={sheetKind === key} onClick={() => setSheetKind(key)}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${sheetKind === key ? 'bg-amber-500 text-white' : 'border border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{label}</button>
               ))}
+              {current.key === 'warehouse' && wantedButton}
             </div>
           </div>
           <SelectionExportBar picker={sheetPicker} shown={sheet.rows.length} onDownload={downloadSheet} notify={notify} />
+          <BulkMoveBar picker={sheetPicker} moves={bulkMoves} nameOf={row => row.client?.name || row.clientName} notify={notify} onDone={refreshAll}
+            blocked={(row, status) => (row.status === status ? `هي أصلاً «${STATUS_META[status].label}»` : status === 'shipped' && !hasAddress(row) ? `العميل «${row.client?.name || row.clientName}» ناقص بيانات: العنوان والمحافظة` : '')}
+            move={(row, status) => mysqlAdmin.adminPatch(`/admin/warehouse-certificates/${encodeURIComponent(row.id)}/status`, { status, ...(status === 'shipped' ? { shipping: knownShipping(row) } : {}) })} />
           {sheet.rows.map((row, index) => (
             <SheetCertCard key={row.id} row={row} follows={Boolean(row.client) && sheet.rows[index - 1]?.client?.id === row.client?.id}
-              chosen={sheetPicker.isSelected(row.id)} onToggle={() => sheetPicker.toggle(row.id)} onAddress={() => setAddressing({ kind: 'sheet', row })} busy={sheetBusy === row.id} onMove={status => void moveSheet(row, status)} onLink={() => setLinking(row)}
+              chosen={sheetPicker.isSelected(row.id)} onToggle={() => sheetPicker.toggle(row.id)} onAddress={() => setAddressing({ kind: 'sheet', row })} onWanted={() => void setWanted('warehouse-certificates', row)} busy={sheetBusy === row.id} onMove={status => void moveSheet(row, status)} onLink={() => setLinking(row)}
               onContact={() => row.client && setContact({ person: { id: row.client.id, name: row.client.name }, type: 'call' })}
               onWhatsApp={() => row.client && whatsApp({ id: row.client.id, name: row.client.name })} />
           ))}

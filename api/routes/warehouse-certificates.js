@@ -40,6 +40,7 @@ router.get('/api/admin/warehouse-certificates', ...desk, async (req, res) => {
     const baseParams = [req.tenantId];
     if (sheet !== 'all') { base.push('w.sheet = ?'); baseParams.push(sheet); }
     if (statuses.length) { base.push(`w.status IN (${statuses.map(() => '?').join(',')})`); baseParams.push(...statuses); }
+    if (req.query.wanted === '1') base.push('w.wanted_at IS NOT NULL');
     const q = String(req.query.q || '').trim().slice(0, 100);
     if (q) {
       const like = `%${q.replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
@@ -82,6 +83,7 @@ router.get('/api/admin/warehouse-certificates', ...desk, async (req, res) => {
         clientName: row.client_name, course: row.course || '', certificateType: row.certificate_type || '', phone: row.phone || '', address: row.address || '', notes: row.notes || '',
         status: String(row.status || 'IN_WAREHOUSE').toLowerCase(),
         shippingAddress: row.shipping_address || '', governorate: row.shipping_governorate || '', shippedAt: dayOf(row.shipped_at), deliveredAt: row.delivered_at || null,
+        wanted: Boolean(row.wanted_at), wantedBy: row.wanted_by || null, wantedAt: row.wanted_at || null,
         match: row.match_status, matchBy: row.match_by || null, linkedBy: row.linked_by || null,
         client: row.subscriber_id && row.client_record_name != null
           ? { id: row.subscriber_id, name: row.client_record_name || '', clientCode: row.client_code || '', phone: row.client_phone || '', branch: row.client_branch || '' } : null,
@@ -110,6 +112,7 @@ router.patch('/api/admin/warehouse-certificates/:id/status', ...desk, async (req
     if (!row) { await conn.rollback(); return res.status(404).json({ error: 'Not found' }); }
     const sets = ['status = ?'];
     const params = [status];
+    if (status !== row.status) sets.push('wanted_at = NULL', 'wanted_by = NULL');
     if (status === 'SHIPPED') {
       const shipping = req.body?.shipping && typeof req.body.shipping === 'object' ? req.body.shipping : {};
       const checked = checkShipping(shipping, { address: row.shipping_address || row.address, governorate: row.shipping_governorate, day: dayOf(row.shipped_at) }, dateOnlyInTimeZone());
@@ -127,6 +130,18 @@ router.patch('/api/admin/warehouse-certificates/:id/status', ...desk, async (req
     logger.error('[warehouse-certificates/status]', e.message);
     res.status(500).json({ error: 'Internal server error' });
   } finally { if (conn) conn.release(); }
+});
+
+// «مطلوبة للشحن» on and off: only a certificate that is in the warehouse.
+router.patch('/api/admin/warehouse-certificates/:id/wanted', ...desk, async (req, res) => {
+  try {
+    const on = req.body?.wanted === true;
+    const [result] = await pool.query(
+      `UPDATE warehouse_sheet_certificates SET wanted_at = ${on ? 'NOW()' : 'NULL'}, wanted_by = ? WHERE id = ? AND tenant_id = ?${on ? " AND status = 'IN_WAREHOUSE'" : ''}`,
+      [on ? (actorName(req) || '').slice(0, 160) : null, req.params.id, req.tenantId]);
+    if (!result.affectedRows) return res.status(409).json({ error: 'الشهادة دي مش في المخزن', code: 'NOT_IN_WAREHOUSE' });
+    res.json({ ok: true, wanted: on });
+  } catch (e) { logger.error('[warehouse-certificates/wanted]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 // «العنوان والمحافظة», kept before it is shipped: «في الشحن» then asks for nothing.

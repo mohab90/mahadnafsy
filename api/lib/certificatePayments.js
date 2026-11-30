@@ -1,5 +1,7 @@
 'use strict';
 
+const { setItemDates } = require('./certificateData');
+const { setClientEnglishName } = require('./clientEnglishName');
 const { getTenantSetting } = require('./tenantSettings');
 const { cairoDayOf, cairoToday } = require('./dates');
 const { basePriceForCurrency, certificateDue, certificateTypeCodes } = require('./certificatePricing');
@@ -126,13 +128,10 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
         details?.endDate || null,
       ]
     ));
-    // The name goes to the client's file too when it has none, as the certificate form does.
-    // The file takes the name when it has none, or only the one the system made (25 Nov 2026: a name an employee typed beats the system's translation).
-    const fileIsAuto = client?.name_en_source === 'auto' && client?.name_en && client.name_en === client.name_en_auto;
-    if (nameEn && (!isEnglish(client?.name_en) || (fileIsAuto && certificateName(payment.name_en)))) {
-      await db.query(
-        "UPDATE subscribers SET name_en=?, name_en_source='staff', name_en_auto=NULL WHERE id=? AND tenant_id=? AND (name_en IS NULL OR name_en='' OR (name_en_source='auto' AND name_en=name_en_auto))",
-        [nameEn, payment.subscriber_id, tenantId]);
+    // The dates and the name typed in the payment are the client's (30 Nov 2026, lib/certificateData.js): kept on the request alone, no other screen showed them.
+    await setItemDates(db, { tenantId, subscriberId: payment.subscriber_id, itemId: bundleId || courseId || requestId, start: details?.startDate, end: details?.endDate });
+    if (nameEn && (!isEnglish(client?.name_en) || certificateName(payment.name_en))) {
+      if (nameEn !== String(client?.name_en || '').trim().toUpperCase() || client?.name_en_source === 'auto') await setClientEnglishName(db, { tenantId, subscriberId: payment.subscriber_id, nameEn });
     }
   }
 

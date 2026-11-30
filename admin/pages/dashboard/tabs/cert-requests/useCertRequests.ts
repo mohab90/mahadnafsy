@@ -20,9 +20,11 @@ type Args = {
   certSearch: string;
   certTypeFilter: string;
   certStatusFilter: string;
+  /** Only those marked «مطلوبة للشحن». */
+  wanted: boolean;
 };
 
-export function useCertRequests({ notify, tab, onMoved, certSearch, certTypeFilter, certStatusFilter }: Args) {
+export function useCertRequests({ notify, tab, onMoved, certSearch, certTypeFilter, certStatusFilter, wanted }: Args) {
   const [rows, setRows] = useState<CertRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -41,12 +43,12 @@ export function useCertRequests({ notify, tab, onMoved, certSearch, certTypeFilt
   const [searchText, setSearchText] = useState(() => certSearch.trim());
   useEffect(() => { const timer = setTimeout(() => setSearchText(certSearch.trim()), 300); return () => clearTimeout(timer); }, [certSearch]);
   // A new search or filter starts at the first page; a save or a return to the desk keeps the page that was open.
-  const [page, setPage] = useRememberedPage('certs.page', [searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, doneFilter, tab].join('|'), 1);
+  const [page, setPage] = useRememberedPage('certs.page', [searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, doneFilter, tab, wanted].join('|'), 1);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const params = requestQuery({ page, tab, searchText, type: certTypeFilter, status: certStatusFilter, branch: branchFilter, owner: ownerFilter, done: doneFilter });
+      const params = requestQuery({ page, tab, searchText, type: certTypeFilter, status: certStatusFilter, branch: branchFilter, owner: ownerFilter, done: doneFilter, wanted });
       const reply = await mysqlAdmin.adminGet<CertRequestsReply>(`/admin/certificate-requests?${params}`);
       setRows(reply.rows); setPaging({ total: reply.total, pages: reply.pages, otherEraCount: reply.otherEraCount });
       setServerCounts(reply.counts); setServerOwners(reply.owners); setServerBranches(reply.branches);
@@ -55,7 +57,7 @@ export function useCertRequests({ notify, tab, onMoved, certSearch, certTypeFilt
     } catch (error) {
       notify('error', error instanceof Error ? `تعذر تحميل الشهادات: ${error.message}` : 'تعذر تحميل الشهادات');
     } finally { setLoading(false); }
-  }, [notify, tab, page, searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, doneFilter]);
+  }, [notify, tab, page, searchText, certTypeFilter, certStatusFilter, branchFilter, ownerFilter, doneFilter, wanted]);
   useEffect(() => { void load(); }, [load]);
 
   const changeStatus = async (row: CertRow, status: CertStatus, shipping?: { address: string; governorate: string; date: string }) => {

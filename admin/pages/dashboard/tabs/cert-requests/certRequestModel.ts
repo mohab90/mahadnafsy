@@ -37,6 +37,10 @@ export type CertRow = {
   warehouseAt?: string | null; shippingAddress?: string | null; governorate?: string | null; shippedAt?: string | null; deliveredAt?: string | null;
   /** Drive links of the pictures asked for with the certificate. */
   personalPhotoUrl: string | null; idPhotoUrl: string | null; qualificationPhotoUrl?: string | null;
+  /** What the certificate still lacks (the server's rule, lib/certificateData.js): it moves only when nothing is. */
+  missing?: string[];
+  /** «مطلوبة للشحن»: marked while it is in the warehouse. */
+  wanted?: boolean; wantedBy?: string | null;
   /** «كل زر ادوس عليه يتحفظ تاريخ التغير ومين نفذه» (29 Nov 2026): the last move, who and when. */
   lastChange?: StatusChange | null;
   /** «ملاحظات التواصل في صف العميل»: the last contact the team logged with the client. */
@@ -149,7 +153,7 @@ export const num = (value: number | null | undefined) => (value == null ? '—' 
 export const branchName = (branch: string | null) => (branch ? branchLabels[normBranchKey(branch)] || branch : '—');
 
 /** The query of the list: the page, the era, and only the filters that are set («كل…» is no filter). The status filter stands for every status it covers. */
-export function requestQuery(args: { page: number; tab: CertTab; searchText: string; type: string; status: string; branch: string; owner: string; done?: FinishedFilter }): URLSearchParams {
+export function requestQuery(args: { page: number; tab: CertTab; searchText: string; type: string; status: string; branch: string; owner: string; done?: FinishedFilter; wanted?: boolean }): URLSearchParams {
   const tab = tabOf(args.tab);
   const params = new URLSearchParams({ page: String(args.page), era: tab.era });
   if (args.searchText) params.set('q', args.searchText);
@@ -166,6 +170,7 @@ export function requestQuery(args: { page: number; tab: CertTab; searchText: str
   if (args.branch) params.set('branch', args.branch);
   if (args.owner) params.set('owner', args.owner);
   if (args.done) params.set('done', args.done);
+  if (args.wanted) params.set('wanted', '1');
   return params;
 }
 

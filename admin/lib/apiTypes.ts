@@ -289,6 +289,7 @@ export interface InboxConversation {
   messengerWindowOpen: boolean;
 }
 
+export type ExtraStage = 'new' | 'printing' | 'office' | 'at_branch' | 'shipped' | 'delivered' | 'returned';
 export interface ExtraRequestRow {
   id: string;
   subscriberId: string | null;
@@ -305,6 +306,10 @@ export interface ExtraRequestRow {
   takenBy: string | null;
   branch: string | null;
   note: string | null;
+  /** Where it is (30 Nov 2026): 'new' until its first move; the stages this one goes through; and whether the client's photo is on file (a carnet needs it). */
+  stage: ExtraStage; stages: ExtraStage[]; dokki: boolean; photo: boolean;
+  shippingAddress: string | null; governorate: string | null; shippedAt: string | null; deliveredAt: string | null;
+  lastChange: { status: string; from: string | null; by: string; at: string } | null;
 }
 
 export interface InboxMessage {

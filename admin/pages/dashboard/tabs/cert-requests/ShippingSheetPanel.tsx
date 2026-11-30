@@ -13,7 +13,7 @@ import Pager from '../management/Pager';
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 /** kind: which desk the row is from — an additional certificate (request) or the institute's own (25 Nov 2026). */
-type SheetRow = { id: string; kind?: 'request' | 'institute'; state: string; clientName: string; phone: string; englishName: string; course: string; address: string; governorate: string; shippedAt: string | null; deliveredAt: string | null };
+type SheetRow = { id: string; kind?: 'request' | 'institute' | 'extra'; state: string; clientName: string; phone: string; englishName: string; course: string; address: string; governorate: string; shippedAt: string | null; deliveredAt: string | null };
 type Sheet = { rows: SheetRow[]; total: number; page: number; pages: number; counts: Record<string, number> };
 
 const STATE_LABEL: Record<string, string> = { shipped: 'في الشحن', delivered: 'تم التسليم', returned: 'مرتجع' };
@@ -65,10 +65,11 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
     exportCSV(`shipping-${cairoDateOnly()}.csv`, rows.map(row => COLUMNS.map(column => String((exportRow(row) as Record<string, unknown>)[column.key] ?? ''))), COLUMNS.map(column => column.header));
   };
   const markDelivered = async (row: SheetRow) => {
-    if (!await confirmDialog(`تأكيد إن «${row.clientName}» استلم الشهادة؟`)) return;
+    if (!await confirmDialog(`تأكيد إن «${row.clientName}» استلم؟`)) return;
     setBusyId(row.id);
     try {
       if (row.kind === 'institute') await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: 'DELIVERED' });
+      else if (row.kind === 'extra') await mysqlAdmin.adminPatch(`/admin/extra-requests/${encodeURIComponent(row.id)}/stage`, { stage: 'DELIVERED' });
       else await mysqlAdmin.updateCertificateRequest(row.id, 'delivered');
       notify('success', `${row.clientName}: تم التسليم`);
       await load();
@@ -114,7 +115,7 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
                   <td className="px-3 py-2 font-bold text-gray-900">{row.clientName || '—'}</td>
                   <td className="px-3 py-2" dir="ltr">{row.phone || '—'}</td>
                   <td className="px-3 py-2" dir="ltr">{row.englishName || '—'}</td>
-                  <td className="px-3 py-2 max-w-[180px] truncate" title={row.course}>{row.kind === 'institute' && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-800">شهادة معهد</span>}{row.course || '—'}</td>
+                  <td className="px-3 py-2 max-w-[180px] truncate" title={row.course}>{row.kind === 'institute' && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-800">شهادة معهد</span>}{row.kind === 'extra' && <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] font-bold text-sky-800">طلب إضافي</span>}{row.course || '—'}</td>
                   <td className="px-3 py-2 max-w-[260px]">{row.address || <span className="text-amber-600">ناقص العنوان</span>}</td>
                   <td className="px-3 py-2">{row.governorate || '—'}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{row.shippedAt ? cairoDay(row.shippedAt) : '—'}</td>

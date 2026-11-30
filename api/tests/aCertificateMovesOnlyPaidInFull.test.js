@@ -14,6 +14,9 @@ const updates = [];
 const query = async (sql, params = []) => {
   const flat = String(sql).replace(/\s+/g, ' ').trim();
   if (/^SELECT \* FROM certificate_requests WHERE id=\?/.test(flat)) return [[request]];
+  // the certificate's data is complete here (tests/integration/aCertificateMovesOnlyWithItsData holds that rule)
+  if (/^SELECT name, name_en, national_id FROM subscribers/.test(flat)) return [[{ name: 'منى', name_en: 'Mona Ali', national_id: '29001011234567' }]];
+  if (/FROM client_course_dates/.test(flat)) return [[{ start_date: '2026-01-01', end_date: '2026-02-01' }]];
   if (/FROM payments WHERE certificate_request_id=\?/.test(flat)) return [[]];
   if (/FROM enrollments e|EXISTS\(SELECT 1 FROM enrollments/.test(flat)) return [[{ course_taken: 0, completion_revoked: 0 }]];
   if (/^UPDATE certificate_requests SET/.test(flat)) { updates.push({ sql: flat, params }); return [{ affectedRows: 1 }]; }

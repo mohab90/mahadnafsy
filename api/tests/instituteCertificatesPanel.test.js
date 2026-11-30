@@ -74,8 +74,13 @@ test('a ready row offers print, full design and WhatsApp; one with something mis
   const ready = draw({ row: row() });
   assert.match(ready, /منى أحمد/); assert.match(ready, /Family Counselling/); assert.match(ready, /wa\.me\//); assert.match(ready, /MHD-0001/);
   assert.match(ready, /لسه ما اتطبعتش من الشركة/); assert.match(ready, /العميل لسه منزّلهاش/); assert.doesNotMatch(ready, /ناقص:/);
-  for (const label of ['جاهزة', 'اتطبعت', 'في الفرع', 'في الشحن', 'العميل استلم', 'مرتجع']) assert.match(ready, new RegExp(label));
-  assert.match(ready, /data-testid="institute-ship"/, '«في الشحن» beside every online institute certificate (25 Nov 2026)');
+  // 30 Nov 2026: its status, and the buttons of its place — online: في الشحن, then العميل استلم or مرتجع; Dokki: في الفرع, then العميل استلم.
+  for (const label of ['جاهزة', 'في الشحن', 'العميل استلم', 'مرتجع']) assert.match(ready, new RegExp(label));
+  assert.doesNotMatch(ready, /في الفرع/);
+  const at = html => Object.fromEntries([...html.matchAll(/<button type="button"([^>]*)data-testid="institute-move-(\w+)"/g)].map(m => [m[2], !/disabled=""/.test(m[1])]));
+  assert.deepEqual(at(ready), { SHIPPED: true, DELIVERED: false, RETURNED: false });
+  assert.deepEqual(at(draw({ row: row({ branch: 'DAQQI' }) })), { AT_BRANCH: true, DELIVERED: false });
+  assert.deepEqual(at(draw({ row: row({ status: 'SHIPPED' }) })), { SHIPPED: false, DELIVERED: true, RETURNED: true });
   assert.doesNotMatch(ready, /شركة الشحن ·/, 'no shipping line before it is sent');
   const shipped = draw({ row: row({ status: 'SHIPPED', governorate: 'الجيزة', shippedAt: '2026-11-25', shippingAddress: '14 شارع التحرير' }) });
   assert.match(shipped, /شركة الشحن · الجيزة · 2026-11-25/);

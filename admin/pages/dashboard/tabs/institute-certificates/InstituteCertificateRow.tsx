@@ -5,7 +5,7 @@ import { branchLabels, normBranchKey } from '../../../unified-client/constants';
 import { SITE, certificateUrl, formPrintUrl } from '../../../../lib/certificateForm';
 import { EnglishNameSourceBadge } from '../../../../components/EnglishNameSourceBadge';
 import { hasAddress } from '../cert-requests/ShippingDialog';
-import { STAGES, downloadedLine, isEdited, isReady, printedLine, shareText, type Row, type Stage } from './instituteCertificateRules';
+import { STAGES, downloadedLine, isEdited, isReady, mayMove, movesOf, printedLine, shareText, type Row, type Stage } from './instituteCertificateRules';
 
 const iconBtn = 'inline-flex h-7 w-7 items-center justify-center rounded-md transition';
 
@@ -54,10 +54,14 @@ export function InstituteCertificateRow({ row, follows, selected, busy, onToggle
           </td>
           <td className="px-2 py-2">
             {/* «في الشحن» needs the address and the governorate: choosing it opens the shipping dialog instead of moving at once. */}
-            <select value={row.status} disabled={busy} onChange={event => (event.target.value === 'SHIPPED' ? onShip() : onMove(event.target.value as Stage))}
-              className={`w-full rounded-lg border-0 px-1.5 py-1 text-[11px] font-bold ${STAGES[row.status]?.cls || ''} disabled:opacity-50`} aria-label="حالة الشهادة">
-              {(Object.keys(STAGES) as Stage[]).map(key => <option key={key} value={key}>{STAGES[key].label}</option>)}
-            </select>
+            <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${STAGES[row.status]?.cls || ''}`} data-testid="institute-status">{STAGES[row.status]?.label || row.status}</span>
+            <div className="mt-1 flex flex-wrap gap-1" data-testid="institute-move-buttons">
+              {movesOf(row).map(next => (
+                <button key={next} type="button" disabled={busy || !mayMove(row, next)} aria-pressed={row.status === next} onClick={() => (next === 'SHIPPED' ? onShip() : onMove(next))} data-testid={`institute-move-${next}`}
+                  title={mayMove(row, next) || row.status === next ? STAGES[next].label : `بعد «${STAGES[movesOf(row)[0]].label}»`}
+                  className={`rounded-lg border px-1.5 py-0.5 text-[10px] font-bold disabled:cursor-default ${row.status === next ? `border-transparent ${STAGES[next].cls}` : 'border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-40'}`}>{STAGES[next].label}</button>
+              ))}
+            </div>
             {row.statusBy && <div className="mt-0.5 text-[10px] text-gray-400">{row.statusBy}{row.statusAt ? ` · ${cairoDay(row.statusAt)}` : ''}</div>}
             <button type="button" onClick={onAddress} disabled={busy} data-testid="institute-address" className={`mt-0.5 flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-[10px] font-bold ${hasAddress(row) ? 'border-cyan-300 bg-cyan-50 text-cyan-800' : 'border-gray-300 text-gray-600'} hover:bg-cyan-100`}>
               <MapPin size={10} /> {hasAddress(row) ? 'العنوان ✓' : 'العنوان والمحافظة'}
@@ -95,8 +99,6 @@ export function InstituteCertificateRow({ row, follows, selected, busy, onToggle
               )}
               <button onClick={onEdit} title="تعديل الاسم أو الكورس أو المدة أو المحاضر"
                 className={`${iconBtn} border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100`}><Pencil size={13} /></button>
-              <button onClick={onShip} disabled={busy} title="في الشحن — ابعتها لشركة الشحن (العنوان والمحافظة)" data-testid="institute-ship"
-                className={`${iconBtn} bg-cyan-600 text-white hover:bg-cyan-700 disabled:opacity-50`}><Truck size={13} /></button>
               {share && ready && (
                 <a href={share} target="_blank" rel="noreferrer" title="ابعتها للعميل على الواتساب"
                   className={`${iconBtn} bg-emerald-600 text-white hover:bg-emerald-700`}><Share2 size={13} /></a>

@@ -113,5 +113,5 @@ test('carnets and books are priced beside the certificates, picked by name, and 
     assert.match(read(file), /itemTitle: (subPayDraft|draft|leadPayDraft)\.itemTitle \|\| undefined/, file);
   }
   assert.match(read('api/routes/subscriber-payments.js'), /sanitize\(payment\.itemTitle \|\| payment\.item_title \|\| '', 255\)/, 'the server keeps the name');
-  assert.match(read('api/routes/certificates.js'), /p\.payment_type IN \('CARNEH','BOOK'\)/, 'and «طلبات إضافية» lists it');
+  assert.match(read('api/routes/extra-requests.js'), /p\.payment_type IN \('CARNEH','BOOK'\)/, 'and «طلبات إضافية» lists it');
 });

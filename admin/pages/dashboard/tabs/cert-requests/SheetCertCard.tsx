@@ -8,7 +8,7 @@ import { cairoDay } from '../../../../../shared/cairoDate';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { hasAddress } from './ShippingDialog';
-import { LastContactLine, MoveButtons, RowActions, StatusChangeLine } from './CertDeskParts';
+import { LastContactLine, MoveButtons, RowActions, StatusChangeLine, WantedButton } from './CertDeskParts';
 import { STATUS_META, type CertStatus, type LastContact, type StatusChange } from './certRequestModel';
 
 type Person = { id: string; name: string; clientCode: string; phone: string; branch?: string };
@@ -17,10 +17,12 @@ export type SheetCert = {
   status: CertStatus; shippingAddress: string; governorate: string; shippedAt: string | null; deliveredAt: string | null;
   match: 'MATCHED' | 'AMBIGUOUS' | 'LEAD_ONLY' | 'UNMATCHED'; client: Person | null; candidates: Person[];
   lastChange?: StatusChange | null; lastContact?: LastContact | null;
+  wanted?: boolean; wantedBy?: string | null;
 };
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
-export function SheetCertCard({ row, busy, onMove, onLink, onContact, onWhatsApp, onAddress, chosen, onToggle, follows }: {
+export function SheetCertCard({ row, busy, onMove, onLink, onContact, onWhatsApp, onAddress, onWanted, chosen, onToggle, follows }: {
+  onWanted: () => void;
   onAddress: () => void; chosen: boolean; onToggle: () => void; /** Not the first of this client's certificates. */ follows: boolean; row: SheetCert; busy: boolean; onMove: (status: CertStatus) => void; onLink: () => void; onContact: () => void; onWhatsApp: () => void;
 }) {
   const navigate = useNavigate();
@@ -45,6 +47,7 @@ export function SheetCertCard({ row, busy, onMove, onLink, onContact, onWhatsApp
         </div>}
         <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${meta.badge}`}>{meta.label}</span>
         <div className="ms-auto flex items-center gap-1">
+          {row.status === 'in_warehouse' && <WantedButton wanted={row.wanted} by={row.wantedBy} busy={busy} onToggle={onWanted} />}
           {!client && (
             <button type="button" onClick={onLink} data-testid="sheet-link-client"
               className="flex items-center gap-1 rounded-lg border border-amber-400 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"><Link2 size={11} /> ربط بعميل</button>

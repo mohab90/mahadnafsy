@@ -10,7 +10,9 @@ import { CertificateEditModal } from './CertificateEditModal';
 import { FormLayoutModal } from './FormLayoutModal';
 import { AddInstituteCertificateModal } from './AddInstituteCertificateModal';
 import { InstituteCertificateRow } from './institute-certificates/InstituteCertificateRow';
-import { EXPORT_COLUMNS, STAGES, exportRow, type Row, type Stage } from './institute-certificates/instituteCertificateRules';
+import { mysqlAdmin } from '../../../lib/mysqlapi';
+import { BulkMoveBar } from './cert-requests/BulkMoveBar';
+import { EXPORT_COLUMNS, STAGES, exportRow, isDokkiRow, movesOf, type Row, type Stage } from './institute-certificates/instituteCertificateRules';
 import { useInstituteCertificates, type Scope } from './institute-certificates/useInstituteCertificates';
 import { roundPrintUrl } from './daqqi/roundCertificatesModel';
 import { hasAddress, ShippingDialog } from './cert-requests/ShippingDialog';
@@ -25,10 +27,10 @@ import { hasAddress, ShippingDialog } from './cert-requests/ShippingDialog';
 // course, how many and a print of the whole round; every row keeps its own print buttons.
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
-export default function InstituteCertificatesPanel({ notify, scope = 'online' }: { notify: NotifyFn; scope?: Scope }) {
+export default function InstituteCertificatesPanel({ notify, scope = 'online', stage: fixedStage = '' }: { notify: NotifyFn; scope?: Scope; /** A tab of one stage. */ stage?: Stage | '' }) {
   const navigate = useNavigate();
   const dokki = scope === 'dokki';
-  const data = useInstituteCertificates(notify, scope);
+  const data = useInstituteCertificates(notify, scope, fixedStage);
   const { rows, loading, syncing, busy, counts, branches, rounds, page, setPage, paging, filters } = data;
   const { query, setQuery, stage, setStage, branch, setBranch, downloaded, setDownloaded, printed, setPrinted, round, setRound } = filters;
   const roundCount = new Map(rounds.map(item => [item.id, item.shown]));
@@ -41,6 +43,8 @@ export default function InstituteCertificatesPanel({ notify, scope = 'online' }:
   const ship = (row: Row) => (hasAddress(row) ? void data.move(row, 'SHIPPED', { address: String(row.shippingAddress), governorate: String(row.governorate), date: cairoDateOnly() }) : setShipping(row));
 
   const shown = rows;
+  const bulkMoves = ((dokki ? ['AT_BRANCH', 'DELIVERED'] : scope === 'all' ? ['SHIPPED', 'AT_BRANCH', 'DELIVERED', 'RETURNED'] : ['SHIPPED', 'DELIVERED', 'RETURNED']) as Stage[])
+    .filter(key => key !== fixedStage).map(key => ({ stage: key, label: STAGES[key].label }));
   const picker = useRowPicker(shown);
   const downloadExcel = async () => {
     const chosen = picker.chosen.length ? picker.chosen : shown;
@@ -63,10 +67,10 @@ export default function InstituteCertificatesPanel({ notify, scope = 'online' }:
           <input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو التليفون أو الكود أو الكورس"
             className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pr-9 pl-3 text-xs outline-none focus:ring-2 focus:ring-amber-200" />
         </div>
-        <select value={stage} onChange={event => setStage(event.target.value)} className={selectCls} aria-label="الحالة">
+        {!fixedStage && <select value={stage} onChange={event => setStage(event.target.value)} className={selectCls} aria-label="الحالة">
           <option value="">كل الحالات ({counts.all || 0})</option>
           {(Object.keys(STAGES) as Stage[]).map(key => <option key={key} value={key}>{STAGES[key].label} ({counts[key] || 0})</option>)}
-        </select>
+        </select>}
         <select value={downloaded} onChange={event => setDownloaded(event.target.value)} className={selectCls} aria-label="التحميل">
           <option value="">التحميل من الموقع</option>
           <option value="yes">العميل حمّلها ({counts.downloaded || 0})</option>
@@ -114,6 +118,11 @@ export default function InstituteCertificatesPanel({ notify, scope = 'online' }:
       </div>
 
       <SelectionExportBar picker={picker} shown={shown.length} onDownload={downloadExcel} notify={notify} />
+      {/* «يتعمل تحديد جماعي للشهادات سواء للفرع او للشحن» (30 Nov 2026) */}
+      <BulkMoveBar picker={picker} moves={bulkMoves} nameOf={row => row.subscriberName} notify={notify} onDone={() => void data.load()}
+        blocked={(row, next) => (row.status === next ? `هي أصلاً «${STAGES[next].label}»` : !movesOf(row).includes(next) ? (isDokkiRow(row) ? 'شهادة الدقي: في الفرع أو العميل استلم' : 'شهادة الأونلاين: في الشحن أو العميل استلم أو مرتجع')
+          : next === 'SHIPPED' && !hasAddress(row) ? `العميل «${row.subscriberName}» ناقص بيانات: العنوان والمحافظة` : '')}
+        move={(row, next) => mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: next, ...(next === 'SHIPPED' ? { shipping: { address: row.shippingAddress, governorate: row.governorate, date: cairoDateOnly() } } : {}) })} />
 
       {shown.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-200 bg-white py-14 text-center text-sm text-gray-400">

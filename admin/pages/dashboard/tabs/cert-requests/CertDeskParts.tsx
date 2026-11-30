@@ -2,7 +2,7 @@
 // that move it (each press kept with who and when), the last move with the whole list on demand, the last contact with the client, and the row's actions
 // (تعديل، تواصل، واتساب، دفع).
 import { useState } from 'react';
-import { CreditCard, History, MapPin, MessageCircle, MessageSquareText, Pencil } from 'lucide-react';
+import { CreditCard, History, MapPin, MessageCircle, MessageSquareText, PackageSearch, Pencil } from 'lucide-react';
 import { cairoDateTime } from '../../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { waLink } from '../../../../lib/whatsappLink';
@@ -36,7 +36,7 @@ export function MoveButtons({ status, busy, onMove }: { status: string; busy: bo
 }
 
 /** «آخر تغيير: في المخزن — نشوى، 29/11 21:30», and the whole list on a click (GET /admin/certificate-status-history). */
-export function StatusChangeLine({ kind, id, last }: { kind: 'request' | 'sheet'; id: string; last?: StatusChange | null }) {
+export function StatusChangeLine({ kind, id, last, labelFor = labelOf }: { labelFor?: (status: string) => string; kind: 'request' | 'sheet' | 'extra'; id: string; last?: StatusChange | null }) {
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<StatusChange[] | null>(null);
   if (!last) return <p className="text-[10px] text-gray-400">مفيش تغيير حالة متسجّل لسه</p>;
@@ -49,12 +49,12 @@ export function StatusChangeLine({ kind, id, last }: { kind: 'request' | 'sheet'
   return (
     <div className="text-[10px] text-gray-500" data-testid="cert-last-change">
       <button type="button" onClick={() => void toggle()} className="flex items-center gap-1 hover:text-gray-800" title="سجل تغييرات الحالة">
-        <History size={11} /> <b className="text-gray-700">{labelOf(last.status)}</b> — {last.by || 'غير معروف'}، {cairoDateTime(last.at)}
+        <History size={11} /> <b className="text-gray-700">{labelFor(last.status)}</b> — {last.by || 'غير معروف'}، {cairoDateTime(last.at)}
       </button>
       {open && (
         <ul className="mt-1 space-y-0.5 rounded-lg bg-gray-50 p-1.5">
           {list === null ? <li>جاري التحميل…</li> : list.map((change, index) => (
-            <li key={index}>{change.from ? `${labelOf(change.from)} ← ` : ''}<b>{labelOf(change.status)}</b> — {change.by || 'غير معروف'}، {cairoDateTime(change.at)}</li>
+            <li key={index}>{change.from ? `${labelFor(change.from)} ← ` : ''}<b>{labelFor(change.status)}</b> — {change.by || 'غير معروف'}، {cairoDateTime(change.at)}</li>
           ))}
         </ul>
       )}
@@ -70,6 +70,16 @@ export function LastContactLine({ contact }: { contact?: LastContact | null }) {
       <MessageSquareText size={11} className="ml-1 inline" />
       <b>آخر تواصل ({cairoDateTime(contact.at)}{contact.by ? ` — ${contact.by}` : ''}):</b> {[contact.outcome, contact.notes].filter(Boolean).join(' — ')}
     </p>
+  );
+}
+
+/** «مطلوبة للشحن»: red when marked, on a certificate that is in the warehouse. */
+export function WantedButton({ wanted, by, busy, onToggle }: { wanted?: boolean; by?: string | null; busy: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" disabled={busy} onClick={onToggle} aria-pressed={Boolean(wanted)} data-testid="cert-wanted" title={wanted ? `مطلوبة للشحن${by ? ` — ${by}` : ''}. اضغط لإلغاء الطلب` : 'اطلبها من المخزن للشحن'}
+      className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition disabled:opacity-50 ${wanted ? 'border-red-600 bg-red-600 text-white hover:bg-red-700' : 'border-gray-300 text-gray-500 hover:border-red-300 hover:text-red-600'}`}>
+      <PackageSearch size={12} /> {wanted ? 'مطلوبة للشحن' : 'اطلبها للشحن'}
+    </button>
   );
 }
 

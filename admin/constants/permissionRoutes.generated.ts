@@ -41,11 +41,11 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 2
   },
   "manage_certificates": {
-    "read": 14,
-    "write": 19
+    "read": 15,
+    "write": 23
   },
   "manage_channel_settings": {
-    "read": 6,
+    "read": 7,
     "write": 10
   },
   "manage_community": {

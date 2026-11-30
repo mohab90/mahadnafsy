@@ -17,6 +17,7 @@ const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'integration-test-jwt-secret-0123456789';
 const skip = !ENABLED && 'no DB_* configured';
 const T = 'tenant-cert90-it';
+const { completeCertificateData } = require('./support/certificateData');
 let pool; let router; let certificatePayments;
 
 async function clean() {
@@ -33,7 +34,7 @@ const coursePay = (id, subId, amount, expected) => pool.query(
    VALUES (?,?,?, 'ONLINE_EGYPT', 'branch-online-egypt', ?, ?, 'EGP', 'COURSE', 'c90-course', ?, 0, NOW(), 'paid')`, [id, T, subId, amount, amount, expected]);
 const request = (id, subId, { courseId = 'c90-course', status = 'PAID', price = 500, paid = 500, type = 'AIN_SHAMS' } = {}) => pool.query(
   `INSERT INTO certificate_requests (id, certificate_code, subscriber_id, course_id, type, status, price, paid_amount, currency, tenant_id, requested_at)
-   VALUES (?,?,?,?,?, ?, ?, ?, 'EGP', ?, NOW())`, [id, `CODE-${id}`, subId, courseId, type, status, price, paid, T]);
+   VALUES (?,?,?,?,?, ?, ?, ?, 'EGP', ?, NOW())`, [id, `CODE-${id}`, subId, courseId, type, status, price, paid, T]).then(() => completeCertificateData(pool, T));
 const listed = async id => (await call('get', '/api/admin/certificate-requests')).body.find(row => row.id === id);
 
 before(async () => {
