@@ -166,13 +166,15 @@ function loadCourses(req, limit, offset) {
                 -- "151 on the site, 150 in the panel" discrepancy. A removed
                 -- customer is not a student, so the public number was the wrong
                 -- one of the two.
-                (SELECT COUNT(DISTINCT e.subscriber_id) FROM enrollments e
-                   JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id
-                  WHERE e.course_id = courses.id AND e.tenant_id = courses.tenant_id
-                    AND s.deleted_at IS NULL) AS enrolled_count
-           FROM courses WHERE tenant_id=? AND is_published = 1
+                -- Counted for all the courses in one pass over the enrolments (30 Nov 2026: once per course was 1.3-1.8 s).
+                COALESCE(counted.n, 0) AS enrolled_count
+           FROM courses
+           LEFT JOIN (SELECT e.course_id AS counted_course, COUNT(DISTINCT e.subscriber_id) AS n FROM enrollments e
+                        JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id AND s.deleted_at IS NULL
+                       WHERE e.tenant_id = ? GROUP BY e.course_id) counted ON counted.counted_course = courses.id
+          WHERE tenant_id=? AND is_published = 1
          ORDER BY sort_order ASC, created_at DESC LIMIT ? OFFSET ?`,
-        [req.tenantId, limit, offset]
+        [req.tenantId, req.tenantId, limit, offset]
       );
       // One argument on purpose: map would otherwise pass the index as
       // mapCourse's `materials`, and every course after the first shipped

@@ -71,9 +71,11 @@ function populations(req) {
               AND NOT EXISTS (SELECT 1 FROM subscribers s WHERE s.tenant_id = u.tenant_id AND s.firebase_uid = u.id)
               AND NOT EXISTS (SELECT 1 FROM staff st WHERE st.tenant_id = u.tenant_id AND st.deleted_at IS NULL AND st.email <> '' AND st.email = u.email)
               -- Not twice: a sign-in with the e-mail or the number of a client is that client (lib/autoLinkAccounts.js links them; until it has, it is not a second person here).
+              -- Asked as two questions, each on its own index (30 Nov 2026): as one with an OR it read every client for every account (3.3 s on the server, 32 ms now).
               AND NOT EXISTS (SELECT 1 FROM subscribers sm WHERE sm.tenant_id = u.tenant_id AND sm.deleted_at IS NULL
-                              AND ((u.email IS NOT NULL AND u.email <> '' AND sm.email = u.email COLLATE utf8mb4_unicode_ci)
-                                OR (u.phone IS NOT NULL AND u.phone <> '' AND sm.phone_digits = REGEXP_REPLACE(u.phone, '[^0-9]', '') COLLATE utf8mb4_unicode_ci)))`,
+                              AND u.email <> '' AND sm.email = u.email COLLATE utf8mb4_unicode_ci)
+              AND NOT EXISTS (SELECT 1 FROM subscribers sp WHERE sp.tenant_id = u.tenant_id AND sp.deleted_at IS NULL
+                              AND u.phone <> '' AND sp.phone_digits = REGEXP_REPLACE(u.phone, '[^0-9]', '') COLLATE utf8mb4_unicode_ci)`,
       params: [],
     };
   }

@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cairoMonthOnly } from '../../../../shared/cairoDate';
 import { useNavigate } from 'react-router-dom';
 import { AlarmClock, Phone } from 'lucide-react';
+import { SocialContactsPanel } from './client-db/SocialContactsPanel';
 import { useAccess } from '../../../hooks/useAccess';
 import { Suspense } from 'react';
 import { useSiteData } from '../../../context/SiteDataContext';
@@ -154,6 +155,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
   // lib/access.ts: the server's permission table for this account (an admin holds all of them).
   const access = useAccess();
   const canExportLeads = access.can('export_leads');
+  const canAddSocial = access.can('use_team_inbox') || access.can('view_client_db');
   const canManageLeads = access.can('manage_leads');
   // Publishing an offer changes what a course may be sold for, so it sits behind
   // the same manager-level gate as sales targets — not `manage_leads`, which
@@ -459,6 +461,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
       {/* Row 1: Title + tabs + primary actions — all on one line */}
       <LeadsTabHeader
         isSalesOnly={isSalesOnly}
+        canAddSocial={canAddSocial}
         canAdministerCrm={isAdmin}
         canManageLeads={canManageLeads}
         canExportLeads={canExportLeads}
@@ -608,6 +611,8 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
           <LeadDuplicateReviewPanel notify={notify} onChanged={reloadLeads} />
         </Suspense>
       )}
+
+      {subTab === 'social' && canAddSocial && <SocialContactsPanel notify={notify} courses={courses} onAdded={() => { serverTable.refresh(); }} />}
 
       {subTab === 'followUp' && (
         <p className="text-xs text-gray-500">

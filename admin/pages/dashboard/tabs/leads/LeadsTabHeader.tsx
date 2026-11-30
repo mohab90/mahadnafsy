@@ -8,6 +8,7 @@ import { LeadSubTabs, type SubTabKey } from './LeadSubTabs';
 
 interface LeadsTabHeaderProps {
   isSalesOnly: boolean;
+  canAddSocial?: boolean;
   canAdministerCrm: boolean;
   canManageLeads: boolean;
   canExportLeads: boolean;
@@ -33,6 +34,7 @@ interface LeadsTabHeaderProps {
 
 export function LeadsTabHeader({
   isSalesOnly,
+  canAddSocial,
   canAdministerCrm,
   canManageLeads,
   canExportLeads,
@@ -175,6 +177,7 @@ export function LeadsTabHeader({
         <LeadSubTabs
           subTab={subTab}
           isSalesOnly={isSalesOnly}
+          canAddSocial={canAddSocial}
           overdueCount={overdueCount}
           unassignedCount={unassignedCount}
           followUpCount={followUpCount}

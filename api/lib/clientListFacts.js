@@ -112,6 +112,7 @@ function changesClientFacts(req) {
 }
 
 const time = value => (value ? new Date(value).getTime() : 0);
+const dateOf = value => { const at = value ? new Date(value) : null; return at && !Number.isNaN(at.getTime()) ? at : null; };
 // the lists' order as numbers, worked out once per client rather than at every comparison
 const entry = (signature, sortAt, createdAt, facts) => ({ signature, sortAt, createdAt, sortKey: time(sortAt), createdKey: time(createdAt), facts });
 const entryOf = row => entry(row.signature, row.sort_at, row.created_at, JSON.parse(row.facts));
@@ -146,7 +147,8 @@ async function refreshFacts(db, { tenantId, shapeLite, catalogue, force = false,
     const values = clients.map(client => {
       const held = entry(signatureOf.get(client.id), client.latestSubscriptionAt || client.createdAt, client.createdAt, clientFacts(client, catalogue));
       st.byId.set(client.id, held);
-      return [tenantId, client.id, held.signature, held.sortAt || null, held.createdAt || null, JSON.stringify(held.facts)];
+      // A date that came as text («…T21:00:00.000Z», an enrolment's) is refused by the column, and one refused row lost the whole chunk: 74 refreshes failed in three days.
+      return [tenantId, client.id, held.signature, dateOf(held.sortAt), dateOf(held.createdAt), JSON.stringify(held.facts)];
     });
     if (values.length) {
       await db.query(

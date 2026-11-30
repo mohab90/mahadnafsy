@@ -226,6 +226,15 @@ test('«عملاء السوشيال»: the contacts are listed outside every poo
   assert.equal(heldLead.body.existingId, 'nm-held', 'another lead holds it, in any spelling');
   assert.equal((await add({ phone: '01012340777', name: 'هبة', courseId: 'no-such-course' })).statusCode, 404);
 
+  // 30 Nov 2026: a rep of the inbox adds from «العملاء المحتملين» the contacts whose conversation is hers, and neither sees nor adds a colleague's.
+  const [[handed]] = await pool.query('SELECT assigned_staff_id FROM inbox_threads WHERE tenant_id=? AND lead_id=?', [TENANT, heba.id]);
+  const other = handed.assigned_staff_id === 'nm-rep' ? 'nm-rep-2' : 'nm-rep';
+  const theirs = async staffId => (await call(socialRouter, 'get', '/api/admin/social-contacts', { staffId, role: 'sales' })).body.contacts.map(c => c.id);
+  assert.ok((await theirs(handed.assigned_staff_id)).includes(heba.id));
+  assert.ok(!(await theirs(other)).includes(heba.id));
+  const notHers = await call(socialRouter, 'post', '/api/admin/social-contacts/:id/add', { staffId: other, role: 'sales', params: { id: heba.id }, body: { phone: '01012340777', name: 'هبة', courseId: 'nm-course' } });
+  assert.equal(notHers.statusCode, 404);
+
   const done = await add({ phone: '01012340777', name: 'هبة علي أحمد', courseId: 'nm-course' });
   assert.equal(done.statusCode, 200, JSON.stringify(done.body));
   const [[lead]] = await pool.query(

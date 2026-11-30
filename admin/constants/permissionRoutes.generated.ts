@@ -148,6 +148,10 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "read": 11,
     "write": 23
   },
+  "use_team_inbox": {
+    "read": 1,
+    "write": 1
+  },
   "view_activity": {
     "read": 1,
     "write": 0

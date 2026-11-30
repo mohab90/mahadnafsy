@@ -14,7 +14,7 @@ const router = express.Router();
 const logger = require('../lib/logger').child({ module: 'social-contacts' });
 const { pool } = require('../lib/db');
 const crypto = require('node:crypto');
-const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
+const { requireAuth, requireAdminOrStaff, requireAnyPermission } = require('../middleware/auth');
 const { leadPhoneClause } = require('../lib/leadMatching');
 const { clientHoldingPhone, phoneInUse } = require('../lib/phoneDuplicates');
 const { phoneProblem, phoneShown, toIdentity, completeForBranch } = require('../lib/phoneNumber');
@@ -22,8 +22,13 @@ const { displayName } = require('../lib/socialProfile');
 const { getNextClientCode } = require('../lib/mappers');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { sanitize } = require('../lib/helpers');
+const { isInboxSupervisor } = require('../lib/inboxAccess');
+const { hasPermission } = require('../constants/permissions');
 
-const guard = [requireAuth, requireAdminOrStaff, requirePermission('view_client_db')];
+// 30 Nov 2026, the owner: «هو زر اضافته للداتا العملاء المحتملين» — the reps who answer the customers add them too, from «العملاء المحتملين» ← «عملاء السوشيال». Whoever holds
+// the client database sees every contact as before; a rep of the inbox sees the contacts whose conversation is hers, as the inbox shows her.
+const guard = [requireAuth, requireAdminOrStaff, requireAnyPermission('view_client_db', 'use_team_inbox')];
+const seesEvery = req => req.isSuperAdmin || hasPermission(req.staffRecord, 'view_client_db') || isInboxSupervisor(req.staffRecord);
 
 /** The lead source each channel's first message gives its contact, and the channel back from it. */
 const SOURCE_PLATFORM = { messenger_inbound: 'messenger', instagram_inbound: 'instagram', whatsapp_inbound: 'whatsapp' };
@@ -57,6 +62,7 @@ router.get('/api/admin/social-contacts', ...guard, async (req, res) => {
       where.push('(l.name LIKE ? OR l.phone LIKE ? OR t.contact_name LIKE ?)');
       params.push(like, like, like);
     }
+    if (!seesEvery(req)) { where.push('t.assigned_staff_id = ?'); params.push(req.staffRecord?.id || ''); }
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
     const offset = Math.max(0, Number(req.query.offset) || 0);
     const from = `FROM leads l
@@ -101,7 +107,13 @@ router.get('/api/admin/social-contacts', ...guard, async (req, res) => {
  * who is not in sales leaves it with the rep it already has). A number that is already a client's, or another lead's, is refused naming who holds it.
  */
 router.post('/api/admin/social-contacts/:id/add', ...guard, async (req, res) => {
-  try { res.json(await addSocialContact(req, req.params.id)); } catch (error) { fail(res, error, '[social-contacts add]'); }
+  try {
+    if (!seesEvery(req)) {
+      const [[mine]] = await pool.query('SELECT id FROM inbox_threads WHERE tenant_id=? AND lead_id=? AND assigned_staff_id=? LIMIT 1', [req.tenantId, req.params.id, req.staffRecord?.id || '']);
+      if (!mine) throw refuse(404, 'العميل ده مش موجود في عملاء السوشيال');
+    }
+    res.json(await addSocialContact(req, req.params.id));
+  } catch (error) { fail(res, error, '[social-contacts add]'); }
 });
 
 /** The same add from inside the conversation (routes/team-inbox.js), under the inbox's own gate. Throws a refusal with statusCode, code and details. */

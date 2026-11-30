@@ -474,8 +474,15 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
     const agreedPrices = await certificatePrices(pool, { tenantId: req.tenantId, subscriberIds: req.query.subscriber_id ? [String(req.query.subscriber_id)] : (paged ? [...new Set(rows.map(row => row.subscriber_id).filter(Boolean))] : null) });
     // «الكورس اتدفع ✓/✗»: on the newest 300 requests (a figure each costs a few queries), measured the way the clients' tables measure the course.
     const shares = new Map();
-    for (const row of rows.slice(0, 300)) {
-      shares.set(String(row.id), await courseShareFor(pool, { tenantId: req.tenantId, subscriberId: row.subscriber_id, courseId: row.item_id }));
+    // One reading of a client's money for all their requests, a few clients at a time (30 Nov 2026: one after the other, each request its own, was up to 487 queries).
+    const measured = rows.slice(0, 300).filter(row => row.item_id && row.subscriber_id);
+    const balances = new Map();
+    const holders = [...new Set(measured.map(row => row.subscriber_id))];
+    for (let i = 0; i < holders.length; i += 4) {
+      await Promise.all(holders.slice(i, i + 4).map(async subscriberId => balances.set(subscriberId, await itemBalances(pool, { tenantId: req.tenantId, subscriberId }))));
+    }
+    for (const row of measured) {
+      shares.set(String(row.id), await courseShareFor(pool, { tenantId: req.tenantId, subscriberId: row.subscriber_id, courseId: row.item_id, balances: balances.get(row.subscriber_id) }));
     }
     const items = rows.map(row => {
       const price = row.price != null ? Number(row.price) : null;

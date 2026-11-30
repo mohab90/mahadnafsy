@@ -1,14 +1,16 @@
 import type { ElementType } from 'react';
-import { AlarmClock, Archive, Columns, Database, FileText, Globe, UserX, Users } from 'lucide-react';
+import { AlarmClock, Archive, Columns, Database, FileText, Globe, MessageCircle, UserX, Users } from 'lucide-react';
 
 export type SubTabKey =
   | 'pipeline' | 'table' | 'communications' | 'reminders' | 'quotes'
   | 'performance' | 'duplicates' | 'localNew' | 'dawliNew' | 'dawliOld' | 'archive' | 'followUp'
-  | 'pipelineSettings';
+  | 'pipelineSettings' | 'social';
 
 interface LeadSubTabsProps {
   subTab: SubTabKey;
   isSalesOnly: boolean;
+  /** Answers the customers on the shared inbox (or holds the client database): «عملاء السوشيال» is hers to add from. */
+  canAddSocial?: boolean;
   /** Follow-ups due today or earlier and not done — each lead once. */
   overdueCount: number;
   unassignedCount?: number;
@@ -20,6 +22,7 @@ interface LeadSubTabsProps {
 export function LeadSubTabs({
   subTab,
   isSalesOnly,
+  canAddSocial = false,
   overdueCount,
   unassignedCount = 0,
   followUpCount = 0,
@@ -47,6 +50,7 @@ export function LeadSubTabs({
     // lands here too (useLeadSubTab).
     ['dawliOld', 'داتا سعودي', Globe],
     ['archive', 'محلي قديم', Archive],
+    ...(canAddSocial ? [['social', 'عملاء السوشيال', MessageCircle] as [SubTabKey, string, ElementType]] : []),
     // «داتا متابعة» — last: the leads an employee who left handed back, for the manager to distribute. It was a page of its own in the sales menu; it lists with the
     // same table and the same distribution as «محلي جديد», and a lead is in one of the two, never both (api/lib/leadPoolFilter.js).
     ...(!isSalesOnly ? [['followUp', 'داتا متابعة', Database] as [SubTabKey, string, ElementType]] : []),
