@@ -128,6 +128,10 @@ router.get('/api/seo/sitemap.xml', publicLimiter, async (req, res) => {
   }
 });
 
+// A link built from nothing. No course or track can hold one of these names, so it is answered before the catalogue or the page is read, with where the visitor was
+// going: /c/null and /bundle/null came 45 times in three days (1 Dec 2026).
+const NO_KEY = /^(null|undefined|nan|\[object object\])$/i;
+
 /**
  * One product's page: /c/<slug> or /course/<id> (both canonical to /c/<slug>),
  * or /bundle/<id>. 404 for anything unpublished, which nginx answers with the
@@ -136,6 +140,7 @@ router.get('/api/seo/sitemap.xml', publicLimiter, async (req, res) => {
 router.get('/api/seo/page/:kind(c|course|bundle)/:key', publicLimiter, async (req, res) => {
   try {
     const key = String(req.params.key || '').slice(0, 200);
+    if (NO_KEY.test(key)) return res.redirect(301, `${siteUrl()}/${req.params.kind === 'bundle' ? 'bundles' : 'courses'}`);
     let page = null;
     if (req.params.kind === 'bundle') {
       const list = await bundles(req.tenantId);
