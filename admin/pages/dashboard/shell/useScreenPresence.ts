@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
+import { getPreview } from '../../../lib/previewMode';
 import { useVisibleInterval } from '../../../../shared/useVisibleInterval';
 
 /**
@@ -18,7 +19,9 @@ function postBeat(body: { screen: string; opened: boolean }) {
   if (wait <= 0) send(); else pendingBeat = setTimeout(() => { pendingBeat = null; send(); }, wait);
 }
 
-export function useScreenPresence(activeTab: string, enabled: boolean) {
+// A preview of somebody's account reads only: the server refuses its beat like any write, and it is not that employee who is here (1 Dec 2026: 62 refusals in two days).
+export function useScreenPresence(activeTab: string, wanted: boolean) {
+  const enabled = wanted && !getPreview();
   const beatScreen = useRef<string | null>(null);
   const sendBeat = useCallback(() => {
     // The first beat after the panel mounts counts as «opened» too: every move between screens rebuilds the panel.

@@ -80,6 +80,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}, auth 
  * says so itself; and the login screen, which is already where this leads.
  */
 let endingSession = false;
+export const ACCOUNT_STOPPED_EVENT = 'mahad-account-stopped';
 
 function sessionIsOver(path: string): void {
   if (endingSession) return;
@@ -101,6 +102,11 @@ function codeSessionIsOver(): void {
   if (endingSession || typeof window === 'undefined') return;
   if (window.location.pathname.startsWith('/auth')) return;
   endingSession = true;
+  signOutToLogin();
+}
+
+/** The cookie is httpOnly: it is ended by the API, and the login screen is shown after it. */
+export function signOutToLogin(): void {
   try { localStorage.removeItem('mahad-token'); } catch { /* private mode */ }
   fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' })
     .catch(() => undefined)
@@ -198,6 +204,8 @@ async function apiFetchInner<T>(path: string, options: RequestInit = {}, auth = 
     if (!res.ok) {
       const b = await res.json().catch(() => ({}));
       if (res.status === 403 && b.code === 'MFA_REQUIRED') codeSessionIsOver();
+      // The account is not a working employee's any more (api/middleware/auth.js): the panel closes with a message, and nothing in it goes on asking.
+      if (res.status === 403 && b.code === 'STAFF_REQUIRED') window.dispatchEvent(new Event(ACCOUNT_STOPPED_EVENT));
       throw new Error(res.status === 403 ? arabicRefusal(b.error) : (b.error || `HTTP ${res.status}`));
     }
     return res.json() as Promise<T>;

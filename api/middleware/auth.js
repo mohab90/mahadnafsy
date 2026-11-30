@@ -360,7 +360,12 @@ async function requireAuth(req, res, next) {
     };
     if (!(await applyPreview(req, res))) return undefined;
     next();
-  } catch {
+  } catch (error) {
+    // Only a bad token is «sign in again». A database that did not answer for a moment signed out everybody who asked in it (1 Dec 2026).
+    if (!(error instanceof jwt.JsonWebTokenError)) {
+      logger.error('[requireAuth]', error.message);
+      return res.status(503).json({ error: 'السيستم مشغول لحظة — جرّب تاني', code: 'AUTH_UNAVAILABLE' });
+    }
     res.status(401).json({ error: 'Invalid token' });
   }
 }
@@ -488,8 +493,13 @@ async function requireAdminOrStaff(req, res, next) {
       if (await enforceMfa(req, res, staff, [], Boolean(req.isSuperAdmin))) return next();
       return;
     }
-  } catch (e) { logger.error('[requireAdminOrStaff]', e.message); }
-  res.status(403).json({ error: 'Admin only' });
+  } catch (e) {
+    // The lookup failed, not the account: told as «try again», so nothing takes it for a stopped employee (1 Dec 2026).
+    logger.error('[requireAdminOrStaff]', e.message);
+    return res.status(503).json({ error: 'السيستم مشغول لحظة — جرّب تاني', code: 'STAFF_LOOKUP_FAILED' });
+  }
+  // A live session of an account with no working staff record (stopped, or never an employee): the panel stops asking and says so.
+  res.status(403).json({ error: 'Admin only', code: 'STAFF_REQUIRED' });
 }
 
 // Role-based default permissions — imported from master constants (api/constants/permissions.js)
