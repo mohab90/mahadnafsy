@@ -44,6 +44,7 @@ const {
 } = require('./_shared');
 const { hrReach } = require('../../lib/branchHr');
 const { entryStatus } = require('../../lib/paymentApprovalPolicy');
+const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('../../lib/paymentEntitlementAccess');
 const { escapeHtml } = require('../../lib/html');
 const { requireAnyPermission, holdsOwnerPowers, isOwnerAddress, isOwnerRequest } = require('../../middleware/auth');
 
@@ -491,6 +492,18 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
         await recordPaymentCompensation({
           paymentId, tenantId, actor: req.user?.email || 'create-account',
         }, conn);
+        // Paid for a course the screen's list does not give: it opens like any paid payment's (1 Dec 2026 — it was paid and opened nothing). One left pending
+        // opens when the accounts approve it.
+        if (rawPaymentItemId && !(Array.isArray(courses) && courses.some(course => String(course?.courseId || '').trim() === rawPaymentItemId))) {
+          const resolved = Number(courseExpected) > 0 ? await resolvePaymentAccess({
+            db: conn, tenantId, subscriberId: paySub.id, courseId: paymentCourseId, bundleId: paymentBundleId,
+            currentPaymentId: paymentId, currentAmount: amount, currency, expectedAmount: courseExpected, lenient: true,
+          }) : 'full';
+          await grantCourseSelections({
+            tenantId, subscriberId: paySub.id, branchId: paymentBranchId, source: 'manual_payment', actor: req.user?.email || 'create-account',
+            selections: [{ courseId: rawPaymentItemId, accessType: accessModeOf(resolved), lectureLimit: null, paidRatio: paidRatioOf(resolved) }],
+          }, conn);
+        }
       }
       // Logged whether it was approved or left pending: who took the money and
       // which of the two states it landed in is precisely what someone asks
