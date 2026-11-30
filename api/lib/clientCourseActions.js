@@ -12,7 +12,10 @@
 // Every function runs inside the caller's transaction.
 
 const { grantCourseSelections, revokeCourseEntitlement } = require('./entitlements');
-const { itemKey, releaseItemMoney, setAgreedPrice } = require('./agreedPrice');
+const { ITEM_PAYMENT_TYPES, itemKey, releaseItemMoney, setAgreedPrice } = require('./agreedPrice');
+
+// The item's own money, as every balance counts it: an old untyped row or an OTHER one that names the course stayed behind on it when the course was moved (1 Dec 2026).
+const ITEM_MONEY = `COALESCE(payment_type, '') IN ('', ${ITEM_PAYMENT_TYPES.map(type => `'${type}'`).join(', ')})`;
 const { logClientEvent } = require('./clientHistory');
 
 /** «للمديرين»: the owner, the managers, and the two branch managers. */
@@ -82,7 +85,7 @@ async function paidByCurrency(db, { tenantId, subscriberId, fromWhere, itemId })
   const [rows] = await db.query(
     `SELECT currency, COALESCE(SUM(amount),0) AS total FROM payments
       WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL AND status='paid'
-        AND payment_type IN ('COURSE','BUNDLE') AND ${fromWhere}
+        AND ${ITEM_MONEY} AND ${fromWhere}
       GROUP BY currency`,
     [tenantId, subscriberId, itemId]);
   return rows.filter(row => Number(row.total) > 0).map(row => ({ currency: row.currency || 'EGP', total: Number(row.total) }));
@@ -150,7 +153,7 @@ async function transferClientCourse(db, { tenantId, subscriber, item, toItem, pr
     `UPDATE payments SET course_id=?, bundle_id=?, item_title=?, course_expected=NULL,
             note=CONCAT(COALESCE(note,''), IF(note IS NULL OR note='', '', ' | '), ?)
       WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL
-        AND payment_type IN ('COURSE','BUNDLE') AND ${fromWhere}`,
+        AND ${ITEM_MONEY} AND ${fromWhere}`,
     [to.courseId, to.bundleId, toTitle, `محوّلة من ${fromTitle}`,
       tenantId, subscriber.id, from.bundleId || from.courseId]);
   const released = await releaseItemMoney(db, { tenantId, subscriberId: subscriber.id, from, to });
@@ -203,7 +206,7 @@ async function upgradeClientCourse(db, { tenantId, subscriber, item, toItem, pri
     `UPDATE payments SET bundle_id=?, course_expected=NULL,
             note=CONCAT(COALESCE(note,''), IF(note IS NULL OR note='', '', ' | '), ?)
       WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL
-        AND payment_type IN ('COURSE','BUNDLE') AND ${fromWhere}`,
+        AND ${ITEM_MONEY} AND ${fromWhere}`,
     [to.bundleId, `تكملة من ${fromTitle}`, tenantId, subscriber.id, from.bundleId || from.courseId]);
   const released = await releaseItemMoney(db, { tenantId, subscriberId: subscriber.id, from, to });
   if (price !== null && price !== undefined && price !== '') {

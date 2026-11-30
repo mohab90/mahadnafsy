@@ -13,9 +13,10 @@
 // path finishing the same payment is a no-op and a failed send is retried.
 
 const { pool } = require('./db');
+const { itemOfCertificate } = require('./certificateData');
 const lifecycle = require('./lifecycle');
 const logger = require('./logger');
-const { itemBalances, balanceFor, itemKey } = require('./agreedPrice');
+const { isItemPaymentType, itemBalances, balanceFor, itemKey } = require('./agreedPrice');
 
 // What the client can open now, course by course, after this payment.
 async function unlockedFor(db, tenantId, payment) {
@@ -62,7 +63,7 @@ async function queuePaymentReceipt(tenantId, paymentId, db = pool) {
   try {
     const [[payment]] = await db.query(
       `SELECT p.id, p.subscriber_id, p.course_id, p.bundle_id, p.amount, p.currency, p.status,
-              p.payment_method, p.item_title, DATE_FORMAT(p.date, '%Y-%m-%d') AS day,
+              p.payment_method, p.payment_type, p.item_title, p.certificate_request_id, DATE_FORMAT(p.date, '%Y-%m-%d') AS day,
               s.name, s.email, COALESCE(c.title, b.title) AS title
          FROM payments p
          JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id
@@ -72,6 +73,8 @@ async function queuePaymentReceipt(tenantId, paymentId, db = pool) {
       [paymentId, tenantId]
     );
     if (!payment || payment.status !== 'paid' || !payment.email) return false;
+    // A certificate, carnet, book or consultation names the client's course and is not its money: it opens none of it and is owed nothing on it.
+    const opensItem = isItemPaymentType(payment.payment_type);
     await lifecycle.trigger('payment_received', {
       tenantId,
       name: payment.name,
@@ -79,10 +82,10 @@ async function queuePaymentReceipt(tenantId, paymentId, db = pool) {
       amount: payment.amount,
       currency: payment.currency,
       method: payment.payment_method && payment.payment_method !== 'installment' ? payment.payment_method : null,
-      itemTitle: payment.title || payment.item_title || null,
+      itemTitle: payment.title || payment.item_title || (payment.certificate_request_id ? (await itemOfCertificate(db, { tenantId, requestId: payment.certificate_request_id })).title : null),
       date: payment.day,
-      unlocked: await unlockedFor(db, tenantId, payment),
-      remaining: await remainingFor(db, tenantId, payment),
+      unlocked: opensItem ? await unlockedFor(db, tenantId, payment) : [],
+      remaining: opensItem ? await remainingFor(db, tenantId, payment) : null,
     }, { channels: ['email'], dedupeKey: `payment:${payment.id}` });
     return true;
   } catch (error) {

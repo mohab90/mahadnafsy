@@ -10,6 +10,7 @@
 const { branchIdForBranch } = require('./branches');
 const { isBranchDisabled } = require('./enabledBranches');
 const { writeAuditEvent } = require('./auditTrail');
+const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
 
 /**
  * «كل روند مسئول موظف رسيبشن … كل عملاء روند هيبقوا تبع نفس الرسيبشن» (9 Oct
@@ -63,7 +64,7 @@ async function seatSubscriberInRound(conn, { tenantId, roundId, subscriberId, re
        COALESCE((
          SELECT SUM(COALESCE(p.amount_egp, p.amount)) FROM payments p
           WHERE p.tenant_id=s.tenant_id AND p.subscriber_id=s.id
-            AND p.status='paid' AND p.deleted_at IS NULL
+            AND p.status='paid' AND p.deleted_at IS NULL AND ${ITEM_PAYMENT_SQL}
             AND (p.course_id=? OR EXISTS (
               SELECT 1 FROM bundle_courses bc
                WHERE bc.tenant_id=p.tenant_id AND bc.bundle_id=p.bundle_id AND bc.course_id=?

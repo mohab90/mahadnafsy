@@ -28,7 +28,7 @@ const { STOPPED_BRANCH_MESSAGE, disabledBranchKeys } = require('../lib/enabledBr
 const { assertWritable } = require('../lib/periodLock');
 const { agreedPrice, agreedPriceDetail, isItemPaymentType, setAgreedPrice } = require('../lib/agreedPrice');
 const { planRetake } = require('../lib/courseRetake');
-const { openTrackRequest } = require('../lib/trackCertificates');
+const { openCertificateRequest } = require('../lib/trackCertificates');
 const { pickCollectionOfficer, subscriberMarket } = require('../lib/collectionDistribution');
 const { hasPermission } = require('../constants/permissions');
 const { applyCertificatePayment, decideCertificatePrice, setCertificatePrice } = require('../lib/certificatePayments');
@@ -921,9 +921,9 @@ async function recordSubscriberPayment(req, res) {
       // The certificate's full price is the server's — the one agreed for this client's certificate, else the price list's. The figure the dialog
       // states is a price change, recorded only for an account that may set a client's price and refused (409) for anyone else (lib/certificatePayments.js).
       const [[holder]] = await conn.query('SELECT nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriber_id, paymentTenantId]);
-      // An instalment that names no request pays the track's open one — it is not a second certificate (lib/trackCertificates.js).
+      // An instalment that names no request pays the open one of its course or track — it is not a second certificate (lib/trackCertificates.js).
       const payingRequestId = suppliedCertificateRequestId
-        || await openTrackRequest(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId, type: certType, currency: paymentCurrency });
+        || await openCertificateRequest(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId, type: certType, currency: paymentCurrency });
       if (payingRequestId) certificateRequestId = payingRequestId;
       const decided = await decideCertificatePrice(conn, paymentTenantId, {
         requestId: payingRequestId, type: String(certType || '').toUpperCase(), currency: paymentCurrency,

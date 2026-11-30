@@ -33,9 +33,9 @@ const ITEM_NAME_SQL = `COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, NULLIF
 const PENDING_SQL = `(SELECT COALESCE(SUM(wp.amount), 0) FROM payments wp WHERE wp.tenant_id = cr.tenant_id AND wp.certificate_request_id = cr.id
             AND wp.deleted_at IS NULL AND wp.status = 'pending' AND UPPER(wp.currency) = UPPER(COALESCE(cr.currency, 'EGP')))`;
 
-async function itemIdOfRequest(db, { tenantId, requestId }) {
-  const [[row]] = await db.query(`SELECT ${ITEM_ID_SQL} AS item_id FROM certificate_requests cr WHERE cr.id = ? AND cr.tenant_id = ? LIMIT 1`, [requestId, tenantId]);
-  return row?.item_id || null;
+async function itemOfCertificate(db, { tenantId, requestId }) {
+  const [[row]] = await db.query(`SELECT ${ITEM_ID_SQL} AS id, ${ITEM_NAME_SQL} AS title FROM certificate_requests cr ${ITEM_JOINS} WHERE cr.id = ? AND cr.tenant_id = ? LIMIT 1`, [requestId, tenantId]);
+  return { id: row?.id || null, title: row?.title || null };
 }
 
 /** The dates of one item of one client. An empty one is left as it is. */
@@ -81,4 +81,4 @@ function missingCertificateData({ nameEn, idNumber, nationality, start, end }) {
 /** The moves that need the data complete: the three stages of the work, and any move that skips them straight from before the work started. */
 const NEEDS_DATA = new Set(['IN_PROGRESS', 'IN_WAREHOUSE', 'SHIPPED']);
 
-module.exports = { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, datesOfItem, itemIdOfRequest, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates };
+module.exports = { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates };

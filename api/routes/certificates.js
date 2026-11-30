@@ -26,7 +26,7 @@ const { actorName, logClientEvent } = require('../lib/clientHistory');
 const { sanitize } = require('../lib/helpers');
 const { checkArabicName, checkEnglishName, checkNationalId } = require('../lib/bookingIdentity');
 const { dateOnlyInTimeZone } = require('../lib/dates');
-const { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, datesOfItem, itemIdOfRequest, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates } = require('../lib/certificateData');
+const { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates } = require('../lib/certificateData');
 const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { logFinancialAudit } = require('../lib/finance');
 const { writeAuditEvent } = require('../lib/auditTrail');
@@ -721,7 +721,7 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
       // A course or a track («bundle:<id>», or its bare id as the lists answer it). What the request is already for — its own, or the one its payment names — is no change:
       // a track's id sent back was written into course_id, a foreign key to courses, and the save failed (1 Dec 2026).
       const typed = String(b.courseId || '').trim().replace(/^bundle:/, '') || null;
-      if (typed !== (request.course_id || request.bundle_id || null) && typed !== await itemIdOfRequest(conn, { tenantId: req.tenantId, requestId: request.id })) {
+      if (typed !== (request.course_id || request.bundle_id || null) && typed !== (await itemOfCertificate(conn, { tenantId: req.tenantId, requestId: request.id })).id) {
         const [[track]] = typed ? await conn.query('SELECT id FROM bundles WHERE id=? AND tenant_id=? LIMIT 1', [typed, req.tenantId]) : [[null]];
         movedTo = track ? { courseId: null, bundleId: track.id } : { courseId: typed, bundleId: null };
         sets.push('course_id=?', 'bundle_id=?'); params.push(movedTo.courseId, movedTo.bundleId); changed.push('الكورس');
@@ -983,7 +983,7 @@ router.patch('/api/admin/certificate-requests/:id',
     }
     // The work starts only when the client has paid 90% of the COURSE (the agreed price; the certificate's fee is separate).
     if (PRE_START_STATUSES.has(currentStatus) && STARTS_THE_WORK.has(normalizedStatus)) {
-      const share = await courseShareFor(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, courseId: await itemIdOfRequest(conn, { tenantId: req.tenantId, requestId: request.id }) });
+      const share = await courseShareFor(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, courseId: (await itemOfCertificate(conn, { tenantId: req.tenantId, requestId: request.id })).id });
       if (!share.known || !share.met) {
         await conn.rollback();
         conn.release();

@@ -52,18 +52,18 @@ async function trackRequestOf(db, { tenantId, subscriberId, bundleId, type }) {
 }
 
 /**
- * The request of this type, for the track, that a payment naming no request pays towards: one not yet paid up, in the payment's currency. An instalment of the track's
- * one certificate was taken for a second certificate and refused (29 Nov 2026).
+ * The request of this type, for the track or the course, that a payment naming no request pays towards: one not yet paid up, in the payment's currency. An instalment of
+ * the track's one certificate was taken for a second certificate and refused (29 Nov 2026), and a single course's, added as a row of another payment, too (1 Dec 2026).
  */
-async function openTrackRequest(db, { tenantId, subscriberId, courseId = null, bundleId = null, type, currency = 'EGP' }) {
+async function openCertificateRequest(db, { tenantId, subscriberId, courseId = null, bundleId = null, type, currency = 'EGP' }) {
   const track = courseId ? await trackOfCourse(db, { tenantId, subscriberId, courseId }) : bundleId;
-  if (!track) return null;
+  if (!track && !courseId) return null;
   const [[row]] = await db.query(
     `SELECT cr.id FROM certificate_requests cr
       WHERE cr.tenant_id=? AND cr.subscriber_id=? AND cr.type=? AND cr.status IN ('PENDING','PRICED') AND COALESCE(cr.currency, ?)=?
-        AND (cr.bundle_id=? OR cr.course_id IN (SELECT course_id FROM bundle_courses WHERE tenant_id=? AND bundle_id=?))
+        AND ${track ? '(cr.bundle_id=? OR cr.course_id IN (SELECT course_id FROM bundle_courses WHERE tenant_id=? AND bundle_id=?))' : 'cr.course_id=?'}
       ORDER BY cr.requested_at DESC, cr.id LIMIT 1`,
-    [tenantId, subscriberId, String(type || '').toUpperCase(), currency, currency, track, tenantId, track]);
+    [tenantId, subscriberId, String(type || '').toUpperCase(), currency, currency, ...(track ? [track, tenantId, track] : [courseId])]);
   return row ? row.id : null;
 }
 
@@ -72,4 +72,4 @@ const ONE_PER_TRACK = Object.freeze({
   body: { error: 'العميل ده حاجز مسار — المسار ليه شهادة واحدة بس، واتطلبت قبل كده', code: 'TRACK_CERTIFICATE_EXISTS' },
 });
 
-module.exports = { trackHoldings, trackOfCourseMap, trackOfCourse, trackRequestOf, openTrackRequest, ONE_PER_TRACK };
+module.exports = { trackHoldings, trackOfCourseMap, trackOfCourse, trackRequestOf, openCertificateRequest, ONE_PER_TRACK };

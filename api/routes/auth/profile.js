@@ -20,6 +20,8 @@ const router = Router();
 // code is mailed to it (lib/loginEmailCode.js, kept under its own key so it can never be used to sign in), and the current password is asked
 // for first, so a session left open on a desk cannot move the account to someone else's address.
 const { EMAIL_RE } = require('../../lib/helpers');
+const { certificateName } = require('../../lib/certificateEnglish');
+const { setClientEnglishName } = require('../../lib/clientEnglishName');
 const loginEmailCode = require('../../lib/loginEmailCode');
 const { storeMediaImage } = require('../../lib/mediaImages');
 const changeKey = uid => `email-change:${uid}`;
@@ -140,6 +142,15 @@ router.put('/api/auth/update-profile', requireAuth, async (req, res) => {
       // address compared to the column matched every client stored without one.
       [safeName, safeName, safeNameEn, safeNameEn, req.tenantId, req.user.uid, identityEmail, identityEmail]
     );
+    // The English name is the client's one field (lib/clientEnglishName.js): kept in crm_json alone, no certificate read it. One an employee typed stands.
+    if (certificateName(safeNameEn)) {
+      const [mine] = await conn.execute(
+        `SELECT id, name_en, name_en_source FROM subscribers WHERE tenant_id=? AND (firebase_uid=? OR (?<>'' AND LOWER(TRIM(email))=LOWER(TRIM(?))))`,
+        [req.tenantId, req.user.uid, identityEmail, identityEmail]);
+      for (const client of mine.filter(row => !row.name_en || ['auto', 'client'].includes(row.name_en_source))) {
+        await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId: client.id, nameEn: certificateName(safeNameEn), source: 'client' });
+      }
+    }
     if (safeNameEn && !subscriberUpdate.affectedRows) {
       await conn.rollback();
       transactionStarted = false;

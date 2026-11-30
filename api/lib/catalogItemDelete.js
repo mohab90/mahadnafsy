@@ -84,6 +84,9 @@ async function deleteCatalogItem(pool, { tenantId, kind, id, choice = null, move
         [item.title, item.title_en || null, isTrack, tenantId, id, id]);
     }
 
+    // A payment keeps the name of what it paid for: the delete empties its course_id (a foreign key), and nothing else said what the money was for (1 Dec 2026).
+    await conn.query(`UPDATE payments SET item_title=? WHERE tenant_id=? AND ${kind === 'course' ? 'course_id' : 'bundle_id'}=? AND COALESCE(item_title, '')=''`, [item.title, tenantId, id]);
+
     const [r] = await conn.query(`DELETE FROM ${TABLES[kind]} WHERE id=? AND tenant_id=?`, [id, tenantId]);
     if (!r.affectedRows) { await conn.rollback(); return refusal(404, kind === 'course' ? 'Course not found' : 'Bundle not found'); }
     if (typeof afterDelete === 'function') await afterDelete(conn);
