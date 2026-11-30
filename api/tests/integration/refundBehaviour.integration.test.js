@@ -177,7 +177,7 @@ test('two people approving the same request at once refund it once', { skip }, a
 });
 
 test('a refund dated in a closed accounting period is refused and writes nothing', { skip }, async () => {
-  const month = new Date().toISOString().slice(0, 7);
+  const month = require('../../lib/dates').cairoToday().slice(0, 7);
   await pool.query(
     "INSERT INTO accounting_periods (id, tenant_id, period_label, status, closed_at) VALUES ('ap-rf', ?, ?, 'closed', UTC_TIMESTAMP())",
     [T, month]);
