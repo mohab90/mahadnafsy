@@ -16,6 +16,7 @@ const { clientCurrency } = require('./staffClientsView');
 const { loadHoldings, loadPayments } = require('./clientView');
 const { certificateDue, certificateSource } = require('./certificatePricing');
 const { certificatePricing } = require('./certificatePayments');
+const { ITEM_JOINS, ITEM_NAME_SQL, PENDING_SQL } = require('./certificateData');
 const { certificatePrices, moneyOf } = require('./itemMoney');
 const { getTenantSetting } = require('./tenantSettings');
 
@@ -91,8 +92,8 @@ async function clientMoney(db, { tenantId, subscriberId }) {
   const pricing = await certificatePricing(db, tenantId);
   const agreedCertificates = await certificatePrices(db, { tenantId, subscriberIds: [subscriberId] });
   const [requests] = await db.query(
-    `SELECT id, course_id, type, status, price, paid_amount, currency, nationality FROM certificate_requests
-      WHERE tenant_id=? AND subscriber_id=? ORDER BY requested_at DESC`, [tenantId, subscriberId]);
+    `SELECT cr.id, cr.course_id, cr.bundle_id, cr.type, cr.status, cr.price, cr.paid_amount, cr.currency, cr.nationality, ${ITEM_NAME_SQL} AS title, ${PENDING_SQL} AS pending
+       FROM certificate_requests cr ${ITEM_JOINS} WHERE cr.tenant_id=? AND cr.subscriber_id=? ORDER BY cr.requested_at DESC`, [tenantId, subscriberId]);
   const certificates = requests.map(request => {
     const currency = String(request.currency || 'EGP').toUpperCase();
     const shape = { ...request, currency };
@@ -107,6 +108,9 @@ async function clientMoney(db, { tenantId, subscriberId }) {
       list: certificateDue(pricing, { ...shape, price: 0 }),
       agreed,
       source: certificateSource(pricing, shape, own),
+      bundleId: request.bundle_id || null,
+      title: request.title || null,
+      pending: Number(request.pending) || 0,
       paid: Number(request.paid_amount) || 0,
       remaining: agreed > 0 ? remainingOf(agreed, request.paid_amount) : null,
     };

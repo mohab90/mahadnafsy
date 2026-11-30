@@ -456,6 +456,7 @@ function mapSubscriber(r) {
       adminNote: cr.admin_note || cr.adminNote || null,
       issuedAt: cr.issued_at || cr.issuedAt || null,
       courseTitle: cr.c_title || cr.courseTitle || null,
+      pendingAmount: Number(cr.pending_amount) || 0,
     })),
   };
 }

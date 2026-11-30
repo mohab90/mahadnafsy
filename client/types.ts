@@ -205,6 +205,8 @@ export interface ExtraCertificateRequest {
   issuedAt?: string;
   note?: string;
   adminNote?: string;
+  courseTitle?: string | null;
+  pendingAmount?: number;
 }
 
 export interface PaymentRecord {

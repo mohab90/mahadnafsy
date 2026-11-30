@@ -26,7 +26,7 @@ const { actorName, logClientEvent } = require('../lib/clientHistory');
 const { sanitize } = require('../lib/helpers');
 const { checkArabicName, checkEnglishName, checkNationalId } = require('../lib/bookingIdentity');
 const { dateOnlyInTimeZone } = require('../lib/dates');
-const { DATES_JOIN, NEEDS_DATA, datesOfItem, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates } = require('../lib/certificateData');
+const { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, datesOfItem, itemIdOfRequest, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates } = require('../lib/certificateData');
 const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { logFinancialAudit } = require('../lib/finance');
 const { writeAuditEvent } = require('../lib/auditTrail');
@@ -177,9 +177,9 @@ const SHIPPING_STATES = { shipped: ['SHIPPED'], delivered: ['DELIVERED'], return
 const SHIPPING_SHEET_SQL = `
   SELECT 'request' AS kind, cr.id, cr.status, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at, cr.requested_at AS opened_at,
          cr.name_en, cr.name_ar, s.name AS subscriber_name, s.phone AS subscriber_phone, s.name_en AS client_name_en,
-         COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cr.item_title) AS course_title
+         ${ITEM_NAME_SQL} AS course_title
     FROM certificate_requests cr LEFT JOIN subscribers s ON s.id=cr.subscriber_id AND s.tenant_id=cr.tenant_id
-    LEFT JOIN courses c ON c.id=cr.course_id AND c.tenant_id=cr.tenant_id LEFT JOIN bundles b ON b.id=cr.bundle_id AND b.tenant_id=cr.tenant_id
+    ${ITEM_JOINS}
    WHERE cr.tenant_id=?
   UNION ALL
   SELECT 'institute' AS kind, cc.id, cc.delivery_status, cc.shipping_address, cc.shipping_governorate, cc.shipped_at, cc.delivered_at, cc.completed_at,
@@ -301,8 +301,8 @@ function pagedCertificateSearch(query) {
   const q = String(query.q || '').trim().slice(0, 80);
   if (q) {
     const like = `%${q.replace(/[%_]/g, ch => `\\${ch}`)}%`;
-    where.push("(s.name LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ? OR cr.name_ar LIKE ? OR cr.name_en LIKE ? OR s.name_en LIKE ? OR COALESCE(NULLIF(c.title_ar, ''), c.title) LIKE ?)");
-    params.push(like, like, like, like, like, like, like);
+    where.push("(s.name LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ? OR cr.name_ar LIKE ? OR cr.name_en LIKE ? OR s.name_en LIKE ? OR COALESCE(NULLIF(c.title_ar, ''), c.title) LIKE ? OR b.title LIKE ?)");
+    params.push(like, like, like, like, like, like, like, like);
   }
   // 25 Nov 2026, «لما اعمل فلتر كل انواع الشهادات اقدر اعمل اكتر من واحدة مع بعض»: `types=A,B` is any of them (`type` is the one-type form screens sent before).
   const types = [...new Set(String(query.types ?? query.type ?? '').toUpperCase().split(',').map(item => item.replace(/[^A-Z0-9_]/g, '')).filter(Boolean))].slice(0, 30);
@@ -328,7 +328,7 @@ function finishedPaying(tenantId, scope, scopeParams) {
   // keyed by the era's clauses as well: «old» and «new» carry the same date and differ only in the comparison
   return cached(`figures:cert-finished:${tenantId}:${JSON.stringify(scope)}:${JSON.stringify(scopeParams)}`, 60_000, async () => {
     const [feeRows] = await pool.query(
-      `SELECT cr.id, cr.subscriber_id, COALESCE(cr.course_id, cr.bundle_id) AS item_id FROM certificate_requests cr WHERE cr.tenant_id = ? ${scope.map(clause => `AND ${clause} `).join('')}AND ${FEE_DONE}`, [tenantId, ...scopeParams]);
+      `SELECT cr.id, cr.subscriber_id, ${ITEM_ID_SQL} AS item_id FROM certificate_requests cr WHERE cr.tenant_id = ? ${scope.map(clause => `AND ${clause} `).join('')}AND ${FEE_DONE}`, [tenantId, ...scopeParams]);
     const balances = new Map();
     const both = [];
     for (const row of feeRows) {
@@ -408,7 +408,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
     const extraParams = paged ? [...era.params, ...search.params] : [];
     let offset = 0; let paging = null;
     if (paged) {
-      const joins = "FROM certificate_requests cr LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id=cr.tenant_id AND s.deleted_at IS NULL LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id=cr.tenant_id AND c.deleted_at IS NULL";
+      const joins = "FROM certificate_requests cr LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id=cr.tenant_id AND s.deleted_at IS NULL LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id=cr.tenant_id LEFT JOIN bundles b ON b.id = cr.bundle_id AND b.tenant_id=cr.tenant_id";
       const scope = ['cr.tenant_id=?', ...era.where]; const scopeParams = [req.tenantId, ...era.params];
       const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${joins} WHERE ${[...scope, ...search.where].join(' AND ')}`, [...scopeParams, ...search.params]);
       const [byStatus] = await pool.query(`SELECT cr.status, COUNT(*) AS n ${joins} WHERE ${scope.join(' AND ')} GROUP BY cr.status`, scopeParams);
@@ -446,30 +446,20 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
                        (SELECT MAX(e.completed_at) FROM enrollments e
                          WHERE e.tenant_id=cr.tenant_id AND e.subscriber_id=cr.subscriber_id AND e.course_id=cr.course_id)) AS suggested_end,
               COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner_name,
-              -- The course this certificate is for: its own, else the track it was paid on, else what its payment names (the requests a payment opened carried none).
-              COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cr.item_title, lp.item_course_title) AS course_title,
-              COALESCE(cr.course_id, cr.bundle_id, lp.item_id) AS item_id,
+              -- The course this certificate is for (lib/certificateData.js, the one reading of it).
+              ${ITEM_NAME_SQL} AS course_title,
+              ${ITEM_ID_SQL} AS item_id,
+              ${PENDING_SQL} AS pending_amount,
               (SELECT MAX(p.payment_method) FROM payments p
                 WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id
                   AND p.status='paid' AND p.deleted_at IS NULL) AS linked_method,
               ${PAY_STATE_SQL} AS pay_state
          FROM certificate_requests cr
          LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id=cr.tenant_id AND s.deleted_at IS NULL
-         LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id=cr.tenant_id AND c.deleted_at IS NULL
-         LEFT JOIN bundles b ON b.id = cr.bundle_id AND b.tenant_id=cr.tenant_id
+         ${ITEM_JOINS}
          ${DATES_JOIN}
-         LEFT JOIN (
-           SELECT p.certificate_request_id, p.tenant_id, COALESCE(MAX(p.course_id), MAX(p.bundle_id)) AS item_id,
-                  COALESCE(MAX(NULLIF(c2.title_ar, '')), MAX(c2.title), MAX(b2.title), MAX(NULLIF(p.item_title, ''))) AS item_course_title
-             FROM payments p
-             LEFT JOIN courses c2 ON c2.id = p.course_id AND c2.tenant_id = p.tenant_id
-             LEFT JOIN bundles b2 ON b2.id = p.bundle_id AND b2.tenant_id = p.tenant_id
-            WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.certificate_request_id IS NOT NULL
-              AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL OR NULLIF(p.item_title, '') IS NOT NULL)
-            GROUP BY p.certificate_request_id, p.tenant_id
-         ) lp ON lp.certificate_request_id = cr.id AND lp.tenant_id = cr.tenant_id
         WHERE cr.tenant_id=?${req.query.subscriber_id ? ' AND cr.subscriber_id=?' : ''}${extraWhere.length ? ` AND ${extraWhere.join(' AND ')}` : ''}
-        ORDER BY ${paged ? 'MAX(cr.requested_at) OVER (PARTITION BY COALESCE(cr.subscriber_id, cr.id)) DESC, COALESCE(cr.subscriber_id, cr.id), ' : ''}cr.requested_at DESC LIMIT ? OFFSET ?`, [req.tenantId, req.tenantId, ...(req.query.subscriber_id ? [String(req.query.subscriber_id)] : []), ...extraParams, limit, offset]);
+        ORDER BY ${paged ? 'MAX(cr.requested_at) OVER (PARTITION BY COALESCE(cr.subscriber_id, cr.id)) DESC, COALESCE(cr.subscriber_id, cr.id), ' : ''}cr.requested_at DESC LIMIT ? OFFSET ?`, [req.tenantId, ...(req.query.subscriber_id ? [String(req.query.subscriber_id)] : []), ...extraParams, limit, offset]);
     const pricing = await loadPricing(req.tenantId);
     const agreedPrices = await certificatePrices(pool, { tenantId: req.tenantId, subscriberIds: req.query.subscriber_id ? [String(req.query.subscriber_id)] : (paged ? [...new Set(rows.map(row => row.subscriber_id).filter(Boolean))] : null) });
     // «الكورس اتدفع ✓/✗»: on the newest 300 requests (a figure each costs a few queries), measured the way the clients' tables measure the course.
@@ -528,6 +518,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         due: due > 0 ? due : null,
         priceSource: certificateSource(pricing, { type: row.type, currency: row.currency, nationality: row.nationality, price }, agreed),
         paid,
+        pending: Number(row.pending_amount) || 0,
         remaining: due > 0 ? Math.max(0, due - paid) : null,
         complete: due > 0 && paid >= due,
         // The certificate's own fee, apart from the course: ✓ when the whole of it is in.
@@ -681,6 +672,7 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
     let repriceFor;
     let priceTyped;
     let priceFromList = false;
+    let movedTo = null;
     const pricingNow = await loadPricing(req.tenantId);
     const agreedNow = (await certificatePrices(conn, { tenantId: req.tenantId, subscriberIds: [request.subscriber_id] })).get(String(request.id)) || 0;
     const dueNow = certificateDue(pricingNow, request, agreedNow);
@@ -726,8 +718,14 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
       }
     }
     if (b.courseId !== undefined) {
-      const courseId = String(b.courseId || '').trim() || null;
-      if (courseId !== (request.course_id || null)) { sets.push('course_id=?'); params.push(courseId); changed.push('الكورس'); }
+      // A course or a track («bundle:<id>», or its bare id as the lists answer it). What the request is already for — its own, or the one its payment names — is no change:
+      // a track's id sent back was written into course_id, a foreign key to courses, and the save failed (1 Dec 2026).
+      const typed = String(b.courseId || '').trim().replace(/^bundle:/, '') || null;
+      if (typed !== (request.course_id || request.bundle_id || null) && typed !== await itemIdOfRequest(conn, { tenantId: req.tenantId, requestId: request.id })) {
+        const [[track]] = typed ? await conn.query('SELECT id FROM bundles WHERE id=? AND tenant_id=? LIMIT 1', [typed, req.tenantId]) : [[null]];
+        movedTo = track ? { courseId: null, bundleId: track.id } : { courseId: typed, bundleId: null };
+        sets.push('course_id=?', 'bundle_id=?'); params.push(movedTo.courseId, movedTo.bundleId); changed.push('الكورس');
+      }
     }
     for (const [key, column, label] of [['price', 'price', 'السعر'], ['paidAmount', 'paid_amount', 'المدفوع']]) {
       if (b[key] === undefined || b[key] === '') continue;
@@ -758,9 +756,9 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
     }
     if (!sets.length && priceTyped === undefined) { await conn.rollback(); return res.json({ ok: true, changed: [] }); }
     // The request moved to another course: the dates typed for it go with it, unless that course has its own.
-    if (changed.includes('الكورس') && !request.bundle_id) {
+    if (movedTo) {
       const was = await datesOfItem(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId: itemOfRequest(request) });
-      const itemId = String(b.courseId || '').trim() || request.id;
+      const itemId = movedTo.bundleId || movedTo.courseId || request.id;
       const now = await datesOfItem(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId });
       await setItemDates(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId, start: now.start || was.start, end: now.end || was.end, actor: actorName(req) });
     }
@@ -985,7 +983,7 @@ router.patch('/api/admin/certificate-requests/:id',
     }
     // The work starts only when the client has paid 90% of the COURSE (the agreed price; the certificate's fee is separate).
     if (PRE_START_STATUSES.has(currentStatus) && STARTS_THE_WORK.has(normalizedStatus)) {
-      const share = await courseShareFor(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, courseId: request.course_id || request.bundle_id });
+      const share = await courseShareFor(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, courseId: await itemIdOfRequest(conn, { tenantId: req.tenantId, requestId: request.id }) });
       if (!share.known || !share.met) {
         await conn.rollback();
         conn.release();
@@ -1102,10 +1100,10 @@ router.patch('/api/admin/certificate-requests/:id',
       setImmediate(async () => {
         try {
           const [[row]] = await pool.query(
-            `SELECT s.name, s.email, s.phone, COALESCE(c.title, cr.item_title) AS course_title
+            `SELECT s.name, s.email, s.phone, ${ITEM_NAME_SQL} AS course_title
              FROM certificate_requests cr
              LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id=cr.tenant_id
-             LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id=cr.tenant_id
+             ${ITEM_JOINS}
              WHERE cr.id=? AND cr.tenant_id=? LIMIT 1`, [req.params.id, req.tenantId]);
           if (row?.email || row?.phone) {
             require('../lib/lifecycle').trigger(

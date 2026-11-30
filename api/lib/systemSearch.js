@@ -12,6 +12,7 @@
 // finds «أحمد», and a phone needs three digits, matched with or without its 0.
 
 const { pool } = require('./db');
+const { ITEM_JOINS, ITEM_NAME_SQL } = require('./certificateData');
 const { hasPermission } = require('../constants/permissions');
 const { financialScopeClause, resolveFinancialScope } = require('./financialScope');
 const { leadScope } = require('./leadAccess');
@@ -168,10 +169,10 @@ async function searchSystem(req, rawQuery, db = pool) {
         [tenantId, like]),
       db.query(
         `SELECT cr.id, cr.status, cr.name_ar, cr.name_en, s.id AS subscriber_id, s.client_code, s.name,
-                COALESCE(NULLIF(c.title_ar, ''), c.title, cr.item_title) AS course_title
+                ${ITEM_NAME_SQL} AS course_title
            FROM certificate_requests cr
            LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id = cr.tenant_id AND s.deleted_at IS NULL
-           LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id = cr.tenant_id
+           ${ITEM_JOINS}
           WHERE cr.tenant_id = ?
             AND (${foldedSql('cr.name_ar')} LIKE ? OR LOWER(COALESCE(cr.name_en, '')) LIKE ? OR COALESCE(cr.id_number, '') LIKE ?)
           ORDER BY cr.requested_at DESC LIMIT ${PER_KIND}`,

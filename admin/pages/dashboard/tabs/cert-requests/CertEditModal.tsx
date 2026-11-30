@@ -3,6 +3,7 @@ import type React from 'react';
 import { Pencil } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import type { Course } from '../../../../types';
+import { useSiteData } from '../../../../context/SiteDataContext';
 import { NATIONALITIES, type CertRow, type EditDraft } from './certRequestModel';
 
 const input = 'mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm';
@@ -20,6 +21,7 @@ type Props = {
 };
 
 export function CertEditModal({ row, draft: d, onDraft, onClose, onSave, saving, types, courses, parties }: Props) {
+  const { bundles } = useSiteData();
   const set = (key: keyof EditDraft) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     onDraft({ ...d, [key]: event.target.value });
   return (
@@ -44,6 +46,7 @@ export function CertEditModal({ row, draft: d, onDraft, onClose, onSave, saving,
         <label>الكورس
           <select value={d.courseId} onChange={set('courseId')} className={input}>
             <option value="">—</option>
+            {bundles.map(bundle => <option key={bundle.id} value={bundle.id}>مسار: {bundle.title}</option>)}
             {courses.map(course => <option key={course.id} value={course.id}>{course.titleAr || course.title}</option>)}
           </select>
         </label>

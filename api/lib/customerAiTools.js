@@ -13,6 +13,7 @@ const { isRealPhone } = require('./phoneNumber');
 const { normalizePhone } = require('./helpers');
 const { getTenantSetting } = require('./tenantSettings');
 const { cairoToday } = require('./dates');
+const { ITEM_JOINS, ITEM_NAME_SQL } = require('./certificateData');
 
 const CURRENCY_NAME = { EGP: 'جنيه', SAR: 'ريال', USD: 'دولار' };
 const BRANCH_LABEL = { DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع' };
@@ -151,10 +152,11 @@ function buildCustomerTools(ctx, { db = pool, today = cairoToday() } = {}) {
         const [payments] = await db.query(
           `SELECT date, amount, currency, status, item_title, payment_type FROM payments WHERE tenant_id = ? AND subscriber_id = ? AND deleted_at IS NULL ORDER BY date DESC, created_at DESC LIMIT 20`, [tenantId, subscriber.id]);
         const [issued] = await db.query(
-          `SELECT cc.certificate_code, cc.completed_at, COALESCE(NULLIF(c.title_ar, ''), c.title, cc.item_title) AS course FROM course_completions cc LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id = cc.tenant_id
+          `SELECT cc.certificate_code, cc.completed_at, COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title) AS course FROM course_completions cc LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id = cc.tenant_id
+             LEFT JOIN bundles b ON b.id = cc.course_id AND b.tenant_id = cc.tenant_id
             WHERE cc.tenant_id = ? AND cc.subscriber_id = ? AND cc.status = 'active' ORDER BY cc.completed_at DESC LIMIT 10`, [tenantId, subscriber.id]);
         const [requested] = await db.query(
-          `SELECT cr.status, cr.type, cr.requested_at, COALESCE(NULLIF(c.title_ar, ''), c.title, cr.item_title) AS course FROM certificate_requests cr LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id = cr.tenant_id
+          `SELECT cr.status, cr.type, cr.requested_at, ${ITEM_NAME_SQL} AS course FROM certificate_requests cr ${ITEM_JOINS}
             WHERE cr.tenant_id = ? AND cr.subscriber_id = ? ORDER BY cr.requested_at DESC LIMIT 10`, [tenantId, subscriber.id]);
         const [[tickets]] = await db.query(
           `SELECT COUNT(*) AS n FROM support_tickets WHERE tenant_id = ? AND subscriber_id = ? AND deleted_at IS NULL AND raised_by_staff = 0 AND status IN ('open','in_progress')`, [tenantId, subscriber.id]);

@@ -100,6 +100,8 @@ export function UnifiedClientSubscriberPaymentsPanel({
   canCorrectPayments = false,
   onPaymentsChanged = () => {},
 }: UnifiedClientSubscriberPaymentsPanelProps) {
+  // What a payment is for: its stored name (a certificate's comes named from the server), else its course, else its track — a track's payment showed none.
+  const paymentItem = (p: PaymentHistoryEntry) => p.itemTitle || courses.find(c => c.id === p.courseId)?.title || bundles.find(b => b.id === p.bundleId)?.title || '';
   const awaitingCount = subHistory.filter(payment => payment.status === 'pending').length;
   const [correcting, setCorrecting] = React.useState<{ payment: PaymentHistoryEntry; mode: 'edit' | 'void' } | null>(null);
   // «طلب استرداد جديد» from the client's own file (16 Nov 2026 full test: the file had no way to ask for a refund).
@@ -213,7 +215,7 @@ export function UnifiedClientSubscriberPaymentsPanel({
                     {p.isInstallment === true && <span className="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">💳 قسط</span>}
                     {p.isInstallment === false && <span className="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">🆕 حجز</span>}
                   </div>
-                  {(p.itemTitle || p.courseId) && <p className="text-xs text-gray-500 truncate">{p.itemTitle || courses.find(c => c.id === p.courseId)?.title || p.courseId}</p>}
+                  {(paymentItem(p) || p.courseId) && <p className="text-xs text-gray-500 truncate">{paymentItem(p) || p.courseId}</p>}
                   <div className="flex items-center gap-2 flex-wrap text-[10px] text-gray-400">
                     {p.paymentMethod && <span className="bg-gray-100 px-1.5 py-0.5 rounded">{p.paymentMethod}</span>}
                     {p.staffName && <span className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded">بواسطة: {p.staffName}</span>}
@@ -231,7 +233,7 @@ export function UnifiedClientSubscriberPaymentsPanel({
                     title="طباعة إيصال"
                     onClick={() => {
                       // Straight from the button, one 80 mm slip (lib/printReceipt.ts).
-                      const courseName = p.itemTitle || courses.find(c => c.id === p.courseId)?.title || '';
+                      const courseName = paymentItem(p);
                       printReceipt({
                         institute: 'معهد الدراسات النفسية', title: 'إيصال دفع', date: cairoDay(p.at) || '',
                         sections: [

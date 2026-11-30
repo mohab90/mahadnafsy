@@ -258,6 +258,13 @@ export interface ExtraCertificateRequest {
   issuedAt?: string;
   note?: string;
   adminNote?: string;
+  /** What it is for, named by the server (api/lib/certificateData.js): a track has no courseId. */
+  bundleId?: string;
+  courseTitle?: string;
+  courseStartDate?: string;
+  courseEndDate?: string;
+  /** Recorded on it and waiting for the accounts' confirmation — not in paidAmount yet. */
+  pendingAmount?: number;
 }
 
 export interface PaymentRecord {

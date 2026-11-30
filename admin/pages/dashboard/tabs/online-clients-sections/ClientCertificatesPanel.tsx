@@ -12,7 +12,7 @@ import { useCertificateCatalog } from '../../../../lib/certificateCatalog';
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type Cert = {
   id: string; type: string; courseId: string | null; courseTitle: string | null; customName: string | null; nameAr: string | null; nameEn: string | null;
-  nationality: string | null; idNumber: string | null; status: string; price: number | null; paid: number; currency: string;
+  nationality: string | null; idNumber: string | null; status: string; price: number | null; paid: number; pending?: number; currency: string;
 };
 
 const GROUPS: [string, string][] = [['egyptian', 'مصري'], ['non_egyptian_egypt', 'أجنبي مقيم في مصر'], ['saudi_resident', 'مقيم في السعودية'], ['international', 'دولي']];
@@ -31,7 +31,7 @@ const call = async (url: string, method: string, body?: unknown) => {
 };
 
 export const ClientCertificatesPanel: React.FC<{ subscriberId: string; notify: NotifyFn; onChanged?: () => void }> = ({ subscriberId, notify, onChanged }) => {
-  const { courses } = useSiteData();
+  const { courses, bundles } = useSiteData();
   const { types } = useCertificateCatalog();
   const [rows, setRows] = useState<Cert[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,6 +96,7 @@ export const ClientCertificatesPanel: React.FC<{ subscriberId: string; notify: N
                 <div className="font-bold text-gray-800">{types.find(t => t.key === cert.type)?.label || cert.customName || cert.type}{cert.courseTitle ? ` — ${cert.courseTitle}` : ''}</div>
                 <div className="text-[11px] text-gray-500">
                   {STATUS_AR[cert.status] || cert.status} · {cert.price != null ? `${cert.price.toLocaleString('ar-EG-u-nu-latn')} ${cert.currency}` : 'بدون سعر'} · مدفوع {cert.paid.toLocaleString('ar-EG-u-nu-latn')}
+                  {cert.pending ? ` · مستني تأكيد الحسابات ${cert.pending.toLocaleString('ar-EG-u-nu-latn')}` : ''}
                 </div>
               </div>
               <div className="flex gap-1.5">
@@ -111,7 +112,8 @@ export const ClientCertificatesPanel: React.FC<{ subscriberId: string; notify: N
               <select className={field} value={draft.type} onChange={e => setDraft(v => ({ ...v, type: e.target.value }))}>{types.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}</select></label>
             <label className="block text-xs font-bold text-gray-600">الكورس
               <select className={field} value={draft.courseId} onChange={e => setDraft(v => ({ ...v, courseId: e.target.value }))}>
-                <option value="">— بدون كورس —</option>{courses.map(course => <option key={course.id} value={course.id}>{course.titleAr || course.title}</option>)}</select></label>
+                <option value="">— بدون كورس —</option>
+                {bundles.map(bundle => <option key={bundle.id} value={bundle.id}>مسار: {bundle.title}</option>)}{courses.map(course => <option key={course.id} value={course.id}>{course.titleAr || course.title}</option>)}</select></label>
             <label className="block text-xs font-bold text-gray-600">المجموعة (بتحدد قائمة الأسعار)
               <select className={field} value={draft.nationality} onChange={e => setDraft(v => ({ ...v, nationality: e.target.value }))}>
                 <option value="">—</option>{GROUPS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>

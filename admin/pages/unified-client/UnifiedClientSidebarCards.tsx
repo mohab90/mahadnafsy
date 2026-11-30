@@ -5,6 +5,7 @@ import type { SettlementCurrency } from '../../lib/branchCurrency';
 import { moneyItemsOf, moneyLineTitle } from '../../lib/agreedPrice';
 import { branchLabels, clientStanding, normBranchKey, statusLabels } from './constants';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
+import { CertificateItem } from './CertificateItem';
 import { toDialable } from '../../lib/whatsappLink';
 import { normalizeInterestLevel } from '../dashboard/tabs/leadUtils';
 import { CAIRO_TIME_ZONE, cairoDay } from '../../../shared/cairoDate';
@@ -263,7 +264,10 @@ export function UnifiedClientSidebarCertificatesCard({
         })}
         {extraRequests.map(req => (
           <div key={req.id} className="flex items-center justify-between gap-2 bg-gray-50 rounded-xl px-2.5 py-2 border border-gray-100">
-            <span className="text-xs text-gray-700 truncate">{certCatalog.label(req.type, req.customName)}</span>
+            <span className="min-w-0 text-xs text-gray-700">
+              <span className="block truncate">{certCatalog.label(req.type, req.customName)}</span>
+              <CertificateItem request={req} />
+            </span>
             <span className={`text-[10px] font-bold flex-shrink-0 ${req.status === 'issued' ? 'text-emerald-600' : req.status === 'paid' ? 'text-blue-600' : 'text-amber-600'}`}>
               {req.status === 'issued' ? '\u0635\u062f\u0631\u062a' : req.status === 'paid' ? '\u0645\u062f\u0641\u0648\u0639\u0629' : '\u0645\u0639\u0644\u0642\u0629'}
             </span>

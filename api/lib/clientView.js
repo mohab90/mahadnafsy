@@ -14,6 +14,7 @@ const { pool } = require('./db');
 const { certificateDue, certificateSource } = require('./certificatePricing');
 const { certificatePrices } = require('./itemMoney');
 const { certificatePricing } = require('./certificatePayments');
+const { DATES_JOIN, ITEM_JOINS, ITEM_NAME_SQL, PENDING_SQL } = require('./certificateData');
 const { safeIsoString, safeDateOnly } = require('./dates');
 const { resolvePaymentExecutors } = require('./paymentExecutor');
 
@@ -55,12 +56,16 @@ async function loadHoldings(tenantId, subscriberIds, db = pool) {
 async function loadCertificateRequests(tenantId, subscriberIds, db = pool) {
   if (!subscriberIds.length) return {};
   const [rows] = await db.query(
-    `SELECT id, subscriber_id, course_id, type, custom_name, name_ar, name_en,
-            nationality, id_number, status, price, paid_amount, currency, note,
-            admin_note, requested_at, issued_at
-     FROM certificate_requests
-     WHERE tenant_id=? AND subscriber_id IN (${subscriberIds.map(() => '?').join(',')})
-     ORDER BY requested_at DESC`,
+    `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.bundle_id, cr.type, cr.custom_name, cr.name_ar, COALESCE(s.name_en, cr.name_en) AS name_en,
+            cr.nationality, COALESCE(s.national_id, cr.id_number) AS id_number, cr.status, cr.price, cr.paid_amount, cr.currency, cr.note,
+            cr.admin_note, cr.requested_at, cr.issued_at, ${ITEM_NAME_SQL} AS course_title, ${PENDING_SQL} AS pending_amount,
+            DATE_FORMAT(ccd.start_date, '%Y-%m-%d') AS course_start, DATE_FORMAT(ccd.end_date, '%Y-%m-%d') AS course_end
+     FROM certificate_requests cr
+     LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id = cr.tenant_id
+     ${ITEM_JOINS}
+     ${DATES_JOIN}
+     WHERE cr.tenant_id=? AND cr.subscriber_id IN (${subscriberIds.map(() => '?').join(',')})
+     ORDER BY cr.requested_at DESC`,
     [tenantId, ...subscriberIds]
   );
   const pricing = await certificatePricing(db, tenantId);
@@ -84,6 +89,12 @@ async function loadCertificateRequests(tenantId, subscriberIds, db = pool) {
       issuedAt: safeIsoString(request.issued_at) || undefined,
       note: request.note || undefined,
       adminNote: request.admin_note || undefined,
+      // What it is for (a track has no courseId), its dates, and the money recorded on it that the accounts have not confirmed yet.
+      ...(request.bundle_id ? { bundleId: String(request.bundle_id) } : {}),
+      ...(request.course_title ? { courseTitle: request.course_title } : {}),
+      ...(request.course_start ? { courseStartDate: request.course_start } : {}),
+      ...(request.course_end ? { courseEndDate: request.course_end } : {}),
+      ...(Number(request.pending_amount) > 0 ? { pendingAmount: Number(request.pending_amount) } : {}),
     });
     return bySubscriber;
   }, {});
@@ -93,7 +104,7 @@ const PAYMENT_COLUMNS = {
   full: 'id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method, transaction_id, is_installment, course_expected, `date`, note, '
     + 'status, staff_id, staff_name, from_account, sender_name, source, item_title, cert_type, certificate_request_id, branch',
   slim: 'id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method, transaction_id, is_installment, course_expected, `date`, note, '
-    + 'status, staff_id, staff_name, from_account, sender_name, source, item_title',
+    + 'status, staff_id, staff_name, from_account, sender_name, source, item_title, certificate_request_id',
 };
 
 /**
@@ -112,6 +123,11 @@ async function loadPayments(tenantId, subscriberIds, { shape = 'full', staffName
      ORDER BY \`date\` ASC`,
     [tenantId, ...subscriberIds]
   );
+  // A payment made on a certificate request by the request alone names no course: it is the certificate's (lib/certificateData.js).
+  const unnamed = rows.filter(row => row.certificate_request_id && !row.course_id && !row.bundle_id && !row.item_title).map(row => row.certificate_request_id);
+  const [named] = unnamed.length
+    ? await db.query(`SELECT cr.id, ${ITEM_NAME_SQL} AS title FROM certificate_requests cr ${ITEM_JOINS} WHERE cr.tenant_id=? AND cr.id IN (?)`, [tenantId, unnamed]) : [[]];
+  const titleOfRequest = new Map(named.map(row => [String(row.id), row.title]));
   const executors = staffName === 'executor' ? await resolvePaymentExecutors(db, tenantId, rows) : new Map();
   return rows.reduce((bySubscriber, p) => {
     const payment = {
@@ -133,7 +149,7 @@ async function loadPayments(tenantId, subscriberIds, { shape = 'full', staffName
       fromAccountNumber: p.from_account || null,
       senderName: p.sender_name || null,
       source: p.source || null,
-      itemTitle: p.item_title || null,
+      itemTitle: p.item_title || titleOfRequest.get(String(p.certificate_request_id)) || null,
       certType: p.cert_type || null,
       certId: p.certificate_request_id || null,
       branch: p.branch || null,

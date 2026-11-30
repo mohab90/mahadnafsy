@@ -2,7 +2,7 @@
 // for a new course booking, the instalment's course, the course being completed into a track.
 import { formatMoney } from '../../lib/catalogPricing';
 import { CertificateDetailsFields } from './CertificateDetailsFields';
-import { certificateTypesToBook } from '../../lib/certificateCatalog';
+import { certificateItemKey, certificateTypesToBook } from '../../lib/certificateCatalog';
 import { priceIn } from '../../lib/extraItemsCatalog';
 import type { PaymentDraft } from './paymentDraft';
 import type { PaymentModalModel } from './usePaymentModalModel';
@@ -18,7 +18,7 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
   // the requests already open (for this course, or all of them before a course is chosen).
   const newCert = d.bookingType !== 'installment';
   const typesToBook = certificateTypesToBook(certCatalog.types, certRequests, d.courseId);
-  const openRequests = newCert ? [] : certRequests.filter(r => !d.courseId || r.courseId === d.courseId);
+  const openRequests = newCert ? [] : certRequests.filter(r => !d.courseId || !certificateItemKey(r) || certificateItemKey(r) === d.courseId);
   // A type picked before the course stays picked only while the new course does not already have it.
   const keepCertType = (courseId: string) => (newCert && d.certType && !certificateTypesToBook(certCatalog.types, certRequests, courseId).some(t => t.key === d.certType) ? { certType: '' } : {});
   return (
@@ -251,7 +251,8 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
                           className={`w-full flex items-center justify-between rounded-xl px-3 py-2 border-2 text-right transition ${isSel ? 'border-red-500 bg-red-50' : 'border-gray-200 bg-white hover:border-red-300'}`}
                         >
                           <div className="text-right">
-                            <p className={`text-sm font-bold ${isSel ? 'text-red-800' : 'text-gray-800'}`}>🏅 {certLabel}</p>
+                            <p className={`text-sm font-bold ${isSel ? 'text-red-800' : 'text-gray-800'}`}>🏅 {certLabel}{r.courseTitle ? ` — ${r.courseTitle}` : ''}</p>
+                            {!!r.pendingAmount && <p className="text-[11px] font-bold text-amber-700">⏳ عليها {r.pendingAmount.toLocaleString('ar-EG-u-nu-latn')} متسجلة ومستنية تأكيد الحسابات</p>}
                             {certPx > 0 && (
                               <p className="text-[11px] text-gray-500">
                                 {r.status === 'paid' ? <span className="text-green-600 font-semibold">✅ مدفوعة</span> : <>

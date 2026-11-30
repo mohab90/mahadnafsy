@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Award, Ban, Download, Eye, PencilLine, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { CertDataModal, type CertDataRow } from '../dashboard/tabs/CertDataModal';
+import { CertificateItem, CertificatePending } from './CertificateItem';
 import type { Course, ExtraCertificateRequest, SubscriberCertificate, SubscriberItem } from '../../types';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { cairoStamp } from '../../../shared/cairoDate';
@@ -148,12 +149,15 @@ export function UnifiedClientCertificatesPanel({
             return (
               <div key={request.id} className={`border rounded-xl p-4 ${extraStatusClass(request.status)}`}>
                 <div className="flex justify-between items-start gap-2">
-                  <p className="font-bold text-sm text-gray-900">{certCatalog.label(request.type, request.customName)}</p>
+                  <div>
+                    <p className="font-bold text-sm text-gray-900">{certCatalog.label(request.type, request.customName)}</p>
+                    <CertificateItem request={request} />
+                  </div>
                   <div className="flex items-center gap-1.5">
                     <button type="button" onClick={() => setEditing({
                       id: request.id, subscriberName: subscriber.name, nameAr: request.nameAr || null, nameEn: request.nameEn || null,
                       idNumber: request.idNumber || null, nationality: request.nationality || null,
-                      courseStartDate: null, courseEndDate: null, suggestedStart: null, suggestedEnd: null,
+                      courseStartDate: request.courseStartDate || null, courseEndDate: request.courseEndDate || null, suggestedStart: null, suggestedEnd: null,
                     })}
                       className="flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-bold text-amber-700 hover:bg-amber-50">
                       <PencilLine size={11} /> تعديل بيانات الشهادة
@@ -165,6 +169,7 @@ export function UnifiedClientCertificatesPanel({
                 </div>
                 <p className="mt-1 text-xs text-gray-700">الاسم على الشهادة: <b>{request.nameAr || '—'}</b>{request.nameEn ? <span dir="ltr" className="mr-2 text-gray-500">{request.nameEn}</span> : <span className="mr-2 text-amber-600">بدون اسم إنجليزي</span>}</p>
                 <p className="text-xs text-gray-400 mt-1">طُلبت في {request.requestedAt}</p>
+                <CertificatePending request={request} />
                 {request.price && request.price > 0 && (
                   <div className="flex items-center gap-3 mt-1 flex-wrap text-xs">
                     <span className="text-gray-600">السعر: <span className="font-bold">{request.price.toLocaleString('ar-EG-u-nu-latn')} {request.currency || 'ج.م'}</span></span>

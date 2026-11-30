@@ -37,6 +37,7 @@ const { CERTIFICATE_FROM, CERTIFICATE_LIVE, CERTIFICATE_SELECT, certificateFacts
 const { verifyCertificate } = require('../lib/certificateVerification');
 const { SYSTEM_SEARCH_PERMISSIONS, searchSystem } = require('../lib/systemSearch');
 const { scalarFields } = require('../lib/inputFields');
+const { ITEM_JOINS, ITEM_NAME_SQL, PENDING_SQL } = require('../lib/certificateData');
 
 // The contact form's subjects that are sales' to answer (client/pages/Contact.tsx).
 const SALES_SUBJECTS = new Map([['courses', 'استفسار عن الدبلومات والبرامج'], ['payment', 'استفسار عن الدفع والأسعار']]);
@@ -1109,10 +1110,9 @@ router.get('/api/me/subscriber', requireAuth, async (req, res) => {
        WHERE p.subscriber_id = ? AND p.tenant_id=? AND p.deleted_at IS NULL
        ORDER BY p.date DESC LIMIT 200`, [sub.id, req.tenantId]),
     pool.query(
-      `SELECT cr.*, c.id AS c_id, COALESCE(c.title, b.title, cr.item_title) AS c_title
+      `SELECT cr.*, c.id AS c_id, ${ITEM_NAME_SQL} AS c_title, ${PENDING_SQL} AS pending_amount
        FROM certificate_requests cr
-       LEFT JOIN courses c ON c.id = cr.course_id
-       LEFT JOIN bundles b ON b.id = cr.bundle_id AND b.tenant_id = cr.tenant_id
+         ${ITEM_JOINS}
        WHERE cr.subscriber_id = ? AND cr.tenant_id=? ORDER BY cr.requested_at DESC`, [sub.id, req.tenantId]),
     // Lecture progress is tracked in the lecture_completions table (POST /api/me/progress),
     // but mapSubscriber historically read it from crm_json (never populated) → progress always 0.

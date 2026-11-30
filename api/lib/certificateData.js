@@ -16,6 +16,28 @@ const ITEM_OF_REQUEST_SQL = 'COALESCE(cr.bundle_id, cr.course_id, cr.id)';
 const itemOfRequest = row => row.bundle_id || row.course_id || row.id;
 const DATES_JOIN = `LEFT JOIN client_course_dates ccd ON ccd.tenant_id = cr.tenant_id AND ccd.subscriber_id = COALESCE(cr.subscriber_id, '') AND ccd.item_id = ${ITEM_OF_REQUEST_SQL}`;
 
+/**
+ * The course or track a certificate is for — its name and its id — over the alias `cr` with ITEM_JOINS: its own, else the name kept when the item was deleted, else what
+ * its first payment names (a request a payment opened carried none, and most of those brought from the sheets carry none). 1 Dec 2026, the owner: «اسم الكورس اللى
+ * محجوز عليه الشهاده مش بيظهر في حساب العميل»: eight places each read it their own way, and half of them knew no track.
+ */
+const ITEM_JOINS = `LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id = cr.tenant_id
+         LEFT JOIN bundles b ON b.id = cr.bundle_id AND b.tenant_id = cr.tenant_id`;
+const firstPayment = (value, where) => `(SELECT ${value} FROM payments rp
+            LEFT JOIN courses rc ON rc.id = rp.course_id AND rc.tenant_id = rp.tenant_id LEFT JOIN bundles rb ON rb.id = rp.bundle_id AND rb.tenant_id = rp.tenant_id
+            WHERE rp.tenant_id = cr.tenant_id AND rp.certificate_request_id = cr.id AND rp.deleted_at IS NULL AND (${where}) ORDER BY rp.created_at, rp.id LIMIT 1)`;
+const ITEM_ID_SQL = `COALESCE(cr.course_id, cr.bundle_id, ${firstPayment('COALESCE(rp.course_id, rp.bundle_id)', 'rp.course_id IS NOT NULL OR rp.bundle_id IS NOT NULL')})`;
+const PAYMENT_NAME = "COALESCE(NULLIF(rc.title_ar, ''), rc.title, rb.title, NULLIF(rp.item_title, ''))";
+const ITEM_NAME_SQL = `COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, NULLIF(cr.item_title, ''), ${firstPayment(PAYMENT_NAME, `${PAYMENT_NAME} IS NOT NULL`)})`;
+/** What was recorded on a certificate and waits for the accounts' confirmation. Not paid yet, and not nothing: it is shown beside what is paid. */
+const PENDING_SQL = `(SELECT COALESCE(SUM(wp.amount), 0) FROM payments wp WHERE wp.tenant_id = cr.tenant_id AND wp.certificate_request_id = cr.id
+            AND wp.deleted_at IS NULL AND wp.status = 'pending' AND UPPER(wp.currency) = UPPER(COALESCE(cr.currency, 'EGP')))`;
+
+async function itemIdOfRequest(db, { tenantId, requestId }) {
+  const [[row]] = await db.query(`SELECT ${ITEM_ID_SQL} AS item_id FROM certificate_requests cr WHERE cr.id = ? AND cr.tenant_id = ? LIMIT 1`, [requestId, tenantId]);
+  return row?.item_id || null;
+}
+
 /** The dates of one item of one client. An empty one is left as it is. */
 async function setItemDates(db, { tenantId, subscriberId, itemId, start = null, end = null, actor = null }) {
   if (!itemId || (!start && !end)) return false;
@@ -59,4 +81,4 @@ function missingCertificateData({ nameEn, idNumber, nationality, start, end }) {
 /** The moves that need the data complete: the three stages of the work, and any move that skips them straight from before the work started. */
 const NEEDS_DATA = new Set(['IN_PROGRESS', 'IN_WAREHOUSE', 'SHIPPED']);
 
-module.exports = { DATES_JOIN, NEEDS_DATA, datesOfItem, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates };
+module.exports = { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, datesOfItem, itemIdOfRequest, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates };

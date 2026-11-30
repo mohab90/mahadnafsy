@@ -42,6 +42,10 @@ export function certificateTypes(map: CertPricingMap): { key: string; label: str
   }));
 }
 
+/** What a request is for, as the payment dialog names it: a course's id, or «bundle:<id>» of a track. */
+export const certificateItemKey = (request: { courseId?: string | null; bundleId?: string | null }): string =>
+  request.bundleId ? `bundle:${request.bundleId}` : request.courseId || '';
+
 /**
  * The types a NEW certificate for this course can be: every one on offer, less a type this client already requested for this same course. A request
  * for another course, or for no course, takes nothing away: «بعض حسابات العملاء لما بنعملهم حجز شهادة ونختار كورس ميبقاش في اختيار الشهادات، ممكن يديني
@@ -49,11 +53,11 @@ export function certificateTypes(map: CertPricingMap): { key: string; label: str
  */
 export function certificateTypesToBook<T extends { key: string }>(
   types: T[],
-  requests: ReadonlyArray<{ type?: string | null; courseId?: string | null }>,
+  requests: ReadonlyArray<{ type?: string | null; courseId?: string | null; bundleId?: string | null }>,
   courseId: string,
 ): T[] {
   if (!courseId) return types;
-  const taken = new Set(requests.filter(request => request.courseId === courseId).map(request => String(request.type || '').toLowerCase()));
+  const taken = new Set(requests.filter(request => certificateItemKey(request) === courseId).map(request => String(request.type || '').toLowerCase()));
   return types.filter(type => !taken.has(type.key.toLowerCase()));
 }
 
