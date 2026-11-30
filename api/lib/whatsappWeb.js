@@ -27,7 +27,7 @@ const baseLogger = require('./logger').child({ module: 'whatsapp-web' });
 const { pool } = require('./db');
 const store = require('./whatsappWebStore');
 const { cairoDayStartUtc } = require('./dates');
-const { useSealedAuthState } = require('./whatsappWebAuthState');
+const { flushed, useSealedAuthState } = require('./whatsappWebAuthState');
 
 const DATA_DIR = process.env.WA_WEB_DATA_DIR
   || (process.env.NODE_ENV === 'production' ? '/var/lib/mahad-api/wa-web' : path.join(__dirname, '..', '.data', 'wa-web'));
@@ -93,7 +93,7 @@ async function claimOwnership() {
     ownerConn = conn;
     // The lock dies with the connection; a dropped connection means another
     // process may now hold it, so this one stops acting as the owner.
-    conn.connection?.on?.('error', () => { ownerConn = null; });
+    conn.connection?.on?.('error', () => { if (ownerConn === conn) dropSessions(); });
     return true;
   } catch (error) {
     if (conn && conn !== ownerConn) conn.release();
@@ -134,6 +134,26 @@ function instanceGuard(req, res, next) {
   });
 }
 
+/**
+ * Not the owner any more: another process may take the lock now, and two connections to one phone knock each other off and write one set of keys twice, so this one
+ * closes its own (the link keys stay). The lock's connection dropping by itself only forgot the ownership and left the sockets open (1 Dec 2026).
+ */
+function dropSessions() {
+  ownerConn = null;
+  for (const session of sessions.values()) { try { session.sock?.end?.(undefined); } catch { /* closing */ } }
+  sessions.clear();
+}
+
+/** The process is stopping: close the connections (never a logout) and let the keys being written reach the disk. */
+async function stopWhatsappWeb() {
+  clearInterval(ownerTimer);
+  dropSessions();
+  await flushed();
+  // What was being decrypted when the socket closed writes its keys a moment later.
+  await new Promise(resolve => setTimeout(resolve, 200));
+  await flushed();
+}
+
 /** Start owning the sessions when possible, and reconnect the linked ones. */
 function startWhatsappWeb() {
   if (process.env.WA_WEB_DISABLED === '1' || ownerTimer) return;
@@ -146,12 +166,8 @@ function startWhatsappWeb() {
       // Kept busy so the server's idle timeout never closes it and the lock with it.
       await ownerConn.query('SELECT 1').catch(() => {
         baseLogger.warn('[wa-web] lost the sessions lock');
-        try { ownerConn.destroy(); } catch { /* already gone */ }
-        ownerConn = null;
-        // Another process may take the lock now; two connections to one phone
-        // knock each other off, so this one closes its own.
-        for (const session of sessions.values()) { try { session.sock?.end?.(undefined); } catch { /* closing */ } }
-        sessions.clear();
+        try { ownerConn?.destroy(); } catch { /* already gone */ }
+        dropSessions();
       });
       return;
     }
@@ -185,7 +201,16 @@ function requireOwner() {
  * Open (or reopen) a rep's session. Without saved link keys this produces a
  * QR code for the rep to scan; with them it reconnects silently.
  */
-async function connect(tenantId, staffId) {
+// One at a time per rep: the boot's reconnect and the rep's own press, seconds apart, each opened a connection on the same keys — WhatsApp ends one of the two
+// («stream errored out») and both write the same ratchets («failed to decrypt message», «transaction failed») (1 Dec 2026).
+const connecting = new Map();
+function connect(tenantId, staffId) {
+  const key = keyOf(tenantId, staffId);
+  if (!connecting.has(key)) connecting.set(key, openSession(tenantId, staffId).finally(() => connecting.delete(key)));
+  return connecting.get(key);
+}
+
+async function openSession(tenantId, staffId) {
   requireOwner();
   const key = keyOf(tenantId, staffId);
   const existing = sessions.get(key);
@@ -207,6 +232,8 @@ async function connect(tenantId, staffId) {
     markOnlineOnConnect: false,
     syncFullHistory: false,
     generateHighQualityLinkPreview: false,
+    // A phone that could not read a message asks for it again: from the database, when it is older than what Baileys keeps in memory (a restart loses that).
+    getMessage: wanted => store.sentText(tenantId, staffId, wanted).catch(() => undefined),
   });
   session.sock = sock;
   const current = () => sessions.get(key) === session && session.sock === sock;
@@ -238,9 +265,9 @@ async function connect(tenantId, staffId) {
       const code = lastDisconnect?.error?.output?.statusCode;
       const linked = Boolean(state.creds?.registered || state.creds?.me);
       session.sock = null;
-      if (code === DisconnectReason.loggedOut || code === DisconnectReason.badSession) {
-        // Unlinked from the phone (or the keys are spoiled): forget them so the
-        // next connect starts a fresh QR instead of failing forever.
+      if (code === DisconnectReason.loggedOut) {
+        // Unlinked from the phone: forget the keys so the next connect starts a fresh QR instead of failing forever. Not on badSession (500): Baileys gives that
+        // code to every stream error it does not know, so one bad moment at WhatsApp erased a rep's link (1 Dec 2026). It reconnects like any other drop.
         fs.rmSync(dir, { recursive: true, force: true });
         session.status = 'logged_out';
         await saveState(tenantId, staffId, { status: 'logged_out', last_error: 'unlinked from the phone' });
@@ -257,7 +284,8 @@ async function connect(tenantId, staffId) {
       // after linking): reconnect, backing off up to a minute.
       session.status = 'reconnecting';
       session.retries += 1;
-      const delay = code === DisconnectReason.restartRequired ? 500 : Math.min(60000, 2000 * 2 ** Math.min(session.retries, 5));
+      const delay = code === DisconnectReason.restartRequired ? 500
+        : Math.min(code === DisconnectReason.badSession ? 10 * 60000 : 60000, 2000 * 2 ** Math.min(session.retries, code === DisconnectReason.badSession ? 9 : 5));
       setTimeout(() => {
         if (sessions.get(key) !== session || session.status !== 'reconnecting' || !isOwner()) return;
         connect(tenantId, staffId).catch(error => baseLogger.warn('[wa-web] reconnect failed', { staffId, error: error.message }));
@@ -431,9 +459,10 @@ const _testing = {
     ownerConn = ownerConn || { query: async () => [[]], destroy() {} };
     sessions.set(keyOf(tenantId, staffId), { tenantId, staffId, sock, status: 'connected', lastSendAt: 0, retries: 0 });
   },
+  useLibrary(stub) { baileys = stub; },
   reset() { sessions.clear(); ownerConn = null; },
 };
 
 module.exports = {
-  WaWebError, waWebMode, instanceGuard, startWhatsappWeb, connect, getState, logout, sendText, sentToday, isOwner, DAILY_LIMIT, _testing,
+  WaWebError, waWebMode, instanceGuard, startWhatsappWeb, stopWhatsappWeb, connect, getState, logout, sendText, sentToday, isOwner, DAILY_LIMIT, _testing,
 };
