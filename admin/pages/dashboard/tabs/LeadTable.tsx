@@ -18,6 +18,7 @@ import { leadSourceLabel } from '../../../../shared/leadSourceLabel';
 import { LeadTableModals, type LeadContactDraft } from './leads/LeadTableModals';
 import { LazySelect } from '../../../components/LazySelect';
 import { useIsMobile } from '../../../hooks/useIsMobile';
+import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { LeadMobileCards } from './leads/LeadMobileCards';
 
 const LEAD_STATUS_CFG = STATUS_CFG;
@@ -63,8 +64,13 @@ type LeadTableProps = {
   paging?: { page: number; pageSize: number; total: number; onPageChange: (page: number) => void; loading?: boolean };
 };
 
-export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, courses, bundles, navigate, updateLead, reloadLeads, deleteLead, salesStaff, isSalesOnly, canManageLeads, onSalesClick, onBook, branchOptions, sources, paging }) => {
+export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, courses, bundles, navigate, updateLead, reloadLeads, deleteLead: removeLead, salesStaff, isSalesOnly, canManageLeads, onSalesClick, onBook, branchOptions, sources, paging }) => {
   const toast = useToast();
+  // One click beside «حجز» deleted the lead for good (30 Nov 2026): every delete of this table asks first.
+  const deleteLead = async (id: string) => {
+    const name = rows.find(row => row.id === id)?.name;
+    if (await confirmDialog(`حذف العميل المحتمل${name ? ` «${name}»` : ''}؟`)) removeLead(id);
+  };
   // On a phone each lead is a card (leads/LeadMobileCards.tsx), not a row of a ten-column table.
   const isMobile = useIsMobile();
   // Deleting a lead, or a contact on one, is the owner's list's: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).

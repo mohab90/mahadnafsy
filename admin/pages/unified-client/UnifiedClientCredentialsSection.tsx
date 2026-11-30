@@ -11,7 +11,6 @@ interface UnifiedClientCredentialsSectionProps {
   isOnlineManager: boolean;
   clientEmail: string;
   currentPassword: string | null;
-  currentPasswordLoading: boolean;
   showCurrentPassword: boolean;
   setShowCurrentPassword: React.Dispatch<React.SetStateAction<boolean>>;
   showNewPassword: boolean;
@@ -36,7 +35,6 @@ export function UnifiedClientCredentialsSection({
   isOnlineManager,
   clientEmail,
   currentPassword,
-  currentPasswordLoading,
   showCurrentPassword,
   setShowCurrentPassword,
   showNewPassword,
@@ -101,8 +99,8 @@ export function UnifiedClientCredentialsSection({
             <input
               type={showCurrentPassword ? 'text' : 'password'}
               readOnly
-              value={currentPasswordLoading ? '...' : (currentPassword ?? '')}
-              placeholder={currentPasswordLoading ? 'جاري التحميل...' : 'لا توجد كلمة مرور مسجّلة'}
+              value={currentPassword ?? ''}
+              placeholder="محفوظة مشفّرة — بتظهر هنا لما تغيّرها"
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-700 pr-10"
             />
             <button

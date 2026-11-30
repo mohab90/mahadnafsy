@@ -74,7 +74,7 @@ router.post('/api/admin/hr/offboarding', requireAuth, requireAdminOrStaff, requi
     if (existing) {
       await conn.rollback();
       transactionStarted = false;
-      return res.status(409).json({ error: 'Offboarding already in progress for this staff' });
+      return res.status(409).json({ error: 'إنهاء خدمة الموظف ده شغال بالفعل' });
     }
     const id = uuidv4();
     const safeReason = ['resignation', 'termination', 'end_contract', 'other'].includes(reason) ? reason : 'resignation';

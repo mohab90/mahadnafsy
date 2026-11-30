@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { cairoDateOnly } from '../../../../shared/cairoDate';
+import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import {
   CheckSquare, Plus, X, Trash2, 
   User, Calendar, Check,
@@ -95,6 +96,7 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
 
 
   const deleteTask = useCallback(async (id: string) => {
+    if (!await confirmDialog('حذف المهمة دي؟')) return;
     try {
       await mysqlAdmin.adminDelete(`/admin/tasks/${encodeURIComponent(id)}`);
       setTasks(prev => prev.filter(t => t.id !== id));

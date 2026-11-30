@@ -149,7 +149,7 @@ test('collection is not shown the courses tab, and a client without consultation
   if (!v) return skip(t);
   t.after(v.unmount);
   const keys = (await v.part('UnifiedClientTabs')).props.tabs.map(x => x[0]);
-  assert.deepEqual(keys, ['overview', 'communications', 'payments', 'certificates', 'loyalty', 'installments', 'edit']);
+  assert.deepEqual(keys, ['overview', 'communications', 'payments', 'certificates', 'installments', 'edit']);
   await openTab(v, 'courses');
   assert.deepEqual(await panelsShown(v), [], 'the courses panel is not drawn for collection even when the tab is asked for');
 });
@@ -270,7 +270,7 @@ test('the calls of a lead’s page: the client it became, by id; a rep who may n
   assert.deepEqual([...new Set(calls)].sort(), ['GET /api/admin/leads/clients?ids=lead-1']);
   v.unmount();
   v = await mountPage({ subscriber: SUB, isAdmin: false, role: 'sales' });
-  assert.deepEqual([...new Set(calls)].sort(), ['GET /api/admin/leads?limit=100&ids=lead-7', 'GET /api/admin/subscribers/sub-1/installment-plans']);
+  assert.deepEqual([...new Set(calls)].sort(), ['GET /api/admin/leads?limit=100&ids=lead-7'], 'nor the instalment plans: both are view_financial');
   v.unmount();
 });
 

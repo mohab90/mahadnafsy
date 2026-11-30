@@ -20,9 +20,9 @@ export function useCourseQuizzesState(
         : prev.map((quiz) => quiz.id === item.id ? item : quiz));
       track(action, 'courseQuiz', item.title);
       return true;
-    } catch {
+    } catch (error) {
       window.dispatchEvent(new CustomEvent('site-persist-error', {
-        detail: { field: 'courseQuiz', name: item.title },
+        detail: { field: 'courseQuiz', name: item.title, reason: error instanceof Error ? error.message : '' },
       }));
       return false;
     }
@@ -34,9 +34,9 @@ export function useCourseQuizzesState(
       setCourseQuizzes((prev) => prev.filter((quiz) => quiz.id !== id));
       track('delete', 'courseQuiz', id);
       return true;
-    } catch {
+    } catch (error) {
       window.dispatchEvent(new CustomEvent('site-persist-error', {
-        detail: { field: 'courseQuiz', name: id },
+        detail: { field: 'courseQuiz', name: id, action: 'delete', reason: error instanceof Error ? error.message : '' },
       }));
       return false;
     }

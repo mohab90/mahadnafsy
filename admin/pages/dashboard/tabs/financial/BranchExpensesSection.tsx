@@ -16,8 +16,8 @@ type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 export default function BranchExpensesSection({ branch, notify, expense, periods }: {
   branch: 'DAQQI' | 'TAGAMOA'; notify: NotifyFn; expense: ReturnType<typeof useExpenseState>; periods: React.ReactNode;
 }) {
-  const { addExpense, updateExpense, deleteExpense, content, setContentValue } = useSiteData();
-  const { toEGP } = useFxRates(content, setContentValue, notify);
+  const { addExpense, updateExpense, deleteExpense, content, mergeContent } = useSiteData();
+  const { toEGP } = useFxRates(content, mergeContent, notify);
   const { expensePage } = expense;
   const totalEGP = expensePage.filteredTotals.reduce((sum, item) => sum + toEGP(item.amount, item.currency), 0);
   return (

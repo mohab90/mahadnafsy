@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { cairoDateTimeInput, cairoInputToUtc } from '../../../shared/cairoDate';
 import type { CommunicationRecord, LeadItem, SubscriberItem } from '../../types';
 import type { UnifiedClientCommunicationDraft } from './UnifiedClientCommunicationModal';
@@ -110,6 +111,7 @@ export function useUnifiedClientCommunications(params: Params) {
   });
 
   const handleDeleteComm = async (communicationId: string, source: 'lead' | 'subscriber') => {
+    if (!await confirmDialog('حذف سجل التواصل ده؟')) return;
     if (source === 'subscriber' && subscriber) {
       await updateSubscriber({
         ...subscriber,

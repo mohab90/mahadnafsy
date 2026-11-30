@@ -1,5 +1,6 @@
 import React from 'react';
 import { BookOpen, ChevronDown } from 'lucide-react';
+import { useCanDelete } from '../../../../hooks/useCanDelete';
 import type { Course, CourseChapterItem, CourseLectureItem } from '../../../../types';
 
 interface Props {
@@ -31,6 +32,7 @@ export function CourseLectureList({
   startEditLecture,
   deleteLecture,
 }: Props) {
+  const canDelete = useCanDelete();
   return (
     <>
       {/* ===== Grouped lecture list: Course → Chapter → Lecture ===== */}
@@ -45,7 +47,7 @@ export function CourseLectureList({
               </div>
               <div className="flex gap-2">
                 <button onClick={() => startEditLecture(row)} className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm">تعديل</button>
-                <button onClick={() => void deleteLecture(row.id)} className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-sm">حذف</button>
+                {canDelete && <button onClick={() => void deleteLecture(row.id)} className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-sm">حذف</button>}
               </div>
             </div>
           );

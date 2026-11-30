@@ -28,9 +28,9 @@ export function useCommunityState(
       commit();
       track(action, entity, label);
       return true;
-    } catch {
+    } catch (error) {
       window.dispatchEvent(new CustomEvent('site-persist-error', {
-        detail: { field: entity, name: label },
+        detail: { field: entity, name: label, reason: error instanceof Error ? error.message : '', ...(action === 'delete' ? { action } : {}) },
       }));
       return false;
     }

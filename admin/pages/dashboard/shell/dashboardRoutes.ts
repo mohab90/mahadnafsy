@@ -42,6 +42,8 @@ export function resolveUrlTab(urlTab: string): UrlTarget {
     if (section) return { redirect: `/dashboard/${base}/${section}` };
   }
   if (Object.prototype.hasOwnProperty.call(RETIRED_LEADS_TABS, urlTab)) return { redirect: `/dashboard/leads?tab=${RETIRED_LEADS_TABS[urlTab]}` };
+  // The old analytics address names no screen and drew an empty page (30 Nov 2026): the visitors' report is the marketing hub's.
+  if (urlTab === 'analytics') return { redirect: '/dashboard/marketing_hub/analytics' };
   if (FINANCIAL_HUB_TABS.includes(urlTab)) return { redirect: `/dashboard/financial_reports/${urlTab}` };
   const resolved = tabForUrl(urlTab);
   // A key that is no screen opens the first screen of the account's own menu — the four pages deleted on 18 Nov 2026 (overview, management_reports,

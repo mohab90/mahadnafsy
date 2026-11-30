@@ -4,8 +4,8 @@ import { mysqlAdmin } from '../../lib/mysqlapi';
 
 type Track = (action: string, entity: string, label: string) => void;
 
-const reportFailure = (name: string) => window.dispatchEvent(new CustomEvent('site-persist-error', {
-  detail: { field: 'contactMessage', name },
+const reportFailure = (name: string, error: unknown) => window.dispatchEvent(new CustomEvent('site-persist-error', {
+  detail: { field: 'contactMessage', name, reason: error instanceof Error ? error.message : '' },
 }));
 
 export function useContactMessagesState(initialContactMessages: ContactMessage[], track: Track) {
@@ -18,8 +18,8 @@ export function useContactMessagesState(initialContactMessages: ContactMessage[]
         ? prev.map((row) => row.id === item.id ? item : row)
         : [item, ...prev]);
       return true;
-    } catch {
-      reportFailure(item.name);
+    } catch (error) {
+      reportFailure(item.name, error);
       return false;
     }
   };
@@ -42,8 +42,8 @@ export function useContactMessagesState(initialContactMessages: ContactMessage[]
       setContactMessages((prev) => prev.filter((item) => item.id !== id));
       track('delete', 'contactMessage', id);
       return true;
-    } catch {
-      reportFailure(id);
+    } catch (error) {
+      reportFailure(id, error);
       return false;
     }
   };

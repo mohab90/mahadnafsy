@@ -89,8 +89,6 @@ export const clientsApi = {
   // ── Credentials (admin reset) ──
   updateSubscriberCredentials: (subscriberId: string, currentEmail: string, opts: { newEmail?: string; newPassword?: string }) =>
     apiFetch<{ ok: boolean }>(`/admin/subscribers/${subscriberId}/credentials`, { method: 'PUT', body: JSON.stringify({ currentEmail, ...opts }) }, A),
-  getSubscriberPassword: (subscriberId: string) =>
-    apiFetch<{ plain_password: string | null }>(`/admin/subscribers/${subscriberId}/password`, {}, A),
   // ── Atomic client-code counter ──
   issueClientCode: () => apiFetch<{ ok: boolean; code: string }>('/admin/client-code', { method: 'POST', body: '{}' }, A),
   /** Assign codes from the MySQL counter to ALL leads/subscribers that are missing a valid code.

@@ -61,17 +61,19 @@ function RepLeadsCard({ staffId, staffName, createdFrom }: { staffId: string; st
 }
 
 export default function SalesFollowUpsAndPosts({ notify, from }: { notify: NotifyFn; from: string }) {
-  const { staffMembers } = useSiteData();
+  // The team's messages are kept under /api/admin/kv, the administrator's alone: whoever else reads this page sees the follow-ups.
+  const { staffMembers, isAdmin } = useSiteData();
   const team = useMemo(() => staffMembers.filter(s => s.role === 'sales' && s.status === 'active'), [staffMembers]);
   const [posts, setPosts] = useState<MotivPost[]>([]);
   const [text, setText] = useState('');
   const [emoji, setEmoji] = useState('🔥');
 
   useEffect(() => {
+    if (!isAdmin) return;
     mysqlAdmin.adminGet<{ ok: boolean; data: MotivPost[] | null }>('/admin/kv/sales_motiv_posts')
       .then(res => { if (res.data) setPosts(res.data); })
       .catch(() => notify('error', 'تعذر تحميل رسائل الفريق من السيرفر'));
-  }, [notify]);
+  }, [notify, isAdmin]);
 
   const persist = async (updated: MotivPost[]) => {
     try { await mysqlAdmin.adminPut('/admin/kv/sales_motiv_posts', updated); setPosts(updated); return true; }
@@ -86,12 +88,12 @@ export default function SalesFollowUpsAndPosts({ notify, from }: { notify: Notif
 
   return (
     <div className="grid gap-4 lg:grid-cols-5">
-      <div className="space-y-3 lg:col-span-3">
+      <div className={isAdmin ? 'space-y-3 lg:col-span-3' : 'space-y-3 lg:col-span-5'}>
         <h3 className="flex items-center gap-2 text-sm font-extrabold text-gray-800"><UserPlus size={16} className="text-indigo-600" /> الليدز المفتوحة لكل سيلز من {from}</h3>
         {team.map(member => <RepLeadsCard key={member.id} staffId={member.id} staffName={member.name} createdFrom={from} />)}
         {!team.length && <p className="rounded-2xl border border-gray-200 bg-white py-10 text-center text-sm text-gray-400">مفيش سيلز نشطين</p>}
       </div>
-      <div className="space-y-3 lg:col-span-2">
+      {isAdmin && <div className="space-y-3 lg:col-span-2">
         <Card title="رسالة تحفيزية للفريق" icon={<Flame size={16} className="text-orange-500" />}>
           <div className="mb-2 flex flex-wrap gap-1">
             {EMOJIS.map(item => (
@@ -118,7 +120,7 @@ export default function SalesFollowUpsAndPosts({ notify, from }: { notify: Notif
             <button type="button" onClick={() => void persist(posts.filter(p => p.id !== post.id))} className="text-gray-300 hover:text-red-400" aria-label="امسح الرسالة"><X size={15} /></button>
           </div>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }

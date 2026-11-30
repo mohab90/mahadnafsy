@@ -2,7 +2,7 @@
 // hands over to the team, and a console to try it before it goes live.
 // Server: api/routes/inbox-bot.js, api/lib/inboxBot.js.
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bot, BookOpen, Loader2, RotateCcw, Save, Send, UserRound } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
@@ -151,7 +151,7 @@ export default function InboxBotPanel({ notify }: { notify: NotifyFn }) {
             </div>
           )}
           <div className="flex flex-wrap gap-4">
-            {PLATFORMS.map(([key, label]) => toggle(label, settings.platforms[key], v => change({ platforms: { ...settings.platforms, [key]: v } })))}
+            {PLATFORMS.map(([key, label]) => <Fragment key={key}>{toggle(label, settings.platforms[key], v => change({ platforms: { ...settings.platforms, [key]: v } }))}</Fragment>)}
           </div>
         </section>
 

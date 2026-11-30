@@ -699,7 +699,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                   <div className="truncate text-xs text-slate-500">{c.body}</div>
                 </div>
                 <button onClick={() => setCannedDraft({ id: c.id, title: c.title, body: c.body })} className="text-xs text-indigo-600">تعديل</button>
-                <button onClick={() => void deleteCanned(c.id)} className="text-xs text-red-500">حذف</button>
+                <button onClick={() => { void confirmDialog('حذف الرد الجاهز ده؟').then(yes => { if (yes) void deleteCanned(c.id); }); }} className="text-xs text-red-500">حذف</button>
               </div>
             ))}
           </div>

@@ -509,7 +509,7 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
       [courseId, req.tenantId]
     );
     if (!course) {
-      const error = new Error('Course not found'); error.statusCode = 404; throw error;
+      const error = new Error('الدورة المختارة مش موجودة'); error.statusCode = 404; throw error;
     }
     // The instructor comes from `therapists` — that is the list the schedule
     // form offers (DaqqiScheduleTab: instructorOptions = therapists), and
@@ -523,8 +523,13 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
     //
     // A staff id is still accepted, so a deployment that does keep instructors
     // as staff keeps working.
+    const [[existing]] = await conn.query(
+      'SELECT id,code,status,held_weeks_json,instructor_id,reception_id FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE',
+      [id, req.tenantId]
+    );
+    // Whoever the round already names is kept as they are: a receptionist or instructor who has left stopped every later edit of their rounds (30 Nov 2026).
     const instructorId = d.instructorId || d.instructor_id;
-    if (instructorId) {
+    if (instructorId && instructorId !== existing?.instructor_id) {
       const [[therapist]] = await conn.query(
         'SELECT id FROM therapists WHERE id=? AND tenant_id=? LIMIT 1',
         [instructorId, req.tenantId]
@@ -539,31 +544,27 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
         found = Boolean(staff);
       }
       if (!found) {
-        const error = new Error('Instructor not found');
+        const error = new Error('المحاضر المختار مش موجود أو حسابه موقوف — اختار محاضر تاني');
         error.statusCode = 404;
         throw error;
       }
     }
 
     const receptionId = d.receptionId || d.reception_id;
-    if (receptionId) {
+    if (receptionId && receptionId !== existing?.reception_id) {
       const [[staff]] = await conn.query(
         `SELECT id FROM staff WHERE id=? AND tenant_id=? AND is_active=1 AND deleted_at IS NULL
           AND LOWER(role) IN ('reception_daqqi','daqqi_manager') LIMIT 1 FOR UPDATE`,
         [receptionId, req.tenantId]
       );
       if (!staff) {
-        const error = new Error('Reception staff not found or has an invalid role');
+        const error = new Error('موظف الريسبشن المختار حسابه موقوف أو مش ريسبشن الدقي — اختار موظف تاني');
         error.statusCode = 404;
         throw error;
       }
     }
     let savedCode = String(d.code || '');
 
-    const [[existing]] = await conn.query(
-      'SELECT id,code,status,held_weeks_json FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE',
-      [id, req.tenantId]
-    );
     const transitions = { NEW: ['NEW', 'ACTIVE'], ACTIVE: ['ACTIVE', 'FINISHED'], FINISHED: ['FINISHED'] };
     // Starting and finishing a round is the manager's: the reception desk edits the room, the day and the
     // instructor with the status as it stands (stage-2 report, suggestion 15). A NEW round whose date has come

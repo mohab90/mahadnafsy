@@ -28,6 +28,8 @@ interface Params {
   authUser?: AuthUser | null;
   courses: Course[];
   bundles: Bundle[];
+  /** view_financial: what GET …/installment-plans asks for. */
+  canSeePlans: boolean;
   isSaving: boolean;
   setIsSaving: (saving: boolean) => void;
   addSubscriber: (subscriber: SubscriberItem) => Promise<boolean>;
@@ -60,7 +62,7 @@ function persistenceError(field: string, error: unknown) {
 export function useUnifiedClientPayments(params: Params) {
   const {
     lead, subscriber, subscribers, staffMembers, currentStaff, authUser, courses, bundles,
-    isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
+    canSeePlans, isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
     reloadLeads,
   } = params;
   const settlementCurrency = currencyForBranch(subscriber?.branch || lead?.branch);
@@ -96,7 +98,7 @@ export function useUnifiedClientPayments(params: Params) {
   }, [subscriber?.id, subscriber?.branch, subscriber?.email]);
 
   const refreshInstallmentPlans = useCallback(async () => {
-    if (!subscriber?.id) {
+    if (!subscriber?.id || !canSeePlans) {
       setServerInstallmentPlans([]);
       return;
     }
@@ -108,7 +110,7 @@ export function useUnifiedClientPayments(params: Params) {
     } catch {
       setServerInstallmentPlans([]);
     }
-  }, [subscriber?.id]);
+  }, [subscriber?.id, canSeePlans]);
   useEffect(() => { void refreshInstallmentPlans(); }, [refreshInstallmentPlans]);
 
   const leadPayments = lead?.paymentRecords ?? [];

@@ -79,11 +79,11 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
 
   // What the page does to the record: the edit tab, the contacts, the payment screen, the course access, the certificates and the receipts (useUnifiedClientDesk.ts).
   const { edit, comms, contact, payments: paymentState, access, lifecycle, proofs: proofState } = useUnifiedClientDesk({
-    lead, subscriber, clientCode, linkedSub, activeTab, setActiveTab, isOnlineManager, canSeeProofs, canEditCertificateData, notify,
+    lead, subscriber, clientCode, linkedSub, setActiveTab, isOnlineManager, canSeeProofs, canEditCertificateData, notify,
   });
   const {
     editing, setEditing, isSaving, leadDraft, setLeadDraft, subDraft, setSubDraft, credNewPassword, setCredNewPassword, credMsg, setCredMsg,
-    currentPassword, currentPasswordLoading, showCurrentPassword, setShowCurrentPassword,
+    currentPassword, showCurrentPassword, setShowCurrentPassword,
     showNewPassword, setShowNewPassword, accountDiag, setAccountDiag,
     accountDiagLoading, setAccountDiagLoading, createAccLoading, setCreateAccLoading,
     createAccMsg, setCreateAccMsg, salesStaffList, csStaffList,
@@ -123,6 +123,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   const tabs = buildUnifiedClientTabs({
     isSubscriber: isSub,
     showCourses: canSeeCourses,
+    showLoyalty: isAdmin,
     communicationsCount: allComms.length,
     paymentCount: isSub ? subHistory.length : leadPayments.length,
     courseCount: subscriber?.enrolledCourseIds.length ?? 0,
@@ -302,7 +303,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
                   notify={notify} onCertificateDataSaved={reloadSubscribers} />
               )}
 
-              {isSub && activeTab === 'loyalty' && subscriber && (
+              {isSub && isAdmin && activeTab === 'loyalty' && subscriber && (
                 <UnifiedClientLoyaltyPanel subscriberId={subscriber.id} />
               )}
 
@@ -354,7 +355,6 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
                   onSaveLead={handleSaveLeadEdit}
                   onCertificateData={openCertificateData}
                   currentPassword={currentPassword}
-                  currentPasswordLoading={currentPasswordLoading}
                   showCurrentPassword={showCurrentPassword}
                   setShowCurrentPassword={setShowCurrentPassword}
                   showNewPassword={showNewPassword}

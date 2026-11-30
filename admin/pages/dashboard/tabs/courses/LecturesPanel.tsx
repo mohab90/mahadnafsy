@@ -16,6 +16,7 @@ import { useSiteData, useEnsureLectures } from '../../../../context/SiteDataCont
 import { CoursePrerequisitesPanel } from './CoursePrerequisitesPanel';
 import { CourseCohortsPanel } from './CourseCohortsPanel';
 import { CourseLectureList } from './CourseLectureList';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import type { CourseChapterItem } from '../../../../types';
 
 const _vk = '\x6d\x68\x64\x2d\x6e\x61\x66\x73\x79\x2d\x32\x30\x32\x36';
@@ -223,6 +224,7 @@ export default function LecturesPanel({ lectureCourseId, setLectureCourseId, not
       getCourseChapters={getCourseChapters}
       startEditLecture={startEditLecture}
       deleteLecture={async (id) => {
+        if (!await confirmDialog('حذف المحاضرة دي؟')) return false;
         const deleted = await deleteLecture(id);
         notify(deleted ? 'success' : 'error', deleted ? 'تم حذف المحاضرة.' : 'تعذر حذف المحاضرة.');
         return deleted;

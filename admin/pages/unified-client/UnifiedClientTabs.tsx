@@ -6,6 +6,8 @@ interface BuildUnifiedClientTabsInput {
   isSubscriber: boolean;
   /** Collection is not shown a client's courses tab. */
   showCourses?: boolean;
+  /** The points are the administrator's (GET …/loyalty). */
+  showLoyalty?: boolean;
   communicationsCount: number;
   paymentCount: number;
   courseCount: number;
@@ -20,6 +22,7 @@ interface BuildUnifiedClientTabsInput {
 export function buildUnifiedClientTabs({
   isSubscriber,
   showCourses = true,
+  showLoyalty = true,
   communicationsCount,
   paymentCount,
   courseCount,
@@ -44,7 +47,7 @@ export function buildUnifiedClientTabs({
     ...(isSubscriber ? [
       ...(showCourses ? [['courses', `الكورسات (${courseCount})`] as UnifiedClientTabItem] : []),
       ['certificates', `الشهادات (${certificateCount})`] as UnifiedClientTabItem,
-      ['loyalty', 'الولاء والنقاط'] as UnifiedClientTabItem,
+      ...(showLoyalty ? [['loyalty', 'الولاء والنقاط'] as UnifiedClientTabItem] : []),
       ['installments', `الأقساط${installmentPlanCount > 0 ? ` (${installmentPlanCount})` : ''}${installmentAlert}`] as UnifiedClientTabItem,
       ...(daqqiRoundCount > 0 ? [['daqqi', `جدول الدقي (${daqqiRoundCount})`] as UnifiedClientTabItem] : []),
     ] : []),

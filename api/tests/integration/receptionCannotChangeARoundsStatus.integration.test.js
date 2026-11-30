@@ -70,3 +70,17 @@ test('the manager still finishes a round', { skip }, async () => {
   const [[row]] = await pool.query("SELECT status FROM daqqi_rounds WHERE id='rd-rs-1'");
   assert.equal(row.status, 'FINISHED');
 });
+
+test('a round whose receptionist has left is still edited, and a leaver is not newly chosen', { skip }, async () => {
+  await pool.query("DELETE FROM staff WHERE id IN ('st-rs-left','st-rs-left2')");
+  for (const id of ['st-rs-left', 'st-rs-left2']) await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES (?, ?, 'تركت العمل', ?, '', 'RECEPTION_DAQQI', 0, '2025-01-01')", [id, TENANT, `${id}@example.test`]);
+  await pool.query("UPDATE daqqi_rounds SET status='ACTIVE', reception_id='st-rs-left', instructor_id='no-such-instructor' WHERE id='rd-rs-1'");
+  const same = { receptionId: 'st-rs-left', instructorId: 'no-such-instructor', status: 'active' };
+  const kept = await save(round({ ...same, room: 'قاعة 9' }), MANAGER);
+  assert.equal(kept.statusCode, 200, JSON.stringify(kept.body));
+  const chosen = await save(round({ ...same, receptionId: 'st-rs-left2' }), MANAGER);
+  assert.equal(chosen.statusCode, 404);
+  assert.match(JSON.stringify(chosen.body), /موظف الريسبشن/);
+  await pool.query("UPDATE daqqi_rounds SET reception_id=NULL, instructor_id=NULL WHERE id='rd-rs-1'");
+  await pool.query("DELETE FROM staff WHERE id IN ('st-rs-left','st-rs-left2')");
+});

@@ -26,7 +26,9 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
   const branches = useBranches();
   const isMobile = useIsMobile();
 
-  const [view, setView] = useRememberedState<ClientDbView>('clients.view', 'clients');
+  const [chosenView, setView] = useRememberedState<ClientDbView>('clients.view', 'clients');
+  // The sign-in accounts are the administrator's (every /api/admin/security route): customer service was offered the view and refused its rows (30 Nov 2026).
+  const view: ClientDbView = chosenView === 'accounts' && !isAdmin ? 'clients' : chosenView;
   // «الأرشيف»: every client deleted from the system — deleting archives them,
   // payments and courses kept — with «استعادة». For whoever may delete (the
   // archive route asks the same permission).
@@ -74,7 +76,7 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
         {([
           ['clients', 'قاعدة العملاء'],
           // The accounts and their sign-in log are one page (client-db/LoginAccountsPanel).
-          ['accounts', 'تسجيلات الدخول'],
+          ...(isAdmin ? [['accounts', 'تسجيلات الدخول']] as const : []),
           // Everyone who wrote on Messenger, WhatsApp or Instagram — kept out of «العملاء المحتملين» until a rep adds them.
           ['social', 'عملاء السوشيال'],
           ...(canSeeArchive ? [['archive', '🗄️ الأرشيف']] as const : []),

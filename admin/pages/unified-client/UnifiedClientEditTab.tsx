@@ -44,7 +44,6 @@ interface UnifiedClientEditTabProps {
   /** Opens «بيانات الشهادة» (English name, national id, course dates) — undefined for staff who may not edit them. */
   onCertificateData?: () => void;
   currentPassword: string | null;
-  currentPasswordLoading: boolean;
   showCurrentPassword: boolean;
   setShowCurrentPassword: React.Dispatch<React.SetStateAction<boolean>>;
   showNewPassword: boolean;
@@ -83,7 +82,6 @@ export function UnifiedClientEditTab({
   onSaveLead,
   onCertificateData,
   currentPassword,
-  currentPasswordLoading,
   showCurrentPassword,
   setShowCurrentPassword,
   showNewPassword,
@@ -169,7 +167,6 @@ export function UnifiedClientEditTab({
             isOnlineManager={isOnlineManager}
             clientEmail={clientEmail}
             currentPassword={currentPassword}
-            currentPasswordLoading={currentPasswordLoading}
             showCurrentPassword={showCurrentPassword}
             setShowCurrentPassword={setShowCurrentPassword}
             showNewPassword={showNewPassword}

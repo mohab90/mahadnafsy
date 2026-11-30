@@ -54,8 +54,8 @@ function PeriodButtons({ periods, value, onPick }: { periods: Period[]; value: s
  * No company figure, no other box, no report, and nothing to link or approve. The Dokki manager's check of the desk boxes against the receipts stays below.
  */
 export default function BranchBooksSummary({ notify }: { notify: NotifyFn }) {
-  const { content, setContentValue, reloadSubscribers, authUser, recordSubscriberPayment } = useSiteData();
-  const { sarRate, usdRate } = useFxRates(content, setContentValue, notify);
+  const { content, mergeContent, reloadSubscribers, authUser, recordSubscriberPayment } = useSiteData();
+  const { sarRate, usdRate } = useFxRates(content, mergeContent, notify);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = useRememberedState<'income' | 'expenses'>('branchBooks.tab', 'income');

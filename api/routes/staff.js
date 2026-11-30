@@ -69,7 +69,7 @@ function inBranch(scope, row, selfId) {
 router.get('/api/staff/therapist-portal', requireAuth, requireAdminOrStaff, requirePermission('manage_consultations'), async (req, res) => {
   try {
     const staffId = req.staffRecord?.id;
-    if (!staffId) return res.status(403).json({ error: 'A linked staff account is required' });
+    if (!staffId) return res.status(403).json({ error: 'حسابك مش مربوط بملف موظف — كلم الإدارة تربطه' });
     const [[therapist]] = await pool.query(
       `SELECT t.* FROM therapists t
         WHERE t.tenant_id=? AND t.staff_id=? AND t.is_active=1
@@ -126,7 +126,7 @@ router.get('/api/staff/therapist-portal', requireAuth, requireAdminOrStaff, requ
 router.patch('/api/staff/therapist-portal/consultations/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_consultations'), async (req, res) => {
   try {
     const staffId = req.staffRecord?.id;
-    if (!staffId) return res.status(403).json({ error: 'A linked staff account is required' });
+    if (!staffId) return res.status(403).json({ error: 'حسابك مش مربوط بملف موظف — كلم الإدارة تربطه' });
     const fields = [];
     const params = [];
     if (req.body?.status !== undefined) {

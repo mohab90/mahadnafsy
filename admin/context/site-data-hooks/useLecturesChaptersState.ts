@@ -10,6 +10,8 @@ export function useLecturesChaptersState(
   initialChapters: CourseChapterItem[],
   lastLocalConfigWriteRef: MutableRefObject<number>,
   track: Track,
+  /** manage_lectures (the account's resolved permissions): whoever lacks it reads the public list straight away. */
+  readsAdminList: boolean,
 ) {
   const [lectures, setLectures] = useState<CourseLectureItem[]>(initialLectures);
   const [chapters, setChapters] = useState<CourseChapterItem[]>(initialChapters);
@@ -33,7 +35,7 @@ export function useLecturesChaptersState(
       // opened empty and saved the emptiness back. Staff without
       // manage_lectures are refused there and read the public list.
       const [lRes, chRes] = await Promise.allSettled([
-        fetchAllPages<unknown>((limit, offset) => mysqlAdmin.listAdminLectures(limit, offset))
+        (readsAdminList ? fetchAllPages<unknown>((limit, offset) => mysqlAdmin.listAdminLectures(limit, offset)) : Promise.reject(new Error('manage_lectures')))
           .catch(() => fetchAllPages<unknown>((limit, offset) => mysqlCatalog.listLectures(limit, offset))),
         mysqlCatalog.listChapters(1000),
       ]);
@@ -47,7 +49,7 @@ export function useLecturesChaptersState(
       // showing the seed rows for the rest of the session.
       lecturesLoaded.current = lRes.status === 'fulfilled';
     } catch { /* silent */ }
-  }, []);
+  }, [readsAdminList]);
 
   // Fetch once per session, and only for a screen that actually reads the
   // rows. Concurrent callers share the one request — the courses screen and

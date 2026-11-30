@@ -274,7 +274,8 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const {
     lectures, setLectures, addLecture, updateLecture, deleteLecture, reloadLectures, ensureLectures, getCourseLectures,
     chapters, setChapters, addChapter, updateChapter, deleteChapter, getCourseChapters,
-  } = useLecturesChaptersState(initial.lectures || defaultLectures, initial.chapters || [], lastLocalConfigWriteRef, track);
+  } = useLecturesChaptersState(initial.lectures || defaultLectures, initial.chapters || [], lastLocalConfigWriteRef, track,
+    !Array.isArray(authUser?.permissions) || authUser.permissions.includes('manage_lectures'));
   const { expenses, setExpenses, addExpense, updateExpense, deleteExpense } =
     useExpensesState((initial as typeof seedData & { expenses?: ExpenseItem[] }).expenses || [], lastCRMWriteRef, track);
   const { daqqiRounds, setDaqqiRounds, addDaqqiRound, updateDaqqiRound, deleteDaqqiRound, transferDaqqiAttendee, bookDaqqiAttendee, bulkSetDaqqiRounds } =

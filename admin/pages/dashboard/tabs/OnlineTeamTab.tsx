@@ -28,7 +28,7 @@ export default function OnlineTeamTab({ notify }: { notify: NotifyFn }) {
   const seesMoney = access.can('manage_subscribers');
   const views: ReportView[] = [
     ...(readsReport || seesMoney ? [{ key: 'team', label: 'الفريق والتحصيل', icon: Wallet }] : []),
-    { key: 'load', label: 'توزيع العملاء', icon: Users },
+    ...(readsReport ? [{ key: 'load', label: 'توزيع العملاء', icon: Users }] : []),
     ...(seesMoney ? [{ key: 'targets', label: 'الأهداف', icon: Target }] : []),
   ];
   const { view, choose } = useReportView(views);

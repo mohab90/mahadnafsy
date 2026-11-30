@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus, Upload } from 'lucide-react';
 import { defaultMeetingBaseUrls, meetingProviderLabels } from '../../../../lib/consultations';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { roleLabel } from '../../../../constants/permissions';
 import type { ConsultationItem, StaffMember, Therapist, TherapistAvailabilitySlot } from '../../../../types';
 import { useRef, useState } from 'react';
@@ -363,7 +364,7 @@ export function CourseInstructorsPanel({ activeTab, notify }: Props) {
                   className={`px-2 py-1.5 rounded-lg text-xs font-bold transition ${row.showOnAbout ? 'bg-amber-100 text-amber-700 hover:bg-amber-200' : 'bg-gray-100 text-gray-400 hover:bg-amber-50 hover:text-amber-600'}`}
                 >ℹ️</button>
                 <button onClick={() => startEditTherapist(row)} className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm">تعديل</button>
-                <button onClick={() => void deleteTherapist(row.id)} className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-sm">حذف</button>
+                <button onClick={() => { void confirmDialog(`حذف «${row.name}» من المحاضرين والمستشارين؟`).then(yes => { if (yes) void deleteTherapist(row.id); }); }} className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-sm">حذف</button>
               </div>
             </div>
 

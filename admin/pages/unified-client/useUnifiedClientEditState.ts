@@ -2,10 +2,8 @@ import { useEffect, useState } from 'react';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import type { LeadItem, StaffMember, SubscriberItem } from '../../types';
 import type { UnifiedClientSubscriberDraft } from './UnifiedClientEditTab';
-import type { UnifiedClientTab } from './useUnifiedClientActiveTab';
 
 interface Params {
-  activeTab: UnifiedClientTab;
   lead?: LeadItem;
   subscriber?: SubscriberItem;
   staffMembers: StaffMember[];
@@ -36,7 +34,7 @@ function subscriberDraft(subscriber?: SubscriberItem): UnifiedClientSubscriberDr
 
 export function useUnifiedClientEditState(params: Params) {
   const {
-    activeTab, lead, subscriber, staffMembers, isAdmin, isOnlineManager,
+    lead, subscriber, staffMembers, isAdmin, isOnlineManager,
     updateLead, updateSubscriber, reloadSubscribers,
   } = params;
   const [editing, setEditing] = useState(false);
@@ -46,7 +44,6 @@ export function useUnifiedClientEditState(params: Params) {
   const [credNewPassword, setCredNewPassword] = useState('');
   const [credMsg, setCredMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [currentPassword, setCurrentPassword] = useState<string | null>(null);
-  const [currentPasswordLoading, setCurrentPasswordLoading] = useState(false);
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [accountDiag, setAccountDiag] = useState<Record<string, unknown> | null>(null);
@@ -56,19 +53,8 @@ export function useUnifiedClientEditState(params: Params) {
 
   useEffect(() => { if (lead) setLeadDraft(lead); }, [lead]);
   useEffect(() => { setSubDraft(subscriberDraft(subscriber)); }, [subscriber]);
-  useEffect(() => {
-    if (activeTab !== 'edit' || !subscriber || !(isAdmin || isOnlineManager)) return;
-    setCurrentPasswordLoading(true);
-    mysqlAdmin.getSubscriberPassword(subscriber.id)
-      .then(result => setCurrentPassword(result.plain_password))
-      .catch(() => setCurrentPassword(null))
-      .finally(() => setCurrentPasswordLoading(false));
-    // Keyed on subscriber?.id, not the whole subscriber. The object is rebuilt
-    // by every SiteData refresh, so depending on it would re-request the stored
-    // password — a privileged endpoint — each time any unrelated field changed.
-    // Which subscriber we are looking at is what actually matters here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, subscriber?.id, isAdmin, isOnlineManager]);
+  // The stored password is not readable (it is hashed); what this screen has just set is shown, for this client only.
+  useEffect(() => { setCurrentPassword(null); }, [subscriber?.id]);
 
   const handleSaveLeadEdit = async () => {
     if (isSaving || !lead) return;
@@ -144,7 +130,7 @@ export function useUnifiedClientEditState(params: Params) {
     editing, setEditing, isSaving, setIsSaving,
     leadDraft, setLeadDraft, subDraft, setSubDraft,
     credNewPassword, setCredNewPassword, credMsg, setCredMsg,
-    currentPassword, currentPasswordLoading,
+    currentPassword,
     showCurrentPassword, setShowCurrentPassword, showNewPassword, setShowNewPassword,
     accountDiag, setAccountDiag, accountDiagLoading, setAccountDiagLoading,
     createAccLoading, setCreateAccLoading, createAccMsg, setCreateAccMsg,

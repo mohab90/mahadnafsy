@@ -53,9 +53,13 @@ function sendRouteError(res, err) {
   res.status(status).json({ error: status === 503 ? 'Database unavailable' : 'Internal server error' });
 }
 
+// A role whose data scope is every client, and customer service and the Dokki desk (lib/bookingAccess.js).
+const seesEveryClient = req => Boolean(req.isSuperAdmin) || resolveDataScope(req.staffRecord, { isSuperAdmin: req.isSuperAdmin }) === 'all' || canBookAnyClient(req);
+
 function subscriberTimelineScope(req, alias = 's') {
   const role = String(req.staffRecord?.role || '').toLowerCase();
-  if (req.isSuperAdmin || ['admin', 'manager', 'online_manager', 'daqqi_manager', 'tagamoa_manager'].includes(role)) {
+  // The same rule that opens the client's file (GET /api/staff/client/:code): customer service opened it and could neither read nor log a contact (30 Nov 2026).
+  if (seesEveryClient(req) || ['admin', 'manager', 'online_manager', 'daqqi_manager', 'tagamoa_manager'].includes(role)) {
     return { sql: '', params: [] };
   }
   // A branch's reception sees its branch's clients (Dokki, or Tagamoa beside it).
@@ -214,7 +218,6 @@ router.get('/api/staff/client/:code', requireAuth, requireAdminOrStaff, requireP
     // «العميل غير موجود».
     // Customer service and the Dokki desk also open any client's file — the one they were sent, to book it
     // (lib/bookingAccess.js). Every other role stays on its own clients, below.
-    const seesEveryClient = resolveDataScope(req.staffRecord, { isSuperAdmin: req.isSuperAdmin }) === 'all' || canBookAnyClient(req);
 
     // ── 1. Try subscriber (by id or client_code) ────────────────────────────
     const [subRows] = await pool.query(
@@ -233,7 +236,7 @@ router.get('/api/staff/client/:code', requireAuth, requireAdminOrStaff, requireP
         const staffRole = (req.staffRecord?.role || '').toLowerCase();
         // Roles with full subscriber access — can see any client
         const fullAccessRoles = ['online_manager', 'daqqi_manager', 'tagamoa_manager', 'manager'];
-        if (fullAccessRoles.includes(staffRole) || seesEveryClient) {
+        if (fullAccessRoles.includes(staffRole) || seesEveryClient(req)) {
           // allow full access
         } else if (staffRole === 'reception_daqqi' || staffRole === 'reception_tagamoa') {
           // a branch's reception can see any subscriber of its branch
@@ -309,7 +312,7 @@ router.get('/api/staff/client/:code', requireAuth, requireAdminOrStaff, requireP
       if (!isAdminReq) {
         const staffRole2 = (req.staffRecord?.role || '').toLowerCase();
         const fullAccessRoles2 = ['online_manager', 'daqqi_manager', 'tagamoa_manager', 'manager'];
-        if (!fullAccessRoles2.includes(staffRole2) && !seesEveryClient && r.assigned_sales_id !== staffId && r.assigned_cs_id !== staffId) {
+        if (!fullAccessRoles2.includes(staffRole2) && !seesEveryClient(req) && r.assigned_sales_id !== staffId && r.assigned_cs_id !== staffId) {
           return res.status(403).json({ error: 'ليس لديك صلاحية الوصول لهذا العميل' });
         }
       }

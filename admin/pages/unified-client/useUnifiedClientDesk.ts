@@ -17,7 +17,6 @@ type Args = {
   clientCode: string;
   linkedSub?: SubscriberItem;
   setActiveTab: (tab: UnifiedClientTab) => void;
-  activeTab: UnifiedClientTab;
   isOnlineManager: boolean;
   canSeeProofs: boolean;
   canEditCertificateData: boolean;
@@ -29,7 +28,7 @@ type Args = {
  * payment screen (and the address that opens it), the course access, the certificates and the lead's conversion, and the receipts the client uploaded. They share
  * one «saving» flag, which is why they are composed here and not in the page.
  */
-export function useUnifiedClientDesk({ lead, subscriber, clientCode, linkedSub, activeTab, setActiveTab, isOnlineManager, canSeeProofs, canEditCertificateData, notify }: Args) {
+export function useUnifiedClientDesk({ lead, subscriber, clientCode, linkedSub, setActiveTab, isOnlineManager, canSeeProofs, canEditCertificateData, notify }: Args) {
   const {
     courses, bundles, staffMembers, isAdmin, authUser, currentStaff,
     updateLead, addSubscriber, updateSubscriber,
@@ -38,7 +37,7 @@ export function useUnifiedClientDesk({ lead, subscriber, clientCode, linkedSub, 
   const isSub = !!subscriber;
 
   const edit = useUnifiedClientEditState({
-    activeTab, lead, subscriber, staffMembers, isAdmin, isOnlineManager,
+    lead, subscriber, staffMembers, isAdmin, isOnlineManager,
     updateLead, updateSubscriber, reloadSubscribers,
   });
   const { isSaving, setIsSaving, setLeadDraft } = edit;
@@ -59,7 +58,7 @@ export function useUnifiedClientDesk({ lead, subscriber, clientCode, linkedSub, 
   const intent = React.useMemo(() => payIntent(location.search, hasSubscriber, hasLead), [location.search, hasSubscriber, hasLead]);
   const payments = useUnifiedClientPayments({
     lead, subscriber, subscribers: linkedSub ? [linkedSub] : [], staffMembers, currentStaff, authUser, courses, bundles,
-    isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
+    canSeePlans: canSeeProofs, isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
     reloadLeads, reloadSubscribers,
   });
   const { openSubscriberPaymentForm, openLeadPaymentForm } = payments;

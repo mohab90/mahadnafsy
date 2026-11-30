@@ -58,7 +58,7 @@ export default function FinancialTab({ notify, branchFilter }: {
 }) {
   const {
     recordSubscriberPayment, reloadSubscribers, staffMembers,
-    addExpense, updateExpense, deleteExpense, content, setContentValue, courses,
+    addExpense, updateExpense, deleteExpense, content, mergeContent, courses,
     authUser, isAdmin, currentStaff,
   } = useSiteData();
   // The payments waiting for review, counted by the server.
@@ -108,7 +108,7 @@ export default function FinancialTab({ notify, branchFilter }: {
     branchFilter,
   });
 
-  const { fxRefreshing, refreshFxRates, fxFresh, sarRate, usdRate, toEGP } = useFxRates(content, setContentValue, notify);
+  const { fxRefreshing, refreshFxRates, fxFresh, sarRate, usdRate, toEGP } = useFxRates(content, mergeContent, notify);
 
   // ── خزنة date filter ──
   const currentMonth = cairoMonthOnly();

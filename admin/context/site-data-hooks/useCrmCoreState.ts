@@ -20,6 +20,9 @@ type Track = (action: string, entity: string, label: string) => void;
 // so a clean single-domain split would just relocate the coupling rather than
 // remove it. Automation execution is exclusively server-owned; browser CRUD
 // never mutates CRM projections as a substitute for the backend engine.
+// What the server said; without it every refusal read «تحقق من الاتصال بالإنترنت».
+const errorText = (error: unknown) => (error instanceof Error ? error.message : '');
+
 export function useCrmCoreState(
   initialSubscribers: SubscriberItem[],
   initialLeads: LeadItem[],
@@ -272,7 +275,7 @@ export function useCrmCoreState(
         await Promise.all([reloadLeads(), reloadSubscribers()]).catch(() => {});
       }
       window.dispatchEvent(new CustomEvent('site-persist-error', {
-        detail: { field: 'subscriber', name: item.name },
+        detail: { field: 'subscriber', name: item.name, reason: msg },
       }));
       return false;
     }
@@ -295,12 +298,12 @@ export function useCrmCoreState(
     // Revert the optimistic removal on failure and surface the existing error toast.
     try {
       await mysqlAdmin.deleteSubscriber(id);
-    } catch {
+    } catch (error) {
       if (removed) {
         subscribersRef.current = [removed, ...subscribersRef.current];
         setSubscribers(subscribersRef.current);
       }
-      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'subscriber', name: removed?.name } }));
+      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'subscriber', name: removed?.name, action: 'delete', reason: errorText(error) } }));
       return false;
     }
     track('delete', 'subscriber', id);
@@ -395,10 +398,10 @@ export function useCrmCoreState(
     setLeads(nextLeads);
     try {
       await mysqlAdmin.deleteLead(id);
-    } catch {
+    } catch (error) {
       leadsRef.current = prevLeads;
       setLeads(prevLeads);
-      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'lead', name: id } }));
+      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'lead', name: id, action: 'delete', reason: errorText(error) } }));
       return false;
     }
     track('delete', 'lead', id);
@@ -481,8 +484,8 @@ export function useCrmCoreState(
     try {
       await mysqlAdmin.deleteOrder(id);
       await reloadOrders();
-    } catch {
-      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'order', name: id } }));
+    } catch (error) {
+      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'order', name: id, action: 'delete', reason: errorText(error) } }));
       return false;
     }
     track('delete', 'order', id);
@@ -521,8 +524,8 @@ export function useCrmCoreState(
   const addJoinUsApplication = async (item: JoinUsApplication): Promise<boolean> => {
     try {
       await mysqlForms.submitJoinUs(item as unknown as Record<string, unknown>);
-    } catch {
-      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'joinUs', name: item.name } }));
+    } catch (error) {
+      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'joinUs', name: item.name, reason: errorText(error) } }));
       return false;
     }
     track('create', 'joinUs', item.name);
@@ -532,8 +535,8 @@ export function useCrmCoreState(
     try {
       await mysqlAdmin.updateJoinUs(item.id, item.status, item.adminNote);
       setJoinUsApplications((prev) => prev.map((x) => (x.id === item.id ? item : x)));
-    } catch {
-      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'joinUs', name: item.name } }));
+    } catch (error) {
+      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'joinUs', name: item.name, reason: errorText(error) } }));
       return false;
     }
     track('update', 'joinUs', item.name);

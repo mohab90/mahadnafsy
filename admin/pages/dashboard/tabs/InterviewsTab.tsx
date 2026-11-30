@@ -3,6 +3,7 @@ import { Modal } from '../../../../shared/ui/Modal';
 import { CalendarCheck, Plus, RefreshCw, UserPlus } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useSiteData } from '../../../context/SiteDataContext';
+import { useAccess } from '../../../hooks/useAccess';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../../constants/permissions';
 import PromptModal from '../../../../shared/ui/PromptModal';
 import HireModal from './interviews-sections/HireModal';
@@ -194,6 +195,9 @@ const InterviewsTab: React.FC<Props> = ({ notify, group = 'staff', embedded = fa
   const [loadingMore, setLoadingMore] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const { isAdmin: isAdminAccount, currentStaff } = useSiteData();
+  // The form reads the jobs (view_hr) and saves an applicant (manage_hr).
+  const { can } = useAccess();
+  const mayAdd = can('view_hr') && can('manage_hr');
   const canRemoveApplicant = isAdminAccount || (currentStaff ? hasPermission(currentStaff as unknown as { role: RoleKey; permissions?: PermissionKey[] }, 'manage_hr') : false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [filters, setFilters] = useState<InterviewFilterState>(emptyInterviewFilters);
@@ -494,10 +498,10 @@ const InterviewsTab: React.FC<Props> = ({ notify, group = 'staff', embedded = fa
           </div>
         )}
         <div className="flex items-center gap-2">
-          <button onClick={() => setShowAddModal(true)}
+          {mayAdd && <button onClick={() => setShowAddModal(true)}
             className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${embedded ? 'bg-violet-600 text-white hover:bg-violet-700' : 'bg-white text-violet-800 hover:bg-violet-50'}`}>
             <UserPlus size={13} /> إضافة انترفيو
-          </button>
+          </button>}
           <button onClick={reload} disabled={loading}
             className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${embedded ? 'bg-gray-100 text-gray-700 hover:bg-gray-200' : 'bg-white/15 hover:bg-white/25'}`}>
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> تحديث
