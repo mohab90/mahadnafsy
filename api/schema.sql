@@ -6872,7 +6872,7 @@ CREATE TABLE `certificate_status_changes` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
   `item_kind` enum('request','sheet','extra') NOT NULL,
-  `item_id` varchar(36) NOT NULL,
+  `item_id` varchar(100) NOT NULL,
   `from_status` varchar(20) DEFAULT NULL,
   `to_status` varchar(20) NOT NULL,
   `actor_id` varchar(64) DEFAULT NULL,
@@ -6896,7 +6896,7 @@ CREATE TABLE `client_course_dates` (
 
 CREATE TABLE extra_request_tracking (
   tenant_id VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
-  payment_id VARCHAR(64) NOT NULL,
+  payment_id VARCHAR(100) NOT NULL,
   stage ENUM('PRINTING','OFFICE','AT_BRANCH','SHIPPED','DELIVERED','RETURNED') NOT NULL,
   item_label VARCHAR(255) NULL DEFAULT NULL,
   shipping_address TEXT NULL,

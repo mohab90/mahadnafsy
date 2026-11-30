@@ -11,6 +11,8 @@ const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
 const T = 'tenant-cert-data-it';
+// A payment's id is up to 100 characters.
+const LONG = `x-bo-${'9'.repeat(90)}`;
 let pool; let app; let desk; let sales;
 const call = (method, route, body, session = desk) => app.call(method, route, { session, body });
 const move = (id, status, shipping) => call('PATCH', `/api/admin/certificate-requests/${id}`, { status, ...(shipping ? { shipping } : {}) });
@@ -30,7 +32,7 @@ before(async () => {
     [id, id, course, id === 'md-1' ? 'AIN_SHAMS' : 'AMERICAN_BOARD', status, T]);
   await request('md-1', 'co-md', 'IN_PROGRESS');
   await request('md-2', null, 'IN_PROGRESS');
-  for (const [id, type, title, branch, sub] of [['x-c', 'CARNEH', 'كارنيه المعهد سنه', 'ONLINE_EGYPT', 'md-a'], ['x-bo', 'BOOK', 'كتاب الارشاد', 'ONLINE_EGYPT', 'md-a'], ['x-bd', 'BOOK', 'كتاب الارشاد', 'DAQQI', 'md-b'], ['x-bn', 'BOOK', null, 'DAQQI', 'md-b']]) {
+  for (const [id, type, title, branch, sub] of [['x-c', 'CARNEH', 'كارنيه المعهد سنه', 'ONLINE_EGYPT', 'md-a'], [LONG, 'BOOK', 'كتاب الارشاد', 'ONLINE_EGYPT', 'md-a'], ['x-bd', 'BOOK', 'كتاب الارشاد', 'DAQQI', 'md-b'], ['x-bn', 'BOOK', null, 'DAQQI', 'md-b']]) {
     await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, payment_type, item_title, amount, currency, status, date, branch, created_at) VALUES (?, ?, ?, ?, ?, 100, 'EGP', 'paid', NOW(), ?, NOW())", [id, T, sub, type, title, branch]);
   }
   await pool.query("REPLACE INTO tenant_settings (id, tenant_id, section, config_json) VALUES (UUID(), ?, 'content', ?)", [T, JSON.stringify({ extra_item_pricing: JSON.stringify({ carnets: [], books: [{ id: 'bk-1', label: 'كتاب الارشاد', priceEGP: 100 }] }) })]);
@@ -91,7 +93,7 @@ test('a carnet moves only with the client\'s photo; a Dokki book is at the branc
   const step = (id, stage, extra = {}) => call('PATCH', `/api/admin/extra-requests/${id}/stage`, { stage, ...extra });
   const rows = async () => new Map((await call('GET', '/api/admin/extra-requests')).body.map(row => [row.id, row]));
   const first = await rows();
-  assert.deepEqual([first.get('x-c').stage, first.get('x-bd').stage, first.get('x-bo').stage], ['new', 'at_branch', 'new']);
+  assert.deepEqual([first.get('x-c').stage, first.get('x-bd').stage, first.get(LONG).stage], ['new', 'at_branch', 'new']);
   assert.deepEqual(first.get('x-bd').stages, ['at_branch', 'delivered']);
   const noPhoto = await step('x-c', 'PRINTING');
   assert.equal(noPhoto.status, 409); assert.equal(noPhoto.body.code, 'PHOTO_MISSING');
@@ -121,6 +123,6 @@ test('the Dokki count: what was counted less the copies handed over since, each 
   assert.equal((await stock()).left, 8);
   assert.equal((await step('x-bd', 'AT_BRANCH')).status, 200, 'undone');
   assert.equal((await stock()).left, 9, 'the copy is back');
-  assert.equal((await step('x-bo', 'DELIVERED')).status, 200);
+  assert.equal((await step(LONG, 'DELIVERED')).status, 200);
   assert.equal((await stock()).left, 9, 'an online book is not the branch\'s');
 });

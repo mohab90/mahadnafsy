@@ -8,7 +8,7 @@
 
 CREATE TABLE IF NOT EXISTS extra_request_tracking (
   tenant_id VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
-  payment_id VARCHAR(64) NOT NULL,
+  payment_id VARCHAR(100) NOT NULL,
   stage ENUM('PRINTING','OFFICE','AT_BRANCH','SHIPPED','DELIVERED','RETURNED') NOT NULL,
   item_label VARCHAR(255) NULL DEFAULT NULL,
   shipping_address TEXT NULL,
@@ -29,4 +29,4 @@ CREATE TABLE IF NOT EXISTS dokki_book_stock (
   PRIMARY KEY (tenant_id, item_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-ALTER TABLE certificate_status_changes MODIFY item_kind ENUM('request','sheet','extra') NOT NULL;
+ALTER TABLE certificate_status_changes MODIFY item_kind ENUM('request','sheet','extra') NOT NULL, MODIFY item_id VARCHAR(100) NOT NULL;
