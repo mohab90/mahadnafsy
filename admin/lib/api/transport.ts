@@ -5,7 +5,9 @@ import { forgetBootstrapAnswers, takeBootstrapPiece } from './bootstrap';
 import type { AR } from '../apiTypes';
 
 // A generation of lecture notes or a quiz is 20-40 s of the provider's own time (api/lib/adminAi.js waits 40 s): at 15 s the page gave up on a reply that was coming.
-const timeoutFor = (path: string) => (path.startsWith('/admin/ai/') ? 70_000 : REQUEST_TIMEOUT_MS);
+// A reply of the team inbox waits for Meta's own answer (three calls when another app holds the conversation, and a file's upload): cut at 15 s it was told as failed and sent again.
+const isInboxReply = (path: string) => path.startsWith('/admin/team-inbox/threads/') && path.endsWith('/reply');
+const timeoutFor = (path: string) => (path.startsWith('/admin/ai/') || isInboxReply(path) ? 70_000 : REQUEST_TIMEOUT_MS);
 const MAX_RETRIES = 1;
 const RETRY_BACKOFF_MS = 1_000;
 const MAX_RATE_LIMIT_WAITS = 3;

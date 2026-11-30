@@ -169,8 +169,13 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
   useEffect(() => { if (activeId && !active) void loadThread(); }, [activeId, active, loadThread]);
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [messages.length, activeId]);
 
+  // What was typed and did not go, by conversation: opening another one while it fails does not lose it (1 Dec 2026).
+  const unsent = useRef<Record<string, string>>({});
+  const openId = useRef<string | null>(null);
+  openId.current = activeId;
+
   const open = (thread: Thread) => {
-    setActiveId(thread.id); setActive(thread); setMessages([]); setNotes([]); setDraft(''); setTemplate(null); setNoteMode(false); setPicker(false); setAttachment(null);
+    setActiveId(thread.id); setActive(thread); setMessages([]); setNotes([]); setDraft(unsent.current[thread.id] || ''); setTemplate(null); setNoteMode(false); setPicker(false); setAttachment(null);
   };
 
   const addNote = async () => {
@@ -236,19 +241,27 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
   };
 
   const send = async () => {
-    if (!active) return;
+    if (!active || sending) return;
+    const threadId = active.id;
     const media = attachment ? { fileName: attachment.fileName, mimeType: attachment.mimeType, base64: attachment.base64, voice: attachment.voice === true } : undefined;
     const body = template
       ? { template: { name: template.name, language: template.language, params } }
       : { text: draft.trim(), ...(media ? { media } : {}) };
     if (!template && !draft.trim() && !media) return;
     setSending(true);
+    if (!template) unsent.current[threadId] = draft;
     try {
-      await mysqlAdmin.adminPost(`${API}/threads/${active.id}/reply`, body);
-      setDraft(''); setTemplate(null); setAttachment(null);
+      const result = await mysqlAdmin.adminPost<{ textError?: string }>(`${API}/threads/${threadId}/reply`, body);
+      if (result.textError) notify('error', result.textError);
+      else delete unsent.current[threadId];
+      if (openId.current === threadId) { if (!result.textError) setDraft(''); setTemplate(null); setAttachment(null); }
       await Promise.all([loadThread(), loadThreads()]);
-    } catch (error) { notify('error', errorText(error)); }
-    finally { setSending(false); }
+    } catch (error) {
+      // No answer is not a refusal: the message may have gone, and only the conversation tells.
+      const noAnswer = error instanceof TypeError || (error instanceof DOMException && error.name === 'AbortError');
+      notify('error', noAnswer ? 'مفيش رد من السيرفر — الرسالة ممكن تكون اتبعتت. بص على المحادثة قبل ما تبعتها تاني' : errorText(error));
+      void loadThread();
+    } finally { setSending(false); }
   };
 
   const preview = useMemo(() => (template

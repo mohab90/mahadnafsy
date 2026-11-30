@@ -136,7 +136,7 @@ async function messageOpenWindow({ tenantId, platform, text, staffId = null }, d
   if (!SOURCES[platform]) throw Object.assign(new Error('المنصة لازم تكون ماسنجر أو انستجرام'), { statusCode: 400 });
   const body = String(text || '').trim().slice(0, 1800);
   if (!body) throw Object.assign(new Error('اكتب الرسالة'), { statusCode: 400 });
-  const { sendMessengerMessage, PLATFORM } = require('./messenger');
+  const { sendMessengerMessage, explainSendFailure, PLATFORM } = require('./messenger');
   const { getSendableChannel } = require('./messagingChannels');
   const { recordOnThread } = require('./inboxThreads');
   const send = deps.send || sendMessengerMessage;
@@ -151,12 +151,12 @@ async function messageOpenWindow({ tenantId, platform, text, staffId = null }, d
     const [leads] = await db.query('SELECT id, name FROM leads WHERE tenant_id=? AND id IN (?)', [tenantId, leadIds]);
     for (const lead of leads) names.set(lead.id, lead.name);
   }
-  let sent = 0; let failed = 0;
+  let sent = 0; let failed = 0; let error = null;
   for (const thread of threads) {
     const name = String(names.get(thread.lead_id) || '').startsWith('زائر') ? '' : (names.get(thread.lead_id) || '').split(' ')[0];
     const message = body.replace(/\{name\}|\{الاسم\}/g, name).replace(/\s+([،,!.؟?])/g, '$1');
-    const result = await send(thread.contact_key, message, resolved.credentials).catch(error => ({ ok: false, reason: error.message }));
-    if (!result?.ok) { failed += 1; continue; }
+    const result = await send(thread.contact_key, message, resolved.credentials).catch(failure => ({ ok: false, reason: failure.message }));
+    if (!result?.ok) { failed += 1; error = error || explainSendFailure(result?.reason); continue; }
     sent += 1;
     const now = new Date();
     const id = uuidv4();
@@ -171,7 +171,7 @@ async function messageOpenWindow({ tenantId, platform, text, staffId = null }, d
     await recordOnThread(db, { tenantId, threadId: thread.id, direction: 'OUT', text: message, at: now });
     if (!deps.noPause) await new Promise(resolve => setTimeout(resolve, 250));
   }
-  return { audience: threads.length, sent, failed };
+  return { audience: threads.length, sent, failed, ...(error ? { error } : {}) };
 }
 
 /** Name and number of everyone who wrote to the page and left a number. */

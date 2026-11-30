@@ -312,7 +312,8 @@ async function releaseClaims(rows, workerId) {
 // sitting in `failed` as though the provider were at fault, so these die on the
 // first attempt. A number that wrote «ستوب» is not a failure to tell anyone
 // about either: the message was not supposed to go.
-const PERMANENT_REFUSAL = /category_disabled|إرسال هذا النوع من الرسائل موقوف|opted_out/;
+// delivery_unknown: Meta never answered, so the message may be there already — a retry could send it twice (1 Dec 2026).
+const PERMANENT_REFUSAL = /category_disabled|إرسال هذا النوع من الرسائل موقوف|opted_out|delivery_unknown/;
 const isOptOutRefusal = message => /\bopted_out\b/.test(String(message || ''));
 
 async function deliver(m, senders, workerId) {
