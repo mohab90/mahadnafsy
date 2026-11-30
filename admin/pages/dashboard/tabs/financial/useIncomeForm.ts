@@ -1,7 +1,9 @@
 import { useCallback, useState } from 'react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { PaymentHistoryEntry, SubscriberItem } from '../../../../types';
+import { useSiteData } from '../../../../context/SiteDataContext';
 import { fetchClientsByIds } from '../../useClientsByIds';
+import { pickClients, pickedClient } from './clientPicker';
 import { blankPaymentDraft, type PaymentDraft } from '../../../../components/PaymentModal';
 import { bookingTierFields } from '../../../../lib/bookingIdentity';
 
@@ -18,16 +20,23 @@ export function useIncomeForm(branchFilter: string | undefined, recordSubscriber
   const [incomeDraft, setIncomeDraft] = useState<PaymentDraft>(blankPaymentDraft);
   const [incomeClient, setIncomeClient] = useState<SubscriberItem | null>(null);
 
+  // The accounts record the income without reading the clients' files: the id, the code and the name (clientPicker.ts). What the client holds and owes is the dialog's
+  // own question (lib/clientMoney.ts).
+  const { isAdmin, authUser } = useSiteData();
+  const readsClients = isAdmin || authUser?.permissions === '*'
+    || (Array.isArray(authUser?.permissions) && ['view_subscribers', 'manage_daqqi'].some(key => (authUser.permissions as string[]).includes(key)));
+
   const searchIncomeClients = useCallback(async (term: string) => {
+    if (!readsClients) return pickClients(term, branchFilter);
     const query = new URLSearchParams({ limit: '30', branch: branchFilter || '' });
     if (term) query.set('q', term);
     const rows = await mysqlAdmin.adminGet<SubscriberItem[]>(`/staff/subscribers?${query.toString()}`);
     return rows.map(row => ({ id: row.id, name: row.name, clientCode: row.clientCode }));
-  }, [branchFilter]);
+  }, [branchFilter, readsClients]);
   const pickIncomeClient = (id: string) => {
     setIncomeSubjectId(id);
     setIncomeClient(null);
-    if (id) fetchClientsByIds([id]).then(rows => setIncomeClient(rows[0] ?? null)).catch(() => setIncomeClient(null));
+    if (id) (readsClients ? fetchClientsByIds([id]) : pickedClient(id)).then(rows => setIncomeClient(rows[0] ?? null)).catch(() => setIncomeClient(null));
   };
   const incomeSubject = (() => {
     const sub = incomeClient;

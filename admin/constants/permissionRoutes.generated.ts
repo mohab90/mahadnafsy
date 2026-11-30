@@ -1,7 +1,7 @@
 // Written by tools/gen-permission-routes.mjs from the routes' own guards. Do not edit by hand.
 export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: number }> = {
   "approve_refunds": {
-    "read": 0,
+    "read": 1,
     "write": 3
   },
   "ask_ai": {
@@ -117,7 +117,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 2
   },
   "manage_payments": {
-    "read": 10,
+    "read": 11,
     "write": 7
   },
   "manage_sales_team": {

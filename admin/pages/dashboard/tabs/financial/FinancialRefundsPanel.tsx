@@ -10,6 +10,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { SubscriberItem } from '../../../../types';
 import { useSiteData } from '../../../../context/SiteDataContext';
 import { AddRefundModal } from './AddRefundModal';
+import { fillPickedClient, pickClients } from './clientPicker';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { promptDialog } from '../../../../../shared/ui/promptDialog';
 import { cairoDateTime } from '../../../../../shared/cairoDate';
@@ -49,10 +50,13 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
   const { staffMembers, isAdmin, authUser } = useSiteData();
   const navigate = useNavigate();
   // The refund form searches the clients on the server while the person types (the branch's own, in a branch's books).
+  // An account that records refunds and does not read the clients' files (the accounts) picks from the id, the code and the name alone.
+  const readsClients = isAdmin || authUser?.permissions === '*' || (Array.isArray(authUser?.permissions) && authUser.permissions.includes('view_subscribers'));
   const lookupClients = useCallback(
-    (term: string) => mysqlAdmin.adminGet<SubscriberItem[]>(`/staff/subscribers?limit=50&q=${encodeURIComponent(term)}${branch ? `&branch=${encodeURIComponent(branch)}` : ''}`)
-      .then(list => (Array.isArray(list) ? list : [])),
-    [branch],
+    (term: string) => (readsClients
+      ? mysqlAdmin.adminGet<SubscriberItem[]>(`/staff/subscribers?limit=50&q=${encodeURIComponent(term)}${branch ? `&branch=${encodeURIComponent(branch)}` : ''}`)
+      : pickClients(term, branch)).then(list => (Array.isArray(list) ? list : [])),
+    [branch, readsClients],
   );
   // The callers pass notify inline, so it is a new function every render; read
   // through a ref, it no longer reloads the list each time the page renders.
@@ -359,6 +363,7 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
       {addOpen && (
         <AddRefundModal
           lookup={lookupClients}
+          fill={readsClients ? undefined : fillPickedClient}
           notify={(type, text) => notify(text, type === 'error' ? 'error' : 'success')}
           onClose={() => setAddOpen(false)}
           onCreated={() => void load()}
