@@ -22,6 +22,10 @@ const { branchIdForBranch } = require('./branches');
 const { grantCourseSelections } = require('./entitlements');
 const { recordPaymentCompensation } = require('./paymentCompensation');
 const { orderPlan, planAccess } = require('./orderPlan');
+const { planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('./planEntryPayment');
+const { payCertificateOrder } = require('./certificatePayments');
+const { consultationSettings, settleConsultationForOrder } = require('./consultationRequests');
+const { getTenantSetting } = require('./tenantSettings');
 const { cairoToday } = require('./dates');
 const { assertReferenceFree } = require('./transactionReference');
 
@@ -30,9 +34,10 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
   const actor = actorEmail || 'admin';
 
   let sub = null;
+  // The client the order names, first: the e-mail typed at checkout is contact detail, and money confirmed by it alone went to whoever held that address.
   if (order.customer_email) {
     sub = await ensureSubscriberForOrder(conn, {
-      tenantId, email: order.customer_email, name: order.customer_name, phone: order.customer_phone,
+      tenantId, subscriberId: order.subscriber_id || null, email: order.customer_email, name: order.customer_name, phone: order.customer_phone,
       fallbackBranch: 'ONLINE_EGYPT',
     });
   } else if (order.subscriber_id) {
@@ -55,6 +60,13 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
   // The Cairo day it was confirmed, as a day (the desk's shape for payments.date): NOW()
   // is UTC, so a 01:30 confirmation on the 1st was filed in the month before.
   const paidDay = cairoToday();
+  // One entry of the client's instalment plan: marked paid on the plan, as the receipt and the card do (lib/planEntryPayment.js).
+  const planEntry = planEntryOf(order.notes);
+  const settledEntry = planEntry && sub ? await settlePlanEntry(conn, {
+    tenantId, planId: planEntry.planId, index: planEntry.index, subscriberId: sub.id,
+    paymentId: payId, amount: order.amount, currency: order.currency || 'EGP', paidDay,
+  }) : null;
+  const payType = settledEntry?.payType || orderType.toUpperCase() || 'OTHER';
   await conn.query(
     `INSERT INTO payments
        (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
@@ -62,9 +74,9 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
         source, item_title, branch, branch_id, tenant_id, created_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'paid',?,?,?,?,?,?,?,NOW())`,
     [payId, sub?.id || null, orderType === 'course' ? order.item_id : null, orderType === 'bundle' ? order.item_id : null,
-     order.amount, order.currency || 'EGP', orderType.toUpperCase() || 'OTHER', paymentMethod,
-     paymentRef, plan.installment ? 1 : 0, plan.expected,
-     `تأكيد يدوي من لوحة الطلبات${transfer ? ' — مربوط بتحويل ' + transfer.id : ''}`,
+     order.amount, order.currency || 'EGP', payType, paymentMethod,
+     paymentRef, plan.installment || settledEntry ? 1 : 0, settledEntry ? settledEntry.courseExpected : plan.expected,
+     `${settledEntry ? `${planEntryNote(settledEntry, planEntry.index)} — ` : ''}تأكيد يدوي من لوحة الطلبات${transfer ? ' — مربوط بتحويل ' + transfer.id : ''}`,
      paidDay, staffId || null, staffName || actor,
      'manual_admin_confirm', order.item_title, sub?.branch || 'ONLINE_EGYPT', sub?.branch_id || branchIdForBranch(sub?.branch || 'ONLINE_EGYPT'),
      tenantId]
@@ -72,7 +84,7 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
   await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: order.amount });
   const journalId = await postPaymentJournal({
     paymentId: payId, amount: order.amount, currency: order.currency || 'EGP',
-    payType: orderType.toUpperCase() || 'OTHER', date: paidDay, actor, tenantId,
+    payType, date: paidDay, actor, tenantId,
     branch: sub?.branch || 'ONLINE_EGYPT',
     branchId: sub?.branch_id || branchIdForBranch(sub?.branch || 'ONLINE_EGYPT'),
   }, conn);
@@ -88,7 +100,12 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
     actor: staffId || actor,
   }, conn);
 
-  if (sub?.id && (orderType === 'course' || orderType === 'bundle') && order.item_id) {
+  if (settledEntry) {
+    await grantPlanEntryAccess(conn, {
+      tenantId, settled: settledEntry, subscriberId: sub.id, paymentId: payId,
+      amount: order.amount, currency: order.currency || 'EGP', source: 'manual_order_payment', actor,
+    });
+  } else if (sub?.id && (orderType === 'course' || orderType === 'bundle') && order.item_id) {
     const access = await planAccess(conn, {
       plan, tenantId, subscriberId: sub.id, paymentId: payId, amount: order.amount, currency: order.currency || 'EGP',
       courseId: orderType === 'course' ? order.item_id : null, bundleId: orderType === 'bundle' ? order.item_id : null,
@@ -101,6 +118,17 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
       source: 'manual_order_payment',
       actor,
     }, conn);
+  } else if (sub?.id && orderType === 'certificate') {
+    await payCertificateOrder(conn, {
+      tenantId, requestId: order.item_id, subscriberId: sub.id, paymentId: payId, amount: order.amount, currency: order.currency || 'EGP', date: paidDay,
+    });
+  } else if (orderType === 'consultation') {
+    // Settled as the receipt and the card settle it: it stayed unpaid on its screen. A payment link's order carries the consultation's own id.
+    const content = await getTenantSetting('content', { tenantId, fallback: {}, db: conn });
+    if (order.item_id && order.item_id !== 'consultation') {
+      await conn.query('UPDATE consultations SET order_id=COALESCE(order_id, ?) WHERE id=? AND tenant_id=?', [order.id, order.item_id, tenantId]);
+    }
+    await settleConsultationForOrder(conn, { tenantId, order, subscriberId: sub?.id || null, autoConfirm: consultationSettings(content).autoConfirm });
   }
 
   await conn.query(

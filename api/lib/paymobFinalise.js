@@ -26,6 +26,7 @@ const { normalizePaymentBranch, normalizedOrderType, appendTenantScope } = requi
 const { orderPlan, planAccess } = require('./orderPlan');
 const { planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('./planEntryPayment');
 const { paymobCharge, chargeStillMatches } = require('./paymobGateway');
+const { payCertificateOrder } = require('./certificatePayments');
 const { trackPurchase } = require('./metaCapi');
 
 // ── Paymob: shared helper — finalises an order after verified payment ─────────
@@ -327,6 +328,11 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
       ]
     );
     await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: order.amount });
+    if (paymentType === 'CERTIFICATE' && sub?.id) {
+      await payCertificateOrder(conn, {
+        tenantId, requestId: order.item_id, subscriberId: sub.id, paymentId: payId, amount: order.amount, currency: order.currency || 'EGP', date: paidDay, captured: true,
+      });
+    }
     if (settledEntry) {
       await grantPlanEntryAccess(conn, {
         tenantId, settled: settledEntry, subscriberId: sub.id, paymentId: payId,

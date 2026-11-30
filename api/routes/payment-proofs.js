@@ -43,7 +43,7 @@ const { classifyPaymentProof, paymentProofReviewStep } = require('../lib/payment
 const { orderPlan, planAccess } = require('../lib/orderPlan');
 const { planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('../lib/planEntryPayment');
 const { storeTransferScreenshot } = require('../lib/transferScreenshot');
-const { applyCertificatePayment } = require('../lib/certificatePayments');
+const { payCertificateOrder } = require('../lib/certificatePayments');
 
 function tenantIdFor(req) {
   return req.tenantId || req.user?.tenant_id || 'tenant-default';
@@ -579,9 +579,9 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
           [proof.item_id, proof.subscriber_id, tenantId]
         );
         if (!eligible) throw new Error('Certificate request is not eligible for payment');
-        await applyCertificatePayment({
-          certificate_request_id: proof.item_id, subscriber_id: proof.subscriber_id, amount: proof.amount, currency: proof.currency || 'EGP', date: paidDay,
-        }, conn, tenantId);
+        await payCertificateOrder(conn, {
+          tenantId, requestId: proof.item_id, subscriberId: proof.subscriber_id, paymentId: payId, amount: proof.amount, currency: proof.currency || 'EGP', date: paidDay,
+        });
       }
 
       await conn.query('UPDATE subscribers SET is_active=1 WHERE id=? AND tenant_id=?', [proof.subscriber_id, tenantId]);

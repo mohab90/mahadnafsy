@@ -1,5 +1,6 @@
 'use strict';
 
+const logger = require('./logger').child({ module: 'certificate-payments' });
 const { setItemDates } = require('./certificateData');
 const { setClientEnglishName } = require('./clientEnglishName');
 const { getTenantSetting } = require('./tenantSettings');
@@ -29,6 +30,7 @@ async function certificatePrice(db, tenantId, { stated, type, currency, national
 function conflict(message) {
   const error = new Error(message);
   error.statusCode = 409;
+  error.status = 409;
   return error;
 }
 
@@ -67,12 +69,14 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
     const agreed = await certificatePrices(db, { tenantId, subscriberIds: [request.subscriber_id] });
     const price = certificateDue(await certificatePricing(db, tenantId), { ...request, currency }, agreed.get(requestId))
       || await certificatePrice(db, tenantId, { stated: payment.price, type: request.type, currency, nationality: request.nationality });
-    if (price > 0 && previousPaid >= price) throw conflict('Certificate request is already fully paid');
+    // A correction replaces a payment already counted here: the old one is voided in the same transaction, and what is paid is re-read from the rows left.
+    if (!options.replacing && price > 0 && previousPaid >= price) throw conflict('Certificate request is already fully paid');
     const paidAmount = previousPaid + amount;
+    // A certificate already on its way keeps its stage: the rest of a price that rose is money, not a step back.
     await db.query(
       `UPDATE certificate_requests
        SET paid_amount=?, currency=COALESCE(currency,?), price=?,
-           status=CASE WHEN ? IS NULL OR ?<=? THEN 'PAID' ELSE 'PRICED' END
+           status=CASE WHEN status NOT IN ('PENDING','PRICED','PAID') THEN status WHEN ? IS NULL OR ?<=? THEN 'PAID' ELSE 'PRICED' END
        WHERE id=? AND tenant_id=?`,
       [paidAmount, currency, price || null, price || null, price || 0, paidAmount, requestId, tenantId]
     );
@@ -136,6 +140,27 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
   }
 
   return requestId;
+}
+
+/**
+ * A site order for a certificate, paid: by card, by a receipt, or confirmed on the orders screen. The payment carries the request it pays (with its type and its
+ * course or track) and the request takes the money, in the caller's transaction. Each of the three paths did a part of this or none of it (1 Dec 2026, the owner:
+ * «في دفعات بتتسجل مش بتظهر في حساب الشهاده»).
+ * `captured`: the card was already charged, so a request that cannot take it (paid up meanwhile, gone, another currency) is logged, never a failed capture.
+ */
+async function payCertificateOrder(db, { tenantId, requestId, subscriberId, paymentId, amount, currency, date, captured = false }) {
+  try {
+    const [[request]] = await db.query('SELECT id, course_id, bundle_id, type FROM certificate_requests WHERE id=? AND tenant_id=? LIMIT 1', [String(requestId || ''), tenantId]);
+    if (!request) throw conflict('طلب الشهادة اللي الطلب ده بيدفعه مش موجود');
+    await applyCertificatePayment({ certificate_request_id: request.id, subscriber_id: subscriberId, amount, currency, date }, db, tenantId);
+    await db.query('UPDATE payments SET certificate_request_id=?, cert_type=?, course_id=?, bundle_id=? WHERE id=? AND tenant_id=?',
+      [request.id, request.type, request.course_id, request.bundle_id, paymentId, tenantId]);
+    return request.id;
+  } catch (error) {
+    if (!captured || error.statusCode !== 409) throw error;
+    logger.error('[certificate order] a card payment its request cannot take', { requestId, paymentId, error: error.message });
+    return null;
+  }
 }
 
 /**
@@ -235,4 +260,4 @@ async function syncCertificateRequest(db, tenantId, requestId, { takeBackUnpaid 
   return { id, changed, paid, status };
 }
 
-module.exports = { applyCertificatePayment, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, setCertificatePrice, syncCertificateRequest };
+module.exports = { applyCertificatePayment, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, payCertificateOrder, setCertificatePrice, syncCertificateRequest };
