@@ -18,8 +18,16 @@ const MAX_ATTEMPTS = 6;
  *   dedupeKey matched an earlier enqueue, so a caller that tracks per-recipient
  *   state (campaigns) can record the row that will actually be delivered rather
  *   than a id that was never inserted. Callers that ignore it are unaffected.
+ *   null when there is nobody to send to.
  */
 async function enqueue({ channel, recipient, subject, payload, tenantId = DEFAULT_TENANT, sendAt = null, dedupeKey = null, refType = null, refId = null, channelId = null }, conn = pool) {
+  // Nobody to send it to: refused here with who asked, not at the provider after six tries («No recipients defined», 12 e-mails since 27 Nov 2026). An e-mail with
+  // no address in it («-», «لا يوجد») is the same thing.
+  const to = String(recipient ?? '').trim();
+  if (!to || (channel === 'email' && !/[^\s@]+@[^\s@]+/.test(to))) {
+    logger.warn('[outbox] not queued: no recipient', { channel, refType, refId });
+    return null;
+  }
   const when = sendAt ? new Date(sendAt) : null;
   const id = uuidv4();
   // dedupeKey (unique) makes re-enqueues within the same period a no-op.
@@ -313,8 +321,15 @@ async function releaseClaims(rows, workerId) {
 // first attempt. A number that wrote «ستوب» is not a failure to tell anyone
 // about either: the message was not supposed to go.
 // delivery_unknown: Meta never answered, so the message may be there already — a retry could send it twice (1 Dec 2026).
-const PERMANENT_REFUSAL = /category_disabled|إرسال هذا النوع من الرسائل موقوف|opted_out|delivery_unknown/;
+// A number that cannot be dialled and an address that is not one stay so (1 Dec 2026): they were tried six times over an hour.
+const PERMANENT_REFUSAL = /category_disabled|إرسال هذا النوع من الرسائل موقوف|opted_out/;
+const NEVER_AGAIN = /delivery_unknown|invalid_number|No recipients defined/;
 const isOptOutRefusal = message => /\bopted_out\b/.test(String(message || ''));
+
+// A kind of message the owner keeps shut: the row is closed and nothing left. It is not a failed delivery — one line of the log counts them for the whole drain,
+// and they do not use up the drain's pace (1,781 of them since 27 Nov were each a warning, and a place in the queue, of their own).
+const SWITCHED_OFF = 'switched_off';
+const MAX_SWITCHED_OFF = 200;
 
 async function deliver(m, senders, workerId) {
   try {
@@ -352,7 +367,7 @@ async function deliver(m, senders, workerId) {
     return true;
   } catch (e) {
     const attempts = (m.attempts || 0) + 1;
-    const permanentlyRefused = PERMANENT_REFUSAL.test(String(e.message || e));
+    const permanentlyRefused = PERMANENT_REFUSAL.test(String(e.message || e)) || NEVER_AGAIN.test(String(e.message || e));
     const dead = permanentlyRefused || attempts >= MAX_ATTEMPTS;
     const backoff = Math.min(60, 2 ** attempts);
     await pool.query(
@@ -367,7 +382,7 @@ async function deliver(m, senders, workerId) {
       if (!optedOut && !/category_disabled|إرسال هذا النوع من الرسائل موقوف/.test(String(e.message || e))) {
         await announceDeadLetter(m, e).catch(error =>
           logger.warn('[outbox] dead-letter notice failed', error.message));
-      }
+      } else if (!optedOut) return SWITCHED_OFF;
     }
     logger.warn('[outbox] delivery failed', { id: m.id, channel: m.channel, attempts, err: e.message });
     return false;
@@ -385,13 +400,18 @@ async function drain(senders, limit = 20, { budgetMs = DRAIN_BUDGET_MS } = {}) {
   const deadline = Date.now() + budgetMs;
   let handled = 0;
   let sent = 0;
-  while (handled < total && Date.now() < deadline) {
+  let off = 0;
+  const done = () => {
+    if (off) logger.info('[outbox] messages of a switched-off kind closed without sending', { count: off });
+    return sent;
+  };
+  while (handled < total && off < MAX_SWITCHED_OFF && Date.now() < deadline) {
     const rows = await claimBatch(workerId, Math.min(CLAIM_BATCH, total - handled));
     if (!rows.length) break;
     for (const [index, m] of rows.entries()) {
       if (Date.now() >= deadline) {
         await releaseClaims(rows.slice(index), workerId);
-        return sent;
+        return done();
       }
       handled += 1;
       // Reclaimed by another worker while this one was busy: theirs now.
@@ -399,10 +419,11 @@ async function drain(senders, limit = 20, { budgetMs = DRAIN_BUDGET_MS } = {}) {
         logger.warn('[outbox] claim lost before sending — left to its new owner', { id: m.id });
         continue;
       }
-      if (await deliver(m, senders, workerId)) sent += 1;
+      const outcome = await deliver(m, senders, workerId);
+      if (outcome === SWITCHED_OFF) { off += 1; handled -= 1; } else if (outcome) sent += 1;
     }
   }
-  return sent;
+  return done();
 }
 
 module.exports = {

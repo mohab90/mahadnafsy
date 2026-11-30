@@ -24,7 +24,7 @@ function displayName({ name, platform, contactKey, phone }) {
 }
 
 /** The person behind a page-scoped id, or null when Meta will not say (no permission, a person who blocked the page, a timeout). */
-async function fetchSocialProfile(platform, id, token) {
+async function fetchSocialProfile(platform, id, token, onRefused = null) {
   if (!id || !token) return null;
   const fields = platform === 'instagram' ? 'name,username' : 'first_name,last_name,name';
   try {
@@ -33,6 +33,7 @@ async function fetchSocialProfile(platform, id, token) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       logger.warn('[social-profile] lookup refused', { platform, code: data?.error?.code, message: String(data?.error?.message || '').slice(0, 120) });
+      onRefused?.();
       return null;
     }
     const full = data.name || [data.first_name, data.last_name].filter(Boolean).join(' ');
@@ -67,9 +68,15 @@ async function fetchConversationName(platform, id, pageId, token) {
   }
 }
 
-// One try per person per ten minutes: a person Meta will not name must not be asked about on every poll of the list.
+// A person Meta will not name is not asked about on every poll of the list: after ten minutes, then an hour, six hours, a day (1 Dec 2026: every ten minutes for as
+// long as the inbox was open, 330 refusals since 27 Nov).
 const TRIED = new Map();
-const RETRY_MS = 10 * 60 * 1000;
+const RETRY_MS = [10, 60, 6 * 60, 24 * 60].map(minutes => minutes * 60 * 1000);
+// Refused to the app itself (the profile permission is not granted: Meta answers it as a code 100 for every person, seen on production), not to one person: three
+// refusals in a row leave the lookup alone for six hours, and the name is read from the page's conversation, which answers without that permission.
+const REFUSALS = new Map();
+const REFUSALS_IN_A_ROW = 3;
+const PROFILE_OFF_MS = 6 * 60 * 60 * 1000;
 
 /**
  * Ask Meta for the name of a conversation that has none, and write it on the conversation and on its lead (only a lead still carrying the
@@ -79,15 +86,24 @@ const RETRY_MS = 10 * 60 * 1000;
 async function fillSocialName(db, { tenantId, platform, contactKey, channelId = null, leadId = null }) {
   if (platform === 'whatsapp') return null;
   const key = `${tenantId}|${platform}|${contactKey}`;
-  if (Date.now() - (TRIED.get(key) || 0) < RETRY_MS) return null;
-  TRIED.set(key, Date.now());
+  const now = Date.now();
+  const last = TRIED.get(key);
+  if (last && now - last.at < RETRY_MS[Math.min(last.misses, RETRY_MS.length) - 1]) return null;
+  if (TRIED.size > 5000) TRIED.clear();
+  TRIED.set(key, { at: now, misses: (last?.misses || 0) + 1 });
   try {
     const { getSendableChannel } = require('./messagingChannels');
     const resolved = (channelId && await getSendableChannel({ tenantId, channelId, kind: 'messenger' }, db).catch(() => null))
       || await getSendableChannel({ tenantId, kind: 'messenger' }, db).catch(() => null);
     const token = resolved?.credentials?.pageAccessToken || resolved?.credentials?.accessToken;
-    const profile = await fetchSocialProfile(platform, contactKey, token)
-      || await fetchConversationName(platform, contactKey, resolved?.credentials?.pageId, token);
+    const channel = `${tenantId}|${platform}|${resolved?.row?.id || ''}`;
+    const refused = REFUSALS.get(channel) || { row: 0, until: 0 };
+    const asked = now < refused.until ? null : await fetchSocialProfile(platform, contactKey, token, () => {
+      const row = refused.row + 1;
+      REFUSALS.set(channel, row >= REFUSALS_IN_A_ROW ? { row: 0, until: now + PROFILE_OFF_MS } : { row, until: 0 });
+    });
+    if (asked) REFUSALS.delete(channel);
+    const profile = asked || await fetchConversationName(platform, contactKey, resolved?.credentials?.pageId, token);
     if (!profile) return null;
     await db.query('UPDATE inbox_threads SET contact_name=? WHERE tenant_id=? AND platform=? AND contact_key=?', [profile.name, tenantId, platform, contactKey]);
     if (leadId) {
