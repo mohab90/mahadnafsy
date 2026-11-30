@@ -116,6 +116,16 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requir
       return res.json({ ok: true, mode: 'edited', ...result });
     }
 
+    // A certificate's payment stays on its request (1 Dec 2026): corrected without it, it was taken for a new certificate and refused, or opened a second one.
+    // The course a certificate is for is the certificate's own («تعديل الشهادة»), never moved by correcting one of its payments.
+    const certificateId = String(pay.payment_type || '').toUpperCase() === 'CERTIFICATE' ? pay.certificate_request_id : null;
+    if (certificateId && target !== null && ((courseId || null) !== (pay.course_id || null) || (bundleId || null) !== (pay.bundle_id || null))) {
+      const [[request]] = await pool.query('SELECT course_id, bundle_id FROM certificate_requests WHERE id=? AND tenant_id=? LIMIT 1', [certificateId, req.tenantId]);
+      if (request && (request.bundle_id || request.course_id) !== (bundleId || courseId)) {
+        return res.status(409).json({ error: 'كورس الشهادة بيتغيّر من «تعديل الشهادة» نفسها، مش من الدفعة', code: 'CERTIFICATE_COURSE_IS_ITS_OWN' });
+      }
+    }
+
     // The transfers that confirmed it must still cover the new figure (and be in its currency): refused here before anything is recorded, and again under the lock below.
     await assertTransfersCover(pool, { tenantId: req.tenantId, paymentId: pay.id, newAmount: amount, newCurrency: currency });
 
@@ -124,7 +134,7 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requir
     const sameItemSamePrice = !currencyChanged && (courseId || null) === (pay.course_id || null) && (bundleId || null) === (pay.bundle_id || null);
     const expected = body.courseExpected !== undefined && body.courseExpected !== ''
       ? Number(body.courseExpected)
-      : (sameItemSamePrice && pay.course_expected != null ? Number(pay.course_expected) : undefined);
+      : (!certificateId && sameItemSamePrice && pay.course_expected != null ? Number(pay.course_expected) : undefined);
     const payment = {
       amount, currency,
       paymentType: String(pay.payment_type || 'OTHER').toLowerCase(),
@@ -140,6 +150,7 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requir
       status: String(pay.status || 'paid').toLowerCase() === 'pending' ? 'pending' : 'paid',
       branch: body.branch ? (normalizeBranch(body.branch) || pay.branch || undefined) : (pay.branch || undefined),
       certType: pay.cert_type || undefined,
+      ...(certificateId ? { certId: certificateId } : {}),
       itemTitle: pay.item_title || undefined,
     };
     const captured = { statusCode: 200, body: null };

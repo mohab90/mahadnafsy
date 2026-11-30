@@ -25,6 +25,7 @@ const { revokeCourseEntitlement } = require('./entitlements');
 const { revokeCertificate } = require('./certificateLifecycle');
 const { dateOnlyInTimeZone } = require('./dates');
 const { isItemPaymentType } = require('./agreedPrice');
+const { syncCertificateRequest } = require('./certificatePayments');
 const { ensureInvoiceForPayment, issueFinancialDocument } = require('./financialDocuments');
 
 // Money going back as a row of its own, negative, out of the box it leaves
@@ -258,6 +259,14 @@ async function revokeAccessWithoutOtherGrant(conn, { tenantId, pay, actor }) {
   }
 }
 
+// A certificate's money that goes back comes off the certificate (1 Dec 2026): the refund's row carries the request its payment paid, and what is paid is read again
+// from the rows, as a voided payment's is (lib/certificatePayments.js). It stayed «مدفوعة» in full with its money returned.
+async function refundOnCertificate(conn, { tenantId, pay, refundId = null }) {
+  if (!pay.certificate_request_id) return;
+  if (refundId) await conn.query('UPDATE payments SET certificate_request_id=? WHERE id=? AND tenant_id=?', [pay.certificate_request_id, refundId, tenantId]);
+  await syncCertificateRequest(conn, tenantId, pay.certificate_request_id, { takeBackUnpaid: true });
+}
+
 // Must run inside an existing transaction on `conn`. Call after the caller
 // has already row-locked and updated the refund_requests row itself — this
 // only handles the payment-side reversal. Returns { journalId, orderUpdated }
@@ -267,7 +276,7 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
 
   const [[pay]] = await conn.query(
     `SELECT id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type,
-            payment_method, source, status, transaction_id, branch, branch_id, date, created_at, staff_id
+            payment_method, source, status, transaction_id, branch, branch_id, date, created_at, staff_id, certificate_request_id
        FROM payments WHERE id = ? AND tenant_id = ? ${subscriberId ? 'AND subscriber_id = ?' : ''} AND deleted_at IS NULL LIMIT 1 FOR UPDATE`,
     subscriberId ? [paymentId, tenantId, subscriberId] : [paymentId, tenantId]
   );
@@ -335,6 +344,8 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
       sourcePaymentId: pay.id,
     });
 
+    await refundOnCertificate(conn, { tenantId, pay, refundId });
+
     // The commission follows the money that stayed. The enrolment does not
     // move: the customer has paid for part of this course and keeps it.
     await clawBackPaidCommission(conn, {
@@ -401,6 +412,7 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
       WHERE id=? AND tenant_id=?`,
     [actor, pay.id, tenantId]
   );
+  await refundOnCertificate(conn, { tenantId, pay });
   await logPaymentAudit(
     pay.id, 'update', pay.status || null, 'refunded', pay.amount,
     pay.subscriber_id, actor, tenantId, conn, true,

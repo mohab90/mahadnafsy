@@ -946,7 +946,7 @@ async function recordSubscriberPayment(req, res) {
         cert_type: certType,
         certificate_request_id: certificateRequestId,
         price: decided.price,
-      }, conn, paymentTenantId, { settle: isPaid, requireDetails: true });
+      }, conn, paymentTenantId, { settle: isPaid, requireDetails: true, replacing: Boolean(req.isPaymentCorrection) });
       if (decided.own && !decided.existing) await setCertificatePrice(conn, { tenantId: paymentTenantId, requestId: certificateRequestId, price: decided.price, actor: certActor });
       if (decided.price) resolvedExpected = decided.price;
     }
