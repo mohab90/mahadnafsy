@@ -269,6 +269,7 @@ export const CertificatesTab: React.FC<CertificatesTabProps> = ({
                       <p className="text-xs text-gray-400 mt-0.5">طُلبت في {cairoStamp(req.requestedAt) || req.requestedAt}</p>
                       {req.price && <p className="text-xs text-amber-600 font-bold mt-0.5">التكلفة: {req.price} {req.currency || 'EGP'}</p>}
                       {Number(req.paidAmount) > 0 && <p className="text-xs text-emerald-700 font-bold mt-0.5">المدفوع: {req.paidAmount} {req.currency || 'EGP'}</p>}
+                      {Number(req.paidAmount) > 0 && Number(req.price) > Number(req.paidAmount) && <p className="text-xs text-red-600 font-bold mt-0.5">المتبقي: {Number(req.price) - Number(req.paidAmount)} {req.currency || 'EGP'}</p>}
                       {Number(req.pendingAmount) > 0 && <p className="text-xs text-amber-700 font-bold mt-0.5">دفعة بتتراجع: {req.pendingAmount} {req.currency || 'EGP'}</p>}
                       {req.status === 'priced' && (
                         <div className="mt-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">

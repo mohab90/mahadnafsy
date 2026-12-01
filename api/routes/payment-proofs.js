@@ -43,7 +43,7 @@ const { classifyPaymentProof, paymentProofReviewStep } = require('../lib/payment
 const { orderPlan, planAccess } = require('../lib/orderPlan');
 const { planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('../lib/planEntryPayment');
 const { storeTransferScreenshot } = require('../lib/transferScreenshot');
-const { payCertificateOrder } = require('../lib/certificatePayments');
+const { assertCertificateOrderStillOwed, payCertificateOrder } = require('../lib/certificatePayments');
 
 function tenantIdFor(req) {
   return req.tenantId || req.user?.tenant_id || 'tenant-default';
@@ -116,6 +116,7 @@ router.post('/api/me/payment-proof', requireAuth, async (req, res) => {
        LIMIT 1 FOR UPDATE`,
       [order.id, tenantId]
     );
+    await assertCertificateOrderStillOwed(conn, { tenantId, order });
     if (existingProof) { await conn.rollback(); transactionStarted = false; return res.status(409).json({ error: 'A payment proof already exists for this order' }); }
 
     const sub = await ensureSubscriberForOrder(conn, {
@@ -171,6 +172,7 @@ router.post('/api/me/payment-proof', requireAuth, async (req, res) => {
     res.json({ ok: true, id, payment_intent_id: intent.id, payment_attempt_id: attemptId, status: 'PENDING', review_due_at: reviewDueAt.toISOString(), review_hours: review.slaHours });
   } catch (e) {
     if (transactionStarted) await conn.rollback().catch(() => {});
+    if (e.code === 'CERTIFICATE_AMOUNT_CHANGED') return res.status(409).json({ error: e.message, code: e.code });
     logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' });
   } finally {
     conn.release();

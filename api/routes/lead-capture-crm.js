@@ -39,6 +39,7 @@ const { attributionFromRequest, attributionValues, fillAttributionSql } = requir
 const { isDayBlocked } = require('../lib/therapistAvailability');
 const { createNotification } = require('../lib/notification');
 const metaCapi = require('../lib/metaCapi');
+const { certificateAsk } = require('../lib/certificatePayments');
 const { scalarFields } = require('../lib/inputFields');
 
 function routeError(res, error, message = 'lead capture crm route failed') {
@@ -542,7 +543,11 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
         [itemId, tenantId, identity?.id || '', normalizedEmail, normalizedEmail]
       );
       if (!certificate) return res.status(404).json({ error: 'Eligible certificate request not found' });
-      expectedAmount = Number(certificate.price) || 0;
+      // What is left of it, not its whole price (1 Dec 2026).
+      expectedAmount = await certificateAsk(conn, { tenantId, requestId: certificate.id }) ?? 0;
+      if (Number(certificate.price) > 0 && expectedAmount === 0) {
+        return res.status(409).json({ error: 'الشهادة دي مدفوعة بالكامل أو عليها دفعة بتتراجع.', code: 'CERTIFICATE_NOTHING_OWED' });
+      }
       const certificateCurrency = String(certificate.currency || '').toUpperCase();
       if (certificateCurrency !== expectedCurrency) {
         return res.status(409).json({

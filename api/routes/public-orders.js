@@ -26,6 +26,7 @@ const {
 const { normalizeOrderTypeForDb, normalizedOrderType, sameOrderCustomer } = require('../lib/orderFields');
 const { paymobReady, postPaymobJson, buildBillingData, paymobIntention, paymobCharge, paymobIntentionReady, paymobCapture, paymobSuccess } = require('../lib/paymobGateway');
 const { finalisePaymobOrder, linkPaymobOrder, resolvePaymobMerchantOrder, syncLeadDealValue } = require('../lib/paymobFinalise');
+const { assertCertificateOrderStillOwed } = require('../lib/certificatePayments');
 const { adContextFromRequest } = require('../lib/metaCapi');
 const { scalarFields } = require('../lib/inputFields');
 const { attributionFromRequest, attributionValues } = require('../lib/visitAttribution');
@@ -125,13 +126,14 @@ router.post('/api/payments/paymob-init', paymobLimiter, scalarFields('orderId', 
     // a second call here could ask Paymob for a different figure — and the
     // webhook would still credit the order in full.
     const [[reserved]] = await pool.query(
-      'SELECT amount, currency, charge_amount, charge_currency, charge_fx_rate FROM orders WHERE id=? AND tenant_id=? LIMIT 1',
+      'SELECT id, type, item_id, amount, currency, charge_amount, charge_currency, charge_fx_rate FROM orders WHERE id=? AND tenant_id=? LIMIT 1',
       [orderId, req.tenantId || DEFAULT_TENANT_ID]);
     if (!reserved) return res.status(404).json({ error: 'الطلب مش موجود — احجز الأول' });
     const orderAmount = Number(reserved.amount);
     if (!Number.isFinite(orderAmount) || orderAmount <= 0) {
       return res.status(409).json({ error: 'الطلب مالوش مبلغ صالح', code: 'INVALID_ORDER_AMOUNT' });
     }
+    await assertCertificateOrderStillOwed(pool, { tenantId: req.tenantId || DEFAULT_TENANT_ID, order: reserved });
     const charge = await paymobCharge(orderId, req.tenantId || DEFAULT_TENANT_ID, {
       ...reserved, currency: reserved.currency || requestedCurrency,
     });
@@ -224,6 +226,7 @@ router.post('/api/payments/paymob-init', paymobLimiter, scalarFields('orderId', 
     });
   } catch (e) {
     logger.warn('[paymob-init]', e.message);
+    if (e.code === 'CERTIFICATE_AMOUNT_CHANGED') return res.status(409).json({ error: e.message, code: e.code });
     if (isDatabaseUnavailableError(e)) return gatewayUnavailable(res, 'payment_config_unavailable');
     res.status(502).json({ ok: false, error: 'تعذر بدء الدفع الإلكتروني حاليا.', detail: e.message });
   }

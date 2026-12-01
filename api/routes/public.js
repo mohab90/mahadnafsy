@@ -38,6 +38,9 @@ const { verifyCertificate } = require('../lib/certificateVerification');
 const { SYSTEM_SEARCH_PERMISSIONS, searchSystem } = require('../lib/systemSearch');
 const { scalarFields } = require('../lib/inputFields');
 const { ITEM_JOINS, ITEM_NAME_SQL, PENDING_SQL } = require('../lib/certificateData');
+const { certificatePricing } = require('../lib/certificatePayments');
+const { certificateDue } = require('../lib/certificatePricing');
+const { certificatePrices } = require('../lib/itemMoney');
 
 // The contact form's subjects that are sales' to answer (client/pages/Contact.tsx).
 const SALES_SUBJECTS = new Map([['courses', 'استفسار عن الدبلومات والبرامج'], ['payment', 'استفسار عن الدفع والأسعار']]);
@@ -1133,7 +1136,11 @@ router.get('/api/me/subscriber', requireAuth, async (req, res) => {
     ]);
     const lectureProgressMap = {};
     for (const c of completionRows) lectureProgressMap[c.lecture_id] = Number(c.progress_pct) || 0;
-    let mapped = mapSubscriber({ ...sub, enrollments, payments, certRequests, installmentPlans });
+    // A certificate's price is the one every screen of the desk reads (1 Dec 2026): what is agreed for this client's, else the list's, else its own.
+    const [certPricing, certAgreed] = certRequests.length
+      ? await Promise.all([certificatePricing(pool, req.tenantId), certificatePrices(pool, { tenantId: req.tenantId, subscriberIds: [sub.id] })]) : [{}, new Map()];
+    const pricedRequests = certRequests.map(cr => ({ ...cr, price: certificateDue(certPricing, cr, certAgreed.get(String(cr.id))) || null }));
+    let mapped = mapSubscriber({ ...sub, enrollments, payments, certRequests: pricedRequests, installmentPlans });
     // Merge DB completions over any crm_json values (DB table is the source of truth).
     mapped = { ...mapped, lectureProgress: { ...(mapped.lectureProgress || {}), ...lectureProgressMap } };
     // Fetch full course objects for all enrolled courses (incl. unpublished) so

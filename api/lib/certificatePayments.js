@@ -1,7 +1,7 @@
 'use strict';
 
 const logger = require('./logger').child({ module: 'certificate-payments' });
-const { priorPaidOf, setItemDates } = require('./certificateData');
+const { PENDING_SQL, priorPaidOf, setItemDates } = require('./certificateData');
 const { setClientEnglishName } = require('./clientEnglishName');
 const { getTenantSetting } = require('./tenantSettings');
 const { cairoDayOf, cairoToday } = require('./dates');
@@ -140,6 +140,33 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
   }
 
   return requestId;
+}
+
+/**
+ * What a certificate still asks of the client (1 Dec 2026): its price (certificateDue) less what is paid, less what waits for the accounts — a payment recorded and not
+ * confirmed, or a receipt sent from the site for another order — so the site never asks for the same money twice. null: it has no price yet.
+ */
+async function certificateAsk(db, { tenantId, requestId, exceptOrderId = null }) {
+  const [[request]] = await db.query(
+    `SELECT cr.id, cr.subscriber_id, cr.type, cr.price, cr.paid_amount, cr.currency, cr.nationality, ${PENDING_SQL} AS pending,
+            (SELECT COALESCE(SUM(pp.amount), 0) FROM payment_proofs pp JOIN orders o ON o.id = pp.order_id AND o.tenant_id = pp.tenant_id
+              WHERE pp.tenant_id = cr.tenant_id AND pp.status = 'PENDING' AND UPPER(o.type) = 'CERTIFICATE' AND o.item_id = cr.id AND o.id <> ?) AS receipts
+       FROM certificate_requests cr WHERE cr.id = ? AND cr.tenant_id = ? LIMIT 1`, [exceptOrderId || '', requestId, tenantId]);
+  if (!request) return null;
+  const agreed = request.subscriber_id ? await certificatePrices(db, { tenantId, subscriberIds: [request.subscriber_id] }) : new Map();
+  const due = certificateDue(await certificatePricing(db, tenantId), request, agreed.get(String(request.id)));
+  if (!(due > 0)) return null;
+  return Math.max(0, Math.round((due - Number(request.paid_amount || 0) - Number(request.pending) - Number(request.receipts)) * 100) / 100);
+}
+
+/** An order for a certificate made before other money reached it asks for too much: refused before it is paid, by a receipt or a card. Any other order passes. */
+async function assertCertificateOrderStillOwed(db, { tenantId, order }) {
+  if (String(order.type || '').toUpperCase() !== 'CERTIFICATE') return;
+  const ask = await certificateAsk(db, { tenantId, requestId: order.item_id, exceptOrderId: order.id });
+  if (ask === null || Number(order.amount) <= ask + 0.005) return;
+  throw Object.assign(new Error(ask > 0
+    ? `المتبقي على الشهادة بقى ${ask.toLocaleString('en-US')} بس — افتح صفحة الشهادة وادفع من جديد.`
+    : 'الشهادة دي مدفوعة بالكامل أو عليها دفعة بتتراجع.'), { status: 409, statusCode: 409, code: 'CERTIFICATE_AMOUNT_CHANGED' });
 }
 
 /**
@@ -285,4 +312,4 @@ async function setCertificatePriorPaid(db, { tenantId, requestId, amount, actor 
   return result;
 }
 
-module.exports = { applyCertificatePayment, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, payCertificateOrder, setCertificatePriorPaid, setCertificatePrice, syncCertificateRequest };
+module.exports = { applyCertificatePayment, assertCertificateOrderStillOwed, certificateAsk, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, payCertificateOrder, setCertificatePriorPaid, setCertificatePrice, syncCertificateRequest };
