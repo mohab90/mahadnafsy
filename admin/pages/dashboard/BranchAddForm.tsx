@@ -48,6 +48,7 @@ export function BranchAddForm({ instituteBranches, setContentValue }: {
   // The upsert deactivates rather than deletes, so a room that has bookings
   // against it keeps its history.
   const removeRoom = async (room: ClassroomRow) => {
+    if (!await confirmDialog(`شيل القاعة «${room.name}»؟`)) return;
     await mysqlAdmin.saveDokkiClassroom({
       id: room.id, name: room.name, capacity: room.capacity,
       branch_id: room.branch_id, is_active: 0,

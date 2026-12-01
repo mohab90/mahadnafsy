@@ -10,6 +10,7 @@ import { Check, ChevronDown, ChevronUp, GraduationCap, Pencil, Plus, Trash2, X }
 import { Modal } from '../../../../../shared/ui/Modal';
 import { cairoDateOnly, cairoMonthOnly } from '../../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Basis = 'revenue_share' | 'per_lecture' | 'per_hour';
@@ -100,6 +101,7 @@ export default function HrInstructorPayPanel({ notify, canManage }: { notify: No
     } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذرت المراجعة'); } finally { setBusy(''); }
   };
   const remove = async (fee: Fee) => {
+    if (!await confirmDialog('حذف أجر المحاضرة ده؟')) return;
     setBusy(fee.id);
     try {
       await mysqlAdmin.adminDelete(`/admin/hr/instructor-fees/${fee.id}`);

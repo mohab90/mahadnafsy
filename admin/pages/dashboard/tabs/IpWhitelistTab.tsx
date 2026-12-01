@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Shield, Plus, Trash2, CheckCircle, Globe, AlertCircle, RefreshCw } from 'lucide-react';
 import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
 import { cairoDay } from '../../../../shared/cairoDate';
+import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -66,6 +67,7 @@ export default function IpWhitelistTab({ notify }: { notify: NotifyFn }) {
   }
 
   async function removeIp(id: number) {
+    if (!await confirmDialog('حذف الـ IP ده من القائمة؟')) return;
     try {
       const res = await fetch(`/api/admin/ip-whitelist/${id}`, { method: 'DELETE', credentials: 'include', headers: adminAuthHeaders() });
       if (res.ok) { setWhitelist(prev => prev.filter(e => e.id !== id)); notify('success', 'تم حذف الـ IP'); }

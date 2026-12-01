@@ -196,7 +196,8 @@ export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, fi
                   <option key={item.id} value={item.id}>{item.name}{item.phone ? ` — ${item.phone}` : ''}{item.clientCode ? ` (${item.clientCode})` : ''}</option>
                 ))}
               </select>
-              {candidates.length === 0 && (
+              {candidates.length === 0 && !search.trim() && <p className="text-[11px] text-gray-500 mt-1">اكتب اسم العميل أو رقمه أو كوده.</p>}
+              {candidates.length === 0 && search.trim() && (
                 <p className="text-[11px] text-amber-700 mt-1">مفيش عملاء مطابقين في فرع {branch === 'DAQQI' ? 'الدقي' : 'الأونلاين'}.</p>
               )}
             </div>

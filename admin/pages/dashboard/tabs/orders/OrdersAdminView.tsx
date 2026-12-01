@@ -501,7 +501,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                         </button>
                                       )
                                     ) : canDelete && isAdmin && row.status !== 'paid' && row.status !== 'refunded' && (
-                                      <button type="button" onClick={() => deleteOrder(row.id)}
+                                      <button type="button" onClick={async () => { if (await confirmDialog('حذف الطلب ده؟')) void deleteOrder(row.id); }}
                                         className="text-red-400 hover:text-red-600 p-1 rounded-md hover:bg-red-50 transition" title="حذف" aria-label="حذف">
                                         <Trash2 size={11} />
                                       </button>

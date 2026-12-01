@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { fmtMoney } from './hrFormat';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Bonus = { id: string; type: 'bonus' | 'deduction'; amount: number | string; status: string; reason: string | null; for_month: number | null; for_year: number | null; source?: string | null };
@@ -44,6 +45,7 @@ export default function HrBonusInlineEditor({ staffId, name, month, notify, onSa
     } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر التسجيل'); } finally { setBusy(''); }
   };
   const remove = async (id: string) => {
+    if (!await confirmDialog('حذف المكافأة / الخصم ده؟')) return;
     setBusy(id);
     try { await mysqlAdmin.adminDelete(`/admin/hr/bonuses/${encodeURIComponent(id)}`); await load(); onSaved(); }
     catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر الحذف'); } finally { setBusy(''); }

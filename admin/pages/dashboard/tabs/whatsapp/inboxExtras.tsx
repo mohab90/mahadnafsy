@@ -9,6 +9,7 @@ import { crmStatusLabels } from '../../dashboardShared';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 const API = '/admin/team-inbox';
@@ -209,6 +210,7 @@ export function QuickRepliesManager({ list, reload, onClose, notify }: { list: Q
     } catch (error) { notify('error', errorText(error)); } finally { setSaving(false); }
   };
   const remove = async (id: string) => {
+    if (!await confirmDialog('حذف الرد الجاهز ده؟')) return;
     try { await mysqlAdmin.adminDelete(`${API}/quick-replies/${id}`); await reload(); } catch (error) { notify('error', errorText(error)); }
   };
   return (

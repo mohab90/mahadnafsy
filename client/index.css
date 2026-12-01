@@ -322,3 +322,6 @@
 @media (max-width: 767px) {
   footer a:not([class*="rounded-full"]) { display: inline-flex; align-items: center; min-height: 36px; }
 }
+
+/* A full-screen cover drawn inside a stack (`space-y-*`) takes the stack's margin and starts that far down: a bright strip of the page shows above every dialog. */
+.fixed.inset-0 { margin: 0 !important; }

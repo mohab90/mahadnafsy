@@ -9,6 +9,7 @@ import { mysqlAdmin, type BonusLevel } from '../../../../lib/mysqlapi';
 import { fmtMoney } from './hrFormat';
 import { deductionAfterStatusChange, deductionHelp, deductionToSend, mostDeduction, takesDeduction } from './monthEditDeduction';
 import BonusSchemeFields, { schemeDraftOf, schemePayload, type SchemeDraft } from './BonusSchemeFields';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Log = {
@@ -115,6 +116,7 @@ export default function HrMonthEditModal({ staffId, name, month, canEditSalary, 
   };
 
   const removePending = async (id: string) => {
+    if (!await confirmDialog('حذف المكافأة / الخصم ده؟')) return;
     setBusy(`bonus:${id}`);
     try { await mysqlAdmin.adminDelete(`/admin/hr/bonuses/${encodeURIComponent(id)}`); await load(); onSaved(); }
     catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر الحذف'); }

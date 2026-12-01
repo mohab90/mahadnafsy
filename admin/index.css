@@ -208,3 +208,6 @@ table[data-tl-fixed] th, table[data-tl-fixed] td { overflow-wrap: anywhere; }
   /* A phone number, an e-mail or a link drawn on a line of its own is a line 16 px high: a finger lands on the line above or below it. */
   a[href^="tel:"], a[href^="mailto:"], a[href^="http"]:not([class*="block"]):not([class*="flex"]):not([class*="grid"]):not(p a):not(li a) { min-height: 40px; display: inline-flex; align-items: center; }
 }
+
+/* A full-screen cover drawn inside a stack (`space-y-*`) takes the stack's margin and starts that far down: a bright strip of the page shows above every dialog. */
+.fixed.inset-0 { margin: 0 !important; }

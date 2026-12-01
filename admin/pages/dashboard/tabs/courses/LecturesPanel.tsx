@@ -198,7 +198,7 @@ export default function LecturesPanel({ lectureCourseId, setLectureCourseId, not
               <p className="text-sm text-gray-800 font-medium">{ch.order}. {ch.title}</p>
               <div className="flex gap-2">
                 <button type="button" onClick={() => { setEditingChapterId(ch.id); setChapterDraft({ title: ch.title, order: ch.order }); setIsChapterFormOpen(true); }} className="text-xs px-2 py-1 rounded-lg bg-purple-50 text-purple-700 font-bold">تعديل</button>
-                <button type="button" onClick={() => { void deleteChapter(ch.id).then(ok => notify(ok ? 'success' : 'error', ok ? 'تم حذف الفصل.' : 'تعذر حذف الفصل.')); }} className="text-xs px-2 py-1 rounded-lg bg-red-50 text-red-700 font-bold">حذف</button>
+                <button type="button" onClick={async () => { if (!await confirmDialog(`حذف الفصل «${ch.title}»؟`)) return; void deleteChapter(ch.id).then(ok => notify(ok ? 'success' : 'error', ok ? 'تم حذف الفصل.' : 'تعذر حذف الفصل.')); }} className="text-xs px-2 py-1 rounded-lg bg-red-50 text-red-700 font-bold">حذف</button>
               </div>
             </div>
           ))}

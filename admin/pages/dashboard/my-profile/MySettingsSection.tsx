@@ -6,6 +6,7 @@ import { toDialable } from '../../../lib/whatsappLink';
 import { ChangePasswordCard } from './ChangePasswordCard';
 import { ChangeEmailCard } from './ChangeEmailCard';
 import { compressImage } from '../../../../shared/imageCompress';
+import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 
 type Notify = (kind: 'success' | 'error' | 'warning' | 'info', message: string) => void;
 type Template = { id: string; title: string; body: string };
@@ -41,6 +42,7 @@ export function MySettingsSection({ staff, notify }: { staff: StaffMember; notif
     } catch (error) { notify('error', error instanceof Error && error.message ? error.message : 'تعذّر رفع الصورة'); } finally { setPhotoBusy(false); }
   };
   const removePhoto = async () => {
+    if (!await confirmDialog('شيل صورتك؟')) return;
     setPhotoBusy(true);
     try { await mysqlAdmin.removeMyPhoto(); setDraft(d => ({ ...d, image: '' })); notify('success', 'اتشالت الصورة'); }
     catch { notify('error', 'تعذّر إزالة الصورة'); } finally { setPhotoBusy(false); }

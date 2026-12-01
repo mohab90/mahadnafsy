@@ -5,6 +5,7 @@ import { cairoDateTime } from '../../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { StaffMember, SubscriberItem } from '../../../../types';
 import OldDataImportPanel from '../online/OldDataImportPanel';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type Market = 'local' | 'saudi' | 'intl';
@@ -113,6 +114,7 @@ export function CollectionSettingsModal({ staffMembers, subscribers, notify, onC
     await save(next, 'تم ربط الشيت');
   };
   const removeSheet = async (id: string) => {
+    if (!await confirmDialog('فك ربط الشيت ده؟')) return;
     const next = { ...config, sheets: config.sheets.filter(sheet => sheet.id !== id) };
     setConfig(next);
     if (openSheetId === id) setOpenSheetId('');

@@ -4,6 +4,7 @@ import { Plus, UserMinus, UserPlus } from 'lucide-react';
 import type { Course, SubscriberItem } from '../../../../types';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { CoursePrerequisitesPanel } from './CoursePrerequisitesPanel';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type Cohort = {
@@ -94,6 +95,7 @@ export function CourseCohortsPanel({ courseId, courses, notify }: Props) {
   };
 
   const removeMember = async (id: string) => {
+    if (!await confirmDialog('شيل العميل ده من المجموعة؟')) return;
     setBusy(true);
     try {
       await mysqlAdmin.adminDelete(`/admin/lms/cohorts/${encodeURIComponent(selectedId)}/members/${encodeURIComponent(id)}`);
