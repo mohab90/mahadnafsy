@@ -39,7 +39,7 @@ const Header: React.FC = () => {
           </Link>
 
           {/* Desktop Nav */}
-          <nav className="hidden items-center gap-3.5 whitespace-nowrap text-[14px] font-bold text-muted-strong lg:flex xl:gap-5 xl:text-[15px]">
+          <nav className="hidden items-center gap-2.5 whitespace-nowrap text-[14px] font-bold text-muted-strong lg:flex xl:gap-5 xl:text-[15px]">
             <Link to="/" className={navClass('/')}>الرئيسية</Link>
             <Link to="/about" className={navClass('/about')}>عن المعهد</Link>
             <Link to="/courses" className={navClass('/courses')}>الكورسات</Link>
@@ -81,7 +81,7 @@ const Header: React.FC = () => {
                 <span>دخول</span>
               </Link>
             )}
-            <Link to="/enroll" className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-xl bg-primary-700 px-4 xl:px-5 text-sm font-black text-white shadow-[0_10px_24px_-12px_rgba(159,18,57,.9)] transition hover:bg-primary-800">
+            <Link to="/enroll" className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-xl bg-primary-700 px-3 xl:px-5 text-sm font-black text-white shadow-[0_10px_24px_-12px_rgba(159,18,57,.9)] transition hover:bg-primary-800">
               احجز مكانك
             </Link>
           </div>
