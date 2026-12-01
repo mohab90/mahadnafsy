@@ -45,6 +45,8 @@ before(async () => {
   staffListsRouter = require('../../routes/admin/stafflists');
   month = new Date().toISOString().slice(0, 7);
   await clean();
+  await require('./support/http').ensureTenant(pool, TENANT);
+  await require('../../lib/tenantSettings').setTenantSetting('content', { 'exchange.sar_to_egp': '13', 'exchange.usd_to_egp': '48' }, { tenantId: TENANT, actorId: 'it' });
   const sub = (id, rep, o = {}) => pool.query(
     'INSERT INTO subscribers (id, tenant_id, name, phone, branch, assigned_sales_id, assigned_cs_id, crm_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     [id, TENANT, id, o.phone || null, o.branch || 'ONLINE_EGYPT', rep, o.cs || null, JSON.stringify(o.crm || {})]);
@@ -56,7 +58,7 @@ before(async () => {
   await sub('adm-it-s3', OTHER.id, { crm: { clientStatus: 'old_intl' } });
   await sub('adm-it-dokki', REP.id, { branch: 'DAQQI' });
   await pay('adm-it-p1', 'adm-it-s1', 500, 'EGP', 'paid');
-  await pay('adm-it-p2', 'adm-it-s1', 100, 'SAR', 'paid'); // 1,300 at the fallback rate the screen used
+  await pay('adm-it-p2', 'adm-it-s1', 100, 'SAR', 'paid'); // 1,300 at the tenant's rate
   await pay('adm-it-p3', 'adm-it-s2', 200, 'EGP', 'pending'); // not collected
   await pay('adm-it-p4', 'adm-it-s2', 300, 'EGP', 'paid', 'NOW() - INTERVAL 70 DAY'); // another month
   await pay('adm-it-p5', 'adm-it-s3', 50, 'USD', 'paid'); // 2,400
