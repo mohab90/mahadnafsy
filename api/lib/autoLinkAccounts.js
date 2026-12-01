@@ -10,6 +10,7 @@
 
 const logger = require('./logger');
 const { matchingSpellings } = require('./phoneNumber');
+const { followClientIdentity } = require('./clientIdentityCopies');
 
 const digitsOf = value => String(value || '').replace(/\D/g, '');
 
@@ -78,6 +79,10 @@ async function autoLinkAccounts(db, { tenantId, userIds = null, subscriberIds = 
         WHERE id = ? AND tenant_id = ?
           AND (firebase_uid IS NULL OR firebase_uid = '' OR NOT EXISTS (SELECT 1 FROM users lu WHERE lu.id = subscribers.firebase_uid AND lu.tenant_id = subscribers.tenant_id))`,
       [account.id, Number(account.email_unverified) === 1 ? null : (account.email || null), account.phone || null, client.id, tenantId]);
+    if (result.affectedRows && !client.phone && account.phone) {
+      const [[linked]] = await db.query('SELECT name FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [client.id, tenantId]);
+      await followClientIdentity(db, { tenantId, subscriberId: client.id, before: { name: linked?.name, phone: '' } });
+    }
     if (result.affectedRows) { taken.add(client.id); done[tier] += 1; }
   }
   if (done.number || done.email) logger.info('[auto-link-accounts]', { tenantId, ...done });

@@ -130,3 +130,29 @@ test('a late permit or an early leave costs no leave days; a day off does', { sk
   assert.equal(calculateLeaveDays('2026-11-09', '2026-11-09', 'EARLY_LEAVE', policy), 0);
   assert.equal(calculateLeaveDays('2026-11-09', '2026-11-10', 'ANNUAL', policy), 2);
 });
+
+// 2 Dec 2026: one candidate, two rows (lib/recruitmentLink.js). On the old code the applicant stayed on the interviews screen after the application was turned down.
+test('the application and the applicant are one person: a decision or an edit on one is on the other', { skip }, async () => {
+  const recruiting = require('../../routes/hr/recruiting');
+  const operations = require('../../routes/admin-operations');
+  const both = async id => (await pool.query(
+    `SELECT j.status, j.phone, DATE_FORMAT(j.interview_at,'%Y-%m-%d %H:%i') AS at, a.id, a.stage, a.rejected_from_interview AS fromInterview
+       FROM join_us_applications j JOIN job_applicants a ON a.id=j.converted_applicant_id WHERE j.id=?`, [id]))[0][0];
+  await application('ju-rd-link', 'CONTACTED');
+  const decide = decision => call(workflow, 'post', '/api/admin/join-us/:id/evaluate', { params: { id: 'ju-rd-link' }, body: { decision } });
+  await decide('ACCEPTED');
+  assert.equal((await decide('REJECTED')).statusCode, 200);
+  let row = await both('ju-rd-link');
+  assert.deepEqual([row.status, row.stage, Number(row.fromInterview)], ['REJECTED', 'rejected', 1], 'turned down on the application: off the interviews screen');
+  const patch = status => call(operations, 'patch', '/api/admin/join-us/:id', { params: { id: 'ju-rd-link' }, body: { status } });
+  assert.equal((await patch('REVIEWED')).statusCode, 200);
+  row = await both('ju-rd-link');
+  assert.deepEqual([row.status, row.stage], ['REVIEWED', 'screening'], 'reopened on the application: reopened');
+  const put = body => call(recruiting, 'put', '/api/admin/hr/applicants/:appId', { params: { appId: row.id }, body });
+  const edited = await put({ phone: '01012340899', interview_at: '2030-01-05 11:30:00' });
+  assert.equal(edited.statusCode, 200, JSON.stringify(edited.body));
+  assert.deepEqual(await both('ju-rd-link').then(r => [r.status, r.stage, r.phone, r.at]), ['ACCEPTED', 'interview', '01012340899', '2030-01-05 11:30'], 'the number and the appointment too');
+  assert.equal((await put({ stage: 'rejected' })).statusCode, 200);
+  row = await both('ju-rd-link');
+  assert.deepEqual([row.status, row.stage], ['REJECTED', 'rejected'], 'turned down on the interviews screen: turned down on the application');
+});

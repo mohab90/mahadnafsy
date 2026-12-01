@@ -6,6 +6,7 @@ const { writeAuditEvent } = require('../../lib/auditTrail');
 const { requireRecruiting, applicantReachSql, applicantInReach, outOfRecruitReach } = require('../../lib/branchHr');
 const { parseInterviewAt, webAddress } = require('../../lib/joinApplication');
 const { cairoToday } = require('../../lib/dates');
+const { applicationFollowsApplicant } = require('../../lib/recruitmentLink');
 const { interviewFilterSql, interviewFormSql, interviewHeldSql, pageOf } = require('../../lib/recruitmentFilters');
 
 const EMPLOYMENT_TYPES = new Set(['full_time', 'part_time', 'contract', 'intern']);
@@ -636,6 +637,7 @@ router.put('/api/admin/hr/applicants/:appId', requireAuth, requireAdminOrStaff, 
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'Applicant stage changed; refresh and retry', code: 'APPLICANT_STAGE_CONFLICT' });
     }
+    await applicationFollowsApplicant(conn, { tenantId: req.tenantId, applicantId: appId });
     await writeAuditEvent({
       action: 'hr.applicant.updated', entityType: 'job_applicant', entityId: appId,
       metadata: { old_stage: current.stage, new_stage: req.body.stage || current.stage, changed_fields: fields.filter(f => req.body[f] !== undefined) },

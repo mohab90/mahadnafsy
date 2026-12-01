@@ -294,7 +294,7 @@ export function LeadTableModals({
                       <div key={t.label} className="flex items-center gap-2 p-2.5 rounded-xl border border-gray-200 hover:bg-green-50 hover:border-green-300 transition group">
                         <span className="text-sm font-bold text-gray-700 group-hover:text-green-700 flex-1">{t.label}</span>
                         <button
-                          onClick={() => { navigator.clipboard?.writeText(t.text); }}
+                          onClick={() => { navigator.clipboard?.writeText(t.text).catch(() => {}); }}
                           title="نسخ النص"
                           className="p-1 rounded-lg bg-gray-50 text-gray-400 hover:bg-gray-200 hover:text-gray-700 text-xs flex-shrink-0">
                           📋

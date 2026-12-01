@@ -24,6 +24,7 @@ const {
 } = require('../../lib/branchHr');
 const { parseFirstCall, parseInterviewAt } = require('../../lib/joinApplication');
 const { advanceToInterview, convertJoinUs } = require('./talent');
+const { applicantFollowsApplication } = require('../../lib/recruitmentLink');
 
 // view_hr / manage_hr as before, or a branch manager on their own branch's
 // applications — «اتاكد ان طلبات الانضمام للدقي والانترفيو للدقي بيظهر لنشوي مدير
@@ -177,6 +178,7 @@ router.post('/api/admin/join-us/:id/evaluate', ...manage, async (req, res) => {
       await conn.query('UPDATE join_us_applications SET status=? WHERE id=? AND tenant_id=?',
         [decision, req.params.id, req.tenantId]);
     }
+    await applicantFollowsApplication(conn, { tenantId: req.tenantId, applicantId: row.converted_applicant_id, status: decision, actorId: req.staffRecord?.id || null });
     const label = decision === 'REJECTED' ? 'مرفوض'
       : interviewAt ? `مقبول — موعد المقابلة ${interviewAt}`
         : 'مقبول — لم يتحدد موعد المقابلة بعد';

@@ -1059,7 +1059,8 @@ router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff,
         ON DUPLICATE KEY UPDATE
           check_in=VALUES(check_in), check_out=VALUES(check_out),
           total_hours=VALUES(total_hours), late_minutes=VALUES(late_minutes),
-          status=VALUES(status), import_batch_id=VALUES(import_batch_id)
+          status=VALUES(status), import_batch_id=VALUES(import_batch_id), source=VALUES(source),
+          deduction_days=NULL, permit_used=NULL, review_flag=NULL, overtime_days=NULL
       `, [req.tenantId, staffId, dateStr, checkIn || null, checkOut || null, totalHours, lateMins, status, batchId]);
       imported++;
     }

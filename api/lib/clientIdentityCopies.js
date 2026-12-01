@@ -71,4 +71,17 @@ async function clientOfLead(db, { tenantId, leadId }) {
   return client || null;
 }
 
-module.exports = { COPIES, clientOfLead, followClientIdentity };
+/** Gives a client who has no number the number just learned (an account opened for them, a message they wrote), and every copy with it. One who has a number keeps it. */
+async function fillClientPhone(db, { tenantId, where, params, phone }) {
+  const [[client]] = await db.query(`SELECT id, name, phone FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND (phone IS NULL OR phone='') AND ${where} LIMIT 1`, [tenantId, ...params]);
+  if (!client) return null;
+  // A number another client carries is not given to a second one: two cards of one number are for the duplicates screen.
+  const [[holder]] = await db.query('SELECT id FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND id<>? AND phone_digits IN (?) LIMIT 1', [tenantId, client.id, [...new Set([phone, ...matchingSpellings(phone)].map(value => String(value).replace(/\D/g, '')))]]);
+  if (holder) return null;
+  const [filled] = await db.query("UPDATE subscribers SET phone=? WHERE id=? AND tenant_id=? AND (phone IS NULL OR phone='')", [toIdentity(phone) || phone, client.id, tenantId]);
+  if (!filled.affectedRows) return null;
+  await followClientIdentity(db, { tenantId, subscriberId: client.id, before: { name: client.name, phone: client.phone } });
+  return client.id;
+}
+
+module.exports = { COPIES, clientOfLead, fillClientPhone, followClientIdentity };

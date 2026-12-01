@@ -32,6 +32,7 @@ const { STOPPED_BRANCH_MESSAGE, isStoppedBranch } = require('../lib/enabledBranc
 const { BOXES_BUSY, acquireBoxLock, releaseBoxLock } = require('../lib/boxLock');
 const { cleanIdempotencyKey, isDuplicateKey } = require('../lib/idempotency');
 const { advanceToInterview, convertJoinUs } = require('./hr/talent');
+const { applicantFollowsApplication } = require('../lib/recruitmentLink');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requireAnyPermission, requirePermission } = require('../middleware/auth');
 const { requireRecruiting, joinUsReachSql, joinUsInReach, outOfRecruitReach } = require('../lib/branchHr');
 const { readPrograms } = require('../lib/joinApplication');
@@ -786,6 +787,7 @@ router.patch('/api/admin/join-us/:id', requireAuth, requireAdminOrStaff, require
         [nextStatus, req.params.id, scopedTenantId(req)]
       );
     }
+    await applicantFollowsApplication(conn, { tenantId: scopedTenantId(req), applicantId: application.converted_applicant_id, status: nextStatus, actorId: req.staffRecord?.id || null });
     // The applicant lands at the interview stage, which is the screen the
     // reviewer expects to find them on next — through the legal hops, and for an
     // application already in the pipeline too (every website application is,

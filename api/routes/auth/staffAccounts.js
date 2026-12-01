@@ -3,6 +3,7 @@
 // One part of routes/auth.js, which puts the parts back together in order.
 const { signerName } = require('../../lib/staffNames');
 const { canEditClientIdentity } = require('../../lib/clientIdentityRight');
+const { fillClientPhone } = require('../../lib/clientIdentityCopies');
 const { assertBranchCurrency } = require('../../lib/branchCurrency');
 const { stampPaymentNumber } = require('../../lib/receiptNumbers');
 const { Router } = require('express');
@@ -366,7 +367,7 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
           active_session_last_seen_at=NULL WHERE id=? AND tenant_id=?`,
         [hash, displayName, existing.id, tenantId]
       );
-      if (phoneVal && canEditClientIdentity(req)) await conn.execute('UPDATE subscribers SET phone=? WHERE tenant_id=? AND LOWER(TRIM(email))=? AND (phone IS NULL OR phone=\'\') LIMIT 1', [phoneVal, tenantId, normEmail]);
+      if (phoneVal && canEditClientIdentity(req)) await fillClientPhone(conn, { tenantId, where: 'LOWER(TRIM(email))=?', params: [normEmail], phone: phoneVal });
       // The client's record: by the address, else by the number, else a new one.
       // Found by address alone, a login whose record carried another address
       // (or none) took no courses, and its first payment failed the whole
@@ -421,7 +422,7 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
         );
       } else {
         targetSubId = subExists.id;
-        if (phoneVal && canEditClientIdentity(req)) await conn.execute('UPDATE subscribers SET phone=? WHERE tenant_id=? AND LOWER(TRIM(email))=? AND (phone IS NULL OR phone=\'\') LIMIT 1', [phoneVal, tenantId, normEmail]);
+        if (phoneVal && canEditClientIdentity(req)) await fillClientPhone(conn, { tenantId, where: 'id=?', params: [targetSubId], phone: phoneVal });
       }
       // Enrollment rows are the sole entitlement authority.
       if (courses && courses.length > 0) {

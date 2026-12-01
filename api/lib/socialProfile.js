@@ -105,7 +105,8 @@ async function fillSocialName(db, { tenantId, platform, contactKey, channelId = 
     if (asked) REFUSALS.delete(channel);
     const profile = asked || await fetchConversationName(platform, contactKey, resolved?.credentials?.pageId, token);
     if (!profile) return null;
-    await db.query('UPDATE inbox_threads SET contact_name=? WHERE tenant_id=? AND platform=? AND contact_key=?', [profile.name, tenantId, platform, contactKey]);
+    // A conversation linked to a client carries the client's name (lib/clientIdentityCopies.js).
+    await db.query('UPDATE inbox_threads SET contact_name=? WHERE tenant_id=? AND platform=? AND contact_key=? AND subscriber_id IS NULL', [profile.name, tenantId, platform, contactKey]);
     if (leadId) {
       await db.query(
         `UPDATE leads SET name=?, updated_at=updated_at WHERE tenant_id=? AND id=? AND (name IN ('زائر ماسنجر','زائر انستجرام') OR name='')`,

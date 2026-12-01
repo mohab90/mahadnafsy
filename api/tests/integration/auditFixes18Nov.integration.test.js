@@ -50,9 +50,9 @@ before(async () => {
     ('cm-a-1', ?, 'ld-a-1', 'call', NOW(), 'اتصال'), ('cm-a-2', ?, 'ld-a-2', 'call', NOW(), 'اتصال'), ('cm-a-3', ?, 'ld-a-3', 'whatsapp', NOW(), 'رسالة')`, [T, T, T]);
   // A client of the rep: 1,000 + 500 paid, 300 refunded (not revenue).
   await pool.query("INSERT INTO subscribers (id, tenant_id, client_code, name, phone, branch, assigned_sales_id) VALUES ('cl-a', ?, 'A1', 'عميل المندوب', '10700000001', 'ONLINE_EGYPT', ?)", [T, REP]);
-  await pool.query(`INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, amount_egp, date, status) VALUES
-    ('pa-a-1', ?, 'cl-a', 1000, 'EGP', 1000, NOW(), 'paid'), ('pa-a-2', ?, 'cl-a', 500, 'EGP', 500, '2025-06-02 10:00:00', 'paid'),
-    ('pa-a-3', ?, 'cl-a', 300, 'EGP', 300, NOW(), 'refunded')`, [T, T, T]);
+  await pool.query(`INSERT INTO payments (id, tenant_id, subscriber_id, staff_id, amount, currency, amount_egp, date, status) VALUES
+    ('pa-a-1', ?, 'cl-a', 'st-audit-rep', 1000, 'EGP', 1000, NOW(), 'paid'), ('pa-a-2', ?, 'cl-a', 'st-audit-rep', 500, 'EGP', 500, '2025-06-02 10:00:00', 'paid'),
+    ('pa-a-3', ?, 'cl-a', 'st-audit-rep', 300, 'EGP', 300, NOW(), 'refunded')`, [T, T, T]);
   await pool.query("INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active) VALUES ('us-a', ?, 'reg@audit.t', NULL, 'x', 'مسجل', 'user', 1)", [T]);
 });
 after(async () => { if (ENABLED) { await clean(); await pool.end(); } });

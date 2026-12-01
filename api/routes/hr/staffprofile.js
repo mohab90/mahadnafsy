@@ -108,6 +108,8 @@ router.get('/api/admin/hr/staff/:id/profile', requireAuth, requireAdminOrStaff, 
 
     const today = dateOnlyInTimeZone();
     const tomorrow = addDaysToDateOnly(today, 1);
+    // A call and a lead are stamped in UTC, a payment carries its Cairo day: the first two are read between Cairo's midnights.
+    const [todayStart, todayEnd] = [cairoDayStartUtc(today), cairoDayStartUtc(tomorrow)];
     const since = toIsoDate(staff.joined_at) || toIsoDate(staff.created_at) || today;
 
     const [
@@ -131,7 +133,7 @@ router.get('/api/admin/hr/staff/:id/profile', requireAuth, requireAdminOrStaff, 
         [req.tenantId, id, since]
       ),
       pool.query(
-        `SELECT DATE_FORMAT(date,'%Y-%m') ym, COUNT(*) total,
+        `SELECT DATE_FORMAT(${sqlCairoWall('date')}, '%Y-%m') ym, COUNT(*) total,
                 SUM(type='CALL') calls
            FROM communications
           WHERE tenant_id=? AND staff_id=? AND date>=?
@@ -155,9 +157,9 @@ router.get('/api/admin/hr/staff/:id/profile', requireAuth, requireAdminOrStaff, 
              WHERE tenant_id=? AND staff_id=? AND status='paid' AND deleted_at IS NULL AND date>=? AND date<? AND ${repMoneySql('payments')}) AS revenue_today,
            (SELECT COUNT(*) FROM leads
              WHERE tenant_id=? AND assigned_sales_id=? AND deleted_at IS NULL AND created_at>=? AND created_at<?) AS leads_today`,
-        [req.tenantId, id, today, tomorrow, req.tenantId, id, today, tomorrow,
+        [req.tenantId, id, todayStart, todayEnd, req.tenantId, id, todayStart, todayEnd,
           req.tenantId, id, today, tomorrow, req.tenantId, id, today, tomorrow,
-          req.tenantId, id, today, tomorrow]
+          req.tenantId, id, todayStart, todayEnd]
       ),
       // Leaderboard over the current month — rank is computed across the whole
       // active team so "ترتيب نجاحه" is a real standing, not a self-comparison.
@@ -309,6 +311,7 @@ router.get('/api/admin/hr/staff/:id/profile', requireAuth, requireAdminOrStaff, 
  */
 async function buildStaffReport(tenantId, id, key) {
   const { from, to, label } = periodRange(key);
+  const [fromUtc, toUtc] = [cairoDayStartUtc(from), cairoDayStartUtc(to)];
 
   const [[money], [leadRow], [commRow], [taskRow], [payRows], [callRows]] = await Promise.all([
     pool.query(
@@ -325,21 +328,21 @@ async function buildStaffReport(tenantId, id, key) {
          FROM leads
         WHERE tenant_id=? AND assigned_sales_id=? AND deleted_at IS NULL
           AND created_at>=? AND created_at<?`,
-      [tenantId, id, from, to]
+      [tenantId, id, fromUtc, toUtc]
     ),
     pool.query(
       `SELECT COUNT(*) touches, SUM(type='CALL') calls, SUM(type='WHATSAPP') whatsapp,
               SUM(type='MEETING') meetings
          FROM communications
         WHERE tenant_id=? AND staff_id=? AND date>=? AND date<?`,
-      [tenantId, id, from, to]
+      [tenantId, id, fromUtc, toUtc]
     ),
     pool.query(
       `SELECT SUM(status='done') done,
               SUM(status<>'done' AND status<>'cancelled') open
          FROM tasks
         WHERE tenant_id=? AND assigned_to=? AND created_at>=? AND created_at<?`,
-      [tenantId, id, from, to]
+      [tenantId, id, fromUtc, toUtc]
     ),
     // Raw rows for the day-by-day breakdown, folded into days in JS below.
     // Kept as two flat sargable reads (both hit idx_pay_staff_date /
@@ -353,9 +356,9 @@ async function buildStaffReport(tenantId, id, key) {
       [tenantId, id, from, to]
     ),
     pool.query(
-      `SELECT date FROM communications
+      `SELECT ${sqlCairoWall('date')} AS date FROM communications
         WHERE tenant_id=? AND staff_id=? AND type='CALL' AND date>=? AND date<?`,
-      [tenantId, id, from, to]
+      [tenantId, id, fromUtc, toUtc]
     ),
   ]);
 
@@ -418,11 +421,12 @@ router.get('/api/admin/hr/staff/:id/messages', requireAuth, requireAdminOrStaff,
               broadcast_id, broadcast_label, body, read_at, created_at
          FROM staff_messages
         WHERE tenant_id=? AND staff_id=?
-        ORDER BY created_at ASC LIMIT 300`,
+        ORDER BY created_at DESC LIMIT 300`,
       [req.tenantId, req.params.id]
     );
-    // Opening the thread as management marks the employee's messages read.
-    pool.query(
+    rows.reverse();
+    // Opening the thread as management marks the employee's messages read; the employee opening their own does not.
+    if (String(req.staffRecord?.id || '') !== String(req.params.id)) pool.query(
       `UPDATE staff_messages SET read_at=NOW()
         WHERE tenant_id=? AND staff_id=? AND direction='from_staff' AND read_at IS NULL`,
       [req.tenantId, req.params.id]
@@ -720,9 +724,10 @@ router.get('/api/staff/me/messages', requireAuth, async (req, res) => {
               body, read_at, created_at
          FROM staff_messages
         WHERE tenant_id=? AND staff_id=?
-        ORDER BY created_at ASC LIMIT 300`,
+        ORDER BY created_at DESC LIMIT 300`,
       [req.tenantId, me.id]
     );
+    rows.reverse();
     // Whatever the bell counts is read once opened — a message from another team
     // (peer_broadcast) stayed unread and was announced again every 15 seconds.
     pool.query(
@@ -1172,6 +1177,9 @@ router.put('/api/admin/hr/resignations/:id', requireAuth, requireAdminOrStaff, r
         req.staffRecord?.id || null, req.params.id, req.tenantId]
     );
     if (!result.affectedRows) return res.status(404).json({ error: 'الطلب غير موجود أو تم البت فيه' });
+    const [[decided]] = await pool.query('SELECT staff_id FROM staff_resignations WHERE id=? AND tenant_id=? LIMIT 1', [req.params.id, req.tenantId]);
+    createNotification('hr', { accepted: 'اتوافق على طلب استقالتك', declined: 'طلب استقالتك اترفض', withdrawn: 'طلب استقالتك اتسحب' }[status],
+      String(req.body?.hrNote || '').slice(0, 300), { resignationId: req.params.id, tab: 'staff_home' }, req.tenantId, decided?.staff_id).catch(() => {});
     res.json({ ok: true });
   } catch (e) {
     logger.error('[hr/resignations/decide]', e.message);
@@ -1197,23 +1205,24 @@ router.get('/api/admin/hr/staff/:id/activity', requireAuth, requireAdminOrStaff,
     const money = "COALESCE(p.amount_egp, CASE WHEN p.currency = 'EGP' THEN p.amount ELSE 0 END)";
     const moneyWindow = `SUM(CASE WHEN p.date >= ? AND p.date < ? THEN ${money} ELSE 0 END) AS today, SUM(CASE WHEN p.date >= ? AND p.date < ? THEN ${money} ELSE 0 END) AS yesterday,
       SUM(CASE WHEN p.date >= ? THEN ${money} ELSE 0 END) AS week, SUM(CASE WHEN p.date >= ? THEN ${money} ELSE 0 END) AS month, SUM(${money}) AS total, COUNT(*) AS n`;
-    const paid = "p.deleted_at IS NULL AND (p.status IS NULL OR p.status = 'paid')";
+    // The employee's sales as their profile, their targets and the boards count them (lib/repRevenue.js): the money on them, certificates and books apart.
+    const paid = `p.deleted_at IS NULL AND p.status = 'paid' AND ${repMoneySql('p')}`;
     const [[leads], [comms], [commList], [pay], [payList]] = await Promise.all([
-      pool.query(`SELECT COUNT(*) AS total, ${periods('l.created_at')}, SUM(l.status = 'converted') AS converted,
-                        SUM(l.status = 'converted' AND l.created_at >= ?) AS convertedMonth, SUM(l.status = 'lost') AS lost, SUM(l.status = 'new') AS pending,
+      pool.query(`SELECT COUNT(*) AS total, ${periods('l.created_at')}, SUM(l.status IN ${CONVERTED_SQL}) AS converted,
+                        SUM(l.status IN ${CONVERTED_SQL} AND l.created_at >= ?) AS convertedMonth, SUM(l.status = 'lost') AS lost, SUM(l.status = 'new') AS pending,
                         SUM(l.status = 'contacted') AS contacted, SUM(l.status = 'no_answer') AS noAnswer, SUM(l.status = 'not_interested') AS notInterested,
                         SUM(l.status = 'interested') AS interested
-                   FROM leads l WHERE l.tenant_id = ? AND ${mine}`, [...windowParams, b.month, tenantId, staff.id, staff.name]),
+                   FROM leads l WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND ${mine}`, [...windowParams, b.month, tenantId, staff.id, staff.name]),
       pool.query(`SELECT COUNT(*) AS total, ${periods('c.date')} FROM communications c JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
                    WHERE c.tenant_id = ? AND ${mine}`, [...windowParams, tenantId, staff.id, staff.name]),
       pool.query(`SELECT c.id, c.type, c.date, c.notes, c.outcome, l.id AS leadId, l.name AS leadName, l.phone AS leadPhone
                    FROM communications c JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
                    WHERE c.tenant_id = ? AND ${mine} ORDER BY c.date DESC LIMIT 100`, [tenantId, staff.id, staff.name]),
       pool.query(`SELECT ${moneyWindow} FROM payments p JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
-                   WHERE p.tenant_id = ? AND ${paid} AND s.assigned_sales_id = ?`, [...windowParams, tenantId, staff.id]),
+                   WHERE p.tenant_id = ? AND ${paid} AND p.staff_id = ?`, [...windowParams, tenantId, staff.id]),
       pool.query(`SELECT p.id, p.amount, p.currency, p.date AS at, p.note, p.payment_type AS paymentType, s.name AS subName, s.id AS subId, s.client_code AS subCode
                    FROM payments p JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
-                   WHERE p.tenant_id = ? AND ${paid} AND s.assigned_sales_id = ? ORDER BY p.date DESC LIMIT 100`, [tenantId, staff.id]),
+                   WHERE p.tenant_id = ? AND ${paid} AND p.staff_id = ? ORDER BY p.date DESC LIMIT 100`, [tenantId, staff.id]),
     ]);
     const n = v => Number(v) || 0;
     const L = leads[0]; const C = comms[0]; const P = pay[0];
@@ -1225,7 +1234,7 @@ router.get('/api/admin/hr/staff/:id/activity', requireAuth, requireAdminOrStaff,
       pool.query(`SELECT DATE(${sqlCairoWall('c.date')}) AS day, COUNT(*) AS n FROM communications c JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
                    WHERE c.tenant_id = ? AND ${mine} AND c.date >= ? GROUP BY day`, [tenantId, staff.id, staff.name, since]),
       pool.query(`SELECT DATE(${sqlCairoWall('l.created_at')}) AS day, COUNT(*) AS n FROM leads l
-                   WHERE l.tenant_id = ? AND ${mine} AND l.status = 'converted' AND l.created_at >= ? GROUP BY day`, [tenantId, staff.id, staff.name, since]),
+                   WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND ${mine} AND l.status IN ${CONVERTED_SQL} AND l.created_at >= ? GROUP BY day`, [tenantId, staff.id, staff.name, since]),
     ]);
     const byDay = rows => Object.fromEntries(rows.map(r => [String(r.day instanceof Date ? r.day.toISOString() : r.day).slice(0, 10), n(r.n)]));
     res.json({

@@ -985,7 +985,7 @@ router.get('/api/admin/hr/attendance-report', requireAuth, requireAdminOrStaff, 
     }
     const [y, m] = month.split('-').map(Number);
     const monthStart = `${month}-01`;
-    const monthEnd   = new Date(y, m, 1).toISOString().slice(0, 10); // first day of next month
+    const monthEnd   = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10); // first day of next month
 
     // All active staff
     const [staff] = await pool.query(

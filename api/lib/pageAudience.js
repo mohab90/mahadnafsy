@@ -23,6 +23,7 @@ const logger = require('./logger').child({ module: 'page-audience' });
 const { pool } = require('./db');
 const { uuidv4 } = require('./id');
 const { toDialable } = require('./phoneNumber');
+const { fillClientPhone } = require('./clientIdentityCopies');
 
 const SOURCES = { messenger: 'messenger_inbound', instagram: 'instagram_inbound' };
 const WINDOW_SQL = 'DATE_SUB(NOW(), INTERVAL 23 HOUR)'; // an hour short of 24, so a slow send still lands
@@ -66,6 +67,8 @@ async function capturePhone(db, { tenantId, leadId, text }) {
   const [result] = await db.query(
     `UPDATE leads SET phone=?, updated_at=NOW()
       WHERE tenant_id=? AND id=? AND (phone IS NULL OR phone='')`, [phone, tenantId, leadId]);
+  // A lead that is already a client with no number: the client's card learns it too.
+  if (result.affectedRows) await fillClientPhone(db, { tenantId, where: 'lead_id=?', params: [leadId], phone });
   return result.affectedRows ? phone : '';
 }
 

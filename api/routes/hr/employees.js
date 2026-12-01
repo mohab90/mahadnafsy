@@ -1,4 +1,5 @@
 'use strict';
+const { leaveBalanceOf } = require('../../lib/leaveBalance');
 const { syncStaffName } = require('../../lib/staffNameCopies');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
 const { CONVERTED_SQL } = require('../../lib/leadStatuses');
@@ -148,15 +149,9 @@ router.get('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
       WHERE staff_id=? AND tenant_id=? AND MONTH(date)=? AND YEAR(date)=?
     `, [id, req.tenantId, curMonth, curYear]);
 
-    // Leave balance (annual leaves taken this year)
-    const [[leaveUsed]] = await pool.query(`
-      SELECT COALESCE(SUM(total_days), 0) AS used_days
-      FROM leaves
-      WHERE staff_id=? AND tenant_id=? AND type='ANNUAL' AND status='APPROVED'
-        AND YEAR(start_date) = ?
-    `, [id, req.tenantId, curYear]);
+    // The leave balance, as the employee's own page and the approval read it (lib/leaveBalance.js): the free days and the absences taken from the balance count too.
     const policy = await getEffectiveHrPolicy(pool, req.tenantId);
-    const annualEntitlement = Number(policy.annual_leave_days);
+    const balance = await leaveBalanceOf(pool, { tenantId: req.tenantId, staffId: id, year: curYear, entitlement: Number(policy.annual_leave_days) || 21 });
 
     // All leaves (last 20)
     const [leaveHistory] = await pool.query(`
@@ -193,9 +188,9 @@ router.get('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
       },
       attendance: attendance || {},
       leaveBalance: {
-        annualEntitlement,
-        usedDays: parseFloat(leaveUsed?.used_days || 0),
-        remaining: Math.max(0, annualEntitlement - parseFloat(leaveUsed?.used_days || 0)),
+        annualEntitlement: balance.entitlement,
+        usedDays: balance.used,
+        remaining: balance.remaining,
       },
       leaveHistory,
       pendingLeaves,
