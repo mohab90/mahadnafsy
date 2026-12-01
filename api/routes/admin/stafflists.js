@@ -1,4 +1,5 @@
 'use strict';
+const { latestContacts, withLatest } = require('../../lib/clientContacts');
 const { hideRevenueFromSupport } = require('../../lib/supportRevenue');
 const { loadPlacements, placeCourse, ownOrPlaced } = require('../../lib/coursePlacement');
 const { STOPPED_BRANCH_MESSAGE, isBranchDisabled } = require('../../lib/enabledBranches');
@@ -588,6 +589,7 @@ async function shapeStaffSubscribers(tenantId, rows, { lite = false } = {}) {
   );
   const latestSubscription = new Map(subscriptionDays.map(row => [row.subscriber_id, row.latest]));
 
+  const contacts = lite ? new Map() : await latestContacts(pool, { tenantId, clients: rows.map(r => ({ id: r.id, leadId: r.lead_id })) });
   const staffCertificatesBySub = lite ? {} : await loadCertificateRequests(tenantId, ids);
 
   const shaped = rows.map(r => {
@@ -600,7 +602,7 @@ async function shapeStaffSubscribers(tenantId, rows, { lite = false } = {}) {
       id: r.id, name: r.name, email: r.email, phone: r.phone, phone2: r.phone2 || '',
       firebaseUid: r.firebase_uid, isActive: !!r.is_active,
       notes: r.notes, createdAt: r.created_at, latestSubscriptionAt: latestSubscription.get(r.id) || r.created_at,
-      ...crm, coursePlacements: placementsBySub.get(r.id) || {},
+      ...crm, communications: withLatest(crm.communications, contacts.get(String(r.id))), coursePlacements: placementsBySub.get(r.id) || {},
       enrolledCourseIds,
       enrolledBundleIds: enrollmentProjection[r.id]?.bundleIds || [],
       courseAccess: enrollmentProjection[r.id]?.access || {},

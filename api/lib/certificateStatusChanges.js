@@ -1,4 +1,6 @@
 'use strict';
+
+const { latestContacts } = require('./clientContacts');
 /**
  * 29 Nov 2026, the owner: «كل زر ادوس عليه يتحفظ تاريخ التغير ومين نفذه». Every status a certificate is moved to — a request of the desk or a certificate of the warehouse
  * sheet — is one row of certificate_status_changes (migration 456): from what, to what, who and when. The desk shows the last change on the row and the whole list
@@ -42,22 +44,13 @@ async function statusHistory(db, { tenantId, kind, id }) {
   return rows.map(shape);
 }
 
-/** The last contact logged with each of these clients (subscribers): Map subscriberId → { notes, outcome, type, at, by }. */
+/** The last contact with each of these clients (lib/clientContacts.js): Map subscriberId → { notes, outcome, type, at, by }. */
 async function lastContacts(db, { tenantId, subscriberIds }) {
   const list = [...new Set((subscriberIds || []).filter(Boolean).map(String))];
-  const out = new Map();
-  if (!list.length) return out;
-  const [rows] = await db.query(
-    `SELECT c.subscriber_id, c.type, c.date, c.notes, c.outcome, st.name AS staff_name
-       FROM communications c
-       LEFT JOIN staff st ON st.id = c.staff_id AND st.tenant_id = c.tenant_id
-      WHERE c.tenant_id = ? AND c.subscriber_id IN (${list.map(() => '?').join(',')}) AND c.direction = 'OUT'
-      ORDER BY c.date DESC`, [tenantId, ...list]);
-  for (const row of rows) {
-    const key = String(row.subscriber_id);
-    if (!out.has(key)) out.set(key, { notes: row.notes || '', outcome: row.outcome || '', type: String(row.type || '').toLowerCase(), at: row.date, by: row.staff_name || '' });
-  }
-  return out;
+  if (!list.length) return new Map();
+  const [rows] = await db.query('SELECT id, lead_id AS leadId FROM subscribers WHERE tenant_id = ? AND id IN (?)', [tenantId, list]);
+  const found = await latestContacts(db, { tenantId, clients: rows });
+  return new Map([...found].map(([id, contact]) => [id, { notes: contact.notes, outcome: contact.outcome || '', type: contact.type, at: contact.date, by: contact.staffName }]));
 }
 
 module.exports = { recordStatusChange, lastChanges, statusHistory, lastContacts };

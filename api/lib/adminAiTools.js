@@ -162,8 +162,9 @@ function buildAdminTools(req, { db = pool, today = cairoToday() } = {}) {
         const scope = scopeClause(req, { allowAssigned: true }, { branchColumn: 's.branch_id', subscriberAlias: 's' });
         if (!scope) return restricted('view_subscribers');
         const [[client]] = await db.query(
-          `SELECT s.id, s.name, s.phone, s.email, s.client_code, s.branch, s.client_status, s.assigned_sales_name, s.assigned_cs_name, s.created_at, s.lead_id, s.is_active
-             FROM subscribers s WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND (s.id = ? OR s.client_code = ?)${scope.sql} LIMIT 1`, [tenantId, key, key, ...scope.params]);
+          `SELECT s.id, s.name, s.phone, s.email, s.client_code, s.branch, NULLIF(s.client_status_shown, '') AS client_status, COALESCE(ss.name, s.assigned_sales_name) AS assigned_sales_name, COALESCE(cs.name, s.assigned_cs_name) AS assigned_cs_name, s.created_at, s.lead_id, s.is_active
+             FROM subscribers s LEFT JOIN staff ss ON ss.id = s.assigned_sales_id AND ss.tenant_id = s.tenant_id LEFT JOIN staff cs ON cs.id = s.assigned_cs_id AND cs.tenant_id = s.tenant_id
+            WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND (s.id = ? OR s.client_code = ?)${scope.sql} LIMIT 1`, [tenantId, key, key, ...scope.params]);
         if (!client) return { error: 'العميل مش موجود أو خارج نطاق الحساب ده' };
         const id = client.id;
         const [enrolments] = await db.query(

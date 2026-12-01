@@ -1,4 +1,5 @@
 'use strict';
+const { syncStaffName } = require('../../lib/staffNameCopies');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
 const { CONVERTED_SQL } = require('../../lib/leadStatuses');
 const { Router } = require('express');
@@ -212,7 +213,7 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
     await conn.beginTransaction();
     transactionStarted = true;
     const [[current]] = await conn.query(
-      `SELECT id,email,is_active FROM staff
+      `SELECT id,name,email,is_active FROM staff
         WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`,
       [id, req.tenantId]
     );
@@ -360,6 +361,7 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
     const setClauses = Object.keys(updates).map(k => `\`${k}\` = ?`).join(', ');
     const vals = [...Object.values(updates), id, req.tenantId];
     await conn.query(`UPDATE staff SET ${setClauses} WHERE id=? AND tenant_id=? AND deleted_at IS NULL`, vals);
+    if (updates.name && updates.name !== current.name) await syncStaffName(conn, { tenantId: req.tenantId, staffId: id, name: updates.name });
     if (updates.email && updates.email !== String(current.email || '').toLowerCase()) {
       await conn.query(
         `UPDATE users

@@ -2,6 +2,7 @@
 
 const express = require('express');
 const router = express.Router();
+const { syncStaffName } = require('../lib/staffNameCopies');
 const logger = require('../lib/logger').child({ module: 'staff-route' });
 const { sqlCairoToday } = require('../lib/dates');
 
@@ -205,7 +206,7 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
     // and data scope. A non-owner may not rewrite a manager's row, and what the
     // employee already holds is not a new grant (see lib/permissionGrant.js).
     const [[existingStaff]] = await pool.query(
-      'SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id FROM staff WHERE id=? AND tenant_id=? LIMIT 1',
+      'SELECT id, tenant_id, name, email, role, permissions_json, data_scope, branch_id FROM staff WHERE id=? AND tenant_id=? LIMIT 1',
       [id, req.tenantId]);
     // A branch manager writes inside their branch. Rewriting another branch's
     // employee, or filing a new one under a branch that is not theirs, is the
@@ -319,6 +320,7 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
        ON DUPLICATE KEY UPDATE name=VALUES(name), phone=VALUES(phone), role=VALUES(role), image=VALUES(image), is_active=VALUES(is_active), notes=VALUES(notes), commission_rate=VALUES(commission_rate), permissions_json=COALESCE(VALUES(permissions_json), permissions_json), data_scope=COALESCE(VALUES(data_scope), data_scope), monthly_target=VALUES(monthly_target), monthly_target_type=VALUES(monthly_target_type), monthly_leads_target=VALUES(monthly_leads_target), monthly_bonus=VALUES(monthly_bonus)`,
       [id, req.tenantId, s.branch_id || writeBranch?.branchId || 'branch-other', firebaseUid, name, email, s.phone || '', role, s.image || null, s.specialization || null, joinedAt, isActive, s.notes || null, commissionRate, permissionsJson, dataScope, monthlyTarget, monthlyTargetType, monthlyLeadsTarget, monthlyBonus]
     );
+    if (existingStaff && existingStaff.name !== name) await syncStaffName(pool, { tenantId: req.tenantId, staffId: id, name });
     // A rep moved out of sales leaves their leads behind: Yasmin Farid, sales in
     // April and collection since, still held 1,433 of them, in no list the desk
     // distributes from. They go back to «محلي جديد» — «اي ليد غير بتوع السيلز
@@ -458,6 +460,10 @@ router.patch('/api/staff/me', requireAuth, async (req, res) => {
     vals.push(req.tenantId, email);
     const [result] = await pool.query(`UPDATE staff SET ${fields.join(', ')} WHERE tenant_id=? AND email = ?`, vals);
     if (!result.affectedRows) return res.status(404).json({ error: 'Staff not found' });
+    if (typeof name === 'string') {
+      const [[mine]] = await pool.query('SELECT id, name FROM staff WHERE tenant_id=? AND email=? LIMIT 1', [req.tenantId, email]);
+      await syncStaffName(pool, { tenantId: req.tenantId, staffId: mine?.id, name: mine?.name });
+    }
     res.json({ ok: true });
   } catch (e) {
     routeError(res, e);

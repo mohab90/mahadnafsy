@@ -5,7 +5,7 @@ const { paymentEgpSql } = require('./paymentEgp');
 // They were counted in the browser over `subscribers`, the 500 newest clients the screens held as a list.
 // `base` is { where, params } over the alias `s` (routes/admin/stafflists.js activeClientsBase).
 
-const NPS_CLASS = `CASE WHEN s.client_status = 'finished' THEN 'promoter' WHEN s.client_status = 'refunded' THEN 'detractor' ELSE 'passive' END`;
+const NPS_CLASS = `CASE WHEN s.client_status_shown = 'finished' THEN 'promoter' WHEN s.client_status_shown = 'refunded' THEN 'detractor' ELSE 'passive' END`;
 const PERIOD_DAYS = { month: 30, quarter: 90, year: 365 };
 
 const empty = () => ({ promoters: 0, passives: 0, detractors: 0 });
@@ -111,11 +111,11 @@ async function subscriptionsSummary(pool, tenantId, base, { range = '6months', s
   // The five reads do not wait for one another (each adds up every payment per client: 0.4-0.8 s on the lab, 2.2 s one after the other); only the months chart needs the
   // first sign-up month, and only when the range is «all».
   const start = range in RANGE_MONTHS ? monthStart(RANGE_MONTHS[range]) : '2000-01-01';
-  const statusSql = STATUSES.includes(status) ? ' AND s.client_status = ?' : '';
+  const statusSql = STATUSES.includes(status) ? ' AND s.client_status_shown = ?' : '';
   const thisMonth = today.slice(0, 7);
-  const statusQuery = pool.query(`SELECT s.client_status AS status, COUNT(*) AS n FROM subscribers s WHERE s.tenant_id = ? AND (${base.where}) GROUP BY s.client_status`, scopeParams);
+  const statusQuery = pool.query(`SELECT NULLIF(s.client_status_shown, '') AS status, COUNT(*) AS n FROM subscribers s WHERE s.tenant_id = ? AND (${base.where}) GROUP BY NULLIF(s.client_status_shown, '')`, scopeParams);
   const kpiQuery = pool.query(
-    `SELECT COUNT(*) AS n, COALESCE(SUM(s.client_status = 'active' OR s.client_status IS NULL), 0) AS active, COALESCE(SUM(pd.egp), 0) AS revenue
+    `SELECT COUNT(*) AS n, COALESCE(SUM(s.client_status_shown IN ('active', '')), 0) AS active, COALESCE(SUM(pd.egp), 0) AS revenue
        FROM subscribers s LEFT JOIN ${paidPerClient} pd ON pd.id = s.id
       WHERE s.tenant_id = ? AND (${base.where}) AND s.created_at >= ?${statusSql}`, [tenantId, ...scopeParams, start, ...(statusSql ? [status] : [])]);
   const earliestOf = range in CHART_MONTHS

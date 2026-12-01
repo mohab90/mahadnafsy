@@ -127,7 +127,7 @@ async function listPool(db, { tenantId, kind = 'all', search = '', limit = 50, o
     params.push(tenantId, ...(term ? [`%${term}%`, `%${term}%`] : []));
   }
   if (wanted.includes('clients')) {
-    parts.push(`(SELECT 'client' AS kind, id, name, phone, client_status AS state, followup_pool_at, followup_pool_from FROM subscribers
+    parts.push(`(SELECT 'client' AS kind, id, name, phone, NULLIF(client_status_shown, '') AS state, followup_pool_at, followup_pool_from FROM subscribers
       WHERE tenant_id=? AND deleted_at IS NULL AND followup_pool_at IS NOT NULL AND assigned_sales_id IS NULL ${term ? 'AND (name LIKE ? OR phone LIKE ?)' : ''})`);
     params.push(tenantId, ...(term ? [`%${term}%`, `%${term}%`] : []));
   }
