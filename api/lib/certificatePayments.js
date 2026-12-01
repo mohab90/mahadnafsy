@@ -33,8 +33,9 @@ async function certificatePrice(db, tenantId, { stated, type, currency, national
  * The pound price of a Dokki client's certificate when their nationality prices it in riyals or dollars (1 Dec 2026, the owner): the list's figure at the tenant's rate, at
  * this moment. Whoever opens the request writes it as the client's own price (freezeDokkiPrice), so a later rate moves nothing. Null: not Dokki, or priced in pounds already.
  */
+const pricedAbroad = nationality => ['SAUDI_RESIDENT', 'INTERNATIONAL'].includes(String(nationality || '').toUpperCase());
 async function dokkiForeignPrice(db, { tenantId, branch, type, nationality }) {
-  if (!isPoundsOnly(branch) || !['SAUDI_RESIDENT', 'INTERNATIONAL'].includes(String(nationality || '').toUpperCase())) return null;
+  if (!isPoundsOnly(branch) || !pricedAbroad(nationality)) return null;
   const listed = resolveCertificatePrice({ type, nationality: String(nationality).toUpperCase(), pricingConfig: await certificatePricing(db, tenantId) });
   if (!listed.price) return null;
   const pounds = egpOf(listed.price, listed.currency, await tenantRates(tenantId, db));
@@ -131,7 +132,7 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
       // the English name (Latin, two words at least) and the course's two dates, checked as the desk's form says (lib/certificateRequestDetails.js)
       details = assertCertificateRequestDetails({ nameEn, startDate: payment.course_start_date, endDate: payment.course_end_date });
     }
-    const converted = currency === 'EGP' ? await dokkiForeignPrice(db, { tenantId, branch: await branchOf(db, tenantId, payment.subscriber_id), type: requestedType, nationality }) : null;
+    const converted = currency === 'EGP' && pricedAbroad(nationality) ? await dokkiForeignPrice(db, { tenantId, branch: await branchOf(db, tenantId, payment.subscriber_id), type: requestedType, nationality }) : null;
     const price = await certificatePrice(db, tenantId, { stated: Number(payment.price) > 0 ? payment.price : converted, type: requestedType, currency, nationality }) || (isInstallment ? null : amount);
     await withFreshCode(code => db.query(
       `INSERT INTO certificate_requests
@@ -253,7 +254,7 @@ async function decideCertificatePrice(db, tenantId, { requestId = null, subscrib
   }
   const agreed = request ? await certificatePrices(db, { tenantId, subscriberIds: [request.subscriber_id] }) : new Map();
   const shape = request ? { ...request, currency } : { type, currency, nationality, price: null };
-  const converted = !request && currency === 'EGP' && subscriberId ? await dokkiForeignPrice(db, { tenantId, branch: await branchOf(db, tenantId, subscriberId), type, nationality }) : null;
+  const converted = !request && currency === 'EGP' && subscriberId && pricedAbroad(nationality) ? await dokkiForeignPrice(db, { tenantId, branch: await branchOf(db, tenantId, subscriberId), type, nationality }) : null;
   const server = converted || certificateDue(pricing, shape, request ? agreed.get(String(request.id)) : 0);
   const sent = Number(stated) > 0 ? Number(stated) : 0;
   const existing = Boolean(request);

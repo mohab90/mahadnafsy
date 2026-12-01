@@ -11,7 +11,7 @@ async function syncStaffName(db, { tenantId, staffId, name }) {
   let changed = 0;
   for (const [table, owner] of COPIES) {
     const [done] = await db.query(`UPDATE ${table} SET ${owner}_name=?, updated_at=updated_at WHERE tenant_id=? AND ${owner}_id=? AND NOT (${owner}_name <=> ?)`, [name, tenantId, staffId, name]);
-    changed += Number(done.affectedRows) || 0;
+    changed += Number(done?.affectedRows) || 0;
   }
   return changed;
 }
