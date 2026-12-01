@@ -10,12 +10,15 @@
 
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
+import { useCanDelete } from '../../../../hooks/useCanDelete';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { useStaticData } from '../../../../context/siteDataSlices';
 import { useEnsureSiteLists } from '../../../../context/SiteDataContext';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 export default function TestimonialsPanel({ notify }: { notify: NotifyFn }) {
+  const canDelete = useCanDelete();
   const { testimonials, addTestimonial, updateTestimonial, deleteTestimonial } = useStaticData();
   // Not loaded at sign-in (siteLists.ts): the list this panel is.
   useEnsureSiteLists(['testimonials']);
@@ -82,7 +85,7 @@ export default function TestimonialsPanel({ notify }: { notify: NotifyFn }) {
       {testimonials.map((row) => (
         <div key={row.id} className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-xl p-3">
           <div><p className="font-bold text-gray-800">{row.name}</p><p className="text-xs text-gray-500">{row.role}</p></div>
-          <div className="flex gap-2"><button onClick={() => startEditTestimonial(row)} className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm">تعديل</button><button onClick={() => { void deleteTestimonial(row.id).then(ok => notify(ok ? 'success' : 'error', ok ? 'تم حذف الرأي.' : 'تعذر حذف الرأي.')); }} className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-sm">حذف</button></div>
+          <div className="flex gap-2"><button onClick={() => startEditTestimonial(row)} className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm">تعديل</button>{canDelete && <button onClick={async () => { if (!await confirmDialog('حذف الرأي ده؟')) return; void deleteTestimonial(row.id).then(ok => notify(ok ? 'success' : 'error', ok ? 'تم حذف الرأي.' : 'تعذر حذف الرأي.')); }} className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-sm">حذف</button>}</div>
         </div>
       ))}
     </div>

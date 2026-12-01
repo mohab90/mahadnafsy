@@ -48,7 +48,8 @@ test.describe('the certificate requests screen', () => {
 
     // «دفع»: the payment dialog opens on this certificate, with what is left.
     await page.getByRole('button', { name: `دفع ${PRICE}` }).first().click();
-    const dialog = page.getByRole('dialog');
+    // It is the client's own page, in a frame (ExternalCertificatesDesk.tsx).
+    const dialog = page.frameLocator('iframe[src*="pay=cert"]').getByRole('dialog').last();
     await expect(dialog.getByText(new RegExp(`متبقي: ${PRICE}`))).toBeVisible();
     await dialog.locator('input[type="number"]').first().fill(String(PRICE));
     await dialog.locator('select').last().selectOption({ label: 'كاش' });

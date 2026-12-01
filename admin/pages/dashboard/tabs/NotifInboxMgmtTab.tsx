@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bell, Check, CheckCheck, Trash2, Search, Clock } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
+import { useCanDelete } from '../../../hooks/useCanDelete';
+import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { deliveryReasonInWords } from '../../../lib/deliveryReasons';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -49,6 +51,7 @@ const TYPE_COLOR: Record<string, string> = {
 // ever generated showed up here (NOT-01). Mutations now hit the server
 // instead of only a local Set (NOT-02).
 export default function NotifInboxMgmtTab({ notify }: { notify: NotifyFn }) {
+  const canDelete = useCanDelete();
   const [rows, setRows] = useState<NotifRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState('all');
@@ -207,9 +210,9 @@ export default function NotifInboxMgmtTab({ notify }: { notify: NotifyFn }) {
                             <Check size={13} />
                           </button>
                         )}
-                        <button onClick={() => { void deleteNotif(n.id); }} className="p-1.5 text-red-400 hover:bg-red-50 rounded-lg transition" title="حذف">
+                        {canDelete && <button onClick={async () => { if (await confirmDialog('حذف هذا الإشعار؟')) void deleteNotif(n.id); }} className="p-1.5 text-red-400 hover:bg-red-50 rounded-lg transition" title="حذف">
                           <Trash2 size={13} />
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   </div>
