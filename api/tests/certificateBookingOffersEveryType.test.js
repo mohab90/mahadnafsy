@@ -25,3 +25,11 @@ test('a new certificate offers every type, less only the ones already requested 
   assert.deepEqual(keys('course-a', [{ type: 'AIN_SHAMS', courseId: 'course-a' }]), all.filter(key => key !== 'ain_shams'), 'the type is matched whatever its case');
   assert.deepEqual(keys('course-a', []), all);
 });
+
+test('1 Dec 2026: a track\'s certificate is the track\'s: its type is not offered for it again, and its request is found by it', { skip }, () => {
+  const { certificateItemKey, certificateTypesToBook, DEFAULT_CERT_TYPES } = catalog;
+  const requests = [{ type: 'ain_shams', bundleId: 'track-a' }];
+  assert.equal(certificateItemKey(requests[0]), 'bundle:track-a');
+  assert.equal(certificateItemKey({ courseId: 'course-a' }), 'course-a');
+  assert.deepEqual(certificateTypesToBook(DEFAULT_CERT_TYPES, requests, 'bundle:track-a').map(type => type.key), DEFAULT_CERT_TYPES.map(type => type.key).filter(key => key !== 'ain_shams'));
+});
