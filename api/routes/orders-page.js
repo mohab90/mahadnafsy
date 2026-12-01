@@ -133,9 +133,10 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     const today = cairoToday();
     const days = Array.from({ length: 7 }, (_, i) => addDaysToDateOnly(today, i - 6));
     // One cell per day and one for the month, summed per currency (GROUP BY currency below).
+    // Each cell has its own name: on the first of a month the month's cell asks exactly what today's asks, and two columns of one name are one in a row (1 Dec 2026: «إيراد الشهر» was 0).
     const monthStart = cairoDayStartUtc(`${today.slice(0, 7)}-01`);
     const ranges = [...days.map(day => [cairoDayStartUtc(day), cairoDayStartUtc(addDaysToDate(day))]), [monthStart, cairoDayStartUtc(addDaysToDate(today))]];
-    const rangeSelects = ranges.map(() => "COALESCE(SUM(CASE WHEN status = 'paid' AND type <> 'transfer' AND at >= ? AND at < ? THEN amount END), 0)");
+    const rangeSelects = ranges.map((_, i) => `COALESCE(SUM(CASE WHEN status = 'paid' AND type <> 'transfer' AND at >= ? AND at < ? THEN amount END), 0) AS c${i}`);
     const rangeParams = ranges.flat();
 
     // Each half of the list is asked on its own, from its own table's indexes, and the two answers are put together here: the union as one derived table was
