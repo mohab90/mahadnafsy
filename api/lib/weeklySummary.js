@@ -7,6 +7,7 @@
 // instead of quietly adding 500 riyals as 500 pounds. Certificate money is collection, not sales (the owner, 11 Nov 2026): it is in the total and shown apart.
 
 const { addDaysToDateOnly, cairoDayStartUtc } = require('./dates');
+const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
 
 const MONEY_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency = 'EGP' THEN p.amount ELSE 0 END)";
 const IS_CERTIFICATE = "UPPER(COALESCE(p.payment_type, '')) = 'CERTIFICATE'";
@@ -23,17 +24,18 @@ async function weeklyMoney(db, { tenantId, today }) {
   const [[row]] = await db.query(
     `SELECT
        COALESCE(SUM(CASE WHEN p.date >= ? THEN ${MONEY_EGP} END), 0) AS total,
-       COALESCE(SUM(CASE WHEN p.date >= ? AND NOT (${IS_CERTIFICATE}) THEN ${MONEY_EGP} END), 0) AS course,
+       COALESCE(SUM(CASE WHEN p.date >= ? AND ${salesPaymentSql('p')} THEN ${MONEY_EGP} END), 0) AS course,
+       COALESCE(SUM(CASE WHEN p.date >= ? AND ${otherMoneySql('p')} THEN ${MONEY_EGP} END), 0) AS other,
        COALESCE(SUM(CASE WHEN p.date >= ? AND ${IS_CERTIFICATE} THEN ${MONEY_EGP} END), 0) AS certificates,
        COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN ${MONEY_EGP} END), 0) AS previous,
        COALESCE(SUM(p.date >= ? AND p.amount_egp IS NULL AND p.currency <> 'EGP'), 0) AS unconverted
        FROM payments p
       WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ?`,
-    [cairoDayStartUtc(from), cairoDayStartUtc(from), cairoDayStartUtc(from), cairoDayStartUtc(before), cairoDayStartUtc(from), cairoDayStartUtc(from), tenantId, cairoDayStartUtc(before)]);
+    [cairoDayStartUtc(from), cairoDayStartUtc(from), cairoDayStartUtc(from), cairoDayStartUtc(from), cairoDayStartUtc(before), cairoDayStartUtc(from), cairoDayStartUtc(from), tenantId, cairoDayStartUtc(before)]);
   const previousTotalEgp = round2(row.previous);
   const totalEgp = round2(row.total);
   return {
-    from, to: today, totalEgp, courseEgp: round2(row.course), certificateEgp: round2(row.certificates), previousTotalEgp,
+    from, to: today, totalEgp, courseEgp: round2(row.course), certificateEgp: round2(row.certificates), otherEgp: round2(row.other), previousTotalEgp,
     changePct: previousTotalEgp > 0 ? Math.round(((totalEgp - previousTotalEgp) / previousTotalEgp) * 1000) / 10 : null,
     unconverted: Number(row.unconverted) || 0,
   };

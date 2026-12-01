@@ -13,6 +13,7 @@ const { isDeskBox } = require('../lib/paymentApprovalPolicy');
 const { isBranchManager } = require('../lib/branchBooks');
 const { logFinancialAudit } = require('../lib/finance');
 const { signerName } = require('../lib/staffNames');
+const { otherMoneySql } = require('../lib/salesMoney');
 
 // The column is crm_json. Under its old, wrong name every statement here threw and
 // the route answered 500 — a maintenance tool that could never have run.
@@ -197,20 +198,21 @@ router.get('/api/admin/payments/summary', requireAuth, requireAdminOrStaff, requ
     const filters = paymentListFilters(req, { startDate, endDate, channel, paymentType, source, status });
     const [rows] = await pool.query(
       `SELECT CASE WHEN p.status IS NULL OR p.status = 'paid' THEN 'paid' WHEN p.status = 'refunded' THEN 'refunded' ELSE 'uncollected' END AS grp,
-              COALESCE(p.currency, 'EGP') AS cur, (UPPER(COALESCE(p.payment_type, '')) = 'CERTIFICATE') AS is_cert,
+              COALESCE(p.currency, 'EGP') AS cur, (UPPER(COALESCE(p.payment_type, '')) = 'CERTIFICATE') AS is_cert, (${otherMoneySql('p')}) AS is_other,
               COUNT(*) AS n, COALESCE(SUM(p.amount), 0) AS amount, COALESCE(SUM(${PAYMENT_MONEY_EGP}), 0) AS egp,
               COALESCE(SUM(p.amount_egp IS NULL AND COALESCE(p.currency, 'EGP') <> 'EGP'), 0) AS unconverted
          ${PAYMENT_LIST_FROM}${filters.sql}
-        GROUP BY grp, cur, is_cert`,
+        GROUP BY grp, cur, is_cert, is_other`,
       [req.tenantId, ...filters.params]);
     const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
-    const empty = () => ({ count: 0, totalEgp: 0, courseEgp: 0, certificateEgp: 0, byCurrency: {}, unconverted: 0 });
+    const empty = () => ({ count: 0, totalEgp: 0, courseEgp: 0, certificateEgp: 0, otherEgp: 0, byCurrency: {}, unconverted: 0 });
     const groups = { paid: empty(), refunded: empty(), uncollected: empty() };
     for (const row of rows) {
       const group = groups[row.grp];
       group.count += Number(row.n) || 0;
       group.totalEgp = round2(group.totalEgp + Number(row.egp));
       if (Number(row.is_cert)) group.certificateEgp = round2(group.certificateEgp + Number(row.egp));
+      else if (Number(row.is_other)) group.otherEgp = round2(group.otherEgp + Number(row.egp));
       else group.courseEgp = round2(group.courseEgp + Number(row.egp));
       group.byCurrency[row.cur] = round2((group.byCurrency[row.cur] || 0) + Number(row.amount));
       group.unconverted += Number(row.unconverted) || 0;

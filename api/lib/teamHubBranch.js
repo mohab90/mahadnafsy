@@ -9,6 +9,7 @@
 const { pool } = require('./db');
 const { addDaysToDateOnly, cairoDayStartUtc, sqlCairoWall } = require('./dates');
 const { buildBranchTeamReport, MONEY_EGP } = require('./teamReports');
+const { salesPaymentSql } = require('./salesMoney');
 const { roundHeldLectures } = require('./daqqiLecture');
 const { PHYSICAL_BRANCHES } = require('./physicalBranches');
 const { num, pct, previousRange, rank, kpi, daySeries, alertIf } = require('./teamHubKit');
@@ -49,7 +50,7 @@ async function roundFigures(db, { tenantId, branch, from, to }) {
          JOIN daqqi_rounds r ON r.id = a.round_id AND r.tenant_id = a.tenant_id
          JOIN payments p ON p.subscriber_id = a.subscriber_id AND p.tenant_id = a.tenant_id AND p.course_id = r.course_id
         WHERE a.tenant_id = ? AND a.round_id IN (${marks}) AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status = 'paid')
-          AND UPPER(COALESCE(p.payment_type, '')) <> 'CERTIFICATE' AND p.date >= ? AND p.date < ?
+          AND ${salesPaymentSql('p')} AND p.date >= ? AND p.date < ?
         GROUP BY a.round_id`, [tenantId, ...ids, from, dayAfter]),
     db.query(
       `SELECT DATE_FORMAT(${sqlCairoWall('marked_at')}, '%Y-%m-%d') AS k, COUNT(DISTINCT subscriber_id, session_number) AS v

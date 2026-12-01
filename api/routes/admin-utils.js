@@ -833,7 +833,7 @@ if (ROUTE_LOCAL_CRONS_ENABLED) setInterval(async () => {
 
     const revenueChange = money.changePct === null ? 'N/A' : money.changePct.toFixed(1);
     const revenueArrow = money.totalEgp >= money.previousTotalEgp ? '📈' : '📉';
-    const moneySplit = `كورسات ${Number(money.courseEgp).toLocaleString()} · شهادات ${Number(money.certificateEgp).toLocaleString()}`
+    const moneySplit = `كورسات ${Number(money.courseEgp).toLocaleString()} · شهادات ${Number(money.certificateEgp).toLocaleString()}${money.otherEgp ? ` · أخرى ${Number(money.otherEgp).toLocaleString()}` : ''}`
       + (money.unconverted ? ` · ${money.unconverted} دفعة بعملة أجنبية من غير قيمة بالجنيه مش محسوبة` : '');
 
     const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').filter(Boolean);

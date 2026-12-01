@@ -45,16 +45,16 @@ async function fullPaymentList(query) {
 /** What a screen would have added up from those rows, with the summary's own definitions. */
 function sumRows(rows) {
   const out = { paid: null, refunded: null, uncollected: null };
-  for (const key of Object.keys(out)) out[key] = { count: 0, totalEgp: 0, courseEgp: 0, certificateEgp: 0, byCurrency: {} };
+  for (const key of Object.keys(out)) out[key] = { count: 0, totalEgp: 0, courseEgp: 0, certificateEgp: 0, otherEgp: 0, byCurrency: {} };
   for (const row of rows) {
     const group = out[row.status === 'paid' ? 'paid' : row.status === 'refunded' ? 'refunded' : 'uncollected'];
     group.count += 1;
     group.totalEgp += row.amountEgp;
-    if (row.paymentType === 'certificate') group.certificateEgp += row.amountEgp; else group.courseEgp += row.amountEgp;
+    if (row.paymentType === 'certificate') group.certificateEgp += row.amountEgp; else if (['consultation', 'book', 'carneh'].includes(row.paymentType)) group.otherEgp += row.amountEgp; else group.courseEgp += row.amountEgp;
     group.byCurrency[row.currency] = (group.byCurrency[row.currency] || 0) + row.amount;
   }
   for (const group of Object.values(out)) {
-    for (const key of ['totalEgp', 'courseEgp', 'certificateEgp']) group[key] = Math.round(group[key] * 100) / 100;
+    for (const key of ['totalEgp', 'courseEgp', 'certificateEgp', 'otherEgp']) group[key] = Math.round(group[key] * 100) / 100;
     for (const cur of Object.keys(group.byCurrency)) group.byCurrency[cur] = Math.round(group.byCurrency[cur] * 100) / 100;
   }
   return out;

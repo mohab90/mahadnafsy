@@ -24,6 +24,7 @@
 const { pool } = require('./db');
 const { addDaysToDateOnly, cairoDayStartUtc } = require('./dates');
 const { PHYSICAL_BRANCHES } = require('./physicalBranches');
+const { salesPaymentSql } = require('./salesMoney');
 
 const num = value => Number(value) || 0;
 const MONEY_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency='EGP' THEN p.amount ELSE 0 END)";
@@ -268,8 +269,8 @@ async function buildBranchTeamReport({ tenantId, from, to, today, branch = 'DAQQ
   const [recorded] = await db.query(
     // Bookings and instalments are the course's: a certificate is the branch's own money, counted apart.
     `SELECT p.staff_id AS rep, COUNT(*) AS payments, SUM(${MONEY_EGP}) AS moneyEgp,
-            SUM(p.is_installment=0 AND UPPER(COALESCE(p.payment_type,''))<>'CERTIFICATE') AS bookings,
-            SUM(p.is_installment=1 AND UPPER(COALESCE(p.payment_type,''))<>'CERTIFICATE') AS installments
+            SUM(p.is_installment=0 AND ${salesPaymentSql('p')}) AS bookings,
+            SUM(p.is_installment=1 AND ${salesPaymentSql('p')}) AS installments
        FROM payments p
       WHERE p.tenant_id=? AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status='paid') AND p.date >= ? AND p.date < ?
       GROUP BY p.staff_id`,

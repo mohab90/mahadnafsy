@@ -19,7 +19,7 @@ type Summary = {
   branch: 'DAQQI' | 'TAGAMOA'; branchLabel: string; month: string; from: string; to: string;
   boxes: { cash: { method: string; balance: number }; visa: { method: string; balance: number } };
   bookings: { count: number }; received: { total: number; count: number };
-  certificates: { total: number; count: number }; expenses: { total: number; count: number };
+  certificates: { total: number; count: number }; other?: { total: number; count: number }; expenses: { total: number; count: number };
   period: Period; periods: Period[]; wallets: { vodafone: Wallet; instapay: Wallet };
 };
 
@@ -139,7 +139,7 @@ export default function BranchBooksSummary({ notify }: { notify: NotifyFn }) {
             </article>
           ))}
         </div>
-        <p className="text-xs text-gray-500">فلوس الشهادات في الشهر ده (مش محسوبة في فلوس الكورسات فوق): <strong className="text-gray-700">{egp(summary.certificates.total)}</strong></p>
+        <p className="text-xs text-gray-500">فلوس الشهادات في الشهر ده (مش محسوبة في فلوس الكورسات فوق): <strong className="text-gray-700">{egp(summary.certificates.total)}</strong>{summary.other && summary.other.total !== 0 && <> · استشارات وكارنيهات وكتب: <strong className="text-gray-700">{egp(summary.other.total)}</strong></>}</p>
       </section>
 
       <section className="space-y-3" data-testid="branch-books-tabs">

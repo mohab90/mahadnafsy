@@ -27,7 +27,10 @@ const { listPresence, statusOf } = require('./staffPresence');
 const { leadSourceLabel } = require('./leadSourceLabels');
 const { listOnlineUsers } = require('./onlineUsers');
 
-const COURSE_MONEY = "(p.payment_type IS NULL OR UPPER(p.payment_type) <> 'CERTIFICATE')";
+const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
+
+const COURSE_MONEY = salesPaymentSql('p');
+const OTHER_MONEY = otherMoneySql('p');
 const num = value => Number(value) || 0;
 const round = value => Math.round(num(value));
 const pct = (now, before) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
@@ -108,6 +111,8 @@ async function money(tenantId, r, branches, category = '') {
     pool.query(
       `SELECT COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS course,
               COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS cert,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${OTHER_MONEY} THEN p.amount_egp END), 0) AS other,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND ${OTHER_MONEY} THEN p.amount_egp END), 0) AS prev_other,
               COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 END), 0) AS bookings,
               COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND p.amount > 0 THEN 1 END), 0) AS payments,
               COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS prev_course,
@@ -144,12 +149,12 @@ async function money(tenantId, r, branches, category = '') {
       month = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
     }
   }
-  const course = num(sums.course); const cert = num(sums.cert);
-  const revenue = course + cert; const prevRevenue = num(sums.prev_course) + num(sums.prev_cert);
+  const course = num(sums.course); const cert = num(sums.cert); const other = num(sums.other);
+  const revenue = course + cert + other; const prevRevenue = num(sums.prev_course) + num(sums.prev_cert) + num(sums.prev_other);
   const expenses = num(spent.cur); const prevExpenses = num(spent.prev);
   return {
     range: { from: r.from, to: r.to, days: r.days, prevFrom: r.prevFrom, prevTo: r.prevTo },
-    revenue: { total: round(revenue), course: round(course), certificates: round(cert), previous: round(prevRevenue), change: pct(revenue, prevRevenue), payments: num(sums.payments), average: num(sums.payments) ? round(revenue / num(sums.payments)) : 0 },
+    revenue: { total: round(revenue), course: round(course), certificates: round(cert), other: round(other), previous: round(prevRevenue), change: pct(revenue, prevRevenue), payments: num(sums.payments), average: num(sums.payments) ? round(revenue / num(sums.payments)) : 0 },
     expenses: { total: round(expenses), previous: round(prevExpenses), change: pct(expenses, prevExpenses) },
     net: { total: round(revenue - expenses), previous: round(prevRevenue - prevExpenses), change: pct(revenue - expenses, prevRevenue - prevExpenses) },
     bookings: num(sums.bookings),
@@ -416,9 +421,10 @@ async function branchBoard(tenantId, r) {
                 COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS prev_course,
                 COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 END), 0) AS bookings,
                 COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND UPPER(p.payment_type) = 'CERTIFICATE' THEN 1 END), 0) AS cert_count,
-                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS cert_egp
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS cert_egp,
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${OTHER_MONEY} THEN p.amount_egp END), 0) AS other_egp
            FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql}`,
-        [curFrom, curTo, prevFrom, prevTo, curFrom, curTo, curFrom, curTo, curFrom, curTo, tenantId, prevFrom, curTo, ...pay.params]),
+        [curFrom, curTo, prevFrom, prevTo, curFrom, curTo, curFrom, curTo, curFrom, curTo, curFrom, curTo, tenantId, prevFrom, curTo, ...pay.params]),
       pool.query(
         `SELECT COUNT(*) AS n, COALESCE(SUM(l.status IN ${CONVERTED_SQL}), 0) AS converted FROM leads l
           WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND l.hidden = 0 AND l.created_at >= ? AND l.created_at < ?${lead.sql}`, [tenantId, curFrom, curTo, ...lead.params]),
@@ -433,6 +439,7 @@ async function branchBoard(tenantId, r) {
       collection: { due: collected.due, overdue: collected.overdue },
       rotation,
       certificates: { count: num(sums.cert_count), amount: round(sums.cert_egp), openRequests: requests },
+      other: { amount: round(sums.other_egp) },
     };
   }));
   return { departments };

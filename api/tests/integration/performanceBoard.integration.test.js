@@ -97,7 +97,7 @@ test('each employee\'s month adds up to the ledger: leads, money kept apart, res
   assert.equal(res.status, 200, res.text);
   const a = rowOf(res.body, 'st-pf-a');
   assert.deepEqual(a.leads, { received: 4, converted: 1, rate: 25 });
-  assert.deepEqual(a.money, { revenue: 1500, collections: 300, certificates: 200, total: 1800 });
+  assert.deepEqual(a.money, { revenue: 1500, collections: 300, certificates: 200, other: 0, total: 1800 });
   assert.equal(a.responseMinutes, 60);
   assert.deepEqual(a.followUps, { waiting: 1, contacts: 2 });
   assert.deepEqual(a.attendance, { present: 2, late: 1, absent: 1, lateMinutes: 20 });
@@ -105,7 +105,7 @@ test('each employee\'s month adds up to the ledger: leads, money kept apart, res
   assert.deepEqual(a.trend, { months: ['2025-12', '2026-01', '2026-02'], money: [0, 200, 400], changeVsAverage: 800, monthToDate: 1800 });
   assert.equal(a.rank, 1);
   const b = rowOf(res.body, 'st-pf-b');
-  assert.deepEqual(b.money, { revenue: 0, collections: 700, certificates: 0, total: 700 });
+  assert.deepEqual(b.money, { revenue: 0, collections: 700, certificates: 0, other: 0, total: 700 });
   assert.equal(b.rank, 2);
   assert.equal(b.target, null);
   assert.equal(b.attendance, null);
@@ -114,8 +114,8 @@ test('each employee\'s month adds up to the ledger: leads, money kept apart, res
 test('each branch: leads and conversion, money by kind, richest first; another tenant\'s rows are not in it', { skip }, async () => {
   const { branches } = (await perf(admin)).body;
   assert.deepEqual(branches.map(b => b.branch), ['ONLINE_EGYPT', 'DAQQI']);
-  assert.deepEqual(branches[0], { branch: 'ONLINE_EGYPT', received: 4, converted: 1, revenue: 1500, collections: 300, certificates: 200, rate: 25, total: 1800 });
-  assert.deepEqual(branches[1], { branch: 'DAQQI', received: 2, converted: 0, revenue: 0, collections: 700, certificates: 0, rate: 0, total: 700 });
+  assert.deepEqual(branches[0], { branch: 'ONLINE_EGYPT', received: 4, converted: 1, revenue: 1500, collections: 300, certificates: 200, other: 0, rate: 25, total: 1800 });
+  assert.deepEqual(branches[1], { branch: 'DAQQI', received: 2, converted: 0, revenue: 0, collections: 700, certificates: 0, other: 0, rate: 0, total: 700 });
 });
 
 test('a day, a week, a month or a custom range; a reversed or oversized custom range is put right', () => {

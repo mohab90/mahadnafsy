@@ -76,7 +76,7 @@ async function buildDokkiReport(db, { tenantId, branch = 'DAQQI', period = 'week
     `SELECT COALESCE(SUM(${MONEY_EGP}), 0) AS amount, COUNT(*) AS n
        FROM payments p
       WHERE p.tenant_id = ? AND p.branch_id = ? AND p.date BETWEEN ? AND ? AND p.status = 'paid' AND p.deleted_at IS NULL
-        AND ${ITEM_PAYMENT_SQL} AND UPPER(COALESCE(p.payment_type, '')) <> 'CERTIFICATE'`, [tenantId, branchId, span.from, span.to]);
+        AND ${ITEM_PAYMENT_SQL}`, [tenantId, branchId, span.from, span.to]);
 
   // Certificates: their own money.
   const [[certificates]] = await db.query(

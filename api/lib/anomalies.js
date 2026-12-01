@@ -20,7 +20,9 @@ const { listPresence, statusOf } = require('./staffPresence');
 const num = value => Number(value) || 0;
 const mean = values => (values.length ? values.reduce((sum, v) => sum + num(v), 0) / values.length : 0);
 const WEEKS = 4;
-const COURSE_MONEY = "(p.payment_type IS NULL OR UPPER(p.payment_type) <> 'CERTIFICATE')";
+const { salesPaymentSql } = require('./salesMoney');
+
+const COURSE_MONEY = salesPaymentSql('p');
 // Egypt's working hours for the idle rule (Cairo clock), and the day off.
 const WORK_FROM = 9;
 const WORK_TO = 18;

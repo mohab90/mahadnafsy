@@ -21,7 +21,7 @@ export type Filters = { range: RangeKey; from: string; to: string; branch: strin
 type Change = number | null;
 export type Money = {
   range: { from: string; to: string; days: number; prevFrom: string; prevTo: string };
-  revenue: { total: number; course: number; certificates: number; previous: number; change: Change; payments: number; average: number };
+  revenue: { total: number; course: number; certificates: number; other?: number; previous: number; change: Change; payments: number; average: number };
   expenses: { total: number; previous: number; change: Change };
   net: { total: number; previous: number; change: Change };
   bookings: number; byDay: 'day' | 'month';
@@ -226,7 +226,7 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
       )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="الداخل (تحصيل)" value={m ? egp(m.revenue.total) : '…'} change={m?.revenue.change} sub={m ? `كورسات ${short(m.revenue.course)} · شهادات ${short(m.revenue.certificates)}` : undefined} tone="text-emerald-700" onClick={() => go('/dashboard/financial/statement')} />
+        <Kpi label="الداخل (تحصيل)" value={m ? egp(m.revenue.total) : '…'} change={m?.revenue.change} sub={m ? `كورسات ${short(m.revenue.course)} · شهادات ${short(m.revenue.certificates)}${m.revenue.other ? ` · أخرى ${short(m.revenue.other)}` : ''}` : undefined} tone="text-emerald-700" onClick={() => go('/dashboard/financial/statement')} />
         <Kpi label="المصروفات" value={m ? egp(m.expenses.total) : '…'} change={m?.expenses.change} goodWhenUp={false} tone="text-rose-700" onClick={() => go('/dashboard/financial/expenses')} />
         <Kpi label="الصافي" value={m ? egp(m.net.total) : '…'} change={m?.net.change} tone={m && m.net.total < 0 ? 'text-red-600' : 'text-gray-900'} onClick={() => go('/dashboard/financial/pl')} />
         <Kpi label="حجوزات جديدة" value={s ? num(s.bookings.total) : '…'} change={s?.bookings.change} sub={s ? `${s.bookings.perLead}% من الليدز` : undefined} />

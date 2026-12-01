@@ -16,7 +16,9 @@ const { MANAGER_ROLES, PHYSICAL_BRANCHES } = require('./physicalBranches');
 
 const PHYSICAL_BRANCH_OF_ROLE = Object.fromEntries(Object.values(PHYSICAL_BRANCHES).map(branch => [branch.managerRole, branch.key]));
 
-const COURSE_MONEY = "(p.payment_type IS NULL OR UPPER(p.payment_type) <> 'CERTIFICATE')";
+const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
+
+const COURSE_MONEY = salesPaymentSql('p');
 const PAYMENT_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency = 'EGP' THEN p.amount ELSE 0 END)";
 const EXPENSE_EGP = "COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0))";
 const num = value => Math.round((Number(value) || 0) * 100) / 100;
@@ -228,7 +230,7 @@ async function branchMonthSummary(tenantId, branch, { period: periodKey = 'month
   const [[paid], [[spent]], boxes, wallets] = await Promise.all([
     // A branch's money is its own clients' money: the payment filed under the branch and the client in it (as the boxes report reads it).
     pool.query(
-      `SELECT ${COURSE_MONEY} AS course,
+      `SELECT CASE WHEN ${COURSE_MONEY} THEN 'course' WHEN ${otherMoneySql('p')} THEN 'other' ELSE 'certificate' END AS kind,
               SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 ELSE 0 END) AS bookings,
               SUM(CASE WHEN p.amount > 0 THEN 1 ELSE 0 END) AS payments, COALESCE(SUM(${PAYMENT_EGP}), 0) AS egp
          FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
@@ -240,8 +242,8 @@ async function branchMonthSummary(tenantId, branch, { period: periodKey = 'month
     boxesOf(tenantId, branch),
     walletIncome(tenantId, branch, period),
   ]);
-  const course = paid.find(row => Number(row.course) === 1) || {};
-  const certificate = paid.find(row => Number(row.course) !== 1) || {};
+  const of = kind => paid.find(row => row.kind === kind) || {};
+  const course = of('course'); const certificate = of('certificate'); const other = of('other');
   return {
     branch,
     branchLabel: PHYSICAL_BRANCHES[branch].label,
@@ -252,6 +254,8 @@ async function branchMonthSummary(tenantId, branch, { period: periodKey = 'month
     bookings: { count: Number(course.bookings) || 0 },
     received: { total: num(course.egp), count: Number(course.payments) || 0 },
     certificates: { total: num(certificate.egp), count: Number(certificate.payments) || 0 },
+    // Consultations, carnets and books: not course money and not a certificate's (1 Dec 2026).
+    other: { total: num(other.egp), count: Number(other.payments) || 0 },
     expenses: { total: num(spent.egp), count: Number(spent.n) || 0 },
     // The chosen period (the wallets' figures are of it) and every period's days, so the screen's expense filter uses the server's Cairo days too.
     period: { key: period.key, label: period.label, from: period.from, to: period.to },

@@ -13,6 +13,7 @@ export type BranchBoard = {
     collection: { due: { count: number; egp: number; paidEgp: number; paidCount: number; rate: number | null }; overdue: { count: number; clients: number; egp: number } };
     rotation: { clients: number; rotated: number; ratePercent: number };
     certificates: { count: number; amount: number; openRequests: number | null };
+    other?: { amount: number };
   }[];
 };
 
@@ -51,6 +52,7 @@ export default function BranchDetailsCard({ board, loading, error, onOpen }: { b
                 <Stat label="معدل التدوير" value={`${department.rotation.ratePercent}%`} />
                 <Stat label="عملاء دوّروا" value={`${num(department.rotation.rotated)} من ${num(department.rotation.clients)}`} />
                 <Stat label="شهادات اتباعت" value={`${num(department.certificates.count)} (${egp(department.certificates.amount)})`} />
+                {!!department.other?.amount && <Stat label="استشارات وكارنيهات وكتب" value={egp(department.other.amount)} />}
                 <Stat label="طلبات شهادات مفتوحة" value={department.certificates.openRequests === null ? '—' : num(department.certificates.openRequests)} />
               </div>
             </section>

@@ -17,7 +17,10 @@ const { listOnlineUsers } = require('./onlineUsers');
 const { listPresence, notePresence, statusOf } = require('./staffPresence');
 const { detectAnomalies } = require('./anomalies');
 
-const COURSE_MONEY = "(p.payment_type IS NULL OR UPPER(p.payment_type) <> 'CERTIFICATE')";
+const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
+
+const COURSE_MONEY = salesPaymentSql('p');
+const OTHER_MONEY = otherMoneySql('p');
 const num = value => Number(value) || 0;
 const DEFAULT_COLLECTION_TARGET = 160000;
 // An endpoint is «slow» for the board when its 95th percentile passes this over at least this many requests since the server started.
@@ -36,12 +39,13 @@ async function periods(tenantId, today) {
   const money = Object.keys(days).map(key => `
       COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS ${key}_course,
       COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS ${key}_cert,
+      COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${OTHER_MONEY} THEN p.amount_egp END), 0) AS ${key}_other,
       COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 END), 0) AS ${key}_bookings`).join(',');
   const leadSums = Object.keys(days).map(key => `COALESCE(SUM(l.created_at >= ? AND l.created_at < ?), 0) AS ${key}`).join(', ');
   const expenseSums = Object.keys(days).map(key => `COALESCE(SUM(CASE WHEN ${onDay('e.date')} THEN COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0)) END), 0) AS ${key}`).join(', ');
   const moneyParams = Object.keys(days).flatMap(key => {
     const from = cairoDayStartUtc(days[key]); const to = cairoDayStartUtc(addDaysToDateOnly(days[key], 1));
-    return [from, to, from, to, from, to];
+    return [from, to, from, to, from, to, from, to];
   });
   const leadParams = Object.values(days).flatMap(day => [cairoDayStartUtc(day), cairoDayStartUtc(addDaysToDateOnly(day, 1))]);
   const expenseParams = leadParams;
@@ -55,8 +59,9 @@ async function periods(tenantId, today) {
   ]);
   const out = {};
   for (const key of Object.keys(days)) {
-    const course = num(m[`${key}_course`]); const expenses = num(e[key]);
-    out[key] = { day: days[key], leads: num(l[key]), bookings: num(m[`${key}_bookings`]), courseMoney: Math.round(course), certificateMoney: Math.round(num(m[`${key}_cert`])), expenses: Math.round(expenses), net: Math.round(course - expenses) };
+    // The net keeps every pound it had: what was read as course money and is a consultation's, a carnet's or a book's is its own row, and still in it.
+    const course = num(m[`${key}_course`]); const other = num(m[`${key}_other`]); const expenses = num(e[key]);
+    out[key] = { day: days[key], leads: num(l[key]), bookings: num(m[`${key}_bookings`]), courseMoney: Math.round(course), certificateMoney: Math.round(num(m[`${key}_cert`])), otherMoney: Math.round(other), expenses: Math.round(expenses), net: Math.round(course + other - expenses) };
   }
   return out;
 }
@@ -68,7 +73,7 @@ async function collectionPace(tenantId, today) {
   const dayOfMonth = Number(today.slice(8, 10));
   const [[[sum]], [[target]]] = await Promise.all([
     // Certificate money is collection, not sales (the owner, 11 Nov 2026): it counts toward «التحصيل» and is shown apart, so the course part still reads as it did.
-    pool.query(`SELECT COALESCE(SUM(CASE WHEN ${COURSE_MONEY} THEN p.amount_egp END), 0) AS course, COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS certificates
+    pool.query(`SELECT COALESCE(SUM(CASE WHEN ${COURSE_MONEY} THEN p.amount_egp END), 0) AS course, COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS certificates, COALESCE(SUM(CASE WHEN ${OTHER_MONEY} THEN p.amount_egp END), 0) AS other
                   FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?`,
       [tenantId, cairoDayStartUtc(monthStart), cairoDayStartUtc(addDaysToDateOnly(today, 1))]),
     pool.query("SELECT revenue_target FROM sales_targets WHERE tenant_id = ? AND staff_id = '__collection__' AND period = ?", [tenantId, today.slice(0, 7)]),
@@ -76,9 +81,11 @@ async function collectionPace(tenantId, today) {
   const goal = num(target?.revenue_target) || DEFAULT_COLLECTION_TARGET;
   const courseMoney = Math.round(num(sum.course));
   const certificateMoney = Math.round(num(sum.certificates));
-  const collected = Math.round(num(sum.course) + num(sum.certificates));
+  const otherMoney = Math.round(num(sum.other));
+  // What the collection target is measured against is everything collected, as it was.
+  const collected = Math.round(num(sum.course) + num(sum.certificates) + num(sum.other));
   const expected = Math.round((goal * dayOfMonth) / daysInMonth);
-  return { collected, courseMoney, certificateMoney, target: goal, expectedByToday: expected, belowTarget: collected < expected, pctOfPace: expected ? Math.round((collected / expected) * 100) : 100 };
+  return { collected, courseMoney, certificateMoney, otherMoney, target: goal, expectedByToday: expected, belowTarget: collected < expected, pctOfPace: expected ? Math.round((collected / expected) * 100) : 100 };
 }
 
 // The two counts over the backlogs (150,000 undated leads: 0.8 s; 90,000 overdue instalments: 0.3 s on the lab) are held five minutes, not dropped by writes: a backlog

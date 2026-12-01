@@ -13,6 +13,7 @@ const { searchSystem, searchableKinds } = require('./systemSearch');
 const { financialScopeClause, resolveFinancialScope } = require('./financialScope');
 const { addDaysToDateOnly, cairoToday } = require('./dates');
 const { foldText, foldedSql } = require('./searchText');
+const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
 
 /** The data scope of the account as a SQL clause, or null when the account's scope cannot be read in aggregate (the same refusal the finance screens give). */
 function scopeClause(req, options, columns) {
@@ -202,7 +203,7 @@ function buildAdminTools(req, { db = pool, today = cairoToday() } = {}) {
     },
     {
       name: 'business_summary',
-      description: 'ملخص الفلوس والعملاء في فترة: إيراد الكورسات (من غير الشهادات)، الشهادات لوحدها، عدد الدفعات، وعملاء وليدز جداد، وبالفرع.',
+      description: 'ملخص الفلوس والعملاء في فترة: إيراد الكورسات والمسارات، الشهادات لوحدها، والباقي (استشارات وكارنيهات وكتب) لوحده، عدد الدفعات، وعملاء وليدز جداد، وبالفرع.',
       parameters: { type: 'object', properties: PERIOD_PROPS },
       allowed: () => canAny('view_financial', 'view_reports'),
       needs: 'view_financial',
@@ -211,14 +212,14 @@ function buildAdminTools(req, { db = pool, today = cairoToday() } = {}) {
         const scope = scopeClause(req, {}, { branchColumn: 'p.branch_id', subscriberAlias: 's' });
         if (!scope) return restricted('view_financial (نطاق الحساب مش بيسمح بتقارير مجمّعة)');
         const [rows] = await db.query(
-          `SELECT p.branch AS branch, UPPER(COALESCE(p.payment_type, '')) = 'CERTIFICATE' AS certificate, COUNT(*) AS n, COALESCE(SUM(${MONEY_EGP}), 0) AS egp
+          `SELECT p.branch AS branch, CASE WHEN ${salesPaymentSql('p')} THEN 'course' WHEN ${otherMoneySql('p')} THEN 'other' ELSE 'certificate' END AS kind, COUNT(*) AS n, COALESCE(SUM(${MONEY_EGP}), 0) AS egp
              FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
             WHERE p.tenant_id = ? AND p.status = 'paid' AND p.date BETWEEN ? AND ? AND p.deleted_at IS NULL${scope.sql} GROUP BY 1, 2`, [tenantId, from, to, ...scope.params]);
         const total = pick => rows.filter(pick).reduce((sum, row) => ({ payments: sum.payments + num(row.n), egp: Math.round(sum.egp + num(row.egp)) }), { payments: 0, egp: 0 });
         const out = {
           period: { from, to },
-          courseMoney: total(row => !row.certificate), certificateMoney: total(row => row.certificate),
-          byBranch: Object.fromEntries([...new Set(rows.map(row => row.branch || 'OTHER'))].map(branch => [branch, total(row => (row.branch || 'OTHER') === branch && !row.certificate)])),
+          courseMoney: total(row => row.kind === 'course'), certificateMoney: total(row => row.kind === 'certificate'), otherMoney: total(row => row.kind === 'other'),
+          byBranch: Object.fromEntries([...new Set(rows.map(row => row.branch || 'OTHER'))].map(branch => [branch, total(row => (row.branch || 'OTHER') === branch && row.kind === 'course')])),
         };
         if (can('view_leads')) {
           const [[leads]] = await db.query('SELECT COUNT(*) AS n FROM leads WHERE tenant_id = ? AND created_at >= ? AND created_at < ? + INTERVAL 1 DAY AND hidden = 0', [tenantId, from, to]);

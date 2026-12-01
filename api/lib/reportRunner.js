@@ -15,6 +15,7 @@ const { buildManagementReport } = require('./managementReport');
 const { buildPerformance } = require('./performanceBoard');
 const { buildOverviewBoard } = require('./overviewBoard');
 const { listPresence } = require('./staffPresence');
+const { salesPaymentSql } = require('./salesMoney');
 
 const num = value => Number(value) || 0;
 const pct = (now, before) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
@@ -33,7 +34,7 @@ const LEADER_COLS = valueLabel => [col('rank', '#', 'number'), col('name', 'ال
 async function dailyDigest(tenantId, range) {
   const board = await buildOverviewBoard(tenantId, { today: range.to, canSeeMonitor: true, canSeePresence: true });
   const { today, yesterday, lastWeek } = board.periods;
-  const rows = [['leads', 'ليدات جديدة'], ['bookings', 'حجوزات'], ['courseMoney', 'تحصيل الكورسات (ج)'], ['certificateMoney', 'تحصيل الشهادات (ج)'], ['expenses', 'مصروفات (ج)'], ['net', 'الصافي (ج)']]
+  const rows = [['leads', 'ليدات جديدة'], ['bookings', 'حجوزات'], ['courseMoney', 'تحصيل الكورسات (ج)'], ['certificateMoney', 'تحصيل الشهادات (ج)'], ['otherMoney', 'استشارات وكارنيهات وكتب (ج)'], ['expenses', 'مصروفات (ج)'], ['net', 'الصافي (ج)']]
     .map(([key, label]) => ({ label, today: today[key], yesterday: yesterday[key], lastWeek: lastWeek[key], change: pct(today[key], yesterday[key]) }));
   const { alerts } = board;
   const notes = [];
@@ -77,7 +78,7 @@ async function cohortRetention(tenantId, range) {
   const [rows] = await pool.query(
     `SELECT DATE_FORMAT(s.created_at, '%Y-%m') AS cohort, TIMESTAMPDIFF(MONTH, DATE_FORMAT(s.created_at, '%Y-%m-01'), DATE_FORMAT(p.date, '%Y-%m-01')) AS k, COUNT(DISTINCT s.id) AS paid
        FROM subscribers s JOIN payments p ON p.tenant_id = s.tenant_id AND p.subscriber_id = s.id AND p.status = 'paid' AND p.deleted_at IS NULL
-        AND (p.payment_type IS NULL OR UPPER(p.payment_type) <> 'CERTIFICATE') AND p.date >= s.created_at
+        AND ${salesPaymentSql('p')} AND p.date >= s.created_at
       WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND s.created_at >= ? AND s.created_at < ? GROUP BY 1, 2`,
     [tenantId, cairoDayStartUtc(first), cairoDayStartUtc(addDaysToDateOnly(range.to, 1))]);
   const [sizes] = await pool.query(
@@ -88,7 +89,7 @@ async function cohortRetention(tenantId, range) {
   return {
     columns: [col('cohort', 'شهر التسجيل'), col('size', 'عدد العملاء', 'number'), col('m0', 'دفع في نفس الشهر ٪', 'number'), col('m1', 'بعد شهر ٪', 'number'), col('m2', 'بعد شهرين ٪', 'number'), col('m3', 'بعد 3 شهور ٪', 'number')],
     rows: sizes.map(size => ({ cohort: size.cohort, size: num(size.n), m0: share(size.cohort, 0, num(size.n)), m1: share(size.cohort, 1, num(size.n)), m2: share(size.cohort, 2, num(size.n)), m3: share(size.cohort, 3, num(size.n)) })),
-    notes: ['النسبة = عملاء الشهر ده اللي دفعوا فلوس كورسات (من غير الشهادات) في الشهر المذكور ÷ كل عملاء الشهر.'],
+    notes: ['النسبة = عملاء الشهر ده اللي دفعوا فلوس كورسات أو مسارات في الشهر المذكور ÷ كل عملاء الشهر.'],
   };
 }
 

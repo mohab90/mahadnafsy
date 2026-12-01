@@ -21,7 +21,9 @@ const { whoIs } = require('../../lib/staffPresence');
 const { buildPerformance, rangeOf } = require('../../lib/performanceBoard');
 
 // Certificate money is not course money (every course-money query says so).
-const COURSE_MONEY = "(p.payment_type IS NULL OR UPPER(p.payment_type) <> 'CERTIFICATE')";
+const { otherMoneySql, salesPaymentSql } = require('../../lib/salesMoney');
+
+const COURSE_MONEY = salesPaymentSql('p');
 
 const monthStartOf = day => `${day.slice(0, 7)}-01`;
 function previousMonthStart(day) {
@@ -62,8 +64,9 @@ async function build(tenantId) {
         WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND ${COURSE_MONEY} AND p.date >= ?`,
       [today, tomorrow, weekStart, monthStart, prevStart, monthStart, prevStart, prevSameEnd, monthStart, tenantId, prevStart]).then(rows => [rows[0]]),
     pool.query(
-      `SELECT COALESCE(SUM(p.amount_egp), 0) AS month FROM payments p
-        WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND UPPER(p.payment_type) = 'CERTIFICATE' AND p.date >= ?`, [tenantId, monthStart]),
+      `SELECT COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS month,
+              COALESCE(SUM(CASE WHEN ${otherMoneySql('p')} THEN p.amount_egp END), 0) AS other
+         FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ?`, [tenantId, monthStart]),
     pool.query(
       `SELECT COALESCE(SUM(COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0))), 0) AS month FROM expenses e
         WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND e.date >= ?`, [tenantId, monthStart]),
@@ -112,7 +115,7 @@ async function build(tenantId) {
       today: num(money.today), week: num(money.week), month, prevMonth: num(money.prev_month),
       prevSameDays: num(money.prev_same_days), changeVsSameDays: pct(month, num(money.prev_same_days)),
       payments: num(money.month_payments), average: num(money.month_payments) ? Math.round(month / num(money.month_payments)) : 0,
-      certificates: num(certificates.month), expenses: num(expenses.month), net: month - num(expenses.month),
+      certificates: num(certificates.month), other: num(certificates.other), expenses: num(expenses.month), net: month + num(certificates.other) - num(expenses.month),
     },
     leads: {
       today: num(leads.today), week: num(leads.week), month: monthLeads, prevSameDays: num(leads.prev_same_days),

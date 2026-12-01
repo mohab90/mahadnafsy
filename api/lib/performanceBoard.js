@@ -16,7 +16,12 @@ const { addDaysToDateOnly, cairoDayStartUtc, cairoToday } = require('./dates');
 const { CONVERTED_SQL } = require('./leadStatuses');
 const { FOLLOW_UP_OPEN } = require('./leadFollowUps');
 
-const COURSE_MONEY = "(p.payment_type IS NULL OR UPPER(p.payment_type) <> 'CERTIFICATE')";
+const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
+
+const COURSE_MONEY = salesPaymentSql('p');
+const OTHER_MONEY = otherMoneySql('p');
+// What a month's target and the trend are measured against: all but certificates. A target's base is not changed by naming course money (1 Dec 2026).
+const TARGET_MONEY = `(${COURSE_MONEY} OR ${OTHER_MONEY})`;
 const num = value => Number(value) || 0;
 const MAX_DAYS = 366;
 const PRESENT = ['PRESENT', 'LATE', 'HALF_DAY', 'REMOTE'];
@@ -61,10 +66,11 @@ async function buildPerformance(tenantId, { from, to, today = cairoToday() }) {
                        COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 0 THEN p.amount_egp END), 0) AS revenue,
                        COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 1 THEN p.amount_egp END), 0) AS collections,
                        COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS certificates,
+                       COALESCE(SUM(CASE WHEN ${OTHER_MONEY} THEN p.amount_egp END), 0) AS other,
                        MAX(NULLIF(p.staff_name, '')) AS name
                   FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.staff_id IS NOT NULL AND p.date >= ? AND p.date < ? GROUP BY 1`, [tenantId, start, end]),
     pool.query(`SELECT p.staff_id AS id, ${monthSums} FROM payments p
-                 WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND ${COURSE_MONEY} AND p.staff_id IS NOT NULL AND p.date >= ? AND p.date < ? GROUP BY 1`,
+                 WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND ${TARGET_MONEY} AND p.staff_id IS NOT NULL AND p.date >= ? AND p.date < ? GROUP BY 1`,
     [...monthParams, tenantId, cairoDayStartUtc(months[0]), cairoDayStartUtc(monthEnd)]),
     pool.query(`SELECT r.id, AVG(r.minutes) AS minutes, COUNT(*) AS answered FROM (
                   SELECT l.assigned_sales_id AS id, TIMESTAMPDIFF(MINUTE, GREATEST(l.created_at, COALESCE(l.assigned_at, l.created_at)), (SELECT MIN(c.date) FROM communications c
@@ -82,7 +88,8 @@ async function buildPerformance(tenantId, { from, to, today = cairoToday() }) {
     pool.query(`SELECT COALESCE(p.branch, 'OTHER') AS branch,
                        COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 0 THEN p.amount_egp END), 0) AS revenue,
                        COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 1 THEN p.amount_egp END), 0) AS collections,
-                       COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS certificates
+                       COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS certificates,
+                       COALESCE(SUM(CASE WHEN ${OTHER_MONEY} THEN p.amount_egp END), 0) AS other
                   FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ? GROUP BY 1`, [tenantId, start, end]),
   ]);
 
@@ -100,11 +107,11 @@ async function buildPerformance(tenantId, { from, to, today = cairoToday() }) {
     const monthToDate = m ? Math.round(num(m.m3)) : 0;
     const average = trend.reduce((sum, value) => sum + value, 0) / 3;
     const received = num(lead?.received); const converted = num(lead?.converted);
-    const revenue = Math.round(num(cash?.revenue)); const collections = Math.round(num(cash?.collections));
+    const revenue = Math.round(num(cash?.revenue)); const collections = Math.round(num(cash?.collections)); const other = Math.round(num(cash?.other));
     return {
       id: person.id, name: person.name, role: person.role, branch: person.branch,
       leads: { received, converted, rate: received ? Math.round((converted / received) * 100) : 0 },
-      money: { revenue, collections, certificates: Math.round(num(cash?.certificates)), total: revenue + collections },
+      money: { revenue, collections, certificates: Math.round(num(cash?.certificates)), other, total: revenue + collections + other },
       responseMinutes: respBy.get(id) ? Math.round(num(respBy.get(id).minutes)) : null,
       followUps: { waiting: num(dueBy.get(id)?.n), contacts: num(contactBy.get(id)?.n) },
       attendance: att ? { present: num(att.present), late: num(att.late), absent: num(att.absent), lateMinutes: num(att.late_minutes) } : null,
@@ -119,13 +126,13 @@ async function buildPerformance(tenantId, { from, to, today = cairoToday() }) {
     .map((e, i) => ({ ...e, rank: i + 1 }));
 
   const branchMap = new Map();
-  for (const row of branchLeads) branchMap.set(row.branch || 'OTHER', { branch: row.branch || 'OTHER', received: num(row.received), converted: num(row.converted), revenue: 0, collections: 0, certificates: 0 });
+  for (const row of branchLeads) branchMap.set(row.branch || 'OTHER', { branch: row.branch || 'OTHER', received: num(row.received), converted: num(row.converted), revenue: 0, collections: 0, certificates: 0, other: 0 });
   for (const row of branchMoney) {
-    const entry = branchMap.get(row.branch) || { branch: row.branch, received: 0, converted: 0, revenue: 0, collections: 0, certificates: 0 };
-    Object.assign(entry, { revenue: Math.round(num(row.revenue)), collections: Math.round(num(row.collections)), certificates: Math.round(num(row.certificates)) });
+    const entry = branchMap.get(row.branch) || { branch: row.branch, received: 0, converted: 0, revenue: 0, collections: 0, certificates: 0, other: 0 };
+    Object.assign(entry, { revenue: Math.round(num(row.revenue)), collections: Math.round(num(row.collections)), certificates: Math.round(num(row.certificates)), other: Math.round(num(row.other)) });
     branchMap.set(row.branch, entry);
   }
-  const branches = [...branchMap.values()].map(b => ({ ...b, rate: b.received ? Math.round((b.converted / b.received) * 100) : 0, total: b.revenue + b.collections }))
+  const branches = [...branchMap.values()].map(b => ({ ...b, rate: b.received ? Math.round((b.converted / b.received) * 100) : 0, total: b.revenue + b.collections + b.other }))
     .sort((a, b) => b.total - a.total);
   return { from, to, today, employees, branches };
 }

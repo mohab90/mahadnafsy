@@ -13,4 +13,10 @@ const SALES_PAYMENT_TYPES = Object.freeze(['COURSE', 'BUNDLE', 'OTHER']);
 /** SQL condition: the payments counted as sales, for the payments table under `alias`. Written to be ANDed into a WHERE. */
 const salesPaymentSql = (alias = 'p') => `COALESCE(${alias}.payment_type, '') IN ('', ${SALES_PAYMENT_TYPES.map(type => `'${type}'`).join(', ')})`;
 
-module.exports = { SALES_PAYMENT_TYPES, salesPaymentSql };
+/**
+ * The rest of what comes in, in three parts that add up to the whole (1 Dec 2026, the owner): course money above, a certificate's, and everything else — a consultation, a carnet,
+ * a book. «Course money» in half the reports was all but certificates, so a consultation read as a course's; it is its own figure now, and never out of a total.
+ */
+const otherMoneySql = (alias = 'p') => `UPPER(COALESCE(${alias}.payment_type, '')) NOT IN ('', 'CERTIFICATE', ${SALES_PAYMENT_TYPES.map(type => `'${type}'`).join(', ')})`;
+
+module.exports = { SALES_PAYMENT_TYPES, otherMoneySql, salesPaymentSql };
