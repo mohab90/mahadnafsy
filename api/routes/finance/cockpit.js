@@ -229,7 +229,7 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
       SELECT COUNT(*) AS n
         FROM installment_plans ip STRAIGHT_JOIN subscribers s ON s.id=ip.subscriber_id AND s.tenant_id=ip.tenant_id
        WHERE ip.tenant_id=? AND ip.status IN ('active','overdue')
-         AND EXISTS (SELECT 1 FROM installment_entries e WHERE e.tenant_id=ip.tenant_id AND e.plan_id=ip.id AND e.paid=0 AND e.due_date < ? LIMIT 1)
+         AND EXISTS (SELECT 1 FROM installment_entries e WHERE e.tenant_id=ip.tenant_id AND e.plan_id=ip.id AND e.paid=0 AND e.payment_id IS NULL AND e.due_date < ? LIMIT 1)
          ${scope.branchId ? 'AND s.branch_id=?' : ''}
     `, scope.branchId ? [req.tenantId, dateOnlyInTimeZone(), scope.branchId] : [req.tenantId, dateOnlyInTimeZone()]);
     const [[openTickets]] = await pool.query(

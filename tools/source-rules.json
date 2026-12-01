@@ -22783,7 +22783,7 @@
      "api/routes/finance/refunds.js"
     ],
     "must": {
-     "source": "ip\\.due_dates, ip\\.paid_dates, ip\\.payment_ids",
+     "source": "installment_entries e WHERE e\\.tenant_id=ip\\.tenant_id",
      "flags": ""
     }
    },
@@ -22799,7 +22799,7 @@
      "api/routes/finance/refunds.js"
     ],
     "must": {
-     "source": "!paidDates\\[index\\] && !paymentIds\\[index\\]",
+     "source": "e\\.paid=0 AND e\\.payment_id IS NULL AND e\\.due_date < \\?",
      "flags": ""
     }
    }
