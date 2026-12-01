@@ -328,7 +328,11 @@ router.post('/api/admin/certificate-names/auto', ...desk, async (req, res) => {
 // «تحديث القائمة»: the hourly sweep, now.
 router.post('/api/admin/institute-certificates/sync', ...desk, async (req, res) => {
   try {
-    res.json({ ok: true, issued: await sweepInstituteCertificates(req.tenantId) });
+    // A big backlog outlives the request (45 s on 40,000 payments, answered «timed out» while it went on): after 20 s it is told as running, and goes on.
+    let timer;
+    const issued = await Promise.race([sweepInstituteCertificates(req.tenantId), new Promise(resolve => { timer = setTimeout(() => resolve(null), 20_000); })]);
+    clearTimeout(timer);
+    res.json({ ok: true, issued: issued ?? 0, ...(issued === null ? { running: true } : {}) });
   } catch (e) { logger.error('[institute-certificates/sync]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 

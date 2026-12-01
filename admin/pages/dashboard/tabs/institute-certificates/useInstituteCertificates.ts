@@ -69,8 +69,8 @@ export function useInstituteCertificates(notify: Notify, scope: Scope = 'online'
   const sync = async () => {
     setSyncing(true);
     try {
-      const result = await mysqlAdmin.adminPost<{ issued: number }>('/admin/institute-certificates/sync', {});
-      notify('success', result.issued ? `اتصدرت ${result.issued} شهادة جديدة` : 'مفيش شهادات جديدة — القائمة محدّثة');
+      const result = await mysqlAdmin.adminPost<{ issued: number; running?: boolean }>('/admin/institute-certificates/sync', {});
+      notify('success', result.running ? 'التحديث شغال في الخلفية — افتح القائمة تاني بعد دقايق' : result.issued ? `اتصدرت ${result.issued} شهادة جديدة` : 'مفيش شهادات جديدة — القائمة محدّثة');
       await load();
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحديث القائمة');

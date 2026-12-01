@@ -79,9 +79,8 @@ test.describe('a cash box opens its own transactions', () => {
     // so it would have ended the first.
     await page.goto(ADMIN);
     await page.waitForURL(/dashboard/, { timeout: 20_000 });
-    await page.getByRole('button', { name: 'الحسابات' }).first().click({ timeout: 20_000 });
-    await page.getByText('النظام المحاسبي', { exact: true }).first().click({ timeout: 10_000 });
-    await page.getByRole('button', { name: /نظرة مالية/ }).first().click({ timeout: 20_000 });
+    // «نظرة مالية» keeps its own address (FinancialSubTabs.tsx); the main books' menu opens «الملخص» now.
+    await page.goto(ADMIN + '/dashboard/financial/overview');
 
     // The vault shows one month at a time.
     const monthInput = page.locator('input[type="month"]').first();

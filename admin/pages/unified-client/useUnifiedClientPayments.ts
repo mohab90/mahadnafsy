@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { arabicReason } from '../../lib/apiErrorText';
 import { extraPaymentEntries } from '../../lib/extraPaymentEntries';
 import { cairoDateOnly, cairoDaysAhead } from '../../../shared/cairoDate';
@@ -90,11 +90,14 @@ export function useUnifiedClientPayments(params: Params) {
     }));
   }, [lead?.id, lead?.branch, lead?.enrolledCourseId]);
 
+  // Another client starts a draft of their own. The same client whose record was filled in meanwhile (a branch, an e-mail) keeps the one that is open: it was
+  // replaced, so a payment opened for a certificate (?pay=cert:…) turned into a course booking.
+  const draftOf = useRef(subscriber?.id);
   useEffect(() => {
-    setPayModalDraft(createClientPaymentDraft({
-      branch: subscriber?.branch,
-      email: subscriber?.email,
-    }));
+    const fresh = createClientPaymentDraft({ branch: subscriber?.branch, email: subscriber?.email });
+    const sameClient = draftOf.current === subscriber?.id;
+    draftOf.current = subscriber?.id;
+    setPayModalDraft(current => (sameClient ? { ...current, branch: fresh.branch, email: fresh.email, currency: fresh.currency } : fresh));
   }, [subscriber?.id, subscriber?.branch, subscriber?.email]);
 
   const refreshInstallmentPlans = useCallback(async () => {

@@ -33,7 +33,9 @@ test.describe('the certificate requests screen', () => {
     let requestId: string | null = null;
     search: for (const [subscriberId, courseId] of HOLDERS) {
       for (const type of ['EXPERIENCE_EXTERNAL', 'PRACTICE_EXTERNAL', 'NATIONAL_COUNCIL', 'AMERICAN_BOARD', 'AIN_SHAMS', 'SOCIAL_SOLIDARITY', 'OTHER']) {
-        const made = await apiCall<{ id: string }>(page, 'POST', '/api/admin/certificate-requests', { subscriberId, courseId, type, price: PRICE });
+        const made = await apiCall<{ id: string }>(page, 'POST', '/api/admin/certificate-requests', {
+          subscriberId, courseId, type, price: PRICE, nameEn: 'Sara Ahmed Ali', courseStartDate: '2026-09-01', courseEndDate: '2026-11-01',
+        });
         if (made.status === 201) { requestId = made.body!.id; break search; }
       }
     }
@@ -41,9 +43,8 @@ test.describe('the certificate requests screen', () => {
 
     await page.goto(`${ADMIN}/dashboard/cert_requests`);
     await expect(page.getByRole('button', { name: `دفع ${PRICE}` }).first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(/ناقص: .*الاسم بالإنجليزي/).first(), 'what is missing from the client\'s data is said').toBeVisible();
-    const card = page.locator('div', { has: page.getByRole('button', { name: `دفع ${PRICE}` }) }).last();
-    await expect(card.getByText('في انتظار تأكيد الدفعة').first()).toBeVisible();
+    await expect(page.getByText(/ناقص: /).first(), 'what is missing from the client\'s data is said').toBeVisible();
+    await expect(page.getByText('لسه مادفعش', { exact: true }).first(), 'the stage it waits at').toBeVisible();
 
     // «دفع»: the payment dialog opens on this certificate, with what is left.
     await page.getByRole('button', { name: `دفع ${PRICE}` }).first().click();
