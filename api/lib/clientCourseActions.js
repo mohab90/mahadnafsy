@@ -17,6 +17,8 @@ const { ITEM_PAYMENT_TYPES, itemKey, releaseItemMoney, setAgreedPrice } = requir
 // The item's own money, as every balance counts it: an old untyped row or an OTHER one that names the course stayed behind on it when the course was moved (1 Dec 2026).
 const ITEM_MONEY = `COALESCE(payment_type, '') IN ('', ${ITEM_PAYMENT_TYPES.map(type => `'${type}'`).join(', ')})`;
 const { logClientEvent } = require('./clientHistory');
+const { ITEM_ID_SQL, datesOfItem, itemOfRequest, setItemDates } = require('./certificateData');
+const { trackOfCourse, trackRequestOf } = require('./trackCertificates');
 
 /** «للمديرين»: the owner, the managers, and the two branch managers. */
 const MANAGER_ROLES = new Set(['admin', 'manager', 'online_manager', 'daqqi_manager', 'tagamoa_manager', 'sales_collection_manager']);
@@ -76,6 +78,45 @@ async function dropEnrolments(db, { tenantId, subscriberId, enrolments, actor, r
 }
 
 const money = value => Number(value || 0).toLocaleString('en-US');
+
+/**
+ * The certificates asked for on the item go with it when it moves to another (1 Dec 2026, the owner): one that is not issued yet — waiting for its payment, under review or at the
+ * authority (the stages lib/certificatePayments.js calls not yet printed). One issued, in the warehouse, shipped, at the branch, delivered or returned stays on the course it was printed for.
+ * Its payments stay tied to it and name the new item; its dates go with it unless the new item has its own. One the new item already has a request of its type for stays, and is said.
+ */
+const CERTIFICATE_NOT_ISSUED = ['PENDING', 'PRICED', 'PAID', 'NOT_SENT', 'IN_PROGRESS'];
+async function moveCertificates(db, { tenantId, subscriberId, from, to, actor }) {
+  const [requests] = await db.query(
+    `SELECT cr.id, cr.type, cr.course_id, cr.bundle_id, cr.status, cr.issued_at FROM certificate_requests cr
+      WHERE cr.tenant_id=? AND cr.subscriber_id=? AND ${ITEM_ID_SQL}=? FOR UPDATE`, [tenantId, subscriberId, from.bundleId || from.courseId]);
+  const viaTrack = to.courseId ? await trackOfCourse(db, { tenantId, subscriberId, courseId: to.courseId }) : to.bundleId;
+  const courseId = viaTrack ? null : to.courseId;
+  const result = { moved: [], left: [] };
+  for (const request of requests) {
+    if (!CERTIFICATE_NOT_ISSUED.includes(request.status) || request.issued_at
+      || (viaTrack ? await trackRequestOf(db, { tenantId, subscriberId, bundleId: viaTrack, type: request.type })
+        : await openRequestOf(db, { tenantId, subscriberId, courseId, type: request.type }))) { result.left.push(request); continue; }
+    const was = await datesOfItem(db, { tenantId, subscriberId, itemId: itemOfRequest(request) });
+    const itemId = viaTrack || courseId;
+    const now = await datesOfItem(db, { tenantId, subscriberId, itemId });
+    await setItemDates(db, { tenantId, subscriberId, itemId, start: now.start || was.start, end: now.end || was.end, actor });
+    await db.query('UPDATE certificate_requests SET course_id=?, bundle_id=?, item_title=NULL WHERE id=? AND tenant_id=?', [courseId, viaTrack || null, request.id, tenantId]);
+    await db.query('UPDATE payments SET course_id=?, bundle_id=? WHERE certificate_request_id=? AND tenant_id=?', [courseId, viaTrack || null, request.id, tenantId]);
+    result.moved.push(request);
+  }
+  return result;
+}
+async function openRequestOf(db, { tenantId, subscriberId, courseId, type }) {
+  const [[row]] = await db.query(
+    "SELECT id FROM certificate_requests WHERE tenant_id=? AND subscriber_id=? AND course_id=? AND type=? AND status<>'DELIVERED' LIMIT 1", [tenantId, subscriberId, courseId, type]);
+  return row ? row.id : null;
+}
+function certificatesText({ moved, left }) {
+  return [
+    moved.length ? ` · شهادات اتنقلت معاه: ${moved.length}${moved.some(request => request.status === 'IN_PROGRESS') ? ' (منها في الجهة المسئولة — بلّغ الجهة باسم الكورس الجديد)' : ''}` : '',
+    left.length ? ` · شهادات فضلت على الكورس القديم: ${left.length}` : '',
+  ].join('');
+}
 
 /**
  * What was paid on an item, per currency — [{ currency, total }]. A client who paid part in pounds and part in riyals is not owed one number: the message used to read
@@ -160,6 +201,7 @@ async function transferClientCourse(db, { tenantId, subscriber, item, toItem, pr
   if (price !== null && price !== undefined && price !== '') {
     await setAgreedPrice(db, { tenantId, subscriberId: subscriber.id, ...to, price });
   }
+  const certificates = await moveCertificates(db, { tenantId, subscriberId: subscriber.id, from, to, actor });
 
   const carried = [
     paid.length ? `${paidText(paid)} مدفوعة اتنقلت معاه` : '',
@@ -167,9 +209,9 @@ async function transferClientCourse(db, { tenantId, subscriber, item, toItem, pr
   ].filter(Boolean).join(' + ');
   await logClientEvent(db, {
     tenantId, subscriberId: subscriber.id, action: 'course_transferred', actor,
-    label: `اتحوّل «${fromTitle}» إلى «${toTitle}»${carried ? ` — ${carried}` : ''}${reason ? ` — ${reason}` : ''}`,
+    label: `اتحوّل «${fromTitle}» إلى «${toTitle}»${carried ? ` — ${carried}` : ''}${certificatesText(certificates)}${reason ? ` — ${reason}` : ''}`,
   });
-  return { from: fromTitle, to: toTitle, paymentsMoved: moved.affectedRows || 0, paid: paidObject(paid) };
+  return { from: fromTitle, to: toTitle, paymentsMoved: moved.affectedRows || 0, paid: paidObject(paid), certificatesMoved: certificates.moved.length, certificatesLeft: certificates.left.length };
 }
 
 /**

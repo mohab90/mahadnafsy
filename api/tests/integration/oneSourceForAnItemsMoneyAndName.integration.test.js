@@ -58,13 +58,13 @@ test('the receipt of a certificate\'s payment says nothing of the course: it ope
   assert.equal(sent[1].itemTitle, 'الأول', 'and it names the course even when only the request carries it');
 });
 
-test('a course moved to another takes all of its own money, the old untyped rows too, and leaves the certificate\'s', { skip }, async () => {
+test('a course moved to another takes all of its own money, the old untyped rows too, and the certificate not issued yet with it', { skip }, async () => {
   await payment('p-os-old', 'OTHER', 'co-os-1', 200);
   await payment('p-os-course', 'COURSE', 'co-os-1', 400);
   const { transferClientCourse } = require('../../lib/clientCourseActions');
   await inTransaction(conn => transferClientCourse(conn, { tenantId: T, subscriber: { id: SUB, branch_id: null }, item: 'co-os-1', toItem: 'co-os-2', reason: 'نقل', actor: 'a' }));
   const [rows] = await pool.query("SELECT id, course_id FROM payments WHERE id IN ('p-os-old','p-os-course','p-os-cert') ORDER BY id");
-  assert.deepEqual(rows.map(row => row.course_id), ['co-os-1', 'co-os-2', 'co-os-2']);
+  assert.deepEqual(rows.map(row => row.course_id), ['co-os-2', 'co-os-2', 'co-os-2'], 'the certificate payment follows its request (1 Dec 2026)');
 });
 
 test('a seat in a Dokki round counts the course\'s money, never a certificate\'s', { skip }, async () => {

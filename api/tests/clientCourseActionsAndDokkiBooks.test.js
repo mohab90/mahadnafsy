@@ -93,6 +93,7 @@ test('a transfer carries access, the money paid and what was paid before the sys
     [/FROM courses/, params => [[{ title: params[0] === 'c2' ? 'الكورس الجديد' : 'الكورس القديم' }]]],
     [/SELECT currency, COALESCE\(SUM\(amount\),0\) AS total/, [[{ total: 2000, currency: 'EGP' }, { total: 150, currency: 'SAR' }]]],
     [/UPDATE payments SET course_id/, [{ affectedRows: 2 }]],
+    [/FROM certificate_requests cr/, [[]]],
     [/FROM client_item_money WHERE/, [[{ subscriber_id: 's1', item_key: 'c1', agreed_price: null, prior_paid: 300 }]]],
   ]);
   const result = await transferClientCourse(db, {

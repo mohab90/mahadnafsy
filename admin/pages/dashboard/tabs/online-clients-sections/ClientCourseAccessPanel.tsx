@@ -310,7 +310,7 @@ export const ClientCourseAccessPanel: React.FC<{ subscriber: SubscriberItem; not
                 className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
             </label>
             <p className="text-[11px] leading-5 text-gray-500">
-              المدفوع للكورس ده ({num(transfer.head.paid)} {transfer.head.currency}{transfer.head.priorPaid ? ` + ${num(transfer.head.priorPaid)} قبل السيستم` : ''}) بيتنقل للكورس الجديد، والعميل بيطلع من رواند الدقي بتاعة الكورس القديم. بيتسجل في هيستوري العميل باسمك.
+              المدفوع للكورس ده ({num(transfer.head.paid)} {transfer.head.currency}{transfer.head.priorPaid ? ` + ${num(transfer.head.priorPaid)} قبل السيستم` : ''}) بيتنقل للكورس الجديد، والشهادات اللي لسه ماطلعتش بتتنقل معاه، والعميل بيطلع من رواند الدقي بتاعة الكورس القديم. بيتسجل في هيستوري العميل باسمك.
             </p>
           </div>
         </Modal>
