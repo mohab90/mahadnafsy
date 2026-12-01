@@ -6,7 +6,7 @@ const { isValidDateOnly } = require('./dates');
 //
 // An entry is a plan's i-th instalment that has a due date (lib/installmentMath.js planEntries): paid when its paid date is set; a part-payment leaves it unpaid, as the plan does.
 
-const { planEntries } = require('./installmentMath');
+const { planEntries, tryJsonArr } = require('./installmentMath');
 
 const COUNT_CAP = 10000;
 
@@ -17,7 +17,7 @@ async function syncPlanEntries(db, tenantId, planId) {
        FROM installment_plans WHERE id = ? AND tenant_id = ?`, [planId, tenantId]);
   await db.query('DELETE FROM installment_entries WHERE plan_id = ? AND tenant_id = ?', [planId, tenantId]);
   if (!plan) return 0;
-  const paymentIds = (() => { try { const v = JSON.parse(plan.payment_ids || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })();
+  const paymentIds = tryJsonArr(plan.payment_ids);
   const rows = planEntries(plan).map(entry => {
     const seq = Number(String(entry.id).split('-').pop()) - 1;
     return [entry.id, planId, tenantId, seq, entry.dueDate, entry.amount, entry.paidAt ? 1 : 0, entry.paidAt || null, paymentIds[seq] || null, plan.subscriber_id];
@@ -31,7 +31,7 @@ async function writeRowsOf(db, plans) {
   if (!plans.length) return 0;
   const rows = [];
   for (const plan of plans) {
-    const paymentIds = (() => { try { const v = JSON.parse(plan.payment_ids || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })();
+    const paymentIds = tryJsonArr(plan.payment_ids);
     for (const entry of planEntries(plan)) {
       const seq = Number(String(entry.id).split('-').pop()) - 1;
       rows.push([entry.id, plan.id, plan.tenant_id, seq, entry.dueDate, entry.amount, entry.paidAt ? 1 : 0, entry.paidAt || null, paymentIds[seq] || null, plan.subscriber_id]);

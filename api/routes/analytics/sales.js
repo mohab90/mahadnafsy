@@ -35,7 +35,8 @@ router.get('/api/admin/reports/sales-performance', requireAuth, requireAdminOrSt
     const [staff] = await pool.query(`
       SELECT st.id, st.name, st.email, st.role, st.commission_rate,
         COALESCE(ld.total_leads, 0) AS total_leads, COALESCE(ld.converted, 0) AS converted_leads,
-        COALESCE(rd.revenue_egp, 0) AS revenue_egp, COALESCE(rd.payment_count, 0) AS payment_count
+        COALESCE(rd.revenue_egp, 0) AS revenue_egp, COALESCE(rd.payment_count, 0) AS payment_count,
+        COALESCE(rd.commission_base, 0) AS commission_base
       FROM staff st
       LEFT JOIN (
         SELECT assigned_sales_id, COUNT(*) AS total_leads,
@@ -45,6 +46,7 @@ router.get('/api/admin/reports/sales-performance', requireAuth, requireAdminOrSt
       LEFT JOIN (
         SELECT p.staff_id,
           SUM(${paymentEgpSql('p')}) AS revenue_egp,
+          SUM(p.amount_egp) AS commission_base, -- what a commission is worked out from is the frozen figure, as it is paid (lib/commissionCalc.js)
           COUNT(*) AS payment_count
         FROM payments p WHERE p.tenant_id=? AND p.status IN ('paid','confirmed') AND DATE(p.\`date\`) BETWEEN ? AND ? AND p.staff_id IS NOT NULL AND p.deleted_at IS NULL AND ${salesPaymentSql('p')} GROUP BY p.staff_id
       ) rd ON rd.staff_id = st.id
@@ -58,7 +60,7 @@ router.get('/api/admin/reports/sales-performance', requireAuth, requireAdminOrSt
     res.json({
       from, to,
       canSeePay: seesPay,
-      staff: staff.map(s => {
+      staff: staff.map(({ commission_base: commissionBase, ...s }) => {
         const conversion_rate = s.total_leads > 0 ? parseFloat((s.converted_leads / s.total_leads * 100).toFixed(1)) : null;
         if (!seesPay) {
           const { email: _email, commission_rate: _rate, ...rest } = s;
@@ -66,7 +68,7 @@ router.get('/api/admin/reports/sales-performance', requireAuth, requireAdminOrSt
         }
         return {
           ...s,
-          commission_due: s.commission_rate ? Math.round(Number(s.revenue_egp) * Number(s.commission_rate) / 100) : null,
+          commission_due: s.commission_rate ? Math.round(Number(commissionBase) * Number(s.commission_rate) / 100) : null,
           conversion_rate,
         };
       }),

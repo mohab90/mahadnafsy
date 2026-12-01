@@ -16,7 +16,7 @@ const { egpOf } = require('./paymentEgp');
 const READ_WHOLE_ABOVE = 1000;
 
 /**
- * Every active client of the scope with the items they hold (clientItems) and, on each, `since`: the day of its first payment, else of its enrolment, else the client's own.
+ * Every active client of the scope with the items they hold (clientItems) and, on each that still owes, `since`: the day of its first payment, else of its enrolment, else the client's own.
  * `where`/`params` narrow the clients (alias s); `before` (a day) counts only what was paid before it. Returns { clients, rates }.
  */
 async function loadClientBalances(db, { tenantId, where = '', params = [], before = null }) {
@@ -30,7 +30,7 @@ async function loadClientBalances(db, { tenantId, where = '', params = [], befor
     loadMoneyCatalogue(db, tenantId),
     loadItemMoney(db, { tenantId, subscriberIds: ids }),
     db.query(
-      `SELECT subscriber_id, course_id, bundle_id, amount, currency, payment_type, course_expected, \`date\`, status FROM payments
+      `SELECT subscriber_id, course_id, bundle_id, amount, currency, payment_type, course_expected, DATE_FORMAT(\`date\`, '%Y-%m-%d') AS paid_day, status FROM payments
         WHERE tenant_id=? AND deleted_at IS NULL${before ? ' AND date < ?' : ''}${some} ORDER BY date, created_at`, [tenantId, ...(before ? [before] : []), ...(ids ? [ids] : [])]),
     db.query(`SELECT subscriber_id, course_id, bundle_id, enrolled_at FROM enrollments WHERE tenant_id=? AND status='active'${some}`, [tenantId, ...(ids ? [ids] : [])]),
   ]);
@@ -42,7 +42,7 @@ async function loadClientBalances(db, { tenantId, where = '', params = [], befor
     const paymentHistory = (paymentsOf.get(row.id) || []).map(p => ({
       courseId: p.course_id || null, bundleId: p.bundle_id || null, amount: Number(p.amount) || 0, currency: p.currency || 'EGP',
       paymentType: (p.payment_type || 'other').toLowerCase(), courseExpected: p.course_expected != null ? Number(p.course_expected) : undefined,
-      at: safeDateOnly(p.date), status: p.status || 'paid',
+      at: p.paid_day || '', status: p.status || 'paid',
     }));
     const client = {
       branch: row.branch, market: row.market, paymentHistory, customPrices: own?.customPrices || {}, priorPaid: own?.priorPaid || {},
@@ -50,9 +50,11 @@ async function loadClientBalances(db, { tenantId, where = '', params = [], befor
     };
     const items = clientItems(client, catalogue, clientCurrency(client)).map(item => {
       const inItem = key => key === item.item || (item.isTrack && item.courseIds.includes(key));
-      const days = paymentHistory.filter(p => isCoursePayment(p) && ['paid', 'pending'].includes(p.status) && inItem(String(itemKeyOf(p)))).map(p => p.at).filter(Boolean);
-      const enrolled = held.filter(e => inItem(e.bundle_id ? `bundle:${e.bundle_id}` : String(e.course_id))).map(e => safeDateOnly(e.enrolled_at)).filter(Boolean);
-      return { ...item, since: days.sort()[0] || enrolled.sort()[0] || safeDateOnly(row.created_at) };
+      // Asked of a debt only: an item with nothing left has no age. The payments come in date order, so the first is the earliest.
+      if (!(item.remaining > 0)) return { ...item, since: null };
+      const paid = paymentHistory.find(p => p.at && isCoursePayment(p) && ['paid', 'pending'].includes(p.status) && inItem(String(itemKeyOf(p))));
+      const enrolled = paid ? null : held.filter(e => e.enrolled_at && inItem(e.bundle_id ? `bundle:${e.bundle_id}` : String(e.course_id))).map(e => safeDateOnly(e.enrolled_at)).sort()[0];
+      return { ...item, since: paid?.at || enrolled || safeDateOnly(row.created_at) };
     });
     return { row, items };
   });

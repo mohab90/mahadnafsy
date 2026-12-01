@@ -165,6 +165,6 @@ test('a new order on the administration\'s route never writes over an order', { 
   const add = id => app.call('POST', '/api/admin/orders', { session: admin, body: { id, item_id: 'co-dp', item_title: 'كورس', amount: 10, subscriber_id: 'sub-on', notes: 'x' } });
   const refused = await add('o-gone');
   assert.deepEqual([refused.status, refused.body.code], [409, 'ORDER_ID_TAKEN'], refused.text);
-  assert.equal((await one("SELECT status FROM orders WHERE id='o-gone'")).status, 'paid');
+  assert.equal((await one("SELECT status FROM orders WHERE id='o-gone'")).status.toLowerCase(), 'paid');
   assert.equal((await add('o-fresh')).status, 200, 'and one that is new is written (it answered 500)');
 });

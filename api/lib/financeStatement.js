@@ -146,13 +146,13 @@ async function buildFinanceStatement(db, { tenantId, from, to, scope = null, rat
     periodTotals(db, { tenantId, from: prev.from, to: prev.to, scope, rates }),
   ]);
 
-  const [byBranch] = await db.query(
+  const byBranchRead = db.query(
     `SELECT p.branch AS k, SUM(${paymentEgpSql('p')}) AS amount, COUNT(*) AS cnt FROM payments p WHERE ${paidIn} GROUP BY p.branch`, base);
-  const [byType] = await db.query(
+  const byTypeRead = db.query(
     `SELECT p.payment_type AS k, SUM(${paymentEgpSql('p')}) AS amount, COUNT(*) AS cnt FROM payments p WHERE ${paidIn} GROUP BY p.payment_type`, base);
-  const [byMethod] = await db.query(
+  const byMethodRead = db.query(
     `SELECT COALESCE(NULLIF(p.payment_method,''),'غير محدد') AS k, SUM(${paymentEgpSql('p')}) AS amount, COUNT(*) AS cnt FROM payments p WHERE ${paidIn} GROUP BY k`, base);
-  const [topItems] = await db.query(
+  const topItemsRead = db.query(
     `SELECT COALESCE(c.title, bu.title, NULLIF(p.item_title,''), p.payment_type) AS k,
             CASE WHEN p.course_id IS NOT NULL THEN 'COURSE' WHEN p.bundle_id IS NOT NULL THEN 'BUNDLE' ELSE p.payment_type END AS kind,
             SUM(${paymentEgpSql('p')}) AS amount, COUNT(*) AS cnt, COUNT(DISTINCT p.subscriber_id) AS clients
@@ -162,9 +162,15 @@ async function buildFinanceStatement(db, { tenantId, from, to, scope = null, rat
       WHERE ${paidIn}
       GROUP BY COALESCE(p.course_id, p.bundle_id, p.item_title, p.payment_type), k, kind
       ORDER BY amount DESC LIMIT 10`, base);
-  const [byCategory] = await db.query(
+  const byCategoryRead = db.query(
     `SELECT category AS k, SUM(amount_egp) AS amount, COUNT(*) AS cnt FROM expenses
       WHERE tenant_id=? AND date>=? AND date<? AND deleted_at IS NULL${b ? ' AND branch_id=?' : ''} GROUP BY category`, base);
+
+  // None of these depends on another: read together.
+  const owingRead = loadOutstandingBalances(tenantId, null, scope);
+  const [[[byBranch], [byType], [byMethod], [topItems], [byCategory]]] = await Promise.all([
+    Promise.all([byBranchRead, byTypeRead, byMethodRead, topItemsRead, byCategoryRead]), owingRead,
+  ]);
 
   // Up to two months reads by day; longer, by month.
   const byDay = dayDiff(from, to) <= 62;
@@ -197,7 +203,7 @@ async function buildFinanceStatement(db, { tenantId, from, to, scope = null, rat
       WHERE je.tenant_id=? AND je.entry_date BETWEEN ? AND ?${b ? ' AND je.branch_id=?' : ''}`,
     journalArgs);
 
-  const owing = await loadOutstandingBalances(tenantId, null, scope);
+  const owing = await owingRead;
   const receivables = {
     total: num(owing.reduce((sum, row) => sum + (Number(row.outstanding) || 0), 0)),
     clients: owing.length,

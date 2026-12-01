@@ -223,25 +223,15 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     // screen walks every entry and did list it, so the cockpit alert and that
     // screen disagreed. This is that same walk: an entry counts as unpaid when
     // neither its paid date nor its payment id is set.
-    const [overduePlans] = await pool.query(`
-      SELECT ip.due_dates, ip.paid_dates, ip.payment_ids
-        FROM installment_plans ip
-        JOIN subscribers s ON s.id=ip.subscriber_id AND s.tenant_id=ip.tenant_id
+    // Read from the entries (lib/installmentEntries.js): the plans' arrays come parsed from the driver, and parsing them a second time failed on every
+    // plan — the alert was always 0 and 90,000 plans took ten seconds (1 Dec 2026).
+    const [[overdueInst]] = await pool.query(`
+      SELECT COUNT(*) AS n
+        FROM installment_plans ip STRAIGHT_JOIN subscribers s ON s.id=ip.subscriber_id AND s.tenant_id=ip.tenant_id
        WHERE ip.tenant_id=? AND ip.status IN ('active','overdue')
+         AND EXISTS (SELECT 1 FROM installment_entries e WHERE e.tenant_id=ip.tenant_id AND e.plan_id=ip.id AND e.paid=0 AND e.due_date < ? LIMIT 1)
          ${scope.branchId ? 'AND s.branch_id=?' : ''}
-    `, scope.branchId ? [req.tenantId, scope.branchId] : [req.tenantId]);
-    const todayIso = dateOnlyInTimeZone();
-    const parseList = value => { try { const v = JSON.parse(value || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
-    const overdueInst = {
-      n: overduePlans.filter(plan => {
-        const dueDates = parseList(plan.due_dates);
-        const paidDates = parseList(plan.paid_dates);
-        const paymentIds = parseList(plan.payment_ids);
-        return dueDates.some((dueDate, index) => dueDate
-          && !paidDates[index] && !paymentIds[index]
-          && String(dueDate).slice(0, 10) < todayIso);
-      }).length,
-    };
+    `, scope.branchId ? [req.tenantId, dateOnlyInTimeZone(), scope.branchId] : [req.tenantId, dateOnlyInTimeZone()]);
     const [[openTickets]] = await pool.query(
       `SELECT COUNT(*) AS n FROM support_tickets WHERE tenant_id=? AND status='open'${paymentScopeSql}`,
       scope.branchId ? [req.tenantId, scope.branchId] : [req.tenantId]
@@ -252,7 +242,8 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     const mExp = parseFloat(monthExp.v) || 0;
     const profitMargin = mRev > 0 ? (mRev - mExp) / mRev : 0;
     const revenueGrowth = parseFloat(prevRev.v) > 0 ? (mRev - parseFloat(prevRev.v)) / parseFloat(prevRev.v) : 0;
-    const alertPenalty = (pendingProofs.n + pendingReviews.n + overdueInst.n) * 2;
+    // Up to the ten points it was given: past five alerts it ate the margin's and the growth's points too.
+    const alertPenalty = Math.min(10, (Number(pendingProofs.n) + Number(pendingReviews.n) + Number(overdueInst.n)) * 2);
     const healthScore = Math.max(0, Math.min(100, Math.round(
       40 * Math.min(1, Math.max(0, profitMargin)) +   // profit margin contributes up to 40
       30 * Math.min(1, Math.max(0, 0.5 + revenueGrowth)) + // growth contributes up to 30

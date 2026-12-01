@@ -23,6 +23,8 @@ const isCoursePayment = payment => !payment.paymentType || payment.paymentType =
   || (payment.paymentType === 'other' && Boolean(payment.courseId || payment.bundleId));
 // The catalogue's price in the item's own currency, 0 when it has none: a pound price is never shown as riyals (lib/catalogPrice.js says the same).
 const catalogueIn = (price, currency) => Number((price || {})[currency]) || 0;
+// A catalogue's tracks as heldTracks reads them, once per catalogue object.
+const tracksOf = new WeakMap();
 const cents = value => Math.round((Number(value) || 0) * 100);
 const fromCents = value => value / 100;
 
@@ -68,7 +70,8 @@ function clientItems(client, catalogue, fallbackCurrency = 'EGP') {
   });
   // The tracks he was booked in are shown as booked, a part never beside its whole, and the courses no booked track covers make the track that fits
   // them (lib/heldTracks.js — the owner's rule of 13 Nov 2026).
-  const tracksById = new Map([...catalogue.bundles].map(([id, bundle]) => [String(id), bundle?.courseIds || []]));
+  if (!tracksOf.has(catalogue.bundles)) tracksOf.set(catalogue.bundles, new Map([...catalogue.bundles].map(([id, bundle]) => [String(id), bundle?.courseIds || []])));
+  const tracksById = tracksOf.get(catalogue.bundles);
   const { parts, derived } = heldTracks({
     tracks: tracksById,
     recorded: [...keys].filter(item => item.startsWith('bundle:')).map(item => item.slice(7)),

@@ -15,6 +15,20 @@
 //  4. Courses held that no recorded track covers take the track that fits them, biggest first, each course in one track only — a client enrolled course
 //     by course (the sheet imports) is shown the track those courses make.
 
+// The course sets of one tracks map, and its tracks of several courses, biggest first: a report asks for every client with the same map.
+const prepared = new WeakMap();
+function prepare(tracks) {
+  let ready = prepared.get(tracks);
+  if (!ready) {
+    const sets = new Map([...tracks].map(([id, courses]) => [String(id), new Set((courses || []).map(String))]));
+    const bySize = [...sets.keys()].filter(id => sets.get(id).size > 1).sort((x, y) => sets.get(y).size - sets.get(x).size || (x < y ? -1 : 1));
+    ready = { sets, bySize };
+    prepared.set(tracks, ready);
+  }
+  return ready;
+}
+const NONE = new Set();
+
 /**
  * @param {Map<string, string[]>} tracks  track id → its course ids, every track that may matter (the recorded ones and the candidates)
  * @param {Iterable<string>} recorded     track ids the client was booked in
@@ -23,11 +37,8 @@
  *          shown: recorded tracks that are not part of another, parts: part id → the whole that shows it, derived: tracks the held courses make
  */
 function heldTracks({ tracks, recorded, held }) {
-  const courseSet = new Map();
-  const coursesOf = id => {
-    if (!courseSet.has(id)) courseSet.set(id, new Set((tracks.get(id) || []).map(String)));
-    return courseSet.get(id);
-  };
+  const { sets, bySize } = prepare(tracks);
+  const coursesOf = id => sets.get(id) || NONE;
   const rec = [...new Set([...recorded].map(String))];
   const known = rec.filter(id => tracks.has(id) && coursesOf(id).size > 0);
   // A track nothing is known about (taken off the catalogue) cannot be compared: it is shown as it was booked.
@@ -48,8 +59,9 @@ function heldTracks({ tracks, recorded, held }) {
   const free = new Set([...held].map(String));
   for (const id of known) coursesOf(id).forEach(course => free.delete(course));
   const derived = [];
-  const candidates = [...tracks.keys()].map(String).filter(id => !rec.includes(id) && coursesOf(id).size > 1).sort(order);
-  for (const id of candidates) {
+  for (const id of bySize) {
+    if (free.size < 2) break;
+    if (rec.includes(id) || coursesOf(id).size > free.size) continue;
     if (![...coursesOf(id)].every(course => free.has(course))) continue;
     derived.push(id);
     coursesOf(id).forEach(course => free.delete(course));
