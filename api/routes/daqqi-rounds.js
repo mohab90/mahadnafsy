@@ -3,6 +3,7 @@ const { hideRevenueFromSupport } = require('../lib/supportRevenue');
 const logger = require('../lib/logger');
 const { syncRoundFeesFromDates, syncRoundLectures } = require('../lib/instructorPay');
 const express = require('express');
+const { paymentEgpSql } = require('../lib/paymentEgp');
 const router = express.Router();
 const { uuidv4 } = require('../lib/id');
 
@@ -695,7 +696,7 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
              (round_id,subscriber_id,tenant_id,name,phone,booked_at,amount_paid,attended_lectures)
            SELECT ?,s.id,?,s.name,COALESCE(NULLIF(s.phone,''), NULLIF(s.whatsapp,''), ''),?,
              COALESCE((
-               SELECT SUM(p.amount_egp) FROM payments p
+               SELECT SUM(${paymentEgpSql('p')}) FROM payments p
                 WHERE p.tenant_id=s.tenant_id AND p.subscriber_id=s.id
                   AND p.status='paid' AND p.deleted_at IS NULL
                   AND (p.course_id=? OR EXISTS (

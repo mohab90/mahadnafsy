@@ -8,6 +8,7 @@
 
 const logger = require('../../lib/logger');
 const express = require('express');
+const { paymentEgpSql } = require('../../lib/paymentEgp');
 const router = express.Router();
 
 const { pool, cached } = require('../../lib/db');
@@ -54,29 +55,29 @@ async function build(tenantId) {
   const [[[money]], [[certificates]], [[expenses]], [sellers], [revenueByDay], [[leads]], [leadsByDay], [[clients]], [[expiring]],
     [attendance], [[staff]], [[tickets]], [[refunds]], [[leaves]], [[bonuses]]] = await Promise.all([
     pool.query(
-      `SELECT COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN p.amount_egp END), 0) AS today,
-              COALESCE(SUM(CASE WHEN p.date >= ? THEN p.amount_egp END), 0) AS week,
-              COALESCE(SUM(CASE WHEN p.date >= ? THEN p.amount_egp END), 0) AS month,
-              COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN p.amount_egp END), 0) AS prev_month,
-              COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN p.amount_egp END), 0) AS prev_same_days,
+      `SELECT COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN ${paymentEgpSql('p')} END), 0) AS today,
+              COALESCE(SUM(CASE WHEN p.date >= ? THEN ${paymentEgpSql('p')} END), 0) AS week,
+              COALESCE(SUM(CASE WHEN p.date >= ? THEN ${paymentEgpSql('p')} END), 0) AS month,
+              COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN ${paymentEgpSql('p')} END), 0) AS prev_month,
+              COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN ${paymentEgpSql('p')} END), 0) AS prev_same_days,
               COALESCE(SUM(CASE WHEN p.date >= ? THEN 1 END), 0) AS month_payments
          FROM payments p
         WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND ${COURSE_MONEY} AND p.date >= ?`,
       [today, tomorrow, weekStart, monthStart, prevStart, monthStart, prevStart, prevSameEnd, monthStart, tenantId, prevStart]).then(rows => [rows[0]]),
     pool.query(
-      `SELECT COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS month,
-              COALESCE(SUM(CASE WHEN ${otherMoneySql('p')} THEN p.amount_egp END), 0) AS other
+      `SELECT COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS month,
+              COALESCE(SUM(CASE WHEN ${otherMoneySql('p')} THEN ${paymentEgpSql('p')} END), 0) AS other
          FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ?`, [tenantId, monthStart]),
     pool.query(
       `SELECT COALESCE(SUM(COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0))), 0) AS month FROM expenses e
         WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND e.date >= ?`, [tenantId, monthStart]),
     pool.query(
-      `SELECT p.staff_id, MAX(COALESCE(NULLIF(p.staff_name, ''), st.name)) AS name, MAX(st.role) AS role, SUM(p.amount_egp) AS revenue, COUNT(*) AS payments
+      `SELECT p.staff_id, MAX(COALESCE(NULLIF(p.staff_name, ''), st.name)) AS name, MAX(st.role) AS role, SUM(${paymentEgpSql('p')}) AS revenue, COUNT(*) AS payments
          FROM payments p LEFT JOIN staff st ON st.id = p.staff_id AND st.tenant_id = p.tenant_id
         WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND ${COURSE_MONEY} AND p.date >= ? AND p.staff_id IS NOT NULL
         GROUP BY p.staff_id ORDER BY revenue DESC LIMIT 5`, [tenantId, monthStart]),
     pool.query(
-      `SELECT DATE_FORMAT(p.date, '%Y-%m-%d') AS day, SUM(p.amount_egp) AS revenue FROM payments p
+      `SELECT DATE_FORMAT(p.date, '%Y-%m-%d') AS day, SUM(${paymentEgpSql('p')}) AS revenue FROM payments p
         WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND ${COURSE_MONEY} AND p.date >= ? GROUP BY 1`, [tenantId, trendStart]),
     pool.query(
       `SELECT COALESCE(SUM(l.created_at >= ? AND l.created_at < ?), 0) AS today,
@@ -190,9 +191,9 @@ router.get('/api/admin/overview/revenue', requireAuth, requireAdminOrStaff, requ
     // The first figure of the landing screen: an all-time sum over every payment, 0.13 s at 40,000 and growing.
     // Held for 15 s, dropped by the next successful write (dropFiguresAfterWrites in lib/httpApp.js).
     const [[row]] = await cached(`figures:revenue:${req.tenantId}:${today}:${clause.sql}:${JSON.stringify(clause.params)}`, 15 * 1000, () => pool.query(
-      `SELECT COALESCE(SUM(p.amount_egp),0) AS total,
-              COALESCE(SUM(CASE WHEN p.date >= ? THEN p.amount_egp END),0) AS this_month,
-              COALESCE(SUM(CASE WHEN p.date >= ? THEN p.amount_egp END),0) AS today,
+      `SELECT COALESCE(SUM(${paymentEgpSql('p')}),0) AS total,
+              COALESCE(SUM(CASE WHEN p.date >= ? THEN ${paymentEgpSql('p')} END),0) AS this_month,
+              COALESCE(SUM(CASE WHEN p.date >= ? THEN ${paymentEgpSql('p')} END),0) AS today,
               COUNT(*) AS payments
          FROM payments p
          LEFT JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id

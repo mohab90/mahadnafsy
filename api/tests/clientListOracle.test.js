@@ -29,6 +29,7 @@ function random(seed) {
 }
 
 const CATALOGUE = {
+  rates: { EGP: 1, SAR: 13, USD: 48 },
   courses: new Map([['c1', { price: { EGP: 1000, SAR: 200, USD: 60 } }], ['c2', { price: { EGP: 2000, SAR: 0, USD: 0 } }], ['c3', { price: { EGP: 500 } }]]),
   bundles: new Map([['b1', { price: { EGP: 2500, SAR: 500, USD: 120 }, courseIds: ['c1', 'c2'] }]]),
 };

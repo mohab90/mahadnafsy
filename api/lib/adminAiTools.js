@@ -14,6 +14,7 @@ const { financialScopeClause, resolveFinancialScope } = require('./financialScop
 const { addDaysToDateOnly, cairoToday } = require('./dates');
 const { foldText, foldedSql } = require('./searchText');
 const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
+const { paymentEgpSql } = require('./paymentEgp');
 
 /** The data scope of the account as a SQL clause, or null when the account's scope cannot be read in aggregate (the same refusal the finance screens give). */
 function scopeClause(req, options, columns) {
@@ -26,7 +27,7 @@ function scopeClause(req, options, columns) {
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const num = value => Number(value) || 0;
 const dayText = value => (value instanceof Date ? value.toISOString().slice(0, 10) : String(value || '').slice(0, 10));
-const MONEY_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency='EGP' THEN p.amount ELSE 0 END)";
+const MONEY_EGP = paymentEgpSql('p');
 const escapeLike = value => String(value).replace(/[\\%_]/g, match => `\\${match}`);
 
 /** The period a question is about: the two days it names, else this month so far. */

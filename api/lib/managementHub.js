@@ -26,6 +26,7 @@ const { lateInstalmentFigures } = require('./installmentLate');
 const { listPresence, statusOf } = require('./staffPresence');
 const { leadSourceLabel } = require('./leadSourceLabels');
 const { listOnlineUsers } = require('./onlineUsers');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
 
@@ -109,30 +110,30 @@ async function money(tenantId, r, branches, category = '') {
   const inRange = (column, from, to) => `(${column} >= '${from}' AND ${column} < '${to}')`; // bound values are our own UTC instants, never user text
   const [[[sums]], [[spent]], [series], [spentSeries], [perBranch], [perCategory], [courses], categories] = await Promise.all([
     pool.query(
-      `SELECT COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS course,
-              COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS cert,
-              COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${OTHER_MONEY} THEN p.amount_egp END), 0) AS other,
-              COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND ${OTHER_MONEY} THEN p.amount_egp END), 0) AS prev_other,
+      `SELECT COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${COURSE_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS course,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS cert,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS other,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS prev_other,
               COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 END), 0) AS bookings,
               COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND p.amount > 0 THEN 1 END), 0) AS payments,
-              COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS prev_course,
-              COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS prev_cert
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND ${COURSE_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS prev_course,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS prev_cert
          FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql}`,
       [tenantId, prevFrom, curTo, ...pay.params]),
     pool.query(
       `SELECT COALESCE(SUM(CASE WHEN ${inRange('e.date', curFrom, curTo)} THEN COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0)) END), 0) AS cur,
               COALESCE(SUM(CASE WHEN ${inRange('e.date', prevFrom, prevTo)} THEN COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0)) END), 0) AS prev
          FROM expenses e WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND e.date >= ? AND e.date < ?${exp.sql}`, [tenantId, prevFrom, curTo, ...exp.params]),
-    pool.query(`SELECT ${bucket('p.date')} AS k, SUM(p.amount_egp) AS egp FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY k`,
+    pool.query(`SELECT ${bucket('p.date')} AS k, SUM(${paymentEgpSql('p')}) AS egp FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY k`,
       [tenantId, curFrom, curTo, ...pay.params]),
     pool.query(`SELECT ${bucket('e.date')} AS k, SUM(COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0))) AS egp FROM expenses e WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND e.date >= ? AND e.date < ?${exp.sql} GROUP BY k`,
       [tenantId, curFrom, curTo, ...exp.params]),
-    pool.query(`SELECT COALESCE(p.branch, 'OTHER') AS branch, SUM(p.amount_egp) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY 1 ORDER BY egp DESC`,
+    pool.query(`SELECT COALESCE(p.branch, 'OTHER') AS branch, SUM(${paymentEgpSql('p')}) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY 1 ORDER BY egp DESC`,
       [tenantId, curFrom, curTo, ...pay.params]),
     pool.query(`SELECT e.category, SUM(COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0))) AS total FROM expenses e WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND e.date >= ? AND e.date < ?${exp.sql} GROUP BY e.category`,
       [tenantId, curFrom, curTo, ...exp.params]),
     pool.query(
-      `SELECT COALESCE(c.title_ar, c.title, NULLIF(p.item_title, ''), 'غير محدد') AS title, COUNT(*) AS bookings, SUM(p.amount_egp) AS egp
+      `SELECT COALESCE(c.title_ar, c.title, NULLIF(p.item_title, ''), 'غير محدد') AS title, COUNT(*) AS bookings, SUM(${paymentEgpSql('p')}) AS egp
          FROM payments p LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id = p.tenant_id
         WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.course_id IS NOT NULL AND ${COURSE_MONEY} AND p.date >= ? AND p.date < ?${pay.sql}
         GROUP BY p.course_id, title ORDER BY egp DESC LIMIT 5`, [tenantId, curFrom, curTo, ...pay.params]),
@@ -284,11 +285,11 @@ async function finance(tenantId, r, branches) {
   const { canonicalChannel } = require('./paymentChannels');
   const { listBoxes, totalOf } = require('./boxBalances');
   const [[byMethod], [byType], [[waiting]], [[refunds]], [[unposted]], listed] = await Promise.all([
-    pool.query(`SELECT p.payment_method AS method, SUM(p.amount_egp) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY p.payment_method`, [tenantId, curFrom, curTo, ...pay.params]),
-    pool.query(`SELECT COALESCE(p.payment_type, 'OTHER') AS type, SUM(p.amount_egp) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY 1 ORDER BY egp DESC`, [tenantId, curFrom, curTo, ...pay.params]),
-    pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(p.amount_egp), 0) AS egp FROM payments p WHERE p.tenant_id = ? AND p.status = 'pending' AND p.deleted_at IS NULL${pay.sql}`, [tenantId, ...pay.params]),
+    pool.query(`SELECT p.payment_method AS method, SUM(${paymentEgpSql('p')}) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY p.payment_method`, [tenantId, curFrom, curTo, ...pay.params]),
+    pool.query(`SELECT COALESCE(p.payment_type, 'OTHER') AS type, SUM(${paymentEgpSql('p')}) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY 1 ORDER BY egp DESC`, [tenantId, curFrom, curTo, ...pay.params]),
+    pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp FROM payments p WHERE p.tenant_id = ? AND p.status = 'pending' AND p.deleted_at IS NULL${pay.sql}`, [tenantId, ...pay.params]),
     pool.query("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS egp FROM refund_requests WHERE tenant_id = ? AND status = 'PENDING' AND deleted_at IS NULL", [tenantId]),
-    pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(p.amount_egp), 0) AS egp FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql}
+    pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql}
         AND NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.tenant_id = p.tenant_id AND je.ref_type = 'payment' AND je.ref_id = p.id)`, [tenantId, curFrom, curTo, ...pay.params]),
     branches ? null : listBoxes(pool, { tenantId }),
   ]);
@@ -417,12 +418,12 @@ async function branchBoard(tenantId, r) {
     const ids = keys.map(branchKey => branchIdForBranch(branchKey));
     const [[[sums]], [[leads]], collected, rotation, requests] = await Promise.all([
       pool.query(
-        `SELECT COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS course,
-                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS prev_course,
+        `SELECT COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS course,
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS prev_course,
                 COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 END), 0) AS bookings,
                 COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND UPPER(p.payment_type) = 'CERTIFICATE' THEN 1 END), 0) AS cert_count,
-                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS cert_egp,
-                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${OTHER_MONEY} THEN p.amount_egp END), 0) AS other_egp
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS cert_egp,
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS other_egp
            FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql}`,
         [curFrom, curTo, prevFrom, prevTo, curFrom, curTo, curFrom, curTo, curFrom, curTo, curFrom, curTo, tenantId, prevFrom, curTo, ...pay.params]),
       pool.query(

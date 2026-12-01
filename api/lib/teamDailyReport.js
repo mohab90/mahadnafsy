@@ -13,6 +13,7 @@ const { pool } = require('./db');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, isValidDateOnly } = require('./dates');
 const { LEAD_STATUSES, isOpenLeadStatus } = require('./leadStatuses');
 const { salesPaymentSql } = require('./salesMoney');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const MAX_DAYS = 93;
 
@@ -36,7 +37,7 @@ const PAYMENT_REP_SQL = `COALESCE(
               NULLIF(sub.assigned_sales_id, ''),
               NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(sub.crm_json, '$.assignedSalesId')), 'null'), ''),
               NULLIF(l.assigned_sales_id, ''))`;
-const PAYMENT_EGP_SQL = "COALESCE(p.amount_egp, CASE WHEN p.currency='EGP' THEN p.amount ELSE 0 END)";
+const PAYMENT_EGP_SQL = paymentEgpSql('p');
 
 async function buildTeamDailyReport({ tenantId, from, to, today, onlyRepId = null }, db = pool) {
   const startUtc = cairoDayStartUtc(from);

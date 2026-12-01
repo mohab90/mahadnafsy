@@ -19,9 +19,10 @@
 const { salesPaymentSql } = require('./salesMoney');
 const { priorPaidTotalSql } = require('./itemMoney');
 const { normalizeBranch } = require('./branches');
+const { paymentEgpSql, unconvertedSql } = require('./paymentEgp');
 
-const MONEY_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency = 'EGP' THEN p.amount ELSE 0 END)";
-const UNCONVERTED_AMOUNT = "CASE WHEN p.amount_egp IS NULL AND p.currency <> 'EGP' THEN p.amount ELSE 0 END";
+const MONEY_EGP = paymentEgpSql('p');
+const UNCONVERTED_AMOUNT = `CASE WHEN ${unconvertedSql('p')} THEN p.amount ELSE 0 END`;
 const PAID_SQL = "p.deleted_at IS NULL AND (p.status IS NULL OR p.status = 'paid')";
 const ITEM_KEY = alias => `COALESCE(${alias}.bundle_id, ${alias}.course_id)`;
 

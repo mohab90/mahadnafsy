@@ -11,6 +11,7 @@ const { branchIdForBranch } = require('./branches');
 const { isBranchDisabled } = require('./enabledBranches');
 const { writeAuditEvent } = require('./auditTrail');
 const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
+const { paymentEgpSql } = require('./paymentEgp');
 
 /**
  * «كل روند مسئول موظف رسيبشن … كل عملاء روند هيبقوا تبع نفس الرسيبشن» (9 Oct
@@ -62,7 +63,7 @@ async function seatSubscriberInRound(conn, { tenantId, roundId, subscriberId, re
        (round_id,subscriber_id,tenant_id,name,phone,booked_at,amount_paid,attended_lectures)
      SELECT ?,s.id,?,s.name,COALESCE(NULLIF(s.phone,''), NULLIF(s.whatsapp,''), ''),NOW(),
        COALESCE((
-         SELECT SUM(COALESCE(p.amount_egp, p.amount)) FROM payments p
+         SELECT SUM(${paymentEgpSql('p')}) FROM payments p
           WHERE p.tenant_id=s.tenant_id AND p.subscriber_id=s.id
             AND p.status='paid' AND p.deleted_at IS NULL AND ${ITEM_PAYMENT_SQL}
             AND (p.course_id=? OR EXISTS (

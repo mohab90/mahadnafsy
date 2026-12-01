@@ -62,7 +62,7 @@ test('the refunds screen counts only money actually received', () => {
   const at = source.indexOf('AS paid_total');
   assert.ok(at > 0, 'paid_total not found');
   const subquery = source.slice(source.lastIndexOf('(SELECT', at), at);
-  assert.match(subquery, /SUM\(px\.amount_egp\)/, 'must sum the EGP column, not the raw amount');
+  assert.match(subquery, /SUM\(\$\{paymentEgpSql\('px'\)\}\)/, 'must sum the EGP column, not the raw amount');
   assert.match(subquery, /px\.status = 'paid'/);
   assert.match(subquery, /px\.deleted_at IS NULL/);
 });

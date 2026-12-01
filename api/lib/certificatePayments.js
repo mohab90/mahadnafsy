@@ -150,7 +150,7 @@ async function certificateAsk(db, { tenantId, requestId, exceptOrderId = null })
   const [[request]] = await db.query(
     `SELECT cr.id, cr.subscriber_id, cr.type, cr.price, cr.paid_amount, cr.currency, cr.nationality, ${PENDING_SQL} AS pending,
             (SELECT COALESCE(SUM(pp.amount), 0) FROM payment_proofs pp JOIN orders o ON o.id = pp.order_id AND o.tenant_id = pp.tenant_id
-              WHERE pp.tenant_id = cr.tenant_id AND pp.status = 'PENDING' AND UPPER(o.type) = 'CERTIFICATE' AND o.item_id = cr.id AND o.id <> ?) AS receipts
+              WHERE pp.tenant_id = cr.tenant_id AND pp.status = 'PENDING' AND o.type = 'CERTIFICATE' AND o.item_id = cr.id AND o.id <> ?) AS receipts
        FROM certificate_requests cr WHERE cr.id = ? AND cr.tenant_id = ? LIMIT 1`, [exceptOrderId || '', requestId, tenantId]);
   if (!request) return null;
   const agreed = request.subscriber_id ? await certificatePrices(db, { tenantId, subscriberIds: [request.subscriber_id] }) : new Map();

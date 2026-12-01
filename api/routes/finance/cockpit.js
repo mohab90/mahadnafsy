@@ -3,6 +3,7 @@
 // One part of routes/finance.js, which puts the parts back together in order.
 const { Router } = require('express');
 const { loadExpenseCategories, mergeByCategoryLabel, expenseCategoryLabel } = require('../../lib/expenseCategories');
+const { paymentEgpSql } = require('../../lib/paymentEgp');
 const {
   pool,
   requireAuth,
@@ -101,7 +102,7 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     // ── Top 5 courses by revenue this month ───────────────────────────
     const [topCourses] = await pool.query(`
       SELECT COALESCE(c.title_ar, c.title, p.item_title, p.payment_type, 'غير محدد') AS name,
-             SUM(p.amount_egp) AS revenue, COUNT(*) AS cnt
+             SUM(${paymentEgpSql('p')}) AS revenue, COUNT(*) AS cnt
       FROM payments p
       LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id = p.tenant_id
       WHERE p.tenant_id=? AND p.date >= ? AND p.status='paid' AND p.deleted_at IS NULL${paymentAliasScopeSql}
@@ -111,7 +112,7 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     // ── Top 5 staff by revenue collected this month ────────────────────
     const [topStaff] = await pool.query(`
       SELECT COALESCE(s.name, p.staff_name, 'غير محدد') AS name,
-             SUM(p.amount_egp) AS collected, COUNT(*) AS deals
+             SUM(${paymentEgpSql('p')}) AS collected, COUNT(*) AS deals
       FROM payments p
       LEFT JOIN staff s ON s.id = p.staff_id AND s.tenant_id = p.tenant_id
       WHERE p.tenant_id=? AND p.date >= ? AND p.status='paid' AND p.deleted_at IS NULL AND p.staff_id IS NOT NULL${paymentAliasScopeSql}
@@ -121,7 +122,7 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     // ── Revenue by payment method this month ───────────────────────────
     const [byMethod] = await pool.query(`
       SELECT COALESCE(payment_method,'غير محدد') AS method,
-             SUM(amount_egp) AS revenue
+             SUM(${paymentEgpSql('payments')}) AS revenue
       FROM payments
       WHERE tenant_id=? AND date >= ? AND status='paid' AND deleted_at IS NULL${paymentScopeSql}
       GROUP BY payment_method ORDER BY revenue DESC
@@ -132,7 +133,7 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     // payments. A payment that never reached the journal (a failed posting, one from before postings existed) is in
     // the second and not the first, and the screen contradicted itself with nothing saying why. This counts them.
     const [[unposted]] = await pool.query(`
-      SELECT COUNT(*) AS n, COALESCE(SUM(p.amount_egp),0) AS v
+      SELECT COUNT(*) AS n, COALESCE(SUM(${paymentEgpSql('p')}),0) AS v
       FROM payments p
       WHERE p.tenant_id=? AND p.status='paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?
         AND NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.tenant_id=p.tenant_id AND je.ref_type='payment' AND je.ref_id=p.id)${paymentAliasScopeSql}
@@ -191,13 +192,13 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     // It read `source='daqqi'`, which only the schedule's own payment dialog sets, so a Dokki
     // client who paid through their page, a booking or a lead's «حجز ودفع» was not counted.
     const [[daqqiRev]] = await pool.query(`
-      SELECT COALESCE(SUM(p.amount_egp),0) AS v
+      SELECT COALESCE(SUM(${paymentEgpSql('p')}),0) AS v
       FROM payments p
       WHERE p.tenant_id=? AND p.date >= ? AND p.status='paid' AND p.deleted_at IS NULL AND p.branch='DAQQI'${paymentAliasScopeSql}
     `, scope.branchId ? [req.tenantId, monthStartUtc, scope.branchId] : [req.tenantId, monthStartUtc]);
     // And the Tagamoa branch beside it, read the same way.
     const [[tagamoaRev]] = await pool.query(`
-      SELECT COALESCE(SUM(p.amount_egp),0) AS v
+      SELECT COALESCE(SUM(${paymentEgpSql('p')}),0) AS v
       FROM payments p
       WHERE p.tenant_id=? AND p.date >= ? AND p.status='paid' AND p.deleted_at IS NULL AND p.branch='TAGAMOA'${paymentAliasScopeSql}
     `, scope.branchId ? [req.tenantId, monthStartUtc, scope.branchId] : [req.tenantId, monthStartUtc]);

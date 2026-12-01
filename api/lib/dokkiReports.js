@@ -11,11 +11,12 @@ const { addDaysToDateOnly, cairoToday } = require('./dates');
 const { branchIdForBranch } = require('./branches');
 const { lateClients } = require('./dokkiLateCollection');
 const { weekKey } = require('./dokkiWeeklyReport');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const PERIODS = ['today', 'yesterday', 'week', 'month', 'three_months', 'custom'];
 const MAX_CUSTOM_DAYS = 400;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-const MONEY_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency='EGP' THEN p.amount ELSE 0 END)";
+const MONEY_EGP = paymentEgpSql('p');
 const num = value => Number(value) || 0;
 
 const validDay = text => ISO_DAY.test(text || '') && !Number.isNaN(new Date(`${text}T00:00:00Z`).getTime()) && new Date(`${text}T00:00:00Z`).toISOString().slice(0, 10) === text;

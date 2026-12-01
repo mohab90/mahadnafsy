@@ -7,6 +7,7 @@ const { sendWhatsApp } = require('../../lib/whatsapp');
 const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, invalidateIdentity , requirePermission } = require('../../middleware/auth');
 const express = require('express');
 const { FinancialScopeError, financialScopeClause, requireWholeBooks, resolveFinancialScope } = require('../../lib/financialScope');
+const { paymentEgpSql } = require('../../lib/paymentEgp');
 const router = express.Router();
 const ROUTE_LOCAL_CRONS_ENABLED = false;
 const { sendDailyReport, scheduleDailyReport, runFollowUpReminders, scheduleFollowUpReminders, runPaymentDueReminders, schedulePaymentReminders, getSysConfig, setSysConfig, SYS_DEFAULTS, KV_ALLOWED_KEYS } = require('./_shared');
@@ -20,7 +21,7 @@ router.get('/api/admin/analytics/revenue-forecast', requireAuth, requireAdminOrS
 
     // Get last 6 months of revenue for trend
     const [history] = await pool.query(`
-      SELECT DATE_FORMAT(${sqlCairoWall('created_at')}, '%Y-%m') AS month, SUM(amount_egp) AS revenue
+      SELECT DATE_FORMAT(${sqlCairoWall('created_at')}, '%Y-%m') AS month, SUM(${paymentEgpSql('payments')}) AS revenue
       FROM payments WHERE tenant_id=? AND status='paid' AND created_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH) AND deleted_at IS NULL
       GROUP BY month ORDER BY month`, [req.tenantId]);
 
@@ -339,12 +340,12 @@ router.get('/api/admin/reports/daily-preview', requireAuth, requireAdminOrStaff,
     // today is a Cairo day; the columns below are UTC instants.
     const [dayStart, dayEnd] = cairoDayBoundsUtc(today);
     const monthStart = cairoDayStartUtc(`${String(today).slice(0, 7)}-01`);
-    const [[{ revenue }]] = await pool.query(`SELECT COALESCE(SUM(amount_egp),0) AS revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND date < ? AND deleted_at IS NULL`, [req.tenantId, dayStart, dayEnd]);
+    const [[{ revenue }]] = await pool.query(`SELECT COALESCE(SUM(${paymentEgpSql('payments')}),0) AS revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND date < ? AND deleted_at IS NULL`, [req.tenantId, dayStart, dayEnd]);
     const [[{ new_leads }]] = await pool.query(`SELECT COUNT(*) AS new_leads FROM leads WHERE tenant_id=? AND created_at >= ? AND created_at < ?`, [req.tenantId, dayStart, dayEnd]);
     const [[{ new_clients }]] = await pool.query(`SELECT COUNT(*) AS new_clients FROM subscribers WHERE tenant_id=? AND created_at >= ? AND created_at < ?`, [req.tenantId, dayStart, dayEnd]);
     const [[{ pending_payments }]] = await pool.query(`SELECT COUNT(*) AS pending_payments FROM payments WHERE tenant_id=? AND status='pending' AND amount > 0 AND deleted_at IS NULL`, [req.tenantId]);
     const [[{ failed_logins }]] = await pool.query(`SELECT COUNT(*) AS failed_logins FROM login_history WHERE tenant_id=? AND status='failed' AND created_at >= ? AND created_at < ?`, [req.tenantId, dayStart, dayEnd]).catch(() => [[{ failed_logins: 0 }]]);
-    const [[{ month_revenue }]] = await pool.query(`SELECT COALESCE(SUM(amount_egp),0) AS month_revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND date < ? AND deleted_at IS NULL`, [req.tenantId, monthStart, dayEnd]);
+    const [[{ month_revenue }]] = await pool.query(`SELECT COALESCE(SUM(${paymentEgpSql('payments')}),0) AS month_revenue FROM payments WHERE tenant_id=? AND status='paid' AND date >= ? AND date < ? AND deleted_at IS NULL`, [req.tenantId, monthStart, dayEnd]);
     res.json({ date: today, revenue: parseFloat(revenue), new_leads: parseInt(new_leads), new_clients: parseInt(new_clients), pending_payments: parseInt(pending_payments), failed_logins: parseInt(failed_logins), month_revenue: parseFloat(month_revenue) });
   } catch (e) { res.status(e.statusCode || 500).json({ error: e.statusCode ? e.message : 'Internal server error' }); }
 });
@@ -386,7 +387,7 @@ router.get('/api/admin/analytics/churn-risk', requireAuth, requireAdminOrStaff, 
              COALESCE(pay.pending_count, 0) AS pending_count
       FROM subscribers s
       LEFT JOIN (SELECT subscriber_id,
-                        SUM(CASE WHEN status='paid' AND deleted_at IS NULL THEN amount_egp ELSE 0 END) AS total_paid,
+                        SUM(CASE WHEN status='paid' AND deleted_at IS NULL THEN ${paymentEgpSql('payments')} ELSE 0 END) AS total_paid,
                         MAX(CASE WHEN status='paid' THEN created_at END) AS last_payment,
                         SUM(status='pending' AND deleted_at IS NULL) AS pending_count
                    FROM payments WHERE tenant_id=? GROUP BY subscriber_id) pay ON pay.subscriber_id = s.id

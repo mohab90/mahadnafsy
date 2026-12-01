@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { keepRatesOf } from '../lib/money';
 import { BUNDLES, COURSES, TESTIMONIALS, THERAPISTS } from '../constants';
 import type { CertificateChoice } from './site-data-hooks/useCatalogState';
 import { AuthUser, Bundle, ConsultationItem, ContactMessage, Course, Currency, DaqqiRound, DiscountRule, ExpenseItem, JoinUsApplication, NotificationBroadcast, Therapist, LeadItem, NewLeadDraft, StaffMember, SubscriberItem, CourseLectureItem, CourseChapterItem, OrderItem, TestimonialItem, CommunityPostItem, CommunityLibraryItem, CommunityVideoItem, CommunityEventItem, ActivityLogItem, AutomationWorkflow, AdminAiConfig, AiAgentConfig, MessagingChannelsConfig, InboxConversation, FacebookLeadAdsConfig, CourseQuiz, QuizAttempt, LiveStream, LeadStats } from '../types';
@@ -329,6 +330,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // BRAND_KEYS) that was silently lost in the same revert as above.
   const { content, setContent, contentRef, setContentValue, setContentValues, mergeContent, addContentKey, removeContentKey } =
     useContentState(initial.content, lastLocalConfigWriteRef, track);
+  keepRatesOf(content);
   const {
     courseQuizzes, setCourseQuizzes, addCourseQuiz, updateCourseQuiz, deleteCourseQuiz,
     quizAttempts, setQuizAttempts,

@@ -19,6 +19,7 @@ const { isStoppedBranch } = require('./enabledBranches');
 const { addDaysToDateOnly, cairoClock, cairoDayStartUtc, cairoToday, isValidDateOnly } = require('./dates');
 const { branchForId, normalizeBranch, BRANCH_LABELS_AR } = require('./branches');
 const { priorPaidTotalSql } = require('./itemMoney');
+const { paymentEgpSql, unconvertedSql } = require('./paymentEgp');
 const { getTenantSetting } = require('./tenantSettings');
 const outbox = require('./outbox');
 
@@ -88,8 +89,8 @@ async function buildWeeklyBranchReport({ tenantId, week, today = cairoToday() },
   // A payment without a branch of its own is the client's branch's money.
   const [incomeRows] = await db.query(
     `SELECT COALESCE(p.branch, s.branch) AS branch, COALESCE(p.currency, 'EGP') AS currency, COUNT(*) AS payments,
-            SUM(CASE WHEN p.amount_egp IS NOT NULL THEN p.amount_egp WHEN COALESCE(p.currency, 'EGP') = 'EGP' THEN p.amount ELSE 0 END) AS egp,
-            SUM(CASE WHEN p.amount_egp IS NULL AND COALESCE(p.currency, 'EGP') <> 'EGP' THEN p.amount ELSE 0 END) AS \`foreign\`
+            COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp,
+            SUM(CASE WHEN ${unconvertedSql('p')} THEN p.amount ELSE 0 END) AS \`foreign\`
        FROM payments p
        LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
       WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status = 'paid')

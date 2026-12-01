@@ -25,9 +25,10 @@ const { pool } = require('./db');
 const { addDaysToDateOnly, cairoDayStartUtc } = require('./dates');
 const { PHYSICAL_BRANCHES } = require('./physicalBranches');
 const { salesPaymentSql } = require('./salesMoney');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const num = value => Number(value) || 0;
-const MONEY_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency='EGP' THEN p.amount ELSE 0 END)";
+const MONEY_EGP = paymentEgpSql('p');
 
 function bounds(from, to) {
   return {

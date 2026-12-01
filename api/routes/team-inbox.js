@@ -16,6 +16,7 @@
  */
 const { createHash } = require('crypto');
 const express = require('express');
+const { paymentEgpSql } = require('../lib/paymentEgp');
 const router = express.Router();
 
 const logger = require('../lib/logger').child({ module: 'team-inbox' });
@@ -517,7 +518,7 @@ router.get('/api/admin/team-inbox/threads/:id/contact', ...guard, async (req, re
     }
     const [[totals]] = thread.subscriber_id
       ? await pool.query(
-        `SELECT COALESCE(SUM(CASE WHEN status='paid' THEN amount_egp END),0) AS paid FROM payments
+        `SELECT COALESCE(SUM(CASE WHEN status='paid' THEN ${paymentEgpSql('payments')} END),0) AS paid FROM payments
           WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL`, [req.tenantId, thread.subscriber_id])
       : [[{ paid: 0 }]];
     const [[history]] = await pool.query(

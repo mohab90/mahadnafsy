@@ -1,6 +1,7 @@
 'use strict';
 
 const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
+const { paymentEgpSql } = require('./paymentEgp');
 // Shared money-model / journey integrity checks — the invariants foreign keys
 // can't enforce. Used by both the `npm run reconcile` CLI and the periodic
 // boot-time monitor (lib/reconcileJob). Every query is read-only.
@@ -266,7 +267,7 @@ const CHECKS = [
               -- the raw amount read a customer's riyals against an Egyptian
               -- price and called them short when they had overpaid. One of the
               -- rows this reports was only ever that.
-              SELECT SUM(COALESCE(p.amount_egp, p.amount)) FROM payments p
+              SELECT SUM(${paymentEgpSql('p')}) FROM payments p
                WHERE p.subscriber_id=e.subscriber_id AND p.deleted_at IS NULL
                  AND p.status='paid' AND p.tenant_id=e.tenant_id
                  AND ${ITEM_PAYMENT_SQL}

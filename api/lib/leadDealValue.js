@@ -6,6 +6,7 @@
 // or syncLeadDealValue(pool, subscriberId, tenantId, strict).
 const { pool: defaultPool } = require('./db');
 const { findLeadByContact } = require('./leadMatching');
+const { paymentEgpSql } = require('./paymentEgp');
 const logger = require('./logger').child({ lib: 'leadDealValue' });
 
 async function syncLeadDealValue(arg1, arg2, arg3, arg4 = false) {
@@ -17,7 +18,7 @@ async function syncLeadDealValue(arg1, arg2, arg3, arg4 = false) {
   if (!subscriberId || !tenantId) return false;
   try {
     const [[totRow]] = await pool.query(
-      `SELECT COALESCE(SUM(IF(status='paid' AND deleted_at IS NULL, amount_egp, 0)),0) AS total, COUNT(*) AS n FROM payments
+      `SELECT COALESCE(SUM(IF(status='paid' AND deleted_at IS NULL, ${paymentEgpSql('payments')}, 0)),0) AS total, COUNT(*) AS n FROM payments
         WHERE subscriber_id=? AND tenant_id=? AND status IN ('paid', 'refunded')`,
       [subscriberId, tenantId],
     );

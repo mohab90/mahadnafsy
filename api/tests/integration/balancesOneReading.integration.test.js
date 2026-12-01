@@ -90,7 +90,7 @@ test('the staff list and the SQL balance say the same remaining for every shape 
     const items = await itemBalances(pool, { tenantId: T, subscriberId: client.id });
     answers[client.id] = {
       list: balanceOf(client, catalogue).remainingEgp,
-      sql: [...items.values()].reduce((sum, item) => sum + toEgp(item.remaining, item.currency), 0),
+      sql: [...items.values()].reduce((sum, item) => sum + toEgp(item.remaining, item.currency, catalogue.rates), 0),
     };
   }
   // what a person would work out: A 3000-1000-500, B 4500-2000, C 1200, D 1500 (the course not touched)

@@ -8,8 +8,9 @@
 
 const { addDaysToDateOnly, cairoDayStartUtc } = require('./dates');
 const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
+const { paymentEgpSql, unconvertedSql } = require('./paymentEgp');
 
-const MONEY_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency = 'EGP' THEN p.amount ELSE 0 END)";
+const MONEY_EGP = paymentEgpSql('p');
 const IS_CERTIFICATE = "UPPER(COALESCE(p.payment_type, '')) = 'CERTIFICATE'";
 const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
 
@@ -28,7 +29,7 @@ async function weeklyMoney(db, { tenantId, today }) {
        COALESCE(SUM(CASE WHEN p.date >= ? AND ${otherMoneySql('p')} THEN ${MONEY_EGP} END), 0) AS other,
        COALESCE(SUM(CASE WHEN p.date >= ? AND ${IS_CERTIFICATE} THEN ${MONEY_EGP} END), 0) AS certificates,
        COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN ${MONEY_EGP} END), 0) AS previous,
-       COALESCE(SUM(p.date >= ? AND p.amount_egp IS NULL AND p.currency <> 'EGP'), 0) AS unconverted
+       COALESCE(SUM(p.date >= ? AND ${unconvertedSql('p')}), 0) AS unconverted
        FROM payments p
       WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ?`,
     [cairoDayStartUtc(from), cairoDayStartUtc(from), cairoDayStartUtc(from), cairoDayStartUtc(from), cairoDayStartUtc(before), cairoDayStartUtc(from), cairoDayStartUtc(from), tenantId, cairoDayStartUtc(before)]);

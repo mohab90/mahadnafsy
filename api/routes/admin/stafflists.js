@@ -8,6 +8,7 @@ const { ARCHIVE_SOURCE_PREFIXES } = require('../../lib/leadArchive');
 const logger = require('../../lib/logger');
 const crypto   = require('crypto');
 const express  = require('express');
+const { paymentEgpSql } = require('../../lib/paymentEgp');
 
 // «ترتيب العملاء الأحدث للأقدم بناءً على تاريخ الاشتراك»: a client's latest subscription — the newest of their courses'
 // subscription days (the access panel's «تاريخ الاشتراك») — and the day they were registered when they hold none.
@@ -206,9 +207,9 @@ router.get('/api/admin/subscribers/stats', requireAuth, requireAdminOrStaff, req
       ),
       pool.query(
         `SELECT COALESCE(NULLIF(s.branch, ''), 'other') AS branch,
-                COALESCE(SUM(p.amount_egp), 0) AS total,
-                COALESCE(SUM(CASE WHEN p.date >= ? THEN p.amount_egp END), 0) AS this_month,
-                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN p.amount_egp END), 0) AS today,
+                COALESCE(SUM(${paymentEgpSql('p')}), 0) AS total,
+                COALESCE(SUM(CASE WHEN p.date >= ? THEN ${paymentEgpSql('p')} END), 0) AS this_month,
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN ${paymentEgpSql('p')} END), 0) AS today,
                 COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? THEN 1 END), 0) AS today_payments
            FROM payments p
            JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
@@ -1321,7 +1322,7 @@ router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, r
     const from = cairoDayStartUtc(startDay);
     const weekFrom = cairoDayStartUtc(addDaysToDateOnly(today, -6));
     const tomorrow = cairoDayStartUtc(addDaysToDateOnly(today, 1));
-    const egp = "COALESCE(p.amount_egp, CASE WHEN p.currency='EGP' THEN p.amount ELSE 0 END)";
+    const egp = paymentEgpSql('p');
     const paidOnline = "p.deleted_at IS NULL AND p.status='paid' AND p.branch IN (?)";
     const clientsOnline = 's.deleted_at IS NULL AND s.branch IN (?)';
     // The six sums read every online payment and every overdue instalment (1.4 s on the lab): held 30 s per period, dropped by the next write like the other figures.
@@ -1473,7 +1474,7 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
     // for, and what the accepted ones brought in today and this month — the accounts desk's tabs and figures.
     if (String(req.query.tabs || '') === '1') {
       const today = cairoToday();
-      const egp = "COALESCE(p.amount_egp, CASE WHEN p.currency='EGP' THEN p.amount ELSE 0 END)";
+      const egp = paymentEgpSql('p');
       const dayStart = cairoDayStartUtc(today);
       const tomorrowStart = cairoDayStartUtc(addDaysToDateOnly(today, 1));
       const monthStart = cairoDayStartUtc(`${today.slice(0, 7)}-01`);
@@ -1502,7 +1503,7 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
     if (String(req.query.summary || '') === '1') {
       const today = cairoToday();
       const weekStart = addDaysToDateOnly(today, -new Date(`${today}T00:00:00Z`).getUTCDay());
-      const egp = "COALESCE(p.amount_egp, CASE WHEN p.currency='EGP' THEN p.amount ELSE 0 END)";
+      const egp = paymentEgpSql('p');
       const paid = "(p.status = 'paid' OR p.status IS NULL)";
       const [[row]] = await pool.query(
         `SELECT COALESCE(SUM(CASE WHEN ${paid} AND p.date >= ? AND p.date < ? THEN ${egp} END), 0) AS today,

@@ -13,13 +13,14 @@ const { listBoxes } = require('./boxBalances');
 const { canonicalChannel, INVISIBLE, isDokkiVisa } = require('./paymentChannels');
 const { isDokkiCashBox } = require('./paymentApprovalPolicy');
 const { MANAGER_ROLES, PHYSICAL_BRANCHES } = require('./physicalBranches');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const PHYSICAL_BRANCH_OF_ROLE = Object.fromEntries(Object.values(PHYSICAL_BRANCHES).map(branch => [branch.managerRole, branch.key]));
 
 const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
 
 const COURSE_MONEY = salesPaymentSql('p');
-const PAYMENT_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency = 'EGP' THEN p.amount ELSE 0 END)";
+const PAYMENT_EGP = paymentEgpSql('p');
 const EXPENSE_EGP = "COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0))";
 const num = value => Math.round((Number(value) || 0) * 100) / 100;
 const fold = value => String(value ?? '').replace(INVISIBLE, ' ').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();

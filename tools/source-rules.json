@@ -2366,7 +2366,7 @@
    {
     "file": "api/routes/analytics/dashboard.js",
     "must": {
-     "source": "SUM\\(p\\.amount_egp\\)",
+     "source": "SUM\\(\\$\\{paymentEgpSql\\('p'\\)\\}\\)",
      "flags": ""
     }
    }
@@ -29288,13 +29288,6 @@
     "file": "api/routes/payments.js",
     "must": {
      "source": "let where = 'p\\.tenant_id = \\? AND p\\.deleted_at IS NULL'",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/lib/paymobFinalise.js",
-    "must": {
-     "source": "'WHERE subscriber_id = \\? AND amount > 0 AND deleted_at IS NULL'",
      "flags": ""
     }
    }

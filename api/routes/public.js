@@ -1094,7 +1094,7 @@ router.get('/api/me/subscriber', requireAuth, async (req, res) => {
     if (!sub) return res.json(null);
 
     // The reads below depend only on the client, so they run together (five round trips in a row were the page's whole wait on a loaded database).
-    const [[enrollments], [payments], [certRequests], completionRows, [installmentPlans], balanceMap] = await Promise.all([
+    const [[enrollments], [payments], [certRows], completionRows, [installmentPlans], balanceMap] = await Promise.all([
     pool.query(
       `SELECT e.*, c.id AS c_id, c.title AS c_title, c.slug AS c_slug,
               c.thumbnail AS c_thumb, c.instructor AS c_instructor
@@ -1137,10 +1137,10 @@ router.get('/api/me/subscriber', requireAuth, async (req, res) => {
     const lectureProgressMap = {};
     for (const c of completionRows) lectureProgressMap[c.lecture_id] = Number(c.progress_pct) || 0;
     // A certificate's price is the one every screen of the desk reads (1 Dec 2026): what is agreed for this client's, else the list's, else its own.
-    const [certPricing, certAgreed] = certRequests.length
+    const [certPricing, certAgreed] = certRows.length
       ? await Promise.all([certificatePricing(pool, req.tenantId), certificatePrices(pool, { tenantId: req.tenantId, subscriberIds: [sub.id] })]) : [{}, new Map()];
-    const pricedRequests = certRequests.map(cr => ({ ...cr, price: certificateDue(certPricing, cr, certAgreed.get(String(cr.id))) || null }));
-    let mapped = mapSubscriber({ ...sub, enrollments, payments, certRequests: pricedRequests, installmentPlans });
+    const certRequests = certRows.map(cr => ({ ...cr, price: certificateDue(certPricing, cr, certAgreed.get(String(cr.id))) || null }));
+    let mapped = mapSubscriber({ ...sub, enrollments, payments, certRequests, installmentPlans });
     // Merge DB completions over any crm_json values (DB table is the source of truth).
     mapped = { ...mapped, lectureProgress: { ...(mapped.lectureProgress || {}), ...lectureProgressMap } };
     // Fetch full course objects for all enrolled courses (incl. unpublished) so

@@ -8,6 +8,7 @@ const { CONVERTED_SQL, TERMINAL_SQL } = require('../lib/leadStatuses');
 const logger = require('../lib/logger');
 const express = require('express');
 const { requireWholeBooks } = require('../lib/financialScope');
+const { paymentEgpSql } = require('../lib/paymentEgp');
 const router = express.Router();
 const { pool, cached } = require('../lib/db');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, optionalAuth } = require('../middleware/auth');
@@ -56,7 +57,7 @@ router.get('/api/admin/funnel', requireAuth, requireAdminOrStaff, requirePermiss
             JOIN subscribers s ON s.lead_id=l.id AND s.tenant_id=l.tenant_id
             JOIN course_completions cc ON cc.subscriber_id=s.id AND cc.tenant_id=s.tenant_id AND cc.status='active'
             WHERE ${lw}`, lp),
-        n(`SELECT COALESCE(SUM(p.amount_egp),0) FROM leads l
+        n(`SELECT COALESCE(SUM(${paymentEgpSql('p')}),0) FROM leads l
             JOIN subscribers s ON s.lead_id=l.id AND s.tenant_id=l.tenant_id
             JOIN payments p ON p.subscriber_id=s.id AND p.tenant_id=s.tenant_id
               AND p.status='paid' AND p.deleted_at IS NULL
@@ -123,7 +124,7 @@ router.get('/api/admin/funnel/attribution', requireAuth, requireAdminOrStaff, re
         pool.query(
           `SELECT ${groupCol} AS label,
                   COUNT(DISTINCT s.id) AS subscribers,
-                  COALESCE(SUM(CASE WHEN p.status='paid' THEN p.amount_egp END),0) AS revenue
+                  COALESCE(SUM(CASE WHEN p.status='paid' THEN ${paymentEgpSql('p')} END),0) AS revenue
              FROM subscribers s
              JOIN leads l ON l.id = s.lead_id AND l.tenant_id = s.tenant_id
              ${salesJoin}

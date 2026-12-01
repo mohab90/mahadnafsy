@@ -223,7 +223,7 @@ function buildView(clients, filters, { today, weekStart, monthStart, catalogue, 
     for (const payment of client.paymentHistory || []) {
       if (!isCollected(payment)) continue;
       const day = cairoDay(payment.at);
-      const amount = toEgp(payment.amount, payment.currency);
+      const amount = toEgp(payment.amount, payment.currency, catalogue.rates);
       if (day === today) collectedToday += amount;
       if (day >= weekStart) collectedWeek += amount;
       if (day >= monthStart) collectedMonth += amount;

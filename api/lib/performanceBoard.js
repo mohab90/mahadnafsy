@@ -15,6 +15,7 @@ const { pool } = require('./db');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday } = require('./dates');
 const { CONVERTED_SQL } = require('./leadStatuses');
 const { FOLLOW_UP_OPEN } = require('./leadFollowUps');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
 
@@ -63,10 +64,10 @@ async function buildPerformance(tenantId, { from, to, today = cairoToday() }) {
     pool.query(`SELECT l.assigned_sales_id AS id, COUNT(*) AS received, SUM(l.status IN ${CONVERTED_SQL}) AS converted FROM leads l
                  WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND l.hidden = 0 AND l.assigned_sales_id IS NOT NULL AND l.created_at >= ? AND l.created_at < ? GROUP BY 1`, [tenantId, start, end]),
     pool.query(`SELECT p.staff_id AS id,
-                       COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 0 THEN p.amount_egp END), 0) AS revenue,
-                       COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 1 THEN p.amount_egp END), 0) AS collections,
-                       COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS certificates,
-                       COALESCE(SUM(CASE WHEN ${OTHER_MONEY} THEN p.amount_egp END), 0) AS other,
+                       COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 0 THEN ${paymentEgpSql('p')} END), 0) AS revenue,
+                       COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 1 THEN ${paymentEgpSql('p')} END), 0) AS collections,
+                       COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS certificates,
+                       COALESCE(SUM(CASE WHEN ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS other,
                        MAX(NULLIF(p.staff_name, '')) AS name
                   FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.staff_id IS NOT NULL AND p.date >= ? AND p.date < ? GROUP BY 1`, [tenantId, start, end]),
     pool.query(`SELECT p.staff_id AS id, ${monthSums} FROM payments p
@@ -86,10 +87,10 @@ async function buildPerformance(tenantId, { from, to, today = cairoToday() }) {
     pool.query(`SELECT l.branch AS branch, COUNT(*) AS received, SUM(l.status IN ${CONVERTED_SQL}) AS converted FROM leads l
                  WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND l.hidden = 0 AND l.created_at >= ? AND l.created_at < ? GROUP BY 1`, [tenantId, start, end]),
     pool.query(`SELECT COALESCE(p.branch, 'OTHER') AS branch,
-                       COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 0 THEN p.amount_egp END), 0) AS revenue,
-                       COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 1 THEN p.amount_egp END), 0) AS collections,
-                       COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS certificates,
-                       COALESCE(SUM(CASE WHEN ${OTHER_MONEY} THEN p.amount_egp END), 0) AS other
+                       COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 0 THEN ${paymentEgpSql('p')} END), 0) AS revenue,
+                       COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 1 THEN ${paymentEgpSql('p')} END), 0) AS collections,
+                       COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS certificates,
+                       COALESCE(SUM(CASE WHEN ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS other
                   FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ? GROUP BY 1`, [tenantId, start, end]),
   ]);
 

@@ -16,6 +16,7 @@ const perfMonitor = require('./performanceMonitor');
 const { listOnlineUsers } = require('./onlineUsers');
 const { listPresence, notePresence, statusOf } = require('./staffPresence');
 const { detectAnomalies } = require('./anomalies');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
 
@@ -37,9 +38,9 @@ async function periods(tenantId, today) {
   // One pass per table over the eight days; each figure is the sum of the rows of its own day.
   const onDay = column => `(${column} >= ? AND ${column} < ?)`;
   const money = Object.keys(days).map(key => `
-      COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${COURSE_MONEY} THEN p.amount_egp END), 0) AS ${key}_course,
-      COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS ${key}_cert,
-      COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${OTHER_MONEY} THEN p.amount_egp END), 0) AS ${key}_other,
+      COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${COURSE_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS ${key}_course,
+      COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS ${key}_cert,
+      COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS ${key}_other,
       COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 END), 0) AS ${key}_bookings`).join(',');
   const leadSums = Object.keys(days).map(key => `COALESCE(SUM(l.created_at >= ? AND l.created_at < ?), 0) AS ${key}`).join(', ');
   const expenseSums = Object.keys(days).map(key => `COALESCE(SUM(CASE WHEN ${onDay('e.date')} THEN COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0)) END), 0) AS ${key}`).join(', ');
@@ -73,7 +74,7 @@ async function collectionPace(tenantId, today) {
   const dayOfMonth = Number(today.slice(8, 10));
   const [[[sum]], [[target]]] = await Promise.all([
     // Certificate money is collection, not sales (the owner, 11 Nov 2026): it counts toward «التحصيل» and is shown apart, so the course part still reads as it did.
-    pool.query(`SELECT COALESCE(SUM(CASE WHEN ${COURSE_MONEY} THEN p.amount_egp END), 0) AS course, COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS certificates, COALESCE(SUM(CASE WHEN ${OTHER_MONEY} THEN p.amount_egp END), 0) AS other
+    pool.query(`SELECT COALESCE(SUM(CASE WHEN ${COURSE_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS course, COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS certificates, COALESCE(SUM(CASE WHEN ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS other
                   FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?`,
       [tenantId, cairoDayStartUtc(monthStart), cairoDayStartUtc(addDaysToDateOnly(today, 1))]),
     pool.query("SELECT revenue_target FROM sales_targets WHERE tenant_id = ? AND staff_id = '__collection__' AND period = ?", [tenantId, today.slice(0, 7)]),

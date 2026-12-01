@@ -19,9 +19,10 @@
 const { pool } = require('./db');
 const { cairoWallUtc, addDaysToDateOnly } = require('./dates');
 const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const num = value => Number(value) || 0;
-const MONEY_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency='EGP' THEN p.amount ELSE 0 END)";
+const MONEY_EGP = paymentEgpSql('p');
 const DAY_ENDS_AT_HOUR = 19;
 
 const TEAM_OF = `CASE

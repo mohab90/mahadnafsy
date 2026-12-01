@@ -23,6 +23,7 @@ function bundleScreen() {
         export { followUpOf, matchesFollowFilter } from './lib/clientFollowUp';
         export { matchesSearch } from './lib/clientSearch';
         export { holdsIn } from './lib/coursePlacement';
+        export { keepRatesOf } from './lib/money';
         export { subscriberBalance, calcSubscribersPaidEGP, isFullyPaid } from './pages/dashboard/tabs/onlineClientsUtils';
         export { cairoWeekStart, cairoMonthOnly, cairoDay } from '../shared/cairoDate';
       `,
@@ -33,6 +34,7 @@ function bundleScreen() {
   });
   const module = { exports: {} };
   new Function('module', 'exports', 'require', out.outputFiles[0].text)(module, module.exports, require);
+  module.exports.keepRatesOf({ 'exchange.sar_to_egp': '13', 'exchange.usd_to_egp': '48' });
   return module.exports;
 }
 
@@ -57,6 +59,7 @@ const COURSES = [
 ];
 const BUNDLES = [{ id: 'b1', title: 'track', price: { EGP: 2500, SAR: 500, USD: 120 }, courses: [{ id: 'c1' }, { id: 'c2' }] }];
 const CATALOGUE = {
+  rates: { EGP: 1, SAR: 13, USD: 48 },
   courses: new Map(COURSES.map(course => [course.id, { price: course.price }])),
   bundles: new Map(BUNDLES.map(bundle => [bundle.id, { price: bundle.price, courseIds: bundle.courses.map(c => c.id) }])),
 };

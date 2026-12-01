@@ -18,6 +18,7 @@ const { personMatch } = require('../../lib/systemSearch');
 const { hasPermission } = require('../../constants/permissions');
 const { CONVERTED_SQL } = require('../../lib/leadStatuses');
 const { createTtlCache } = require('../../lib/ttlCache');
+const { paymentEgpSql } = require('../../lib/paymentEgp');
 
 const router = express.Router();
 const PAGE_MAX = 100;
@@ -236,7 +237,7 @@ router.get('/api/admin/client-db/page', requireAuth, requireAdminOrStaff, requir
     if (clientIds.length) {
       const [[payments], [enrolments], [bundles], [files]] = await Promise.all([
         pool.query(
-          `SELECT subscriber_id, COALESCE(SUM(amount_egp), 0) AS paid FROM payments
+          `SELECT subscriber_id, COALESCE(SUM(${paymentEgpSql('payments')}), 0) AS paid FROM payments
             WHERE tenant_id = ? AND subscriber_id IN (?) AND status = 'paid' AND deleted_at IS NULL GROUP BY subscriber_id`, [req.tenantId, clientIds]),
         pool.query(
           `SELECT e.subscriber_id, e.course_id, c.title FROM enrollments e JOIN courses c ON c.id = e.course_id AND c.tenant_id = e.tenant_id

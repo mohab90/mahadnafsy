@@ -1,5 +1,6 @@
 'use strict';
 const { hideRevenueFromSupport } = require('../lib/supportRevenue');
+const { paymentEgpSql } = require('../lib/paymentEgp');
 
 // GET /api/admin/finance/payments-register — the payments, one page at a time,
 // filtered and counted in the database.
@@ -47,7 +48,7 @@ const REGISTER_FROM = `FROM payments p
         LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id = p.tenant_id
         LEFT JOIN bundles b ON b.id = p.bundle_id AND b.tenant_id = p.tenant_id
         LEFT JOIN staff st ON st.id = p.staff_id AND st.tenant_id = p.tenant_id`;
-const REGISTER_METHODS_SQL = `SELECT p.payment_method AS method, COUNT(*) AS cnt, COALESCE(SUM(p.amount_egp), 0) AS egp ${REGISTER_FROM}`;
+const REGISTER_METHODS_SQL = `SELECT p.payment_method AS method, COUNT(*) AS cnt, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp ${REGISTER_FROM}`;
 
 // The range and the scope define the population the facets describe; the other filters narrow the rows within it. null: the caller sees nothing.
 function registerBase(req) {
@@ -177,7 +178,7 @@ router.get('/api/admin/finance/payments-register', requireAuth, requireAdminOrSt
       const { where, params } = registerWhere(req.query, population, channels);
 
       const [[[totals]], [rows]] = await Promise.all([
-        pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(p.amount_egp), 0) AS egp ${REGISTER_FROM} WHERE p.tenant_id = ?${where}`, [req.tenantId, ...params])
+        pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp ${REGISTER_FROM} WHERE p.tenant_id = ?${where}`, [req.tenantId, ...params])
           .then(([result]) => [result]),
         pool.query(
           `SELECT ${REGISTER_COLUMNS}
@@ -295,8 +296,8 @@ router.get('/api/admin/finance/revenue-breakdown', requireAuth, requireAdminOrSt
         months.push(`${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`);
       }
       const monthSelects = months.flatMap(() => [
-        `COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${ONLINE_SQL} THEN p.amount_egp END), 0)`,
-        `COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND NOT ${ONLINE_SQL} THEN p.amount_egp END), 0)`,
+        `COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${ONLINE_SQL} THEN ${paymentEgpSql('p')} END), 0)`,
+        `COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND NOT ${ONLINE_SQL} THEN ${paymentEgpSql('p')} END), 0)`,
       ]);
       const monthParams = months.flatMap(m => {
         const start = cairoDayStartUtc(`${m}-01`); const end = cairoDayStartUtc(`${monthAfter(m)}-01`);
@@ -306,15 +307,15 @@ router.get('/api/admin/finance/revenue-breakdown', requireAuth, requireAdminOrSt
       const askedEnd = cairoDayStartUtc(`${monthAfter(month)}-01`);
 
       const [[typeRows], [courseRows], [[monthlyRow]], [methodRows]] = await Promise.all([
-        pool.query(`SELECT COALESCE(p.payment_type, 'OTHER') AS type, COALESCE(SUM(p.amount_egp), 0) AS egp ${from}${where} GROUP BY COALESCE(p.payment_type, 'OTHER')`, base),
+        pool.query(`SELECT COALESCE(p.payment_type, 'OTHER') AS type, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp ${from}${where} GROUP BY COALESCE(p.payment_type, 'OTHER')`, base),
         pool.query(
-          `SELECT p.course_id AS id, COALESCE(NULLIF(MAX(c.title_ar), ''), MAX(c.title), '') AS title, COALESCE(SUM(p.amount_egp), 0) AS total,
-                  COALESCE(SUM(CASE WHEN ${ONLINE_SQL} THEN p.amount_egp END), 0) AS online
+          `SELECT p.course_id AS id, COALESCE(NULLIF(MAX(c.title_ar), ''), MAX(c.title), '') AS title, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS total,
+                  COALESCE(SUM(CASE WHEN ${ONLINE_SQL} THEN ${paymentEgpSql('p')} END), 0) AS online
              ${from}${where} AND p.payment_type = 'COURSE' AND p.course_id IS NOT NULL
             GROUP BY p.course_id HAVING total > 0 ORDER BY total DESC LIMIT 30`, base),
         pool.query(`SELECT ${monthSelects.join(', ')} ${from}${where} AND p.date >= ? AND p.date < ?`, [...monthParams, ...base, cairoDayStartUtc(`${months[0]}-01`), cairoDayStartUtc(`${monthAfter(months[11])}-01`)]),
         pool.query(
-          `SELECT p.payment_method AS method, ${ONLINE_SQL} AS online, COALESCE(SUM(p.amount_egp), 0) AS egp
+          `SELECT p.payment_method AS method, ${ONLINE_SQL} AS online, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp
              ${from}${where} AND p.date >= ? AND p.date < ? GROUP BY p.payment_method, ${ONLINE_SQL}`, [...base, askedStart, askedEnd]),
       ]);
 

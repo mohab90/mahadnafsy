@@ -27,6 +27,7 @@
 // booking INSERT in daqqi-rounds.js always had the strict predicate; only the
 // read carried a looser copy.
 const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
+const { paymentEgpSql } = require('./paymentEgp');
 
 async function getDaqqiAttendees(db, tenantId, roundIds = [], { withRevenue = false } = {}) {
   if (roundIds.length === 0) return [];
@@ -43,7 +44,7 @@ async function getDaqqiAttendees(db, tenantId, roundIds = [], { withRevenue = fa
             -- any row exists, even a refunded or deleted one, the payments decide: the
             -- stored figure kept reading «900» for a client whose 900 had been refunded.
             COALESCE((
-              SELECT SUM(COALESCE(p.amount_egp, p.amount))
+              SELECT SUM(${paymentEgpSql('p')})
                 FROM payments p
                WHERE p.tenant_id=da.tenant_id
                  AND p.subscriber_id=da.subscriber_id
@@ -73,7 +74,7 @@ async function getDaqqiAttendees(db, tenantId, roundIds = [], { withRevenue = fa
             -- own payments are PENDING until accounts approve them, so the roster
             -- read «المدفوع 0» for every client who had handed cash over.
             COALESCE((
-              SELECT SUM(COALESCE(p.amount_egp, p.amount))
+              SELECT SUM(${paymentEgpSql('p')})
                 FROM payments p
                WHERE p.tenant_id=da.tenant_id
                  AND p.subscriber_id=da.subscriber_id
@@ -91,7 +92,7 @@ async function getDaqqiAttendees(db, tenantId, roundIds = [], { withRevenue = fa
             -- imports). It cannot be tied to a round without guessing, so it is
             -- shown apart rather than counted or dropped.
             COALESCE((
-              SELECT SUM(COALESCE(p.amount_egp, p.amount))
+              SELECT SUM(${paymentEgpSql('p')})
                 FROM payments p
                WHERE p.tenant_id=da.tenant_id
                  AND p.subscriber_id=da.subscriber_id
@@ -130,7 +131,7 @@ const REVENUE_SQL = `-- What this round earned, for the reports. amount_paid abo
             -- counts the same payment three times. Here a payment that names a course is
             -- that course's, and one that names only a track is split across its courses.
             COALESCE((
-              SELECT SUM(COALESCE(p.amount_egp, p.amount) / CASE
+              SELECT SUM(${paymentEgpSql('p')} / CASE
                        WHEN p.course_id IS NULL AND p.bundle_id IS NOT NULL
                        THEN GREATEST(1, (SELECT COUNT(*) FROM bundle_courses b2
                                           WHERE b2.tenant_id=p.tenant_id AND b2.bundle_id=p.bundle_id))

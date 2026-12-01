@@ -7,6 +7,7 @@
 
 const { clientItems } = require('./clientItems');
 const { clientCurrency } = require('./staffClientsView');
+const { tenantRates } = require('./paymentEgp');
 
 /** The catalogue as the rule reads it: { courses: Map(id → {price, title}), bundles: Map(id → {price, title, courseIds}) }. Read live: a price edited a moment ago is the price. */
 async function loadMoneyCatalogue(db, tenantId) {
@@ -15,8 +16,10 @@ async function loadMoneyCatalogue(db, tenantId) {
   const [bundles] = await db.query(
     `SELECT b.id, b.title, b.price_egp, b.price_sar, b.price_usd, GROUP_CONCAT(bc.course_id) AS course_ids
        FROM bundles b LEFT JOIN bundle_courses bc ON bc.bundle_id = b.id AND bc.tenant_id = b.tenant_id WHERE b.tenant_id=? GROUP BY b.id`, [tenantId]);
+  const rates = await tenantRates(tenantId, db);
   const priceOf = row => ({ EGP: Number(row.price_egp) || 0, SAR: Number(row.price_sar) || 0, USD: Number(row.price_usd) || 0 });
   return {
+    rates,
     courses: new Map(courses.map(row => [String(row.id), { price: priceOf(row), title: row.title }])),
     bundles: new Map(bundles.map(row => [String(row.id), { price: priceOf(row), title: row.title, courseIds: row.course_ids ? String(row.course_ids).split(',') : [] }])),
   };

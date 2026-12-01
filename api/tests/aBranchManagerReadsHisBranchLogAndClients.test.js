@@ -45,7 +45,7 @@ test('the churn list is the branch manager\'s own branch, in pounds, and refused
   const query = lastFrom('FROM subscribers s');
   assert.match(query.sql, /AND s\.branch_id=\?/);
   assert.equal(query.params.at(-1), 'branch-tagamoa');
-  assert.match(query.sql, /THEN amount_egp ELSE 0/);
+  assert.match(query.sql, /THEN COALESCE\(payments\.amount_egp, /);
   const refused = await harness.run(analytics, 'GET', '/api/admin/analytics/churn-risk', { as: hr, harness: h });
   assert.equal(refused.status, 403);
 });

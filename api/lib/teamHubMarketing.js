@@ -16,6 +16,7 @@ const { leadSourceLabel } = require('./leadSourceLabels');
 const { loadExpenseCategories } = require('./expenseCategories');
 const { hasPermission } = require('../constants/permissions');
 const { INTERESTED_LEAD_STATUSES, CONVERTED_LIST, CONVERTED_SQL } = require('./leadStatuses');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const sqlList = list => `(${list.map(status => `'${status}'`).join(',')})`;
 const { num, pct, change, previousRange, rank, kpi, daySeries, alertIf } = require('./teamHubKit');
@@ -41,16 +42,16 @@ async function figures(viewer, { tenantId, from, to }) {
          FROM leads l WHERE l.tenant_id = ? AND l.hidden = 0${leads.sql} AND l.created_at >= ? AND l.created_at < ? GROUP BY 1`,
       [tenantId, ...leads.params, fromUtc, toUtc]),
     pool.query(
-      `SELECT COALESCE(SUM(p.amount_egp), 0) AS revenue, COUNT(*) AS payments
+      `SELECT COALESCE(SUM(${paymentEgpSql('p')}), 0) AS revenue, COUNT(*) AS payments
          FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
-        WHERE p.tenant_id = ? AND p.status IN ('paid','confirmed') AND p.deleted_at IS NULL AND p.amount_egp > 0 AND ${salesPaymentSql('p')}${money.sql} AND p.date >= ? AND p.date < ?`,
+        WHERE p.tenant_id = ? AND p.status IN ('paid','confirmed') AND p.deleted_at IS NULL AND ${paymentEgpSql('p')} > 0 AND ${salesPaymentSql('p')}${money.sql} AND p.date >= ? AND p.date < ?`,
       [tenantId, ...money.params, from, dayAfter]),
     // The money of the period by the source of the client's lead.
     pool.query(
-      `SELECT COALESCE(NULLIF(l.source, ''), 'غير محدد') AS source, SUM(p.amount_egp) AS revenue
+      `SELECT COALESCE(NULLIF(l.source, ''), 'غير محدد') AS source, SUM(${paymentEgpSql('p')}) AS revenue
          FROM payments p JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
          JOIN leads l ON l.id = s.lead_id AND l.tenant_id = s.tenant_id
-        WHERE p.tenant_id = ? AND p.status IN ('paid','confirmed') AND p.deleted_at IS NULL AND p.amount_egp > 0 AND ${salesPaymentSql('p')}${money.sql}${leads.sql}
+        WHERE p.tenant_id = ? AND p.status IN ('paid','confirmed') AND p.deleted_at IS NULL AND ${paymentEgpSql('p')} > 0 AND ${salesPaymentSql('p')}${money.sql}${leads.sql}
           AND p.date >= ? AND p.date < ? GROUP BY 1`,
       [tenantId, ...money.params, ...leads.params, from, dayAfter]),
   ]);

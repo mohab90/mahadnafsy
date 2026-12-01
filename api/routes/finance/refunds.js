@@ -2,6 +2,7 @@
 // Refund requests, from asking to paying out.
 // One part of routes/finance.js, which puts the parts back together in order.
 const { Router } = require('express');
+const { paymentEgpSql } = require('../../lib/paymentEgp');
 const {
   pool,
   applyRefundReversal,
@@ -131,7 +132,7 @@ router.get('/api/admin/finance/refunds', requireAuth, requireAdminOrStaff, requi
              -- from the de-dupe cleanup — all in their raw currency. A
              -- customer who had paid 3,400 once could show 8,800 "paid"
              -- against a 3,400 course, and the refund was judged on that.
-             (SELECT COALESCE(SUM(px.amount_egp),0) FROM payments px
+             (SELECT COALESCE(SUM(${paymentEgpSql('px')}),0) FROM payments px
                WHERE px.subscriber_id = rr.subscriber_id AND px.tenant_id = rr.tenant_id
                  AND px.status = 'paid' AND px.deleted_at IS NULL
                  AND (p.course_id IS NULL OR px.course_id = p.course_id)) AS paid_total,

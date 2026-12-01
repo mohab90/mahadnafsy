@@ -12,6 +12,7 @@
 // midnights). How a payment is read (paid, EGP, its kind) is lib/managementReportsMoney.js.
 
 const { pool } = require('./db');
+const { unconvertedSql } = require('./paymentEgp');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday } = require('./dates');
 const { branchForId, branchIdForBranch } = require('./branches');
 const { PAYMENT_REP_SQL } = require('./teamDailyReport');
@@ -188,7 +189,7 @@ async function branchFigures(db, tenantId, range, allowedFine) {
   const [money] = await db.query(
     `SELECT COALESCE(p.branch, sub.branch) AS branch, ${KIND_SQL} AS kind, p.currency AS currency,
             COUNT(*) AS n, SUM(${MONEY_EGP}) AS egp, SUM(${UNCONVERTED_AMOUNT}) AS unconverted,
-            SUM(p.amount_egp IS NULL AND p.currency <> 'EGP') AS unconvertedCount
+            SUM(${unconvertedSql('p')}) AS unconvertedCount
        FROM payments p
        LEFT JOIN subscribers sub ON sub.id = p.subscriber_id AND sub.tenant_id = p.tenant_id
       WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status = 'paid') AND p.date >= ? AND p.date < ?${pay.sql}

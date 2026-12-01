@@ -2,6 +2,7 @@
 // Rep performance, scored leads and CRM insights.
 // One part of routes/admin/leads.js, which puts the parts back together in order.
 const { Router } = require('express');
+const { paymentEgpSql } = require('../../../lib/paymentEgp');
 const {
   pool,
   TERMINAL_LIST,
@@ -26,7 +27,6 @@ const { FOLLOW_UP_DATE, FOLLOW_UP_OPEN, dueOn } = require('../../../lib/leadFoll
 const { addDaysToDateOnly, cairoToday, cairoDayStartUtc, monthRange } = require('../../../lib/dates');
 const { hasPermission, PERMISSIONS } = require('../../../constants/permissions');
 const { cached } = require('../../../lib/db');
-const { toEgp } = require('../../../lib/staffClientsView');
 const { resolveDataScope } = require('../../../constants/permissions');
 const { branchesFromScope } = require('../../../lib/leadAccess');
 
@@ -123,7 +123,7 @@ router.get('/api/admin/leads/staff-performance', requireAuth, requireAdminOrStaf
       ),
       seesRevenue
         ? pool.query(
-          `SELECT p.staff_id AS staff_id, SUM(p.amount_egp) AS revenue
+          `SELECT p.staff_id AS staff_id, SUM(${paymentEgpSql('p')}) AS revenue
              FROM payments p
             WHERE p.tenant_id = ? AND p.status IN ('paid','confirmed') AND p.staff_id IS NOT NULL AND p.deleted_at IS NULL AND ${salesPaymentSql('p')}${dateBound}
             GROUP BY p.staff_id`,
@@ -163,8 +163,7 @@ router.get('/api/admin/leads/staff-performance', requireAuth, requireAdminOrStaf
 // «أداء المبيعات» showed each rep's month revenue summed in the browser from the clients' payments, so the leads
 // screen asked for the 500 newest clients with their payment history (700 KB on the lab) and still counted only
 // those 500. The same rule over every client: a payment that is collected (status paid, or none — admin/lib/money.ts
-// isCollected) dated in the month, on a client whose assigned_sales_id is the rep, converted at the browser's own
-// fallback rates (lib/staffClientsView.js toEgp), so the figure is the one the screen used to show over the whole table.
+// isCollected) dated in the month, on a client whose assigned_sales_id is the rep, in pounds by the one conversion (lib/paymentEgp.js).
 //
 // Scoped like the clients themselves: everyone for an «all» scope, a branch's clients for a branch scope, and a rep or
 // a collection officer is told their own figure only.
@@ -185,21 +184,18 @@ router.get('/api/admin/leads/rep-revenue', requireAuth, requireAdminOrStaff, req
       scopeParams.push(String(req.staffRecord?.id || ''));
     }
     const [rows] = await pool.query(
-      `SELECT s.assigned_sales_id AS staff_id, p.currency, SUM(p.amount) AS amount
+      `SELECT s.assigned_sales_id AS staff_id, SUM(${paymentEgpSql('p')}) AS egp
          FROM payments p
          JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
         WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND s.deleted_at IS NULL
           AND s.assigned_sales_id IS NOT NULL AND s.assigned_sales_id <> ''
           AND (p.status IS NULL OR p.status = 'paid') AND ${salesPaymentSql('p')}
           AND p.\`date\` >= ? AND p.\`date\` < ?${scopeSql}
-        GROUP BY s.assigned_sales_id, p.currency`,
+        GROUP BY s.assigned_sales_id`,
       [req.tenantId, range.startDate, range.endDate, ...scopeParams],
     );
     const byStaff = {};
-    for (const row of rows) {
-      const id = String(row.staff_id);
-      byStaff[id] = (byStaff[id] || 0) + toEgp(row.amount, row.currency);
-    }
+    for (const row of rows) byStaff[String(row.staff_id)] = Number(row.egp) || 0;
     res.json({ month: range.startDate.slice(0, 7), byStaff });
   } catch (e) { logger.error('[leads-rep-revenue]', e.message); sendRouteError(res, e); }
 });

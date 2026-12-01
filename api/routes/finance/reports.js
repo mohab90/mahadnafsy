@@ -3,6 +3,7 @@
 // One part of routes/finance.js, which puts the parts back together in order.
 const { Router } = require('express');
 const { parseLimit } = require('../../lib/helpers');
+const { tenantRates } = require('../../lib/paymentEgp');
 const {
   pool,
   getBrandSettings,
@@ -20,7 +21,6 @@ const {
 } = require('./_shared');
 
 const { buildFinanceStatement } = require('../../lib/financeStatement');
-const { getFxToEgp } = require('../../lib/finance');
 
 const router = Router();
 
@@ -34,7 +34,7 @@ router.get('/api/admin/finance/statement', requireAuth, requireAdminOrStaff, req
     const to = String(req.query.to || today);
     if (!validDateRange(from, to)) return res.status(400).json({ error: 'Invalid date range' });
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
-    const rates = await getFxToEgp(req.tenantId);
+    const rates = await tenantRates(req.tenantId);
     res.json(await buildFinanceStatement(pool, { tenantId: req.tenantId, from, to, scope, rates }));
   } catch (e) {
     logger.error('[finance/statement]', e.message);

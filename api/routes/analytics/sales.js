@@ -2,6 +2,7 @@
 const { isConvertedLeadStatus, CONVERTED_SQL } = require('../../lib/leadStatuses');
 const logger = require('../../lib/logger');
 const express = require('express');
+const { paymentEgpSql } = require('../../lib/paymentEgp');
 const router  = express.Router();
 
 const { pool } = require('../../lib/db');
@@ -43,7 +44,7 @@ router.get('/api/admin/reports/sales-performance', requireAuth, requireAdminOrSt
       ) ld ON ld.assigned_sales_id = st.id
       LEFT JOIN (
         SELECT p.staff_id,
-          SUM(p.amount_egp) AS revenue_egp,
+          SUM(${paymentEgpSql('p')}) AS revenue_egp,
           COUNT(*) AS payment_count
         FROM payments p WHERE p.tenant_id=? AND p.status IN ('paid','confirmed') AND DATE(p.\`date\`) BETWEEN ? AND ? AND p.staff_id IS NOT NULL AND p.deleted_at IS NULL AND ${salesPaymentSql('p')} GROUP BY p.staff_id
       ) rd ON rd.staff_id = st.id

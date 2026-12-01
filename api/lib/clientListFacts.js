@@ -37,7 +37,7 @@ const within = (promise, ms) => new Promise(resolve => {
 const REFRESH_DELAY_MS = 1000;
 const CHUNK = 500;
 // Raised whenever clientFacts (lib/staffClientsView.js) keeps something new or reads a rule differently: every client is worked out again.
-const FACTS_VERSION = 3;
+const FACTS_VERSION = 4;
 
 // CONCAT_WS skips a NULL, so a value moved between two adjacent nullable columns (course_id to bundle_id, assigned_cs_id to assigned_sales_id) hashed the same:
 // the hash also takes a mask of which columns are NULL (cheap integer arithmetic; casting every column to text cost half as much again).
@@ -47,7 +47,7 @@ const crc = columns => {
 };
 // Every input of a client's facts, as one hash per client. BIT_XOR keeps a child table's hash independent of row order.
 const CHILDREN = [
-  ['payments', 'id, amount, currency, payment_type, payment_method, transaction_id, is_installment, course_id, bundle_id, course_expected, `date`, status, source, item_title, branch', 'deleted_at IS NULL'],
+  ['payments', 'id, amount, amount_egp, currency, payment_type, payment_method, transaction_id, is_installment, course_id, bundle_id, course_expected, `date`, status, source, item_title, branch', 'deleted_at IS NULL'],
   ['enrollments', 'course_id, bundle_id, access_type, lecture_limit, status, enrolled_at', '1=1'],
   ['installment_plans', 'id, course_id, bundle_id, total_amount, currency, installments_count, installment_amounts, due_dates, paid_dates, paid_amounts, created_at', '1=1'],
   ['client_item_money', 'item_key, agreed_price, prior_paid', '1=1'],
@@ -76,7 +76,7 @@ function signatureSql() {
 /** The price list's part of every signature: a price that moves changes what every client of it owes. */
 function catalogueSignature(catalogue) {
   const plain = map => [...map.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return createHash('md5').update(JSON.stringify([plain(catalogue.courses), plain(catalogue.bundles)])).digest('hex');
+  return createHash('md5').update(JSON.stringify([plain(catalogue.courses), plain(catalogue.bundles), catalogue.rates || null])).digest('hex');
 }
 
 // Per tenant, in this process: { byId: Map(id -> { signature, sortAt, createdAt, facts }), version, loaded, refreshing, startedAt }

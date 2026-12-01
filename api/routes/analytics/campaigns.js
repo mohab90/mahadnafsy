@@ -1,6 +1,7 @@
 'use strict';
 const logger = require('../../lib/logger');
 const express = require('express');
+const { paymentEgpSql } = require('../../lib/paymentEgp');
 const router  = express.Router();
 
 const { pool } = require('../../lib/db');
@@ -76,7 +77,7 @@ router.get('/api/admin/reports/campaign', requireAuth, requireAdminOrStaff, requ
         SELECT
           COALESCE(l.source, 'غير محدد') AS source,
           COUNT(DISTINCT p.id)            AS payment_count,
-          COALESCE(SUM(p.amount_egp), 0)  AS revenue
+          COALESCE(SUM(${paymentEgpSql('p')}), 0)  AS revenue
         FROM payments p
         JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
         JOIN leads l ON l.id = s.lead_id AND l.tenant_id = p.tenant_id

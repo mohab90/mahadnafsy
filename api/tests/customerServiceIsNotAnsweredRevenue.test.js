@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const harness = require('./_routeHarness');
 
-const h = harness.install({ answer: sql => (/SUM\(p\.amount_egp\)/.test(sql) ? [{ total: 1, this_month: 1, today: 1, payments: 1 }] : []) });
+const h = harness.install({ answer: sql => (/SUM\(COALESCE\(p\.amount_egp,/.test(sql) ? [{ total: 1, this_month: 1, today: 1, payments: 1 }] : []) });
 const dashboard = require('../routes/analytics/dashboard');
 const figures = require('../routes/admin/clientFigures');
 const summary = require('../routes/admin/analyticssummary');

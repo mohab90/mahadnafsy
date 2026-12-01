@@ -23,6 +23,7 @@ const { completeCourse } = require('./courseCompletion');
 const { PAID_SHARE } = require('./coursePaid');
 const { moneyOf } = require('./itemMoney');
 const { trackOfCourseMap } = require('./trackCertificates');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const WATCHED_THRESHOLD = 50;   // percent of the course's published lectures
 const PAID_THRESHOLD = PAID_SHARE; // share of the course price — one rule with staff completion and requests
@@ -54,7 +55,7 @@ const CANDIDATES_SQL = `
             JOIN course_lectures cl2 ON cl2.id = lp.lecture_id AND cl2.is_published = 1
            WHERE lp.subscriber_id = e.subscriber_id AND lp.course_id = e.course_id
              AND (lp.progress_pct >= 90 OR lp.completed_at IS NOT NULL)) AS watched_lectures,
-         (SELECT COALESCE(SUM(p.amount_egp), 0) FROM payments p
+         (SELECT COALESCE(SUM(${paymentEgpSql('p')}), 0) FROM payments p
            WHERE p.subscriber_id = e.subscriber_id AND p.tenant_id = e.tenant_id
              AND p.course_id = e.course_id AND p.status = 'paid'
              AND (p.payment_type IS NULL OR p.payment_type IN ('COURSE','BUNDLE','OTHER'))
@@ -107,7 +108,7 @@ function evaluate(row) {
  */
 async function otherPaidShare(db, row) {
   const [tracks] = await db.query(
-    `SELECT b.id, b.price_egp, COALESCE(SUM(p.amount_egp), 0) AS paid
+    `SELECT b.id, b.price_egp, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS paid
        FROM bundle_courses bc
        JOIN bundles b ON b.id = bc.bundle_id AND b.tenant_id = bc.tenant_id
        LEFT JOIN payments p ON p.bundle_id = b.id AND p.tenant_id = b.tenant_id AND p.subscriber_id = ?

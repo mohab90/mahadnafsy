@@ -40,7 +40,7 @@ const ALLOWED = new Map([
   ['lib/certificateData.js:41', 'a voided payment was money of the system too: it must not be read as paid before it'],
   ['routes/public-orders.js:471', 'transaction_id dedupe — blind to a deleted row it double-charges'],
   ['routes/finance-documents.js', 'the invoice is its own record'],
-  ['routes/finance/refunds.js:164', "the refund's own payment, joined by id; the money beside it is summed from px, guarded"],
+  ['routes/finance/refunds.js:165', "the refund's own payment, joined by id; the money beside it is summed from px, guarded"],
   ['routes/support.js', 'ticket context, looked up by an explicit id'],
   ['routes/monitoring.js:301', 'journal reconciliation wants the raw table'],
   ['routes/monitoring.js:309', 'journal reconciliation wants the raw table'],
@@ -101,6 +101,7 @@ function scan() {
       if (!/\bSELECT\b/i.test(sql)) continue;
       // Only money: a SUM over an amount column, or a COUNT of payment rows.
       const money = /\bSUM\s*\(\s*(?:CASE[\s\S]{0,120}?)?[a-z_]*\.?amount/i.test(sql)
+        || /\bSUM\s*\(\s*(?:CASE[\s\S]{0,200}?)?\$\{paymentEgpSql/.test(sql)
         || /\bCOUNT\s*\([^)]*\)\s+AS\s+\w*(?:payment|paid|pending|sales|transaction)/i.test(sql);
       if (!money) continue;
       const aliasM = /\bpayments\s+(?:AS\s+)?([a-z][a-z0-9_]*)\b/i.exec(src.slice(m.index, m.index + 40));
@@ -134,11 +135,11 @@ test('the scan can actually see a breach', () => {
   // passes on everything. Break one and the scan has to notice.
   const f = path.join(API, 'routes', 'analytics', 'dashboard.js'); // the institute's KPI summary (GET /api/admin/kpi/summary)
   const original = fs.readFileSync(f, 'utf8');
-  const guard = "p.status = 'paid' AND p.deleted_at IS NULL AND UPPER(p.payment_type) = 'CERTIFICATE'";
+  const guard = "FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ?";
   assert.ok(original.includes(guard), 'the KPI query moved — repoint this mutation');
   try {
     fs.writeFileSync(f, original.replace(guard,
-      "p.status = 'paid' AND UPPER(p.payment_type) = 'CERTIFICATE'"));
+      "FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.date >= ?"));
     const broken = scan();
     // By file, not line: an import added above it should not break the probe.
     assert.ok(broken.some(hit => hit.startsWith('routes/analytics/dashboard.js:')),

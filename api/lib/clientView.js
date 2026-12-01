@@ -102,9 +102,9 @@ async function loadCertificateRequests(tenantId, subscriberIds, db = pool) {
 }
 
 const PAYMENT_COLUMNS = {
-  full: 'id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method, transaction_id, is_installment, course_expected, `date`, note, '
+  full: 'id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type, payment_method, transaction_id, is_installment, course_expected, `date`, note, '
     + 'status, staff_id, staff_name, from_account, sender_name, source, item_title, cert_type, certificate_request_id, branch',
-  slim: 'id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method, transaction_id, is_installment, course_expected, `date`, note, '
+  slim: 'id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type, payment_method, transaction_id, is_installment, course_expected, `date`, note, '
     + 'status, staff_id, staff_name, from_account, sender_name, source, item_title, certificate_request_id',
 };
 
@@ -135,6 +135,8 @@ async function loadPayments(tenantId, subscriberIds, { shape = 'full', staffName
       id: p.id,
       amount: Number(p.amount) || 0,
       currency: p.currency || 'EGP',
+      // The pounds frozen on a foreign payment: what it is worth in every total (lib/paymentEgp.js).
+      ...(p.currency && p.currency !== 'EGP' && p.amount_egp != null ? { amountEgp: Number(p.amount_egp) } : {}),
       paymentType: (p.payment_type || 'other').toLowerCase(),
       paymentMethod: p.payment_method || null,
       transactionId: p.transaction_id || null,

@@ -9,38 +9,39 @@
  * revenue figure the ledger disagreed with, and updating the rate in settings
  * moved some tiles and not others.
  *
- * The fallbacks here match api/lib/finance.js. They are what shows when the
- * setting has never been written; once it has, the configured rate wins.
+ * 1 Dec 2026: the tenant's rates only (api/lib/paymentEgp.js), the same the server adds with. A foreign amount with
+ * no rate set is not pounds: it adds nothing here, and the rates' screen says it has none.
  */
 
-/** Mirrors _FX_FALLBACK in api/lib/finance.js. */
+/** What the rates' screen starts from when none was ever written; nothing is converted with them. */
 export const FX_FALLBACK: Record<string, number> = { EGP: 1, SAR: 13, USD: 48 };
 
 type FxRates = Record<string, number>;
 
-/** The configured rates, or the fallbacks where a setting is missing or unusable. */
+/** The tenant's configured rates; a currency with none is not in it. */
 export function fxRates(content?: Record<string, string> | null): FxRates {
-  const read = (key: string, fallback: number) => {
+  const rates: FxRates = { EGP: 1 };
+  for (const [currency, key] of [['SAR', 'exchange.sar_to_egp'], ['USD', 'exchange.usd_to_egp']] as const) {
     const parsed = parseFloat(String(content?.[key] ?? ''));
-    return parsed > 0 ? parsed : fallback;
-  };
-  return {
-    EGP: 1,
-    SAR: read('exchange.sar_to_egp', FX_FALLBACK.SAR),
-    USD: read('exchange.usd_to_egp', FX_FALLBACK.USD),
-  };
+    if (parsed > 0) rates[currency] = parsed;
+  }
+  return rates;
 }
 
-/** Convert one amount to EGP. An unknown currency is left as it is, not zeroed. */
+// The rates of the institute signed in to, kept when its settings load (SiteDataContext): every total that names none converts with them.
+let current: FxRates = { EGP: 1 };
+export const keepRatesOf = (content?: Record<string, string> | null): void => { current = fxRates(content); };
+
+/** Convert one amount to EGP; a currency with no rate adds nothing. */
 export function toEgp(
   amount: number | string | null | undefined,
   currency?: string | null,
-  rates: FxRates = FX_FALLBACK,
+  rates: FxRates = current,
 ): number {
   const value = Number(amount) || 0;
   if (!currency || currency === 'EGP') return value;
   const rate = rates[currency];
-  return rate > 0 ? value * rate : value;
+  return rate > 0 ? value * rate : 0;
 }
 
 /**
@@ -67,8 +68,10 @@ export function isCollected(
 
 /** The same, for the payment-shaped objects most callers already hold. */
 export function paymentAmountInEGP(
-  payment: { amount?: number | string | null; currency?: string | null } | null | undefined,
-  rates: FxRates = FX_FALLBACK,
+  payment: { amount?: number | string | null; amountEgp?: number; currency?: string | null } | null | undefined,
+  rates: FxRates = current,
 ): number {
-  return toEgp(payment?.amount, payment?.currency, rates);
+  // A foreign payment: the pounds frozen on it when it was posted, else the tenant's rate.
+  const foreign = payment?.currency && payment.currency !== 'EGP';
+  return (foreign && payment?.amountEgp) || toEgp(payment?.amount, payment?.currency, rates);
 }

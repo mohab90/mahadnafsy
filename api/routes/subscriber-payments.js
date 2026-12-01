@@ -4,6 +4,7 @@ const logger = require('../lib/logger');
 const { createHash } = require('node:crypto');
 const express = require('express');
 const { refuseBranchManagers } = require('../lib/branchBooks');
+const { paymentEgpSql } = require('../lib/paymentEgp');
 const router  = express.Router();
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
@@ -100,7 +101,7 @@ router.get('/api/admin/payment-boxes', requireAuth, requireAdminOrStaff, require
     // Tagamoa desk was listed «خزنة الدقي» and «فيزا الدقي»).
     const bound = boundBranch(req);
     const [rows] = await pool.query(
-      `SELECT payment_method AS box, COUNT(*) AS payments, SUM(amount_egp) AS egp
+      `SELECT payment_method AS box, COUNT(*) AS payments, SUM(${paymentEgpSql('payments')}) AS egp
          FROM payments
         WHERE tenant_id = ? AND status = 'paid'
           AND payment_method IS NOT NULL AND TRIM(payment_method) <> '' AND deleted_at IS NULL${bound ? ' AND branch_id = ?' : ''}

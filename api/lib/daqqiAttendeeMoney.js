@@ -23,6 +23,7 @@
 
 const { isItemPaymentType, resolveAgreed } = require('./agreedPrice');
 const { loadItemMoney } = require('./itemMoney');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const CHUNK = 500;
 
@@ -113,7 +114,7 @@ async function attachAttendeeMoney(db, tenantId, rows) {
     for (const [id, held] of await loadItemMoney(db, { tenantId, subscriberIds: part })) crmById.set(id, { priorPaid: held.priorPaid, customPrices: held.customPrices });
 
     const [payRows] = await db.query(
-      `SELECT subscriber_id, course_id, bundle_id, status, payment_type, COALESCE(amount_egp, amount) AS amount, course_expected
+      `SELECT subscriber_id, course_id, bundle_id, status, payment_type, ${paymentEgpSql('payments')} AS amount, course_expected
          FROM payments
         WHERE tenant_id=? AND deleted_at IS NULL AND status IN ('paid','pending') AND subscriber_id IN (${inList(part)})`,
       [tenantId, ...part]);

@@ -14,12 +14,11 @@ const { foldText, SEARCH_MIN_CHARS } = require('./searchText');
 const { clientItems, isCollected, itemKeyOf } = require('./clientItems');
 const { clientCurrency, isOnlineBranch, isOnlineClient, marketOf, normBranch } = require('./clientMarket');
 const { dateOnlyInTimeZone, addDaysToDateOnly } = require('./dates');
+const { egpOf } = require('./paymentEgp');
 
+const ONLY_EGP = Object.freeze({ EGP: 1 });
 const TERMINAL = ['finished', 'paused', 'refunded', 'refund_pending'];
 const DERIVED = Symbol('derived');
-// What the browser converts with when no rate is configured (admin/lib/money.ts FX_FALLBACK): its totals and
-// balances read these, so the server's do.
-const FX = { EGP: 1, SAR: 13, USD: 48 };
 const NO_COLLECTOR = '__none__';
 const FOLLOW_FILTERS = ['due', 'overdue', 'today', 'tomorrow', 'week', 'none'];
 const VIEWS = ['active', 'real-local', 'real-saudi', 'real-intl', 'finished', 'paused', 'refunded', 'old_local'];
@@ -60,10 +59,9 @@ function cairoDay(value) {
   return Number.isNaN(instant.getTime()) ? '' : dateOnlyInTimeZone(instant);
 }
 
-const toEgp = (amount, currency) => {
-  const value = Number(amount) || 0;
-  return !currency || currency === 'EGP' ? value : (FX[currency] > 0 ? value * FX[currency] : value);
-};
+// At the tenant's rates (lib/paymentEgp.js, 1 Dec 2026), which the catalogue carries; a foreign amount with no rate is not pounds and adds nothing. A payment is worth the pounds frozen on it.
+const toEgp = (amount, currency, rates) => egpOf(amount, currency, rates || ONLY_EGP) || 0;
+const paymentToEgp = (payment, rates) => payment.amountEgp ?? toEgp(payment.amount, payment.currency, rates);
 
 // ── Where a client belongs ───────────────────────────────────────────────────────────────────────────────────
 const holdsOnline = client => isOnlineBranch(client.branch) || Object.values(client.coursePlacements || {}).some(isOnlineBranch);
@@ -141,7 +139,7 @@ function balanceOf(client, catalogue) {
   const items = clientItems(client, catalogue, clientCurrency(client));
   return {
     items: items.length,
-    remainingEgp: items.reduce((sum, item) => sum + toEgp(item.remaining, item.currency), 0),
+    remainingEgp: items.reduce((sum, item) => sum + toEgp(item.remaining, item.currency, catalogue.rates), 0),
     paidAnything: items.some(item => item.paid > 0),
   };
 }
@@ -237,7 +235,7 @@ function clientFacts(client, catalogue) {
   const balance = balanceOf(client, catalogue);
   const collected = [];
   for (const payment of client.paymentHistory || []) {
-    if (isCollected(payment)) collected.push([cairoDay(payment.at), toEgp(payment.amount, payment.currency)]);
+    if (isCollected(payment)) collected.push([cairoDay(payment.at), paymentToEgp(payment, catalogue.rates)]);
   }
   return {
     id: client.id,
@@ -457,5 +455,5 @@ function dueInstallments(plans, today, soonUntil) {
 
 module.exports = {
   NO_COLLECTOR, dueInstallments, VIEWS, balanceOf, clientCurrency, clientFacts, branchMatchesFilter, buildView, viewOfFacts, cairoDay, followUpOf, holdsOnline, isCollected,
-  isInternational, marketOf, matchesSearch, readFilters, toEgp,
+  isInternational, marketOf, matchesSearch, paymentToEgp, readFilters, toEgp,
 };

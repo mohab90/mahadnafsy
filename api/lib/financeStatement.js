@@ -25,6 +25,7 @@
 const { addDaysToDateOnly, cairoDayBoundsUtc, sqlCairoWall } = require('./dates');
 const { loadOutstandingBalances } = require('./outstandingBalances');
 const { loadExpenseCategories, mergeByCategoryLabel } = require('./expenseCategories');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const num = value => Math.round((Number(value) || 0) * 100) / 100;
 
@@ -68,7 +69,7 @@ async function periodTotals(db, { tenantId, from, to, scope, rates }) {
   const args = extra => (b ? [tenantId, start, end, b, ...extra] : [tenantId, start, end, ...extra]);
 
   const [[money]] = await db.query(
-    `SELECT COALESCE(SUM(p.amount_egp),0) AS collected, COUNT(*) AS cnt, COUNT(DISTINCT p.subscriber_id) AS clients
+    `SELECT COALESCE(SUM(${paymentEgpSql('p')}),0) AS collected, COUNT(*) AS cnt, COUNT(DISTINCT p.subscriber_id) AS clients
        FROM payments p
       WHERE p.tenant_id=? AND p.date>=? AND p.date<? AND p.status='paid' AND p.deleted_at IS NULL${pay}`,
     args([]));
@@ -79,13 +80,13 @@ async function periodTotals(db, { tenantId, from, to, scope, rates }) {
     `SELECT COALESCE(SUM(r.amount * CASE
                 WHEN r.currency IS NULL OR r.currency='EGP' THEN 1
                 WHEN p.currency=r.currency AND p.fx_rate_to_egp>0 THEN p.fx_rate_to_egp
-                WHEN r.currency='SAR' THEN ? WHEN r.currency='USD' THEN ? ELSE 1 END),0) AS v,
+                WHEN r.currency='SAR' THEN ? WHEN r.currency='USD' THEN ? ELSE 0 END),0) AS v,
             COUNT(*) AS cnt
        FROM refunds r
        LEFT JOIN payments p ON p.id=r.payment_id AND p.tenant_id=r.tenant_id AND p.deleted_at IS NULL
       WHERE r.tenant_id=? AND r.status IN ('approved','done')
         AND COALESCE(r.resolved_at, r.created_at)>=? AND COALESCE(r.resolved_at, r.created_at)<?${pay}`,
-    [rates.SAR || 1, rates.USD || 1, ...args([])]);
+    [rates.SAR || 0, rates.USD || 0, ...args([])]);
 
   const [[expense]] = await db.query(
     `SELECT COALESCE(SUM(amount_egp),0) AS v, COUNT(*) AS cnt FROM expenses
@@ -106,7 +107,7 @@ async function periodTotals(db, { tenantId, from, to, scope, rates }) {
               COALESCE(SUM(total_amount * CASE currency WHEN 'SAR' THEN ? WHEN 'USD' THEN ? ELSE 1 END),0) AS accrued
          FROM instructor_fees
         WHERE tenant_id=? AND created_at>=? AND created_at<? AND status<>'rejected'`,
-      [rates.SAR || 1, rates.USD || 1, rates.SAR || 1, rates.USD || 1, tenantId, start, end]);
+      [rates.SAR || 0, rates.USD || 0, rates.SAR || 0, rates.USD || 0, tenantId, start, end]);
     fees = row;
   }
 
@@ -146,15 +147,15 @@ async function buildFinanceStatement(db, { tenantId, from, to, scope = null, rat
   ]);
 
   const [byBranch] = await db.query(
-    `SELECT p.branch AS k, SUM(p.amount_egp) AS amount, COUNT(*) AS cnt FROM payments p WHERE ${paidIn} GROUP BY p.branch`, base);
+    `SELECT p.branch AS k, SUM(${paymentEgpSql('p')}) AS amount, COUNT(*) AS cnt FROM payments p WHERE ${paidIn} GROUP BY p.branch`, base);
   const [byType] = await db.query(
-    `SELECT p.payment_type AS k, SUM(p.amount_egp) AS amount, COUNT(*) AS cnt FROM payments p WHERE ${paidIn} GROUP BY p.payment_type`, base);
+    `SELECT p.payment_type AS k, SUM(${paymentEgpSql('p')}) AS amount, COUNT(*) AS cnt FROM payments p WHERE ${paidIn} GROUP BY p.payment_type`, base);
   const [byMethod] = await db.query(
-    `SELECT COALESCE(NULLIF(p.payment_method,''),'غير محدد') AS k, SUM(p.amount_egp) AS amount, COUNT(*) AS cnt FROM payments p WHERE ${paidIn} GROUP BY k`, base);
+    `SELECT COALESCE(NULLIF(p.payment_method,''),'غير محدد') AS k, SUM(${paymentEgpSql('p')}) AS amount, COUNT(*) AS cnt FROM payments p WHERE ${paidIn} GROUP BY k`, base);
   const [topItems] = await db.query(
     `SELECT COALESCE(c.title, bu.title, NULLIF(p.item_title,''), p.payment_type) AS k,
             CASE WHEN p.course_id IS NOT NULL THEN 'COURSE' WHEN p.bundle_id IS NOT NULL THEN 'BUNDLE' ELSE p.payment_type END AS kind,
-            SUM(p.amount_egp) AS amount, COUNT(*) AS cnt, COUNT(DISTINCT p.subscriber_id) AS clients
+            SUM(${paymentEgpSql('p')}) AS amount, COUNT(*) AS cnt, COUNT(DISTINCT p.subscriber_id) AS clients
        FROM payments p
        LEFT JOIN courses c ON c.id=p.course_id AND c.tenant_id=p.tenant_id
        LEFT JOIN bundles bu ON bu.id=p.bundle_id AND bu.tenant_id=p.tenant_id
@@ -169,7 +170,7 @@ async function buildFinanceStatement(db, { tenantId, from, to, scope = null, rat
   const byDay = dayDiff(from, to) <= 62;
   const bucket = column => (byDay ? `DATE_FORMAT(${sqlCairoWall(column)}, '%Y-%m-%d')` : `DATE_FORMAT(${sqlCairoWall(column)}, '%Y-%m')`);
   const [inSeries] = await db.query(
-    `SELECT ${bucket('p.date')} AS k, SUM(p.amount_egp) AS amount, COUNT(*) AS cnt FROM payments p WHERE ${paidIn} GROUP BY k`, base);
+    `SELECT ${bucket('p.date')} AS k, SUM(${paymentEgpSql('p')}) AS amount, COUNT(*) AS cnt FROM payments p WHERE ${paidIn} GROUP BY k`, base);
   const [outSeries] = await db.query(
     `SELECT ${bucket('date')} AS k, SUM(amount_egp) AS amount, COUNT(*) AS cnt FROM expenses
       WHERE tenant_id=? AND date>=? AND date<? AND deleted_at IS NULL${b ? ' AND branch_id=?' : ''} GROUP BY k`, base);

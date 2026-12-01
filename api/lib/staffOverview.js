@@ -8,7 +8,7 @@
 // only, in pounds at the fallback rates, the balance the clients table shows.
 
 const { addDaysToDateOnly, safeDateOnly } = require('./dates');
-const { balanceOf, cairoDay, isCollected, toEgp } = require('./staffClientsView');
+const { balanceOf, cairoDay, isCollected, paymentToEgp } = require('./staffClientsView');
 const { withOwned } = require('./crmColumns');
 const { parseCrm } = require('./helpers');
 const { VALID_BRANCHES } = require('../constants/permissions');
@@ -59,7 +59,7 @@ function buildOverview(clients, { today, weekStart, monthStart, catalogue, team 
     for (const payment of client.paymentHistory || []) {
       if (!isCollected(payment)) continue;
       const day = cairoDay(payment.at);
-      const amount = toEgp(payment.amount, payment.currency);
+      const amount = paymentToEgp(payment, catalogue.rates);
       money.total += amount;
       if (day === today) money.today += amount;
       if (day >= weekStart) money.week += amount;
@@ -110,7 +110,7 @@ async function readOverviewClients(db, tenantId, sc) {
   // Not ORDER BY date: sorting the whole table cost three times what reading it did. Each client's few payments are
   // put in date order below, which is the only order the balance rule reads them in.
   const readPayments = ids => db.query(
-    `SELECT x.subscriber_id, x.course_id, x.bundle_id, x.amount, x.currency, x.payment_type, x.course_expected,
+    `SELECT x.subscriber_id, x.course_id, x.bundle_id, x.amount, x.amount_egp, x.currency, x.payment_type, x.course_expected,
             x.\`date\`, x.status, x.staff_id
        FROM payments x
       WHERE x.tenant_id=? AND x.deleted_at IS NULL${ids ? ` AND x.subscriber_id IN (${ids.map(() => '?').join(',')})` : ''}`,
@@ -147,7 +147,7 @@ async function readOverviewClients(db, tenantId, sc) {
     const list = paymentsOf.get(p.subscriber_id) || [];
     const time = p.date instanceof Date ? p.date.getTime() : NaN;
     list.push({
-      amount: Number(p.amount) || 0, currency: p.currency || 'EGP',
+      amount: Number(p.amount) || 0, currency: p.currency || 'EGP', ...(p.currency && p.currency !== 'EGP' && p.amount_egp != null ? { amountEgp: Number(p.amount_egp) } : {}),
       paymentType: (p.payment_type || 'other').toLowerCase(),
       courseId: p.course_id || null, bundleId: p.bundle_id || null,
       courseExpected: p.course_expected != null ? Number(p.course_expected) : undefined,

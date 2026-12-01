@@ -2,6 +2,7 @@
 const { hideRevenueFromSupport } = require('../lib/supportRevenue');
 const logger = require('../lib/logger');
 const express = require('express');
+const { paymentEgpSql, unconvertedSql } = require('../lib/paymentEgp');
 const router  = express.Router();
 const { resolvePaymentExecutors } = require('../lib/paymentExecutor');
 const { pool } = require('../lib/db');
@@ -191,7 +192,7 @@ router.get('/api/admin/payments', requireAuth, requireAdminOrStaff, requirePermi
 //   groups   paid (status paid, or none — collected money), refunded, uncollected (every other status — never added to the others)
 //   each     { count, totalEgp, courseEgp, certificateEgp, byCurrency, unconverted }: totalEgp is the stored pound value (amount_egp; a pound payment with none counts at its amount,
 //            a foreign one with none counts for nothing and is counted in unconverted); certificate money is collection, not course money (the owner, 11 Nov 2026), so it is apart.
-const PAYMENT_MONEY_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency = 'EGP' THEN p.amount ELSE 0 END)";
+const PAYMENT_MONEY_EGP = paymentEgpSql('p');
 router.get('/api/admin/payments/summary', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
   try {
     const { startDate, endDate, channel, paymentType, source, status } = req.query;
@@ -200,7 +201,7 @@ router.get('/api/admin/payments/summary', requireAuth, requireAdminOrStaff, requ
       `SELECT CASE WHEN p.status IS NULL OR p.status = 'paid' THEN 'paid' WHEN p.status = 'refunded' THEN 'refunded' ELSE 'uncollected' END AS grp,
               COALESCE(p.currency, 'EGP') AS cur, (UPPER(COALESCE(p.payment_type, '')) = 'CERTIFICATE') AS is_cert, (${otherMoneySql('p')}) AS is_other,
               COUNT(*) AS n, COALESCE(SUM(p.amount), 0) AS amount, COALESCE(SUM(${PAYMENT_MONEY_EGP}), 0) AS egp,
-              COALESCE(SUM(p.amount_egp IS NULL AND COALESCE(p.currency, 'EGP') <> 'EGP'), 0) AS unconverted
+              COALESCE(SUM(${unconvertedSql('p')}), 0) AS unconverted
          ${PAYMENT_LIST_FROM}${filters.sql}
         GROUP BY grp, cur, is_cert, is_other`,
       [req.tenantId, ...filters.params]);
@@ -450,7 +451,7 @@ router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requi
     // beside it, with no filter or label saying anything had been left out.
     const [typeSummary] = await pool.query(
       `SELECT p.payment_type,
-              SUM(CASE WHEN (p.status='paid' OR p.status IS NULL) THEN COALESCE(p.amount_egp, 0) ELSE 0 END) AS total_egp,
+              SUM(CASE WHEN (p.status='paid' OR p.status IS NULL) THEN COALESCE(${paymentEgpSql('p')}, 0) ELSE 0 END) AS total_egp,
               COUNT(*) AS count,
               SUM(CASE WHEN p.status='pending' THEN 1 ELSE 0 END) AS pending_count
        FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id=p.tenant_id

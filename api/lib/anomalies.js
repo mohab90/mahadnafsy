@@ -16,6 +16,7 @@ const { pool, cached } = require('./db');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday } = require('./dates');
 const perfMonitor = require('./performanceMonitor');
 const { listPresence, statusOf } = require('./staffPresence');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const num = value => Number(value) || 0;
 const mean = values => (values.length ? values.reduce((sum, v) => sum + num(v), 0) / values.length : 0);
@@ -60,7 +61,7 @@ const fmt = value => Math.round(value).toLocaleString('en-US');
 async function collectionsDrop(tenantId, yesterday) {
   const days = [yesterday, ...sameWeekdays(yesterday)];
   const [rows] = await pool.query(
-    `SELECT ${caseIndex('p.date', days.length)} AS d, COALESCE(SUM(p.amount_egp), 0) AS money FROM payments p
+    `SELECT ${caseIndex('p.date', days.length)} AS d, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS money FROM payments p
       WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND ${COURSE_MONEY} AND (${rangeSql('p.date', days.length)}) GROUP BY d`,
     [...rangeParams(days), tenantId, ...rangeParams(days)]);
   const by = new Map(rows.map(row => [num(row.d), num(row.money)]));

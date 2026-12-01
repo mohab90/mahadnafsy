@@ -1,4 +1,5 @@
 'use strict';
+const { paymentEgpSql } = require('./paymentEgp');
 
 // Figures the course and customer-care screens show about clients, counted by the database over every client the person may see.
 // They were counted in the browser over `subscribers`, the 500 newest clients the screens held as a list.
@@ -75,7 +76,7 @@ async function courseEnrollmentStats(pool, tenantId, base) {
   return { byCourse, totals };
 }
 
-const MONEY_EGP = "COALESCE(p.amount_egp, CASE WHEN p.currency = 'EGP' THEN p.amount ELSE 0 END)";
+const MONEY_EGP = paymentEgpSql('p');
 
 /**
  * «الحسابات» ← العمولات: what each sales rep's clients paid in each month ('YYYY-MM' from … to, collected payments only, in pounds as the books count them),
