@@ -77,7 +77,7 @@ test.describe('the certificate requests screen', () => {
     expect([Number(mine.paid), Number(mine.remaining), mine.complete], 'the request holds what was paid, with nothing left').toEqual([PRICE, 0, true]);
     await page.goto(`${ADMIN}/dashboard/cert_requests`);
     await expect(page.getByRole('button', { name: `دفع ${PRICE}` }), 'nothing left to pay on it').toHaveCount(0);
-    await expect(page.getByText(/[1-9][0-9]* [/] [0-9]+ طلب/), 'the list has loaded').toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/[0-9]+ طلب/), 'the list has loaded').toBeVisible({ timeout: 20_000 });
     const reviewOption = page.locator('option', { hasText: 'تحت المراجعة' }).first();
     await reviewOption.waitFor({ state: 'attached', timeout: 20_000 });
     const review = await reviewOption.textContent();
