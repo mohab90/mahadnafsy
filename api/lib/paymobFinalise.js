@@ -16,13 +16,14 @@ const { postPaymentJournal, logPaymentAudit, toEgp } = require('./finance');
 const { assertWritable } = require('./periodLock');
 const { convertLeadOfPayment } = require('./leadState');
 const { findLeadByContact } = require('./leadMatching');
+const { syncLeadDealValue } = require('./leadDealValue');
 const { enqueueFinanceEvent } = require('./financeOutbox');
 const { ensureSubscriberForOrder } = require('./subscriberProvisioning');
 const { createNotification } = require('./notification');
 const { cairoToday } = require('./dates');
 const { getTenantSetting } = require('./tenantSettings');
 const { consultationSettings, settleConsultationForOrder } = require('./consultationRequests');
-const { normalizePaymentBranch, normalizedOrderType, appendTenantScope } = require('./orderFields');
+const { normalizePaymentBranch, normalizedOrderType } = require('./orderFields');
 const { orderPlan, planAccess } = require('./orderPlan');
 const { planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('./planEntryPayment');
 const { paymobCharge, chargeStillMatches } = require('./paymobGateway');
@@ -459,7 +460,7 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
   }
   // Auto-update lead deal_value and convert lead on successful payment
   if (sub?.id && order.amount > 0) {
-    syncLeadDealValue(sub.id, pool, tenantId).catch(() => {});
+    syncLeadDealValue(pool, sub.id, tenantId);
     // Fallback only: when the subscriber carries no lead_id, try to discover an
     // unlinked lead by phone/email. The linked case is already converted inside
     // the payment transaction above, so this no longer runs for it.
@@ -494,57 +495,6 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
 
   return { found: true, alreadyProcessed: false };
 }
-// Finds the lead linked to this subscriber (by lead_id or phone/email match)
-// and sets deal_value = sum of all payments for that subscriber.
-async function syncLeadDealValue(subscriberId, db = pool, expectedTenantId = null, strict = false) {
-  try {
-    const subParams = expectedTenantId ? [subscriberId, expectedTenantId] : [subscriberId];
-    const [[sub]] = await db.query(
-      `SELECT id, lead_id, phone, email, tenant_id FROM subscribers
-       WHERE id=?${expectedTenantId ? ' AND tenant_id=?' : ''} LIMIT 1`,
-      subParams
-    );
-    if (!sub) return;
-    const tenantId = sub.tenant_id || DEFAULT_TENANT_ID;
-    // Sum all payments for this subscriber
-    const totalParams = [subscriberId];
-    const totalWhere = appendTenantScope(
-      'WHERE subscriber_id = ? AND amount > 0 AND deleted_at IS NULL', '', tenantId, totalParams);
-    const [[totals]] = await db.query(
-      `SELECT COALESCE(SUM(amount_egp),0) AS total FROM payments ${totalWhere}`,
-      totalParams
-    );
-    const total = Number(Number(totals?.total || 0).toFixed(2));
-    if (!total) return;
-    // Find linked lead — first try direct lead_id link, then phone/email match
-    let leadId = sub.lead_id;
-    if (!leadId && (sub.phone || sub.email)) {
-      // `total` is written onto this lead's deal_value below. Matching on the
-      // last 9 digits meant that figure could land on a different customer's
-      // lead — lib/leadMatching.js matches the number itself.
-      const found = await findLeadByContact(db, {
-        tenantId, phone: sub.phone, email: sub.email,
-      });
-      leadId = found?.id || null;
-    }
-    if (!leadId) return;
-    // Update lead's deal_value. Schema is managed by numbered migrations.
-    try {
-      const updateParams = [total, leadId];
-      const updateWhere = appendTenantScope('id = ?', '', tenantId, updateParams);
-      await db.query(`UPDATE leads SET deal_value = ? WHERE ${updateWhere}`, updateParams);
-      logger.info(`[deal-value] lead ${leadId} deal_value set to ${total} EGP (sub ${subscriberId})`);
-    } catch (e) {
-      if (e.code === 'ER_BAD_FIELD_ERROR') {
-        logger.error('[deal-value] leads.deal_value missing; run database migrations before accepting payments');
-      }
-    }
-  } catch (e) {
-    logger.warn('[deal-value] syncLeadDealValue error:', e.message);
-    if (strict) throw e;
-  }
-}
-
 /** Remember which Paymob order a checkout attempt opened for our order. */
 async function linkPaymobOrder({ tenantId, orderId, paymobOrderId }, db = pool) {
   if (!paymobOrderId) return;
@@ -590,4 +540,4 @@ async function resolvePaymobMerchantOrder({ merchantOrderId, signedOrderId, tena
   return merchantOrderId;
 }
 
-module.exports = { finalisePaymobOrder, linkPaymobOrder, paymobPaymentType, resolvePaymobMerchantOrder, syncLeadDealValue };
+module.exports = { finalisePaymobOrder, linkPaymobOrder, paymobPaymentType, resolvePaymobMerchantOrder };

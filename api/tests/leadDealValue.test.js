@@ -22,7 +22,7 @@ function mockPool(routes) {
 
 test('syncs deal_value from total payments when a lead is linked', async () => {
   const pool = mockPool([
-    { match: 'SUM(amount_egp)', rows: [[{ total: 500 }]] },
+    { match: 'AS total', rows: [[{ total: 500, n: 1 }]] },
     { match: 'FROM subscribers', rows: [[{ id: 'S1', lead_id: 'L1', phone: null, email: null }]] },
     { match: 'UPDATE leads', rows: [{}] },
   ]);
@@ -32,8 +32,8 @@ test('syncs deal_value from total payments when a lead is linked', async () => {
   assert.deepEqual(upd.params, [500, 'L1', 'tenant-a']);
 });
 
-test('no-op when the subscriber has no positive payments', async () => {
-  const pool = mockPool([{ match: 'SUM(amount_egp)', rows: [[{ total: 0 }]] }]);
+test('no-op when the subscriber never paid', async () => {
+  const pool = mockPool([{ match: 'AS total', rows: [[{ total: 0, n: 0 }]] }]);
   await syncLeadDealValue(pool, 'S1', 'tenant-a');
   assert.equal(pool.calls.length, 1, 'returns right after the totals query — no further work');
 });

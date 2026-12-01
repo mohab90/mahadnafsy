@@ -25,7 +25,7 @@ const {
 } = require('../lib/paymobHmac');
 const { normalizeOrderTypeForDb, normalizedOrderType, sameOrderCustomer } = require('../lib/orderFields');
 const { paymobReady, postPaymobJson, buildBillingData, paymobIntention, paymobCharge, paymobIntentionReady, paymobCapture, paymobSuccess } = require('../lib/paymobGateway');
-const { finalisePaymobOrder, linkPaymobOrder, resolvePaymobMerchantOrder, syncLeadDealValue } = require('../lib/paymobFinalise');
+const { finalisePaymobOrder, linkPaymobOrder, resolvePaymobMerchantOrder } = require('../lib/paymobFinalise');
 const { assertCertificateOrderStillOwed } = require('../lib/certificatePayments');
 const { adContextFromRequest } = require('../lib/metaCapi');
 const { scalarFields } = require('../lib/inputFields');
@@ -455,6 +455,5 @@ router._test = {
 };
 
 module.exports = router;
-module.exports.syncLeadDealValue = syncLeadDealValue;
 module.exports.loadPaymentAvailability = loadPaymentAvailability;
 module.exports._paymobCharge = paymobCharge;

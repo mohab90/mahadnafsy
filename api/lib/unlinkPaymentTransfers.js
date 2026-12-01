@@ -10,6 +10,7 @@
  */
 const { postJournalEntry, logPaymentAudit, logFinancialAudit } = require('./finance');
 const { syncCertificateRequest } = require('./certificatePayments');
+const { syncLeadDealValue } = require('./leadDealValue');
 const { dateOnlyInTimeZone } = require('./dates');
 
 const PAYROLL_COMMISSION = new Set(['INCLUDED_IN_PAYROLL', 'PAID']);
@@ -84,6 +85,7 @@ async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, r
     `UPDATE payments SET status=IF(status='paid','pending',status), note=CONCAT(COALESCE(note,''), IF(COALESCE(note,'')='', '', ' | '), ?) WHERE tenant_id=? AND id=?`,
     [note, tenantId, paymentId]);
   if (payment.certificate_request_id) await syncCertificateRequest(conn, tenantId, payment.certificate_request_id, { takenBack: wasPaid ? payment.amount : 0 });
+  if (wasPaid) await syncLeadDealValue(conn, payment.subscriber_id, tenantId);
   await logPaymentAudit(paymentId, 'update', payment.status, wasPaid ? 'pending' : payment.status, payment.amount, payment.subscriber_id, who, tenantId, conn, true);
   await logFinancialAudit({
     entityType: 'payment', entityId: paymentId, action: 'unlink_transfer',

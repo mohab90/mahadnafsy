@@ -1,4 +1,7 @@
 'use strict';
+// What a lead's client is worth (1 Dec 2026, the one writer of leads.deal_value after a payment): the money paid AND confirmed, in pounds, less what was refunded. A refund's
+// row is a paid one below zero, so the sum takes it off; a payment waiting, failed, refunded or voided is not in it. A client whose money all went back is worth zero; one
+// who never paid is left as the lead says.
 // Tenant-bound deal-value sync. Accepts syncLeadDealValue(subscriberId, tenantId)
 // or syncLeadDealValue(pool, subscriberId, tenantId, strict).
 const { pool: defaultPool } = require('./db');
@@ -14,12 +17,12 @@ async function syncLeadDealValue(arg1, arg2, arg3, arg4 = false) {
   if (!subscriberId || !tenantId) return false;
   try {
     const [[totRow]] = await pool.query(
-      `SELECT COALESCE(SUM(amount_egp),0) AS total FROM payments
-        WHERE subscriber_id=? AND tenant_id=? AND status='paid' AND deleted_at IS NULL AND amount_egp>0`,
+      `SELECT COALESCE(SUM(IF(status='paid' AND deleted_at IS NULL, amount_egp, 0)),0) AS total, COUNT(*) AS n FROM payments
+        WHERE subscriber_id=? AND tenant_id=? AND status IN ('paid', 'refunded')`,
       [subscriberId, tenantId],
     );
-    const total = Number(totRow?.total || 0);
-    if (!total) return false;
+    const total = Math.max(0, Math.round(Number(totRow?.total || 0) * 100) / 100);
+    if (!total && !Number(totRow?.n)) return false;
 
     const [[sub]] = await pool.query('SELECT id, lead_id, phone, email FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]);
     if (!sub) return false;

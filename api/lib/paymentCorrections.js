@@ -1,6 +1,7 @@
 'use strict';
 
 const { syncCertificateRequest } = require('./certificatePayments');
+const { syncLeadDealValue } = require('./leadDealValue');
 /**
  * Correcting a payment entered by mistake: «مش بقدر امسح دفعه لعميل ولما حبيت
  * اغيرها ضاف التغيير كانه دفعه جديدة … تغيير او مسح دفعه او تغيير كورس لازم يكون
@@ -189,6 +190,7 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
 
   // A certificate's paid amount follows the payments that are left, not the ones ever recorded.
   if (pay.certificate_request_id) await syncCertificateRequest(conn, tenantId, pay.certificate_request_id, { takeBackUnpaid: true });
+  if (wasPaid) await syncLeadDealValue(conn, pay.subscriber_id, tenantId);
 
   await logPaymentAudit(paymentId, 'void', pay.status, null, pay.amount, pay.subscriber_id, actor, tenantId, conn, true);
   await logFinancialAudit({

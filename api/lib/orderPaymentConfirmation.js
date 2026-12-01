@@ -24,6 +24,7 @@ const { recordPaymentCompensation } = require('./paymentCompensation');
 const { orderPlan, planAccess } = require('./orderPlan');
 const { planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('./planEntryPayment');
 const { payCertificateOrder } = require('./certificatePayments');
+const { syncLeadDealValue } = require('./leadDealValue');
 const { consultationSettings, settleConsultationForOrder } = require('./consultationRequests');
 const { getTenantSetting } = require('./tenantSettings');
 const { cairoToday } = require('./dates');
@@ -148,6 +149,7 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
     });
   }
 
+  if (sub?.id) await syncLeadDealValue(conn, sub.id, tenantId);
   return { paymentId: payId };
 }
 

@@ -16,7 +16,6 @@ const { COURSE_COLS, mapCourse, mapBundle, mapTherapist, getNextClientCode, mapQ
 const { createNotification } = require('../../lib/notification');
 const { logPaymentAudit, logFinancialAudit, postJournalEntry, _paymentAccountCode, _expenseAccountCode, toEgp } = require('../../lib/finance');
 const { assertWritable } = require('../../lib/periodLock');
-const { syncLeadDealValue } = require('../../lib/paymobFinalise');
 const { logLeadEvent } = require('../../lib/crm');
 const { reconvertLeadOfRestoredClient, reopenLeadOfArchivedClient } = require('../../lib/leadState');
 const { actorName, logClientEvent } = require('../../lib/clientHistory');

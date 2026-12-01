@@ -26,6 +26,7 @@ const { revokeCertificate } = require('./certificateLifecycle');
 const { dateOnlyInTimeZone } = require('./dates');
 const { isItemPaymentType } = require('./agreedPrice');
 const { syncCertificateRequest } = require('./certificatePayments');
+const { syncLeadDealValue } = require('./leadDealValue');
 const { ensureInvoiceForPayment, issueFinancialDocument } = require('./financialDocuments');
 
 // Money going back as a row of its own, negative, out of the box it leaves
@@ -100,6 +101,7 @@ async function applyUnlinkedRefund({ subscriberId, item, refundAmount, refundCur
     branch: subscriber.branch, branchId: subscriber.branch_id, date: refundDate, actor, staffId,
     note: `استرداد${reason ? ` — ${String(reason).slice(0, 180)}` : ''}`,
   });
+  await syncLeadDealValue(conn, subscriberId, tenantId);
   return { refundPaymentId, refunded: amount, partial: true };
 }
 
@@ -399,6 +401,7 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
       }
     }
 
+    await syncLeadDealValue(conn, pay.subscriber_id, tenantId);
     return {
       paymentId: pay.id, refundPaymentId: refundId, partial: true,
       refunded: refundedAmount, remaining: Math.round((refundable - refundedAmount) * 100) / 100,
@@ -413,6 +416,7 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
     [actor, pay.id, tenantId]
   );
   await refundOnCertificate(conn, { tenantId, pay });
+  await syncLeadDealValue(conn, pay.subscriber_id, tenantId);
   await logPaymentAudit(
     pay.id, 'update', pay.status || null, 'refunded', pay.amount,
     pay.subscriber_id, actor, tenantId, conn, true,
