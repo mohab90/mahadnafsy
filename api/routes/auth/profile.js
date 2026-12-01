@@ -1,4 +1,5 @@
 'use strict';
+const { followClientIdentity } = require('../../lib/clientIdentityCopies');
 const { isWeakPassword, WEAK_PASSWORD_MESSAGE } = require('../../lib/weakPasswords');
 // A signed-in user changing their own name, contact or password.
 // One part of routes/auth.js, which puts the parts back together in order.
@@ -127,6 +128,9 @@ router.put('/api/auth/update-profile', requireAuth, async (req, res) => {
     if (safeName) {
       await conn.execute('UPDATE users SET name = ? WHERE id = ? AND tenant_id=?', [safeName, req.user.uid, req.tenantId]);
     }
+    const [mineBefore] = safeName ? await conn.query(
+      "SELECT id, name, phone FROM subscribers WHERE tenant_id=? AND (firebase_uid=? OR (?<>'' AND LOWER(TRIM(email))=LOWER(TRIM(?))))",
+      [req.tenantId, req.user.uid, identityEmail, identityEmail]) : [[]];
     const [subscriberUpdate] = await conn.execute(
       `UPDATE subscribers
           SET name=CASE WHEN ? IS NULL THEN name ELSE ? END,
@@ -142,6 +146,7 @@ router.put('/api/auth/update-profile', requireAuth, async (req, res) => {
       // address compared to the column matched every client stored without one.
       [safeName, safeName, safeNameEn, safeNameEn, req.tenantId, req.user.uid, identityEmail, identityEmail]
     );
+    for (const client of mineBefore) await followClientIdentity(conn, { tenantId: req.tenantId, subscriberId: client.id, before: client });
     // The English name is the client's one field (lib/clientEnglishName.js): kept in crm_json alone, no certificate read it. One an employee typed stands.
     if (certificateName(safeNameEn)) {
       const [mine] = await conn.execute(

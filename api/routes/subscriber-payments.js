@@ -1,4 +1,5 @@
 'use strict';
+const { followClientIdentity } = require('../lib/clientIdentityCopies');
 const { signerName } = require('../lib/staffNames');
 const { canEditClientIdentity } = require('../lib/clientIdentityRight');
 const { assertBranchCurrency } = require('../lib/branchCurrency');
@@ -1107,6 +1108,7 @@ async function recordSubscriberPayment(req, res) {
       linkedLeadId = lockedLead?.id || null;
       if (linkedLeadId) {
         await conn.query('UPDATE subscribers SET lead_id=? WHERE id=? AND tenant_id=? AND lead_id IS NULL', [linkedLeadId, subscriber_id, paymentTenantId]);
+        await followClientIdentity(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id });
       }
     }
     if (isPaid && linkedLeadId) {

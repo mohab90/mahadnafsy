@@ -361,7 +361,7 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
     const setClauses = Object.keys(updates).map(k => `\`${k}\` = ?`).join(', ');
     const vals = [...Object.values(updates), id, req.tenantId];
     await conn.query(`UPDATE staff SET ${setClauses} WHERE id=? AND tenant_id=? AND deleted_at IS NULL`, vals);
-    if (updates.name && updates.name !== current.name) await syncStaffName(conn, { tenantId: req.tenantId, staffId: id, name: updates.name });
+    if (updates.name && updates.name !== current.name) await syncStaffName(conn, { tenantId: req.tenantId, staffId: id, name: updates.name, before: current.name });
     if (updates.email && updates.email !== String(current.email || '').toLowerCase()) {
       await conn.query(
         `UPDATE users

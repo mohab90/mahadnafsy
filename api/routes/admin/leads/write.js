@@ -34,6 +34,8 @@ const {
   crypto,
   completeForBranch,
 } = require('./_shared');
+const { clientOfLead, followClientIdentity } = require('../../../lib/clientIdentityCopies');
+const { IDENTITY_LOCKED, canEditClientIdentity } = require('../../../lib/clientIdentityRight');
 const { followUpDayFromBody } = require('../../../lib/leadFollowUps');
 const { toIdentity, phoneProblem, phoneShown } = require('../../../lib/phoneNumber');
 const { clientHoldingPhone } = require('../../../lib/phoneDuplicates');
@@ -300,6 +302,17 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       // A field the request does not carry is not a field it blanks: a partial save (an integration, an old screen) used to write the name as «», the number and
       // e-mail as empty and the source as «غير محدد» over what the lead had (25 Nov 2026, comparison report F1). Sent empty on purpose, it still clears.
       const carries = key => Object.prototype.hasOwnProperty.call(l, key);
+      // A lead that became a client carries the client's name and number: edited here by whoever may, they are the client's too; by anyone else, refused.
+      const client = await clientOfLead(conn, { tenantId: req.tenantId, leadId: id });
+      const typedName = carries('name') && String(safeName || '').trim() && safeName !== existing.name ? safeName : null;
+      const typedPhone = carries('phone') && safePhone && toIdentity(existing.phone) !== toIdentity(safePhone) ? safePhone : null;
+      if (client && (typedName || typedPhone)) {
+        if (!canEditClientIdentity(req) && ((typedName && typedName !== client.name) || (typedPhone && toIdentity(typedPhone) !== toIdentity(client.phone)))) {
+          await conn.rollback();
+          return res.status(IDENTITY_LOCKED.status).json(IDENTITY_LOCKED.body);
+        }
+        await conn.query('UPDATE subscribers SET name=?, phone=? WHERE id=? AND tenant_id=?', [typedName || client.name, typedPhone ? toIdentity(typedPhone) : client.phone, client.id, req.tenantId]);
+      }
       const nameToStore = carries('name') ? safeName || '' : existing.name;
       const emailToStore = carries('email') ? safeEmail || null : existing.email;
       const phoneToStore = carries('phone') ? keptPhone : existing.phone;
@@ -326,6 +339,7 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
         await conn.rollback();
         return res.status(404).json({ error: 'Lead not found' });
       }
+      if (client) await followClientIdentity(conn, { tenantId: req.tenantId, subscriberId: client.id, before: typedName || typedPhone ? client : { name: existing.name, phone: client.phone } });
       await releaseFromFollowUpPool(conn, tenantId, [id]);
     }
     let statusTransitionLogged = false;

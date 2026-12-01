@@ -1,5 +1,6 @@
 'use strict';
 const { signerName } = require('../../lib/staffNames');
+const { followClientIdentity } = require('../../lib/clientIdentityCopies');
 const { IDENTITY_LOCKED, canEditClientIdentity, changesIdentity } = require('../../lib/clientIdentityRight');
 const { loadHoldings, loadCertificateRequests, loadPayments, loadCompletions } = require('../../lib/clientView');
 const { withOwned, takeOwned } = require('../../lib/crmColumns');
@@ -875,7 +876,7 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
     // ───────────────────────────────────────────────────────────────────────────
     // Detect if this is a new insert (for auto-assign)
     const [[existingSub]] = await conn.query(
-      'SELECT id, email, assigned_cs_id, branch FROM subscribers WHERE id = ? AND tenant_id=? LIMIT 1 FOR UPDATE',
+      'SELECT id, email, assigned_cs_id, branch, name, phone FROM subscribers WHERE id = ? AND tenant_id=? LIMIT 1 FOR UPDATE',
       [id, tenantId]
     );
     const isNewSub = !existingSub;
@@ -959,6 +960,8 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
     if (safePhone2 !== undefined) {
       await conn.query('UPDATE subscribers SET phone2=? WHERE id=? AND tenant_id=?', [safePhone2, id, tenantId]);
     }
+    // Every copy of the name and the number, with the save (lib/clientIdentityCopies.js).
+    if (existingSub) await followClientIdentity(conn, { tenantId, subscriberId: id, before: existingSub });
     if (credentialUpdate) {
       const currentLoginEmail = String(credentialUpdate.currentEmail || existingSub?.email || '').toLowerCase().trim();
       const nextLoginEmail = safeEmail || currentLoginEmail;
@@ -1047,6 +1050,7 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
             "UPDATE subscribers SET lead_id=? WHERE id=? AND tenant_id=? AND lead_id IS NULL",
             [matchedLead.id, id, tenantId]
           );
+          await followClientIdentity(conn, { tenantId, subscriberId: id });
           await transitionLead({
             tenantId, leadId: matchedLead.id, toStatus: 'converted', db: conn,
             actor: req.user?.email || req.staffRecord?.name || 'subscriber-save',

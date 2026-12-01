@@ -314,13 +314,14 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
 
     // A request that does not mention permissions or the data scope leaves the saved ones as they are (COALESCE): the row is upserted, and a save from a screen that
     // knows nothing of the grid used to write NULL over it — «the grid went back to the role's» (23 Nov 2026).
+    const [[named]] = existingStaff ? await pool.query('SELECT name FROM staff WHERE id=? AND tenant_id=? LIMIT 1', [id, req.tenantId]) : [[]];
     await pool.query(
       `INSERT INTO staff (id, tenant_id, branch_id, firebase_uid, name, email, phone, role, image, specialization, joined_at, is_active, notes, commission_rate, permissions_json, data_scope, monthly_target, monthly_target_type, monthly_leads_target, monthly_bonus)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE name=VALUES(name), phone=VALUES(phone), role=VALUES(role), image=VALUES(image), is_active=VALUES(is_active), notes=VALUES(notes), commission_rate=VALUES(commission_rate), permissions_json=COALESCE(VALUES(permissions_json), permissions_json), data_scope=COALESCE(VALUES(data_scope), data_scope), monthly_target=VALUES(monthly_target), monthly_target_type=VALUES(monthly_target_type), monthly_leads_target=VALUES(monthly_leads_target), monthly_bonus=VALUES(monthly_bonus)`,
       [id, req.tenantId, s.branch_id || writeBranch?.branchId || 'branch-other', firebaseUid, name, email, s.phone || '', role, s.image || null, s.specialization || null, joinedAt, isActive, s.notes || null, commissionRate, permissionsJson, dataScope, monthlyTarget, monthlyTargetType, monthlyLeadsTarget, monthlyBonus]
     );
-    if (existingStaff) await syncStaffName(pool, { tenantId: req.tenantId, staffId: id, name });
+    if (existingStaff) await syncStaffName(pool, { tenantId: req.tenantId, staffId: id, name, before: named?.name });
     // A rep moved out of sales leaves their leads behind: Yasmin Farid, sales in
     // April and collection since, still held 1,433 of them, in no list the desk
     // distributes from. They go back to «محلي جديد» — «اي ليد غير بتوع السيلز
@@ -458,11 +459,11 @@ router.patch('/api/staff/me', requireAuth, async (req, res) => {
     if (image !== undefined && (image === null || typeof image === 'string')) { fields.push('image = ?'); vals.push(image ? image.slice(0, 500) : null); }
     if (fields.length === 0) return res.status(400).json({ error: 'No updatable fields provided' });
     vals.push(req.tenantId, email);
+    const [[mine]] = await pool.query('SELECT id, name FROM staff WHERE tenant_id=? AND email=? LIMIT 1', [req.tenantId, email]);
     const [result] = await pool.query(`UPDATE staff SET ${fields.join(', ')} WHERE tenant_id=? AND email = ?`, vals);
     if (!result.affectedRows) return res.status(404).json({ error: 'Staff not found' });
     if (typeof name === 'string') {
-      const [[mine]] = await pool.query('SELECT id, name FROM staff WHERE tenant_id=? AND email=? LIMIT 1', [req.tenantId, email]);
-      await syncStaffName(pool, { tenantId: req.tenantId, staffId: mine?.id, name: mine?.name });
+      await syncStaffName(pool, { tenantId: req.tenantId, staffId: mine?.id, name: name.slice(0, 120), before: mine?.name });
     }
     res.json({ ok: true });
   } catch (e) {

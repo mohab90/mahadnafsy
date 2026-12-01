@@ -1,0 +1,113 @@
+'use strict';
+/**
+ * 2 Dec 2026, the owner: «اسم العميل لو غيرته كل مكان يتغير فيه ومدفوعاته وشهاداته وكل شئ لازم يكون مترابط 100%». A client's name and number changed once — on the client, on the lead's
+ * card, by a booking, by the client themself — are read back changed from every table and every screen that shows them; and a merge of leads leaves nothing on the hidden card.
+ * Real MariaDB, over HTTP. Only with DB_* (or TEST_DB_*).
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+for (const key of ['HOST', 'PORT', 'USER', 'PASSWORD', 'NAME']) if (process.env[`TEST_DB_${key}`]) process.env[`DB_${key}`] = process.env[`TEST_DB_${key}`];
+const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
+const skip = !ENABLED && 'no DB_* configured';
+const { startApp, signInCustomer, signInStaff } = require('./support/http');
+const T = 'tenant-default'; const S = 'sub-one'; const L = 'lead-one';
+let pool; let app; let admin; let sales; let customer;
+const one = async (sql, params = []) => (await pool.query(sql, params))[0][0];
+const COPIES = [['leads', 'id', L, 'name', 'phone'], ['orders', 'id', 'ord-one', 'customer_name', 'customer_phone'], ['consultations', 'id', 'con-one', 'client_name', 'client_phone'],
+  ['inbox_threads', 'id', 'th-one', 'contact_name'], ['inbox_conversations', 'id', 'ic-one', 'contact_name'], ['support_tickets', 'id', 'tk-one', 'subscriber_name'], ['daqqi_attendees', 'subscriber_id', S, 'name', 'phone'],
+  ['users', 'id', 'u-sub-one', 'name', 'phone'], ['certificate_requests', 'id', 'cr-one', 'name_ar'], ['subscribers', 'id', S, 'name_ar']];
+const tail = value => String(value || '').replace(/\D/g, '').slice(-9);
+async function everyCopyIs(name, phone, where) {
+  for (const [table, key, id, nameColumn, phoneColumn] of COPIES) {
+    const row = await one(`SELECT ${nameColumn} AS n${phoneColumn ? `, ${phoneColumn} AS p` : ''} FROM ${table} WHERE tenant_id=? AND ${key}=?`, [T, id]);
+    assert.equal(row.n, name, `${where}: ${table}.${nameColumn}`);
+    if (phoneColumn && phone) assert.equal(tail(row.p), tail(phone), `${where}: ${table}.${phoneColumn}`);
+  }
+  // every screen that shows the client
+  const get = async url => { const res = await app.call('GET', url, { session: admin }); assert.equal(res.status, 200, `${url} ${res.text}`); return res.body; };
+  const rowsOf = body => (Array.isArray(body) ? body : body.rows || body.data || []);
+  const code = (await one('SELECT client_code AS c FROM subscribers WHERE id=?', [S])).c;
+  const shown = {
+    'the client\'s file': (await get(`/api/staff/client/${code}`)).data.name,
+    'the clients\' list': rowsOf(await get('/api/staff/subscribers?paged=1&view=active&limit=100')).find(r => r.id === S)?.name,
+    'the administration\'s list': rowsOf(await get('/api/admin/subscribers')).find(r => r.id === S)?.name,
+    'the payments': rowsOf(await get('/api/admin/payments?limit=100')).find(r => r.id === 'pay-one')?.subscriberName,
+    'the certificates': rowsOf(await get('/api/admin/certificate-requests')).find(r => r.id === 'cr-one')?.subscriberName,
+    'the orders': rowsOf(await get('/api/admin/orders')).find(r => r.id === 'ord-one')?.customer_name,
+    'the picker': rowsOf(await get(`/api/staff/client-picker?id=${S}`))[0]?.name,
+    'their account': (await app.call('GET', '/api/me/subscriber', { session: customer })).body.name,
+  };
+  for (const [screen, value] of Object.entries(shown)) assert.equal(value, name, `${where}: ${screen}`);
+}
+
+before(async () => {
+  if (!ENABLED) return;
+  ({ pool } = require('../../lib/db'));
+  app = await startApp(pool);
+  admin = await signInStaff(pool, app, { tenantId: T, id: 'st-one', role: 'ADMIN' });
+  sales = await signInStaff(pool, app, { tenantId: T, id: 'st-one-sales', role: 'SALES' });
+  customer = await signInCustomer(pool, app, { tenantId: T, id: S, name: 'سارة أحمد علي', phone: '1066611001' });
+  await pool.query("UPDATE users SET phone='1066611001' WHERE id='u-sub-one'");
+  await pool.query("INSERT INTO leads (id, tenant_id, name, email, phone, source, status, branch, assigned_sales_id, hidden, created_at) VALUES (?, ?, 'سارة أحمد علي', '', '1066611001', 'MANUAL', 'converted', 'ONLINE_EGYPT', 'st-one-sales', 0, NOW())", [L, T]);
+  await pool.query("UPDATE subscribers SET lead_id=?, name_ar=name, client_code='C990001', branch='ONLINE_EGYPT', branch_id='branch-online-egypt', assigned_sales_id='st-one-sales', client_status='active' WHERE id=?", [L, S]);
+  await pool.query("INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('co-one', ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 1000)", [T]);
+  await pool.query("INSERT INTO orders (id, tenant_id, subscriber_id, type, item_id, item_title, amount, currency, status, payment_method, customer_name, customer_email, customer_phone, created_at) VALUES ('ord-one', ?, ?, 'COURSE', 'co-one', 'كورس', 100, 'EGP', 'pending', 'paymob', 'سارة أحمد علي', '', '1066611001', NOW())", [T, S]);
+  await pool.query("INSERT INTO consultations (id, tenant_id, branch_id, client_name, client_phone, session_type, session_date, status, subscriber_id, created_at) VALUES ('con-one', ?, 'branch-other', 'سارة أحمد علي', '1066611001', 'INDIVIDUAL', NOW(), 'PENDING', ?, NOW())", [T, S]);
+  await pool.query("INSERT INTO inbox_threads (id, tenant_id, platform, contact_key, subscriber_id, contact_name) VALUES ('th-one', ?, 'whatsapp', '201066611001', ?, 'سارة أحمد علي')", [T, S]);
+  await pool.query("INSERT INTO inbox_conversations (id, tenant_id, channel, contact_name, linked_subscriber_id) VALUES ('ic-one', ?, 'whatsapp', 'سارة أحمد علي', ?)", [T, S]);
+  await pool.query("INSERT INTO support_tickets (id, tenant_id, subscriber_id, subscriber_name, subject, status, created_at) VALUES ('tk-one', ?, ?, 'سارة أحمد علي', 'مشكلة', 'open', NOW())", [T, S]);
+  await pool.query("INSERT INTO daqqi_rounds (id, tenant_id, code, course_id, instructor_name, reception_name, day_of_week, time_slot, start_date) VALUES ('rd-one', ?, 'R-ONE', 'co-one', 'محاضر', '', 'saturday', 'MORNING', '2026-12-01')", [T]);
+  await pool.query("INSERT INTO daqqi_attendees (round_id, subscriber_id, tenant_id, name, phone, booked_at) VALUES ('rd-one', ?, ?, 'سارة أحمد علي', '1066611001', NOW())", [S, T]);
+  await pool.query("INSERT INTO certificate_requests (id, certificate_code, subscriber_id, course_id, type, status, price, paid_amount, currency, tenant_id, requested_at, name_ar) VALUES ('cr-one', 'CODE-ONE', ?, 'co-one', 'AIN_SHAMS', 'PRICED', 800, 0, 'EGP', ?, NOW(), 'سارة أحمد علي')", [S, T]);
+  await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, course_id, date, payment_no, amount, currency, amount_egp, payment_type, payment_method, status) VALUES ('pay-one', ?, ?, 'co-one', NOW(), 896001, 100, 'EGP', 100, 'COURSE', 'خزنة', 'paid')", [T, S]);
+  await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, status, access_type, enrolled_at) VALUES ('en-one', ?, ?, 'co-one', 'active', 'full', NOW())", [T, S]);
+});
+after(async () => { if (!ENABLED) return; if (app) await app.close(); await pool.end().catch(() => {}); });
+
+test('changed on the client: everywhere', { skip }, async () => {
+  const res = await app.call('POST', '/api/admin/subscribers', { session: admin, body: { id: S, name: 'سارة محمد حسن', phone: '01066611002', changedFields: ['name', 'phone'] } });
+  assert.equal(res.status, 200, res.text);
+  await everyCopyIs('سارة محمد حسن', '1066611002', 'the client');
+});
+test('changed on the lead\'s card by whoever may: everywhere; a rep is refused and nothing moves', { skip }, async () => {
+  const card = (session, name) => app.call('POST', '/api/admin/leads', { session, body: { id: L, name, phone: '01066611002', status: 'converted', source: 'MANUAL' } });
+  const refused = await card(sales, 'اسم السيلز');
+  assert.deepEqual([refused.status, refused.body?.code], [403, 'CLIENT_IDENTITY_LOCKED'], refused.text);
+  const res = await card(admin, 'سارة محمود سالم');
+  assert.equal(res.status, 200, res.text);
+  await everyCopyIs('سارة محمود سالم', '1066611002', 'the lead');
+});
+test('changed by a booking: everywhere', { skip }, async () => {
+  const { applyBookingIdentity } = require('../../lib/bookingIdentity');
+  const conn = await pool.getConnection();
+  try { await applyBookingIdentity(conn, { tenantId: T, subscriberId: S, identity: { nameAr: 'سارة كمال فهمي', nameEn: null, nationalId: null } }); } finally { conn.release(); }
+  require('../../lib/db').invalidate?.();
+  await app.call('POST', '/api/admin/subscribers', { session: admin, body: { id: S, notes: 'x', changedFields: ['notes'] } });
+  await everyCopyIs('سارة كمال فهمي', '1066611002', 'a booking');
+});
+test('changed by the client: everywhere', { skip }, async () => {
+  const res = await app.call('PUT', '/api/auth/update-profile', { session: customer, body: { name: 'سارة كمال عثمان' } });
+  assert.equal(res.status, 200, res.text);
+  await everyCopyIs('سارة كمال عثمان', '1066611002', 'the client themself');
+});
+test('a number another account signs in with is not taken; the sign-in number is proven again', { skip }, async () => {
+  assert.equal((await one("SELECT phone_verified_at AS v FROM users WHERE id='u-sub-one'")).v, null);
+  await pool.query("INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active) VALUES ('u-taken', ?, 'taken@example.test', '1066611009', 'x', 'تاني', 'user', 1)", [T]);
+  await app.call('POST', '/api/admin/subscribers', { session: admin, body: { id: S, phone: '01066611009', changedFields: ['phone'] } });
+  assert.equal(tail((await one("SELECT phone AS p FROM users WHERE id='u-sub-one'")).p), tail('1066611002'));
+  assert.equal(tail((await one("SELECT phone AS p FROM users WHERE id='u-taken'")).p), tail('1066611009'));
+});
+test('a merge leaves nothing on the hidden card, and every table that names a lead is in it', { skip }, async () => {
+  const { RELATIONS, mergeLeads, unmergeLead } = require('../../lib/leadMerge');
+  await pool.query("INSERT INTO leads (id, tenant_id, name, email, phone, source, status, branch, hidden, created_at) VALUES ('lead-two', ?, 'مكرر', '', '1066611077', 'MANUAL', 'new', 'ONLINE_EGYPT', 0, NOW())", [T]);
+  await pool.query("INSERT INTO inbox_threads (id, tenant_id, platform, contact_key, lead_id, contact_name) VALUES ('th-two', ?, 'messenger', 'psid-two', 'lead-two', 'مكرر')", [T]);
+  await mergeLeads({ tenantId: T, targetId: L, sourceIds: ['lead-two'], actor: 'it' });
+  assert.equal((await one("SELECT lead_id AS l FROM inbox_threads WHERE id='th-two'")).l, L);
+  assert.equal((await one('SELECT name FROM leads WHERE id=?', [L])).name, 'سارة كمال عثمان');
+  await unmergeLead({ tenantId: T, sourceId: 'lead-two', actor: 'it' });
+  assert.equal((await one("SELECT lead_id AS l FROM inbox_threads WHERE id='th-two'")).l, 'lead-two');
+  const [named] = await pool.query("SELECT TABLE_NAME AS t FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME IN ('lead_id','linked_lead_id','related_lead_id')");
+  const known = new Set([...RELATIONS.map(([table]) => table), 'wa_web_chats', 'social_contact_adds', 'lead_merge_audit', 'backfill_305_lead_phones']);
+  const [views] = await pool.query("SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='VIEW'");
+  assert.deepEqual(named.map(row => row.t).filter(table => !known.has(table) && !views.some(view => view.t === table)), []);
+});

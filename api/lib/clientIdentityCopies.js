@@ -1,0 +1,74 @@
+'use strict';
+
+/**
+ * A client's name and number are the client's row (subscribers). 2 Dec 2026, the owner: «اسم العميل لو غيرته كل مكان يتغير فيه». Nine other tables carry a copy of them — the
+ * lead the client was, the site account, the orders, the consultations, the inbox, the tickets, the round seats, the name on a certificate — and no edit moved any. Every route
+ * that writes a client's name or number calls followClientIdentity in its own transaction, after the write; nothing else writes these copies for a linked client.
+ *
+ * Not followed on purpose: numbered invoices and the audit log (what was said on the day), and the paper sheet of the warehouse (as it was written on paper).
+ * `before` is the row as it was: { name, phone }. A certificate's Arabic name and the sign-in number follow only where they still hold the old value, so one typed apart stands.
+ */
+const { matchingSpellings, toIdentity } = require('./phoneNumber');
+
+/** [table, the column that names the client, name column, phone column] — also what tools/sync-client-identity.cjs compares. */
+const COPIES = Object.freeze([
+  ['orders', 'subscriber_id', 'customer_name', 'customer_phone'],
+  ['consultations', 'subscriber_id', 'client_name', 'client_phone'],
+  ['inbox_threads', 'subscriber_id', 'contact_name', null],
+  ['inbox_conversations', 'linked_subscriber_id', 'contact_name', null],
+  ['support_tickets', 'subscriber_id', 'subscriber_name', null],
+  ['daqqi_attendees', 'subscriber_id', 'name', 'phone'],
+]);
+
+const present = value => String(value ?? '').trim() !== '';
+
+async function followClientIdentity(db, { tenantId, subscriberId, before = {} }) {
+  const [[client]] = await db.query('SELECT id, name, name_ar, phone, lead_id, firebase_uid FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]);
+  if (!client || !present(client.name)) return;
+  const nameChanged = before.name === undefined || String(before.name ?? '') !== String(client.name);
+  const phoneChanged = before.phone === undefined || String(before.phone ?? '') !== String(client.phone ?? '');
+  if (!nameChanged && !phoneChanged) return;
+
+  for (const [table, owner, nameColumn, phoneColumn] of COPIES) {
+    const sets = []; const params = [];
+    if (nameChanged) { sets.push(`${nameColumn}=?`); params.push(client.name); }
+    if (phoneChanged && phoneColumn && present(client.phone)) { sets.push(`${phoneColumn}=?`); params.push(client.phone); }
+    if (!sets.length) continue;
+    await db.query(`UPDATE ${table} SET ${sets.join(', ')} WHERE tenant_id=? AND ${owner}=?`, [...params, tenantId, client.id]);
+  }
+  if (client.lead_id) {
+    if (nameChanged) {
+      await db.query('UPDATE leads SET name=? WHERE id=? AND tenant_id=?', [client.name, client.lead_id, tenantId]);
+      await db.query('UPDATE inbox_threads SET contact_name=? WHERE tenant_id=? AND lead_id=?', [client.name, tenantId, client.lead_id]);
+    }
+    // One number is one lead (uq_leads_tenant_phone): a number another lead holds stays with it, for the duplicates screen.
+    if (phoneChanged && present(client.phone)) {
+      const [[holder]] = await db.query('SELECT id FROM leads WHERE tenant_id=? AND phone=? AND id<>? LIMIT 1', [tenantId, client.phone, client.lead_id]);
+      if (!holder) await db.query('UPDATE leads SET phone=? WHERE id=? AND tenant_id=?', [client.phone, client.lead_id, tenantId]);
+    }
+  }
+  if (nameChanged && present(before.name)) {
+    await db.query('UPDATE subscribers SET name_ar=?, updated_at=updated_at WHERE id=? AND tenant_id=? AND name_ar=?', [client.name, client.id, tenantId, before.name]);
+    await db.query('UPDATE certificate_requests SET name_ar=? WHERE tenant_id=? AND subscriber_id=? AND name_ar=?', [client.name, tenantId, client.id, before.name]);
+  }
+  if (!client.firebase_uid) return;
+  // The site account, when it is a customer's (an employee who is also a client keeps the name of their staff record).
+  if (nameChanged) await db.query("UPDATE users SET name=? WHERE id=? AND tenant_id=? AND role IN ('user','client','student','customer')", [client.name, client.firebase_uid, tenantId]);
+  if (phoneChanged && present(client.phone) && present(before.phone)) {
+    const next = toIdentity(client.phone);
+    const [[taken]] = await db.query('SELECT id FROM users WHERE tenant_id=? AND phone IN (?) AND id<>? LIMIT 1', [tenantId, [...new Set([next, ...matchingSpellings(client.phone)])], client.firebase_uid]);
+    // Signing in with the number: the old one stops, the new one starts, and has to be proven again.
+    if (!taken) {
+      await db.query("UPDATE users SET phone=?, phone_verified_at=NULL WHERE id=? AND tenant_id=? AND role IN ('user','client','student','customer') AND phone IN (?)",
+        [next, client.firebase_uid, tenantId, [...new Set([toIdentity(before.phone), ...matchingSpellings(before.phone)])]]);
+    }
+  }
+}
+
+/** The client a lead became, or null: their name and number are the client's to change, wherever the lead's card is edited. */
+async function clientOfLead(db, { tenantId, leadId }) {
+  const [[client]] = await db.query('SELECT id, name, phone, branch FROM subscribers WHERE tenant_id=? AND lead_id=? AND deleted_at IS NULL ORDER BY created_at LIMIT 1', [tenantId, leadId]);
+  return client || null;
+}
+
+module.exports = { COPIES, clientOfLead, followClientIdentity };

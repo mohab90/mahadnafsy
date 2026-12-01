@@ -32,6 +32,7 @@ const {
   bcrypt,
 } = require('./_shared');
 
+const { followClientIdentity } = require('../../../lib/clientIdentityCopies');
 const { toIdentity } = require('../../../lib/phoneNumber');
 const { STOPPED_BRANCH_MESSAGE, isBranchDisabled } = require('../../../lib/enabledBranches');
 const { escapeHtml } = require('../../../lib/html');
@@ -158,6 +159,7 @@ router.post('/api/admin/leads/:id/convert', requireAuth, requireAdminOrStaff, re
         'UPDATE subscribers SET lead_id=COALESCE(lead_id,?), updated_at=NOW() WHERE id=? AND tenant_id=?',
         [leadId, existingSub.id, tenantId]
       );
+      await followClientIdentity(conn, { tenantId, subscriberId: existingSub.id });
       await transitionLead({
         tenantId, leadId, toStatus: 'converted', db: conn,
         actor: req.user?.email || 'admin',

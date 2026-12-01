@@ -1,4 +1,5 @@
 'use strict';
+const { followClientIdentity } = require('./clientIdentityCopies');
 const { setClientEnglishName } = require('./clientEnglishName');
 
 /**
@@ -128,12 +129,14 @@ async function applyBookingIdentity(conn, { tenantId, subscriberId, identity, na
       { status: 409, statusCode: 409, code: 'NATIONAL_ID_TAKEN', existingId: other.id });
     }
   }
+  const [[before]] = await conn.query('SELECT name, phone FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]);
   await conn.query(
     `UPDATE subscribers
         SET name=IF(?, name, COALESCE(?, name)), name_ar=COALESCE(?, name_ar), name_en=COALESCE(?, name_en), national_id=COALESCE(?, national_id),
             nationality=COALESCE(?, nationality)
       WHERE id=? AND tenant_id=?`,
     [nameLocked ? 1 : 0, identity.nameAr, identity.nameAr, identity.nameEn, identity.nationalId, nationality, subscriberId, tenantId]);
+  if (before && !nameLocked && identity.nameAr && identity.nameAr !== before.name) await followClientIdentity(conn, { tenantId, subscriberId, before });
   if (identity.nameEn) await setClientEnglishName(conn, { tenantId, subscriberId, nameEn: identity.nameEn });
 }
 

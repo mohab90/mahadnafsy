@@ -1,5 +1,6 @@
 'use strict';
 
+const { clientOfLead, followClientIdentity } = require('./clientIdentityCopies');
 const { pool } = require('./db');
 const { uuidv4 } = require('./id');
 const { normalizePhone, tryJson } = require('./helpers');
@@ -131,6 +132,16 @@ async function listLeadMergeHistory(tenantId, limit = 50, db = pool) {
   return rows;
 }
 
+// Every row that names a lead, moved to the one that stays (and back): the messenger and WhatsApp conversations, the quotes, the requests and the warehouse certificates were left
+// on the hidden card (2 Dec 2026). A new table with a lead_id belongs here (tests/everyLeadRelationIsMerged.integration.test.js).
+const RELATIONS = Object.freeze([
+  ['communications', 'lead_id'], ['lead_timeline', 'lead_id'], ['automation_log', 'lead_id'],
+  ['drip_enrollments', 'lead_id'], ['inbox_conversations', 'linked_lead_id'], ['inbox_threads', 'lead_id'],
+  ['retargeting_log', 'lead_id'], ['subscribers', 'lead_id'], ['support_tickets', 'lead_id'],
+  ['tasks', 'related_lead_id'], ['crm_quotes', 'lead_id'], ['subscriber_requests', 'lead_id'],
+  ['warehouse_sheet_certificates', 'lead_id'],
+]);
+
 async function mergeLeads({ tenantId, targetId, sourceIds, actor = null }) {
   const sources = [...new Set((sourceIds || []).map(String))].filter(id => id && id !== String(targetId));
   if (!tenantId || !targetId || !sources.length || sources.length > 100) {
@@ -187,15 +198,9 @@ async function mergeLeads({ tenantId, targetId, sourceIds, actor = null }) {
         Math.max(...[target, ...sourceRows].map(row => Number(row.deal_value) || 0)),
         Math.max(...[target, ...sourceRows].map(row => Number(row.score) || 0)), targetId, tenantId]
     );
-    const relationUpdates = [
-      ['communications', 'lead_id'], ['lead_timeline', 'lead_id'], ['automation_log', 'lead_id'],
-      ['drip_enrollments', 'lead_id'], ['inbox_conversations', 'linked_lead_id'],
-      ['retargeting_log', 'lead_id'], ['subscribers', 'lead_id'], ['support_tickets', 'lead_id'],
-      ['tasks', 'related_lead_id'],
-    ];
     for (const source of sourceRows) {
       const relations = {};
-      for (const [table, column] of relationUpdates) {
+      for (const [table, column] of RELATIONS) {
         const [related] = await conn.query(
           `SELECT id FROM ${table} WHERE tenant_id=? AND ${column}=? FOR UPDATE`,
           [tenantId, source.id]
@@ -206,6 +211,10 @@ async function mergeLeads({ tenantId, targetId, sourceIds, actor = null }) {
           [targetId, tenantId, source.id]
         );
       }
+      // The reps' own WhatsApp chats have no id: they are named by the rep and the number.
+      const [chats] = await conn.query('SELECT staff_id, jid FROM wa_web_chats WHERE tenant_id=? AND lead_id=? FOR UPDATE', [tenantId, source.id]);
+      relations.wa_web_chats = (chats || []).map(chat => [chat.staff_id, chat.jid]);
+      await conn.query('UPDATE wa_web_chats SET lead_id=? WHERE tenant_id=? AND lead_id=?', [targetId, tenantId, source.id]);
       await conn.query(
         'UPDATE leads SET hidden=1, merged_into_lead_id=?, updated_at=NOW() WHERE id=? AND tenant_id=?',
         [targetId, source.id, tenantId]
@@ -216,6 +225,9 @@ async function mergeLeads({ tenantId, targetId, sourceIds, actor = null }) {
         [uuidv4(), tenantId, targetId, source.id, actor, JSON.stringify({ lead: source, relations })]
       );
     }
+    // The merged lead of a client carries the client's name and number, whichever card they came from.
+    const client = await clientOfLead(conn, { tenantId, leadId: targetId });
+    if (client) await followClientIdentity(conn, { tenantId, subscriberId: client.id });
     await conn.query(
       `INSERT INTO lead_timeline (id,tenant_id,lead_id,event_type,description,meta_json,at)
        VALUES (?,?,?,'merged',?,?,NOW())`,
@@ -278,17 +290,7 @@ async function unmergeLead({ tenantId, sourceId, actor = null }) {
     if (!source || String(source.merged_into_lead_id) !== String(audit.target_lead_id)) {
       const error = new Error('Merged source lead state is inconsistent'); error.statusCode = 409; throw error;
     }
-    const relationColumns = {
-      communications: 'lead_id',
-      lead_timeline: 'lead_id',
-      automation_log: 'lead_id',
-      drip_enrollments: 'lead_id',
-      inbox_conversations: 'linked_lead_id',
-      retargeting_log: 'lead_id',
-      subscribers: 'lead_id',
-      support_tickets: 'lead_id',
-      tasks: 'related_lead_id',
-    };
+    const relationColumns = Object.fromEntries(RELATIONS);
     for (const [table, ids] of Object.entries(snapshot.relations)) {
       const column = relationColumns[table];
       if (!column || !Array.isArray(ids) || !ids.length) continue;
@@ -297,6 +299,9 @@ async function unmergeLead({ tenantId, sourceId, actor = null }) {
          WHERE tenant_id=? AND ${column}=? AND id IN (${ids.map(() => '?').join(',')})`,
         [sourceId, tenantId, audit.target_lead_id, ...ids]
       );
+    }
+    for (const [staffId, jid] of snapshot.relations.wa_web_chats || []) {
+      await conn.query('UPDATE wa_web_chats SET lead_id=? WHERE tenant_id=? AND staff_id=? AND jid=? AND lead_id=?', [sourceId, tenantId, staffId, jid, audit.target_lead_id]);
     }
     await conn.query(
       'UPDATE leads SET hidden=0,merged_into_lead_id=NULL,updated_at=NOW() WHERE id=? AND tenant_id=?',
@@ -336,5 +341,6 @@ module.exports = {
   findLeadDuplicateGroups,
   listLeadMergeHistory,
   mergeLeads,
+  RELATIONS,
   unmergeLead,
 };

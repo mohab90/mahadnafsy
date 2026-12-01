@@ -5,6 +5,7 @@
 // can never link them by itself — anyone could type a client's name at sign-up and be given their courses and payments — so a person on the staff, who
 // has seen both, links them here: the suggestions come from the name; the link is theirs to make, and it is written in the client's history.
 
+const { followClientIdentity } = require('./clientIdentityCopies');
 const { normalizeArabicName } = require('./linkSiteAccounts');
 const { logClientEvent } = require('./clientHistory');
 
@@ -72,6 +73,7 @@ async function linkSiteAccount(db, { tenantId, userId, subscriberId, force = fal
   await db.query(
     `UPDATE subscribers SET firebase_uid=?, email=COALESCE(NULLIF(email, ''), ?), updated_at=updated_at WHERE tenant_id=? AND id=?`,
     [userId, user.email || null, tenantId, subscriberId]);
+  await followClientIdentity(db, { tenantId, subscriberId });
   await logClientEvent(db, {
     tenantId, subscriberId, action: 'site_account_linked', actor,
     label: `ربط حساب الموقع (${user.email || user.phone || user.id}) بسجل العميل${other ? ` — وفُكّ عن السجل ${other.client_code || other.id}` : ''}`,
