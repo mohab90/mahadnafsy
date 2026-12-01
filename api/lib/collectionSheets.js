@@ -27,6 +27,7 @@ const { pool } = require('./db');
 const { uuidv4 } = require('./id');
 const logger = require('./logger');
 const { toIdentity } = require('./phoneNumber');
+const { followClientIdentity } = require('./clientIdentityCopies');
 const { getNextClientCode } = require('./mappers');
 const { branchIdForBranch } = require('./branches');
 const { matchCourseId } = require('./courseMatch');
@@ -115,6 +116,7 @@ async function createClient(conn, { tenantId, staff, kind, branch: chosenBranch,
     const lead = await findLeadByContact(conn, { tenantId, phone, email });
     if (lead) {
       await conn.query('UPDATE subscribers SET lead_id=? WHERE id=? AND tenant_id=? AND lead_id IS NULL', [lead.id, id, tenantId]);
+      await followClientIdentity(conn, { tenantId, subscriberId: id });
       await transitionLead({
         tenantId, leadId: lead.id, toStatus: 'converted', db: conn, actor,
         reason: 'Subscriber linked and lead converted', metadata: { subscriberId: id },

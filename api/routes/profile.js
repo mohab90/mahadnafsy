@@ -7,6 +7,7 @@ const router = express.Router();
 const { pool } = require('../lib/db');
 const { isInstituteOwner, requireAuth } = require('../middleware/auth');
 const { sanitize } = require('../lib/helpers');
+const { clientOfLead } = require('../lib/clientIdentityCopies');
 const logger = require('../lib/logger').child({ route: 'profile' });
 
 // Staff identity check for the authenticated tenant.
@@ -73,16 +74,19 @@ router.post('/api/me/register-interest', requireAuth, async (req, res) => {
       .slice(0, 32);
     const id = `reg-${digest}`;
 
+    // The row may be found by its number (one number is one lead): somebody else's is left as it is, and a lead that became a client carries the client's name and number.
+    const client = await clientOfLead(pool, { tenantId: req.tenantId, leadId: id });
+    const own = client ? 'FALSE' : 'id=VALUES(id)';
     await pool.query(
       `INSERT INTO leads (id, tenant_id, name, email, phone, source, status)
        VALUES (?,?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE
-         name=VALUES(name),
-         email=VALUES(email),
-         phone=VALUES(phone),
-         source=VALUES(source),
-         hidden=0,
-         deleted_at=NULL`,
+         name=IF(${own}, VALUES(name), name),
+         email=IF(${own}, VALUES(email), email),
+         phone=IF(${own}, VALUES(phone), phone),
+         source=IF(${own}, VALUES(source), source),
+         hidden=IF(${own}, 0, hidden),
+         deleted_at=IF(${own}, NULL, deleted_at)`,
       [id, req.tenantId, safeName, normalizedEmail || null, safePhone || null, safeSource, 'new']
     );
     res.json({ ok: true, leadId: id });

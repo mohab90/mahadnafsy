@@ -120,3 +120,19 @@ test('a merge leaves nothing on the hidden card, and every table that names a le
   const [views] = await pool.query("SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='VIEW'");
   assert.deepEqual(named.map(row => row.t).filter(table => !known.has(table) && !views.some(view => view.t === table)), []);
 });
+test('an account that registers an interest with somebody else\'s number writes nothing of theirs', { skip }, async () => {
+  const other = await signInCustomer(pool, app, { tenantId: T, id: 'sub-stranger', name: 'غريب', phone: '1066611055' });
+  const before = await one('SELECT name, email, phone, source, hidden FROM leads WHERE id=?', [L]);
+  await app.call('POST', '/api/me/register-interest', { session: other, body: { name: 'اسم مسروق', phone: before.phone, source: 'x' } });
+  assert.deepEqual({ ...(await one('SELECT name, email, phone, source, hidden FROM leads WHERE id=?', [L])) }, { ...before });
+});
+test('a client with no number learns it wherever it is learned, and one who has a number keeps it', { skip }, async () => {
+  const { fillClientPhone } = require('../../lib/clientIdentityCopies');
+  await pool.query("INSERT INTO leads (id, tenant_id, name, email, phone, source, status, branch, hidden, created_at) VALUES ('lead-np', ?, 'بلا رقم', '', NULL, 'messenger_inbound', 'converted', 'ONLINE_EGYPT', 0, NOW())", [T]);
+  await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, branch, lead_id, created_at) VALUES ('sub-np', ?, 'بلا رقم', NULL, 'ONLINE_EGYPT', 'lead-np', NOW())", [T]);
+  await require('../../lib/pageAudience').capturePhone(pool, { tenantId: T, leadId: 'lead-np', text: 'رقمي 01066611066' });
+  assert.equal(tail((await one("SELECT phone AS p FROM subscribers WHERE id='sub-np'")).p), '066611066');
+  assert.equal(tail((await one("SELECT phone AS p FROM leads WHERE id='lead-np'")).p), '066611066');
+  assert.equal(await fillClientPhone(pool, { tenantId: T, where: 'id=?', params: ['sub-np'], phone: '01066611067' }), null);
+  assert.equal(await fillClientPhone(pool, { tenantId: 'another', where: 'id=?', params: ['sub-np'], phone: '01066611067' }), null);
+});
