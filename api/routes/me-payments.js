@@ -20,6 +20,7 @@ const logger = require('../lib/logger').child({ module: 'me-payments-route' });
 const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
 const { requireAuth } = require('../middleware/auth');
+const { assertBranchCurrency } = require('../lib/branchCurrency');
 const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
 const { planEntries } = require('../lib/installmentMath');
 const { PLAN_ENTRY_MODE, entryDue } = require('../lib/planEntryPayment');
@@ -121,7 +122,9 @@ router.post('/api/me/installments/:planId/entries/:index/checkout', requireAuth,
       await conn.rollback(); transactionStarted = false;
       return res.status(404).json({ error: 'الخطة دي مش موجودة في حسابك', code: 'PLAN_NOT_FOUND' });
     }
+    if (plan.status === 'cancelled') throw Object.assign(new Error('خطة الأقساط دي اتقفلت — كلمنا على واتساب.'), { statusCode: 409, code: 'PLAN_CLOSED' });
     const due = entryDue(plan, index);
+    assertBranchCurrency(sub.branch, due.currency);
     if (!['EGP', 'SAR', 'USD'].includes(due.currency)) {
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'عملة الخطة مش مدعومة للدفع من الموقع — كلمنا على واتساب', code: 'PLAN_CURRENCY_UNSUPPORTED' });

@@ -19,6 +19,7 @@ const {
   crypto,
 } = require('./_shared');
 
+const { assertBranchCurrency } = require('../../lib/branchCurrency');
 const { paymentLinkState } = require('../../lib/paymentLinkSpent');
 
 const router = Router();
@@ -76,6 +77,7 @@ router.post('/api/admin/payment-links', requireAuth, requireAdminOrStaff, requir
     }
     const effectiveBranch = subscriber?.branch || scope.branch || defaultDigitalBranch(branch);
     const effectiveBranchId = subscriber?.branch_id || scope.branchId || branchIdForBranch(effectiveBranch);
+    assertBranchCurrency(effectiveBranch, currency);
     const id = uuidv4();
     const token = crypto.randomBytes(32).toString('hex');
     const safeExpiresDays = Math.min(90, Math.max(1, parseInt(expires_days, 10) || 7));

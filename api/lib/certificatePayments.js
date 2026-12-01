@@ -5,12 +5,14 @@ const { PENDING_SQL, priorPaidOf, setItemDates } = require('./certificateData');
 const { setClientEnglishName } = require('./clientEnglishName');
 const { getTenantSetting } = require('./tenantSettings');
 const { cairoDayOf, cairoToday } = require('./dates');
-const { basePriceForCurrency, certificateDue, certificateTypeCodes } = require('./certificatePricing');
+const { basePriceForCurrency, certificateDue, certificateTypeCodes, resolveCertificatePrice } = require('./certificatePricing');
 const { certificateKey, certificatePrices, setItemMoney } = require('./itemMoney');
 const { logClientEvent } = require('./clientHistory');
 const { withFreshCode } = require('./certificateCodes');
 const { certificateName, isEnglish } = require('./certificateEnglish');
 const { assertCertificateRequestDetails } = require('./certificateRequestDetails');
+const { isPoundsOnly } = require('./branchCurrency');
+const { egpOf, tenantRates } = require('./paymentEgp');
 const { trackOfCourse, trackRequestOf, ONE_PER_TRACK } = require('./trackCertificates');
 
 // What a certificate costs: the figure the desk typed (the dialog fills in the
@@ -26,6 +28,23 @@ async function certificatePrice(db, tenantId, { stated, type, currency, national
   if (Number(stated) > 0) return Number(stated);
   return basePriceForCurrency(await certificatePricing(db, tenantId), type, currency, nationality) || null;
 }
+
+/**
+ * The pound price of a Dokki client's certificate when their nationality prices it in riyals or dollars (1 Dec 2026, the owner): the list's figure at the tenant's rate, at
+ * this moment. Whoever opens the request writes it as the client's own price (freezeDokkiPrice), so a later rate moves nothing. Null: not Dokki, or priced in pounds already.
+ */
+async function dokkiForeignPrice(db, { tenantId, branch, type, nationality }) {
+  if (!isPoundsOnly(branch) || !['SAUDI_RESIDENT', 'INTERNATIONAL'].includes(String(nationality || '').toUpperCase())) return null;
+  const listed = resolveCertificatePrice({ type, nationality: String(nationality).toUpperCase(), pricingConfig: await certificatePricing(db, tenantId) });
+  if (!listed.price) return null;
+  const pounds = egpOf(listed.price, listed.currency, await tenantRates(tenantId, db));
+  if (pounds === null) {
+    throw Object.assign(new Error(`سعر صرف ${listed.currency === 'SAR' ? 'الريال' : 'الدولار'} مش متسجل في الإعدادات — سجّله الأول عشان سعر الشهادة يتحسب بالجنيه.`), { status: 409, statusCode: 409, code: 'CERTIFICATE_RATE_MISSING' });
+  }
+  return Math.round(pounds * 100) / 100;
+}
+const freezeDokkiPrice = (db, { tenantId, subscriberId, requestId, price }) => setItemMoney(db, { tenantId, subscriberId, itemKey: certificateKey(requestId), price });
+const branchOf = async (db, tenantId, subscriberId) => (await db.query('SELECT branch FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]))[0]?.[0]?.branch || null;
 
 function conflict(message) {
   const error = new Error(message);
@@ -112,7 +131,8 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
       // the English name (Latin, two words at least) and the course's two dates, checked as the desk's form says (lib/certificateRequestDetails.js)
       details = assertCertificateRequestDetails({ nameEn, startDate: payment.course_start_date, endDate: payment.course_end_date });
     }
-    const price = await certificatePrice(db, tenantId, { stated: payment.price, type: requestedType, currency, nationality }) || (isInstallment ? null : amount);
+    const converted = currency === 'EGP' ? await dokkiForeignPrice(db, { tenantId, branch: await branchOf(db, tenantId, payment.subscriber_id), type: requestedType, nationality }) : null;
+    const price = await certificatePrice(db, tenantId, { stated: Number(payment.price) > 0 ? payment.price : converted, type: requestedType, currency, nationality }) || (isInstallment ? null : amount);
     await withFreshCode(code => db.query(
       `INSERT INTO certificate_requests
          (id, certificate_code, subscriber_id, course_id, bundle_id, type, status, price, paid_amount, currency, note, tenant_id, requested_at, name_ar, name_en, nationality, course_start_date, course_end_date)
@@ -132,6 +152,7 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
         details?.endDate || null,
       ]
     ));
+    if (converted && price > 0) await freezeDokkiPrice(db, { tenantId, subscriberId: payment.subscriber_id, requestId, price });
     // The dates and the name typed in the payment are the client's (30 Nov 2026, lib/certificateData.js): kept on the request alone, no other screen showed them.
     await setItemDates(db, { tenantId, subscriberId: payment.subscriber_id, itemId: bundleId || courseId || requestId, start: details?.startDate, end: details?.endDate });
     if (nameEn && (!isEnglish(client?.name_en) || certificateName(payment.name_en))) {
@@ -223,7 +244,7 @@ async function setCertificatePrice(db, { tenantId, requestId, price, own = true,
  * A figure the screen sent that differs from it is a price change: recorded only by an account that may set a client's price (`canSetPrice`), refused with 409 for
  * anyone else — never taken silently. Returns { price, own, existing } — `own` when the sent figure is a change the caller must write with setCertificatePrice.
  */
-async function decideCertificatePrice(db, tenantId, { requestId = null, type, currency, nationality = null, stated = null, canSetPrice = false }) {
+async function decideCertificatePrice(db, tenantId, { requestId = null, subscriberId = null, type, currency, nationality = null, stated = null, canSetPrice = false }) {
   const pricing = await certificatePricing(db, tenantId);
   let request = null;
   if (requestId) {
@@ -232,7 +253,8 @@ async function decideCertificatePrice(db, tenantId, { requestId = null, type, cu
   }
   const agreed = request ? await certificatePrices(db, { tenantId, subscriberIds: [request.subscriber_id] }) : new Map();
   const shape = request ? { ...request, currency } : { type, currency, nationality, price: null };
-  const server = certificateDue(pricing, shape, request ? agreed.get(String(request.id)) : 0);
+  const converted = !request && currency === 'EGP' && subscriberId ? await dokkiForeignPrice(db, { tenantId, branch: await branchOf(db, tenantId, subscriberId), type, nationality }) : null;
+  const server = converted || certificateDue(pricing, shape, request ? agreed.get(String(request.id)) : 0);
   const sent = Number(stated) > 0 ? Number(stated) : 0;
   const existing = Boolean(request);
   if (!sent || Math.abs(sent - server) < 0.005) return { price: server || null, own: false, existing };
@@ -312,4 +334,4 @@ async function setCertificatePriorPaid(db, { tenantId, requestId, amount, actor 
   return result;
 }
 
-module.exports = { applyCertificatePayment, assertCertificateOrderStillOwed, certificateAsk, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, payCertificateOrder, setCertificatePriorPaid, setCertificatePrice, syncCertificateRequest };
+module.exports = { applyCertificatePayment, assertCertificateOrderStillOwed, certificateAsk, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, dokkiForeignPrice, freezeDokkiPrice, payCertificateOrder, setCertificatePriorPaid, setCertificatePrice, syncCertificateRequest };

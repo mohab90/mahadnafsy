@@ -25,7 +25,7 @@ const writeHint = (currency: Currency) => {
 };
 
 /** Server-owned location context; customer browsers never choose their own price currency. */
-export function useCurrency() {
+export function useCurrency(uid?: string | null) {
   const [currency, setCurrencyState] = useState<Currency>(readHint);
 
   useEffect(() => {
@@ -48,7 +48,8 @@ export function useCurrency() {
     };
     ask(0);
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
-  }, []);
+    // Asked again on sign-in: a Dokki client is priced in pounds wherever they are.
+  }, [uid]);
 
   // Kept for the existing context contract only. Customer pricing is
   // server-owned and cannot be overridden from browser UI or stored state.

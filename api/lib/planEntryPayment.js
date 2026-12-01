@@ -103,7 +103,9 @@ async function settlePlanEntry(conn, { tenantId, planId, index, subscriberId, pa
     courseIds.push(...rows.map(row => row.course_id));
   }
 
-  const target = openEntryFrom(plan, index);
+  // The course was moved or taken off the client and its plan closed (lib/planFollowsMoney.js) after this order was opened: the money is recorded, and opens nothing.
+  const closed = plan.status === 'cancelled';
+  const target = closed ? null : openEntryFrom(plan, index);
   let update = null;
   if (target !== null) {
     update = applyInstallmentPayment(plan, { index: target, paidAmount: Number(amount), paidDate: paidDay, paymentId });
@@ -118,7 +120,7 @@ async function settlePlanEntry(conn, { tenantId, planId, index, subscriberId, pa
   } else {
     logger.warn('instalment paid on a plan with nothing left open — recorded on the course only', { planId, index, paymentId });
   }
-  return { plan, update, courseExpected, payType, courseIds: [...new Set(courseIds)], index: target };
+  return { plan, update, courseExpected, payType, courseIds: [...new Set(courseIds)], index: target, closed };
 }
 
 /**
@@ -128,7 +130,7 @@ async function settlePlanEntry(conn, { tenantId, planId, index, subscriberId, pa
  */
 async function grantPlanEntryAccess(conn, { tenantId, settled, subscriberId, paymentId, amount, currency, source, actor }) {
   const { plan, courseExpected, courseIds } = settled;
-  if (!courseIds.length) return null;
+  if (settled.closed || !courseIds.length) return null;
   let access;
   try {
     access = await resolvePaymentAccess({
@@ -152,12 +154,21 @@ async function grantPlanEntryAccess(conn, { tenantId, settled, subscriberId, pay
   return access;
 }
 
+/** Before an order of one instalment is paid (card, receipt): its plan must not have been closed meanwhile. */
+async function assertPlanStillOpen(db, { tenantId, notes }) {
+  const entry = planEntryOf(notes);
+  if (!entry) return;
+  const [[plan]] = await db.query('SELECT status FROM installment_plans WHERE id=? AND tenant_id=? LIMIT 1', [entry.planId, tenantId]);
+  if (plan && plan.status !== 'cancelled') return;
+  throw Object.assign(new Error('خطة الأقساط دي اتقفلت — كلمنا على واتساب قبل ما تدفع.'), { status: 409, statusCode: 409, code: 'PLAN_CLOSED' });
+}
+
 /** A payments-row note for an instalment paid this way. */
 function planEntryNote(settled, requestedIndex) {
   const count = tryJsonArr(settled.plan.installment_amounts).length;
   const entry = settled.index === null ? requestedIndex : settled.index;
   const part = settled.update?.partial ? `جزء من القسط (الباقي ${settled.update.remaining}) — ` : '';
-  return `${part}قسط رقم ${entry + 1} من ${count} — خطة ${settled.plan.title || settled.plan.id} (دفعه العميل من حسابه)`;
+  return `${settled.closed ? 'الخطة اتقفلت قبل الدفع — محتاجة مراجعة الحسابات — ' : ''}${part}قسط رقم ${entry + 1} من ${count} — خطة ${settled.plan.title || settled.plan.id} (دفعه العميل من حسابه)`;
 }
 
-module.exports = { PLAN_ENTRY_MODE, planEntryOf, entryDue, openEntryFrom, settlePlanEntry, grantPlanEntryAccess, planEntryNote };
+module.exports = { assertPlanStillOpen, PLAN_ENTRY_MODE, planEntryOf, entryDue, openEntryFrom, settlePlanEntry, grantPlanEntryAccess, planEntryNote };

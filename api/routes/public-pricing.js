@@ -20,6 +20,7 @@ const { loadTierPrices, resolveAudience } = require('../lib/egyptianPricing');
 const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
 const { maskNationalId } = require('../lib/egyptianNationalId');
 const { resolveClientContext } = require('../lib/clientContext');
+const { contextForClient } = require('../lib/branchCurrency');
 const { WORLD_CURRENCY } = require('../lib/siteCurrency');
 const { DEFAULT_TENANT_ID } = require('../lib/tenantScope');
 const { CURRENCIES, loadPricingContext, priceItem, resolveEffectivePrice } = require('../lib/effectivePrice');
@@ -117,7 +118,8 @@ router.post('/api/public/price-quote', publicLimiter, optionalAuth, scalarFields
     const express = type === 'consultation' && String(req.body?.subtype || '').toLowerCase() === 'express';
     if (!['course', 'bundle', 'consultation'].includes(type) || (!itemId && !express)) return res.status(400).json({ error: 'itemType and itemId required' });
     // The currency checkout will charge in: the visitor's verified location.
-    const clientContext = await resolveClientContext(req);
+    const visitor = await resolveClientContext(req);
+    const clientContext = req.user?.uid ? await contextForClient(pool, visitor, { tenantId, subscriberId: (await resolveSubscriberRow(req, ['id']).catch(() => null))?.id, uid: req.user.uid, email: req.user.email }) : visitor;
     const asked = String(req.body?.currency || '').toUpperCase();
     const currency = clientContext.locationResolved ? clientContext.currency : (CURRENCIES.includes(asked) ? asked : WORLD_CURRENCY);
     // The express session: its own price, the rules aimed at its doctor or at all consultations.

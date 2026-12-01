@@ -4,9 +4,8 @@ import { Download, Plus, Settings, Users } from 'lucide-react';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import type { Bundle, Course, StaffMember, SubscriberItem } from '../../../../types';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
-import { clientCurrency, errorMessage, paymentAmountInEGP, subscriberBalance } from '../onlineClientsUtils';
+import { clientCurrency, errorMessage, subscriberBalance } from '../onlineClientsUtils';
 import { moneyItemsOf } from '../../../../lib/agreedPrice';
-import { isCollected } from '../../../../lib/money';
 import { downloadCsv } from '../../../../../shared/csv';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -84,11 +83,11 @@ export function ViewTabsBar({
   // half had it among the filters and the Dokki half in its menu.
   const exportRows = async () => {
     const rows = (await toExport()).map(s => {
-      // What was collected, and what is left by the same reckoning as the
-      // table: it summed refunded and pending rows as paid and took them off
-      // a stored total no screen shows.
-      const paid = (s.paymentHistory || []).filter(isCollected).reduce((a, p) => a + paymentAmountInEGP(p), 0);
-      const remaining = Math.round(subscriberBalance(s, courses, bundles).remainingEgp);
+      // What is paid and what is left, of the same items (courses and tracks) as the table: the paid
+      // column added certificates and books to it, and the remaining one did not.
+      const balance = subscriberBalance(s, courses, bundles);
+      const paid = Math.round(balance.paidEgp);
+      const remaining = Math.round(balance.remainingEgp);
       if (isDaqqiClientsTab) {
         const hInfo = housingMap.get(s.id);
         return [s.name, s.phone, s.email, s.branch || '', courseTitles(s), s.clientStatus || s.status || '', paid, remaining,

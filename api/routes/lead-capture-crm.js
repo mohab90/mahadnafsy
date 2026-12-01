@@ -24,6 +24,7 @@ const { hasRoom } = require('../lib/assignmentQuota');
 const { repTakesLead } = require('../lib/leadAssignmentPolicy');
 const { excludeArchiveSourcesSql } = require('../lib/leadArchive');
 const { resolveClientContext } = require('../lib/clientContext');
+const { assertBranchCurrency, branchOfClient, contextForClient } = require('../lib/branchCurrency');
 const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
 const { ensureSubscriberForOrder } = require('../lib/subscriberProvisioning');
 const { resolveAudience, storeNationalId } = require('../lib/egyptianPricing');
@@ -460,10 +461,14 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
         code: 'PHONE_REQUIRED',
       });
     }
-    const clientContext = await resolveClientContext(req);
-    if (!clientContext.locationResolved) {
+    // A Dokki client buys in pounds wherever they are (lib/branchCurrency.js). The number typed here is contact detail, not identity: it never gives anybody the pound
+    // prices, but an account with no client record yet that types a Dokki client's number is refused in another currency.
+    const visitor = await resolveClientContext(req);
+    if (!visitor.locationResolved) {
       return res.status(503).json({ error: 'Customer location could not be verified', code: 'LOCATION_UNAVAILABLE' });
     }
+    const clientContext = await contextForClient(pool, visitor, { tenantId, subscriberId: identity?.id, uid, email: accountEmail, phone: accountPhone });
+    if (!identity && clientContext.currency !== 'EGP') assertBranchCurrency(await branchOfClient(pool, { tenantId, phone: contactPhone }), clientContext.currency);
     conn = await pool.getConnection();
     const branch = clientContext.branch;
     const branchId = branchIdForBranch(branch);
@@ -549,6 +554,7 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
         return res.status(409).json({ error: 'الشهادة دي مدفوعة بالكامل أو عليها دفعة بتتراجع.', code: 'CERTIFICATE_NOTHING_OWED' });
       }
       const certificateCurrency = String(certificate.currency || '').toUpperCase();
+      if (clientContext.branch === 'DAQQI') assertBranchCurrency('DAQQI', certificateCurrency);
       if (certificateCurrency !== expectedCurrency) {
         return res.status(409).json({
           error: 'Certificate price currency does not match the verified customer location',
@@ -657,6 +663,7 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
     }
     if (paymentLink) {
       const linkCurrency = String(paymentLink.currency || '').toUpperCase();
+      if (clientContext.branch === 'DAQQI') assertBranchCurrency('DAQQI', linkCurrency);
       if (linkCurrency !== expectedCurrency) {
         return res.status(409).json({
           error: 'Payment link currency does not match the verified customer location',
@@ -881,7 +888,7 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
   } catch (e) {
     if (transactionStarted) await conn.rollback().catch(() => {});
     logger.error('[checkout-intent]', e.message);
-    res.status(e.status || 500).json({ error: e.status ? e.message : 'Could not create checkout order', ...(e.code === 'NATIONAL_ID_TAKEN' ? { code: e.code } : {}) });
+    res.status(e.status || 500).json({ error: e.status ? e.message : 'Could not create checkout order', ...(['NATIONAL_ID_TAKEN', 'DOKKI_POUNDS_ONLY'].includes(e.code) ? { code: e.code } : {}) });
   } finally {
     if (checkoutLock && conn) await conn.query('SELECT RELEASE_LOCK(?)', [checkoutLock]).catch(() => {});
     if (conn) conn.release();

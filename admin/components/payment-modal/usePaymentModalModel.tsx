@@ -14,6 +14,7 @@ import { mysqlAdmin } from '../../lib/mysqlapi';
 import { attributeNextPayment } from '../../lib/paymentAttribution';
 import { forgetReceipts, takeIncomeLabel, takeReceiptLabel } from '../../lib/lastReceipt';
 import type { DaqqiRound } from '../../types';
+import { toEgp } from '../../lib/money';
 import { boxesInCurrency, usePaymentBoxes } from '../../lib/paymentMethods';
 import { isDokkiCashBox, isDokkiVisa, needsOperationNumber } from '../../../shared/paymentMethods';
 import { useSitePrice } from '../../lib/useSitePrice';
@@ -298,7 +299,12 @@ export function usePaymentModalModel({
     if (currency === 'SAR') return Number(tiers.residentSAR) || 0;
     if (currency === 'USD') return Number(tiers.foreignUSD) || 0;
     // An open request carries its client's nationality; a new certificate takes the one the desk picked.
-    const nationality = d.certReqId ? certRequests.find(request => request.id === d.certReqId)?.nationality : d.certNationality.toLowerCase();
+    const nationality = d.certReqId ? certRequests.find(request => request.id === d.certReqId)?.nationality : (d.certNationality || money?.nationality || '').toLowerCase();
+    // Dokki is in pounds: a nationality priced in riyals or dollars is the list's figure at the rate, as the server reads it (api/lib/certificatePayments.js dokkiForeignPrice).
+    if (bookingBranch === 'DAQQI' && !d.certReqId && (nationality === 'saudi_resident' || nationality === 'international')) {
+      const foreign = nationality === 'saudi_resident' ? Number(tiers.residentSAR) : Number(tiers.foreignUSD);
+      if (foreign > 0) return Math.round(toEgp(foreign, nationality === 'saudi_resident' ? 'SAR' : 'USD') * 100) / 100;
+    }
     if (nationality === 'non_egyptian_egypt') return Number(tiers.residentEGP) || Number(tiers.egyptianEGP) || 0;
     return Number(tiers.egyptianEGP) || Number(tiers.residentEGP) || 0;
   };

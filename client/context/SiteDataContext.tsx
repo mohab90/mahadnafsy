@@ -137,7 +137,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const { authUser, logout, refreshAuth } = useAuth();
   const isAdmin = Boolean(authUser?.isAdmin);
   const { track } = useActivityLog(authUser, []);
-  const { currency, setCurrency } = useCurrency();
+  const { currency, setCurrency } = useCurrency(authUser?.uid);
   const { content, mergeContent } = useSiteContent(initial.content);
   // What only the dashboard shows is loaded when it asks (ensureStudentData), once, not by every page for every signed-in student. (The discount rules were
   // fetched on every page and read by none: the server prices with them.)

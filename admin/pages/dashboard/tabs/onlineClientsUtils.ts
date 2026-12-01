@@ -90,6 +90,7 @@ export const subscriberBalance = (subscriber: SubscriberItem, courses: Course[],
   return {
     items: items.length,
     remainingEgp: items.reduce((sum, item) => sum + toEgp(item.remaining, item.currency), 0),
+    paidEgp: items.reduce((sum, item) => sum + toEgp(item.paid, item.currency), 0),
     paidAnything: items.some(item => item.paid > 0),
   };
 };

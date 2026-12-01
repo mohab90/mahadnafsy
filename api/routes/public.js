@@ -27,6 +27,7 @@ const { optionalAuth, requireAuth, requireAdmin, requireAdminOrStaff, requireAny
 const { setOnlineUser } = require('../lib/onlineUsers');
 const { publicLimiter, contactLimiter } = require('../middleware/rateLimits');
 const { resolveClientContext, getClientIp, hashClientIp } = require('../lib/clientContext');
+const { contextForClient } = require('../lib/branchCurrency');
 const { itemBalances } = require('../lib/agreedPrice');
 const { answerOfRoute } = require('../lib/internalRoute');
 const { DEFAULT_TENANT_ID } = require('../lib/tenantScope');
@@ -53,7 +54,10 @@ const SALES_SUBJECTS = new Map([['courses', 'استفسار عن الدبلوم�
 // Community content is deliberately excluded until the legacy community tables
 // have explicit tenant ownership; returning it here would bypass SaaS isolation.
 router.get('/api/public/client-context', publicLimiter, optionalAuth, async (req, res) => {
-  const clientContext = await resolveClientContext(req);
+  const visitor = await resolveClientContext(req);
+  const clientContext = req.user?.uid
+    ? await contextForClient(pool, visitor, { tenantId: req.tenantId, subscriberId: (await resolveSubscriberRow(req, ['id']).catch(() => null))?.id, uid: req.user.uid, email: req.user.email }).catch(() => visitor)
+    : visitor;
   res.set('Cache-Control', 'private, no-store');
   res.set('Vary', 'CF-IPCountry, X-Vercel-IP-Country, CloudFront-Viewer-Country');
   if (!clientContext.locationResolved) {

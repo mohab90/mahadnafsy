@@ -15,12 +15,13 @@ const { getTenantSetting } = require('../lib/tenantSettings');
 const { basePriceForCurrency, certificateDue, certificateSource, certificateTypeCodes, resolveCertificatePrice } = require('../lib/certificatePricing');
 const { certificatePrices } = require('../lib/itemMoney');
 const { courseShareFor } = require('../lib/certificateCourseShare');
-const { certificateNameOf, certificatePrice, setCertificatePrice, setCertificatePriorPaid, syncCertificateRequest } = require('../lib/certificatePayments');
+const { certificateNameOf, certificatePrice, dokkiForeignPrice, freezeDokkiPrice, setCertificatePrice, setCertificatePriorPaid, syncCertificateRequest } = require('../lib/certificatePayments');
 const { trackOfCourse, trackRequestOf } = require('../lib/trackCertificates');
 const { withFreshCode } = require('../lib/certificateCodes');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { isString, isOneOf, validateBody } = require('../middleware/validate');
 const { resolveClientContext } = require('../lib/clientContext');
+const { assertBranchCurrency, isPoundsOnly } = require('../lib/branchCurrency');
 const { ANOTHER_REPS, isCertificateDataRep, repMayWrite, requireCertificateDataWriter } = require('../lib/certificateDataAccess');
 const { actorName, logClientEvent } = require('../lib/clientHistory');
 const { sanitize } = require('../lib/helpers');
@@ -697,7 +698,7 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
     }
     text('nameEn', 'name_en', 'الاسم بالإنجليزي');
     text('customName', 'custom_name', 'اسم الشهادة');
-    const [[holderNow]] = request.subscriber_id ? await conn.query('SELECT name_en, national_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [request.subscriber_id, req.tenantId]) : [[null]];
+    const [[holderNow]] = request.subscriber_id ? await conn.query('SELECT name_en, national_id, branch FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [request.subscriber_id, req.tenantId]) : [[null]];
     const typedId = String(b.idNumber ?? '').replace(/[\s-]/g, '');
     const newId = typedId && typedId !== String(holderNow?.national_id || request.id_number || '').replace(/[\s-]/g, '');
     if (newId) {
@@ -749,8 +750,16 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
     if (repriceFor !== undefined && priceTyped === undefined) {
       const pricing = await loadPricing(req.tenantId);
       const type = String(b.type !== undefined ? b.type : request.type).toUpperCase();
-      if (!linkedPayment) {
-        const resolved = resolveCertificatePrice({ type, nationality: repriceFor, pricingConfig: pricing });
+      const atDokki = isPoundsOnly(holderNow?.branch);
+      const pounds = await dokkiForeignPrice(conn, { tenantId: req.tenantId, branch: holderNow?.branch, type, nationality: repriceFor });
+      if (pounds && (!linkedPayment || String(request.currency || 'EGP').toUpperCase() === 'EGP')) {
+        changed.push('السعر'); // the client's own figure, so a later exchange rate leaves it
+        if (String(request.currency || 'EGP').toUpperCase() !== 'EGP') { sets.push('currency=?'); params.push('EGP'); changed.push('العملة'); }
+        priceTyped = pounds;
+      } else if (!linkedPayment) {
+        const resolved = atDokki
+          ? { price: basePriceForCurrency(pricing, type, 'EGP', repriceFor) || null, currency: 'EGP' }
+          : resolveCertificatePrice({ type, nationality: repriceFor, pricingConfig: pricing });
         if (resolved.price) {
           priceFromList = true; changed.push('السعر');
           if (resolved.currency && resolved.currency !== (request.currency || 'EGP')) { sets.push('currency=?'); params.push(resolved.currency); changed.push('العملة'); }
@@ -792,7 +801,7 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
   } catch (e) {
     await conn.rollback().catch(() => {});
     if (e?.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'فيه طلب شهادة مفتوح بنفس النوع والكورس للعميل ده' });
-    if (e?.code === 'NATIONAL_ID_TAKEN') return res.status(409).json({ error: e.message, code: e.code });
+    if (['NATIONAL_ID_TAKEN', 'CERTIFICATE_RATE_MISSING'].includes(e?.code)) return res.status(409).json({ error: e.message, code: e.code });
     logger.error('[certificate-details]', e.message);
     res.status(500).json({ error: 'Internal server error' });
   } finally { conn.release(); }
@@ -812,7 +821,7 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     if (nationality && !CERT_NATS.includes(nationality)) return res.status(400).json({ error: 'Invalid nationality' });
     // A request an employee opens (a sales rep, a collection officer, the Dokki desk) carries the client's name in English and the course's start and end dates (23 Nov 2026):
     // the English name typed here, else the one already on the client's file.
-    const [[holder]] = await pool.query('SELECT name_en, name_en_source FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
+    const [[holder]] = await pool.query('SELECT name_en, name_en_source, branch FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
     const details = checkCertificateRequestDetails({ nameEn: b.nameEn || holder?.name_en, startDate: b.courseStartDate, endDate: b.courseEndDate });
     if (!details.ok) return res.status(400).json({ error: details.error, code: details.code });
 
@@ -862,7 +871,12 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
       conn = null;
       return res.status(400).json({ error: 'price must be a non-negative number' });
     }
-    const resolved = resolveCertificatePrice({ type, nationality, pricingConfig });
+    const atDokki = isPoundsOnly(holder?.branch);
+    const inPounds = await dokkiForeignPrice(conn, { tenantId: req.tenantId, branch: holder?.branch, type, nationality });
+    if (b.currency) assertBranchCurrency(holder?.branch, b.currency);
+    const resolved = atDokki
+      ? { price: inPounds || basePriceForCurrency(pricingConfig, type, 'EGP', nationality) || null, currency: 'EGP' }
+      : resolveCertificatePrice({ type, nationality, pricingConfig });
     const finalPrice = suppliedPrice === null ? resolved.price : suppliedPrice;
     const finalCurrency = String(b.currency || resolved.currency || 'EGP').toUpperCase();
     if (!/^[A-Z]{3}$/.test(finalCurrency)) {
@@ -884,6 +898,7 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
         details.nameEn, b.nameEn ? 'staff' : holder?.name_en_source || null,
        nationality, b.idNumber || null, initialStatus, finalPrice, finalCurrency, b.note || null, req.tenantId, details.startDate, details.endDate]
     ));
+    if (inPounds && finalPrice > 0) await freezeDokkiPrice(conn, { tenantId: req.tenantId, subscriberId, requestId, price: finalPrice });
     // What the employee typed here is the client's (30 Nov 2026: a second spelling kept on the request alone was read by nobody, so it looked unsaved).
     await setItemDates(conn, { tenantId: req.tenantId, subscriberId, itemId: track || courseId, start: details.startDate, end: details.endDate, actor: actorName(req) });
     if (b.nameEn && details.nameEn !== holder?.name_en) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId, nameEn: details.nameEn });
@@ -903,6 +918,7 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
       try { await conn.rollback(); } catch {}
       conn.release();
     }
+    if (['CERTIFICATE_RATE_MISSING', 'DOKKI_POUNDS_ONLY'].includes(e?.code)) return res.status(e.statusCode).json({ error: e.message, code: e.code });
     logger.error('[certificate-create]', e.message);
     if (e?.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ error: 'An active certificate request already exists' });
@@ -1212,7 +1228,7 @@ async function certificateEligible(db, { tenantId, subscriberId, courseId, track
 router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
   try {
     const tenantId = req.tenantId || req.user?.tenant_id || 'tenant-default';
-    const sub = await resolveSubscriberRow(req, ['id', 'name']);
+    const sub = await resolveSubscriberRow(req, ['id', 'name', 'branch']);
     if (!sub) return res.status(403).json({ error: 'not_subscribed' });
     const b = req.body || {};
     const pricingConfig = await loadPricing(tenantId);
@@ -1237,10 +1253,13 @@ router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
     const clientContext = await resolveClientContext(req);
     // No country means price by nationality, and if that cannot price it either
     // the row lands PENDING for an admin — never a refusal.
-    const { price, currency, status } = resolveCertificatePrice({
-      type, nationality, countryCode: clientContext.countryCode, pricingConfig,
-    });
+    const inPounds = await dokkiForeignPrice(pool, { tenantId, branch: sub.branch, type, nationality });
+    const poundPrice = inPounds || basePriceForCurrency(pricingConfig, type, 'EGP', nationality) || null;
+    const { price, currency, status } = isPoundsOnly(sub.branch)
+      ? { price: poundPrice, currency: 'EGP', status: poundPrice ? 'PRICED' : 'PENDING' }
+      : resolveCertificatePrice({ type, nationality, countryCode: clientContext.countryCode, pricingConfig });
     const requestId = require('crypto').randomUUID();
+    if (inPounds) await freezeDokkiPrice(pool, { tenantId, subscriberId: sub.id, requestId, price: inPounds });
     await withFreshCode(code => pool.query(
       `INSERT INTO certificate_requests
          (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, name_en_source, nationality, id_number, status, price, currency, note, tenant_id, requested_at)
@@ -1256,6 +1275,7 @@ router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
     ));
     res.json({ ok: true, id: requestId, status: status.toLowerCase(), price, currency });
   } catch (e) {
+    if (e?.code === 'CERTIFICATE_RATE_MISSING') return res.status(409).json({ error: e.code, code: e.code, message: 'سعر الشهادة مش متاح دلوقتي — كلمنا على واتساب.' });
     logger.error('[route]', e.message);
     if (e?.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ error: 'certificate_request_exists' });

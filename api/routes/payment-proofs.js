@@ -41,7 +41,8 @@ const { getTenantSetting } = require('../lib/tenantSettings');
 const { consultationSettings, settleConsultationForOrder } = require('../lib/consultationRequests');
 const { classifyPaymentProof, paymentProofReviewStep } = require('../lib/paymentProofReview');
 const { orderPlan, planAccess } = require('../lib/orderPlan');
-const { planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('../lib/planEntryPayment');
+const { assertOrderCurrency } = require('../lib/branchCurrency');
+const { assertPlanStillOpen, planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('../lib/planEntryPayment');
 const { storeTransferScreenshot } = require('../lib/transferScreenshot');
 const { assertCertificateOrderStillOwed, payCertificateOrder } = require('../lib/certificatePayments');
 
@@ -99,7 +100,7 @@ router.post('/api/me/payment-proof', requireAuth, async (req, res) => {
     if (ownerEmail) { ownership.push('LOWER(TRIM(customer_email))=?'); ownershipParams.push(ownerEmail); }
     const [[order]] = await conn.query(
       `SELECT id, type, item_id, item_title, amount, currency, customer_name, customer_email,
-              customer_phone, status, subscriber_id, course_id, bundle_id, tenant_id, branch_id
+              customer_phone, status, subscriber_id, course_id, bundle_id, notes, tenant_id, branch_id
          FROM orders
         WHERE id=? AND tenant_id=? AND (${ownership.join(' OR ')}) LIMIT 1 FOR UPDATE`,
       [order_id, tenantId, ...ownershipParams]
@@ -117,6 +118,8 @@ router.post('/api/me/payment-proof', requireAuth, async (req, res) => {
       [order.id, tenantId]
     );
     await assertCertificateOrderStillOwed(conn, { tenantId, order });
+    await assertOrderCurrency(conn, { tenantId, order });
+    await assertPlanStillOpen(conn, { tenantId, notes: order.notes });
     if (existingProof) { await conn.rollback(); transactionStarted = false; return res.status(409).json({ error: 'A payment proof already exists for this order' }); }
 
     const sub = await ensureSubscriberForOrder(conn, {
@@ -172,7 +175,7 @@ router.post('/api/me/payment-proof', requireAuth, async (req, res) => {
     res.json({ ok: true, id, payment_intent_id: intent.id, payment_attempt_id: attemptId, status: 'PENDING', review_due_at: reviewDueAt.toISOString(), review_hours: review.slaHours });
   } catch (e) {
     if (transactionStarted) await conn.rollback().catch(() => {});
-    if (e.code === 'CERTIFICATE_AMOUNT_CHANGED') return res.status(409).json({ error: e.message, code: e.code });
+    if (['CERTIFICATE_AMOUNT_CHANGED', 'DOKKI_POUNDS_ONLY', 'PLAN_CLOSED'].includes(e.code)) return res.status(e.statusCode).json({ error: e.message, code: e.code });
     logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' });
   } finally {
     conn.release();

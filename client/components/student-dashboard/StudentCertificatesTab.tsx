@@ -99,6 +99,8 @@ export const CertificatesTab: React.FC<CertificatesTabProps> = ({
       const p = row.foreignUSD || 0;
       return p > 0 ? { price: p, currency: 'USD' } : null;
     }
+    // A Dokki client is priced in pounds; a foreign nationality's price is converted by the server when the request is made.
+    if (String(subscriber?.branch || '').toUpperCase() === 'DAQQI' && ['saudi_resident', 'international'].includes(extraCertNationality)) return null;
     const p = extraCertNationality === 'egyptian' ? row.egyptianEGP : row.residentEGP;
     return p > 0 ? { price: p, currency: 'EGP' } : null;
   };

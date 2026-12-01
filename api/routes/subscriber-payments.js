@@ -934,7 +934,7 @@ async function recordSubscriberPayment(req, res) {
         || await openCertificateRequest(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId, type: certType, currency: paymentCurrency });
       if (payingRequestId) certificateRequestId = payingRequestId;
       const decided = await decideCertificatePrice(conn, paymentTenantId, {
-        requestId: payingRequestId, type: String(certType || '').toUpperCase(), currency: paymentCurrency,
+        requestId: payingRequestId, subscriberId: subscriber_id, type: String(certType || '').toUpperCase(), currency: paymentCurrency,
         nationality: holder?.nationality || null, stated: courseExpected, canSetPrice: canSetClientPrice,
       });
       const certActor = req.staffRecord?.name || req.user?.name || req.user?.email || null;

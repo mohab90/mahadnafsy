@@ -5,6 +5,7 @@ const router = express.Router();
 const logger = require('../lib/logger').child({ module: 'payment-intents-route' });
 const { pool } = require('../lib/db');
 const { ensureSubscriberForOrder } = require('../lib/subscriberProvisioning');
+const { assertOrderCurrency } = require('../lib/branchCurrency');
 const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
 const { getOrCreatePaymentIntent } = require('../lib/paymentIntents');
 const { requireAuth } = require('../middleware/auth');
@@ -55,6 +56,7 @@ router.post('/api/me/payment-intents', requireAuth, publicLimiter, async (req, r
     if (String(order.status).toLowerCase() !== 'pending') {
       return await rollback(conn, res, 409, 'Order is not pending payment');
     }
+    await assertOrderCurrency(conn, { tenantId, order });
     const subscriber = await ensureSubscriberForOrder(conn, {
       tenantId, uid: req.user.uid, subscriberId: identity?.id || null, email: ownerEmail,
       name: order.customer_name, phone: order.customer_phone,

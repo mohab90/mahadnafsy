@@ -27,6 +27,7 @@ const { normalizePaymentBranch, normalizedOrderType } = require('./orderFields')
 const { orderPlan, planAccess } = require('./orderPlan');
 const { planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('./planEntryPayment');
 const { paymobCharge, chargeStillMatches } = require('./paymobGateway');
+const { isPoundsOnly } = require('./branchCurrency');
 const { payCertificateOrder } = require('./certificatePayments');
 const { trackPurchase } = require('./metaCapi');
 
@@ -174,6 +175,8 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
   // now covers — never the whole course for a 2nd instalment.
   const planEntry = planEntryOf(extra);
   let settledEntry = null;
+  // Money the card already took that a person has to look at: recorded all the same, and told to the accounts after the commit.
+  let review = null;
 
   // ── Atomic transaction: ensure subscriber + mark order paid + enroll + record payment ──
   const conn = await pool.getConnection();
@@ -212,6 +215,7 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
       || normalizePaymentBranch(extra?.branch)
       || 'ONLINE_EGYPT';
 
+    if (isPoundsOnly(sub?.branch) && String(order.currency || 'EGP').toUpperCase() !== 'EGP') review = `عميل الدقي دفع بالكارت بـ${order.currency} — الدقي بالجنيه بس`;
     // 1. Mark order paid
     await conn.query(
       "UPDATE orders SET status='paid', transaction_id=?, subscriber_id=COALESCE(subscriber_id,?), paid_at=COALESCE(paid_at,NOW()) WHERE id=? AND tenant_id=?",
@@ -224,6 +228,7 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
       });
       payCourseId = settledEntry.plan.course_id || null;
       payBundleId = settledEntry.plan.bundle_id || null;
+      if (settledEntry.closed) review = 'قسط اتدفع بالكارت بعد ما الكورس اتشال أو اتنقل وخطته اتقفلت';
     }
 
     // 2. Auto-enroll subscriber for course or bundle payments
@@ -330,9 +335,10 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
     );
     await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: order.amount });
     if (paymentType === 'CERTIFICATE' && sub?.id) {
-      await payCertificateOrder(conn, {
+      const tied = await payCertificateOrder(conn, {
         tenantId, requestId: order.item_id, subscriberId: sub.id, paymentId: payId, amount: order.amount, currency: order.currency || 'EGP', date: paidDay, captured: true,
       });
+      if (!tied) review = 'شهادة اتدفعت بالكارت والطلب بتاعها ماقبلش الفلوس (مدفوع بالكامل أو مش موجود أو بعملة تانية)';
     }
     if (settledEntry) {
       await grantPlanEntryAccess(conn, {
@@ -443,6 +449,12 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
     },
     tenantId,
   ).catch(() => {});
+
+  if (review) {
+    createNotification('payment', '⚠️ دفعة كارت محتاجة مراجعة الحسابات', `${review} — ${order.customer_name || 'عميل'} — ${order.amount} ${order.currency || 'EGP'}`,
+      { paymentId: payId, orderId: merchantOrderId, subscriberId: sub?.id || null, link: '/dashboard?tab=payments' }, tenantId)
+      .catch(error => logger.warn('[paymob] review notification failed', { paymentId: payId, error: error.message }));
+  }
 
   // Notify admin on new Paymob payment
   const adminPhone = process.env.ADMIN_WHATSAPP_PHONE;

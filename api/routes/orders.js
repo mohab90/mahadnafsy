@@ -208,15 +208,17 @@ router.post('/api/admin/orders', requireAuth, requireAdminOrStaff, requirePermis
     const id = o.id || uuidv4();
     const requestedBranch = o.branch || null;
     const scope = resolveFinancialScope(req, { requestedBranch, allowAssigned: true });
+    let holder = null;
     if (o.subscriber_id) {
       const [[subscriber]] = await pool.query(
-        `SELECT id, branch_id, assigned_sales_id, assigned_cs_id
+        `SELECT id, name, email, phone, branch_id, assigned_sales_id, assigned_cs_id
          FROM subscribers WHERE tenant_id=? AND id=? LIMIT 1`,
         [req.tenantId, o.subscriber_id]
       );
       if (!subscriber || !financialRecordMatches(scope, subscriber)) {
         return res.status(403).json({ error: 'Subscriber is outside your financial scope' });
       }
+      holder = subscriber;
     } else if (!['all', 'branch'].includes(scope.kind)) {
       return res.status(403).json({ error: 'Assigned staff must link the order to an assigned subscriber' });
     }
@@ -227,16 +229,17 @@ router.post('/api/admin/orders', requireAuth, requireAdminOrStaff, requirePermis
     }
     await pool.query(
       `INSERT INTO orders (id, subscriber_id, item_id, item_title, type, status, amount,
-         currency, payment_method, notes, staff_id, staff_name, tenant_id, branch_id, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-       ON DUPLICATE KEY UPDATE status=VALUES(status), notes=VALUES(notes), staff_id=VALUES(staff_id), staff_name=VALUES(staff_name), updated_at=CURRENT_TIMESTAMP`,
+         currency, payment_method, notes, staff_id, staff_name, tenant_id, branch_id, customer_name, customer_email, customer_phone, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())`,
       [id, o.subscriber_id || null, itemId, itemTitle, o.type || 'course',
        requestedStatus, amount, o.currency || 'EGP', o.payment_method || 'CARD',
        o.notes || null, o.staff_id || null, staffName, req.tenantId,
-       scope.branchId || o.branch_id || 'branch-other', o.created_at || new Date().toISOString()]
+       scope.branchId || o.branch_id || 'branch-other', holder?.name || o.customer_name || '', holder?.email || '', holder?.phone || null]
     );
     res.json({ ok: true, id });
   } catch (e) {
+    // A new order is a new row: an id already there — another customer's, a paid one, another institute's — was written over.
+    if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'رقم الطلب مستخدم — حدّث الصفحة وجرّب تاني', code: 'ORDER_ID_TAKEN' });
     logger.error('[route]', e.message);
     res.status(500).json({ error: 'Internal server error' });
   }

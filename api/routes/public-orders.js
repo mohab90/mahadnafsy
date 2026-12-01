@@ -14,6 +14,8 @@ const { getPaymentGatewaySettings, isPaymobActive } = require('../lib/saasSettin
 const { paymobLimiter, publicLimiter } = require('../middleware/rateLimits');
 const { branchIdForBranch } = require('../lib/branches');
 const { resolveClientContext } = require('../lib/clientContext');
+const { assertBranchCurrency, assertOrderCurrency, branchOfClient } = require('../lib/branchCurrency');
+const { assertPlanStillOpen } = require('../lib/planEntryPayment');
 const { DEFAULT_TENANT_ID, platformFallback } = require('../lib/tenantScope');
 const {
   PAYMOB_HMAC_FIELDS,
@@ -126,7 +128,7 @@ router.post('/api/payments/paymob-init', paymobLimiter, scalarFields('orderId', 
     // a second call here could ask Paymob for a different figure — and the
     // webhook would still credit the order in full.
     const [[reserved]] = await pool.query(
-      'SELECT id, type, item_id, amount, currency, charge_amount, charge_currency, charge_fx_rate FROM orders WHERE id=? AND tenant_id=? LIMIT 1',
+      'SELECT id, type, item_id, subscriber_id, customer_email, customer_phone, notes, amount, currency, charge_amount, charge_currency, charge_fx_rate FROM orders WHERE id=? AND tenant_id=? LIMIT 1',
       [orderId, req.tenantId || DEFAULT_TENANT_ID]);
     if (!reserved) return res.status(404).json({ error: 'الطلب مش موجود — احجز الأول' });
     const orderAmount = Number(reserved.amount);
@@ -134,6 +136,8 @@ router.post('/api/payments/paymob-init', paymobLimiter, scalarFields('orderId', 
       return res.status(409).json({ error: 'الطلب مالوش مبلغ صالح', code: 'INVALID_ORDER_AMOUNT' });
     }
     await assertCertificateOrderStillOwed(pool, { tenantId: req.tenantId || DEFAULT_TENANT_ID, order: reserved });
+    await assertOrderCurrency(pool, { tenantId: req.tenantId || DEFAULT_TENANT_ID, order: reserved });
+    await assertPlanStillOpen(pool, { tenantId: req.tenantId || DEFAULT_TENANT_ID, notes: reserved.notes });
     const charge = await paymobCharge(orderId, req.tenantId || DEFAULT_TENANT_ID, {
       ...reserved, currency: reserved.currency || requestedCurrency,
     });
@@ -226,7 +230,7 @@ router.post('/api/payments/paymob-init', paymobLimiter, scalarFields('orderId', 
     });
   } catch (e) {
     logger.warn('[paymob-init]', e.message);
-    if (e.code === 'CERTIFICATE_AMOUNT_CHANGED') return res.status(409).json({ error: e.message, code: e.code });
+    if (['CERTIFICATE_AMOUNT_CHANGED', 'DOKKI_POUNDS_ONLY', 'PLAN_CLOSED'].includes(e.code)) return res.status(e.statusCode).json({ error: e.message, code: e.code });
     if (isDatabaseUnavailableError(e)) return gatewayUnavailable(res, 'payment_config_unavailable');
     res.status(502).json({ ok: false, error: 'تعذر بدء الدفع الإلكتروني حاليا.', detail: e.message });
   }
@@ -274,6 +278,9 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
     const orderCurrency = String(currency || 'EGP').trim().toUpperCase();
     if (!['EGP', 'SAR', 'USD'].includes(orderCurrency)) {
       return res.status(400).json({ error: 'العملة غير مدعومة', code: 'INVALID_CURRENCY' });
+    }
+    if (orderCurrency !== 'EGP') {
+      for (const who of [{ email: customerEmail }, { phone: customerPhone }]) assertBranchCurrency(await branchOfClient(pool, { tenantId: req.tenantId || DEFAULT_TENANT_ID, ...who }), orderCurrency);
     }
     // A course or path is sold in the currency of the visitor's country (lib/siteCurrency.js), the way checkout-intent charges it —
     // not in whichever of the three the request names. The standalone page keeps its own choice: there the customer names the amount.
@@ -376,6 +383,7 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
     res.json({ ok: true });
   } catch (e) {
     if (conn) await conn.rollback().catch(() => {});
+    if (e.code === 'DOKKI_POUNDS_ONLY') return res.status(400).json({ error: e.message, code: e.code });
     logger.error('[orders/reserve]', e.message);
     if (isDatabaseUnavailableError(e)) return gatewayUnavailable(res, 'payment_config_unavailable');
     res.status(500).json({ error: 'Internal server error' });
