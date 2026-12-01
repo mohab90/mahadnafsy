@@ -3,6 +3,7 @@ import { Edit2 } from 'lucide-react';
 
 import type { BranchType, Bundle, Course, LeadItem, StaffMember, SubscriberItem } from '../../types';
 import { branchLabels, statusLabels } from './constants';
+import { IDENTITY_LOCKED_TEXT, useCanEditClientIdentity } from '../../lib/clientIdentity';
 import { UnifiedClientCredentialsSection } from './UnifiedClientCredentialsSection';
 
 type StatusMessage = { type: 'success' | 'error'; text: string };
@@ -99,6 +100,9 @@ export function UnifiedClientEditTab({
   createAccLoading,
   setCreateAccLoading,
 }: UnifiedClientEditTabProps) {
+  const canEditIdentity = useCanEditClientIdentity();
+  const lockedProps = { readOnly: !canEditIdentity, title: canEditIdentity ? undefined : IDENTITY_LOCKED_TEXT };
+  const identityInput = `w-full border border-gray-200 rounded-lg px-3 py-2 text-sm ${canEditIdentity ? '' : 'cursor-not-allowed bg-gray-50 text-gray-500'}`;
   return (
     <div id="section-edit" className="space-y-4">
       <div className="flex items-center gap-3 mb-4">
@@ -111,11 +115,12 @@ export function UnifiedClientEditTab({
       {isSub ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div><label className="text-xs text-gray-600 mb-1 block">الاسم</label>
-            <input value={subDraft.name} onChange={e => setSubDraft({ ...subDraft, name: e.target.value })} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" /></div>
+            <input {...lockedProps} value={subDraft.name} onChange={e => setSubDraft({ ...subDraft, name: e.target.value })} className={identityInput} />
+            {!canEditIdentity && <p className="text-[10px] text-gray-400 mt-0.5">الاسم والرقم والرقم التاني: {IDENTITY_LOCKED_TEXT}.</p>}</div>
           <div><label className="text-xs text-gray-600 mb-1 block">الهاتف</label>
-            <input value={subDraft.phone} onChange={e => setSubDraft({ ...subDraft, phone: e.target.value })} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" /></div>
+            <input {...lockedProps} value={subDraft.phone} onChange={e => setSubDraft({ ...subDraft, phone: e.target.value })} className={identityInput} /></div>
           <div><label className="text-xs text-gray-600 mb-1 block">هاتف تاني للعميل (اختياري)</label>
-            <input value={subDraft.phone2} onChange={e => setSubDraft({ ...subDraft, phone2: e.target.value })} dir="ltr" placeholder="01XXXXXXXXX" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
+            <input {...lockedProps} value={subDraft.phone2} onChange={e => setSubDraft({ ...subDraft, phone2: e.target.value })} dir="ltr" placeholder="01XXXXXXXXX" className={identityInput} />
             <p className="text-[10px] text-gray-400 mt-0.5">بيتدوّر بيه زي الأول، ومينفعش يتسجّل لعميل تاني.</p></div>
           <div><label className="text-xs text-gray-600 mb-1 block">البريد الإلكتروني</label>
             <input value={subDraft.email} onChange={e => setSubDraft({ ...subDraft, email: e.target.value })} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />

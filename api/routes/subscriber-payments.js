@@ -1,5 +1,6 @@
 'use strict';
 const { signerName } = require('../lib/staffNames');
+const { canEditClientIdentity } = require('../lib/clientIdentityRight');
 const { assertBranchCurrency } = require('../lib/branchCurrency');
 const logger = require('../lib/logger');
 const { createHash } = require('node:crypto');
@@ -587,10 +588,12 @@ async function recordSubscriberPayment(req, res) {
     // every booking that names a tier, and the Arabic triple name is required.
     let bookingIdentity = null;
     const bookingClient = req.body.client || payment.client;
+    // Whose name it is: an existing client's is customer service's and the administration's to change (lib/clientIdentityRight.js).
+    const nameLocked = !createFromLead && !createFromDraft && !canEditClientIdentity(req);
     if (priceTier || bookingClient) {
       // The client's nationality decides which ID is asked for, not the price (lib/bookingIdentity.js nationalIdIsEgyptian).
       const [[holder]] = subscriber_id ? await pool.query('SELECT nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriber_id, req.tenantId]) : [[null]];
-      const checked = validateBookingIdentity(bookingClient, { egyptian: nationalIdIsEgyptian({ nationality: holder?.nationality, priceTier }) });
+      const checked = validateBookingIdentity(bookingClient, { egyptian: nationalIdIsEgyptian({ nationality: holder?.nationality, priceTier }), nameLocked });
       if (!checked.ok) return res.status(400).json({ error: checked.error, code: checked.code });
       bookingIdentity = checked.identity;
     }
@@ -910,8 +913,10 @@ async function recordSubscriberPayment(req, res) {
         subscriberId: subscriber_id,
         identity: bookingIdentity,
         nationality: TIER_NATIONALITY[priceTier] || null,
+        // a client opened by somebody else meanwhile (the lead's race above) is an existing one
+        nameLocked: nameLocked || (!createFromLead && !createFromDraft && !canEditClientIdentity(req)),
       });
-      subRow.name = bookingIdentity.nameAr;
+      if (canEditClientIdentity(req) || createFromLead || createFromDraft) subRow.name = bookingIdentity.nameAr || subRow.name;
     }
     // «ليه عند حجز شهادة جديدة مش بيظهر اوبشن الشهادات لغير المصريين المقيمين في مصر»: the certificate is priced by the CLIENT's
     // nationality (lib/certificatePayments.js), and the desk had no way to say a client is a non-Egyptian living in Egypt. The booking

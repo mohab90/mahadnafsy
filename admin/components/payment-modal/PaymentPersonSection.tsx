@@ -1,6 +1,7 @@
 // «0» and «7»: who the payment is for — picked when the screen did not start from them, typed in for a new client,
 // their real Arabic and English names and their numbers confirmed, the lead's branch, and their seat in a Dokki round.
 import { latinDigits } from '../../../shared/latinDigits';
+import { IDENTITY_LOCKED_TEXT } from '../../lib/clientIdentity';
 import { Home } from 'lucide-react';
 import { Modal } from '../../../shared/ui/Modal';
 import { DaqqiRoundPicker } from '../../pages/dashboard/tabs/daqqi/DaqqiRoundPicker';
@@ -13,7 +14,7 @@ import type { PaymentModalModel } from './usePaymentModalModel';
 
 export function PaymentPersonSection({ m }: { m: PaymentModalModel }) {
   const {
-    mode, subject, onClose, branchOptions, subjectOptions, subjectSearch, onSubjectChange, courses, bundles, d, set,
+    mode, nameLocked, subject, onClose, branchOptions, subjectOptions, subjectSearch, onSubjectChange, courses, bundles, d, set,
     housingOpen, setHousingOpen, personName, setPhoneNow, setPhone2Now, personPhone, personPhone2, tierBooking,
     housingRounds, canHouse, housingRound, noteField, egyptianId,
   } = m;
@@ -117,11 +118,11 @@ export function PaymentPersonSection({ m }: { m: PaymentModalModel }) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {mode !== 'new' && (
               <label className="block">
-                <span className="mb-1 block text-xs font-bold text-gray-700">الاسم بالعربي (ثلاثي) <span className="text-red-500">*</span></span>
-                <input type="text" value={d.nameAr || ''} placeholder="مثال: أحمد محمد علي"
+                <span className="mb-1 block text-xs font-bold text-gray-700">الاسم بالعربي (ثلاثي) {nameLocked ? <span className="font-normal text-gray-400">— {IDENTITY_LOCKED_TEXT}</span> : <span className="text-red-500">*</span>}</span>
+                <input type="text" value={nameLocked ? (subject.name || '') : (d.nameAr || '')} placeholder="مثال: أحمد محمد علي" readOnly={nameLocked}
                   onChange={e => set({ nameAr: e.target.value })}
-                  className={`w-full rounded-xl border-2 px-3 py-2 text-sm font-semibold ${arabicNameProblem(d.nameAr) ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white'}`} />
-                {d.nameAr && arabicNameProblem(d.nameAr) && <span className="mt-1 block text-[11px] text-red-600">{arabicNameProblem(d.nameAr)}</span>}
+                  className={`w-full rounded-xl border-2 px-3 py-2 text-sm font-semibold ${nameLocked ? 'cursor-not-allowed border-gray-200 bg-gray-50 text-gray-500' : arabicNameProblem(d.nameAr) ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white'}`} />
+                {!nameLocked && d.nameAr && arabicNameProblem(d.nameAr) && <span className="mt-1 block text-[11px] text-red-600">{arabicNameProblem(d.nameAr)}</span>}
               </label>
             )}
             {mode === 'new' && d.name && arabicNameProblem(d.nameAr || d.name) && (

@@ -3,6 +3,7 @@
 // PaymentModal.tsx draws it; the sections beside this file (PaymentItemSection, PaymentExtrasSection,
 // PaymentPersonSection) draw their parts of it from the same model.
 import { useEffect, useState } from 'react';
+import { useCanEditClientIdentity } from '../../lib/clientIdentity';
 import { arabicReason } from '../../lib/apiErrorText';
 import { attachPhotosToNextPayment, fetchClientPhotoLinks, photoNeeds, uploadClientPhoto, useDriveConfigured, type PhotoKind, type PhotoLinks, type PhotoLinksOnFile } from '../../lib/drivePhotos';
 import { useCrmData, useStaticData } from '../../context/siteDataSlices';
@@ -328,8 +329,11 @@ export function usePaymentModalModel({
     : '';
   // The client's nationality decides which ID is asked for, not the price (lib/bookingIdentity.ts).
   const egyptianId = nationalIdIsEgyptian({ nationality: subject.nationality, priceTier: chosenTier?.key });
+  // An existing client's name is not a rep's to change (lib/clientIdentity.ts): shown as it is, never asked for, never a reason to refuse the booking.
+  const canEditIdentity = useCanEditClientIdentity();
+  const nameLocked = mode === 'subscriber' && !canEditIdentity;
   const identityProblem = tierBooking && d.courseId
-    ? (arabicNameProblem(d.nameAr) || englishNameProblem(d.nameEn) || nationalIdProblem(d.nationalId, egyptianId)
+    ? ((nameLocked ? '' : arabicNameProblem(d.nameAr)) || englishNameProblem(d.nameEn) || nationalIdProblem(d.nationalId, egyptianId)
       || (d.phoneConfirmed ? '' : 'أكّد رقم التليفون مع العميل'))
     : '';
   // A certificate is paid as one of the catalogue's types or on a request
@@ -517,7 +521,7 @@ export function usePaymentModalModel({
   const extraOptions = d.paymentType === 'carneh' ? extraItems.carnets : d.paymentType === 'book' ? extraItems.books : [];
 
   return {
-    mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, certificateDetailsProblem, extraCertificate, photoNeed, photoMissing, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, ownPrice, priceReasonMissing, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
+    nameLocked, mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, certificateDetailsProblem, extraCertificate, photoNeed, photoMissing, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, ownPrice, priceReasonMissing, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
   };
 }
 

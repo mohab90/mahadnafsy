@@ -3,6 +3,7 @@ import { Mail, MessageCircle, Phone, UserRoundPen } from 'lucide-react';
 import { Modal } from '../../../../shared/ui/Modal';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useSiteData } from '../../../context/SiteDataContext';
+import { useCanEditClientIdentity } from '../../../lib/clientIdentity';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../../constants/permissions';
 import { toDialable } from '../../../lib/whatsappLink';
 import { openWhatsAppBubble } from '../../../lib/whatsappBubbleBus';
@@ -28,7 +29,8 @@ export function TicketContactButtons({ ticketId, subscriberId, personName, phone
   onError: (text: string) => void;
 }) {
   const { isAdmin, currentStaff } = useSiteData();
-  const canEditClient = isAdmin || (currentStaff ? hasPermission(currentStaff as unknown as { role: RoleKey; permissions?: PermissionKey[] }, 'manage_subscribers') : false);
+  const canEditIdentity = useCanEditClientIdentity();
+  const canEditClient = canEditIdentity && (isAdmin || (currentStaff ? hasPermission(currentStaff as unknown as { role: RoleKey; permissions?: PermissionKey[] }, 'manage_subscribers') : false));
   const [channel, setChannel] = useState<Channel | null>(null);
   const [saving, setSaving] = useState(false);
   // The number typed here when the file has none.

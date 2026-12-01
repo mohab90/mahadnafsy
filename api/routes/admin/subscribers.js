@@ -1,5 +1,6 @@
 'use strict';
 const { signerName } = require('../../lib/staffNames');
+const { IDENTITY_LOCKED, canEditClientIdentity, changesIdentity } = require('../../lib/clientIdentityRight');
 const { loadHoldings, loadCertificateRequests, loadPayments, loadCompletions } = require('../../lib/clientView');
 const { withOwned, takeOwned } = require('../../lib/crmColumns');
 const { completeForBranch, toIdentity, phoneProblem } = require('../../lib/phoneNumber');
@@ -721,6 +722,16 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
       }
       for (const key of ['paymentHistory', 'extraCertificateRequests', 'certificates', 'lectureProgress', 'enrolledCourseIds', 'courseAccess']) {
         delete crmData[key];
+      }
+    }
+    // An existing client's name and numbers are customer service's and the administration's (lib/clientIdentityRight.js): sent different by anyone else, the save is refused;
+    // sent the same, or not sent, what is on file stays and the rest of the save goes on.
+    if (!canEditClientIdentity(req)) {
+      const [[held]] = await conn.query('SELECT name, phone, phone2, branch FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [id, tenantId]);
+      if (held) {
+        const second = hasPhone2 && (!partial || onlyFields.has('phone2')) ? s.phone2 : undefined;
+        if (changesIdentity(held, { name, phone, phone2: second })) return res.status(IDENTITY_LOCKED.status).json(IDENTITY_LOCKED.body);
+        name = held.name; phone = held.phone;
       }
     }
     // Courses move only when the save is about courses — and names them. A save that carried no list (a name, a note, an access mode alone) was read as «no courses»

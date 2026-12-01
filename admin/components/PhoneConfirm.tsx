@@ -3,6 +3,7 @@ import { Pencil, Plus } from 'lucide-react';
 import { latinDigits } from '../../shared/latinDigits';
 import { arabicReason } from '../lib/apiErrorText';
 import { mysqlAdmin } from '../lib/mysqlapi';
+import { useCanEditClientIdentity } from '../lib/clientIdentity';
 
 // «أكّدت رقم التليفون مع العميل … محتاجين يبقى فى امكانية تعديل الرقم او اضافة رقم اخر».
 // The confirmation line of a booking, with the two things a desk needs when the client
@@ -21,6 +22,8 @@ interface Props {
 }
 
 export const PhoneConfirm: React.FC<Props> = ({ confirmed, onConfirmed, phone, phone2, saveFor, onChange }) => {
+  // An existing client's numbers are customer service's and the administration's to change: no button for anyone else, the confirmation stays.
+  const canEdit = useCanEditClientIdentity() || !saveFor;
   const [open, setOpen] = useState(false);
   const [first, setFirst] = useState(phone);
   const [second, setSecond] = useState(phone2);
@@ -59,10 +62,10 @@ export const PhoneConfirm: React.FC<Props> = ({ confirmed, onConfirmed, phone, p
             {phone2 && <span dir="ltr" className="mr-1 font-mono text-gray-600">/ {phone2}</span>}
           </span>
         </label>
-        <button type="button" onClick={() => { setFirst(phone); setSecond(phone2); setOpen(o => !o); }}
+        {canEdit && <button type="button" onClick={() => { setFirst(phone); setSecond(phone2); setOpen(o => !o); }}
           className="flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-gray-50">
           {phone2 ? <Pencil size={12} /> : <Plus size={12} />} {phone2 ? 'تعديل الأرقام' : 'تعديل / رقم تاني'}
-        </button>
+        </button>}
       </div>
       {open && (
         <div className="mt-2 grid gap-2 sm:grid-cols-2">

@@ -96,10 +96,11 @@ function nationalIdIsEgyptian({ nationality = null, priceTier = null } = {}) {
  * Validate `client` from a booking: {nameAr, nameEn, nationalId, phoneConfirmed}.
  * @returns {{ok:true, identity:object}|{ok:false, error:string, code:string}}
  */
-function validateBookingIdentity(client, { egyptian = true } = {}) {
+function validateBookingIdentity(client, { egyptian = true, nameLocked = false } = {}) {
   const input = client && typeof client === 'object' ? client : {};
   const ar = checkArabicName(input.nameAr);
-  if (!ar.ok) return { ok: false, error: ar.error, code: 'NAME_AR_REQUIRED' };
+  // An existing client's name is not this employee's to change (lib/clientIdentityRight.js): a name that will not do is left out, it does not stop the booking.
+  if (!ar.ok && !nameLocked) return { ok: false, error: ar.error, code: 'NAME_AR_REQUIRED' };
   const en = checkEnglishName(input.nameEn);
   if (!en.ok) return { ok: false, error: en.error, code: 'NAME_EN_INVALID' };
   const nid = checkNationalId(input.nationalId, { egyptian });
@@ -107,7 +108,7 @@ function validateBookingIdentity(client, { egyptian = true } = {}) {
   if (input.phoneConfirmed !== true) {
     return { ok: false, error: 'أكّد رقم التليفون مع العميل قبل الحجز', code: 'PHONE_NOT_CONFIRMED' };
   }
-  return { ok: true, identity: { nameAr: ar.value, nameEn: en.value, nationalId: nid.value } };
+  return { ok: true, identity: { nameAr: ar.ok ? ar.value : null, nameEn: en.value, nationalId: nid.value } };
 }
 
 /**
@@ -115,7 +116,7 @@ function validateBookingIdentity(client, { egyptian = true } = {}) {
  * national ID already on another client stops the booking: two people do not
  * share one, so it is the same person twice or a typo.
  */
-async function applyBookingIdentity(conn, { tenantId, subscriberId, identity, nationality = null }) {
+async function applyBookingIdentity(conn, { tenantId, subscriberId, identity, nationality = null, nameLocked = false }) {
   if (identity.nationalId) {
     const [[other]] = await conn.query(
       `SELECT id, client_code, name FROM subscribers
@@ -129,10 +130,10 @@ async function applyBookingIdentity(conn, { tenantId, subscriberId, identity, na
   }
   await conn.query(
     `UPDATE subscribers
-        SET name=?, name_ar=?, name_en=COALESCE(?, name_en), national_id=COALESCE(?, national_id),
+        SET name=IF(?, name, COALESCE(?, name)), name_ar=COALESCE(?, name_ar), name_en=COALESCE(?, name_en), national_id=COALESCE(?, national_id),
             nationality=COALESCE(?, nationality)
       WHERE id=? AND tenant_id=?`,
-    [identity.nameAr, identity.nameAr, identity.nameEn, identity.nationalId, nationality, subscriberId, tenantId]);
+    [nameLocked ? 1 : 0, identity.nameAr, identity.nameAr, identity.nameEn, identity.nationalId, nationality, subscriberId, tenantId]);
   if (identity.nameEn) await setClientEnglishName(conn, { tenantId, subscriberId, nameEn: identity.nameEn });
 }
 
