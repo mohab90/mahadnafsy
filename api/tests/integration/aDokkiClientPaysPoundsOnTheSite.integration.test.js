@@ -168,3 +168,16 @@ test('a new order on the administration\'s route never writes over an order', { 
   assert.equal((await one("SELECT status FROM orders WHERE id='o-gone'")).status.toLowerCase(), 'paid');
   assert.equal((await add('o-fresh')).status, 200, 'and one that is new is written (it answered 500)');
 });
+
+test('the old foreign requests of Dokki: listed first, then in pounds with the price fixed; one with money on it is left', { skip }, async () => {
+  await pool.query("INSERT INTO certificate_requests (id, certificate_code, subscriber_id, type, status, price, paid_amount, currency, nationality, tenant_id, requested_at) VALUES ('cr-old-1','OLD1','sub-dp','AIN_SHAMS','PRICED',200,0,'SAR','SAUDI_RESIDENT',?,NOW()),('cr-old-2','OLD2','sub-dp','AIN_SHAMS','PRICED',200,50,'SAR','SAUDI_RESIDENT',?,NOW())", [T, T]);
+  const tool = (...extra) => require('node:child_process').spawnSync(process.execPath, [require('node:path').join(__dirname, '..', '..', 'tools', 'dokki-foreign-certificates.cjs'), T, ...extra], { env: process.env, encoding: 'utf8', cwd: require('node:os').tmpdir() });
+  const dry = tool();
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.ok(/CONVERT.*cr-old-1.*2600 EGP/.test(dry.stdout) && /PERSON.*cr-old-2/.test(dry.stdout), dry.stdout);
+  assert.equal((await one("SELECT currency FROM certificate_requests WHERE id='cr-old-1'")).currency, 'SAR');
+  assert.equal(tool('--apply').status, 0);
+  const row = await one("SELECT currency, price FROM certificate_requests WHERE id='cr-old-1'");
+  assert.deepEqual([row.currency, Number(row.price)], ['EGP', 2600]);
+  assert.equal((await one("SELECT currency FROM certificate_requests WHERE id='cr-old-2'")).currency, 'SAR');
+});

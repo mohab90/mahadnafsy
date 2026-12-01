@@ -37,7 +37,7 @@ const within = (promise, ms) => new Promise(resolve => {
 const REFRESH_DELAY_MS = 1000;
 const CHUNK = 500;
 // Raised whenever clientFacts (lib/staffClientsView.js) keeps something new or reads a rule differently: every client is worked out again.
-const FACTS_VERSION = 4;
+const FACTS_VERSION = 5;
 
 // CONCAT_WS skips a NULL, so a value moved between two adjacent nullable columns (course_id to bundle_id, assigned_cs_id to assigned_sales_id) hashed the same:
 // the hash also takes a mask of which columns are NULL (cheap integer arithmetic; casting every column to text cost half as much again).
@@ -53,6 +53,10 @@ const CHILDREN = [
   ['client_item_money', 'item_key, agreed_price, prior_paid', '1=1'],
   ['subscriber_course_branches', 'item_key, branch', '1=1'],
   ['course_completions', 'id, course_id, status', 'deleted_at IS NULL'],
+  // The contacts a person made, on the client or on the lead they were (lib/clientContacts.js): the next contact a list filters by is the newest one's.
+  [`(SELECT tenant_id, subscriber_id, id, date, next_follow_up FROM communications WHERE direction='OUT' AND staff_id IS NOT NULL AND subscriber_id IS NOT NULL
+     UNION ALL SELECT cm.tenant_id, sl.id, cm.id, cm.date, cm.next_follow_up FROM communications cm JOIN subscribers sl ON sl.lead_id = cm.lead_id AND sl.tenant_id = cm.tenant_id
+      WHERE cm.direction='OUT' AND cm.staff_id IS NOT NULL) contacts`, 'id, `date`, next_follow_up', '1=1'],
 ];
 // with what decides whose list a client is in (the rep, their lead): a change moves the version the lists hold the scope by
 const CLIENT_COLUMNS = 's.crm_json, s.client_status, s.market, s.branch, s.is_active, s.name, s.phone, s.email, s.client_code, s.created_at, s.assigned_cs_id, s.assigned_sales_id, s.lead_id';

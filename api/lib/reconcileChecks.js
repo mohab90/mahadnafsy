@@ -200,33 +200,13 @@ const CHECKS = [
     // alert exactly the attention it exists to buy. An archived lead is still a
     // CRM projection — the person is known to the business, just not in the
     // active queue — so it settles this check.
-    // The phone comparison costs about nine seconds: REGEXP_REPLACE on the
-    // stored column cannot use an index, so it scans. Splitting the OR into
-    // separate NOT EXISTS clauses, hoping the cheap email tests would filter
-    // first, measured the same — the optimiser reaches the regexp either way.
-    //
-    // Kept as it is. This runs once a day on a background timer against a
-    // server that idles at zero load, and the alternative is a check that is
-    // two-thirds wrong. If it ever needs to be fast, the shape that works is
-    // the one routes/registrations.js uses: load the identifiers once and
-    // match them in memory, which needs the runner to accept a function here
-    // rather than a SQL string.
     sql: `SELECT COUNT(*) AS n FROM users u
           WHERE LOWER(COALESCE(u.role,'user'))='user' AND u.is_active=1
-            AND NOT EXISTS (
-              SELECT 1 FROM subscribers s
-               WHERE s.tenant_id=u.tenant_id
-                 AND (LOWER(TRIM(s.email))=LOWER(TRIM(u.email))
-                      OR (u.phone IS NOT NULL AND TRIM(u.phone)<>''
-                          AND REGEXP_REPLACE(s.phone,'[^0-9]','')=REGEXP_REPLACE(u.phone,'[^0-9]','')))
-            )
-            AND NOT EXISTS (
-              SELECT 1 FROM leads l
-               WHERE l.tenant_id=u.tenant_id
-                 AND (LOWER(TRIM(l.email))=LOWER(TRIM(u.email))
-                      OR (u.phone IS NOT NULL AND TRIM(u.phone)<>''
-                          AND REGEXP_REPLACE(l.phone,'[^0-9]','')=REGEXP_REPLACE(u.phone,'[^0-9]','')))
-            )`,
+            -- by the indexed columns: wrapped in functions under an OR it read every client and lead for every account (45 s on 1 Dec 2026)
+            AND NOT EXISTS (SELECT 1 FROM subscribers x WHERE x.tenant_id=u.tenant_id AND x.email=TRIM(u.email) AND TRIM(u.email)<>'')
+            AND NOT EXISTS (SELECT 1 FROM subscribers x WHERE x.tenant_id=u.tenant_id AND x.phone_digits=REGEXP_REPLACE(u.phone,'[^0-9]','') AND TRIM(u.phone)<>'')
+            AND NOT EXISTS (SELECT 1 FROM leads x WHERE x.tenant_id=u.tenant_id AND x.email=TRIM(u.email) AND TRIM(u.email)<>'')
+            AND NOT EXISTS (SELECT 1 FROM leads x WHERE x.tenant_id=u.tenant_id AND x.phone_digits=REGEXP_REPLACE(u.phone,'[^0-9]','') AND TRIM(u.phone)<>'')`,
     hint: 'Accounts that signed themselves up and are neither a lead nor an online client yet. They are listed under التسجيلات with promote/convert actions — this is the size of that queue, not a fault.',
   },
   {

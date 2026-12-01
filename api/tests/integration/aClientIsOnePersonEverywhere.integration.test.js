@@ -97,6 +97,15 @@ test('a number another account signs in with is not taken; the sign-in number is
   assert.equal(tail((await one("SELECT phone AS p FROM users WHERE id='u-sub-one'")).p), tail('1066611002'));
   assert.equal(tail((await one("SELECT phone AS p FROM users WHERE id='u-taken'")).p), tail('1066611009'));
 });
+test('the tool that aligns the copies made before: counts first, then writes', { skip }, async () => {
+  await pool.query("UPDATE orders SET customer_name='اسم قديم' WHERE id='ord-one'");
+  const tool = (...extra) => require('node:child_process').spawnSync(process.execPath, [require('node:path').join(__dirname, '..', '..', 'tools', 'sync-client-identity.cjs'), T, ...extra], { env: process.env, encoding: 'utf8', cwd: require('node:os').tmpdir() });
+  const dry = tool();
+  assert.ok(dry.stdout.includes('orders: 1'), dry.stdout + dry.stderr);
+  assert.equal((await one("SELECT customer_name AS n FROM orders WHERE id='ord-one'")).n, 'اسم قديم');
+  assert.equal(tool('--apply').status, 0);
+  assert.equal((await one("SELECT customer_name AS n FROM orders WHERE id='ord-one'")).n, 'سارة كمال عثمان');
+});
 test('a merge leaves nothing on the hidden card, and every table that names a lead is in it', { skip }, async () => {
   const { RELATIONS, mergeLeads, unmergeLead } = require('../../lib/leadMerge');
   await pool.query("INSERT INTO leads (id, tenant_id, name, email, phone, source, status, branch, hidden, created_at) VALUES ('lead-two', ?, 'مكرر', '', '1066611077', 'MANUAL', 'new', 'ONLINE_EGYPT', 0, NOW())", [T]);

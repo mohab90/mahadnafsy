@@ -589,7 +589,7 @@ async function shapeStaffSubscribers(tenantId, rows, { lite = false } = {}) {
   );
   const latestSubscription = new Map(subscriptionDays.map(row => [row.subscriber_id, row.latest]));
 
-  const contacts = lite ? new Map() : await latestContacts(pool, { tenantId, clients: rows.map(r => ({ id: r.id, leadId: r.lead_id })) });
+  const contacts = await latestContacts(pool, { tenantId, clients: rows.map(r => ({ id: r.id, leadId: r.lead_id })) });
   const staffCertificatesBySub = lite ? {} : await loadCertificateRequests(tenantId, ids);
 
   const shaped = rows.map(r => {

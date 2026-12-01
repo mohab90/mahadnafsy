@@ -15,6 +15,7 @@
 
 const { FOLLOW_UP_DATE, dueBy } = require('./leadFollowUps');
 const { sqlCairoToday, cairoToday } = require('./dates');
+const { latestContacts } = require('./clientContacts');
 const { uuidv4 } = require('./id');
 const logger = require('./logger');
 
@@ -29,16 +30,18 @@ const BRANCH_DOKKI = new Set(['DAQQI', 'TAGAMOA']);
 /** Everything due on or before today: clients by their latest contact, and open leads. */
 async function collectDue(db, tenantId) {
   const dayEnd = `${sqlCairoToday()} + INTERVAL 1 DAY`;
-  const [clients] = await db.query(
-    `SELECT s.id, s.name, s.branch, c.next_follow_up AS due,
+  // Whoever has a date that came, then the newest contact of each (lib/clientContacts.js): due only when that one says so, as the lists read it.
+  const [candidates] = await db.query(
+    `SELECT s.id, s.lead_id AS leadId, s.name, s.branch,
             COALESCE(NULLIF(s.assigned_cs_id,''), NULLIF(s.assigned_sales_id,'')) AS owner_id,
             COALESCE(NULLIF(s.assigned_cs_name,''), NULLIF(s.assigned_sales_name,'')) AS owner_name
        FROM subscribers s
-       JOIN communications c ON c.subscriber_id = s.id AND c.tenant_id = s.tenant_id
-      WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND s.is_active = 1
-        AND c.next_follow_up IS NOT NULL AND c.next_follow_up < ${dayEnd}
-        AND c.date = (SELECT MAX(c2.date) FROM communications c2 WHERE c2.subscriber_id = s.id AND c2.tenant_id = s.tenant_id)
-      LIMIT 5000`, [tenantId]);
+       JOIN (SELECT subscriber_id AS id FROM communications WHERE tenant_id = ? AND next_follow_up < ${dayEnd} AND subscriber_id IS NOT NULL
+             UNION SELECT l.id FROM communications c JOIN subscribers l ON l.lead_id = c.lead_id AND l.tenant_id = c.tenant_id WHERE c.tenant_id = ? AND c.next_follow_up < ${dayEnd}) due ON due.id = s.id
+      WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND s.is_active = 1`, [tenantId, tenantId, tenantId]);
+  const contacts = await latestContacts(db, { tenantId, clients: candidates });
+  const today = cairoToday();
+  const clients = candidates.map(client => ({ ...client, due: contacts.get(String(client.id))?.nextFollowUp || null })).filter(client => client.due && client.due <= today).slice(0, 5000);
   // Leads as every screen counts them (lib/leadFollowUps.js): the date in crm_json counts too.
   const leadsDue = dueBy(cairoToday());
   const [leads] = await db.query(

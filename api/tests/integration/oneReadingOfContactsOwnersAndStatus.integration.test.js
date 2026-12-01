@@ -61,3 +61,19 @@ test('the status is the one the screens show', { skip }, async () => {
   const summary = await subscriptionsSummary(pool, T, { where: '1=1', params: [] }, { range: 'all', status: 'all', today: '2026-12-01' });
   assert.equal(summary.byStatus.finished, 1, JSON.stringify(summary.byStatus));
 });
+test('the follow-up filter, its count and the daily digest read the same newest contact', { skip }, async () => {
+  const today = require('../../lib/dates').cairoToday();
+  await pool.query("UPDATE subscribers SET client_status='active', crm_json=JSON_REMOVE(crm_json, '$.clientStatus') WHERE id='sub-or'");
+  await pool.query("INSERT INTO communications (id, tenant_id, lead_id, type, direction, date, notes, next_follow_up, staff_id, created_at) VALUES ('cm-next', ?, 'ld-or', 'CALL', 'OUT', NOW(), 'كلمه النهارده', ?, 'st-rep', NOW())", [T, today]);
+  await app.call('POST', '/api/admin/subscribers', { session: admin, body: { id: 'sub-or', notes: 'y', changedFields: ['notes'] } });
+  const list = await app.call('GET', '/api/staff/subscribers?paged=1&limit=50&view=active&follow=today', { session: admin });
+  assert.ok(list.body.rows.some(r => r.id === 'sub-or'), JSON.stringify(list.body.followCounts));
+  const due = await require('../../lib/followUpDigest').collectDue(pool, T);
+  assert.ok(due.some(r => r.id === 'sub-or'));
+  // A newer contact with no next date: nothing is due any more, in both.
+  await pool.query("INSERT INTO communications (id, tenant_id, subscriber_id, type, direction, date, notes, staff_id, created_at) VALUES ('cm-closed', ?, 'sub-or', 'CALL', 'OUT', NOW() + INTERVAL 1 MINUTE, 'خلاص', 'st-rep', NOW())", [T]);
+  await app.call('POST', '/api/admin/subscribers', { session: admin, body: { id: 'sub-or', notes: 'z', changedFields: ['notes'] } });
+  assert.ok(!(await require('../../lib/followUpDigest').collectDue(pool, T)).some(r => r.id === 'sub-or'));
+  const after = await app.call('GET', '/api/staff/subscribers?paged=1&limit=50&view=active&follow=today', { session: admin });
+  assert.ok(!after.body.rows.some(r => r.id === 'sub-or'));
+});
