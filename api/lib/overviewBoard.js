@@ -74,7 +74,8 @@ async function collectionPace(tenantId, today) {
   const dayOfMonth = Number(today.slice(8, 10));
   const [[[sum]], [[target]]] = await Promise.all([
     // Certificate money is collection, not sales (the owner, 11 Nov 2026): it counts toward «التحصيل» and is shown apart, so the course part still reads as it did.
-    pool.query(`SELECT COALESCE(SUM(CASE WHEN ${COURSE_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS course, COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS certificates, COALESCE(SUM(CASE WHEN ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS other
+    // A target's base: the frozen pounds, as it was (lib/paymentEgp.js).
+    pool.query(`SELECT COALESCE(SUM(CASE WHEN ${COURSE_MONEY} THEN p.amount_egp END), 0) AS course, COALESCE(SUM(CASE WHEN UPPER(p.payment_type) = 'CERTIFICATE' THEN p.amount_egp END), 0) AS certificates, COALESCE(SUM(CASE WHEN ${OTHER_MONEY} THEN p.amount_egp END), 0) AS other
                   FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?`,
       [tenantId, cairoDayStartUtc(monthStart), cairoDayStartUtc(addDaysToDateOnly(today, 1))]),
     pool.query("SELECT revenue_target FROM sales_targets WHERE tenant_id = ? AND staff_id = '__collection__' AND period = ?", [tenantId, today.slice(0, 7)]),
