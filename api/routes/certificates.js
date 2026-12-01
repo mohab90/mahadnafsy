@@ -321,14 +321,18 @@ function pagedCertificateSearch(query) {
 // 19 Nov 2026, «الشهادات الإضافية»: «خلص فلوس الشهادة» — the certificate's own fee is in (what was agreed for it, else its price) — and «خلص الشهادة والكورس»
 // — that, and the whole of the course's (or track's) agreed price, measured as the clients' tables measure it (lib/certificateCourseShare.js). Over every request of
 // the era, worked out here and kept a minute (a write drops it): the ids of each, for the filter and its count.
-const FEE_DONE = `cr.paid_amount > 0 AND cr.paid_amount + 0.005 >= COALESCE(
-  (SELECT NULLIF(m.agreed_price, 0) FROM client_item_money m WHERE m.tenant_id = cr.tenant_id AND m.subscriber_id = cr.subscriber_id AND m.item_key = CONCAT('cert:', cr.id) COLLATE utf8mb4_unicode_ci),
-  NULLIF(cr.price, 0), 1e12)`;
 function finishedPaying(tenantId, scope, scopeParams) {
   // keyed by the era's clauses as well: «old» and «new» carry the same date and differ only in the comparison
   return cached(`figures:cert-finished:${tenantId}:${JSON.stringify(scope)}:${JSON.stringify(scopeParams)}`, 60_000, async () => {
-    const [feeRows] = await pool.query(
-      `SELECT cr.id, cr.subscriber_id, ${ITEM_ID_SQL} AS item_id FROM certificate_requests cr WHERE cr.tenant_id = ? ${scope.map(clause => `AND ${clause} `).join('')}AND ${FEE_DONE}`, [tenantId, ...scopeParams]);
+    const [paidRows] = await pool.query(
+      `SELECT cr.id, cr.subscriber_id, cr.type, cr.price, cr.paid_amount, cr.currency, cr.nationality, ${ITEM_ID_SQL} AS item_id
+         FROM certificate_requests cr WHERE cr.tenant_id = ? ${scope.map(clause => `AND ${clause} `).join('')}AND cr.paid_amount > 0`, [tenantId, ...scopeParams]);
+    // Priced as the row and every other screen price it (1 Dec 2026): it read the stored price before the list's, so a certificate «مكتمل» on the card was not in the filter.
+    const [pricing, agreed] = await Promise.all([loadPricing(tenantId), certificatePrices(pool, { tenantId })]);
+    const feeRows = paidRows.filter(row => {
+      const due = certificateDue(pricing, row, agreed.get(String(row.id)) || 0);
+      return due > 0 && Number(row.paid_amount) + 0.005 >= due;
+    });
     const balances = new Map();
     const both = [];
     for (const row of feeRows) {

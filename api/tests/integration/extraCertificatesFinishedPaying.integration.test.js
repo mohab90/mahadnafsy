@@ -76,3 +76,12 @@ test('the old requests and the new ones are counted apart: one era never answers
   assert.deepEqual(fresh.body.rows.map(row => row.id).sort(), ['cr-cf-both', 'cr-cf-fee'], 'asked right after the old era, the new one is still its own');
   assert.equal(fresh.body.finished.fee, 2);
 });
+
+test('the filter prices a certificate as its card does: what the card calls complete is in it, and nothing else', { skip }, async () => {
+  await require('../../lib/tenantSettings').setTenantSetting('content', { extra_cert_pricing: JSON.stringify({ AMERICAN_BOARD: { egyptianEGP: 300, residentEGP: 300 } }) }, { tenantId: T, actorId: 'it' });
+  require('../../lib/db').cacheInvalidateLocal('figures:');
+  const cards = await list('');
+  const complete = cards.body.rows.filter(row => row.complete).map(row => row.id).sort();
+  assert.deepEqual(complete, ['cr-cf-both', 'cr-cf-fee', 'cr-cf-none'], 'the list asks 300 for it now');
+  assert.deepEqual((await list('&done=fee')).body.rows.map(row => row.id).sort(), complete);
+});
