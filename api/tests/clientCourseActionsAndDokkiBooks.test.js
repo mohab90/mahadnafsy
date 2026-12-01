@@ -51,6 +51,7 @@ test('a deleted course leaves the client, its rounds and its price — and the h
   revoked.length = 0;
   const db = fakeDb([
     [/FROM enrollments .* FOR UPDATE/, [[{ id: 'e1', course_id: 'c1', status: 'active' }]]],
+    [/FROM installment_plans/, [[]]],
     [/FROM courses/, [[{ title: 'علم النفس الإكلينيكي' }]]],
     [/FROM client_item_money WHERE/, [[
       { subscriber_id: 's1', item_key: 'c1', agreed_price: 3000, prior_paid: 500 }, { subscriber_id: 's1', item_key: 'c9', agreed_price: 1, prior_paid: null },
@@ -94,6 +95,7 @@ test('a transfer carries access, the money paid and what was paid before the sys
     [/SELECT currency, COALESCE\(SUM\(amount\),0\) AS total/, [[{ total: 2000, currency: 'EGP' }, { total: 150, currency: 'SAR' }]]],
     [/UPDATE payments SET course_id/, [{ affectedRows: 2 }]],
     [/FROM certificate_requests cr/, [[]]],
+    [/FROM installment_plans/, [[]]],
     [/FROM client_item_money WHERE/, [[{ subscriber_id: 's1', item_key: 'c1', agreed_price: null, prior_paid: 300 }]]],
   ]);
   const result = await transferClientCourse(db, {

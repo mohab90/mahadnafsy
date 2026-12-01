@@ -60,3 +60,22 @@ test('the certificates not issued yet move with the course, with their payments 
   assert.deepEqual([result.certificatesMoved, result.certificatesLeft], [3, 4]);
   assert.match((await one("SELECT label FROM activity_logs WHERE tenant_id=? AND action='course_transferred'", [T])).label, /شهادات اتنقلت معاه/);
 });
+
+test('the old course\'s plan is closed: what was paid on it stays, nothing is due, and the new course gets no plan', { skip }, async () => {
+  const plan = await one("SELECT * FROM installment_plans WHERE id='plan-a'");
+  assert.deepEqual([plan.status, [].concat(plan.installment_amounts), Number(plan.total_amount)], ['cancelled', [400, 100], 500]);
+  assert.equal(Number((await one("SELECT COUNT(*) AS n FROM installment_entries WHERE plan_id='plan-a' AND paid=0")).n), 0);
+  assert.equal(Number((await one("SELECT COUNT(*) AS n FROM installment_entries WHERE plan_id='plan-a' AND paid=1")).n), 2);
+  assert.equal(Number((await one("SELECT COUNT(*) AS n FROM installment_plans WHERE tenant_id=? AND course_id='co-b'", [T])).n), 0);
+  assert.match((await one("SELECT label FROM activity_logs WHERE tenant_id=? AND action='course_transferred'", [T])).label, /اتقفلت خطة الأقساط \(200 EGP يوم 2026-11-01، 300 EGP يوم 2026-12-01\)/);
+});
+
+test('removing a course closes its plan too', { skip }, async () => {
+  await pool.query(`INSERT INTO installment_plans (id, tenant_id, subscriber_id, course_id, title, total_amount, currency, installments_count, installment_amounts, due_dates, paid_dates, paid_amounts, payment_ids, paid_count, status)
+     VALUES ('plan-b', ?, 'sub-mv', 'co-b', 'خطة', 600, 'EGP', 2, '[300,300]', '["2026-10-01","2026-11-01"]', '[null,null]', '[null,null]', '[null,null]', 0, 'active')`, [T]);
+  await require('../../lib/installmentEntries').syncPlanEntries(pool, T, 'plan-b');
+  await inTx(conn => actions().removeClientCourse(conn, { tenantId: T, subscriber, item: 'co-b', reason: 'خطأ', actor: 'مدير' }));
+  assert.equal((await one("SELECT status FROM installment_plans WHERE id='plan-b'")).status, 'cancelled');
+  await require('../../lib/installmentEntries').rebuildInstallmentEntries(pool, { tenantId: T });
+  assert.equal(Number((await one("SELECT COUNT(*) AS n FROM installment_entries WHERE plan_id='plan-b'")).n), 0, 'the nightly rebuild does not bring them back');
+});

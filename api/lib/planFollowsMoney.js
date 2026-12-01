@@ -173,4 +173,33 @@ async function planFollowsMoney(db, { tenantId, subscriberId, courseId = null, b
   return written;
 }
 
-module.exports = { followMoney, shapeOf, columnsOf, itemRemaining, planFollowsMoney };
+/**
+ * The item is off the client (removed, or moved to another — 1 Dec 2026): nothing of its plans is due any more. Every plan keeps what was paid on it, its open instalments are
+ * taken off it — so no list, reminder or figure has them, whichever way it reads a plan — and it is 'cancelled'. No plan is made for the item it moved to.
+ * Returns what was still asked, for the history: [{ amount, due, currency }].
+ */
+async function closeItemPlans(db, { tenantId, subscriberId, courseId = null, bundleId = null, today }) {
+  const [plans] = await db.query(
+    `SELECT id, currency, total_amount, installments_count, installment_amounts, due_dates, paid_dates, paid_amounts, payment_ids
+       FROM installment_plans WHERE tenant_id=? AND subscriber_id=? AND course_id <=> ? AND bundle_id <=> ? AND status IN ('active', 'overdue') FOR UPDATE`,
+    [tenantId, subscriberId, bundleId ? null : courseId, bundleId || null]);
+  const { cairoToday } = require('./dates');
+  const { syncPlanEntries } = require('./installmentEntries');
+  const closed = [];
+  for (const plan of plans) {
+    const shape = shapeOf(plan);
+    const open = openOf([shape]);
+    for (const { i, outstanding } of open) closed.push({ amount: fromCents(outstanding), due: String(shape.dueDates[i]).slice(0, 10), currency: plan.currency || 'EGP' });
+    takeFromLast(open, totalOf(open), today || cairoToday());
+    const columns = columnsOf(shape);
+    await db.query(
+      `UPDATE installment_plans SET installment_amounts=?, due_dates=?, paid_dates=?, paid_amounts=?, payment_ids=?, installments_count=?, paid_count=?, total_amount=?, status='cancelled'
+        WHERE id=? AND tenant_id=?`,
+      [columns.installment_amounts, columns.due_dates, columns.paid_dates, columns.paid_amounts, columns.payment_ids, columns.installments_count,
+        columns.paid_count, columns.total_amount, plan.id, tenantId]);
+    await syncPlanEntries(db, tenantId, plan.id);
+  }
+  return closed;
+}
+
+module.exports = { closeItemPlans, followMoney, shapeOf, columnsOf, itemRemaining, planFollowsMoney };

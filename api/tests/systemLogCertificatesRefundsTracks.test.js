@@ -138,6 +138,7 @@ test('«تكملة»: the course joins the track, its money with it, access unto
     const { upgradeClientCourse } = require('../lib/clientCourseActions');
     const db = fakeDb([
       [/FROM bundle_courses WHERE tenant_id=\? AND bundle_id=\?/, [[{ course_id: 'c1' }, { course_id: 'c2' }]]],
+      [/FROM installment_plans/, [[]]],
       [/FROM enrollments .* FOR UPDATE/, [[{ id: 'e1', course_id: 'c1', status: 'active', access_type: 'full' }]]],
       [/FROM courses/, [[{ title: 'الصحة النفسية' }]]],
       [/FROM bundles WHERE id=\?/, [[{ title: 'دبلومة علم النفس المتكامل' }]]],

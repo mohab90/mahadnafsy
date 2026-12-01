@@ -18,6 +18,7 @@ const { ITEM_PAYMENT_TYPES, itemKey, releaseItemMoney, setAgreedPrice } = requir
 const ITEM_MONEY = `COALESCE(payment_type, '') IN ('', ${ITEM_PAYMENT_TYPES.map(type => `'${type}'`).join(', ')})`;
 const { logClientEvent } = require('./clientHistory');
 const { ITEM_ID_SQL, datesOfItem, itemOfRequest, setItemDates } = require('./certificateData');
+const { closeItemPlans } = require('./planFollowsMoney');
 const { trackOfCourse, trackRequestOf } = require('./trackCertificates');
 
 /** «للمديرين»: the owner, the managers, and the two branch managers. */
@@ -134,6 +135,9 @@ async function paidByCurrency(db, { tenantId, subscriberId, fromWhere, itemId })
 const paidText = rows => rows.map(row => `${money(row.total)} ${row.currency}`).join(' + ');
 const paidObject = rows => Object.fromEntries(rows.map(row => [row.currency, row.total]));
 
+/** The instalments of the item taken off that were still asked, for the history. */
+const closedText = closed => (closed.length ? ` · اتقفلت خطة الأقساط (${closed.map(entry => `${money(entry.amount)} ${entry.currency} يوم ${entry.due}`).join('، ')})` : '');
+
 /**
  * The item comes off the client. Money recorded against it stays where it is:
  * a refund returns money and a transfer moves it; a deletion does neither.
@@ -145,11 +149,12 @@ async function removeClientCourse(db, { tenantId, subscriber, item, reason, acto
   if (!enrolments.length) throw fail(404, 'العميل مش مشترك في الكورس ده');
   const title = await itemTitle(db, tenantId, target) || itemKey(target);
   await dropEnrolments(db, { tenantId, subscriberId: subscriber.id, enrolments, actor, reason, source: 'desk_remove' });
+  const closed = await closeItemPlans(db, { tenantId, subscriberId: subscriber.id, ...target });
   const released = await releaseItemMoney(db, { tenantId, subscriberId: subscriber.id, from: target });
   await logClientEvent(db, {
     tenantId, subscriberId: subscriber.id, action: 'course_removed', actor,
     label: `اتمسح «${title}» من العميل — ${reason}`
-      + (released.priorPaid ? ` · كان مسجّل له مدفوع قبل السيستم ${money(released.priorPaid)}` : ''),
+      + (released.priorPaid ? ` · كان مسجّل له مدفوع قبل السيستم ${money(released.priorPaid)}` : '') + closedText(closed),
   });
   return { removed: enrolments.length, title };
 }
@@ -201,6 +206,7 @@ async function transferClientCourse(db, { tenantId, subscriber, item, toItem, pr
   if (price !== null && price !== undefined && price !== '') {
     await setAgreedPrice(db, { tenantId, subscriberId: subscriber.id, ...to, price });
   }
+  const closed = await closeItemPlans(db, { tenantId, subscriberId: subscriber.id, ...from });
   const certificates = await moveCertificates(db, { tenantId, subscriberId: subscriber.id, from, to, actor });
 
   const carried = [
@@ -209,7 +215,7 @@ async function transferClientCourse(db, { tenantId, subscriber, item, toItem, pr
   ].filter(Boolean).join(' + ');
   await logClientEvent(db, {
     tenantId, subscriberId: subscriber.id, action: 'course_transferred', actor,
-    label: `اتحوّل «${fromTitle}» إلى «${toTitle}»${carried ? ` — ${carried}` : ''}${certificatesText(certificates)}${reason ? ` — ${reason}` : ''}`,
+    label: `اتحوّل «${fromTitle}» إلى «${toTitle}»${carried ? ` — ${carried}` : ''}${certificatesText(certificates)}${closedText(closed)}${reason ? ` — ${reason}` : ''}`,
   });
   return { from: fromTitle, to: toTitle, paymentsMoved: moved.affectedRows || 0, paid: paidObject(paid), certificatesMoved: certificates.moved.length, certificatesLeft: certificates.left.length };
 }
@@ -254,12 +260,13 @@ async function upgradeClientCourse(db, { tenantId, subscriber, item, toItem, pri
   if (price !== null && price !== undefined && price !== '') {
     await setAgreedPrice(db, { tenantId, subscriberId: subscriber.id, ...to, price });
   }
+  const closed = await closeItemPlans(db, { tenantId, subscriberId: subscriber.id, ...from });
   const carried = [paid.length ? paidText(paid) : '', released.priorPaid ? `مدفوع قبل السيستم ${money(released.priorPaid)}` : ''].filter(Boolean).join(' + ');
   await logClientEvent(db, {
     tenantId, subscriberId: subscriber.id, action: 'course_upgraded', actor,
     label: `تكملة: «${fromTitle}» بقى جزء من المسار «${toTitle}»`
       + (carried ? ` — ${carried} مدفوعة اتحسبت على المسار` : '')
-      + (Number(price) > 0 ? ` · سعر المسار ${money(price)}` : ''),
+      + (Number(price) > 0 ? ` · سعر المسار ${money(price)}` : '') + closedText(closed),
   });
   return { from: fromTitle, to: toTitle, paid: paidObject(paid), priorPaid: Number(released.priorPaid) || 0 };
 }
