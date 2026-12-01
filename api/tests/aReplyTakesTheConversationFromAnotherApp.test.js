@@ -32,3 +32,9 @@ test('a missing permission takes nothing, and a reply that went is not repeated'
   assert.deepEqual((await run([[false, { error: { code: 10, message: 'x' } }]])).calls, ['send']);
   assert.deepEqual((await run([[true, { message_id: 'm' }]])).calls, ['send']);
 });
+test('what the system sends by itself never takes a conversation', async () => {
+  const calls = [];
+  global.fetch = async url => { calls.push(/take_thread_control/.test(url) ? 'take' : 'send'); return { ok: false, json: async () => held }; };
+  const result = await sendMessengerMessage('psid', 'hi', { pageAccessToken: 't' }, { automatic: true });
+  assert.deepEqual(calls, ['send']); assert.equal(result.ok, false);
+});

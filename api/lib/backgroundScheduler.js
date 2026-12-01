@@ -291,7 +291,7 @@ function startBackgroundScheduler({ pool, logger, port }) {
         const { getSendableChannel } = require('./messagingChannels');
         const resolved = await getSendableChannel({ tenantId, channelId, kind: 'messenger' });
         if (!resolved) return { ok: false, reason: 'not_configured' };
-        return messenger.sendMessengerMessage(recipient, message || '', resolved.credentials);
+        return messenger.sendMessengerMessage(recipient, message || '', resolved.credentials, { automatic: true });
       },
       sms: ({ recipient, message, tenantId }) =>
         sms.sendSms({ phone: recipient, message: message || '', tenantId }),

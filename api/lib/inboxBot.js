@@ -253,7 +253,7 @@ async function deliver(thread, message, tenantId) {
   const resolved = (thread.channel_id && await getSendableChannel({ tenantId, channelId: thread.channel_id, kind: 'messenger' }).catch(() => null))
     || await getSendableChannel({ tenantId, kind: 'messenger' }).catch(() => null);
   if (!resolved) return { ok: false, reason: 'not_configured' };
-  const result = await sendMessengerMessage(thread.contact_key, message, resolved.credentials);
+  const result = await sendMessengerMessage(thread.contact_key, message, resolved.credentials, { automatic: true });
   return { ok: !!result?.ok, id: result?.idMessage ? `${PLATFORM[thread.platform].idPrefix}${result.idMessage}` : null, channelId: resolved.row.id, reason: result?.reason };
 }
 

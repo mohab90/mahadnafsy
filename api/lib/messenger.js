@@ -76,12 +76,12 @@ const NEVER_LEFT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'UND_ERR_C
 
 /**
  * One send to the page's customer, whatever it carries (a text, a file): refused because another app holds the conversation, it is taken and
- * sent once more. Every Messenger and Instagram send goes through here (1 Dec 2026: the files did not).
+ * sent once more — for a person's reply only: what the system sends by itself (`automatic`: the bot, the queue) never takes a conversation. Every Messenger and Instagram send goes through here (1 Dec 2026: the files did not).
  */
-async function sendTakingThread(psid, credentials, post) {
+async function sendTakingThread(psid, credentials, post, { automatic = false } = {}) {
   try {
     const first = await post();
-    if (first.ok || !isHeldByAnotherApp(first.reason)) return first;
+    if (first.ok || automatic || !isHeldByAnotherApp(first.reason)) return first;
     if (!await takeThreadControl(psid, credentials?.pageAccessToken || credentials?.accessToken)) return first;
     return await post();
   } catch (error) {
@@ -91,7 +91,7 @@ async function sendTakingThread(psid, credentials, post) {
 }
 
 const sendMessengerMessage = (psid, text, credentials = {}, options = {}) =>
-  sendTakingThread(psid, credentials, () => postMessengerMessage(psid, text, credentials, options));
+  sendTakingThread(psid, credentials, () => postMessengerMessage(psid, text, credentials, options), options);
 
 /** Why a send did not go, in Arabic, whichever of the two kinds the reason is: one of ours (a word) or Meta's answer (a body). */
 const SEND_REASONS = {
