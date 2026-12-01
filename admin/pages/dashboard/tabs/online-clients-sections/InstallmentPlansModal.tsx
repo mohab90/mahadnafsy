@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { currenciesFor, currencyLabel } from '../../../../lib/branchCurrency';
 import { CalendarClock, Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
@@ -233,7 +234,7 @@ export function InstallmentPlansModal({ subscriber, courses, bundles, paymentBox
               readOnly={lockPrice} title={lockPrice ? 'الباقي من السعر المتفق عليه — تغييره من الحسابات أو الإدارة' : undefined}
               className={`${field} ${lockPrice ? 'cursor-not-allowed bg-gray-50 text-gray-500' : ''}`} />
             <select value={currency} onChange={e => setCurrency(e.target.value as Currency)} disabled={lockPrice} className={field}>
-              <option value="EGP">ج.م</option><option value="SAR">ر.س</option><option value="USD">$</option>
+              {currenciesFor(subscriber.branch).map(code => <option key={code} value={code}>{currencyLabel(code)}</option>)}
             </select>
             <input type="number" min="2" max="24" value={count} onChange={e => setCount(e.target.value)} className={field} title="عدد الأقساط" />
           </div>

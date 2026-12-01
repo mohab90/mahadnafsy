@@ -19,6 +19,7 @@ const {
   logger,
 } = require('./_shared');
 const { toIdentity, cleanImportedPhone } = require('../../../lib/phoneNumber');
+const { assertBranchCurrency } = require('../../../lib/branchCurrency');
 const { spellingsOf } = require('../../../lib/phoneDuplicates');
 const { entryStatus } = require('../../../lib/paymentApprovalPolicy');
 const { assertReferenceFree } = require('../../../lib/transactionReference');
@@ -128,7 +129,9 @@ router.post('/api/admin/import/daqqi', requireAuth, requireAdminOrStaff, require
           subscriberBranch = existing.branch || subscriberBranch;
           subscriberBranchId = existing.branch_id || branchIdForBranch(subscriberBranch);
           stats.existingSubscribers++;
-        } else {
+        }
+        if (payAmount > 0) assertBranchCurrency(subscriberBranch, payCurrency);
+        if (!existing) {
           subscriberId = uuidv4();
           clientCode   = await getNextDaqqiCode(conn, subscriberTenantId);
           isNew        = true;

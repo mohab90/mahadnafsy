@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { currenciesFor, currencyLabel } from '../lib/branchCurrency';
 import { Modal } from '../../shared/ui/Modal';
 import { cairoDateOnly } from '../../shared/cairoDate';
 import { arabicReason } from '../lib/apiErrorText';
@@ -81,7 +82,7 @@ export function RetakeDialog({ subjectId, subjectName, options, courses, bundles
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold text-gray-600">الكورس أو المسار اللي هيعيده</p>
               <select value={currency} onChange={event => { setCurrency(event.target.value as Currency); setAmount(''); }} className="rounded-lg border border-gray-200 px-2 py-1 text-xs font-bold" aria-label="العملة">
-                <option value="EGP">ج.م</option><option value="SAR">ر.س</option><option value="USD">$</option>
+                {currenciesFor(branch).map(code => <option key={code} value={code}>{currencyLabel(code)}</option>)}
               </select>
             </div>
             <div className="space-y-1.5">

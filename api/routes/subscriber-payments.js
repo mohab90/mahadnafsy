@@ -1,5 +1,6 @@
 'use strict';
 const { signerName } = require('../lib/staffNames');
+const { assertBranchCurrency } = require('../lib/branchCurrency');
 const logger = require('../lib/logger');
 const { createHash } = require('node:crypto');
 const express = require('express');
@@ -354,6 +355,7 @@ async function recordSubscriberPayment(req, res) {
     let paymentBranchId = VALID_BRANCHES.has(chosenBranch)
       ? branchIdForBranch(chosenBranch)
       : (subRow.branch_id || branchIdForBranch(paymentBranch));
+    try { assertBranchCurrency(paymentBranch, paymentCurrency); } catch (error) { return res.status(error.status).json({ error: error.message, code: error.code }); }
     const id = String(payment.id || uuidv4()).slice(0, 100);
     const paymentType = (payment.paymentType || payment.payment_type || 'OTHER').toUpperCase();
     const validTypes = ['COURSE','CERTIFICATE','CONSULTATION','BOOK','CARNEH','OTHER'];

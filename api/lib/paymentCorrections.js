@@ -2,6 +2,7 @@
 
 const { syncCertificateRequest } = require('./certificatePayments');
 const { syncLeadDealValue } = require('./leadDealValue');
+const { assertBranchCurrency } = require('./branchCurrency');
 /**
  * Correcting a payment entered by mistake: «مش بقدر امسح دفعه لعميل ولما حبيت
  * اغيرها ضاف التغيير كانه دفعه جديدة … تغيير او مسح دفعه او تغيير كورس لازم يكون
@@ -211,7 +212,7 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
 /** Method, date, note, transaction number — the parts of a payment that are not its money. */
 async function editPaymentDetails(conn, { tenantId, paymentId, actor, reason, changes }) {
   const [[pay]] = await conn.query(
-    `SELECT id, subscriber_id, payment_method, date, note, transaction_id, status, amount, branch, branch_id, receipt_no
+    `SELECT id, subscriber_id, payment_method, date, note, transaction_id, status, amount, currency, branch, branch_id, receipt_no
        FROM payments WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`, [paymentId, tenantId]);
   if (!pay) throw refuse(404, 'الدفعة مش موجودة', 'NOT_FOUND');
   const sets = []; const params = []; const before = {}; const after = {};
@@ -233,6 +234,7 @@ async function editPaymentDetails(conn, { tenantId, paymentId, actor, reason, ch
     if (wanted !== normalizeBranch(pay.branch)) {
       // A numbered receipt belongs to its branch's sequence: moving it would leave a hole in one and a clash in the other.
       if (pay.receipt_no) throw refuse(400, 'الدفعة دي ليها إيصال مرقّم من فرعها — امسحها وسجّلها تاني في الفرع الصح', 'RECEIPT_BRANCH');
+      assertBranchCurrency(wanted, pay.currency);
       newBranch = { branch: wanted, branchId: branchIdForBranch(wanted) };
       put('branch', newBranch.branch);
       put('branch_id', newBranch.branchId);

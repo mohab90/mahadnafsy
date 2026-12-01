@@ -356,6 +356,7 @@ export default function OnlineClientsTab({
         <NewSubscriberModal
           variant={isCollectionStaff || isDaqqiClientsTab ? 'booking' : 'account'}
           branchLabel={isDaqqiClientsTab ? physicalBranch.label : 'أونلاين'}
+          poundsOnly={isDaqqiClientsTab && physicalBranch.key === 'DAQQI'}
           draft={newClient.omNewSubDraft}
           setDraft={newClient.setOmNewSubDraft}
           courses={courses}

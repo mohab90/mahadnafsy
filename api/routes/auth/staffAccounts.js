@@ -2,6 +2,7 @@
 // Accounts made by staff: staff logins, client accounts, bulk creation.
 // One part of routes/auth.js, which puts the parts back together in order.
 const { signerName } = require('../../lib/staffNames');
+const { assertBranchCurrency } = require('../../lib/branchCurrency');
 const { stampPaymentNumber } = require('../../lib/receiptNumbers');
 const { Router } = require('express');
 const {
@@ -463,6 +464,7 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
       const currency = ['EGP', 'SAR', 'USD'].includes(firstPayment.currency) ? firstPayment.currency : 'EGP';
       const paymentBranch = paySub.branch || defaultBranch;
       const paymentBranchId = paySub.branch_id || branchIdForBranch(paymentBranch);
+      assertBranchCurrency(paymentBranch, currency);
       // Cash into the Dokki box is confirmed as it is typed; any other first payment waits for the accounts (lib/paymentApprovalPolicy.js).
       firstPaymentStatus = entryStatus(req, paymentMethod, 'paid');
       firstPaymentId = paymentId;

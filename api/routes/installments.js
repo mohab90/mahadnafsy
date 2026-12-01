@@ -13,6 +13,7 @@
  * write path.
  */
 const logger = require('../lib/logger');
+const { assertBranchCurrency } = require('../lib/branchCurrency');
 const express = require('express');
 const router = express.Router();
 const { uuidv4 } = require('./../lib/id');
@@ -38,7 +39,7 @@ const { cleanReference, assertReferenceFree } = require('../lib/transactionRefer
 
 async function requireScopedSubscriber(req, subscriberId, db = pool) {
   const [[subscriber]] = await db.query(
-    `SELECT id, branch_id, assigned_cs_id, assigned_sales_id
+    `SELECT id, branch, branch_id, assigned_cs_id, assigned_sales_id
        FROM subscribers
       WHERE id=? AND tenant_id=? AND deleted_at IS NULL
       LIMIT 1`,
@@ -75,6 +76,7 @@ router.post('/api/admin/subscribers/:subscriberId/installment-plans', requireAut
 
     const sub = await requireScopedSubscriber(req, subscriberId);
     if (!sub) return res.status(404).json({ error: 'Subscriber not found' });
+    try { assertBranchCurrency(sub.branch, currency); } catch (error) { return res.status(error.status).json({ error: error.message, code: error.code }); }
     // A collection officer schedules what is left of the price the client
     // agreed, in its currency; a plan of any other total is a price change,
     // and that is the accounts' or the administration's.

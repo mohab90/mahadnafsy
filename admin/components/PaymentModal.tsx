@@ -3,6 +3,7 @@
  * Based on DaqqiScheduleTab design. Used in all payment locations.
  */
 import type React from 'react';
+import { currenciesFor, currencyLabel } from '../lib/branchCurrency';
 import { type PhotoNeed } from '../lib/drivePhotos';
 import { useEffect, useState } from 'react';
 import { CreditCard } from 'lucide-react';
@@ -39,6 +40,11 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
     upgradeCandidates, upgrading, payTotalExpected, payTotalPaid, payRemaining, paymentMethods, certificatesTyped,
     photoNeed, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, ownPrice, handleSubmit, isCourse, isCert, extraOptions,
   } = m;
+
+  // Dokki is in pounds only: no other currency is offered for it, and one carried into the dialog goes back to pounds.
+  const currencies = currenciesFor(bookingBranch);
+  const currencyOffered = currencies.includes(d.currency);
+  useEffect(() => { if (!currencyOffered) set({ currency: 'EGP' }); });
 
   // The operation number is written once: say so while it is typed, not after the save is refused.
   const [referenceTaken, setReferenceTaken] = useState('');
@@ -90,9 +96,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
             title={chosenTier ? 'العملة بتتحدد من الفرع' : undefined}
             className="bg-white/20 border border-white/30 text-white rounded-lg px-2 py-1.5 text-sm font-bold disabled:opacity-70"
           >
-            <option value="EGP" className="text-gray-900 bg-white">ج.م</option>
-            <option value="SAR" className="text-gray-900 bg-white">ر.س</option>
-            <option value="USD" className="text-gray-900 bg-white">$</option>
+            {currencies.map(code => <option key={code} value={code} className="text-gray-900 bg-white">{currencyLabel(code)}</option>)}
           </select>
         </div>
       )}

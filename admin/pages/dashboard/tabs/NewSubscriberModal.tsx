@@ -32,10 +32,12 @@ export const blankNewSubscriber = (): NewSubscriberDraft => ({
 
 type CourseOption = { id: string; title: string; titleAr?: string };
 
-export function NewSubscriberModal({ variant, branchLabel = '', draft, setDraft, courses, bundles, paymentBoxes, saving, lockPrice = false, onSubmit, onClose }: {
+export function NewSubscriberModal({ variant, branchLabel = '', poundsOnly = false, draft, setDraft, courses, bundles, paymentBoxes, saving, lockPrice = false, onSubmit, onClose }: {
   variant: 'account' | 'booking';
   /** The branch the client is recorded on, named in the heading of the booking form. */
   branchLabel?: string;
+  /** Dokki takes pounds only (api/lib/branchCurrency.js). */
+  poundsOnly?: boolean;
   draft: NewSubscriberDraft;
   setDraft: (update: (current: NewSubscriberDraft) => NewSubscriberDraft) => void;
   courses: CourseOption[];
@@ -169,8 +171,8 @@ export function NewSubscriberModal({ variant, branchLabel = '', draft, setDraft,
               <select value={draft.currency} onChange={e => setDraft(d => ({ ...d, currency: e.target.value as 'EGP' | 'SAR' | 'USD' }))}
                 className="w-full border border-emerald-200 rounded-xl px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
                 <option value="EGP">ج.م — جنيه مصري</option>
-                <option value="SAR">ر.س — ريال سعودي</option>
-                <option value="USD">$ — دولار</option>
+                {!poundsOnly && <><option value="SAR">ر.س — ريال سعودي</option>
+                <option value="USD">$ — دولار</option></>}
               </select>
             </div>
           </div>
