@@ -1096,21 +1096,15 @@ async function recordSubscriberPayment(req, res) {
     // converged INTO payments by the auto-sync in admin/subscribers.js.
     let linkedLeadId = subRow.lead_id || null;
     if (!linkedLeadId && (subRow.email || subRow.phone)) {
-      const [[matchingLead]] = await conn.query(
-        `SELECT id FROM leads
-         WHERE tenant_id=? AND hidden=0
-           AND (
-             (? <> '' AND LOWER(TRIM(email))=LOWER(TRIM(?)))
-             OR (? <> '' AND TRIM(phone)=TRIM(?))
-           )
-         ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
-        [
-          paymentTenantId,
-          String(subRow.email || ''), String(subRow.email || ''),
-          String(subRow.phone || ''), String(subRow.phone || ''),
-        ]
-      );
-      linkedLeadId = matchingLead?.id || null;
+      // Each half by its own index, then the one row locked. Wrapped in LOWER(TRIM()) under an OR, the search read every lead of the institute — seven seconds on
+      // 600,000 — and locked each one it read, so a second payment waited for the first (1 Dec 2026).
+      const halves = [['email', subRow.email], ['phone', subRow.phone]].map(([column, value]) => [column, String(value || '').trim()]).filter(([, value]) => value);
+      const [[matchingLead]] = halves.length ? await conn.query(
+        `${halves.map(([column]) => `(SELECT id, created_at FROM leads WHERE tenant_id=? AND hidden=0 AND ${column}=?)`).join(' UNION ')} ORDER BY created_at DESC LIMIT 1`,
+        halves.flatMap(([, value]) => [paymentTenantId, value])
+      ) : [[]];
+      const [[lockedLead]] = matchingLead ? await conn.query('SELECT id FROM leads WHERE id=? AND tenant_id=? AND hidden=0 FOR UPDATE', [matchingLead.id, paymentTenantId]) : [[]];
+      linkedLeadId = lockedLead?.id || null;
       if (linkedLeadId) {
         await conn.query('UPDATE subscribers SET lead_id=? WHERE id=? AND tenant_id=? AND lead_id IS NULL', [linkedLeadId, subscriber_id, paymentTenantId]);
       }
