@@ -107,6 +107,14 @@ async function recordMessages(tenantId, staffId, parsed, { sentBySystem = false,
   return fresh;
 }
 
+/** A text this number sent, as WhatsApp wants it back; undefined for anything else (a file is not kept). */
+async function sentText(tenantId, staffId, key) {
+  const [[row]] = await pool.query(
+    "SELECT body FROM wa_web_messages WHERE tenant_id=? AND staff_id=? AND wa_id=? AND from_me=1 AND kind='text' LIMIT 1",
+    [tenantId, staffId, String(key?.id || '')]);
+  return row?.body ? { conversation: row.body } : undefined;
+}
+
 /** Names from the phone's address book, for chats that have none yet. */
 async function recordContactNames(tenantId, staffId, contacts) {
   for (const contact of contacts || []) {
@@ -220,5 +228,5 @@ async function backfillChatToCrm(tenantId, staffId, jid, { leadId, subscriberId 
 
 module.exports = {
   chatJid, jidForPhone, parseWaMessage, phoneOfJid, recordMessages, recordContactNames, matchChat, logToCrm, backfillChatToCrm,
-  recordReceipts, refreshInterest,
+  recordReceipts, refreshInterest, sentText,
 };

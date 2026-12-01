@@ -81,7 +81,7 @@ router.post('/api/admin/migrate-branches', requireAuth, requireAdmin, async (req
  * The filters of the payments list AND of its summary — one function, so a total can never be taken over other rows than the list shows. Returns the conditions that follow
  * «p.tenant_id = ? AND p.deleted_at IS NULL» (each starting with AND) and their parameters after the tenant id.
  */
-function paymentListFilters(req, { startDate, endDate, channel, paymentType, source, status }) {
+function paymentListFilters(req, { startDate, endDate, channel, paymentType, source, status, subscriberId }) {
   // `source` is read here, not just on /review.
   //
   // The باي موب screen asks for ?source=paymob and this handler destructured
@@ -98,6 +98,7 @@ function paymentListFilters(req, { startDate, endDate, channel, paymentType, sou
   // Cairo days, to the end of the last one: a plain <= '2026-10-31' stopped at its first second, so the day's payments were left out.
   if (isValidDateOnly(String(startDate || '').slice(0, 10)))   { sql += ' AND p.date >= ?';  params.push(cairoDayStartUtc(String(startDate).slice(0, 10))); }
   if (isValidDateOnly(String(endDate || '').slice(0, 10)))     { sql += ' AND p.date < ?';   params.push(cairoDayStartUtc(addDaysToDateOnly(String(endDate).slice(0, 10), 1))); }
+  if (subscriberId) { sql += ' AND p.subscriber_id = ?';   params.push(String(subscriberId)); }
   if (channel)     { sql += ' AND p.payment_method = ?';  params.push(channel); }
   if (paymentType) { sql += ' AND p.payment_type = ?';    params.push(String(paymentType).toUpperCase()); }
   if (source && source !== 'all')  { sql += ' AND p.source = ?'; params.push(String(source)); }
@@ -135,8 +136,8 @@ router.get('/api/admin/payments', requireAuth, requireAdminOrStaff, requirePermi
   try {
     const limit = Math.min(5000, Math.max(1, Number.parseInt(req.query.limit, 10) || 2000));
     const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
-    const { startDate, endDate, channel, paymentType, source, status } = req.query;
-    const filters = paymentListFilters(req, { startDate, endDate, channel, paymentType, source, status });
+    const { startDate, endDate, channel, paymentType, source, status, subscriberId } = req.query;
+    const filters = paymentListFilters(req, { startDate, endDate, channel, paymentType, source, status, subscriberId });
     let sql = `SELECT p.*, s.name AS subscriber_name, s.phone AS subscriber_phone, s.client_code AS subscriber_client_code
                ${PAYMENT_LIST_FROM}${filters.sql}`;
     const params = [req.tenantId, ...filters.params];

@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { AuthUser } from '../types';
 import { mysqlAdmin, mysqlAuth } from '../lib/mysqlapi';
+import { ACCOUNT_STOPPED_EVENT, signOutToLogin } from '../lib/api/transport';
+import { AccountStopped } from '../components/AccountStopped';
 
 interface AuthContextShape {
   authUser: AuthUser | null | undefined;
@@ -18,6 +20,13 @@ const AuthContext = createContext<AuthContextShape>({
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authUser, setAuthUser] = useState<AuthUser | null | undefined>(undefined);
+  // The server said this account is no working employee's: the panel is taken down whole, so no beat, bell or list goes on asking.
+  const [stopped, setStopped] = useState(false);
+  useEffect(() => {
+    const stop = () => setStopped(true);
+    window.addEventListener(ACCOUNT_STOPPED_EVENT, stop);
+    return () => window.removeEventListener(ACCOUNT_STOPPED_EVENT, stop);
+  }, []);
 
   // Auth: restore session via httpOnly cookie (credentials: 'include' in all API calls)
   useEffect(() => {
@@ -103,6 +112,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  if (stopped) return <AccountStopped onSignIn={signOutToLogin} />;
   return (
     <AuthContext.Provider value={{ authUser, setAuthUser, logout, refreshAuth }}>
       {children}

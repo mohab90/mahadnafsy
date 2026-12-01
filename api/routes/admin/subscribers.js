@@ -667,8 +667,8 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
     delete crmData.extraCertificateRequests;
     delete crmData.certificates;
     delete crmData.lectureProgress;
-    const requestedCourseIds = Array.isArray(crmData.enrolledCourseIds)
-      ? crmData.enrolledCourseIds.map(String) : [];
+    const courseListSent = Array.isArray(crmData.enrolledCourseIds);
+    const requestedCourseIds = courseListSent ? crmData.enrolledCourseIds.map(String) : [];
     const requestedCourseAccess = crmData.courseAccess || {};
     delete crmData.enrolledCourseIds;
     delete crmData.courseAccess;
@@ -723,8 +723,9 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
         delete crmData[key];
       }
     }
-    // Courses move only when the save is about courses.
-    const syncCourses = !partial || onlyFields.has('enrolledCourseIds') || onlyFields.has('courseAccess');
+    // Courses move only when the save is about courses — and names them. A save that carried no list (a name, a note, an access mode alone) was read as «no courses»
+    // and closed every course the client had paid for (1 Dec 2026).
+    const syncCourses = courseListSent && (!partial || onlyFields.has('enrolledCourseIds') || onlyFields.has('courseAccess'));
 
     // Optimistic Concurrency Check — if client sent updatedAt, verify it matches DB before overwriting.
     // A partial save is its own answer to a stale screen, so it is not refused.

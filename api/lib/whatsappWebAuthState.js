@@ -101,7 +101,9 @@ async function useSealedAuthState(folder, { BufferJSON, initAuthCreds, proto }, 
     const file = fileOf(name);
     return serialised(file, async () => {
       let text;
-      try { text = await fs.readFile(file, 'utf8'); } catch { return null; }
+      // Only a file that is not there is an absent key. Read as one, a file that could not be read for a moment (too many open files, a full disk) made a new
+      // identity over creds.json, or a new session over a person's — the rep unlinked, the next message undecryptable (1 Dec 2026).
+      try { text = await fs.readFile(file, 'utf8'); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
       try {
         const { value, plaintext } = decode(text);
         // Written before encryption: sealed now, the first time it is read.
@@ -152,4 +154,7 @@ async function useSealedAuthState(folder, { BufferJSON, initAuthCreds, proto }, 
   };
 }
 
-module.exports = { useSealedAuthState, makePrivateDir, FILE_MODE, DIR_MODE };
+/** Every key write begun so far is on the disk: a process that exits before it leaves a ratchet behind, and the next message of that chat cannot be decrypted. */
+const flushed = () => Promise.allSettled([...chains.values()]);
+
+module.exports = { flushed, useSealedAuthState, makePrivateDir, FILE_MODE, DIR_MODE };

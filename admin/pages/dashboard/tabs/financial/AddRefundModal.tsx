@@ -27,7 +27,7 @@ const paymentItem = (payment: PaymentHistoryEntry) =>
 
 const NO_CLIENTS: SubscriberItem[] = [];
 
-export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, subscriber: presetSubscriber, item: presetItem, itemTitle: presetTitle }: {
+export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, fill, subscriber: presetSubscriber, item: presetItem, itemTitle: presetTitle }: {
   onClose: () => void;
   onCreated: () => void;
   notify: NotifyFn;
@@ -42,6 +42,8 @@ export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, su
    * the browser. Given, it replaces `clients`.
    */
   lookup?: (term: string) => Promise<SubscriberItem[]>;
+  /** The courses and payments of the one picked, when the lookup answers names only (clientPicker.ts). */
+  fill?: (client: SubscriberItem) => Promise<SubscriberItem>;
   /** Opened from a client's course: the client and the course are given. */
   subscriber?: SubscriberItem;
   item?: string;
@@ -78,19 +80,31 @@ export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, su
     return () => { cancelled = true; clearTimeout(timer); };
   }, [lookup, branch, search]);
 
+  const pickedId = fill ? picked?.id : undefined;
+  useEffect(() => {
+    if (!fill || !picked || !pickedId) return undefined;
+    let cancelled = false;
+    fill(picked).then(client => { if (!cancelled) setPicked(client); })
+      .catch(error => { if (!cancelled) notify('error', error instanceof Error ? error.message : 'تعذر تحميل كورسات العميل'); });
+    return () => { cancelled = true; };
+    // Once per client picked: what it fills is the same client.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fill, pickedId]);
+
   const candidates = useMemo(() => {
     if (!branch) return [];
     const term = search.trim().toLowerCase();
     return (picked && !subscribers.some(item => item.id === picked.id) ? [picked, ...subscribers] : subscribers)
       .filter(item => branchOf(item) === branch)
-      .filter(item => !term
+      // What the server found by the number is not refused here for carrying none.
+      .filter(item => !term || !!fill
         || item.name.toLowerCase().includes(term)
         || (item.phone || '').includes(term)
         || (item.clientCode || '').toLowerCase().includes(term))
       .slice(0, 50);
-  }, [subscribers, picked, branch, search]);
+  }, [subscribers, picked, branch, search, fill]);
 
-  const subscriber = presetSubscriber || subscribers.find(item => item.id === subscriberId) || (picked?.id === subscriberId ? picked : null);
+  const subscriber = presetSubscriber || (fill && picked?.id === subscriberId ? picked : null) || subscribers.find(item => item.id === subscriberId) || (picked?.id === subscriberId ? picked : null);
   const titleOf = (key: string) => key === presetItem && presetTitle ? presetTitle : key.startsWith('bundle:')
     ? bundles.find(bundle => bundle.id === key.slice(7))?.title || 'مسار'
     : (() => { const course = courses.find(entry => entry.id === key); return course?.titleAr || course?.title || 'كورس'; })();
@@ -179,7 +193,7 @@ export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, su
               <select value={subscriberId} onChange={event => { setSubscriberId(event.target.value); setPicked(subscribers.find(item => item.id === event.target.value) || null); setPaymentId(''); setCourseItem(''); }} className={field}>
                 <option value="">اختر العميل...</option>
                 {candidates.map(item => (
-                  <option key={item.id} value={item.id}>{item.name} — {item.phone}{item.clientCode ? ` (${item.clientCode})` : ''}</option>
+                  <option key={item.id} value={item.id}>{item.name}{item.phone ? ` — ${item.phone}` : ''}{item.clientCode ? ` (${item.clientCode})` : ''}</option>
                 ))}
               </select>
               {candidates.length === 0 && (

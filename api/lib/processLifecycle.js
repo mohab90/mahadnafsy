@@ -15,6 +15,13 @@ const drainCapMs = (env = process.env) => {
   return Number.isFinite(value) && value >= 1000 ? Math.min(value, 25000) : 10000;
 };
 
+/** The reps' WhatsApp connections, when this process holds them: closed, and their keys on the disk, before the exit (lib/whatsappWeb.js). Never waited for long. */
+function closeWhatsapp() {
+  const loaded = require.cache[require.resolve('./whatsappWeb')];
+  if (!loaded?.exports?.stopWhatsappWeb) return Promise.resolve();
+  return Promise.race([loaded.exports.stopWhatsappWeb().catch(() => {}), new Promise(resolve => { setTimeout(resolve, 2000).unref?.(); })]);
+}
+
 // `proc` and `exit` are the real process unless a test passes stand-ins.
 function registerProcessLifecycle({ logger, pool, proc = process, exit = code => process.exit(code), drainMs = drainCapMs() }) {
   let sigtermCount = 0;
@@ -96,7 +103,7 @@ function registerProcessLifecycle({ logger, pool, proc = process, exit = code =>
     httpServer.close(() => {
       clearInterval(idleSweep);
       // The route counters of the last minute are written before the pool closes.
-      Promise.resolve().then(() => require('./routeUsage').flushRouteUsage(pool)).catch(() => {}).then(() => pool.end()).catch(() => {}).finally(() => {
+      Promise.resolve().then(() => require('./routeUsage').flushRouteUsage(pool)).catch(() => {}).then(closeWhatsapp).then(() => pool.end()).catch(() => {}).finally(() => {
         logger.info(`[${signal}] graceful shutdown complete`);
         exit(exitCode);
       });
@@ -108,7 +115,7 @@ function registerProcessLifecycle({ logger, pool, proc = process, exit = code =>
       clearInterval(idleSweep);
       logger.info(`[${signal}] force exit after ${Math.round(drainMs / 1000)}s drain cap`);
       httpServer.closeAllConnections?.();
-      Promise.race([pool.end().catch(() => {}), new Promise(resolve => setTimeout(resolve, 1500).unref?.())])
+      Promise.race([closeWhatsapp().then(() => pool.end()).catch(() => {}), new Promise(resolve => setTimeout(resolve, 1500).unref?.())])
         .finally(() => exit(exitCode));
     }, drainMs).unref();
   }

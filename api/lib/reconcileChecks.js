@@ -100,6 +100,8 @@ const CHECKS = [
     severity: 'critical',
     sql: `SELECT COUNT(*) AS n FROM payments p
           WHERE p.status IN ('paid','refunded') AND p.deleted_at IS NULL
+            -- A refund is a negative row of its own and is not invoiced (lib/finance.js postPaymentJournal): each one was counted here (1 Dec 2026).
+            AND COALESCE(p.source, '') <> 'refund'
             AND NOT EXISTS (
               SELECT 1 FROM financial_documents fd
                WHERE fd.tenant_id=p.tenant_id AND fd.document_type='invoice'
@@ -294,6 +296,13 @@ const CHECKS = [
           WHERE p.deleted_at IS NULL AND p.status='paid'
             AND ${ITEM_PAYMENT_SQL}
             AND p.course_id IS NOT NULL
+            -- Money that went back is not access owed: since 24 Nov 2026 a refund out of a box leaves the payment 'paid' and adds a negative row on the course, and
+            -- closes the course — both rows were counted here. Nor is a deleted client's (1 Dec 2026).
+            AND p.amount > 0 AND COALESCE(p.source, '') <> 'refund'
+            AND (SELECT SUM(n.amount) FROM payments n
+                  WHERE n.tenant_id=p.tenant_id AND n.subscriber_id=p.subscriber_id AND n.course_id=p.course_id
+                    AND n.deleted_at IS NULL AND n.status='paid' AND ${ITEM_PAYMENT_SQL.replace('p.payment_type', 'n.payment_type')}) > 0.01
+            AND EXISTS (SELECT 1 FROM subscribers s WHERE s.id=p.subscriber_id AND s.tenant_id=p.tenant_id AND s.deleted_at IS NULL)
             AND NOT EXISTS (
               SELECT 1 FROM enrollments e
                WHERE e.subscriber_id=p.subscriber_id AND e.tenant_id=p.tenant_id

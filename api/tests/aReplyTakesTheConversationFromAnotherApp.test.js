@@ -21,6 +21,13 @@ test('not handed over: nothing is sent twice, and the reason names the other app
   assert.deepEqual(calls, ['send', 'take']); assert.equal(result.ok, false);
   assert.match(explainMetaError(result.reason), /تطبيق تاني/); assert.doesNotMatch(explainMetaError(result.reason), /ملوش صلاحية/);
 });
+test('an app Meta has not approved is said in those words, inside the window and after it', () => {
+  const reason = { error: { code: 10, message: 'Cannot message users who are not admins, developers or testers of the app until pages_messaging permission is reviewed and the app is live.' } };
+  for (const humanAgent of [false, true]) {
+    const text = explainMetaError(reason, { humanAgent });
+    assert.match(text, /ميتا لسه ما وافقتش.*pages_messaging.*Meta Business Suite/); assert.doesNotMatch(text, /تطبيق تاني|Human Agent/);
+  }
+});
 test('a missing permission takes nothing, and a reply that went is not repeated', async () => {
   assert.deepEqual((await run([[false, { error: { code: 10, message: 'x' } }]])).calls, ['send']);
   assert.deepEqual((await run([[true, { message_id: 'm' }]])).calls, ['send']);

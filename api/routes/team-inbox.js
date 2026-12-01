@@ -14,6 +14,7 @@
  * a rep's personal number, and are recorded on the CRM timeline with the
  * provider's id, so WhatsApp's delivered / read ticks come back onto them.
  */
+const { createHash } = require('crypto');
 const express = require('express');
 const router = express.Router();
 
@@ -23,7 +24,7 @@ const { uuidv4 } = require('../lib/id');
 const { isCategoryOpen, sendWhatsApp, sendWhatsAppTemplate, listMetaTemplates } = require('../lib/whatsapp');
 const inboxMedia = require('../lib/inboxMedia');
 const { toDialable } = require('../lib/phoneNumber');
-const { sendMessengerMessage, explainMetaError, PLATFORM: SOCIAL } = require('../lib/messenger');
+const { sendMessengerMessage, explainSendFailure, PLATFORM: SOCIAL } = require('../lib/messenger');
 const { displayName, fillSocialName, isPlaceholderName } = require('../lib/socialProfile');
 const { getSendableChannel } = require('../lib/messagingChannels');
 const { distributeWaiting, inboxStaff, isWindowOpen, recordOnThread, replyMode, PLATFORMS } = require('../lib/inboxThreads');
@@ -50,6 +51,7 @@ const SEND_FAILURES = {
   channel_unavailable: 'القناة اللي المحادثة جت عليها مش متصلة — كلّم الإدارة',
   not_configured: 'مفيش قناة متصلة — كلّم الإدارة',
   category_disabled: 'الرد من صندوق الرسائل مقفول — الإدارة تفتحه من «صحة الرسايل ← أنواع رسايل الواتساب المسموح بيها» (الرد على العملاء)',
+  no_answer: 'الواتساب ما ردش في الوقت — الملف ممكن يكون وصل. بص على المحادثة على الموبايل قبل ما تبعته تاني',
   templates_need_meta: 'القوالب محتاجة رقم الشركة على واتساب الرسمي (Meta Cloud API)',
   template_required: 'اختار قالب',
 };
@@ -323,7 +325,11 @@ router.post('/api/admin/team-inbox/threads/:id/status', ...guard, async (req, re
  *   { text }                         inside the 24-hour window
  *   { template: {name, language, params} }   WhatsApp, any time
  */
+// Replies being sent now, by conversation and content: a second press while the first is still with Meta is not a second message (1 Dec 2026).
+const sendingNow = new Set();
+
 router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLimiter, async (req, res) => {
+  let sendingKey = null;
   try {
     // An owner's account with no staff row answers without taking the
     // conversation: a conversation belongs to someone who can be handed it.
@@ -351,7 +357,12 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
       if (!taken.affectedRows) thread = await visibleThread(req, thread.id);
     }
 
+    const key = `${thread.id}|${createHash('sha256').update(JSON.stringify([text, template, req.body?.media?.base64 || null])).digest('hex')}`;
+    if (sendingNow.has(key)) throw refuse(409, 'الرسالة دي بتتبعت دلوقتي — استنى ثواني');
+    sendingNow.add(sendingKey = key);
+
     let result;
+    let textError = null;
     let channelId = thread.channel_id || null;
     // With the option on, the rep's first name goes under the reply — the customer sees who is answering from the company number.
     const outgoing = signed(text, req.staffRecord?.name, await teamInboxSettings(req.tenantId));
@@ -364,7 +375,9 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
         || await getSendableChannel({ tenantId: req.tenantId, kind: 'whatsapp' }).catch(() => null);
       if (!resolved || resolved.row.provider !== 'meta') throw refuse(409, 'الملفات بتتبعت من رقم الواتساب Cloud API بس — القناة دي مش منه');
       channelId = resolved.row.id;
-      result = await inboxMedia.sendWhatsAppMedia(toDialable(thread.contact_key) || thread.contact_key, file, outgoing, resolved.credentials);
+      result = await inboxMedia.sendWhatsAppMedia(toDialable(thread.contact_key) || thread.contact_key, file, outgoing, resolved.credentials)
+        // A file refused before it left is the sender's to read; no answer from WhatsApp is not a refusal.
+        .catch(error => { if (error.statusCode) throw error; logger.warn('[team-inbox reply] no answer', { message: error.message }); return { ok: false, reason: 'no_answer' }; });
     } else if (file) {
       const resolved = (channelId && await getSendableChannel({ tenantId: req.tenantId, channelId, kind: 'messenger' }).catch(() => null))
         || await getSendableChannel({ tenantId: req.tenantId, kind: 'messenger' }).catch(() => null);
@@ -372,7 +385,10 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
       channelId = resolved.row.id;
       result = await inboxMedia.sendMessengerMedia(thread.contact_key, file, resolved.credentials, { humanAgent });
       // Messenger carries no caption: the text goes after the file as its own message.
-      if (result.ok && text) await sendMessengerMessage(thread.contact_key, outgoing, resolved.credentials, { humanAgent }).catch(() => null);
+      if (result.ok && text) {
+        const caption = await sendMessengerMessage(thread.contact_key, outgoing, resolved.credentials, { humanAgent });
+        if (!caption.ok) textError = `الملف اتبعت، بس الكلام اللي معاه لأ: ${explainSendFailure(caption.reason, { humanAgent }) || 'لم يتم الإرسال'}`;
+      }
     } else if (thread.platform === 'whatsapp') {
       result = template
         ? await sendWhatsAppTemplate(thread.contact_key, template, { tenantId: req.tenantId, channelId, category: 'inbox_reply' })
@@ -389,30 +405,33 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
     if (!result?.ok) {
       const reason = typeof result?.reason === 'string' ? result.reason : null;
       return res.status(502).json({
-        error: (reason && SEND_FAILURES[reason]) || explainMetaError(result?.reason, { humanAgent }) || 'لم يتم الإرسال',
+        error: (reason && SEND_FAILURES[reason]) || explainSendFailure(result?.reason, { humanAgent }) || 'لم يتم الإرسال',
         reason: reason || undefined,
       });
     }
 
     const shown = template
       ? `📋 قالب «${template.name}»${(template.params || []).length ? `: ${template.params.join(' · ')}` : ''}`
-      : file ? inboxMedia.mediaLabel(file, text ? outgoing : '') : outgoing;
+      : file ? inboxMedia.mediaLabel(file, text && !textError ? outgoing : '') : outgoing;
     const prefix = thread.platform === 'whatsapp' ? '' : SOCIAL[thread.platform].idPrefix;
     const id = uuidv4();
     const now = new Date();
-    await pool.query(
-      `INSERT INTO communications
-         (id, tenant_id, lead_id, subscriber_id, type, direction, provider_message_id, channel_id,
-          thread_id, delivery_status, date, notes, staff_id, created_at)
-       VALUES (?,?,?,?,?, 'OUT', ?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [id, req.tenantId, thread.lead_id, thread.subscriber_id, TYPE[thread.platform],
-        result.idMessage ? `${prefix}${result.idMessage}` : null, channelId, thread.id,
-        result.idMessage ? 'sent' : null, now, shown, me(req)]);
-    await recordOnThread(pool, { tenantId: req.tenantId, threadId: thread.id, direction: 'OUT', text: shown, at: now });
-    // A person answered: the bot leaves this conversation to them.
-    await pool.query('UPDATE inbox_threads SET bot_paused=1 WHERE tenant_id=? AND id=?', [req.tenantId, thread.id]);
-    res.json({ ok: true, id, messageId: result.idMessage || null });
-  } catch (error) { fail(res, error, '[team-inbox reply]'); }
+    // The customer has it: a failure to file it here is not told as a failed send, which would be sent again (1 Dec 2026).
+    try {
+      await pool.query(
+        `INSERT INTO communications
+           (id, tenant_id, lead_id, subscriber_id, type, direction, provider_message_id, channel_id,
+            thread_id, delivery_status, date, notes, staff_id, created_at)
+         VALUES (?,?,?,?,?, 'OUT', ?, ?, ?, ?, ?, ?, ?, NOW())`,
+        [id, req.tenantId, thread.lead_id, thread.subscriber_id, TYPE[thread.platform],
+          result.idMessage ? `${prefix}${result.idMessage}` : null, channelId, thread.id,
+          result.idMessage ? 'sent' : null, now, shown, me(req)]);
+      await recordOnThread(pool, { tenantId: req.tenantId, threadId: thread.id, direction: 'OUT', text: shown, at: now });
+      // A person answered: the bot leaves this conversation to them.
+      await pool.query('UPDATE inbox_threads SET bot_paused=1 WHERE tenant_id=? AND id=?', [req.tenantId, thread.id]);
+    } catch (error) { logger.error('[team-inbox reply] sent, not recorded', { threadId: thread.id, message: error.message }); }
+    res.json({ ok: true, id, messageId: result.idMessage || null, ...(textError ? { textError } : {}) });
+  } catch (error) { fail(res, error, '[team-inbox reply]'); } finally { if (sendingKey) sendingNow.delete(sendingKey); }
 });
 
 /** The conversation's labels, replaced as a whole. */

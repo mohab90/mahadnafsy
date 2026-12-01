@@ -182,22 +182,24 @@ router.post('/api/admin/email-campaigns/:id/send', requireAuth, requireAdmin, as
     emails = emails.filter(e => { const key = e.email?.toLowerCase(); if (!key || seen.has(key)) return false; seen.add(key); return true; });
     emails = await filterSuppressed(req.tenantId, 'email', emails, 'email', conn);
     await conn.query("UPDATE email_campaigns SET status='sending',sent_count=0,fail_count=0 WHERE id=? AND tenant_id=?", [campaign.id, req.tenantId]);
+    let queued = 0;
     for (const recipient of emails) {
       const token = createUnsubscribeToken({ tenantId: req.tenantId, subjectType: recipient.subjectType, subjectId: recipient.id, channel: 'email' });
       const html = `${campaign.body_html.replace(/\{\{name\}\}/g, recipient.name || '').replace(/\{\{email\}\}/g, recipient.email)}<hr><p style="font-size:12px;color:#666">لإيقاف الرسائل التسويقية فقط: <a href="${unsubscribeUrl(req, token)}">إلغاء الاشتراك</a></p>`;
-      await outbox.enqueue({
+      // Null: what is written is no address, and nothing was queued for it.
+      if (await outbox.enqueue({
         channel: 'email', recipient: recipient.email, subject: campaign.subject, payload: { html }, tenantId: req.tenantId,
         dedupeKey: `email-campaign:${campaign.id}:${destinationHash('email', recipient.email)}`, refType: 'email_campaign', refId: campaign.id,
-      }, conn);
+      }, conn)) queued += 1;
     }
-    if (!emails.length) await conn.query("UPDATE email_campaigns SET status='sent',sent_at=NOW() WHERE id=? AND tenant_id=?", [campaign.id, req.tenantId]);
+    if (!queued) await conn.query("UPDATE email_campaigns SET status='sent',sent_at=NOW() WHERE id=? AND tenant_id=?", [campaign.id, req.tenantId]);
     await conn.commit(); transactionStarted = false;
     // Surface the cap so an operator can tell "sent to everyone" apart from
     // "sent to the first MAX_CAMPAIGN_RECIPIENTS" instead of guessing.
     res.json({
       ok: true,
-      queued: emails.length,
-      suppressedOrInvalid: 0,
+      queued,
+      suppressedOrInvalid: emails.length - queued,
       ...(recipientCapReached ? { recipientCapReached: true, recipientCap: MAX_CAMPAIGN_RECIPIENTS } : {}),
     });
   } catch (e) {

@@ -27,6 +27,7 @@ const { logLeadEvent } = require('../../lib/crm');
 const { branchesFromScope, leadScope, collectionLeadScope } = require('../../lib/leadAccess');
 const { enqueueEmailSequence } = require('../../lib/emailSequence');
 const { ADMIN_EMAILS, requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
+const { financialScopeClause, resolveFinancialScope } = require('../../lib/financialScope');
 const { VALID_BRANCHES, VALID_PAY_TYPES, VALID_SOURCES, normalizeDataScope, resolveDataScope, hasPermission, PERMISSIONS } = require('../../constants/permissions');
 const { safeIsoString, safeDateOnly, sqlCairoDayStartUtc, sqlCairoDayEndUtc, sqlCairoWall, cairoToday, cairoDayStartUtc, addDaysToDateOnly } = require('../../lib/dates');
 const { bulkOperationLimiter } = require('../../middleware/rateLimits');
@@ -743,6 +744,31 @@ async function staffClientsPage(req, sc) {
     unassignedMatching: view.unassignedMatching, assignedCounts: view.assignedCounts,
   };
 }
+
+/**
+ * Whom a refund or a payment is for, to whoever may record one (1 Dec 2026): the accounts open the refund form and «إضافة إيراد» and could pick no client, for the list
+ * below asks view_subscribers, which they do not hold. The id, the code, the name and the branch, found by what is typed, in the caller's own finance scope — nothing
+ * else of the client, and no list to page through.
+ */
+router.get('/api/staff/client-picker', requireAuth, requireAdminOrStaff, requireAnyPermission('approve_refunds', 'manage_payments'), async (req, res) => {
+  try {
+    const id = String(req.query.id || '').trim().slice(0, 64);
+    const term = String(req.query.q || '').trim().slice(0, 100);
+    if (!id && term.length < 2) return res.json([]);
+    const scope = financialScopeClause(resolveFinancialScope(req, { allowAssigned: true }), { branchColumn: 's.branch_id' });
+    const byBranch = branchFilter(req);
+    const like = `%${term.replace(/[\\%_]/g, sign => `\\${sign}`)}%`;
+    const [rows] = await pool.query(
+      `SELECT s.id, s.client_code, s.name, s.branch FROM subscribers s
+        WHERE s.tenant_id=? AND s.deleted_at IS NULL AND ${id ? 's.id=?' : '(s.name LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ?)'}${scope.sql}${byBranch.sql}
+        ORDER BY s.name, s.id LIMIT 30`,
+      [req.tenantId, ...(id ? [id] : [like, like, like]), ...scope.params, ...byBranch.params]);
+    res.json(rows.map(row => ({ id: row.id, clientCode: row.client_code, name: row.name, branch: row.branch })));
+  } catch (e) {
+    if (e.code && e.status) return res.status(e.status).json({ error: e.message, code: e.code });
+    logger.error('[/api/staff/client-picker]', e.message); res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 // manage_daqqi too (28 Nov 2026): the Dokki schedule reads the clients it seats or moves by their ids from here, and a branch manager whose grid has the Dokki box
 // and not «عرض المشتركين» was answered «Permission denied: view_subscribers» — the screen said «تعذر تحميل العملاء المختارين» on every add. The scope is hers either way.

@@ -71,13 +71,34 @@ async function takeThreadControl(psid, token) {
   return false;
 }
 
-/** The reply; refused because another app holds the conversation, it is taken and sent once more. */
-async function sendMessengerMessage(psid, text, credentials = {}, options = {}) {
-  const first = await postMessengerMessage(psid, text, credentials, options);
-  if (first.ok || !isHeldByAnotherApp(first.reason)) return first;
-  if (!await takeThreadControl(psid, credentials.pageAccessToken || credentials.accessToken)) return first;
-  return postMessengerMessage(psid, text, credentials, options);
+// A send that ended with no answer from Meta may have arrived: it is told as that, never sent again by itself (1 Dec 2026).
+const NEVER_LEFT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT']);
+
+/**
+ * One send to the page's customer, whatever it carries (a text, a file): refused because another app holds the conversation, it is taken and
+ * sent once more. Every Messenger and Instagram send goes through here (1 Dec 2026: the files did not).
+ */
+async function sendTakingThread(psid, credentials, post) {
+  try {
+    const first = await post();
+    if (first.ok || !isHeldByAnotherApp(first.reason)) return first;
+    if (!await takeThreadControl(psid, credentials?.pageAccessToken || credentials?.accessToken)) return first;
+    return await post();
+  } catch (error) {
+    logger.warn('[Messenger] no answer to a send', { message: error.message, code: error.cause?.code });
+    return { ok: false, provider: 'messenger', reason: NEVER_LEFT.has(error.cause?.code || error.code) ? 'meta_unreachable' : 'delivery_unknown' };
+  }
 }
+
+const sendMessengerMessage = (psid, text, credentials = {}, options = {}) =>
+  sendTakingThread(psid, credentials, () => postMessengerMessage(psid, text, credentials, options));
+
+/** Why a send did not go, in Arabic, whichever of the two kinds the reason is: one of ours (a word) or Meta's answer (a body). */
+const SEND_REASONS = {
+  delivery_unknown: 'ميتا ما ردتش في الوقت — الرسالة ممكن تكون وصلت. بص على المحادثة في فيسبوك أو انستجرام قبل ما تبعتها تاني',
+  meta_unreachable: 'مفيش اتصال بميتا دلوقتي — الرسالة ما اتبعتتش، جرّب كمان شوية',
+};
+const explainSendFailure = (reason, options) => (typeof reason === 'string' ? SEND_REASONS[reason] : explainMetaError(reason, options)) || null;
 
 async function postMessengerMessage(psid, text, credentials = {}, { humanAgent = false } = {}) {
   const token = credentials.pageAccessToken || credentials.accessToken;
@@ -120,6 +141,8 @@ function explainMetaError(reason, { humanAgent = false } = {}) {
     ? 'عدّى 7 أيام على آخر رسالة من العميل، فميتا مش هتقبل رد'
     : 'عدّى 24 ساعة على آخر رسالة من العميل';
   else if (isHeldByAnotherApp(reason)) ours = 'المحادثة ماسكها تطبيق تاني على الصفحة (غالباً وكيل ميتا الذكي اللي بيرد أوتوماتيك) — من Meta Business Suite: اقفل الرد بالذكاء الاصطناعي أو خلّي «توجيه المحادثات» على السيستم';
+  // Seen on production from 27 Nov 2026: code 10 with no subcode, in Meta's words the permission itself. No setting of ours changes it.
+  else if (/admins, developers or testers|pages_messaging permission is reviewed/i.test(String(error.message || ''))) ours = 'ميتا لسه ما وافقتش للتطبيق على صلاحية الرسايل (pages_messaging): لحد ما تتراجع والتطبيق يبقى Live، الرد مسموح لأصحاب التطبيق والمطورين والمختبرين بس. دي خطوة عند ميتا مش عطل في السيستم — رد من Meta Business Suite وبلّغ الإدارة';
   else if (code === 10 || code === 200 || code === 299) ours = humanAgent
     ? 'ميتا رفضت الرد بعد 24 ساعة: ميزة Human Agent لازم تتفعّل للتطبيق من App Review (صلاحية pages_messaging)'
     : 'التطبيق ملوش صلاحية الرد (pages_messaging) — أو لسه في وضع Development والعميل مش من أصحاب التطبيق';
@@ -437,7 +460,9 @@ module.exports = {
   verifyMessengerCredentials,
   subscribePageToApp,
   sendMessengerMessage,
+  sendTakingThread,
   explainMetaError,
+  explainSendFailure,
   isWithinReplyWindow,
   extractMessengerMessages,
   recordInboundMessenger,

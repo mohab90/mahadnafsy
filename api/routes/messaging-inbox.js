@@ -19,7 +19,7 @@ const logger = require('../lib/logger').child({ module: 'messaging-inbox' });
 const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
 const { sendWhatsApp } = require('../lib/whatsapp');
-const { sendMessengerMessage, isWithinReplyWindow } = require('../lib/messenger');
+const { sendMessengerMessage, explainSendFailure, isWithinReplyWindow } = require('../lib/messenger');
 const { getSendableChannel } = require('../lib/messagingChannels');
 const { toDialable } = require('../lib/phoneNumber');
 const { leadScope } = require('../lib/leadAccess');
@@ -210,7 +210,7 @@ router.post('/api/admin/messaging/inbox/reply', ...reply, bulkOperationLimiter, 
       };
       const reason = typeof result?.reason === 'string' ? result.reason : null;
       return res.status(502).json({
-        error: (reason && REASONS[reason]) || 'لم يتم الإرسال',
+        error: (reason && REASONS[reason]) || (channel === 'MESSENGER' && explainSendFailure(result?.reason)) || 'لم يتم الإرسال',
         reason: reason || undefined,
       });
     }

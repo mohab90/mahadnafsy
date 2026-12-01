@@ -5,7 +5,9 @@ import { forgetBootstrapAnswers, takeBootstrapPiece } from './bootstrap';
 import type { AR } from '../apiTypes';
 
 // A generation of lecture notes or a quiz is 20-40 s of the provider's own time (api/lib/adminAi.js waits 40 s): at 15 s the page gave up on a reply that was coming.
-const timeoutFor = (path: string) => (path.startsWith('/admin/ai/') ? 70_000 : REQUEST_TIMEOUT_MS);
+// A reply of the team inbox waits for Meta's own answer (three calls when another app holds the conversation, and a file's upload): cut at 15 s it was told as failed and sent again.
+const isInboxReply = (path: string) => path.startsWith('/admin/team-inbox/threads/') && path.endsWith('/reply');
+const timeoutFor = (path: string) => (path.startsWith('/admin/ai/') || isInboxReply(path) ? 70_000 : REQUEST_TIMEOUT_MS);
 const MAX_RETRIES = 1;
 const RETRY_BACKOFF_MS = 1_000;
 const MAX_RATE_LIMIT_WAITS = 3;
@@ -78,6 +80,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}, auth 
  * says so itself; and the login screen, which is already where this leads.
  */
 let endingSession = false;
+export const ACCOUNT_STOPPED_EVENT = 'mahad-account-stopped';
 
 function sessionIsOver(path: string): void {
   if (endingSession) return;
@@ -99,6 +102,11 @@ function codeSessionIsOver(): void {
   if (endingSession || typeof window === 'undefined') return;
   if (window.location.pathname.startsWith('/auth')) return;
   endingSession = true;
+  signOutToLogin();
+}
+
+/** The cookie is httpOnly: it is ended by the API, and the login screen is shown after it. */
+export function signOutToLogin(): void {
   try { localStorage.removeItem('mahad-token'); } catch { /* private mode */ }
   fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' })
     .catch(() => undefined)
@@ -196,6 +204,8 @@ async function apiFetchInner<T>(path: string, options: RequestInit = {}, auth = 
     if (!res.ok) {
       const b = await res.json().catch(() => ({}));
       if (res.status === 403 && b.code === 'MFA_REQUIRED') codeSessionIsOver();
+      // The account is not a working employee's any more (api/middleware/auth.js): the panel closes with a message, and nothing in it goes on asking.
+      if (res.status === 403 && b.code === 'STAFF_REQUIRED') window.dispatchEvent(new Event(ACCOUNT_STOPPED_EVENT));
       throw new Error(res.status === 403 ? arabicRefusal(b.error) : (b.error || `HTTP ${res.status}`));
     }
     return res.json() as Promise<T>;

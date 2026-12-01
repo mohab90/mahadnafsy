@@ -41,8 +41,8 @@ export default function PageAudiencePanel({ notify, onOpenCampaigns }: { notify:
     () => mysqlAdmin.adminPost<{ scanned: number; found: number }>(`${API}/backfill-phones`, {}),
     r => `اتقرت ${n(r.scanned)} رسالة — اتلقى ${n(r.found)} رقم واتحط على الليد`);
   const sendOpen = () => run('send',
-    () => mysqlAdmin.adminPost<{ audience: number; sent: number; failed: number }>(`${API}/message-open`, { platform, text }),
-    r => { setConfirming(false); setText(''); return `اتبعتت لـ${n(r.sent)} من ${n(r.audience)}${r.failed ? ` — ${n(r.failed)} ما وصلتش` : ''}`; });
+    () => mysqlAdmin.adminPost<{ audience: number; sent: number; failed: number; error?: string }>(`${API}/message-open`, { platform, text }),
+    r => { setConfirming(false); setText(''); return `اتبعتت لـ${n(r.sent)} من ${n(r.audience)}${r.failed ? ` — ${n(r.failed)} ما وصلتش${r.error ? `: ${r.error}` : ''}` : ''}`; });
 
   const exportCsv = () => run('export', async () => {
     const rows = await mysqlAdmin.adminGet<Contact[]>(`${API}/contacts`);

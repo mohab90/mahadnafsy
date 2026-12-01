@@ -134,6 +134,9 @@ const AppShell: React.FC = () => {
               <Route path="/about" element={lazyPage(<AboutUs />)} />
               <Route path="/courses" element={lazyPage(<Courses />)} />
               <Route path="/course/:id" element={lazyPage(<CourseDetails />)} />
+              {/* A link built from nothing leads to the courses, as the server answers it (api/routes/seo-pages.js). */}
+              {['/c/null', '/c/undefined', '/course/null', '/course/undefined'].map(path => <Route key={path} path={path} element={<Navigate to="/courses" replace />} />)}
+              {['/bundle/null', '/bundle/undefined'].map(path => <Route key={path} path={path} element={<Navigate to="/bundles" replace />} />)}
               <Route path="/c/:slug" element={lazyPage(<CourseDetails />)} />
               <Route path="/bundles" element={lazyPage(<Bundles />)} />
               <Route path="/bundle/:id" element={lazyPage(<BundleDetails />)} />
