@@ -661,12 +661,18 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
           await conn.rollback(); transactionStarted = false;
           return res.status(409).json({ error: 'اختار الخزنة اللي المرتبات هتتصرف منها', code: 'PAYROLL_BOX_REQUIRED', remaining: netTotal });
         }
+        // The slips are in the run's currency: the same figure out of a riyal box would take that many riyals.
+        const boxCurrency = String(req.body?.currency || prevRun.currency || 'EGP').toUpperCase();
+        if (boxCurrency !== String(prevRun.currency || 'EGP').toUpperCase()) {
+          await conn.rollback(); transactionStarted = false;
+          return res.status(409).json({ error: 'المرتبات بالجنيه — اختار خزنة بالجنيه', code: 'PAYROLL_BOX_CURRENCY' });
+        }
         await conn.query(
           "INSERT IGNORE INTO tenant_chart_of_accounts (tenant_id, code, name, type) VALUES (?, ?, ?, 'expense')", [tenantId, SALARY_ACCOUNT.code, SALARY_ACCOUNT.name]);
         await withdraw(conn, {
           tenantId, actor: req.staffRecord?.name || req.user?.email || 'system', today: dateOnlyInTimeZone(),
           input: {
-            kind: 'expense', accountCode: SALARY_ACCOUNT.code, method: boxName, currency: String(req.body?.currency || 'EGP').toUpperCase(), amount: netTotal,
+            kind: 'expense', accountCode: SALARY_ACCOUNT.code, method: boxName, currency: boxCurrency, amount: netTotal,
             note: `مرتبات شهر ${prevRun.month}/${prevRun.year}`, force: req.body?.force === true, idempotencyKey: `payroll-paid-${runId}`,
           },
         });
