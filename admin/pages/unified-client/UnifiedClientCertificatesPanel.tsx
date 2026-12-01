@@ -168,7 +168,7 @@ export function UnifiedClientCertificatesPanel({
                   </div>
                 </div>
                 <p className="mt-1 text-xs text-gray-700">الاسم على الشهادة: <b>{request.nameAr || '—'}</b>{request.nameEn ? <span dir="ltr" className="mr-2 text-gray-500">{request.nameEn}</span> : <span className="mr-2 text-amber-600">بدون اسم إنجليزي</span>}</p>
-                <p className="text-xs text-gray-400 mt-1">طُلبت في {request.requestedAt}</p>
+                <p className="text-xs text-gray-400 mt-1">طُلبت في {cairoStamp(request.requestedAt) || request.requestedAt}</p>
                 <CertificatePending request={request} />
                 {request.price && request.price > 0 && (
                   <div className="flex items-center gap-3 mt-1 flex-wrap text-xs">

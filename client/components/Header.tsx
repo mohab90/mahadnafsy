@@ -68,8 +68,8 @@ const Header: React.FC = () => {
             {authUser ? (
               <div className="flex items-center gap-2">
                 <Link to="/my-account" className="flex items-center gap-2 rounded-xl bg-paper px-3.5 py-2 text-sm font-bold text-ink ring-1 ring-line transition hover:bg-sand">
-                  <User size={16} />
-                  <span className="max-w-[120px] truncate">أهلاً، {displayName}</span>
+                  <User size={16} aria-label="حسابي" />
+                  <span className="hidden max-w-[120px] truncate xl:inline">أهلاً، {displayName}</span>
                 </Link>
                 <button onClick={handleLogout} aria-label="خروج" title="خروج" className="flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-paper hover:text-primary-700">
                   <LogOut size={17} />

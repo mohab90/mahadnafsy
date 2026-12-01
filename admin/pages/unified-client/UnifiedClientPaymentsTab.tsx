@@ -46,8 +46,6 @@ export function UnifiedClientPaymentsTab({ isSub, subscriber, clientName, course
           subRemainingEGP={payments.subRemainingEGP}
           settlementCurrency={payments.settlementCurrency}
           settlementLabel={payments.settlementLabel}
-          bookedCourseIds={payments.bookedCourseIds}
-          bookingMap={payments.bookingMap}
           confirmedHistory={payments.confirmedHistory}
           subHistory={payments.subHistory}
           clientProofs={proofs.clientProofs}

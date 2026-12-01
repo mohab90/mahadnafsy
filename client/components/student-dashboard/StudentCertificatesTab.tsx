@@ -257,13 +257,14 @@ export const CertificatesTab: React.FC<CertificatesTabProps> = ({
         {extraRequests.length > 0 && (
           <div className="space-y-3 mb-5">
             {extraRequests.map((req: any) => {
-              const typeInfo = EXTRA_TYPES.find(t => t.key === req.type);
+              // A type with no price on the site today is still named: its request was drawn with no name at all (1 Dec 2026).
+              const typeInfo = [...EXTRA_TYPES, ...KNOWN_TYPES].find(t => t.key.toLowerCase() === String(req.type || '').toLowerCase());
               return (
                 <div key={req.id} className="bg-white border border-gray-100 rounded-xl p-4 flex items-center justify-between shadow-sm">
                   <div className="flex items-center gap-3">
                     <span className="text-2xl">{typeInfo?.icon || '📋'}</span>
                     <div>
-                      <p className="font-bold text-sm text-gray-800">{req.customName || typeInfo?.label}</p>
+                      <p className="font-bold text-sm text-gray-800">{req.customName || typeInfo?.label || 'شهادة إضافية'}</p>
                       {req.courseTitle && <p className="text-xs font-semibold text-gray-600 mt-0.5">{req.courseTitle}</p>}
                       <p className="text-xs text-gray-400 mt-0.5">طُلبت في {cairoStamp(req.requestedAt) || req.requestedAt}</p>
                       {req.price && <p className="text-xs text-amber-600 font-bold mt-0.5">التكلفة: {req.price} {req.currency || 'EGP'}</p>}

@@ -5,6 +5,7 @@ import { CreditCard, Pencil, Plus, Printer, RefreshCw, RotateCcw, Trash2 } from 
 
 import type { PaymentDraft } from '../../components/PaymentModal';
 import type { Course, PaymentHistoryEntry, PaymentProof, SubscriberItem } from '../../types';
+import { moneyItemsOf, moneyLineTitle } from '../../lib/agreedPrice';
 import { printReceipt } from '../../lib/printReceipt';
 import { ptLabels } from './constants';
 import { UnifiedClientPaymentSummaryPanel } from './UnifiedClientPaymentSummaryPanel';
@@ -19,7 +20,6 @@ const AddRefundModal = React.lazy(() => import('../dashboard/tabs/financial/AddR
 const PaymentCorrectionModal = React.lazy(() => import('../../components/PaymentCorrectionModal').then(module => ({ default: module.PaymentCorrectionModal })));
 
 type PaidTotals = { EGP: number; SAR: number; USD: number };
-type BookingMap = Record<string, { paidEGP: number; expectedEGP?: number; discount?: number }>;
 type ReviewAction = 'approve' | 'reject';
 
 type UnifiedClientSubscriberPaymentsPanelProps = {
@@ -36,8 +36,6 @@ type UnifiedClientSubscriberPaymentsPanelProps = {
   subRemainingEGP: number;
   settlementCurrency: SettlementCurrency;
   settlementLabel: string;
-  bookedCourseIds: string[];
-  bookingMap: BookingMap;
   confirmedHistory: PaymentHistoryEntry[];
   subHistory: PaymentHistoryEntry[];
   clientProofs: PaymentProof[];
@@ -80,8 +78,6 @@ export function UnifiedClientSubscriberPaymentsPanel({
   subRemainingEGP,
   settlementCurrency,
   settlementLabel,
-  bookedCourseIds,
-  bookingMap,
   confirmedHistory,
   subHistory,
   clientProofs,
@@ -102,6 +98,7 @@ export function UnifiedClientSubscriberPaymentsPanel({
 }: UnifiedClientSubscriberPaymentsPanelProps) {
   // What a payment is for: its stored name (a certificate's comes named from the server), else its course, else its track — a track's payment showed none.
   const paymentItem = (p: PaymentHistoryEntry) => p.itemTitle || courses.find(c => c.id === p.courseId)?.title || bundles.find(b => b.id === p.bundleId)?.title || '';
+  const held = moneyItemsOf(subscriber).filter(line => line.currency === settlementCurrency);
   const awaitingCount = subHistory.filter(payment => payment.status === 'pending').length;
   const [correcting, setCorrecting] = React.useState<{ payment: PaymentHistoryEntry; mode: 'edit' | 'void' } | null>(null);
   // «طلب استرداد جديد» from the client's own file (16 Nov 2026 full test: the file had no way to ask for a refund).
@@ -152,23 +149,19 @@ export function UnifiedClientSubscriberPaymentsPanel({
       />
 
       {/* ── Per-course breakdown cards ── */}
-      {bookedCourseIds.length > 0 && (
+      {/* The server's line for each course or track, as everywhere on this page (1 Dec 2026): the bar added the payment rows up itself, a certificate's fee among them,
+          and took the certificate's price for the course's. */}
+      {held.length > 0 && (
         <div className="space-y-2 mb-3">
-          {bookedCourseIds.map(cId => {
-            const course = courses.find(c => c.id === cId);
-            const bm = bookingMap[cId] || { paidEGP: 0 };
-            // What a sales or collection payment on this course holds until a manager approves it. The card
-            // read only the confirmed ones, so a course whose one payment was still pending had no price and no
-            // payment, and was drawn «✅ مكتمل» (complete).
-            const pending = subHistory.filter(p => p.status === 'pending' && p.courseId === cId && p.currency === settlementCurrency);
-            const pendingAmount = pending.reduce((sum, p) => sum + p.amount, 0);
-            const expected = bm.expectedEGP || pending.find(p => p.isInstallment === false && p.courseExpected)?.courseExpected || 0;
-            const pct = expected > 0 ? Math.min(100, Math.round((bm.paidEGP / expected) * 100)) : (pendingAmount > 0 ? 0 : 100);
-            const remaining = expected > 0 ? Math.max(0, expected - bm.paidEGP) : 0;
+          {held.map(line => {
+            const pendingAmount = line.pending;
+            const expected = line.expected;
+            const pct = expected > 0 ? Math.min(100, Math.round((line.paid / expected) * 100)) : 0;
+            const remaining = expected > 0 ? line.remaining : 0;
             return (
-              <div key={cId} className="bg-white border border-gray-100 rounded-xl px-3 py-2.5 shadow-sm">
+              <div key={line.item} className="bg-white border border-gray-100 rounded-xl px-3 py-2.5 shadow-sm">
                 <div className="flex items-center justify-between mb-1.5 gap-2">
-                  <p className="text-sm font-bold text-gray-800 truncate flex-1">{course?.title || cId}</p>
+                  <p className="text-sm font-bold text-gray-800 truncate flex-1">{moneyLineTitle(line)}</p>
                   {pendingAmount > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 shrink-0">⏳ {pendingAmount.toLocaleString('ar-EG-u-nu-latn')} بانتظار الاعتماد</span>}
                   {remaining > 0
                     ? <span className="text-xs font-bold text-red-600 shrink-0">متبقي {remaining.toLocaleString('ar-EG-u-nu-latn')} {settlementLabel}</span>
@@ -181,7 +174,7 @@ export function UnifiedClientSubscriberPaymentsPanel({
                     <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
                       <div className={`h-full rounded-full transition-all ${pct >= 100 ? 'bg-emerald-500' : pct >= 50 ? 'bg-amber-400' : 'bg-red-400'}`} style={{ width: `${pct}%` }} />
                     </div>
-                    <p className="text-[10px] text-gray-400 mt-0.5">{bm.paidEGP.toLocaleString('ar-EG-u-nu-latn')} من {expected.toLocaleString('ar-EG-u-nu-latn')} {settlementLabel} ({pct}%)</p>
+                    <p className="text-[10px] text-gray-400 mt-0.5">{line.paid.toLocaleString('ar-EG-u-nu-latn')} من {expected.toLocaleString('ar-EG-u-nu-latn')} {settlementLabel} ({pct}%)</p>
                   </>
                 )}
               </div>

@@ -146,20 +146,12 @@ export function useUnifiedClientPayments(params: Params) {
 
   const bookingMap: Record<string, UnifiedClientBooking> = {};
   confirmedHistory.forEach(payment => {
-    if (!payment.courseId || payment.currency !== settlementCurrency) return;
+    if (!payment.courseId || payment.currency !== settlementCurrency || !isCoursePayment(payment)) return;
     const booking = bookingMap[payment.courseId] ?? (bookingMap[payment.courseId] = { paidEGP: 0 });
     booking.paidEGP += payment.amount;
     if (payment.isInstallment === false && payment.courseExpected) booking.expectedEGP = payment.courseExpected;
     if (payment.isInstallment === false && payment.discount) booking.discount = payment.discount;
   });
-  const bookedCourseIds = subscriber
-    ? [...new Set([
-        ...subHistory
-          .filter(payment => payment.courseId && payment.isInstallment === false)
-          .map(payment => payment.courseId as string),
-        ...subscriber.enrolledCourseIds,
-      ])]
-    : [];
   const settled = items.filter(item => item.currency === settlementCurrency);
   const subExpectedEGP = settled.reduce((sum, item) => sum + item.expected, 0);
   const subRemainingEGP = settled.reduce((sum, item) => sum + item.remaining, 0);
@@ -357,7 +349,7 @@ export function useUnifiedClientPayments(params: Params) {
     subInstallmentPlans: serverInstallmentPlans,
     todayStr, soon3Str, instOverdueCount, instSoonCount,
     leadPayments, leadPaidEGP, enrolledCourse, leadRemaining,
-    subHistory, confirmedHistory, subPaidTotals, otherPaidTotals, bookingMap, bookedCourseIds,
+    subHistory, confirmedHistory, subPaidTotals, otherPaidTotals, bookingMap,
     subExpectedEGP, subRemainingEGP,
     discountBase: subExpectedEGP || subPaidTotals[settlementCurrency],
     settlementCurrency, settlementLabel,
