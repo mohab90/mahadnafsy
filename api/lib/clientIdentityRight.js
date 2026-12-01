@@ -1,13 +1,13 @@
 'use strict';
 
 /**
- * Who may change an EXISTING client's name, phone and second phone (1 Dec 2026, the owner): customer service and the administration — the owner, admin, manager. Any other role
+ * Who may change an EXISTING client's name, phone and second phone (1 Dec 2026, the owner): customer service and the administration — the owner, admin, the manager, and the online, Dokki and sales managers. Any other role
  * is refused, on every path that could change them; a save of theirs that carries the same values goes through, and so do its other fields. A new client, a lead, the
  * certificate's data and a client editing their own account are not asked here.
  */
 const { completeForBranch, toIdentity } = require('./phoneNumber');
 
-const ROLES = new Set(['support', 'admin', 'manager']);
+const ROLES = new Set(['support', 'admin', 'manager', 'online_manager', 'daqqi_manager', 'sales_collection_manager']);
 const canEditClientIdentity = req => Boolean(req?.isSuperAdmin) || ROLES.has(String(req?.staffRecord?.role || '').toLowerCase());
 
 const IDENTITY_LOCKED = Object.freeze({

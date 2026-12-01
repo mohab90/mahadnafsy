@@ -2,7 +2,7 @@
 import { useSiteData } from '../context/SiteDataContext';
 
 export const IDENTITY_LOCKED_TEXT = 'بيتعدل من خدمة العملاء أو الإدارة بس';
-const ROLES = new Set(['support', 'admin', 'manager']);
+const ROLES = new Set(['support', 'admin', 'manager', 'online_manager', 'daqqi_manager', 'sales_collection_manager']);
 
 export function useCanEditClientIdentity(): boolean {
   const { isAdmin, currentStaff } = useSiteData();
