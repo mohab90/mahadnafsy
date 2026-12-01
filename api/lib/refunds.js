@@ -459,6 +459,13 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
       WHERE tenant_id=? AND status='paid' AND (id = ? OR (transaction_id IS NOT NULL AND transaction_id = ?))`,
     [tenantId, pay.id, pay.transaction_id || pay.id]
   );
+  // A consultation whose money went back is not paid any more: it kept its paid_at, so it could still be completed and the lecturer's fee made for it (1 Dec 2026).
+  // One already held stays as it is; its fee is the desk's to decide.
+  await conn.query(
+    `UPDATE consultations c JOIN orders o ON o.id=c.order_id AND o.tenant_id=c.tenant_id SET c.paid_at=NULL
+      WHERE c.tenant_id=? AND c.deleted_at IS NULL AND c.status<>'COMPLETED' AND (o.id=? OR (o.transaction_id IS NOT NULL AND o.transaction_id=?) OR ?=CONCAT('paymob-', o.id))`,
+    [tenantId, pay.id, pay.transaction_id || pay.id, pay.id]
+  );
 
   let journalId = null;
   const amt = Number(pay.amount) || 0;

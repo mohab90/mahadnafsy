@@ -50,7 +50,7 @@ test('an employee renamed is renamed on what they own, by every route that renam
   await pool.query("UPDATE subscribers SET assigned_sales_name='اسم قديم' WHERE id='sub-or'");
   const tool = (...extra) => spawnSync(process.execPath, [path.join(__dirname, '..', '..', 'tools', 'sync-owner-names.cjs'), T, ...extra], { env: process.env, encoding: 'utf8', cwd: require('node:os').tmpdir() });
   const dry = tool();
-  assert.match(dry.stdout, /leads\.assigned_sales_name: 1/);
+  assert.ok(dry.stdout.includes("subscribers.assigned_sales_name: 1"), dry.stdout);
   assert.equal((await owners())[1], 'اسم قديم', 'dry: nothing written');
   assert.equal(tool('--apply').status, 0);
   assert.deepEqual(await owners(), ['مندوب جديد', 'مندوب جديد']);
