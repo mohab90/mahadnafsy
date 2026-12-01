@@ -1,7 +1,7 @@
 'use strict';
 
 const logger = require('./logger').child({ module: 'certificate-payments' });
-const { setItemDates } = require('./certificateData');
+const { priorPaidOf, setItemDates } = require('./certificateData');
 const { setClientEnglishName } = require('./clientEnglishName');
 const { getTenantSetting } = require('./tenantSettings');
 const { cairoDayOf, cairoToday } = require('./dates');
@@ -231,20 +231,25 @@ function certificateNameOf(clientName) {
  * the remaining on a client's row could be wrong in either direction. This reads the payments that are
  * still there. A request with no payment row at all — the ones imported «مدفوعة» from the Dokki sheet —
  * keeps what it was imported with.
+ *
+ * What was paid before the system (prior_paid, 1 Dec 2026) is added to the payments and never dropped; a request whose old money is not in the column yet gets it here,
+ * so a void or a refund of a payment takes only that payment off. `priorPaid` sets it (setCertificatePriorPaid); `takenBack` is a payment returned to review.
  */
-async function syncCertificateRequest(db, tenantId, requestId, { takeBackUnpaid = false } = {}) {
+async function syncCertificateRequest(db, tenantId, requestId, { takeBackUnpaid = false, priorPaid = null, takenBack = 0 } = {}) {
   const id = String(requestId || '').trim();
   if (!id) return null;
   const [[request]] = await db.query(
-    'SELECT id, type, status, price, paid_amount, currency, nationality FROM certificate_requests WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE', [id, tenantId]);
+    `SELECT cr.id, cr.type, cr.status, cr.price, cr.paid_amount, cr.prior_paid, cr.currency, cr.nationality, ${priorPaidOf(takenBack)} AS prior
+       FROM certificate_requests cr WHERE cr.id=? AND cr.tenant_id=? LIMIT 1 FOR UPDATE`, [id, tenantId]);
   if (!request) return null;
   const [[any]] = await db.query('SELECT COUNT(*) AS n FROM payments WHERE certificate_request_id=? AND tenant_id=?', [id, tenantId]);
-  if (!Number(any.n)) return { id, changed: false, paid: Number(request.paid_amount) || 0 };
+  if (!Number(any.n) && priorPaid === null) return { id, changed: false, paid: Number(request.paid_amount) || 0 };
   const currency = String(request.currency || 'EGP').toUpperCase();
   const [[sum]] = await db.query(
     `SELECT COALESCE(SUM(amount), 0) AS paid FROM payments
       WHERE certificate_request_id=? AND tenant_id=? AND status='paid' AND deleted_at IS NULL AND UPPER(currency)=?`, [id, tenantId, currency]);
-  const paid = Number(sum.paid) || 0;
+  const prior = priorPaid === null ? Number(request.prior) || 0 : Number(priorPaid);
+  const paid = Math.round(((Number(sum.paid) || 0) + prior) * 100) / 100;
   const due = Number(request.price) > 0
     ? Number(request.price)
     : basePriceForCurrency(await certificatePricing(db, tenantId), request.type, currency, request.nationality);
@@ -252,12 +257,32 @@ async function syncCertificateRequest(db, tenantId, requestId, { takeBackUnpaid 
   // A payment taken back (voided) also takes back a certificate that is not yet printed and that the payments left no longer cover (15 Nov 2026): «تحت المراجعة»
   // or «في الجهة المسئولة» with nothing paid is a stage the desk cannot reach by hand. One already issued/printed («موجودة في الشركة»), shipped, at the branch or delivered keeps its stage
   // (the owner: «المسؤول يتحاسب»).
-  const takenBack = takeBackUnpaid && ['NOT_SENT', 'IN_PROGRESS'].includes(request.status) && due > 0 && paid < due;
-  const movable = takenBack || ['PENDING', 'PRICED', 'PAID'].includes(request.status);
+  const steppedBack = takeBackUnpaid && ['NOT_SENT', 'IN_PROGRESS'].includes(request.status) && due > 0 && paid < due;
+  const movable = steppedBack || ['PENDING', 'PRICED', 'PAID'].includes(request.status);
   const status = !movable ? request.status : (due > 0 && paid >= due ? 'PAID' : (request.status === 'PENDING' && paid === 0 ? 'PENDING' : 'PRICED'));
-  const changed = Math.abs(paid - (Number(request.paid_amount) || 0)) > 0.001 || status !== request.status;
-  if (changed) await db.query('UPDATE certificate_requests SET paid_amount=?, status=? WHERE id=? AND tenant_id=?', [paid, status, id, tenantId]);
+  const changed = Math.abs(paid - (Number(request.paid_amount) || 0)) > 0.001 || Math.abs(prior - Number(request.prior_paid)) > 0.001 || status !== request.status;
+  if (changed) await db.query('UPDATE certificate_requests SET paid_amount=?, prior_paid=?, status=? WHERE id=? AND tenant_id=?', [paid, prior, status, id, tenantId]);
   return { id, changed, paid, status };
 }
 
-module.exports = { applyCertificatePayment, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, payCertificateOrder, setCertificatePrice, syncCertificateRequest };
+/**
+ * «مدفوع قبل السيستم» of one certificate, as setPriorPaid is a course's (lib/agreedPrice.js): not new money — no payment, no box, no journal. What is paid on the
+ * certificate follows it, and the change is in the client's history. Run inside the caller's transaction.
+ */
+async function setCertificatePriorPaid(db, { tenantId, requestId, amount, actor = null }) {
+  const value = Number(amount);
+  if (!Number.isFinite(value) || value < 0) throw Object.assign(new Error('المدفوع لازم يكون رقم'), { statusCode: 400 });
+  const [[request]] = await db.query(
+    `SELECT cr.id, cr.subscriber_id, cr.type, cr.currency, ${priorPaidOf(0)} AS prior FROM certificate_requests cr WHERE cr.id=? AND cr.tenant_id=? LIMIT 1 FOR UPDATE`, [requestId, tenantId]);
+  if (!request) throw Object.assign(new Error('طلب الشهادة مش موجود'), { statusCode: 404 });
+  const result = await syncCertificateRequest(db, tenantId, request.id, { takeBackUnpaid: true, priorPaid: value });
+  if (request.subscriber_id && Number(request.prior) !== value) {
+    await logClientEvent(db, {
+      tenantId, subscriberId: request.subscriber_id, action: 'certificate_prior_paid', actor,
+      label: `مدفوع قبل السيستم للشهادة ${request.type}: ${Number(request.prior).toLocaleString('en-US')} ← ${value.toLocaleString('en-US')} ${request.currency || 'EGP'}`,
+    });
+  }
+  return result;
+}
+
+module.exports = { applyCertificatePayment, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, payCertificateOrder, setCertificatePriorPaid, setCertificatePrice, syncCertificateRequest };

@@ -265,6 +265,8 @@ export interface ExtraCertificateRequest {
   courseEndDate?: string;
   /** Recorded on it and waiting for the accounts' confirmation — not in paidAmount yet. */
   pendingAmount?: number;
+  /** «مدفوع قبل السيستم»: part of paidAmount. */
+  priorPaid?: number;
 }
 
 export interface PaymentRecord {

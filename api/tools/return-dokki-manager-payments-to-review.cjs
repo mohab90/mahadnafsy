@@ -151,7 +151,7 @@ async function returnToReview(entry) {
       `UPDATE payments SET status='pending', note=CONCAT(COALESCE(note,''), IF(COALESCE(note,'')='', '', ' | '), ?) WHERE id=? AND tenant_id=?`,
       [NOTE, payment.id, TENANT]);
     if (entry.orders.length) await conn.query("UPDATE orders SET status='pending', updated_at=NOW() WHERE tenant_id=? AND id IN (?)", [TENANT, entry.orders.map(row => row.id)]);
-    if (payment.certificate_request_id) await syncCertificateRequest(conn, TENANT, payment.certificate_request_id);
+    if (payment.certificate_request_id) await syncCertificateRequest(conn, TENANT, payment.certificate_request_id, { takenBack: payment.amount });
     await logPaymentAudit(payment.id, 'update', 'paid', 'pending', payment.amount, payment.subscriber_id, ACTOR, TENANT, conn, true);
     await logFinancialAudit({
       entityType: 'payment', entityId: payment.id, action: 'return_to_review',

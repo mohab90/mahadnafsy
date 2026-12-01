@@ -14,7 +14,7 @@ export interface MoneyItem {
 }
 export interface MoneyCertificate {
   id: string; type: string; courseId: string | null; status: string; currency: string;
-  list: number; agreed: number; source: 'client' | 'list' | 'request' | 'none'; paid: number; remaining: number | null;
+  list: number; agreed: number; source: 'client' | 'list' | 'request' | 'none'; paid: number; priorPaid?: number; remaining: number | null;
 }
 export interface MoneyExtra { kind: string; title: string; currency: string; agreed: number; source: string; paid: number; remaining: number }
 export interface ClientMoney {

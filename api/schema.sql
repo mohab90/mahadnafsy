@@ -782,6 +782,7 @@ CREATE TABLE `certificate_requests` (
   `item_is_track` tinyint(1) DEFAULT NULL,
   `wanted_at` datetime DEFAULT NULL,
   `wanted_by` varchar(160) DEFAULT NULL,
+  `prior_paid` decimal(12,2) NOT NULL DEFAULT 0.00,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_certificate_active_request` (`tenant_id`,`subscriber_id`,`course_id`,`type`,`active_request_marker`),
   UNIQUE KEY `uq_certificate_requests_code` (`certificate_code`),

@@ -62,7 +62,7 @@ export function CertEditModal({ row, draft: d, onDraft, onClose, onSave, saving,
           <datalist id="cert-parties">{parties.map(party => <option key={party} value={party} />)}</datalist>
         </label>
         <label>السعر ({row.currency})<input type="number" min="0" value={d.price} onChange={set('price')} className={input} /></label>
-        <label>المدفوع<input type="number" min="0" value={d.paidAmount} onChange={set('paidAmount')} className={input} /></label>
+        <label>المدفوع (قبل السيستم)<input type="number" min="0" value={d.paidAmount} onChange={set('paidAmount')} className={input} /></label>
         <label className="sm:col-span-2">ملاحظات
           <textarea value={d.adminNote} onChange={set('adminNote')} rows={3} className={input} />
         </label>

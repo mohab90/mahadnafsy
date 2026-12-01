@@ -55,11 +55,13 @@ async function requestOf(conn, payment) {
     }
     const pricing = await certificatePricing(conn, TENANT);
     for (const id of touched) {
-      const [[request]] = await conn.query('SELECT id, subscriber_id, type, status, price, paid_amount, currency, nationality FROM certificate_requests WHERE id = ? AND tenant_id = ? FOR UPDATE', [id, TENANT]);
+      const [[request]] = await conn.query('SELECT id, subscriber_id, type, status, price, paid_amount, prior_paid, currency, nationality FROM certificate_requests WHERE id = ? AND tenant_id = ? FOR UPDATE', [id, TENANT]);
       const [[sum]] = await conn.query(
         `SELECT COALESCE(SUM(amount), 0) AS paid FROM payments WHERE certificate_request_id = ? AND tenant_id = ? AND status = 'paid' AND deleted_at IS NULL
             AND UPPER(currency) = UPPER(?)`, [id, TENANT, request.currency || 'EGP']);
       const paid = Math.max(Number(request.paid_amount) || 0, Number(sum.paid) || 0);
+      // Its own «مدفوع قبل السيستم» may be this very money: a person says which.
+      if (Number(request.prior_paid) > 0) console.log(`   request ${id}: REVIEW — it also carries ${request.prior_paid} paid before the system; check it is not the same money`);
       const due = certificateDue(pricing, request, (await certificatePrices(conn, { tenantId: TENANT, subscriberIds: [request.subscriber_id] })).get(String(id)));
       const status = ['PENDING', 'PRICED'].includes(request.status) && due > 0 && paid >= due ? 'PAID' : request.status;
       if (paid === Number(request.paid_amount) && status === request.status) continue;

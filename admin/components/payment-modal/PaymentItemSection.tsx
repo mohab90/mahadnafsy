@@ -256,7 +256,7 @@ export function PaymentItemSection({ m }: { m: PaymentModalModel }) {
                             {certPx > 0 && (
                               <p className="text-[11px] text-gray-500">
                                 {r.status === 'paid' ? <span className="text-green-600 font-semibold">✅ مدفوعة</span> : <>
-                                  <span className="text-green-700 font-semibold">مدفوع: {certPaid.toLocaleString('ar-EG-u-nu-latn')}</span>
+                                  <span className="text-green-700 font-semibold">مدفوع: {certPaid.toLocaleString('ar-EG-u-nu-latn')}{r.priorPaid ? ` (منها ${r.priorPaid.toLocaleString('ar-EG-u-nu-latn')} قبل السيستم)` : ''}</span>
                                   {' · '}<span className="font-semibold">إجمالي: {certPx.toLocaleString('ar-EG-u-nu-latn')}</span>
                                   {' · '}<span className="text-amber-600 font-bold">متبقي: {Math.max(0, certPx - certPaid).toLocaleString('ar-EG-u-nu-latn')}</span>
                                 </>}

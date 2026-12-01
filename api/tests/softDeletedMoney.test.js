@@ -37,6 +37,7 @@ const ALLOWED = new Map([
   ['lib/privacyService.js', 'a subject-access export must return everything held'],
   ['lib/finance.js', 'a branch lookup by id — no money in it'],
   ['routes/core/payops.js', 'id dedupe, and the payment audit log outlives the payment'],
+  ['lib/certificateData.js:41', 'a voided payment was money of the system too: it must not be read as paid before it'],
   ['routes/public-orders.js:471', 'transaction_id dedupe — blind to a deleted row it double-charges'],
   ['routes/finance-documents.js', 'the invoice is its own record'],
   ['routes/finance/refunds.js:164', "the refund's own payment, joined by id; the money beside it is summed from px, guarded"],

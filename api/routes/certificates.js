@@ -15,7 +15,7 @@ const { getTenantSetting } = require('../lib/tenantSettings');
 const { basePriceForCurrency, certificateDue, certificateSource, certificateTypeCodes, resolveCertificatePrice } = require('../lib/certificatePricing');
 const { certificatePrices } = require('../lib/itemMoney');
 const { courseShareFor } = require('../lib/certificateCourseShare');
-const { certificateNameOf, certificatePrice, setCertificatePrice, syncCertificateRequest } = require('../lib/certificatePayments');
+const { certificateNameOf, certificatePrice, setCertificatePrice, setCertificatePriorPaid, syncCertificateRequest } = require('../lib/certificatePayments');
 const { trackOfCourse, trackRequestOf } = require('../lib/trackCertificates');
 const { withFreshCode } = require('../lib/certificateCodes');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
@@ -26,7 +26,7 @@ const { actorName, logClientEvent } = require('../lib/clientHistory');
 const { sanitize } = require('../lib/helpers');
 const { checkArabicName, checkEnglishName, checkNationalId } = require('../lib/bookingIdentity');
 const { dateOnlyInTimeZone } = require('../lib/dates');
-const { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates } = require('../lib/certificateData');
+const { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, PRIOR_PAID_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates } = require('../lib/certificateData');
 const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { logFinancialAudit } = require('../lib/finance');
 const { writeAuditEvent } = require('../lib/auditTrail');
@@ -123,7 +123,7 @@ async function auditRequests(tenantId) {
   const rows = [];
   for (let offset = 0; ; offset += 2000) {
     const [page] = await pool.query(
-      `SELECT cr.id, cr.type, cr.custom_name, cr.status, cr.price, cr.paid_amount, cr.currency, cr.nationality, cr.course_id, cr.requested_at,
+      `SELECT cr.id, cr.type, cr.custom_name, cr.status, cr.price, cr.paid_amount, cr.currency, cr.nationality, cr.course_id, cr.requested_at, ${PRIOR_PAID_SQL} AS prior,
               s.name AS subscriber_name, s.client_code,
               (SELECT COUNT(*) FROM payments p WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id) AS payment_rows,
               (SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id
@@ -144,7 +144,7 @@ async function auditRequests(tenantId) {
     const agreed = agreedPrices.get(String(row.id)) || 0;
     const due = certificateDue(pricing, { type: row.type, currency, price: stored, nationality: row.nationality }, agreed);
     const paid = Number(row.paid_amount) || 0;
-    const linkedPaid = Number(row.linked_paid) || 0;
+    const linkedPaid = (Number(row.linked_paid) || 0) + (Number(row.prior) || 0); // the standing payments, and what was paid before the system
     const problems = [];
     const fix = {};
     if (Number(row.payment_rows) > 0 && Math.abs(paid - linkedPaid) > 0.001) { problems.push('paid_mismatch'); fix.paid = linkedPaid; }
@@ -450,6 +450,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
               ${ITEM_NAME_SQL} AS course_title,
               ${ITEM_ID_SQL} AS item_id,
               ${PENDING_SQL} AS pending_amount,
+              ${PRIOR_PAID_SQL} AS prior_amount,
               (SELECT MAX(p.payment_method) FROM payments p
                 WHERE p.certificate_request_id=cr.id AND p.tenant_id=cr.tenant_id
                   AND p.status='paid' AND p.deleted_at IS NULL) AS linked_method,
@@ -519,6 +520,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         priceSource: certificateSource(pricing, { type: row.type, currency: row.currency, nationality: row.nationality, price }, agreed),
         paid,
         pending: Number(row.pending_amount) || 0,
+        priorPaid: Number(row.prior_amount) || 0,
         remaining: due > 0 ? Math.max(0, due - paid) : null,
         complete: due > 0 && paid >= due,
         // The certificate's own fee, apart from the course: ✓ when the whole of it is in.
@@ -671,6 +673,7 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
     const changed = [];
     let repriceFor;
     let priceTyped;
+    let priorTyped;
     let priceFromList = false;
     let movedTo = null;
     const pricingNow = await loadPricing(req.tenantId);
@@ -737,7 +740,7 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
       if (linkedPayment && column === 'paid_amount') { await conn.rollback(); return res.status(409).json({ error: `${label} مربوط بدفعة متسجلة — بيتعدل من الدفعة نفسها` }); }
       changed.push(label);
       if (column === 'price') priceTyped = value; // written below by the one price writer, which keeps the payments and the agreed price with it
-      else { sets.push(`${column}=?`); params.push(value); }
+      else priorTyped = value; // no payment is tied to it: it was paid before the system, and is written as that
     }
     if (repriceFor !== undefined && priceTyped === undefined) {
       const pricing = await loadPricing(req.tenantId);
@@ -754,7 +757,7 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
         if (listed > 0 && listed !== dueNow) { priceFromList = true; changed.push('السعر'); priceTyped = listed; }
       }
     }
-    if (!sets.length && priceTyped === undefined) { await conn.rollback(); return res.json({ ok: true, changed: [] }); }
+    if (!sets.length && priceTyped === undefined && priorTyped === undefined) { await conn.rollback(); return res.json({ ok: true, changed: [] }); }
     // The request moved to another course: the dates typed for it go with it, unless that course has its own.
     if (movedTo) {
       const was = await datesOfItem(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId: itemOfRequest(request) });
@@ -767,6 +770,7 @@ router.put('/api/admin/certificate-requests/:id/details', requireAuth, requireAd
       if (priceTyped <= 0) { await conn.rollback(); return res.status(400).json({ error: 'السعر لازم يكون رقم أكبر من صفر' }); }
       await setCertificatePrice(conn, { tenantId: req.tenantId, requestId: request.id, price: priceTyped, own: !priceFromList, actor: actorName(req) });
     }
+    if (priorTyped !== undefined) await setCertificatePriorPaid(conn, { tenantId: req.tenantId, requestId: request.id, amount: priorTyped, actor: actorName(req) });
     // «الاسم بالإنجليزي أنا مدخله قبل كده من صفحة الشهادات»: an English name typed on a request is the client's name, so it fills the blank on
     // their file too — the institute's certificate and every other one read it from there.
     const typedNameEn = b.nameEn === undefined ? '' : sanitize(String(b.nameEn ?? ''), 255).trim();

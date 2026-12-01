@@ -277,7 +277,7 @@ export function usePaymentModalModel({
   // Each certificate at the price the server says (agreed for this client, else the price list's) and what it has been paid.
   const certRequests = (subject.extraCertificateRequests || []).map(request => {
     const line = money?.certificates.find(entry => entry.id === request.id);
-    return line ? { ...request, price: line.agreed || undefined, paidAmount: line.paid } : request;
+    return line ? { ...request, price: line.agreed || undefined, paidAmount: line.paid, priorPaid: line.priorPaid } : request;
   });
 
   // Base price per certificate type, from الإعدادات ← تسعير الشهادات.

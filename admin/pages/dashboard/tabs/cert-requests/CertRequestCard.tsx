@@ -107,6 +107,7 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
         <div className="space-y-1 rounded-xl bg-gray-50 p-2">
           <div className="flex items-baseline justify-between gap-2"><span className="text-gray-500">السعر</span><span className="font-extrabold text-primary-700">{num(price)} {price != null ? row.currency : ''}</span></div>
           <div className="flex items-baseline justify-between gap-2"><span className="text-gray-500">المدفوع</span><span className="font-extrabold text-emerald-700">{num(row.paid)}</span></div>
+          {!!row.priorPaid && <div className="text-[10px] text-gray-500">منها {num(row.priorPaid)} مدفوع قبل السيستم</div>}
           <div className="h-1.5 overflow-hidden rounded-full bg-gray-200"><div className={`h-full ${row.complete ? 'bg-emerald-500' : 'bg-amber-400'}`} style={{ width: `${share}%` }} /></div>
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-gray-500">المتبقي</span>

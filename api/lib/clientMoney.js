@@ -16,7 +16,7 @@ const { clientCurrency } = require('./staffClientsView');
 const { loadHoldings, loadPayments } = require('./clientView');
 const { certificateDue, certificateSource } = require('./certificatePricing');
 const { certificatePricing } = require('./certificatePayments');
-const { ITEM_JOINS, ITEM_NAME_SQL, PENDING_SQL } = require('./certificateData');
+const { ITEM_JOINS, ITEM_NAME_SQL, PENDING_SQL, PRIOR_PAID_SQL } = require('./certificateData');
 const { certificatePrices, moneyOf } = require('./itemMoney');
 const { getTenantSetting } = require('./tenantSettings');
 
@@ -92,7 +92,7 @@ async function clientMoney(db, { tenantId, subscriberId }) {
   const pricing = await certificatePricing(db, tenantId);
   const agreedCertificates = await certificatePrices(db, { tenantId, subscriberIds: [subscriberId] });
   const [requests] = await db.query(
-    `SELECT cr.id, cr.course_id, cr.bundle_id, cr.type, cr.status, cr.price, cr.paid_amount, cr.currency, cr.nationality, ${ITEM_NAME_SQL} AS title, ${PENDING_SQL} AS pending
+    `SELECT cr.id, cr.course_id, cr.bundle_id, cr.type, cr.status, cr.price, cr.paid_amount, cr.currency, cr.nationality, ${ITEM_NAME_SQL} AS title, ${PENDING_SQL} AS pending, ${PRIOR_PAID_SQL} AS prior
        FROM certificate_requests cr ${ITEM_JOINS} WHERE cr.tenant_id=? AND cr.subscriber_id=? ORDER BY cr.requested_at DESC`, [tenantId, subscriberId]);
   const certificates = requests.map(request => {
     const currency = String(request.currency || 'EGP').toUpperCase();
@@ -111,6 +111,7 @@ async function clientMoney(db, { tenantId, subscriberId }) {
       bundleId: request.bundle_id || null,
       title: request.title || null,
       pending: Number(request.pending) || 0,
+      priorPaid: Number(request.prior) || 0,
       paid: Number(request.paid_amount) || 0,
       remaining: agreed > 0 ? remainingOf(agreed, request.paid_amount) : null,
     };

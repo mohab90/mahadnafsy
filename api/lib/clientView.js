@@ -14,7 +14,7 @@ const { pool } = require('./db');
 const { certificateDue, certificateSource } = require('./certificatePricing');
 const { certificatePrices } = require('./itemMoney');
 const { certificatePricing } = require('./certificatePayments');
-const { DATES_JOIN, ITEM_JOINS, ITEM_NAME_SQL, PENDING_SQL } = require('./certificateData');
+const { DATES_JOIN, ITEM_JOINS, ITEM_NAME_SQL, PENDING_SQL, PRIOR_PAID_SQL } = require('./certificateData');
 const { safeIsoString, safeDateOnly } = require('./dates');
 const { resolvePaymentExecutors } = require('./paymentExecutor');
 
@@ -58,7 +58,7 @@ async function loadCertificateRequests(tenantId, subscriberIds, db = pool) {
   const [rows] = await db.query(
     `SELECT cr.id, cr.subscriber_id, cr.course_id, cr.bundle_id, cr.type, cr.custom_name, cr.name_ar, COALESCE(s.name_en, cr.name_en) AS name_en,
             cr.nationality, COALESCE(s.national_id, cr.id_number) AS id_number, cr.status, cr.price, cr.paid_amount, cr.currency, cr.note,
-            cr.admin_note, cr.requested_at, cr.issued_at, ${ITEM_NAME_SQL} AS course_title, ${PENDING_SQL} AS pending_amount,
+            cr.admin_note, cr.requested_at, cr.issued_at, ${ITEM_NAME_SQL} AS course_title, ${PENDING_SQL} AS pending_amount, ${PRIOR_PAID_SQL} AS prior_amount,
             DATE_FORMAT(ccd.start_date, '%Y-%m-%d') AS course_start, DATE_FORMAT(ccd.end_date, '%Y-%m-%d') AS course_end
      FROM certificate_requests cr
      LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id = cr.tenant_id
@@ -95,6 +95,7 @@ async function loadCertificateRequests(tenantId, subscriberIds, db = pool) {
       ...(request.course_start ? { courseStartDate: request.course_start } : {}),
       ...(request.course_end ? { courseEndDate: request.course_end } : {}),
       ...(Number(request.pending_amount) > 0 ? { pendingAmount: Number(request.pending_amount) } : {}),
+      ...(Number(request.prior_amount) > 0 ? { priorPaid: Number(request.prior_amount) } : {}),
     });
     return bySubscriber;
   }, {});

@@ -17,7 +17,7 @@ export type CertRow = {
   type: string; customName: string | null; nameAr: string | null; nameEn: string | null; nationality: string | null;
   /** Where nameEn came from (25 Nov 2026): the system's translation, an employee, or the client; null = from before it was kept. */
   nameEnSource?: 'auto' | 'staff' | 'client' | null;
-  idNumber: string | null; status: CertStatus; price: number | null; paid: number; remaining: number | null;
+  idNumber: string | null; status: CertStatus; price: number | null; paid: number; priorPaid?: number; remaining: number | null;
   /** Where an unpaid request's money stands (the server, from its payments); null once paid. */
   payState?: PayState | null;
   /** The dates the certificate states; until typed, the round's or the enrolment's (suggested*). */

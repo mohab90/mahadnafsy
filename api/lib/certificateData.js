@@ -33,6 +33,16 @@ const ITEM_NAME_SQL = `COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, NULLIF
 const PENDING_SQL = `(SELECT COALESCE(SUM(wp.amount), 0) FROM payments wp WHERE wp.tenant_id = cr.tenant_id AND wp.certificate_request_id = cr.id
             AND wp.deleted_at IS NULL AND wp.status = 'pending' AND UPPER(wp.currency) = UPPER(COALESCE(cr.currency, 'EGP')))`;
 
+/**
+ * «مدفوع قبل السيستم» of a certificate (1 Dec 2026): what is stored as such, and any money on the request no payment was ever tied for (it came with the old sheets, before the
+ * column; api/tools/certificate-paid-before-the-system.cjs stores it). A voided or refunded payment was money of the system, so it is not read as paid before it.
+ * `takenBack` is a payment returned to review in this transaction: its row no longer says it was paid.
+ */
+const everPaid = `(SELECT COALESCE(SUM(ep.amount), 0) FROM payments ep WHERE ep.tenant_id = cr.tenant_id AND ep.certificate_request_id = cr.id AND ep.amount > 0
+            AND ep.status IN ('paid', 'confirmed', 'refunded') AND UPPER(ep.currency) = UPPER(COALESCE(cr.currency, 'EGP')))`;
+const priorPaidOf = takenBack => `(cr.prior_paid + GREATEST(0, COALESCE(cr.paid_amount, 0) - cr.prior_paid - ${everPaid} - ${Number(takenBack) || 0}))`;
+const PRIOR_PAID_SQL = priorPaidOf(0);
+
 async function itemOfCertificate(db, { tenantId, requestId }) {
   const [[row]] = await db.query(`SELECT ${ITEM_ID_SQL} AS id, ${ITEM_NAME_SQL} AS title FROM certificate_requests cr ${ITEM_JOINS} WHERE cr.id = ? AND cr.tenant_id = ? LIMIT 1`, [requestId, tenantId]);
   return { id: row?.id || null, title: row?.title || null };
@@ -81,4 +91,4 @@ function missingCertificateData({ nameEn, idNumber, nationality, start, end }) {
 /** The moves that need the data complete: the three stages of the work, and any move that skips them straight from before the work started. */
 const NEEDS_DATA = new Set(['IN_PROGRESS', 'IN_WAREHOUSE', 'SHIPPED']);
 
-module.exports = { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates };
+module.exports = { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, PRIOR_PAID_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, priorPaidOf, setClientNationalId, setItemDates };

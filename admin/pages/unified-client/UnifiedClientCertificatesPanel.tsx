@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Award, Ban, Download, Eye, PencilLine, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { CertDataModal, type CertDataRow } from '../dashboard/tabs/CertDataModal';
 import { CertificateItem, CertificatePending } from './CertificateItem';
+import { CertificatePriorPaid } from './CertificatePriorPaid';
 import type { Course, ExtraCertificateRequest, SubscriberCertificate, SubscriberItem } from '../../types';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { cairoStamp } from '../../../shared/cairoDate';
@@ -178,6 +179,7 @@ export function UnifiedClientCertificatesPanel({
                     {request.paidAmount != null && remaining <= 0 && <span className="text-emerald-600 font-bold">✅ مكتمل</span>}
                   </div>
                 )}
+                <CertificatePriorPaid subscriberId={subscriber.id} requestId={request.id} priorPaid={request.priorPaid} currency={request.currency} notify={notify} onSaved={onCertificateDataSaved} />
                 {nationalityLabel(request.nationality) && <p className="text-xs text-gray-500 mt-0.5">{nationalityLabel(request.nationality)}</p>}
                 {request.idNumber && <p className="text-xs font-mono text-gray-600 mt-0.5">🪪 {request.idNumber}</p>}
               </div>

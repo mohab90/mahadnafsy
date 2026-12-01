@@ -24,6 +24,8 @@ const { requireDeleteRight } = require('../../lib/deleteRights');
 const { itemBalances, balanceFor, itemKey, setAgreedPrice, setPriorPaid } = require('../../lib/agreedPrice');
 const { moneyOf } = require('../../lib/itemMoney');
 const { clientMoney } = require('../../lib/clientMoney');
+const { PRIOR_PAID_SQL } = require('../../lib/certificateData');
+const { setCertificatePriorPaid } = require('../../lib/certificatePayments');
 const { cairoDayStartUtc, isValidDateOnly } = require('../../lib/dates');
 const { isCourseManager, removeClientCourse, transferClientCourse, upgradeClientCourse } = require('../../lib/clientCourseActions');
 const { actorName } = require('../../lib/clientHistory');
@@ -234,6 +236,28 @@ router.put('/api/admin/subscribers/:id/item-money', requireAuth, requireAdminOrS
     if (!item) return res.status(400).json({ error: 'حدد الكورس' });
     const scoped = await scopedSubscriber(req, req.params.id, tenantId);
     if (!scoped.subscriber) return res.status(scoped.status).json({ error: scoped.error });
+    // A certificate's own (1 Dec 2026, «cert:<request>»): the same gate, the request's one writer. Its price is the certificates' desk's.
+    const certificateId = item.startsWith('cert:') ? item.slice(5) : null;
+    if (certificateId) {
+      const [[request]] = await pool.query(
+        `SELECT cr.id, ${PRIOR_PAID_SQL} AS prior FROM certificate_requests cr WHERE cr.id=? AND cr.subscriber_id=? AND cr.tenant_id=? LIMIT 1`, [certificateId, req.params.id, tenantId]);
+      if (!request) return res.status(404).json({ error: 'طلب الشهادة مش موجود' });
+      if (req.body?.priorPaid === undefined) return res.status(400).json({ error: 'اكتب المدفوع قبل السيستم' });
+      const added = Math.round((Number(req.body.priorPaid) || 0) - Number(request.prior));
+      const [recent] = added > 0 && req.body?.confirmNotRecorded !== true ? await pool.query(
+        `SELECT id FROM payments WHERE tenant_id=? AND certificate_request_id=? AND deleted_at IS NULL AND status IN ('paid','pending') AND ROUND(amount)=?
+            AND created_at >= NOW() - INTERVAL 2 DAY LIMIT 1`, [tenantId, certificateId, added]) : [[]];
+      if (recent.length) {
+        return res.status(409).json({
+          error: `الـ${added.toLocaleString('en-US')} دي متسجلة دفعة على الشهادة من قريب. «مدفوع قبل السيستم» للفلوس اللي اتدفعت قبل ما نسجّل دفعاتها هنا بس — لو اتكتبت تاني هتتحسب مرتين.`,
+          code: 'PRIOR_PAID_LOOKS_RECORDED',
+        });
+      }
+      await conn.beginTransaction();
+      const result = await setCertificatePriorPaid(conn, { tenantId, requestId: certificateId, amount: req.body.priorPaid, actor: actorName(req) });
+      await conn.commit();
+      return res.json({ ok: true, item, paid: result.paid, priorPaid: Number(req.body.priorPaid), status: result.status });
+    }
     const bundleId = item.startsWith('bundle:') ? item.slice(7) : null;
     const courseId = bundleId ? null : item;
     // «مدفوع قبل السيستم» is money that was never recorded here. On 7 Oct a 700
