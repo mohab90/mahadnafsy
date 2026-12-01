@@ -35,15 +35,6 @@ const db = {
     if (/FROM expenses e/.test(flat)) {
       return [[{ branch_id: 'branch-daqqi', currency: 'EGP', expenses: 2, egp: 2500, foreign: 0 }]];
     }
-    if (/FROM subscribers s JOIN \( SELECT subscriber_id, entitlement_key/.test(flat)) {
-      return [[
-        // Fridays: the week ends 2026-10-09. Booked 10 days before → 0–30.
-        { subscriber_id: 's1', branch: 'DAQQI', prior_paid: 0, expected: 4000, paid: 1000, since: '2026-09-29' },
-        // Booked 100 days before → 90+; 500 of it paid before the system.
-        { subscriber_id: 's2', branch: 'DAQQI', prior_paid: 500, expected: 3000, paid: 0, since: '2026-07-01' },
-        { subscriber_id: 's3', branch: 'ONLINE_EGYPT', prior_paid: 0, expected: 2000, paid: 0, since: '2026-08-20' },
-      ]];
-    }
     if (/FROM leads l/.test(flat)) {
       return [[
         { branch: 'DAQQI', rep: 'rep-1', name: 'منى', assigned: 10, converted: 3 },
@@ -53,6 +44,14 @@ const db = {
     return [[]];
   },
 };
+// What each client owes is the client page's reading (lib/outstandingBalances.js), item by item.
+const loadBalances = async () => ({ rates: { EGP: 1 }, clients: [
+  // Fridays: the week ends 2026-10-09. Booked 10 days before → 0–30.
+  { row: { id: 's1', branch: 'DAQQI' }, items: [{ currency: 'EGP', remaining: 3000, since: '2026-09-29' }] },
+  // Booked 100 days before → 90+.
+  { row: { id: 's2', branch: 'DAQQI' }, items: [{ currency: 'EGP', remaining: 2500, since: '2026-07-01' }, { currency: 'EGP', remaining: 0, since: '2026-07-01' }] },
+  { row: { id: 's3', branch: 'ONLINE_EGYPT' }, items: [{ currency: 'EGP', remaining: 2000, since: '2026-08-20' }] },
+] });
 const convert = async (amount, currency) => (currency === 'SAR' ? amount * 13 : Promise.reject(new Error('no rate')));
 
 test('the week is Saturday to Friday, and the last full one is the one that ended', () => {
@@ -63,7 +62,7 @@ test('the week is Saturday to Friday, and the last full one is the one that ende
 });
 
 test('per branch: income, expenses and net in EGP, aging buckets, and each rep\'s conversion', async () => {
-  const out = await report.buildWeeklyBranchReport({ tenantId: 't', week: '2026-10-05' }, db, { convert });
+  const out = await report.buildWeeklyBranchReport({ tenantId: 't', week: '2026-10-05' }, db, { convert, loadBalances });
   assert.equal(out.from, '2026-10-03');
   const daqqi = out.branches.find(row => row.branch === 'DAQQI');
   assert.equal(daqqi.incomeEgp, 9000);
@@ -85,7 +84,7 @@ test('per branch: income, expenses and net in EGP, aging buckets, and each rep\'
 });
 
 test('a foreign amount with no rate at all is reported, not counted as zero in silence', async () => {
-  const out = await report.buildWeeklyBranchReport({ tenantId: 't', week: '2026-10-05' }, db, { convert: async () => { throw new Error('stale'); } });
+  const out = await report.buildWeeklyBranchReport({ tenantId: 't', week: '2026-10-05' }, db, { loadBalances, convert: async () => { throw new Error('stale'); } });
   assert.deepEqual(out.unconverted, [{ branch: 'ONLINE_SAUDI', currency: 'SAR', amount: 100, kind: 'income' }]);
 });
 

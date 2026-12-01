@@ -27,6 +27,9 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   ({ buildWeeklyBranchReport } = require('../../lib/weeklyBranchReport'));
   await clean();
+  await require('./support/http').ensureTenant(pool, TENANT);
+  await require('../../lib/tenantSettings').setTenantSetting('content', { 'exchange.sar_to_egp': '13', 'exchange.usd_to_egp': '50' }, { tenantId: TENANT, actorId: 'it' });
+  await pool.query("INSERT IGNORE INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type) VALUES ('wk-co', ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED')", [TENANT]);
   await pool.query(
     `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES ('wk-rep', ?, 'منى', 'wk-rep@x.test', '01000000077', 'SALES', 1, '2025-01-01')`, [TENANT]);
   // Two leads handed to the rep in the week (Sat 3 – Fri 9 Oct 2026); one became a paying client.
@@ -43,8 +46,8 @@ before(async () => {
   await pool.query(
     `INSERT INTO payments (id, tenant_id, subscriber_id, branch, course_id, amount, currency, fx_rate_to_egp, amount_egp, course_expected, date, status, is_installment) VALUES
        ('wk-p1', ?, 'wk-sub-1', 'DAQQI', NULL, 1000, 'EGP', 1, 1000, NULL, '2026-10-06', 'paid', 0),
-       ('wk-p2', ?, 'wk-sub-2', NULL, NULL, 100, 'SAR', 13, 1300, 500, '2026-06-01', 'paid', 0),
-       ('wk-p3', ?, 'wk-sub-2', NULL, NULL, 100, 'SAR', 13, 1300, NULL, '2026-10-08', 'paid', 1),
+       ('wk-p2', ?, 'wk-sub-2', NULL, 'wk-co', 100, 'SAR', 13, 1300, 500, '2026-06-01', 'paid', 0),
+       ('wk-p3', ?, 'wk-sub-2', NULL, 'wk-co', 100, 'SAR', 13, 1300, NULL, '2026-10-08', 'paid', 1),
        ('wk-p4', ?, 'wk-sub-1', 'DAQQI', NULL, 999, 'EGP', 1, 999, NULL, '2026-10-10', 'paid', 0)`,
     [TENANT, TENANT, TENANT, TENANT]);
   await pool.query(
@@ -65,8 +68,8 @@ test('the week\'s money per branch, in EGP at each row\'s own rate', { skip }, a
 test('debts by age at the week\'s end, and the rep\'s week of leads', { skip }, async () => {
   const report = await buildWeeklyBranchReport({ tenantId: TENANT, week: '2026-10-07' }, pool);
   const saudi = report.branches.find(row => row.branch === 'ONLINE_SAUDI');
-  // 500 SAR agreed (6,500) less 1,300 paid on that course — booked 1 Jun: 90+.
-  assert.deepEqual(saudi.aging.map(bucket => bucket.amountEgp), [0, 0, 0, 5200]);
+  // 500 SAR agreed less the 200 paid on that course by the week's end, at the institute's rate (13) — booked 1 Jun: 90+.
+  assert.deepEqual(saudi.aging.map(bucket => bucket.amountEgp), [0, 0, 0, 3900]);
   const daqqi = report.branches.find(row => row.branch === 'DAQQI');
   assert.deepEqual(daqqi.reps, [{ id: 'wk-rep', name: 'منى', assigned: 2, converted: 1, rate: 50 }]);
 });

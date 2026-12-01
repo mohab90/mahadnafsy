@@ -585,6 +585,7 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
   } catch (e) {
     await conn.rollback().catch(() => {});
     logger.error('[create-account]', e.message);
+    if (e.code === 'DOKKI_POUNDS_ONLY') return res.status(400).json({ error: e.message, code: e.code });
     if (e.code === 'TRANSACTION_REFERENCE_IN_USE') return res.status(409).json({ error: e.message, code: e.code, existing: e.existing });
     if (e.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ error: 'Duplicate email, phone, or payment transaction reference' });

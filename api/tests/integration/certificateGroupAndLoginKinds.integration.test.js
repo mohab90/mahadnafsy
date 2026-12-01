@@ -127,6 +127,7 @@ test('the debts list counts a track once and leaves a certificate out of the cou
   await pool.query("INSERT INTO courses (id, tenant_id, slug, title, description, short_description, instructor, thumbnail, category, type, is_published) VALUES (?,?,?,?,'','','x','','GENERAL','RECORDED',1)", [`${MARK}-course`, TENANT, `${MARK}-course`, 'كورس']);
   await pool.query("INSERT INTO bundles (id, tenant_id, title, description, is_published) VALUES (?,?,?,?,1)", [`${MARK}-track`, TENANT, 'مسار', '']);
   await pool.query("INSERT INTO subscribers (id, tenant_id, client_code, name, phone, is_active, branch, branch_id, source) VALUES (?,?,?,?,?,1,'ONLINE_EGYPT','branch-online-egypt','test')", [`${MARK}-s3`, TENANT, 'T-CGL-3', 'عميل مسار', '01099900003']);
+  await pool.query('INSERT INTO bundle_courses (tenant_id, bundle_id, course_id) VALUES (?,?,?)', [TENANT, `${MARK}-track`, `${MARK}-course`]);
   await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, bundle_id, enrolled_at, status) VALUES (?,?,?,?,?,NOW(),'active')", [`${MARK}-e3`, TENANT, `${MARK}-s3`, `${MARK}-course`, `${MARK}-track`]);
   const insert = (id, type, amount, expected, extra) => pool.query(
     `INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, fx_rate_to_egp, currency, status, payment_type, course_expected, date, ${extra.col}) VALUES (?,?,?,?,?,1,'EGP','paid',?,?,NOW(),?)`,

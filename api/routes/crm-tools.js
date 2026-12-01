@@ -17,7 +17,8 @@ router.get('/api/admin/payments/outstanding', requireAuth, requireAdminOrStaff, 
     const tenantId = req.tenantId;
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
     const rows = await loadOutstandingBalances(tenantId, null, scope);
-    res.json({ subscribers: rows, total_outstanding: rows.reduce((sum, row) => sum + (Number(row.outstanding) || 0), 0), count: rows.length });
+    // The list is the 300 who owe most; the total and the count are everybody.
+    res.json({ subscribers: rows.slice(0, 300), total_outstanding: rows.reduce((sum, row) => sum + (Number(row.outstanding) || 0), 0), count: rows.length });
   } catch (error) {
     logger.error('[outstanding-payments]', error.message);
     res.status(500).json({ error: 'Internal server error' });
@@ -32,7 +33,7 @@ router.post('/api/admin/payments/send-reminder', requireAuth, requireAdminOrStaf
     if (!req.body?.all && !ids.length) return res.status(400).json({ error: 'subscriberIds or all=true required' });
     const customMessage = String(req.body?.message || '').trim();
     if (customMessage.length > 1000) return res.status(400).json({ error: 'message is too long' });
-    const rows = await loadOutstandingBalances(tenantId, req.body?.all ? null : ids, scope);
+    const rows = await loadOutstandingBalances(tenantId, req.body?.all ? null : ids, scope, 300);
     const results = [];
     for (const subscriber of rows) {
       const amount = Number(subscriber.outstanding) || 0;

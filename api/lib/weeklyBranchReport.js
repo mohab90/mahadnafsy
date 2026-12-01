@@ -18,8 +18,8 @@ const { pool } = require('./db');
 const { isStoppedBranch } = require('./enabledBranches');
 const { addDaysToDateOnly, cairoClock, cairoDayStartUtc, cairoToday, isValidDateOnly } = require('./dates');
 const { branchForId, normalizeBranch, BRANCH_LABELS_AR } = require('./branches');
-const { priorPaidTotalSql } = require('./itemMoney');
-const { paymentEgpSql, unconvertedSql } = require('./paymentEgp');
+const { loadClientBalances } = require('./outstandingBalances');
+const { egpOf, paymentEgpSql, unconvertedSql } = require('./paymentEgp');
 const { getTenantSetting } = require('./tenantSettings');
 const outbox = require('./outbox');
 
@@ -80,7 +80,7 @@ async function toEgpRows(rows, tenantId, convert) {
   return { byBranch: out, unconverted };
 }
 
-async function buildWeeklyBranchReport({ tenantId, week, today = cairoToday() }, db = pool, { convert = require('./finance').toEgp } = {}) {
+async function buildWeeklyBranchReport({ tenantId, week, today = cairoToday() }, db = pool, { convert = require('./finance').toEgp, loadBalances = loadClientBalances } = {}) {
   const { from, to } = weekOf(week || lastFullWeek(today).from);
   const dayAfter = addDaysToDateOnly(to, 1);
   const startUtc = cairoDayStartUtc(from);
@@ -106,40 +106,11 @@ async function buildWeeklyBranchReport({ tenantId, week, today = cairoToday() },
       GROUP BY 1, 2`,
     [tenantId, from, dayAfter]);
 
-  // What each client was sold, by course or track, less what they had paid for
-  // it by the end of the week — and since when they have owed it: the first
-  // payment of that course, the day it was booked.
-  const [debtRows] = await db.query(
-    `SELECT s.id AS subscriber_id, s.branch, ${priorPaidTotalSql('s')} AS prior_paid, b.expected, b.paid, b.since
-       FROM subscribers s
-       JOIN (
-         SELECT subscriber_id, entitlement_key, MAX(expected) AS expected, SUM(paid) AS paid, MIN(first_at) AS since
-           FROM (
-             SELECT subscriber_id,
-                    CASE
-                      WHEN bundle_id IS NOT NULL THEN CONCAT(COALESCE(payment_type,'COURSE'), ':bundle:', bundle_id)
-                      WHEN course_id IS NOT NULL THEN COALESCE(
-                        (SELECT CONCAT(COALESCE(payments.payment_type,'COURSE'), ':bundle:', MIN(e.bundle_id)) FROM enrollments e
-                          WHERE e.tenant_id=payments.tenant_id AND e.subscriber_id=payments.subscriber_id AND e.course_id=payments.course_id
-                            AND e.bundle_id IS NOT NULL AND e.status='active' HAVING COUNT(*) > 0),
-                        CONCAT(COALESCE(payment_type,'COURSE'), ':course:', course_id))
-                      ELSE CONCAT(COALESCE(payment_type,'OTHER'), ':payment:', id)
-                    END AS entitlement_key,
-                    -- An EGP row saved before rates were stored has no rate; its rate is 1.
-                    MAX(COALESCE(course_expected,0) * COALESCE(fx_rate_to_egp, CASE WHEN COALESCE(currency,'EGP')='EGP' THEN 1 ELSE 0 END)) AS expected,
-                    SUM(CASE WHEN status='paid' THEN COALESCE(amount_egp, CASE WHEN COALESCE(currency,'EGP')='EGP' THEN amount ELSE 0 END) ELSE 0 END) AS paid,
-                    MIN(date) AS first_at
-               FROM payments
-              WHERE tenant_id = ? AND deleted_at IS NULL AND date < ?
-                -- Course and track money only; a certificate, a carnet, a book or a consultation is not owed on the course (2 Nov 2026).
-                AND (payment_type IS NULL OR payment_type IN ('COURSE','BUNDLE','OTHER'))
-              GROUP BY subscriber_id, entitlement_key, currency
-             HAVING expected > 0
-           ) entitlements
-          GROUP BY subscriber_id, entitlement_key
-       ) b ON b.subscriber_id = s.id
-      WHERE s.tenant_id = ? AND s.is_active = 1 AND s.deleted_at IS NULL AND b.expected > b.paid`,
-    [tenantId, dayAfter, tenantId]);
+  // What each client still owed by the end of the week, item by item, and since when: the client page's own reading (lib/outstandingBalances.js, 1 Dec 2026).
+  const { clients: balances, rates } = await loadBalances(db, { tenantId, before: dayAfter });
+  const debtRows = balances.flatMap(({ row, items }) => items.filter(item => item.remaining > 0).map(item => ({
+    subscriber_id: row.id, branch: row.branch, since: item.since, currency: item.currency, remaining: item.remaining, owed: egpOf(item.remaining, item.currency, rates),
+  })));
 
   // The leads each rep was handed in the week, and how many of those are
   // paying clients by its end: a client made from the lead, with a paid payment.
@@ -166,32 +137,19 @@ async function buildWeeklyBranchReport({ tenantId, week, today = cairoToday() },
   const paymentsBy = countBy(incomeRows, row => branchOf(row.branch), 'payments');
   const expensesBy = countBy(expenseRows, row => branchOf(branchForId(row.branch_id, null) || row.branch_id), 'expenses');
 
-  // Aging, per client: the oldest debt is paid first — which is how the
-  // pre-system money (client_item_money.prior_paid) is taken off, too.
+  // Aging: each item's debt by the day it has been owed since.
   const asOf = Date.parse(`${to}T00:00:00Z`);
   const aging = new Map();
-  const byClient = new Map();
-  for (const row of debtRows) {
-    const list = byClient.get(row.subscriber_id) || [];
-    list.push(row);
-    byClient.set(row.subscriber_id, list);
-  }
-  for (const debts of byClient.values()) {
-    let prior = Number(debts[0].prior_paid) || 0;
-    debts.sort((a, b) => ymd(a.since).localeCompare(ymd(b.since)));
-    const branch = branchOf(debts[0].branch);
+  const owedUnconverted = [];
+  for (const debt of debtRows) {
+    const branch = branchOf(debt.branch);
+    if (debt.owed === null) { owedUnconverted.push({ branch, currency: debt.currency, amount: Math.round(debt.remaining), kind: 'owed' }); continue; }
+    if (debt.owed <= 0.5) continue;
     const buckets = aging.get(branch) || Object.fromEntries(AGING_BUCKETS.map(([key]) => [key, { amount: 0, clients: new Set() }]));
-    for (const debt of debts) {
-      let owed = num(debt.expected) - num(debt.paid);
-      const covered = Math.min(prior, owed);
-      owed -= covered;
-      prior -= covered;
-      if (owed <= 0.5) continue;
-      const days = Math.max(0, Math.floor((asOf - Date.parse(`${ymd(debt.since)}T00:00:00Z`)) / DAY_MS));
-      const [key] = AGING_BUCKETS.find(([, , min, max]) => days >= min && days <= max);
-      buckets[key].amount += owed;
-      buckets[key].clients.add(debt.subscriber_id);
-    }
+    const days = Math.max(0, Math.floor((asOf - Date.parse(`${ymd(debt.since)}T00:00:00Z`)) / DAY_MS));
+    const [key] = AGING_BUCKETS.find(([, , min, max]) => days >= min && days <= max);
+    buckets[key].amount += debt.owed;
+    buckets[key].clients.add(debt.subscriber_id);
     aging.set(branch, buckets);
   }
 
@@ -230,7 +188,7 @@ async function buildWeeklyBranchReport({ tenantId, week, today = cairoToday() },
       leadsAssigned: sum('leadsAssigned'), leadsConverted: sum('leadsConverted'),
     },
     agingBuckets: AGING_BUCKETS.map(([key, label]) => ({ key, label })),
-    unconverted: [...income.unconverted.map(row => ({ ...row, kind: 'income' })), ...expenses.unconverted.map(row => ({ ...row, kind: 'expense' }))],
+    unconverted: [...income.unconverted.map(row => ({ ...row, kind: 'income' })), ...expenses.unconverted.map(row => ({ ...row, kind: 'expense' })), ...owedUnconverted],
   };
 }
 
