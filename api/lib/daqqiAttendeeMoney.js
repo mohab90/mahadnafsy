@@ -93,6 +93,7 @@ function resolveAttendeeMoney({
     priorPaid: prior,
     agreedPrice: agreed,
     unlinkedApplied,
+    onlyThisCourse,
   };
 }
 
@@ -196,6 +197,8 @@ async function attachAttendeeMoney(db, tenantId, rows) {
       track_id: money.trackId,
       track_title: money.trackTitle,
       unlinked_applied: money.unlinkedApplied,
+      // The client's one course and no track: money that names no course can be of nothing else (tools/tie-dokki-roster-money.cjs).
+      unlinked_only: money.onlyThisCourse,
     };
   });
 }

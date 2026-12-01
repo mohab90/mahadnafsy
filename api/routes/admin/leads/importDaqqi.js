@@ -147,8 +147,10 @@ router.post('/api/admin/import/daqqi', requireAuth, requireAdminOrStaff, require
 
         // Enrollment
         let enrollStatus = 'skipped';
+        let courseKnown = false;
         if (courseId) {
           const [[courseExists]] = await conn.query('SELECT id FROM courses WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1',[courseId, subscriberTenantId]);
+          courseKnown = Boolean(courseExists);
           if (!courseExists) {
             stats.errors.push(`سطر "${name}": course_id="${courseId}" غير موجود`);
             // The client is in; the course that was asked for is written on them for someone to give.
@@ -172,7 +174,9 @@ router.post('/api/admin/import/daqqi', requireAuth, requireAdminOrStaff, require
 
         // Payment
         let payStatus = 'skipped';
-        if (payAmount > 0) {
+        // Money is of a course (1 Dec 2026): written with none, or on a course that does not exist, it was counted on no page of the client's.
+        if (payAmount > 0 && !courseKnown) stats.errors.push(`سطر "${name}": الدفعة (${payAmount}) ما اتسجلتش — حدد كورس موجود في السيستم`);
+        else if (payAmount > 0) {
           await assertReferenceFree(conn, { tenantId: subscriberTenantId, reference: transactionId });
           if (!dryRun) {
             await assertWritable(payDate, conn, subscriberTenantId);
