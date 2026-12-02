@@ -165,6 +165,8 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requir
     asRecording.body = { subscriber_id: pay.subscriber_id, payment };
     // A correction is not a new booking: nobody is told of it as one.
     asRecording.isPaymentCorrection = true;
+    // Its original is voided in the same transaction, so it does not count against what is left on the item (routes/subscriber-payments.js).
+    asRecording.replacing = { courseId: pay.course_id || null, bundleId: pay.bundle_id || null, currency: pay.currency, amount: pay.amount, status: pay.status };
     // One transaction: the original is locked (SELECT … FOR UPDATE) before anything is decided, the corrected payment is written, the original voided and the
     // transfers moved — all or nothing. A confirmation or a second correction at the same moment waits for the lock, then finds the payment changed.
     let confirmedBy = [];

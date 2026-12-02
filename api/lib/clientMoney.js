@@ -65,7 +65,7 @@ async function clientMoney(db, { tenantId, subscriberId }) {
   const catalogue = await loadMoneyCatalogue(db, tenantId);
   const items = clientItems(client, catalogue, clientCurrency(client)).map(line => ({
     item: line.item, kind: line.isTrack ? 'track' : 'course', partOf: line.partOf || null, title: line.title, currency: line.currency, catalogue: line.catalogue,
-    agreed: line.expected, source: line.source, paid: fromCents(cents(line.paid) - cents(line.priorPaid)), priorPaid: line.priorPaid, remaining: line.remaining,
+    agreed: line.expected, source: line.source, paid: fromCents(cents(line.paid) - cents(line.priorPaid)), priorPaid: line.priorPaid, pending: line.pending, remaining: line.remaining,
   }));
 
   // The instalment due now on each item: the earliest open instalment of its active plans, what is still asked of it (null when there is no plan).

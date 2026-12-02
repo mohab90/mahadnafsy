@@ -69,12 +69,35 @@ function takeFromLast(open, excess, today) {
 /**
  * The pure part: changes `shapes` in place and says whether any changed.
  * @param {object[]} shapes from shapeOf, all in the item's currency
- * @param {{ remaining: number, before?: number|null, payment?: { id: string, amount: number, day: string }|null, today: string }} money
- *   remaining — what is left on the item now; before — what was left before this write (null when not known); payment — a payment for the item just taken.
+ * @param {{ remaining: number, before?: number|null, payment?: { id: string, amount: number, day: string }|null, voided?: { id: string, amount: number }|null, today: string }} money
+ *   remaining — what is left on the item now; before — what was left before this write (null when not known); payment — a payment for the item just taken;
+ *   voided — a payment for the item just taken back.
  */
-function followMoney(shapes, { remaining, before = null, payment = null, today }) {
+function followMoney(shapes, { remaining, before = null, payment = null, voided = null, today }) {
   const target = Math.max(0, cents(remaining));
   const coveredAll = before != null && Math.abs(totalOf(openOf(shapes)) - Math.max(0, cents(before))) <= 1;
+
+  // A payment taken back: the instalments it paid are open again — the one it closed first, then the latest paid money (they are paid earliest first).
+  // Before, a voided instalment stayed «paid» and the plan could no longer be deleted (2 Dec 2026 live test).
+  if (voided && cents(voided.amount) > 0) {
+    let left = cents(voided.amount);
+    const paid = [];
+    shapes.forEach((shape, order) => shape.amounts.forEach((amount, i) => {
+      const has = shape.paidAmounts[i] ?? (shape.paidDates[i] ? amount : 0);
+      if (has > 0) paid.push({ shape, i, order, own: shape.paymentIds[i] === voided.id });
+    }));
+    paid.sort((a, b) => Number(b.own) - Number(a.own) || String(b.shape.dueDates[b.i]).localeCompare(String(a.shape.dueDates[a.i])) || b.order - a.order || b.i - a.i);
+    for (const { shape, i } of paid) {
+      if (left <= 0) break;
+      const has = shape.paidAmounts[i] ?? shape.amounts[i];
+      const take = Math.min(has, left);
+      shape.paidAmounts[i] = has - take || null;
+      shape.paidDates[i] = null;
+      shape.paymentIds[i] = null;
+      left -= take;
+      shape.changed = true;
+    }
+  }
 
   if (payment && cents(payment.amount) > 0) {
     let left = cents(payment.amount);
@@ -123,27 +146,47 @@ function columnsOf(shape) {
 
 const itemKeyOf = ({ courseId, bundleId }) => (bundleId ? `bundle:${bundleId}` : String(courseId || ''));
 
-/** What is left on one item by the one rule (lib/clientMoney.js): { remaining, currency } or null when the client does not hold it. */
+/**
+ * What is left on one item by the one rule (lib/clientMoney.js), or null when the client does not hold it: { remaining, currency, agreed, taken } — `taken` is what is
+ * paid, paid before the system and still waiting for review together.
+ */
 async function itemRemaining(db, { tenantId, subscriberId, courseId = null, bundleId = null }) {
   if (!subscriberId || (!courseId && !bundleId)) return null;
   const { clientMoney } = require('./clientMoney');
   const money = await clientMoney(db, { tenantId, subscriberId });
   const line = money?.items.find(item => item.item === itemKeyOf({ courseId, bundleId }));
-  return line ? { remaining: line.remaining, currency: String(line.currency || 'EGP').toUpperCase() } : null;
+  if (!line) return null;
+  return {
+    remaining: line.remaining, currency: String(line.currency || 'EGP').toUpperCase(), agreed: Number(line.agreed) || 0,
+    taken: fromCents(cents(line.paid) + cents(line.priorPaid) + cents(line.pending)),
+  };
+}
+
+/**
+ * The most a payment may bring to an item: its agreed price less what is already taken on it, or null when there is no price to hold it to. `before` is
+ * itemRemaining() read before the payment; `price` the price the booking settled on, when it has one; `replacing` the amount of a payment on the same item this one
+ * replaces (a correction). The agreed price cannot be read after the payment: it never falls below what is paid (lib/agreedPrice.js), so it grows with it.
+ * 2 Dec 2026 live test: 99,999 on 3,300 left, and a correction to 500,000 on a 2,800 course, were both taken.
+ */
+function itemRoom({ before = null, price = null, replacing = 0 }) {
+  const agreed = Number(price) > 0 ? Number(price) : Number(before?.agreed) || 0;
+  if (!(agreed > 0)) return null;
+  return fromCents(Math.max(0, cents(agreed) - (cents(before?.taken) - cents(replacing))));
 }
 
 /**
  * Brings the item's active plans to what is left on it, inside the caller's transaction (`db` is its connection). Returns the ids of the plans it rewrote.
  * `before` is itemRemaining() taken before the write (or null); `payment` a payment for the item just written ({ id, amount, currency, day }).
  */
-async function planFollowsMoney(db, { tenantId, subscriberId, courseId = null, bundleId = null, before = null, payment = null, today }) {
+async function planFollowsMoney(db, { tenantId, subscriberId, courseId = null, bundleId = null, before = null, payment = null, voided = null, today }) {
   if (!subscriberId || (!courseId && !bundleId)) return [];
   const [plans] = await db.query(
     `SELECT id, currency, total_amount, installments_count, installment_amounts, due_dates, paid_dates, paid_amounts, payment_ids
        FROM installment_plans
-      WHERE tenant_id=? AND subscriber_id=? AND course_id <=> ? AND bundle_id <=> ? AND status='active'
+      WHERE tenant_id=? AND subscriber_id=? AND course_id <=> ? AND bundle_id <=> ? AND (status='active' OR (? AND status='completed' AND payment_ids LIKE CONCAT('%"', ?, '"%')))
       ORDER BY created_at, id FOR UPDATE`,
-    [tenantId, subscriberId, bundleId ? null : courseId, bundleId || null]);
+    // A plan the voided payment completed opens again with it.
+    [tenantId, subscriberId, bundleId ? null : courseId, bundleId || null, voided ? 1 : 0, String(voided?.id || '')]);
   if (!plans.length) return [];
   const now = await itemRemaining(db, { tenantId, subscriberId, courseId, bundleId });
   if (!now) return [];
@@ -155,6 +198,7 @@ async function planFollowsMoney(db, { tenantId, subscriberId, courseId = null, b
     remaining: now.remaining,
     before: sameCurrency(before) ? before.remaining : null,
     payment: sameCurrency(payment) ? payment : null,
+    voided: sameCurrency(voided) ? voided : null,
     today: today || cairoToday(),
   });
   if (!changed) return [];
@@ -202,4 +246,4 @@ async function closeItemPlans(db, { tenantId, subscriberId, courseId = null, bun
   return closed;
 }
 
-module.exports = { closeItemPlans, followMoney, shapeOf, columnsOf, itemRemaining, planFollowsMoney };
+module.exports = { closeItemPlans, followMoney, shapeOf, columnsOf, itemRemaining, itemRoom, planFollowsMoney };

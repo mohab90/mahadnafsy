@@ -30,7 +30,8 @@ const { assertBranchCurrency } = require('./branchCurrency');
 const { pool } = require('./db');
 const { insertNotification } = require('./notification');
 const { postJournalEntry, logPaymentAudit, logFinancialAudit } = require('./finance');
-const { assertWritable } = require('./periodLock');
+const { assertWritable, closedPeriodFor } = require('./periodLock');
+const { itemRemaining, planFollowsMoney } = require('./planFollowsMoney');
 const { normalizeBranch, branchIdForBranch } = require('./branches');
 const { dateOnlyInTimeZone } = require('./dates');
 const { clawBackPaidCommission, rejectRetentionBonus, revokeAccessWithoutOtherGrant } = require('./refunds');
@@ -108,9 +109,14 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
   if (!why) throw refuse(400, 'اكتب سبب المسح', 'REASON_REQUIRED');
   const [[pay]] = await conn.query(
     `SELECT id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type, status,
-            branch, branch_id, date, receipt_no, certificate_request_id
+            branch, branch_id, date, receipt_no, certificate_request_id, source
        FROM payments WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`, [paymentId, tenantId]);
   if (!pay) throw refuse(404, 'الدفعة مش موجودة أو اتمسحت قبل كده', 'NOT_FOUND');
+  // A refund's own row (lib/refunds.js insertRefundRow): voided alone, the refund record and its request stayed granted and the payment it came from could
+  // never be voided again (HAS_REFUND) — 2 Dec 2026 live test. Money that left the box is not taken back by deleting its line.
+  if (String(pay.source || '') === 'refund' || Number(pay.amount) < 0) {
+    throw refuse(409, 'ده صف استرداد — الفلوس خرجت من الخزنة فعلاً ومينفعش يتمسح لوحده. لو العميل رجّع الفلوس، سجّلها دفعة جديدة.', 'REFUND_ROW');
+  }
   const status = String(pay.status || '').toLowerCase();
   if (status === 'refunded') throw refuse(409, 'الدفعة دي اتعملها استرداد — مينفعش تتمسح', 'REFUNDED');
   const [[refunded]] = await conn.query(
@@ -133,13 +139,18 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
     await assertWritable(today, conn, tenantId);
     // Exactly what the payment posted, the other way round.
     const [lines] = await conn.query(
-      `SELECT jel.account_code, jel.account_name, jel.debit, jel.credit
+      `SELECT jel.account_code, jel.account_name, jel.debit, jel.credit, DATE_FORMAT(je.entry_date, '%Y-%m-%d') AS entry_date
          FROM journal_entries je JOIN journal_entry_lines jel ON jel.entry_id = je.id
         WHERE je.tenant_id=? AND je.ref_type='payment' AND je.ref_id=?`, [tenantId, paymentId]);
     const [[alreadyVoided]] = await conn.query(
       "SELECT id FROM journal_entries WHERE tenant_id=? AND ref_type='payment_void' AND ref_id=? LIMIT 1", [tenantId, paymentId]);
     if (lines.length && !alreadyVoided) {
-      journalId = await postJournalEntry('payment_void', paymentId, today,
+      // A payment that should never have been recorded comes out of the day it was booked on, so that day's, month's and the cockpit's revenue are what they would
+      // have been without it: dated today, a back-dated payment's reversal put December at −500,000 (2 Dec 2026 live test). A closed period keeps its books, so
+      // the reversal of a payment booked in one falls today.
+      const booked = lines[0].entry_date;
+      const voidDate = booked && booked <= today && !(await closedPeriodFor(booked, conn, tenantId)) ? booked : today;
+      journalId = await postJournalEntry('payment_void', paymentId, voidDate,
         `إلغاء دفعة اتسجلت بالغلط ${pay.amount} ${pay.currency || 'EGP'} — ${why}`,
         lines.map(line => ({ account_code: line.account_code, account_name: line.account_name, debit: Number(line.credit), credit: Number(line.debit) })),
         actor, conn, tenantId, { branch: pay.branch || null, branchId: pay.branch_id || null });
@@ -155,10 +166,18 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
     await rejectRetentionBonus(conn, { tenantId, paymentId });
   }
 
+  // The item's instalment plans give back what this payment paid on them (lib/planFollowsMoney.js), read before and after it goes.
+  const planItem = wasPaid && isItemPaymentType(pay.payment_type) && (pay.course_id || pay.bundle_id)
+    ? { tenantId, subscriberId: pay.subscriber_id, courseId: pay.bundle_id ? null : pay.course_id, bundleId: pay.bundle_id || null } : null;
+  const planBefore = planItem ? await itemRemaining(conn, planItem) : null;
+
   await conn.query(
     `UPDATE payments SET deleted_at=NOW(),
         note=CONCAT(COALESCE(note,''), IF(note IS NULL OR note='', '', ' | '), ?)
       WHERE id=? AND tenant_id=?`, [`اتمسحت بواسطة ${actor}: ${why}`.slice(0, 400), paymentId, tenantId]);
+  if (planItem) {
+    await planFollowsMoney(conn, { ...planItem, before: planBefore, voided: { id: paymentId, amount: Number(pay.amount), currency: pay.currency || 'EGP' }, today });
+  }
   await conn.query('UPDATE orders SET deleted_at=NOW() WHERE id=? AND tenant_id=? AND deleted_at IS NULL', [paymentId, tenantId]);
   // The transfer it was confirmed against is free again — it stayed «linked» to
   // a payment that no longer exists, and nothing else could use the money.
