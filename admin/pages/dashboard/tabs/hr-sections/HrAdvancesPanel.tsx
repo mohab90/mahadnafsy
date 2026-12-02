@@ -4,6 +4,8 @@ import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { cairoMonthStart } from '../../../../../shared/cairoDate';
 import PayFromBoxSelect from './PayFromBoxSelect';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
+import { useSiteData } from '../../../../context/SiteDataContext';
+import { isLecturerRole } from '../../../../../shared/staffDepartment';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Advance = {
@@ -44,6 +46,11 @@ export default function HrAdvancesPanel({
   const listPath = financeMode ? '/api/admin/finance/salary-advances' : '/api/admin/hr/advances';
   const [busy, setBusy] = useState('');
   const [payBox, setPayBox] = useState('');
+  // «اضافه سلفه موظف» (owner, 2 Dec 2026): HR or the administration records an advance for the employee they pick. It waits for approval like any other —
+  // the server's rules hold (the ceiling, and nobody approves what they raised unless they hold the owner's powers and it is not a large one).
+  const { staffMembers } = useSiteData();
+  const employees = (staffMembers || []).filter(member => member.status === 'active' && !isLecturerRole(member.role));
+  const [draft, setDraft] = useState<{ staffId: string; amount: string; currency: string; reason: string } | null>(null);
 
   // After a decision the list is read again as long as it was on screen (lib/refetchShown.ts).
   const shownRef = useRef(0);
@@ -117,6 +124,29 @@ export default function HrAdvancesPanel({
     }
   };
 
+  const addAdvance = async () => {
+    if (!draft) return;
+    const amount = Number(draft.amount);
+    if (!draft.staffId || !Number.isFinite(amount) || amount <= 0) { notify('error', 'اختار الموظف واكتب مبلغ السلفة'); return; }
+    const [year, month] = deductPeriod.split('-').map(Number);
+    setBusy('new');
+    try {
+      const response = await fetch('/api/admin/hr/advances', {
+        method: 'POST', credentials: 'include', headers: adminAuthHeaders(true),
+        body: JSON.stringify({ staff_id: draft.staffId, amount, currency: draft.currency, reason: draft.reason.trim() || null, deduct_month: month || null, deduct_year: year || null }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'تعذر تسجيل السلفة');
+      notify('success', 'السلفة اتسجلت وبتستنى الاعتماد');
+      setDraft(null);
+      await load();
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر تسجيل السلفة');
+    } finally {
+      setBusy('');
+    }
+  };
+
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -124,12 +154,31 @@ export default function HrAdvancesPanel({
           <h3 className="font-bold text-gray-900">{financeMode ? 'سلف جاهزة للصرف' : 'دورة السلف المحاسبية'}</h3>
           <p className="mt-1 text-xs text-gray-500">HR يعتمد، والحسابات تصرف بقيد مستقل، والخصم يتم فقط مع مسير مدفوع.</p>
         </div>
-        {!financeMode && <label className="text-xs text-gray-500">
-          شهر الخصم
-          <input type="month" value={deductPeriod} onChange={event => setDeductPeriod(event.target.value)}
-            className="mr-2 rounded-lg border border-gray-200 px-2 py-1.5 text-sm"/>
-        </label>}
+        {!financeMode && <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs text-gray-500">
+            شهر الخصم
+            <input type="month" value={deductPeriod} onChange={event => setDeductPeriod(event.target.value)}
+              className="mr-2 rounded-lg border border-gray-200 px-2 py-1.5 text-sm"/>
+          </label>
+          <button type="button" onClick={() => setDraft(current => current ? null : { staffId: '', amount: '', currency: 'EGP', reason: '' })}
+            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">+ سلفة لموظف</button>
+        </div>}
       </div>
+      {!financeMode && draft && (
+        <div className="mb-4 grid gap-2 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 text-sm sm:grid-cols-[2fr_1fr_auto_2fr_auto]">
+          <select aria-label="الموظف" value={draft.staffId} onChange={event => setDraft({ ...draft, staffId: event.target.value })} className="rounded-lg border border-gray-200 px-2 py-1.5">
+            <option value="">اختار الموظف</option>
+            {employees.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+          </select>
+          <input aria-label="المبلغ" type="number" min="1" inputMode="decimal" placeholder="المبلغ" value={draft.amount} onChange={event => setDraft({ ...draft, amount: event.target.value })} className="rounded-lg border border-gray-200 px-2 py-1.5"/>
+          <select aria-label="العملة" value={draft.currency} onChange={event => setDraft({ ...draft, currency: event.target.value })} className="rounded-lg border border-gray-200 px-2 py-1.5">
+            <option value="EGP">EGP</option><option value="SAR">SAR</option><option value="USD">USD</option>
+          </select>
+          <input aria-label="السبب" placeholder="السبب" value={draft.reason} onChange={event => setDraft({ ...draft, reason: event.target.value })} className="rounded-lg border border-gray-200 px-2 py-1.5"/>
+          <button type="button" disabled={busy === 'new' || !draft.staffId || !(Number(draft.amount) > 0)} onClick={() => void addAdvance()}
+            className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">تسجيل</button>
+        </div>
+      )}
       {rows.length === 0 ? (
         <div className="py-5 text-center text-sm text-gray-400">لا توجد طلبات سلف</div>
       ) : (

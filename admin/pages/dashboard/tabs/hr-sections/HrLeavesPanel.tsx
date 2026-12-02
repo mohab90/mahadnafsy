@@ -33,7 +33,11 @@ export default function HrLeavesPanel({ notify, staff }: {
   const [loadingLeaves, setLoadingLeaves] = useState(false);
   const [showLeaveForm, setShowLeaveForm] = useState(false);
   const [showEncashment, setShowEncashment] = useState(false);
-  const [leaveForm, setLeaveForm] = useState({ staff_id: '', type: 'ANNUAL', start_date: '', end_date: '', reason: '' });
+  // «اضافه اذن او اجازه لموظف محدد» (owner, 2 Dec 2026): HR or the administration records a leave or a permit for the employee they pick; an إذن by the hour
+  // names its hours, and «اعتمادها على طول» records it approved in one step (the server's own approval route and its rules).
+  const [leaveForm, setLeaveForm] = useState({ staff_id: '', type: 'ANNUAL', start_date: '', end_date: '', start_time: '', end_time: '', reason: '', approve_now: false });
+  const isHourPermit = leaveForm.type === 'LATE_PERMIT' || leaveForm.type === 'EARLY_LEAVE';
+  const leaveFormReady = !!leaveForm.staff_id && !!leaveForm.start_date && !!leaveForm.end_date && (!isHourPermit || (!!leaveForm.start_time && !!leaveForm.end_time));
 
   const fetchLeaves = useCallback(async () => {
     setLoadingLeaves(true);
@@ -62,21 +66,27 @@ export default function HrLeavesPanel({ notify, staff }: {
   }, [notify, fetchLeaves]);
 
   const submitLeaveRequest = useCallback(async () => {
-    if (!leaveForm.staff_id || !leaveForm.start_date || !leaveForm.end_date) return;
+    if (!leaveFormReady) return;
+    const { approve_now: approveNow, start_time: startTime, end_time: endTime, ...rest } = leaveForm;
     try {
       const res = await fetch('/api/admin/hr/leaves', {
         method: 'POST', credentials: 'include',
         headers: adminAuthHeaders(true),
-        body: JSON.stringify(leaveForm),
+        body: JSON.stringify({ ...rest, ...(isHourPermit ? { start_time: startTime, end_time: endTime } : {}) }),
       });
-      if (res.ok) {
-        notify('success', 'تم إرسال طلب الإجازة ✅');
-        setShowLeaveForm(false);
-        setLeaveForm({ staff_id: '', type: 'ANNUAL', start_date: '', end_date: '', reason: '' });
-        fetchLeaves();
-      } else { const d = await res.json(); notify('error', d.error || 'فشل الإرسال'); }
+      const created = await res.json().catch(() => ({})) as { id?: string; error?: string };
+      if (!res.ok) { notify('error', created.error || 'فشل الإرسال'); return; }
+      setShowLeaveForm(false);
+      setLeaveForm({ staff_id: '', type: 'ANNUAL', start_date: '', end_date: '', start_time: '', end_time: '', reason: '', approve_now: false });
+      if (approveNow && created.id) {
+        await updateLeaveStatus(created.id, 'APPROVED');
+        fetchLeaves(); // a refused approval still leaves the request, waiting
+        return;
+      }
+      notify('success', 'تم تسجيل الطلب ✅');
+      fetchLeaves();
     } catch { notify('error', 'خطأ في الاتصال'); }
-  }, [leaveForm, notify, fetchLeaves]);
+  }, [leaveForm, leaveFormReady, isHourPermit, notify, fetchLeaves, updateLeaveStatus]);
 
   // The panel only mounts while its tab is open, so mounting is the cue to load.
   useEffect(() => { fetchLeaves(); }, [fetchLeaves]);
@@ -91,7 +101,7 @@ export default function HrLeavesPanel({ notify, staff }: {
             </button>
           ))}
           <button onClick={() => setShowEncashment(true)} className="mr-auto px-4 py-2 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-700 transition">بدل رصيد الإجازات</button>
-          <button onClick={() => setShowLeaveForm(true)} className=" px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 transition flex items-center gap-2"><Plus size={14}/> طلب إجازة</button>
+          <button onClick={() => setShowLeaveForm(true)} className=" px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 transition flex items-center gap-2"><Plus size={14}/> إجازة أو إذن لموظف</button>
         </div>
 
         {loadingLeaves ? (
@@ -135,7 +145,7 @@ export default function HrLeavesPanel({ notify, staff }: {
     <Modal
       open
       onClose={() => setShowLeaveForm(false)}
-      title="طلب إجازة جديد"
+      title="إجازة أو إذن لموظف"
       icon={<Calendar size={16} />}
       size="sm"
     >
@@ -151,10 +161,20 @@ export default function HrLeavesPanel({ notify, staff }: {
                   <div><label className="text-xs text-gray-500 mb-1 block">من تاريخ</label><input type="date" value={leaveForm.start_date} onChange={e => setLeaveForm(f => ({ ...f, start_date: e.target.value }))} className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm"/></div>
                   <div><label className="text-xs text-gray-500 mb-1 block">إلى تاريخ</label><input type="date" value={leaveForm.end_date} onChange={e => setLeaveForm(f => ({ ...f, end_date: e.target.value }))} className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm"/></div>
                 </div>
-                <textarea placeholder="سبب الإجازة" value={leaveForm.reason} onChange={e => setLeaveForm(f => ({ ...f, reason: e.target.value }))} rows={3} className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm resize-none"/>
+                {isHourPermit && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><label className="text-xs text-gray-500 mb-1 block">من الساعة</label><input type="time" value={leaveForm.start_time} onChange={e => setLeaveForm(f => ({ ...f, start_time: e.target.value }))} className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm"/></div>
+                    <div><label className="text-xs text-gray-500 mb-1 block">لحد الساعة</label><input type="time" value={leaveForm.end_time} onChange={e => setLeaveForm(f => ({ ...f, end_time: e.target.value }))} className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm"/></div>
+                  </div>
+                )}
+                <textarea placeholder="السبب" value={leaveForm.reason} onChange={e => setLeaveForm(f => ({ ...f, reason: e.target.value }))} rows={3} className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm resize-none"/>
+                <label className="flex items-center gap-2 text-sm text-gray-700">
+                  <input type="checkbox" checked={leaveForm.approve_now} onChange={e => setLeaveForm(f => ({ ...f, approve_now: e.target.checked }))}/>
+                  اعتمادها على طول
+                </label>
               </div>
               <div className="flex gap-2 mt-4">
-                <button onClick={submitLeaveRequest} disabled={!leaveForm.staff_id || !leaveForm.start_date || !leaveForm.end_date} className="flex-1 py-2 bg-slate-700 text-white rounded-xl font-bold hover:bg-slate-800 transition disabled:opacity-50">إرسال الطلب</button>
+                <button onClick={submitLeaveRequest} disabled={!leaveFormReady} className="flex-1 py-2 bg-slate-700 text-white rounded-xl font-bold hover:bg-slate-800 transition disabled:opacity-50">إرسال الطلب</button>
                 <button onClick={() => setShowLeaveForm(false)} className="px-4 py-2 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition">إلغاء</button>
               </div>
     </Modal>
