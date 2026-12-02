@@ -8,30 +8,8 @@ const router = express.Router();
 const logger = require('../lib/logger');
 const { pool } = require('../lib/db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
-const { hasPermission, getEffectiveRoleDefaults, holdsEverything } = require('../constants/permissions');
-
-// The rights the review is about, in the order the screen shows them.
-const SENSITIVE = Object.freeze([
-  { key: 'export_leads', label: 'تصدير الليدز' },
-  { key: 'export_subscribers', label: 'تصدير العملاء' },
-  { key: 'manage_payments', label: 'تسجيل دفعات' },
-  { key: 'confirm_transfers', label: 'تأكيد التحويلات' },
-  { key: 'manage_financial', label: 'الحسابات وتصحيح الدفعات' },
-  { key: 'approve_refunds', label: 'اعتماد الاسترداد' },
-  { key: 'delete_subscribers', label: 'أرشفة العملاء' },
-  { key: 'manage_hr', label: 'شئون الموظفين والمرتبات' },
-]);
-
-/** One employee's row: the rights held, and which of them the job's defaults do not give (set by hand on the row). Pure. */
-function reviewRow(staff, roleDefaults) {
-  const defaults = new Set(roleDefaults || []);
-  const everything = holdsEverything(staff);
-  const held = SENSITIVE.filter(right => hasPermission(staff, right.key)).map(right => right.key);
-  return {
-    id: staff.id, name: staff.name, role: String(staff.role || '').toLowerCase(), everything,
-    held, beyondRole: everything ? [] : held.filter(key => !defaults.has(key)),
-  };
-}
+const { getEffectiveRoleDefaults } = require('../constants/permissions');
+const { reviewRow, SENSITIVE } = require('../lib/permissionsReview');
 
 router.get('/api/admin/permissions-review', requireAuth, requireAdmin, async (req, res) => {
   try {
@@ -48,5 +26,3 @@ router.get('/api/admin/permissions-review', requireAuth, requireAdmin, async (re
 });
 
 module.exports = router;
-module.exports.reviewRow = reviewRow;
-module.exports.SENSITIVE = SENSITIVE;

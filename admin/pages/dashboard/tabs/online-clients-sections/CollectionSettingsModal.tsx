@@ -171,10 +171,12 @@ export function CollectionSettingsModal({ staffMembers, subscribers, notify, onC
                 online client first, ahead of the rotation, the caps and the markets below. */}
             <div className="space-y-2 rounded-2xl border-2 border-teal-300 bg-teal-50/60 p-4">
               <p className="text-sm font-extrabold text-teal-900">🆕 موظف «التحصيل الجديد»</p>
-              <p className="text-xs text-teal-800">أي عميل أونلاين جديد (من الموقع أو دفعة أو تحويل ليد) بيروح له هو الأول، من غير ما التوزيع الدوّار يتدخل. وبعدين هو أو المدير يوزّع.</p>
+              <p className="text-xs text-teal-800">أي عميل أونلاين جديد (من الموقع أو دفعة أو تحويل ليد) بيروح له هو الأول، من غير ما التوزيع الدوّار يتدخل. أو يستنى من غير مسئول تحت «بدون مسئول تحصيل»، ومدير التحصيل يوزّعه بإيده.</p>
               <select value={config.newClientOfficerId || ''} onChange={e => setConfig(current => ({ ...current, newClientOfficerId: e.target.value }))}
                 className={`${field} w-full max-w-sm font-bold`} aria-label="موظف التحصيل الجديد">
                 <option value="">— مفيش: التوزيع الدوّار زي ما هو —</option>
+                {/* HOLD_NEW_CLIENTS in api/lib/collectionDistribution.js */}
+                <option value="__hold__">⏸ يستنوا من غير مسئول — مدير التحصيل يوزّعهم بإيده</option>
                 {officers.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
               </select>
             </div>

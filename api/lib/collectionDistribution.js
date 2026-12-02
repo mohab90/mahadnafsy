@@ -23,6 +23,10 @@ const { periodStart } = require('./assignmentQuota');
 const MARKETS = ['local', 'saudi', 'intl'];
 const CLIENT_STATUSES = ['active', 'old_local', 'old_intl'];
 const PERIODS = ['day', 'week', 'fortnight', 'month'];
+// «newClientOfficerId» set to this: a new online client waits with no officer, under «بدون مسئول تحصيل», and the collection manager hands them out by hand.
+// The owner, 3 Dec 2026: «تحصيل جديد» was a holding account for the manager, not an employee — «لو عاوز تمسحه وتخلي طريقه تانيه نحفظ بيها العملاء وهو يعمل
+// التوزيع بايده يكون افضل».
+const HOLD_NEW_CLIENTS = '__hold__';
 
 function cleanList(value, allowed) {
   if (!Array.isArray(value)) return [];
@@ -175,6 +179,7 @@ async function pickCollectionOfficer(db, tenantId, { market = 'local', branch = 
   if (isBranchClient(branch)) return null;
   // The employee set to take every new online client gets it, ahead of the rotation, the caps and the markets.
   const config = await loadCollectionConfig(db, tenantId);
+  if (config.newClientOfficerId === HOLD_NEW_CLIENTS) return null;
   if (config.newClientOfficerId) {
     const [[officer]] = await db.query(
       // Never a test account (staff.is_test, 2 Dec 2026): with the one set here switched off or marked, the rotation takes the client.
@@ -188,7 +193,7 @@ async function pickCollectionOfficer(db, tenantId, { market = 'local', branch = 
 }
 
 module.exports = {
-  CLIENT_STATUSES, MARKETS, PERIODS,
+  CLIENT_STATUSES, HOLD_NEW_CLIENTS, MARKETS, PERIODS,
   collectionIntake, createCollectionPicker, isBranchClient, loadCollectionConfig, loadCollectionPicker,
   pickCollectionOfficer, sanitizeCollectionConfig, subscriberMarket,
 };
