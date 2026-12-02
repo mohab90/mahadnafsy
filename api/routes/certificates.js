@@ -614,7 +614,12 @@ router.put('/api/admin/certificate-requests/:id/client-data', requireAuth, requi
     if (!arabic.ok) { await conn.rollback(); return res.status(400).json({ error: arabic.error.replace('اسم العميل بالعربي', 'الاسم على الشهادة') }); }
     const english = checkEnglishName(b.nameEn);
     if (!english.ok) { await conn.rollback(); return res.status(400).json({ error: english.error }); }
-    const egyptian = !request.nationality || String(request.nationality).toUpperCase() === 'EGYPTIAN';
+    // «مصري ولا لاء» (2 Dec 2026): the dialog asks; the answer is the client's and this request's. The request's price stays as it is (the desk
+    // changes it from «تعديل»). Not sent: the request's own, as before.
+    const sentNationality = String(b.nationality || '').trim().toUpperCase();
+    if (sentNationality && !CERT_NATS.includes(sentNationality)) { await conn.rollback(); return res.status(400).json({ error: 'اختار جنسية العميل' }); }
+    const nationalityNow = sentNationality || request.nationality;
+    const egyptian = !nationalityNow || String(nationalityNow).toUpperCase() === 'EGYPTIAN';
     // The id the dialog was given and sent back unchanged is not judged again (routes/misc/clientCertificateData.js).
     const [[holder]] = request.subscriber_id ? await conn.query('SELECT national_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [request.subscriber_id, req.tenantId]) : [[null]];
     const plain = value => String(value ?? '').replace(/[\s-]/g, '');
@@ -636,6 +641,10 @@ router.put('/api/admin/certificate-requests/:id/client-data', requireAuth, requi
       await conn.rollback(); return res.status(400).json({ error: 'تاريخ النهاية قبل تاريخ البداية' });
     }
     await setItemDates(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId: itemOfRequest(request), start, end, actor: actorName(req) });
+    if (sentNationality && sentNationality !== String(request.nationality || '').toUpperCase()) {
+      if (request.subscriber_id) await conn.query('UPDATE subscribers SET nationality=? WHERE id=? AND tenant_id=?', [sentNationality, request.subscriber_id, req.tenantId]);
+      await conn.query('UPDATE certificate_requests SET nationality=? WHERE id=? AND tenant_id=?', [sentNationality, request.id, req.tenantId]);
+    }
     if (request.subscriber_id && (arabic.value || english.value || id.value || start || end)) {
       // The id is the client's: it replaces theirs, and every request of theirs follows (lib/certificateData.js).
       await setClientNationalId(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, nationalId: id.value });

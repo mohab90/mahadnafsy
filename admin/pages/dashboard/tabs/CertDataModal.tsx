@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal } from '../../../../shared/ui/Modal';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
+import { NationalityIdField, normalNationality } from '../../../components/NationalityIdField';
 
 // «تكمله لداتا العميل الاسم بالانجليزي ,, الرقم القومي ,,, تاريخ بداية الكورس
 // وتاريخ النهايه» (8 Oct 2026). Anyone on the certificates desk completes them;
@@ -20,7 +21,7 @@ export function missingCertData(row: CertDataRow): string[] {
   if (row.missing) return row.missing;
   const missing: string[] = [];
   if (!row.nameEn) missing.push('الاسم بالإنجليزي');
-  if (!row.idNumber) missing.push(!row.nationality || row.nationality === 'egyptian' ? 'الرقم القومي' : 'رقم الهوية');
+  if (!row.idNumber) missing.push(!row.nationality || normalNationality(row.nationality) === 'EGYPTIAN' ? 'الرقم القومي' : 'رقم الجواز / الهوية');
   if (!row.courseStartDate && !row.suggestedStart) missing.push('تاريخ البداية');
   if (!row.courseEndDate && !row.suggestedEnd) missing.push('تاريخ النهاية');
   return missing;
@@ -39,15 +40,15 @@ export function CertDataModal({ row, onClose, onSaved, notify }: {
     courseStartDate: row.courseStartDate || row.suggestedStart || '',
     courseEndDate: row.courseEndDate || row.suggestedEnd || '',
   });
+  const [nationality, setNationality] = useState(normalNationality(row.nationality) || (row.idNumber ? 'EGYPTIAN' : ''));
   const [saving, setSaving] = useState(false);
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) => setForm(current => ({ ...current, [key]: event.target.value }));
   const field = 'w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-200';
-  const egyptian = !row.nationality || row.nationality === 'egyptian';
 
   const save = async () => {
     setSaving(true);
     try {
-      await mysqlAdmin.adminPut(`/admin/certificate-requests/${encodeURIComponent(row.id)}/client-data`, form);
+      await mysqlAdmin.adminPut(`/admin/certificate-requests/${encodeURIComponent(row.id)}/client-data`, { ...form, ...(nationality ? { nationality } : {}) });
       notify('success', 'اتحفظت بيانات الشهادة');
       onSaved();
     } catch (error) {
@@ -64,9 +65,8 @@ export function CertDataModal({ row, onClose, onSaved, notify }: {
         <label className="block text-xs font-bold text-gray-700">الاسم بالإنجليزي (زي البطاقة)
           <input value={form.nameEn} onChange={set('nameEn')} dir="ltr" placeholder="Mohamed Ahmed Ali" className={`${field} mt-1`} />
         </label>
-        <label className="block text-xs font-bold text-gray-700">{egyptian ? 'الرقم القومي (14 رقم)' : 'رقم الهوية / الجواز'}
-          <input value={form.idNumber} onChange={set('idNumber')} dir="ltr" inputMode={egyptian ? 'numeric' : 'text'} className={`${field} mt-1 font-mono`} />
-        </label>
+        <NationalityIdField nationality={nationality} onNationality={setNationality} idNumber={form.idNumber}
+          onIdNumber={value => setForm(current => ({ ...current, idNumber: value }))} field={field} />
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-xs font-bold text-gray-700">بداية الكورس
             <input type="date" value={form.courseStartDate} onChange={set('courseStartDate')} className={`${field} mt-1`} />

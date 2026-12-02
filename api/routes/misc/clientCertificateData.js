@@ -50,6 +50,13 @@ async function loadSubscriber(req, db = pool, lock = false) {
 }
 
 const isEgyptian = row => !row.nationality || String(row.nationality).toUpperCase() === 'EGYPTIAN';
+const NATIONALITIES = ['EGYPTIAN', 'NON_EGYPTIAN_EGYPT', 'SAUDI_RESIDENT', 'INTERNATIONAL'];
+/** The nationality sent: null when none was, false when it is not one of the four. */
+const chosenNationality = value => {
+  if (value === undefined || value === null || value === '') return null;
+  const upper = String(value).trim().toUpperCase();
+  return NATIONALITIES.includes(upper) ? upper : false;
+};
 
 router.get('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, res) => {
   try {
@@ -89,7 +96,7 @@ router.get('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
       ...loose.filter(item => !listed.has(String(item.course_id))).map(item => ({ ...item, title: `شهادة: ${item.title || ''}` }))];
     res.json({
       id: row.id, name: row.name, clientCode: row.client_code || null,
-      nameEn: row.name_en || '', nationalId: row.national_id || '', egyptian: isEgyptian(row),
+      nameEn: row.name_en || '', nationalId: row.national_id || '', nationality: row.nationality || null, egyptian: isEgyptian(row),
       courses: [...others, ...courses].map(course => ({
         courseId: course.course_id, title: course.title || '', titleEn: course.title_en || (others.includes(course) ? course.title : null),
         start: calendarDay(course.course_start_date), end: calendarDay(course.course_end_date),
@@ -115,6 +122,13 @@ router.put('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
 
     const english = checkEnglishName(body.nameEn);
     if (!english.ok) { await conn.rollback(); return res.status(400).json({ error: english.error, code: 'NAME_EN_INVALID' }); }
+    // «مصري ولا لاء» (2 Dec 2026): the answer is the client's nationality, and it decides what the number is held to.
+    const nationality = chosenNationality(body.nationality);
+    if (nationality === false) { await conn.rollback(); return res.status(400).json({ error: 'اختار جنسية العميل', code: 'NATIONALITY_INVALID' }); }
+    if (nationality && nationality !== row.nationality) {
+      await conn.query('UPDATE subscribers SET nationality=? WHERE id=? AND tenant_id=?', [nationality, row.id, req.tenantId]);
+      row.nationality = nationality;
+    }
     // The dialog sends back the id it was given: one stored before today's rule (or a non-Egyptian's passport filed as Egyptian) is not judged again, so adding the
     // English name never fails on a number nobody touched.
     const unchangedId = String(body.nationalId ?? '').replace(/[\s-]/g, '') === String(row.national_id || '').replace(/[\s-]/g, '');
@@ -139,7 +153,7 @@ router.put('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
     if (english.value) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId: row.id, nameEn: english.value });
     await logClientEvent(conn, {
       tenantId: req.tenantId, subscriberId: row.id, action: 'certificate_data', actor: actorName(req),
-      label: `بيانات الشهادة${english.value ? ` · ${english.value}` : ''}${id.value ? ' · الرقم القومي' : ''}${dates.length ? ` · تواريخ ${dates.length} كورس` : ''}`,
+      label: `بيانات الشهادة${english.value ? ` · ${english.value}` : ''}${id.value ? (isEgyptian(row) ? ' · الرقم القومي' : ' · رقم الجواز/الهوية') : ''}${dates.length ? ` · تواريخ ${dates.length} كورس` : ''}`,
     });
     await conn.commit();
     res.json({ ok: true });

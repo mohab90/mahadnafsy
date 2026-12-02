@@ -126,3 +126,17 @@ test('the Dokki count: what was counted less the copies handed over since, each 
   assert.equal((await step(LONG, 'DELIVERED')).status, 200);
   assert.equal((await stock()).left, 9, 'an online book is not the branch\'s');
 });
+
+// 2 Dec 2026, the owner: «يسال هو مصري ولا لاء عشان يظهر هو المطلوب رقم قومي ولا رقم جواز وهويه». The answer is the client's nationality, and the number is held to it.
+test('the certificate data asks the nationality first: an Egyptian gives 14 digits, anyone else a passport or residence number', { skip }, async () => {
+  const put = body => call('PUT', '/api/admin/subscribers/md-b/certificate-data', { nameEn: 'Safaa Mohamed Ali', courses: [], ...body });
+  assert.equal((await put({ nationality: 'MARTIAN', nationalId: 'A1234567' })).status, 400);
+  assert.equal((await put({ nationality: 'EGYPTIAN', nationalId: 'A1234567' })).status, 400, 'a passport is not an Egyptian national id');
+  const foreign = await put({ nationality: 'SAUDI_RESIDENT', nationalId: 'a1234567' });
+  assert.equal(foreign.status, 200, foreign.text);
+  const read = (await call('GET', '/api/admin/subscribers/md-b/certificate-data')).body;
+  assert.deepEqual([read.nationality, read.nationalId, read.egyptian], ['SAUDI_RESIDENT', 'A1234567', false]);
+  const egyptian = await put({ nationality: 'EGYPTIAN', nationalId: '29502021234561' });
+  assert.equal(egyptian.status, 200, egyptian.text);
+  assert.equal((await call('GET', '/api/admin/subscribers/md-b/certificate-data')).body.nationality, 'EGYPTIAN');
+});

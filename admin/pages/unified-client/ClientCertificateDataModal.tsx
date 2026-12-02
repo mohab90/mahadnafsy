@@ -3,9 +3,10 @@ import { Modal } from '../../../shared/ui/Modal';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import { arabicReason } from '../../lib/apiErrorText';
 import { ClientPhotosSection } from './ClientPhotosSection';
+import { NationalityIdField, normalNationality } from '../../components/NationalityIdField';
 
 type CourseDates = { courseId: string; title: string; titleEn: string | null; start: string | null; end: string | null; suggestedStart: string | null; suggestedEnd: string | null };
-type Loaded = { name: string; nameEn: string; nationalId: string; egyptian: boolean; courses: CourseDates[] };
+type Loaded = { name: string; nameEn: string; nationalId: string; nationality: string | null; egyptian: boolean; courses: CourseDates[] };
 
 /**
  * «بيانات الشهادة»: on every client's page, for collection and customer service —
@@ -22,6 +23,7 @@ export function ClientCertificateDataModal({ subscriberId, onClose, onSaved, not
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [nameEn, setNameEn] = useState('');
   const [nationalId, setNationalId] = useState('');
+  const [nationality, setNationality] = useState('');
   const [dates, setDates] = useState<Record<string, { start: string; end: string }>>({});
   const [saving, setSaving] = useState(false);
 
@@ -33,6 +35,8 @@ export function ClientCertificateDataModal({ subscriberId, onClose, onSaved, not
         setLoaded(data);
         setNameEn(data.nameEn || '');
         setNationalId(data.nationalId || '');
+        // A number already on file was an Egyptian's unless the client is recorded otherwise; with neither, the question is asked.
+        setNationality(normalNationality(data.nationality) || (data.nationalId ? 'EGYPTIAN' : ''));
         // Typed dates first; until then the system's own (the round, the enrolment) are offered to confirm.
         setDates(Object.fromEntries(data.courses.map(course => [course.courseId, {
           start: course.start || course.suggestedStart || '', end: course.end || course.suggestedEnd || '',
@@ -52,7 +56,7 @@ export function ClientCertificateDataModal({ subscriberId, onClose, onSaved, not
     setSaving(true);
     try {
       await mysqlAdmin.adminPut(`/admin/subscribers/${encodeURIComponent(subscriberId)}/certificate-data`, {
-        nameEn, nationalId,
+        nameEn, nationalId, ...(nationality ? { nationality } : {}),
         courses: Object.entries(dates).map(([courseId, value]) => ({ courseId, start: value.start || null, end: value.end || null })),
       });
       notify('success', 'اتحفظت بيانات الشهادة');
@@ -71,9 +75,7 @@ export function ClientCertificateDataModal({ subscriberId, onClose, onSaved, not
           <label className="block text-xs font-bold text-gray-700">اسم العميل بالإنجليزي (زي البطاقة — بيتطبع على الشهادة)
             <input value={nameEn} onChange={event => setNameEn(event.target.value)} dir="ltr" placeholder="Mohamed Ahmed Ali" className={`${field} mt-1`} />
           </label>
-          <label className="block text-xs font-bold text-gray-700">{loaded.egyptian ? 'الرقم القومي (14 رقم)' : 'رقم الهوية / الجواز'}
-            <input value={nationalId} onChange={event => setNationalId(event.target.value)} dir="ltr" inputMode={loaded.egyptian ? 'numeric' : 'text'} className={`${field} mt-1 font-mono`} />
-          </label>
+          <NationalityIdField nationality={nationality} onNationality={setNationality} idNumber={nationalId} onIdNumber={setNationalId} field={field} />
           <div className="space-y-2">
             <p className="text-xs font-bold text-gray-700">تاريخ بداية ونهاية كل كورس</p>
             {loaded.courses.length === 0 && <p className="rounded-xl bg-gray-50 p-3 text-xs text-gray-500">العميل مش مشترك في كورسات لسه.</p>}
