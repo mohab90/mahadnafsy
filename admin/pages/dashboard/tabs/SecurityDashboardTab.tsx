@@ -6,6 +6,7 @@ import type { ActivityLogItem } from '../../../types';
 import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
 import IpWhitelistTab from './IpWhitelistTab';
 import PrivacyOperationsPanel from './PrivacyOperationsPanel';
+import PermissionsReviewPanel from './PermissionsReviewPanel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
@@ -53,7 +54,7 @@ function isSuspicious(logs: ActivityLogItem[], actorId: string, windowHours = 1)
 
 const SecurityDashboardTab: React.FC<Props> = ({ notify }) => {
   const { activityLogs, staffMembers } = useCrmData();
-  const [subTab, setSubTab] = useState<'overview' | 'activity' | 'ip' | 'access' | 'mfa' | 'privacy'>('overview');
+  const [subTab, setSubTab] = useState<'overview' | 'activity' | 'ip' | 'access' | 'rights' | 'mfa' | 'privacy'>('overview');
   const [mfaPolicy, setMfaPolicy] = useState<MfaPolicy>(DEFAULT_MFA_POLICY);
   // Until the saved policy is read the form shows the defaults; saving them
   // would replace the real policy, so save waits for a successful load.
@@ -240,6 +241,7 @@ const SecurityDashboardTab: React.FC<Props> = ({ notify }) => {
           ['activity', '📋 سجل الأنشطة'],
           ['ip', '🌐 قائمة IP'],
           ['access', '👤 مراجعة الوصول'],
+          ['rights', '🔑 مراجعة الصلاحيات'],
           ['mfa', '🔐 سياسة MFA'],
           ['privacy', '🗂️ الخصوصية والاحتفاظ'],
         ] as const).map(([k, l]) => (
@@ -444,6 +446,7 @@ const SecurityDashboardTab: React.FC<Props> = ({ notify }) => {
           </button>
         </div>
       )}
+      {subTab === 'rights' && <PermissionsReviewPanel />}
       {subTab === 'privacy' && <PrivacyOperationsPanel notify={notify} />}
     </div>
   );

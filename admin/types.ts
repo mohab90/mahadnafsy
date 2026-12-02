@@ -434,6 +434,8 @@ export interface StaffMember {
   specialization?: string;
   joinedAt: string;
   status: 'active' | 'inactive';
+  /** A test account (staff.is_test): never routed to, never an executor, never in a staff report. */
+  isTest?: boolean;
   notes?: string;
   commissionRate?: number;   // percentage, e.g. 10 = 10%
   firebaseUid?: string;
@@ -800,6 +802,8 @@ export interface OrderItem {
   isInstallment?: boolean;
   /** The client had paid for nothing before this row's day (GET /api/admin/orders/page); null when the row names no client. */
   clientIsNew?: boolean | null;
+  /** Another request of the same client, near the same amount and days, that this one may be a second copy of (api/lib/duplicateTransfers.js). */
+  possibleDuplicateOf?: { id: string; amount: number; currency: string; status: string; at: string } | null;
 }
 
 export interface TestimonialItem {

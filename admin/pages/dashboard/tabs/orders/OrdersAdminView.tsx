@@ -7,7 +7,7 @@ import { paymentMethodLabel, normalizePaymentMethod } from '../../../../../share
 import { BRANCH_LABELS_AR, branchNameAr, normalizeBranch, plainNote } from '../../../../constants/branches';
 import { AddTransferModal, IncomingTransfersTable, transferSenderLabel, useFreeTransfers, type IncomingTransfer } from './IncomingTransfers';
 import ExecutorLink from './ExecutorLink';
-import { ClientAgeBadge, useClientRequests } from './ClientRequestRows';
+import { ClientAgeBadge, DuplicateHint, useClientRequests } from './ClientRequestRows';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { TransferProofLink } from '../../../../components/TransferProofLink';
 import { useCanDelete, useCanDeleteMoney } from '../../../../hooks/useCanDelete';
@@ -452,7 +452,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                 </td>
                                 <td data-cell="status" data-cap="الحالة" className="px-3 py-2.5 border-l border-gray-100 text-center">
                                   {isPending
-                                    ? <span className="text-[10px] bg-amber-100 text-amber-700 border border-amber-200 rounded-full px-2 py-0.5 font-bold">⏳ انتظار</span>
+                                    ? <><span className="text-[10px] bg-amber-100 text-amber-700 border border-amber-200 rounded-full px-2 py-0.5 font-bold">⏳ انتظار</span><DuplicateHint twin={row.possibleDuplicateOf} /></>
                                     : isFailed
                                       ? <span className="text-[10px] bg-red-100 text-red-700 border border-red-200 rounded-full px-2 py-0.5 font-bold">{row.status === 'refunded' ? '↩ مرتجع' : '✕ فاشلة'}</span>
                                       : <span className="text-[10px] bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-full px-2 py-0.5 font-bold">✓ مؤكد</span>}

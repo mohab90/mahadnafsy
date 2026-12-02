@@ -45,6 +45,7 @@ const routeModules = [
   ['/', '../routes/public-orders'],
   ['/', '../routes/public-pricing'],
   ['/', '../routes/catalog-pricing'],
+  ['/', '../routes/permissions-review'],
   ['/', '../routes/egyptian-pricing'],
   ['/', '../routes/imageProxy'],
   ['/', '../routes/media'],

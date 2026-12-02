@@ -23,6 +23,7 @@ test('the dialog reads a box\'s currency by the server\'s rule', () => {
 
 test('the dialog offers the boxes of the payment\'s currency and clears a box the currency left behind', () => {
   const model = read('admin/components/payment-modal/usePaymentModalModel.tsx');
-  assert.match(model, /paymentMethods: string\[\] = boxesInCurrency\(usePaymentBoxes\(content\['finance\.payment_methods'\]\), d\.currency\)/);
+  // and of the branch the booking is for (bookingChoices.ts, 2 Dec 2026): the Dokki cash and visa boxes are the Dokki desk's
+  assert.match(model, /paymentMethods: string\[\] = bookingBoxes\(boxesInCurrency\(usePaymentBoxes\(content\['finance\.payment_methods'\]\), d\.currency\), bookingBranch\)/);
   assert.match(model, /if \(d\.paymentMethod && !paymentMethods\.includes\(d\.paymentMethod\)\) set\(\{ paymentMethod: '' \}\)/);
 });

@@ -65,8 +65,10 @@ function leadTableFilter(query, { today, salesOnly }) {
   // visibleLeads: the desk table holds distributed, non-online leads; a rep's is theirs.
   if (!salesOnly) {
     add(`COALESCE(l.source, '') NOT IN (${ONLINE_EXCLUDED_SOURCES.map(() => '?').join(',')})`, ...ONLINE_EXCLUDED_SOURCES);
-    // Someone has it: a rep, or a collection officer the remaining data went to.
-    add("(COALESCE(l.assigned_sales_id, '') <> '' OR COALESCE(l.assigned_cs_id, '') <> '')");
+    // Someone has it: a rep, or a collection officer the remaining data went to — unless the desk is looking for a person by name or number, or for the leads
+    // nobody has: then a lead with no owner is found too (2 Dec 2026 live test: it was in no search, and «بدون مسؤول» could never list anything).
+    const searching = foldText(query.q || '').length >= SEARCH_MIN_CHARS;
+    if (!searching && !list(query.assigned).includes('__none__')) add("(COALESCE(l.assigned_sales_id, '') <> '' OR COALESCE(l.assigned_cs_id, '') <> '')");
   }
   // lead-status-subset: the desk table hides only what moved elsewhere (a sale to the clients, a loss to the archive); a not-interested lead stays to be called again — useLeadFilteringData.ts the same
   add("l.status NOT IN ('converted', 'lost')");

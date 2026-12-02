@@ -219,6 +219,18 @@ export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcce
   return { count: requests.length, rows, dialog };
 }
 
+/** «ممكن تكون مكررة»: the same client sent a request of nearly the same money within three days — check both before confirming either. */
+export function DuplicateHint({ twin }: { twin: { id: string; amount: number; currency: string; status: string } | null | undefined }) {
+  if (!twin) return null;
+  const state = twin.status === 'paid' ? 'اتأكدت' : 'لسه مستنية';
+  return (
+    <span className="mt-0.5 block rounded-full border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold text-rose-700"
+      title={`طلب تاني لنفس العميل: ${twin.amount} ${twin.currency} (${state}) — #${twin.id.slice(-6)}`}>
+      ⚠ ممكن تكون مكررة — {twin.amount} {twin.currency} {state}
+    </span>
+  );
+}
+
 /** «عميل جديد» / «عميل قديم» beside the kind of payment: new on a row when the client had paid for nothing before that row's day. */
 export function ClientAgeBadge({ isNew }: { isNew: boolean | null | undefined }) {
   if (isNew == null) return null;

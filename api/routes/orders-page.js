@@ -21,6 +21,7 @@ const logger = require('../lib/logger');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { financialScopeClause, resolveFinancialScope } = require('../lib/financialScope');
 const { resolvePaymentExecutors } = require('../lib/paymentExecutor');
+const { duplicateHints } = require('../lib/duplicateTransfers');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, dateOnlyInTimeZone, isValidDateOnly, safeIsoString } = require('../lib/dates');
 
 const router = express.Router();
@@ -208,12 +209,14 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     // The page's rows, shaped as GET /api/admin/orders shapes them: who recorded a payment, a payment's moment, an order's transfer screenshot.
     const paymentRows = tabRows.filter(row => row.src === 'crm');
     const orderIds = tabRows.filter(row => row.src === 'order').map(row => row.id);
-    const [executors, proofs] = await Promise.all([
+    const [executors, proofs, twins] = await Promise.all([
       resolvePaymentExecutors(pool, req.tenantId, paymentRows),
       orderIds.length
         ? pool.query(`SELECT pp.order_id, pp.proof_url FROM payment_proofs pp
                        WHERE pp.tenant_id = ? AND pp.order_id IN (${orderIds.map(() => '?').join(',')}) AND pp.proof_url IS NOT NULL ORDER BY pp.submitted_at ASC`, [req.tenantId, ...orderIds]).then(([result]) => result)
         : [],
+      // A request that looks like a second copy of another of the same client (lib/duplicateTransfers.js) — marked, never refused.
+      duplicateHints(pool, req.tenantId, tabRows),
     ]);
     const proofOf = new Map(proofs.map(row => [row.order_id, row.proof_url]));
     // «جمب كورس نكتب هو عميل جديد ولا قديم» (12 Nov 2026): a client is old on a row when they had paid for something before that row's day. One query for the
@@ -254,6 +257,7 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
         created_at: crm ? paymentMoment(row) : safeIsoString(row.created_at), paid_at: row.paid_at ? safeIsoString(row.paid_at) : null,
         from_account: row.from_account || null, sender_name: row.sender_name || null, proof_url: crm ? (row.proof_url || null) : (proofOf.get(row.id) || null),
         linked_transfer_id: row.linked_transfer_id || null, source: crm ? 'crm' : undefined,
+        possible_duplicate_of: twins.get(row.id) || null,
       };
     });
 

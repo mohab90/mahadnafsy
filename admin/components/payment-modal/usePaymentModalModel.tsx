@@ -29,10 +29,11 @@ import type { ExtraPayItem, PaymentDraft } from './paymentDraft';
 import { type PrintData } from './PrintReceiptModal';
 import { clientHoldings } from './clientHoldings';
 import type { PaymentModalProps } from './paymentModalTypes';
+import { bookingBoxes, bookingBranchOptions, bookingTiers, deskBranchOf, startingBranch } from './bookingChoices';
 
 export function usePaymentModalModel({
   mode, subject, draft, setDraft, onSubmit, onClose,
-  requirePaymentApproval, lockPrice = false, branchOptions = [], instituteName = 'معهد الدراسات النفسية',
+  requirePaymentApproval, lockPrice = false, branchOptions: offeredBranches = [], instituteName = 'معهد الدراسات النفسية',
   subjectOptions, subjectSearch, onSubjectChange,
   branchLabel,
 }: PaymentModalProps) {
@@ -85,6 +86,13 @@ export function usePaymentModalModel({
 
   const d = draft;
   const set = (partial: Partial<PaymentDraft>) => setDraft({ ...d, ...partial });
+  // No Tagamoa among the branches (stopped), and a lead booked from its row starts on its own branch (bookingChoices.ts).
+  const branchOptions = bookingBranchOptions(offeredBranches);
+  useEffect(() => {
+    if (mode !== 'lead') return;
+    const start = startingBranch(d.branch, subject?.branch);
+    if (start !== (d.branch || '')) set({ branch: start });
+  }, [mode, subject?.branch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The real name is often already on file: a client booked before, or a lead
   // that typed it. Offered, not assumed — the desk still confirms it.
@@ -151,7 +159,8 @@ export function usePaymentModalModel({
       ? catalogPricing.items.bundle[d.courseId.replace('bundle:', '')]
       : catalogPricing.items.course[d.courseId])
     : undefined;
-  const tierOptions: TierPrice[] = itemPricing?.tiers || [];
+  // The tiers this desk may book at (bookingChoices.ts): never the stopped Tagamoa, and at the Dokki desk only Dokki's.
+  const tierOptions: TierPrice[] = bookingTiers(itemPricing?.tiers || [], deskBranchOf(currentStaff?.role));
   const chosenTier = tierBooking ? tierOptions.find(tier => tier.key === d.priceTier) : undefined;
   const tierPct = Number(d.tierDiscountPct) || 0;
   const tierPx = chosenTier?.price != null
@@ -316,7 +325,8 @@ export function usePaymentModalModel({
   // Every registered box, for a branch's staff too (the owner, 26 Nov 2026: a branch client may pay on an online wallet and be recorded from
   // the branch). An expense still leaves the branch's own boxes only (api/lib/branchBooks.js assertOwnBranchBox).
   // Only the boxes that hold the payment's currency: a pound payment into the riyal box is refused by the server.
-  const paymentMethods: string[] = boxesInCurrency(usePaymentBoxes(content['finance.payment_methods']), d.currency);
+  // And an online booking is not paid into a Dokki box (bookingChoices.ts).
+  const paymentMethods: string[] = bookingBoxes(boxesInCurrency(usePaymentBoxes(content['finance.payment_methods']), d.currency), bookingBranch);
   // A box picked before the currency changed is not one of them any more: the choice is cleared, not sent.
   useEffect(() => {
     if (d.paymentMethod && !paymentMethods.includes(d.paymentMethod)) set({ paymentMethod: '' });

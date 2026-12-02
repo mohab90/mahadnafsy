@@ -24,6 +24,7 @@ import { PaymentExtrasSection } from './payment-modal/PaymentExtrasSection';
 import { PaymentPersonSection } from './payment-modal/PaymentPersonSection';
 import { OperationNumberNote } from './payment-modal/OperationNumberNote';
 import { WhyDisabled } from './WhyDisabled';
+import { takesPayments } from '../lib/paymentExecutors';
 // The draft, the receipt, the tiles, the pickers, the caller's types and the dialog's state (usePaymentModalModel) live
 // beside this file in payment-modal/; the draft is re-exported, since every screen that opens the dialog imports it here.
 export type { ExtraPayItem, PaymentDraft } from './payment-modal/paymentDraft';
@@ -123,7 +124,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
               <select value={broughtBy} onChange={e => setBroughtBy(e.target.value)}
                 className="min-w-[160px] flex-1 rounded-lg border border-amber-200 bg-white px-2 py-1 text-xs font-bold text-gray-800">
                 <option value="">المالك — مش موظف</option>
-                {staffMembers.filter(member => member.status !== 'inactive').map(member => (
+                {staffMembers.filter(takesPayments).map(member => (
                   <option key={member.id} value={member.id}>{member.name}</option>
                 ))}
               </select>

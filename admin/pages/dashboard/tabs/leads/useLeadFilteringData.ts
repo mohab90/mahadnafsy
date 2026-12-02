@@ -13,7 +13,7 @@ import {
 } from '../leadUtils';
 import { normBranchId } from './leadBranchUtils';
 import { isOpenLeadStatus } from '../../../../../shared/leadStatuses';
-import { matchesSearch } from '../../../../lib/clientSearch';
+import { matchesSearch, foldText, SEARCH_MIN_CHARS } from '../../../../lib/clientSearch';
 
 type FollowupFilter =
   | 'all'
@@ -145,11 +145,12 @@ export function useLeadFilteringData({
     // where the bulk-assign tooling lives. Counting both here made the header
     // read 28,568 — a number that answered no question anyone was asking.
     // A rep sees only their own leads anyway, so this is a no-op for them.
-    (isSalesOnly || !!lead.assignedSalesId) &&
+    // Searching for a person, or asking for the leads nobody has, finds the unowned ones too (api/lib/leadTableFilter.js the same).
+    (isSalesOnly || !!lead.assignedSalesId || foldText(searchTerm).length >= SEARCH_MIN_CHARS || assignFilter.has('__none__')) &&
     // lead-status-subset: the desk table hides only what moved elsewhere (a sale to the clients, a loss to the archive); api/lib/leadTableFilter.js the same
     !['converted', 'lost'].includes((lead.status || '').toLowerCase()) &&
     matchesFilters(lead)
-  ), [effectiveLeads, showHiddenLeads, isSalesOnly, matchesFilters]);
+  ), [effectiveLeads, showHiddenLeads, isSalesOnly, matchesFilters, searchTerm, assignFilter]);
 
   const scoredLeads = useMemo(() =>
     [...visibleLeads]

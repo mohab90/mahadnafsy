@@ -49,6 +49,7 @@ export function normalizeOrders(rows: unknown): OrderItem[] {
     branchId: (row.branchId ?? row.branch_id ?? undefined) as string | undefined,
     isInstallment: Boolean(row.isInstallment ?? row.is_installment),
     clientIsNew: (row.clientIsNew ?? row.client_is_new ?? undefined) as boolean | null | undefined,
+    possibleDuplicateOf: (row.possibleDuplicateOf ?? row.possible_duplicate_of ?? null) as OrderItem['possibleDuplicateOf'],
     note: (row.note ?? row.notes ?? undefined) as string | undefined,
   }));
 }
