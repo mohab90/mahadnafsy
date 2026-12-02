@@ -124,14 +124,12 @@ test('part of a payment back is a negative row out of the same box, and the cour
 
 test('the next refund is measured against what is left, not the original amount', { skip }, async () => {
   // 800 is less than the 1000 paid but more than the 700 still refundable.
-  const { filed, decided } = await fileAndDecide('pay-rf-1', 800);
-  assert.equal(filed.status, 200, filed.text);
-  assert.equal(decided.status, 409, decided.text);
-  assert.match(decided.body.error, /المتبقي القابل للاسترداد \(700\)/);
+  // Refused when it is filed now (2 Dec 2026), by the rule the approval keeps (lib/refunds.js refundRoom).
+  const { filed } = await fileAndDecide('pay-rf-1', 800);
+  assert.equal(filed.status, 409, filed.text);
+  assert.match(filed.body.error, /المتبقي القابل للاسترداد \(700\)/);
   const [rows] = await pool.query("SELECT id FROM payments WHERE tenant_id=? AND amount < 0", [T]);
   assert.equal(rows.length, 1, 'nothing more went out');
-  const request = await one('SELECT status FROM refund_requests WHERE id=?', [filed.body.id]);
-  assert.equal(request.status, 'PENDING', 'the refused decision was rolled back whole');
 });
 
 test('more than the payment is refused when filed', { skip }, async () => {
