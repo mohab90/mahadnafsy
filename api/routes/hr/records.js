@@ -4,6 +4,7 @@ const router = Router();
 const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { holdsOwnerPowers } = require('../../middleware/auth');
+const { actorIdOf, advanceLimits, advanceCapRefusal } = require('../../lib/hrLimits');
 const { nextDisbursementNo } = require('../../lib/receiptNumbers');
 const { parseLimit, parseOffset } = require('../../lib/helpers');
 const { financialRecordMatches, resolveFinancialScope } = require('../../lib/financialScope');
@@ -76,6 +77,9 @@ router.post('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireP
     if ((deduct_month != null || deduct_year != null) && !validPeriod(deduct_month, deduct_year)) {
       return res.status(400).json({ error: 'Valid deduction month and year are required together' });
     }
+    // At most a month's salary (lib/hrLimits.js; live 2 Dec 2026: 900,000, 150 times the salary).
+    const capRefusal = advanceCapRefusal(amount, await advanceLimits(pool, { tenantId: req.tenantId, staffId: staff_id }));
+    if (capRefusal) return res.status(400).json(capRefusal);
     const id = uuidv4();
     await conn.beginTransaction();
     transactionStarted = true;
@@ -87,7 +91,7 @@ router.post('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireP
           SELECT 1 FROM staff WHERE id=? AND tenant_id=? AND is_active=1 AND deleted_at IS NULL
         )`,
       [id, req.tenantId, staff_id, Number(amount), normalizedCurrency, cleanText(reason, 2000),
-        req.staffRecord?.id || null, deduct_month || null, deduct_year || null, staff_id, req.tenantId]
+        actorIdOf(req), deduct_month || null, deduct_year || null, staff_id, req.tenantId]
     );
     if (!created.affectedRows) {
       await conn.rollback();
@@ -167,11 +171,11 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
         code: 'PAYROLL_SETTLEMENT_REQUIRED',
       });
     }
-    if (!['APPROVED','REJECTED'].includes(status)) return res.status(400).json({ error: 'invalid status' });
+    if (!['APPROVED', 'REJECTED', 'CANCELLED'].includes(status)) return res.status(400).json({ error: 'invalid status' });
     await conn.beginTransaction();
     transactionStarted = true;
     const [[advance]] = await conn.query(
-      `SELECT id,staff_id,requested_by,status,deduct_month,deduct_year
+      `SELECT id,staff_id,requested_by,status,amount,deduct_month,deduct_year
          FROM salary_advances WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE`,
       [req.params.advId, req.tenantId]
     );
@@ -183,18 +187,27 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
       await conn.rollback(); transactionStarted = false;
       return outOfReach(res);
     }
-    const transitions = { PENDING: ['APPROVED', 'REJECTED'] };
+    // An approved advance not paid out yet can be called off (2 Dec 2026: it could never be).
+    const transitions = { PENDING: ['APPROVED', 'REJECTED'], APPROVED: ['CANCELLED'] };
     if (!transitions[advance.status]?.includes(status)) {
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: `Invalid advance transition: ${advance.status} → ${status}` });
     }
-    const actorStaffId = String(req.staffRecord?.id || '');
+    const actorStaffId = String(actorIdOf(req) || '');
+    const limits = status === 'APPROVED' ? await advanceLimits(conn, { tenantId: req.tenantId, staffId: advance.staff_id }) : null;
+    const capRefusal = limits ? advanceCapRefusal(advance.amount, limits) : null;
+    if (capRefusal) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(409).json(capRefusal);
+    }
     // Nobody approves an advance that is theirs. An advance one only raised for another employee is approved by someone else — except by the account that holds the owner's
     // powers (the ADMIN role, Walid, 28 Nov 2026: he records an advance for an employee and could not confirm it, and the answer said «لنفسك» about an advance that was not his).
     if (status === 'APPROVED' && actorStaffId) {
       const mine = String(advance.staff_id || '') === actorStaffId;
       const raisedByMe = String(advance.requested_by || '') === actorStaffId;
-      if (mine || (raisedByMe && !holdsOwnerPowers(req))) {
+      // Above half a month's salary (lib/hrLimits.js) the four eyes hold for the owner's powers too.
+      const large = Number(advance.amount) > limits.fourEyesAbove + 0.005;
+      if (mine || (raisedByMe && (!holdsOwnerPowers(req) || large))) {
         await conn.rollback(); transactionStarted = false;
         return res.status(409).json({ error: mine ? 'لا يجوز اعتماد سلفة لنفسك' : 'السلفة دي إنت اللي سجّلتها — لازم حد تاني يعتمدها', code: 'HR_SELF_APPROVAL' });
       }
@@ -207,10 +220,10 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
     }
     const [updated] = await conn.query(
       `UPDATE salary_advances SET status=?,
-        approved_by=IF(?='APPROVED',?,NULL),approved_at=IF(?='APPROVED',NOW(),NULL),
+        approved_by=IF(?='APPROVED',?,IF(?='CANCELLED',approved_by,NULL)),approved_at=IF(?='APPROVED',NOW(),IF(?='CANCELLED',approved_at,NULL)),
         deduct_month=COALESCE(?,deduct_month), deduct_year=COALESCE(?,deduct_year)
        WHERE id=? AND tenant_id=?`,
-      [status, status, req.staffRecord?.id || null, status, deduct_month || null, deduct_year || null,
+      [status, status, actorIdOf(req), status, status, status, deduct_month || null, deduct_year || null,
         req.params.advId, req.tenantId]
     );
     if (!updated.affectedRows) return res.status(404).json({ error: 'Advance not found' });
@@ -230,7 +243,7 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
     });
     await conn.commit();
     transactionStarted = false;
-    createNotification('hr', status === 'APPROVED' ? 'اتوافق على طلب السلفة' : 'اترفض طلب السلفة',
+    createNotification('hr', status === 'APPROVED' ? 'اتوافق على طلب السلفة' : status === 'CANCELLED' ? 'اتلغت السلفة قبل صرفها' : 'اترفض طلب السلفة',
       `${Number(row.amount).toLocaleString('en-US')} ${row.currency}${status === 'APPROVED' && nextMonth ? ` — تتخصم من مرتب ${nextMonth}/${nextYear}` : ''}`,
       { advance_id: row.id, tab: 'staff_home' }, req.tenantId, advance.staff_id).catch(() => {});
     res.json(row);

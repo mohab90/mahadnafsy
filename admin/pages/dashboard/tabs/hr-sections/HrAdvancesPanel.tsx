@@ -12,7 +12,7 @@ type Advance = {
   recovered_amount?: number | string;
   currency: string;
   reason: string | null;
-  status: 'PENDING' | 'APPROVED' | 'DISBURSED' | 'DEDUCTED' | 'REJECTED';
+  status: 'PENDING' | 'APPROVED' | 'DISBURSED' | 'DEDUCTED' | 'REJECTED' | 'CANCELLED';
   deduct_month: number | null;
   deduct_year: number | null;
   created_at: string;
@@ -24,6 +24,7 @@ const LABELS: Record<Advance['status'], string> = {
   DISBURSED: 'تم الصرف / بانتظار الخصم',
   DEDUCTED: 'تم الخصم',
   REJECTED: 'مرفوض',
+  CANCELLED: 'اتلغت قبل الصرف',
 };
 
 export default function HrAdvancesPanel({
@@ -73,7 +74,7 @@ export default function HrAdvancesPanel({
 
   useEffect(() => { load(); }, [load]);
 
-  const changeStatus = async (advance: Advance, status: 'APPROVED' | 'REJECTED') => {
+  const changeStatus = async (advance: Advance, status: 'APPROVED' | 'REJECTED' | 'CANCELLED') => {
     setBusy(advance.id);
     try {
       const [year, month] = deductPeriod.split('-').map(Number);
@@ -85,7 +86,7 @@ export default function HrAdvancesPanel({
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'تعذر تحديث السلفة');
-      notify('success', status === 'APPROVED' ? 'تم اعتماد السلفة' : 'تم رفض السلفة');
+      notify('success', status === 'APPROVED' ? 'تم اعتماد السلفة' : status === 'CANCELLED' ? 'السلفة اتلغت' : 'تم رفض السلفة');
       await load();
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحديث السلفة');
@@ -151,6 +152,11 @@ export default function HrAdvancesPanel({
                   <button disabled={busy === advance.id} onClick={() => changeStatus(advance, 'REJECTED')}
                     className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 disabled:opacity-50">رفض</button>
                 </div>
+              )}
+              {/* An approved advance not paid out yet can be called off (2 Dec 2026). */}
+              {!financeMode && advance.status === 'APPROVED' && (
+                <button disabled={busy === advance.id} onClick={() => { if (window.confirm('إلغاء السلفة دي قبل صرفها؟')) void changeStatus(advance, 'CANCELLED'); }}
+                  className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 disabled:opacity-50">إلغاء السلفة</button>
               )}
               {advance.status === 'APPROVED' && canDisburse && (
                 <PayFromBoxSelect currency={advance.currency} value={payBox} onChange={setPayBox} />

@@ -1,4 +1,5 @@
 'use strict';
+const { actorIdOf, salaryCeilingRefusal } = require('../../lib/hrLimits');
 const { CONVERTED_SQL } = require('../../lib/leadStatuses');
 const { Router } = require('express');
 const router = Router();
@@ -449,6 +450,9 @@ router.post('/api/admin/hr/salary', requireAuth, requireAdminOrStaff, requirePer
     }
     const allowancesRead = readOtherAllowances(other_allowances_json);
     if (allowancesRead.problems.length) return res.status(400).json({ error: allowancesRead.problems[0], code: 'SALARY_ALLOWANCES_INVALID' });
+    // A sane monthly gross (lib/hrLimits.js; live 2 Dec 2026: 9,000,000).
+    const ceiling = salaryCeilingRefusal({ base_salary, housing_allowance, transport_allowance, food_allowance, other_fixed });
+    if (ceiling) return res.status(400).json(ceiling);
     const startsOn = effective_from || cairoToday();
     if (startsOn < cairoToday()) {
       return res.status(400).json({ error: 'Salary effective date cannot be in the past' });
@@ -473,7 +477,8 @@ router.post('/api/admin/hr/salary', requireAuth, requireAdminOrStaff, requirePer
       return res.status(409).json({ error: 'Salary effective date must follow the active approved structure' });
     }
     const id = uuidv4();
-    const createdBy = req.staffRecord?.id || null;
+    // The owner's account too (it has no staff row): the approval then knows it was theirs (lib/hrLimits.js actorIdOf).
+    const createdBy = actorIdOf(req);
     await conn.query(
       `INSERT INTO salary_structures
         (id,tenant_id,staff_id,base_salary,housing_allowance,transport_allowance,food_allowance,
@@ -524,7 +529,7 @@ router.put('/api/admin/hr/salary/:id/status', requireAuth, requireAdminOrStaff, 
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'Only pending salary structures can be reviewed' });
     }
-    const actor = req.staffRecord?.id || req.user?.uid || null;
+    const actor = actorIdOf(req);
     if (!actor || [salary.staff_id, salary.created_by].map(String).includes(String(actor))) {
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'فصل المهام يمنع صاحب الراتب أو منشئ التعديل من اعتماده', code: 'SALARY_SOD' });

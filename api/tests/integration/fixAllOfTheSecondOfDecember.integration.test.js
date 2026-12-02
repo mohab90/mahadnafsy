@@ -156,3 +156,38 @@ test('a payment is not dated years back, and more than 30 days back only by the 
   const ahead = await book(admin, addDaysToDateOnly(cairoToday(), 1), 4);
   assert.equal(ahead.body.code, 'PAYMENT_DATE_IN_FUTURE');
 });
+
+// B3, B4 — live: a 9,000,000 salary structure created and approved by one person in seconds; a 900,000 advance (150 times the salary) approved; an approved
+// advance not paid out could never be called off.
+test('a salary has a ceiling and a second approver; an advance is held to a month\'s salary, a large one to four eyes, and an approved one can be cancelled', { skip }, async () => {
+  const admin2 = await signInStaff(pool, app, { tenantId: T, id: 'st-fa-admin2', role: 'ADMIN', name: 'أدمن تاني' });
+  const { cairoToday } = require('../../lib/dates');
+  const structure = base => app.call('POST', '/api/admin/hr/salary', { session: admin, body: { staff_id: 'st-fa-support', base_salary: base, effective_from: cairoToday() } });
+  const huge = await structure(9000000);
+  assert.equal(huge.status, 400, huge.text);
+  assert.equal(huge.body.code, 'SALARY_ABOVE_CEILING');
+  const fair = await structure(8000);
+  assert.equal(fair.status, 200, fair.text);
+  const self = await app.call('PUT', `/api/admin/hr/salary/${fair.body.id}/status`, { session: admin, body: { status: 'APPROVED' } });
+  assert.equal(self.status, 409, self.text);
+  assert.equal(self.body.code, 'SALARY_SOD');
+  const other = await app.call('PUT', `/api/admin/hr/salary/${fair.body.id}/status`, { session: admin2, body: { status: 'APPROVED' } });
+  assert.equal(other.status, 200, other.text);
+
+  const raise = amount => app.call('POST', '/api/admin/hr/advances', { session: admin, body: { staff_id: 'st-fa-support', amount, currency: 'EGP', reason: 'سلفة', deduct_month: 1, deduct_year: 2027 } });
+  const tooMuch = await raise(900000);
+  assert.equal(tooMuch.status, 400, tooMuch.text);
+  assert.equal(tooMuch.body.code, 'ADVANCE_ABOVE_CEILING');
+  const large = await raise(6000);
+  assert.equal(large.status, 200, large.text);
+  const decide = (session, status) => app.call('PUT', `/api/admin/hr/advances/${large.body.id}/status`, { session, body: { status } });
+  const own = await decide(admin, 'APPROVED');
+  assert.equal(own.status, 409, own.text);
+  assert.equal(own.body.code, 'HR_SELF_APPROVAL', 'above half a salary, the one who raised it does not approve it, whatever powers they hold');
+  assert.equal((await decide(admin2, 'APPROVED')).status, 200);
+  const cancelled = await decide(admin2, 'CANCELLED');
+  assert.equal(cancelled.status, 200, cancelled.text);
+  const [[row]] = await pool.query('SELECT status, approved_by FROM salary_advances WHERE id=?', [large.body.id]);
+  assert.deepEqual([row.status, row.approved_by], ['CANCELLED', 'st-fa-admin2'], 'who approved it is kept');
+  assert.equal((await decide(admin2, 'APPROVED')).status, 409, 'a cancelled advance stays cancelled');
+});

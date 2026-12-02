@@ -5042,7 +5042,7 @@ CREATE TABLE `salary_advances` (
   `currency` enum('EGP','SAR','USD') NOT NULL DEFAULT 'EGP',
   `reason` text DEFAULT NULL,
   `requested_by` varchar(36) DEFAULT NULL,
-  `status` enum('PENDING','APPROVED','DISBURSED','DEDUCTED','REJECTED') NOT NULL DEFAULT 'PENDING',
+  `status` enum('PENDING','APPROVED','DISBURSED','DEDUCTED','REJECTED','CANCELLED') NOT NULL DEFAULT 'PENDING',
   `deduct_month` tinyint(3) unsigned DEFAULT NULL,
   `deduct_year` smallint(5) unsigned DEFAULT NULL,
   `approved_by` varchar(36) DEFAULT NULL,
