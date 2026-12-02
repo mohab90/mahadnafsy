@@ -246,14 +246,17 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
     setParams(chosen ? Array.from({ length: chosen.params }, (_, i) => (i === 0 ? active?.name || '' : '')) : []);
   };
 
+  // Two Enters before the screen has drawn «sending» are one message: the state is a render late, the ref is not.
+  const sendingNow = useRef(false);
   const send = async () => {
-    if (!active || sending) return;
+    if (!active || sending || sendingNow.current) return;
     const threadId = active.id;
     const media = attachment ? { fileName: attachment.fileName, mimeType: attachment.mimeType, base64: attachment.base64, voice: attachment.voice === true } : undefined;
     const body = template
       ? { template: { name: template.name, language: template.language, params } }
       : { text: draft.trim(), ...(media ? { media } : {}) };
     if (!template && !draft.trim() && !media) return;
+    sendingNow.current = true;
     setSending(true);
     if (!template) keepDraft(threadId, draft);
     try {
@@ -267,7 +270,7 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
       const noAnswer = error instanceof TypeError || (error instanceof DOMException && error.name === 'AbortError');
       notify('error', noAnswer ? 'مفيش رد من السيرفر — الرسالة ممكن تكون اتبعتت. بص على المحادثة قبل ما تبعتها تاني' : errorText(error));
       void loadThread();
-    } finally { setSending(false); }
+    } finally { sendingNow.current = false; setSending(false); }
   };
 
   const preview = useMemo(() => (template
