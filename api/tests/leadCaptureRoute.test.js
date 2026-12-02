@@ -68,7 +68,7 @@ test('a new visitor becomes a new lead in the tenant, under the branch they chos
   assert.equal(tenant, TENANT);
   assert.equal(name, 'Hala', 'the name is trimmed');
   assert.equal(email, 'hala@x.test', 'the email is lower-cased');
-  assert.equal(phone, '01012345678');
+  assert.equal(phone, '1012345678', 'kept in the one shape every lead has (lib/phoneNumber.js storedPhone, 2 Dec 2026)');
   assert.equal(source, 'site form');
   assert.equal(status, 'new');
   assert.equal(branch, 'DAQQI', 'the branch the visitor picked wins over the one their address implies');

@@ -345,7 +345,8 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
     if (tempPass.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
     const hash = await bcrypt.hash(tempPass, 12);
     const displayName = (name || existing?.name || normEmail).trim();
-    const phoneVal = (phone || '').trim() || null; // NULL not '' so UNIQUE constraint works
+    // In the one shape every client has (lib/phoneNumber.js storedPhone); NULL not '' so UNIQUE constraint works.
+    const phoneVal = require('../../lib/phoneNumber').storedPhone(phone) || null;
     let action = '';
     let firstPaymentStatus = null;
     let firstPaymentId = null;

@@ -228,7 +228,19 @@ function cleanImportedPhone(input) {
   return { phone, problem: usable ? '' : `الرقم فيه غلط أو ناقص: ${typed}`, saudi: false };
 }
 
+/**
+ * The one shape a phone is kept in on a lead, a client or an account (2 Dec 2026: the same columns held 1017277668 and 01110436757). The comparison key:
+ * an Egyptian mobile without its zero or country code, any other number with its own country code, digits only; a Saudi client's local 5XXXXXXXX gets 966.
+ * What cannot be read as a number is kept as typed. Screens show it with its zero (phoneShown).
+ */
+function storedPhone(input, branch) {
+  const typed = String(input == null ? '' : input).trim();
+  if (!typed) return '';
+  return toIdentity(completeForBranch(typed, branch)).slice(0, 30) || typed.slice(0, 30);
+}
+
 module.exports = {
+  storedPhone,
   cleanImportedPhone,
   completeForBranch,
   DEFAULT_COUNTRY_CODE,

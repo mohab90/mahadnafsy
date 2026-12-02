@@ -580,7 +580,8 @@ router.post('/api/admin/consultations', requireAuth, requireAdminOrStaff, requir
     const therapistId = c.therapistId || c.therapist_id;
     const clientName = String(c.clientName || c.client_name || '').trim();
     const clientEmail = String(c.clientEmail || c.client_email || '').trim().toLowerCase();
-    const clientPhone = String(c.clientPhone || c.client_phone || '').trim();
+    // Kept in the one shape every lead has (lib/phoneNumber.js storedPhone).
+    const clientPhone = require('../../lib/phoneNumber').storedPhone(c.clientPhone || c.client_phone || '');
     const sessionDate = c.sessionDate || c.session_date;
     const sessionType = String(c.sessionType || c.session_type || 'individual').toUpperCase();
     const status = String(c.status || 'pending').toUpperCase();

@@ -51,3 +51,30 @@ test('a refund request above what is still refundable on the payment is refused 
   const fits = await ask(240);
   assert.equal(fits.status, 200, fits.text);
 });
+
+// A4 — live: the same columns held 1017277668 and 01110436757. One shape from every writer, and an owner tool for the rows before.
+test('a number from the website form is kept in the one shape; the tool brings the old rows to it and leaves a clash alone', { skip }, async () => {
+  const typed = await app.call('POST', '/api/leads-public', { body: { name: 'زائرة الموقع', phone: '01110436757', branch: 'ONLINE_EGYPT' } });
+  assert.equal(typed.status, 200, typed.text);
+  const [[kept]] = await pool.query("SELECT phone FROM leads WHERE name='زائرة الموقع' ORDER BY created_at DESC LIMIT 1");
+  assert.equal(kept.phone, '1110436757');
+
+  await pool.query(
+    `INSERT INTO leads (id, tenant_id, name, phone, source, status) VALUES
+       ('ld-ph-zero', ?, 'بصفر', '01017277660', 'x', 'new'), ('ld-ph-plus', ?, 'بكود', '+20 102 727 7661', 'x', 'new'),
+       ('ld-ph-clash-a', ?, 'أ', '01027277662', 'x', 'new'), ('ld-ph-clash-b', ?, 'ب', '1027277662', 'x', 'new'),
+       ('ld-ph-word', ?, 'كلام', 'مفيش', 'x', 'new')`, [T, T, T, T, T]);
+  const { planPhoneFormat, applyPhoneFormat } = require('../../tools/one-phone-format.cjs');
+  const { changes, clashes } = await planPhoneFormat(pool, T);
+  const byId = Object.fromEntries(changes.map(change => [change.id, change.to]));
+  assert.equal(byId['ld-ph-zero'], '1017277660');
+  assert.equal(byId['ld-ph-plus'], '1027277661');
+  assert.equal(byId['ld-ph-word'], undefined, 'what is not a number is left');
+  assert.deepEqual(clashes.map(clash => clash.id), ['ld-ph-clash-a'], 'two leads, one number: shown, not merged');
+  assert.equal(await applyPhoneFormat(pool, T, changes), changes.length);
+  const [rows] = await pool.query("SELECT id, phone FROM leads WHERE tenant_id=? AND id LIKE 'ld-ph-%' ORDER BY id", [T]);
+  assert.deepEqual(Object.fromEntries(rows.map(row => [row.id, row.phone])), {
+    'ld-ph-clash-a': '01027277662', 'ld-ph-clash-b': '1027277662', 'ld-ph-plus': '1027277661', 'ld-ph-word': 'مفيش', 'ld-ph-zero': '1017277660',
+  });
+  assert.deepEqual((await planPhoneFormat(pool, T)).changes, [], 'run again, nothing is left to do');
+});

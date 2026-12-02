@@ -17,7 +17,7 @@
  */
 const { pool } = require('./db');
 const { uuidv4 } = require('./id');
-const { toIdentity, toDialable, matchingSpellings } = require('./phoneNumber');
+const { toIdentity, toDialable, matchingSpellings, phoneShown, storedPhone: keptPhone } = require('./phoneNumber');
 const { createNotification } = require('./notification');
 const { getNextSalesRep } = require('./leadAssignment');
 const { upsertThread, recordOnThread } = require('./inboxThreads');
@@ -169,11 +169,10 @@ async function createLeadFromInbound({ tenantId, from, text, profileName = null 
   if (!dialable) return null;
 
   const id = uuidv4();
-  // Stored in the local shape the rest of the CRM uses, so the duplicate checks
-  // and the wa.me links elsewhere keep matching this row.
-  const identity = toIdentity(from);
-  const storedPhone = /^1[0125]\d{8}$/.test(identity) ? `0${identity}` : dialable;
-  const name = String(profileName || '').trim().slice(0, 120) || `واتساب ${storedPhone}`;
+  // Stored in the one shape every lead and client has (lib/phoneNumber.js storedPhone; 2 Dec 2026 the columns held both 1017277668 and 01110436757),
+  // so the duplicate checks and the wa.me links elsewhere keep matching this row. The name shows it with its zero.
+  const storedPhone = keptPhone(dialable);
+  const name = String(profileName || '').trim().slice(0, 120) || `واتساب ${phoneShown(storedPhone)}`;
 
   try {
     const rep = await getNextSalesRep(tenantId, db, {

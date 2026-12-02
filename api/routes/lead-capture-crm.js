@@ -33,7 +33,7 @@ const { maskNationalId } = require('../lib/egyptianNationalId');
 const { leadPhoneClause, findLeadByContact } = require('../lib/leadMatching');
 const { bringBackReturningLead } = require('../lib/leadReturn');
 const { handOutInChunks, notifyReps } = require('../lib/leadHandout');
-const { isRealPhone, phoneProblem } = require('../lib/phoneNumber');
+const { isRealPhone, phoneProblem, storedPhone } = require('../lib/phoneNumber');
 const { capturePublicLead } = require('../lib/publicLead');
 const { bookingRuleError, consultationSettings, expressPrice, findSlot, openConsultationRequest } = require('../lib/consultationRequests');
 const { attributionFromRequest, attributionValues, fillAttributionSql } = require('../lib/visitAttribution');
@@ -204,7 +204,7 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
          utm_campaign=COALESCE(NULLIF(utm_campaign,''),VALUES(utm_campaign)), utm_content=COALESCE(NULLIF(utm_content,''),VALUES(utm_content)),
          utm_term=COALESCE(NULLIF(utm_term,''),VALUES(utm_term)), fbclid=COALESCE(NULLIF(fbclid,''),VALUES(fbclid)),
          gclid=COALESCE(NULLIF(gclid,''),VALUES(gclid))`,
-      [id, tenantId, code, name, email, phone, source || 'تسجيل اهتمام',
+      [id, tenantId, code, name, email, storedPhone(phone, branchVal), source || 'تسجيل اهتمام',
        'new', existing ? [`[نموذج الموقع] ${name}${email ? ` · ${email}` : ''}`, notes].filter(Boolean).join(' — ').slice(0, 1000) : notes,
        branchVal, branchIdForBranch(branchVal), salesId, salesName, JSON.stringify(crmPayload),
        ...attributionValues(attributionFromRequest(req))]
@@ -768,7 +768,7 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
         [uuidv4(), tenantId, await getNextClientCode(conn, tenantId),
          String(customerName || normalizedEmail.split('@')[0] || 'عميل').trim().slice(0, 255),
          normalizedEmail || null,
-         contactPhone.slice(0, 50), branch, branchId, crmJson, rep?.id || null, rep?.name || null, ...attributionValues(attribution)]
+         storedPhone(contactPhone, branch), branch, branchId, crmJson, rep?.id || null, rep?.name || null, ...attributionValues(attribution)]
       );
     }
     // Reuse of a recent pending order is keyed on the customer. With no email the

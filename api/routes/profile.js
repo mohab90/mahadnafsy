@@ -65,7 +65,8 @@ router.post('/api/me/register-interest', requireAuth, async (req, res) => {
     const { uid, email } = req.user;
     const normalizedEmail = String(email || '').trim().toLowerCase();
     const safeName = sanitize(name || normalizedEmail.split('@')[0] || 'مستخدم', 255);
-    const safePhone = sanitize(phone || '', 50);
+    // Kept in the one shape every lead has (lib/phoneNumber.js storedPhone).
+    const safePhone = require('../lib/phoneNumber').storedPhone(sanitize(phone || '', 50));
     const safeSource = sanitize(source || 'تسجيل اهتمام', 255);
     // Stable per tenant + account, so retries cannot create duplicate interest leads.
     const digest = createHash('sha256')

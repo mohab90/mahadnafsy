@@ -13,7 +13,7 @@ const { branchIdForBranch, normalizeBranch } = require('./branches');
 const { logLeadEvent } = require('./crm');
 const { getNextSalesRep, SINGLE_LEAD_LOADS_TTL_MS } = require('./leadAssignment');
 const { leadPhoneClause } = require('./leadMatching');
-const { completeForBranch, toIdentity, matchingSpellings } = require('./phoneNumber');
+const { completeForBranch, toIdentity, matchingSpellings, storedPhone } = require('./phoneNumber');
 const { bringBackReturningLead } = require('./leadReturn');
 const { logClientEvent } = require('./clientHistory');
 const { attributionValues, fillAttributionSql } = require('./visitAttribution');
@@ -21,7 +21,6 @@ const { attributionValues, fillAttributionSql } = require('./visitAttribution');
 // The one form clients are kept in (lib/phoneNumber.js toIdentity), so the desk
 // and the conversion find this lead by the client's number; as typed only when
 // it has no digits to keep.
-const storedPhone = (phone, branch) => toIdentity(completeForBranch(phone, branch)).slice(0, 30) || String(phone).trim().slice(0, 30);
 
 /** Returns { id, existing }, or { busy: true } when the same number is being filed right now. */
 async function capturePublicLead(input, db = pool) {
