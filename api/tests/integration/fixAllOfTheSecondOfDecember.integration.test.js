@@ -78,3 +78,29 @@ test('a number from the website form is kept in the one shape; the tool brings t
   });
   assert.deepEqual((await planPhoneFormat(pool, T)).changes, [], 'run again, nothing is left to do');
 });
+
+// A5 — live: a lead was added with no name, and one with markup in it.
+test('a lead needs a name, a name keeps no markup, and a receipt prints a stored name as text', { skip }, async () => {
+  const add = name => app.call('POST', '/api/admin/leads', { session: admin, body: { name, phone: '01012340001', source: 'يدوي', branch: 'ONLINE_EGYPT' } });
+  for (const empty of ['', '   ', '<script>alert(1)</script>']) {
+    const refused = await add(empty);
+    assert.equal(refused.status, 400, `${JSON.stringify(empty)}: ${refused.text}`);
+    assert.equal(refused.body.code, 'LEAD_NAME_REQUIRED');
+  }
+  const kept = await add('<b>سارة</b> <img src=x onerror=alert(1)>أحمد');
+  assert.equal(kept.status, 200, kept.text);
+  const [[lead]] = await pool.query('SELECT name FROM leads WHERE tenant_id=? AND phone=?', [T, '1012340001']);
+  assert.equal(lead.name, 'سارة أحمد');
+
+  // A name that reached the table before is printed as text on the receipt.
+  await pool.query(
+    `INSERT INTO subscribers (id, tenant_id, name, phone, branch, branch_id, is_active, created_at)
+     VALUES ('sub-fa-html', ?, '<img src=x onerror=alert(1)>', '1012340002', 'ONLINE_EGYPT', 'branch-online-egypt', 1, UTC_TIMESTAMP())`, [T]);
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, payment_type, payment_method, status, date, branch, branch_id)
+     VALUES ('pay-fa-html', ?, 'sub-fa-html', 100, 'EGP', 'OTHER', 'كاش', 'paid', CURDATE(), 'ONLINE_EGYPT', 'branch-online-egypt')`, [T]);
+  const receipt = await app.call('GET', '/api/admin/payments/pay-fa-html/receipt', { session: admin });
+  assert.equal(receipt.status, 200);
+  assert.ok(receipt.text.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.ok(!receipt.text.includes('<img src=x'));
+});

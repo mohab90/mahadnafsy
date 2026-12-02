@@ -35,6 +35,7 @@ const {
   completeForBranch,
 } = require('./_shared');
 const { clientOfLead, followClientIdentity } = require('../../../lib/clientIdentityCopies');
+const { personName } = require('../../../lib/helpers');
 const { IDENTITY_LOCKED, canEditClientIdentity } = require('../../../lib/clientIdentityRight');
 const { followUpDayFromBody } = require('../../../lib/leadFollowUps');
 const { toIdentity, phoneProblem, phoneShown } = require('../../../lib/phoneNumber');
@@ -99,7 +100,12 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
     const incomingCommunications = Array.isArray(crmData.communications) ? crmData.communications : [];
     delete crmData.communications;
     // Sanitize at system boundary
-    const safeName   = sanitize(name,   300);
+    // No markup in a name, and no lead without one (lib/helpers.js personName) — on a new lead, and on a save that sends the name.
+    const safeName   = personName(name);
+    if ((!existing || Object.prototype.hasOwnProperty.call(l, 'name')) && !safeName) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'اكتب اسم العميل المحتمل — الاسم مينفعش يكون فاضي أو كود.', code: 'LEAD_NAME_REQUIRED' });
+    }
     const safeEmail  = (email  || '').toLowerCase().trim().substring(0, 255);
     // A Saudi lead's 05… gets its 966 (lib/phoneNumber.js completeForBranch), and
     // the number is kept in the one form clients are kept in (toIdentity): typed

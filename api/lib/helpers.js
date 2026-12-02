@@ -22,6 +22,15 @@ function sanitize(str, maxLen = 1000) {
 }
 
 // ── Input Validation Helpers ──────────────────────────────────────────────────
+/**
+ * A person's name as it is kept: markup taken out (sanitize), and what is left of an angle bracket with it, spaces collapsed. '' when nothing of a name is left —
+ * the caller refuses that. 2 Dec 2026 live test: a lead was added with no name, and one with a <script> in it.
+ */
+function personName(value, maxLen = 300) {
+  if (value == null) return '';
+  return String(sanitize(String(value), maxLen) || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+}
+
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 const PHONE_RE = /^[+\d\s\-().]{7,20}$/;
 
@@ -192,4 +201,4 @@ function sendRouteError(res, err) {
   res.status(status).json({ error: status === 503 ? 'Database unavailable' : 'Internal server error' });
 }
 
-module.exports = { duplicateEntryMessage, ymd, sanitize, validate, EMAIL_RE, PHONE_RE, calcLeadScoreServer, tryJson, parseCrm, parseLimit, parseOffset, normalizePhone, sendRouteError };
+module.exports = { duplicateEntryMessage, ymd, sanitize, personName, validate, EMAIL_RE, PHONE_RE, calcLeadScoreServer, tryJson, parseCrm, parseLimit, parseOffset, normalizePhone, sendRouteError };
