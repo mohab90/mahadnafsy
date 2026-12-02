@@ -50,6 +50,7 @@ const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('../lib/paym
 const { isCashMethod, linkTransfer } = require('../lib/incomingTransfers');
 const { mustLinkTransfer, entryStatus, mayConfirm, CONFIRM_ROLE_REQUIRED } = require('../lib/paymentApprovalPolicy');
 const { seatInOwnTransaction } = require('../lib/daqqiHousing');
+const { paymentDateRefusal } = require('../lib/paymentDateWindow');
 const { resolveTierPrice, PRICE_TIERS } = require('../lib/priceTiers');
 const { priceMatches } = require('../lib/catalogPrice');
 const { TIER_NATIONALITY, applyBookingIdentity, nationalIdIsEgyptian, validateBookingIdentity } = require('../lib/bookingIdentity');
@@ -441,9 +442,9 @@ async function recordSubscriberPayment(req, res) {
       return res.status(400).json({ error: 'تاريخ الدفعة غير صحيح.', code: 'PAYMENT_DATE_INVALID' });
     }
     // 12 Nov 2026, «مينفعش يعمل حجز بتاريخ لسه مجاش، ينفع يكون بتاريخ قديم لكن لسه مجاش لا»: a booking or a payment may be backdated, never dated ahead.
-    if (resolvedDate > cairoToday()) {
-      return res.status(400).json({ error: 'مينفعش تسجّل حجز أو دفعة بتاريخ لسه ماجاش. اختار النهارده أو يوم قبله.', code: 'PAYMENT_DATE_IN_FUTURE' });
-    }
+    // 2 Dec 2026: nor years back (lib/paymentDateWindow.js) — a correction keeping its payment's own day is not held to it again.
+    const dateRefusal = paymentDateRefusal(resolvedDate, { req, today: cairoToday(), keeps: req.replacing?.day || null });
+    if (dateRefusal) return res.status(400).json(dateRefusal);
     const isPaid = storedStatus === 'paid';
     // A riyal or dollar payment is posted in pounds at today's rate. A stale
     // rate is fetched now; one that still cannot be had is said, not «500»
@@ -1424,7 +1425,8 @@ router.patch('/api/admin/subscriber-requests/:id', requireAuth, requireAdminOrSt
     if (patch.date !== undefined && patch.date !== null && patch.date !== '') {
       const day = cairoDayOf(patch.date);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return res.status(400).json({ error: 'تاريخ الدفعة غير صحيح.', code: 'PAYMENT_DATE_INVALID' });
-      if (day > cairoToday()) return res.status(400).json({ error: 'مينفعش تسجّل حجز أو دفعة بتاريخ لسه ماجاش. اختار النهارده أو يوم قبله.', code: 'PAYMENT_DATE_IN_FUTURE' });
+      const dateRefusal = paymentDateRefusal(day, { req, today: cairoToday() });
+      if (dateRefusal) return res.status(400).json(dateRefusal);
       payment.date = day; delete payment.at; changed.date = day;
     }
     for (const [key, max] of [['paymentMethod', 100], ['transactionId', 191], ['senderName', 200], ['fromAccountNumber', 60], ['note', 2000]]) {

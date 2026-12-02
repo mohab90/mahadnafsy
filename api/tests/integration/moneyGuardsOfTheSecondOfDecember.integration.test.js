@@ -91,19 +91,22 @@ test('no booking and no correction takes more than the item\'s agreed price', { 
 });
 
 test('a payment entered by mistake comes out of the day it was booked on, unless that period is closed', { skip }, async () => {
-  const booked = await pay(100, { at: '2025-03-10' });
+  // Within the year a payment may be dated back (lib/paymentDateWindow.js): about four and two months ago.
+  const { cairoToday, addDaysToDateOnly } = require('../../lib/dates');
+  const earlier = addDaysToDateOnly(cairoToday(), -120); const later = addDaysToDateOnly(cairoToday(), -60);
+  const booked = await pay(100, { at: earlier });
   assert.equal(booked.statusCode, 200, JSON.stringify(booked.body));
   assert.equal((await voidIt(booked.body.id)).statusCode, 200);
   const [[open]] = await pool.query("SELECT DATE_FORMAT(entry_date, '%Y-%m-%d') AS day FROM journal_entries WHERE tenant_id=? AND ref_type='payment_void' AND ref_id=?", [TENANT, booked.body.id]);
-  assert.equal(open.day, '2025-03-10');
+  assert.equal(open.day, earlier);
 
-  const closedOne = await pay(100, { at: '2025-04-10' });
+  const closedOne = await pay(100, { at: later });
   assert.equal(closedOne.statusCode, 200, JSON.stringify(closedOne.body));
-  await pool.query("INSERT INTO accounting_periods (id, tenant_id, period_label, status) VALUES ('ap-mg-1', ?, '2025-04', 'closed')", [TENANT]);
+  await pool.query("INSERT INTO accounting_periods (id, tenant_id, period_label, status) VALUES ('ap-mg-1', ?, ?, 'closed')", [TENANT, later.slice(0, 7)]);
   assert.equal((await voidIt(closedOne.body.id)).statusCode, 200);
   const [[closed]] = await pool.query("SELECT DATE_FORMAT(entry_date, '%Y-%m-%d') AS day FROM journal_entries WHERE tenant_id=? AND ref_type='payment_void' AND ref_id=?", [TENANT, closedOne.body.id]);
-  assert.notEqual(closed.day, '2025-04-10');
-  assert.ok(closed.day > '2025-04-30', 'a closed month keeps its books');
+  assert.notEqual(closed.day, later);
+  assert.ok(closed.day.slice(0, 7) > later.slice(0, 7), 'a closed month keeps its books');
 });
 
 test('a refund\'s own row is not voided alone', { skip }, async () => {

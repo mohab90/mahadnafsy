@@ -137,3 +137,22 @@ test('a Dokki round seats only a client holding its course, with money behind it
   const [rows] = await pool.query("SELECT subscriber_id FROM daqqi_attendees WHERE tenant_id=? AND round_id='dr-fa-1'", [T]);
   assert.deepEqual(rows.map(row => row.subscriber_id), ['sub-fa-ok'], 'a booking waiting for review is a seat; the rest are not');
 });
+
+// B2 — live: a payment dated 2019-01-01 was taken.
+test('a payment is not dated years back, and more than 30 days back only by the accounts or the administration', { skip }, async () => {
+  const { cairoToday, addDaysToDateOnly } = require('../../lib/dates');
+  const book = (session, date, n) => app.call('POST', '/api/admin/subscriber-payments', {
+    session, body: { subscriber_id: 'sub-fa-1', payment: { amount: 10, currency: 'EGP', paymentType: 'other', paymentMethod: 'كاش', date, transactionId: `TX-FA-DATE-${n}` } },
+  });
+  const old = await book(admin, '2019-01-01', 1);
+  assert.equal(old.status, 400, old.text);
+  assert.equal(old.body.code, 'PAYMENT_DATE_TOO_OLD');
+  const sixtyBack = addDaysToDateOnly(cairoToday(), -60);
+  const desk = await book(support, sixtyBack, 2);
+  assert.equal(desk.status, 400, desk.text);
+  assert.equal(desk.body.code, 'PAYMENT_DATE_NEEDS_ACCOUNTS');
+  const accounts = await book(accountant, sixtyBack, 3);
+  assert.notEqual(accounts.body?.code, 'PAYMENT_DATE_NEEDS_ACCOUNTS', accounts.text);
+  const ahead = await book(admin, addDaysToDateOnly(cairoToday(), 1), 4);
+  assert.equal(ahead.body.code, 'PAYMENT_DATE_IN_FUTURE');
+});
