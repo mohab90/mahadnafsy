@@ -693,18 +693,6 @@ async function recordSubscriberPayment(req, res) {
         planItem = subscriber_id && (courseId || bundleId) && ['COURSE', 'BUNDLE'].includes(safeType) && !isRetake
           ? { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId } : null;
         planBefore = planItem ? await itemRemaining(conn, planItem) : null;
-        // No more on an item than is left of its price: the price this booking settles on when it sets one, else the price already agreed. A correction's
-        // original no longer counts. A website request being approved is money the client already sent, and is not refused here.
-        if (planItem && !approvingRequest && (!planBefore || planBefore.currency === paymentCurrency)) {
-          const replaced = req.replacing;
-          const sameItem = replaced && (replaced.bundleId || null) === (bundleId || null) && (bundleId || (replaced.courseId || null) === (courseId || null))
-            && String(replaced.currency || 'EGP').toUpperCase() === paymentCurrency && ['paid', 'pending', 'confirmed'].includes(String(replaced.status || '').toLowerCase());
-          const room = itemRoom({ before: planBefore, price: priceChange || !planBefore ? resolvedExpected : null, replacing: sameItem ? Number(replaced.amount) : 0 });
-          if (room != null && paymentAmount - room > 0.005) {
-            throw Object.assign(new Error(`المبلغ أكبر من الباقي على العميل في الكورس ده (${room} ${paymentCurrency}) — اكتب مبلغ أقل أو يساويه.`),
-              { statusCode: 400, code: 'AMOUNT_EXCEEDS_REMAINING', remaining: room });
-          }
-        }
 
         // ── Refuse a payment identical to one already recorded ───────────────
         //
@@ -752,6 +740,18 @@ async function recordSubscriberPayment(req, res) {
             const dupeError = new Error('\u062f\u0641\u0639\u0629 \u0645\u0637\u0627\u0628\u0642\u0629 \u062a\u0645\u0627\u0645\u0627\u064b \u0645\u0633\u062c\u0644\u0629 \u0628\u0627\u0644\u0641\u0639\u0644 \u0644\u0646\u0641\u0633 \u0627\u0644\u0639\u0645\u064a\u0644 \u0641\u064a \u0646\u0641\u0633 \u0627\u0644\u064a\u0648\u0645 \u2014 \u0628\u0646\u0641\u0633 \u0627\u0644\u0645\u0628\u0644\u063a \u0648\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0648\u0631\u0642\u0645 \u0627\u0644\u0639\u0645\u0644\u064a\u0629. \u0644\u0648 \u062f\u064a \u062f\u0641\u0639\u0629 \u062a\u0627\u0646\u064a\u0629 \u062d\u0642\u064a\u0642\u064a\u0629\u060c \u063a\u064a\u0651\u0631 \u0631\u0642\u0645 \u0627\u0644\u0639\u0645\u0644\u064a\u0629 \u0623\u0648 \u0627\u0644\u0645\u0644\u0627\u062d\u0638\u0629 \u0642\u0628\u0644 \u0627\u0644\u062d\u0641\u0638.');
             dupeError.statusCode = 409;
             throw dupeError;
+          }
+        }
+        // No more on an item than is left of its price: the price this booking settles on when it sets one, else the price already agreed. A correction's
+        // original no longer counts. A website request being approved is money the client already sent, and is not refused here.
+        if (planItem && !approvingRequest && (!planBefore || planBefore.currency === paymentCurrency)) {
+          const replaced = req.replacing;
+          const sameItem = replaced && (replaced.bundleId || null) === (bundleId || null) && (bundleId || (replaced.courseId || null) === (courseId || null))
+            && String(replaced.currency || 'EGP').toUpperCase() === paymentCurrency && ['paid', 'pending', 'confirmed'].includes(String(replaced.status || '').toLowerCase());
+          const room = itemRoom({ before: planBefore, price: priceChange || !planBefore ? resolvedExpected : null, replacing: sameItem ? Number(replaced.amount) : 0 });
+          if (room != null && paymentAmount - room > 0.005) {
+            throw Object.assign(new Error(`المبلغ أكبر من الباقي على العميل في الكورس ده (${room} ${paymentCurrency}) — اكتب مبلغ أقل أو يساويه.`),
+              { statusCode: 400, code: 'AMOUNT_EXCEEDS_REMAINING', remaining: room });
           }
         }
     if (createFromDraft) {

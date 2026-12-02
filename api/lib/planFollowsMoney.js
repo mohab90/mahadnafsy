@@ -148,7 +148,7 @@ const itemKeyOf = ({ courseId, bundleId }) => (bundleId ? `bundle:${bundleId}` :
 
 /**
  * What is left on one item by the one rule (lib/clientMoney.js), or null when the client does not hold it: { remaining, currency, agreed, taken } — `taken` is what is
- * paid, paid before the system and still waiting for review together.
+ * paid and paid before the system (a payment still waiting for review is not counted yet: it is held to the price when it is confirmed).
  */
 async function itemRemaining(db, { tenantId, subscriberId, courseId = null, bundleId = null }) {
   if (!subscriberId || (!courseId && !bundleId)) return null;
@@ -158,7 +158,7 @@ async function itemRemaining(db, { tenantId, subscriberId, courseId = null, bund
   if (!line) return null;
   return {
     remaining: line.remaining, currency: String(line.currency || 'EGP').toUpperCase(), agreed: Number(line.agreed) || 0,
-    taken: fromCents(cents(line.paid) + cents(line.priorPaid) + cents(line.pending)),
+    taken: fromCents(cents(line.paid) + cents(line.priorPaid)),
   };
 }
 
