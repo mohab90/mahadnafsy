@@ -19769,7 +19769,7 @@
    {
     "file": "admin/pages/dashboard/tabs/BranchHrTab.tsx",
     "must": {
-     "source": "'\\/admin\\/hr\\/advances\\?paged=1&limit=50'",
+     "source": "\\/admin\\/hr\\/advances\\?paged=1&limit=\\$\\{limit\\}",
      "flags": ""
     }
    }
