@@ -73,3 +73,11 @@ test('a lead with a bad address is converted without making it a login or the cl
   const [[bad]] = await pool.query("SELECT COUNT(*) AS n FROM users WHERE tenant_id=? AND email='lead944gmail.com'", [T]);
   assert.equal(Number(bad.n), 0);
 });
+
+test('a mistyped mailbox or an invented address is refused too (…@gmil.com, …@mahad.com, …@lead.local)', { skip }, async () => {
+  for (const email of ['someone@gmil.com', 'someone@mahad.com', 'someone@lead.local', 'someone@gmail.con']) {
+    const res = await app.call('POST', '/api/admin/subscribers', { session: admin, body: { name: 'عميلة', phone: '01012345609', email, branch: 'ONLINE_EGYPT' } });
+    assert.equal(res.status, 400, `${email}: ${res.text}`);
+    assert.equal(res.body.code, 'EMAIL_INVALID');
+  }
+});

@@ -24,6 +24,9 @@ const { pickCollectionOfficer, subscriberMarket } = require('../../lib/collectio
 const { mailer } = require('../../lib/email');
 const { sendWhatsApp } = require('../../lib/whatsapp');
 const { tryJson, sanitize, parseLimit, parseOffset, parseCrm, calcLeadScoreServer, EMAIL_RE } = require('../../lib/helpers');
+// A known misspelling of a big mailbox's domain, or an address made up to fill the field.
+const MISTYPED_OR_INVENTED_EMAIL = /@(gmil|gmal|gmai|gamil|gmial|gnail|gmaill|hotmial|hotmil|hotmal|yahooo|yaho|outlok|iclod)\.|@gmail\.(?!com$)|\.(con|cmo|cpm|comm)$|@(mahad|mahadnafsy|mahadnfsy|lead\.local|email\.com)/;
+
 const { COURSE_COLS, mapCourse, getNextClientCode } = require('../../lib/mappers');
 const { createNotification } = require('../../lib/notification');
 const { logLeadEvent } = require('../../lib/crm');
@@ -817,14 +820,16 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
     // An address the desk typed without its @ or its dot (kenzymoamen944gmail.com, 2 Dec 2026) is nobody's mailbox. Saved, it became a second, dead login for the
     // client beside the one she made herself with the real address — one client under two names in «حسابات الموقع». A new or changed address must be one; an old
     // bad one already on file stays editable (that is how it is mended), but no login is made or given a password on it.
-    if ((safeEmail && !EMAIL_RE.test(safeEmail)) || requestedPassword) {
+    // The same for a mistyped mailbox and an invented one (live, 2 Dec 2026: …@gmil.com beside …@gmail.com, …@mahad.com, …@lead.local — each became a second login).
+    const unusable = address => !EMAIL_RE.test(address) || MISTYPED_OR_INVENTED_EMAIL.test(address);
+    if ((safeEmail && unusable(safeEmail)) || requestedPassword) {
       const [[stored]] = existingRow
         ? await conn.query('SELECT LOWER(TRIM(email)) AS email FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [id, tenantId])
         : [[null]];
       const loginEmail = safeEmail || stored?.email || '';
       const changed = safeEmail && safeEmail !== (stored?.email || '');
-      if ((changed && !EMAIL_RE.test(safeEmail)) || (requestedPassword && loginEmail && !EMAIL_RE.test(loginEmail))) {
-        return res.status(400).json({ error: 'البريد الإلكتروني مش مكتوب صح — لازم يبقى فيه @ ونقطة، زي name@gmail.com', code: 'EMAIL_INVALID' });
+      if ((changed && unusable(safeEmail)) || (requestedPassword && loginEmail && unusable(loginEmail))) {
+        return res.status(400).json({ error: 'البريد الإلكتروني مش مكتوب صح — لازم يبقى إيميل حقيقي للعميل زي name@gmail.com (مش gmil ولا إيميل متألف)', code: 'EMAIL_INVALID' });
       }
     }
 
