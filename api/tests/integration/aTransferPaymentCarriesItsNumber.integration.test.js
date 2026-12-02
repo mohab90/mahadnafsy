@@ -28,7 +28,7 @@ before(async () => {
   await ensureTenant(pool, T);
   await pool.query(
     `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp)
-     VALUES (?, ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 3000)`, [COURSE, T]);
+     VALUES (?, ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 300000)`, [COURSE, T]);
   await pool.query(
     `INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active, created_at)
      VALUES ('sub-opnum-1', ?, 'عميل الأرقام', '01044400001', 'opnum@example.test', 'ONLINE_EGYPT', 'branch-online-egypt', 1, UTC_TIMESTAMP())`, [T]);
