@@ -14,7 +14,6 @@ const { guard, staffWith } = require('./support/routes');
 /** [router, method, path, permissions that open it (any one of them)] */
 const ROUTES = [
   ['../routes/core/financepay', 'patch', '/api/admin/payments/:id/status', ['manage_financial', 'confirm_transfers']],
-  ['../routes/finance/refunds', 'put', '/api/admin/finance/refunds/:id', ['approve_refunds']],
   ['../routes/misc/billing', 'get', '/api/admin/payments/:id/invoice-html', ['view_financial']],
   ['../routes/crm-tools', 'get', '/api/admin/payments/outstanding', ['view_financial']],
   ['../routes/crm-tools', 'post', '/api/admin/payments/send-reminder', ['manage_payments']],
@@ -41,3 +40,13 @@ for (const [file, method, routePath, opens] of ROUTES) {
     assert.equal((await guard(router, method, routePath, { staff: null })).status, 403, 'no staff record, no entry');
   });
 }
+
+test('PUT /api/admin/finance/refunds/:id opens for the administration holding approve_refunds, and for no one else', async () => {
+  const router = require('../routes/finance/refunds');
+  const path = '/api/admin/finance/refunds/:id';
+  assert.equal((await guard(router, 'put', path, { staff: { ...staffWith('approve_refunds'), role: 'MANAGER' } })).allowed, true, 'a manager decides');
+  const accountant = await guard(router, 'put', path, { staff: { ...staffWith('approve_refunds'), role: 'ACCOUNTANT' } });
+  assert.equal(accountant.allowed, false, 'approve_refunds alone is not the administration');
+  assert.equal(accountant.status, 403);
+  assert.equal((await guard(router, 'put', path, { staff: { ...staffWith('view_dashboard'), role: 'MANAGER' } })).allowed, false, 'a manager without the key is refused');
+});

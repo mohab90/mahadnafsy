@@ -10,7 +10,8 @@ const h = install();
 const router = require('../routes/finance/refunds');
 after(() => setTimeout(() => process.exit(), 300).unref());
 
-const ACCOUNTS = { id: 'st-acc', role: 'ACCOUNTANT', data_scope: 'all', name: 'Acc', permissions_json: JSON.stringify(['view_financial', 'approve_refunds']) };
+// Only the administration decides a refund (api/lib/administration.js): a manager.
+const ACCOUNTS = { id: 'st-acc', role: 'MANAGER', data_scope: 'all', name: 'Acc', permissions_json: JSON.stringify(['view_financial', 'approve_refunds']) };
 const statements = pattern => h.calls.filter(c => pattern.test(c.sql));
 const request = (over = {}) => ({ id: 'rf-1', status: 'PENDING', amount: '1000.00', currency: 'EGP', payment_id: 'pay-1', course_item: null, subscriber_id: 'sub-1', branch_id: 'branch-daqqi', assigned_cs_id: null, assigned_sales_id: null, ...over });
 const payment = (over = {}) => ({ id: 'pay-1', subscriber_id: 'sub-1', course_id: null, bundle_id: null, amount: '1000.00', amount_egp: '1000.00', currency: 'EGP', payment_type: 'OTHER', payment_method: 'cash', source: 'staff', status: 'paid', transaction_id: null, branch: 'DAQQI', branch_id: 'branch-daqqi', date: '2026-11-01', created_at: '2026-11-01', ...over });

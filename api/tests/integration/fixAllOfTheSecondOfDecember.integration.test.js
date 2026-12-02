@@ -14,7 +14,7 @@ const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
 
 const T = 'tenant-fixall-it';
-let pool; let app; let admin; let accountant; let support;
+let pool; let app; let admin; let accountant; let support; let manager;
 
 before(async () => {
   if (!ENABLED) return;
@@ -27,6 +27,7 @@ before(async () => {
   admin = await signInStaff(pool, app, { tenantId: T, id: 'st-fa-admin', role: 'ADMIN', name: 'الأدمن' });
   accountant = await signInStaff(pool, app, { tenantId: T, id: 'st-fa-acc', role: 'ACCOUNTANT', name: 'المحاسب' });
   support = await signInStaff(pool, app, { tenantId: T, id: 'st-fa-support', role: 'SUPPORT', name: 'خدمة العملاء' });
+  manager = await signInStaff(pool, app, { tenantId: T, id: 'st-fa-mgr', role: 'MANAGER', name: 'المدير' });
 });
 after(async () => {
   if (!ENABLED) return;
@@ -198,10 +199,13 @@ test('whoever opened a refund request does not approve it; someone else does', {
     `INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, payment_type, payment_method, status, date, branch, branch_id)
      VALUES ('pay-fa-sod', ?, 'sub-fa-1', 500, 'EGP', 'OTHER', 'كاش', 'paid', CURDATE(), 'ONLINE_EGYPT', 'branch-online-egypt')`, [T]);
   const opened = await app.call('POST', '/api/admin/refund-requests/by-admin', {
-    session: accountant, body: { subscriber_id: 'sub-fa-1', payment_id: 'pay-fa-sod', amount: 100, currency: 'EGP', reason: 'طلب' },
+    session: manager, body: { subscriber_id: 'sub-fa-1', payment_id: 'pay-fa-sod', amount: 100, currency: 'EGP', reason: 'طلب' },
   });
   assert.equal(opened.status, 200, opened.text);
-  const own = await app.call('PUT', `/api/admin/finance/refunds/${opened.body.id}`, { session: accountant, body: { status: 'APPROVED', box: 'كاش' } });
+  const accountantTries = await app.call('PUT', `/api/admin/finance/refunds/${opened.body.id}`, { session: accountant, body: { status: 'APPROVED', box: 'كاش' } });
+  assert.equal(accountantTries.status, 403, accountantTries.text);
+  assert.equal(accountantTries.body.code, 'ADMINISTRATION_ONLY', 'only the administration decides');
+  const own = await app.call('PUT', `/api/admin/finance/refunds/${opened.body.id}`, { session: manager, body: { status: 'APPROVED', box: 'كاش' } });
   assert.equal(own.status, 403, own.text);
   assert.equal(own.body.code, 'REFUND_SELF_APPROVAL');
   const other = await app.call('PUT', `/api/admin/finance/refunds/${opened.body.id}`, { session: admin, body: { status: 'APPROVED', box: 'كاش' } });

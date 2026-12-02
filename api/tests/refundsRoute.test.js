@@ -15,6 +15,8 @@ const perms = (...list) => JSON.stringify(list);
 const ACCOUNTS = { id: 'st-acc', role: 'ACCOUNTANT', data_scope: 'all', name: 'Acc', permissions_json: perms('view_financial', 'approve_refunds') };
 const SUPPORT = { id: 'st-cs', role: 'SUPPORT', data_scope: 'all', name: 'CS', permissions_json: perms('manage_inbox') };
 const DAQQI = { ...ACCOUNTS, id: 'st-dokki', data_scope: 'branch:DAQQI' };
+// Only the administration decides a refund (api/lib/administration.js, owner 2 Dec 2026): a manager holding approve_refunds.
+const DECIDER = { ...ACCOUNTS, id: 'st-mgr', role: 'MANAGER' };
 
 const LIST = '/api/admin/finance/refunds';
 const ONE = '/api/admin/finance/refunds/:id';
@@ -62,26 +64,28 @@ test('the list is read inside the tenant and the branch scope, and its contact c
 });
 
 test('a decision names APPROVED, REJECTED or HANDLING, and a rejection or a handling says why', async () => {
-  assert.equal((await decide(ACCOUNTS, { status: 'DONE' })).status, 400);
-  assert.equal((await decide(ACCOUNTS, {})).status, 400);
-  const noWhy = await decide(ACCOUNTS, { status: 'rejected', decision_note: '   ' });
+  assert.equal((await decide(DECIDER, { status: 'DONE' })).status, 400);
+  assert.equal((await decide(DECIDER, {})).status, 400);
+  const noWhy = await decide(DECIDER, { status: 'rejected', decision_note: '   ' });
   assert.equal(noWhy.status, 400);
   assert.match(noWhy.body.error, /سبب الرفض/);
-  assert.equal((await decide(ACCOUNTS, { status: 'HANDLING' })).status, 400);
+  assert.equal((await decide(DECIDER, { status: 'HANDLING' })).status, 400);
   assert.equal(h.calls.length, 0, 'refused before any row is read');
 });
 
 test('a decision on a request that is missing, outside the caller\'s branch, or already resolved changes nothing', async () => {
   answerWith([[/FROM refund_requests rr/, []]]);
-  assert.equal((await decide(ACCOUNTS, { status: 'REJECTED', decision_note: 'no' })).status, 404);
+  assert.equal((await decide(DECIDER, { status: 'REJECTED', decision_note: 'no' })).status, 404);
   assert.deepEqual(h.calls[0].params, ['rf-1', TENANT]);
   assert.match(h.calls[0].sql, /FOR UPDATE/);
 
   answerWith([[/FROM refund_requests rr/, [request({ branch_id: 'branch-tagamoa' })]]]);
-  assert.equal((await decide(DAQQI, { status: 'REJECTED', decision_note: 'no' })).status, 404, 'a branch accountant cannot decide another branch\'s refund');
+  const branchAccountant = await decide(DAQQI, { status: 'REJECTED', decision_note: 'no' });
+  assert.equal(branchAccountant.status, 403, 'an accountant does not decide, whatever the branch');
+  assert.equal(branchAccountant.body.code, 'ADMINISTRATION_ONLY');
 
   answerWith([[/FROM refund_requests rr/, [request({ status: 'APPROVED' })]]]);
-  assert.equal((await decide(ACCOUNTS, { status: 'REJECTED', decision_note: 'no' })).status, 409);
+  assert.equal((await decide(DECIDER, { status: 'REJECTED', decision_note: 'no' })).status, 409);
 
   assert.equal(wrote().length, 0);
   assert.ok(h.state.transactions.includes('rollback'));
@@ -89,12 +93,12 @@ test('a decision on a request that is missing, outside the caller\'s branch, or 
 
 test('an approval is refused without a payment or course behind it, and for an amount that is zero, negative, text or more than was asked', async () => {
   answerWith([[/FROM refund_requests rr/, [request({ payment_id: null, course_item: null })]]]);
-  const unlinked = await decide(ACCOUNTS, { status: 'APPROVED' });
+  const unlinked = await decide(DECIDER, { status: 'APPROVED' });
   assert.equal(unlinked.status, 409);
 
   answerWith([[/FROM refund_requests rr/, [request({ amount: '1000.00' })]]]);
   for (const refunded_amount of [0, -5, 'abc', 1000.01, '2000']) {
-    const res = await decide(ACCOUNTS, { status: 'APPROVED', refunded_amount });
+    const res = await decide(DECIDER, { status: 'APPROVED', refunded_amount });
     assert.equal(res.status, 400, `refunded_amount ${refunded_amount}`);
   }
   assert.equal(statements(/UPDATE refund_requests/).length, 0, 'nothing is written for any of them');
@@ -103,10 +107,10 @@ test('an approval is refused without a payment or course behind it, and for an a
 
 test('a rejection is stored with its reason, the amount stays empty, no money moves, and the decision is audited', async () => {
   answerWith([[/FROM refund_requests rr/, [request()]]]);
-  const res = await decide(ACCOUNTS, { status: 'rejected', decision_note: '  outside the 14 day window  ', notes: 'checked' });
+  const res = await decide(DECIDER, { status: 'rejected', decision_note: '  outside the 14 day window  ', notes: 'checked' });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const update = statements(/UPDATE refund_requests\s+SET status=\?/)[0];
-  assert.deepEqual(update.params, ['REJECTED', 'checked', 'outside the 14 day window', null, 'st-acc', 'rf-1', TENANT]);
+  assert.deepEqual(update.params, ['REJECTED', 'checked', 'outside the 14 day window', null, 'st-mgr', 'rf-1', TENANT]);
   assert.equal(statements(/INSERT INTO payments|UPDATE payments/).length, 0, 'a rejected refund returns no money');
   assert.ok(statements(/audit/i).length >= 1, 'a financial audit row is written');
   assert.deepEqual(h.state.transactions.filter(t => t !== 'release'), ['begin', 'commit']);

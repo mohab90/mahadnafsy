@@ -40,7 +40,7 @@ const ALLOWED = new Map([
   ['lib/certificateData.js:41', 'a voided payment was money of the system too: it must not be read as paid before it'],
   ['routes/public-orders.js:471', 'transaction_id dedupe — blind to a deleted row it double-charges'],
   ['routes/finance-documents.js', 'the invoice is its own record'],
-  ['routes/finance/refunds.js:165', "the refund's own payment, joined by id; the money beside it is summed from px, guarded"],
+  ['routes/finance/refunds.js:166', "the refund's own payment, joined by id; the money beside it is summed from px, guarded"],
   ['routes/support.js', 'ticket context, looked up by an explicit id'],
   ['routes/monitoring.js:301', 'journal reconciliation wants the raw table'],
   ['routes/monitoring.js:309', 'journal reconciliation wants the raw table'],
