@@ -603,6 +603,8 @@ router.post('/api/admin/hr/attendance', requireAuth, requireAdminOrStaff, requir
   try {
     const { staff_id, date, check_in, check_out, status, notes } = req.body;
     if (!staff_id || !validDateOnly(date)) return res.status(400).json({ error: 'staff_id and valid date are required' });
+    // 2 Dec 2026 live test: attendance was typed for a day still to come. A day is recorded once it has come.
+    if (date > cairoToday()) return res.status(400).json({ error: 'مينفعش تسجّل حضور ليوم لسه ماجاش.', code: 'ATTENDANCE_DATE_IN_FUTURE' });
     // Nobody edits their own attendance: a day typed here is charged or excused by payroll.
     if (isSelfMutation(req, staff_id)) return res.status(409).json({ error: 'لا يجوز تعديل حضورك بنفسك', code: 'HR_SELF_MUTATION' });
     if (!(await staffInReach(conn, req, staff_id))) return outOfReach(res);

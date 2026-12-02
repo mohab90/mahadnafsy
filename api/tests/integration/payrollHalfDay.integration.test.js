@@ -56,22 +56,22 @@ before(async () => {
 after(async () => { if (ENABLED) { await clean(); await pool.end(); } });
 
 test('a half day costs half a day unless a figure is typed; a typed figure replaces the rule, a blank or a zero leaves it', { skip }, async () => {
-  assert.equal((await day('2027-04-01', 'HALF_DAY')).statusCode, 200);
-  assert.equal(Number((await stored('2027-04-01')).deduction_days), 0, 'blank is kept as the rule, not as a figure');
-  assert.equal((await day('2027-04-02', 'HALF_DAY', { deduction_days: 0.25 })).statusCode, 200);
-  assert.equal(Number((await stored('2027-04-02')).deduction_days), 0.25);
-  assert.equal((await day('2027-04-04', 'HALF_DAY', { deduction_days: 0 })).statusCode, 200);
-  assert.equal((await day('2027-04-05', 'HALF_DAY', { check_in: '11:30', check_out: '17:00' })).statusCode, 200);
-  assert.equal(Number((await stored('2027-04-05')).deduction_days), 0, 'the lateness of a half day is not charged on top of it');
-  assert.equal((await day('2027-04-06', 'HALF_DAY', { deduction_days: 1.5 })).statusCode, 400, 'a half day costs a day at most');
+  assert.equal((await day('2026-10-01', 'HALF_DAY')).statusCode, 200);
+  assert.equal(Number((await stored('2026-10-01')).deduction_days), 0, 'blank is kept as the rule, not as a figure');
+  assert.equal((await day('2026-10-02', 'HALF_DAY', { deduction_days: 0.25 })).statusCode, 200);
+  assert.equal(Number((await stored('2026-10-02')).deduction_days), 0.25);
+  assert.equal((await day('2026-10-04', 'HALF_DAY', { deduction_days: 0 })).statusCode, 200);
+  assert.equal((await day('2026-10-05', 'HALF_DAY', { check_in: '11:30', check_out: '17:00' })).statusCode, 200);
+  assert.equal(Number((await stored('2026-10-05')).deduction_days), 0, 'the lateness of a half day is not charged on top of it');
+  assert.equal((await day('2026-10-06', 'HALF_DAY', { deduction_days: 1.5 })).statusCode, 400, 'a half day costs a day at most');
 
-  const line = await summary(4, 2027);
+  const line = await summary(10, 2026);
   // 0.5 (blank) + 0.25 (typed) + 0.5 (typed zero = the rule) + 0.5 (late punches, still just the half day)
   assert.equal(Number(line.absence_charged_days), 1.75);
   assert.equal(Number(line.deduction_days), 0, 'not counted a second time as lateness');
   assert.equal(line.present_days, 2, 'four half days are two attended days');
 
-  const run = await calculate(4, 2027);
+  const run = await calculate(10, 2026);
   assert.equal(run.statusCode, 200, JSON.stringify(run.body));
   const item = run.body.items.find(entry => entry.staff_id === 'st-hd-emp');
   // A thirtieth of 3,000 is 100: 1.75 days.
@@ -83,21 +83,21 @@ test('a half day costs half a day unless a figure is typed; a typed figure repla
 test('a half day written by an approved permission costs nothing; an unpaid half day leave costs half a day once', { skip }, async () => {
   const request = body => call(attendance, 'post', '/api/admin/hr/leaves', { body: { staff_id: 'st-hd-emp', ...body } });
   const approve = id => call(attendance, 'put', '/api/admin/hr/leaves/:id/status', { params: { id }, body: { status: 'APPROVED' } });
-  const permission = await request({ type: 'PERMISSION', start_date: '2027-05-03', end_date: '2027-05-03' });
+  const permission = await request({ type: 'PERMISSION', start_date: '2026-08-03', end_date: '2026-08-03' });
   assert.equal(permission.statusCode, 200, JSON.stringify(permission.body));
   assert.equal((await approve(permission.body.id)).statusCode, 200);
-  const row = await stored('2027-05-03');
+  const row = await stored('2026-08-03');
   assert.equal(row.status, 'HALF_DAY');
   assert.ok(row.leave_id, 'the approved permission is behind the half day');
   // An unpaid half day: the leave's own rule charges it (unpaid_leave_days), the half-day rule must not charge it again.
-  await pool.query("INSERT INTO leaves (id, tenant_id, staff_id, type, start_date, end_date, total_days, status) VALUES ('lv-hd-unpaid', ?, 'st-hd-emp', 'UNPAID', '2027-05-04', '2027-05-04', 0.5, 'APPROVED')", [T]);
-  await pool.query("INSERT INTO attendance_logs (id, tenant_id, staff_id, date, status, source, leave_id) VALUES (UUID(), ?, 'st-hd-emp', '2027-05-04', 'HALF_DAY', 'MANUAL_ENTRY', 'lv-hd-unpaid')", [T]);
+  await pool.query("INSERT INTO leaves (id, tenant_id, staff_id, type, start_date, end_date, total_days, status) VALUES ('lv-hd-unpaid', ?, 'st-hd-emp', 'UNPAID', '2026-08-04', '2026-08-04', 0.5, 'APPROVED')", [T]);
+  await pool.query("INSERT INTO attendance_logs (id, tenant_id, staff_id, date, status, source, leave_id) VALUES (UUID(), ?, 'st-hd-emp', '2026-08-04', 'HALF_DAY', 'MANUAL_ENTRY', 'lv-hd-unpaid')", [T]);
   // And one half day with no leave at all.
-  assert.equal((await day('2027-05-05', 'HALF_DAY')).statusCode, 200);
+  assert.equal((await day('2026-08-05', 'HALF_DAY')).statusCode, 200);
 
-  const line = await summary(5, 2027);
+  const line = await summary(8, 2026);
   assert.equal(Number(line.absence_charged_days), 0.5, 'only the half day with no leave behind it');
-  const run = await calculate(5, 2027);
+  const run = await calculate(8, 2026);
   const item = run.body.items.find(entry => entry.staff_id === 'st-hd-emp');
   // 100 a day: the half day with no leave 50, the unpaid half day 50, the permission 0.
   assert.equal(item.absence_deductions, 100);

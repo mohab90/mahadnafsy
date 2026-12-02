@@ -8,7 +8,7 @@ const { getEffectiveHrPolicy } = require('../../lib/hrPolicy');
 const { getFxToEgp, getFxSnapshot, isFxSnapshotUsable } = require('../../lib/finance');
 const { computePayrollLine, ABSENCE_CHARGED_DAYS_SQL, LATE_DEDUCTION_DAYS_SQL, PRESENT_DAYS_SQL } = require('../../lib/payrollCalc');
 const { STRUCTURE_FOR_MONTH_ON, structureParams } = require('../../lib/payrollSalary');
-const { dateOnlyInTimeZone, cairoYearMonth } = require('../../lib/dates');
+const { dateOnlyInTimeZone, cairoYearMonth, cairoToday } = require('../../lib/dates');
 const { toNumbers } = require('../../lib/mappers');
 const { readDeviceSheet } = require('../../lib/attendanceSheet');
 const { importAttendanceMonth } = require('../../lib/attendanceImport');
@@ -1020,6 +1020,9 @@ router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff,
       const checkOut = idxCheckOut >= 0 ? (cols[idxCheckOut] || null) : null;
       if (!dateStr.startsWith(monthPrefix)) {
         skipped++; addError(`Row ${i + 1}: date must be inside ${monthPrefix}`); continue;
+      }
+      if (dateStr > cairoToday()) {
+        skipped++; addError(`Row ${i + 1}: ${dateStr} لسه ماجاش`); continue;
       }
       if (!validClockTime(checkIn) || !validClockTime(checkOut)) {
         skipped++; addError(`Row ${i + 1}: time must use HH:mm`); continue;

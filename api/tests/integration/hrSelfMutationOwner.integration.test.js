@@ -62,7 +62,7 @@ test('the helper: one\'s own record is refused, the owner\'s own record is not, 
 });
 
 test('the attendance entry: a manager cannot type their own day, the owner can', { skip }, async () => {
-  const body = { staff_id: OWNER_STAFF.id, date: '2027-03-02', status: 'PRESENT' };
+  const body = { staff_id: OWNER_STAFF.id, date: '2026-03-02', status: 'PRESENT' };
   const owner = await run(attendance, 'post', '/api/admin/hr/attendance', asOwner(OWNER_STAFF, { body, params: {}, query: {} }));
   assert.equal(owner.statusCode, 200, JSON.stringify(owner.body));
   const own = await run(attendance, 'post', '/api/admin/hr/attendance', asManager(MANAGER_STAFF, { body: { ...body, staff_id: MANAGER_STAFF.id }, params: {}, query: {} }));

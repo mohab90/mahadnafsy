@@ -112,12 +112,12 @@ test('a day that already has an attendance record blocks the approval, and an ap
   assert.equal(refused.statusCode, 409);
   assert.equal(refused.body.code, 'ATTENDANCE_CONFLICT');
 
-  const { id } = await request('ANNUAL', '2026-12-20', '2026-12-21');
+  const { id } = await request('ANNUAL', '2026-11-22', '2026-11-23');
   assert.equal((await status(id, 'APPROVED', HR)).statusCode, 200);
-  const typed = await call('post', '/api/admin/hr/attendance', { body: { staff_id: EMPLOYEE.id, date: '2026-12-20', status: 'PRESENT', check_in: '09:00' } });
+  const typed = await call('post', '/api/admin/hr/attendance', { body: { staff_id: EMPLOYEE.id, date: '2026-11-22', status: 'PRESENT', check_in: '09:00' } });
   assert.equal(typed.statusCode, 409, JSON.stringify(typed.body));
   assert.equal(typed.body.code, 'LEAVE_ATTENDANCE_LOCKED');
-  assert.deepEqual(await days(id), ['2026-12-20 LEAVE', '2026-12-21 LEAVE'], 'the leave\'s days are as approved');
+  assert.deepEqual(await days(id), ['2026-11-22 LEAVE', '2026-11-23 LEAVE'], 'the leave\'s days are as approved');
 });
 
 test('the HR policy and the staff branch the leave workflow stands on are in the schema a new server gets', { skip }, async () => {

@@ -105,21 +105,21 @@ test('a manager\'s penalty is an amount or days at a thirtieth, with a reason, n
 test('the deduction typed on an absent day is kept — half a day, one, or two — and is what the month charges', { skip }, async () => {
   const absent = (date, deduction_days, status = 'ABSENT') => call(attendance, 'post', '/api/admin/hr/attendance', { body: { staff_id: 'st-sh-emp', date, status, deduction_days } });
   const stored = async date => Number((await pool.query('SELECT deduction_days FROM attendance_logs WHERE tenant_id=? AND staff_id=? AND date=?', [T, 'st-sh-emp', date]))[0][0].deduction_days);
-  for (const [date, typed] of [['2026-12-06', 2], ['2026-12-07', 0.5], ['2026-12-08', 1]]) {
+  for (const [date, typed] of [['2026-09-06', 2], ['2026-09-07', 0.5], ['2026-09-08', 1]]) {
     const saved = await absent(date, typed);
     assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
     assert.equal(await stored(date), typed, `${typed} on ${date}`);
   }
-  assert.equal((await absent('2026-12-09', '')).statusCode, 200, 'left blank: the rule decides');
-  assert.equal(await stored('2026-12-09'), 0);
-  assert.equal((await absent('2026-12-10', 2.5)).statusCode, 400, 'more than the two days an absence can cost');
-  assert.equal((await absent('2026-12-10', 2, 'PRESENT')).statusCode, 400, 'a day that was worked costs a day at most');
+  assert.equal((await absent('2026-09-09', '')).statusCode, 200, 'left blank: the rule decides');
+  assert.equal(await stored('2026-09-09'), 0);
+  assert.equal((await absent('2026-09-10', 2.5)).statusCode, 400, 'more than the two days an absence can cost');
+  assert.equal((await absent('2026-09-10', 2, 'PRESENT')).statusCode, 400, 'a day that was worked costs a day at most');
   // Typed again, the day's figure is replaced, not added.
-  assert.equal((await absent('2026-12-07', 1)).statusCode, 200);
-  assert.equal(await stored('2026-12-07'), 1);
-  assert.equal((await absent('2026-12-07', 0.5)).statusCode, 200);
+  assert.equal((await absent('2026-09-07', 1)).statusCode, 200);
+  assert.equal(await stored('2026-09-07'), 1);
+  assert.equal((await absent('2026-09-07', 0.5)).statusCode, 200);
 
-  const summary = await call(payroll, 'get', '/api/admin/hr/attendance/summary', { query: { month: '12', year: '2026' } });
+  const summary = await call(payroll, 'get', '/api/admin/hr/attendance/summary', { query: { month: '9', year: '2026' } });
   assert.equal(summary.statusCode, 200, JSON.stringify(summary.body));
   const line = (Array.isArray(summary.body) ? summary.body : summary.body.rows || summary.body.staff).find(row => row.id === 'st-sh-emp');
   assert.equal(Number(line.absent_days), 4);
@@ -137,10 +137,10 @@ test('a penalty in days is priced at the salary the payroll run uses: the approv
 
 test('the month sheet\'s attended days are the days the payroll run counts: remote and a half day too', { skip }, async () => {
   const put = (date, status) => call(attendance, 'post', '/api/admin/hr/attendance', { body: { staff_id: 'st-sh-emp', date, status } });
-  for (const [date, status] of [['2027-02-01', 'PRESENT'], ['2027-02-02', 'LATE'], ['2027-02-03', 'REMOTE'], ['2027-02-04', 'HALF_DAY'], ['2027-02-07', 'ABSENT']]) {
+  for (const [date, status] of [['2026-06-01', 'PRESENT'], ['2026-06-02', 'LATE'], ['2026-06-03', 'REMOTE'], ['2026-06-04', 'HALF_DAY'], ['2026-06-07', 'ABSENT']]) {
     assert.equal((await put(date, status)).statusCode, 200, `${status} on ${date}`);
   }
-  const summary = await call(payroll, 'get', '/api/admin/hr/attendance/summary', { query: { month: '2', year: '2027' } });
+  const summary = await call(payroll, 'get', '/api/admin/hr/attendance/summary', { query: { month: '6', year: '2026' } });
   const line = summary.body.find(row => row.id === 'st-sh-emp');
   assert.strictEqual(line.present_days, 3.5, 'present + late + remote + half a day, as payroll counts them (it was 2)');
 });
