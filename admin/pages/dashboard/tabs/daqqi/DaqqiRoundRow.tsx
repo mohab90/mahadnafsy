@@ -134,9 +134,9 @@ export function DaqqiRoundRow({
                       <React.Fragment key={round.id}>
                         {/* «سطر خلفيه ابيض وسطر خلفيه رمادي»; the open round is tinted,
                             with the panel under it, so the two read as one. */}
-                        <tr className={`${isExpanded ? 'bg-sky-100/70' : index % 2 ? 'bg-gray-50' : 'bg-white'} hover:bg-primary-50/40 cursor-pointer transition-colors border-b border-gray-100 align-top`} onClick={() => setDaqqiExpandedId(isExpanded ? '' : round.id)}>
-                          <td className="px-2 py-2.5 text-xs font-mono font-bold text-purple-700 break-words">{round.code || '—'}</td>
-                          <td className="px-2 py-2.5 text-xs">
+                        <tr data-round-row className={`${isExpanded ? 'bg-sky-100/70' : index % 2 ? 'bg-gray-50' : 'bg-white'} hover:bg-primary-50/40 cursor-pointer transition-colors border-b border-gray-100 align-top`} onClick={() => setDaqqiExpandedId(isExpanded ? '' : round.id)}>
+                          <td data-cell="code" data-cap="الكود" className="px-2 py-2.5 text-xs font-mono font-bold text-purple-700 break-words">{round.code || '—'}</td>
+                          <td data-cell="course" data-cap="الكورس" className="px-2 py-2.5 text-xs">
                             <span className="font-bold text-gray-800 break-words">{course?.titleAr || course?.title || round.courseId}</span>
                             {/* One path, the one chosen for the course (the
                                 first until one is), not every path it is in. */}
@@ -154,7 +154,7 @@ export function DaqqiRoundRow({
                             })()}
                           </td>
                           {/* Day, slot and start date: one cell. The hall has its own column. */}
-                          <td className="px-2 py-2.5 text-xs">
+                          <td data-cell="when" data-cap="الميعاد" className="px-2 py-2.5 text-xs">
                             <div className="flex flex-wrap items-center gap-1">
                               <span className="font-semibold text-gray-800">{round.dayOfWeek}</span>
                               <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${timeSlotColors[round.timeSlot] || ''}`}>{round.timeSlot}</span>
@@ -168,16 +168,16 @@ export function DaqqiRoundRow({
                               : <div className="text-amber-600 text-[11px] font-bold mt-0.5">بدون تاريخ — عدّل الروند</div>}
                           </td>
                           {/* «خلي عمود القاعه عمود لوحده». */}
-                          <td className="px-1 py-2.5 text-[11px]">
+                          <td data-cell="room" data-cap="القاعة" className="px-1 py-2.5 text-[11px]">
                             {(round.room || round.roomName)
                               ? <span className="inline-block max-w-full break-words rounded-md bg-slate-100 px-1 py-0.5 text-[10px] font-semibold leading-tight text-slate-700">{round.room || round.roomName}</span>
                               : <span className="text-gray-300">—</span>}
                           </td>
-                          <td className="px-2 py-2.5 text-xs">
+                          <td data-cell="people" data-cap="المحاضر والريسبشن" className="px-2 py-2.5 text-xs">
                             <div className="text-gray-800 break-words">{round.instructorName || '—'}</div>
                             {round.receptionName && <div className="text-gray-500 text-[11px] break-words">ريسبشن: {round.receptionName}</div>}
                           </td>
-                          <td className="px-2 py-2.5" onClick={e => e.stopPropagation()}>
+                          <td data-cell="status" data-cap="الحالة" className="px-2 py-2.5" onClick={e => e.stopPropagation()}>
                             {!canChangeStatus ? (
                               <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-full ${statusColorsMap[status] || ''}`}>{status === 'active' ? 'شغال' : status === 'finished' ? 'منتهي' : 'جديد'}</span>
                             ) : <select
@@ -194,7 +194,7 @@ export function DaqqiRoundRow({
                               <option value="finished">منتهي</option>
                             </select>}
                           </td>
-                          <td className="px-1 py-2.5 text-center">
+                          <td data-cell="lecture" data-cap="المحاضرة" className="px-1 py-2.5 text-center">
                             {status === 'active' ? (() => {
                               const lectureNum = roundLecture(round);
                               const postponeCount = round.postponedCount ?? (round.postponedWeeks || []).length;
@@ -206,16 +206,16 @@ export function DaqqiRoundRow({
                               );
                             })() : <span className="text-gray-300 text-xs">—</span>}
                           </td>
-                          <td className="px-2 py-2.5 text-xs font-bold text-green-700">
+                          <td data-cell="collected" data-cap="المحصّل" className="px-2 py-2.5 text-xs font-bold text-green-700">
                             {collected.toLocaleString('ar-EG-u-nu-latn')} ج.م
                             {priorTotal > 0 && <div className="text-[10px] font-semibold text-gray-500" title="مدفوع قبل السيستم — محسوب هنا، ومش داخل في إيراد الفترة">منها {priorTotal.toLocaleString('ar-EG-u-nu-latn')} قبل السيستم</div>}
                           </td>
-                          <td className="px-2 py-2.5 text-xs">
+                          <td data-cell="remaining" data-cap="المتبقي" className="px-2 py-2.5 text-xs">
                             {remaining > 0
                               ? <span className="font-bold text-amber-600">{remaining.toLocaleString('ar-EG-u-nu-latn')} ج.م</span>
                               : <span className="text-green-600 text-[11px] font-bold">مكتمل</span>}
                           </td>
-                          <td className="px-2 py-2.5 text-xs">
+                          <td data-cell="enrolled" data-cap="المسجلين" className="px-2 py-2.5 text-xs">
                             <span className="inline-block px-2 py-0.5 rounded-full bg-green-50 text-green-700 font-bold text-[11px] whitespace-nowrap" title="المسجلين على الدبلومة">{round.attendees.length} مسجل</span>
                             {/* «حاضر فعلي»: the latest lecture of the round with attendance written, whatever the round's status (16 Nov 2026, the owner). */}
                             {(() => {
@@ -229,7 +229,7 @@ export function DaqqiRoundRow({
                           </td>
                           {/* Small icon buttons on one line; the week's two answers sit in the
                               same line as tiny ✓ / ✗ instead of a second full-width row. */}
-                          <td className="px-1 py-2" onClick={e => e.stopPropagation()}>
+                          <td data-cell="actions" data-cap="" className="px-1 py-2" onClick={e => e.stopPropagation()}>
                             <div className="flex flex-wrap md:flex-nowrap items-center justify-center gap-0.5 md:whitespace-nowrap">
                               <button onClick={() => { setDaqqiAddClientsRoundId(round.id); setDaqqiAddClientsSel(new Set()); }} className="h-4 w-4 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-blue-50 hover:text-blue-600 flex items-center justify-center transition" title="+ عملاء"><UserPlus size={9} /></button>
                               <button onClick={() => { setDaqqiEditRoundId(round.id); setDaqqiEditDraft({ courseId: round.courseId, instructorId: round.instructorId, receptionId: round.receptionId, roomId: round.room || round.roomName || round.roomId || '', dayOfWeek: round.dayOfWeek, startDate: round.startDate, timeSlot: round.timeSlot }); }} className="h-4 w-4 shrink-0 rounded bg-gray-50 text-gray-500 hover:bg-amber-50 hover:text-amber-600 flex items-center justify-center transition" title="تعديل"><Pencil size={9} /></button>

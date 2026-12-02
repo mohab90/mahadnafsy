@@ -28,7 +28,8 @@ function labelsOf(table: HTMLTableElement): string[] | null {
 }
 
 function stackable(table: HTMLTableElement, labels: string[]): boolean {
-  if (table.closest('[data-no-stack]') || table.hasAttribute('data-no-stack')) return false;
+  // An outer table that opts out keeps its own layout; a table inside one (the roster under a Dokki round) is still stacked.
+  if (table.hasAttribute('data-no-stack') || table.parentElement?.closest('[data-no-stack]:not(table)')) return false;
   const bodyRows = Array.from(table.tBodies).flatMap(body => Array.from(body.rows));
   if (bodyRows.length === 0) return false;
   return bodyRows.every(row => {

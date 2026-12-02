@@ -337,7 +337,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                   /* ── Normal Orders Table ── */
                   <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
                     <div className="overflow-x-auto">
-                      <table className="w-full text-xs min-w-[1080px] border-collapse">
+                      <table className="w-full text-xs min-w-[1080px] border-collapse" data-no-stack data-cards="orders">
                         <thead>
                           <tr className="bg-gradient-to-l from-emerald-50 to-white text-gray-700 border-b border-gray-200">
                             <th className="px-3 py-3 font-bold text-right border-l border-gray-100">#</th>
@@ -382,25 +382,25 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                             const branchKey = normalizeBranch(String(row.branchId || '').replace(/^branch-/i, '').replace(/-/g, '_'));
                             const branchText = branchKey ? BRANCH_LABELS_AR[branchKey] : '—';
                             return (
-                              <tr key={row.id} className={`border-b border-gray-100 ${rowBg} transition-colors`}>
-                                <td className="px-3 py-2.5 font-mono text-gray-400 border-l border-gray-100 whitespace-nowrap">
+                              <tr data-card-row key={row.id} className={`border-b border-gray-100 ${rowBg} transition-colors`}>
+                                <td data-cell="ref" data-cap="#" className="px-3 py-2.5 font-mono text-gray-400 border-l border-gray-100 whitespace-nowrap">
                                   <span className="text-[9px]">#{row.id.slice(-6)}</span>
                                   <div className="text-[8px] text-gray-300">{desk.page * ORDERS_PAGE_SIZE + i + 1}</div>
                                 </td>
-                                <td className="px-3 py-2.5 border-l border-gray-100">
+                                <td data-cell="client" data-cap="العميل" className="px-3 py-2.5 border-l border-gray-100">
                                   {row.subscriberId
                                     ? <button onClick={() => navigate(`/client/${row.subscriberId}`)}
                                         className="font-semibold text-gray-800 hover:text-emerald-700 text-[11px] text-right block hover:underline underline-offset-2">{row.customerName || '—'}</button>
                                     : <span className="text-gray-600 text-[11px]">{row.customerName || '—'}</span>}
                                   {row.customerPhone && <div className="text-[10px] text-gray-400" dir="ltr">{phoneShown(row.customerPhone)}</div>}
                                 </td>
-                                <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] whitespace-nowrap">
+                                <td data-cell="branch" data-cap="الفرع" className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] whitespace-nowrap">
                                   <span className="rounded px-1.5 py-0.5 bg-gray-100 text-gray-600">{branchText}</span>
                                 </td>
                                 {/* Which booking the money is for: the course or the track by name,
                                     and whether it is an instalment — the column used to say only
                                     «course» / «other» for every desk payment. */}
-                                <td className="px-3 py-2.5 border-l border-gray-100 max-w-[200px]">
+                                <td data-cell="for" data-cap="الدفعة خاصة بإيه" className="px-3 py-2.5 border-l border-gray-100 max-w-[200px]">
                                   <span className="text-[11px] font-semibold text-gray-800 line-clamp-2" title={forTitle}>{forTitle}</span>
                                   {(row.isInstallment || shownNote) && (
                                     <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-gray-500">
@@ -410,7 +410,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                   )}
                                 </td>
                                 {/* What the accounts desk confirms the money by: the operation number, who sent it, and from which number. */}
-                                <td className="px-3 py-2.5 border-l border-gray-100 min-w-[150px] text-[11px]">
+                                <td data-cell="transfer" data-cap="بيانات التحويل" className="px-3 py-2.5 border-l border-gray-100 min-w-[150px] text-[11px]">
                                   {row.transactionId && <div className="font-mono font-bold text-gray-800" dir="ltr">#{row.transactionId}</div>}
                                   {row.senderName && <div className="font-bold text-gray-700">{String(row.senderName)}</div>}
                                   {row.fromAccountNumber && <div className="font-mono text-gray-500" dir="ltr">{String(row.fromAccountNumber)}</div>}
@@ -424,13 +424,13 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                   ))}
                                   {!row.transactionId && !row.senderName && !row.fromAccountNumber && !row.proofUrl && !row.linkedTransfers?.length && <span className="text-gray-300">—</span>}
                                 </td>
-                                <td className="px-3 py-2.5 border-l border-gray-100 text-center">
+                                <td data-cell="kind" data-cap="النوع" className="px-3 py-2.5 border-l border-gray-100 text-center">
                                   <div className="flex flex-col items-center gap-1">
                                     {typeBadge(row.type)}
                                     <ClientAgeBadge isNew={row.clientIsNew} />
                                   </div>
                                 </td>
-                                <td className="px-3 py-2.5 border-l border-gray-100 text-center">
+                                <td data-cell="amount" data-cap="المبلغ" className="px-3 py-2.5 border-l border-gray-100 text-center">
                                   <span className="font-extrabold text-emerald-700 text-[12px]">{row.amount?.toLocaleString('ar-EG-u-nu-latn')}</span>
                                   <span className="text-[9px] text-gray-400 mr-0.5">{row.currency || 'EGP'}</span>
                                   {/* Every transfer that confirmed the payment, not only the first. */}
@@ -440,24 +440,24 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                     </span>
                                   )}
                                 </td>
-                                <td className="px-3 py-2.5 border-l border-gray-100 text-center">
+                                <td data-cell="method" data-cap="وسيلة الدفع" className="px-3 py-2.5 border-l border-gray-100 text-center">
                                   {payMethodBadge(row.paymentMethod)}
                                 </td>
-                                <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-500">
+                                <td data-cell="who" data-cap="المنفذ" className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-500">
                                   <ExecutorLink staffId={row.staffId} name={row.staffName} reference={`الدفعة #${row.id.slice(-6)}`} notify={notify} />
                                   {row.branchReviewedBy && <span className="mt-0.5 block rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold text-teal-700" title={`راجعها ${row.branchReviewedBy}`}>✓ راجعها الدقي</span>}
                                 </td>
-                                <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[11px] font-bold text-gray-800 whitespace-nowrap" dir="ltr">
+                                <td data-cell="date" data-cap="التاريخ" className="px-3 py-2.5 border-l border-gray-100 text-center text-[11px] font-bold text-gray-800 whitespace-nowrap" dir="ltr">
                                   {fmtDate}
                                 </td>
-                                <td className="px-3 py-2.5 border-l border-gray-100 text-center">
+                                <td data-cell="status" data-cap="الحالة" className="px-3 py-2.5 border-l border-gray-100 text-center">
                                   {isPending
                                     ? <span className="text-[10px] bg-amber-100 text-amber-700 border border-amber-200 rounded-full px-2 py-0.5 font-bold">⏳ انتظار</span>
                                     : isFailed
                                       ? <span className="text-[10px] bg-red-100 text-red-700 border border-red-200 rounded-full px-2 py-0.5 font-bold">{row.status === 'refunded' ? '↩ مرتجع' : '✕ فاشلة'}</span>
                                       : <span className="text-[10px] bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-full px-2 py-0.5 font-bold">✓ مؤكد</span>}
                                 </td>
-                                <td className="px-3 py-2.5 text-center">
+                                <td data-cell="actions" data-cap="" className="px-3 py-2.5 text-center">
                                   <div className="flex items-center justify-center gap-1">
                                     {isPending && canManageFinancial && (
                                       <>

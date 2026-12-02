@@ -211,3 +211,80 @@ table[data-tl-fixed] th, table[data-tl-fixed] td { overflow-wrap: anywhere; }
 
 /* A full-screen cover drawn inside a stack (`space-y-*`) takes the stack's margin and starts that far down: a bright strip of the page shows above every dialog. */
 .fixed.inset-0 { margin: 0 !important; }
+
+/* The Dokki schedule on a phone (2 Dec 2026): each round a card — the course and its code and state on top, when and where, who teaches, then the figures two by two and
+   the actions with room for a finger. The table keeps its columns on anything wider. */
+@media (max-width: 767px) {
+  table[data-round-cards] { min-width: 0 !important; table-layout: auto; }
+  table[data-round-cards] > colgroup, table[data-round-cards] > thead { display: none; }
+  table[data-round-cards] > tbody > tr { display: block; }
+  table[data-round-cards] > tbody > tr[data-round-row] {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 0 0 10px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 16px; background: #fff;
+    grid-template-areas: "course course" "code status" "when room" "people people" "lecture enrolled" "collected remaining" "actions actions";
+  }
+  table[data-round-cards] > tbody > tr[data-round-row] > td { display: block; padding: 0 !important; border: 0; min-width: 0; }
+  table[data-round-cards] > tbody > tr[data-round-row] > td[data-cap]:not([data-cap=""]):not([data-cell="course"])::before {
+    content: attr(data-cap); display: block; font-size: 11px; font-weight: 700; color: #9ca3af; margin-bottom: 2px;
+  }
+  table[data-round-cards] td[data-cell="course"] { grid-area: course; font-size: 15px; }
+  table[data-round-cards] td[data-cell="course"] span { font-size: 15px; }
+  table[data-round-cards] td[data-cell="code"] { grid-area: code; }
+  table[data-round-cards] td[data-cell="status"] { grid-area: status; }
+  table[data-round-cards] td[data-cell="when"] { grid-area: when; }
+  table[data-round-cards] td[data-cell="room"] { grid-area: room; }
+  table[data-round-cards] td[data-cell="people"] { grid-area: people; }
+  table[data-round-cards] td[data-cell="lecture"] { grid-area: lecture; text-align: right; }
+  table[data-round-cards] td[data-cell="lecture"] > div { align-items: flex-start; }
+  table[data-round-cards] td[data-cell="enrolled"] { grid-area: enrolled; }
+  table[data-round-cards] td[data-cell="collected"] { grid-area: collected; background: #f0fdf4; border-radius: 10px; padding: 6px 8px !important; }
+  table[data-round-cards] td[data-cell="remaining"] { grid-area: remaining; background: #fffbeb; border-radius: 10px; padding: 6px 8px !important; }
+  table[data-round-cards] td[data-cell="actions"] { grid-area: actions; border-top: 1px solid #f3f4f6; padding-top: 8px !important; }
+  table[data-round-cards] td[data-cell="actions"] > div { justify-content: flex-start; gap: 6px; }
+  table[data-round-cards] td[data-cell="actions"] button { border: 1px solid #e5e7eb; border-radius: 10px; }
+  table[data-round-cards] td[data-cell="actions"] button svg { width: 16px; height: 16px; }
+  table[data-round-cards] td[data-cell="actions"] button[title]:has(svg)::after { content: attr(title); font-size: 11px; margin-inline-start: 4px; white-space: nowrap; }
+  table[data-round-cards] td[data-cell="actions"] button[title]:has(svg) { width: auto !important; padding: 0 10px; }
+  table[data-round-cards] > tbody > tr:not([data-round-row]) > td { display: block; width: 100%; }
+}
+
+/* Cards of their own on a phone (2 Dec 2026): a table marked data-cards="…" draws each row as a card, its cells placed by name (data-cell) with their caption
+   (data-cap) above the value — the orders and the customer problems, where the automatic «label: value» stack made a card a screen tall. */
+@media (max-width: 767px) {
+  table[data-cards] { min-width: 0 !important; display: block; }
+  table[data-cards] > thead { display: none; }
+  table[data-cards] > tbody { display: block; }
+  table[data-cards] > tbody > tr { display: block; }
+  table[data-cards] > tbody > tr[data-card-row] {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0 0 10px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 16px;
+  }
+  table[data-cards] > tbody > tr[data-card-row] > td { display: block; padding: 0 !important; border: 0 !important; max-width: none !important; min-width: 0 !important; text-align: right !important; white-space: normal !important; }
+  table[data-cards] > tbody > tr[data-card-row] > td[data-cap]:not([data-cap=""])::before { content: attr(data-cap); display: block; font-size: 11px; font-weight: 700; color: #9ca3af; margin-bottom: 2px; }
+  table[data-cards] > tbody > tr[data-card-row] > td[data-cell="actions"] { grid-column: 1 / -1; border-top: 1px solid #f3f4f6 !important; padding-top: 8px !important; }
+  table[data-cards] > tbody > tr[data-card-row] > td[data-cell="actions"] > * { justify-content: flex-start !important; flex-wrap: wrap; }
+  table[data-cards] > tbody > tr:not([data-card-row]) > td { display: block; }
+
+  table[data-cards="orders"] > tbody > tr[data-card-row] { grid-template-areas: "client amount" "for for" "kind method" "branch who" "date status" "transfer transfer" "ref ref" "actions actions"; }
+  table[data-cards="orders"] td[data-cell="client"] { grid-area: client; }
+  table[data-cards="orders"] td[data-cell="amount"] { grid-area: amount; }
+  table[data-cards="orders"] td[data-cell="amount"] { font-size: 15px; }
+  table[data-cards="orders"] td[data-cell="for"] { grid-area: for; }
+  table[data-cards="orders"] td[data-cell="kind"] { grid-area: kind; }
+  table[data-cards="orders"] td[data-cell="method"] { grid-area: method; }
+  table[data-cards="orders"] td[data-cell="branch"] { grid-area: branch; }
+  table[data-cards="orders"] td[data-cell="who"] { grid-area: who; }
+  table[data-cards="orders"] td[data-cell="date"] { grid-area: date; }
+  table[data-cards="orders"] td[data-cell="status"] { grid-area: status; }
+  table[data-cards="orders"] td[data-cell="transfer"] { grid-area: transfer; }
+  table[data-cards="orders"] td[data-cell="ref"] { grid-area: ref; font-size: 10px; }
+  table[data-cards="orders"] td[data-cell="ref"]::before { display: none !important; }
+  table[data-cards="orders"] td[data-cell="actions"] { grid-area: actions; }
+
+  table[data-cards="tickets"] > tbody > tr[data-card-row] { grid-template-areas: "issue issue" "client owner" "status since" "actions actions"; }
+  table[data-cards="tickets"] td[data-cell="issue"] { grid-area: issue; border-right-width: 4px !important; padding-right: 8px !important; }
+  table[data-cards="tickets"] td[data-cell="issue"]::before { display: none !important; }
+  table[data-cards="tickets"] td[data-cell="client"] { grid-area: client; }
+  table[data-cards="tickets"] td[data-cell="owner"] { grid-area: owner; }
+  table[data-cards="tickets"] td[data-cell="status"] { grid-area: status; }
+  table[data-cards="tickets"] td[data-cell="since"] { grid-area: since; }
+  table[data-cards="tickets"] td[data-cell="actions"] { grid-area: actions; }
+}

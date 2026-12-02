@@ -85,6 +85,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const [owners, setOwners] = useState<[string, string][]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [search, setSearch] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(query.trim()), 400);
     return () => window.clearTimeout(timer);
@@ -395,6 +396,11 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
           <input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو التليفون أو الكود أو النص"
             className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-9 pl-3 text-xs outline-none focus:ring-2 focus:ring-indigo-200" />
         </div>
+        {/* On a phone the filters fold under one button, so the problems come first (2 Dec 2026). */}
+        <button type="button" onClick={() => setFiltersOpen(open => !open)} className="md:hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600">
+          الفلاتر {filtersOpen ? '▲' : '▼'}
+        </button>
+        <div className={`${filtersOpen ? 'flex' : 'hidden'} w-full flex-wrap items-center gap-2 md:contents`}>
         <select value={sourceFilter} onChange={event => narrow(() => setSourceFilter(event.target.value as typeof sourceFilter))} className={selectCls} aria-label="المصدر">
           <option value="all">كل المصادر</option>
           <option value="ticket">تذاكر</option>
@@ -421,6 +427,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
             <option value="all">كل الأقسام</option>
           </select>
         )}
+        </div>
       </div>
 
       {items.length === 0 ? (
@@ -430,7 +437,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full text-xs">
+          <table className="w-full text-xs" data-no-stack data-cards="tickets">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="px-3 py-2 text-right font-bold">المشكلة</th>
@@ -443,9 +450,9 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
             </thead>
             <tbody>
               {items.map(item => (
-                <tr key={`${item.source}-${item.id}`} onClick={() => void openDetail(item)}
+                <tr data-card-row key={`${item.source}-${item.id}`} onClick={() => void openDetail(item)}
                   className={`cursor-pointer border-t border-slate-100 align-top hover:bg-indigo-50/40 ${isOverdue(item) ? 'bg-rose-50/40' : item.origin === 'staff' ? 'bg-amber-50/30' : ''}`}>
-                  <td className={`max-w-[320px] border-r-4 px-3 py-2 ${item.origin === 'staff' ? 'border-r-amber-400' : 'border-r-sky-400'}`}>
+                  <td data-cell="issue" data-cap="المشكلة" className={`max-w-[320px] border-r-4 px-3 py-2 ${item.origin === 'staff' ? 'border-r-amber-400' : 'border-r-sky-400'}`}>
                     <div className="flex flex-wrap items-center gap-1">
                       <OriginBadge origin={item.origin} raisedBy={item.raisedBy} />
                       {item.source === 'contact' ? <Mail size={12} className="text-indigo-500" /> : <Ticket size={12} className="text-slate-400" />}
@@ -461,7 +468,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                     {item.detail && <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">{item.detail}</p>}
                     {item.resolution && <p className="mt-0.5 line-clamp-2 text-[11px] font-bold text-emerald-700">الحل: {item.resolution}</p>}
                   </td>
-                  <td className="px-3 py-2">
+                  <td data-cell="client" data-cap="العميل" className="px-3 py-2">
                     <div className="whitespace-nowrap font-bold text-slate-800">{item.person}</div>
                     {item.phone && <div className="text-right text-[11px] font-bold text-slate-600" dir="ltr">{phoneShown(item.phone)}</div>}
                     {item.clientCode && <div className="text-[10px] text-slate-400">{item.clientCode}</div>}
@@ -472,15 +479,15 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                     </div>
                     {item.raisedBy && item.origin !== 'staff' && <div className="whitespace-nowrap text-[10px] text-slate-500">رفعها: <b>{item.raisedBy}</b></div>}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-slate-600">{item.assigneeName || <span className="text-slate-300">—</span>}</td>
-                  <td className="px-3 py-2">
+                  <td data-cell="owner" data-cap="المسئول" className="whitespace-nowrap px-3 py-2 text-slate-600">{item.assigneeName || <span className="text-slate-300">—</span>}</td>
+                  <td data-cell="status" data-cap="الحالة" className="px-3 py-2">
                     <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${STATUS_META[item.status].cls}`}>{STATUS_META[item.status].label}</span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2">
+                  <td data-cell="since" data-cap="من امتى" className="whitespace-nowrap px-3 py-2">
                     <div className="text-[11px] text-slate-500">{fmtDate(item.createdAt)}</div>
                     {isWaiting(item) && <div className={`text-[10px] font-bold ${isOverdue(item) ? 'text-rose-600' : 'text-amber-600'}`}>{waitedFor(item)}</div>}
                   </td>
-                  <td className="px-3 py-2">{rowActions(item)}</td>
+                  <td data-cell="actions" data-cap="" className="px-3 py-2">{rowActions(item)}</td>
                 </tr>
               ))}
             </tbody>

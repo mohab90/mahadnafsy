@@ -8,11 +8,11 @@ import React from 'react';
  */
 export type SupportBranchQueue = '' | 'CENTRAL' | 'DAQQI' | 'TAGAMOA';
 
+// The Tagamoa branch is stopped (the owner, 26 Nov 2026): it has no queue to read.
 const TABS: Array<{ value: SupportBranchQueue; label: string }> = [
   { value: '', label: 'كل الفروع' },
   { value: 'CENTRAL', label: 'المركزي (أونلاين)' },
   { value: 'DAQQI', label: 'فرع الدقي' },
-  { value: 'TAGAMOA', label: 'فرع التجمع' },
 ];
 
 export function SupportBranchTabs({ value, onChange }: { value: SupportBranchQueue; onChange: (value: SupportBranchQueue) => void }) {

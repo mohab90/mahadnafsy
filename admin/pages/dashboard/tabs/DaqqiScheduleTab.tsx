@@ -73,6 +73,7 @@ interface Props {
 }
 const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateRound, requirePaymentApproval, onRoundUpdate, onRoundCreate, createRoundRef, branchFilter }) => {
   const navigate = useNavigate();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const {
     courses, bundles, therapists, staffMembers, updateSubscriber, addSubscriber, recordSubscriberPayment, reloadSubscribers,
     daqqiRounds: ctxRounds, addDaqqiRound: ctxAddDaqqiRound, updateDaqqiRound: ctxUpdateDaqqiRound,
@@ -432,8 +433,11 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
         </div>
       ) : daqqiView === 'table' ? (
         <>
-          {/* Filters */}
-          <div className="flex flex-wrap gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5">
+          {/* Filters: on a phone they fold under one button, so the rounds are the first thing on the screen. */}
+          <button type="button" onClick={() => setFiltersOpen(open => !open)} className="md:hidden flex w-full items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-bold text-gray-700">
+            <span>الفلاتر{hasDaqqiFilters ? ' (متفعّلة)' : ''}</span><span>{filtersOpen ? '▲' : '▼'}</span>
+          </button>
+          <div className={`${filtersOpen ? 'grid' : 'hidden'} grid-cols-2 gap-2 md:flex md:flex-wrap bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5`}>
             <select value={daqqiFilterCourse} onChange={e => setDaqqiFilterCourse(e.target.value)} className="border border-gray-200 rounded-lg px-2 py-1.5 text-xs min-w-[130px]">
               <option value="">كل الكورسات</option>
               {courses.map(c => <option key={c.id} value={c.id}>{c.titleAr || c.title}</option>)}
@@ -483,7 +487,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
               do the lecturer and the reception. «المحصّل» and «المتبقي» stay
               apart, as asked on 30 Sep. Only a screen under 1,280px, too narrow for eleven, still scrolls. */}
           <div className="overflow-x-auto rounded-xl border border-gray-200 xl:overflow-x-visible">
-            <table className="w-full table-fixed text-sm min-w-[1100px] xl:min-w-0" data-table-id="daqqi-schedule">
+            <table className="w-full table-fixed text-sm min-w-[1100px] xl:min-w-0" data-table-id="daqqi-schedule" data-no-stack data-round-cards>
               <colgroup>
                 {/* The course is the wide column; the actions are small icons, so theirs is narrow (16 Nov 2026, the owner). */}
                 <col className="w-[4%]" /><col className="w-[22%]" /><col className="w-[9%]" /><col className="w-[5%]" /><col className="w-[10%]" /><col className="w-[8%]" />
