@@ -99,11 +99,13 @@ test('the Dokki desk cannot open or seat into a Tagamoa round', { skip }, async 
   assert.equal(create.statusCode, 403);
 });
 
-test('seating a client in a Tagamoa round makes them a Tagamoa client', { skip }, async () => {
+// A round seats only a client of its own branch (2 Dec 2026, B1): seating no longer moves a client to the round's branch.
+test('a client of another branch is not seated in a Tagamoa round, and keeps their branch', { skip }, async () => {
   const seat = await call('post', `${ROUNDS}/:roundId/attendees`, { params: { roundId: 'rd-tg-1' }, body: { subscriberId: 'sub-tg-1' }, staff: TAGAMOA_DESK });
-  assert.equal(seat.statusCode, 200, JSON.stringify(seat.body));
-  const [[sub]] = await pool.query("SELECT branch, branch_id FROM subscribers WHERE id='sub-tg-1' AND tenant_id=?", [TENANT]);
-  assert.deepEqual([sub.branch, sub.branch_id], ['TAGAMOA', 'branch-tagamoa']);
+  assert.equal(seat.statusCode, 409, JSON.stringify(seat.body));
+  assert.equal(seat.body.code, 'SEAT_REFUSED');
+  const [[sub]] = await pool.query("SELECT branch FROM subscribers WHERE id='sub-tg-1' AND tenant_id=?", [TENANT]);
+  assert.notEqual(sub.branch, 'TAGAMOA');
 });
 
 test('a hall booked at Dokki is still free at Tagamoa', { skip }, async () => {

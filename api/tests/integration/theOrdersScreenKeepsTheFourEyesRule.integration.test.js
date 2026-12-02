@@ -19,14 +19,21 @@ const COURSE = 'co-fe-1';
 let pool; let app; let first; let second; let collection;
 
 const one = async (sql, params) => (await pool.query(sql, params))[0][0];
+// Each order is for a course of its own: a payment is held to what is left on its course (lib/orderPaymentConfirmation.js), and the first one pays this one in full.
 async function order(id, amount, withProof) {
+  const course = id === 'ord-fe-big' ? COURSE : `${COURSE}-${id}`;
+  if (course !== COURSE) {
+    await pool.query(
+      `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp)
+       VALUES (?, ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 60000)`, [course, T]);
+  }
   await pool.query(
     `INSERT INTO orders (id, tenant_id, type, item_id, item_title, amount, currency, payment_method, customer_name, status, subscriber_id, course_id, staff_id, created_at)
-     VALUES (?, ?, 'course', ?, 'كورس', ?, 'EGP', 'cash', 'عميلة', 'pending', 'sub-fe-1', ?, 'st-fe-rep', UTC_TIMESTAMP())`, [id, T, COURSE, amount, COURSE]);
+     VALUES (?, ?, 'course', ?, 'كورس', ?, 'EGP', 'cash', 'عميلة', 'pending', 'sub-fe-1', ?, 'st-fe-rep', UTC_TIMESTAMP())`, [id, T, course, amount, course]);
   if (withProof) {
     await pool.query(
       `INSERT INTO payment_proofs (id, tenant_id, order_id, subscriber_id, course_id, item_type, amount, currency, payment_method, status, second_review_required, risk_level)
-       VALUES (?, ?, ?, 'sub-fe-1', ?, 'course', ?, 'EGP', 'instapay', 'PENDING', ?, ?)`, [`pp-${id}`, T, id, COURSE, amount, amount >= 50000 ? 1 : 0, amount >= 50000 ? 'high' : 'standard']);
+       VALUES (?, ?, ?, 'sub-fe-1', ?, 'course', ?, 'EGP', 'instapay', 'PENDING', ?, ?)`, [`pp-${id}`, T, id, course, amount, amount >= 50000 ? 1 : 0, amount >= 50000 ? 'high' : 'standard']);
   }
 }
 const confirm = (session, id) => app.call('POST', `/api/admin/orders/${id}/confirm-payment`, { session, body: {} });
