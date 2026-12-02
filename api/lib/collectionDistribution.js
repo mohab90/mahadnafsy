@@ -150,7 +150,7 @@ async function collectionStaff(db, tenantId) {
        LEFT JOIN (SELECT assigned_cs_id, MAX(assigned_cs_at) AS last_at FROM subscribers
                    WHERE tenant_id=? AND deleted_at IS NULL GROUP BY assigned_cs_id) got
          ON got.assigned_cs_id = st.id
-      WHERE st.tenant_id=? AND UPPER(st.role)='COLLECTION' AND st.is_active=1 AND st.deleted_at IS NULL
+      WHERE st.tenant_id=? AND UPPER(st.role)='COLLECTION' AND st.is_active=1 AND st.is_test=0 AND st.deleted_at IS NULL
       ORDER BY got.last_at IS NOT NULL, got.last_at, st.name`,
     [tenantId, tenantId]);
   return rows;
@@ -177,7 +177,8 @@ async function pickCollectionOfficer(db, tenantId, { market = 'local', branch = 
   const config = await loadCollectionConfig(db, tenantId);
   if (config.newClientOfficerId) {
     const [[officer]] = await db.query(
-      "SELECT id, name FROM staff WHERE id=? AND tenant_id=? AND is_active=1 AND deleted_at IS NULL LIMIT 1",
+      // Never a test account (staff.is_test, 2 Dec 2026): with the one set here switched off or marked, the rotation takes the client.
+      "SELECT id, name FROM staff WHERE id=? AND tenant_id=? AND is_active=1 AND is_test=0 AND deleted_at IS NULL LIMIT 1",
       [config.newClientOfficerId, tenantId]);
     if (officer) return { id: officer.id, name: officer.name };
   }

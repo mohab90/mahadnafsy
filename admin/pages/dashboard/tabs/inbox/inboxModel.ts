@@ -34,6 +34,8 @@ export type InboxItem = {
   escalated: boolean;
   /** The refund request this problem was handed to, once «تحويل لاسترداد» was used. */
   refundRequestId?: string;
+  /** Where the refund it became stands: PENDING / HANDLING while the money has not gone back. */
+  refundStatus?: string;
   /** «مهم جدا» or «متكررة» — what the administration was told it is. */
   escalationKind?: string;
   replies: number;

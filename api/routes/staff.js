@@ -355,7 +355,7 @@ router.get('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermissi
     // to it, and their own row, which is theirs wherever it sits.
     const branch = staffBranchScope(req);
     const [rows] = await pool.query(
-      `SELECT s.id,s.firebase_uid,s.name,s.email,s.phone,s.role,s.is_active,s.image,
+      `SELECT s.id,s.firebase_uid,s.name,s.email,s.phone,s.role,s.is_active,s.is_test,s.image,
               s.specialization,s.joined_at,s.created_at,s.notes,s.commission_rate,s.permissions_json,s.data_scope,
               s.monthly_target,s.monthly_target_type,s.monthly_leads_target,s.monthly_bonus,
               s.national_id,s.address,s.hr_notes,s.department_id,d.name AS department_name,
@@ -383,6 +383,8 @@ router.get('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermissi
       phone: canViewSensitive ? (r.phone || '') : '',
       role: (r.role || 'other').toLowerCase(),
       status: r.is_active ? 'active' : 'inactive',
+      // A test account (migration 465): left out of routing, the executor lists and the staff reports.
+      isTest: Number(r.is_test) === 1,
       image: r.image || null,
       specialization: r.specialization || null,
       joinedAt: r.joined_at || r.created_at || null,

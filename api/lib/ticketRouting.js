@@ -61,6 +61,12 @@ const DEPARTMENT_ROLES = Object.freeze({
   hr:          ['hr', 'manager'],
 });
 
+// With nobody of the team on duty, who takes it instead of leaving it with no owner (2 Dec 2026 live test: no active accountant, and a refund problem sat
+// unassigned). Only after the team: they are not in the turn.
+const FALLBACK_ROLES = Object.freeze({
+  accounting: ['admin', 'manager'],
+});
+
 const DEPARTMENT_LABEL = Object.freeze({
   support: 'الدعم الفني', collection: 'التحصيل', accounting: 'الحسابات',
   sales: 'المبيعات', instruction: 'التدريب', management: 'الإدارة', daqqi: 'الدقي', tagamoa: 'التجمع',
@@ -148,7 +154,7 @@ async function pickAssignee(pool, tenantId, department, { today = cairoToday(), 
                WHERE t.tenant_id=s.tenant_id AND t.assigned_to=s.id
                  AND t.deleted_at IS NULL AND t.status IN ('open','in_progress')) AS load_count
        FROM staff s
-      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL
+      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND s.is_test=0
         AND ${who.sql}
         AND NOT EXISTS (SELECT 1 FROM leaves lv
                          WHERE lv.tenant_id=s.tenant_id AND lv.staff_id=s.id AND lv.status='APPROVED'
@@ -159,6 +165,10 @@ async function pickAssignee(pool, tenantId, department, { today = cairoToday(), 
     [tenantId, ...who.params, ...HOURLY_LEAVE_TYPES, today, today]
   );
   const pick = rows.find(row => hasPermission(row, 'manage_inbox') && (!accept || accept(row)));
+  if (!pick && !staffClause && FALLBACK_ROLES[department]) {
+    const fallback = FALLBACK_ROLES[department];
+    return pickAssignee(pool, tenantId, department, { today, accept, staffClause: { sql: `LOWER(TRIM(s.role)) IN (${fallback.map(() => '?').join(',')})`, params: fallback } });
+  }
   return pick ? { id: pick.id, name: pick.name } : null;
 }
 

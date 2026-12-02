@@ -65,6 +65,10 @@ const ADMINISTRATION_TYPES = Object.freeze([
   'system', 'alert', 'delivery_failed',
 ]);
 
+// What needs someone now — money going back, a problem escalated, a message that did not reach the client, a system warning — read first, counted apart:
+// the owner's bell held 1,147 unread of every kind (2 Dec 2026), and the few that mattered were under the rest.
+const URGENT_TYPES = Object.freeze(['refund', 'escalation_critical', 'escalation_repeated', 'warning', 'alert', 'delivery_failed']);
+
 /** The owner's and the admin's accounts: the ones that hold everything and so need a list of what they are told. */
 const isAdministration = staff => FULL_ACCESS_ROLES.includes(String(staff?.role || '').toLowerCase());
 
@@ -77,4 +81,4 @@ const visibleBroadcastTypes = staff => (isAdministration(staff)
   ? [...ADMINISTRATION_TYPES]
   : Object.entries(TYPE_AUDIENCE).filter(([, audience]) => inAudience(staff, audience)).map(([type]) => type));
 
-module.exports = { TYPE_AUDIENCE, ADMINISTRATION_TYPES, isAdministration, inAudience, visibleBroadcastTypes };
+module.exports = { TYPE_AUDIENCE, ADMINISTRATION_TYPES, URGENT_TYPES, isAdministration, inAudience, visibleBroadcastTypes };

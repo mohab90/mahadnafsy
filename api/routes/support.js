@@ -43,6 +43,9 @@ const CLOSED_STATUSES = ['resolved', 'closed'];
 const OPEN_STATUSES = ['open', 'in_progress'];
 const { escapeHtml } = require('../lib/html');
 const { scalarFields } = require('../lib/inputFields');
+
+/** A ticket's code: T and the first eight characters of its id (migration 464 coded the tickets before the same way). */
+const ticketCodeOf = id => `T${String(id).slice(0, 8).toUpperCase()}`;
 const hashCsatToken = token => createHash('sha256').update(String(token || '')).digest('hex');
 const TEXT_LIMITS = Object.freeze({ subject: 500, body: 20000, reason: 1000 });
 const VALID_PRIORITIES = new Set(['urgent', 'high', 'medium', 'low']);
@@ -214,11 +217,12 @@ async function createRoutedTicket(conn, {
   const id = uuidv4();
   await conn.query(
     `INSERT INTO support_tickets
-       (id, tenant_id, subscriber_id, subscriber_email, subscriber_name, subject, body,
+       (id, tenant_id, ticket_code, subscriber_id, subscriber_email, subscriber_name, subject, body,
         status, priority, category, department, channel, source_type, source_id,
         assigned_to, sla_due_at, created_by_id, created_by_name, branch, branch_id, raised_by_staff)
-     VALUES (?,?,?,?,?,?,?, 'open', ?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [id, tenantId, subscriberId || null, email || null, name || null, subject, body,
+     VALUES (?,?,?,?,?,?,?,?, 'open', ?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    // Every ticket has a code from its first moment (2 Dec 2026: none ever had one, so a refund converted from it showed none — migration 464 codes the old ones).
+    [id, tenantId, ticketCodeOf(id), subscriberId || null, email || null, name || null, subject, body,
      prio, cat, dept, channel || 'system', sourceType || null, sourceId || null,
      assignee?.id || null, slaDue, raisedBy?.id || null, raisedBy?.name || null,
      ticketBranch ? String(normalizedTicketBranch || ticketBranch).toUpperCase().slice(0, 16) : null,
@@ -436,6 +440,8 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
                 t.category, t.department, t.channel, t.assigned_to, t.sla_due_at,
                 t.first_response_at, t.escalated_at, t.escalation_kind, t.root_cause, t.next_contact_at, t.created_at, t.resolved_at,
                 LEFT(t.body, 400) AS body, t.resolution_note, t.subscriber_id, t.refund_request_id,
+                -- The refund it became, and where that stands: a ticket closed into a refund still waiting is not a problem solved (2 Dec 2026).
+                (SELECT rr.status FROM refund_requests rr WHERE rr.id = t.refund_request_id AND rr.tenant_id = t.tenant_id) AS refund_status,
                 sb.phone AS subscriber_phone, sb.client_code,
                 IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS origin,
                 s.name AS assignee_name,
@@ -562,7 +568,7 @@ router.post('/api/admin/tickets/:id/convert-to-refund', requireAuth, requireAdmi
       // The history rides on the refund (unless an older request for the same payment was reused and already has one).
       await conn.query(
         'UPDATE refund_requests SET ticket_id=?, ticket_code=?, ticket_history=? WHERE id=? AND tenant_id=? AND ticket_id IS NULL',
-        [ticket.id, ticket.ticket_code || null, history, refundId, req.tenantId]);
+        [ticket.id, ticket.ticket_code || ticketCodeOf(ticket.id), history, refundId, req.tenantId]);
       await conn.query(
         `UPDATE support_tickets SET status='closed', closed_reason=?, refund_request_id=?, resolved_at=COALESCE(resolved_at, NOW()), updated_at=NOW()
           WHERE id=? AND tenant_id=?`, ['اتحوّلت لطلب استرداد', refundId, ticket.id, req.tenantId]);
@@ -1706,8 +1712,34 @@ async function autoResolveSweep() {
   } catch (e) { logger.warn('[cs/autoResolveSweep]', e.message); }
 }
 
+// «مشكلة مفتوحة من 29 يوم ومحدش شافها» (2 Dec 2026 live test). The sweep above sees only a ticket nobody has
+// answered yet; one that had a first reply and then sat — or never had an SLA — stayed open for weeks with no
+// one told. A problem still open STALE_DAYS after it came in is escalated once (escalated_at is the guard), and
+// the administration gets it as an urgent «🚨 مهم جدا» on the bell. Nothing about the ticket's owner changes.
+const STALE_DAYS = 7;
+async function staleSweep(db = pool) {
+  const [rows] = await db.query(
+    `SELECT id, tenant_id, subject, subscriber_name, subscriber_email, DATEDIFF(NOW(), created_at) AS days
+       FROM support_tickets
+      WHERE deleted_at IS NULL AND status IN ('open','in_progress') AND escalated_at IS NULL
+        AND created_at < NOW() - INTERVAL ? DAY
+      ORDER BY created_at ASC LIMIT 200`, [STALE_DAYS]);
+  let escalated = 0;
+  for (const t of rows) {
+    const [result] = await db.query(
+      "UPDATE support_tickets SET priority='urgent', escalation_kind='critical', escalated_at=NOW(), updated_at=NOW() WHERE id=? AND tenant_id=? AND escalated_at IS NULL",
+      [t.id, t.tenant_id]);
+    if (!result.affectedRows) continue;
+    escalated += 1;
+    await logTicketEvent(db, { tenantId: t.tenant_id, ticketId: t.id, type: 'escalated', actorName: 'النظام', to: 'الإدارة', detail: `تصعيد تلقائي — مفتوحة من ${t.days} يوم` });
+    await createNotification('escalation_critical', `🚨 مهم جدا — مشكلة مفتوحة من ${t.days} يوم`,
+      `${t.subscriber_name || t.subscriber_email || 'عميل'}: ${t.subject || 'تذكرة'}`, { ticketId: t.id, days: Number(t.days) }, t.tenant_id, null).catch(() => {});
+  }
+  return { escalated };
+}
+
 function scheduleSlaSweep() {
-  const iv = setInterval(() => { slaSweep().catch(() => {}); autoResolveSweep().catch(() => {}); }, 10 * 60 * 1000); // every 10 min
+  const iv = setInterval(() => { slaSweep().catch(() => {}); autoResolveSweep().catch(() => {}); staleSweep().catch(error => logger.warn('[cs/staleSweep]', error.message)); }, 10 * 60 * 1000); // every 10 min
   if (iv.unref) iv.unref();
   return iv;
 }
@@ -1717,5 +1749,6 @@ module.exports.createRoutedTicket = createRoutedTicket;
 module.exports.ticketScope = ticketScope;
 module.exports.canAccessTicket = canAccessTicket;
 module.exports.autoResolveSweep = autoResolveSweep;
+module.exports.staleSweep = staleSweep;
 // Started by lib/routeJobs.js in the process that owns the jobs, not on require.
 module.exports.scheduleSlaSweep = scheduleSlaSweep;

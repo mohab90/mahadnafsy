@@ -19,6 +19,8 @@ export type NotifRow = {
   data_json?: string | null;
   read_at: string | null;
   created_at: string;
+  /** What needs someone now (api lib/notificationAudience.js URGENT_TYPES): the server sends it first. */
+  urgent?: boolean;
 };
 
 type Severity = 'critical' | 'repeated' | 'important' | 'followup' | 'normal';
@@ -308,6 +310,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center gap-2">
                               <span className={`text-sm truncate ${row.read_at ? 'font-semibold text-gray-700' : 'font-extrabold text-gray-900'}`}>{row.title}</span>
+                              {row.urgent && !row.read_at && <span className="shrink-0 rounded bg-rose-600 px-1.5 text-[10px] font-bold text-white">عاجل</span>}
                               {!row.read_at && <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />}
                             </span>
                             <span className={`block text-xs text-gray-600 mt-0.5 whitespace-pre-wrap ${isOpen ? '' : 'line-clamp-2'}`}>{deliveryReasonInWords(row.message)}</span>

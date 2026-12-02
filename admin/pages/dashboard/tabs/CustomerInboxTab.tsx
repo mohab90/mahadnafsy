@@ -34,6 +34,13 @@ import { InternalCasePanel } from './inbox/InternalCasePanel';
 // «تذاكر الدعم» screen read the same tickets a second time; it is gone, and its
 // links open this page.
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
+// A ticket closed into a refund says whether the money went back yet — closed is not solved while the refund waits.
+const refundBadge = (status?: string) => {
+  const s = String(status || '').toUpperCase();
+  if (s === 'APPROVED' || s === 'REFUNDED') return 'اتحوّلت لاسترداد — الفلوس رجعت';
+  if (s === 'REJECTED') return 'اتحوّلت لاسترداد — اترفض';
+  return 'اتحوّلت لاسترداد — لسه معلّق';
+};
 const btn = 'inline-flex items-center gap-0.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold disabled:opacity-50';
 
 export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
@@ -463,7 +470,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                       <span className={`text-[10px] font-bold ${PRIORITY_META[item.priority]?.cls || ''}`}>{PRIORITY_META[item.priority]?.label || item.priority}</span>
                       {item.escalated && <span className={`text-[10px] font-bold ${item.escalationKind === 'repeated' ? 'text-violet-700' : item.escalationKind === 'critical' ? 'text-red-700' : 'text-purple-600'}`}>{item.escalationKind === 'repeated' ? '🔁 مصعّدة — متكررة' : item.escalationKind === 'critical' ? '🚨 مصعّدة — مهم جدا' : '⚠ مصعّدة'}</span>}
                       {item.replies > 0 && <span className="text-[10px] text-slate-400">{item.replies} رد</span>}
-                      {item.refundRequestId && <span className="rounded bg-rose-50 px-1.5 text-[10px] font-bold text-rose-700">اتحوّلت لاسترداد</span>}
+                      {item.refundRequestId && <span className="rounded bg-rose-50 px-1.5 text-[10px] font-bold text-rose-700">{refundBadge(item.refundStatus)}</span>}
                     </div>
                     {item.detail && <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">{item.detail}</p>}
                     {item.resolution && <p className="mt-0.5 line-clamp-2 text-[11px] font-bold text-emerald-700">الحل: {item.resolution}</p>}

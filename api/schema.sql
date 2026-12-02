@@ -5361,6 +5361,7 @@ CREATE TABLE `staff` (
   `specialization` varchar(255) DEFAULT NULL,
   `joined_at` datetime NOT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `is_test` tinyint(1) NOT NULL DEFAULT 0,
   `notes` text DEFAULT NULL,
   `commission_rate` decimal(5,2) DEFAULT NULL,
   `base_salary` decimal(12,2) DEFAULT NULL,

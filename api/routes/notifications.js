@@ -6,7 +6,7 @@ const router = express.Router();
 const { pool } = require('../lib/db');
 const { ensureNotificationsTable } = require('../lib/notification');
 const { requireAuth, requireAdminOrStaff, requirePermission, requirePermissionOrOwnRows } = require('../middleware/auth');
-const { visibleBroadcastTypes, TYPE_AUDIENCE, ADMINISTRATION_TYPES, isAdministration } = require('../lib/notificationAudience');
+const { visibleBroadcastTypes, TYPE_AUDIENCE, ADMINISTRATION_TYPES, URGENT_TYPES, isAdministration } = require('../lib/notificationAudience');
 const { PHYSICAL_BRANCH_KEYS, boundBranch } = require('../lib/physicalBranches');
 
 const viewerKey = req => req.staffRecord?.id
@@ -56,27 +56,38 @@ router.get('/api/admin/notifications', requireAuth, requireAdminOrStaff, require
   try {
     await ensureNotificationsTable();
     const visibility = visibilitySql(req);
+    // ?urgent=1: only what needs someone now (lib/notificationAudience.js URGENT_TYPES). The urgent come first either way.
+    const urgentOnly = String(req.query.urgent || '') === '1';
+    const urgentSql = urgentOnly ? ` AND n.type IN (${URGENT_TYPES.map(() => '?').join(',')})` : '';
+    const urgentParams = urgentOnly ? [...URGENT_TYPES] : [];
     const [rows] = await pool.query(
-      `SELECT n.id, n.type, n.title, n.message, n.data_json,
+      `SELECT n.id, n.type, n.title, n.message, n.data_json, (n.type IN (${URGENT_TYPES.map(() => '?').join(',')})) AS urgent,
               COALESCE(r.read_at, n.read_at) AS read_at, n.created_at
          FROM notifications n
          LEFT JOIN notification_reads r
            ON r.notification_id=n.id AND r.tenant_id=n.tenant_id AND r.viewer_key=?
-        WHERE n.tenant_id=?${WINDOW_SQL}${visibility.sql}
-        ORDER BY n.created_at DESC LIMIT 100`,
-      [viewerKey(req), req.tenantId, ...visibility.params]
+        WHERE n.tenant_id=?${WINDOW_SQL}${visibility.sql}${urgentSql}
+        ORDER BY (COALESCE(r.read_at, n.read_at) IS NULL AND n.type IN (${URGENT_TYPES.map(() => '?').join(',')})) DESC, n.created_at DESC LIMIT 100`,
+      [...URGENT_TYPES, viewerKey(req), req.tenantId, ...visibility.params, ...urgentParams, ...URGENT_TYPES]
     );
     // Counted over everything the viewer can see, not the 100 rows sent: the
     // badge read «99» for anyone with more unread than fit on the list.
-    const [[{ unread }]] = await pool.query(
-      `SELECT COUNT(*) AS unread
+    // And the digest: the unread by kind, so a long list reads as «12 دفعات، 3 استرداد» instead of a number.
+    const [digest] = await pool.query(
+      `SELECT n.type, COUNT(*) AS unread
          FROM notifications n
          LEFT JOIN notification_reads r
            ON r.notification_id=n.id AND r.tenant_id=n.tenant_id AND r.viewer_key=?
-        WHERE n.tenant_id=?${WINDOW_SQL}${visibility.sql} AND r.read_at IS NULL AND n.read_at IS NULL`,
+        WHERE n.tenant_id=?${WINDOW_SQL}${visibility.sql} AND r.read_at IS NULL AND n.read_at IS NULL
+        GROUP BY n.type ORDER BY unread DESC`,
       [viewerKey(req), req.tenantId, ...visibility.params]
     );
-    res.json({ rows, unread: Number(unread) || 0 });
+    const unread = digest.reduce((sum, row) => sum + (Number(row.unread) || 0), 0);
+    const urgentUnread = digest.filter(row => URGENT_TYPES.includes(row.type)).reduce((sum, row) => sum + (Number(row.unread) || 0), 0);
+    res.json({
+      rows: rows.map(row => ({ ...row, urgent: Number(row.urgent) === 1 })), unread, urgentUnread,
+      digest: digest.map(row => ({ type: row.type, unread: Number(row.unread) || 0, urgent: URGENT_TYPES.includes(row.type) })),
+    });
   } catch (e) {
     logger.error('[route]', e.message);
     res.status(500).json({ error: 'Internal server error' });

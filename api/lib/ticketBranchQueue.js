@@ -69,7 +69,7 @@ async function routeToBranch(conn, { tenantId, branch }) {
   const clause = branchStaffClause(branch);
   const [staff] = await conn.query(
     `SELECT s.id, s.name, s.role, s.permissions_json, s.data_scope, s.branch_id
-       FROM staff s WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND ${clause.sql}`,
+       FROM staff s WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND s.is_test=0 AND ${clause.sql}`,
     [tenantId, ...clause.params]
   );
   const { hasPermission } = require('../constants/permissions');

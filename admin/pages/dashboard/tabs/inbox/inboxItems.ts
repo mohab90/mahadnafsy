@@ -33,6 +33,7 @@ export function inboxItemsOf(tickets: any[], contacts: any[]): InboxItem[] {
       escalated: !!row.escalated_at,
       escalationKind: row.escalation_kind || '',
       refundRequestId: row.refund_request_id || '',
+      refundStatus: row.refund_status || '',
       replies: Number(row.reply_count || 0),
       resolution: row.resolution_note || '',
       createdAt: row.created_at,

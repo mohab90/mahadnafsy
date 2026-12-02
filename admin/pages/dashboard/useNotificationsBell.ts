@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import { useVisibleInterval } from '../../../shared/useVisibleInterval';
 
-export type NotifRow = { id: string; type: string; title: string; message: string; data_json?: string | null; read_at: string | null; created_at: string };
+import type { NotifRow } from './NotificationsBell';
+export type { NotifRow };
 
 /**
  * In-app notifications bell: 60s polling while the tab is in front, for
