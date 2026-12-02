@@ -47,9 +47,14 @@ const UnderTheMenu: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 
 /** Requires the user to be logged-in staff or admin. Otherwise shows Auth. */
 const StaffRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { authUser, isAdmin, staffMembers } = useSiteData();
+  const { authUser, isAdmin, staffMembers, logout } = useSiteData();
   // Show spinner while auth resolves (cookie-based auth — no localStorage check needed)
   const [allowed, setAllowed] = React.useState<boolean | null>(null);
+  // «لما باجي اعمل تسجيل دخول بتفضل الصفحه تعمل ريفريش» (2 Dec 2026): a signed-in account the check could not confirm (the server busy, the session closed
+  // elsewhere) was shown the login form again, and signing in once more changed nothing this gate re-checks on — the form came back and back. It now says
+  // what happened and asks again on a press; only someone not signed in is shown the form.
+  const [attempt, setAttempt] = React.useState(0);
+  const [definite, setDefinite] = React.useState(false);
 
   // The identity this gate re-checks on: "loading" until auth resolves, then the
   // uid, then "guest". Extracted from the dependency array so it can be checked
@@ -78,7 +83,7 @@ const StaffRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           return;
         } catch (error) {
           // A definite «not staff» (403) is the answer, not a hiccup to retry.
-          if (error instanceof Error && error.message === 'Not a staff member') { if (!cancelled) setAllowed(false); return; }
+          if (error instanceof Error && error.message === 'Not a staff member') { if (!cancelled) { setDefinite(true); setAllowed(false); } return; }
           // The list may have loaded by now.
           if (staffMembers.some(s => s.email.toLowerCase() === (authUser.email || '').toLowerCase())) { if (!cancelled) setAllowed(true); return; }
           if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
@@ -94,12 +99,25 @@ const StaffRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     // context. Adding staffMembers here caused a confirmed re-run loop — the
     // effect's own /staff/me call feeds the list it would then depend on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authGateKey, isAdmin]);
+  }, [authGateKey, isAdmin, attempt]);
 
   if (allowed === null) return <PageSpinner />;
-  return allowed
-    ? <>{children}</>
-    : <Suspense fallback={<PageSpinner />}><Auth /></Suspense>;
+  if (allowed) return <>{children}</>;
+  if (authUser) {
+    return (
+      <div dir="rtl" className="flex min-h-screen items-center justify-center bg-gray-50 p-4">
+        <div className="w-full max-w-sm space-y-3 rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm">
+          <p className="text-base font-bold text-gray-800">{definite ? 'الحساب ده مش حساب موظف' : 'مقدرناش نتأكد من حسابك دلوقتي'}</p>
+          <p className="text-sm text-gray-500">{definite
+            ? `${authUser.email || ''} مسجّل كعميل مش كموظف. لو ده غلط كلّم الإدارة.`
+            : 'ممكن الجلسة اتقفلت من مكان تاني أو السيرفر مشغول لحظة. اضغط «حاول تاني»، ولو فضلت كده سجّل خروج وادخل من جديد.'}</p>
+          {!definite && <button type="button" onClick={() => { setAllowed(null); setAttempt(value => value + 1); }} className="w-full rounded-xl bg-red-600 py-2 text-sm font-bold text-white">حاول تاني</button>}
+          <button type="button" onClick={() => { logout(); setDefinite(false); setAllowed(false); }} className="w-full rounded-xl border border-gray-200 py-2 text-sm font-bold text-gray-700">تسجيل خروج</button>
+        </div>
+      </div>
+    );
+  }
+  return <Suspense fallback={<PageSpinner />}><Auth /></Suspense>;
 };
 
 /**

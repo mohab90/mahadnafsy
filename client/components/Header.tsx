@@ -12,7 +12,8 @@ const Header: React.FC = () => {
   // Signing in should return you to the page you were reading, not the
   // home page. Checkout already passed this; nothing else did.
   const location = useLocation();
-  const loginHref = `/auth?redirect=${encodeURIComponent(location.pathname + location.search)}`;
+  // From the login page itself there is nowhere to come back to.
+  const loginHref = /^\/(auth|login)(\/|$)/.test(location.pathname) ? '/auth' : `/auth?redirect=${encodeURIComponent(location.pathname + location.search)}`;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const navigate = useNavigate();
 

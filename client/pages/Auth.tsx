@@ -95,7 +95,9 @@ const Auth: React.FC = () => {
   // thing), would otherwise turn this into an open redirect.
   const queryParams = new URLSearchParams(window.location.search);
   const redirectParam = queryParams.get('redirect') || '';
-  const safeRedirect = /^\/[^/\\]/.test(redirectParam) ? redirectParam : '';
+  // The login page itself is no place to go back to: «دخول» pressed on it sent ?redirect=/auth, and signing in landed on the login page again —
+  // it looked like a refresh that never let anyone in (2 Dec 2026).
+  const safeRedirect = /^\/[^/\\]/.test(redirectParam) && !/^\/(auth|login)(?:[/?#]|$)/.test(redirectParam) ? redirectParam : '';
   const referralCode = rememberedReferral((queryParams.get('ref') || '').trim().toUpperCase().slice(0, 32));
   // Without a page to go back to, a signed-in customer lands on their own
   // courses, not the home page they would then have to find them from.
