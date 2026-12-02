@@ -4800,6 +4800,7 @@ CREATE TABLE `refund_requests` (
   `ticket_id` varchar(36) DEFAULT NULL,
   `ticket_code` varchar(20) DEFAULT NULL,
   `ticket_history` mediumtext DEFAULT NULL,
+  `created_by` varchar(100) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_subscriber` (`subscriber_id`),
   KEY `idx_status` (`status`),

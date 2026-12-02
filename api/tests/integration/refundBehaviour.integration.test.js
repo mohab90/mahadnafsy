@@ -26,7 +26,7 @@ const { startApp, signInStaff, ensureTenant } = require('./support/http');
 
 const T = 'tenant-refund-it';
 const BOX = 'خزنة الدقي - كاش';
-let pool; let app; let admin;
+let pool; let app; let admin; let filer;
 
 async function seed() {
   await ensureTenant(pool, T);
@@ -69,7 +69,7 @@ const one = async (sql, params) => (await pool.query(sql, params))[0][0];
 // 24 Nov 2026: an approval names the box the money leaves from.
 async function fileAndDecide(paymentId, amount, decision = { status: 'APPROVED', box: BOX }) {
   const filed = await app.call('POST', '/api/admin/refund-requests/by-admin', {
-    session: admin, body: { subscriber_id: 'sub-rf', payment_id: paymentId, amount, currency: 'EGP', reason: 'طلب العميلة' },
+    session: filer, body: { subscriber_id: 'sub-rf', payment_id: paymentId, amount, currency: 'EGP', reason: 'طلب العميلة' },
   });
   if (filed.status !== 200) return { filed, decided: null };
   const decided = await app.call('PUT', `/api/admin/finance/refunds/${filed.body.id}`, { session: admin, body: decision });
@@ -82,6 +82,8 @@ before(async () => {
   await seed();
   app = await startApp(pool);
   admin = await signInStaff(pool, app, { tenantId: T, id: 'st-rf-admin', role: 'ADMIN', name: 'مدير الاسترداد' });
+  // Whoever opens a request does not approve it (REFUND_SELF_APPROVAL, 2 Dec 2026): customer service opens them here.
+  filer = await signInStaff(pool, app, { tenantId: T, id: 'st-rf-support', role: 'SUPPORT', name: 'خدمة العملاء' });
 });
 
 after(async () => {
@@ -164,7 +166,7 @@ test('refunds are decided at one address: the old duplicate approval route is go
 
 test('two people approving the same request at once refund it once', { skip }, async () => {
   const filed = await app.call('POST', '/api/admin/refund-requests/by-admin', {
-    session: admin, body: { subscriber_id: 'sub-rf', payment_id: 'pay-rf-3', amount: 100, currency: 'EGP', reason: 'مرتين' },
+    session: filer, body: { subscriber_id: 'sub-rf', payment_id: 'pay-rf-3', amount: 100, currency: 'EGP', reason: 'مرتين' },
   });
   assert.equal(filed.status, 200, filed.text);
   const both = await Promise.all([1, 2].map(() =>

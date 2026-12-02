@@ -706,9 +706,10 @@ async function createRefundByAdmin(req, res) {
     // manager never saw a request for one of their own clients.
     const id = uuidv4();
     await pool.query(
-      'INSERT INTO refund_requests (id, tenant_id, branch_id, subscriber_id, payment_id, amount, currency, reason, refund_method, status, course_item) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      // created_by: whoever opens it does not approve it (lib/hrLimits.js actorIdOf; finance/refunds.js).
+      'INSERT INTO refund_requests (id, tenant_id, branch_id, subscriber_id, payment_id, amount, currency, reason, refund_method, status, course_item, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
       [id, tenantId, subInTenant.branch_id || null, subscriber_id, payment_id || null, requestedAmount, refundCurrency,
-        String(reason).substring(0, 1000), refund_method || null, 'PENDING', item]
+        String(reason).substring(0, 1000), refund_method || null, 'PENDING', item, require('../lib/hrLimits').actorIdOf(req)]
     );
     await pool.query(
       'INSERT INTO activity_logs (id, tenant_id, action, entity, entity_id, label, actor) VALUES (?,?,?,?,?,?,?)',

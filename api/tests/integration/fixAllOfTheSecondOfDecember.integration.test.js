@@ -191,3 +191,19 @@ test('a salary has a ceiling and a second approver; an advance is held to a mont
   assert.deepEqual([row.status, row.approved_by], ['CANCELLED', 'st-fa-admin2'], 'who approved it is kept');
   assert.equal((await decide(admin2, 'APPROVED')).status, 409, 'a cancelled advance stays cancelled');
 });
+
+// B5 — live: one person opened a refund request and approved it.
+test('whoever opened a refund request does not approve it; someone else does', { skip }, async () => {
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, payment_type, payment_method, status, date, branch, branch_id)
+     VALUES ('pay-fa-sod', ?, 'sub-fa-1', 500, 'EGP', 'OTHER', 'كاش', 'paid', CURDATE(), 'ONLINE_EGYPT', 'branch-online-egypt')`, [T]);
+  const opened = await app.call('POST', '/api/admin/refund-requests/by-admin', {
+    session: accountant, body: { subscriber_id: 'sub-fa-1', payment_id: 'pay-fa-sod', amount: 100, currency: 'EGP', reason: 'طلب' },
+  });
+  assert.equal(opened.status, 200, opened.text);
+  const own = await app.call('PUT', `/api/admin/finance/refunds/${opened.body.id}`, { session: accountant, body: { status: 'APPROVED', box: 'كاش' } });
+  assert.equal(own.status, 403, own.text);
+  assert.equal(own.body.code, 'REFUND_SELF_APPROVAL');
+  const other = await app.call('PUT', `/api/admin/finance/refunds/${opened.body.id}`, { session: admin, body: { status: 'APPROVED', box: 'كاش' } });
+  assert.notEqual(other.body?.code, 'REFUND_SELF_APPROVAL', other.text);
+});
