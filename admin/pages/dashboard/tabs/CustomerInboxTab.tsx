@@ -119,7 +119,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
     } finally {
       setLoading(false);
     }
-  }, [notify, department, branchQueue, kind, archived, pageNo, view, sourceFilter, categoryFilter, priorityFilter, ownerFilter, search]);
+  }, [notify, department, branchQueue, kind, archived, pageNo, setPageNo, view, sourceFilter, categoryFilter, priorityFilter, ownerFilter, search]);
   useEffect(() => { loadRemote(); }, [loadRemote]);
 
   const items = useMemo(() => inboxItemsOf(tickets, contacts), [contacts, tickets]);
