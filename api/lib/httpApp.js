@@ -27,6 +27,7 @@ const { cleanupMemoryPresence } = require('./onlineUsers');
 const { flushPresence } = require('./staffPresence');
 const { isDraining } = require('./processLifecycle');
 const { instanceGuard: whatsappWebInstanceGuard } = require('./whatsappWeb');
+const { speakArabic } = require('./arabicErrors');
 
 const eventLoopDelay = monitorEventLoopDelay({ resolution: 20 });
 eventLoopDelay.enable();
@@ -331,6 +332,9 @@ function createHttpApp({ pool, brandAssetRoot }) {
   // The reps' linked WhatsApp lives in one process (lib/whatsappWeb.js waWebMode).
   app.use('/api/staff/whatsapp-web', whatsappWebInstanceGuard);
   const auditWrites = createAdminAuditMiddleware({ pool, uuidv4, publishRealtimeEvent });
+  // Staff read every refusal in Arabic (lib/arabicErrors.js).
+  app.use('/api/admin', speakArabic);
+  app.use('/api/staff', speakArabic);
   app.use('/api/admin', auditWrites);
   app.use('/api/staff', auditWrites);
   app.use('/api/admin', adminLimiter);

@@ -206,7 +206,8 @@ async function apiFetchInner<T>(path: string, options: RequestInit = {}, auth = 
       if (res.status === 403 && b.code === 'MFA_REQUIRED') codeSessionIsOver();
       // The account is not a working employee's any more (api/middleware/auth.js): the panel closes with a message, and nothing in it goes on asking.
       if (res.status === 403 && b.code === 'STAFF_REQUIRED') window.dispatchEvent(new Event(ACCOUNT_STOPPED_EVENT));
-      throw new Error(res.status === 403 ? arabicRefusal(b.error) : (b.error || `HTTP ${res.status}`));
+      // The server's code goes with the words, which are Arabic now (api/lib/arabicErrors.js): a screen that decides by the refusal reads the code.
+      throw Object.assign(new Error(res.status === 403 ? arabicRefusal(b.error) : (b.error || `HTTP ${res.status}`)), { status: res.status, code: b.code, english: b.error_en });
     }
     return res.json() as Promise<T>;
   } catch (err: unknown) {

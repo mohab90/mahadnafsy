@@ -59,7 +59,7 @@ test('the online manager sees the transfers that arrived and can add one', () =>
 test('a refused permission reads in Arabic with what it is called, not «Permission denied: manage_financial»', () => {
   const api = mysqlapiSource();
   assert.match(api, /function arabicRefusal\(message: unknown\): string/);
-  assert.match(api, /throw new Error\(res\.status === 403 \? arabicRefusal\(b\.error\)/);
+  assert.match(api, /throw Object\.assign\(new Error\(res\.status === 403 \? arabicRefusal\(b\.error\)/);
 });
 
 test('a new certificate carries the client\'s nationality and the client keeps it', () => {
