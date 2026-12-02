@@ -36,11 +36,13 @@ function salaryCeilingRefusal(figures) {
   return { error: `إجمالي المرتب الشهري (${gross.toLocaleString('en-US')}) أكبر من الحد (${SALARY_MONTHLY_CEILING.toLocaleString('en-US')}) — راجع الرقم.`, code: 'SALARY_ABOVE_CEILING' };
 }
 
+const { sqlCairoToday } = require('./dates');
+
 /** The employee's approved monthly gross today, or null when there is no approved structure. */
 async function approvedMonthlySalary(db, { tenantId, staffId }) {
   const [[row]] = await db.query(
     `SELECT base_salary, housing_allowance, transport_allowance, food_allowance, other_fixed FROM salary_structures
-      WHERE tenant_id=? AND staff_id=? AND status='APPROVED' AND (effective_to IS NULL OR effective_to >= CURDATE())
+      WHERE tenant_id=? AND staff_id=? AND status='APPROVED' AND (effective_to IS NULL OR effective_to >= ${sqlCairoToday()})
       ORDER BY effective_from DESC LIMIT 1`, [tenantId, staffId]);
   return row ? monthlyGross(row) : null;
 }

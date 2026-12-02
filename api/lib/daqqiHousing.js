@@ -45,9 +45,9 @@ async function seatRefusal(conn, { tenantId, round, subscriberId }) {
   const forCourse = `(x.course_id=? OR x.bundle_id IN (SELECT bc.bundle_id FROM bundle_courses bc WHERE bc.tenant_id=x.tenant_id AND bc.course_id=?))`;
   const [[money]] = await conn.query(
     `SELECT
-       (SELECT COUNT(*) FROM payments x WHERE x.tenant_id=? AND x.subscriber_id=? AND x.deleted_at IS NULL AND LOWER(x.status) IN ('paid','pending','confirmed')
+       (SELECT COUNT(*) FROM payments x WHERE x.tenant_id=? AND x.subscriber_id=? AND x.deleted_at IS NULL AND x.status IN ('paid','pending')
           AND x.amount>0 AND ${forCourse}) AS payments,
-       (SELECT COUNT(*) FROM payments x WHERE x.tenant_id=? AND x.subscriber_id=? AND x.deleted_at IS NULL AND LOWER(x.status) IN ('paid','pending','confirmed')
+       (SELECT COUNT(*) FROM payments x WHERE x.tenant_id=? AND x.subscriber_id=? AND x.deleted_at IS NULL AND x.status IN ('paid','pending')
           AND x.amount>0 AND ${forCourse} AND UPPER(COALESCE(x.branch,''))=?) AS at_branch,
        (SELECT COUNT(*) FROM enrollments x WHERE x.tenant_id=? AND x.subscriber_id=? AND x.status='active' AND ${forCourse}) AS enrolled`,
     [tenantId, subscriberId, round.course_id, round.course_id,

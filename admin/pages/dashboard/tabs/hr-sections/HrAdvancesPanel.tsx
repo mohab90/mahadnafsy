@@ -3,6 +3,7 @@ import { refetchShown } from '../../../../lib/refetchShown';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { cairoMonthStart } from '../../../../../shared/cairoDate';
 import PayFromBoxSelect from './PayFromBoxSelect';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Advance = {
@@ -155,7 +156,7 @@ export default function HrAdvancesPanel({
               )}
               {/* An approved advance not paid out yet can be called off (2 Dec 2026). */}
               {!financeMode && advance.status === 'APPROVED' && (
-                <button disabled={busy === advance.id} onClick={() => { if (window.confirm('إلغاء السلفة دي قبل صرفها؟')) void changeStatus(advance, 'CANCELLED'); }}
+                <button disabled={busy === advance.id} onClick={async () => { if (await confirmDialog('إلغاء السلفة دي قبل صرفها؟')) void changeStatus(advance, 'CANCELLED'); }}
                   className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 disabled:opacity-50">إلغاء السلفة</button>
               )}
               {advance.status === 'APPROVED' && canDisburse && (
