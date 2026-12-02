@@ -136,3 +136,14 @@ test('a client with no number learns it wherever it is learned, and one who has 
   assert.equal(await fillClientPhone(pool, { tenantId: T, where: 'id=?', params: ['sub-np'], phone: '01066611067' }), null);
   assert.equal(await fillClientPhone(pool, { tenantId: 'another', where: 'id=?', params: ['sub-np'], phone: '01066611067' }), null);
 });
+test('the e-mail changed on the client is the e-mail of their orders, consultations, tickets and lead; an empty one blanks nothing', { skip }, async () => {
+  const res = await app.call('POST', '/api/admin/subscribers', { session: admin, body: { id: S, email: 'sara.new@example.test', changedFields: ['email'] } });
+  assert.equal(res.status, 200, res.text);
+  for (const [table, key, id, column] of [['orders', 'id', 'ord-one', 'customer_email'], ['consultations', 'id', 'con-one', 'client_email'], ['support_tickets', 'id', 'tk-one', 'subscriber_email'], ['leads', 'id', L, 'email']]) {
+    assert.equal((await one(`SELECT ${column} AS e FROM ${table} WHERE ${key}=?`, [id])).e, 'sara.new@example.test', `${table}.${column}`);
+  }
+  const { followClientIdentity } = require('../../lib/clientIdentityCopies');
+  await pool.query("UPDATE subscribers SET email=NULL WHERE id=?", [S]);
+  await followClientIdentity(pool, { tenantId: T, subscriberId: S, before: { email: 'sara.new@example.test' } });
+  assert.equal((await one("SELECT customer_email AS e FROM orders WHERE id='ord-one'")).e, 'sara.new@example.test');
+});

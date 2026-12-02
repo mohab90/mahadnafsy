@@ -77,3 +77,11 @@ test('the follow-up filter, its count and the daily digest read the same newest 
   const after = await app.call('GET', '/api/staff/subscribers?paged=1&limit=50&view=active&follow=today', { session: admin });
   assert.ok(!after.body.rows.some(r => r.id === 'sub-or'));
 });
+test('an employee renamed is renamed on the payments they took, the messages they wrote and their replies to tickets', { skip }, async () => {
+  await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, status, date, staff_id, staff_name) VALUES ('pay-or-name', ?, 'sub-or', 100, 'EGP', 'paid', NOW(), 'st-rep', 'اسم قديم')", [T]);
+  await pool.query("INSERT INTO staff_messages (id, tenant_id, staff_id, author_staff_id, author_name, direction, body) VALUES ('sm-or', ?, 'st-or', 'st-rep', 'اسم قديم', 'from_staff', 'x')", [T]);
+  const res = await app.call('POST', '/api/admin/staff', { session: admin, body: { id: 'st-rep', name: 'مندوب باسم تالت', email: 'rep.or@example.test', phone: '1011112222', role: 'SALES', isActive: true } });
+  assert.equal(res.status, 200, res.text);
+  assert.equal((await one("SELECT staff_name AS n FROM payments WHERE id='pay-or-name'")).n, 'مندوب باسم تالت');
+  assert.equal((await one("SELECT author_name AS n FROM staff_messages WHERE id='sm-or'")).n, 'مندوب باسم تالت');
+});

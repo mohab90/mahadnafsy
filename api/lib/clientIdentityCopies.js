@@ -10,29 +10,33 @@
  */
 const { matchingSpellings, toIdentity } = require('./phoneNumber');
 
-/** [table, the column that names the client, name column, phone column] — also what tools/sync-client-identity.cjs compares. */
+/** [table, the column that names the client, name column, phone column, e-mail column] — also what tools/sync-client-identity.cjs compares. */
 const COPIES = Object.freeze([
-  ['orders', 'subscriber_id', 'customer_name', 'customer_phone'],
-  ['consultations', 'subscriber_id', 'client_name', 'client_phone'],
-  ['inbox_threads', 'subscriber_id', 'contact_name', null],
-  ['inbox_conversations', 'linked_subscriber_id', 'contact_name', null],
-  ['support_tickets', 'subscriber_id', 'subscriber_name', null],
-  ['daqqi_attendees', 'subscriber_id', 'name', 'phone'],
+  ['orders', 'subscriber_id', 'customer_name', 'customer_phone', 'customer_email'],
+  ['consultations', 'subscriber_id', 'client_name', 'client_phone', 'client_email'],
+  ['inbox_threads', 'subscriber_id', 'contact_name', null, null],
+  ['inbox_conversations', 'linked_subscriber_id', 'contact_name', null, null],
+  ['support_tickets', 'subscriber_id', 'subscriber_name', null, 'subscriber_email'],
+  ['daqqi_attendees', 'subscriber_id', 'name', 'phone', null],
+  ['nps_responses', 'subscriber_id', null, null, 'subscriber_email'],
 ]);
 
 const present = value => String(value ?? '').trim() !== '';
 
 async function followClientIdentity(db, { tenantId, subscriberId, before = {} }) {
-  const [[client]] = await db.query('SELECT id, name, name_ar, phone, lead_id, firebase_uid FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]);
+  const [[client]] = await db.query('SELECT id, name, name_ar, phone, email, lead_id, firebase_uid FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]);
   if (!client || !present(client.name)) return;
   const nameChanged = before.name === undefined || String(before.name ?? '') !== String(client.name);
   const phoneChanged = before.phone === undefined || String(before.phone ?? '') !== String(client.phone ?? '');
-  if (!nameChanged && !phoneChanged) return;
+  // The e-mail too (2 Dec 2026, the linkage tree): an order, a consultation, a ticket kept the one the client had on the day. An empty one never blanks a copy.
+  const emailChanged = present(client.email) && (before.email === undefined || String(before.email ?? '').toLowerCase() !== String(client.email).toLowerCase());
+  if (!nameChanged && !phoneChanged && !emailChanged) return;
 
-  for (const [table, owner, nameColumn, phoneColumn] of COPIES) {
+  for (const [table, owner, nameColumn, phoneColumn, emailColumn] of COPIES) {
     const sets = []; const params = [];
-    if (nameChanged) { sets.push(`${nameColumn}=?`); params.push(client.name); }
+    if (nameChanged && nameColumn) { sets.push(`${nameColumn}=?`); params.push(client.name); }
     if (phoneChanged && phoneColumn && present(client.phone)) { sets.push(`${phoneColumn}=?`); params.push(client.phone); }
+    if (emailChanged && emailColumn) { sets.push(`${emailColumn}=?`); params.push(String(client.email).trim().toLowerCase()); }
     if (!sets.length) continue;
     await db.query(`UPDATE ${table} SET ${sets.join(', ')} WHERE tenant_id=? AND ${owner}=?`, [...params, tenantId, client.id]);
   }
@@ -42,6 +46,7 @@ async function followClientIdentity(db, { tenantId, subscriberId, before = {} })
       await db.query('UPDATE inbox_threads SET contact_name=? WHERE tenant_id=? AND lead_id=?', [client.name, tenantId, client.lead_id]);
     }
     // One number is one lead (uq_leads_tenant_phone): a number another lead holds stays with it, for the duplicates screen.
+    if (emailChanged) await db.query('UPDATE leads SET email=? WHERE id=? AND tenant_id=?', [String(client.email).trim().toLowerCase(), client.lead_id, tenantId]);
     if (phoneChanged && present(client.phone)) {
       const [[holder]] = await db.query('SELECT id FROM leads WHERE tenant_id=? AND phone=? AND id<>? LIMIT 1', [tenantId, client.phone, client.lead_id]);
       if (!holder) await db.query('UPDATE leads SET phone=? WHERE id=? AND tenant_id=?', [client.phone, client.lead_id, tenantId]);

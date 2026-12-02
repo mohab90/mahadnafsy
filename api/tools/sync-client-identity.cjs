@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const TENANT = args.find(arg => !arg.startsWith('--')) || process.env.DEFAULT_TENANT_ID || 'tenant-default';
 const APPLY = args.includes('--apply');
 const CHECKS = [
-  ...COPIES.map(([table, owner, name]) => [table, `${table} x ON x.${owner} COLLATE utf8mb4_unicode_ci = s.id COLLATE utf8mb4_unicode_ci AND x.tenant_id COLLATE utf8mb4_unicode_ci = s.tenant_id COLLATE utf8mb4_unicode_ci`, `x.${name}`]),
+  ...COPIES.filter(([, , name]) => name).map(([table, owner, name]) => [table, `${table} x ON x.${owner} COLLATE utf8mb4_unicode_ci = s.id COLLATE utf8mb4_unicode_ci AND x.tenant_id COLLATE utf8mb4_unicode_ci = s.tenant_id COLLATE utf8mb4_unicode_ci`, `x.${name}`]),
   ['leads', 'leads x ON x.id = s.lead_id AND x.tenant_id = s.tenant_id', 'x.name'],
   ['users', "users x ON x.id = s.firebase_uid AND x.tenant_id = s.tenant_id AND x.role IN ('user','client','student','customer')", 'x.name'],
 ];
