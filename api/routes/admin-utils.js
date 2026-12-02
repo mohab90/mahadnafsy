@@ -21,6 +21,7 @@ const { weeklyMoney } = require('../lib/weeklySummary');
 const { escapeHtml } = require('../lib/html');
 const { itemTitle, parseItem } = require('../lib/clientCourseActions');
 const { logClientEvent } = require('../lib/clientHistory');
+const { refundRoom } = require('../lib/refunds');
 
 // Timers belong to the central worker. Starting them from a route module made
 // every clustered API process send the same reminders and summaries again.
@@ -564,7 +565,7 @@ router.post('/api/me/refund-request', requireAuth, async (req, res) => {
     if (!reason || !Number.isFinite(requestedAmount) || requestedAmount <= 0) return res.status(400).json({ error: 'reason and a positive amount are required' });
     if (!payment_id) return res.status(400).json({ error: 'payment_id is required' });
     const [[payment]] = await pool.query(
-      "SELECT id, amount, currency, payment_method, source FROM payments WHERE id=? AND subscriber_id=? AND tenant_id=? AND status='paid' AND deleted_at IS NULL LIMIT 1",
+      "SELECT id, subscriber_id, amount, currency, payment_method, source FROM payments WHERE id=? AND subscriber_id=? AND tenant_id=? AND status='paid' AND deleted_at IS NULL LIMIT 1",
       [payment_id, sub.id, tenantId]
     );
     if (!payment) return res.status(404).json({ error: 'Eligible payment not found' });
@@ -573,9 +574,9 @@ router.post('/api/me/refund-request', requireAuth, async (req, res) => {
     // returned, and applyRefundReversal records a part of it as its own
     // negative row. This used to demand the exact amount, which made a partial
     // refund impossible to even ask for.
-    if (requestedAmount - Number(payment.amount || 0) > 0.01) {
-      return res.status(409).json({ error: `مبلغ الاسترداد أكبر من المدفوع (${Number(payment.amount || 0)})` });
-    }
+    // Less what already went back on it: the rule the approval keeps (lib/refunds.js refundRoom).
+    const { refusal } = await refundRoom(pool, tenantId, payment, requestedAmount);
+    if (refusal) return res.status(409).json({ error: refusal });
     if (String(currency).toUpperCase() !== String(payment.currency).toUpperCase()) {
       return res.status(400).json({ error: 'Refund currency must match payment currency' });
     }
@@ -643,18 +644,16 @@ async function createRefundByAdmin(req, res) {
     let payment = null;
     if (payment_id) {
       [[payment]] = await pool.query(
-        `SELECT id, amount, currency, payment_method, source, course_id, bundle_id
+        `SELECT id, subscriber_id, amount, currency, payment_method, source, course_id, bundle_id
            FROM payments
           WHERE id=? AND subscriber_id=? AND tenant_id=? AND status='paid' AND deleted_at IS NULL
           LIMIT 1`,
         [payment_id, subscriber_id, tenantId]
       );
       if (!payment) return res.status(404).json({ error: 'Eligible payment not found' });
-      // Same rule as the customer's own request above: up to the payment, not
-      // exactly it.
-      if (requestedAmount - Number(payment.amount || 0) > 0.01) {
-        return res.status(409).json({ error: `مبلغ الاسترداد أكبر من المدفوع (${Number(payment.amount || 0)})` });
-      }
+      // Same rule as the customer's own request above and as the approval: up to what is still on the payment, not exactly it (lib/refunds.js refundRoom).
+      const { refusal } = await refundRoom(pool, tenantId, payment, requestedAmount);
+      if (refusal) return res.status(409).json({ error: refusal });
       if (String(currency).toUpperCase() !== String(payment.currency).toUpperCase()) {
         return res.status(400).json({ error: 'Refund currency must match payment currency' });
       }

@@ -137,6 +137,23 @@ async function refundedSoFar(conn, tenantId, pay) {
   return Math.round(Math.max(viaLedger, viaRows) * 100) / 100;
 }
 
+/**
+ * What may still go back on a payment, and the refusal for an amount above it — one rule for opening a request (routes/admin-utils.js) and for paying it out
+ * (applyRefundReversal below). 2 Dec 2026 live test: 300 was asked on a 300 payment of which 60 had gone back, and only the approval refused it.
+ * `pay` needs id, subscriber_id and amount.
+ */
+async function refundRoom(conn, tenantId, pay, requested) {
+  const paid = Number(pay.amount) || 0;
+  const already = await refundedSoFar(conn, tenantId, pay);
+  const refundable = Math.round((paid - already) * 100) / 100;
+  const refusal = Number(requested) - refundable > 0.01
+    ? (already > 0.01
+      ? `مبلغ الاسترداد أكبر من المتبقي القابل للاسترداد (${refundable}) — اتسترد ${already} من ${paid} قبل كده`
+      : `مبلغ الاسترداد أكبر من المدفوع (${paid})`)
+    : null;
+  return { paid, already, refundable, refusal };
+}
+
 
 // A commission that has already been PAID cannot be cancelled or scaled — the
 // money has left. The refund used to touch only PENDING and INCLUDED rows, so a
@@ -307,12 +324,9 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
     error.status = 400;
     throw error;
   }
-  const alreadyRefunded = await refundedSoFar(conn, tenantId, pay);
-  const refundable = Math.round((paidAmount - alreadyRefunded) * 100) / 100;
-  if (requestedAmount - refundable > 0.01) {
-    const error = new Error(alreadyRefunded > 0.01
-      ? `مبلغ الاسترداد أكبر من المتبقي القابل للاسترداد (${refundable}) — اتسترد ${alreadyRefunded} من ${paidAmount} قبل كده`
-      : `مبلغ الاسترداد أكبر من المدفوع (${paidAmount})`);
+  const { already: alreadyRefunded, refundable, refusal } = await refundRoom(conn, tenantId, pay, requestedAmount);
+  if (refusal) {
+    const error = new Error(refusal);
     error.status = 409;
     throw error;
   }
@@ -523,7 +537,7 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
 }
 
 module.exports = {
-  applyRefundReversal, applyUnlinkedRefund,
+  applyRefundReversal, applyUnlinkedRefund, refundRoom,
   // Also undone when a payment entered by mistake is voided (lib/paymentCorrections.js).
   clawBackPaidCommission, rejectRetentionBonus, revokeAccessWithoutOtherGrant,
 };
