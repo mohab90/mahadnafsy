@@ -4,7 +4,7 @@
 /**
  * The test accounts left in the system, and the Tagamoa accounts while that branch is stopped (2 Dec 2026 live test). Owner-run, report first.
  *
- *   - a test account («Meta Reviewer TEST (حذف بعد المراجعة)», «اختبار QA - محاضر - يحذف», «QA دور …», «تحصيل جديد») is marked a test account (staff.is_test,
+ *   - a test account («Meta Reviewer TEST (حذف بعد المراجعة)», «اختبار QA - محاضر - يحذف», «QA دور …») is marked a test account (staff.is_test,
  *     migration 465 — routing, the executor lists and the staff reports leave it out) and switched off;
  *   - an active Tagamoa manager or receptionist is switched off (the branch is stopped), not marked a test account;
  *   - what they hold goes to the employee named by --to: the clients they own (sales or customer service), the open leads they are on, their open tickets.
@@ -21,7 +21,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const TEST_NAMES = ['Meta Reviewer TEST (حذف بعد المراجعة)', 'اختبار QA - محاضر - يحذف', 'تحصيل جديد'];
+// «تحصيل جديد» is not here: it held the new clients for the collection manager, and tools/new-clients-wait.cjs empties it (3 Dec 2026).
+const TEST_NAMES = ['Meta Reviewer TEST (حذف بعد المراجعة)', 'اختبار QA - محاضر - يحذف'];
 const TEST_NAME_PREFIXES = ['QA دور'];
 const TEST_EMAILS = ['mmm@mahad.com'];
 const STOPPED_ROLES = ['tagamoa_manager', 'reception_tagamoa'];

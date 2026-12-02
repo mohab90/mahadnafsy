@@ -88,7 +88,9 @@ test('a certificate paid by card is on its account; one its request can no longe
 });
 
 test('the money is the client\'s the order names, not whoever holds the e-mail typed at checkout', { skip }, async () => {
-  await order('ord-op-4', 'COURSE', 'co-op', 1000, { email: 'relative@example.test' });
+  // Its own course: the instalment plan below is on co-op, and a payment is held to what is left on the course.
+  await pool.query("INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('co-op-4', ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 1000)", [T]);
+  await order('ord-op-4', 'COURSE', 'co-op-4', 1000, { email: 'relative@example.test' });
   assert.equal((await confirm('ord-op-4')).subscriber_id, 'sub-op');
 });
 
