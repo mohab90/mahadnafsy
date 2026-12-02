@@ -4,6 +4,8 @@
 const { Router } = require('express');
 const { loadExpenseCategories, mergeByCategoryLabel, expenseCategoryLabel } = require('../../lib/expenseCategories');
 const { paymentEgpSql } = require('../../lib/paymentEgp');
+const { collectedMoney } = require('../../lib/collectedMoney');
+const { sqlCairoWall } = require('../../lib/dates');
 const {
   pool,
   requireAuth,
@@ -52,34 +54,29 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     const prevMonthEnd = prevMonth.endDate;
 
     // ── Revenue snapshots ──────────────────────────────────────────────
-    const revenueForRange = async (start, end = null) => {
-      const endSql = end ? ' AND je.entry_date < ?' : '';
-      const params = end ? [req.tenantId, start, end] : [req.tenantId, start];
-      if (scope.branchId) params.push(scope.branchId);
-      const [[row]] = await pool.query(
-        `SELECT COALESCE(SUM(jel.credit-jel.debit),0) AS v
-           FROM journal_entries je
-           JOIN journal_entry_lines jel ON jel.entry_id=je.id
-          WHERE je.tenant_id=? AND je.entry_date>=?${endSql}${journalScopeSql}
-            AND jel.account_code LIKE '4%'`,
-        params
-      );
-      return row;
-    };
-    const [todayRev, weekRev, monthRev, prevRev] = await Promise.all([
-      revenueForRange(today, addDaysToDateOnly(today, 1)),
-      revenueForRange(weekStart),
-      revenueForRange(monthStart),
-      revenueForRange(prevMonthStart, prevMonthEnd),
+    // The money in less the money back, from the payments register — the reading the boxes and the period statement use (lib/collectedMoney.js), so the same
+    // day shows the same figure everywhere. It was the journal's revenue accounts (2 Dec 2026 live test: the cockpit disagreed with the boxes and went negative
+    // where postings were missing); the journal's own figure is still given, under books, beside it.
+    const moneyBetween = (startDay, endDay) => collectedMoney(pool, {
+      tenantId: req.tenantId, start: cairoDayStartUtc(startDay), end: cairoDayStartUtc(endDay), branchId: scope.branchId || null,
+    });
+    const tomorrow = addDaysToDateOnly(today, 1);
+    const [todayMoney, weekMoney, monthMoney, prevMoney] = await Promise.all([
+      moneyBetween(today, tomorrow), moneyBetween(weekStart, tomorrow), moneyBetween(monthStart, currentMonth.endDate), moneyBetween(prevMonthStart, prevMonthEnd),
     ]);
-
-    // ── Expense this month ─────────────────────────────────────────────
-    const [[monthExp]] = await pool.query(
-      `SELECT COALESCE(SUM(jel.debit-jel.credit),0) AS v
+    const todayRev = { v: todayMoney.net }; const weekRev = { v: weekMoney.net }; const monthRev = { v: monthMoney.net }; const prevRev = { v: prevMoney.net };
+    const [[journalMonth]] = await pool.query(
+      `SELECT COALESCE(SUM(jel.credit-jel.debit),0) AS v
          FROM journal_entries je
          JOIN journal_entry_lines jel ON jel.entry_id=je.id
-        WHERE je.tenant_id=? AND je.entry_date>=?${journalScopeSql} AND jel.account_code LIKE '5%'`,
-      scope.branchId ? [req.tenantId, monthStart, scope.branchId] : [req.tenantId, monthStart]
+        WHERE je.tenant_id=? AND je.entry_date>=? AND je.entry_date<?${journalScopeSql} AND jel.account_code LIKE '4%'`,
+      scope.branchId ? [req.tenantId, monthStart, currentMonth.endDate, scope.branchId] : [req.tenantId, monthStart, currentMonth.endDate]);
+
+    // ── Expense this month — the expenses register, as the statement reads it ──
+    const [[monthExp]] = await pool.query(
+      `SELECT COALESCE(SUM(amount_egp),0) AS v FROM expenses
+        WHERE tenant_id=? AND deleted_at IS NULL AND date>=? AND date<?${expenseScopeSql}`,
+      scope.branchId ? [req.tenantId, monthStartUtc, monthEndUtc, scope.branchId] : [req.tenantId, monthStartUtc, monthEndUtc]
     );
 
     // ── Revenue forecast: project month based on days elapsed ──────────
@@ -87,17 +84,17 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     const daysInMonth = Number(addDaysToDateOnly(currentMonth.endDate, -1).slice(8, 10));
     const forecast = dayOfMonth > 0 ? Math.round((parseFloat(monthRev.v) / dayOfMonth) * daysInMonth) : 0;
 
-    // ── 12-month trend ─────────────────────────────────────────────────
+    // ── 12-month trend — the same register, month by month (Cairo months) ──
+    const trendStartUtc = cairoDayStartUtc(`${addDaysToDateOnly(monthStart, -330).slice(0, 7)}-01`);
     const [trend12] = await pool.query(`
-      SELECT DATE_FORMAT(je.entry_date,'%Y-%m') AS month,
-             COALESCE(SUM(jel.credit-jel.debit),0) AS revenue,
-             COUNT(DISTINCT je.id) AS txn_count
-      FROM journal_entries je
-      JOIN journal_entry_lines jel ON jel.entry_id=je.id
-      WHERE je.tenant_id=? AND je.entry_date>=DATE_SUB(${sqlCairoToday()},INTERVAL 12 MONTH)
-        AND jel.account_code LIKE '4%'${journalScopeSql}
+      SELECT DATE_FORMAT(${sqlCairoWall('p.date')},'%Y-%m') AS month,
+             COALESCE(SUM(${paymentEgpSql('p')}),0) AS revenue,
+             COUNT(*) AS txn_count
+      FROM payments p
+      WHERE p.tenant_id=? AND p.status='paid' AND p.deleted_at IS NULL
+        AND p.date>=? ${paymentAliasScopeSql}
       GROUP BY month ORDER BY month ASC
-    `, scope.branchId ? [req.tenantId, scope.branchId] : [req.tenantId]);
+    `, scope.branchId ? [req.tenantId, trendStartUtc, scope.branchId] : [req.tenantId, trendStartUtc]);
 
     // ── Top 5 courses by revenue this month ───────────────────────────
     const [topCourses] = await pool.query(`
@@ -273,6 +270,7 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
       byMethod: byMethod.map(r => ({ method: r.method, revenue: parseFloat(r.revenue) || 0 })),
       budgets: budgets.map(r => ({ category: expenseCategoryLabel(r.category, categoryList), limit: parseFloat(r.limit_amount) || 0 })),
       books: {
+        journalMonth: parseFloat(journalMonth.v) || 0,
         paymentsMonth: byMethod.reduce((sum, r) => sum + (parseFloat(r.revenue) || 0), 0),
         unpostedCount: Number(unposted.n) || 0,
         unpostedAmount: parseFloat(unposted.v) || 0,

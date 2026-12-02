@@ -55,6 +55,8 @@ before(async () => {
     pay('p-st-2', 'sub-st-2', '2026-09-20 12:00:00', 1500, { branch: 'ONLINE_EGYPT', branch_id: 'branch-online-egypt', payment_method: 'فودافون كاش' }),
     pay('p-st-3', 'sub-st-2', '2026-09-21 12:00:00', 999, { status: 'pending' }),
     pay('p-st-4', 'sub-st-1', '2026-08-10 12:00:00', 2000),
+    // The done refund of 200 is its own negative paid row in the register (lib/refunds.js) — the one place the statement reads it from.
+    pay('p-st-r1', 'sub-st-2', '2026-09-22 11:00:00', -200, { branch: 'ONLINE_EGYPT', branch_id: 'branch-online-egypt', payment_method: 'فودافون كاش' }),
   ];
   for (const row of rows) {
     const cols = Object.keys(row);

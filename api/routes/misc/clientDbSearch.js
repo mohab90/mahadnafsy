@@ -158,11 +158,12 @@ router.get('/api/admin/client-lookup', requireAuth, requireAdminOrStaff, require
            LEFT JOIN staff st ON st.id = l.assigned_sales_id AND st.tenant_id = l.tenant_id
           WHERE l.tenant_id = ? AND l.deleted_at IS NULL
             AND l.merged_into_lead_id IS NULL AND ${leadMatch.sql}
+            AND NOT EXISTS (SELECT 1 FROM subscribers x WHERE x.tenant_id = l.tenant_id AND x.lead_id = l.id AND x.deleted_at IS NULL)
           ORDER BY l.created_at DESC LIMIT ${LOOKUP_PER_KIND}`,
         [...(leadRange.none ? [] : leadRange.params), req.tenantId, ...leadMatch.params]),
     ]);
 
-    // A lead that already became a client is shown once, as the client.
+    // A lead that already became a client is shown once, as the client — a client still waiting for its payment's review too (2 Dec 2026: both showed).
     const rows = [
       ...subscribers.map(s => ({
         kind: 'subscriber', ...typeOf('subscriber', s.branch), id: s.id, clientCode: s.client_code || null, name: s.name, phone: s.phone, email: s.email || null,

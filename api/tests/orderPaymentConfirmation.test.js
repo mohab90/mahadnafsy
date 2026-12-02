@@ -10,6 +10,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { confirmOrderPayment } = require('../lib/orderPaymentConfirmation');
+// What is left on the course is read from the client's whole money (lib/clientMoney.js) — the guard is proved on a real DB
+// (fixAllOfTheSecondOfDecember.integration.test.js, D1); here the client holds nothing yet.
+require('../lib/planFollowsMoney').itemRemaining = async () => null;
 
 function mockConn(responses) {
   const calls = [];
@@ -42,6 +45,8 @@ function mockConn(responses) {
       // The operation number is looked up before the payment is written (lib/transactionReference.js): nobody holds it.
       if (sql.includes('transaction_key')) return [[]];
       // the institute-wide receipt number (lib/receiptNumbers.js stampPaymentNumber): a counter row, locked, then the payment stamped
+      // the confirmed payment the number is stamped on: paid, with no number yet
+      if (sql.includes('SELECT status, income_no, disbursement_no FROM payments')) return [[{ status: 'paid', income_no: null, disbursement_no: null }]];
       if (/receipt_counters/.test(sql)) return /^SELECT last_no/.test(sql.trim()) ? [[{ last_no: 0 }]] : [{}];
       if (/SELECT MAX\(income_no\)|SELECT MAX\(disbursement_no\)|SELECT GREATEST/.test(sql)) return [[{ top: 0 }]];
       if (/^UPDATE payments SET (income_no|disbursement_no)/.test(sql.trim())) return [{}];

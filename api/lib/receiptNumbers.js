@@ -76,7 +76,7 @@ const nextDisbursementNo = (conn, { tenantId }) => nextOf(conn, {
 });
 
 /**
- * Numbers a payment row just inserted, in the caller's open transaction: money in (amount >= 0) takes the next income number, a refund row (negative) the next disbursement number.
+ * Numbers a payment row, in the caller's open transaction, once it is paid: money in (amount >= 0) takes the next income number, a refund row (negative) the next disbursement number.
  * Returns the number. A caller with no transaction (a pool) gets one of its own for the two statements, so the counter row is still locked while the number is taken.
  */
 async function stampPaymentNumber(db, { tenantId, paymentId, amount }) {
@@ -90,6 +90,13 @@ async function stampPaymentNumber(db, { tenantId, paymentId, amount }) {
     } catch (error) { await conn.rollback().catch(() => {}); throw error; } finally { conn.release(); }
   }
   const outgoing = Number(amount) < 0;
+  // Money in is numbered when it is confirmed (2 Dec 2026: a pending payment took a number and a rejected one left a hole in the series). A pending row is numbered by
+  // its approval (routes/core/financepay.js), and a row already numbered keeps its number.
+  const [[row]] = await db.query('SELECT status, income_no, disbursement_no FROM payments WHERE tenant_id = ? AND id = ? FOR UPDATE', [tenantId, paymentId]);
+  if (!row) return null;
+  const kept = outgoing ? row.disbursement_no : row.income_no;
+  if (kept) return kept;
+  if (!outgoing && row.status !== 'paid') return null;
   const number = outgoing ? await nextDisbursementNo(db, { tenantId }) : await nextIncomeNo(db, { tenantId });
   await db.query(`UPDATE payments SET ${outgoing ? 'disbursement_no' : 'income_no'} = ? WHERE tenant_id = ? AND id = ?`, [number, tenantId, paymentId]);
   return number;

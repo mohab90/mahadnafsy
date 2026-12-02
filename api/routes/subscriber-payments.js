@@ -1131,6 +1131,10 @@ async function recordSubscriberPayment(req, res) {
         reason: 'Lead converted after paid subscriber payment', metadata: { subscriberId: subscriber_id, paymentId: id },
       });
     }
+    // Waiting for review (2 Dec 2026): not a sale yet, but no longer «عميل محتمل» — the lead reads «مهتم — حجز» until the payment is confirmed or rejected.
+    if (!isPaid && linkedLeadId) {
+      await markLeadPaymentSent({ tenantId: paymentTenantId, leadId: linkedLeadId, actor: req.user?.email || req.staffRecord?.name || 'payment', requestId: id, db: conn });
+    }
     if (isPaid) {
       await enqueueFinanceEvent({
         tenantId: paymentTenantId, eventType: 'sync_lead_deal_value', refType: 'payment', refId: id,

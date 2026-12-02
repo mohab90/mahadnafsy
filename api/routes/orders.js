@@ -403,7 +403,7 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
     await conn.rollback().catch(() => {});
     // statusCode from the refusals of the order path, status from a closed accounting period (lib/periodLock.js).
     const refused = Number(e.statusCode || e.status);
-    if (refused >= 400 && refused < 500) return res.status(refused).json({ error: e.message, ...(/^(TRANSFER|SECOND_REVIEWER)/.test(e.code || '') ? { code: e.code } : {}) });
+    if (refused >= 400 && refused < 500) return res.status(refused).json({ error: e.message, ...(/^(TRANSFER|SECOND_REVIEWER|AMOUNT_EXCEEDS)/.test(e.code || '') ? { code: e.code } : {}) });
     logger.error('[route]', e.message);
     res.status(500).json({ error: 'Internal server error' });
   } finally {

@@ -20,6 +20,8 @@ function tables({ pay = payment(), req = request(), refundedBefore = 0 } = {}) {
     if (/FROM payments WHERE id = \?/.test(sql)) return pay ? [pay] : [];
     if (/FROM refunds WHERE/.test(sql)) return [{ total: refundedBefore }];
     if (/FROM payments WHERE tenant_id=\? AND subscriber_id=\? AND source='refund'/.test(sql)) return [{ total: 0 }];
+    // the row a number is stamped on (lib/receiptNumbers.js): a refund row is paid out when it is written, and has no number yet
+    if (/SELECT status, income_no, disbursement_no FROM payments/.test(sql)) return [{ status: 'paid', income_no: null, disbursement_no: null }];
     if (/FROM accounting_periods/.test(sql)) return [];
     if (/FROM finance_document_sequences/.test(sql)) return [{ next_number: 2 }];
     if (/FROM tenant_chart_of_accounts/.test(sql)) return ['1100', '4100', '4900'].map(code => ({ code, is_active: 1 }));

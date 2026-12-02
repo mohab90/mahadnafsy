@@ -5,7 +5,7 @@
 // same-length period before it:
 //
 //   collected      paid payments, in EGP (payments.amount_egp)
-//   − refunds      approved or done in the period, in EGP
+//   − refunds      the refund rows of the register in the period, in EGP
 //   − expenses     the expenses register (expenses.amount_egp)
 //   = operating result
 //   − owed to the team, not yet paid: commissions and booking bonuses still
@@ -26,6 +26,7 @@ const { addDaysToDateOnly, cairoDayBoundsUtc, sqlCairoWall } = require('./dates'
 const { loadOutstandingBalances } = require('./outstandingBalances');
 const { loadExpenseCategories, mergeByCategoryLabel } = require('./expenseCategories');
 const { paymentEgpSql } = require('./paymentEgp');
+const { collectedMoney } = require('./collectedMoney');
 
 const num = value => Math.round((Number(value) || 0) * 100) / 100;
 
@@ -65,28 +66,11 @@ const ranked = rows => rows
 async function periodTotals(db, { tenantId, from, to, scope, rates }) {
   const [start, end] = cairoDayBoundsUtc(from, to);
   const b = scope?.branchId || null;
-  const pay = b ? ' AND p.branch_id=?' : '';
   const args = extra => (b ? [tenantId, start, end, b, ...extra] : [tenantId, start, end, ...extra]);
 
-  const [[money]] = await db.query(
-    `SELECT COALESCE(SUM(${paymentEgpSql('p')}),0) AS collected, COUNT(*) AS cnt, COUNT(DISTINCT p.subscriber_id) AS clients
-       FROM payments p
-      WHERE p.tenant_id=? AND p.date>=? AND p.date<? AND p.status='paid' AND p.deleted_at IS NULL${pay}`,
-    args([]));
-
-  // A refund is in the refund's own currency; the payment it reverses carries
-  // the rate it was taken at.
-  const [[refund]] = await db.query(
-    `SELECT COALESCE(SUM(r.amount * CASE
-                WHEN r.currency IS NULL OR r.currency='EGP' THEN 1
-                WHEN p.currency=r.currency AND p.fx_rate_to_egp>0 THEN p.fx_rate_to_egp
-                WHEN r.currency='SAR' THEN ? WHEN r.currency='USD' THEN ? ELSE 0 END),0) AS v,
-            COUNT(*) AS cnt
-       FROM refunds r
-       LEFT JOIN payments p ON p.id=r.payment_id AND p.tenant_id=r.tenant_id AND p.deleted_at IS NULL
-      WHERE r.tenant_id=? AND r.status IN ('approved','done')
-        AND COALESCE(r.resolved_at, r.created_at)>=? AND COALESCE(r.resolved_at, r.created_at)<?${pay}`,
-    [rates.SAR || 0, rates.USD || 0, ...args([])]);
+  // Money in and money back, from the one reading the cockpit and the boxes use (lib/collectedMoney.js). Read from the refunds table as well, every refund
+  // was taken off twice — once inside the net of the register and once more on its own line — and a refund whose row had been voided still counted (2 Dec 2026).
+  const money = await collectedMoney(db, { tenantId, start, end, branchId: b });
 
   const [[expense]] = await db.query(
     `SELECT COALESCE(SUM(amount_egp),0) AS v, COUNT(*) AS cnt FROM expenses
@@ -111,18 +95,17 @@ async function periodTotals(db, { tenantId, from, to, scope, rates }) {
     fees = row;
   }
 
-  const collected = num(money.collected);
-  const refunds = num(refund.v);
+  const { collected, refunds } = money;
   const expenses = num(expense.v);
   const teamPending = num(Number(commission.pending) + Number(fees.pending));
   const operating = num(collected - refunds - expenses);
   return {
     collected,
-    payments: Number(money.cnt) || 0,
-    payingClients: Number(money.clients) || 0,
-    averageTicket: money.cnt ? num(collected / Number(money.cnt)) : 0,
+    payments: money.payments,
+    payingClients: money.payingClients,
+    averageTicket: money.payments ? num(collected / money.payments) : 0,
     refunds,
-    refundsCount: Number(refund.cnt) || 0,
+    refundsCount: money.refundsCount,
     expenses,
     expensesCount: Number(expense.cnt) || 0,
     operating,
@@ -139,7 +122,8 @@ async function buildFinanceStatement(db, { tenantId, from, to, scope = null, rat
   const b = scope?.branchId || null;
   const pay = b ? ' AND p.branch_id=?' : '';
   const base = b ? [tenantId, start, end, b] : [tenantId, start, end];
-  const paidIn = `p.tenant_id=? AND p.date>=? AND p.date<? AND p.status='paid' AND p.deleted_at IS NULL${pay}`;
+  // Money in only, so where it came from adds up to «collected»; the refund rows are the refunds line (periodTotals).
+  const paidIn = `p.tenant_id=? AND p.date>=? AND p.date<? AND p.status='paid' AND p.amount >= 0 AND p.deleted_at IS NULL${pay}`;
 
   const [current, previous] = await Promise.all([
     periodTotals(db, { tenantId, from, to, scope, rates }),

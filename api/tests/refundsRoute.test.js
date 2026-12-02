@@ -164,9 +164,14 @@ test('blaming a colleague needs the colleague to be staff of the tenant; an empt
   assert.match(statements(/blamed_staff_id=NULL/)[0].sql, /blame_note=NULL/);
 
   h.calls.length = 0;
-  h.state.answer = () => ({ affectedRows: 0 });
+  h.state.answer = sql => (/SELECT status FROM refund_requests/.test(sql) ? [] : { affectedRows: 0 });
   assert.equal((await run(router, 'DELETE', ONE, { as: 'owner', params: { id: 'nope' }, harness: h })).status, 404);
-  h.state.answer = () => undefined;
+  // An approved refund is money that went back: it is not deleted (2 Dec 2026).
+  h.state.answer = sql => (/SELECT status FROM refund_requests/.test(sql) ? [{ status: 'APPROVED' }] : { affectedRows: 1 });
+  const kept = await run(router, 'DELETE', ONE, { as: 'owner', params: { id: 'rf-1' }, harness: h });
+  assert.equal(kept.status, 409);
+  assert.equal(kept.body.code, 'REFUND_APPROVED_KEPT');
+  h.state.answer = sql => (/SELECT status FROM refund_requests/.test(sql) ? [{ status: 'PENDING' }] : { affectedRows: 1 });
   assert.equal((await run(router, 'DELETE', ONE, { as: 'owner', params: { id: 'rf-1' }, harness: h })).status, 200);
   const archived = statements(/SET deleted_at=NOW\(\)/).at(-1);
   assert.deepEqual(archived.params, ['rf-1', TENANT]);

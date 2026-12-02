@@ -12,7 +12,7 @@ const { logPaymentAudit, postPaymentJournal } = require('../../lib/finance');
 const { ensureFreshFx, fxStaleError } = require('../../lib/fxRefresh');
 const { recordPaymentCompensation } = require('../../lib/paymentCompensation');
 const { assertWritable } = require('../../lib/periodLock');
-const { convertLeadOfPayment } = require('../../lib/leadState');
+const { archiveClientOfRejectedBooking, convertLeadOfPayment } = require('../../lib/leadState');
 const { enqueueFinanceEvent } = require('../../lib/financeOutbox');
 const { applyCertificatePayment } = require('../../lib/certificatePayments');
 const { grantCourseEntitlement } = require('../../lib/entitlements');
@@ -27,8 +27,9 @@ const { writeAuditEvent } = require('../../lib/auditTrail');
 const { getTenantSetting, setTenantSetting } = require('../../lib/tenantSettings');
 const { groupAccounts, loadAccounts, mergeAccounts } = require('../../lib/transferAccounts');
 const { mustLinkTransfer, confirmRefusal, TRANSFER_REQUIRED } = require('../../lib/paymentApprovalPolicy');
-const { itemRemaining, planFollowsMoney } = require('../../lib/planFollowsMoney');
+const { itemRemaining, itemRoom, planFollowsMoney } = require('../../lib/planFollowsMoney');
 const { dateOnlyInTimeZone } = require('../../lib/dates');
+const { stampPaymentNumber } = require('../../lib/receiptNumbers');
 
 // This is the only manual status transition endpoint for an existing payment.
 // Refunds are deliberately handled by the refund workflow because they require
@@ -159,6 +160,13 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
     const planItem = becomingPaid && payment.subscriber_id && isItemPaymentType(payment.payment_type) && (payment.course_id || payment.bundle_id)
       ? { tenantId, subscriberId: payment.subscriber_id, courseId: payment.course_id || null, bundleId: payment.bundle_id || null } : null;
     const planBefore = planItem ? await itemRemaining(conn, planItem) : null;
+    // Confirmed money is held to the price like booked money (2 Dec 2026: the booking guard counts collected money only, so two pending payments could each fit and
+    // together pass it). What is already paid on the item leaves this much room; a payment above it is not confirmed.
+    const room = planBefore && planBefore.currency === String(payment.currency || 'EGP').toUpperCase() ? itemRoom({ before: planBefore }) : null;
+    if (room != null && Number(payment.amount) - room > 0.005) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(409).json({ error: `الدفعة (${Number(payment.amount)}) أكبر من الباقي على العميل في الكورس ده (${room} ${planBefore.currency}) — صحّح المبلغ الأول.`, code: 'AMOUNT_EXCEEDS_REMAINING', remaining: room });
+    }
     await conn.query(
       `UPDATE payments
        SET status=?, payment_method=?, note=CASE WHEN ?='' THEN note
@@ -168,6 +176,8 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
         String(rejectionReason || reviewNote || ''), String(rejectionReason || reviewNote || ''), id, tenantId]
     );
 
+    // Confirmed: it takes its income number now, not when it was recorded (lib/receiptNumbers.js).
+    if (becomingPaid) await stampPaymentNumber(conn, { tenantId, paymentId: id, amount: payment.amount });
     if (planItem) {
       await planFollowsMoney(conn, {
         ...planItem, before: planBefore,
@@ -278,6 +288,9 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
       }, conn);
     }
 
+    // A booking whose only payment is rejected made no client: the lead is the one record again (lib/leadState.js).
+    const backToLead = status === 'failed' && payment.subscriber_id
+      ? await archiveClientOfRejectedBooking({ tenantId, subscriberId: payment.subscriber_id, paymentId: id, actor, db: conn }) : null;
     // The payment's own order: its id, or the transaction it carries, in this tenant. Not filtered by branch (15 Nov 2026): an order recorded under another branch's id
     // than its payment's stayed «pending» in the orders page under a payment that was paid.
     await conn.query(
@@ -329,7 +342,7 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
         rejectedBy: req.staffRecord?.id, rejectedByName: req.staffRecord?.name || signerName(req),
       });
     }
-    res.json({ ok: true, id, status });
+    res.json({ ok: true, id, status, ...(backToLead ? { backToLead } : {}) });
   } catch (error) {
     if (transactionStarted) await conn.rollback().catch(() => {});
     logger.error('[patch-payment]', error.message);

@@ -330,6 +330,14 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
     error.status = 409;
     throw error;
   }
+  // The item's instalment plans follow the money that went back (2 Dec 2026 live test: a plan of 1,000 on a course owing 1,010). Read before the refund is written, brought to
+  // what is left after it — the instalments the money paid open again, and no plan asks for more than the item still owes (lib/planFollowsMoney.js).
+  const plans = require('./planFollowsMoney');
+  const planItem = pay.subscriber_id && (pay.course_id || pay.bundle_id) && require('./agreedPrice').isItemPaymentType(pay.payment_type)
+    ? { tenantId, subscriberId: pay.subscriber_id, courseId: pay.course_id || null, bundleId: pay.bundle_id || null } : null;
+  const planBefore = planItem ? await plans.itemRemaining(conn, planItem) : null;
+  const followPlans = amount => (planItem
+    ? plans.planFollowsMoney(conn, { ...planItem, before: planBefore, voided: { id: pay.id, amount, currency: pay.currency || 'EGP' } }) : null);
   // After any earlier refund this is a partial one whatever its size: the full
   // path rewrites the payment as 'refunded' and reverses all of it, which would
   // count the part that already went back a second time.
@@ -416,6 +424,7 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
     }
 
     await syncLeadDealValue(conn, pay.subscriber_id, tenantId);
+    await followPlans(refundedAmount);
     return {
       paymentId: pay.id, refundPaymentId: refundId, partial: true,
       refunded: refundedAmount, remaining: Math.round((refundable - refundedAmount) * 100) / 100,
@@ -533,6 +542,7 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
     );
   }
 
+  await followPlans(requestedAmount);
   return { journalId, orderUpdated: orderUpdateResult.affectedRows > 0 };
 }
 

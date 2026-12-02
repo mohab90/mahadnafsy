@@ -429,10 +429,16 @@ router.post('/api/admin/finance/refunds/:id/mark-refunded', requireAuth, require
 // Archive, not erase: a money decision keeps its trail.
 router.delete('/api/admin/finance/refunds/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
+    // An approved refund is money that went back (2 Dec 2026 live test: one was deleted): it stays, and is undone by its own reversal, not by hiding the request.
+    const [[request]] = await pool.query('SELECT status FROM refund_requests WHERE id=? AND tenant_id=? AND deleted_at IS NULL', [req.params.id, req.tenantId]);
+    if (!request) return res.status(404).json({ error: 'الطلب غير موجود' });
+    if (['APPROVED', 'REFUNDED'].includes(String(request.status).toUpperCase())) {
+      return res.status(409).json({ error: 'طلب الاسترداد ده اتعتمد والفلوس رجعت — مينفعش يتمسح.', code: 'REFUND_APPROVED_KEPT' });
+    }
     const [result] = await pool.query(
-      'UPDATE refund_requests SET deleted_at=NOW() WHERE id=? AND tenant_id=? AND deleted_at IS NULL',
+      "UPDATE refund_requests SET deleted_at=NOW() WHERE id=? AND tenant_id=? AND deleted_at IS NULL AND status NOT IN ('APPROVED','REFUNDED')",
       [req.params.id, req.tenantId]);
-    if (!result.affectedRows) return res.status(404).json({ error: 'الطلب غير موجود' });
+    if (!result.affectedRows) return res.status(409).json({ error: 'طلب الاسترداد ده اتعتمد والفلوس رجعت — مينفعش يتمسح.', code: 'REFUND_APPROVED_KEPT' });
     res.json({ ok: true, message: 'تم حذف طلب الاسترداد' });
   } catch (e) { logger.error('[finance/refunds delete]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });

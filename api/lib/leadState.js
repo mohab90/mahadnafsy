@@ -5,6 +5,7 @@ const { uuidv4 } = require('./id');
 const { findLeadById } = require('./leadRepository');
 const { LEAD_STATUSES, CONVERTED_LEAD_STATUSES, normalizeLeadStatus } = require('./leadStatuses');
 const { validateTransition } = require('./leadPipeline');
+const { logClientEvent } = require('./clientHistory');
 
 const HIDING_STATUS = 'not_interested_hidden';
 
@@ -180,4 +181,27 @@ async function markLeadPaymentSent({ tenantId, leadId, actor = null, requestId =
   });
 }
 
-module.exports = { LEAD_STATUSES, convertLeadOfPayment, markLeadPaymentSent, normalizeLeadStatus, reconvertLeadOfRestoredClient, reopenLeadOfArchivedClient, transitionLead };
+/**
+ * A booking whose only payment was rejected made no client (2 Dec 2026 live test: the lookup showed the person twice, the lead and a client with nothing).
+ * The lead is the one record again: the client the booking opened is archived — the same archive «حذف العميل» uses, so it can be restored — and its lead goes
+ * back to where it stood. Only a client that came from a lead and has nothing else: no other payment that is not rejected, no course opened, no money paid
+ * before the system.
+ */
+async function archiveClientOfRejectedBooking({ tenantId, subscriberId, paymentId, actor = null, db }) {
+  const [[client]] = await db.query(
+    `SELECT s.id, s.lead_id,
+            (SELECT COUNT(*) FROM payments p WHERE p.tenant_id=s.tenant_id AND p.subscriber_id=s.id AND p.id<>? AND p.deleted_at IS NULL AND p.status<>'failed') AS other_payments,
+            (SELECT COUNT(*) FROM enrollments e WHERE e.tenant_id=s.tenant_id AND e.subscriber_id=s.id AND e.revoked_at IS NULL) AS enrolled,
+            (SELECT COUNT(*) FROM client_item_money m WHERE m.tenant_id=s.tenant_id AND m.subscriber_id=s.id AND m.prior_paid > 0) AS prior
+       FROM subscribers s WHERE s.id=? AND s.tenant_id=? AND s.deleted_at IS NULL AND s.lead_id IS NOT NULL AND s.lead_id<>'' FOR UPDATE`,
+    [paymentId, subscriberId, tenantId]);
+  if (!client || Number(client.other_payments) || Number(client.enrolled) || Number(client.prior)) return null;
+  await db.query('UPDATE subscribers SET is_active=0, deleted_at=NOW(), updated_at=NOW() WHERE id=? AND tenant_id=?', [subscriberId, tenantId]);
+  await reopenLeadOfArchivedClient({ tenantId, subscriberId, actor, db });
+  await logClientEvent(db, {
+    tenantId, subscriberId, action: 'archived', label: 'أرشفة تلقائية: الدفعة الوحيدة للحجز اترفضت — رجع ليد', actor,
+  });
+  return { archived: true, leadId: client.lead_id };
+}
+
+module.exports = { LEAD_STATUSES, archiveClientOfRejectedBooking, convertLeadOfPayment, markLeadPaymentSent, normalizeLeadStatus, reconvertLeadOfRestoredClient, reopenLeadOfArchivedClient, transitionLead };
