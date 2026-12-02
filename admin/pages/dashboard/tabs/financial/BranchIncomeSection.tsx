@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { CRM_CHANGED_EVENT } from '../../../../lib/crmChanged';
@@ -39,21 +39,37 @@ export default function BranchIncomeSection({ period, periods }: { period: strin
 
   useEffect(() => { const timer = setTimeout(() => setSearch(q.trim()), 350); return () => clearTimeout(timer); }, [q]);
   useEffect(() => { setPage(1); }, [period, search, box, status]);
+  // A change elsewhere reads the list again as far as it was opened (pages 1…page), not back to its first page (2 Dec 2026: «اي تعديل اعمله افضل مكاني»).
   useEffect(() => {
-    const onChanged = () => { setPage(1); setTick(value => value + 1); };
+    const onChanged = () => setTick(value => value + 1);
     window.addEventListener(CRM_CHANGED_EVENT, onChanged);
     return () => window.removeEventListener(CRM_CHANGED_EVENT, onChanged);
   }, []);
+  const lastTick = useRef(tick);
   useEffect(() => {
     let cancelled = false;
-    const query = new URLSearchParams({ period, status, page: String(page) });
-    if (search) query.set('q', search);
-    if (box) query.set('box', box);
-    mysqlAdmin.adminGet<BranchIncome>(`/admin/branch-books/income?${query.toString()}`)
-      .then(answer => {
+    const ask = (at: number) => {
+      const query = new URLSearchParams({ period, status, page: String(at) });
+      if (search) query.set('q', search);
+      if (box) query.set('box', box);
+      return mysqlAdmin.adminGet<BranchIncome>(`/admin/branch-books/income?${query.toString()}`);
+    };
+    const again = lastTick.current !== tick;
+    lastTick.current = tick;
+    (async () => {
+      if (again && page > 1) {
+        const all: BranchIncome['rows'] = [];
+        let last: BranchIncome | null = null;
+        for (let at = 1; at <= page; at += 1) { last = await ask(at); all.push(...last.rows); if (!last.rows.length) break; }
+        return { answer: last as BranchIncome, rows: all, replace: true };
+      }
+      const answer = await ask(page);
+      return { answer, rows: answer.rows, replace: page === 1 };
+    })()
+      .then(({ answer, rows: read, replace }) => {
         if (cancelled) return;
         setData(answer);
-        setRows(previous => (page === 1 ? answer.rows : [...previous, ...answer.rows]));
+        setRows(previous => (replace ? read : [...previous, ...read]));
         setError('');
       })
       .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : 'تعذر تحميل الإيرادات'); });

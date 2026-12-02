@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { refetchShown } from '../../../../lib/refetchShown';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { cairoMonthStart } from '../../../../../shared/cairoDate';
 import PayFromBoxSelect from './PayFromBoxSelect';
@@ -42,13 +43,19 @@ export default function HrAdvancesPanel({
   const [busy, setBusy] = useState('');
   const [payBox, setPayBox] = useState('');
 
+  // After a decision the list is read again as long as it was on screen (lib/refetchShown.ts).
+  const shownRef = useRef(0);
+  shownRef.current = rows.length;
   const load = useCallback(async () => {
     try {
-      const response = await fetch(`${listPath}?paged=1&limit=50`, { credentials: 'include', headers: adminAuthHeaders() });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'تعذر تحميل السلف');
-      setRows(Array.isArray(payload.rows) ? payload.rows : []);
-      setTotal(Number(payload.total) || 0);
+      const read = await refetchShown(async (offset, limit) => {
+        const response = await fetch(`${listPath}?paged=1&limit=${limit}&offset=${offset}`, { credentials: 'include', headers: adminAuthHeaders() });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || 'تعذر تحميل السلف');
+        return { rows: Array.isArray(payload.rows) ? payload.rows as Advance[] : [], total: Number(payload.total) || 0 };
+      }, shownRef.current, 50);
+      setRows(read.rows);
+      setTotal(read.total);
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل السلف');
     }

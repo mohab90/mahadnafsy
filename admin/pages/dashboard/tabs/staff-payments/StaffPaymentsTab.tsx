@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { refetchShown } from '../../../../lib/refetchShown';
 import {
   CalendarDays, CheckCircle2, Clock, CreditCard, Hourglass, ReceiptText, RotateCcw, Search, UserPlus, Wallet, XCircle,
 } from 'lucide-react';
@@ -123,11 +124,20 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds }: {
   }, [period, status, mineOnly, search, today, weekStart, month]);
 
   const ticket = useRef(0);
+  // The same filters read again (after a save) keep as many rows as were on screen (lib/refetchShown.ts).
+  const shownRef = useRef(0);
+  shownRef.current = rows.length;
+  const lastQuery = useRef('');
   useEffect(() => {
     const mine = ++ticket.current;
     setLoading(true);
-    mysqlAdmin.adminGet<{ rows: Row[]; total: number }>(`/staff/payments?${query}&limit=${PAGE_SIZE}`)
-      .then(answer => { if (mine === ticket.current) { setRows(answer.rows || []); setTotal(answer.total || 0); } })
+    const same = lastQuery.current === query;
+    lastQuery.current = query;
+    refetchShown(async (offset, limit) => {
+      const page = await mysqlAdmin.adminGet<{ rows: Row[]; total: number }>(`/staff/payments?${query}&limit=${limit}${offset ? `&offset=${offset}` : ''}`);
+      return { rows: page.rows || [], total: page.total || 0 };
+    }, same ? shownRef.current : PAGE_SIZE, PAGE_SIZE)
+      .then(answer => { if (mine === ticket.current) { setRows(answer.rows); setTotal(answer.total); } })
       .catch(error => { if (mine === ticket.current) { setRows([]); setTotal(0); notify('error', error instanceof Error ? error.message : 'تعذر تحميل المدفوعات'); } })
       .finally(() => { if (mine === ticket.current) setLoading(false); });
   }, [query, version, notify]);

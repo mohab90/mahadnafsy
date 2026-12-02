@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useVisibleInterval } from '../../../../shared/useVisibleInterval';
 import { Modal } from '../../../../shared/ui/Modal';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useRememberedPage } from '../../../lib/rememberedState';
 import {
   AlertCircle, Archive, ArrowUpCircle, Banknote, CheckCircle2, Clock, ExternalLink, Inbox, Mail, MessageSquare,
   Plus, RefreshCw, RotateCcw, Search, Send, Star, Ticket, Trash2, UserCheck, X,
@@ -76,7 +77,6 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   // the screen is the work in hand; every solved or closed problem is in the archive tab, paged and searchable.
   const [mode, setMode] = useState<'active' | 'archive'>('active');
   // The server pages both lists (fifty at a time) and does all the filtering and counting: what a page holds is never counted or filtered here.
-  const [pageNo, setPageNo] = useState(0);
   const [total, setTotal] = useState(0);
   const [archiveCount, setArchiveCount] = useState(0);
   const [counts, setCounts] = useState<InboxTotals>({ waiting: 0, pending: 0, overdue: 0, oldestHours: 0 });
@@ -86,9 +86,12 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const [categories, setCategories] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   useEffect(() => {
-    const timer = window.setTimeout(() => { setSearch(query.trim()); setPageNo(0); }, 400);
+    const timer = window.setTimeout(() => setSearch(query.trim()), 400);
     return () => window.clearTimeout(timer);
   }, [query]);
+  // The page is remembered with the filters it was turned under (lib/rememberedState.ts): a save, opening a client and coming back keep it; a new filter or search
+  // starts from the first page (2 Dec 2026, the owner: «اي تعديل اعمله افضل مكاني»).
+  const [pageNo, setPageNo] = useRememberedPage('inbox.page', JSON.stringify([department, branchQueue, kind, mode, view, sourceFilter, categoryFilter, priorityFilter, ownerFilter, search]));
   const archived = mode === 'archive';
   // A filter changed: the list starts again from its first page.
   const narrow = (apply: () => void) => { apply(); setPageNo(0); };
@@ -99,7 +102,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
       const text = inboxQuery({ department, branchQueue, kind, archived, pageNo, view, source: sourceFilter, category: categoryFilter, priority: priorityFilter, owner: ownerFilter, search });
       const read = readInbox(await mysqlAdmin.adminGet(`/admin/cs/inbox?${text}`));
       // A page that emptied (its last problem was solved) steps back to the one before.
-      if (!read.tickets.length && pageNo > 0 && read.total > 0) { setPageNo(page => Math.max(0, page - 1)); return; }
+      if (!read.tickets.length && pageNo > 0 && read.total > 0) { setPageNo(Math.max(0, pageNo - 1)); return; }
       setTickets(read.tickets as any[]);
       setContacts(read.contacts as any[]);
       setContactsTotal(read.contactsTotal);
@@ -493,9 +496,9 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600">
           <span>{range.from}–{range.to} من {total}</span>
           <span className="flex gap-1">
-            <button type="button" disabled={loading || pageNo === 0} onClick={() => setPageNo(page => Math.max(0, page - 1))}
+            <button type="button" disabled={loading || pageNo === 0} onClick={() => setPageNo(Math.max(0, pageNo - 1))}
               className="rounded-lg border border-slate-200 bg-white px-3 py-1 hover:bg-slate-50 disabled:opacity-40">السابق</button>
-            <button type="button" disabled={loading || !range.hasNext} onClick={() => setPageNo(page => page + 1)}
+            <button type="button" disabled={loading || !range.hasNext} onClick={() => setPageNo(pageNo + 1)}
               className="rounded-lg border border-slate-200 bg-white px-3 py-1 hover:bg-slate-50 disabled:opacity-40">التالي</button>
           </span>
         </div>

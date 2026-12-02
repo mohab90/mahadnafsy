@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { CRM_CHANGED_EVENT } from '../../../../lib/crmChanged';
 import type { SubscriberItem } from '../../../../types';
+import { refetchShown } from '../../../../lib/refetchShown';
 
 /**
  * The schedule's clients, chosen by the server (api/lib/dokkiClients.js). «جدول الدقي» streamed the branch's whole client
@@ -100,14 +101,35 @@ export function useDokkiCandidates(branch: string, filters: DokkiCandidateFilter
   }, [queryFor]);
 
   useEffect(() => { if (enabled) load(0); }, [enabled, load]);
+  const shownRef = useRef(0);
+  shownRef.current = rows.length;
+  const reloadShown = useCallback(() => {
+    const ticket = ++asked.current;
+    setLoading(true);
+    refetchShown(async (offset, limit) => {
+      const params = new URLSearchParams(queryFor(offset));
+      params.set('limit', String(limit));
+      const answer = await mysqlAdmin.adminGet<{ rows: SubscriberItem[]; total: number; ids: string[] }>(`/admin/dokki/candidates?${params}`);
+      if (offset === 0 && ticket === asked.current) setIds(answer.ids);
+      return { rows: answer.rows, total: answer.total };
+    }, shownRef.current, PAGE)
+      .then(read => {
+        if (ticket !== asked.current) return;
+        setRows(read.rows.map(row => ({ ...row, enrolledCourseIds: Array.isArray(row.enrolledCourseIds) ? row.enrolledCourseIds : [] })));
+        setTotal(read.total);
+      })
+      .catch(() => { /* the list keeps what it had */ })
+      .finally(() => { if (ticket === asked.current) setLoading(false); });
+  }, [queryFor]);
   // Seating someone (or any other write) changes who is left to offer.
   useEffect(() => {
     if (!enabled) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const onChanged = () => { clearTimeout(timer); timer = setTimeout(() => load(0), 400); };
+    // Read again as far as it was on screen: a seat taken on the 120th client does not send the list back to its top (lib/refetchShown.ts).
+    const onChanged = () => { clearTimeout(timer); timer = setTimeout(() => reloadShown(), 400); };
     window.addEventListener(CRM_CHANGED_EVENT, onChanged);
     return () => { clearTimeout(timer); window.removeEventListener(CRM_CHANGED_EVENT, onChanged); };
-  }, [enabled, load]);
+  }, [enabled, load, reloadShown]);
 
   const loadMore = useCallback(() => { if (rows.length < total) load(rows.length); }, [load, rows.length, total]);
   return { rows, ids, total, loading, loadMore, hasMore: rows.length < total };

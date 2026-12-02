@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useRememberedPage } from '../../../../lib/rememberedState';
 import { Loader2, Vault, Wallet } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useAccess } from '../../../../hooks/useAccess';
@@ -54,7 +55,7 @@ export function useExpensesWithoutBox(filters: Filters, page: number) {
 export function ExpensesWithoutBoxPanel({ onChanged, useListing = useExpensesWithoutBox, useCanAssign = useCanAssignBoxes }: { onChanged?: () => void; useListing?: typeof useExpensesWithoutBox; useCanAssign?: typeof useCanAssignBoxes }) {
   const canAssign = useCanAssign();
   const [filters, setFilters] = useState<Filters>({ from: '', to: '', branch: '', category: '' });
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useRememberedPage('expenses-without-box.page', JSON.stringify(filters));
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
   const [box, setBox] = useState('');

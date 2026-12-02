@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { refetchShown } from '../../../lib/refetchShown';
 import { CalendarX, Check, UserPlus, Users, X } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { Modal } from '../../../../shared/ui/Modal';
@@ -28,11 +29,19 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
   const [busy, setBusy] = useState('');
   const [adding, setAdding] = useState(false);
 
+  const advancesShown = useRef(0);
+  advancesShown.current = advances.length;
   const load = useCallback(() => {
     mysqlAdmin.adminGet<Employee[]>('/admin/hr/employees').then(rows => setEmployees(Array.isArray(rows) ? rows : [])).catch(() => setEmployees([]));
     mysqlAdmin.adminGet<Leave[]>('/admin/hr/leaves').then(rows => setLeaves(Array.isArray(rows) ? rows : [])).catch(() => setLeaves([]));
-    mysqlAdmin.adminGet<{ rows: Advance[]; total: number; counts: Record<string, number> }>('/admin/hr/advances?paged=1&limit=50').then(page => {
-      setAdvances(Array.isArray(page.rows) ? page.rows : []); setAdvancesTotal(Number(page.total) || 0); setPendingAdvanceCount(Number(page.counts?.PENDING) || 0);
+    // As many advances as were on screen (lib/refetchShown.ts): a decision on the 70th does not send the list back to its top.
+    let pendingCount = 0;
+    refetchShown(async (offset, limit) => {
+      const page = await mysqlAdmin.adminGet<{ rows: Advance[]; total: number; counts: Record<string, number> }>(`/admin/hr/advances?paged=1&limit=${limit}&offset=${offset}`);
+      if (offset === 0) pendingCount = Number(page.counts?.PENDING) || 0;
+      return { rows: Array.isArray(page.rows) ? page.rows : [], total: Number(page.total) || 0 };
+    }, advancesShown.current, 50).then(page => {
+      setAdvances(page.rows); setAdvancesTotal(page.total); setPendingAdvanceCount(pendingCount);
     }).catch(() => { setAdvances([]); setAdvancesTotal(0); setPendingAdvanceCount(0); });
     mysqlAdmin.adminGet<Summary[]>('/admin/hr/attendance/summary').then(rows => setSummary(Array.isArray(rows) ? rows : [])).catch(() => setSummary([]));
   }, []);

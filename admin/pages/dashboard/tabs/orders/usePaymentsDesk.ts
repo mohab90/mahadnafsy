@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { refetchShown } from '../../../../lib/refetchShown';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { CRM_CHANGED_EVENT } from '../../../../lib/crmChanged';
 import type { PaymentHistoryEntry } from '../../../../types';
@@ -34,23 +35,34 @@ export function usePaymentsDesk({ tab, search, from, to }: { tab: DeskTab; searc
   }, [search]);
 
   const asked = useRef(0);
-  const queryOf = useCallback((offset: number) => {
-    const params = new URLSearchParams({ status: STATUS_OF_TAB[tab], tabs: '1', limit: String(PAGE), offset: String(offset) });
+  const queryOf = useCallback((offset: number, limit = PAGE) => {
+    const params = new URLSearchParams({ status: STATUS_OF_TAB[tab], tabs: '1', limit: String(limit), offset: String(offset) });
     if (typed) params.set('q', typed);
     if (from) params.set('from', from);
     if (to) params.set('to', to);
     return params.toString();
   }, [tab, typed, from, to]);
 
+  // The same tab and filters read again (a save, a change elsewhere) keep as many rows as were on screen (lib/refetchShown.ts); new ones start from the top.
+  const shownRef = useRef(0);
+  shownRef.current = rows.length;
+  const lastQuery = useRef('');
   const load = useCallback(async () => {
     const ticket = ++asked.current;
     setLoading(true);
+    const same = lastQuery.current === queryOf(0);
+    lastQuery.current = queryOf(0);
     try {
-      const answer = await mysqlAdmin.adminGet<{ rows: DeskPayment[]; total: number; tabs?: DeskTotals }>(`/staff/payments?${queryOf(0)}`);
+      let tabs: DeskTotals | undefined;
+      const answer = await refetchShown(async (offset, limit) => {
+        const page = await mysqlAdmin.adminGet<{ rows: DeskPayment[]; total: number; tabs?: DeskTotals }>(`/staff/payments?${queryOf(offset, limit)}`);
+        if (offset === 0) tabs = page.tabs;
+        return page;
+      }, same ? shownRef.current : PAGE, PAGE);
       if (ticket !== asked.current) return;
       setRows(answer.rows);
       setTotal(answer.total);
-      if (answer.tabs) setTotals(answer.tabs);
+      if (tabs) setTotals(tabs);
     } catch { /* the page keeps what it shows */ } finally {
       if (ticket === asked.current) setLoading(false);
     }

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { refetchShown } from '../../../../lib/refetchShown';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
 import { Gavel, Plus, Trash2, Check, ShieldAlert } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
@@ -67,13 +68,21 @@ export default function HrDisciplinaryPanel({ staff, notify }: { staff: StaffMem
   const [draft, setDraft] = useState(emptyDraft());
   const [staffFilter, setStaffFilter] = useState('');
 
+  // After a change the list is read again as long as it was on screen (lib/refetchShown.ts).
+  const shownRef = useRef(0);
+  shownRef.current = records.length;
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const page = await mysqlAdmin.adminGet<{ rows: Record_[]; total: number; counts: { open: number } }>('/admin/hr/disciplinary?paged=1&limit=50');
-      setRecords(Array.isArray(page.rows) ? page.rows : []);
-      setRecordsTotal(Number(page.total) || 0);
-      setOpenCount(Number(page.counts?.open) || 0);
+      let open = 0;
+      const read = await refetchShown(async (offset, limit) => {
+        const page = await mysqlAdmin.adminGet<{ rows: Record_[]; total: number; counts: { open: number } }>(`/admin/hr/disciplinary?paged=1&limit=${limit}&offset=${offset}`);
+        if (offset === 0) open = Number(page.counts?.open) || 0;
+        return { rows: Array.isArray(page.rows) ? page.rows : [], total: Number(page.total) || 0 };
+      }, shownRef.current, 50);
+      setRecords(read.rows);
+      setRecordsTotal(read.total);
+      setOpenCount(open);
     } catch {
       notify('error', 'تعذر تحميل السجلات التأديبية');
     } finally { setLoading(false); }

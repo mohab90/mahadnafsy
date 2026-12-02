@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { refetchShown } from '../../../../lib/refetchShown';
 import { ArrowUpCircle, BadgeCheck, CheckCircle2, Clock, Plus, RotateCcw, Wrench, XCircle } from 'lucide-react';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { promptDialog } from '../../../../../shared/ui/promptDialog';
@@ -41,15 +42,23 @@ export function StaffRefundsSection({ lookup, notify }: { lookup: (term: string)
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState('');
 
+  // As many as were on screen, read again after a change (lib/refetchShown.ts).
+  const shownRef = useRef(0);
+  shownRef.current = rows.length;
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/admin/finance/refunds?limit=50', { credentials: 'include', headers: adminAuthHeaders() });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload?.error || 'تعذر تحميل الاستردادات');
-      setRows(Array.isArray(payload.rows) ? payload.rows : []);
-      setTotal(Number(payload.total) || 0);
-      setOpen((Number(payload.counts?.PENDING) || 0) + (Number(payload.counts?.HANDLING) || 0));
+      let counts: Record<string, number> = {};
+      const read = await refetchShown<Refund>(async (offset, limit) => {
+        const response = await fetch(`/api/admin/finance/refunds?limit=${limit}&offset=${offset}`, { credentials: 'include', headers: adminAuthHeaders() });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload?.error || 'تعذر تحميل الاستردادات');
+        if (offset === 0) counts = payload.counts || {};
+        return { rows: Array.isArray(payload.rows) ? payload.rows : [], total: Number(payload.total) || 0 };
+      }, shownRef.current, 50);
+      setRows(read.rows);
+      setTotal(read.total);
+      setOpen((Number(counts.PENDING) || 0) + (Number(counts.HANDLING) || 0));
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل الاستردادات');
     } finally { setLoading(false); }

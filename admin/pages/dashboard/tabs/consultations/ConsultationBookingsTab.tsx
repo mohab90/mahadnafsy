@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { refetchShown } from '../../../../lib/refetchShown';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
 import { CalendarDays, CalendarPlus, Check, ExternalLink, Link2, MessageCircle, Phone, RotateCcw, Search, StickyNote, Trash2, X } from 'lucide-react';
 import { useSiteData } from '../../../../context/SiteDataContext';
@@ -61,17 +62,28 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
   const [loading, setLoading] = useState(true);
   const [typed, setTyped] = useState('');
   useEffect(() => { const timer = setTimeout(() => setTyped(search.trim()), 300); return () => clearTimeout(timer); }, [search]);
-  const queryOf = useCallback((offset: number) => {
-    const params = new URLSearchParams({ paged: '1', view, limit: '50', offset: String(offset) });
+  const queryOf = useCallback((offset: number, limit = 50) => {
+    const params = new URLSearchParams({ paged: '1', view, limit: String(limit), offset: String(offset) });
     if (typed) params.set('q', typed);
     if (therapistFilter) params.set('therapist', therapistFilter);
     return params.toString();
   }, [view, typed, therapistFilter]);
+  // Read again after a save as long as it was on screen (lib/refetchShown.ts); a new view or search starts from its first page.
+  const shownRef = useRef(50);
+  shownRef.current = loaded.length;
+  const queryRef = useRef('');
   const load = useCallback(async () => {
     setLoading(true);
+    const same = queryRef.current === queryOf(0);
+    queryRef.current = queryOf(0);
     try {
-      const page = await mysqlAdmin.adminGet<{ rows: ConsultationItem[]; total: number; counts: Record<string, number> }>(`/admin/consultations?${queryOf(0)}`);
-      setLoaded(Array.isArray(page.rows) ? page.rows : []); setTotal(Number(page.total) || 0); setCounts(page.counts || {});
+      let counted: Record<string, number> = {};
+      const read = await refetchShown(async (offset, limit) => {
+        const page = await mysqlAdmin.adminGet<{ rows: ConsultationItem[]; total: number; counts: Record<string, number> }>(`/admin/consultations?${queryOf(offset, limit)}`);
+        if (offset === 0) counted = page.counts || {};
+        return { rows: Array.isArray(page.rows) ? page.rows : [], total: Number(page.total) || 0 };
+      }, same ? shownRef.current : 50, 50);
+      setLoaded(read.rows); setTotal(read.total); setCounts(counted);
     } catch { notify('error', 'تعذر تحميل الحجوزات'); } finally { setLoading(false); }
   }, [queryOf, notify]);
   useEffect(() => { void load(); }, [load]);

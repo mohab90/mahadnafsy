@@ -1,6 +1,7 @@
 // «شركة الشحن»: the sheet of certificates sent to the shipping company — client, phone, the English name on the certificate, the course, the address, the governorate, the day it
 // was sent and the state — filtered by state, governorate and day, exported for the company (Excel or CSV, the whole match), and each one marked delivered from here.
 import { useCallback, useEffect, useState } from 'react';
+import { useRememberedPage } from '../../../../lib/rememberedState';
 import { Download, Loader2, PackageCheck } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { exportToExcel, type ExportColumn } from '../../../../lib/exportUtils';
@@ -31,7 +32,8 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
   const [governorate, setGovernorate] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [page, setPage] = useState(1);
+  // Remembered with the filters it was turned under (lib/rememberedState.ts): a new filter starts from page 1, a save or coming back does not.
+  const [page, setPage] = useRememberedPage('shipping.page', JSON.stringify([state, governorate, from, to]), 1);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
@@ -51,7 +53,6 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
     finally { setLoading(false); }
   }, [query, page, notify]);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { setPage(1); }, [state, governorate, from, to]);
 
   const whole = async () => ((await mysqlAdmin.getShippingSheet(query({ all: '1' })) as unknown as Sheet).rows);
   const downloadExcel = async () => {
