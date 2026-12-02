@@ -39,6 +39,8 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await ensureTenant(pool, T);
   await pool.query("INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('co-op', ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 1000)", [T]);
+  // A second course of the same price: the instalment test pays on a course nothing else in this file paid in full.
+  await pool.query("INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('co-op-2', ?, 'كورس تاني', '', '', '', '', 'GENERAL', 'RECORDED', 1000)", [T]);
   for (const [id, phone, email] of [['sub-op', '01066622001', null], ['sub-other', '01066622002', 'relative@example.test']]) {
     await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active, created_at) VALUES (?, ?, 'عميلة', ?, ?, 'ONLINE_EGYPT', 'branch-online-egypt', 1, NOW())", [id, T, phone, email]);
   }
@@ -93,8 +95,8 @@ test('the money is the client\'s the order names, not whoever holds the e-mail t
 test('an order for one instalment of a plan pays that instalment on the plan', { skip }, async () => {
   await pool.query(
     `INSERT INTO installment_plans (id, tenant_id, subscriber_id, course_id, title, total_amount, currency, installments_count, installment_amounts, due_dates, paid_dates, paid_amounts, payment_ids, status)
-     VALUES ('plan-op', ?, 'sub-op', 'co-op', 'خطة', 1000, 'EGP', 2, '[400,600]', '["2026-10-01","2026-11-01"]', '[null,null]', '[0,0]', '[null,null]', 'active')`, [T]);
-  await order('ord-op-5', 'COURSE', 'co-op', 400, { notes: JSON.stringify({ payMode: 'plan_entry', planId: 'plan-op', entryIndex: 0 }) });
+     VALUES ('plan-op', ?, 'sub-op', 'co-op-2', 'خطة', 1000, 'EGP', 2, '[400,600]', '["2026-10-01","2026-11-01"]', '[null,null]', '[0,0]', '[null,null]', 'active')`, [T]);
+  await order('ord-op-5', 'COURSE', 'co-op-2', 400, { notes: JSON.stringify({ payMode: 'plan_entry', planId: 'plan-op', entryIndex: 0 }) });
   const payment = await confirm('ord-op-5');
   const plan = await one("SELECT paid_dates, payment_ids FROM installment_plans WHERE id='plan-op'");
   const list = value => (typeof value === 'string' ? JSON.parse(value) : value);

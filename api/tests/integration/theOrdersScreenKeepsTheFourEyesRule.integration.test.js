@@ -19,7 +19,12 @@ const COURSE = 'co-fe-1';
 let pool; let app; let first; let second; let collection;
 
 const one = async (sql, params) => (await pool.query(sql, params))[0][0];
+// Each order is for a course of its own: an order confirmed for a course's whole price leaves nothing on it, and a second one there is refused (lib/orderPaymentConfirmation.js).
 async function order(id, amount, withProof) {
+  const COURSE = `co-${id}`;
+  await pool.query(
+    `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp)
+     VALUES (?, ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 300000)`, [COURSE, T]);
   await pool.query(
     `INSERT INTO orders (id, tenant_id, type, item_id, item_title, amount, currency, payment_method, customer_name, status, subscriber_id, course_id, staff_id, created_at)
      VALUES (?, ?, 'course', ?, 'كورس', ?, 'EGP', 'cash', 'عميلة', 'pending', 'sub-fe-1', ?, 'st-fe-rep', UTC_TIMESTAMP())`, [id, T, COURSE, amount, COURSE]);
@@ -38,7 +43,7 @@ before(async () => {
   await ensureTenant(pool, T);
   await pool.query(
     `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp)
-     VALUES (?, ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 60000)`, [COURSE, T]);
+     VALUES (?, ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 300000)`, [COURSE, T]);
   await pool.query(
     `INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active, created_at)
      VALUES ('sub-fe-1', ?, 'عميلة', '01044400001', 'fe1@example.test', 'ONLINE_EGYPT', 'branch-online-egypt', 1, UTC_TIMESTAMP())`, [T]);
