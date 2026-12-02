@@ -33,6 +33,10 @@ before(async () => {
        ('sub-dg-1', ?, 'عميلة 1', '01077710001', 'dg1@example.test', 'DAQQI', 'branch-daqqi', 1, UTC_TIMESTAMP()),
        ('sub-dg-2', ?, 'عميلة 2', '01077710002', 'dg2@example.test', 'DAQQI', 'branch-daqqi', 1, UTC_TIMESTAMP())`, [T, T]);
   await pool.query("INSERT INTO daqqi_attendees (round_id, subscriber_id, tenant_id, name, phone, booked_at) VALUES ('dr-dg-1', 'sub-dg-2', ?, 'عميلة 2', '0100', NOW())", [T]);
+  // A seat needs the round's course booked (lib/daqqiHousing.js seatRefusal, 2 Dec 2026): hers waits for review.
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, amount_egp, currency, status, payment_type, payment_method, date, branch, branch_id, created_at)
+     VALUES ('dg-p0', ?, 'sub-dg-1', 'co-dg-1', 100, 100, 'EGP', 'pending', 'COURSE', 'cash', NOW(), 'DAQQI', 'branch-daqqi', NOW())`, [T]);
   app = await startApp(pool);
   // Her grid: the Dokki box and the dashboard — what the schedule itself is opened with.
   nashwa = await signInStaff(pool, app, { tenantId: T, id: 'st-dg-nashwa', role: 'DAQQI_MANAGER', name: 'نشوى', branchId: 'branch-daqqi', permissions: ['view_dashboard', 'manage_daqqi'] });

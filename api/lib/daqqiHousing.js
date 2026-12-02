@@ -34,12 +34,56 @@ async function assignToRoundReception(conn, { tenantId, roundId, subscriberIds =
 }
 
 /**
- * Seats the client whether or not a payment is recorded for the course: a client who
- * booked it is seated, and the money — missing or wrong — is reviewed afterwards (25 Oct
- * 2026), never a reason to refuse the seat. `conn` is a connection already inside a transaction — the
+ * Why a client may not take a seat in a round, in Arabic, or null. 2 Dec 2026 live test: a client booked on another course, and an online client whose only
+ * payment was rejected (0 paid), were both seated. A seat needs the round's course — the course itself, or a track holding it — with money behind it (paid,
+ * waiting for review, or paid before the system) or an active enrolment; and the client's branch is the round's, unless that course was booked at the round's
+ * branch. A client who is not there at all is left to the caller (no_subscriber / archived).
+ */
+async function seatRefusal(conn, { tenantId, round, subscriberId }) {
+  const [[client]] = await conn.query('SELECT branch, deleted_at FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]);
+  if (!client || client.deleted_at) return null;
+  const forCourse = `(x.course_id=? OR x.bundle_id IN (SELECT bc.bundle_id FROM bundle_courses bc WHERE bc.tenant_id=x.tenant_id AND bc.course_id=?))`;
+  const [[money]] = await conn.query(
+    `SELECT
+       (SELECT COUNT(*) FROM payments x WHERE x.tenant_id=? AND x.subscriber_id=? AND x.deleted_at IS NULL AND LOWER(x.status) IN ('paid','pending','confirmed')
+          AND x.amount>0 AND ${forCourse}) AS payments,
+       (SELECT COUNT(*) FROM payments x WHERE x.tenant_id=? AND x.subscriber_id=? AND x.deleted_at IS NULL AND LOWER(x.status) IN ('paid','pending','confirmed')
+          AND x.amount>0 AND ${forCourse} AND UPPER(COALESCE(x.branch,''))=?) AS at_branch,
+       (SELECT COUNT(*) FROM enrollments x WHERE x.tenant_id=? AND x.subscriber_id=? AND x.status='active' AND ${forCourse}) AS enrolled`,
+    [tenantId, subscriberId, round.course_id, round.course_id,
+      tenantId, subscriberId, round.course_id, round.course_id, String(round.branch || 'DAQQI').toUpperCase(),
+      tenantId, subscriberId, round.course_id, round.course_id]);
+  let priorPaid = 0;
+  if (!Number(money.payments) && !Number(money.enrolled)) {
+    // Money paid before the system, on the course or on a track holding it (lib/itemMoney.js keeps it).
+    const { moneyOf } = require('./itemMoney');
+    const before = Object.entries((await moneyOf(conn, { tenantId, subscriberId })).priorPaid || {}).filter(([, amount]) => Number(amount) > 0);
+    for (const [key, amount] of before) {
+      if (key === String(round.course_id)) { priorPaid += Number(amount); continue; }
+      if (!key.startsWith('bundle:')) continue;
+      const [[inTrack]] = await conn.query('SELECT 1 AS ok FROM bundle_courses WHERE tenant_id=? AND bundle_id=? AND course_id=? LIMIT 1', [tenantId, key.slice(7), round.course_id]);
+      if (inTrack) priorPaid += Number(amount);
+    }
+  }
+  if (!Number(money.payments) && !Number(money.enrolled) && !(priorPaid > 0)) {
+    const [[course]] = await conn.query('SELECT title FROM courses WHERE id=? AND tenant_id=? LIMIT 1', [round.course_id, tenantId]);
+    return `العميل ده مش حاجز كورس الروند${course?.title ? ` «${course.title}»` : ''} أو دفعته اترفضت — سجّل له الحجز والدفعة الأول وبعدين سكّنه.`;
+  }
+  const roundBranch = String(round.branch || 'DAQQI').toUpperCase();
+  const clientBranch = String(client.branch || '').toUpperCase();
+  if (clientBranch && clientBranch !== roundBranch && !Number(money.at_branch)) {
+    const { branchNameAr } = require('./branches');
+    return `العميل ده تبع ${branchNameAr(clientBranch, clientBranch)} مش ${branchNameAr(roundBranch, roundBranch)} — الكورس لازم يتحجز على فرع الروند الأول.`;
+  }
+  return null;
+}
+
+/**
+ * Seats a client who holds the round's course (seatRefusal above, 2 Dec 2026): a booking waiting for review is enough, the amount
+ * is reviewed afterwards (25 Oct 2026); no booking at all, or a rejected one only, is not. `conn` is a connection already inside a transaction — the
  * round row is locked for the duration.
  *
- * @returns {Promise<{status: 'seated'|'already'|'no_round'|'archived'|'no_subscriber', roundId?: string, code?: string, courseId?: string}>}
+ * @returns {Promise<{status: 'seated'|'already'|'no_round'|'archived'|'no_subscriber'|'refused', reason?: string, roundId?: string, code?: string, courseId?: string}>}
  */
 async function seatSubscriberInRound(conn, { tenantId, roundId, subscriberId, req = null }) {
   const [[round]] = await conn.query(
@@ -54,6 +98,9 @@ async function seatSubscriberInRound(conn, { tenantId, roundId, subscriberId, re
     [tenantId, round.id, subscriberId]
   );
   if (already) return { status: 'already', ...seat };
+
+  const refusal = await seatRefusal(conn, { tenantId, round, subscriberId });
+  if (refusal) return { status: 'refused', reason: refusal, ...seat };
 
   // The roster's phone is NOT NULL: a client with no number of their own is seated
   // all the same, with their other number or none. What they have already paid for

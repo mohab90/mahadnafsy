@@ -104,3 +104,36 @@ test('a lead needs a name, a name keeps no markup, and a receipt prints a stored
   assert.ok(receipt.text.includes('&lt;img src=x onerror=alert(1)&gt;'));
   assert.ok(!receipt.text.includes('<img src=x'));
 });
+
+// B1 — live: a client booked on another course, and an online client whose only payment was rejected, were both seated in a Dokki round.
+test('a Dokki round seats only a client holding its course, with money behind it, from its branch', { skip }, async () => {
+  await pool.query(
+    `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp)
+     VALUES ('co-fa-r', ?, 'كورس الروند', '', '', '', '', 'GENERAL', 'RECORDED', 3000), ('co-fa-o', ?, 'كورس تاني', '', '', '', '', 'GENERAL', 'RECORDED', 3000)`, [T, T]);
+  await pool.query(
+    `INSERT INTO daqqi_rounds (id, code, course_id, instructor_name, reception_name, day_of_week, start_date, time_slot, status, tenant_id, branch, room)
+     VALUES ('dr-fa-1', '9401', 'co-fa-r', 'م', '', 'الأحد', '2099-09-06 18:00:00', 'EVENING', 'ACTIVE', ?, 'DAQQI', 'قاعة 1')`, [T]);
+  await pool.query(
+    `INSERT INTO subscribers (id, tenant_id, name, phone, branch, branch_id, is_active, created_at) VALUES
+       ('sub-fa-other', ?, 'كورس تاني', '1012340101', 'DAQQI', 'branch-daqqi', 1, UTC_TIMESTAMP()),
+       ('sub-fa-rej', ?, 'دفعة مرفوضة', '1012340102', 'ONLINE_EGYPT', 'branch-online-egypt', 1, UTC_TIMESTAMP()),
+       ('sub-fa-online', ?, 'أونلاين دافع', '1012340103', 'ONLINE_EGYPT', 'branch-online-egypt', 1, UTC_TIMESTAMP()),
+       ('sub-fa-ok', ?, 'دقي دافع', '1012340104', 'DAQQI', 'branch-daqqi', 1, UTC_TIMESTAMP())`, [T, T, T, T]);
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, currency, payment_type, payment_method, status, date, branch, branch_id) VALUES
+       ('pay-fa-s1', ?, 'sub-fa-other', 'co-fa-o', 500, 'EGP', 'COURSE', 'كاش', 'paid', CURDATE(), 'DAQQI', 'branch-daqqi'),
+       ('pay-fa-s2', ?, 'sub-fa-rej', 'co-fa-r', 500, 'EGP', 'COURSE', 'كاش', 'failed', CURDATE(), 'ONLINE_EGYPT', 'branch-online-egypt'),
+       ('pay-fa-s3', ?, 'sub-fa-online', 'co-fa-r', 500, 'EGP', 'COURSE', 'كاش', 'paid', CURDATE(), 'ONLINE_EGYPT', 'branch-online-egypt'),
+       ('pay-fa-s4', ?, 'sub-fa-ok', 'co-fa-r', 500, 'EGP', 'COURSE', 'كاش', 'pending', CURDATE(), 'DAQQI', 'branch-daqqi')`, [T, T, T, T]);
+  const seat = subscriberId => app.call('POST', '/api/admin/daqqi-rounds/dr-fa-1/attendees', { session: admin, body: { subscriberId } });
+  for (const [id, words] of [['sub-fa-other', /مش حاجز كورس الروند «كورس الروند»/], ['sub-fa-rej', /دفعته اترفضت/], ['sub-fa-online', /مش فرع الدقي|مش الدقي/]]) {
+    const refused = await seat(id);
+    assert.equal(refused.status, 409, `${id}: ${refused.text}`);
+    assert.equal(refused.body.code, 'SEAT_REFUSED');
+    assert.match(refused.body.error, words);
+  }
+  const seated = await seat('sub-fa-ok');
+  assert.equal(seated.status, 200, seated.text);
+  const [rows] = await pool.query("SELECT subscriber_id FROM daqqi_attendees WHERE tenant_id=? AND round_id='dr-fa-1'", [T]);
+  assert.deepEqual(rows.map(row => row.subscriber_id), ['sub-fa-ok'], 'a booking waiting for review is a seat; the rest are not');
+});

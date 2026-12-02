@@ -924,6 +924,7 @@ router.post('/api/admin/daqqi-rounds/:roundId/attendees', requireAuth, requireAd
     if (seat.status === 'already') return res.json({ ok: true, alreadyBooked: true, roundId: seat.roundId, code: seat.code });
     if (seat.status === 'no_round') return res.status(404).json({ error: 'Round not found' });
     if (seat.status === 'archived') return res.status(409).json({ error: 'An archived client cannot be booked into a round' });
+    if (seat.status === 'refused') return res.status(409).json({ error: seat.reason, code: 'SEAT_REFUSED' });
     return res.status(404).json({ error: 'Subscriber not found' });
   } catch (error) {
     await conn.rollback().catch(() => {});

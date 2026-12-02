@@ -56,6 +56,11 @@ function housingDb({ payment = false, priorPaid = null, inTrack = false }) {
       if (/^SELECT id, course_id, code, branch FROM daqqi_rounds/.test(flat)) return [[{ id: 'r-1', course_id: 'c-1', code: '3018', branch: 'DAQQI' }]];
       if (/^SELECT subscriber_id FROM daqqi_attendees/.test(flat)) return [[]];
       if (/^SELECT 1 AS ok FROM payments p/.test(flat)) return [payment ? [{ ok: 1 }] : []];
+      // The seat's rule (lib/daqqiHousing.js seatRefusal, 2 Dec 2026): the client, the course's money, money paid before the system.
+      if (/^SELECT branch, deleted_at FROM subscribers/.test(flat)) return [[{ branch: 'DAQQI', deleted_at: null }]];
+      if (/^SELECT \(SELECT COUNT\(\*\) FROM payments x/.test(flat)) return [[{ payments: payment ? 1 : 0, at_branch: payment ? 1 : 0, enrolled: 0 }]];
+      if (/FROM client_item_money/.test(flat)) return [Object.entries(priorPaid || {}).map(([item_key, prior_paid]) => ({ subscriber_id: 's-1', item_key, agreed_price: 0, prior_paid }))];
+      if (/^SELECT title FROM courses/.test(flat)) return [[{ title: 'كورس' }]];
       if (/^SELECT crm_json FROM subscribers/.test(flat)) return [[{ crm_json: JSON.stringify(priorPaid ? { priorPaid } : {}) }]];
       if (/^SELECT 1 AS ok FROM bundle_courses/.test(flat)) return [inTrack ? [{ ok: 1 }] : []];
       if (/^SELECT reception_id, reception_name FROM daqqi_rounds/.test(flat)) return [[{ reception_id: 'st-donia', reception_name: 'donia hassan' }]];
@@ -68,14 +73,13 @@ const auditFile = require.resolve('../lib/auditTrail');
 require.cache[auditFile] = { id: auditFile, filename: auditFile, loaded: true, exports: { writeAuditEvent: async () => {} } };
 const { seatSubscriberInRound } = require('../lib/daqqiHousing');
 
-test('a client who booked the course is housed even with no payment recorded — the money is reviewed afterwards', async () => {
+// 2 Dec 2026 (the owner's live test) replaced the 25 Oct rule: a client with nothing booked on the round's course is not seated; a booking waiting for review is.
+test("a client with no booking on the round's course is not seated, and is told why", async () => {
   const db = housingDb({});
   const seat = await seatSubscriberInRound(db, { tenantId: 't', roundId: 'r-1', subscriberId: 's-1' });
-  assert.equal(seat.status, 'seated');
-  assert.ok(db.writes.some(w => /^INSERT INTO daqqi_attendees/.test(w.sql)), 'the seat is written');
-  const rounds = read('api/routes/daqqi-rounds.js');
-  assert.doesNotMatch(rounds, /UNPAID_SEAT|DAQQI_UNPAID|hasRecordedPayment/, 'no route refuses a seat for want of a payment');
-  assert.doesNotMatch(read('api/lib/daqqiHousing.js'), /unpaid|hasRecordedPayment/, 'the housing lib has no payment precondition');
+  assert.equal(seat.status, 'refused');
+  assert.match(seat.reason, /مش حاجز كورس الروند/);
+  assert.ok(!db.writes.some(w => /^INSERT INTO daqqi_attendees/.test(w.sql)), 'no seat is written');
 });
 
 test('a housed client follows the reception of the round, with a payment, money paid before the system for the course or its track, or none', async () => {
