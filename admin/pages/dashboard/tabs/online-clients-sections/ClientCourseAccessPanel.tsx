@@ -7,11 +7,11 @@ import { promptDialog } from '../../../../../shared/ui/promptDialog';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { CAIRO_TIME_ZONE, cairoDateOnly } from '../../../../../shared/cairoDate';
 import { useSiteData } from '../../../../context/SiteDataContext';
-import { hasPermission, type PermissionKey, type RoleKey } from '../../../../constants/permissions';
 import type { SubscriberItem } from '../../../../types';
 import { announceCrmChanged } from '../../../../lib/crmChanged';
 import { clientCurrency, isOnlineClient } from '../onlineClientsUtils';
 import { AddRefundModal } from '../financial/AddRefundModal';
+import { mayFileRefund } from '../../../../lib/administration';
 import { ClientCertificatesPanel } from './ClientCertificatesPanel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -81,7 +81,7 @@ export const ClientCourseAccessPanel: React.FC<{ subscriber: SubscriberItem; not
   subscriber, notify, onChanged,
 }) => {
   const subscriberId = subscriber.id;
-  const { isAdmin, currentStaff, courses: catalogCourses, bundles: catalogBundles, reloadSubscribers } = useSiteData();
+  const { isAdmin, authUser, currentStaff, courses: catalogCourses, bundles: catalogBundles, reloadSubscribers } = useSiteData();
   const [rows, setRows] = useState<CourseAccess[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
@@ -100,9 +100,7 @@ export const ClientCourseAccessPanel: React.FC<{ subscriber: SubscriberItem; not
   const role = String(currentStaff?.role || '').toLowerCase();
   const canManage = isAdmin || MANAGER_ROLES.has(role);
   const canTransfer = canManage || role === 'accountant';
-  const canRefund = isAdmin || hasPermission(currentStaff ? {
-    role: currentStaff.role as RoleKey, permissions: currentStaff.permissions as PermissionKey[] | undefined,
-  } : null, 'approve_refunds');
+  const canRefund = mayFileRefund(isAdmin, authUser?.permissions);
 
   const load = async () => {
     setLoading(true);

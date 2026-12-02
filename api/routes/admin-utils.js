@@ -724,8 +724,8 @@ async function createRefundByAdmin(req, res) {
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 }
 
-// Opening a request is customer service's too (manage_inbox): it waits PENDING, and deciding it stays with approve_refunds (16 Nov 2026 full test: the refunds page had no way in for them).
-router.post('/api/admin/refund-requests/by-admin', requireAuth, requireAdminOrStaff, requireAnyPermission('approve_refunds', 'manage_inbox'), createRefundByAdmin);
+// Opening a request is customer service's (manage_inbox) and, since 2 Dec 2026, every desk that takes money from its own clients — sales, collection, the Dokki desk (manage_payments): it waits PENDING, held to their own clients' reach. Deciding it is the administration's (PUT /api/admin/finance/refunds/:id).
+router.post('/api/admin/refund-requests/by-admin', requireAuth, requireAdminOrStaff, requireAnyPermission('approve_refunds', 'manage_inbox', 'manage_payments'), createRefundByAdmin);
 router.createRefundByAdmin = createRefundByAdmin;
 
 // GET /api/admin/refund-requests — list all refund requests

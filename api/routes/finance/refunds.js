@@ -25,6 +25,7 @@ const {
 
 const { tryJson, parseLimit, parseOffset } = require('../../lib/helpers');
 const { assertRegisteredBox, loadBoxCatalog } = require('../../lib/boxCatalog');
+const { requireAdministration } = require('../../lib/administration');
 
 const router = Router();
 
@@ -187,7 +188,7 @@ router.get('/api/admin/finance/refunds', requireAuth, requireAdminOrStaff, requi
   }
 });
 
-router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, requirePermission('approve_refunds'), async (req, res) => {
+router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, requirePermission('approve_refunds'), requireAdministration, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const scope = resolveFinancialScope(req, {

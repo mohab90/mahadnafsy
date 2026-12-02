@@ -19,6 +19,7 @@ import { branchLabels, normBranchKey } from '../../../unified-client/constants';
 import { normalizeStatus, num, money, day, branchName, ownerOf, type RefundRow } from './refunds/refundModel';
 import { useRefundRequests } from './refunds/useRefundRequests';
 import { useRememberedState } from '../../../../lib/rememberedState';
+import { isAdministration, mayFileRefund } from '../../../../lib/administration';
 
 // A refund is a money decision with a story: which course, at which branch, how
 // much of it the customer had actually paid, how much they asked back, when
@@ -47,7 +48,7 @@ const STATUS_FILTERS: Array<[string, string]> = [
 // `branch` scopes both the list and the decision: the finance tab renders this
 // per branch, and the server checks the caller may act on that branch.
 export default function FinancialRefundsPanel({ notify, branch }: { notify: Notify; branch?: string }) {
-  const { staffMembers, isAdmin, authUser } = useSiteData();
+  const { staffMembers, isAdmin, authUser, currentStaff } = useSiteData();
   const navigate = useNavigate();
   // The refund form searches the clients on the server while the person types (the branch's own, in a branch's books).
   // An account that records refunds and does not read the clients' files (the accounts) picks from the id, the code and the name alone.
@@ -64,12 +65,10 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
   notifyRef.current = notify;
   const contactNotify = useCallback((type: 'success' | 'error' | 'info', message: string) =>
     notifyRef.current(message, type === 'error' ? 'error' : 'success'), []);
-  // Customer service reads and escalates; accepting, rejecting, adding and
-  // paying out are approve_refunds, which the server asks for each of them.
-  const canDecide = isAdmin || authUser?.permissions === '*'
-    || (Array.isArray(authUser?.permissions) && authUser.permissions.includes('approve_refunds'));
-  // Opening a request is customer service's too (the server asks approve_refunds or manage_inbox); deciding it stays with those who hold approve_refunds.
-  const canOpen = canDecide || (Array.isArray(authUser?.permissions) && authUser.permissions.includes('manage_inbox'));
+  // Accepting, rejecting and handling a request is the administration's (owner, 2 Dec 2026 — the server's rule, api/lib/administration.js); paying out stays
+  // approve_refunds. Opening one is every desk that takes money from its own clients, and customer service.
+  const canDecide = isAdministration(isAdmin, currentStaff);
+  const canOpen = mayFileRefund(isAdmin, authUser?.permissions);
   const [addOpen, setAddOpen] = useState(false);
   // The filters outlive a save or a return to the screen (lib/rememberedState.ts).
   const remembered = (name: string) => `refunds.${branch || 'all'}.${name}`;
