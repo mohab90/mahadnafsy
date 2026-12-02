@@ -1,4 +1,5 @@
 import { takePendingPhotos } from './paymentPhotos';
+import { takePaymentAttribution } from './paymentAttribution';
 import { extraCertificateFields } from '../components/payment-modal/certificateDetails';
 import { noteReceipt } from './lastReceipt';
 import type { PaymentDraft } from '../components/PaymentModal';
@@ -50,6 +51,9 @@ export async function createClientWithPayment(
   draft: PaymentDraft,
   options: { branch: string; source: string },
 ): Promise<NewClientResult> {
+  // «الدفعة دي جت عن طريق مين؟»: read once, here, for the booking and every item booked with it — the same path saveSubscriberPayment takes
+  // (lib/api/paymentsApi.ts). 2 Dec 2026: a new client's booking went without it, and the payment was the owner's.
+  const staffId = takePaymentAttribution();
   const name = (draft.name || '').trim();
   const phone = (draft.phone || '').trim();
   if (!name || !phone) throw new Error('الاسم والهاتف مطلوبان.');
@@ -101,6 +105,7 @@ export async function createClientWithPayment(
       // The pictures asked for with a certificate or a carnet (lib/drivePhotos.ts).
       ...(() => { const photos = takePendingPhotos(); return photos ? { photos } : {}; })(),
       amount,
+      ...(staffId ? { staffId } : {}),
       currency: draft.currency,
       paymentType,
       isInstallment: paymentType === 'course' && draft.bookingType === 'installment',
@@ -132,6 +137,7 @@ export async function createClientWithPayment(
       const extraBundle = extra.type === 'course' && String(extra.courseId || '').startsWith('bundle:');
       await mysqlAdmin.saveSubscriberPayment(result.subscriberId, {
         amount: Number(extra.amount),
+        ...(staffId ? { staffId } : {}),
         currency: draft.currency,
         paymentType: extra.type,
         isInstallment: false,
