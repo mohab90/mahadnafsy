@@ -23,7 +23,7 @@ const { autoLinkAccounts } = require('../../lib/autoLinkAccounts');
 const { pickCollectionOfficer, subscriberMarket } = require('../../lib/collectionDistribution');
 const { mailer } = require('../../lib/email');
 const { sendWhatsApp } = require('../../lib/whatsapp');
-const { tryJson, sanitize, parseLimit, parseOffset, parseCrm, calcLeadScoreServer } = require('../../lib/helpers');
+const { tryJson, sanitize, parseLimit, parseOffset, parseCrm, calcLeadScoreServer, EMAIL_RE } = require('../../lib/helpers');
 const { COURSE_COLS, mapCourse, getNextClientCode } = require('../../lib/mappers');
 const { createNotification } = require('../../lib/notification');
 const { logLeadEvent } = require('../../lib/crm');
@@ -811,6 +811,20 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
       if (badPhone) return res.status(400).json(badPhone);
       if (!safePhone && !safeEmail) {
         return res.status(400).json({ error: '\u0644\u0627 \u064a\u0645\u0643\u0646 \u062d\u0641\u0638 \u0639\u0645\u064a\u0644 \u0628\u062f\u0648\u0646 \u0631\u0642\u0645 \u0647\u0627\u062a\u0641 \u0648\u0628\u062f\u0648\u0646 \u0628\u0631\u064a\u062f \u0625\u0644\u0643\u062a\u0631\u0648\u0646\u064a. \u0644\u0627\u0632\u0645 \u0648\u0627\u062d\u062f \u0645\u0646\u0647\u0645 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644\u060c \u0648\u0625\u0644\u0627 \u0627\u0644\u0639\u0645\u064a\u0644 \u0645\u0634 \u0647\u064a\u0642\u062f\u0631 \u064a\u0633\u062c\u0651\u0644 \u062f\u062e\u0648\u0644 \u0648\u0644\u0627 \u064a\u0633\u062a\u0642\u0628\u0644 \u0623\u064a \u0631\u0633\u0627\u0644\u0629.' });
+      }
+    }
+
+    // An address the desk typed without its @ or its dot (kenzymoamen944gmail.com, 2 Dec 2026) is nobody's mailbox. Saved, it became a second, dead login for the
+    // client beside the one she made herself with the real address — one client under two names in «حسابات الموقع». A new or changed address must be one; an old
+    // bad one already on file stays editable (that is how it is mended), but no login is made or given a password on it.
+    if ((safeEmail && !EMAIL_RE.test(safeEmail)) || requestedPassword) {
+      const [[stored]] = existingRow
+        ? await conn.query('SELECT LOWER(TRIM(email)) AS email FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [id, tenantId])
+        : [[null]];
+      const loginEmail = safeEmail || stored?.email || '';
+      const changed = safeEmail && safeEmail !== (stored?.email || '');
+      if ((changed && !EMAIL_RE.test(safeEmail)) || (requestedPassword && loginEmail && !EMAIL_RE.test(loginEmail))) {
+        return res.status(400).json({ error: 'البريد الإلكتروني مش مكتوب صح — لازم يبقى فيه @ ونقطة، زي name@gmail.com', code: 'EMAIL_INVALID' });
       }
     }
 

@@ -31,6 +31,7 @@ const {
   logger,
   bcrypt,
 } = require('./_shared');
+const { EMAIL_RE } = require('../../../lib/helpers');
 
 const { followClientIdentity } = require('../../../lib/clientIdentityCopies');
 const { toIdentity } = require('../../../lib/phoneNumber');
@@ -186,7 +187,9 @@ router.post('/api/admin/leads/:id/convert', requireAuth, requireAdminOrStaff, re
     // main route in (see POST /api/auth/login, which resolves a non-email
     // identifier through normalizeWhatsAppNumber). What is required is a name
     // and *some* identity, so the customer can be reached and can log in.
-    const normEmail = String(lead.email || '').toLowerCase().trim();
+    // An address without its @ or its dot is nobody's mailbox: it is not made a login, nor the client's email (2 Dec 2026, kenzymoamen944gmail.com).
+    const typedEmail = String(lead.email || '').toLowerCase().trim();
+    const normEmail = EMAIL_RE.test(typedEmail) ? typedEmail : '';
     if (!lead.name || !String(lead.name).trim()) {
       await conn.rollback(); transactionStarted = false;
       return res.status(400).json({ error: 'يجب أن يكون للّيد اسم قبل التحويل' });
