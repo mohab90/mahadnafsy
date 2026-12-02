@@ -16,6 +16,7 @@ import { useSiteData, useEnsureLectures } from '../../../../context/SiteDataCont
 import { CoursePrerequisitesPanel } from './CoursePrerequisitesPanel';
 import { CourseCohortsPanel } from './CourseCohortsPanel';
 import { CourseLectureList } from './CourseLectureList';
+import { useCanDelete } from '../../../../hooks/useCanDelete';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import type { CourseChapterItem } from '../../../../types';
 
@@ -30,6 +31,8 @@ export default function LecturesPanel({ lectureCourseId, setLectureCourseId, not
   setLectureCourseId: (id: string) => void;
   notify: NotifyFn;
 }) {
+  // A chapter is deleted by whoever may delete (the owner's list), as a lecture is (CourseLectureList.tsx): the button showed to everyone and the server refused them.
+  const canDelete = useCanDelete();
   const { courses, lectures, addLecture, updateLecture, deleteLecture, getCourseLectures,
     chapters, addChapter, updateChapter, deleteChapter, getCourseChapters,
     updateCourse, isAdmin } = useSiteData();
@@ -198,7 +201,7 @@ export default function LecturesPanel({ lectureCourseId, setLectureCourseId, not
               <p className="text-sm text-gray-800 font-medium">{ch.order}. {ch.title}</p>
               <div className="flex gap-2">
                 <button type="button" onClick={() => { setEditingChapterId(ch.id); setChapterDraft({ title: ch.title, order: ch.order }); setIsChapterFormOpen(true); }} className="text-xs px-2 py-1 rounded-lg bg-purple-50 text-purple-700 font-bold">تعديل</button>
-                <button type="button" onClick={async () => { if (!await confirmDialog(`حذف الفصل «${ch.title}»؟`)) return; void deleteChapter(ch.id).then(ok => notify(ok ? 'success' : 'error', ok ? 'تم حذف الفصل.' : 'تعذر حذف الفصل.')); }} className="text-xs px-2 py-1 rounded-lg bg-red-50 text-red-700 font-bold">حذف</button>
+                {canDelete && <button type="button" onClick={async () => { if (!await confirmDialog(`حذف الفصل «${ch.title}»؟`)) return; void deleteChapter(ch.id).then(ok => notify(ok ? 'success' : 'error', ok ? 'تم حذف الفصل.' : 'تعذر حذف الفصل.')); }} className="text-xs px-2 py-1 rounded-lg bg-red-50 text-red-700 font-bold">حذف</button>}
               </div>
             </div>
           ))}

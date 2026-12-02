@@ -49,6 +49,7 @@ type Agent = { id: string; name: string; role: string };
 type View = 'mine' | 'unassigned' | 'all';
 
 const API = '/admin/team-inbox';
+const DRAFTS_KEY = 'team-inbox-drafts';
 const PLATFORM: Record<Platform, { label: string; dot: string; bubble: string; badge: string }> = {
   whatsapp: { label: 'واتساب', dot: 'bg-green-500', bubble: 'bg-[#d9fdd3]', badge: 'bg-green-100 text-green-700' },
   messenger: { label: 'ماسنجر', dot: 'bg-blue-500', bubble: 'bg-blue-50', badge: 'bg-blue-100 text-blue-700' },
@@ -169,8 +170,12 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
   useEffect(() => { if (activeId && !active) void loadThread(); }, [activeId, active, loadThread]);
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [messages.length, activeId]);
 
-  // What was typed and did not go, by conversation: opening another one while it fails does not lose it (1 Dec 2026).
-  const unsent = useRef<Record<string, string>>({});
+  // What was typed and did not go, by conversation: opening another one, or another screen, does not lose it (1 and 2 Dec 2026). Kept for the browser tab's life.
+  const unsent = useRef<Record<string, string>>((() => { try { return JSON.parse(sessionStorage.getItem(DRAFTS_KEY) || '{}') || {}; } catch { return {}; } })());
+  const keepDraft = (threadId: string, value: string) => {
+    if (value.trim()) unsent.current[threadId] = value; else delete unsent.current[threadId];
+    try { sessionStorage.setItem(DRAFTS_KEY, JSON.stringify(unsent.current)); } catch { /* full or refused: kept in memory */ }
+  };
   const openId = useRef<string | null>(null);
   openId.current = activeId;
 
@@ -191,6 +196,7 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
   // «/» at the start of the box opens the saved answers, filtered by what follows.
   const typing = (value: string) => {
     setDraft(value);
+    if (active && !noteMode) keepDraft(active.id, value);
     const opening = value.startsWith('/') && !value.includes('\n');
     setPicker(opening);
     if (opening && quick.list === null) void quick.load();
@@ -249,11 +255,11 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
       : { text: draft.trim(), ...(media ? { media } : {}) };
     if (!template && !draft.trim() && !media) return;
     setSending(true);
-    if (!template) unsent.current[threadId] = draft;
+    if (!template) keepDraft(threadId, draft);
     try {
       const result = await mysqlAdmin.adminPost<{ textError?: string }>(`${API}/threads/${threadId}/reply`, body);
       if (result.textError) notify('error', result.textError);
-      else delete unsent.current[threadId];
+      else keepDraft(threadId, '');
       if (openId.current === threadId) { if (!result.textError) setDraft(''); setTemplate(null); setAttachment(null); }
       await Promise.all([loadThread(), loadThreads()]);
     } catch (error) {
