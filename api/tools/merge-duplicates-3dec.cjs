@@ -167,7 +167,10 @@ async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor }) {
   const [[gone]] = await conn.query('SELECT * FROM subscribers WHERE tenant_id = ? AND id = ? FOR UPDATE', [tenantId, mergeId]);
   if (!keep || !gone) throw new Error(`client missing: ${keepId} / ${mergeId}`);
   const backup = { keep, gone, moved: [] };
-  for (const spec of tables) {
+  // A file staff had already closed moves nothing: its payments were mostly typed again on the live file (the 900 of 30 Sep in both «أمل رجب» files, 3 Dec
+  // 2026), and moving them would count that money twice. It only gives up its number, which is what kept the one phone format from finishing.
+  const closed = Boolean(gone.deleted_at);
+  for (const spec of closed ? [] : tables) {
     const where = `${spec.column} = ?${spec.tenant ? ' AND tenant_id = ?' : ''}`;
     const params = [mergeId, ...(spec.tenant ? [tenantId] : [])];
     const [rows] = await conn.query(`SELECT * FROM ${spec.table} WHERE ${where}`, params);
@@ -183,6 +186,10 @@ async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor }) {
     await conn.query(`UPDATE subscribers SET ${column} = NULL WHERE tenant_id = ? AND id = ?`, [tenantId, mergeId]);
     set[column] = gone[column];
   };
+  if (closed) {
+    await conn.query('UPDATE subscribers SET phone = NULL WHERE tenant_id = ? AND id = ?', [tenantId, mergeId]);
+    return { ...backup, set: {}, closed: true };
+  }
   for (const column of ['client_code', 'email', 'firebase_uid', 'lead_id']) await take(column);
   const keptNumbers = new Set([keep.phone, keep.phone2].filter(Boolean).map(String));
   const second = [gone.phone, gone.phone2].filter(Boolean).map(String).find(number => !keptNumbers.has(number) && realNumber(number));
@@ -212,8 +219,8 @@ async function undoClient(conn, tenantId, entry) {
     await conn.query('UPDATE subscribers SET client_code = NULL, email = NULL, firebase_uid = NULL, lead_id = NULL WHERE tenant_id = ? AND id = ?', [tenantId, row.id]);
   }
   for (const row of [entry.gone, entry.keep]) {
-    await conn.query('UPDATE subscribers SET client_code = ?, email = ?, firebase_uid = ?, lead_id = ?, phone2 = ?, deleted_at = ? WHERE tenant_id = ? AND id = ?',
-      [row.client_code, row.email, row.firebase_uid, row.lead_id, row.phone2, row.deleted_at, tenantId, row.id]);
+    await conn.query('UPDATE subscribers SET client_code = ?, email = ?, firebase_uid = ?, lead_id = ?, phone = ?, phone2 = ?, deleted_at = ? WHERE tenant_id = ? AND id = ?',
+      [row.client_code, row.email, row.firebase_uid, row.lead_id, row.phone, row.phone2, row.deleted_at ? new Date(row.deleted_at) : null, tenantId, row.id]);
   }
 }
 
@@ -241,11 +248,14 @@ async function mergeLogins(conn, { tenantId, entry }) {
   return backup;
 }
 
+// A backup went through JSON: its dates came back as ISO text, which a DATETIME column refuses (or IGNORE turns into zeros).
+const asStored = value => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(value) ? new Date(value) : value);
+
 async function undoLogins(conn, tenantId, entry) {
   const insert = async (table, rows) => {
     for (const row of rows) {
       const columns = Object.keys(row);
-      await conn.query(`INSERT IGNORE INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, columns.map(column => row[column]));
+      await conn.query(`INSERT IGNORE INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, columns.map(column => asStored(row[column])));
     }
   };
   if (entry.phoneGiven) await conn.query('UPDATE users SET phone = NULL WHERE tenant_id = ? AND id = ?', [tenantId, entry.keep]);

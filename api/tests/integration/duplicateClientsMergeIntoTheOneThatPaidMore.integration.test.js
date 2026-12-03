@@ -65,6 +65,17 @@ test('one person on one number: the file that paid more keeps both files\' payme
   assert.equal((await sub('md-a2')).phone2, null);
 });
 
+test('a file staff had closed moves nothing — its money was typed again on the live file — and only gives up its number', { skip }, async () => {
+  await pool.query("INSERT INTO subscribers (id, tenant_id, client_code, name, phone, branch, is_active, deleted_at) VALUES ('md-c1', ?, 'MD5', 'امل رجب', '01017880003', 'ONLINE_EGYPT', 1, NOW()), ('md-c2', ?, 'MD6', 'أمل رجب صبح', '1017880003', 'ONLINE_EGYPT', 1, NULL)", [T, T]);
+  await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, payment_type, payment_method, status, date, course_id, course_expected) VALUES ('md-p9', ?, 'md-c1', 900, 900, 'EGP', 'COURSE', 'CASH', 'paid', '2026-09-30', 'md-course', 6000), ('md-p8', ?, 'md-c2', 900, 900, 'EGP', 'COURSE', 'CASH', 'paid', '2026-09-30', 'md-course', 6000)", [T, T]);
+  const tables = await tool.clientTables(pool);
+  const backup = await inTx(conn => tool.mergeClient(conn, { tenantId: T, keepId: 'md-c2', mergeId: 'md-c1', tables, actor: 'test' }));
+  assert.deepEqual(await paymentsOf('md-c2'), ['md-p8'], 'the 900 is not counted twice');
+  assert.equal((await sub('md-c1')).phone, null, 'the number is free for the live file');
+  await inTx(conn => tool.undoClient(conn, T, JSON.parse(JSON.stringify(backup))));
+  assert.equal((await sub('md-c1')).phone, '01017880003');
+});
+
 test('a client with two site logins keeps the one they sign in with; a staff login on the number is never touched; the undo brings the other back', { skip }, async () => {
   await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES ('md-u-staff', ?, 'موظف', 'md-staff@x.test', '1017880009', 'SALES', 1, '2025-01-01')", [T]);
   const user = (id, email, phone, role, logins) => [id, T, email, 'x', phone, role, logins];
