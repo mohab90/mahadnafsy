@@ -28,7 +28,7 @@ export const staffApi = {
   getCxPerformance: (): Promise<CxPerformance> => apiFetch('/admin/cx-performance', {}, A),
   getOnlinePerformance: (): Promise<OnlinePerformance> => apiFetch('/admin/online-performance', {}, A),
   /** The online clients who owe and paid nothing for `days` days (api/lib/unpaidClients.js), for the collection manager to hand on. */
-  getUnpaidOnlineClients: (days = 60): Promise<{ days: number; rows: UnpaidClient[] }> => apiFetch(`/admin/collection/unpaid-clients?days=${days}`, {}, A),
+  getUnpaidOnlineClients: (days = 40, scope: 'all' | 'online' | 'daqqi' = 'all'): Promise<{ days: number; rows: UnpaidClient[] }> => apiFetch(`/admin/collection/unpaid-clients?days=${days}&scope=${scope}`, {}, A),
   getSalesTeamPerformance: (): Promise<SalesTeamPerformance> => apiFetch('/admin/reports/sales-performance', {}, A),
   listAllStaff:            ()             => apiFetch<AR[]>('/admin/staff', {}, A),
   listActivityLogs:        (limit = 200)  => apiFetch<AR[]>(`/admin/activity-logs?limit=${limit}`, {}, A),

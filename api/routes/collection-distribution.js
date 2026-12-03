@@ -161,16 +161,20 @@ router.post('/api/admin/old-data/import', requireAuth, requireAdminOrStaff, requ
   } catch (error) { sendRouteError(res, error); }
 });
 
-// GET /api/admin/collection/unpaid-clients?days=60 — the online clients who owe and have paid nothing for two months (lib/unpaidClients.js), with their collection
-// officer, for the manager to hand to another one (PUT /api/admin/subscribers/:id/assign-collection). The owner, 3 Dec 2026.
+// GET /api/admin/collection/unpaid-clients?days=40&scope=all|online|daqqi — the clients who owe and have paid nothing for a while (lib/unpaidClients.js), with their
+// collection officer, for the manager to hand to another one (PUT /api/admin/subscribers/:id/assign-collection). The owner, 3 Dec 2026: two months online at first,
+// then «اي عميل عدي عليه اكتر من 40 يوم ومدفع في الدقي او اونلاين لازم يظهر».
+const UNPAID_SCOPES = { online: ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD'], daqqi: ['DAQQI'] };
+UNPAID_SCOPES.all = [...UNPAID_SCOPES.online, ...UNPAID_SCOPES.daqqi];
 router.get('/api/admin/collection/unpaid-clients', ...guard, async (req, res) => {
   try {
-    const days = Math.min(365, Math.max(1, Number.parseInt(req.query.days, 10) || 60));
+    const days = Math.min(365, Math.max(1, Number.parseInt(req.query.days, 10) || 40));
+    const scope = UNPAID_SCOPES[req.query.scope] ? String(req.query.scope) : 'all';
     const { cached } = require('../lib/db');
     const { clientsNotPayingFor } = require('../lib/unpaidClients');
-    const rows = await cached(`figures:unpaid-clients:${req.tenantId}:${days}`, 60 * 1000, () => clientsNotPayingFor(pool, { tenantId: req.tenantId, days }));
+    const rows = await cached(`figures:unpaid-clients:${req.tenantId}:${scope}:${days}`, 60 * 1000, () => clientsNotPayingFor(pool, { tenantId: req.tenantId, days, branches: UNPAID_SCOPES[scope] }));
     res.set('Cache-Control', 'private, no-store');
-    res.json({ days, rows });
+    res.json({ days, scope, rows });
   } catch (error) { sendRouteError(res, error); }
 });
 

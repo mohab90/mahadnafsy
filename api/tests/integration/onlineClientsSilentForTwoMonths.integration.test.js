@@ -44,12 +44,24 @@ before(async () => {
 after(async () => { if (ENABLED) { await clean(); await pool.end(); } });
 
 test('the online clients who owe and paid nothing for two months, with their officer', { skip }, async () => {
-  const body = await call(require('../../routes/collection-distribution'), '/api/admin/collection/unpaid-clients');
+  const body = await call(require('../../routes/collection-distribution'), '/api/admin/collection/unpaid-clients', { days: '60', scope: 'online' });
   const ids = body.rows.map(row => row.id);
   assert.deepEqual(ids, ['up-s01'], 'paid lately, paid in full and Dokki are not on it');
   assert.equal(body.rows[0].outstanding, 5000);
   assert.equal(body.rows[0].officerName, 'منى التحصيل');
   assert.ok(body.rows[0].sinceDays >= 89);
+});
+
+// 3 Dec 2026: «اي عميل عدي عليه اكتر من 40 يوم ومدفع في الدقي او اونلاين لازم يظهر» — 40 days by default, online and Dokki together, or each alone.
+test('forty days by default, online and Dokki together; each branch alone when asked', { skip }, async () => {
+  await pool.query("UPDATE payments SET date=? WHERE id='up-p2'", [daysAgo(45)]);
+  const route = require('../../routes/collection-distribution');
+  const all = await call(route, '/api/admin/collection/unpaid-clients');
+  assert.equal(all.days, 40);
+  assert.deepEqual(all.rows.map(row => row.id).sort(), ['up-s01', 'up-s02', 'up-s04'], 'paid 45 days ago is late; the Dokki client is on it; paid in full is not');
+  assert.deepEqual((await call(route, '/api/admin/collection/unpaid-clients', { scope: 'daqqi' })).rows.map(row => row.id), ['up-s04']);
+  assert.deepEqual((await call(route, '/api/admin/collection/unpaid-clients', { scope: 'online' })).rows.map(row => row.id).sort(), ['up-s01', 'up-s02']);
+  await pool.query("UPDATE payments SET date=? WHERE id='up-p2'", [daysAgo(10)]);
 });
 
 test('the distribution names the collection officers, not the sales', { skip }, async () => {
