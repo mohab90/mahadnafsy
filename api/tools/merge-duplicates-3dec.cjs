@@ -324,7 +324,11 @@ if (require.main === module) {
       for (const entry of leadMerges) {
         try { await mergeLeads({ tenantId: TENANT, targetId: entry.target, sourceIds: entry.sources, actor }); backup.leads.push(entry); save(); } catch (error) { console.log(`  lead ${entry.target} failed: ${error.message}`); }
       }
+      // A login the client has signed in with is not removed without --all-logins: they would be locked out of it, and the kept one may be a staff-made
+      // address they never learnt. Those are listed for the owner.
+      const allLogins = process.argv.includes('--all-logins');
       for (const entry of await planLogins(pool, TENANT)) {
+        if (!allLogins && entry.users.slice(1).some(user => user.logins > 0)) { console.log(`  logins of ${entry.code || entry.client} left: both are used`); continue; }
         const conn = await pool.getConnection();
         try {
           await conn.beginTransaction();
