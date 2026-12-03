@@ -29,7 +29,7 @@ async function book(body) {
 const CLIENT = { nameAr: 'أحمد محمد عبد الله', nameEn: 'Ahmed Mohamed Abdallah', nationalId: '29001011234567', phoneConfirmed: true };
 const payment = overrides => ({
   amount: 1000, currency: 'EGP', paymentType: 'COURSE', courseId: 'co-bp-1', paymentMethod: 'كاش',
-  isInstallment: true, branch: 'DAQQI', status: 'paid', ...overrides,
+  isInstallment: true, branch: 'DAQQI', status: 'paid', priceReason: 'عرض الشهر', ...overrides,
 });
 
 async function clean() {
@@ -96,10 +96,16 @@ test('a discount at or above the price is refused', { skip }, async () => {
 });
 
 test('the booking is charged the Dokki discount price, and the real name is kept', { skip }, async () => {
+  // 3 Dec 2026, «اي حجز جديد لعميل جديد غير السعر الرسمي … يبقي اجباري يدخل سبب الخصم»: below the branch price (2,500) a new client says why.
+  const silent = await book({ subscriber_id: 'sub-bp-1', client: CLIENT, payment: payment({ priceTier: 'DAQQI', useDiscount: true, priceReason: '  ' }) });
+  assert.equal(silent.statusCode, 400, JSON.stringify(silent.body));
+  assert.equal(silent.body.code, 'DISCOUNT_REASON_REQUIRED');
+  assert.equal(silent.body.official, 2500);
   const res = await book({ subscriber_id: 'sub-bp-1', client: CLIENT, payment: payment({ priceTier: 'DAQQI', useDiscount: true }) });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
-  const [[row]] = await pool.query("SELECT course_expected FROM payments WHERE tenant_id=? AND subscriber_id='sub-bp-1'", [TENANT]);
+  const [[row]] = await pool.query("SELECT course_expected, note FROM payments WHERE tenant_id=? AND subscriber_id='sub-bp-1'", [TENANT]);
   assert.equal(Number(row.course_expected), 2200);
+  assert.equal(row.note, 'سبب الخصم: عرض الشهر', 'the reason stays on the payment');
   const [[sub]] = await pool.query("SELECT name, name_ar, name_en, national_id FROM subscribers WHERE id='sub-bp-1' AND tenant_id=?", [TENANT]);
   assert.deepEqual([sub.name, sub.name_ar, sub.name_en, sub.national_id],
     ['أحمد محمد عبد الله', 'أحمد محمد عبد الله', 'Ahmed Mohamed Abdallah', '29001011234567']);

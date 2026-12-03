@@ -39,7 +39,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
     chosenTier, tierPct, bookingBranch, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal,
     _remaining, moneyFor, enrolledOptions, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake,
     upgradeCandidates, upgrading, payTotalExpected, payTotalPaid, payRemaining, paymentMethods, certificatesTyped,
-    photoNeed, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, ownPrice, handleSubmit, isCourse, isCert, extraOptions,
+    photoNeed, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, ownPrice, belowOfficial, handleSubmit, isCourse, isCert, extraOptions,
   } = m;
 
   // Dokki is in pounds only: no other currency is offered for it, and one carried into the dialog goes back to pounds.
@@ -238,6 +238,13 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
                       className="w-24 rounded-lg border-2 border-indigo-400 bg-white px-2 py-1 text-xs font-extrabold text-indigo-900" />
                   )}
                 </>)}
+              </div>
+            )}
+            {belowOfficial && (
+              <div className="basis-full">
+                <label className="mb-1 block text-xs font-bold text-red-700">السعر أقل من السعر الرسمي ({chosenTier?.price?.toLocaleString('ar-EG-u-nu-latn')} {d.currency}) — اكتب سبب الخصم *</label>
+                <input type="text" value={d.priceReason || ''} onChange={e => set({ priceReason: e.target.value })} placeholder="مثلاً: عرض الشهر / طالب / اتفاق مع المدير" aria-label="سبب الخصم"
+                  className={`w-full rounded-lg border px-2 py-1.5 text-sm ${d.priceReason?.trim() ? 'border-gray-200' : 'border-red-300 bg-red-50'}`} />
               </div>
             )}
             {isCert && d.courseId && lockPrice && _effPx > 0 && (

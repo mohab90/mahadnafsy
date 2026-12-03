@@ -66,7 +66,7 @@ export function nationalIdProblem(raw: string | null | undefined, egyptian = tru
 /** The fields a tier-priced booking sends with its main payment (api routes/subscriber-payments.js). */
 export function bookingTierFields(draft: {
   priceTier?: string; useDiscount?: boolean; tierDiscountPct?: number; nameAr?: string; nameEn?: string;
-  nationalId?: string; phoneConfirmed?: boolean; customPriceOn?: boolean; customExpected?: string;
+  nationalId?: string; phoneConfirmed?: boolean; customPriceOn?: boolean; customExpected?: string; priceReason?: string;
 }): Record<string, unknown> {
   if (!draft.priceTier) return {};
   const pct = Number(draft.tierDiscountPct) || 0;
@@ -78,6 +78,8 @@ export function bookingTierFields(draft: {
     // «سعر مختلف»: the client's own price, sent as courseExpected; the server
     // takes it from someone allowed to set it (set_client_price), else refuses it.
     ...(draft.customPriceOn && Number(draft.customExpected) > 0 ? { customPrice: true } : {}),
+    // Why it is below the branch price (the server asks a new client's discount for one).
+    ...(String(draft.priceReason || '').trim() ? { priceReason: String(draft.priceReason).trim() } : {}),
     client: {
       nameAr: clean(draft.nameAr),
       nameEn: clean(draft.nameEn) || null,

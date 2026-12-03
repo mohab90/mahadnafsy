@@ -647,6 +647,18 @@ async function recordSubscriberPayment(req, res) {
       payment.isInstallment = false;
       payment.note = [payment.note || payment.notes, plan.note].filter(Boolean).join(' | ');
     }
+    // «خلي اي حجز جديد لعميل جديد غير السعر الرسمي بتاع الكورس يبقي اجباري يدخل سبب الخصم» (3 Dec 2026): a new client booked below the branch's own price
+    // (its discount price, a percentage off, or a price of their own) says why, and the reason stays on the payment.
+    if (tierPrice && !isRetake && heldPrice == null && resolvedExpected != null && Number(resolvedExpected) < Number(tierPrice.listPrice) - 0.001) {
+      const [[paidBefore]] = createFromLead || createFromDraft ? [[null]] : await pool.query(
+        "SELECT 1 AS yes FROM payments WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL AND status<>'failed' LIMIT 1", [paymentTenantId, subscriber_id]);
+      if (!paidBefore) {
+        const reason = sanitize(String(payment.priceReason || '').trim(), 300);
+        if (!reason) return res.status(400).json({ error: `السعر أقل من السعر الرسمي (${tierPrice.listPrice}) — اكتب سبب الخصم`, code: 'DISCOUNT_REASON_REQUIRED', official: tierPrice.listPrice });
+        const said = String(payment.note || payment.notes || '');
+        if (!said.includes(reason)) payment.note = [said, `سبب الخصم: ${reason}`].filter(Boolean).join(' | ');
+      }
+    }
     if (courseId) {
       const [[course]] = await pool.query(
         'SELECT id FROM courses WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1',
