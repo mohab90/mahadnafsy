@@ -159,7 +159,7 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
   const courses = staticData?.courses || [];
   const bundles = staticData?.bundles || [];
   const isAdmin = Boolean(staticData?.isAdmin);
-  const [correcting, setCorrecting] = useState<ReviewPayment | null>(null);
+  const [correcting, setCorrecting] = useState<{ payment: ReviewPayment; mode: 'edit' | 'void' } | null>(null);
   const { rows: serverReviewRows, setRows: setServerReviewRows, total: reviewTotal, summary, loading: reviewLoading, failed, reload } = useReview(
     { status: reviewStatusFilter, type: reviewTypeFilter, search: reviewSearch, dateFrom: reviewDateFrom, dateTo: reviewDateTo, branchReview: branchReviewFilter }, branchFilter, deskMode);
 
@@ -386,9 +386,16 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
                             ملاحظة
                           </button>
                           {p.status !== 'failed' && correctsPayment(isAdmin, currentStaff?.role, p.branch) && (
-                            <button onClick={() => setCorrecting(p)} title="تغيير الكورس أو المبلغ أو بيانات الإيصال"
+                            <button onClick={() => setCorrecting({ payment: p, mode: 'edit' })} title="تغيير الكورس أو المبلغ أو بيانات الإيصال"
                               className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">
                               <Pencil size={12} />تعديل
+                            </button>
+                          )}
+                          {/* «او حتي يكون في زرار حذف للإيصالات وهي ترفع تاني» (3 Dec 2026): مسح the receipt — its entry reversed — for the administration, as everywhere else (the server's requireMoneyDeleteRight). */}
+                          {p.status !== 'failed' && isAdmin && (
+                            <button onClick={() => setCorrecting({ payment: p, mode: 'void' })} title="مسح الإيصال عشان يترفع تاني صح (للإدارة)"
+                              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition">
+                              مسح
                             </button>
                           )}
                         </div>
@@ -430,9 +437,9 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
         )}
       </div>
       {correcting && (
-        <PaymentCorrectionModal mode="edit"
-          payment={{ id: correcting.id, amount: correcting.amount, currency: correcting.currency, courseId: correcting.courseId, bundleId: correcting.bundleId,
-            paymentMethod: correcting.paymentMethod, branch: correcting.branch, transactionId: correcting.transactionId, note: correcting.note, at: correcting.at, clientName: correcting.subscriberName }}
+        <PaymentCorrectionModal mode={correcting.mode}
+          payment={{ id: correcting.payment.id, amount: correcting.payment.amount, currency: correcting.payment.currency, courseId: correcting.payment.courseId, bundleId: correcting.payment.bundleId,
+            paymentMethod: correcting.payment.paymentMethod, branch: correcting.payment.branch, transactionId: correcting.payment.transactionId, note: correcting.payment.note, at: correcting.payment.at, clientName: correcting.payment.subscriberName }}
           courses={courses.map(course => ({ id: course.id, title: course.titleAr || course.title }))} bundles={bundles.map(bundle => ({ id: bundle.id, title: bundle.titleAr || bundle.title }))}
           notify={notify} onClose={() => setCorrecting(null)} onDone={async () => { reload(); await reloadSubscribers(); }} />
       )}
