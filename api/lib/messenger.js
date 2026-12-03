@@ -356,9 +356,11 @@ async function recordInboundMessenger({ tenantId, channelId, providerMessageId, 
   if (!p) return { recorded: false, reason: 'unknown_platform' };
   const text = String(body || '').slice(0, 4000).trim();
 
+  // A card merged into another (lib/leadMerge.js) keeps its PSID: the conversation goes on with the card it was merged into, never the closed one.
   let [[lead]] = await db.query(
-    `SELECT id, name, assigned_sales_id FROM leads
-      WHERE tenant_id=? AND ${p.idColumn}=? LIMIT 1`,
+    `SELECT COALESCE(merged.id, l.id) AS id, COALESCE(merged.name, l.name) AS name, COALESCE(merged.assigned_sales_id, l.assigned_sales_id) AS assigned_sales_id
+       FROM leads l LEFT JOIN leads merged ON merged.tenant_id = l.tenant_id AND merged.id = l.merged_into_lead_id
+      WHERE l.tenant_id=? AND l.${p.idColumn}=? LIMIT 1`,
     [tenantId, psid]
   );
 
