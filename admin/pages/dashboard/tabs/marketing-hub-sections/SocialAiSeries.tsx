@@ -35,13 +35,25 @@ export function SocialAiSeries({ notify, onScheduled }: { notify: Notify; onSche
   const ready = posts.length > 0 && targets.length > 0 && posts.every(post => post.message.trim() && (!needsPicture || post.imageUrl));
   const change = (index: number, patch: Partial<Written>) => setPosts(current => current.map((post, at) => (at === index ? { ...post, ...patch } : post)));
 
+  // Five a call (api/lib/socialSeries.js MAX_POSTS), each told the titles already written; what came before a failed batch is kept.
+  const [progress, setProgress] = useState('');
   const write = async () => {
     setBusy('write');
+    const parts = Math.ceil(count / 5);
+    const collected: Written[] = [];
     try {
-      const answer = await mysqlAdmin.adminPost<{ posts: { title: string; message: string }[] }>('/admin/social-posts/ai-series', { brief, count });
-      setPosts(answer.posts.map(post => ({ ...post, imageUrl: null })));
-      notify('success', `اتكتب ${answer.posts.length} منشور — راجعهم وعدّل اللي محتاج قبل الجدولة`);
-    } catch (error) { notify('error', errorText(error)); } finally { setBusy(''); }
+      for (let index = 1; index <= parts; index += 1) {
+        setProgress(parts > 1 ? `الجزء ${index} من ${parts}` : '');
+        const answer = await mysqlAdmin.adminPost<{ posts: { title: string; message: string }[] }>('/admin/social-posts/ai-series', {
+          brief, count: Math.min(5, count - collected.length), written: collected.map(post => post.title), part: { index, of: parts },
+        });
+        collected.push(...answer.posts.map(post => ({ ...post, imageUrl: null })));
+        setPosts([...collected]);
+      }
+      notify('success', `اتكتب ${collected.length} منشور — راجعهم وعدّل اللي محتاج قبل الجدولة`);
+    } catch (error) {
+      notify('error', collected.length ? `اتكتب ${collected.length} منشور بس: ${errorText(error)}` : errorText(error));
+    } finally { setBusy(''); setProgress(''); }
   };
   const picture = async (index: number, file?: File) => {
     if (!file) return;
@@ -92,7 +104,7 @@ export function SocialAiSeries({ notify, onScheduled }: { notify: Notify; onSche
           </label>
         ))}
         <button type="button" disabled={busy !== ''} onClick={() => void write()} className="flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 font-bold text-white hover:bg-violet-700 disabled:opacity-40">
-          {busy === 'write' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {busy === 'write' ? 'بيكتب…' : posts.length ? 'اكتب من جديد' : 'اكتب السلسلة'}
+          {busy === 'write' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {busy === 'write' ? `بيكتب… ${progress}` : posts.length ? 'اكتب من جديد' : 'اكتب السلسلة'}
         </button>
       </div>
       {needsPicture && posts.length > 0 && <p className="text-[11px] font-bold text-amber-700">انستجرام محتاج صورة لكل منشور — ضيفها تحت كل واحد.</p>}

@@ -65,7 +65,9 @@ router.post('/api/admin/social-posts', ...guard, async (req, res) => {
 router.post('/api/admin/social-posts/ai-series', ...guard, aiLimiter, async (req, res) => {
   try {
     const courseIds = Array.isArray(req.body?.courseIds) ? req.body.courseIds.map(String).slice(0, 20) : [];
-    const result = await writeSocialSeries(pool, { tenantId: req.tenantId, brief: req.body?.brief, count: req.body?.count, courseIds });
+    const written = Array.isArray(req.body?.written) ? req.body.written.map(String).slice(0, 30) : [];
+    const part = req.body?.part && Number(req.body.part.of) > 1 ? { index: Number(req.body.part.index) || 1, of: Number(req.body.part.of) } : null;
+    const result = await writeSocialSeries(pool, { tenantId: req.tenantId, brief: req.body?.brief, count: req.body?.count, courseIds, written, part });
     await audit(req, 'social_post.ai_series', null, { count: result.posts.length, courses: courseIds.length });
     if (!result.posts.length) {
       const reason = result.emptyReason === 'UNREADABLE' ? null : describeAiFailure(null, result.emptyReason).message;

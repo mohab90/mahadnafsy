@@ -9,7 +9,9 @@ const { generateAdminAi } = require('./adminAi');
 const { getTenantSetting } = require('./tenantSettings');
 const { cairoToday } = require('./dates');
 
-const MAX_POSTS = 30;
+// One call writes at most five: the model spends part of its allowance thinking, and a longer series came back cut in the middle of its JSON (3 Dec 2026,
+// gemini-2.5-flash). The page asks batch after batch, each told the titles already written so the series does not repeat itself.
+const MAX_POSTS = 5;
 const TYPE = { RECORDED: 'مسجّل', LIVE: 'لايف', MIX: 'مسجّل + لايف' };
 const DAY = { SATURDAY: 'السبت', SUNDAY: 'الأحد', MONDAY: 'الاتنين', TUESDAY: 'التلات', WEDNESDAY: 'الأربع', THURSDAY: 'الخميس', FRIDAY: 'الجمعة' };
 const clip = (text, max) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -61,20 +63,21 @@ function readPosts(text) {
  * Writes `count` posts on `brief` (what the series is about, its tone), about `courseIds` when given, else whatever fits from the catalogue.
  * Returns { posts: [{ title, message }], facts } — `facts` is what the writer was given, for the page to show what it rests on.
  */
-async function writeSocialSeries(db, { tenantId, brief, count = 5, courseIds = [], today = cairoToday() }, generate = generateAdminAi) {
+async function writeSocialSeries(db, { tenantId, brief, count = 5, courseIds = [], written = [], part = null, today = cairoToday() }, generate = generateAdminAi) {
   const wanted = Math.min(MAX_POSTS, Math.max(1, Math.round(Number(count)) || 5));
   const facts = await instituteFacts(db, tenantId, today);
   const focus = courseIds.length ? facts.courses.filter(course => courseIds.includes(course.id)) : [];
   const settings = await getTenantSetting('settings', { tenantId, fallback: {} });
   const prompt = [
-    `اكتب سلسلة من ${wanted} منشور.`,
+    `اكتب ${wanted} منشور${part ? ` (الجزء ${part.index} من ${part.of} في السلسلة)` : ''}.`,
+    written.length ? `المنشورات اللي اتكتبت قبل كده في نفس السلسلة (متكررش أفكارها، كمّل بعدها): ${written.map(title => clip(title, 120)).slice(0, 30).join(' | ')}` : '',
     `الفكرة والهدف: ${clip(brief, 1500) || 'تعريف بالمعهد وكورساته وقيمة دراسة علم النفس'}`,
     focus.length ? `ركّز على الكورسات دي: ${focus.map(course => course.title).join('، ')}` : '',
     `النهارده ${today}.`,
     `بيانات المعهد (المصدر الوحيد للأسماء والأسعار والمواعيد):\n${JSON.stringify({ ...facts, courses: focus.length ? focus : facts.courses })}`,
   ].filter(Boolean).join('\n\n');
   const info = {};
-  const text = await generate(settings.adminAiConfig, { systemPrompt: SYSTEM, messages: [{ role: 'user', content: prompt }], maxTokens: Math.min(8000, 700 * wanted + 600) }, undefined, info);
+  const text = await generate(settings.adminAiConfig, { systemPrompt: SYSTEM, messages: [{ role: 'user', content: prompt }], maxTokens: 8000 }, undefined, info);
   const posts = readPosts(text).slice(0, wanted);
   return { posts, facts: { courses: facts.courses.length, dokkiRounds: facts.dokkiRounds.length }, emptyReason: posts.length ? null : (info.emptyReason || 'UNREADABLE') };
 }
