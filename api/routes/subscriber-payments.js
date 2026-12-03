@@ -21,6 +21,7 @@ const { logPaymentAudit, postPaymentJournal, toPiastres } = require('../lib/fina
 const { ensureFreshFx, fxStaleError } = require('../lib/fxRefresh');
 const { logLeadEvent } = require('../lib/crm');
 const { convertLeadOfPayment, markLeadPaymentSent } = require('../lib/leadState');
+const { logClientEvent } = require('../lib/clientHistory');
 const { enqueueFinanceEvent } = require('../lib/financeOutbox');
 const { enqueueEmailSequence } = require('../lib/emailSequence');
 const { cleanPhotoLinks } = require('../lib/googleDrive');
@@ -64,6 +65,22 @@ const PRICE_TIER_KEYS = new Set(PRICE_TIERS.map(tier => tier.key));
  * whatever the officer's grid says. Two collection officers on production hold
  * manage_financial, which settled their own bookings the moment they typed them.
  */
+/** The archived, never-merged client file of this lead (by the lead, or the code the lead carries), back on the list inside the booking's transaction; else null. */
+async function reviveArchivedFileOfLead(conn, tenantId, lead, req) {
+  const [[file]] = await conn.query(
+    `SELECT id,name,email,phone,lead_id,assigned_sales_id,assigned_sales_name,
+            assigned_cs_id,assigned_cs_name,tenant_id,branch,branch_id,client_code
+       FROM subscribers
+      WHERE tenant_id=? AND deleted_at IS NOT NULL AND merged_into_id IS NULL
+        AND (lead_id=? OR (?<>'' AND client_code=?))
+      ORDER BY (lead_id=?) DESC, deleted_at DESC LIMIT 1 FOR UPDATE`,
+    [tenantId, lead.id, String(lead.client_code || ''), String(lead.client_code || ''), lead.id]);
+  if (!file) return null;
+  await conn.query('UPDATE subscribers SET is_active=1, deleted_at=NULL, updated_at=NOW() WHERE id=? AND tenant_id=?', [file.id, tenantId]);
+  await logClientEvent(conn, { tenantId, subscriberId: file.id, action: 'restored', label: 'رجع من الأرشيف: اتسجلت له دفعة حجز جديدة من الليد', actor: signerName(req) });
+  return file;
+}
+
 // A lead a booking could not find, said in the desk's words: it moved to
 // someone else, it is hidden, or it is gone. «Lead not found» was all a rep saw
 // — the errors that showed «on some clients only».
@@ -815,7 +832,7 @@ async function recordSubscriberPayment(req, res) {
         error.statusCode = 404;
         throw error;
       }
-      const [[racedSubscriber]] = await conn.query(
+      let [[racedSubscriber]] = await conn.query(
         `SELECT id,name,email,phone,lead_id,assigned_sales_id,assigned_sales_name,
                 assigned_cs_id,assigned_cs_name,tenant_id,branch,branch_id,client_code
            FROM subscribers
@@ -828,6 +845,9 @@ async function recordSubscriberPayment(req, res) {
           String(lockedLead.email || ''), String(lockedLead.email || ''),
         ]
       );
+      // The lead's own client file in the archive (lib/leadState.js archives a client whose only booking payment was refused, and keeps its code): booking again
+      // brings that file back. A new file with the lead's code was refused by uq_subs_tenant_code — six 409s for C157982 on 3 Dec 2026.
+      racedSubscriber = racedSubscriber || await reviveArchivedFileOfLead(conn, paymentTenantId, lockedLead, req);
       if (racedSubscriber) {
         if (!bookAny && !financialRecordMatches(scope, racedSubscriber)) {
           const error = new Error('Subscriber is outside your payment scope');

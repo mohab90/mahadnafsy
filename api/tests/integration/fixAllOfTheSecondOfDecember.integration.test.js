@@ -248,6 +248,20 @@ test('a booking under review is one person in the lookup; rejecting its only pay
   assert.equal(second.status, 200, second.text);
   assert.equal(second.body.backToLead, undefined, 'a client with other money stays a client');
   assert.deepEqual(await lookup('01055500072'), ['subscriber:sub-fa-b7b']);
+
+  // C157982, 3 Dec: the lead carries its file's code; booking again from the lead brought six 409s (uq_subs_tenant_code). The archived file comes back instead.
+  await pool.query("UPDATE subscribers SET client_code='C-FA-B7' WHERE id='sub-fa-b7'");
+  await pool.query("UPDATE leads SET client_code='C-FA-B7' WHERE id='ld-fa-b7'");
+  const again = await app.call('POST', '/api/admin/subscriber-payments', { session: admin, body: {
+    lead_id: 'ld-fa-b7', payment: { amount: 500, currency: 'EGP', paymentType: 'OTHER', paymentMethod: 'كاش', status: 'paid', date: new Date().toISOString().slice(0, 10), transactionId: 'FA-B7-AGAIN' },
+  } });
+  assert.equal(again.status, 200, again.text);
+  const [files] = await pool.query("SELECT id, deleted_at IS NULL AS live, is_active FROM subscribers WHERE tenant_id=? AND client_code='C-FA-B7'", [T]);
+  assert.deepEqual(files.map(row => [row.id, Number(row.live), Number(row.is_active)]), [['sub-fa-b7', 1, 1]], 'the same file, back on the list');
+  const [[paid]] = await pool.query("SELECT subscriber_id FROM payments WHERE tenant_id=? AND transaction_id='FA-B7-AGAIN'", [T]);
+  assert.equal(paid.subscriber_id, 'sub-fa-b7');
+  const [[history]] = await pool.query("SELECT COUNT(*) AS n FROM activity_logs WHERE tenant_id=? AND entity_id='sub-fa-b7' AND action='restored'", [T]);
+  assert.equal(Number(history.n), 1, 'its history says it came back');
 });
 
 // B8 — live: an approved refund request was soft-deleted.
