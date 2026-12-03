@@ -42,7 +42,7 @@ async function clean() {
   await pool.query('DELETE FROM journal_entry_lines WHERE entry_id IN (SELECT id FROM journal_entries WHERE tenant_id=?)', [TENANT]).catch(() => {});
   await pool.query("DELETE FROM course_lectures WHERE course_id IN ('co-pc-3','co-pc-4')").catch(() => {});
   for (const table of ['journal_entries', 'payment_audit_log', 'financial_audit_log', 'crm_commissions', 'instructor_fees', 'financial_documents',
-    'entitlement_events', 'enrollments', 'orders', 'payments', 'subscribers', 'courses', 'staff', 'tenant_settings', 'outbox']) {
+    'entitlement_events', 'enrollments', 'orders', 'staff_messages', 'notifications', 'payments', 'subscribers', 'courses', 'staff', 'tenant_settings', 'outbox']) {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [TENANT]).catch(() => {});
   }
 }
@@ -229,4 +229,52 @@ test('an approved payment pays the commission to the client\'s rep, not to the d
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   const [rows] = await pool.query("SELECT staff_id, commission_amount FROM crm_commissions WHERE tenant_id=? AND payment_id='pay-pc-desk'", [TENANT]);
   assert.deepEqual(rows.map(r => [r.staff_id, Number(r.commission_amount)]), [['st-pc-rep', 100]]);
+});
+
+// 3 Dec 2026: «افتح لحساب المحاسب انه يعمل تعديل علي الدفعه» and «الايصالات بتاعت الخزنة الدقى … لو فى كورس مرفوع مكان كورس او قيمة الفلوس هاتتعدل».
+test('the accountant corrects any payment; the Dokki manager only its own box receipts, and leaves them in its branch', { skip }, async () => {
+  const ACCOUNTANT = { id: 'st-pc-acc', name: 'المحاسبة', role: 'accountant', permissions: '["manage_financial","confirm_transfers"]' };
+  const DOKKI = { id: 'st-pc-dq', name: 'مديرة الدقي', role: 'daqqi_manager', permissions: '["manage_financial"]' };
+  await pool.query(
+    `INSERT IGNORE INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES
+       ('st-pc-acc', ?, 'المحاسبة', 'acc-pc@example.test', '1019000005', 'ACCOUNTANT', 1, '2025-01-01'),
+       ('st-pc-dq', ?, 'مديرة الدقي', 'dq-pc@example.test', '1019000006', 'DAQQI_MANAGER', 1, '2025-01-01')`, [TENANT, TENANT]);
+  const online = await record({ transactionId: 'TX-PC-ACC-1', amount: 900 });
+  const byAccountant = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: online }, body: { reason: 'الكورس غلط', courseId: 'co-pc-2' }, staff: ACCOUNTANT });
+  assert.equal(byAccountant.statusCode, 200, JSON.stringify(byAccountant.body));
+  const byDokkiElsewhere = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: await record({ transactionId: 'TX-PC-ACC-2', amount: 800 }) }, body: { reason: 'x', amount: 700 }, staff: DOKKI });
+  assert.equal(byDokkiElsewhere.statusCode, 403);
+  assert.equal(byDokkiElsewhere.body.code, 'OWN_BRANCH_ONLY');
+
+  const dokki = await record({ transactionId: 'TX-PC-DQ-1', amount: 600, branch: 'DAQQI' });
+  const [[stored]] = await pool.query('SELECT branch FROM payments WHERE id=?', [dokki]);
+  assert.equal(stored.branch, 'DAQQI');
+  const moved = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: dokki }, body: { reason: 'x', branch: 'ONLINE_EGYPT' }, staff: DOKKI });
+  assert.equal(moved.statusCode, 403, 'the receipt stays in the branch');
+  const fixed = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: dokki }, body: { reason: 'المبلغ اتكتب غلط', amount: 650 }, staff: DOKKI });
+  assert.equal(fixed.statusCode, 200, JSON.stringify(fixed.body));
+  const [[now]] = await pool.query("SELECT COUNT(*) n, SUM(amount) amount FROM payments WHERE tenant_id=? AND deleted_at IS NULL AND transaction_id='TX-PC-DQ-1'", [TENANT]);
+  assert.deepEqual([Number(now.n), Number(now.amount)], [1, 650]);
+});
+
+// 3 Dec 2026: «زر جمب الربط والرفض زر يبعت استفسار او طلب تعديل ويظهر في الرسايل للموظف وبردو للمحاسب لما يرد عليه».
+test('an inquiry on a payment reaches the employee who recorded it, and the reply goes back to the sender', { skip }, async () => {
+  await pool.query("INSERT IGNORE INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES ('st-pc-acc', ?, 'المحاسبة', 'acc-pc@example.test', '1019000005', 'ACCOUNTANT', 1, '2025-01-01')", [TENANT]);
+  const ACCOUNTANT = { id: 'st-pc-acc', name: 'المحاسبة', role: 'accountant', permissions: '["manage_financial"]' };
+  const id = await record({ transactionId: 'TX-PC-ASK', amount: 400 });
+  const orphan = await call(corrections, 'post', '/api/admin/payments/:id/inquiry', { params: { id }, body: { body: 'مين سجّلها؟' }, staff: ACCOUNTANT });
+  assert.equal(orphan.statusCode, 409, 'no recorder, nobody to ask');
+  await pool.query("UPDATE payments SET staff_id='st-pc-rep' WHERE id=?", [id]);
+  const empty = await call(corrections, 'post', '/api/admin/payments/:id/inquiry', { params: { id }, body: { body: '  ' }, staff: ACCOUNTANT });
+  assert.equal(empty.statusCode, 400);
+  const asked = await call(corrections, 'post', '/api/admin/payments/:id/inquiry', { params: { id }, body: { kind: 'edit', body: 'المبلغ 450 مش 400' }, staff: ACCOUNTANT });
+  assert.equal(asked.statusCode, 200, JSON.stringify(asked.body));
+  assert.equal(asked.body.to, 'مندوب');
+  const [[toRep]] = await pool.query("SELECT author_staff_id, direction, broadcast_label, body FROM staff_messages WHERE tenant_id=? AND staff_id='st-pc-rep'", [TENANT]);
+  assert.equal(toRep.author_staff_id, 'st-pc-acc', 'the reply (scope reply:<id>) goes to the sender');
+  assert.equal(toRep.direction, 'peer_broadcast');
+  assert.match(toRep.broadcast_label, /طلب تعديل دفعة — عميل/);
+  assert.ok(toRep.body.startsWith('طلب تعديل دفعة: 400 EGP — عميل') && toRep.body.endsWith('المبلغ 450 مش 400'), toRep.body);
+  const [[own]] = await pool.query("SELECT direction FROM staff_messages WHERE tenant_id=? AND staff_id='st-pc-acc'", [TENANT]);
+  assert.equal(own.direction, 'from_staff', 'the sender sees what it asked');
 });

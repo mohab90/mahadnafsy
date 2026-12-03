@@ -25,7 +25,8 @@ const { assertBranchCurrency } = require('./branchCurrency');
  * one is recorded through the same path as any payment (commission, books and
  * access follow it), then the old one is voided.
  *
- * Managers only: the owner, ADMIN and MANAGER (canCorrectPayments).
+ * Who corrects (canCorrectPayments): the owner, ADMIN, MANAGER and — 3 Dec 2026, «افتح لحساب المحاسب انه يعمل تعديل علي الدفعه» — the ACCOUNTANT; the Dokki manager
+ * corrects the receipts of its own box («الايصالات بتاعت الخزنة الدقى … لو فى كورس مرفوع مكان كورس او قيمة الفلوس هاتتعدل»), a Dokki payment only (canCorrectBranchPayment).
  */
 const { pool } = require('./db');
 const { insertNotification } = require('./notification');
@@ -39,10 +40,16 @@ const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('./paymentEn
 const { grantCourseEntitlement } = require('./entitlements');
 const { agreedPrice, isItemPaymentType } = require('./agreedPrice');
 
-const CORRECTING_ROLES = new Set(['admin', 'manager']);
+const CORRECTING_ROLES = new Set(['admin', 'manager', 'accountant']);
+const BRANCH_CORRECTORS = { daqqi_manager: 'DAQQI' };
 
 function canCorrectPayments(req) {
   return Boolean(req.isSuperAdmin || CORRECTING_ROLES.has(String(req.staffRecord?.role || '').toLowerCase()));
+}
+
+/** The branch whose receipts this account corrects (the Dokki manager: DAQQI), or null. */
+function correctedBranchOf(req) {
+  return canCorrectPayments(req) ? null : (BRANCH_CORRECTORS[String(req.staffRecord?.role || '').toLowerCase()] || null);
 }
 
 const refuse = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
@@ -287,4 +294,4 @@ async function editPaymentDetails(conn, { tenantId, paymentId, actor, reason, ch
   return { changed: true };
 }
 
-module.exports = { canCorrectPayments, voidPayment, editPaymentDetails };
+module.exports = { canCorrectPayments, correctedBranchOf, voidPayment, editPaymentDetails };

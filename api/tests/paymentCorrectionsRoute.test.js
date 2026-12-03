@@ -11,7 +11,9 @@ const router = require('../routes/payment-corrections');
 after(() => setTimeout(() => process.exit(), 200).unref());
 
 const MANAGER = { id: 'st-mgr', role: 'MANAGER', name: 'Mona' };
+// 3 Dec 2026 the accountant corrects payments too (lib/paymentCorrections.js); a collection officer holding the money right is still not a corrector.
 const ACCOUNTANT = { id: 'st-acc', role: 'ACCOUNTANT', permissions_json: JSON.stringify(['manage_financial']) };
+const COLLECTOR = { id: 'st-col', role: 'COLLECTION', permissions_json: JSON.stringify(['manage_financial']) };
 const NO_PERMISSION = { id: 'st-sales', role: 'SALES', permissions_json: '[]' };
 const PATH = '/api/admin/payments/:id';
 
@@ -51,9 +53,9 @@ test('staff without manage_financial are refused; one who holds it but is not a 
   assert.equal(none.status, 403);
   assert.match(none.body.error, /manage_financial/);
 
-  const accountant = await run(router, 'PATCH', PATH, { as: ACCOUNTANT, params: { id: 'pay-1' }, body: { reason: 'typo' }, harness: h });
-  assert.equal(accountant.status, 403);
-  assert.equal(accountant.body.code, 'MANAGER_ONLY');
+  const collector = await run(router, 'PATCH', PATH, { as: COLLECTOR, params: { id: 'pay-1' }, body: { reason: 'typo' }, harness: h });
+  assert.equal(collector.status, 403);
+  assert.equal(collector.body.code, 'MANAGER_ONLY');
   assert.equal(h.calls.length, 0, 'no payment was read or written for either');
 });
 

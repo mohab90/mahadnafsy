@@ -1,13 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useContext, useState, useEffect } from 'react';
 import {
-  CalendarDays, CheckCircle, CheckCircle2, Clock, Receipt, Search, Wallet, XCircle,
+  CalendarDays, CheckCircle, CheckCircle2, Clock, Pencil, Receipt, Search, Wallet, XCircle,
 } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { TransferProofLink } from '../../../../components/TransferProofLink';
 import type { PaymentHistoryEntry, PaymentItemType, Currency, SubscriberItem } from '../../../../types';
 import { paymentOrigin, PAYMENT_ORIGIN, PAYMENT_ORIGIN_CLASS } from '../../../../lib/paymentOrigin';
 import { cairoDay } from '../../../../../shared/cairoDate';
-import { useStaticData } from '../../../../context/siteDataSlices';
+import { CrmDataContext, StaticDataContext, useStaticData } from '../../../../context/siteDataSlices';
+import { PaymentCorrectionModal } from '../../../../components/PaymentCorrectionModal';
+import { correctsPayment } from '../../../../lib/paymentCorrectors';
 import { usePaymentBoxes } from '../../../../lib/paymentMethods';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 
@@ -24,6 +26,8 @@ type ReviewPayment = PaymentHistoryEntry & {
   branchReviewedBy?: string;
   branchReviewNote?: string;
   branchNotedBy?: string;
+  /** Where the money was taken (DAQQI …): the Dokki manager corrects its own box's receipts only. */
+  branch?: string;
 };
 
 type ReviewSummary = { pendingCount: number; todayCount: number; pendingByCurrency: Record<string, number> };
@@ -60,6 +64,7 @@ export function usePaymentReview(filters: ReviewFilters, branchFilter: string | 
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [summary, setSummary] = useState<ReviewSummary>(NO_SUMMARY);
+  const [reloads, setReloads] = useState(0);
   useEffect(() => {
     let cancelled = false;
     const loadReview = async () => {
@@ -105,6 +110,9 @@ export function usePaymentReview(filters: ReviewFilters, branchFilter: string | 
           branchReviewedBy: p.branchReviewedBy ? String(p.branchReviewedBy) : undefined,
           branchReviewNote: p.branchReviewNote ? String(p.branchReviewNote) : undefined,
           branchNotedBy: p.branchNotedBy ? String(p.branchNotedBy) : undefined,
+          courseId: p.courseId ? String(p.courseId) : undefined,
+          bundleId: p.bundleId ? String(p.bundleId) : undefined,
+          branch: p.branch ? String(p.branch) : undefined,
         } as ReviewPayment));
         setRows(rows);
         setSummary(data.summary || NO_SUMMARY);
@@ -117,8 +125,8 @@ export function usePaymentReview(filters: ReviewFilters, branchFilter: string | 
     };
     const t = window.setTimeout(loadReview, filters.search.trim() ? 350 : 0);
     return () => { cancelled = true; window.clearTimeout(t); };
-  }, [filters.status, filters.type, filters.dateFrom, filters.dateTo, filters.search, branchFilter, deskMode, filters.branchReview]);
-  return { rows, setRows, total, summary, loading, failed };
+  }, [filters.status, filters.type, filters.dateFrom, filters.dateTo, filters.search, branchFilter, deskMode, filters.branchReview, reloads]);
+  return { rows, setRows, total, summary, loading, failed, reload: () => setReloads(count => count + 1) };
 }
 
 /** The boxes a payment can be settled into: what الإعدادات lists, plus every box with money against it. */
@@ -144,7 +152,15 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
   // Method chosen at the moment of confirming, for rows stored without one.
   const [approveMethod, setApproveMethod] = useState<Record<string, string>>({});
   const paymentBoxes = useBoxes();
-  const { rows: serverReviewRows, setRows: setServerReviewRows, total: reviewTotal, summary, loading: reviewLoading, failed } = useReview(
+  // «الايصالات بتاعت الخزنة الدقى … لو فى كورس مرفوع مكان كورس او قيمة الفلوس هاتتعدل» (3 Dec 2026): «تعديل» on a receipt, for who may correct it (lib/paymentCorrectors.ts).
+  // Read without the throwing hooks: the panel is also drawn on its own (tests, a screen outside the provider), and then nobody corrects from it.
+  const staticData = useContext(StaticDataContext);
+  const currentStaff = useContext(CrmDataContext)?.currentStaff;
+  const courses = staticData?.courses || [];
+  const bundles = staticData?.bundles || [];
+  const isAdmin = Boolean(staticData?.isAdmin);
+  const [correcting, setCorrecting] = useState<ReviewPayment | null>(null);
+  const { rows: serverReviewRows, setRows: setServerReviewRows, total: reviewTotal, summary, loading: reviewLoading, failed, reload } = useReview(
     { status: reviewStatusFilter, type: reviewTypeFilter, search: reviewSearch, dateFrom: reviewDateFrom, dateTo: reviewDateTo, branchReview: branchReviewFilter }, branchFilter, deskMode);
 
 
@@ -369,6 +385,12 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
                             className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition disabled:opacity-50">
                             ملاحظة
                           </button>
+                          {p.status !== 'failed' && correctsPayment(isAdmin, currentStaff?.role, p.branch) && (
+                            <button onClick={() => setCorrecting(p)} title="تغيير الكورس أو المبلغ أو بيانات الإيصال"
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">
+                              <Pencil size={12} />تعديل
+                            </button>
+                          )}
                         </div>
                       )
                     )}
@@ -407,6 +429,13 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
           </table>
         )}
       </div>
+      {correcting && (
+        <PaymentCorrectionModal mode="edit"
+          payment={{ id: correcting.id, amount: correcting.amount, currency: correcting.currency, courseId: correcting.courseId, bundleId: correcting.bundleId,
+            paymentMethod: correcting.paymentMethod, branch: correcting.branch, transactionId: correcting.transactionId, note: correcting.note, at: correcting.at, clientName: correcting.subscriberName }}
+          courses={courses.map(course => ({ id: course.id, title: course.titleAr || course.title }))} bundles={bundles.map(bundle => ({ id: bundle.id, title: bundle.titleAr || bundle.title }))}
+          notify={notify} onClose={() => setCorrecting(null)} onDone={async () => { reload(); await reloadSubscribers(); }} />
+      )}
     </div>
   );
 }

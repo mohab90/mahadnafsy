@@ -1,6 +1,7 @@
 import type { StaffMember } from '../../types';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../constants/permissions';
 import { useCanDelete } from '../../hooks/useCanDelete';
+import { correctsAnyPayment } from '../../lib/paymentCorrectors';
 
 /**
  * What this screen's viewer may do to a client's record.
@@ -39,9 +40,8 @@ export function useUnifiedClientPermissions(params: {
   // courses tab — prices, access, locking — to collection.
   const canSeeCourses = String(currentStaff?.role || '').toLowerCase() !== 'collection';
 
-  // «تغيير او مسح دفعه او تغيير كورس لازم يكون من المدير فقط» — the server
-  // holds the same line (api/lib/paymentCorrections.js canCorrectPayments).
-  const canCorrectPayments = isAdmin || String(currentStaff?.role || '').toLowerCase() === 'manager';
+  // «تغيير او مسح دفعه او تغيير كورس لازم يكون من المدير فقط», and since 3 Dec 2026 the accountant too (lib/paymentCorrectors.ts, the server's line).
+  const canCorrectPayments = correctsAnyPayment(isAdmin, currentStaff?.role);
 
   // The receipts list is GET /api/admin/payment-proofs, view_financial — every
   // sales rep who opened a client asked for it and was refused (35 on 7 Oct).

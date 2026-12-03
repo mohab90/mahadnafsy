@@ -19,6 +19,8 @@ import type { OrderActions } from './useOrderActions';
 import { ORDERS_PAGE_SIZE, type OrdersDesk } from './useOrdersDesk';
 import { weekdayLabel } from './ordersDeskMath';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { correctsPayment } from '../../../../lib/paymentCorrectors';
+import { PaymentInquiryModal } from '../../../../components/PaymentInquiryModal';
 
 export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProps; actions: OrderActions; desk: OrdersDesk }) {
   const { isAdmin, canManageFinancial, notify, courses, bundles, orderSearch, setOrderSearch, setOrderStatusFilter, orderTypeFilter, setOrderTypeFilter, orderMethodFilter, setOrderMethodFilter, orderDateFrom, setOrderDateFrom, orderDateTo, setOrderDateTo, orderStaffFilter, setOrderStaffFilter, orderReviewTab, setOrderReviewTab, showAddTransfer, setShowAddTransfer, linkTransferModal, setLinkTransferModal, linkOrderModal, setLinkOrderModal, deleteOrder, reloadOrders, reloadSubscribers, exportFilteredOrdersCsv } = props;
@@ -26,6 +28,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
   // A recorded payment is voided or corrected by a manager through the payments
   // route, which reverses its books; the orders route only archives an unpaid order.
   const [correcting, setCorrecting] = useState<{ row: OrderItem; mode: 'edit' | 'void' } | null>(null);
+  const [asking, setAsking] = useState<OrderItem | null>(null);
   // The pending rows a transfer may be linked to, asked of the server when the dialog opens: the rows of the transfer's amount first, then the newest ones, then what a search finds.
   const [linkRows, setLinkRows] = useState<OrderItem[]>([]);
   // Until the server has answered the dialog does not say there is nothing to link (a slow answer used to read as «لا توجد دفعات»).
@@ -492,9 +495,15 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                           className="text-[10px] bg-violet-600 hover:bg-violet-700 text-white px-2 py-1 rounded-lg font-bold transition" title="ربط بتحويل وتأكيد">
                                           🔗 ربط
                                         </button>
+                                        {isDeskPayment(row) && (
+                                          <button type="button" onClick={() => setAsking(row)}
+                                            className="text-[10px] bg-sky-600 hover:bg-sky-700 text-white px-2 py-1 rounded-lg font-bold transition" title="استفسار أو طلب تعديل للموظف اللي سجّل الدفعة">
+                                            💬 استفسار
+                                          </button>
+                                        )}
                                       </>
                                     )}
-                                    {canAcceptDirectly && isDeskPayment(row) && row.status !== 'refunded' && (canAccept || isPending) && (
+                                    {isDeskPayment(row) && row.status !== 'refunded' && (correctsPayment(isAdmin, actions.approverRole, row.branchId) || (canAcceptDirectly && isPending)) && (
                                       <button type="button" onClick={() => setCorrecting({ row, mode: 'edit' })}
                                         className="text-indigo-400 hover:text-indigo-600 p-1 rounded-md hover:bg-indigo-50 transition" title="تعديل الدفعة" aria-label="تعديل الدفعة">
                                         <Pencil size={11} />
@@ -751,6 +760,8 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                       onDone={async () => { await Promise.all([reloadOrders(), reloadSubscribers()]); }}
                     />
                   )}
+
+                  {asking && <PaymentInquiryModal paymentId={asking.id} clientName={asking.customerName} notify={notify} onClose={() => setAsking(null)} />}
 
                   {showAddTransfer && (
                     <AddTransferModal boxes={paymentBoxes} notify={notify} onClose={() => setShowAddTransfer(false)}

@@ -16,7 +16,9 @@ const router = express.Router();
 
 const logger = require('../lib/logger').child({ module: 'payment-corrections' });
 const { pool } = require('../lib/db');
-const { canCorrectPayments, voidPayment, editPaymentDetails } = require('../lib/paymentCorrections');
+const { uuidv4 } = require('../lib/id');
+const { createNotification } = require('../lib/notification');
+const { canCorrectPayments, correctedBranchOf, voidPayment, editPaymentDetails } = require('../lib/paymentCorrections');
 const { normalizeBranch } = require('../lib/branches');
 const { assertTransfersCover, linkTransfer } = require('../lib/incomingTransfers');
 const { requireMoneyDeleteRight } = require('../lib/deleteRights');
@@ -28,7 +30,7 @@ const actorOf = req => signerName(req);
 // The managers correct any payment. 19 Nov 2026, «خدمة العملاء تشوف ربط ورفض وتعديل»: customer service corrects a payment still waiting for review (never a confirmed one, never deletes).
 const supportsWaiting = req => !canCorrectPayments(req) && String(req.staffRecord?.role || '').toLowerCase() === 'support';
 function correctors(req, res, next) {
-  if (canCorrectPayments(req) || supportsWaiting(req)) return next();
+  if (canCorrectPayments(req) || supportsWaiting(req) || correctedBranchOf(req)) return next();
   return res.status(403).json({ error: 'تعديل ومسح الدفعات للمدير بس', code: 'MANAGER_ONLY' });
 }
 
@@ -94,6 +96,11 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requir
     if (!pay) return res.status(404).json({ error: 'الدفعة مش موجودة', code: 'NOT_FOUND' });
     if (supportsWaiting(req) && String(pay.status || '').toLowerCase() !== 'pending') {
       return res.status(403).json({ error: 'خدمة العملاء بتعدّل الدفعة وهي لسه مستنية المراجعة بس', code: 'SUPPORT_EDITS_WAITING_ONLY' });
+    }
+    // The Dokki manager corrects its own box's receipts, and leaves them in its branch.
+    const ownBranch = correctedBranchOf(req);
+    if (ownBranch && (normalizeBranch(pay.branch) !== ownBranch || (body.branch && normalizeBranch(body.branch) !== ownBranch))) {
+      return res.status(403).json({ error: 'مدير الفرع بيعدّل إيصالات خزنة فرعه بس', code: 'OWN_BRANCH_ONLY' });
     }
 
     const currency = body.currency ? String(body.currency).toUpperCase() : pay.currency;
@@ -204,6 +211,43 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requir
     const newId = captured.body.id || null;
     res.json({ ok: true, mode: 'replaced', oldId: pay.id, newId, result: captured.body });
   } catch (error) { fail(res, error, '[payments correct]'); }
+});
+
+// «زر جمب الربط والرفض … يبعت استفسار او طلب تعديل ويظهر في الرسايل للموظف وبردو للمحاسب لما يرد عليه» (3 Dec 2026): a private message on the thread of the
+// employee who recorded the payment (staff_messages, as «رسالة خاصة»), with the accountant as its author, so the employee's «رد» (scope reply:<id>) lands on the
+// accountant's own thread.
+const INQUIRY_KINDS = { question: 'استفسار عن دفعة', edit: 'طلب تعديل دفعة' };
+router.post('/api/admin/payments/:id/inquiry', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), async (req, res) => {
+  try {
+    const text = String(req.body?.body || '').trim();
+    const kind = INQUIRY_KINDS[req.body?.kind] ? req.body.kind : 'question';
+    if (!text) return res.status(400).json({ error: 'اكتب الاستفسار', code: 'BODY_REQUIRED' });
+    if (text.length > 2000) return res.status(400).json({ error: 'الرسالة طويلة', code: 'BODY_TOO_LONG' });
+    const [[pay]] = await pool.query(
+      `SELECT p.id, p.staff_id, p.amount, p.currency, p.receipt_no, p.date, s.name AS client_name, s.client_code
+         FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
+        WHERE p.id=? AND p.tenant_id=? AND p.deleted_at IS NULL LIMIT 1`, [req.params.id, req.tenantId]);
+    if (!pay) return res.status(404).json({ error: 'الدفعة مش موجودة', code: 'NOT_FOUND' });
+    const [[employee]] = await pool.query('SELECT id, name FROM staff WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [pay.staff_id || '', req.tenantId]);
+    if (!employee) return res.status(409).json({ error: 'الدفعة دي مالهاش موظف متسجل عليها يتبعت له', code: 'NO_RECORDER' });
+    const author = req.staffRecord || null;
+    const label = `${INQUIRY_KINDS[kind]} — ${pay.client_name || 'عميل'}${pay.client_code ? ` (${pay.client_code})` : ''}`;
+    const body = `${INQUIRY_KINDS[kind]}: ${Number(pay.amount)} ${pay.currency || 'EGP'}${pay.receipt_no ? ` — إيصال ${pay.receipt_no}` : ''} — ${pay.client_name || ''}${pay.client_code ? ` ${pay.client_code}` : ''}
+${text}`;
+    const broadcastId = uuidv4();
+    const messageId = uuidv4();
+    await pool.query(
+      `INSERT INTO staff_messages (id, tenant_id, staff_id, author_staff_id, author_name, direction, broadcast_id, broadcast_label, body)
+       VALUES (?,?,?,?,?, 'peer_broadcast', ?,?,?)`, [messageId, req.tenantId, employee.id, author?.id || null, actorOf(req), broadcastId, label, body]);
+    // The accountant's own copy: what was asked shows on its thread, and the answer comes under it.
+    if (author?.id && author.id !== employee.id) {
+      await pool.query(
+        `INSERT INTO staff_messages (id, tenant_id, staff_id, author_staff_id, author_name, direction, broadcast_id, broadcast_label, body)
+         VALUES (?,?,?,?,?, 'from_staff', ?,?,?)`, [uuidv4(), req.tenantId, author.id, author.id, actorOf(req), broadcastId, `لـ ${employee.name} — ${label}`, body]);
+    }
+    await createNotification('info', `${INQUIRY_KINDS[kind]} من ${actorOf(req)}`, body.slice(0, 180), { broadcastId, paymentId: pay.id }, req.tenantId, employee.id).catch(() => {});
+    res.json({ ok: true, to: employee.name, messageId });
+  } catch (error) { fail(res, error, '[payments inquiry]'); }
 });
 
 module.exports = router;
