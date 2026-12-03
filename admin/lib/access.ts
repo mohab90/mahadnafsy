@@ -56,6 +56,10 @@ export function viewerOf({ isAdmin, role, serverPermissions, staffPermissions, c
 }
 
 const BRANCH_HR_ROLES = ['daqqi_manager', 'tagamoa_manager'];
+// «حساب نور مسئول الموارد البشرية ليه بيظهره المساعد وليه يظهرله صفحه سجل النشاط شيلهم منه فورا ومن اي حد غير حازم والادارة» (the owner, 3 Dec 2026):
+// the AI assistant and the activity log are the administration's — the ADMIN and MANAGER jobs (Hazem's) and the owner. The server holds the same line.
+const ADMINISTRATION_JOBS = new Set(['admin', 'manager']);
+const ADMINISTRATION_TABS = new Set(['ask_ai', 'activity']);
 const AGGREGATE_ONLY_TABS = new Set(['recurring_expenses']);
 
 /** Whether the viewer holds `permission` — api/constants/permissions.js hasPermission, with the owner's delete list. */
@@ -63,6 +67,8 @@ export function can(viewer: Viewer, permission: string): boolean {
   // «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف» (12 Oct 2026): before every other rule.
   if (permission.startsWith('delete_') && !viewer.canDelete) return false;
   if (viewer.isAdmin) return true;
+  // The activity log is the administration's only (3 Dec 2026, api/constants/permissions.js ADMINISTRATION_ONLY_KEYS).
+  if (permission === 'view_activity') return ADMINISTRATION_JOBS.has(viewer.role);
   if (FULL_ACCESS_ROLES.includes(viewer.role as RoleKey) && viewer.permissions === '*') return true;
   // A branch manager runs their branch's HR whatever their grid says, and only their branch's.
   if (BRANCH_HR_ROLES.includes(viewer.role)) {
@@ -85,6 +91,7 @@ function canUseChannel(viewer: Viewer, channel: 'inbox' | 'whatsapp'): boolean {
  */
 export function canOpenTab(viewer: Viewer, tab: string): boolean {
   if (viewer.isAdmin) return true;
+  if (ADMINISTRATION_TABS.has(tab)) return ADMINISTRATION_JOBS.has(viewer.role);
   if (tab === 'team_inbox' || tab === 'whatsapp_web') return canUseChannel(viewer, tab === 'team_inbox' ? 'inbox' : 'whatsapp');
   // Screens whose route answers only the company's or a branch's books (api/lib/financialScope.js: an account that sees its own clients gets a 403): the collection desk
   // holds view_financial and was offered «المصروفات المتكررة», which refused it.

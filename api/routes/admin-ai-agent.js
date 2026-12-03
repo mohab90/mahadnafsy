@@ -5,8 +5,9 @@ const express = require('express');
 const router = express.Router();
 
 const logger = require('../lib/logger');
-const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
+const { requireAuth, requireAdminOrStaff } = require('../middleware/auth');
 const { aiLimiter } = require('../middleware/rateLimits');
+const { requireAdministration } = require('../lib/administration');
 const { getTenantSetting } = require('../lib/tenantSettings');
 const { resolveAiConfig } = require('../lib/adminAi');
 const { runToolLoop } = require('../lib/aiToolLoop');
@@ -14,7 +15,8 @@ const { buildAdminTools, ADMIN_SYSTEM_PROMPT } = require('../lib/adminAiTools');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { cairoToday } = require('../lib/dates');
 
-router.post('/api/admin/ai/ask', requireAuth, requireAdminOrStaff, requirePermission('ask_ai'), aiLimiter, async (req, res) => {
+// The assistant is the administration's only (the owner, 3 Dec 2026: Hazem and the administration) — api/lib/administration.js.
+router.post('/api/admin/ai/ask', requireAuth, requireAdminOrStaff, requireAdministration, aiLimiter, async (req, res) => {
   try {
     const settings = await getTenantSetting('settings', { tenantId: req.tenantId, fallback: {} });
     const config = resolveAiConfig(settings, 'admin');

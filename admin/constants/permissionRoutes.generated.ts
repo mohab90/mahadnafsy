@@ -6,7 +6,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "ask_ai": {
     "read": 0,
-    "write": 2
+    "write": 1
   },
   "branch_books": {
     "read": 5,

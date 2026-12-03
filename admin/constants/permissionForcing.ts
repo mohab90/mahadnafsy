@@ -30,6 +30,8 @@ export const FORCED_BY_ROLE: Record<string, Forcing> = {
 
 export const CLIENT_DB_REASON = 'قاعدة العملاء للإدارة وخدمة العملاء بس (قرار المالك ٢٤ نوفمبر)، فالمربع ده مقفول على أي وظيفة تانية.';
 
+export const ACTIVITY_REASON = 'سجل النشاط للإدارة بس (حازم والإدارة، قرار المالك ٣ ديسمبر)، فالمربع ده بيتحدد بالوظيفة.';
+
 export const ADMIN_ROLE_REASON ='حساب الأدمن بيحمل كل الصلاحيات دايمًا — القائمة هنا مالهاش أثر عليه.';
 
 /** 'on' or 'off' when the job fixes this box for the role, with the reason; null when the grid decides. */
@@ -37,6 +39,7 @@ export function forcedState(role: string | null | undefined, key: string): { sta
   const r = String(role || '').toLowerCase();
   if (r === 'admin') return { state: 'on', reason: ADMIN_ROLE_REASON };
   if (key === 'view_client_db' && !CLIENT_DB_ROLES.includes(r)) return { state: 'off', reason: CLIENT_DB_REASON };
+  if (key === 'view_activity') return { state: r === 'manager' ? 'on' : 'off', reason: ACTIVITY_REASON };
   const rule = FORCED_BY_ROLE[r];
   if (!rule) return null;
   if ((rule.on as string[]).includes(key)) return { state: 'on', reason: rule.reason };

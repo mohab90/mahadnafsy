@@ -582,6 +582,8 @@ export function hasPermission(
   // manager off the list holds every permission except deleting. The server
   // refuses the deletion either way (api/lib/deleteRights.js).
   if (String(permission).startsWith('delete_') && staff.canDelete === false) return false;
+  // The activity log is the administration's only (3 Dec 2026) — api/constants/permissions.js ADMINISTRATION_ONLY_KEYS.
+  if (permission === 'view_activity') return ['admin', 'manager'].includes(String(staff.role || '').toLowerCase());
   if (holdsEverything(staff)) return true;
   // A branch manager runs their branch's HR whatever their grid says — the API's
   // hasPermission holds the same line (a grid saved before branch_hr existed has no box for it).
@@ -592,7 +594,7 @@ export function hasPermission(
     // The accounts and the approval of transfers are not a branch manager's (22 Nov 2026); his branch's books are (branch_books).
     if (permission === 'view_financial' || permission === 'confirm_transfers') return false;
     // The consultations (online only) and the activity log are not a branch manager's (26 Nov 2026) — the API holds the same line.
-    if (permission === 'view_consultations' || permission === 'manage_consultations' || permission === 'view_activity') return false;
+    if (permission === 'view_consultations' || permission === 'manage_consultations') return false;
   }
   // The API holds the same line: customer service confirms transfers whatever its saved grid says.
   if (permission === 'confirm_transfers' && String(staff.role || '').toLowerCase() === 'support') return true;

@@ -601,8 +601,14 @@ function holdsEverything(staffRecord) {
   return FULL_ACCESS_ROLES.includes(String(staffRecord.role || '').toLowerCase()) && !isGridBound(staffRecord);
 }
 
+// «حساب نور مسئول الموارد البشرية ليه بيظهره المساعد وليه يظهرله صفحه سجل النشاط شيلهم منه فورا ومن اي حد غير حازم والادارة» (the owner, 3 Dec 2026): the
+// activity log is the administration's (the ADMIN and MANAGER jobs — Hazem's — and the owner), whatever a role default or a grid says.
+const ADMINISTRATION_ONLY_KEYS = new Set(['view_activity']);
+const ADMINISTRATION_JOBS = new Set(['admin', 'manager']);
+
 function hasPermission(staffRecord, permission) {
   if (!staffRecord) return false;
+  if (ADMINISTRATION_ONLY_KEYS.has(permission)) return ADMINISTRATION_JOBS.has(String(staffRecord.role || '').toLowerCase());
   if (holdsEverything(staffRecord)) return true;
   if (BRANCH_HR_ROLES.has(String(staffRecord.role || '').toLowerCase())) {
     if (permission === 'branch_hr' || permission === 'branch_books') return true;
