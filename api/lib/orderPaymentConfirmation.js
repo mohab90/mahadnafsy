@@ -50,15 +50,8 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
     throw error;
   }
 
-  // A client who already holds the item is held to what is left on it, as a payment confirmed from the payments screen is (2 Dec 2026, routes/core/financepay.js).
-  if (sub && ['course', 'bundle'].includes(orderType)) {
-    const { itemRemaining, itemRoom } = require('./planFollowsMoney');
-    const before = await itemRemaining(conn, { tenantId, subscriberId: sub.id, courseId: orderType === 'course' ? order.item_id : null, bundleId: orderType === 'bundle' ? order.item_id : null });
-    const room = before && before.currency === String(order.currency || 'EGP').toUpperCase() ? itemRoom({ before }) : null;
-    if (room != null && Number(order.amount) - room > 0.005) {
-      throw Object.assign(new Error(`الطلب (${Number(order.amount)}) أكبر من الباقي على العميل في الكورس ده (${room} ${before.currency}).`), { statusCode: 409, code: 'AMOUNT_EXCEEDS_REMAINING' });
-    }
-  }
+  // 3 Dec 2026, the owner: «اي دفعه اكبر من المتبقي خصوصا في مدفوعات قبل السيستم لازم نقبلها لانها مدفوعات غير موكدة» — a payment above what is left on the item is
+  // confirmed: an order is not refused for being above it.
   const paymentMethod = transfer?.payment_method || order.payment_method || 'transfer';
   const payId = `manual-${uuidv4()}`;
   // The payment and the order carry the same number: the desk lists a payment an order already covers once, by that number (routes/orders-page.js). The order

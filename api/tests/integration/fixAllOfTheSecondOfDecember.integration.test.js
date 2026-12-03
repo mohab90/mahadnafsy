@@ -384,8 +384,8 @@ test('the owner\'s tool marks the test accounts, switches off the Tagamoa ones, 
   assert.deepEqual([Number(back.is_active), back.assigned_sales_id], [1, 'st-fa-qa']);
 });
 
-// D1 — the booking guard counts collected money only, so two pending payments could each fit and together pass the price; confirming is held to it too.
-test('a pending payment is confirmed only within what is left on the course', { skip }, async () => {
+// D1 turned round, 3 Dec 2026, the owner: «اي دفعه اكبر من المتبقي خصوصا في مدفوعات قبل السيستم لازم نقبلها لانها مدفوعات غير موكدة»: a pending payment above what is left on the course is confirmed like any other.
+test('a pending payment is confirmed though it is above what is left on the course', { skip }, async () => {
   await pool.query(
     `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp)
      VALUES ('co-fa-d1', ?, 'كورس السقف', '', '', '', '', 'GENERAL', 'RECORDED', 1000)`, [T]);
@@ -396,9 +396,7 @@ test('a pending payment is confirmed only within what is left on the course', { 
        ('pay-fa-d1c', ?, 'sub-fa-1', 'co-fa-d1', 200, 'EGP', 'COURSE', 'كاش', 'pending', UTC_TIMESTAMP(), 'ONLINE_EGYPT', 'branch-online-egypt')`, [T, T, T]);
   const confirm = id => app.call('PATCH', `/api/admin/payments/${id}/status`, { session: admin, body: { status: 'paid' } });
   const over = await confirm('pay-fa-d1b');
-  assert.equal(over.status, 409, over.text);
-  assert.equal(over.body.code, 'AMOUNT_EXCEEDS_REMAINING');
-  assert.equal(over.body.remaining, 200);
+  assert.equal(over.status, 200, over.text);
   const fits = await confirm('pay-fa-d1c');
   assert.equal(fits.status, 200, fits.text);
 });

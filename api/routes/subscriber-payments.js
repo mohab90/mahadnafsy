@@ -36,7 +36,7 @@ const { openCertificateRequest } = require('../lib/trackCertificates');
 const { pickCollectionOfficer, subscriberMarket } = require('../lib/collectionDistribution');
 const { hasPermission } = require('../constants/permissions');
 const { applyCertificatePayment, decideCertificatePrice, setCertificatePrice } = require('../lib/certificatePayments');
-const { itemRoom, itemRemaining, planFollowsMoney } = require('../lib/planFollowsMoney');
+const { itemRemaining, planFollowsMoney } = require('../lib/planFollowsMoney');
 const { FinancialScopeError, financialRecordMatches, resolveFinancialScope } = require('../lib/financialScope');
 const { grantCourseSelections } = require('../lib/entitlements');
 const { getNextClientCode } = require('../lib/mappers');
@@ -743,18 +743,8 @@ async function recordSubscriberPayment(req, res) {
             throw dupeError;
           }
         }
-        // No more on an item than is left of its price: the price this booking settles on when it sets one, else the price already agreed. A correction's
-        // original no longer counts. A website request being approved is money the client already sent, and is not refused here.
-        if (planItem && !approvingRequest && (!planBefore || planBefore.currency === paymentCurrency)) {
-          const replaced = req.replacing;
-          const sameItem = replaced && (replaced.bundleId || null) === (bundleId || null) && (bundleId || (replaced.courseId || null) === (courseId || null))
-            && String(replaced.currency || 'EGP').toUpperCase() === paymentCurrency && ['paid', 'pending', 'confirmed'].includes(String(replaced.status || '').toLowerCase());
-          const room = itemRoom({ before: planBefore, price: priceChange || !planBefore ? resolvedExpected : null, replacing: sameItem ? Number(replaced.amount) : 0 });
-          if (room != null && paymentAmount - room > 0.005) {
-            throw Object.assign(new Error(`المبلغ أكبر من الباقي على العميل في الكورس ده (${room} ${paymentCurrency}) — اكتب مبلغ أقل أو يساويه.`),
-              { statusCode: 400, code: 'AMOUNT_EXCEEDS_REMAINING', remaining: room });
-          }
-        }
+        // 3 Dec 2026, the owner: «اي دفعه اكبر من المتبقي خصوصا في مدفوعات قبل السيستم لازم نقبلها لانها مدفوعات غير موكدة» — a payment above what is left on the item is
+        // taken, not refused (the money paid before the system is not proven, so «what is left» is not either); the payment screen asks before it is saved.
     if (createFromDraft) {
       const [[racedSubscriber]] = await conn.query(
         `SELECT id FROM subscribers
@@ -1305,7 +1295,7 @@ async function recordSubscriberPayment(req, res) {
     const periodStatus = ['ACCOUNTING_PERIOD_CLOSED', 'ACCOUNTING_PERIOD_LOCK_UNAVAILABLE'].includes(e?.code) ? e.status : null;
     const status = e?.statusCode || periodStatus || (e instanceof FinancialScopeError ? e.status : null);
     res.status(status || 500).json(status
-      ? { error: e.message, ...(e instanceof FinancialScopeError || e?.code === 'PRICE_CHANGED' || periodStatus || /^TRANSFER/.test(e?.code || '') || e?.code === 'TRANSACTION_REFERENCE_IN_USE' ? { code: e.code, ...(e.existing ? { existing: e.existing } : {}) } : {}), ...(e?.code === 'PRICE_CHANGED' ? { price: e.price } : {}), ...(e?.code === 'AMOUNT_EXCEEDS_REMAINING' ? { code: e.code, remaining: e.remaining } : {}) }
+      ? { error: e.message, ...(e instanceof FinancialScopeError || e?.code === 'PRICE_CHANGED' || periodStatus || /^TRANSFER/.test(e?.code || '') || e?.code === 'TRANSACTION_REFERENCE_IN_USE' ? { code: e.code, ...(e.existing ? { existing: e.existing } : {}) } : {}), ...(e?.code === 'PRICE_CHANGED' ? { price: e.price } : {}) }
       : { error: 'Internal server error' });
   }
 }

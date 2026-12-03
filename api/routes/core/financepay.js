@@ -27,7 +27,7 @@ const { writeAuditEvent } = require('../../lib/auditTrail');
 const { getTenantSetting, setTenantSetting } = require('../../lib/tenantSettings');
 const { groupAccounts, loadAccounts, mergeAccounts } = require('../../lib/transferAccounts');
 const { mustLinkTransfer, confirmRefusal, TRANSFER_REQUIRED } = require('../../lib/paymentApprovalPolicy');
-const { itemRemaining, itemRoom, planFollowsMoney } = require('../../lib/planFollowsMoney');
+const { itemRemaining, planFollowsMoney } = require('../../lib/planFollowsMoney');
 const { dateOnlyInTimeZone } = require('../../lib/dates');
 const { stampPaymentNumber } = require('../../lib/receiptNumbers');
 
@@ -160,13 +160,8 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
     const planItem = becomingPaid && payment.subscriber_id && isItemPaymentType(payment.payment_type) && (payment.course_id || payment.bundle_id)
       ? { tenantId, subscriberId: payment.subscriber_id, courseId: payment.course_id || null, bundleId: payment.bundle_id || null } : null;
     const planBefore = planItem ? await itemRemaining(conn, planItem) : null;
-    // Confirmed money is held to the price like booked money (2 Dec 2026: the booking guard counts collected money only, so two pending payments could each fit and
-    // together pass it). What is already paid on the item leaves this much room; a payment above it is not confirmed.
-    const room = planBefore && planBefore.currency === String(payment.currency || 'EGP').toUpperCase() ? itemRoom({ before: planBefore }) : null;
-    if (room != null && Number(payment.amount) - room > 0.005) {
-      await conn.rollback(); transactionStarted = false;
-      return res.status(409).json({ error: `الدفعة (${Number(payment.amount)}) أكبر من الباقي على العميل في الكورس ده (${room} ${planBefore.currency}) — صحّح المبلغ الأول.`, code: 'AMOUNT_EXCEEDS_REMAINING', remaining: room });
-    }
+    // 3 Dec 2026, the owner: «اي دفعه اكبر من المتبقي خصوصا في مدفوعات قبل السيستم لازم نقبلها لانها مدفوعات غير موكدة» — a payment above what is left on the item is
+    // confirmed like any other (the 2 Dec guard that refused it is gone).
     await conn.query(
       `UPDATE payments
        SET status=?, payment_method=?, note=CASE WHEN ?='' THEN note

@@ -102,20 +102,17 @@ test('the money of the client names the instalment that is due now, which is wha
 });
 
 test('a wallet or transfer instalment may leave its operation number out (owner, 17 Nov 2026); one number is taken once, however it is typed', { skip }, async () => {
-  // Too large on purpose: refused for the amount, not for the missing number, and nothing is recorded.
-  const none = await pay({ amount: 99999, paymentMethod: 'فودافون كاش' }, COLLECTION, '1');
-  assert.equal(none.statusCode, 400, JSON.stringify(none.body));
-  assert.equal(none.body.code, 'AMOUNT_EXCEEDS_REMAINING');
+  const none = await pay({ amount: 500, paymentMethod: 'فودافون كاش' }, COLLECTION, '1');
+  assert.equal(none.statusCode, 200, JSON.stringify(none.body));
   const again = await pay({ amount: 1000, paymentMethod: 'انستا باي', transactionId: ' op ci-1' }, COLLECTION, '1');
   assert.equal(again.statusCode, 409, JSON.stringify(again.body));
   assert.equal(again.body.code, 'TRANSACTION_REFERENCE_IN_USE');
 });
 
-test('a payment larger than what the client still owes is refused, in words', { skip }, async () => {
+// 3 Dec 2026, the owner: «اي دفعه اكبر من المتبقي … لازم نقبلها لانها مدفوعات غير موكدة».
+test('an instalment larger than what the client still owes is taken, by whoever records it', { skip }, async () => {
   const res = await pay({ amount: 99999, paymentMethod: 'فودافون كاش', transactionId: 'OP-CI-BIG' }, COLLECTION, '1');
-  assert.equal(res.statusCode, 400, JSON.stringify(res.body));
-  assert.equal(res.body.code, 'AMOUNT_EXCEEDS_REMAINING');
-  assert.match(res.body.error, /2[,٬]?000/);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   const owner = await pay({ amount: 99999, paymentMethod: 'كاش' }, ADMIN, '1');
-  assert.equal(owner.statusCode, 400, 'the same limit for whoever records it');
+  assert.equal(owner.statusCode, 200, JSON.stringify(owner.body));
 });

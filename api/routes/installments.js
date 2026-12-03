@@ -34,7 +34,6 @@ const { grantCourseEntitlement } = require('../lib/entitlements');
 const { queuePaymentReceipt } = require('../lib/paymentReceipt');
 const { isRealPhone } = require('../lib/phoneNumber');
 const { recordPaymentCompensation } = require('../lib/paymentCompensation');
-const { itemRemaining } = require('../lib/planFollowsMoney');
 const { cleanReference, assertReferenceFree } = require('../lib/transactionReference');
 
 async function requireScopedSubscriber(req, subscriberId, db = pool) {
@@ -193,15 +192,8 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
       });
     }
 
-    // What the client still owes on the item: no instalment is taken beyond it.
-    const owed = await itemRemaining(conn, { tenantId: req.tenantId, subscriberId: plan.subscriber_id, courseId: plan.course_id || null, bundleId: plan.bundle_id || null });
-    if (owed && Number(paidAmount) > Number(owed.remaining) + 0.005) {
-      await conn.rollback();
-      return res.status(400).json({
-        error: `المبلغ أكبر من الباقي على العميل في الكورس ده (${owed.remaining} ${owed.currency}) — اكتب مبلغ أقل أو يساويه.`,
-        code: 'AMOUNT_EXCEEDS_REMAINING', remaining: owed.remaining,
-      });
-    }
+    // 3 Dec 2026, the owner: «اي دفعه اكبر من المتبقي خصوصا في مدفوعات قبل السيستم لازم نقبلها لانها مدفوعات غير موكدة» — a payment above what is left on the item is
+    // taken: no instalment is refused for being above it.
     // The operation number is written once, however it is typed (lib/transactionReference.js).
     await assertReferenceFree(conn, { tenantId: req.tenantId, reference });
 

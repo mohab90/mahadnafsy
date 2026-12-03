@@ -163,18 +163,6 @@ async function itemRemaining(db, { tenantId, subscriberId, courseId = null, bund
 }
 
 /**
- * The most a payment may bring to an item: its agreed price less what is already taken on it, or null when there is no price to hold it to. `before` is
- * itemRemaining() read before the payment; `price` the price the booking settled on, when it has one; `replacing` the amount of a payment on the same item this one
- * replaces (a correction). The agreed price cannot be read after the payment: it never falls below what is paid (lib/agreedPrice.js), so it grows with it.
- * 2 Dec 2026 live test: 99,999 on 3,300 left, and a correction to 500,000 on a 2,800 course, were both taken.
- */
-function itemRoom({ before = null, price = null, replacing = 0 }) {
-  const agreed = Number(price) > 0 ? Number(price) : Number(before?.agreed) || 0;
-  if (!(agreed > 0)) return null;
-  return fromCents(Math.max(0, cents(agreed) - (cents(before?.taken) - cents(replacing))));
-}
-
-/**
  * Brings the item's active plans to what is left on it, inside the caller's transaction (`db` is its connection). Returns the ids of the plans it rewrote.
  * `before` is itemRemaining() taken before the write (or null); `payment` a payment for the item just written ({ id, amount, currency, day }).
  */
@@ -246,4 +234,4 @@ async function closeItemPlans(db, { tenantId, subscriberId, courseId = null, bun
   return closed;
 }
 
-module.exports = { closeItemPlans, followMoney, shapeOf, columnsOf, itemRemaining, itemRoom, planFollowsMoney };
+module.exports = { closeItemPlans, followMoney, shapeOf, columnsOf, itemRemaining, planFollowsMoney };

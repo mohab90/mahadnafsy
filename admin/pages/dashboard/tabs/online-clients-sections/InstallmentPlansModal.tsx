@@ -196,9 +196,9 @@ export function InstallmentPlansModal({ subscriber, courses, bundles, paymentBox
                               )}
                               {needsOperationNumber(paying.box) && !paying.ref.trim() && <OperationNumberNote className="w-full" />}
                               {course && Number(paying.amount) > course.remaining && (
-                                <span role="alert" className="w-full text-[11px] font-bold text-red-600">المبلغ أكبر من الباقي على العميل ({course.remaining.toLocaleString('ar-EG-u-nu-latn')})</span>
+                                <span role="status" className="w-full text-[11px] font-bold text-amber-700">المبلغ أكبر من الباقي على العميل ({course.remaining.toLocaleString('ar-EG-u-nu-latn')}) — هيتسجل عادي (مدفوعات قبل السيستم مش مؤكدة)</span>
                               )}
-                              <button type="button" disabled={saving || !paying.box || !(Number(paying.amount) > 0) || (!!course && Number(paying.amount) > course.remaining)} onClick={() => { void pay(); }}
+                              <button type="button" disabled={saving || !paying.box || !(Number(paying.amount) > 0)} onClick={() => { void pay(); }}
                                 className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white disabled:opacity-50">تسجيل</button>
                               <button type="button" onClick={() => setPaying(null)} className="px-2 text-gray-500">إلغاء</button>
                             </span>

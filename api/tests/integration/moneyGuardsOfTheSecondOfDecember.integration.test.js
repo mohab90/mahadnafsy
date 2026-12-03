@@ -71,25 +71,19 @@ after(async () => {
   await pool.end();
 });
 
-test('no booking and no correction takes more than the item\'s agreed price', { skip }, async () => {
+// 3 Dec 2026, the owner: «اي دفعه اكبر من المتبقي خصوصا في مدفوعات قبل السيستم لازم نقبلها لانها مدفوعات غير موكدة» — what is left on an item is not proven, so a
+// booking or a correction above it is taken (the 2 Dec guard is gone).
+test('a booking and a correction above what is left on the item are taken', { skip }, async () => {
   const first = await pay(600);
   assert.equal(first.statusCode, 200, JSON.stringify(first.body));
+  const corrected = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: first.body.id }, body: { amount: 1500, reason: 'تعديل' } });
+  assert.equal(corrected.statusCode, 200, JSON.stringify(corrected.body));
   const over = await pay(600);
-  assert.equal(over.statusCode, 400);
-  assert.equal(over.body.code, 'AMOUNT_EXCEEDS_REMAINING');
-  assert.equal(over.body.remaining, 400);
-  assert.equal((await live()).length, 1, 'the refused payment left nothing behind');
-  const corrected = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: first.body.id }, body: { amount: 500000, reason: 'تعديل' } });
-  assert.equal(corrected.statusCode, 400, JSON.stringify(corrected.body));
-  assert.equal(corrected.body.code, 'AMOUNT_EXCEEDS_REMAINING');
-  assert.deepEqual((await live()).map(row => [row.id, Number(row.amount)]), [[first.body.id, 600]], 'the original stands untouched');
-  // Up to the price is taken, a correction included: the payment it replaces is no longer counted.
-  const toPrice = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: first.body.id }, body: { amount: 1000, reason: 'تعديل' } });
-  assert.equal(toPrice.statusCode, 200, JSON.stringify(toPrice.body));
-  assert.equal((await pay(1)).statusCode, 400, 'nothing is left on the item');
-  assert.equal((await voidIt(toPrice.body.newId)).statusCode, 200);
+  assert.equal(over.statusCode, 200, JSON.stringify(over.body));
+  assert.deepEqual((await live()).map(row => Number(row.amount)).sort((a, b) => a - b), [600, 1500]);
+  assert.equal((await voidIt(over.body.id)).statusCode, 200);
+  assert.equal((await voidIt(corrected.body.newId)).statusCode, 200);
 });
-
 test('a payment entered by mistake comes out of the day it was booked on, unless that period is closed', { skip }, async () => {
   // Within the year a payment may be dated back (lib/paymentDateWindow.js): about four and two months ago.
   const { cairoToday, addDaysToDateOnly } = require('../../lib/dates');
