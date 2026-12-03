@@ -135,6 +135,12 @@ export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcce
           <span className="font-extrabold text-emerald-700 text-[12px]">{Number(row.amount).toLocaleString('ar-EG-u-nu-latn')}</span>
           <span className="text-[9px] text-gray-400 mr-0.5">{row.currency || 'EGP'}</span>
         </td>
+        {/* «تكلفة الكورس كاملة»: the price the officer booked the new client at, for the accountant to check (3 Dec 2026). */}
+        <td className="px-3 py-2.5 border-l border-gray-100 text-center">
+          {Number(row.payment.courseExpected) > 0
+            ? <><span className="font-extrabold text-gray-800 text-[12px]">{Number(row.payment.courseExpected).toLocaleString('ar-EG-u-nu-latn')}</span><span className="text-[9px] text-gray-400 mr-0.5">{row.currency || 'EGP'}</span></>
+            : <span className="text-gray-300">—</span>}
+        </td>
         <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-600">{paymentMethodLabel(row.payment.paymentMethod) || 'بدون وسيلة'}</td>
         <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-500">{row.requestedByName || '—'}</td>
         <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[11px] font-bold text-gray-800 whitespace-nowrap" dir="ltr">{cairoStamp(row.createdAt) || row.createdAt || '—'}</td>

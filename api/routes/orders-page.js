@@ -22,6 +22,7 @@ const { requireAuth, requireAdminOrStaff, requirePermission } = require('../midd
 const { financialScopeClause, resolveFinancialScope } = require('../lib/financialScope');
 const { resolvePaymentExecutors } = require('../lib/paymentExecutor');
 const { duplicateHints } = require('../lib/duplicateTransfers');
+const { bookingFullPrices } = require('../lib/bookingFullPrice');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, dateOnlyInTimeZone, isValidDateOnly, safeIsoString } = require('../lib/dates');
 
 const router = express.Router();
@@ -45,7 +46,7 @@ function halvesOf(scopeFor, tenantId) {
            o.bundle_id AS bundle_id, o.item_id AS item_id, o.item_title AS item_title, o.staff_id AS staff_id, o.staff_name AS staff_name,
            COALESCE(NULLIF(o.staff_name, ''), '') AS staff, o.branch_id AS branch_id, o.created_at AS at, o.created_at AS created_at, o.paid_at AS paid_at,
            o.notes AS note, 0 AS is_installment, NULL AS from_account, NULL AS sender_name, NULL AS proof_url, o.linked_transfer_id AS linked_transfer_id,
-           s.client_code AS client_code
+           s.client_code AS client_code, CASE WHEN LOWER(o.type) = 'certificate' THEN o.item_id END AS cert_request
       FROM orders o
       LEFT JOIN subscribers s ON s.id = o.subscriber_id AND s.tenant_id = o.tenant_id
      WHERE o.tenant_id = ? AND o.deleted_at IS NULL${orderScope.sql}`,
@@ -61,7 +62,7 @@ function halvesOf(scopeFor, tenantId) {
            CASE WHEN p.note IS NOT NULL AND p.note <> '' THEN LEFT(CONCAT(LOWER(COALESCE(p.payment_type, '')), ' — ', p.note), 80) ELSE COALESCE(NULLIF(p.payment_type, ''), 'دفعة يدوية') END AS item_title,
            p.staff_id AS staff_id, p.staff_name AS staff_name, COALESCE(st.name, NULLIF(p.staff_name, ''), '') AS staff, p.branch_id AS branch_id, p.date AS at, p.created_at AS created_at,
            NULL AS paid_at, p.note AS note, COALESCE(p.is_installment, 0) AS is_installment, p.from_account AS from_account, p.sender_name AS sender_name, p.proof_url AS proof_url,
-           NULL AS linked_transfer_id, s.client_code AS client_code
+           NULL AS linked_transfer_id, s.client_code AS client_code, p.certificate_request_id AS cert_request
       FROM payments p
       LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
       LEFT JOIN staff st ON st.id = p.staff_id AND st.tenant_id = p.tenant_id
@@ -243,9 +244,12 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
       : [[]];
     const tiedBy = new Map();
     for (const tied of tiedRows) tiedBy.set(String(tied.payment_id), [...(tiedBy.get(String(tied.payment_id)) || []), { id: tied.id, amount: Number(tied.amount) || 0, currency: tied.currency, reference: tied.reference || null, method: tied.method || null, linkedBy: tied.linked_by_name || null, linkedAt: tied.linked_at ? safeIsoString(tied.linked_at) : null }]);
-    const rows = tabRows.map(row => {
+    // The whole price each row is part of, for the accountant to check it against (the owner, 3 Dec 2026). A failure leaves the column empty, never the page.
+    const fullPrices = await bookingFullPrices(pool, { tenantId: req.tenantId, rows: tabRows }).catch(error => { logger.warn?.('[orders-page] full price', error?.message); return tabRows.map(() => null); });
+    const rows = tabRows.map((row, index) => {
       const crm = row.src === 'crm';
       return {
+        full_price: fullPrices[index],
         linked_transfers: tiedBy.get(String(row.id)) || (row.transaction_id ? tiedBy.get(String(row.transaction_id)) : null) || [],
         client_is_new: clientIsNew(row),
         id: row.id, type: row.type, status: row.status, amount: Number(row.amount) || 0, currency: row.currency,

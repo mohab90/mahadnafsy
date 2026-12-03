@@ -347,6 +347,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                             <th className="px-3 py-3 font-bold text-right border-l border-gray-100">بيانات التحويل</th>
                             <th className="px-3 py-3 font-bold text-center border-l border-gray-100">النوع</th>
                             <th className="px-3 py-3 font-bold text-center border-l border-gray-100">المبلغ</th>
+                            <th className="px-3 py-3 font-bold text-center border-l border-gray-100">تكلفة الكورس كاملة</th>
                             <th className="px-3 py-3 font-bold text-center border-l border-gray-100">وسيلة الدفع</th>
                             <th className="px-3 py-3 font-bold text-center border-l border-gray-100">المنفذ</th>
                             <th className="px-3 py-3 font-bold text-center border-l border-gray-100">التاريخ</th>
@@ -440,6 +441,12 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                     </span>
                                   )}
                                 </td>
+                                {/* The whole price the row pays towards — a course, a track or a certificate — for the accountant to check the booking against (3 Dec 2026). */}
+                                <td data-cell="full-price" data-cap="تكلفة الكورس كاملة" className="px-3 py-2.5 border-l border-gray-100 text-center">
+                                  {row.fullPrice
+                                    ? <><span className="font-extrabold text-gray-800 text-[12px]">{row.fullPrice.toLocaleString('ar-EG-u-nu-latn')}</span><span className="text-[9px] text-gray-400 mr-0.5">{row.currency || 'EGP'}</span></>
+                                    : <span className="text-gray-300">—</span>}
+                                </td>
                                 <td data-cell="method" data-cap="وسيلة الدفع" className="px-3 py-2.5 border-l border-gray-100 text-center">
                                   {payMethodBadge(row.paymentMethod)}
                                 </td>
@@ -513,7 +520,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                           })}
                           {tabRows.length === 0 && !(orderReviewTab === 'review' && clientRequests.count > 0) && (
                             <tr>
-                              <td colSpan={12} className="py-12 text-center text-gray-400">
+                              <td colSpan={13} className="py-12 text-center text-gray-400">
                                 <div className="flex flex-col items-center gap-2">
                                   <CreditCard size={28} className="text-gray-200" />
                                   <span className="text-sm">{desk.loading ? 'جاري التحميل…' : 'لا توجد طلبات في هذا التصنيف'}</span>
@@ -527,7 +534,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                             <tr className="bg-gradient-to-l from-emerald-50 to-white border-t-2 border-emerald-100">
                               <td colSpan={6} className="px-3 py-2.5 font-bold text-gray-600 text-xs">الإجمالي ({desk.total.toLocaleString('ar-EG-u-nu-latn')} طلب)</td>
                               <td className="px-3 py-2.5 text-center font-extrabold text-emerald-700 text-[12px]">{tabTotal.toLocaleString('ar-EG-u-nu-latn')} ج</td>
-                              <td colSpan={5} />
+                              <td colSpan={6} />
                             </tr>
                           </tfoot>
                         )}
