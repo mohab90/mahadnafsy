@@ -3,13 +3,14 @@ import { Users } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { OnlinePerformance } from '../../../../types';
-import { roleLabel } from '../../../../constants/permissions';
+import { UnpaidClientsSection } from './UnpaidClientsSection';
 
 // «توزيع العملاء»: who carries how many online clients and leads, and what they turn into — the part of «إدارة فريق الأونلاين» worth keeping (that page was
-// removed on 5 Nov 2026). Counted by the server (GET /api/admin/online-performance); nothing here names a client.
+// removed on 5 Nov 2026). Counted by the server (GET /api/admin/online-performance). 3 Dec 2026, the owner: the collection officers only («ليه بيظهر فيها اسماء السيلز ؟؟»),
+// and — for whoever runs collection — the clients who paid nothing for two months, to hand to another officer (UnpaidClientsSection).
 
 
-export default function OnlineLoadSection() {
+export default function OnlineLoadSection({ canMoveClients = false, notify }: { canMoveClients?: boolean; notify: (type: 'success' | 'error' | 'info', text: string) => void }) {
   const [perf, setPerf] = useState<OnlinePerformance | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
@@ -27,7 +28,7 @@ export default function OnlineLoadSection() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className={card}><div className="text-2xl font-black text-teal-700">{perf.totals.clients.toLocaleString('ar-EG-u-nu-latn')}</div><div className="text-xs text-gray-500">عملاء الأونلاين</div></div>
         <div className={card}><div className="text-2xl font-black text-emerald-700">{perf.totals.activeClients.toLocaleString('ar-EG-u-nu-latn')}</div><div className="text-xs text-gray-500">عملاء نشطين</div></div>
-        <div className={card}><div className="text-2xl font-black text-indigo-700">{perf.byStaff.length.toLocaleString('ar-EG-u-nu-latn')}</div><div className="text-xs text-gray-500">موظفين في التشغيل</div></div>
+        <div className={card}><div className="text-2xl font-black text-indigo-700">{perf.byStaff.length.toLocaleString('ar-EG-u-nu-latn')}</div><div className="text-xs text-gray-500">مسئولي التحصيل</div></div>
       </div>
 
       <div className={card}>
@@ -45,26 +46,24 @@ export default function OnlineLoadSection() {
       </div>
 
       <div className={`${card} overflow-x-auto`}>
-        <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-gray-700"><Users size={15} /> كل واحد شايل كام</h4>
-        <table className="w-full min-w-[480px] text-sm">
+        <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-gray-700"><Users size={15} /> كل مسئول تحصيل شايل كام عميل</h4>
+        <table className="w-full min-w-[320px] text-sm">
           <thead className="text-right text-xs text-gray-500">
-            <tr><th className="py-2">الموظف</th><th>الدور</th><th>عملاء</th><th>ليدات</th><th>اتحولوا</th><th>التحويل</th></tr>
+            <tr><th className="py-2">مسئول التحصيل</th><th>عملاء</th></tr>
           </thead>
           <tbody className="divide-y divide-gray-50">
             {perf.byStaff.map(row => (
               <tr key={row.id}>
                 <td className="py-2 font-bold text-gray-800">{row.name}</td>
-                <td className="text-gray-500">{roleLabel(row.role)}</td>
                 <td className="tabular-nums">{row.clients.toLocaleString('ar-EG-u-nu-latn')}</td>
-                <td className="tabular-nums">{row.leads.toLocaleString('ar-EG-u-nu-latn')}</td>
-                <td className="tabular-nums text-emerald-700">{row.converted.toLocaleString('ar-EG-u-nu-latn')}</td>
-                <td className="tabular-nums font-bold text-indigo-700">{row.leads ? `${Math.round((row.converted / row.leads) * 100)}٪` : '—'}</td>
               </tr>
             ))}
-            {perf.byStaff.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-gray-400">مفيش موظفين نشطين في التشغيل</td></tr>}
+            {perf.byStaff.length === 0 && <tr><td colSpan={2} className="py-6 text-center text-gray-400">مفيش مسئولي تحصيل نشطين</td></tr>}
           </tbody>
         </table>
       </div>
+
+      {canMoveClients && <UnpaidClientsSection officers={perf.byStaff.map(row => ({ id: row.id, name: row.name }))} notify={notify} />}
     </div>
   );
 }

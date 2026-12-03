@@ -21,7 +21,7 @@ const READ_WHOLE_ABOVE = 1000;
  */
 async function loadClientBalances(db, { tenantId, where = '', params = [], before = null }) {
   const [rows] = await db.query(
-    `SELECT s.id, s.name, s.email, s.phone, s.client_code, s.branch, s.market, s.assigned_sales_name, s.assigned_cs_name, s.created_at
+    `SELECT s.id, s.name, s.email, s.phone, s.client_code, s.branch, s.market, s.assigned_sales_name, s.assigned_cs_id, s.assigned_cs_name, s.created_at
        FROM subscribers s WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL${where}`, [tenantId, ...params]);
   if (!rows.length) return { clients: [], rates: { EGP: 1 } };
   const ids = rows.length > READ_WHOLE_ABOVE ? null : rows.map(row => row.id);

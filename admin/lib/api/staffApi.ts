@@ -1,5 +1,6 @@
 // Staff, their file, pay, bonuses, targets and performance. Spread into mysqlAdmin (lib/mysqlapi.ts); the names of the calls are unchanged.
 import { apiFetch, A, post, del, put } from './transport';
+export type UnpaidClient = { id: string; name: string; code: string | null; phone: string | null; branch: string; officerId: string | null; officerName: string | null; salesName: string | null; outstanding: number; unconverted?: Record<string, number>; lastPaid: string | null; sinceDays: number | null };
 import type { CxPerformance, DaqqiPerformance, OnlinePerformance, SalesTeamPerformance } from '../../types';
 import type { BonusPlan, BonusLevel, BonusAdjustmentKind, MonthlyBonuses, LateBooking, RoundProgress, CollectionSheetReport, SalesSheetReport, AR, SalesPulse } from '../apiTypes';
 
@@ -26,6 +27,8 @@ export const staffApi = {
   // viewer is refused, so they read zeros.
   getCxPerformance: (): Promise<CxPerformance> => apiFetch('/admin/cx-performance', {}, A),
   getOnlinePerformance: (): Promise<OnlinePerformance> => apiFetch('/admin/online-performance', {}, A),
+  /** The online clients who owe and paid nothing for `days` days (api/lib/unpaidClients.js), for the collection manager to hand on. */
+  getUnpaidOnlineClients: (days = 60): Promise<{ days: number; rows: UnpaidClient[] }> => apiFetch(`/admin/collection/unpaid-clients?days=${days}`, {}, A),
   getSalesTeamPerformance: (): Promise<SalesTeamPerformance> => apiFetch('/admin/reports/sales-performance', {}, A),
   listAllStaff:            ()             => apiFetch<AR[]>('/admin/staff', {}, A),
   listActivityLogs:        (limit = 200)  => apiFetch<AR[]>(`/admin/activity-logs?limit=${limit}`, {}, A),

@@ -49,7 +49,7 @@ export default function OnlineTeamTab({ notify }: { notify: NotifyFn }) {
           <OnlineOverviewSection {...team} />
         </>
       ))}
-      {view === 'load' && <OnlineLoadSection />}
+      {view === 'load' && <OnlineLoadSection notify={notify} canMoveClients={seesMoney && (access.viewer.isAdmin || ['online_manager', 'sales_collection_manager', 'manager', 'admin'].includes(access.viewer.role))} />}
       {view === 'targets' && (
         <TargetsSection month={team.month} canManageTargets={access.can('manage_sales_team')} editMode={team.editMode}
           onStartEdit={team.startEdit} onSave={() => void team.saveEdit()} onCancel={team.cancelEdit}

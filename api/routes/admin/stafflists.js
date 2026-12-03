@@ -83,7 +83,8 @@ router.get('/api/admin/online-performance', requireAuth, requireAdminOrStaff,
                 GROUP BY assigned_sales_id
              ) sl ON sl.id = st.id
             WHERE st.tenant_id=? AND st.is_active=1 AND st.deleted_at IS NULL
-              AND LOWER(st.role) IN ('online_manager','sales','collection','support','sales_collection_manager')
+              -- «توزيع العملاء» is the collection's distribution (the owner, 3 Dec 2026: «ليه بيظهر فيها اسماء السيلز ؟؟»): the collection officers only.
+              AND LOWER(st.role) = 'collection'
             ORDER BY clients DESC, leads DESC`, [req.tenantId, req.tenantId, req.tenantId]),
         // Six months of both, so the screen's chart has a server-side source.
         pool.query(

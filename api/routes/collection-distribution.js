@@ -12,6 +12,7 @@ const { pool } = require('../lib/db');
 const { CLIENT_STATUSES, collectionIntake, sanitizeCollectionConfig } = require('../lib/collectionDistribution');
 const { importCollectionRows, officerById, syncCollectionSheet } = require('../lib/collectionSheets');
 
+const { isAdministration } = require('../lib/administration');
 const LEAD_ROLES = new Set(['online_manager', 'sales_collection_manager']);
 
 // Who runs collection: an administrator, or the managers over it. The online
@@ -19,7 +20,8 @@ const LEAD_ROLES = new Set(['online_manager', 'sales_collection_manager']);
 // the route behind it.
 function requireCollectionLead(req, res, next) {
   const role = String(req.staffRecord?.role || '').toLowerCase();
-  if (req.isSuperAdmin || LEAD_ROLES.has(role)) return next();
+  // The administration too (the ADMIN and MANAGER jobs — Hazem's), as its refusal always said («للإدارة ومدير الأونلاين»).
+  if (req.isSuperAdmin || LEAD_ROLES.has(role) || isAdministration(req)) return next();
   return res.status(403).json({ error: 'غير مصرح — للإدارة ومدير الأونلاين' });
 }
 
@@ -156,6 +158,19 @@ router.post('/api/admin/old-data/import', requireAuth, requireAdminOrStaff, requ
       actor: req.user?.email || req.staffRecord?.name || 'old-data-import',
     });
     res.json(result);
+  } catch (error) { sendRouteError(res, error); }
+});
+
+// GET /api/admin/collection/unpaid-clients?days=60 — the online clients who owe and have paid nothing for two months (lib/unpaidClients.js), with their collection
+// officer, for the manager to hand to another one (PUT /api/admin/subscribers/:id/assign-collection). The owner, 3 Dec 2026.
+router.get('/api/admin/collection/unpaid-clients', ...guard, async (req, res) => {
+  try {
+    const days = Math.min(365, Math.max(1, Number.parseInt(req.query.days, 10) || 60));
+    const { cached } = require('../lib/db');
+    const { clientsNotPayingFor } = require('../lib/unpaidClients');
+    const rows = await cached(`figures:unpaid-clients:${req.tenantId}:${days}`, 60 * 1000, () => clientsNotPayingFor(pool, { tenantId: req.tenantId, days }));
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ days, rows });
   } catch (error) { sendRouteError(res, error); }
 });
 
