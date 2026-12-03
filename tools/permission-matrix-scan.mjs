@@ -20,7 +20,7 @@ function walk(dir) {
 // collection roles (api/constants/permissions.js canUseChannel).
 // requireCertificateDataWriter: a client's certificate data — manage_certificates / manage_financial, or the sales and collection jobs on their own or nobody's
 // clients (api/lib/certificateDataAccess.js).
-const GUARD_PATTERN = /requireSelfScope|requirePermission|requireAnyPermission|requireChannel|requireCertificateDataWriter|requireAdmin\b|requireSuperAdmin|requirePlatformAdmin|requireAdminOrOnlineManager/;
+const GUARD_PATTERN = /requireSelfScope|requirePermission|requireAnyPermission|requireChannel|requireCertificateDataWriter|requireAdmin\b|requireSuperAdmin|requirePlatformAdmin|requireAdminOrOnlineManager|requireAdministration|administrationOr\(/;
 
 // Guard lists are frequently hoisted into a shared array and spread into the
 // route (`const view = [requireAuth, requireAdminOrStaff, requirePermission(..)]`
@@ -154,7 +154,8 @@ export function routePermissionTable() {
       const middleware = expandGuards(call, arrays);
       if (!/requireAdminOrStaff/.test(middleware)) continue;
       const needs = [];
-      for (const match of middleware.matchAll(/require(Any)?Permission\(([^)]*)\)/g)) {
+      // administrationOr('key') (api/lib/administration.js): the administration, or whoever holds the key — the key opens it.
+      for (const match of middleware.replace(/administrationOr\(/g, 'requirePermission(').matchAll(/require(Any)?Permission\(([^)]*)\)/g)) {
         const keys = [...match[2].matchAll(/['"]([a-z_]+)['"]/g)].map(token => token[1]);
         if (keys.length) needs.push(match[1] ? keys : [keys[0]]);
       }

@@ -2,7 +2,7 @@
 export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: number }> = {
   "approve_refunds": {
     "read": 1,
-    "write": 3
+    "write": 2
   },
   "ask_ai": {
     "read": 0,
