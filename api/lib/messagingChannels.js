@@ -136,6 +136,12 @@ async function getSendableChannel({ tenantId, channelId = null, staffId = null, 
   if (channelId) attempts.push(['id = ?', [channelId], "status IN ('connected','pending','error')"]);
   if (staffId) attempts.push(['owner_staff_id = ? AND kind = ?', [staffId, kind], "status='connected'"]);
   attempts.push(['is_default = 1 AND kind = ? AND owner_staff_id IS NULL', [kind], "status='connected'"]);
+  // The company's only connected channel of its kind is its default, marked or not: the one Facebook page was saved unmarked, and posting answered «مفيش صفحة
+  // فيسبوك متصلة» while it was connected (3 Dec 2026). With two unmarked, which one is not ours to guess.
+  if (!channelId) {
+    attempts.push([`kind = ? AND owner_staff_id IS NULL AND (SELECT COUNT(*) FROM messaging_channels other WHERE other.tenant_id = messaging_channels.tenant_id
+      AND other.kind = messaging_channels.kind AND other.owner_staff_id IS NULL AND other.is_active = 1 AND other.status = 'connected') = 1`, [kind], "status='connected'"]);
+  }
 
   for (const [clause, params, statusClause] of attempts) {
     const [[row]] = await db.query(
