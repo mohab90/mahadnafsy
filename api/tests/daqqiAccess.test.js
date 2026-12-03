@@ -77,3 +77,11 @@ test('a staff record with a missing or empty role is denied, not admitted', () =
     assert.equal(out.status, 403);
   }
 });
+
+// 3 Dec 2026: the accountant opened «فريق وتقارير الدقي» and every read answered 403 — «تعذر تحميل التقرير (راجع التواريخ)». It reads the Dokki screens, it changes nothing.
+test('the accountant reads the Dokki screens and changes nothing there', () => {
+  assert.ok(run(requireDaqqiAccess, { method: 'GET', staffRecord: { role: 'ACCOUNTANT' } }).nexted);
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.equal(run(requireDaqqiAccess, { method, staffRecord: { role: 'ACCOUNTANT' } }).status, 403, method);
+  assert.equal(run(requireDaqqiManager, { method: 'GET', staffRecord: { role: 'ACCOUNTANT' } }).status, 403);
+  assert.equal(run(requireDaqqiAccess, { method: 'GET', staffRecord: { role: 'SALES' } }).status, 403);
+});
