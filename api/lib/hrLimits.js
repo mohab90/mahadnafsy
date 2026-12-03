@@ -13,7 +13,7 @@
  * The figures are the owner's to change here.
  */
 
-const SALARY_MONTHLY_CEILING = 100000;
+const SALARY_MONTHLY_CEILING = 20000;   // the owner, 3 Dec 2026: «المرتب الثابت اقصي رقم 20 الف جنيه والسلفه اقصي رقم للسلفه هو نفس قيمه المرتب»
 const ADVANCE_SALARY_MULTIPLE = 1;
 const ADVANCE_CAP_WITHOUT_SALARY = 10000;
 const FOUR_EYES_SHARE = 0.5;
