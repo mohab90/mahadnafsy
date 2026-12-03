@@ -328,7 +328,10 @@ if (require.main === module) {
       // A login the client has signed in with is not removed without --all-logins: they would be locked out of it, and the kept one may be a staff-made
       // address they never learnt. Those are listed for the owner.
       const allLogins = process.argv.includes('--all-logins');
+      // --skip=C1,C2: client codes whose logins stay as they are (the QA test client, say).
+      const skip = new Set((process.argv.find(arg => arg.startsWith('--skip=')) || '').slice(7).split(',').filter(Boolean));
       for (const entry of await planLogins(pool, TENANT)) {
+        if (skip.has(entry.code)) { console.log(`  logins of ${entry.code} left: --skip`); continue; }
         if (!allLogins && entry.users.slice(1).some(user => user.logins > 0)) { console.log(`  logins of ${entry.code || entry.client} left: both are used`); continue; }
         const conn = await pool.getConnection();
         try {
