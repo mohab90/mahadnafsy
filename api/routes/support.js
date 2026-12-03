@@ -1721,13 +1721,15 @@ async function staleSweep(db = pool) {
   const [rows] = await db.query(
     `SELECT id, tenant_id, subject, subscriber_name, subscriber_email, DATEDIFF(NOW(), created_at) AS days
        FROM support_tickets
-      WHERE deleted_at IS NULL AND status IN ('open','in_progress') AND escalated_at IS NULL
+      -- Once as «مهم جدا»: an earlier escalation of another kind (the first-response timer marks escalated_at and raises it to high) does not stand
+      -- in for it — the 29-day problem of the 2 Dec live test had one from its second day, and so never reached the administration (3 Dec 2026).
+      WHERE deleted_at IS NULL AND status IN ('open','in_progress') AND COALESCE(escalation_kind, '') <> 'critical'
         AND created_at < NOW() - INTERVAL ? DAY
       ORDER BY created_at ASC LIMIT 200`, [STALE_DAYS]);
   let escalated = 0;
   for (const t of rows) {
     const [result] = await db.query(
-      "UPDATE support_tickets SET priority='urgent', escalation_kind='critical', escalated_at=NOW(), updated_at=NOW() WHERE id=? AND tenant_id=? AND escalated_at IS NULL",
+      "UPDATE support_tickets SET priority='urgent', escalation_kind='critical', escalated_at=NOW(), updated_at=NOW() WHERE id=? AND tenant_id=? AND COALESCE(escalation_kind, '') <> 'critical'",
       [t.id, t.tenant_id]);
     if (!result.affectedRows) continue;
     escalated += 1;

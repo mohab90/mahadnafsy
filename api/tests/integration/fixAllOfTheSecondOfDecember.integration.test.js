@@ -441,11 +441,13 @@ test('a problem still open after a week reaches the administration once, as urge
   const id = opened.body.id;
   await pool.query("UPDATE support_tickets SET created_at = NOW() - INTERVAL 29 DAY, first_response_at = NOW() - INTERVAL 28 DAY, status='in_progress' WHERE id=?", [id]);
   const fresh = await app.call('POST', '/api/admin/cs/tickets', { session: admin, body: { subscriber_id: 'sub-fa-1', subject: 'سؤال جديد', body: 'النهارده', category: 'general' } });
+  // Live, 3 Dec: the first-response timer had already marked it on its second day (escalated_at, priority high) — that must not stand in for this one.
+  await pool.query("UPDATE support_tickets SET escalated_at = NOW() - INTERVAL 28 DAY, priority='high' WHERE id=?", [id]);
   const { staleSweep } = require('../../routes/support');
   await staleSweep(pool);
   await staleSweep(pool);
   const [[old]] = await pool.query('SELECT escalated_at, priority, escalation_kind FROM support_tickets WHERE id=?', [id]);
-  assert.ok(old.escalated_at, 'the month-old problem is escalated');
+  assert.equal(old.escalation_kind, 'critical', 'the month-old problem is escalated, though an earlier timer had marked it');
   assert.equal(old.priority, 'urgent');
   const [[young]] = await pool.query('SELECT escalated_at FROM support_tickets WHERE id=?', [fresh.body.id]);
   assert.equal(young.escalated_at, null, 'a ticket of today is left with its team');
