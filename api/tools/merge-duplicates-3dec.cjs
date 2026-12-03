@@ -184,7 +184,7 @@ async function plan(db, tenantId) {
 }
 
 /** Merges one client file into another inside `conn`'s transaction; returns its backup. */
-async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor }) {
+async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor, reason = 'نفس الرقم' }) {
   const [[keep]] = await conn.query('SELECT * FROM subscribers WHERE tenant_id = ? AND id = ? FOR UPDATE', [tenantId, keepId]);
   const [[gone]] = await conn.query('SELECT * FROM subscribers WHERE tenant_id = ? AND id = ? FOR UPDATE', [tenantId, mergeId]);
   if (!keep || !gone) throw new Error(`client missing: ${keepId} / ${mergeId}`);
@@ -223,7 +223,7 @@ async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor }) {
   await conn.query('UPDATE subscribers SET deleted_at = COALESCE(deleted_at, NOW()) WHERE tenant_id = ? AND id = ?', [tenantId, mergeId]);
   await conn.query('DELETE FROM client_list_facts WHERE tenant_id = ? AND subscriber_id IN (?, ?)', [tenantId, keepId, mergeId]).catch(() => {});
   const { logClientEvent } = require('../lib/clientHistory');
-  await logClientEvent(conn, { tenantId, subscriberId: keepId, action: 'merged', actor, label: `اتدمج معاه ملف مكرر ${gone.client_code || gone.name || mergeId} (نفس الرقم) — مدفوعاته وكورساته اتنقلت هنا` }).catch(() => {});
+  await logClientEvent(conn, { tenantId, subscriberId: keepId, action: 'merged', actor, label: `اتدمج معاه ملف مكرر ${gone.client_code || gone.name || mergeId} (${reason}) — مدفوعاته وكورساته اتنقلت هنا` }).catch(() => {});
   await logClientEvent(conn, { tenantId, subscriberId: mergeId, action: 'merged', actor, label: `اتدمج في ${keep.client_code || keep.name || keepId} واتقفل` }).catch(() => {});
   return { ...backup, set, closed };
 }
@@ -288,7 +288,7 @@ async function undoLogins(conn, tenantId, entry) {
   await conn.query('UPDATE subscribers SET firebase_uid = ? WHERE tenant_id = ? AND id = ?', [entry.firebase_uid, tenantId, entry.client]);
 }
 
-module.exports = { plan, planClients, planLeads, planLogins, duplicateGroups, clientTables, mergeClient, undoClient, mergeLogins, undoLogins, samePerson, realNumber, scoreLogin };
+module.exports = { PAID_SQL, fold, plan, planClients, planLeads, planLogins, duplicateGroups, clientTables, mergeClient, undoClient, mergeLogins, undoLogins, samePerson, realNumber, scoreLogin };
 
 if (require.main === module) {
   require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
