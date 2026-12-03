@@ -126,13 +126,22 @@ test('recalculating rebuilds the same run with the same figures', { skip }, asyn
 
 test('a run says what changed after it was calculated: an attendance day edited, a bonus approved', { skip }, async () => {
   const detail = () => call('get', '/api/admin/hr/payroll/:runId', { actor: 'hr-calc', params: { runId } });
-  assert.deepEqual((await detail()).body.changedSinceCalculation, { attendanceStaff: 0, bonusStaff: 0 }, 'nothing moved since the calculation');
+  assert.deepEqual((await detail()).body.changedSinceCalculation, { attendanceStaff: 0, bonusStaff: 0, salaryStaff: [] }, 'nothing moved since the calculation');
   await pool.query(
     `INSERT INTO attendance_logs (id, tenant_id, staff_id, date, status, source, updated_at) VALUES ('at-late-edit', ?, 'pr-sara', '2026-08-03', 'ABSENT', 'MANUAL_ENTRY', NOW() + INTERVAL 1 HOUR)`, [T]);
   await pool.query("UPDATE employee_bonuses SET approved_at = NOW() + INTERVAL 1 HOUR WHERE tenant_id=? AND id='bn-1'", [T]);
-  assert.deepEqual((await detail()).body.changedSinceCalculation, { attendanceStaff: 1, bonusStaff: 1 });
+  assert.deepEqual((await detail()).body.changedSinceCalculation, { attendanceStaff: 1, bonusStaff: 1, salaryStaff: [] });
   await pool.query("DELETE FROM attendance_logs WHERE tenant_id=? AND id='at-late-edit'", [T]);
   await pool.query("UPDATE employee_bonuses SET approved_at = NULL WHERE tenant_id=? AND id='bn-1'", [T]);
+});
+
+test('a basic salary typed on the file after the month was calculated is named, with what it was and what it is', { skip }, async () => {
+  const detail = () => call('get', '/api/admin/hr/payroll/:runId', { actor: 'hr-calc', params: { runId } });
+  await pool.query("UPDATE staff SET base_salary=3100 WHERE tenant_id=? AND id='pr-omar'", [T]);
+  const salaryStaff = (await detail()).body.changedSinceCalculation.salaryStaff;
+  assert.deepEqual(salaryStaff.map(row => [row.id, row.inRun, row.now]), [['pr-omar', 2600, 3100]], 'sara is paid on her structure, which did not change');
+  await pool.query("UPDATE staff SET base_salary=2600 WHERE tenant_id=? AND id='pr-omar'", [T]);
+  assert.deepEqual((await detail()).body.changedSinceCalculation.salaryStaff, []);
 });
 
 test('a branch run cannot overlap the whole-institute run of the same month', { skip }, async () => {

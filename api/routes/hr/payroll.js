@@ -548,9 +548,22 @@ router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, req
             JOIN payroll_runs pr ON pr.id=pi.payroll_run_id AND pr.tenant_id=pi.tenant_id
            WHERE b.tenant_id=? AND b.for_month=? AND b.for_year=? AND b.status='APPROVED' AND COALESCE(b.approved_at, b.created_at) > pr.calculated_at) AS bonus_staff`,
       [runId, req.tenantId, periodStart, periodStart, runId, req.tenantId, run.month, run.year]);
+    // 3 Dec 2026, the owner: «عدلت مرتب الموظفين ولكن التعديل ظاهر في شهر ديسمبر» — November had been calculated on 30 Nov and the salaries were typed after.
+    // The basic salary the month would take now (its approved structure, else the file's, as the calculation reads it) against the one in the run.
+    const [salaryChanged] = await pool.query(
+      `SELECT s.id, s.name, pi.base_salary AS in_run, COALESCE(ss.base_salary, NULLIF(s.base_salary, 0)) AS now_salary
+         FROM payroll_items pi
+         JOIN staff s ON s.id=pi.staff_id AND s.tenant_id=pi.tenant_id
+         LEFT JOIN salary_structures ss ON ${STRUCTURE_FOR_MONTH_ON}
+        WHERE pi.payroll_run_id=? AND pi.tenant_id=? AND COALESCE(ss.currency, 'EGP')='EGP'
+          AND ROUND(COALESCE(ss.base_salary, NULLIF(s.base_salary, 0), 0), 2) <> ROUND(pi.base_salary, 2)`,
+      [...structureParams(run.year, run.month), runId, req.tenantId]);
     res.json({
       run: toNumbers(run, PAYROLL_RUN_MONEY), items: items.map(item => toNumbers(item, PAYROLL_ITEM_MONEY)),
-      changedSinceCalculation: { attendanceStaff: Number(changed?.attendance_staff) || 0, bonusStaff: Number(changed?.bonus_staff) || 0 },
+      changedSinceCalculation: {
+        attendanceStaff: Number(changed?.attendance_staff) || 0, bonusStaff: Number(changed?.bonus_staff) || 0,
+        salaryStaff: salaryChanged.map(row => ({ id: row.id, name: row.name, inRun: Number(row.in_run) || 0, now: Number(row.now_salary) || 0 })),
+      },
     });
   } catch (e) { logger.error('[hr/payroll]', e.message); hrError(res, e); }
 });

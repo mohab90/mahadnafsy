@@ -30,7 +30,7 @@ type AttendanceRow = {
   /** The month's bonus-plan figures: the rounds of a sales rep, the collector's level (null for an employee on no scheme). */
   bonus_plan?: SheetBonusPlan | null;
 };
-type Changed = { attendanceStaff: number; bonusStaff: number };
+type Changed = { attendanceStaff: number; bonusStaff: number; salaryStaff?: { id: string; name: string; inRun: number; now: number }[] };
 type Run = { id: string; month: number | string; year: number | string; status: string; employee_count?: number };
 type Item = {
   staff_id: string; base_salary?: number | string; net_salary?: number | string;
@@ -210,9 +210,9 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
         {items.size > 0 && <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700"><Wallet size={12} /> صافي المرتبات {fmtMoney(totals.net)}</span>}
       </div>
 
-      {run && changed && (changed.attendanceStaff > 0 || changed.bonusStaff > 0) && (
+      {run && changed && (changed.attendanceStaff > 0 || changed.bonusStaff > 0 || (changed.salaryStaff?.length ?? 0) > 0) && (
         <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
-          المسير اتحسب قبل تعديلات حصلت بعده{changed.attendanceStaff > 0 ? ` — حضور ${n(changed.attendanceStaff)} موظف اتعدّل` : ''}{changed.bonusStaff > 0 ? ` — مكافآت ${n(changed.bonusStaff)} موظف اتعتمدت` : ''}.
+          المسير اتحسب قبل تعديلات حصلت بعده{changed.attendanceStaff > 0 ? ` — حضور ${n(changed.attendanceStaff)} موظف اتعدّل` : ''}{changed.bonusStaff > 0 ? ` — مكافآت ${n(changed.bonusStaff)} موظف اتعتمدت` : ''}{changed.salaryStaff?.length ? ` — الراتب الأساسي اتغيّر لـ ${n(changed.salaryStaff.length)} موظف (${changed.salaryStaff.slice(0, 6).map(row => `${row.name} كان ${fmtMoney(row.inRun)} وبقى ${fmtMoney(row.now)}`).join('، ')}${changed.salaryStaff.length > 6 ? '…' : ''})` : ''}.
           {run.status === 'CALCULATED' ? ' دوس «أعد حساب المسير» قبل الاعتماد.' : run.status === 'APPROVED' ? ' الأرقام في المسير المعتمد مش فيها التعديلات دي: ألغي المسير واحسبه تاني قبل الصرف.' : ' المسير اتصرف بالأرقام القديمة؛ التعديلات دي مش فيه.'}
         </p>
       )}
