@@ -329,8 +329,6 @@
  },
  "online_manager": {
   "menu": [
-   "activity",
-   "ask_ai",
    "cert_requests",
    "consultations",
    "course_waitlist",
@@ -359,9 +357,7 @@
    "whatsapp_web"
   ],
   "gate": [
-   "activity",
    "analytics",
-   "ask_ai",
    "cert_pricing",
    "cert_requests",
    "consultation_calendar",
@@ -502,8 +498,6 @@
  },
  "sales_collection_manager": {
   "menu": [
-   "activity",
-   "ask_ai",
    "customer_inbox",
    "cx_team",
    "daqqi_accounting",
@@ -524,9 +518,7 @@
    "whatsapp_web"
   ],
   "gate": [
-   "activity",
    "analytics",
-   "ask_ai",
    "customer_inbox",
    "cx_team",
    "daqqi_accounting",
@@ -572,7 +564,6 @@
  },
  "sales": {
   "menu": [
-   "ask_ai",
    "consultations",
    "customer_inbox",
    "cx_team",
@@ -587,7 +578,6 @@
    "whatsapp_web"
   ],
   "gate": [
-   "ask_ai",
    "consultation_calendar",
    "consultations",
    "customer_inbox",
@@ -622,7 +612,6 @@
  },
  "collection": {
   "menu": [
-   "ask_ai",
    "customer_inbox",
    "cx_team",
    "daqqi_accounting",
@@ -643,7 +632,6 @@
   ],
   "gate": [
    "analytics",
-   "ask_ai",
    "customer_inbox",
    "cx_team",
    "daqqi_accounting",
@@ -680,7 +668,6 @@
  },
  "support": {
   "menu": [
-   "ask_ai",
    "cert_requests",
    "client",
    "consultations",
@@ -705,7 +692,6 @@
    "whatsapp_web"
   ],
   "gate": [
-   "ask_ai",
    "cert_pricing",
    "cert_requests",
    "client",
@@ -819,8 +805,6 @@
  },
  "hr": {
   "menu": [
-   "activity",
-   "ask_ai",
    "hr",
    "hr_requests",
    "interviews",
@@ -833,9 +817,7 @@
    "whatsapp_web"
   ],
   "gate": [
-   "activity",
    "analytics",
-   "ask_ai",
    "contacts",
    "hr",
    "hr_requests",
@@ -856,7 +838,6 @@
  },
  "marketing_manager": {
   "menu": [
-   "ask_ai",
    "campaigns",
    "content_hub",
    "integrations",
@@ -871,7 +852,6 @@
   "gate": [
    "about_page",
    "analytics",
-   "ask_ai",
    "campaigns",
    "content_hub",
    "discounts",

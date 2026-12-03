@@ -46,7 +46,7 @@ function halvesOf(scopeFor, tenantId) {
            o.bundle_id AS bundle_id, o.item_id AS item_id, o.item_title AS item_title, o.staff_id AS staff_id, o.staff_name AS staff_name,
            COALESCE(NULLIF(o.staff_name, ''), '') AS staff, o.branch_id AS branch_id, o.created_at AS at, o.created_at AS created_at, o.paid_at AS paid_at,
            o.notes AS note, 0 AS is_installment, NULL AS from_account, NULL AS sender_name, NULL AS proof_url, o.linked_transfer_id AS linked_transfer_id,
-           s.client_code AS client_code, CASE WHEN LOWER(o.type) = 'certificate' THEN o.item_id END AS cert_request
+           s.client_code AS client_code, CASE WHEN o.type = 'certificate' THEN o.item_id END AS cert_request
       FROM orders o
       LEFT JOIN subscribers s ON s.id = o.subscriber_id AND s.tenant_id = o.tenant_id
      WHERE o.tenant_id = ? AND o.deleted_at IS NULL${orderScope.sql}`,

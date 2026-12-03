@@ -14,21 +14,14 @@ const operations = require('../routes/admin-operations');
 const analytics = require('../routes/misc/analytics');
 
 const tagamoaManager = { id: 'st-tm', role: 'TAGAMOA_MANAGER', permissions_json: JSON.stringify(['view_activity', 'view_reports']) };
-const onlineManager = { id: 'st-om', role: 'ONLINE_MANAGER', permissions_json: JSON.stringify(['view_activity', 'view_reports']) };
+const onlineManager = { id: 'st-om', role: 'MANAGER', permissions_json: JSON.stringify(['view_activity', 'view_reports']) };
 const hr = { id: 'st-hr', role: 'HR', permissions_json: JSON.stringify(['view_activity', 'view_reports']) };
 const lastFrom = text => [...h.calls].reverse().find(call => call.sql.includes(text));
 
-test('a branch manager is refused the activity log (26 Nov 2026), and an account placed in one branch reads its staff only', async () => {
-  h.calls.length = 0;
+test('a branch manager is refused the activity log (26 Nov 2026), and so is anyone outside the administration though the box is ticked (3 Dec 2026)', async () => {
   assert.equal((await harness.run(operations, 'GET', '/api/admin/activity-logs', { as: tagamoaManager, harness: h })).status, 403);
   const placed = { id: 'st-ta', role: 'ACCOUNTANT', data_scope: 'branch:TAGAMOA', permissions_json: JSON.stringify(['view_activity']) };
-  const res = await harness.run(operations, 'GET', '/api/admin/activity-logs', { as: placed, harness: h });
-  assert.equal(res.status, 200);
-  const team = lastFrom('SELECT id, email FROM staff');
-  assert.deepEqual(team.params.slice(1), ['TAGAMOA_MANAGER', 'RECEPTION_TAGAMOA', 'branch-tagamoa', 'branch:TAGAMOA']);
-  const log = lastFrom('FROM activity_logs');
-  assert.match(log.sql, /a\.actor IN \(\?\)/);
-  assert.ok(log.params.some(param => Array.isArray(param) && param.includes('st-tm') && param.includes('rt@unit.test')));
+  assert.equal((await harness.run(operations, 'GET', '/api/admin/activity-logs', { as: placed, harness: h })).status, 403);
 });
 
 test('an account over every branch reads the whole log', async () => {
