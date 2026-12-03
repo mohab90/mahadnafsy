@@ -22,7 +22,7 @@ const DATES_JOIN = `LEFT JOIN client_course_dates ccd ON ccd.tenant_id = cr.tena
  * محجوز عليه الشهاده مش بيظهر في حساب العميل»: eight places each read it their own way, and half of them knew no track.
  */
 const ITEM_JOINS = `LEFT JOIN courses c ON c.id = cr.course_id AND c.tenant_id = cr.tenant_id
-         LEFT JOIN bundles b ON b.id = cr.bundle_id AND b.tenant_id = cr.tenant_id`;
+         LEFT JOIN bundles b ON b.id = COALESCE(cr.bundle_id, cr.course_id) AND b.tenant_id = cr.tenant_id`;
 const firstPayment = (value, where) => `(SELECT ${value} FROM payments rp
             LEFT JOIN courses rc ON rc.id = rp.course_id AND rc.tenant_id = rp.tenant_id LEFT JOIN bundles rb ON rb.id = rp.bundle_id AND rb.tenant_id = rp.tenant_id
             WHERE rp.tenant_id = cr.tenant_id AND rp.certificate_request_id = cr.id AND rp.deleted_at IS NULL AND (${where}) ORDER BY rp.created_at, rp.id LIMIT 1)`;

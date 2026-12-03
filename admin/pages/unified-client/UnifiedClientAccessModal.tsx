@@ -1,3 +1,4 @@
+import { itemTitle } from '../../lib/itemTitle';
 import React from 'react';
 import { BookOpen, Shield } from 'lucide-react';
 import { Modal } from '../../../shared/ui/Modal';
@@ -75,7 +76,7 @@ export function UnifiedClientAccessModal({
             const message = accessMsg[courseId];
             const preset = getPreset(courseId);
             const payment = coursePaymentState(subscriber, courseId);
-            const courseTitle = course?.title || courseId;
+            const courseTitle = itemTitle(courseId, null, courses);
             const currentManual = manualLimitDraft[courseId] ?? String(access.lectureLimit || preset.p1);
             const accessBadge = access.mode === 'full'
               ? { label: 'وصول كامل', cls: 'bg-green-100 text-green-700' }

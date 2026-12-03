@@ -1,3 +1,4 @@
+import { itemTitle } from '../../lib/itemTitle';
 import React from 'react';
 import { Printer } from 'lucide-react';
 
@@ -50,7 +51,7 @@ export const UnifiedClientCertificateViewModal: React.FC<UnifiedClientCertificat
       open
       onClose={onClose}
       title={cert.isTrack ? 'شهادة إتمام المسار' : 'شهادة إتمام الكورس'}
-      subtitle={`${clientName} — ${certCourse?.title || cert.title || cert.courseId}`}
+      subtitle={`${clientName} — ${certCourse?.title || itemTitle(cert.courseId, cert.title)}`}
       icon={<div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white text-lg shadow">🏆</div>}
       size="lg"
     >

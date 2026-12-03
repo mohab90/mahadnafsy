@@ -1,3 +1,4 @@
+import { itemTitle } from '../../lib/itemTitle';
 import type { Course, DaqqiRound, SubscriberItem } from '../../types';
 import { attendeeMoney } from '../dashboard/tabs/daqqi/daqqiScheduleUtils';
 
@@ -45,7 +46,7 @@ export function UnifiedClientDaqqiPanel({ rounds, courses, subscriber }: Unified
           <div key={round.id} className="border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
             <div className="flex items-start justify-between gap-2 mb-3">
               <div>
-                <p className="font-extrabold text-gray-900 text-sm">{roundCourse?.title || round.courseId}</p>
+                <p className="font-extrabold text-gray-900 text-sm">{itemTitle(round.courseId)}</p>
                 <p className="text-xs text-gray-500 mt-0.5">روند رقم: <span className="font-mono font-bold text-indigo-600">#{round.code}</span></p>
               </div>
               <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${roundStatusClass[round.status] || 'bg-gray-100 text-gray-600'}`}>

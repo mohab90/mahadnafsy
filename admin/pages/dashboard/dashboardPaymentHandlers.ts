@@ -1,3 +1,4 @@
+import { itemTitle } from '../../lib/itemTitle';
 import type {
   Bundle, Course,
   ExtraCertificateRequest, ExtraCertificateType,
@@ -509,10 +510,7 @@ export async function handleLeadPaymentFn(draft: PaymentDraft, deps: HandleLeadP
     if (_welcomeEmail && _welcomeEmail.includes('@')) {
       const _courseTitles = leadPayDraft.courseItems
         .filter(i => i.courseId)
-        .map(i => {
-          if (i.courseId.startsWith('bundle:')) return bundles.find(b => b.id === i.courseId.replace('bundle:', ''))?.title || i.courseId;
-          return courses.find(c => c.id === i.courseId)?.title || i.courseId;
-        })
+        .map(i => itemTitle(i.courseId, null, courses, bundles))
         .filter(Boolean);
       void mysqlAdmin.enrollmentWelcome({
         email: _welcomeEmail,

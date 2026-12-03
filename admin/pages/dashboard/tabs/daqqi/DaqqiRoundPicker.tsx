@@ -7,14 +7,14 @@
 // card, and the booking screen had no way to house a client at all. One picker
 // now, used by all of them, so the same round reads the same wherever it is
 // chosen.
+import { itemTitle } from '../../../../lib/itemTitle';
 
 import type { Course, DaqqiRound } from '../../../../types';
 import { DAQQI_TIME_SLOT_COLORS, DAQQI_STATUS_COLORS } from './daqqiScheduleConfig';
 import { orderRoundsForClient } from './daqqiScheduleUtils';
 
 const courseTitleOf = (courses: Course[], courseId?: string) => {
-  const course = courses.find(c => c.id === courseId);
-  return course?.titleAr || course?.title || courseId || '';
+  return itemTitle(courseId, null, courses);
 };
 
 const STATUS_LABEL: Record<string, string> = { new: 'جديد', active: 'شغال', finished: 'منتهي' };

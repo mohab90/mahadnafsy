@@ -1,3 +1,4 @@
+import { itemTitle } from '../../lib/itemTitle';
 import { useEffect, useState } from 'react';
 import { cairoDateOnly, cairoDay } from '../../../shared/cairoDate';
 import { Activity, BookOpen, CheckCircle, Clock, CreditCard, Info, MessageSquare } from 'lucide-react';
@@ -484,7 +485,7 @@ export function UnifiedClientOverviewTab({
     
                                   <p className="font-bold text-emerald-700 text-base">{p.amount.toLocaleString('ar-EG-u-nu-latn')} {p.currency}</p>
     
-                                  {p.courseId && <p className="text-xs text-gray-500 mt-0.5">🎓 {courses.find(c => c.id === p.courseId)?.title || p.courseId}</p>}
+                                  {p.courseId && <p className="text-xs text-gray-500 mt-0.5">🎓 {itemTitle(p.courseId, null, courses, bundles)}</p>}
     
                                   {p.note && <p className="text-xs text-gray-400 mt-0.5 italic">{p.note}</p>}
     

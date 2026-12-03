@@ -1,3 +1,4 @@
+import { itemTitle } from '../../lib/itemTitle';
 import React, { useState } from 'react';
 import { Modal } from '../../../shared/ui/Modal';
 import { BookOpen, Plus, X } from 'lucide-react';
@@ -139,7 +140,7 @@ export function UnifiedClientCoursesTab({
                         return (
                           <div key={courseId} className="border border-gray-200 rounded-xl p-4">
                             <div className="flex items-start justify-between gap-2 mb-2">
-                              <p className="font-bold text-gray-800">{course?.title || courseId}</p>
+                              <p className="font-bold text-gray-800">{itemTitle(courseId, null, courses)}</p>
                               <span className={`px-2 py-0.5 rounded text-[11px] font-semibold flex-shrink-0 ${access.mode === 'full' ? 'bg-green-100 text-green-700' : access.mode === 'preview' ? 'bg-gray-100 text-gray-500' : 'bg-blue-100 text-blue-700'}`}>{accessLabel[access.mode]}</span>
                             </div>
                             {totalLec > 0 && (

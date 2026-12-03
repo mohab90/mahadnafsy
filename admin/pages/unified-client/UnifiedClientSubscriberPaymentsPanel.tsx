@@ -1,3 +1,4 @@
+import { itemTitle } from '../../lib/itemTitle';
 import React, { Suspense, type Dispatch, type SetStateAction } from 'react';
 import { paymentMethodLabel } from '../../../shared/paymentMethods';
 import { ModalFallback } from '../../../shared/ui/ModalFallback';
@@ -208,7 +209,7 @@ export function UnifiedClientSubscriberPaymentsPanel({
                     {p.isInstallment === true && <span className="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">💳 قسط</span>}
                     {p.isInstallment === false && <span className="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">🆕 حجز</span>}
                   </div>
-                  {(paymentItem(p) || p.courseId) && <p className="text-xs text-gray-500 truncate">{paymentItem(p) || p.courseId}</p>}
+                  {(paymentItem(p) || p.courseId || p.bundleId) && <p className="text-xs text-gray-500 truncate">{paymentItem(p) || itemTitle(p.courseId || p.bundleId, null, courses, bundles)}</p>}
                   <div className="flex items-center gap-2 flex-wrap text-[10px] text-gray-400">
                     {p.paymentMethod && <span className="bg-gray-100 px-1.5 py-0.5 rounded">{p.paymentMethod}</span>}
                     {p.staffName && <span className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded">بواسطة: {p.staffName}</span>}

@@ -1,3 +1,4 @@
+import { itemTitle } from '../../lib/itemTitle';
 import { Activity, Award, BookOpen, CalendarDays, CheckCircle, Clock, Copy, CreditCard, DollarSign, Edit2, MessageSquare, Phone, Tag } from 'lucide-react';
 
 import type { BranchType, Bundle, CommunicationRecord, Course, ExtraCertificateRequest, InstallmentPlan, LeadItem, SubscriberCertificate, SubscriberItem, UserSessionData } from '../../types';
@@ -219,7 +220,7 @@ export function UnifiedClientSidebarInstallmentsCard({
           const isOverdue = nextDue && nextDue.dueDate < todayStr;
           return (
             <div key={plan.id} className={`rounded-xl px-3 py-2.5 border ${isOverdue ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-100'}`}>
-              <p className="font-semibold text-xs text-gray-800 truncate mb-1">{plan.courseTitle || courses.find(c => c.id === plan.courseId)?.title || plan.courseId}</p>
+              <p className="font-semibold text-xs text-gray-800 truncate mb-1">{itemTitle(plan.courseId, plan.courseTitle, courses)}</p>
               <div className="flex items-center justify-between flex-wrap gap-1">
                 <span className="text-[10px] text-emerald-700 font-bold">{paid.length}/{plan.entries.length} {'\u0642\u0633\u0637'}</span>
                 {nextDue && <span className={`text-[10px] font-bold ${isOverdue ? 'text-red-600' : 'text-amber-600'}`}>{isOverdue ? '\u0645\u062a\u0623\u062e\u0631' : '\u0642\u0627\u062f\u0645'} {nextDue.dueDate} - {nextDue.amount.toLocaleString('ar-EG-u-nu-latn')} {'\u062c.\u0645'}</span>}
@@ -258,7 +259,7 @@ export function UnifiedClientSidebarCertificatesCard({
           const certCourse = courses.find(c => c.id === cert.courseId);
           return (
             <div key={cert.id} className="flex items-center gap-2 bg-amber-50 rounded-xl px-2.5 py-2 border border-amber-100">
-              <span>{'\u0634\u0647\u0627\u062f\u0629'}</span><span className="text-xs font-semibold text-amber-800 truncate">{certCourse?.title || cert.courseId}</span>
+              <span>{'\u0634\u0647\u0627\u062f\u0629'}</span><span className="text-xs font-semibold text-amber-800 truncate">{certCourse?.title || itemTitle(cert.courseId, cert.title, courses)}</span>
             </div>
           );
         })}

@@ -1,3 +1,4 @@
+import { itemTitle } from '../../lib/itemTitle';
 import { AlertCircle, CalendarDays, CheckCircle2, Clock } from 'lucide-react';
 import type { Course, InstallmentPlan } from '../../types';
 
@@ -52,7 +53,7 @@ export function UnifiedClientInstallmentsPanel({
           <p>لا توجد خطط أقساط مسجلة</p>
         </div>
       ) : plans.map(plan => {
-        const title = plan.courseTitle || courses.find(course => course.id === plan.courseId)?.title || plan.courseId;
+        const title = itemTitle(plan.courseId, plan.courseTitle, courses);
         const paid = plan.entries.filter(entry => entry.paidAt)
           .reduce((sum, entry) => sum + (entry.paidAmount || entry.amount), 0);
         const percent = plan.totalAmount > 0 ? Math.min(100, Math.round((paid / plan.totalAmount) * 100)) : 0;

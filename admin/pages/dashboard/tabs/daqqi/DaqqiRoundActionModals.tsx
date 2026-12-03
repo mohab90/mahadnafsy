@@ -1,3 +1,4 @@
+import { itemTitle } from '../../../../lib/itemTitle';
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import React from 'react';
@@ -11,8 +12,7 @@ type DaqqiTransferModalState = { subscriberId: string; fromRoundId: string } | n
 type DaqqiPostponeModalState = { roundId: string; newDate: string } | null;
 
 const courseTitle = (courses: Course[], courseId?: string) => {
-  const course = courses.find(c => c.id === courseId);
-  return course?.titleAr || course?.title || courseId || '';
+  return itemTitle(courseId, null, courses);
 };
 
 interface TransferModalProps {

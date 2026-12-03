@@ -1,3 +1,4 @@
+import { itemTitle } from '../../lib/itemTitle';
 import { CreditCard, Plus } from 'lucide-react';
 import type { PaymentRecord } from '../../types';
 
@@ -35,7 +36,7 @@ export function UnifiedClientLeadPaymentsPanel({
               {Number(payment.amount || 0).toLocaleString('ar-EG-u-nu-latn')} {payment.currency}
             </p>
             <p className="text-xs text-gray-400">{payment.date}</p>
-            {payment.courseId && <p className="text-xs text-gray-500">كورس: {payment.courseId}</p>}
+            {payment.courseId && <p className="text-xs text-gray-500">كورس: {itemTitle(payment.courseId)}</p>}
             {payment.note && <p className="text-xs italic text-gray-500">{payment.note}</p>}
           </div>
         </div>

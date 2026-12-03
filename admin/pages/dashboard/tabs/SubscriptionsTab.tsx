@@ -1,3 +1,4 @@
+import { itemTitle } from '../../../lib/itemTitle';
 import { useEffect, useState } from 'react';
 import { BookOpen, Users, DollarSign, BarChart3, Star } from 'lucide-react';
 import { useSiteData } from '../../../context/SiteDataContext';
@@ -44,7 +45,7 @@ export default function SubscriptionsTab() {
 
   const total = summary?.total ?? 0;
   const monthlyData = (summary?.months ?? []).map(row => ({ month: row.month.slice(5), اشتراكات: row.subscriptions, إيراد: row.revenue }));
-  const courseBreakdown = (summary?.courses ?? []).map(row => ({ name: courses.find(course => course.id === row.courseId)?.title || row.courseId, count: row.count, revenue: row.revenue }));
+  const courseBreakdown = (summary?.courses ?? []).map(row => ({ name: itemTitle(row.courseId, null, courses), count: row.count, revenue: row.revenue }));
   const filteredCount = summary?.filtered.count ?? 0;
   const totalRevenue = summary?.filtered.revenue ?? 0;
   const avgRevenue = filteredCount > 0 ? Math.round(totalRevenue / filteredCount) : 0;

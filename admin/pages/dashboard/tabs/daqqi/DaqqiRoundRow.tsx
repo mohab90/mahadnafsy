@@ -4,6 +4,7 @@
 // Presentational. Every handler here writes through DaqqiScheduleTab, which
 // owns the rounds and the modals these buttons open, so the state stays there
 // and this row receives it.
+import { itemTitle } from '../../../../lib/itemTitle';
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { X, UserPlus, Pencil, CalendarDays, UserCheck, ExternalLink, Wallet, Phone, ArrowLeftRight, Undo2, Star } from 'lucide-react';
@@ -137,7 +138,7 @@ export function DaqqiRoundRow({
                         <tr data-round-row className={`${isExpanded ? 'bg-sky-100/70' : index % 2 ? 'bg-gray-50' : 'bg-white'} hover:bg-primary-50/40 cursor-pointer transition-colors border-b border-gray-100 align-top`} onClick={() => setDaqqiExpandedId(isExpanded ? '' : round.id)}>
                           <td data-cell="code" data-cap="الكود" className="px-2 py-2.5 text-xs font-mono font-bold text-purple-700 break-words">{round.code || '—'}</td>
                           <td data-cell="course" data-cap="الكورس" className="px-2 py-2.5 text-xs">
-                            <span className="font-bold text-gray-800 break-words">{course?.titleAr || course?.title || round.courseId}</span>
+                            <span className="font-bold text-gray-800 break-words">{itemTitle(round.courseId, null, courses)}</span>
                             {/* One path, the one chosen for the course (the
                                 first until one is), not every path it is in. */}
                             {(() => {

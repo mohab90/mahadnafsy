@@ -2,6 +2,7 @@
 // the branch tier, what the client holds and has paid, the totals, the photos, the housing, and the submit handler.
 // PaymentModal.tsx draws it; the sections beside this file (PaymentItemSection, PaymentExtrasSection,
 // PaymentPersonSection) draw their parts of it from the same model.
+import { itemTitle } from '../../lib/itemTitle';
 import { useEffect, useState } from 'react';
 import { useCanEditClientIdentity } from '../../lib/clientIdentity';
 import { arabicReason } from '../../lib/apiErrorText';
@@ -146,10 +147,7 @@ export function usePaymentModalModel({
   };
 
   const courseLabel = (courseId: string): string => {
-    if (!courseId) return '';
-    if (courseId.startsWith('bundle:')) return bundles.find(b => b.id === courseId.replace('bundle:', ''))?.title || courseId;
-    const c = courses.find(cx => cx.id === courseId);
-    return c?.titleAr || c?.title || courseId;
+    return itemTitle(courseId, null, courses, bundles);
   };
 
   // A new course booking is priced by the branch tier the desk picks, after the course.

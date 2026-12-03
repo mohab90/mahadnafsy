@@ -1,3 +1,4 @@
+import { itemTitle } from '../../../../lib/itemTitle';
 // Adds existing clients to a round, one course choice per client.
 //
 // The selection stays in DaqqiScheduleTab because handleAddClientsToRound
@@ -71,7 +72,7 @@ export function DaqqiAddClientsModal({
           open
           onClose={closeModal}
           title="إضافة عملاء للروند"
-          subtitle={`${addCourse?.titleAr || addCourse?.title || addRound?.courseId} — ${addRound?.code}`}
+          subtitle={`${itemTitle(addRound?.courseId)} — ${addRound?.code}`}
           size="xl"
           footer={(
             <>

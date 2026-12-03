@@ -1,3 +1,4 @@
+import { itemTitle } from '../../../../lib/itemTitle';
 import type { Bundle, CommunicationRecord, Course, DaqqiDayOfWeek, DaqqiRound, DaqqiRoundAttendee, DaqqiTimeSlot, SubscriberItem } from '../../../../types';
 import { cairoDateOnly, cairoWeekStart } from '../../../../../shared/cairoDate';
 
@@ -114,8 +115,7 @@ export function orderRoundsForClient(rounds: DaqqiRound[], clientCourseIds: stri
 
 /** «R-012 — د. أحمد — الأحد مساءً»: one line for a round, for places that have only a line. */
 export function roundLabel(round: DaqqiRound, courses: Course[] = []): string {
-  const found = courses.find(c => c.id === round.courseId);
-  const course = found?.titleAr || found?.title || round.courseId || '';
+  const course = itemTitle(round.courseId, null, courses);
   return [round.code, course, round.instructorName, `${round.dayOfWeek} ${round.timeSlot}`].filter(Boolean).join(' — ');
 }
 

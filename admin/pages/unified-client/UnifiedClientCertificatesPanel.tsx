@@ -1,3 +1,4 @@
+import { itemTitle } from '../../lib/itemTitle';
 import { useState } from 'react';
 import { Award, Ban, Download, Eye, PencilLine, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { CertDataModal, type CertDataRow } from '../dashboard/tabs/CertDataModal';
@@ -95,7 +96,7 @@ export function UnifiedClientCertificatesPanel({
             <div className="flex gap-3">
               <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-base flex-shrink-0">🏆</div>
               <div>
-                <p className="font-bold text-emerald-800 text-sm">{cert.isTrack ? '🧭 مسار: ' : ''}{certCourse?.title || cert.title || cert.courseId}</p>
+                <p className="font-bold text-emerald-800 text-sm">{cert.isTrack ? '🧭 مسار: ' : ''}{certCourse?.title || itemTitle(cert.courseId, cert.title)}</p>
                 <p className="text-xs font-mono bg-emerald-100 inline-block px-2 py-0.5 rounded mt-0.5">{cert.certificateNumber}</p>
                 <p className="text-xs text-gray-500 mt-0.5">صدرت في {cairoStamp(cert.issuedAt) || cert.issuedAt}</p>
                 <p className={`text-[11px] font-bold mt-1 ${isRevoked ? 'text-red-700' : 'text-emerald-700'}`}>

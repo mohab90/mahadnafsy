@@ -1,3 +1,4 @@
+import { setItemCatalog } from '../lib/itemTitle';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { keepRatesOf } from '../lib/money';
 import { BUNDLES, COURSES, TESTIMONIALS, THERAPISTS } from '../constants';
@@ -272,6 +273,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const lastLocalConfigWriteRef = useRef(0);
   const { courses, setCourses, addCourse, updateCourse, deleteCourse, bundles, setBundles, addBundle, updateBundle, deleteBundle, therapists, setTherapists, addTherapist, updateTherapist, deleteTherapist, testimonials, setTestimonials, addTestimonial, updateTestimonial, deleteTestimonial } =
     useCatalogState(initial.courses, initial.bundles, initial.therapists, initial.testimonials, lastLocalConfigWriteRef, track);
+  setItemCatalog(courses, bundles);
   const {
     lectures, setLectures, addLecture, updateLecture, deleteLecture, reloadLectures, ensureLectures, getCourseLectures,
     chapters, setChapters, addChapter, updateChapter, deleteChapter, getCourseChapters,
