@@ -61,6 +61,8 @@ test('an account holding only one key is not refused by the routes that ask for 
   for (const key of KEYS) {
     // «قاعدة العملاء» is the administration's and customer service's only (24 Nov 2026): the job decides it, below, not this account's grid.
     if (key === 'view_client_db') continue;
+    // «سجل النشاط» is the administration's only (3 Dec 2026): the job decides it, ticked or not (api/constants/permissions.js ADMINISTRATION_ONLY_KEYS).
+    if (key === 'view_activity') continue;
     const asks = rows.filter(row => row.needs.some(group => group.includes(key)));
     if (!asks.length) continue;
     await setGrid('st-pm-only', [key]);
