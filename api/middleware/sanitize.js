@@ -22,6 +22,10 @@ class BodyTooLargeError extends Error {
 // typed that way was silently saved blank and an amount became NaN. Only these
 // fields are converted: the same digits inside a note are the writer's own.
 const NUMERIC_KEY = /(phone|mobile|whatsapp|^tel$|amount|price|expected|discount|nationalid|national_id|transactionid|transaction_id|fromaccount|from_account|number|^pct$|percent|rate$)/i;
+// Direction and zero-width marks a right-to-left box or a WhatsApp paste leaves around an address or a number (3 Dec 2026 live: a client's e-mail on file
+// ended in U+202C U+200F, which no login typed by hand can match). Never wanted in an e-mail or a number; a note keeps its own.
+const INVISIBLE_MARKS = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+const EMAIL_KEY = /email/i;
 const latinDigits = value => value
   .replace(/[\u0660-\u0669]/g, digit => String(digit.charCodeAt(0) - 0x0660))
   .replace(/[\u06f0-\u06f9]/g, digit => String(digit.charCodeAt(0) - 0x06f0))
@@ -42,7 +46,8 @@ function deepSanitize(value, depth = 0, key = '') {
   if (typeof value === 'string') {
     // Strip null bytes (SQL / file path injection vector)
     let v = value.replace(/\0/g, '');
-    if (key && NUMERIC_KEY.test(key)) v = latinDigits(v);
+    if (key && NUMERIC_KEY.test(key)) v = latinDigits(v).replace(INVISIBLE_MARKS, '');
+    if (key && EMAIL_KEY.test(key)) v = v.replace(INVISIBLE_MARKS, '').trim();
     // Cap length
     const cap = IMAGE_DATA_URL.test(v) || FILE_FIELDS.has(key) ? MAX_IMAGE_LEN : MAX_FIELD_LEN;
     if (v.length > cap) v = v.slice(0, cap);
@@ -105,4 +110,4 @@ function securityHeaders(req, res, next) {
   next();
 }
 
-module.exports = { sanitizeBody, securityHeaders, deepSanitize, latinDigits, MAX_ARRAY_LEN };
+module.exports = { sanitizeBody, securityHeaders, deepSanitize, latinDigits, INVISIBLE_MARKS, MAX_ARRAY_LEN };

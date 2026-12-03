@@ -31,7 +31,8 @@ function personName(value, maxLen = 300) {
   return String(sanitize(String(value), maxLen) || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
 }
 
-const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+// No direction or zero-width mark inside an address (3 Dec 2026): one pasted from a right-to-left box looks right and matches no login.
+const EMAIL_RE = /^[^\s@\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]{1,64}@[^\s@\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]{1,255}\.[^\s@\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]{2,}$/;
 const PHONE_RE = /^[+\d\s\-().]{7,20}$/;
 
 // Collapses the three ways an Egyptian number shows up (01xxxxxxxxx, 0020xxxxxxxxxx,
