@@ -15,7 +15,7 @@ const { uuidv4 } = require('./id');
 const { publishRealtimeEvent } = require('./realtime');
 const { registerRoutes } = require('./registerRoutes');
 const { createAdminAuditMiddleware } = require('../middleware/adminAudit');
-const { sanitizeBody, securityHeaders } = require('../middleware/sanitize');
+const { sanitizeBody, sanitizeQuery, securityHeaders } = require('../middleware/sanitize');
 const { resolveTenant } = require('../middleware/tenantContext');
 const { legacyTenantContainment } = require('../middleware/legacyTenantContainment');
 const { enforceAdminIpWhitelist } = require('../middleware/ipWhitelist');
@@ -289,6 +289,7 @@ function createHttpApp({ pool, brandAssetRoot }) {
   const anonymousParser = express.json({ limit: '1mb', verify: keepRaw });
   app.use((req, res, next) => (hasSignedToken(req) ? signedInParser : anonymousParser)(req, res, next));
   app.use(sanitizeBody);
+  app.use(sanitizeQuery);
   app.use(securityHeaders);
   app.use((req, res, next) => {
     req.reqId = uuidv4();

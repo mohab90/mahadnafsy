@@ -110,4 +110,27 @@ function securityHeaders(req, res, next) {
   next();
 }
 
-module.exports = { sanitizeBody, securityHeaders, deepSanitize, latinDigits, INVISIBLE_MARKS, MAX_ARRAY_LEN };
+// A phone typed in a search box, in the shape the numbers are kept in (lib/phoneNumber.js storedPhone: an Egyptian mobile without its 0 or 20, digits only).
+// 3 Dec 2026: every stored number was brought to that shape, and a list searched as «phone LIKE '%01299990021%'» found nobody — staff type the 0. Only a
+// box that holds a number and nothing else is changed: a name, a code or an e-mail is left as typed. Stripping a prefix only widens a «contains» match.
+const SEARCH_KEYS = new Set(['q', 's', 'search', 'term', 'query', 'keyword']);
+function searchedPhone(value) {
+  const text = latinDigits(String(value)).replace(INVISIBLE_MARKS, '').trim();
+  if (!/^[+\d][\d\s()+]*$/.test(text)) return value;   // no «-»: «2026-12-01» is a date
+  const digits = text.replace(/\D/g, '');
+  if (digits.length < 3) return value;
+  const national = digits.replace(/^00/, '');
+  const egypt = national.match(/^20(1\d{9})$/);
+  return egypt ? egypt[1] : (national.replace(/^0+/, '') || digits);
+}
+function sanitizeQuery(req, res, next) {
+  const query = req.query;
+  if (query && typeof query === 'object') {
+    for (const key of Object.keys(query)) {
+      if (SEARCH_KEYS.has(key) && typeof query[key] === 'string') query[key] = searchedPhone(query[key]);
+    }
+  }
+  next();
+}
+
+module.exports = { sanitizeQuery, searchedPhone, sanitizeBody, securityHeaders, deepSanitize, latinDigits, INVISIBLE_MARKS, MAX_ARRAY_LEN };
