@@ -15,7 +15,7 @@ const _aiBranchLabels: Record<string, string> = {
 };
 
 const TOOL_LABEL: Record<string, string> = {
-  search_system: 'بحث', find_employee: 'موظفين', employee_activity: 'نشاط موظف', client_history: 'ملف عميل', business_summary: 'ملخص الفلوس',
+  search_system: 'بحث', find_employee: 'موظفين', employee_activity: 'نشاط موظف', client_history: 'ملف عميل', business_summary: 'ملخص الفلوس', daily_checks: 'مراجعة اليوم', overdue_clients: 'المتأخرين',
 };
 
 export default function AskAITab({ notify: _notify }: { notify: NotifyFn }) {
@@ -136,6 +136,17 @@ _(من بيانات السيستم: ${[...new Set(toolsUsed)].map(name => TOOL_L
         'ورّيني كل حاجة عن العميل ده (اكتب الاسم أو التليفون)',
         'مين طلب إجازة أو سلفة الشهر ده؟',
         'مبيعات أحمد وتحصيلاته هذا الأسبوع',
+      ],
+    },
+    {
+      label: 'المراجعة والمتأخرات',
+      icon: Zap,
+      color: 'text-rose-600',
+      q: [
+        'تقرير الأخطاء النهارده: حجوزات بأسعار غريبة وشهادات بأقل من سعرها',
+        'مين عميل غير مصري اتحجز بالسعر المصري الأسبوع ده؟',
+        'مين عملاء الأونلاين اللي بقالهم شهرين مدفعوش؟',
+        'مين متأخر في الدقي على الراوند؟',
       ],
     },
     {

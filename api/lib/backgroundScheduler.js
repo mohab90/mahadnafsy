@@ -169,6 +169,14 @@ function startBackgroundScheduler({ pool, logger, port }) {
     repeat(tick, 10 * 60 * 1000);
   }, 4 * 60 * 1000);
 
+  // The assistant's daily report (lib/dailyChecksJob.js, the owner 3 Dec 2026): bookings at odd prices and what clients owe, from 10:00 Cairo, once a day.
+  later(() => {
+    const tick = lockedJob('daily_checks', () => require('./dailyChecksJob').runDailyChecksIfDue({ logger })
+      .catch(error => logger.warn('[jobs] daily checks failed:', error.message)));
+    tick();
+    repeat(tick, 30 * 60 * 1000);
+  }, 6 * 60 * 1000);
+
   // The signing secrets refuse the boot at 370 days and nobody was told
   // beforehand (lib/secretRotationAlert.js). From day 330 the owner hears it on
   // WhatsApp; asked every six hours, sent once a week per number by the

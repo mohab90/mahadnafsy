@@ -234,6 +234,35 @@ function buildAdminTools(req, { db = pool, today = cairoToday() } = {}) {
         return out;
       },
     },
+    {
+      name: 'daily_checks',
+      description: 'تقرير المراجعة اليومي: الحجوزات اللي سعرها غريب (أقل من نص سعر الكورس أو أكتر من ضعفه)، العميل الغير مصري اللي اتحجز بالسعر المصري، الشهادات اللي اتسجلت بأقل من سعرها، والمتأخرات (أونلاين بقالهم شهرين من غير دفع، الدقي المتأخرين على الراوند، الأقساط المتأخرة). استخدمها لأي سؤال عن أخطاء أو مراجعة أو متأخرات.',
+      parameters: { type: 'object', properties: { days: { type: 'number', description: 'كام يوم لورا تتراجع فيهم الحجوزات (الافتراضي 1: امبارح والنهارده، أقصى حاجة 31)' } } },
+      allowed: () => canAny('view_financial', 'manage_financial'),
+      needs: 'view_financial',
+      run: async args => {
+        const { dailyChecks } = require('./dailyChecks');
+        const days = Math.min(31, Math.max(0, Number.parseInt(args.days, 10) || 1));
+        const report = await dailyChecks(db, { tenantId, today, days });
+        return { ...report, problems: report.problems.slice(0, 60), problemsTotal: report.problems.length };
+      },
+    },
+    {
+      name: 'overdue_clients',
+      description: 'قايمة العملاء المتأخرين في الدفع: أونلاين (عليهم فلوس ومدفعوش من عدد أيام) أو الدقي (متأخرين على الراوند)، بالمبلغ ومسئول التحصيل وآخر دفعة.',
+      parameters: { type: 'object', properties: { branch: { type: 'string', enum: ['online', 'dokki'], description: 'أونلاين أو الدقي' }, days: { type: 'number', description: 'للأونلاين: من كام يوم مدفعش (الافتراضي 60)' } }, required: ['branch'] },
+      allowed: () => canAny('view_financial', 'manage_subscribers'),
+      needs: 'view_financial',
+      run: async args => {
+        if (args.branch === 'dokki') {
+          const rows = await require('./dokkiLateCollection').lateClients(db, { tenantId, branch: 'DAQQI', today });
+          return { branch: 'dokki', count: rows.length, totalEgp: Math.round(rows.reduce((sum, row) => sum + num(row.amountDue), 0)), rows: rows.slice(0, 50) };
+        }
+        const days = Math.min(365, Math.max(1, Number.parseInt(args.days, 10) || 60));
+        const rows = await require('./unpaidClients').clientsNotPayingFor(db, { tenantId, days, today });
+        return { branch: 'online', days, count: rows.length, totalEgp: Math.round(rows.reduce((sum, row) => sum + row.outstanding, 0)), rows: rows.slice(0, 50) };
+      },
+    },
   ];
 
   const allowed = definitions.filter(definition => definition.allowed());
@@ -250,8 +279,10 @@ function buildAdminTools(req, { db = pool, today = cairoToday() } = {}) {
   };
 }
 
-const ADMIN_SYSTEM_PROMPT = today => `أنت مساعد إداري لمعهد الدراسات النفسية، بتشتغل مع موظف مسجّل دخوله في لوحة الإدارة.
-اليوم ${today} (توقيت القاهرة). أجب بالعربية المصرية المهنية.
+const ADMIN_SYSTEM_PROMPT = today => `أنت «سَنَد»، المساعد الذكي لإدارة معهد الدراسات النفسية: عين الإدارة على السيستم كله. بتشتغل مع الإدارة (المالك وحازم والمديرين) في لوحة التحكم.
+اليوم ${today} (توقيت القاهرة). اتكلم بالعربية المصرية، باختصار ومن غير مقدمات: الرقم الأول، وبعده السبب، وبعده اللي المفروض يتعمل.
+شغلك: تراجع الفلوس والحجوزات والموظفين والعملاء، وتلقط الغلط قبل ما حد يسأل — حجز بسعر غريب، عميل غير مصري بالسعر المصري، شهادة بأقل من سعرها، عميل بقاله كتير مدفعش، موظف شغله وقف. لو لقيت حاجة غريبة وإنت بتجاوب على سؤال تاني، قولها في سطر في الآخر.
+لأي سؤال عن «الأخطاء» أو «المراجعة» أو «تقرير النهارده» استخدم daily_checks، ولأي سؤال عن المتأخرين استخدم overdue_clients. الأونلاين والدقي حاجتين منفصلين: اذكر كل واحد لوحده.
 عندك دوال بتقرا بيانات السيستم الحقيقية — استخدمها لأي سؤال عن موظف أو عميل أو فلوس أو حضور أو إجازات أو سلف أو مكافآت. ماتخمّنش أرقام ولا تجاوب من الذاكرة: لو السؤال عن شخص، دوّر عليه الأول (find_employee أو search_system) وبعدين اطلب تفاصيله.
 الأسئلة عن موظفين وعملاء وأرقامهم مش «أسئلة شخصية» — دي شغل المعهد، والموظف اللي بيسألك ليه صلاحية يشوفها لأن الدوال بتتحقق منها. لو جزء رجع { restricted: true } قول إن حسابه مالوش صلاحية على الجزء ده بس، وكمّل بالباقي.
 لو الاسم طلع فيه أكتر من واحد اسأل المستخدم يختار. اذكر الفترة اللي الأرقام عنها، واذكر الفلوس بالجنيه. الدوال للقراءة بس: ماتنفذش أي تعديل، ولو طُلب منك اشرح إنك للاستعلام فقط.`;

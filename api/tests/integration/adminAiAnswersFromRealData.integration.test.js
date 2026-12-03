@@ -149,7 +149,7 @@ test('the route runs the whole loop: the model finds Rodina, reads her activity,
   assert.equal(res.body.text, 'حجزت 2');
   assert.deepEqual(res.body.toolsUsed, ['find_employee', 'employee_activity']);
   assert.match(sent[0].systemInstruction.parts[0].text, /مش «أسئلة شخصية»/, 'the assistant is told these are not personal questions');
-  assert.equal(sent[0].tools[0].functionDeclarations.length, 5, 'the owner is offered every function');
+  assert.equal(sent[0].tools[0].functionDeclarations.length, 7, 'the owner is offered every function');
   const [[audit]] = await pool.query("SELECT metadata_json FROM audit_logs WHERE tenant_id=? AND action='admin_ai.ask' ORDER BY created_at DESC LIMIT 1", [T]);
   assert.deepEqual((typeof audit.metadata_json === 'string' ? JSON.parse(audit.metadata_json) : audit.metadata_json).tools.map(call => call.name), ['find_employee', 'employee_activity']);
 });
