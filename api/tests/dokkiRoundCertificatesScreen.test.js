@@ -70,5 +70,5 @@ test('the tab «من غير سداد» is gone: not in the tabs, not in the scre
   assert.equal(desk.startingTab('pricing', false), 'external');
   assert.equal(desk.startingTab('pricing', true), 'pricing');
   assert.equal(desk.startingTab('dokki', false), 'institute');
-  assert.equal(desk.startingTab('shipping', false), 'external');
+  assert.equal(desk.startingTab('shipping', false), 'shipping', '3 Dec 2026: «الشحن» is a tab of its own beside the prices');
 });

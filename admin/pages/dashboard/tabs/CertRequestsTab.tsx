@@ -8,6 +8,7 @@ import { useCanDelete } from '../../../hooks/useCanDelete';
 import { useRememberedState } from '../../../lib/rememberedState';
 import { canManageCertificates } from './cert-requests/certRequestModel';
 import ExternalCertificatesDesk from './cert-requests/ExternalCertificatesDesk';
+import ShippingSheetPanel from './cert-requests/ShippingSheetPanel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -29,13 +30,14 @@ interface Props {
 
 // 29 Nov 2026, the owner: the certificates section is «الشهادات الخارجية» (its seven tabs inside: طلبات جديدة، شهادات المخزن، الشحن، مُسلّمة، مرتجع، قديمة، الكل),
 // «شهادات المعهد» (الكل، أونلاين، الدقي), «طلبات إضافية» and the prices. [key, the label, the full name on hover].
-type InnerTab = 'external' | 'institute' | 'extras' | 'pricing';
+type InnerTab = 'external' | 'institute' | 'extras' | 'shipping' | 'pricing';
 const INNER_TABS = [
   ['external', 'الشهادات الخارجية', undefined], ['institute', 'شهادات المعهد', undefined], ['extras', 'طلبات إضافية', undefined],
-  ['pricing', 'الأسعار', 'الأسعار: شهادات وكارنيهات وكتب'],
+  ['shipping', 'الشحن', 'الشحن: كل الشهادات والكارنيهات والكتب والدولي، بالدفعات وشركات الشحن'], ['pricing', 'الأسعار', 'الأسعار: شهادات وكارنيهات وكتب'],
 ] as const;
+// 3 Dec 2026, the owner: «اعملي تاب فوق جمب الاسعار اسمها الشحن تجمع فيها كل شغل الشحن» — the one shipping sheet (ShippingSheetPanel), the same one the external desk opens.
 // The keys of the tabs before 29 Nov 2026, so a remembered key or a link lands on the tab that holds it now.
-const MOVED: Record<string, InnerTab> = { requests: 'external', old: 'external', shipping: 'external', warehouse_sheet: 'external', dokki: 'institute' };
+const MOVED: Record<string, InnerTab> = { requests: 'external', old: 'external', warehouse_sheet: 'external', dokki: 'institute' };
 
 /** The tab a link or a remembered key opens: a tab that moved opens the one that holds it now; pricing for someone who cannot see it, and anything else, opens the first. */
 export function startingTab(wanted: string | undefined, canSeePricing: boolean): InnerTab {
@@ -90,7 +92,7 @@ export default function CertRequestsTab({
             : institute === 'all' || institute === 'online' ? <InstituteCertificatesPanel key={institute} notify={notify} scope={institute} />
               : <InstituteCertificatesPanel key={institute} notify={notify} scope="all" stage={STAGE_OF[institute]} />}
         </div>
-      ) : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : null}
+      ) : innerTab === 'extras' ? <ExtraRequestsPanel notify={notify} /> : innerTab === 'shipping' ? <ShippingSheetPanel notify={notify} /> : pricing && innerTab === 'pricing' ? pricing : null}
     </article>
   );
 }
