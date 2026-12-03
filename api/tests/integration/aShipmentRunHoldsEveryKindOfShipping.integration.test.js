@@ -96,3 +96,14 @@ test('a change on the certificate\'s own desk shows on «الشحن» — the sh
   assert.equal(row.state, 'delivered');
   assert.equal(row.company, 'بوسطة', 'it keeps its run');
 });
+
+test('«مرتجع» from the sheet goes to the row\'s own desk: a delivered certificate and an old sheet\'s row both come back as returned', { skip }, async () => {
+  const request = await call('PATCH', '/api/admin/certificate-requests/cr-sr-1', { status: 'returned' });
+  assert.equal(request.status, 200, request.text);
+  assert.equal((await call('PATCH', '/api/admin/imported-shipments/im-sr-2', { status: 'RETURNED' })).status, 200);
+  const [[desk]] = await pool.query("SELECT status FROM certificate_requests WHERE tenant_id=? AND id='cr-sr-1'", [T]);
+  assert.equal(desk.status, 'RETURNED');
+  const returned = (await call('GET', '/api/admin/certificate-requests/shipping?state=returned')).body;
+  assert.deepEqual(returned.rows.map(row => row.id).sort(), ['cr-sr-1', 'im-sr-2']);
+  assert.equal(returned.counts.returned, 2);
+});

@@ -1,11 +1,11 @@
 // «الشحن»: everything sent to a shipping company — additional and institute certificates, carnets, books and extras, and the rows brought from the old shipping
 // sheet (Egypt and international) — client, phone, the English name on the certificate, what went, the address, the governorate, the day it was sent, the run
 // (a batch: its day and the company that carried it) and the state. Filtered, exported for the company (Excel or CSV, the whole match), each one marked delivered
-// on its own desk from here, put in a run, and an old sheet's row tied to its client. The same panel is the external desk's «شيت شركة الشحن»: one sheet, read
+// or returned on its own desk from here, put in a run, and an old sheet's row tied to its client. The same panel is the external desk's «شيت شركة الشحن»: one sheet, read
 // from each desk's own table (3 Dec 2026, the owner: «اي تغيير هنا يسمع في الصفحات التانيه»).
 import { useCallback, useEffect, useState } from 'react';
 import { useRememberedPage } from '../../../../lib/rememberedState';
-import { Download, Loader2, PackageCheck, Truck } from 'lucide-react';
+import { Download, Loader2, PackageCheck, Truck, Undo2 } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { exportToExcel, type ExportColumn } from '../../../../lib/exportUtils';
 import { cairoDay, cairoDateOnly } from '../../../../../shared/cairoDate';
@@ -109,18 +109,20 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
     if (!rows.length) { notify('error', 'مفيش شحنات للتنزيل.'); return; }
     exportCSV(`shipping-${cairoDateOnly()}.csv`, rows.map(row => COLUMNS.map(column => String((exportRow(row) as Record<string, unknown>)[column.key] ?? ''))), COLUMNS.map(column => column.header));
   };
-  const markDelivered = async (row: SheetRow) => {
-    if (!await confirmDialog(`تأكيد إن «${row.clientName}» استلم؟`)) return;
+  // «تم التسليم» and «مرتجع» go to the row's own desk (3 Dec 2026, the owner: «لازم في صفحه الشحن نحدد الشهاده لو مرتجع»).
+  const setOutcome = async (row: SheetRow, outcome: 'DELIVERED' | 'RETURNED') => {
+    const word = outcome === 'DELIVERED' ? 'استلم' : 'رجعت شحنته (مرتجع)';
+    if (!await confirmDialog(`تأكيد إن «${row.clientName}» ${word}؟`)) return;
     setBusyId(row.id);
     try {
-      if (row.kind === 'institute') await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: 'DELIVERED' });
-      else if (row.kind === 'extra') await mysqlAdmin.adminPatch(`/admin/extra-requests/${encodeURIComponent(row.id)}/stage`, { stage: 'DELIVERED' });
-      else if (row.kind === 'imported') await mysqlAdmin.adminPatch(`/admin/imported-shipments/${encodeURIComponent(row.id)}`, { status: 'DELIVERED' });
-      else await mysqlAdmin.updateCertificateRequest(row.id, 'delivered');
-      notify('success', `${row.clientName}: تم التسليم`);
+      if (row.kind === 'institute') await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: outcome });
+      else if (row.kind === 'extra') await mysqlAdmin.adminPatch(`/admin/extra-requests/${encodeURIComponent(row.id)}/stage`, { stage: outcome });
+      else if (row.kind === 'imported') await mysqlAdmin.adminPatch(`/admin/imported-shipments/${encodeURIComponent(row.id)}`, { status: outcome });
+      else await mysqlAdmin.updateCertificateRequest(row.id, outcome.toLowerCase());
+      notify('success', `${row.clientName}: ${STATE_LABEL[outcome.toLowerCase()]}`);
       await load();
     }
-    catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تسجيل التسليم'); }
+    catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر حفظ الحالة'); }
     finally { setBusyId(''); }
   };
 
@@ -254,8 +256,12 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
                           <LinkShipmentClient shipmentId={row.id} guess={row.phone || row.clientName} onLinked={() => { notify('success', 'اتربطت بالعميل'); void load(); }} onError={text => notify('error', text)} />
                         )}
                         {row.state === 'shipped' && (
-                          <button type="button" disabled={busyId === row.id} onClick={() => void markDelivered(row)} data-testid="mark-delivered"
+                          <button type="button" disabled={busyId === row.id} onClick={() => void setOutcome(row, 'DELIVERED')} data-testid="mark-delivered"
                             className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-40"><PackageCheck size={12} /> تم التسليم</button>
+                        )}
+                        {row.state !== 'returned' && (
+                          <button type="button" disabled={busyId === row.id} onClick={() => void setOutcome(row, 'RETURNED')} data-testid="mark-returned"
+                            className="flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-40"><Undo2 size={12} /> مرتجع</button>
                         )}
                       </div>
                     </td>
