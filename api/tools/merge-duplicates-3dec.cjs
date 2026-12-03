@@ -186,14 +186,15 @@ async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor }) {
     await conn.query(`UPDATE subscribers SET ${column} = NULL WHERE tenant_id = ? AND id = ?`, [tenantId, mergeId]);
     set[column] = gone[column];
   };
-  if (closed) {
-    await conn.query('UPDATE subscribers SET phone = NULL WHERE tenant_id = ? AND id = ?', [tenantId, mergeId]);
-    return { ...backup, set: {}, closed: true };
-  }
-  for (const column of ['client_code', 'email', 'firebase_uid', 'lead_id']) await take(column);
-  const keptNumbers = new Set([keep.phone, keep.phone2].filter(Boolean).map(String));
-  const second = [gone.phone, gone.phone2].filter(Boolean).map(String).find(number => !keptNumbers.has(number) && realNumber(number));
+  // The client's code goes to the live file even from a closed one (the live «ملك محمد محمود» was left with none, 3 Dec 2026).
+  for (const column of closed ? ['client_code'] : ['client_code', 'email', 'firebase_uid', 'lead_id']) await take(column);
+  // One number in two spellings (01041789591 / 1041789591, 966559962105 / 559962105) is one number, not a second one.
+  const last9 = number => String(number || '').replace(/\D/g, '').slice(-9);
+  const keptNumbers = new Set([keep.phone, keep.phone2].filter(Boolean).map(last9));
+  const second = closed ? null : [gone.phone, gone.phone2].filter(Boolean).map(String).find(number => !keptNumbers.has(last9(number)) && realNumber(number));
   if (!keep.phone2 && second) set.phone2 = second;
+  // The merged file gives up its number: it lives on in the kept file, and holding it blocked the one phone format.
+  await conn.query('UPDATE subscribers SET phone = NULL WHERE tenant_id = ? AND id = ?', [tenantId, mergeId]);
   if (Object.keys(set).length) {
     await conn.query(`UPDATE subscribers SET ${Object.keys(set).map(column => `${column} = ?`).join(', ')} WHERE tenant_id = ? AND id = ?`, [...Object.values(set), tenantId, keepId]);
   }
@@ -202,7 +203,7 @@ async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor }) {
   const { logClientEvent } = require('../lib/clientHistory');
   await logClientEvent(conn, { tenantId, subscriberId: keepId, action: 'merged', actor, label: `اتدمج معاه ملف مكرر ${gone.client_code || gone.name || mergeId} (نفس الرقم) — مدفوعاته وكورساته اتنقلت هنا` }).catch(() => {});
   await logClientEvent(conn, { tenantId, subscriberId: mergeId, action: 'merged', actor, label: `اتدمج في ${keep.client_code || keep.name || keepId} واتقفل` }).catch(() => {});
-  return { ...backup, set };
+  return { ...backup, set, closed };
 }
 
 /** Puts one merge back from its backup: the moved rows to the other file, both files' columns as they were. */
