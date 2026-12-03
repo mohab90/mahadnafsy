@@ -62,6 +62,11 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
   const [runDay, setRunDay] = useState(cairoDateOnly());
   const [runCompany, setRunCompany] = useState('');
   const [intoBatch, setIntoBatch] = useState('');
+  // The run picked in the filter: its day and company can be put right (the old sheet's runs came without a company).
+  const chosen = batches.find(item => item.id === batch) || null;
+  const [editDay, setEditDay] = useState('');
+  const [editCompany, setEditCompany] = useState('');
+  useEffect(() => { setEditDay(chosen?.day || ''); setEditCompany(chosen?.company || ''); }, [chosen?.id, chosen?.day, chosen?.company]);
 
   useEffect(() => { const timer = setTimeout(() => setQ(search.trim()), 350); return () => clearTimeout(timer); }, [search]);
 
@@ -133,6 +138,10 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
     const made = await mysqlAdmin.adminPost<{ added: number }>('/admin/shipment-batches', { day: runDay, company: runCompany.trim(), items: pickedItems() });
     return `دفعة ${runDay} — ${runCompany.trim()}: ${made.added} شحنة`;
   });
+  const saveRun = () => runAction(async () => {
+    await mysqlAdmin.adminPatch(`/admin/shipment-batches/${encodeURIComponent(batch)}`, { day: editDay, company: editCompany.trim(), note: chosen?.note || '' });
+    return 'الدفعة اتعدلت';
+  });
   const addToRun = () => runAction(async () => {
     const done = await mysqlAdmin.adminPost<{ added: number }>(`/admin/shipment-batches/${encodeURIComponent(intoBatch)}/items`, { items: pickedItems() });
     return `اتضاف ${done.added} للدفعة`;
@@ -188,6 +197,15 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
         <label className="flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" checked={unlinked} onChange={event => setUnlinked(event.target.checked)} /> مش مربوطة بعميل</label>
         <span className="text-xs text-gray-500">{(sheet?.total ?? 0).toLocaleString('ar-EG-u-nu-latn')} شحنة</span>
       </div>
+      {chosen && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 p-2 text-xs" data-testid="shipping-run-edit">
+          <span className="font-bold text-gray-700">الدفعة ({chosen.items} شحنة):</span>
+          <input type="date" className={select} value={editDay} max={cairoDateOnly()} onChange={event => setEditDay(event.target.value)} />
+          <input list="shipping-companies" placeholder="شركة الشحن" className={`${select} w-36`} value={editCompany} onChange={event => setEditCompany(event.target.value)} />
+          <button type="button" disabled={busyId === 'batch' || !editCompany.trim() || !editDay} onClick={() => void saveRun()}
+            className="rounded-lg bg-gray-700 px-2.5 py-1 font-bold text-white hover:bg-gray-800 disabled:opacity-40">احفظ</button>
+        </div>
+      )}
       {picked.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 p-2 text-xs" data-testid="shipping-run-bar">
           <span className="font-bold text-cyan-900">{picked.size} مختارة:</span>
