@@ -46,7 +46,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_channel_settings": {
     "read": 7,
-    "write": 10
+    "write": 11
   },
   "manage_community": {
     "read": 0,

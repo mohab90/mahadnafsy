@@ -8,7 +8,9 @@ const logger = require('../lib/logger').child({ module: 'social-posts' });
 const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
-const { imageProxyLimiter } = require('../middleware/rateLimits');
+const { imageProxyLimiter, aiLimiter } = require('../middleware/rateLimits');
+const { describeAiFailure } = require('../lib/adminAi');
+const { writeSocialSeries } = require('../lib/socialSeries');
 const { IMAGE, TARGETS, parse } = require('../lib/socialPublisher');
 const { mediaImagePath } = require('../lib/mediaImages');
 const { bucketUrlFor } = require('../lib/storedFiles');
@@ -56,6 +58,26 @@ router.post('/api/admin/social-posts', ...guard, async (req, res) => {
     await audit(req, 'social_post.scheduled', id, { targets: value.targets, at: value.at });
     res.json({ ok: true, id });
   } catch (error) { fail(res, error, '[social-posts add]'); }
+});
+
+// «مساعد النشر» (3 Dec 2026, the owner): the AI writes a series from the institute's real courses (lib/socialSeries.js). Nothing is published here: the page
+// shows the drafts, and each one is scheduled through POST /api/admin/social-posts above.
+router.post('/api/admin/social-posts/ai-series', ...guard, aiLimiter, async (req, res) => {
+  try {
+    const courseIds = Array.isArray(req.body?.courseIds) ? req.body.courseIds.map(String).slice(0, 20) : [];
+    const result = await writeSocialSeries(pool, { tenantId: req.tenantId, brief: req.body?.brief, count: req.body?.count, courseIds });
+    await audit(req, 'social_post.ai_series', null, { count: result.posts.length, courses: courseIds.length });
+    if (!result.posts.length) {
+      const reason = result.emptyReason === 'UNREADABLE' ? null : describeAiFailure(null, result.emptyReason).message;
+      return res.status(502).json({ error: reason || 'الذكاء الاصطناعي رجّع رد مش مفهوم — جرّب تاني أو قلّل عدد المنشورات' });
+    }
+    res.json(result);
+  } catch (error) {
+    // A refusal of the AI provider is said as it is (no key, quota, timeout); anything else is ours.
+    if (!(error.providerStatus || error.timedOut || error.status)) return fail(res, error, '[social-posts ai-series]');
+    const failure = describeAiFailure(error);
+    res.status(failure.status).json({ error: failure.message || `مزود الذكاء الاصطناعي رفض الطلب (${error.providerStatus}): ${error.providerMessage || ''}`, code: failure.cause });
+  }
 });
 
 // Only a post that has not started to go out is changed or cancelled.

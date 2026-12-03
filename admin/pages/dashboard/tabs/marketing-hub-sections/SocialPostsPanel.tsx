@@ -6,6 +6,7 @@ import { useVisibleInterval } from '../../../../../shared/useVisibleInterval';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { uploadImage } from '../../../../lib/uploadImage';
+import { SocialAiSeries } from './SocialAiSeries';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type Target = 'facebook' | 'instagram';
@@ -59,6 +60,8 @@ export function SocialPostsPanel({ notify }: { notify: Notify }) {
   const ready = draft.targets.length > 0 && Boolean(draft.message.trim() || draft.imageUrl) && (!draft.targets.includes('instagram') || Boolean(draft.imageUrl));
 
   return (
+    <div className="space-y-4" dir="rtl">
+    <SocialAiSeries notify={notify} onScheduled={() => void load()} />
     <div className="grid gap-4 lg:grid-cols-[380px_1fr]" dir="rtl" data-testid="social-posts">
       <section className="space-y-3 self-start rounded-2xl border border-gray-200 bg-white p-4">
         <h3 className="font-extrabold text-gray-800">{draft.id ? 'تعديل منشور مجدول' : 'منشور جديد'}</h3>
@@ -112,6 +115,7 @@ export function SocialPostsPanel({ notify }: { notify: Notify }) {
           </article>
         ))}
       </section>
+    </div>
     </div>
   );
 }
