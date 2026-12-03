@@ -17,6 +17,7 @@ import type { DaqqiPayModalState } from './useDaqqiPaymentState';
 import type { PaymentDraft } from '../../../../components/PaymentModal';
 import { attendeeMoney, lastContactOf, roundMoney, roundLecture, roundMarks, getCurrentWeekKey, courseBundles } from './daqqiScheduleUtils';
 import { DaqqiWeekStrip } from './DaqqiWeekStrip';
+import { ContinueRoundModal, nextCoursesInPath } from './ContinueRoundModal';
 import { DAQQI_TIME_SLOT_COLORS as timeSlotColors, DAQQI_STATUS_COLORS as statusColorsMap } from './daqqiScheduleConfig';
 import { ClientRatingModal } from './ClientRatingModal';
 import DokkiRoundCertificates from './DokkiRoundCertificates';
@@ -74,6 +75,7 @@ export function DaqqiRoundRow({
   handleDaqqiMarkWeek,
   handleRemoveAttendeeFromRound,
   doUpdateRound,
+  doAddRound,
   notify,
 }: {
   /** Its place in the table, for the alternating rows. */
@@ -114,12 +116,15 @@ export function DaqqiRoundRow({
   handleDaqqiMarkWeek: (roundId: string, held: boolean | null, week?: string) => void | Promise<void>;
   handleRemoveAttendeeFromRound: (roundId: string, subscriberId: string) => void | Promise<void>;
   doUpdateRound: (round: DaqqiRound) => Promise<boolean>;
+  /** Makes a new round — «تكملة» to the next course of the path. */
+  doAddRound: (round: DaqqiRound) => Promise<boolean>;
   notify: NotifyFn;
 }) {
                     const course = courses.find(c => c.id === round.courseId);
                     const isExpanded = daqqiExpandedId === round.id;
                     const { ratings, reload: reloadRatings } = useRoundRatings(isExpanded ? round.id : null);
                     const [rating, setRating] = useState<{ subscriberId: string; name: string } | null>(null);
+                    const [continuing, setContinuing] = useState(false);
                     // «الشهادات» beside the roster: every client of a Dokki round with the state of his certificate (23 Nov 2026).
                     const [section, setSection] = useState<'roster' | 'certificates'>('roster');
                     const hasCertificates = (round.branch || 'DAQQI') === 'DAQQI';
@@ -253,6 +258,10 @@ export function DaqqiRoundRow({
                                 // toasts on screen, the vaguer one on top.
                                 if (deleted) notify('success', 'تم حذف الروند.');
                               }} className="h-4 w-4 shrink-0 rounded bg-gray-50 text-red-400 hover:bg-red-50 hover:text-red-600 flex items-center justify-center transition" title="حذف الروند"><X size={10} /></button>}
+                              {canChangeStatus && status === 'active' && nextCoursesInPath(bundles, round.courseId, coursePath).length > 0 && (
+                                <button onClick={() => setContinuing(true)} title="تكملة: الروند يخلص ويتعمل روند للكورس اللي بعده في المسار بالعملاء اللي تختارهم"
+                                  className="h-6 shrink-0 rounded bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100 whitespace-nowrap">تكملة</button>
+                              )}
                               {/* «هل المحاضرة اشتغلت في موعدها او لاء»: this
                                   week's lecture, answered either way. */}
                               {status === 'active' && (() => {
@@ -443,6 +452,12 @@ export function DaqqiRoundRow({
                               )}
                             </td>
                           </tr>
+                        )}
+                        {continuing && (
+                          <tr><td className="p-0">
+                            <ContinueRoundModal round={round} courses={courses} bundles={bundles} coursePath={coursePath}
+                              onClose={() => setContinuing(false)} addRound={doAddRound} updateRound={doUpdateRound} notify={notify} />
+                          </td></tr>
                         )}
                         {rating && (
                           <tr><td className="p-0">

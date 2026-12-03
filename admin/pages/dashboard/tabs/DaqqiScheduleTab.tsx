@@ -565,6 +565,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
                         handleDaqqiMarkWeek={handleDaqqiMarkWeek}
                         handleRemoveAttendeeFromRound={handleRemoveAttendeeFromRound}
                         doUpdateRound={doUpdateRound}
+                        doAddRound={doAddRound}
                         notify={notify}
                       />
                     );
