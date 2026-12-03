@@ -63,6 +63,12 @@ test('a run needs its day and its company; it holds what was put in it, and the 
   const list = (await call('GET', '/api/admin/shipment-batches')).body;
   assert.deepEqual([list.batches[0].items, list.companies], [2, ['بوسطة']]);
 
+  // Its day and company are put right later (the old sheet's runs came without one); the same checks hold.
+  assert.equal((await call('PATCH', `/api/admin/shipment-batches/${made.body.id}`, { day: today(), company: '' })).body.code, 'BATCH_COMPANY_REQUIRED');
+  assert.equal((await call('PATCH', `/api/admin/shipment-batches/${made.body.id}`, { day: today(), company: 'بوسطة إكسبريس' })).status, 200);
+  assert.equal((await sheet(`&batch=${made.body.id}`)).rows[0].company, 'بوسطة إكسبريس');
+  await call('PATCH', `/api/admin/shipment-batches/${made.body.id}`, { day: today(), company: 'بوسطة' });
+
   // Moved to another run, it leaves the first; taken out, it is in none.
   const second = await call('POST', '/api/admin/shipment-batches', { day: today(), company: 'أرامكس', items: [{ kind: 'imported', id: 'im-sr-1' }] });
   assert.deepEqual((await sheet(`&batch=${made.body.id}`)).rows.map(row => row.id), ['cr-sr-1']);
