@@ -14,7 +14,6 @@ const {
   requireAuth,
   requireAdmin,
   requireAdminOrStaff,
-  requirePermission,
   requireAnyPermission,
   financialRecordMatches,
   financialScopeClause,
@@ -25,7 +24,7 @@ const {
 
 const { tryJson, parseLimit, parseOffset } = require('../../lib/helpers');
 const { assertRegisteredBox, loadBoxCatalog } = require('../../lib/boxCatalog');
-const { requireAdministration } = require('../../lib/administration');
+const { administrationOr, requireAdministration } = require('../../lib/administration');
 
 const router = Router();
 
@@ -188,7 +187,9 @@ router.get('/api/admin/finance/refunds', requireAuth, requireAdminOrStaff, requi
   }
 });
 
-router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, requirePermission('approve_refunds'), requireAdministration, async (req, res) => {
+// The administration decides by who it is, not by a key (3 Dec 2026 live: Hazem's manager grid holds no approve_refunds, so the one account the owner named
+// was refused). A key alone never decides (api/lib/administration.js).
+router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, requireAdministration, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const scope = resolveFinancialScope(req, {
@@ -399,7 +400,8 @@ router.post('/api/admin/finance/refunds/:id/blame', requireAuth, requireAdmin, a
 
 // The money has actually left the account. Separate from approval because the
 // gap between the two is exactly what the refund desk is chasing.
-router.post('/api/admin/finance/refunds/:id/mark-refunded', requireAuth, requireAdminOrStaff, requirePermission('approve_refunds'), async (req, res) => {
+// The money going back is confirmed by the administration (the screen shows it to them) or by whoever holds approve_refunds, the accountant.
+router.post('/api/admin/finance/refunds/:id/mark-refunded', requireAuth, requireAdminOrStaff, administrationOr('approve_refunds'), async (req, res) => {
   try {
     // The same row-level rule the decision itself (PUT above) applies: a branch
     // accountant confirmed another branch's refunds by id.

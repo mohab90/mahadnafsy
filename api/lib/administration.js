@@ -16,4 +16,13 @@ function requireAdministration(req, res, next) {
   return res.status(403).json(ADMINISTRATION_ONLY);
 }
 
-module.exports = { ADMINISTRATION_ROLES, isAdministration, requireAdministration };
+/** The administration, or a staff member holding the key. */
+function administrationOr(permission) {
+  const byKey = require('../middleware/auth').requirePermission(permission);
+  return function administrationOrKey(req, res, next) {
+    if (isAdministration(req)) return next();
+    return byKey(req, res, next);
+  };
+}
+
+module.exports = { ADMINISTRATION_ROLES, administrationOr, isAdministration, requireAdministration };

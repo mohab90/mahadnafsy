@@ -41,12 +41,16 @@ for (const [file, method, routePath, opens] of ROUTES) {
   });
 }
 
-test('PUT /api/admin/finance/refunds/:id opens for the administration holding approve_refunds, and for no one else', async () => {
+test('PUT /api/admin/finance/refunds/:id opens for the administration, with or without approve_refunds, and for no one else', async () => {
   const router = require('../routes/finance/refunds');
   const path = '/api/admin/finance/refunds/:id';
   assert.equal((await guard(router, 'put', path, { staff: { ...staffWith('approve_refunds'), role: 'MANAGER' } })).allowed, true, 'a manager decides');
   const accountant = await guard(router, 'put', path, { staff: { ...staffWith('approve_refunds'), role: 'ACCOUNTANT' } });
   assert.equal(accountant.allowed, false, 'approve_refunds alone is not the administration');
   assert.equal(accountant.status, 403);
-  assert.equal((await guard(router, 'put', path, { staff: { ...staffWith('view_dashboard'), role: 'MANAGER' } })).allowed, false, 'a manager without the key is refused');
+  assert.equal((await guard(router, 'put', path, { staff: { ...staffWith('view_dashboard'), role: 'MANAGER' } })).allowed, true, 'a manager decides without the key (the manager grid of Hazem has none)');
+  const paidOut = '/api/admin/finance/refunds/:id/mark-refunded';
+  assert.equal((await guard(router, 'post', paidOut, { staff: { ...staffWith('view_dashboard'), role: 'MANAGER' } })).allowed, true, 'the administration confirms the payout');
+  assert.equal((await guard(router, 'post', paidOut, { staff: { ...staffWith('approve_refunds'), role: 'ACCOUNTANT' } })).allowed, true, 'and so does the accountant with the key');
+  assert.equal((await guard(router, 'post', paidOut, { staff: { ...staffWith('view_dashboard'), role: 'SALES' } })).allowed, false);
 });
