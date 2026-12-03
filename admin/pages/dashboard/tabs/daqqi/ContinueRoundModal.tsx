@@ -3,19 +3,9 @@ import { ArrowLeftRight } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import type { Bundle, Course, DaqqiRound } from '../../../../types';
 import { itemTitle } from '../../../../lib/itemTitle';
-import { cairoDateOnly } from '../../../../../shared/cairoDate';
-import { courseBundles, roundLecture } from './daqqiScheduleUtils';
+import { courseBundles, nextSlotAfterToday, roundLecture } from './daqqiScheduleUtils';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** The round's first weekly slot after today: where the next course of the path picks up. */
-export function nextSlotAfterToday(startDate: string, today: string = cairoDateOnly()): string {
-  const start = Date.parse(String(startDate || '').slice(0, 10));
-  const now = Date.parse(today);
-  if (!Number.isFinite(start)) return today;
-  const weeks = start > now ? 0 : Math.floor((now - start) / (7 * DAY_MS)) + 1;
-  return new Date(start + weeks * 7 * DAY_MS).toISOString().slice(0, 10);
-}
+export { nextSlotAfterToday };
 
 /** The courses after this one in the path — the first is the one the path goes on to. */
 export function nextCoursesInPath(bundles: Bundle[], courseId: string, pathId = ''): Course[] {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BRANCH_LABELS_AR } from '../../../../../shared/branchLabels';
 import { AlertTriangle, ArrowLeftRight } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { UnpaidClient } from '../../../../lib/api/staffApi';
@@ -15,7 +16,7 @@ type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
  */
 const SCOPES = [['all', 'الكل'], ['online', 'أونلاين'], ['daqqi', 'الدقي']] as const;
 const PAGE = 100;
-const BRANCH_AR: Record<string, string> = { DAQQI: 'الدقي', ONLINE_EGYPT: 'أونلاين مصر', ONLINE_SAUDI: 'أونلاين السعودية', ONLINE_ABROAD: 'أونلاين خارج' };
+const BRANCH_AR: Record<string, string> = BRANCH_LABELS_AR;
 export function UnpaidClientsSection({ officers, notify }: { officers: Officer[]; notify: Notify }) {
   const [rows, setRows] = useState<UnpaidClient[] | null | undefined>(undefined);
   const [picked, setPicked] = useState<Set<string>>(new Set());

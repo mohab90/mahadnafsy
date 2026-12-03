@@ -90,6 +90,15 @@ export const roundMarks = (round: Pick<DaqqiRound, 'startDate' | 'postponedWeeks
   return { sessions, held, overdue: sessions.filter(session => session.overdue).length };
 };
 
+/** The round's first weekly slot after today — where «تكملة» to the next course of the path picks up. */
+export const nextSlotAfterToday = (startDate: string, today: string = cairoDateOnly()): string => {
+  const start = dayAt(startDate);
+  const now = dayAt(today);
+  if (!Number.isFinite(start)) return today;
+  const weeks = start > now ? 0 : Math.floor((now - start) / (7 * DAY_MS)) + 1;
+  return isoDay(start + weeks * 7 * DAY_MS);
+};
+
 /** The round's lecture: a finished round's as the server sent it; a running one's, the weeks marked held (roundMarks). */
 export const roundLecture = (round: Pick<DaqqiRound, 'startDate' | 'postponedWeeks' | 'heldWeeks' | 'lecture' | 'status' | 'currentLecture'>): number =>
   round.status === 'finished'

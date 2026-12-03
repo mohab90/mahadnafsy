@@ -74,6 +74,9 @@ test('a finished round stops at the lectures recorded on it, a session before 1 
 
 test('«حسابات المحاضرين» counts the held lectures and the fees, the postponed week does not count', { skip }, async () => {
   const { lecturerAccounts } = require('../../lib/lecturerAccounts');
+  // Since 3 Dec 2026 a lecture counts once the desk marks its week «اشتغلت» (lib/daqqiLecture.js roundMarks): the desk marks the weeks that ran.
+  const marks = { 'hl-1': ['2026-11-23'], 'hl-2': ['2026-11-02', '2026-11-09'], 'hl-3': ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23'], 'hl-4': ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23'] };
+  for (const [id, weeks] of Object.entries(marks)) await pool.query('UPDATE daqqi_rounds SET held_weeks_json = ? WHERE tenant_id = ? AND id = ?', [JSON.stringify(weeks), T, id]);
   const answer = await lecturerAccounts(pool, { tenantId: T, year: 2026, month: 11, branch: 'DAQQI', today: TODAY });
   const amal = answer.lecturers.find(entry => entry.staffId === 'st-hl-a');
   assert.ok(amal, JSON.stringify(answer.lecturers.map(entry => entry.name)));
@@ -84,4 +87,12 @@ test('«حسابات المحاضرين» counts the held lectures and the fees,
   const noRate = answer.lecturers.find(entry => entry.staffId === 'st-hl-b');
   assert.ok(noRate.warnings.some(warning => warning.code === 'no_rate'));
   assert.equal(noRate.missing.length, 4, 'his held lectures are listed as unpaid, with the reason');
+});
+
+test('a week nobody marked earns no new fee; marking it held writes it (3 Dec 2026)', { skip }, async () => {
+  const r = await round('hl-5', { start_date: '2026-11-02' });
+  await pool.query("UPDATE daqqi_rounds SET held_weeks_json = '[\"2026-11-16\"]' WHERE tenant_id = ? AND id = 'hl-5'", [T]);
+  const [[row]] = await pool.query("SELECT id, code, branch, course_id, instructor_id, start_date, status, current_lecture, postponed_weeks_json, held_weeks_json FROM daqqi_rounds WHERE tenant_id = ? AND id = 'hl-5'", [T]);
+  await pay.syncRoundFeesFromDates(pool, { tenantId: T, rounds: [row], today: TODAY });
+  assert.deepEqual((await fees(r.id)).map(([day]) => day), ['2026-11-16'], 'only the week marked held');
 });
