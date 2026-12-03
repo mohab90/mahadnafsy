@@ -25,7 +25,8 @@ test('new = not started, or at most two lectures held', () => {
 test('a postponed week does not make a round old', () => {
   // Sessions 29/9, 6/10, 13/10 — the week of 6/10 postponed: two held, still new.
   const figures = roundFigures(row('2026-09-29', { postponed_weeks_json: '["2026-10-05"]' }), TODAY);
-  assert.deepEqual(figures, { lecture: 2, heldLectures: 2, postponedLectures: 1, postponedCount: 1, isNew: true });
+  const { lecture, heldLectures, postponedLectures, postponedCount, isNew } = figures;
+  assert.deepEqual({ lecture, heldLectures, postponedLectures, postponedCount, isNew }, { lecture: 2, heldLectures: 2, postponedLectures: 1, postponedCount: 1, isNew: true });
 });
 
 test('a finished or cancelled round is never new', () => {

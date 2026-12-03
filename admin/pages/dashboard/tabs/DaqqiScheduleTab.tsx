@@ -383,6 +383,20 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
   };
 
   // ── Render ─────────────────────────────────────────────────────────────────
+  // One filtered list for the table and the calendar.
+  const filteredRounds = [...daqqiRounds]
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))
+    .filter(r =>
+      (!daqqiFilterCourse || r.courseId === daqqiFilterCourse) &&
+      (!daqqiFilterInstructor || r.instructorId === daqqiFilterInstructor) &&
+      (!daqqiFilterDay || r.dayOfWeek === daqqiFilterDay) &&
+      (!daqqiFilterTimeSlot || r.timeSlot === daqqiFilterTimeSlot) &&
+      (!daqqiFilterStatus || (r.status || 'new') === daqqiFilterStatus) &&
+      (showFinished || daqqiFilterStatus === 'finished' || r.status !== 'finished') &&
+      (!daqqiFilterReception || r.receptionId === daqqiFilterReception) &&
+      (!daqqiOnlyNew || roundIsNew(r))
+    );
+
   return (
     <article className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm flex flex-col gap-5">
       {/* Every open round is here; finished ones come 100 at a time, newest first. When the whole step is here, older ones may exist. */}
@@ -426,12 +440,8 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
       {/* The clients table that sat here was removed by request — this page is
           the schedule. Adding a client moved to the header. */}
       {/* Empty or main view */}
-      {daqqiRounds.length === 0 ? (
-        <div className="border border-dashed border-gray-300 rounded-xl p-12 text-center text-gray-400">
-          <CalendarDays size={32} className="mx-auto mb-2 opacity-30" />
-          <p>لا توجد رواندات بعد. ابدأ بإنشاء روند جديدة.</p>
-        </div>
-      ) : daqqiView === 'table' ? (
+      {/* The filters stand over the table and the calendar alike («خلي الفلاتر ثابته مع التقويم», 3 Dec 2026). */}
+      {daqqiRounds.length > 0 && (
         <>
           {/* Filters: on a phone they fold under one button, so the rounds are the first thing on the screen. */}
           <button type="button" onClick={() => setFiltersOpen(open => !open)} className="md:hidden flex w-full items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-bold text-gray-700">
@@ -481,6 +491,15 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
               </button>
             )}
           </div>
+        </>
+      )}
+      {daqqiRounds.length === 0 ? (
+        <div className="border border-dashed border-gray-300 rounded-xl p-12 text-center text-gray-400">
+          <CalendarDays size={32} className="mx-auto mb-2 opacity-30" />
+          <p>لا توجد رواندات بعد. ابدأ بإنشاء روند جديدة.</p>
+        </div>
+      ) : daqqiView === 'table' ? (
+        <>
           {/* «خلي تصميم الجدول علي اد الصفحه ميبقاش في سكرول يمين وشمال»:
               ten columns at fixed shares of the page in place of thirteen
               spread over 1,050px — day, slot, date and hall share a cell, as
@@ -509,18 +528,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
                 </tr>
               </thead>
               <tbody>
-                {[...daqqiRounds]
-                  .sort((a, b) => a.startDate.localeCompare(b.startDate))
-                  .filter(r =>
-                    (!daqqiFilterCourse || r.courseId === daqqiFilterCourse) &&
-                    (!daqqiFilterInstructor || r.instructorId === daqqiFilterInstructor) &&
-                    (!daqqiFilterDay || r.dayOfWeek === daqqiFilterDay) &&
-                    (!daqqiFilterTimeSlot || r.timeSlot === daqqiFilterTimeSlot) &&
-                    (!daqqiFilterStatus || (r.status || 'new') === daqqiFilterStatus) &&
-                    (showFinished || daqqiFilterStatus === 'finished' || r.status !== 'finished') &&
-                    (!daqqiFilterReception || r.receptionId === daqqiFilterReception) &&
-                    (!daqqiOnlyNew || roundIsNew(r))
-                  )
+                {filteredRounds
                   .map((round, index) => {
                     return (
                       <DaqqiRoundRow
@@ -587,7 +595,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
                 </div>
                 <div className="min-w-[980px] grid grid-cols-7 gap-2">
                   {weekDays.map(({ dayName, dateStr, monthName, dayNum }) => {
-                    const dayRounds = [...daqqiRounds]
+                    const dayRounds = filteredRounds
                       .filter(r => r.dayOfWeek === dayName)
                       .sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
                     const isToday = dateStr === todayStr;

@@ -170,23 +170,27 @@ async function syncRoundLectures(db, { tenantId, round, previousHeld, actor = nu
  * the reports count every session up to today that was not postponed (lib/daqqiLecture.js, 24 Nov 2026). The fee now follows that same count: every held session of
  * the round (weekly from its start, a postponed week skipped, a finished round stopped at the lectures recorded on it) earns its lecture fee, keyed as the ✓ keys it
  * (daqqi:<round>:<week's Monday>) so a week pressed and counted is one fee; a week postponed after its fee was written takes the fee back while nobody approved it.
+ * 3 Dec 2026: any past week can now be pressed from the schedule's week strip, and the count and the fee follow the marks only (heldSessions).
  * Sessions before FEES_FROM_DATES_SINCE are left as they were: those months were settled by the ✓ marks and payroll, and are not paid again.
  */
 const FEES_FROM_DATES_SINCE = '2026-11-01';
 
-/** The held sessions of a round on or before `today`: [{ week (Monday key), date }]. */
+/** The held sessions of a round on or before `today` — the weeks marked held, when the row carries them: [{ week (Monday key), date }]. */
 function heldSessions(round, today) {
   const { postponedMondays, weekMonday } = require('./daqqiLecture');
   const start = String(round.start_date instanceof Date ? round.start_date.toISOString() : round.start_date || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start > today) return [];
   const postponed = postponedMondays(parseWeeks(round.postponed_weeks_json));
+  // 3 Dec 2026, the owner: a lecture counts once the desk marks it «اشتغلت» — the fee follows the same marks (a row without the column: the dates, as before).
+  const held = round.held_weeks_json === undefined ? null : postponedMondays(parseWeeks(round.held_weeks_json));
   const finished = ['FINISHED', 'CANCELLED'].includes(String(round.status || '').toUpperCase());
   const cap = finished ? Number(round.current_lecture) || 0 : Infinity;
   const out = [];
   for (let at = Date.parse(start); out.length < cap; at += 7 * 24 * 3600 * 1000) {
     const date = new Date(at).toISOString().slice(0, 10);
     if (date > today) break;
-    if (!postponed.has(weekMonday(date))) out.push({ week: weekMonday(date), date });
+    const week = weekMonday(date);
+    if (!postponed.has(week) && (!held || held.has(week))) out.push({ week, date });
   }
   return out;
 }
@@ -227,7 +231,7 @@ async function syncBranchLectureFees(db, { tenantId, branch = null, instructorSt
   const params = [tenantId, today];
   if (branch) { where.push('r.branch = ?'); params.push(branch); }
   const [rounds] = await db.query(
-    `SELECT r.id, r.code, r.branch, r.course_id, r.instructor_id, r.start_date, r.status, r.current_lecture, r.postponed_weeks_json
+    `SELECT r.id, r.code, r.branch, r.course_id, r.instructor_id, r.start_date, r.status, r.current_lecture, r.postponed_weeks_json, r.held_weeks_json
        FROM daqqi_rounds r WHERE ${where.join(' AND ')}`, params);
   let mine = rounds;
   if (instructorStaffIds) {

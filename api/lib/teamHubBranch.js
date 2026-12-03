@@ -28,7 +28,7 @@ function heldInPeriod(round, from, to, markedSessions = 0) {
 async function roundFigures(db, { tenantId, branch, from, to }) {
   const startUtc = cairoDayStartUtc(from); const endUtc = cairoDayStartUtc(addDaysToDateOnly(to, 1)); const dayAfter = addDaysToDateOnly(to, 1);
   const [rounds] = await db.query(
-    `SELECT r.id, r.code, r.status, r.start_date, r.postponed_weeks_json, r.current_lecture, r.reception_id, r.course_id,
+    `SELECT r.id, r.code, r.status, r.start_date, r.postponed_weeks_json, r.held_weeks_json, r.current_lecture, r.reception_id, r.course_id,
             COALESCE(NULLIF(c.title_ar, ''), c.title, 'كورس') AS course
        FROM daqqi_rounds r LEFT JOIN courses c ON c.id = r.course_id AND c.tenant_id = r.tenant_id
       WHERE r.tenant_id = ? AND r.branch = ? AND (r.status NOT IN ('FINISHED','CANCELLED')

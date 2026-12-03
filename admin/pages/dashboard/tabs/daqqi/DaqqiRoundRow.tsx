@@ -7,7 +7,7 @@
 import { itemTitle } from '../../../../lib/itemTitle';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { X, UserPlus, Pencil, CalendarDays, UserCheck, ExternalLink, Wallet, Phone, ArrowLeftRight, Undo2, Star } from 'lucide-react';
+import { AlertTriangle, X, UserPlus, Pencil, CalendarDays, UserCheck, ExternalLink, Wallet, Phone, ArrowLeftRight, Undo2, Star } from 'lucide-react';
 import type { Course, Bundle, CommunicationRecord, SubscriberItem, DaqqiRound } from '../../../../types';
 import type { DaqqiDraftType } from './daqqiScheduleUtils';
 import { waLink } from '../../../../lib/whatsappLink';
@@ -15,7 +15,8 @@ import { WhatsAppIcon } from '../../../../components/WhatsAppIcon';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import type { DaqqiPayModalState } from './useDaqqiPaymentState';
 import type { PaymentDraft } from '../../../../components/PaymentModal';
-import { attendeeMoney, lastContactOf, roundMoney, roundLecture, getCurrentWeekKey, courseBundles } from './daqqiScheduleUtils';
+import { attendeeMoney, lastContactOf, roundMoney, roundLecture, roundMarks, getCurrentWeekKey, courseBundles } from './daqqiScheduleUtils';
+import { DaqqiWeekStrip } from './DaqqiWeekStrip';
 import { DAQQI_TIME_SLOT_COLORS as timeSlotColors, DAQQI_STATUS_COLORS as statusColorsMap } from './daqqiScheduleConfig';
 import { ClientRatingModal } from './ClientRatingModal';
 import DokkiRoundCertificates from './DokkiRoundCertificates';
@@ -110,7 +111,7 @@ export function DaqqiRoundRow({
   handleDaqqiMarkAttendance: (roundId: string, subscriberId: string) => void | Promise<void>;
   /** Takes back the current lecture's mark, for a tap on the wrong person. */
   handleDaqqiUnmarkAttendance: (roundId: string, subscriberId: string) => void | Promise<void>;
-  handleDaqqiMarkWeek: (roundId: string, held: boolean) => void | Promise<void>;
+  handleDaqqiMarkWeek: (roundId: string, held: boolean | null, week?: string) => void | Promise<void>;
   handleRemoveAttendeeFromRound: (roundId: string, subscriberId: string) => void | Promise<void>;
   doUpdateRound: (round: DaqqiRound) => Promise<boolean>;
   notify: NotifyFn;
@@ -131,14 +132,19 @@ export function DaqqiRoundRow({
                     const priorTotal = money.prior + money.applied;
                     const remaining = money.remaining;
                     const status = round.status || 'new';
+                    // A past week nobody marked «اشتغلت» or «مشتغلتش» a week after its day (3 Dec 2026): «مهم» and an error mark on the round and its course.
+                    const overdue = status === 'active' ? roundMarks(round).overdue : 0;
                     return (
                       <React.Fragment key={round.id}>
                         {/* «سطر خلفيه ابيض وسطر خلفيه رمادي»; the open round is tinted,
                             with the panel under it, so the two read as one. */}
                         <tr data-round-row className={`${isExpanded ? 'bg-sky-100/70' : index % 2 ? 'bg-gray-50' : 'bg-white'} hover:bg-primary-50/40 cursor-pointer transition-colors border-b border-gray-100 align-top`} onClick={() => setDaqqiExpandedId(isExpanded ? '' : round.id)}>
-                          <td data-cell="code" data-cap="الكود" className="px-2 py-2.5 text-xs font-mono font-bold text-purple-700 break-words">{round.code || '—'}</td>
+                          <td data-cell="code" data-cap="الكود" className="px-2 py-2.5 text-xs font-mono font-bold text-purple-700 break-words">
+                            {overdue > 0 && <AlertTriangle size={12} className="inline text-red-600 ml-0.5" aria-label="محاضرات متسجلتش" />}{round.code || '—'}
+                            {overdue > 0 && <div className="mt-0.5 w-fit rounded bg-red-600 px-1 text-[9px] font-bold text-white" title={`${overdue} أسبوع عدّى عليه أكتر من أسبوع من غير ما يتسجل اشتغلت ولا اتأجلت`}>مهم · {overdue}</div>}
+                          </td>
                           <td data-cell="course" data-cap="الكورس" className="px-2 py-2.5 text-xs">
-                            <span className="font-bold text-gray-800 break-words">{itemTitle(round.courseId, null, courses)}</span>
+                            <span className={`font-bold break-words ${overdue > 0 ? 'text-red-700' : 'text-gray-800'}`}>{overdue > 0 && <AlertTriangle size={11} className="inline ml-0.5" aria-hidden />}{itemTitle(round.courseId, null, courses)}</span>
                             {/* One path, the one chosen for the course (the
                                 first until one is), not every path it is in. */}
                             {(() => {
@@ -184,7 +190,9 @@ export function DaqqiRoundRow({
                             ) : <select
                               value={status}
                               onChange={async e => {
-                                if (!await doUpdateRound({ ...round, status: e.target.value as DaqqiRound['status'], ...(e.target.value === 'active' && { currentLecture: round.currentLecture || 1 }) })) {
+                                if (!await doUpdateRound({ ...round, status: e.target.value as DaqqiRound['status'], ...(e.target.value === 'active' && { currentLecture: round.currentLecture || 1 }),
+                                  // Finishing keeps the lectures marked held (never under an attendance already taken: the server refuses that).
+                                  ...(e.target.value === 'finished' && { currentLecture: Math.max(roundLecture(round), ...round.attendees.map(a => Number(a.attendedLectures) || 0)) }) })) {
                                   notify('error', 'تعذر تحديث حالة الروند.');
                                 }
                               }}
@@ -195,14 +203,15 @@ export function DaqqiRoundRow({
                               <option value="finished">منتهي</option>
                             </select>}
                           </td>
-                          <td data-cell="lecture" data-cap="المحاضرة" className="px-1 py-2.5 text-center">
+                          <td data-cell="lecture" data-cap="المحاضرة" className={`px-1 py-2.5 text-center ${status === 'active' && (round.heldWeeks || []).includes(getCurrentWeekKey()) ? 'bg-green-50' : status === 'active' && (round.postponedWeeks || []).includes(getCurrentWeekKey()) ? 'bg-red-50' : ''}`}>
                             {status === 'active' ? (() => {
                               const lectureNum = roundLecture(round);
                               const postponeCount = round.postponedCount ?? (round.postponedWeeks || []).length;
                               return (
                                 <div className="flex flex-col items-center gap-0.5">
-                                  <span className="text-sm font-extrabold text-blue-700 bg-blue-50 rounded-full px-2 py-0.5 whitespace-nowrap">م {lectureNum}</span>
+                                  <span className="text-sm font-extrabold text-blue-700 bg-blue-50 rounded-full px-2 py-0.5 whitespace-nowrap" title="المحاضرات اللي اتسجل إنها اشتغلت — الرقم بيتحرك بس لما تدوس «اشتغلت»">م {lectureNum}</span>
                                   {postponeCount > 0 && <span className="text-[9px] text-amber-500 font-bold" title="المحاضرات المؤجلة مش محسوبة في رقم المحاضرة">({postponeCount} تأجيل)</span>}
+                                  <DaqqiWeekStrip round={round} onMark={handleDaqqiMarkWeek} />
                                 </div>
                               );
                             })() : <span className="text-gray-300 text-xs">—</span>}
@@ -256,9 +265,9 @@ export function DaqqiRoundRow({
                                         answered — the lecturer's fee follows these — so they say what they are. */}
                                     {!held && !postponed && <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 animate-pulse" title="محاضرة الأسبوع ده لسه متسجلتش — أجر المحاضر بيتحسب منها">؟</span>}
                                     <button onClick={() => handleDaqqiMarkWeek(round.id, true)} title="المحاضرة اشتغلت في ميعادها الأسبوع ده"
-                                      className={`h-6 shrink-0 rounded px-1.5 text-[10px] font-bold transition whitespace-nowrap ${held ? 'bg-green-600 text-white' : 'bg-green-50 text-green-700 hover:bg-green-100'}`}>✓</button>
+                                      className={`h-6 shrink-0 rounded px-1.5 text-[10px] font-bold transition whitespace-nowrap ${held ? 'bg-green-200 text-green-900 ring-1 ring-green-400' : 'bg-white text-green-700 hover:bg-green-50'}`}>✓</button>
                                     <button onClick={() => handleDaqqiMarkWeek(round.id, false)} title="ماشتغلتش — تتأجل للأسبوع الجاي"
-                                      className={`h-6 shrink-0 rounded px-1.5 text-[10px] font-bold transition whitespace-nowrap ${postponed ? 'bg-orange-500 text-white' : 'bg-orange-50 text-orange-600 hover:bg-orange-100'}`}>✗</button>
+                                      className={`h-6 shrink-0 rounded px-1.5 text-[10px] font-bold transition whitespace-nowrap ${postponed ? 'bg-red-200 text-red-900 ring-1 ring-red-400' : 'bg-white text-red-600 hover:bg-red-50'}`}>✗</button>
                                   </>
                                 );
                               })()}

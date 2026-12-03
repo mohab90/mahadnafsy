@@ -72,12 +72,16 @@ function adminCalc() {
   return module.exports;
 }
 
-test('the admin counts the same, and prefers the server figure', { skip: !adminCalc() }, () => {
+test('the admin counts the same, and reads the marks as the server does', { skip: !adminCalc() }, () => {
   const { calcCurrentLecture, roundLecture } = adminCalc();
   for (const today of ['2026-09-23', '2026-10-13', '2026-10-20', '2026-11-30']) {
     for (const postponed of [[], ['2026-09-28'], ['2026-10-12', '2026-11-02'], ['2026-09-27'], ['2099-01-05']]) {
       assert.equal(calcCurrentLecture(START, postponed, today), lectureToday(START, postponed, today) || 1, `${today} ${postponed}`);
     }
   }
-  assert.equal(roundLecture({ startDate: START, postponedWeeks: [], lecture: 7 }), 7);
+  // A finished round reads the server figure; a running one the weeks marked held (3 Dec 2026), counted the server's way.
+  assert.equal(roundLecture({ startDate: START, postponedWeeks: [], status: 'finished', lecture: 7 }), 7);
+  const { roundMarks: serverMarks } = require('../lib/daqqiLecture');
+  const heldWeeks = ['2026-09-21', '2026-09-28'];
+  assert.equal(roundLecture({ startDate: START, postponedWeeks: [], heldWeeks, status: 'active', lecture: 7 }), serverMarks(START, [], heldWeeks).held);
 });

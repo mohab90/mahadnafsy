@@ -57,7 +57,7 @@ async function myCourses(db, { tenantId, staffId }) {
 /** The rounds of the lecturer's Dokki / Tagamoa courses that are theirs. */
 async function myRounds(db, { tenantId, staffId }) {
   const [rows] = await db.query(
-    `SELECT r.id, r.code, r.status, r.current_lecture, r.postponed_weeks_json, r.day_of_week, r.time_slot, r.branch,
+    `SELECT r.id, r.code, r.status, r.current_lecture, r.postponed_weeks_json, r.held_weeks_json, r.day_of_week, r.time_slot, r.branch,
             DATE_FORMAT(r.start_date, '%Y-%m-%d') AS start_date, c.title AS course_title,
             (SELECT COUNT(*) FROM daqqi_attendees a WHERE a.tenant_id=r.tenant_id AND a.round_id=r.id) AS attendees
        FROM daqqi_rounds r LEFT JOIN courses c ON c.id=r.course_id AND c.tenant_id=r.tenant_id
@@ -138,7 +138,7 @@ async function studentsOf(db, { tenantId, staffId }) {
       WHERE e.tenant_id=? AND e.status='active' ORDER BY e.enrolled_at DESC LIMIT 300`,
     [staffId, tenantId]);
   const [housed] = await db.query(
-    `SELECT a.subscriber_id AS id, a.name, r.id AS round_id, r.code, r.status, r.start_date, r.current_lecture, r.postponed_weeks_json,
+    `SELECT a.subscriber_id AS id, a.name, r.id AS round_id, r.code, r.status, r.start_date, r.current_lecture, r.postponed_weeks_json, r.held_weeks_json,
             a.attended_lectures, c.title AS course_title
        FROM daqqi_attendees a
        JOIN daqqi_rounds r ON r.id=a.round_id AND r.tenant_id=a.tenant_id AND r.instructor_id=?
@@ -225,7 +225,7 @@ const pct = (part, whole) => (Number(whole) > 0 ? Math.round((Number(part) / Num
 async function performanceOf(db, { tenantId, staffId, therapistId = null }) {
   // Held lectures from the dates, a postponed week not counted (24 Nov 2026), per round, times its seats.
   const [byRound] = await db.query(
-    `SELECT r.status, r.start_date, r.current_lecture, r.postponed_weeks_json,
+    `SELECT r.status, r.start_date, r.current_lecture, r.postponed_weeks_json, r.held_weeks_json,
             COUNT(*) AS seats, COALESCE(SUM(a.attended_lectures), 0) AS attended
        FROM daqqi_attendees a JOIN daqqi_rounds r ON r.id=a.round_id AND r.tenant_id=a.tenant_id AND r.instructor_id=?
       WHERE a.tenant_id=? AND r.status<>'FINISHED' GROUP BY r.id`, [staffId, tenantId]);

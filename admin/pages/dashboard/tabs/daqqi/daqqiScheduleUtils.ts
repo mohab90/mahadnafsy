@@ -60,9 +60,41 @@ export const roundIsNew = (round: Pick<DaqqiRound, 'startDate' | 'postponedWeeks
   typeof round.isNew === 'boolean' ? round.isNew
     : (round.status || 'new') !== 'finished' && calcCurrentLecture(round.startDate, round.postponedWeeks) <= 2;
 
-/** The round's lecture as the server sent it, or counted here for a row without it. */
-export const roundLecture = (round: Pick<DaqqiRound, 'startDate' | 'postponedWeeks' | 'lecture'>): number =>
-  typeof round.lecture === 'number' && round.lecture > 0 ? round.lecture : calcCurrentLecture(round.startDate, round.postponedWeeks);
+export type RoundSession = NonNullable<DaqqiRound['sessions']>[number];
+
+/**
+ * The round's weeks as the desk marked them — the server's roundMarks (api/lib/daqqiLecture.js), counted the same way here so a
+ * week marked on this screen shows at once (an edit drops the server's figures until the next read). 3 Dec 2026, the owner:
+ * the count moves only on «اشتغلت»; a past week nobody marked is overdue a week after its day.
+ */
+export const roundMarks = (round: Pick<DaqqiRound, 'startDate' | 'postponedWeeks' | 'heldWeeks'>, today: string = cairoDateOnly()) => {
+  const start = dayAt(round.startDate);
+  const empty = { sessions: [] as RoundSession[], held: 0, overdue: 0 };
+  if (!Number.isFinite(start)) return empty;
+  const postponedKeys = postponedMondays(round.postponedWeeks);
+  const heldKeys = postponedMondays(round.heldWeeks);
+  const startMonday = isoDay(mondayOf(start));
+  const todayMonday = isoDay(mondayOf(dayAt(today)));
+  if (todayMonday < startMonday) return empty;
+  const weekAgo = isoDay(dayAt(today) - 7 * DAY_MS);
+  const sessions: RoundSession[] = [];
+  for (let at = start, n = 1; n <= 200; at += 7 * DAY_MS, n++) {
+    const date = isoDay(at);
+    const week = isoDay(mondayOf(at));
+    if (week > todayMonday) break;
+    const state: RoundSession['state'] = heldKeys.has(week) ? 'held' : postponedKeys.has(week) ? 'postponed' : 'unmarked';
+    if (state === 'unmarked' && date > today) break;
+    sessions.push({ week, date, state, overdue: state === 'unmarked' && date < weekAgo });
+  }
+  const held = [...heldKeys].filter(key => key >= startMonday && key <= todayMonday).length;
+  return { sessions, held, overdue: sessions.filter(session => session.overdue).length };
+};
+
+/** The round's lecture: a finished round's as the server sent it; a running one's, the weeks marked held (roundMarks). */
+export const roundLecture = (round: Pick<DaqqiRound, 'startDate' | 'postponedWeeks' | 'heldWeeks' | 'lecture' | 'status' | 'currentLecture'>): number =>
+  round.status === 'finished'
+    ? (typeof round.lecture === 'number' ? round.lecture : Number(round.currentLecture) || 0)
+    : roundMarks(round).held;
 
 // This week's Monday in Cairo, the key a postponed week is stored under. Built
 // on the instant and formatted in UTC, it named Sunday between midnight and

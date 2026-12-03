@@ -649,7 +649,7 @@ export interface DaqqiRound {
   currentLecture?: number;
   attendees: DaqqiRoundAttendee[];
   postponedWeeks?: string[];
-  /** From the server: the lecture it is on (held lectures only; 0 = not started), the lectures held, the postponed sessions up to today and all its postponements. */
+  /** From the server: the lecture it is on (the weeks marked held — 3 Dec 2026), the lectures held, the postponed sessions up to today and all its postponements. */
   lecture?: number;
   heldLectures?: number;
   postponedLectures?: number;
@@ -658,6 +658,10 @@ export interface DaqqiRound {
   isNew?: boolean;
   /** Weeks the desk confirmed the lecture ran («اشتغلت تمام»). */
   heldWeeks?: string[];
+  /** From the server (3 Dec 2026): each weekly session up to this week as the desk marked it, and the past ones nobody marked — overdue a week after their day. */
+  sessions?: { week: string; date: string; state: 'held' | 'postponed' | 'unmarked'; overdue: boolean }[];
+  unmarkedCount?: number;
+  overdueCount?: number;
   /** How many clients were marked present at each lecture, by lecture number (from the attendance marks); a lecture nobody was marked on is absent. */
   presentByLecture?: Record<string, number>;
   createdAt: string;

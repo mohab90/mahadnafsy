@@ -639,7 +639,7 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
     // Every held session earns its fee and a week postponed takes its unapproved fee back, from the dates (25 Nov 2026, lib/instructorPay.js syncRoundFeesFromDates).
     {
       const [[saved]] = await conn.query(
-        'SELECT id, code, branch, course_id, instructor_id, start_date, status, current_lecture, postponed_weeks_json FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [id, req.tenantId]);
+        'SELECT id, code, branch, course_id, instructor_id, start_date, status, current_lecture, postponed_weeks_json, held_weeks_json FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [id, req.tenantId]);
       if (saved) await syncRoundFeesFromDates(conn, { tenantId: req.tenantId, rounds: [saved], today: cairoToday(), actor: req.staffRecord?.id || null });
     }
 
@@ -1037,7 +1037,7 @@ router.get('/api/admin/daqqi/attendance-report', requireAuth, requireAdminOrStaf
 
     const [rounds] = await pool.query(
       `SELECT id, code, course_id, instructor_name, reception_name,
-              day_of_week, start_date, time_slot, status, current_lecture, postponed_weeks_json
+              day_of_week, start_date, time_slot, status, current_lecture, postponed_weeks_json, held_weeks_json
        FROM daqqi_rounds
        WHERE tenant_id=?${roundsFilter(req).sql} ${statusFilter ? 'AND status = ?' : ''}
        ORDER BY start_date DESC LIMIT 300`,
@@ -1102,7 +1102,7 @@ router.get('/api/admin/daqqi/attendance-export', requireAuth, requireAdminOrStaf
 
     const [rounds] = await pool.query(
       `SELECT id, code, course_id, instructor_name, reception_name,
-              day_of_week, start_date, time_slot, status, current_lecture, postponed_weeks_json
+              day_of_week, start_date, time_slot, status, current_lecture, postponed_weeks_json, held_weeks_json
        FROM daqqi_rounds
        WHERE tenant_id=?${roundsFilter(req).sql} ${statusFilter ? 'AND status = ?' : ''}
        ORDER BY start_date DESC LIMIT 300`,
@@ -1157,7 +1157,7 @@ router.get('/api/admin/daqqi/attendance-monthly', requireAuth, requireAdminOrSta
     const months = Math.min(24, Math.max(1, Number(req.query.months) || 12));
 
     const [rounds] = await pool.query(
-      `SELECT id, reception_name, instructor_name, start_date, status, current_lecture, postponed_weeks_json
+      `SELECT id, reception_name, instructor_name, start_date, status, current_lecture, postponed_weeks_json, held_weeks_json
        FROM daqqi_rounds
        WHERE tenant_id=?${roundsFilter(req).sql} AND start_date >= DATE_SUB(${sqlCairoToday()}, INTERVAL ? MONTH)
        ORDER BY start_date DESC LIMIT 1000`,

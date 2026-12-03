@@ -69,39 +69,84 @@ function lectureToday(startDate, postponedWeeks = [], today = cairoToday()) {
   return started ? Math.max(1, held) : 0;
 }
 
+const parseList = value => {
+  if (Array.isArray(value)) return value;
+  try { const parsed = JSON.parse(value || '[]'); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+};
+
 /**
- * The held lectures of a round row: from the dates while it runs; a finished
- * round keeps what was recorded on it (the dates go on counting after the end).
+ * The round's weeks as the desk marked them (3 Dec 2026, the owner: «متغيرش عدد محاضرات الكورس غير لما بنضغط ان المحاضرة اشتغلت او
+ * مشتغلتش»). Each weekly session up to the week of `today`:
+ *   held       — its week marked «اشتغلت» (held_weeks_json)
+ *   postponed  — its week marked «مشتغلتش» (postponed_weeks_json)
+ *   unmarked   — neither; overdue once its day is more than 7 days back («لو عدي اسبوع ومتحطش اشتغلت او لاء اعمل علامه مهم»)
+ * held is the count of marked weeks from the start's week to today's week — a mark is what moves the course on, and nothing else does.
  */
-function roundHeldLectures(row, today = cairoToday()) {
-  const status = String(row?.status || '').toUpperCase();
-  let postponed = [];
-  try { postponed = Array.isArray(row?.postponed_weeks_json) ? row.postponed_weeks_json : JSON.parse(row?.postponed_weeks_json || '[]') || []; } catch { postponed = []; }
-  const start = ymd(row?.start_date);
-  if (status === 'FINISHED' || status === 'CANCELLED') return Number(row?.current_lecture) || 0;
-  return roundProgress(start, postponed, today).held;
+function roundMarks(startDate, postponedWeeks = [], heldWeeks = [], today = cairoToday()) {
+  const start = Date.parse(String(startDate || '').slice(0, 10));
+  const postponedKeys = postponedMondays(postponedWeeks);
+  const heldKeys = postponedMondays(heldWeeks);
+  const empty = { sessions: [], held: 0, postponed: 0, unmarked: 0, overdue: 0 };
+  if (!Number.isFinite(start)) return empty;
+  const day = String(today).slice(0, 10);
+  const startMonday = weekMonday(new Date(start).toISOString().slice(0, 10));
+  const todayMonday = weekMonday(day);
+  if (todayMonday < startMonday) return empty;
+  const weekAgo = new Date(Date.parse(day) - 7 * DAY_MS).toISOString().slice(0, 10);
+  const sessions = [];
+  for (let at = start, n = 1; n <= 200; at += 7 * DAY_MS, n++) {
+    const date = new Date(at).toISOString().slice(0, 10);
+    const week = weekMonday(date);
+    if (week > todayMonday) break;
+    const state = heldKeys.has(week) ? 'held' : postponedKeys.has(week) ? 'postponed' : 'unmarked';
+    // A week of this week whose day has not come yet is not asked for.
+    if (state === 'unmarked' && date > day) break;
+    sessions.push({ week, date, state, overdue: state === 'unmarked' && date < weekAgo });
+  }
+  const held = [...heldKeys].filter(key => key >= startMonday && key <= todayMonday).length;
+  return {
+    sessions,
+    held,
+    postponed: sessions.filter(session => session.state === 'postponed').length,
+    unmarked: sessions.filter(session => session.state === 'unmarked').length,
+    overdue: sessions.filter(session => session.overdue).length,
+  };
 }
 
 /**
- * The schedule's figures for one round, from the server (24 Nov 2026): the
- * lecture it is on, the lectures held and the postponements. Only a held lecture
- * counts — a postponed week is shown as a postponement and moves nothing on.
- * isNew is the schedule's «الجديدة بس» button.
+ * The held lectures of a round row: the weeks marked held while it runs (roundMarks); a finished round keeps what was
+ * recorded on it. A row read without held_weeks_json falls back to the dates, so a caller that forgot the column is not zeroed.
+ */
+function roundHeldLectures(row, today = cairoToday()) {
+  const status = String(row?.status || '').toUpperCase();
+  if (status === 'FINISHED' || status === 'CANCELLED') return Number(row?.current_lecture) || 0;
+  const start = ymd(row?.start_date);
+  const postponed = parseList(row?.postponed_weeks_json);
+  if (row?.held_weeks_json === undefined) return roundProgress(start, postponed, today).held;
+  return roundMarks(start, postponed, parseList(row.held_weeks_json), today).held;
+}
+
+/**
+ * The schedule's figures for one round, from the server: the lecture it is on (the weeks marked held), the postponements, and
+ * the past weeks nobody marked (overdue: more than a week back — the schedule flags the round «مهم»).
+ * isNew is the schedule's «الجديدة بس» button, from the dates: a round a new client can still join.
  */
 function roundFigures(r, today = cairoToday()) {
-  let postponed = [];
-  try { postponed = JSON.parse(r.postponed_weeks_json || '[]') || []; } catch { postponed = []; }
+  const postponed = parseList(r.postponed_weeks_json);
   const start = ymd(r.start_date);
   const progress = roundProgress(start, postponed, today);
   const heldLectures = roundHeldLectures(r, today);
   const closed = ['FINISHED', 'CANCELLED'].includes(String(r.status || '').toUpperCase());
+  const marks = closed ? null : roundMarks(start, postponed, parseList(r.held_weeks_json), today);
   return {
-    lecture: closed ? heldLectures : progress.started ? Math.max(1, progress.held) : 0,
+    lecture: heldLectures,
     heldLectures,
     postponedLectures: progress.postponed,
     postponedCount: progress.postponedTotal,
-    // «الجديدة بس»: a round not started yet, or with at most its first two
-    // lectures held (24 Nov 2026) — the rounds a new client can still join.
+    sessions: marks ? marks.sessions : [],
+    unmarkedCount: marks ? marks.unmarked : 0,
+    overdueCount: marks ? marks.overdue : 0,
+    // «الجديدة بس»: a round not started yet, or with at most its first two lectures held (24 Nov 2026) — the rounds a new client can still join.
     isNew: !closed && (!progress.started || progress.held <= 2),
   };
 }
@@ -141,4 +186,4 @@ function nextHeldSession(startDate, postponedWeeks = [], today = cairoToday()) {
   return { date, lecture: Math.max(1, lectureToday(startDate, postponedWeeks, date)) };
 }
 
-module.exports = { lectureToday, nextHeldSession, nextSessionDate, weekMonday, postponedMondays, roundProgress, roundHeldLectures, roundFigures, isHeldSessionDay };
+module.exports = { roundMarks, lectureToday, nextHeldSession, nextSessionDate, weekMonday, postponedMondays, roundProgress, roundHeldLectures, roundFigures, isHeldSessionDay };

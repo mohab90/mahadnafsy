@@ -65,7 +65,7 @@ export function useDaqqiRoundsState(
       // The server's figures (lecture, held, postponed, isNew) were for the row
       // before this edit — a week postponed here changes them. Dropped, the
       // screen counts them the same way until the next read.
-      const { lecture: _lecture, heldLectures: _held, postponedLectures: _postponed, postponedCount: _count, isNew: _isNew, ...edited } = item;
+      const { lecture: _lecture, heldLectures: _held, postponedLectures: _postponed, postponedCount: _count, isNew: _isNew, sessions: _sessions, unmarkedCount: _unmarked, overdueCount: _overdue, ...edited } = item;
       setDaqqiRounds((prev) => prev.map((round) => round.id === item.id ? edited : round));
       track('update', 'daqqiRound', item.courseId);
       return true;
