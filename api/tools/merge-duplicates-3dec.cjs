@@ -17,6 +17,7 @@
  *
  *   node tools/merge-duplicates-3dec.cjs                       # the report: every group and what would happen. Writes nothing.
  *   node tools/merge-duplicates-3dec.cjs --apply               # do it; a JSON backup of every row touched is written first, next to where it is run
+ *   add --by-digits                                            # group by the last nine digits instead (one number written in two spellings)
  *   node tools/merge-duplicates-3dec.cjs --undo <backup.json>  # put the clients and the logins back (the leads: «سجل الدمج» → فك الدمج)
  *
  * Reads the .env beside the api (the server's own, when run on the server).
@@ -47,7 +48,9 @@ function distance(a, b) {
 function samePerson(a, b) {
   const x = firstName(a); const y = firstName(b);
   if (!x || !y || TEST_NAME.test(a) || TEST_NAME.test(b)) return false;
-  return x === y || (x.length >= 4 && y.length >= 4 && distance(x, y) <= 1);
+  // A short first name one letter apart is one person only when the rest of the name is the same (محم سيد محمد / محمد سيد محمد).
+  const rest = value => fold(value).split(' ').slice(1).join(' ');
+  return x === y || (distance(x, y) <= 1 && ((x.length >= 4 && y.length >= 4) || (rest(a) && rest(a) === rest(b))));
 }
 const realNumber = phone => {
   const digits = String(phone || '').replace(/\D/g, '');
@@ -83,7 +86,9 @@ async function clientTables(db) {
   })).filter(spec => spec.key.length);
 }
 
-const PAID_SQL = `(SELECT COALESCE(SUM(COALESCE(p.amount_egp, p.amount)), 0) FROM payments p WHERE p.subscriber_id = s.id AND p.deleted_at IS NULL AND COALESCE(NULLIF(p.status, ''), 'paid') = 'paid')`;
+// The payments, and what was paid before the system (client_item_money.prior_paid — the old sheets' money: «ورده» paid 4,140 that way and nothing in payments).
+const PAID_SQL = `((SELECT COALESCE(SUM(COALESCE(p.amount_egp, p.amount)), 0) FROM payments p WHERE p.subscriber_id = s.id AND p.deleted_at IS NULL AND COALESCE(NULLIF(p.status, ''), 'paid') = 'paid')
+  + (SELECT COALESCE(SUM(m.prior_paid), 0) FROM client_item_money m WHERE m.subscriber_id = s.id))`;
 
 /** The plan for the client files: [{ number, keep, merge: [ids], skipped?: why, people }]. */
 async function planClients(db, tenantId, groups) {
@@ -112,6 +117,7 @@ async function planLeads(db, tenantId, groups) {
   for (const group of groups.filter(entry => entry.table === 'leads')) {
     const [rows] = await db.query(
       `SELECT id, name, score, client_code, assigned_sales_id, created_at, hidden, merged_into_lead_id FROM leads WHERE tenant_id = ? AND id IN (?)`, [tenantId, group.ids]);
+    if (!realNumber(group.number)) { plans.push({ number: group.number, skipped: 'رقم وهمي', ids: group.ids }); continue; }
     const live = rows.filter(row => !Number(row.hidden) && !row.merged_into_lead_id);
     if (live.length < 2) { plans.push({ number: group.number, skipped: 'واحد بس ظاهر', ids: group.ids }); continue; }
     const ranked = [...live].sort((a, b) => Number(Boolean(b.client_code)) - Number(Boolean(a.client_code)) || Number(Boolean(b.assigned_sales_id)) - Number(Boolean(a.assigned_sales_id))
@@ -156,8 +162,24 @@ async function planLogins(db, tenantId) {
   return plans;
 }
 
+/**
+ * The same groups by the last nine digits, among live rows: one person written «01066016464» and «1066016464», «966556836791» and «9660556836791», «p:+20…»
+ * and «01…» — spellings the one phone format leaves apart (3 Dec 2026, the owner: «ازاي الرقم مكرر واحنا بنمنع تكرار الرقم»).
+ */
+async function digitGroups(db, tenantId) {
+  const key = column => `RIGHT(REGEXP_REPLACE(COALESCE(${column}, ''), '[^0-9]', ''), 9)`;
+  const groups = [];
+  for (const [table, live] of [['subscribers', 'deleted_at IS NULL'], ['leads', 'deleted_at IS NULL AND merged_into_lead_id IS NULL']]) {
+    const [rows] = await db.query(
+      `SELECT ${key('phone')} AS number, GROUP_CONCAT(id) AS ids FROM ${table} WHERE tenant_id = ? AND ${live} AND LENGTH(${key('phone')}) = 9
+        GROUP BY number HAVING COUNT(*) > 1`, [tenantId]);
+    for (const row of rows) groups.push({ table, number: row.number, ids: String(row.ids).split(',') });
+  }
+  return groups;
+}
+
 async function plan(db, tenantId) {
-  const groups = await duplicateGroups(db, tenantId);
+  const groups = process.argv.includes('--by-digits') ? await digitGroups(db, tenantId) : await duplicateGroups(db, tenantId);
   return { clients: await planClients(db, tenantId, groups), leads: await planLeads(db, tenantId, groups) };
 }
 
