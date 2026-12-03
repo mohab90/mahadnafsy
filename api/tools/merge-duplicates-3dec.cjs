@@ -220,7 +220,8 @@ async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor, rea
   if (Object.keys(set).length) {
     await conn.query(`UPDATE subscribers SET ${Object.keys(set).map(column => `${column} = ?`).join(', ')} WHERE tenant_id = ? AND id = ?`, [...Object.values(set), tenantId, keepId]);
   }
-  await conn.query('UPDATE subscribers SET deleted_at = COALESCE(deleted_at, NOW()) WHERE tenant_id = ? AND id = ?', [tenantId, mergeId]);
+  // The closed file names the one it went into: a login still tied to it signs in to that one (lib/subscriberIdentity.js).
+  await conn.query('UPDATE subscribers SET deleted_at = COALESCE(deleted_at, NOW()), merged_into_id = ? WHERE tenant_id = ? AND id = ?', [keepId, tenantId, mergeId]);
   await conn.query('DELETE FROM client_list_facts WHERE tenant_id = ? AND subscriber_id IN (?, ?)', [tenantId, keepId, mergeId]).catch(() => {});
   const { logClientEvent } = require('../lib/clientHistory');
   await logClientEvent(conn, { tenantId, subscriberId: keepId, action: 'merged', actor, label: `اتدمج معاه ملف مكرر ${gone.client_code || gone.name || mergeId} (${reason}) — مدفوعاته وكورساته اتنقلت هنا` }).catch(() => {});
@@ -242,8 +243,8 @@ async function undoClient(conn, tenantId, entry) {
     await conn.query('UPDATE subscribers SET client_code = NULL, email = NULL, firebase_uid = NULL, lead_id = NULL WHERE tenant_id = ? AND id = ?', [tenantId, row.id]);
   }
   for (const row of [entry.gone, entry.keep]) {
-    await conn.query('UPDATE subscribers SET client_code = ?, email = ?, firebase_uid = ?, lead_id = ?, phone = ?, phone2 = ?, deleted_at = ? WHERE tenant_id = ? AND id = ?',
-      [row.client_code, row.email, row.firebase_uid, row.lead_id, row.phone, row.phone2, row.deleted_at ? new Date(row.deleted_at) : null, tenantId, row.id]);
+    await conn.query('UPDATE subscribers SET client_code = ?, email = ?, firebase_uid = ?, lead_id = ?, phone = ?, phone2 = ?, deleted_at = ?, merged_into_id = ? WHERE tenant_id = ? AND id = ?',
+      [row.client_code, row.email, row.firebase_uid, row.lead_id, row.phone, row.phone2, row.deleted_at ? new Date(row.deleted_at) : null, row.merged_into_id || null, tenantId, row.id]);
   }
 }
 

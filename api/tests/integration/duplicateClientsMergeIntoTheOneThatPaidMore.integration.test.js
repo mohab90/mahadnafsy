@@ -97,3 +97,15 @@ test('a client with two site logins keeps the one they sign in with; a staff log
   assert.deepEqual(back.map(row => row.id), ['md-u-made', 'md-u-self', 'md-u-staff']);
   assert.equal((await sub('md-a2')).firebase_uid, 'md-u-self');
 });
+
+test('a login tied to the file that was merged away signs in to the file it went into', { skip }, async () => {
+  await pool.query('INSERT INTO subscribers (id, tenant_id, client_code, name, phone, branch, is_active, firebase_uid) VALUES ?', [[
+    ['md-b1', T, 'MDB1', 'سلمى رأفت', '1017880031', 'ONLINE_EGYPT', 1, 'md-u-b1'], ['md-b2', T, 'MDB2', 'سلمى رأفت', '1017880032', 'ONLINE_EGYPT', 1, 'md-u-b2']]]);
+  const tables = await tool.clientTables(pool);
+  await inTx(conn => tool.mergeClient(conn, { tenantId: T, keepId: 'md-b2', mergeId: 'md-b1', tables, actor: 'test' }));
+  assert.equal((await sub('md-b1')).merged_into_id, 'md-b2');
+  const { resolveSubscriberRow } = require('../../lib/subscriberIdentity');
+  const row = await resolveSubscriberRow({ tenantId: T, user: { uid: 'md-u-b1' } }, ['id', 'client_code'], pool);
+  assert.equal(row?.id, 'md-b2', 'the old login sees the merged file');
+  assert.equal((await resolveSubscriberRow({ tenantId: T, user: { uid: 'md-u-b2' } }, ['id'], pool))?.id, 'md-b2', 'and the kept login still does');
+});

@@ -73,6 +73,12 @@ async function resolveSubscriberRow(req, columns = ['id'], db = pool) {
       WHERE s.tenant_id=? AND s.firebase_uid=? AND s.deleted_at IS NULL LIMIT 1`,
     [tenantId, uid]
   );
+  // A login tied to a file that was merged into another (closed, merged_into_id) is that client: the file it was merged into is theirs, though
+  // another login may already hold it (3 Dec 2026, the owner: «بيظهر لها اكونت وحسابها عندها بيكون غيره»).
+  if (!linked) {
+    const merged = await mergedFileOf(db, tenantId, uid, select);
+    if (merged) return merged;
+  }
   // A login tied to a record with no course on it, while another record of the same person (the same number or proven e-mail) holds the courses, is
   // the client who sees «لم تنضم بعد إلى أي كورس» on an account the desk shows full (4 Nov 2026). The login moves to the record that holds them.
   if (linked && await holdsCourses(db, tenantId, linked.id)) return linked;
@@ -168,6 +174,19 @@ async function resolveSubscriberRow(req, columns = ['id'], db = pool) {
   ).catch(e => logger.warn('[subscriber-identity] link-back failed:', e.message));
 
   return found;
+}
+
+/** The live file a closed one was merged into, following a chain of merges (at most five), for the login tied to the closed one; else null. */
+async function mergedFileOf(db, tenantId, uid, select) {
+  const first = async (sql, params) => { const [rows] = await db.query(sql, params); return Array.isArray(rows) ? rows[0] : null; };
+  const pointer = id => first('SELECT merged_into_id FROM subscribers c WHERE c.tenant_id=? AND c.id=? AND c.deleted_at IS NOT NULL LIMIT 1', [tenantId, id]);
+  let next = (await first('SELECT merged_into_id FROM subscribers c WHERE c.tenant_id=? AND c.firebase_uid=? AND c.deleted_at IS NOT NULL AND c.merged_into_id IS NOT NULL LIMIT 1', [tenantId, uid]))?.merged_into_id;
+  for (let hop = 0; next && hop < 5; hop += 1) {
+    const file = await first(`SELECT ${select} FROM subscribers s WHERE s.tenant_id=? AND s.id=? AND s.deleted_at IS NULL LIMIT 1`, [tenantId, next]);
+    if (file) return file;
+    next = (await pointer(next))?.merged_into_id;
+  }
+  return null;
 }
 
 /** True when the client record has at least one active enrollment. */
