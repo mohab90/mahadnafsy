@@ -173,10 +173,12 @@ async function loadCollectionPicker(db, tenantId) {
  * that picked the least loaded employee whatever the settings said.)
  *
  * A Dokki or Tagamoa client is the branch desk's, as the distribute button
- * already has it: online collection receives none of them.
+ * already has it: online collection receives none of them. A new Dokki client
+ * is the employee's who registered them («موظف الدقي اللي سجّله», owner,
+ * 3 Dec 2026) — before this one went to nobody; Tagamoa is stopped.
  */
-async function pickCollectionOfficer(db, tenantId, { market = 'local', branch = null } = {}) {
-  if (isBranchClient(branch)) return null;
+async function pickCollectionOfficer(db, tenantId, { market = 'local', branch = null, registeredBy = null } = {}) {
+  if (isBranchClient(branch)) return branchDeskOwner(db, tenantId, branch, registeredBy);
   // The employee set to take every new online client gets it, ahead of the rotation, the caps and the markets.
   const config = await loadCollectionConfig(db, tenantId);
   if (config.newClientOfficerId === HOLD_NEW_CLIENTS) return null;
@@ -192,8 +194,17 @@ async function pickCollectionOfficer(db, tenantId, { market = 'local', branch = 
   return officer ? { id: officer.id, name: officer.name } : null;
 }
 
+/** The employee who registered a new Dokki client, when it is a working, real staff account; null for Tagamoa and for the owner's own login. */
+async function branchDeskOwner(db, tenantId, branch, registeredBy) {
+  if (!/DAQQI/.test(String(branch || '').toUpperCase()) || !registeredBy) return null;
+  const [[staff]] = await db.query(
+    'SELECT id, name FROM staff WHERE id=? AND tenant_id=? AND is_active=1 AND is_test=0 AND deleted_at IS NULL LIMIT 1',
+    [registeredBy, tenantId]);
+  return staff ? { id: staff.id, name: staff.name } : null;
+}
+
 module.exports = {
   CLIENT_STATUSES, HOLD_NEW_CLIENTS, MARKETS, PERIODS,
-  collectionIntake, createCollectionPicker, isBranchClient, loadCollectionConfig, loadCollectionPicker,
+  branchDeskOwner, collectionIntake, createCollectionPicker, isBranchClient, loadCollectionConfig, loadCollectionPicker,
   pickCollectionOfficer, sanitizeCollectionConfig, subscriberMarket,
 };
