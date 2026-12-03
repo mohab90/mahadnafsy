@@ -22,7 +22,7 @@
 const logger = require('./logger').child({ module: 'page-audience' });
 const { pool } = require('./db');
 const { uuidv4 } = require('./id');
-const { toDialable } = require('./phoneNumber');
+const { toDialable, matchingSpellings } = require('./phoneNumber');
 const { fillClientPhone } = require('./clientIdentityCopies');
 
 const SOURCES = { messenger: 'messenger_inbound', instagram: 'instagram_inbound' };
@@ -64,6 +64,14 @@ async function capturePhone(db, { tenantId, leadId, text }) {
   if (!leadId) return '';
   const phone = findPhone(text);
   if (!phone) return '';
+  // A number another client or lead already holds makes no second card of that person (3 Dec 2026, the owner: «ازاي الرقم مكرر واحنا بنمنع تكرار الرقم»):
+  // the conversation is tied to whoever holds it (lib/inboxPhoneLink.js), and this lead stays without it.
+  const spellings = [...new Set([phone, ...matchingSpellings(phone)].map(value => String(value).replace(/\D/g, '')))];
+  const [[holder]] = await db.query(
+    `SELECT 1 AS yes FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND (lead_id IS NULL OR lead_id<>?) AND phone_digits IN (?)
+     UNION ALL SELECT 1 FROM leads WHERE tenant_id=? AND deleted_at IS NULL AND merged_into_lead_id IS NULL AND id<>? AND phone_digits IN (?) LIMIT 1`,
+    [tenantId, leadId, spellings, tenantId, leadId, spellings]);
+  if (holder) return '';
   const [result] = await db.query(
     `UPDATE leads SET phone=?, updated_at=NOW()
       WHERE tenant_id=? AND id=? AND (phone IS NULL OR phone='')`, [phone, tenantId, leadId]);

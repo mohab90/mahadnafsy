@@ -135,6 +135,10 @@ test('a client with no number learns it wherever it is learned, and one who has 
   assert.equal(tail((await one("SELECT phone AS p FROM leads WHERE id='lead-np'")).p), '066611066');
   assert.equal(await fillClientPhone(pool, { tenantId: T, where: 'id=?', params: ['sub-np'], phone: '01066611067' }), null);
   assert.equal(await fillClientPhone(pool, { tenantId: 'another', where: 'id=?', params: ['sub-np'], phone: '01066611067' }), null);
+  // A Messenger visitor who writes a number another lead already holds, in another spelling, gets no second card of that number.
+  await pool.query("INSERT INTO leads (id, tenant_id, name, phone, source, status, hidden, created_at) VALUES ('lead-msg', ?, 'زائر ماسنجر', NULL, 'messenger_inbound', 'new', 1, NOW())", [T]);
+  assert.equal(await require('../../lib/pageAudience').capturePhone(pool, { tenantId: T, leadId: 'lead-msg', text: 'ده رقمي +201066611066' }), '');
+  assert.equal((await one("SELECT phone AS p FROM leads WHERE id='lead-msg'")).p, null);
 });
 test('the e-mail changed on the client is the e-mail of their orders, consultations, tickets and lead; an empty one blanks nothing', { skip }, async () => {
   const res = await app.call('POST', '/api/admin/subscribers', { session: admin, body: { id: S, email: 'sara.new@example.test', changedFields: ['email'] } });
