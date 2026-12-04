@@ -263,16 +263,13 @@ table[data-tl-fixed] th, table[data-tl-fixed] td { overflow-wrap: anywhere; }
   table[data-cards] > tbody > tr[data-card-row] > td[data-cell="actions"] > * { justify-content: flex-start !important; flex-wrap: wrap; }
   table[data-cards] > tbody > tr:not([data-card-row]) > td { display: block; }
 
-  table[data-cards="orders"] > tbody > tr[data-card-row] { grid-template-areas: "client amount" "for for" "kind method" "branch who" "date status" "transfer transfer" "ref ref" "actions actions"; }
+  table[data-cards="orders"] > tbody > tr[data-card-row] { grid-template-areas: "client amount" "for for" "method status" "who who" "transfer transfer" "ref ref" "actions actions"; }
   table[data-cards="orders"] td[data-cell="client"] { grid-area: client; }
   table[data-cards="orders"] td[data-cell="amount"] { grid-area: amount; }
   table[data-cards="orders"] td[data-cell="amount"] { font-size: 15px; }
   table[data-cards="orders"] td[data-cell="for"] { grid-area: for; }
-  table[data-cards="orders"] td[data-cell="kind"] { grid-area: kind; }
   table[data-cards="orders"] td[data-cell="method"] { grid-area: method; }
-  table[data-cards="orders"] td[data-cell="branch"] { grid-area: branch; }
   table[data-cards="orders"] td[data-cell="who"] { grid-area: who; }
-  table[data-cards="orders"] td[data-cell="date"] { grid-area: date; }
   table[data-cards="orders"] td[data-cell="status"] { grid-area: status; }
   table[data-cards="orders"] td[data-cell="transfer"] { grid-area: transfer; }
   table[data-cards="orders"] td[data-cell="ref"] { grid-area: ref; font-size: 10px; }

@@ -93,7 +93,7 @@ function mapLeadRow(r, communicationsByLead) {
     assignedSalesName: r.assigned_sales_name || null,
     assignedCsId: r.assigned_cs_id || null,
     assignedCsName: r.assigned_cs_name || null,
-    interestLevel: r.interest_level || crm.interestLevel || null,
+    interestLevel: (r.interest_level ? String(r.interest_level).toLowerCase() : null) || crm.interestLevel || null,
     // ymd(), because next_follow_up_date is a DATETIME: mysql2 hands it back as
     // a Date, JSON turns that into '2026-08-23T00:00:00.000Z', and the reminders
     // panel compares it with === against a plain '2026-08-23'. That comparison

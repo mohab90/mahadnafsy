@@ -67,6 +67,9 @@ export type RoundSession = NonNullable<DaqqiRound['sessions']>[number];
  * week marked on this screen shows at once (an edit drops the server's figures until the next read). 3 Dec 2026, the owner:
  * the count moves only on «اشتغلت»; a past week nobody marked is overdue a week after its day.
  */
+/** The Sunday that closes this week (Cairo): a lecture later this week can be answered before its day («اتأجلت» ahead), as the old ✓/✗ allowed. */
+export const weekEndOf = (today: string = cairoDateOnly()) => isoDay(mondayOf(dayAt(today)) + 6 * DAY_MS);
+
 export const roundMarks = (round: Pick<DaqqiRound, 'startDate' | 'postponedWeeks' | 'heldWeeks'>, today: string = cairoDateOnly()) => {
   const start = dayAt(round.startDate);
   const empty = { sessions: [] as RoundSession[], held: 0, overdue: 0 };

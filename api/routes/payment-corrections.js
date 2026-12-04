@@ -86,10 +86,13 @@ router.delete('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requi
 });
 
 // The employee the accountant asked to correct a payment corrects it while it waits (4 Dec 2026, the owner); confirmed, it is closed to them.
-// Everyone else passes the permission gate it is given, then the correctors' rule.
+// Everyone else passes the permission gate it is given, then the correctors' rule. Whoever corrects payments anyway (a manager, the accounts, a branch's own)
+// keeps their own way and is not narrowed to the asked one (Ops review of 4 Dec: a manager asked about their own paid payment was locked out of it).
+const isCorrector = req => req.isSuperAdmin === true
+  || (['manage_financial', 'confirm_transfers'].some(permission => hasPermission(req.staffRecord, permission)) && (canCorrectPayments(req) || supportsWaiting(req) || Boolean(correctedBranchOf(req))));
 const askedOr = permissionGate => async (req, res, next) => {
   try {
-    if (await askedToEdit(req, req.params.id)) { req.correctsAsRecorder = true; return next(); }
+    if (!isCorrector(req) && await askedToEdit(req, req.params.id)) { req.correctsAsRecorder = true; return next(); }
   } catch (error) { return fail(res, error, '[payments correct gate]'); }
   return permissionGate(req, res, () => correctors(req, res, next));
 };
@@ -105,6 +108,10 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, askedO
     if (!pay) return res.status(404).json({ error: 'الدفعة مش موجودة', code: 'NOT_FOUND' });
     if (req.correctsAsRecorder && String(pay.status || '').toLowerCase() !== 'pending') {
       return res.status(403).json({ error: 'الدفعة اتأكدت — التعديل عليها اتقفل', code: 'CONFIRMED_LOCKED' });
+    }
+    // The asked employee corrects the payment where it is: moving it to another branch is the accounts'.
+    if (req.correctsAsRecorder && body.branch && normalizeBranch(body.branch) !== normalizeBranch(pay.branch)) {
+      return res.status(403).json({ error: 'نقل الدفعة لفرع تاني مش من صلاحيتك — اطلبه من الحسابات', code: 'BRANCH_LOCKED' });
     }
     if (supportsWaiting(req) && String(pay.status || '').toLowerCase() !== 'pending') {
       return res.status(403).json({ error: 'خدمة العملاء بتعدّل الدفعة وهي لسه مستنية المراجعة بس', code: 'SUPPORT_EDITS_WAITING_ONLY' });
@@ -204,6 +211,8 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, askedO
       confirmedBy = await assertTransfersCover(conn, { tenantId: req.tenantId, paymentId: pay.id, newAmount: amount, newCurrency: currency });
     };
     asRecording.afterRecordInTransaction = async (conn, newId) => {
+      // The payment's inquiries and answers move to the corrected payment, so the thread (and an open edit request) stays on the row under review.
+      if (newId) await conn.query('UPDATE staff_messages SET payment_id=? WHERE tenant_id=? AND payment_id=?', [newId, req.tenantId, pay.id]);
       await voidPayment(conn, { tenantId: req.tenantId, paymentId: pay.id, actor: actorOf(req), reason: `اتعدّلت: ${reason}` });
       // The corrected payment is confirmed by the same transfers the old one was (all of them, voiding freed them). Linked as any payment is: a smaller
       // corrected amount leaves the rest of the last transfer free, one it no longer needs is free whole, and a bigger one that they do not cover was refused above.
@@ -282,7 +291,8 @@ router.get('/api/admin/payments/:id/inquiries', requireAuth, requireAdminOrStaff
     const seen = new Set();
     const items = [];
     for (const row of rows) {
-      const key = row.reply_to_id ? `r:${row.broadcast_id || row.id}` : `q:${row.broadcast_id || row.id}`;
+      // A question's copies share its broadcast; an answer's two copies (the writer's and the asker's) share who wrote it, when and what — so every answer is listed.
+      const key = row.reply_to_id ? `r:${row.reply_to_id}:${row.author_staff_id || ''}:${new Date(row.created_at).getTime()}:${row.body}` : `q:${row.broadcast_id || row.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
       items.push({ id: row.id, kind: row.reply_to_id ? 'reply' : (row.inquiry_kind || 'question'), author: row.author_name || '', body: row.body, at: row.created_at });
@@ -298,7 +308,7 @@ async function askedToEdit(req, paymentId) {
   if (!me) return false;
   const [[row]] = await pool.query(
     `SELECT 1 AS yes FROM staff_messages m JOIN payments p ON p.id = m.payment_id AND p.tenant_id = m.tenant_id
-      WHERE m.tenant_id=? AND m.payment_id=? AND m.staff_id=? AND m.inquiry_kind='edit' AND m.direction='peer_broadcast'
+      WHERE m.tenant_id=? AND m.payment_id=? AND m.staff_id=? AND m.inquiry_kind='edit' AND m.direction='peer_broadcast' AND COALESCE(m.author_staff_id, '') <> m.staff_id
         AND p.staff_id=? AND p.deleted_at IS NULL LIMIT 1`, [req.tenantId, paymentId, me, me]);
   return Boolean(row);
 }

@@ -58,7 +58,7 @@ export function ClientCertificateDataModal({ subscriberId, onClose, onSaved, not
     setSaving(true);
     try {
       await mysqlAdmin.adminPut(`/admin/subscribers/${encodeURIComponent(subscriberId)}/certificate-data`, {
-        nameEn, nationalId, ...(nameAr.trim() ? { nameAr: nameAr.trim() } : {}), ...(nationality ? { nationality } : {}),
+        nameEn, nationalId, ...(nameAr.trim() && nameAr.trim() !== (loaded?.nameAr || '').trim() ? { nameAr: nameAr.trim() } : {}), ...(nationality ? { nationality } : {}),
         courses: Object.entries(dates).map(([courseId, value]) => ({ courseId, start: value.start || null, end: value.end || null })),
       });
       notify('success', 'اتحفظت بيانات الشهادة');
@@ -74,7 +74,8 @@ export function ClientCertificateDataModal({ subscriberId, onClose, onSaved, not
         <p className="py-10 text-center text-sm text-gray-400">جاري التحميل…</p>
       ) : (
         <div className="space-y-3 text-sm" dir="rtl">
-          {/* The same name the certificates desk types (4 Dec 2026): one per client, and their certificates not printed yet follow. */}
+          {/* The same name the certificates desk types (4 Dec 2026): one per client, and their certificates not printed yet follow. Sent only when changed, so an old
+              name nobody touched never stops the English name or the dates from saving. */}
           <label className="block text-xs font-bold text-gray-700">الاسم بالعربي زي ما هيتطبع على الشهادة
             <input value={nameAr} onChange={event => setNameAr(event.target.value)} placeholder={loaded.name} className={`${field} mt-1`} />
           </label>

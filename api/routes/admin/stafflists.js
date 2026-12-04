@@ -509,7 +509,7 @@ function mapStaffLeadRow(r) {
     status: r.status, source: r.source, notes: r.notes,
     leadType: r.lead_type || crm.leadType || 'course',
     enrolledCourseId: r.enrolled_course_id || crm.enrolledCourseId || '',
-    interestLevel: r.interest_level || crm.interestLevel || 'medium',
+    interestLevel: (r.interest_level ? String(r.interest_level).toLowerCase() : null) || crm.interestLevel || 'medium',
     assignedSalesId: r.assigned_sales_id || null,
     assignedSalesName: r.assigned_sales_name || null,
     assignedCsId: r.assigned_cs_id || null,

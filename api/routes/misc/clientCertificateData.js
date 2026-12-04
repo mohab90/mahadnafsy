@@ -49,6 +49,10 @@ async function loadSubscriber(req, db = pool, lock = false) {
   return { row };
 }
 
+/** The Arabic name the dialog shows: the client's own, else the latest typed on one of their certificates. */
+const shownCertificateName = async (db, tenantId, row) => row.name_ar || (await db.query(
+  "SELECT name_ar FROM certificate_requests WHERE tenant_id = ? AND subscriber_id = ? AND NULLIF(name_ar, '') IS NOT NULL ORDER BY requested_at DESC LIMIT 1", [tenantId, row.id]))[0][0]?.name_ar || '';
+
 const isEgyptian = row => !row.nationality || String(row.nationality).toUpperCase() === 'EGYPTIAN';
 const NATIONALITIES = ['EGYPTIAN', 'NON_EGYPTIAN_EGYPT', 'SAUDI_RESIDENT', 'INTERNATIONAL'];
 /** The nationality sent: null when none was, false when it is not one of the four. */
@@ -97,7 +101,7 @@ router.get('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
     res.json({
       id: row.id, name: row.name, clientCode: row.client_code || null,
       // The name as the certificates print it (4 Dec 2026): the client's own, else the latest typed on one of their certificates.
-      nameAr: row.name_ar || (await pool.query("SELECT name_ar FROM certificate_requests WHERE tenant_id = ? AND subscriber_id = ? AND NULLIF(name_ar, '') IS NOT NULL ORDER BY requested_at DESC LIMIT 1", [req.tenantId, row.id]))[0][0]?.name_ar || '',
+      nameAr: await shownCertificateName(pool, req.tenantId, row),
       nameEn: row.name_en || '', nationalId: row.national_id || '', nationality: row.nationality || null, egyptian: isEgyptian(row),
       courses: [...others, ...courses].map(course => ({
         courseId: course.course_id, title: course.title || '', titleEn: course.title_en || (others.includes(course) ? course.title : null),
@@ -126,7 +130,8 @@ router.put('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
     if (!english.ok) { await conn.rollback(); return res.status(400).json({ error: english.error, code: 'NAME_EN_INVALID' }); }
     // The Arabic name as the certificates print it: sent only when typed, and the client's certificates not printed yet follow (lib/certificateData.js).
     const typedArabic = String(body.nameAr ?? '').trim();
-    const arabic = typedArabic && typedArabic !== String(row.name_ar || '').trim() ? checkArabicName(typedArabic) : { ok: true, value: null };
+    // The name the dialog showed and got back untouched is not judged nor written (an old two-word name must not stop the English name or the dates).
+    const arabic = typedArabic && typedArabic !== String(await shownCertificateName(conn, req.tenantId, row)).trim() ? checkArabicName(typedArabic) : { ok: true, value: null };
     if (!arabic.ok) { await conn.rollback(); return res.status(400).json({ error: arabic.error.replace('اسم العميل بالعربي', 'الاسم على الشهادة'), code: 'NAME_AR_INVALID' }); }
     // «مصري ولا لاء» (2 Dec 2026): the answer is the client's nationality, and it decides what the number is held to.
     const nationality = chosenNationality(body.nationality);

@@ -8,9 +8,10 @@
  * The rest (several courses, or none) stay for the desk, which sees them as «من غير كورس».
  *
  *   node api/tools/certificate-course-fill.cjs            what it would change, nothing written
- *   node api/tools/certificate-course-fill.cjs --apply    writes, after saving the rows it touches to a JSON backup beside it
+ *   node api/tools/certificate-course-fill.cjs --apply    writes, after saving the rows it touches to a JSON backup in $BACKUP_DIR (else the home folder)
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { pool } = require('../lib/db');
 
@@ -43,7 +44,8 @@ const apply = process.argv.includes('--apply');
     fromEnrolment: plan.filter(p => p.from === 'enrolment').length, leftForTheDesk: left, apply }, null, 1));
   if (!apply || !plan.length) { process.exit(0); }
 
-  const backup = path.join(__dirname, `certificate-course-fill-backup-${Date.now()}.json`);
+  // Outside the app folder: a deploy replaces /var/www/mahad-api whole.
+  const backup = path.join(process.env.BACKUP_DIR || os.homedir(), `certificate-course-fill-backup-${Date.now()}.json`);
   fs.writeFileSync(backup, JSON.stringify(plan.map(p => ({ id: p.id, course_id: null, bundle_id: null })), null, 1));
   let changed = 0;
   for (const p of plan) {

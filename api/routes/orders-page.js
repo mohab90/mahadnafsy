@@ -220,7 +220,7 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
       // A request that looks like a second copy of another of the same client (lib/duplicateTransfers.js) — marked, never refused.
       duplicateHints(pool, req.tenantId, tabRows),
       // The payments this caller recorded: the server refuses them its confirmation (PAYMENT_SELF_APPROVAL), so the page does not offer it (4 Dec 2026).
-      tab === 'review' ? paymentsRecordedByCaller(pool, req, { tenantId: req.tenantId, rows: paymentRows }) : new Set(),
+      paymentsRecordedByCaller(pool, req, { tenantId: req.tenantId, rows: paymentRows }),
     ]);
     const proofOf = new Map(proofs.map(row => [row.order_id, row.proof_url]));
     // The discount a booking was given and its reason, said apart from the note for the accountant (4 Dec 2026, the owner): the figure is the payment's

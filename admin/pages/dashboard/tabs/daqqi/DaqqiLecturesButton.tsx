@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CalendarCheck } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import type { DaqqiRound } from '../../../../types';
-import { roundMarks } from './daqqiScheduleUtils';
+import { roundMarks, weekEndOf } from './daqqiScheduleUtils';
 
 const STATE_LABEL = { held: 'اشتغلت', postponed: 'اتأجلت', unmarked: 'متسجلتش' } as const;
 const STATE_TONE = { held: 'bg-green-100 text-green-800', postponed: 'bg-red-100 text-red-700', unmarked: 'bg-gray-100 text-gray-500' } as const;
@@ -19,7 +19,9 @@ export function DaqqiLecturesButton({ round, onMark }: {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState('');
   const marks = roundMarks(round);
-  if (!marks.sessions.length) return null;
+  // Up to this week's end, so this week's lecture is listed before its day; «late» stays as of today (Ops review, 4 Dec 2026).
+  const sessions = roundMarks(round, weekEndOf()).sessions.map(session => ({ ...session, overdue: marks.sessions.some(past => past.week === session.week && past.overdue) }));
+  if (!sessions.length) return null;
   const late = marks.overdue;
   const mark = async (week: string, held: boolean | null) => {
     setBusy(week);
@@ -34,9 +36,9 @@ export function DaqqiLecturesButton({ round, onMark }: {
       </button>
       {open && (
         <Modal open onClose={() => setOpen(false)} size="sm" tone="indigo" icon={<CalendarCheck size={16} />}
-          title="محاضرات الروند" subtitle={`${round.code || ''} — اشتغلت ${marks.held} · اتأجلت ${marks.sessions.filter(session => session.state === 'postponed').length} · متسجلتش ${marks.sessions.filter(session => session.state === 'unmarked').length}`}>
+          title="محاضرات الروند" subtitle={`${round.code || ''} — اشتغلت ${marks.held} · اتأجلت ${sessions.filter(session => session.state === 'postponed').length} · متسجلتش ${sessions.filter(session => session.state === 'unmarked').length}`}>
           <div dir="rtl" className="max-h-[60vh] space-y-1 overflow-y-auto">
-            {marks.sessions.map((session, index) => (
+            {sessions.map((session, index) => (
               <div key={session.week} className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-xs ${session.overdue ? 'border-red-300 bg-red-50' : 'border-gray-100'}`}>
                 <span className="w-16 shrink-0 font-bold text-gray-700">أسبوع {index + 1}</span>
                 <span className="w-24 shrink-0 text-gray-500" dir="ltr">{session.date}</span>

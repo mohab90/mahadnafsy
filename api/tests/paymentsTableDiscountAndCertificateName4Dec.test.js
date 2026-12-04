@@ -50,8 +50,9 @@ test('the Arabic name on a certificate is the client\'s: the desk and the client
   assert.match(read('api/lib/certificatePayments.js'), /client\?\.name_ar \|\| certificateNameOf\(client\?\.name\),/);
   const page = read('api/routes/misc/clientCertificateData.js');
   assert.match(page, /if \(arabic\.value\) await setClientCertificateName\(conn, \{ tenantId: req\.tenantId, subscriberId: row\.id, nameAr: arabic\.value \}\);/);
-  assert.match(page, /nameAr: row\.name_ar \|\| /);
-  assert.match(read('admin/pages/unified-client/ClientCertificateDataModal.tsx'), /\.\.\.\(nameAr\.trim\(\) \? \{ nameAr: nameAr\.trim\(\) \} : \{\}\)/);
+  assert.match(page, /nameAr: await shownCertificateName\(pool, req\.tenantId, row\)/);
+  assert.match(page, /typedArabic !== String\(await shownCertificateName\(conn, req\.tenantId, row\)\)\.trim\(\)/);
+  assert.match(read('admin/pages/unified-client/ClientCertificateDataModal.tsx'), /\.\.\.\(nameAr\.trim\(\) && nameAr\.trim\(\) !== \(loaded\?\.nameAr \|\| ''\)\.trim\(\) \? \{ nameAr: nameAr\.trim\(\) \} : \{\}\)/);
 });
 
 test('setClientCertificateName writes the client and their certificates, and nothing without a client or a name', async () => {
