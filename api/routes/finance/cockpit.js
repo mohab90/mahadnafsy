@@ -4,6 +4,7 @@
 const { Router } = require('express');
 const { loadExpenseCategories, mergeByCategoryLabel, expenseCategoryLabel } = require('../../lib/expenseCategories');
 const { paymentEgpSql } = require('../../lib/paymentEgp');
+const { WAITING_PAYMENT_SQL } = require('../../lib/waitingReview');
 const { collectedMoney } = require('../../lib/collectedMoney');
 const { sqlCairoWall } = require('../../lib/dates');
 const {
@@ -207,7 +208,7 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     );
     const [[pendingReviews]] = await pool.query(
       // A waiting payment of no amount (a reconciliation stub) cannot be confirmed and is in no review list: it is not counted as waiting (14 Nov 2026).
-      `SELECT COUNT(*) AS n FROM payments WHERE tenant_id=? AND status='pending' AND amount > 0 AND deleted_at IS NULL${paymentScopeSql}`,
+      `SELECT COUNT(*) AS n FROM payments p WHERE p.tenant_id=? AND ${WAITING_PAYMENT_SQL('p')}${paymentScopeSql}`,
       scope.branchId ? [req.tenantId, scope.branchId] : [req.tenantId]
     );
     // Any unpaid instalment whose date has passed — not the one at index

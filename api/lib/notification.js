@@ -79,4 +79,19 @@ async function createNotification(type, title, message, data = {}, tenantId = DE
   }
 }
 
-module.exports = { coalesceNotification, createNotification, insertNotification, ensureNotificationsTable };
+/**
+ * The «waiting for review» notifications of a payment once it is decided (4 Dec 2026: 361 «⏳ … مستنية مراجعتك» and 163 «⏰ … أكتر من 24 ساعة» sat unread on
+ * the management bell for payments long confirmed or refused, and buried the ones still waiting). Marked read for everyone: there is nothing left to do on them.
+ */
+const WAITING_TITLES = ['⏳ دفعة من التحصيل مستنية مراجعتك', '⏰ دفعة مستنية مراجعة أكتر من 24 ساعة'];
+async function settleWaitingNotifications(db, { tenantId, paymentId }) {
+  if (!paymentId) return 0;
+  const [result] = await db.query(
+    `UPDATE notifications SET read_at = NOW()
+      WHERE tenant_id = ? AND type = 'payment' AND read_at IS NULL AND title IN (?, ?)
+        AND created_at >= NOW() - INTERVAL 90 DAY AND JSON_UNQUOTE(JSON_EXTRACT(data_json, '$.paymentId')) = ?`,
+    [tenantId, ...WAITING_TITLES, String(paymentId)]);
+  return result?.affectedRows || 0;
+}
+
+module.exports = { WAITING_TITLES, coalesceNotification, createNotification, insertNotification, ensureNotificationsTable, settleWaitingNotifications };

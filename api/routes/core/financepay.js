@@ -5,6 +5,7 @@ const express = require('express');
 const { periodBounds, refuseBranchManagers } = require('../../lib/branchBooks');
 const router = express.Router();
 const logger = require('../../lib/logger');
+const { settleWaitingNotifications } = require('../../lib/notification');
 const { pool } = require('../../lib/db');
 const { isItemPaymentType } = require('../../lib/agreedPrice');
 const { queuePaymentReceipt } = require('../../lib/paymentReceipt');
@@ -296,6 +297,8 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
     await logPaymentAudit(id, 'update', oldStatus, status, payment.amount, payment.subscriber_id, actor, tenantId, conn, true);
     await conn.commit();
     transactionStarted = false;
+    // Decided: its «waiting for review» notifications leave everyone's bell (lib/notification.js).
+    if (status !== 'pending') settleWaitingNotifications(pool, { tenantId, paymentId: id }).catch(error => logger.warn('[payment-status] settle notifications', error.message));
 
     if (becomingPaid && payment.subscriber_id) {
       // Recorded pending and approved now: the client heard nothing before, and neither did whoever took it.

@@ -1,5 +1,7 @@
 'use strict';
 
+const { WAITING_PAYMENT_SQL } = require('./waitingReview');
+
 // «محتاج منك تقرير زيه لفريق الاونلاين ولفريق خدمه العملاء ولفريق الدقي …
 // زي خدمه العملاء مطلوب المكالمات ومطلوب نعرف حل كام مشكله عمل كام شهاده عمل
 // كام تقيير راجع كام عميل … تقارير تقييس كل حاجة».
@@ -114,7 +116,7 @@ async function buildOnlineTeamReport({ tenantId, from, to, today }, db = pool) {
     `SELECT COALESCE(NULLIF(p.staff_id,''), sub.assigned_cs_id) AS rep, COUNT(*) AS n
        FROM payments p
        LEFT JOIN subscribers sub ON sub.id=p.subscriber_id AND sub.tenant_id=p.tenant_id
-      WHERE p.tenant_id=? AND p.deleted_at IS NULL AND p.status='pending'
+      WHERE p.tenant_id=? AND ${WAITING_PAYMENT_SQL('p')}
       GROUP BY rep`,
     [tenantId]
   );

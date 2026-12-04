@@ -1,4 +1,6 @@
 'use strict';
+
+const { canonicalChannel } = require('../lib/paymentChannels');
 const { hideRevenueFromSupport } = require('../lib/supportRevenue');
 
 // GET /api/admin/orders/page — «الطلبات والمدفوعات», one page at a time, filtered and counted in the database (6 Nov 2026).
@@ -283,7 +285,8 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
       tab, page, pageSize, rows, total: counts[tab], totals, counts,
       stats: { total: stats.total, paid: stats.paid, pending: stats.pending, failed: stats.failed, refunded: stats.refunded, revenue: stats.revenue, today: daily[daily.length - 1], daily, month },
       // 19 Nov 2026: the branches this account may pick (all of them for an account that sees the whole institute; none for a branch's own).
-      facets: { staff: staffNames, methods: methodNames, branches: resolveFinancialScope(req, { allowAssigned: true }).kind === 'all' ? PICKABLE_BRANCHES : [] },
+      // Every stored spelling with the one box it names (lib/paymentChannels.js, 4 Dec 2026): «فودفوان كاس 1010» and «فودافون كاش 1010» are one choice in the filter.
+      facets: { staff: staffNames, methods: methodNames, methodChannels: Object.fromEntries(methodNames.map(raw => [raw, String(raw).toUpperCase() === 'MANUAL' ? 'غير محدد' : canonicalChannel(raw)])), branches: resolveFinancialScope(req, { allowAssigned: true }).kind === 'all' ? PICKABLE_BRANCHES : [] },
     });
   } catch (error) {
     if (error?.status) return res.status(error.status).json({ error: error.message, code: error.code });
@@ -308,7 +311,7 @@ function emptyAnswer() {
   return {
     tab: 'review', page: 0, pageSize: 50, rows: [], total: 0, totals: zero, counts: { review: 0, accepted: 0, failed: 0 },
     stats: { total: 0, paid: 0, pending: 0, failed: 0, refunded: 0, revenue: zero, today: { day: cairoToday(), ...zero }, daily: [], month: zero },
-    facets: { staff: [], methods: [], branches: [] },
+    facets: { staff: [], methods: [], methodChannels: {}, branches: [] },
   };
 }
 

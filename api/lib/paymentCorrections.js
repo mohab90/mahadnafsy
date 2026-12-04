@@ -29,7 +29,7 @@ const { assertBranchCurrency } = require('./branchCurrency');
  * corrects the receipts of its own box («الايصالات بتاعت الخزنة الدقى … لو فى كورس مرفوع مكان كورس او قيمة الفلوس هاتتعدل»), a Dokki payment only (canCorrectBranchPayment).
  */
 const { pool } = require('./db');
-const { insertNotification } = require('./notification');
+const { insertNotification, settleWaitingNotifications } = require('./notification');
 const { postJournalEntry, logPaymentAudit, logFinancialAudit } = require('./finance');
 const { assertWritable, closedPeriodFor } = require('./periodLock');
 const { itemRemaining, planFollowsMoney } = require('./planFollowsMoney');
@@ -119,6 +119,8 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
             branch, branch_id, date, receipt_no, certificate_request_id, source
        FROM payments WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`, [paymentId, tenantId]);
   if (!pay) throw refuse(404, 'الدفعة مش موجودة أو اتمسحت قبل كده', 'NOT_FOUND');
+  // Gone: its «waiting for review» notifications go with it, in the same transaction (lib/notification.js).
+  await settleWaitingNotifications(conn, { tenantId, paymentId });
   // A refund's own row (lib/refunds.js insertRefundRow): voided alone, the refund record and its request stayed granted and the payment it came from could
   // never be voided again (HAS_REFUND) — 2 Dec 2026 live test. Money that left the box is not taken back by deleting its line.
   if (String(pay.source || '') === 'refund' || Number(pay.amount) < 0) {

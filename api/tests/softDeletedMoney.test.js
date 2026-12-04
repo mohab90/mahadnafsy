@@ -112,6 +112,8 @@ function scan() {
         ? new RegExp('\\b' + a + '\\.deleted_at\\s+IS\\s+NULL', 'i').test(sql)
         : /\bdeleted_at\s+IS\s+NULL/i.test(sql);
       if (guarded) continue;
+      // lib/waitingReview.js WAITING_PAYMENT_SQL carries the guard (pinned in oneWaitingNumberNotificationsAndMethods4Dec.test.js).
+      if (/\$\{WAITING_PAYMENT_SQL\(/.test(sql)) continue;
       // The WHERE is built in JS. Nothing here can tell whether the fragment
       // carries the guard, so the fragment's own initialiser is pinned instead
       // (see 'the interpolated WHERE fragments carry the guard themselves').

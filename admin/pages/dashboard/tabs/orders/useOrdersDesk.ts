@@ -7,7 +7,7 @@ import { cairoDateOnly, cairoDaysAgo } from '../../../../../shared/cairoDate';
 import { normalizeOrders } from '../../../../context/site-data-hooks/normalizeOrders';
 import type { OrderItem, PaymentItemType } from '../../../../types';
 import { paymentTypeLabels } from '../financial/financialTabUtils';
-import { filterOrders, sameMethod, type OrdersFilters, type OrdersKpi, type ReviewTab } from './ordersDeskMath';
+import { filterOrders, type OrdersFilters, type OrdersKpi, type ReviewTab } from './ordersDeskMath';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 
 export const ORDERS_PAGE_SIZE = 100;
@@ -95,13 +95,15 @@ export function useOrdersDesk(options: {
   const [version, setVersion] = useState(0);
   const [search, setSearch] = useState(filters.search.trim());
   const methodsInUse = data?.facets.methods;
+  // The box each stored spelling names, as the server merges them (lib/paymentChannels.js); an older answer without it falls back to the label.
+  const channelOf = useCallback((raw: string) => data?.facets.methodChannels?.[raw] || paymentMethodLabel(raw), [data?.facets.methodChannels]);
 
   useEffect(() => { const timer = setTimeout(() => setSearch(filters.search.trim()), 350); return () => clearTimeout(timer); }, [filters.search]);
 
   // The stored spellings of the chosen method, worked out here where the vocabulary lives (shared/paymentMethods.ts) from the ones in use.
   const methodsParam = useMemo(
-    () => (filters.method === 'all' ? null : (methodsInUse || []).filter(raw => paymentMethodLabel(raw) === filters.method || sameMethod(raw, filters.method)).join(SPELLING_SEPARATOR)),
-    [filters.method, methodsInUse],
+    () => (filters.method === 'all' ? null : (methodsInUse || []).filter(raw => channelOf(raw) === filters.method).join(SPELLING_SEPARATOR)),
+    [filters.method, methodsInUse, channelOf],
   );
   const query = useCallback((extra: Record<string, string>): URLSearchParams => {
     const params = new URLSearchParams({ tab: activeTab, ...extra });
@@ -228,7 +230,7 @@ export function useOrdersDesk(options: {
     totalEgp: data ? egp(data.totals) : 0,
     counts: data?.counts ?? { review: 0, accepted: 0, failed: 0 },
     kpi, staffNames: data?.facets.staff ?? [],
-    methodOptions: [...new Set((methodsInUse || []).map(raw => paymentMethodLabel(raw)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')),
+    methodOptions: [...new Set((methodsInUse || []).map(channelOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')),
     branchOptions: fixedBranch ? [] : (data?.facets.branches ?? []), pickedBranch, setPickedBranch,
     page, pageCount: Math.max(1, Math.ceil((data?.total ?? 0) / ORDERS_PAGE_SIZE)), setPage, loading, reload, fetchAll, linkCandidates,
   };

@@ -1,5 +1,7 @@
 'use strict';
 
+const { WAITING_PAYMENT_SQL, waitingReview, waitingReviewText } = require('./waitingReview');
+
 /**
  * «صفحة الإدارة»: one page for the owner and the managers (16 Nov 2026) that replaces «نظرة عامة», «تقارير الإدارة», «لوحة KPI» and «مين فاتح السيستم دلوقتي».
  * It is answered in sections — money, sales, collection, dokki, certificates, hr, live, alerts — each its own aggregate over indexed columns, so the page fills in as
@@ -287,7 +289,8 @@ async function finance(tenantId, r, branches) {
   const [[byMethod], [byType], [[waiting]], [[refunds]], [[unposted]], listed] = await Promise.all([
     pool.query(`SELECT p.payment_method AS method, SUM(${paymentEgpSql('p')}) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY p.payment_method`, [tenantId, curFrom, curTo, ...pay.params]),
     pool.query(`SELECT COALESCE(p.payment_type, 'OTHER') AS type, SUM(${paymentEgpSql('p')}) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY 1 ORDER BY egp DESC`, [tenantId, curFrom, curTo, ...pay.params]),
-    pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp FROM payments p WHERE p.tenant_id = ? AND p.status = 'pending' AND p.deleted_at IS NULL${pay.sql}`, [tenantId, ...pay.params]),
+    // A desk payment waiting, as every board counts it (lib/waitingReview.js).
+    pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp FROM payments p WHERE p.tenant_id = ? AND ${WAITING_PAYMENT_SQL('p')}${pay.sql}`, [tenantId, ...pay.params]),
     pool.query("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS egp FROM refund_requests WHERE tenant_id = ? AND status = 'PENDING' AND deleted_at IS NULL", [tenantId]),
     pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql}
         AND NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.tenant_id = p.tenant_id AND je.ref_type = 'payment' AND je.ref_id = p.id)`, [tenantId, curFrom, curTo, ...pay.params]),
@@ -388,8 +391,9 @@ async function live(tenantId) {
 async function alerts(tenantId, r) {
   const { alertsOf } = require('./overviewBoard');
   const board = await stale(`mgmt-hub-alerts:${tenantId}:${r.today}`, 60 * 1000, () => alertsOf(tenantId, r.today, { canSeeMonitor: false }));
-  const [[[pendingPayments]], [[tickets]], [[refunds]]] = await Promise.all([
-    pool.query("SELECT COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'pending' AND p.deleted_at IS NULL", [tenantId]),
+  // The same number as the orders page's review tab: desk payments, the site's orders and new clients' requests waiting (lib/waitingReview.js).
+  const [waiting, [[tickets]], [[refunds]]] = await Promise.all([
+    waitingReview(pool, { tenantId }),
     pool.query("SELECT COUNT(*) AS n FROM support_tickets WHERE tenant_id = ? AND status IN ('open', 'in_progress')", [tenantId]),
     pool.query("SELECT COUNT(*) AS n FROM refund_requests WHERE tenant_id = ? AND status = 'PENDING' AND deleted_at IS NULL", [tenantId]),
   ]);
@@ -399,8 +403,7 @@ async function alerts(tenantId, r) {
   if (late.count) add('overdue', 'red', `${late.count.toLocaleString('en-US')} قسط متأخر عند ${late.clients.toLocaleString('en-US')} عميل`, '/dashboard/financial/outstanding');
   if (board.collection.belowTarget) add('pace', 'amber', `التحصيل ${board.collection.pctOfPace}% من المفروض يكون لحد النهارده`, '/dashboard/financial/statement');
   if (board.leadsWithoutFollowUp.count) add('followups', 'amber', `${board.leadsWithoutFollowUp.count.toLocaleString('en-US')} ليد مفتوح من غير موعد متابعة`, '/dashboard/leads');
-  const pending = num(pendingPayments.n);
-  if (pending) add('payments', 'amber', `${pending.toLocaleString('en-US')} دفعة مستنية مراجعة`, '/dashboard/orders');
+  if (waiting.total) add('payments', 'amber', waitingReviewText(waiting), '/dashboard/orders');
   if (num(refunds.n)) add('refunds', 'rose', `${num(refunds.n)} طلب استرداد مستني قرار`, '/dashboard/refund_requests');
   if (num(tickets.n)) add('tickets', 'sky', `${num(tickets.n).toLocaleString('en-US')} تذكرة دعم مفتوحة`, '/dashboard/customer_inbox');
   return { items, collectionPace: board.collection };

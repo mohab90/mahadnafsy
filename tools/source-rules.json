@@ -17434,7 +17434,7 @@
    {
     "file": "admin/pages/dashboard/tabs/orders/useOrdersDesk.ts",
     "must": {
-     "source": "sameMethod\\(raw, filters\\.method\\)",
+     "source": "filter\\(raw => channelOf\\(raw\\) === filters\\.method\\)",
      "flags": ""
     }
    }

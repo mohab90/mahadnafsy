@@ -1229,7 +1229,9 @@ async function recordSubscriberPayment(req, res) {
     }
     // Notify admins of new payment
     if (isPaid) {
-      createNotification('payment', '💰 دفعة جديدة', `${subRow.name || 'عميل'} — ${payment.amount} ${payment.currency || 'EGP'}${req.staffRecord?.name ? ` · سجّلها ${req.staffRecord.name}` : ''}`, { subscriberId: subscriber_id, paymentId: id, amount: payment.amount }, req.tenantId).catch(() => {});
+      createNotification('payment', '💰 دفعة جديدة', `${subRow.name || 'عميل'} — ${payment.amount} ${payment.currency || 'EGP'}${req.staffRecord?.name ? ` · سجّلها ${req.staffRecord.name}` : ''}`, { subscriberId: subscriber_id, paymentId: id, amount: payment.amount }, req.tenantId, null,
+        // One line an hour with how many, not one per payment (4 Dec 2026: 241 a month on the management bell, read by nobody).
+        { coalesceMinutes: 60, summarize: count => `${count} دفعة جديدة اتسجلت في الساعة دي — آخرها ${subRow.name || 'عميل'}` }).catch(() => {});
       // Send receipt email to subscriber
       if (subRow.email) {
         let courseLabel = '';
