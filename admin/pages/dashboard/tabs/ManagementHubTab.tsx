@@ -32,7 +32,7 @@ export type Money = {
 };
 type Sales = {
   leads: { total: number; previous: number; change: Change; converted: number; conversionRate: number };
-  bookings: { total: number; previous: number; change: Change; perLead: number };
+  bookings: { total: number; previous: number; change: Change };
   leadsByDay: { key: string; leads: number }[];
   sources: { source: string; leads: number; converted: number; rate: number }[];
   team: { totals: { bookings: number; installments: number; moneyEgp: number; calls: number; followUpsOverdue: number };
@@ -229,7 +229,7 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
         <Kpi label="الداخل (تحصيل)" value={m ? egp(m.revenue.total) : '…'} change={m?.revenue.change} sub={m ? `كورسات ${short(m.revenue.course)} · شهادات ${short(m.revenue.certificates)}${m.revenue.other ? ` · أخرى ${short(m.revenue.other)}` : ''}` : undefined} tone="text-emerald-700" onClick={() => go('/dashboard/financial/statement')} />
         <Kpi label="المصروفات" value={m ? egp(m.expenses.total) : '…'} change={m?.expenses.change} goodWhenUp={false} tone="text-rose-700" onClick={() => go('/dashboard/financial/expenses')} />
         <Kpi label="الصافي" value={m ? egp(m.net.total) : '…'} change={m?.net.change} tone={m && m.net.total < 0 ? 'text-red-600' : 'text-gray-900'} onClick={() => go('/dashboard/financial/pl')} />
-        <Kpi label="حجوزات جديدة" value={s ? num(s.bookings.total) : '…'} change={s?.bookings.change} sub={s ? `= ${s.bookings.perLead}% من عدد الليدز الجديدة (منها حجوزات من ليدز أقدم)` : undefined} />
+        <Kpi label="حجوزات جديدة" value={s ? num(s.bookings.total) : '…'} change={s?.bookings.change} sub="أول دفعة لكورس في الفترة — من ليدز الفترة وليدز أقدم" />
         <Kpi label="ليدز جديدة" value={s ? num(s.leads.total) : '…'} change={s?.leads.change} onClick={() => go('/dashboard/leads')} />
         <Kpi label="تحويل ليدز الفترة" value={s ? `${s.leads.conversionRate}%` : '…'} sub={s ? `${num(s.leads.converted)} من ليدز الفترة دفعوا واتأكدت دفعتهم` : undefined} tone="text-indigo-700" />
       </div>

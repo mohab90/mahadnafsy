@@ -214,7 +214,7 @@ async function sales(tenantId, r, branches) {
   const salesTeam = report.teams.sales;
   return {
     leads: { total: newLeads, previous: num(leads.prev), change: pct(newLeads, num(leads.prev)), converted, conversionRate: newLeads ? Math.round((converted / newLeads) * 1000) / 10 : 0 },
-    bookings: { total: num(bookings.cur), previous: num(bookings.prev), change: pct(num(bookings.cur), num(bookings.prev)), perLead: newLeads ? Math.round((num(bookings.cur) / newLeads) * 1000) / 10 : 0 },
+    bookings: { total: num(bookings.cur), previous: num(bookings.prev), change: pct(num(bookings.cur), num(bookings.prev)) },
     leadsByDay: days,
     sources: mergeSources(sources),
     team: {
@@ -456,20 +456,27 @@ async function company(tenantId, r, branches) {
   const person = (row, fields) => ({ id: row.id, name: row.name, leadsReceived: null, contacts: null, bookings: null, installments: null, collectedEgp: null, detail: null, ...fields });
   const built = {
     sales: report.teams.sales.reps.map(row => person(row, { leadsReceived: num(row.newLeads), contacts: num(row.contacts), bookings: num(row.bookings), installments: num(row.installments), collectedEgp: round(row.moneyEgp), detail: num(row.followUpsOverdue) ? `${num(row.followUpsOverdue)} متابعة متأخرة` : null })),
-    collection: report.teams.online.rows.map(row => person(row, { leadsReceived: num(row.received), contacts: num(row.calls) + num(row.whatsapp) + num(row.followUps), bookings: Math.max(0, num(row.payments) - num(row.installments)), installments: num(row.installments), collectedEgp: round(row.collectedEgp), detail: num(row.pendingReview) ? `${num(row.pendingReview)} دفعة مستنية مراجعة` : null })),
+    // 4 Dec 2026, the evaluation: «13 + 16 + 3 ≠ 18». A booking is the seller's (lib/teamDailyReport.js); the officer who recorded the payment booked nothing, so
+    // the collection desk shows no bookings column of its own — the same payment counted twice made the departments add up to more than the company booked.
+    collection: report.teams.online.rows.map(row => person(row, { leadsReceived: num(row.received), contacts: num(row.calls) + num(row.whatsapp) + num(row.followUps), installments: num(row.installments), collectedEgp: round(row.collectedEgp), detail: num(row.pendingReview) ? `${num(row.pendingReview)} دفعة مستنية مراجعة` : null })),
     support: report.teams.support.rows.map(row => person(row, { contacts: num(row.calls) + num(row.whatsapp) + num(row.replies), detail: `حلّ ${num(row.problemsResolved)} مشكلة` })),
     dokki: report.teams.daqqi.rows.map(row => person(row, { leadsReceived: num(row.leadsReceived), contacts: num(row.calls) + num(row.whatsapp), bookings: num(row.bookings), installments: num(row.installments), collectedEgp: round(row.moneyEgp) })),
     tagamoa: report.teams.tagamoa.rows.map(row => person(row, { leadsReceived: num(row.leadsReceived), contacts: num(row.calls) + num(row.whatsapp), bookings: num(row.bookings), installments: num(row.installments), collectedEgp: round(row.moneyEgp) })),
   };
+  // Bookings and money of clients with no seller of the team: one line of their own, so the sales group adds up to the headline «حجوزات جديدة».
+  const loose = report.teams.sales.unattributed;
+  if (loose && (num(loose.bookings) || num(loose.installments) || num(loose.moneyEgp))) {
+    built.sales.push(person({ id: 'unattributed', name: 'من غير سيلز مسؤول' }, { bookings: num(loose.bookings), installments: num(loose.installments), collectedEgp: round(loose.moneyEgp), detail: 'عملاء ملهمش سيلز في الفريق' }));
+  }
   const wanted = group => (group.branch ? !off.has(group.branch) && (!branches || branches.includes(group.branch)) : !branches || branches.some(key => DEPARTMENTS.online.includes(key)));
   const groups = COMPANY_GROUPS.filter(wanted).map(group => {
-    const people = built[group.key].sort((a, b) => num(b.collectedEgp) - num(a.collectedEgp) || num(b.contacts) - num(a.contacts));
+    const people = built[group.key].sort((a, b) => (a.id === 'unattributed') - (b.id === 'unattributed') || num(b.collectedEgp) - num(a.collectedEgp) || num(b.contacts) - num(a.contacts));
     return {
       key: group.key, label: group.label, people,
       totals: { leadsReceived: sumOrNull(people, 'leadsReceived'), contacts: sumOrNull(people, 'contacts'), bookings: sumOrNull(people, 'bookings'), installments: sumOrNull(people, 'installments'), collectedEgp: sumOrNull(people, 'collectedEgp') },
     };
   });
-  return { from: r.from, to: r.to, groups, note: 'الأرقام من تقارير الأقسام نفسها. فلتر الفرع بيأثر على الأقسام اللي بتظهر بس.' };
+  return { from: r.from, to: r.to, groups, note: 'الأرقام من تقارير الأقسام نفسها. الحجز بيتحسب للسيلز صاحب العميل، فمجموع حجوزات السيلز هو «حجوزات جديدة» اللي فوق؛ التحصيل بيتحسبله اللي حصّله مش حجوزات. فلتر الفرع بيأثر على الأقسام اللي بتظهر بس.' };
 }
 
 // ── late: the 28-day rule — every client whose instalment is not paid within 28 days of the last payment (or of the plan's start) ────────────────────────

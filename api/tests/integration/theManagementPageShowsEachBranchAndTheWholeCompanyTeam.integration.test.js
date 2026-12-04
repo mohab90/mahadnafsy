@@ -80,7 +80,13 @@ test('«الشركة كلها»: every person of every department, grouped, with
   const agent = group('support').people[0];
   assert.equal(agent.name, 'دعم');
   assert.equal(agent.bookings, null, 'a figure the department does not have is «—», not a zero');
-  assert.equal(group('sales').totals.collectedEgp, 1500);
+  // 4 Dec 2026, «13 + 16 + 3 ≠ 18»: a booking is the seller's; the officer who recorded a payment booked nothing, and a client with no seller of the team is a line of its own.
+  assert.equal(officer.bookings, null);
+  const sales = await hub.buildSection('sales', { tenantId: T, query: QUERY });
+  assert.equal(group('sales').totals.bookings, sales.bookings.total, 'the sales group adds up to the headline «حجوزات جديدة»');
+  const loose = group('sales').people.at(-1);
+  assert.deepEqual([loose.id, loose.bookings], ['unattributed', 1], 'the Dokki booking with no seller, listed last');
+  assert.equal(group('sales').totals.collectedEgp, 1500 + loose.collectedEgp);
 });
 
 test('«تفاصيل الفروع»: Online and Dokki apart — sales, collection, rotation, certificates — and a branch switched off is not offered', { skip }, async () => {

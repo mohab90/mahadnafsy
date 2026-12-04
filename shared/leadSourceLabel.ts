@@ -8,7 +8,7 @@ export const LEAD_SOURCE_NAMES: Record<string, string> = {
   ai_chat: 'شات الـAI', checkout_intent: 'دخل صفحة الدفع ولم يكمل', messenger_inbound: 'ماسنجر (رسالة واردة)', instagram_inbound: 'إنستغرام (رسالة واردة)', whatsapp_reply: 'واتساب (رد)', lead_import: 'استيراد ليدز', csv: 'استيراد CSV', google_sheet: 'جدول Google Sheet', login: 'تسجيل دخول', other: 'أخرى',
 };
 const ALIAS: Record<string, string> = {
-  'شات الai': 'ai_chat', 'استيراد csv': 'csv', 'google sheet': 'google_sheet', 'جدول google sheet': 'google_sheet', 'تسجيل دخول': 'login', 'توصيه': 'referral', 'توصية': 'referral',
+  chatbot: 'ai_chat', 'شات الai': 'ai_chat', 'استيراد csv': 'csv', 'google sheet': 'google_sheet', 'جدول google sheet': 'google_sheet', 'تسجيل دخول': 'login', 'توصيه': 'referral', 'توصية': 'referral',
   'الموقع': 'website', 'واتساب': 'whatsapp', 'فيسبوك': 'facebook', 'انستغرام': 'instagram', 'إنستغرام': 'instagram', 'جوجل': 'google', 'اخري': 'other', 'أخرى': 'other',
 };
 
@@ -24,11 +24,17 @@ function sourceCode(raw: string | null | undefined): string | null {
   return null;
 }
 
-/** The Arabic name of a source; Arabic text stays as typed, a Latin code nobody mapped reads «أخرى». */
+// Arabic text that spells one of these names once the article, hamza, ya and ta marbuta are put on one footing is that name (api/lib/leadSourceLabels.js the same).
+const ARABIC_NAMES = ['الصحة النفسية', 'عرض 24 ساعة'];
+const foldArabic = (text: string) => String(text).trim().replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  .split(/\s+/).map(word => (word.length > 3 && word.startsWith('ال') ? word.slice(2) : word)).join(' ');
+const ARABIC_BY_FOLD = new Map(ARABIC_NAMES.map(name => [foldArabic(name), name]));
+
+/** The Arabic name of a source; Arabic text stays as typed (or the one of ARABIC_NAMES it spells), a Latin code nobody mapped reads «أخرى». */
 export function leadSourceLabel(raw: string | null | undefined): string {
   const code = sourceCode(raw);
   if (code) return LEAD_SOURCE_NAMES[code];
-  return /[\u0600-\u06FF]/.test(String(raw)) ? String(raw).trim() : LEAD_SOURCE_NAMES.other;
+  return /[\u0600-\u06FF]/.test(String(raw)) ? (ARABIC_BY_FOLD.get(foldArabic(String(raw))) || String(raw).trim()) : LEAD_SOURCE_NAMES.other;
 }
 
 /** The Arabic name of a source the system knows (a code, or the CRM's own name for one), null for free text nobody mapped. */
