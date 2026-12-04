@@ -24,7 +24,7 @@ const { CONVERTED_SQL } = require('./leadStatuses');
 const { buildManagementReport } = require('./managementReport');
 const { buildDokkiReport, rotationFor } = require('./dokkiReports');
 const { disabledBranchKeys } = require('./enabledBranches');
-const { lateInstalmentFigures } = require('./installmentLate');
+const { LATE_DAYS, lateClients: lateClientsOf, lateFigures } = require('./unpaidClients');
 const { listPresence, statusOf } = require('./staffPresence');
 const { leadSourceLabel } = require('./leadSourceLabels');
 const { listOnlineUsers } = require('./onlineUsers');
@@ -227,43 +227,22 @@ async function sales(tenantId, r, branches) {
 }
 
 // ── collection: what fell due in the period, who is late, how late ───────────────────────────────────────────────────────────────────────────────────
-const AGING = [['d7', 'لحد أسبوع'], ['d30', '8–30 يوم'], ['d60', '31–60 يوم'], ['older', 'أكتر من 60 يوم']];
-/**
- * Every client's overdue instalments in one pass over the instalments (count and amount per age band, the oldest day, the client's branch), held with the backlogs. The department
- * boards, the branch filter and the whole company each asked the instalments for their own sums — twelve passes over 120,000 rows, 1.1-1.7 s each on the lab; every one of them is
- * a filter and a sum over these rows now, so the instalments are read once (1.2 s) and the sums cost nothing.
- */
-function overdueByClient(tenantId, today) {
-  return stale(`mgmt-hub-overdue-clients:${tenantId}:${today}`, 5 * 60 * 1000, async () => {
-    const age = (sql, from, to) => `SUM(CASE WHEN DATEDIFF(?, e.due_date) > ${from} AND DATEDIFF(?, e.due_date) <= ${to} THEN ${sql} ELSE 0 END)`;
-    const bands = [[0, 7], [7, 30], [30, 60], [60, 100000]];
-    const [rows] = await pool.query(
-      `SELECT g.*, s.branch FROM (
-          SELECT e.subscriber_id AS id, MIN(e.due_date) AS oldest, SUM(e.amount) AS amount, COUNT(*) AS n,
-                 ${bands.map(([from, to], i) => `${age('1', from, to)} AS n${i}, ${age('e.amount', from, to)} AS a${i}`).join(', ')}
-            FROM installment_entries e WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ? GROUP BY e.subscriber_id) g
-          LEFT JOIN subscribers s ON s.id = g.id AND s.tenant_id = ?`,
-      [...bands.flatMap(() => [today, today, today, today]), tenantId, today, tenantId]);
-    return rows;
-  });
-}
+// «المتأخرين صفر في كل مكان» (4 Dec 2026 evaluation): late is the clients who owe and have not paid for LATE_DAYS (lib/unpaidClients.js), banded by how long, in clients.
+const AGING = [['d60', `${LATE_DAYS + 1}–60 يوم`, 60], ['d90', '61–90 يوم', 90], ['d180', '3–6 شهور', 180], ['older', 'أكتر من 6 شهور', Infinity]];
+const lateClients = (tenantId, today) => lateClientsOf(pool, { tenantId, today });
 
 async function collection(tenantId, r, branches) {
   const today = r.today;
   const wanted = branches ? new Set(branches) : null;
   const backlog = async () => {
-    const rows = (await overdueByClient(tenantId, today)).filter(row => !wanted || wanted.has(row.branch || 'OTHER'));
-    const total = rows.reduce((sum, row) => ({ n: sum.n + num(row.n), amount: sum.amount + num(row.amount) }), { n: 0, amount: 0 });
-    const top = rows.slice().sort((a, b) => num(b.amount) - num(a.amount)).slice(0, 8);
-    let names = new Map();
-    if (top.length) {
-      const [people] = await pool.query('SELECT id, name, client_code, phone FROM subscribers WHERE tenant_id = ? AND id IN (?)', [tenantId, top.map(row => row.id)]);
-      names = new Map(people.map(row => [row.id, row]));
-    }
+    const rows = (await lateClients(tenantId, today)).filter(row => !wanted || wanted.has(row.branch || 'OTHER'));
+    const egpOf = list => round(list.reduce((sum, row) => sum + num(row.outstanding), 0));
+    const bandOf = row => AGING.findIndex(([, , upTo]) => num(row.sinceDays) <= upTo);
+    const top = rows.slice().sort((a, b) => num(b.outstanding) - num(a.outstanding)).slice(0, 8);
     return {
-      overdue: { count: total.n, clients: rows.length, egp: round(total.amount) },
-      aging: AGING.map(([key, label], i) => ({ key, label, count: rows.reduce((sum, row) => sum + num(row[`n${i}`]), 0), egp: round(rows.reduce((sum, row) => sum + num(row[`a${i}`]), 0)) })),
-      topLate: top.map(row => ({ id: row.id, name: names.get(row.id)?.name || '—', code: names.get(row.id)?.client_code || null, entries: num(row.n), egp: round(row.amount), oldest: row.oldest instanceof Date ? row.oldest.toISOString().slice(0, 10) : String(row.oldest || '').slice(0, 10) })),
+      overdue: { count: rows.length, clients: rows.length, egp: egpOf(rows), days: LATE_DAYS },
+      aging: AGING.map(([key, label], i) => { const band = rows.filter(row => bandOf(row) === i); return { key, label, count: band.length, egp: egpOf(band) }; }),
+      topLate: top.map(row => ({ id: row.id, name: row.name || '—', code: row.code || null, entries: num(row.sinceDays), egp: round(row.outstanding), oldest: row.lastPaid || '' })),
     };
   };
   // What fell due in the period: the instalments are summed per client first and only those clients meet their branch.
@@ -399,8 +378,8 @@ async function alerts(tenantId, r) {
   ]);
   const items = [];
   const add = (key, tone, text, to) => items.push({ key, tone, text, to });
-  const late = board.overdueInstallments;
-  if (late.count) add('overdue', 'red', `${late.count.toLocaleString('en-US')} قسط متأخر عند ${late.clients.toLocaleString('en-US')} عميل`, '/dashboard/financial/outstanding');
+  const late = await lateClients(tenantId, r.today);
+  if (late.length) add('overdue', 'red', `${late.length.toLocaleString('en-US')} عميل أونلاين عليهم فلوس ومدفعوش من أكتر من ${LATE_DAYS} يوم (${Math.round(late.reduce((sum, row) => sum + num(row.outstanding), 0)).toLocaleString('en-US')} ج)`, '/dashboard/financial/outstanding');
   if (board.collection.belowTarget) add('pace', 'amber', `التحصيل ${board.collection.pctOfPace}% من المفروض يكون لحد النهارده`, '/dashboard/financial/statement');
   if (board.leadsWithoutFollowUp.count) add('followups', 'amber', `${board.leadsWithoutFollowUp.count.toLocaleString('en-US')} ليد مفتوح من غير موعد متابعة`, '/dashboard/leads');
   if (waiting.total) add('payments', 'amber', waitingReviewText(waiting), '/dashboard/orders');
@@ -497,10 +476,9 @@ async function company(tenantId, r, branches) {
 // The list the page follows: who, what they owe, how many days late, when they last paid, who is responsible. Read as of today whatever the period is (a backlog), so it is
 // kept for a few minutes like the other backlogs.
 async function late(tenantId, r, branches) {
-  const { summary, rows } = await stale(`mgmt-hub-late28:${tenantId}:${r.today}:${(branches || ['all']).join(',')}`, 5 * 60 * 1000,
-    () => lateInstalmentFigures(pool, { tenantId, today: r.today, branches, limit: 100 }));
+  const { summary, rows } = lateFigures(await lateClients(tenantId, r.today), { branches, limit: 100, today: r.today });
   return {
-    count: summary.count, clients: summary.clients, byCurrency: summary.byCurrency, withoutOwner: summary.withoutOwner,
+    count: summary.count, clients: summary.clients, byCurrency: summary.byCurrency, withoutOwner: summary.withoutOwner, neverPaid: summary.neverPaid, days: LATE_DAYS,
     rows: rows.map(plan => ({ ...plan, branchLabel: BRANCHES[plan.branch] || BRANCHES.OTHER })),
   };
 }

@@ -7,7 +7,7 @@
  * One notification per person per day, refreshed if the count changes (a plan listed one by one would write thousands on the first day). The list itself is
  * «المتأخرين في الدفع» on the management page.
  */
-const { lateInstalmentSummary } = require('./installmentLate');
+const { lateClients, lateFigures, LATE_DAYS } = require('./unpaidClients');
 const { cairoToday } = require('./dates');
 const { uuidv4 } = require('./id');
 
@@ -27,21 +27,21 @@ async function writeDaily(db, { tenantId, recipientStaffId, today, message, data
     [uuidv4(), tenantId, recipientStaffId, TYPE, TITLE, message, json]);
 }
 
-/** Writes (or refreshes) today's notifications. Returns the number of late plans. */
+/** Writes (or refreshes) today's notifications. Returns the number of late clients. */
 async function alertLateInstalments(db, { tenantId, today = cairoToday() }) {
-  const summary = await lateInstalmentSummary(db, { tenantId, today });
+  const { summary } = lateFigures(await lateClients(db, { tenantId, today }), { today, limit: 0 });
   if (!summary.count) return 0;
   for (const owner of summary.owners) {
     await writeDaily(db, {
       tenantId, recipientStaffId: owner.ownerId, today,
-      message: `${n(owner.clients)} عميل من عملائك متأخر في القسط أكتر من 28 يوم من آخر دفعة — اضغط وشوف القايمة`,
+      message: `${n(owner.clients)} عميل من عملائك عليهم فلوس ومدفعوش من أكتر من ${LATE_DAYS} يوم — اضغط وشوف القايمة`,
       data: { count: owner.plans, clients: owner.clients, tab: 'management_hub' },
     });
   }
   const money = Object.entries(summary.byCurrency).map(([currency, value]) => `${n(value)} ${CURRENCY_AR[currency] || currency}`).join(' + ');
   await writeDaily(db, {
     tenantId, recipientStaffId: null, today,
-    message: `${n(summary.count)} قسط متأخر أكتر من 28 يوم من آخر دفعة (${money})${summary.withoutOwner ? ` — ${n(summary.withoutOwner)} منهم من غير مسؤول` : ''}`,
+    message: `${n(summary.count)} عميل أونلاين عليهم فلوس ومدفعوش من أكتر من ${LATE_DAYS} يوم (${money})${summary.withoutOwner ? ` — ${n(summary.withoutOwner)} منهم من غير مسؤول تحصيل` : ''}`,
     data: { count: summary.count, unassigned: summary.withoutOwner, tab: 'management_hub' },
   });
   return summary.count;

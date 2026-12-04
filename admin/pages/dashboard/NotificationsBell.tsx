@@ -41,7 +41,7 @@ const TYPES: Record<string, { label: string; icon: LucideIcon; tone: string; tab
   escalation_repeated: { label: 'متكررة', icon: Repeat, tone: 'text-white bg-violet-600', tab: 'customer_inbox', severity: 'repeated' },
   followup: { label: 'متابعاتي', icon: AlarmClock, tone: 'text-amber-700 bg-amber-100', severity: 'followup' },
   dokki_late: { label: 'متأخرين في الدقي', icon: AlertTriangle, tone: 'text-rose-700 bg-rose-100', tab: 'daqqi_reports', severity: 'important' },
-  installment_late: { label: 'أقساط متأخرة', icon: AlertTriangle, tone: 'text-rose-700 bg-rose-100', tab: 'management_hub', severity: 'important' },
+  installment_late: { label: 'متأخرين في الدفع', icon: AlertTriangle, tone: 'text-rose-700 bg-rose-100', tab: 'management_hub', severity: 'important' },
   followup_team: { label: 'متابعات الفريق', icon: AlarmClock, tone: 'text-amber-700 bg-amber-100', severity: 'followup' },
   payment: { label: 'مدفوعات', icon: Banknote, tone: 'text-emerald-600 bg-emerald-50', tab: 'financial' },
   refund: { label: 'استرداد', icon: RotateCcw, tone: 'text-rose-600 bg-rose-50', tab: 'refund_requests', severity: 'important' },

@@ -8,7 +8,7 @@ import { cairoDateLabel } from '../../../../../shared/cairoDate';
  * employee and management are also told every day (api/lib/installmentLateAlert.js).
  */
 export type LateInstalments = {
-  count: number; clients: number; withoutOwner: number; byCurrency: Record<string, number>;
+  count: number; clients: number; withoutOwner: number; neverPaid?: number; byCurrency: Record<string, number>;
   rows: { planId: string; subscriberId: string; name: string; code: string | null; phone: string | null; branchLabel: string; title: string | null; currency: string; amount: number; dueDate: string | null;
     lastPaymentDate: string | null; daysLate: number; ownerName: string | null }[];
 };
@@ -21,17 +21,17 @@ export default function LateInstalmentsCard({ late, loading, error, onOpen }: { 
     <Card title="المتأخرين في الدفع (28 يوم)" icon={<AlertTriangle size={16} className="text-red-600" />} loading={loading} error={error}>
       {late && (
         <>
-          <p className="mb-3 text-[11px] text-gray-500">العميل اللي معاه خطة أقساط لازم يدفع كل 28 يوم. القسط اللي ما اتدفعش خلال 28 يوم من آخر دفعة (أو من بداية الخطة) بيبقى متأخر، والمسؤول والإدارة بيوصلهم تنبيه كل يوم.</p>
+          <p className="mb-3 text-[11px] text-gray-500">عميل الأونلاين اللي عليه باقي لازم يدفع كل 28 يوم. لو عدّى 28 يوم من آخر دفعة (أو من تسجيله لو مدفعش) يبقى متأخر — نفس حساب «اللي عليهم فلوس» في كل الشاشات، ومسؤول التحصيل والإدارة بيوصلهم تنبيه كل يوم.</p>
           <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-            <Stat label="أقساط متأخرة" value={num(late.count)} tone="text-red-600" />
-            <Stat label="عملاء متأخرين" value={num(late.clients)} />
+            <Stat label="عملاء متأخرين" value={num(late.clients)} tone="text-red-600" />
+            <Stat label="لسه مادفعوش خالص" value={num(late.neverPaid ?? 0)} />
             <Stat label="المطلوب منهم" value={Object.entries(late.byCurrency).map(([currency, value]) => money(value, currency)).join(' + ') || '—'} tone="text-red-600" />
             <Stat label="من غير مسؤول" value={num(late.withoutOwner)} tone={late.withoutOwner ? 'text-amber-600' : undefined} />
           </div>
           <div className="overflow-x-auto" data-testid="late-instalments">
             <table className="w-full min-w-[640px] text-xs">
               <thead className="text-gray-500"><tr>
-                <th className="py-1.5 text-right">العميل</th><th className="text-right">المسؤول</th><th className="text-right">المبلغ</th><th className="text-right">أيام التأخير</th><th className="text-right">آخر دفعة</th><th className="text-right">الفرع</th>
+                <th className="py-1.5 text-right">العميل</th><th className="text-right">المسؤول</th><th className="text-right">عليه</th><th className="text-right">أيام التأخير</th><th className="text-right">آخر دفعة</th><th className="text-right">الفرع</th>
               </tr></thead>
               <tbody>
                 {late.rows.map(row => (
@@ -50,7 +50,7 @@ export default function LateInstalmentsCard({ late, loading, error, onOpen }: { 
               </tbody>
             </table>
           </div>
-          {late.count > late.rows.length && <p className="mt-2 text-[10px] text-gray-400">معروض أكتر {num(late.rows.length)} تأخير من {num(late.count)}.</p>}
+          {late.count > late.rows.length && <p className="mt-2 text-[10px] text-gray-400">معروض أقدم {num(late.rows.length)} من {num(late.count)} — القايمة كاملة في «الحسابات ← اللي عليهم فلوس».</p>}
         </>
       )}
     </Card>

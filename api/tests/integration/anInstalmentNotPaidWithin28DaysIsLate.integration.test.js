@@ -15,7 +15,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'integration-test-jwt-secret-
 const skip = !ENABLED && 'no DB_* configured';
 const T = 'tenant-late28-it';
 const TODAY = '2026-11-16';
-let pool; let late; let alert;
+let pool; let late;
 
 async function clean() {
   for (const table of ['notifications', 'installment_entries', 'installment_plans', 'subscribers', 'staff']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
@@ -40,7 +40,6 @@ before(async () => {
   if (!ENABLED) return;
   ({ pool } = require('../../lib/db'));
   late = require('../../lib/installmentLate');
-  alert = require('../../lib/installmentLateAlert');
   await clean();
   await pool.query("INSERT IGNORE INTO tenants (id, slug, name, status) VALUES (?, ?, 'IT', 'active')", [T, T]);
   await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES ('l28-cs', ?, 'تحصيل', 'cs@x.test', '0100', 'COLLECTION', 1, '2025-01-01')", [T]);
@@ -70,30 +69,8 @@ test('a plan is late from the 29th day after its last payment (or its start), an
   assert.equal(plans[0].planId, 'p-a', 'the most days late first');
 });
 
-test('the responsible employee and management are told once a day, with the count refreshed rather than repeated', { skip }, async () => {
-  assert.equal(await alert.alertLateInstalments(pool, { tenantId: T, today: TODAY }), 3);
-  await alert.alertLateInstalments(pool, { tenantId: T, today: TODAY });
-  const [rows] = await pool.query('SELECT recipient_staff_id, message FROM notifications WHERE tenant_id=? AND type=? ORDER BY recipient_staff_id', [T, alert.TYPE]);
-  assert.equal(rows.length, 2, 'one for the officer, one for management — not one per run');
-  const officer = rows.find(row => row.recipient_staff_id === 'l28-cs');
-  const management = rows.find(row => row.recipient_staff_id === null);
-  assert.match(officer.message, /1 عميل/);
-  assert.match(management.message, /3 قسط متأخر/);
-  assert.match(management.message, /2 منهم من غير مسؤول/);
-});
-
-test('the management page has the real late-payments list: amount, days late, last payment, owner — most days late first', { skip }, async () => {
-  const hub = require('../../lib/managementHub');
-  const section = await hub.buildSection('late', { tenantId: T, query: { range: 'month' } });
-  assert.equal(section.count, section.rows.length >= 3 ? section.count : -1);
-  const row = section.rows.find(item => item.planId === 'p-c');
-  assert.deepEqual([row.daysLate, row.lastPaymentDate, row.ownerName, row.amount, row.currency], [row.daysLate, '2026-10-10', 'تحصيل', 1003, 'EGP']);
-  assert.ok(row.daysLate >= 9, 'counted from the real today');
-  assert.deepEqual(section.rows.map(item => item.daysLate), section.rows.map(item => item.daysLate).sort((a, b) => b - a));
-  assert.equal(section.rows.find(item => item.planId === 'p-a').branchLabel, 'أونلاين محلي (مصر)');
-  assert.ok(section.byCurrency.EGP >= 1001 + 1003 + 1002);
-});
-
+// The management page's late list and the daily alert read what clients owe since 4 Dec 2026 (aClientOwingAndSilentFor28DaysIsLateEverywhere.integration.test.js);
+// the plan-level reads below stay for the screens that list plans.
 test('the one-pass figures are the summary and the list the two separate reads give, whole and under a branch filter', { skip }, async () => {
   for (const branches of [null, ['ONLINE_EGYPT'], ['DAQQI']]) {
     const [summary, rows, both] = await Promise.all([

@@ -1,5 +1,7 @@
 'use strict';
 
+const { lateClients, lateFigures } = require('./unpaidClients');
+
 /**
  * «تقارير وأداء الفريق» — ONE payload for every department's team page (18 Nov 2026, the owner: «كل الصفحات اللي زيها فريق وتقارير في كل الاقسام لازم تكون بنفس الشكل
  * والنمط ومتطوره لاقصي درجة»; 25 Nov 2026: «… يبقوا كلهم بتصميم مميز زي بعض زي تصميم الحسابات ولوحة الادارة, ومش عاوز يبقي فيها تابات كتير»). Sales, online/collection,
@@ -176,13 +178,8 @@ async function salesHub({ tenantId, from, to, today }) {
 async function onlineExtras(db, { tenantId, from, to, today }) {
   const dayAfter = addDaysToDateOnly(to, 1);
   const [[overdue], [line], [[active]]] = await Promise.all([
-    // The instalments past their day and unpaid on each officer's clients, today (a scan of every instalment: kept a minute).
-    cached(`figures:team-hub-online-overdue:${tenantId}:${today}`, 60 * 1000, () => db.query(
-      `SELECT s.assigned_cs_id AS rep, COUNT(*) AS n, COUNT(DISTINCT e.subscriber_id) AS clients, COALESCE(SUM(e.amount), 0) AS egp
-         FROM installment_entries e JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id
-        WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ? AND s.deleted_at IS NULL AND s.assigned_cs_id IS NOT NULL AND s.assigned_cs_id <> ''
-          AND COALESCE(s.branch, '') NOT IN ('DAQQI','TAGAMOA')
-        GROUP BY s.assigned_cs_id`, [tenantId, today])),
+    // Each officer's late clients today — owing, and nothing paid for 28 days (lib/unpaidClients.js, the one reading every board uses).
+    lateClients(db, { tenantId, today }).then(rows => [lateFigures(rows, { today, limit: 0 }).summary.owners.map(owner => ({ rep: owner.ownerId, n: owner.clients, clients: owner.clients, egp: owner.egp }))]),
     db.query(
       `SELECT DATE_FORMAT(p.date, '%Y-%m-%d') AS k, SUM(${PAYMENT_EGP_SQL}) AS v
          FROM payments p JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
@@ -232,7 +229,7 @@ async function onlineHub({ tenantId, from, to, today }) {
       kpi('contacts', 'تواصل ومتابعات', t.calls + t.whatsapp, 'int', { before: b.calls + b.whatsapp, sub: `${t.reached} عميل اتكلم` }),
       kpi('payments', 'دفعات اتحصّلت', t.payments, 'int', { before: b.payments }),
       kpi('collectedEgp', 'اتحصّل', t.collectedEgp, 'egp', { before: b.collectedEgp, tone: 'emerald', sub: `منه شهادات ${t.certificatesEgp.toLocaleString('en-US')} ج` }),
-      kpi('overdue', 'متأخر دلوقتي', overdueEgp, 'egp', { tone: 'red', goodWhenUp: false, sub: `${overdueClients} عميل عليه أقساط فات ميعادها` }),
+      kpi('overdue', 'متأخر دلوقتي', overdueEgp, 'egp', { tone: 'red', goodWhenUp: false, sub: `${overdueClients} عميل عليهم فلوس ومدفعوش من أكتر من 28 يوم` }),
       kpi('onlineMoney', 'كل دخل الأونلاين', t.onlineMoneyEgp, 'egp', { before: b.onlineMoneyEgp }),
     ],
     columns: [
@@ -245,11 +242,11 @@ async function onlineHub({ tenantId, from, to, today }) {
     rows,
     podiumKey: 'collectedEgp',
     alerts: [
-      ...alertIf(overdueClients, { key: 'overdue', tone: 'red', text: `${overdueClients} عميل أونلاين عليه أقساط متأخرة`, to: '/dashboard/financial/outstanding' }),
+      ...alertIf(overdueClients, { key: 'overdue', tone: 'red', text: `${overdueClients} عميل أونلاين عليهم فلوس ومدفعوش من أكتر من 28 يوم`, to: '/dashboard/financial/outstanding' }),
       ...alertIf(pending, { key: 'pending', tone: 'amber', text: `${pending} دفعة من دفعات الفريق مستنية مراجعة`, to: '/dashboard/orders' }),
     ],
     series: { label: 'التحصيل يوم بيوم', format: 'egp', ...daySeries(from, to, extras.line) },
-    note: 'التحصيل بيتحسب لمسئول التحصيل بتاع العميل. «متأخر عليه» = أقساط عملاءه اللي فات ميعادها ولسه ما اتدفعتش النهارده. «من تارجت الشهر» = المحصّل من المستحق (أو من تارجته بالجنيه) في شهر آخر يوم في الفترة. المكالمات والواتساب من «سجل التواصل».',
+    note: 'التحصيل بيتحسب لمسئول التحصيل بتاع العميل. «متأخر عليه» = فلوس عملاءه اللي عليهم باقي ومدفعوش من أكتر من 28 يوم (نفس قايمة المتأخرين). «من تارجت الشهر» = المحصّل من المستحق (أو من تارجته بالجنيه) في شهر آخر يوم في الفترة. المكالمات والواتساب من «سجل التواصل».',
     previous,
   };
 }

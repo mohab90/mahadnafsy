@@ -40,7 +40,7 @@ type Sales = {
 };
 export type Collection = {
   due: { count: number; egp: number; paidEgp: number; paidCount: number; rate: number | null };
-  overdue: { count: number; clients: number; egp: number };
+  overdue: { count: number; clients: number; egp: number; days?: number };
   aging: { key: string; label: string; count: number; egp: number }[];
   topLate: { id: string; name: string; code: string | null; entries: number; egp: number; oldest: string }[];
 };
@@ -270,14 +270,14 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-gray-100"><div className="h-full bg-emerald-500" style={{ width: `${c.due.rate ?? 0}%` }} /></div>
             </div>
-            <div><p className="mb-2 text-[11px] font-bold text-gray-500">أعمار المتأخرات</p><Bars rows={c.aging.map(row => ({ label: row.label, value: row.egp, sub: `(${num(row.count)} قسط)` }))} tone="bg-amber-500" /></div>
+            <div><p className="mb-2 text-[11px] font-bold text-gray-500">من إمتى مدفعوش (عملاء عليهم فلوس ومدفعوش من أكتر من {c.overdue.days ?? 28} يوم)</p><Bars rows={c.aging.map(row => ({ label: row.label, value: row.egp, sub: `(${num(row.count)} عميل)` }))} tone="bg-amber-500" /></div>
             <div>
               <p className="mb-2 text-[11px] font-bold text-gray-500">أكتر المتأخرين</p>
               <ul className="divide-y divide-gray-100 text-xs">
                 {c.topLate.map(row => (
                   <li key={row.id}><button type="button" onClick={() => go(`/client/${encodeURIComponent(row.id)}`)} className="flex w-full items-center justify-between py-1.5 text-right hover:text-indigo-700">
                     <span className="font-bold">{row.name}{row.code && <span className="mr-1 text-[10px] font-normal text-gray-400">{row.code}</span>}</span>
-                    <span className="text-red-600">{egp(row.egp)}<span className="mr-1 text-[10px] text-gray-400">من {row.oldest}</span></span>
+                    <span className="text-red-600">{egp(row.egp)}<span className="mr-1 text-[10px] text-gray-400">{row.oldest ? `آخر دفعة ${row.oldest}` : 'مدفعش خالص'}</span></span>
                   </button></li>
                 ))}
                 {!c.topLate.length && <li className="py-3 text-center text-gray-400">مفيش متأخرات</li>}

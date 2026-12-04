@@ -60,4 +60,42 @@ async function clientsNotPayingFor(db, { tenantId, branches = ONLINE_BRANCHES, d
     .map(({ from, ...entry }) => entry);
 }
 
-module.exports = { clientsNotPayingFor, ONLINE_BRANCHES };
+// ── «متأخر» (the 28-day rule) read from what clients owe ─────────────────────────────────────────────────────────────────────────────────────────────
+// The rule (17 Nov 2026, the owner) is «pay every 28 days». It was read from the instalment plans, which are almost unused (one plan on production, 4 Dec 2026), so every
+// board said «0 متأخرين» while 2,500 online clients owed money they had not paid for months. Late is now: an online client who owes something and whose last payment
+// (else their joining day) is more than LATE_DAYS days ago — the same reading as the 40-day list. One answer, held five minutes, for every board, branch and the daily alert.
+const LATE_DAYS = 28;
+
+function lateClients(db, { tenantId, today = cairoToday() }) {
+  const { cached } = require('./db');
+  return cached(`figures:late-clients:${tenantId}:${today}`, 5 * 60 * 1000, () => clientsNotPayingFor(db, { tenantId, days: LATE_DAYS, today }));
+}
+
+/**
+ * The late clients as the 28-day boards and the alert read them: { summary: { count, clients, withoutOwner, neverPaid, byCurrency, owners }, rows } —
+ * rows the oldest `limit`, each { planId, subscriberId, name, code, phone, branch, title, currency, amount, dueDate, lastPaymentDate, referenceDate, daysLate, ownerId, ownerName }.
+ */
+function lateFigures(all, { branches = null, limit = 100, today = cairoToday() } = {}) {
+  const wanted = branches ? new Set(branches) : null;
+  const late = wanted ? all.filter(row => wanted.has(row.branch || 'OTHER')) : all;
+  const owners = new Map(); let withoutOwner = 0; let neverPaid = 0; let egp = 0;
+  for (const row of late) {
+    egp += Number(row.outstanding) || 0;
+    if (!row.lastPaid) neverPaid += 1;
+    if (!row.officerId) { withoutOwner += 1; continue; }
+    const owner = owners.get(row.officerId) || { ownerId: row.officerId, plans: 0, clients: 0, egp: 0 };
+    owner.plans += 1; owner.clients += 1; owner.egp += Number(row.outstanding) || 0;
+    owners.set(row.officerId, owner);
+  }
+  const rows = late.slice(0, Number(limit)).map(row => ({
+    planId: row.id, subscriberId: row.id, name: row.name || '—', code: row.code, phone: row.phone, branch: row.branch, title: null, currency: 'EGP',
+    amount: round2(row.outstanding), dueDate: null, lastPaymentDate: row.lastPaid, referenceDate: row.lastPaid,
+    daysLate: Math.max(0, (Number(row.sinceDays) || 0) - LATE_DAYS), ownerId: row.officerId, ownerName: row.officerName || row.salesName || null,
+  }));
+  return {
+    summary: { count: late.length, clients: late.length, withoutOwner, neverPaid, byCurrency: late.length ? { EGP: Math.round(egp) } : {}, owners: [...owners.values()] },
+    rows,
+  };
+}
+
+module.exports = { clientsNotPayingFor, ONLINE_BRANCHES, LATE_DAYS, lateClients, lateFigures };
