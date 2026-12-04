@@ -14,6 +14,10 @@
  * message_outbox (never sent inline) under one dedupe key per payment, so a payment is messaged once whichever path confirms
  * it, however many times. Kind 'payment', so the owner's switch for payment messages («صحة الرسايل») still decides whether it
  * leaves; a number that wrote «ستوب» is not written to.
+ *
+ * «ترحيب بحجز أونلاين جديد» (the owner, 4 Dec 2026): the client's FIRST confirmed payment for an online course or track gets, instead, the welcome — how much they
+ * paid of the course's total (lib/clientMoney.js, the one answer) and a link of their own that lands on the course page: the activation link when they have no
+ * site account, the sign-in page sent on to the course when they have one. Kind 'welcome', its own switch, so it can leave while payment messages stay shut.
  */
 
 const { createHash, randomBytes } = require('crypto');
@@ -24,6 +28,7 @@ const logger = require('./logger');
 const { getTenantSetting } = require('./tenantSettings');
 const { isRealPhone, toDialable } = require('./phoneNumber');
 const { isSuppressed } = require('./marketingConsent');
+const { clientMoney, cents } = require('./clientMoney');
 
 const auto = require('./autoMessages');
 const { SETTING, ACTIVATION_DAYS, DEFAULT_TEMPLATES, sendersOf, senderFor, fill } = auto;
@@ -31,7 +36,7 @@ const REF_TYPE = 'payment_confirmed';
 const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
 
 const readSenders = async (tenantId, db = pool) => sendersOf(await getTenantSetting(SETTING, { tenantId, fallback: {}, db }));
-const paymentOn = senders => senders.messages.some(message => message.trigger === 'payment_confirmed' && message.enabled);
+const paymentOn = senders => senders.messages.some(message => (message.trigger === 'payment_confirmed' || message.trigger === 'online_welcome') && message.enabled);
 
 const hashToken = token => createHash('sha256').update(String(token || '')).digest('hex');
 
@@ -46,7 +51,7 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
     const senders = await readSetting(tenantId, db);
     if (!paymentOn(senders)) return { queued: false, reason: 'off' };
     const [[payment]] = await db.query(
-      `SELECT p.id, p.subscriber_id, p.amount, p.currency, p.status, p.created_at, p.branch AS payment_branch, p.item_title,
+      `SELECT p.id, p.subscriber_id, p.amount, p.currency, p.status, p.created_at, p.branch AS payment_branch, p.item_title, p.course_id, p.bundle_id,
               s.name, s.phone, s.branch, s.firebase_uid, COALESCE(c.title, b.title) AS title,
               EXISTS (SELECT 1 FROM users u WHERE u.id = s.firebase_uid AND u.tenant_id = s.tenant_id AND u.is_active = 1) AS has_account
          FROM payments p
@@ -63,8 +68,9 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
     if (await isSuppressed(tenantId, 'whatsapp', phone, db)) return { queued: false, reason: 'opted_out' };
 
     const branch = String(payment.payment_branch || payment.branch || '').toUpperCase();
+    const welcome = await welcomeFor(db, tenantId, senders, payment, branch);
     // The message of the list that covers this payment's branch; none switched on for it: nothing is queued here.
-    const chosen = auto.messageFor(senders, 'payment_confirmed', branch).message;
+    const chosen = welcome ? welcome.message : auto.messageFor(senders, 'payment_confirmed', branch).message;
     if (!chosen) return { queued: false, reason: 'off' };
     const values = {
       'الاسم': auto.firstName(payment.name),
@@ -73,13 +79,17 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
       'الأيام': ACTIVATION_DAYS,
     };
     let kind = 'confirmed';
-    if (branch.startsWith('ONLINE') && Number(payment.has_account) !== 1) {
+    if (welcome) {
+      Object.assign(values, welcome.values);
+      kind = Number(payment.has_account) === 1 ? 'hasAccount' : 'newAccount';
+      if (kind === 'hasAccount') values['الرابط'] = `${SITE()}/auth?redirect=${encodeURIComponent(welcome.landing)}`;
+    } else if (branch.startsWith('ONLINE') && Number(payment.has_account) !== 1) {
       const [[earlier]] = await db.query(
         `SELECT id FROM payments WHERE tenant_id=? AND subscriber_id=? AND status='paid' AND deleted_at IS NULL AND id<>? AND created_at <= ? LIMIT 1`,
         [tenantId, payment.subscriber_id, payment.id, payment.created_at]);
       if (!earlier) kind = 'onlineNew';
     }
-    if (kind === 'onlineNew') {
+    if (kind === 'onlineNew' || kind === 'newAccount') {
       const token = randomBytes(24).toString('base64url');
       // One link per payment (unique key): a second confirmation racing this one stops here instead of replacing the token.
       try {
@@ -93,16 +103,16 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
       }
       values['الرابط'] = `${SITE()}/activate?t=${token}`;
     }
-    const message = fill(auto.templateOf(chosen, 'payment_confirmed', kind, dedupeKey), values);
+    const message = fill(auto.templateOf(chosen, welcome ? 'online_welcome' : 'payment_confirmed', kind, dedupeKey), values);
     try {
       await outbox.enqueue({
         channel: 'whatsapp', recipient: phone, channelId: auto.channelOf(senders, chosen, branch),
-        payload: { message, category: 'payment' },
+        payload: { message, category: welcome ? 'welcome' : 'payment' },
         tenantId, dedupeKey, refType: REF_TYPE, refId: payment.id,
       }, db);
     } catch (error) {
       // The link was made for a message that was never queued: leave none behind, or the retry stops at it («already»).
-      if (kind === 'onlineNew') await db.query('DELETE FROM site_activation_links WHERE tenant_id=? AND payment_id=? AND used_at IS NULL', [tenantId, payment.id]).catch(() => {});
+      if (kind === 'onlineNew' || kind === 'newAccount') await db.query('DELETE FROM site_activation_links WHERE tenant_id=? AND payment_id=? AND used_at IS NULL', [tenantId, payment.id]).catch(() => {});
       throw error;
     }
     return { queued: true, kind };
@@ -110,6 +120,35 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
     logger.warn('[payment-confirmed-wa] not queued', { paymentId, error: error.message });
     return { queued: false, reason: 'error' };
   }
+}
+
+/**
+ * The welcome for a client's first confirmed payment for an online course or track, or null: { message, landing, values } with what they paid of the item's
+ * total. Another paid payment for the same item before this one: not a new booking.
+ */
+async function welcomeFor(db, tenantId, senders, payment, branch) {
+  if (!branch.startsWith('ONLINE') || !(payment.course_id || payment.bundle_id)) return null;
+  const message = auto.messageFor(senders, 'online_welcome', branch).message;
+  if (!message) return null;
+  const column = payment.course_id ? 'course_id' : 'bundle_id';
+  const item = payment.course_id || payment.bundle_id;
+  const [[earlier]] = await db.query(
+    `SELECT id FROM payments WHERE tenant_id=? AND subscriber_id=? AND ${column}=? AND status='paid' AND deleted_at IS NULL AND id<>? AND created_at <= ? LIMIT 1`,
+    [tenantId, payment.subscriber_id, item, payment.id, payment.created_at]);
+  if (earlier) return null;
+  const money = await clientMoney(db, { tenantId, subscriberId: payment.subscriber_id }).catch(() => null);
+  const line = (money?.items || []).find(row => String(row.item) === String(item));
+  const currency = line?.currency || payment.currency;
+  const paid = line ? (cents(line.paid) + cents(line.priorPaid)) / 100 : Number(payment.amount);
+  const total = line && Number(line.agreed) > 0 ? Number(line.agreed) : paid;
+  const remaining = line ? Number(line.remaining) || 0 : 0;
+  return {
+    message, landing: `/${payment.course_id ? 'course' : 'bundle'}/${item}`,
+    values: {
+      'المدفوع': auto.moneyText(paid, currency), 'الإجمالي': auto.moneyText(total, currency),
+      'المتبقي': remaining > 0 ? `، والمتبقي ${auto.moneyText(remaining, currency)}` : ' — كده الكورس متدفع كله',
+    },
+  };
 }
 
 /**

@@ -17,6 +17,7 @@ const { createHash } = require('crypto');
 const SETTING = 'whatsapp_senders';
 const VERSION = 2;
 const PAYMENT_MESSAGE_ID = 'payment-confirmed';
+const WELCOME_MESSAGE_ID = 'online-welcome';
 const SENDERS = Object.freeze(['branch', 'customerService', 'dokki']);
 const AUDIENCES = Object.freeze(['all', 'dokki', 'online']);
 const MAX_MESSAGES = 30;
@@ -35,6 +36,32 @@ const TRIGGERS = Object.freeze({
       {
         key: 'onlineNew', label: 'عميل أونلاين جديد (برابط تفعيل)', placeholders: ['الاسم', 'الكورس', 'الرابط', 'الأيام'],
         text: 'أهلاً {الاسم} 👋\nدفعتك لـ«{الكورس}» اتأكدت ✅\nفعّل حسابك على موقع المعهد من الرابط ده، وهتلاقي الكورس بتاعك جاهز:\n{الرابط}\nالرابط ليك انت بس، وصالح {الأيام} أيام.',
+      },
+    ],
+  },
+  // «نخلي في رساله ثابته مع كل حجز اونلاين جديد نبعتله رساله ترحيبيه وفيها لينك الموقع … لينك مخصص له بمجرد الدخول يدخل علي صفحه الكورس بتاعه … وتعرفه دفع
+  // كام من اجمالي الكورس كام» (the owner, 4 Dec 2026): the client's first confirmed payment for an online course. It takes the place of «تأكيد دفعة» for that payment.
+  online_welcome: {
+    label: 'ترحيب بحجز أونلاين جديد', hint: 'أول دفعة تتأكد لعميل أونلاين في كورس جديد: ترحيب ورابط خاص بيه يفتح صفحة الكورس، والمدفوع من إجمالي الكورس.',
+    variants: [
+      {
+        key: 'newAccount', label: 'عميل لسه ماعندوش حساب (برابط تفعيل)', placeholders: ['الاسم', 'الكورس', 'المدفوع', 'الإجمالي', 'المتبقي', 'الرابط', 'الأيام'],
+        text: `أهلاً بيك يا {الاسم} في معهد الدراسات النفسية 🌿
+حجزك في «{الكورس}» اتأكد ✅
+دفعت {المدفوع} من إجمالي {الإجمالي}{المتبقي}.
+ادخل من الرابط ده واختار كلمة سر، وهيفتحلك صفحة الكورس على طول:
+{الرابط}
+الرابط ليك انت بس، وصالح {الأيام} أيام.
+${SIGN}`,
+      },
+      {
+        key: 'hasAccount', label: 'عميل عنده حساب على الموقع', placeholders: ['الاسم', 'الكورس', 'المدفوع', 'الإجمالي', 'المتبقي', 'الرابط'],
+        text: `أهلاً بيك يا {الاسم} 🌿
+حجزك في «{الكورس}» اتأكد ✅
+دفعت {المدفوع} من إجمالي {الإجمالي}{المتبقي}.
+ادخل بحسابك من الرابط ده وهيفتحلك صفحة الكورس على طول:
+{الرابط}
+${SIGN}`,
       },
     ],
   },
@@ -72,7 +99,7 @@ const TRIGGERS = Object.freeze({
 const SAMPLE_VALUES = Object.freeze({
   'الاسم': 'أحمد', 'المبلغ': '1,500 ج.م', 'الكورس': 'دبلومة الإرشاد الأسري', 'الرابط': 'https://mahadnafsy.com/activate?t=مثال',
   'الأيام': ACTIVATION_DAYS, 'اللايف': 'مدخل إلى العلاج المعرفي', 'المحاضر': 'د. منى', 'الموعد': 'الأحد 30 نوفمبر، 8:00 م',
-  'السبب': ' — ظرف طارئ', 'الاستحقاق': '2026-12-01',
+  'السبب': ' — ظرف طارئ', 'الاستحقاق': '2026-12-01', 'المدفوع': '1,500 ج.م', 'الإجمالي': '4,500 ج.م', 'المتبقي': '، والمتبقي 3,000 ج.م',
 });
 
 /** The old two-template defaults, still exported under the names the payment code and its tests know. */
@@ -193,6 +220,6 @@ const triggerCatalog = () => Object.fromEntries(Object.entries(TRIGGERS).map(([k
 }]));
 
 module.exports = {
-  SETTING, VERSION, PAYMENT_MESSAGE_ID, SENDERS, AUDIENCES, ACTIVATION_DAYS, MAX_MESSAGES, TRIGGERS, SAMPLE_VALUES, DEFAULT_TEMPLATES,
+  SETTING, VERSION, PAYMENT_MESSAGE_ID, WELCOME_MESSAGE_ID, SENDERS, AUDIENCES, ACTIVATION_DAYS, MAX_MESSAGES, TRIGGERS, SAMPLE_VALUES, DEFAULT_TEMPLATES,
   sendersOf, senderFor, channelOf, messageFor, composeFor, templateOf, fill, moneyText, firstName, triggerCatalog, rotationIndex,
 };

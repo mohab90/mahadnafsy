@@ -22,6 +22,7 @@ async function linkOf(db, tenantId, token, lock = false) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(String(token || ''))) return null;
   const [[row]] = await db.query(
     `SELECT l.id, l.subscriber_id, l.used_at, l.expires_at < NOW() AS expired,
+            (SELECT COALESCE(CONCAT('/course/', p.course_id), CONCAT('/bundle/', p.bundle_id)) FROM payments p WHERE p.id = l.payment_id AND p.tenant_id = l.tenant_id) AS landing,
             s.name, s.email, s.phone, s.firebase_uid,
             EXISTS (SELECT 1 FROM users u WHERE u.id = s.firebase_uid AND u.tenant_id = s.tenant_id AND u.is_active = 1) AS has_account
        FROM site_activation_links l
@@ -54,7 +55,7 @@ router.get('/api/auth/activation/:token', registerLimiter, async (req, res) => {
     if (!link) return res.status(410).json(GONE);
     res.json({
       name: link.name || '', phone: masked(link.phone), email: link.email || '',
-      courses: await coursesOf(req.tenantId, link.subscriber_id), hasAccount: Number(link.has_account) === 1,
+      courses: await coursesOf(req.tenantId, link.subscriber_id), hasAccount: Number(link.has_account) === 1, landing: link.landing || null,
     });
   } catch (error) { logger.error('[activation] read failed', error.message); res.status(500).json({ error: 'تعذّر فتح الرابط' }); }
 });
@@ -65,12 +66,14 @@ router.post('/api/auth/activation/:token', registerLimiter, async (req, res) => 
   if (isWeakPassword(password)) return res.status(400).json({ error: WEAK_PASSWORD_MESSAGE, code: 'WEAK_PASSWORD' });
   const tenantId = req.tenantId;
   const conn = await pool.getConnection();
-  let userId; let name; let email;
+  let userId; let name; let email; let landing = null;
   try {
     await conn.beginTransaction();
     const link = await linkOf(conn, tenantId, req.params.token, true);
     if (!link) { await conn.rollback(); return res.status(410).json(GONE); }
     if (Number(link.has_account) === 1) { await conn.rollback(); return res.status(409).json(EXISTS); }
+    // «بمجرد الدخول يدخل علي صفحه الكورس بتاعه» (4 Dec 2026): the page of the course this link was sent for.
+    landing = link.landing || null;
     email = String(link.email || '').toLowerCase().trim() || null;
     // A number or e-mail that already opens an account: that account is the client's way in, not a second one.
     if (await findAccountByPhone(conn, { tenantId, phone: link.phone })) { await conn.rollback(); return res.status(409).json(EXISTS); }
@@ -102,9 +105,9 @@ router.post('/api/auth/activation/:token', registerLimiter, async (req, res) => 
   } catch (error) {
     // The account is made; only the automatic sign-in failed — the client signs in by hand.
     logger.warn('[activation] signed up but not signed in', error.message);
-    return res.json({ ok: true, signedIn: false, name });
+    return res.json({ ok: true, signedIn: false, name, landing });
   }
-  res.json({ ok: true, signedIn: true, name });
+  res.json({ ok: true, signedIn: true, name, landing });
 });
 
 module.exports = router;

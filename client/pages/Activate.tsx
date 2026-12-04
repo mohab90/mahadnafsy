@@ -11,7 +11,9 @@ const Card: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
-type Info = { name: string; phone: string; email: string; courses: string[]; hasAccount: boolean };
+type Info = { name: string; phone: string; email: string; courses: string[]; hasAccount: boolean; landing?: string | null };
+/** The course page the link was sent for, only as a path of this site; else the account page. */
+const pageOf = (landing: unknown) => (typeof landing === 'string' && /^\/(course|bundle)\/[\w-]+$/.test(landing) ? landing : '/my-account');
 
 const Activate: React.FC = () => {
   // index.html has already moved the key out of the address (before the ad tags start); the address is read only when that could not be done.
@@ -49,7 +51,7 @@ const Activate: React.FC = () => {
       if (!res.ok) throw new Error(body.error || 'تعذّر فتح الحساب');
       try { sessionStorage.removeItem('activation-key'); } catch { /* storage unavailable */ }
       // A full load, so the whole site reads the new session.
-      window.location.assign(body.signedIn ? '/my-account' : '/auth');
+      window.location.assign(body.signedIn ? pageOf(body.landing) : `/auth?redirect=${encodeURIComponent(pageOf(body.landing))}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذّر فتح الحساب');
       setBusy(false);
@@ -58,7 +60,7 @@ const Activate: React.FC = () => {
 
   if (gone) return <Card><p className="text-lg font-bold text-ink">{gone}</p><a href="/auth" className="mt-4 inline-block font-bold text-primary-600">الدخول للموقع</a></Card>;
   if (!info) return <Card><Loader2 className="mx-auto animate-spin text-primary-600" /></Card>;
-  if (info.hasAccount) return <Card><p className="text-lg font-bold text-ink">عندك حساب بالفعل يا {info.name}</p><a href="/auth" className="mt-4 inline-block font-bold text-primary-600">ادخل لحسابك</a></Card>;
+  if (info.hasAccount) return <Card><p className="text-lg font-bold text-ink">عندك حساب بالفعل يا {info.name}</p><a href={`/auth?redirect=${encodeURIComponent(pageOf(info.landing))}`} className="mt-4 inline-block font-bold text-primary-600">ادخل لحسابك</a></Card>;
   return (
     <Card>
       <CheckCircle className="mx-auto mb-3 text-emerald-600" size={40} />

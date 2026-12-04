@@ -39,7 +39,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
     chosenTier, tierPct, bookingBranch, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal,
     _remaining, moneyFor, enrolledOptions, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake,
     upgradeCandidates, upgrading, payTotalExpected, payTotalPaid, payRemaining, paymentMethods, certificatesTyped,
-    photoNeed, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, ownPrice, belowOfficial, handleSubmit, isCourse, isCert, extraOptions,
+    photoNeed, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, belowOfficial, handleSubmit, isCourse, isCert, extraOptions,
   } = m;
 
   // Dokki is in pounds only: no other currency is offered for it, and one carried into the dialog goes back to pounds.
@@ -282,7 +282,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
             )}
           </div>
 
-          {/* The price the site shows for this course — cash and instalments — proposed here, so the desk and the site quote one price (16 Nov 2026 full test). A manager applies one with a click; a price of their own needs a reason. */}
+          {/* The price the site shows for this course — cash and instalments — proposed here, so the desk and the site quote one price (16 Nov 2026 full test). A manager applies one with a click; only a price below the system's official price asks for a reason (the box above). */}
           {isCourse && d.courseId && sitePrice?.cash && sitePrice.installment && (
             <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2.5" data-testid="site-price">
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -305,13 +305,6 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
                 {sitePrice.installment.firstPayment > 0 && <span className="text-emerald-800">أول دفعة للتقسيط {sitePrice.installment.firstPayment.toLocaleString('ar-EG-u-nu-latn')}</span>}
               </div>
               {!canSetPrice && <p className="text-[11px] text-emerald-800">السعر ده اللي العميل شايفه على الموقع. تطبيقه على الحجز من المدير.</p>}
-              {ownPrice && (
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-red-700">سعر مختلف عن الموقع — اكتب السبب *</label>
-                  <input type="text" value={d.priceReason || ''} onChange={e => set({ priceReason: e.target.value })} placeholder="مثلاً: اتفاق خاص مع العميل / عرض لمدة محدودة"
-                    className={`w-full rounded-lg border px-2 py-1.5 text-sm ${d.priceReason?.trim() ? 'border-gray-200' : 'border-red-300 bg-red-50'}`} />
-                </div>
-              )}
             </div>
           )}
 

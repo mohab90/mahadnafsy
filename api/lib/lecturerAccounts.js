@@ -173,7 +173,7 @@ async function lecturerAccounts(db, { tenantId, year, month, branch, automaticRe
     lecturers.push({
       staffId: person.id, name: person.name, role: person.role, rotation: rotationFor(person.id),
       rate: rate ? {
-        basis: rate.pay_basis, lectureRate: Number(rate.lecture_rate) || null, perHour: Number(rate.lecture_rate_per_hour) || null, trainingPerHour: Number(rate.training_rate_per_hour) || null,
+        basis: rate.pay_basis, lectureRate: Number(rate.lecture_rate) || null, perHour: Number(rate.lecture_rate_per_hour) || null, lectureHours: Number(rate.lecture_hours) || null, trainingPerHour: Number(rate.training_rate_per_hour) || null,
         revenueSharePct: Number(rate.revenue_share_pct) || null, retentionType: rate.retention_bonus_type || null, retentionValue: Number(rate.retention_bonus_value) || null, currency: rate.currency || 'EGP',
       } : null,
       lectures: mine.filter(fee => fee.fee_type !== 'retention').map(feeLine),

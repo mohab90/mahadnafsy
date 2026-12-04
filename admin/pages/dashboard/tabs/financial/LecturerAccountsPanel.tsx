@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronLeft, GraduationCap, Loader2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronLeft, GraduationCap, Loader2, Pencil } from 'lucide-react';
 import { cairoMonthOnly } from '../../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { fmtMoney } from '../hr-sections/hrFormat';
+import { RateModal, type Instructor } from '../hr-sections/HrInstructorPayPanel';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Line = { id: string; type: string; date: string; courseTitle: string; roundCode: string; hours: number | null; basis: string; rate: number | null; fee: number; currency: string; status: string; subscriberName: string; note: string };
@@ -11,7 +12,7 @@ type Missing = { roundCode: string; courseTitle: string; week: string; date: str
 type Lecturer = {
   staffId: string | null; name: string; role: string | null;
   rotation?: { clients: number; rotated: number; ratePercent: number };
-  rate: { basis: string; lectureRate: number | null; perHour: number | null; trainingPerHour: number | null; revenueSharePct: number | null; retentionType: string | null; retentionValue: number | null; currency: string } | null;
+  rate: { basis: string; lectureRate: number | null; perHour: number | null; lectureHours?: number | null; trainingPerHour: number | null; revenueSharePct: number | null; retentionType: string | null; retentionValue: number | null; currency: string } | null;
   lectures: Line[]; retention: Line[]; retentionProposed: Proposal[]; missing: Missing[]; warnings: { code: string; text: string }[];
   totals: { lectures: number; retention: number; total: number; approved: number; pending: number; paid: number; retentionProposed: number; hours: number };
 };
@@ -49,18 +50,29 @@ export function useLecturerAccounts(month: string, branch: string | undefined, n
     } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر تحميل حسابات المحاضرين'); setAnswer(null); setFailed(true); } finally { setLoading(false); }
   }, [month, branch, notify]);
   useEffect(() => { void load(); }, [load]);
-  return { answer, loading, failed };
+  return { answer, loading, failed, reload: load };
 }
+
+/** The lecturer's rate as the HR rate form takes it. */
+const asInstructor = (lecturer: Lecturer): Instructor => ({
+  staff_id: lecturer.staffId || '', name: lecturer.name, role: lecturer.role || undefined,
+  pay_basis: (lecturer.rate?.basis as Instructor['pay_basis']) || null, lecture_rate: lecturer.rate?.lectureRate ?? null, lecture_rate_per_hour: lecturer.rate?.perHour ?? null,
+  lecture_hours: lecturer.rate?.lectureHours ?? null, revenue_share_pct: lecturer.rate?.revenueSharePct ?? null,
+  retention_bonus_type: (lecturer.rate?.retentionType as Instructor['retention_bonus_type']) || null, retention_bonus_value: lecturer.rate?.retentionValue ?? null,
+  currency: lecturer.rate?.currency || 'EGP', pending_rate_change: 0,
+});
 
 /**
  * «حسابات المحاضرين» (محاسبة الدقي): every lecturer of the branch for a month — each lecture with its date, course and round, hours, the basis and rate it was paid by,
  * the fee and its status; the retention («تدوير») lines and their total; the totals; and a warning row for a lecturer who teaches here but has no rate set or whose held
- * weeks produced no fee. Read-only: approval stays in HR («المحاضرون وأجورهم»), the figures are the same fees (api/lib/lecturerAccounts.js).
+ * weeks produced no fee. The rate is set from here or from HR (one form, one approval); approval of fees stays in HR («المحاضرون وأجورهم»), the figures are the same fees (api/lib/lecturerAccounts.js).
  */
 export default function LecturerAccountsPanel({ notify, branch, useAccounts = useLecturerAccounts, initialOpen = '' }: { notify: Notify; branch?: string; useAccounts?: typeof useLecturerAccounts; initialOpen?: string }) {
   const [month, setMonth] = useState(cairoMonthOnly());
   const [open, setOpen] = useState<string>(initialOpen);
-  const { answer, loading, failed } = useAccounts(month, branch, notify);
+  const { answer, loading, failed, reload } = useAccounts(month, branch, notify) as ReturnType<typeof useLecturerAccounts> & { reload?: () => Promise<void> };
+  // «اعملي مساحه ادخل سعر المحاضر بالساعه او بالمحاضرة» (4 Dec 2026): the rate is set from here too, through HR's own form and its second approval.
+  const [editing, setEditing] = useState<Lecturer | null>(null);
 
   const cell = 'px-3 py-2 align-top';
   return (
@@ -69,7 +81,7 @@ export default function LecturerAccountsPanel({ notify, branch, useAccounts = us
         <h3 className="flex items-center gap-2 text-sm font-extrabold text-gray-900"><GraduationCap size={16} className="text-indigo-600" /> حسابات المحاضرين</h3>
         <input type="month" value={month} onChange={event => event.target.value && setMonth(event.target.value)} className="rounded-xl border border-gray-200 px-3 py-1.5 text-sm" />
       </div>
-      <p className="text-xs text-gray-500">كل محاضرة اتعقدت بسعر المحاضر ومعاها الساعات والأساس، ومكافآت التدوير. الاعتماد والصرف بيتم من الموارد البشرية والحسابات — هنا عرض فقط ونفس أرقام «المحاضرون وأجورهم».</p>
+      <p className="text-xs text-gray-500">كل محاضرة اتعقدت بسعر المحاضر ومعاها الساعات والأساس، ومكافآت التدوير. سعر المحاضر (بالمحاضرة أو بالساعة) بيتحدد من زرار «حدد السعر» جنب اسمه ويتبعت للاعتماد. اعتماد الأجور وصرفها من الموارد البشرية والحسابات — نفس أرقام «المحاضرون وأجورهم».</p>
       {loading && <p className="flex items-center gap-2 text-xs text-gray-500"><Loader2 size={13} className="animate-spin" /> بنحمّل…</p>}
       {failed && !loading && <p role="alert" className="rounded-xl bg-red-50 px-3 py-6 text-center text-xs font-bold text-red-700">تعذر تحميل حسابات المحاضرين — غيّر الشهر أو حدّث الصفحة وحاول تاني.</p>}
       {answer && (
@@ -95,7 +107,8 @@ export default function LecturerAccountsPanel({ notify, branch, useAccounts = us
                           <td className={cell}>{expanded ? <ChevronDown size={14} /> : <ChevronLeft size={14} />}</td>
                           <td className={`${cell} font-bold text-gray-900`}>{lecturer.name}{lecturer.warnings.length > 0 && <AlertTriangle size={12} className="mr-1 inline text-amber-600" />}
                             {lecturer.rotation && lecturer.rotation.clients > 0 && <span className="mt-0.5 block text-[10px] font-semibold text-violet-700" title="من عملاء الرواندات بتاعته، كام واحد دفع لكورس تاني">نسبة التدوير {lecturer.rotation.ratePercent}% ({lecturer.rotation.rotated} من {lecturer.rotation.clients})</span>}</td>
-                          <td className={cell}>{rateText(lecturer.rate)}</td>
+                          <td className={cell}>{rateText(lecturer.rate)}
+                            {lecturer.staffId && <button type="button" onClick={event => { event.stopPropagation(); setEditing(lecturer); }} className="mr-1 inline-flex items-center gap-0.5 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100"><Pencil size={10} /> {lecturer.rate ? 'تعديل السعر' : 'حدد السعر'}</button>}</td>
                           <td className={`${cell} tabular-nums`}>{lecturer.lectures.length}</td>
                           <td className={`${cell} tabular-nums`}>{lecturer.totals.hours || '—'}</td>
                           <td className={`${cell} tabular-nums`}>{money(lecturer.totals.lectures)}</td>
@@ -154,6 +167,7 @@ export default function LecturerAccountsPanel({ notify, branch, useAccounts = us
           )}
         </>
       )}
+      {editing && <RateModal instructor={asInstructor(editing)} notify={notify} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await reload?.(); }} />}
     </section>
   );
 }

@@ -221,7 +221,8 @@ export default function HrInstructorPayPanel({ notify, canManage }: { notify: No
   );
 }
 
-function RateModal({ instructor, notify, onClose, onSaved }: {
+/** Sets how a lecturer is paid — by the lecture or by the hour, or a share — sent for a second person's approval; also opened from «حسابات المحاضرين». */
+export function RateModal({ instructor, notify, onClose, onSaved }: {
   instructor: Instructor; notify: Notify; onClose: () => void; onSaved: () => void | Promise<void>;
 }) {
   const [form, setForm] = useState({
