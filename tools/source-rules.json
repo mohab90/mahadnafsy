@@ -5654,16 +5654,16 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/daqqi/DaqqiRoundRow.tsx",
+    "file": "admin/pages/dashboard/tabs/daqqi/DaqqiLecturesButton.tsx",
     "must": {
-     "source": "handleDaqqiMarkWeek\\(round\\.id, true\\)",
+     "source": "mark\\(session\\.week, true\\)",
      "flags": ""
     }
    },
    {
     "file": "admin/pages/dashboard/tabs/daqqi/DaqqiRoundRow.tsx",
     "must": {
-     "source": "handleDaqqiMarkWeek\\(round\\.id, false\\)",
+     "source": "<DaqqiLecturesButton round=\\{round\\} onMark=\\{handleDaqqiMarkWeek\\} />",
      "flags": ""
     }
    },
@@ -19804,7 +19804,7 @@
    {
     "file": "api/lib/certificatePayments.js",
     "must": {
-     "source": "SELECT name, name_en, name_en_source, name_en_auto, nationality FROM subscribers",
+     "source": "SELECT name, name_ar, name_en, name_en_source, name_en_auto, nationality FROM subscribers",
      "flags": ""
     }
    }
@@ -22207,7 +22207,7 @@
      "admin/pages/dashboard/tabs/orders/usePaymentsDesk.ts"
     ],
     "must": {
-     "source": "\\{canAccept && \\(\\s*<button onClick=\\{\\(\\) => handleConfirmOrder\\(row\\)\\}",
+     "source": "\\{canAccept && !row\\.recordedByMe && \\(\\s*<button onClick=\\{\\(\\) => handleConfirmOrder\\(row\\)\\}",
      "flags": ""
     }
    }

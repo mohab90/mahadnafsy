@@ -16,7 +16,7 @@ import { cairoDay } from '../../../../../shared/cairoDate';
 import type { DaqqiPayModalState } from './useDaqqiPaymentState';
 import type { PaymentDraft } from '../../../../components/PaymentModal';
 import { attendeeMoney, lastContactOf, roundMoney, roundLecture, roundMarks, getCurrentWeekKey, courseBundles } from './daqqiScheduleUtils';
-import { DaqqiWeekStrip } from './DaqqiWeekStrip';
+import { DaqqiLecturesButton } from './DaqqiLecturesButton';
 import { ContinueRoundModal, nextCoursesInPath } from './ContinueRoundModal';
 import { DAQQI_TIME_SLOT_COLORS as timeSlotColors, DAQQI_STATUS_COLORS as statusColorsMap } from './daqqiScheduleConfig';
 import { ClientRatingModal } from './ClientRatingModal';
@@ -216,7 +216,6 @@ export function DaqqiRoundRow({
                                 <div className="flex flex-col items-center gap-0.5">
                                   <span className="text-sm font-extrabold text-blue-700 bg-blue-50 rounded-full px-2 py-0.5 whitespace-nowrap" title="المحاضرات اللي اتسجل إنها اشتغلت — الرقم بيتحرك بس لما تدوس «اشتغلت»">م {lectureNum}</span>
                                   {postponeCount > 0 && <span className="text-[9px] text-amber-500 font-bold" title="المحاضرات المؤجلة مش محسوبة في رقم المحاضرة">({postponeCount} تأجيل)</span>}
-                                  <DaqqiWeekStrip round={round} onMark={handleDaqqiMarkWeek} />
                                 </div>
                               );
                             })() : <span className="text-gray-300 text-xs">—</span>}
@@ -262,24 +261,8 @@ export function DaqqiRoundRow({
                                 <button onClick={() => setContinuing(true)} title="تكملة: الروند يخلص ويتعمل روند للكورس اللي بعده في المسار بالعملاء اللي تختارهم"
                                   className="h-6 shrink-0 rounded bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100 whitespace-nowrap">تكملة</button>
                               )}
-                              {/* «هل المحاضرة اشتغلت في موعدها او لاء»: this
-                                  week's lecture, answered either way. */}
-                              {status === 'active' && (() => {
-                                const thisWeek = getCurrentWeekKey();
-                                const postponed = (round.postponedWeeks || []).includes(thisWeek);
-                                const held = (round.heldWeeks || []).includes(thisWeek);
-                                return (
-                                  <>
-                                    {/* The Dokki review (9 Oct 2026): eleven running rounds had no week
-                                        answered — the lecturer's fee follows these — so they say what they are. */}
-                                    {!held && !postponed && <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 animate-pulse" title="محاضرة الأسبوع ده لسه متسجلتش — أجر المحاضر بيتحسب منها">؟</span>}
-                                    <button onClick={() => handleDaqqiMarkWeek(round.id, true)} title="المحاضرة اشتغلت في ميعادها الأسبوع ده"
-                                      className={`h-6 shrink-0 rounded px-1.5 text-[10px] font-bold transition whitespace-nowrap ${held ? 'bg-green-200 text-green-900 ring-1 ring-green-400' : 'bg-white text-green-700 hover:bg-green-50'}`}>✓</button>
-                                    <button onClick={() => handleDaqqiMarkWeek(round.id, false)} title="ماشتغلتش — تتأجل للأسبوع الجاي"
-                                      className={`h-6 shrink-0 rounded px-1.5 text-[10px] font-bold transition whitespace-nowrap ${postponed ? 'bg-red-200 text-red-900 ring-1 ring-red-400' : 'bg-white text-red-600 hover:bg-red-50'}`}>✗</button>
-                                  </>
-                                );
-                              })()}
+                              {/* The round's lectures — held or postponed, this week's and the past ones — behind one button (4 Dec 2026, the owner). */}
+                              {status === 'active' && <DaqqiLecturesButton round={round} onMark={handleDaqqiMarkWeek} />}
                             </div>
                           </td>
                         </tr>

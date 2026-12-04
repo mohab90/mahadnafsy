@@ -721,7 +721,7 @@ router.get('/api/staff/me/messages', requireAuth, async (req, res) => {
     if (!me) return res.status(404).json({ error: 'Staff record not found' });
     const [rows] = await pool.query(
       `SELECT id, author_name, direction, broadcast_id, broadcast_label,
-              body, read_at, created_at
+              body, read_at, created_at, payment_id, inquiry_kind
          FROM staff_messages
         WHERE tenant_id=? AND staff_id=?
         ORDER BY created_at DESC LIMIT 300`,
@@ -754,6 +754,31 @@ router.post('/api/staff/me/messages', requireAuth, async (req, res) => {
     // another team, everyone, one manager, a reply — reaches those people's
     // threads (resolvePeerAudience).
     const scope = String(req.body?.scope || 'management');
+
+    // An answer to an inquiry about a payment (4 Dec 2026, the owner: «لازم يظهر الرد … علي نفس التحويل»): it names the payment and the message it answers,
+    // so the payment's thread shows it; it reaches whoever asked — a colleague's thread, or management's inbox when the owner asked (no staff row behind it).
+    if (scope.startsWith('reply:')) {
+      const [[asked]] = await pool.query(
+        `SELECT id, author_staff_id, author_name, author_user, broadcast_id, payment_id FROM staff_messages
+          WHERE id=? AND tenant_id=? AND staff_id=? AND payment_id IS NOT NULL LIMIT 1`, [scope.slice(6), req.tenantId, me.id]);
+      if (asked && (!asked.author_staff_id || asked.author_staff_id !== me.id)) {
+        const label = `رد على استفسار الدفعة — ${me.name || ''}`;
+        const own = uuidv4();
+        await pool.query(
+          `INSERT INTO staff_messages (id, tenant_id, staff_id, author_staff_id, author_name, direction, broadcast_id, broadcast_label, body, payment_id, reply_to_id)
+           VALUES (?,?,?,?,?, 'from_staff', ?,?,?,?,?)`,
+          [own, req.tenantId, me.id, me.id, me.name || '', asked.broadcast_id, label, body, asked.payment_id, asked.id]);
+        if (asked.author_staff_id) {
+          await pool.query(
+            `INSERT INTO staff_messages (id, tenant_id, staff_id, author_staff_id, author_name, direction, broadcast_id, broadcast_label, body, payment_id, reply_to_id)
+             VALUES (?,?,?,?,?, 'peer_broadcast', ?,?,?,?,?)`,
+            [uuidv4(), req.tenantId, asked.author_staff_id, me.id, me.name || '', asked.broadcast_id, label, body, asked.payment_id, asked.id]);
+        }
+        await createNotification('payment', `رد على استفسار دفعة من ${me.name || 'موظف'}`, body.slice(0, 180),
+          { paymentId: asked.payment_id, staffMessageId: own, tab: 'orders' }, req.tenantId, asked.author_staff_id || undefined).catch(() => {});
+        return res.json({ ok: true, id: own, label: `رد لـ ${asked.author_name || 'الإدارة'}` });
+      }
+    }
 
     if (scope !== 'management') {
       const audience = await resolvePeerAudience(req, me, scope);

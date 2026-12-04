@@ -17,6 +17,7 @@ const { pool } = require('./db');
 const { cairoDayStartUtc, cairoToday } = require('./dates');
 const { repMoneySql } = require('./repRevenue');
 const { CONVERTED_SQL } = require('./leadStatuses');
+const { paymentEgpSql } = require('./paymentEgp');
 
 const num = value => Number(value) || 0;
 const KIND = {
@@ -38,7 +39,7 @@ const monthBefore = month => { const d = new Date(`${month}-01T00:00:00Z`); d.se
 /** Every figure of every active employee for one month, by staff id. */
 async function monthFigures(tenantId, month, db = pool) {
   const b = monthBounds(month);
-  const [[money], [leads], [due], [resolved]] = await Promise.all([
+  const [[money], [leads], [due], [resolved], [collectedMoney]] = await Promise.all([
     // A booking is a client in a course or track the employee took money for this month: the second instalment of one booking is not a second booking.
     db.query(
       `SELECT staff_id AS id, COALESCE(SUM(amount_egp), 0) AS revenue,
@@ -59,12 +60,22 @@ async function monthFigures(tenantId, month, db = pool) {
       `SELECT COALESCE(NULLIF(assigned_to_id, ''), assigned_to) AS id, COUNT(*) AS resolved, AVG(csat_score) AS csat FROM support_tickets
         WHERE tenant_id = ? AND deleted_at IS NULL AND resolved_at >= ? AND resolved_at < ? GROUP BY 1`,
       [tenantId, b.startUtc, b.endUtc]),
+    // The money a collection officer's online clients paid in the month — the «اللي اتحصّل» of the online team's board (lib/teamReports.js), which a money
+    // target is read against. Read from the instalment plans alone, every officer stood at 0% of their target (4 Dec 2026 live test).
+    db.query(
+      `SELECT sub.assigned_cs_id AS id, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS money
+         FROM payments p JOIN subscribers sub ON sub.id = p.subscriber_id AND sub.tenant_id = p.tenant_id
+        WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status = 'paid') AND p.date >= ? AND p.date < ?
+          AND sub.assigned_cs_id IS NOT NULL AND sub.assigned_cs_id <> '' AND COALESCE(sub.branch, '') NOT IN ('DAQQI','TAGAMOA')
+        GROUP BY sub.assigned_cs_id`,
+      [tenantId, b.start, b.end]),
   ]);
   const by = new Map();
-  const at = id => { if (!by.has(id)) by.set(id, { revenue: 0, bookings: 0, leads: 0, converted: 0, due: 0, collected: 0, resolved: 0, csat: null }); return by.get(id); };
+  const at = id => { if (!by.has(id)) by.set(id, { revenue: 0, bookings: 0, leads: 0, converted: 0, due: 0, collected: 0, collectedMoney: 0, resolved: 0, csat: null }); return by.get(id); };
   for (const r of money) if (r.id) Object.assign(at(r.id), { revenue: num(r.revenue), bookings: num(r.bookings) });
   for (const r of leads) if (r.id) Object.assign(at(r.id), { leads: num(r.leads), converted: num(r.converted) });
   for (const r of due) if (r.id) Object.assign(at(r.id), { due: num(r.due), collected: num(r.collected) });
+  for (const r of collectedMoney) if (r.id) at(r.id).collectedMoney = num(r.money);
   for (const r of resolved) if (r.id) Object.assign(at(r.id), { resolved: num(r.resolved), csat: r.csat === null ? null : Math.round(num(r.csat) * 10) / 10 });
   return by;
 }
@@ -75,7 +86,11 @@ function measureOf(staff, figure) {
   const type = staff.monthly_target_type || 'egp';
   const goal = num(staff.monthly_target);
   const f = figure || { revenue: 0, bookings: 0, leads: 0, converted: 0, due: 0, collected: 0, resolved: 0 };
-  if (kind === 'collection') return { key: 'collected', label: 'المحصّل من المستحق', unit: 'egp', actual: f.collected, target: type === 'egp' && goal > 0 ? goal : f.due };
+  if (kind === 'collection') {
+    return type === 'egp' && goal > 0
+      ? { key: 'collected', label: 'المحصّل', unit: 'egp', actual: num(f.collectedMoney), target: goal }
+      : { key: 'collected', label: 'المحصّل من المستحق', unit: 'egp', actual: f.collected, target: f.due };
+  }
   if (kind === 'support') return { key: 'resolved', label: 'مشاكل اتحلّت', unit: 'count', actual: f.resolved, target: goal };
   if (kind === 'reception') return { key: 'bookings', label: 'حجوزات', unit: 'count', actual: f.bookings, target: goal };
   if (type === 'clients' && goal > 0) return { key: 'converted', label: 'عملاء اتحوّلوا', unit: 'count', actual: f.converted, target: goal };

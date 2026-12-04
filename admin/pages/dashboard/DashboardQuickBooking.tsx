@@ -153,7 +153,6 @@ function QuickBookingModal({
           <span className="rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-amber-800">ليد</span>
           <span className="rounded-full border border-blue-300 bg-blue-100 px-2 py-0.5 text-blue-800">مشترك أونلاين</span>
           <span className="rounded-full border border-violet-300 bg-violet-100 px-2 py-0.5 text-violet-800">مشترك الدقي</span>
-          <span className="rounded-full border border-teal-300 bg-teal-100 px-2 py-0.5 text-teal-800">مشترك التجمع</span>
         </div>
       </div>
 

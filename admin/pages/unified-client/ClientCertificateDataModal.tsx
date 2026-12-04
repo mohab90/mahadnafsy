@@ -6,7 +6,7 @@ import { ClientPhotosSection } from './ClientPhotosSection';
 import { NationalityIdField, normalNationality } from '../../components/NationalityIdField';
 
 type CourseDates = { courseId: string; title: string; titleEn: string | null; start: string | null; end: string | null; suggestedStart: string | null; suggestedEnd: string | null };
-type Loaded = { name: string; nameEn: string; nationalId: string; nationality: string | null; egyptian: boolean; courses: CourseDates[] };
+type Loaded = { name: string; nameAr?: string; nameEn: string; nationalId: string; nationality: string | null; egyptian: boolean; courses: CourseDates[] };
 
 /**
  * «بيانات الشهادة»: on every client's page, for collection and customer service —
@@ -21,6 +21,7 @@ export function ClientCertificateDataModal({ subscriberId, onClose, onSaved, not
   notify: (type: 'success' | 'error' | 'info', text: string) => void;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [nameAr, setNameAr] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [nationalId, setNationalId] = useState('');
   const [nationality, setNationality] = useState('');
@@ -33,6 +34,7 @@ export function ClientCertificateDataModal({ subscriberId, onClose, onSaved, not
       .then(data => {
         if (!alive) return;
         setLoaded(data);
+        setNameAr(data.nameAr || '');
         setNameEn(data.nameEn || '');
         setNationalId(data.nationalId || '');
         // A number already on file was an Egyptian's unless the client is recorded otherwise; with neither, the question is asked.
@@ -56,7 +58,7 @@ export function ClientCertificateDataModal({ subscriberId, onClose, onSaved, not
     setSaving(true);
     try {
       await mysqlAdmin.adminPut(`/admin/subscribers/${encodeURIComponent(subscriberId)}/certificate-data`, {
-        nameEn, nationalId, ...(nationality ? { nationality } : {}),
+        nameEn, nationalId, ...(nameAr.trim() ? { nameAr: nameAr.trim() } : {}), ...(nationality ? { nationality } : {}),
         courses: Object.entries(dates).map(([courseId, value]) => ({ courseId, start: value.start || null, end: value.end || null })),
       });
       notify('success', 'اتحفظت بيانات الشهادة');
@@ -72,6 +74,10 @@ export function ClientCertificateDataModal({ subscriberId, onClose, onSaved, not
         <p className="py-10 text-center text-sm text-gray-400">جاري التحميل…</p>
       ) : (
         <div className="space-y-3 text-sm" dir="rtl">
+          {/* The same name the certificates desk types (4 Dec 2026): one per client, and their certificates not printed yet follow. */}
+          <label className="block text-xs font-bold text-gray-700">الاسم بالعربي زي ما هيتطبع على الشهادة
+            <input value={nameAr} onChange={event => setNameAr(event.target.value)} placeholder={loaded.name} className={`${field} mt-1`} />
+          </label>
           <label className="block text-xs font-bold text-gray-700">اسم العميل بالإنجليزي (زي البطاقة — بيتطبع على الشهادة)
             <input value={nameEn} onChange={event => setNameEn(event.target.value)} dir="ltr" placeholder="Mohamed Ahmed Ali" className={`${field} mt-1`} />
           </label>

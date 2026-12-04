@@ -400,7 +400,7 @@ async function alerts(tenantId, r) {
   if (board.collection.belowTarget) add('pace', 'amber', `التحصيل ${board.collection.pctOfPace}% من المفروض يكون لحد النهارده`, '/dashboard/financial/statement');
   if (board.leadsWithoutFollowUp.count) add('followups', 'amber', `${board.leadsWithoutFollowUp.count.toLocaleString('en-US')} ليد مفتوح من غير موعد متابعة`, '/dashboard/leads');
   const pending = num(pendingPayments.n);
-  if (pending) add('payments', 'amber', `${pending.toLocaleString('en-US')} دفعة مستنية مراجعة`, '/dashboard/financial/review');
+  if (pending) add('payments', 'amber', `${pending.toLocaleString('en-US')} دفعة مستنية مراجعة`, '/dashboard/orders');
   if (num(refunds.n)) add('refunds', 'rose', `${num(refunds.n)} طلب استرداد مستني قرار`, '/dashboard/refund_requests');
   if (num(tickets.n)) add('tickets', 'sky', `${num(tickets.n).toLocaleString('en-US')} تذكرة دعم مفتوحة`, '/dashboard/customer_inbox');
   return { items, collectionPace: board.collection };

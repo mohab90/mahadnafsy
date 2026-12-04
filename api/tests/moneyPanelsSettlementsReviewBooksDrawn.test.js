@@ -626,7 +626,7 @@ test('the summary: the five headline cards from the server’s figures, the marg
   assert.match(text, /الصافي 100,000 ج\.م .*هامش 67%/);
   assert.match(text, /رصيد الخزائن 70,000 ج\.م/);
   assert.match(text, /فلوس مستنية تحديد خزنة: 2,000 ج\.م/);
-  assert.match(text, /متأخر على العملاء 18,000 ج\.م 4 عميل/);
+  assert.match(text, /أقساط مجدولة فات ميعادها 18,000 ج\.م 4 عميل/);
   assert.match(text, /3 دفعة مستنية تأكيد المحاسب \(4,500 ج\.م\)/);
   assert.match(text, /1 طلب استرداد مستني \(900 ج\.م\)/);
   assert.match(text, /2 دفعة في الفترة مش مترحّلة للدفاتر \(1,500 ج\.م\)/);
@@ -649,5 +649,5 @@ test('the summary: under a branch filter the boxes are the main accounts’ alon
   assert.match(waiting, /الداخل \(تحصيل\) …/);
   const failed = drawn('FinancialSummaryPanel.tsx', 'FinancialSummaryPanel', { useSectionData: sectionHook({ collection: { data: null, error: 'تعذر التحميل' } }) }, { router: true }).text;
   assert.match(failed, /تعذر التحميل/);
-  assert.match(failed, /متأخر على العملاء …/);
+  assert.match(failed, /أقساط مجدولة فات ميعادها …/);
 });

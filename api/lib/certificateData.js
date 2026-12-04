@@ -91,4 +91,16 @@ function missingCertificateData({ nameEn, idNumber, nationality, start, end }) {
 /** The moves that need the data complete: the three stages of the work, and any move that skips them straight from before the work started. */
 const NEEDS_DATA = new Set(['IN_PROGRESS', 'IN_WAREHOUSE', 'SHIPPED']);
 
-module.exports = { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, PRIOR_PAID_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, priorPaidOf, setClientNationalId, setItemDates };
+/**
+ * The client's name as a certificate prints it (subscribers.name_ar), and every certificate of theirs not printed yet follows (4 Dec 2026, the owner: «ليه موضوع اسم
+ * العميل وبيانات الشهاده مش متربط ولما بنسجله من مكان مش بيظهر في مكان اخر»): it was typed on each request apart, so a client with five requests had five names,
+ * and the client's own «بيانات الشهادة» never saw it. One already printed (issued, in the warehouse, shipped, delivered) keeps the name it was printed with.
+ */
+async function setClientCertificateName(db, { tenantId, subscriberId, nameAr }) {
+  if (!subscriberId || !nameAr) return false;
+  await db.query('UPDATE subscribers SET name_ar = ? WHERE id = ? AND tenant_id = ?', [nameAr, subscriberId, tenantId]);
+  await db.query("UPDATE certificate_requests SET name_ar = ? WHERE tenant_id = ? AND subscriber_id = ? AND status IN ('PENDING', 'PRICED', 'PAID', 'IN_PROGRESS', 'NOT_SENT')", [nameAr, tenantId, subscriberId]);
+  return true;
+}
+
+module.exports = { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, PRIOR_PAID_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, priorPaidOf, setClientCertificateName, setClientNationalId, setItemDates };

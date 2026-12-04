@@ -21,6 +21,7 @@ const logger = require('../lib/logger');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { financialScopeClause, resolveFinancialScope } = require('../lib/financialScope');
 const { resolvePaymentExecutors } = require('../lib/paymentExecutor');
+const { paymentsRecordedByCaller } = require('../lib/paymentApprovalPolicy');
 const { duplicateHints } = require('../lib/duplicateTransfers');
 const { bookingFullPrices } = require('../lib/bookingFullPrice');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, dateOnlyInTimeZone, isValidDateOnly, safeIsoString } = require('../lib/dates');
@@ -77,7 +78,7 @@ function halvesOf(scopeFor, tenantId) {
   return { orders, payments };
 }
 
-const PICKABLE_BRANCHES = ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD', 'DAQQI', 'TAGAMOA'];
+const PICKABLE_BRANCHES = ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD', 'DAQQI']; // Tagamoa is stopped (the owner, 26 Nov 2026)
 
 const TABS = {
   review: "status = 'pending' AND type <> 'transfer'",
@@ -210,7 +211,7 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     // The page's rows, shaped as GET /api/admin/orders shapes them: who recorded a payment, a payment's moment, an order's transfer screenshot.
     const paymentRows = tabRows.filter(row => row.src === 'crm');
     const orderIds = tabRows.filter(row => row.src === 'order').map(row => row.id);
-    const [executors, proofs, twins] = await Promise.all([
+    const [executors, proofs, twins, mine] = await Promise.all([
       resolvePaymentExecutors(pool, req.tenantId, paymentRows),
       orderIds.length
         ? pool.query(`SELECT pp.order_id, pp.proof_url FROM payment_proofs pp
@@ -218,8 +219,17 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
         : [],
       // A request that looks like a second copy of another of the same client (lib/duplicateTransfers.js) — marked, never refused.
       duplicateHints(pool, req.tenantId, tabRows),
+      // The payments this caller recorded: the server refuses them its confirmation (PAYMENT_SELF_APPROVAL), so the page does not offer it (4 Dec 2026).
+      tab === 'review' ? paymentsRecordedByCaller(pool, req, { tenantId: req.tenantId, rows: paymentRows }) : new Set(),
     ]);
     const proofOf = new Map(proofs.map(row => [row.order_id, row.proof_url]));
+    // The discount a booking was given and its reason, said apart from the note for the accountant (4 Dec 2026, the owner): the figure is the payment's
+    // own (subscriber-payments.js stores it), the reason the «سبب الخصم» the booking wrote.
+    const [discounts] = paymentRows.length
+      ? await pool.query(`SELECT id, discount FROM payments WHERE tenant_id = ? AND id IN (${paymentRows.map(() => '?').join(',')}) AND discount > 0`, [req.tenantId, ...paymentRows.map(row => row.id)])
+      : [[]];
+    const discountOf = new Map(discounts.map(row => [String(row.id), Number(row.discount)]));
+    const reasonOf = note => { const found = /(?:سبب الخصم|سبب السعر): ([^|]+)/.exec(String(note || '')); return found ? found[1].trim() : null; };
     // «جمب كورس نكتب هو عميل جديد ولا قديم» (12 Nov 2026): a client is old on a row when they had paid for something before that row's day. One query for the
     // page's clients, not one per row and not inside the union (it is counted over the whole book).
     const clientIds = [...new Set(tabRows.map(row => row.subscriber_id).filter(Boolean))];
@@ -262,6 +272,9 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
         from_account: row.from_account || null, sender_name: row.sender_name || null, proof_url: crm ? (row.proof_url || null) : (proofOf.get(row.id) || null),
         linked_transfer_id: row.linked_transfer_id || null, source: crm ? 'crm' : undefined,
         possible_duplicate_of: twins.get(row.id) || null,
+        recorded_by_me: crm && mine.has(String(row.id)),
+        discount: crm ? (discountOf.get(String(row.id)) ?? null) : null,
+        discount_reason: crm ? reasonOf(row.note) : null,
       };
     });
 

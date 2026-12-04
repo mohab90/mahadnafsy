@@ -346,7 +346,9 @@ async function recordSubscriberPayment(req, res) {
     // A client being registered by this very booking belongs to nobody yet (assigned_* are null), so the
     // ownership rule can only refuse it — «مسئول تحصيل بيضيف مشترك جديد في الأونلاين بيقوله العميل مع موظف تاني
     // وهو أصلاً مش موجود». The branch the desk may book into is still enforced by resolveFinancialScope above.
-    if (!createFromDraft && !bookAny && !financialRecordMatches(scope, subRow)) {
+    // An employee asked to correct their own payment while it waits (routes/payment-corrections.js askedToEdit, 4 Dec 2026) corrects it whoever the client is assigned to.
+    const correctsOwnAsked = Boolean(req.isPaymentCorrection && req.correctsAsRecorder);
+    if (!createFromDraft && !bookAny && !correctsOwnAsked && !financialRecordMatches(scope, subRow)) {
       return res.status(403).json({ error: 'العميل ده خارج نطاق صلاحياتك في الدفع — ده عميل مسئول عنه موظف أو فرع تاني.', code: 'SUBSCRIBER_OUT_OF_SCOPE' });
     }
     // «متخليش السيستم يقبل عميل دفع بدون رقم تليفون حقيقي»: money is recorded
@@ -649,7 +651,10 @@ async function recordSubscriberPayment(req, res) {
     }
     // «خلي اي حجز جديد لعميل جديد غير السعر الرسمي بتاع الكورس يبقي اجباري يدخل سبب الخصم» (3 Dec 2026): a new client booked below the branch's own price
     // (its discount price, a percentage off, or a price of their own) says why, and the reason stays on the payment.
+    // The discount itself, as a figure on the payment (4 Dec 2026 live test): it lived in the note's words alone, so no report could add it up.
+    let discountAmount = null;
     if (tierPrice && !isRetake && heldPrice == null && resolvedExpected != null && Number(resolvedExpected) < Number(tierPrice.listPrice) - 0.001) {
+      discountAmount = Math.round((Number(tierPrice.listPrice) - Number(resolvedExpected)) * 100) / 100;
       const [[paidBefore]] = createFromLead || createFromDraft ? [[null]] : await pool.query(
         "SELECT 1 AS yes FROM payments WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL AND status<>'failed' LIMIT 1", [paymentTenantId, subscriber_id]);
       if (!paidBefore) {
@@ -1004,8 +1009,8 @@ async function recordSubscriberPayment(req, res) {
       `INSERT INTO payments
          (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
           transaction_id, is_installment, course_expected, date, note, status, staff_id, staff_name,
-           from_account, sender_name, source, item_title, cert_type, certificate_request_id, tenant_id, branch, branch_id, receipt_no)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+           from_account, sender_name, source, item_title, cert_type, certificate_request_id, tenant_id, branch, branch_id, receipt_no, discount)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         id, subscriber_id,
         courseId, bundleId,
@@ -1031,6 +1036,7 @@ async function recordSubscriberPayment(req, res) {
         paymentBranch,
         paymentBranchId,
         receiptNo,
+        discountAmount,
       ]
     );
     incomeNo = await stampPaymentNumber(conn, { tenantId: paymentTenantId, paymentId: id, amount: paymentAmount });

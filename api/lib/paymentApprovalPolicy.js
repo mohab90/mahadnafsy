@@ -115,7 +115,21 @@ async function confirmRefusal(db, req, { tenantId, paymentId, staffId = null, me
   return null;
 }
 
+/** recordedByCaller for a page of payments at once: the ids among `rows` ({ id, staff_id }) that this caller recorded — one query, not one per row. */
+async function paymentsRecordedByCaller(db, req, { tenantId, rows }) {
+  const me = String(req?.staffRecord?.id || '');
+  const mine = new Set(rows.filter(row => me && row.staff_id && String(row.staff_id) === me).map(row => String(row.id)));
+  const names = [req?.user?.email, req?.user?.uid].filter(Boolean).map(String);
+  const ids = rows.map(row => String(row.id)).filter(id => !mine.has(id));
+  if (!names.length || !ids.length) return mine;
+  const [found] = await db.query(
+    `SELECT DISTINCT payment_id FROM payment_audit_log WHERE tenant_id=? AND action='create' AND payment_id IN (${ids.map(() => '?').join(',')}) AND actor IN (${names.map(() => '?').join(',')})`,
+    [tenantId, ...ids, ...names]);
+  for (const row of found) mine.add(String(row.payment_id));
+  return mine;
+}
+
 module.exports = {
   mustLinkTransfer, approverRoleOf, DIRECT_APPROVER_ROLES, TRANSFER_REQUIRED,
-  CONFIRMER_ROLES, CASH_TAKER_ROLES, isDokkiCashBox, isDeskBox, confirmsOnEntry, entryStatus, mayConfirm, confirmRefusal, recordedByCaller, CONFIRM_ROLE_REQUIRED, SELF_CONFIRM,
+  CONFIRMER_ROLES, CASH_TAKER_ROLES, isDokkiCashBox, isDeskBox, confirmsOnEntry, entryStatus, mayConfirm, confirmRefusal, recordedByCaller, paymentsRecordedByCaller, CONFIRM_ROLE_REQUIRED, SELF_CONFIRM,
 };

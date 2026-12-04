@@ -11,6 +11,9 @@ import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 
+/** The reason a booking below the official price wrote (subscriber-payments.js keeps it in the note as «سبب الخصم: …»). */
+const discountReasonOf = (note: string | null) => /سبب الخصم: ([^|]+)/.exec(String(note || ''))?.[1].trim() || '';
+
 export type BookingRequest = {
   id: string; name: string; phone: string | null; email: string | null; amount: number; currency: string; branch?: string | null;
   requestedByName: string | null; createdAt: string;
@@ -102,53 +105,46 @@ export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcce
     const branchKey = normalizeBranch(String(row.branch || '').replace(/^branch-/i, '').replace(/-/g, '_'));
     return (
       <tr key={`request-${row.id}`} className="border-b border-gray-100 bg-amber-50/40 transition-colors hover:bg-amber-50/70">
-        <td className="px-3 py-2.5 font-mono text-gray-400 border-l border-gray-100 whitespace-nowrap"><span className="text-[9px]">#{row.id.slice(-6)}</span></td>
-        <td className="px-3 py-2.5 border-l border-gray-100">
+        <td className="px-2 py-2.5 font-mono text-gray-400 border-l border-gray-100 whitespace-nowrap align-top"><span className="text-[9px]">#{row.id.slice(-6)}</span></td>
+        <td className="px-2 py-2.5 border-l border-gray-100 align-top break-words">
           <span className="text-gray-800 font-semibold text-[11px]">{row.name || '—'}</span>
           {row.phone && <div className="text-[10px] text-gray-400" dir="ltr">{phoneShown(row.phone)}</div>}
+          <span className="mt-1 inline-block rounded px-1.5 py-0.5 bg-gray-100 text-[10px] text-gray-600">{branchKey ? BRANCH_LABELS_AR[branchKey] : '—'}</span>
         </td>
-        <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] whitespace-nowrap">
-          <span className="rounded px-1.5 py-0.5 bg-gray-100 text-gray-600">{branchKey ? BRANCH_LABELS_AR[branchKey] : '—'}</span>
-        </td>
-        <td className="px-3 py-2.5 border-l border-gray-100 max-w-[200px]">
+        <td className="px-2 py-2.5 border-l border-gray-100 align-top break-words">
           <span className="text-[11px] font-semibold text-gray-800 line-clamp-2">{titleOf(row.payment.courseId, row.payment.bundleId)}</span>
-          {(row.payment.isInstallment || plainNote(row.payment.note)) && (
-            <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-gray-500">
-              {row.payment.isInstallment && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 font-bold text-blue-700 border border-blue-200">قسط</span>}
-              {plainNote(row.payment.note) && <span className="line-clamp-1" title={plainNote(row.payment.note)}>{plainNote(row.payment.note)}</span>}
-            </div>
-          )}
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-gray-500">
+            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${row.payment.bundleId ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700'}`}>{row.payment.bundleId ? 'مسار' : 'كورس'}</span>
+            <ClientAgeBadge isNew />
+            {row.payment.isInstallment && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 font-bold text-blue-700 border border-blue-200">قسط</span>}
+          </div>
+          {plainNote(row.payment.note) && <div className="mt-0.5 text-[10px] text-gray-500 line-clamp-2" title={plainNote(row.payment.note)}>{plainNote(row.payment.note)}</div>}
         </td>
-        <td className="px-3 py-2.5 border-l border-gray-100 min-w-[150px] text-[11px]">
+        <td className="px-2 py-2.5 border-l border-gray-100 text-[11px] align-top break-all">
           {row.payment.transactionId && <div className="font-mono font-bold text-gray-800" dir="ltr">#{row.payment.transactionId}</div>}
           {row.payment.senderName && <div className="font-bold text-gray-700">{row.payment.senderName}</div>}
           {row.payment.fromAccountNumber && <div className="font-mono text-gray-500" dir="ltr">{row.payment.fromAccountNumber}</div>}
           {!row.payment.transactionId && !row.payment.senderName && !row.payment.fromAccountNumber && <span className="text-gray-300">—</span>}
         </td>
-        <td className="px-3 py-2.5 border-l border-gray-100 text-center">
-          <div className="flex flex-col items-center gap-1">
-            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${row.payment.bundleId ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700'}`}>{row.payment.bundleId ? 'مسار' : 'كورس'}</span>
-            <ClientAgeBadge isNew />
-          </div>
-        </td>
-        <td className="px-3 py-2.5 border-l border-gray-100 text-center">
+        {/* The amount, the price the officer booked the new client at (3 Dec 2026), and the discount's reason when there is one (4 Dec 2026). */}
+        <td className="px-2 py-2.5 border-l border-gray-100 text-center align-top">
           <span className="font-extrabold text-emerald-700 text-[12px]">{Number(row.amount).toLocaleString('ar-EG-u-nu-latn')}</span>
           <span className="text-[9px] text-gray-400 mr-0.5">{row.currency || 'EGP'}</span>
+          <div className="mt-1 text-[10px] text-gray-500">من <span className="font-bold text-gray-700">{Number(row.payment.courseExpected) > 0 ? Number(row.payment.courseExpected).toLocaleString('ar-EG-u-nu-latn') : '—'}</span></div>
+          {discountReasonOf(row.payment.note) && (
+            <div className="mt-1 rounded-md border border-orange-200 bg-orange-50 px-1.5 py-1 text-right text-[10px] text-orange-800 break-words">سبب الخصم: {discountReasonOf(row.payment.note)}</div>
+          )}
         </td>
-        {/* «تكلفة الكورس كاملة»: the price the officer booked the new client at, for the accountant to check (3 Dec 2026). */}
-        <td className="px-3 py-2.5 border-l border-gray-100 text-center">
-          {Number(row.payment.courseExpected) > 0
-            ? <><span className="font-extrabold text-gray-800 text-[12px]">{Number(row.payment.courseExpected).toLocaleString('ar-EG-u-nu-latn')}</span><span className="text-[9px] text-gray-400 mr-0.5">{row.currency || 'EGP'}</span></>
-            : <span className="text-gray-300">—</span>}
+        <td className="px-2 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-600 align-top">{paymentMethodLabel(row.payment.paymentMethod) || 'بدون وسيلة'}</td>
+        <td className="px-2 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-500 align-top break-words">
+          {row.requestedByName || '—'}
+          <div className="mt-1 text-[10px] font-bold text-gray-800" dir="ltr">{cairoStamp(row.createdAt) || row.createdAt || '—'}</div>
         </td>
-        <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-600">{paymentMethodLabel(row.payment.paymentMethod) || 'بدون وسيلة'}</td>
-        <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-500">{row.requestedByName || '—'}</td>
-        <td className="px-3 py-2.5 border-l border-gray-100 text-center text-[11px] font-bold text-gray-800 whitespace-nowrap" dir="ltr">{cairoStamp(row.createdAt) || row.createdAt || '—'}</td>
-        <td className="px-3 py-2.5 border-l border-gray-100 text-center">
+        <td className="px-2 py-2.5 border-l border-gray-100 text-center align-top">
           <span className="text-[10px] bg-amber-100 text-amber-700 border border-amber-200 rounded-full px-2 py-0.5 font-bold">⏳ انتظار</span>
         </td>
-        <td className="px-3 py-2.5 text-center">
-          <div className="flex items-center justify-center gap-1">
+        <td className="px-2 py-2.5 text-center align-top">
+          <div className="flex flex-wrap items-center justify-center gap-1">
             {/* Whoever accepts a payment outright accepts this one; cash has no transfer to tie it to. Everybody else has «ربط». */}
             {(canAcceptDirectly || (canAcceptCash && isDokkiCashBox(row.payment.paymentMethod || ''))) && (
               <button type="button" disabled={busy} onClick={() => void approve(row, null)}

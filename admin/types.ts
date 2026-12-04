@@ -808,6 +808,11 @@ export interface OrderItem {
   clientIsNew?: boolean | null;
   /** Another request of the same client, near the same amount and days, that this one may be a second copy of (api/lib/duplicateTransfers.js). */
   possibleDuplicateOf?: { id: string; amount: number; currency: string; status: string; at: string } | null;
+  /** The viewer recorded this payment, so someone else confirms it (GET /api/admin/orders/page recorded_by_me; PAYMENT_SELF_APPROVAL). */
+  recordedByMe?: boolean;
+  /** The discount a desk booking was given below the official price, and the reason the booking wrote (4 Dec 2026). */
+  discount?: number | null;
+  discountReason?: string | null;
   /** The whole price of the course, track or certificate the row pays towards (GET /api/admin/orders/page full_price), for the accountant to check. */
   fullPrice?: number | null;
 }

@@ -246,7 +246,7 @@ async function onlineHub({ tenantId, from, to, today }) {
     podiumKey: 'collectedEgp',
     alerts: [
       ...alertIf(overdueClients, { key: 'overdue', tone: 'red', text: `${overdueClients} عميل أونلاين عليه أقساط متأخرة`, to: '/dashboard/financial/outstanding' }),
-      ...alertIf(pending, { key: 'pending', tone: 'amber', text: `${pending} دفعة مستنية مراجعة`, to: '/dashboard/financial' }),
+      ...alertIf(pending, { key: 'pending', tone: 'amber', text: `${pending} دفعة من دفعات الفريق مستنية مراجعة`, to: '/dashboard/orders' }),
     ],
     series: { label: 'التحصيل يوم بيوم', format: 'egp', ...daySeries(from, to, extras.line) },
     note: 'التحصيل بيتحسب لمسئول التحصيل بتاع العميل. «متأخر عليه» = أقساط عملاءه اللي فات ميعادها ولسه ما اتدفعتش النهارده. «من تارجت الشهر» = المحصّل من المستحق (أو من تارجته بالجنيه) في شهر آخر يوم في الفترة. المكالمات والواتساب من «سجل التواصل».',

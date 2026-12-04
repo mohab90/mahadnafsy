@@ -56,7 +56,10 @@ test('staff without manage_financial are refused; one who holds it but is not a 
   const collector = await run(router, 'PATCH', PATH, { as: COLLECTOR, params: { id: 'pay-1' }, body: { reason: 'typo' }, harness: h });
   assert.equal(collector.status, 403);
   assert.equal(collector.body.code, 'MANAGER_ONLY');
-  assert.equal(h.calls.length, 0, 'no payment was read or written for either');
+  // 4 Dec 2026: the one read is whether the accountant asked this employee to correct the payment (an «edit» inquiry); nothing else is read or written.
+  assert.equal(h.calls.length, 1, 'only the edit-request lookup');
+  assert.match(h.calls[0].sql, /FROM staff_messages m JOIN payments p ON p.id = m.payment_id/);
+  assert.match(h.calls[0].sql, /m.inquiry_kind='edit'/);
 });
 
 test('a correction without a reason is refused before the payment is read', async () => {

@@ -50,6 +50,9 @@ export function normalizeOrders(rows: unknown): OrderItem[] {
     isInstallment: Boolean(row.isInstallment ?? row.is_installment),
     clientIsNew: (row.clientIsNew ?? row.client_is_new ?? undefined) as boolean | null | undefined,
     possibleDuplicateOf: (row.possibleDuplicateOf ?? row.possible_duplicate_of ?? null) as OrderItem['possibleDuplicateOf'],
+    recordedByMe: Boolean(row.recordedByMe ?? row.recorded_by_me),
+    discount: Number(row.discount) > 0 ? Number(row.discount) : null,
+    discountReason: (row.discountReason ?? row.discount_reason ?? null) as string | null,
     fullPrice: Number(row.fullPrice ?? row.full_price) > 0 ? Number(row.fullPrice ?? row.full_price) : null,
     note: (row.note ?? row.notes ?? undefined) as string | undefined,
   }));

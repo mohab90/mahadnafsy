@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pencil, Plus } from 'lucide-react';
 import { latinDigits } from '../../shared/latinDigits';
+import { phoneShown } from '../../shared/phoneDisplay';
 import { arabicReason } from '../lib/apiErrorText';
 import { mysqlAdmin } from '../lib/mysqlapi';
 import { useCanEditClientIdentity } from '../lib/clientIdentity';
@@ -58,8 +59,8 @@ export const PhoneConfirm: React.FC<Props> = ({ confirmed, onConfirmed, phone, p
           <input type="checkbox" checked={confirmed} onChange={e => onConfirmed(e.target.checked)} className="h-4 w-4" />
           <span className="text-xs font-bold text-gray-700">
             أكّدت رقم التليفون مع العميل
-            <span dir="ltr" className="mr-1 font-mono text-gray-900">{phone || '—'}</span>
-            {phone2 && <span dir="ltr" className="mr-1 font-mono text-gray-600">/ {phone2}</span>}
+            <span dir="ltr" className="mr-1 font-mono text-gray-900">{phoneShown(phone) || '—'}</span>
+            {phone2 && <span dir="ltr" className="mr-1 font-mono text-gray-600">/ {phoneShown(phone2)}</span>}
           </span>
         </label>
         {canEdit && <button type="button" onClick={() => { setFirst(phone); setSecond(phone2); setOpen(o => !o); }}

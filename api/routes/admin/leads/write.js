@@ -272,16 +272,18 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       return res.status(400).json({ error: 'تاريخ المتابعة مش تاريخ صحيح' });
     }
     const followUpDay = followUp.day;
+    // The interest level, to its column too (4 Dec 2026 live test): it reached crm_json alone, and the score, the automations and every list read the column.
+    const interestLevel = ['high', 'medium', 'low'].includes(String(crmData.interestLevel || '').toLowerCase()) ? String(crmData.interestLevel).toLowerCase() : null;
 
     if (isNew) {
       await conn.query(
         `INSERT INTO leads (id, tenant_id, client_code, name, email, phone, source, status, notes, hidden,
            assigned_sales_id, assigned_sales_name, assigned_cs_id, assigned_cs_name, crm_json, branch, branch_id, client_type, interested_course_ids_json,
-           next_follow_up_date)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+           next_follow_up_date, interest_level)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
          [id, tenantId, code, safeName||'', safeEmail||'', safePhone||null, safeSource||null, normalizedRequestedStatus,
          safeNotes||null, normalizedRequestedStatus === 'not_interested_hidden' ? 1 : (hidden||0), salesId, salesName, csId, csName, JSON.stringify(crmToStore), branchVal, branchId, leadClientTypeVal, courseIdsJson,
-         followUpDay]
+         followUpDay, interestLevel]
       );
     } else {
       // `hidden` used to be silently dropped here — extracted from the body
@@ -332,14 +334,14 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
            assigned_cs_name=IF(?,NULL,COALESCE(?,assigned_cs_name)),
            crm_json=?, branch=COALESCE(NULLIF(?,''),branch), branch_id=COALESCE(?,branch_id), client_type=COALESCE(?,client_type),
            interested_course_ids_json=COALESCE(?,interested_course_ids_json), hidden=COALESCE(?,hidden),
-           next_follow_up_date=IF(?, ?, next_follow_up_date)
+           next_follow_up_date=IF(?, ?, next_follow_up_date), interest_level=COALESCE(?, interest_level)
          WHERE id=? AND tenant_id=?`,
         [nameToStore, emailToStore, phoneToStore, sourceToStore, notesToStore, code,
          clearSales ? 1 : 0, salesId, clearSales ? 1 : 0, salesName,
          clearCs && staffRole !== 'collection' ? 1 : 0, csId, clearCs && staffRole !== 'collection' ? 1 : 0, csName,
          JSON.stringify(crmToStore), branchVal, branchId, leadClientTypeVal, courseIdsJson,
          typeof hidden === 'boolean' ? (hidden ? 1 : 0) : null,
-         followUpGiven ? 1 : 0, followUpDay, id, tenantId]
+         followUpGiven ? 1 : 0, followUpDay, interestLevel, id, tenantId]
       );
       if (!updated.affectedRows) {
         await conn.rollback();

@@ -214,7 +214,7 @@ test('13 Nov 2026: what is waiting is listed as it was recorded, and is found by
 // 19 Nov 2026: «الطلبات والمدفوعات» filters by branch, and «كل الوسائل» offers the methods actually recorded (the facet), not a fixed list.
 test('the branches an all-institute account may pick, the methods in use, and a branch narrows the page', { skip }, async () => {
   const all = await page({ tab: 'accepted' });
-  assert.deepEqual(all.facets.branches, ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD', 'DAQQI', 'TAGAMOA']);
+  assert.deepEqual(all.facets.branches, ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD', 'DAQQI'], 'the Tagamoa branch is stopped (26 Nov 2026), so the filter does not offer it');
   const [[{ methods }]] = await pool.query(
     `SELECT COUNT(DISTINCT m) AS methods FROM (SELECT payment_method AS m FROM orders WHERE tenant_id=? AND deleted_at IS NULL AND payment_method <> ''
        UNION SELECT COALESCE(NULLIF(payment_method, ''), 'MANUAL') FROM payments WHERE tenant_id=? AND deleted_at IS NULL AND amount > 0) x`, [T, T]);

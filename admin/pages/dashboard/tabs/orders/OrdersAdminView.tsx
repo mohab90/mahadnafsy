@@ -153,11 +153,11 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                       <div className="flex items-center gap-3 flex-wrap">
                         <div className="text-center bg-white/10 rounded-xl px-4 py-2">
                           <div className="text-xs text-emerald-100">إيراد اليوم</div>
-                          <div className="text-xl font-extrabold">{todayRevEGP.toLocaleString('ar-EG-u-nu-latn')} ج</div>
+                          <div className="text-xl font-extrabold">{todayRevEGP.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 0 })} ج</div>
                         </div>
                         <div className="text-center bg-white/10 rounded-xl px-4 py-2">
                           <div className="text-xs text-emerald-100">إيراد الشهر</div>
-                          <div className="text-xl font-extrabold">{monthRevEGP.toLocaleString('ar-EG-u-nu-latn')} ج</div>
+                          <div className="text-xl font-extrabold">{monthRevEGP.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 0 })} ج</div>
                         </div>
                       </div>
                     </div>
@@ -170,8 +170,8 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                       { label: 'مدفوعات مؤكدة',  value: kpi.paid,         icon: CheckCircle, bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', itext: 'text-emerald-400' },
                       { label: 'قيد المراجعة',   value: kpi.pending,      hint: 'كل طلب لسه ما اتأكدش، منها اللي ما اتدفعش — مش نفس «دفعات مستنية مراجعة» في الحسابات', icon: Clock,       bg: 'bg-amber-50',   border: 'border-amber-200',   text: 'text-amber-700',   itext: 'text-amber-400' },
                       { label: 'فاشلة / مرتجع',  value: kpi.failedOrRefunded,       icon: XCircle,     bg: 'bg-red-50',     border: 'border-red-200',     text: 'text-red-700',     itext: 'text-red-400' },
-                      { label: 'إيراد EGP',       value: `${kpi.revenueEGP.toLocaleString('ar-EG-u-nu-latn')} ج`, icon: Wallet, bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', itext: 'text-blue-400' },
-                      { label: 'إيراد SAR',       value: `${kpi.revenueSAR.toLocaleString('ar-EG-u-nu-latn')} ر.س`, icon: TrendingUp, bg: 'bg-violet-50', border: 'border-violet-200', text: 'text-violet-700', itext: 'text-violet-400' },
+                      { label: 'إيراد EGP',       value: `${kpi.revenueEGP.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 0 })} ج`, icon: Wallet, bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', itext: 'text-blue-400' },
+                      { label: 'إيراد SAR',       value: `${kpi.revenueSAR.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 0 })} ر.س`, icon: TrendingUp, bg: 'bg-violet-50', border: 'border-violet-200', text: 'text-violet-700', itext: 'text-violet-400' },
                     ].map(k => {
                       const Icon = k.icon;
                       return (
@@ -198,7 +198,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                         const pct = maxRev > 0 ? Math.round((d.rev / maxRev) * 100) : 0;
                         const isToday = d.ds === todayStr;
                         return (
-                          <div key={d.ds} className="flex-1 flex flex-col items-center gap-1" title={`${d.label}: ${d.rev.toLocaleString('ar-EG-u-nu-latn')} ج`}>
+                          <div key={d.ds} className="flex-1 flex flex-col items-center gap-1" title={`${d.label}: ${d.rev.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 0 })} ج`}>
                             <div className="w-full flex flex-col justify-end h-12 relative group">
                               <div
                                 className={`w-full rounded-t-md transition-all ${isToday ? 'bg-emerald-500' : 'bg-emerald-200 group-hover:bg-emerald-400'}`}
@@ -206,7 +206,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                               />
                               {d.rev > 0 && (
                                 <div className="absolute -top-4 left-1/2 -translate-x-1/2 text-[8px] text-gray-500 whitespace-nowrap hidden group-hover:block bg-white border border-gray-200 rounded px-1">
-                                  {d.rev.toLocaleString('ar-EG-u-nu-latn')}
+                                  {d.rev.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 0 })}
                                 </div>
                               )}
                             </div>
@@ -340,22 +340,24 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                   /* ── Normal Orders Table ── */
                   <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
                     <div className="overflow-x-auto">
-                      <table className="w-full text-xs min-w-[1080px] border-collapse" data-no-stack data-cards="orders">
+                      {/* Nine fixed columns (4 Dec 2026, the owner: «متخلش محتوي الاعمدة متداخل»): the branch sits under the client, the kind under what the
+                          money is for, the full price and the discount under the amount, the date under who recorded it. */}
+                      <table className="w-full table-fixed text-xs min-w-[1100px] border-collapse" data-no-stack data-cards="orders">
+                        <colgroup>
+                          <col className="w-[6%]" /><col className="w-[13%]" /><col className="w-[15%]" /><col className="w-[13%]" /><col className="w-[13%]" />
+                          <col className="w-[8%]" /><col className="w-[10%]" /><col className="w-[7%]" /><col className="w-[15%]" />
+                        </colgroup>
                         <thead>
                           <tr className="bg-gradient-to-l from-emerald-50 to-white text-gray-700 border-b border-gray-200">
-                            <th className="px-3 py-3 font-bold text-right border-l border-gray-100">#</th>
-                            <th className="px-3 py-3 font-bold text-right border-l border-gray-100">العميل</th>
-                            <th className="px-3 py-3 font-bold text-center border-l border-gray-100">الفرع</th>
-                            <th className="px-3 py-3 font-bold text-right border-l border-gray-100">الدفعة خاصة بإيه</th>
-                            <th className="px-3 py-3 font-bold text-right border-l border-gray-100">بيانات التحويل</th>
-                            <th className="px-3 py-3 font-bold text-center border-l border-gray-100">النوع</th>
-                            <th className="px-3 py-3 font-bold text-center border-l border-gray-100">المبلغ</th>
-                            <th className="px-3 py-3 font-bold text-center border-l border-gray-100">تكلفة الكورس كاملة</th>
-                            <th className="px-3 py-3 font-bold text-center border-l border-gray-100">وسيلة الدفع</th>
-                            <th className="px-3 py-3 font-bold text-center border-l border-gray-100">المنفذ</th>
-                            <th className="px-3 py-3 font-bold text-center border-l border-gray-100">التاريخ</th>
-                            <th className="px-3 py-3 font-bold text-center border-l border-gray-100">الحالة</th>
-                            <th className="px-3 py-3 font-bold text-center">إجراءات</th>
+                            <th className="px-2 py-3 font-bold text-right border-l border-gray-100">#</th>
+                            <th className="px-2 py-3 font-bold text-right border-l border-gray-100">العميل والفرع</th>
+                            <th className="px-2 py-3 font-bold text-right border-l border-gray-100">الدفعة خاصة بإيه</th>
+                            <th className="px-2 py-3 font-bold text-right border-l border-gray-100">بيانات التحويل</th>
+                            <th className="px-2 py-3 font-bold text-center border-l border-gray-100">المبلغ والسعر</th>
+                            <th className="px-2 py-3 font-bold text-center border-l border-gray-100">وسيلة الدفع</th>
+                            <th className="px-2 py-3 font-bold text-center border-l border-gray-100">سجّلها وامتى</th>
+                            <th className="px-2 py-3 font-bold text-center border-l border-gray-100">الحالة</th>
+                            <th className="px-2 py-3 font-bold text-center">إجراءات</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -387,34 +389,31 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                             const branchText = branchKey ? BRANCH_LABELS_AR[branchKey] : '—';
                             return (
                               <tr data-card-row key={row.id} className={`border-b border-gray-100 ${rowBg} transition-colors`}>
-                                <td data-cell="ref" data-cap="#" className="px-3 py-2.5 font-mono text-gray-400 border-l border-gray-100 whitespace-nowrap">
+                                <td data-cell="ref" data-cap="#" className="px-2 py-2.5 font-mono text-gray-400 border-l border-gray-100 whitespace-nowrap align-top">
                                   <span className="text-[9px]">#{row.id.slice(-6)}</span>
                                   <div className="text-[8px] text-gray-300">{desk.page * ORDERS_PAGE_SIZE + i + 1}</div>
                                 </td>
-                                <td data-cell="client" data-cap="العميل" className="px-3 py-2.5 border-l border-gray-100">
+                                <td data-cell="client" data-cap="العميل" className="px-2 py-2.5 border-l border-gray-100 align-top break-words">
                                   {row.subscriberId
                                     ? <button onClick={() => navigate(`/client/${row.subscriberId}`)}
                                         className="font-semibold text-gray-800 hover:text-emerald-700 text-[11px] text-right block hover:underline underline-offset-2">{row.customerName || '—'}</button>
                                     : <span className="text-gray-600 text-[11px]">{row.customerName || '—'}</span>}
                                   {row.customerPhone && <div className="text-[10px] text-gray-400" dir="ltr">{phoneShown(row.customerPhone)}</div>}
+                                  <span data-cell="branch" className="mt-1 inline-block rounded px-1.5 py-0.5 bg-gray-100 text-[10px] text-gray-600">{branchText}</span>
                                 </td>
-                                <td data-cell="branch" data-cap="الفرع" className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] whitespace-nowrap">
-                                  <span className="rounded px-1.5 py-0.5 bg-gray-100 text-gray-600">{branchText}</span>
-                                </td>
-                                {/* Which booking the money is for: the course or the track by name,
-                                    and whether it is an instalment — the column used to say only
-                                    «course» / «other» for every desk payment. */}
-                                <td data-cell="for" data-cap="الدفعة خاصة بإيه" className="px-3 py-2.5 border-l border-gray-100 max-w-[200px]">
+                                {/* Which booking the money is for: the course or the track by name, its kind, new or old client,
+                                    and whether it is an instalment — the column used to say only «course» / «other» for every desk payment. */}
+                                <td data-cell="for" data-cap="الدفعة خاصة بإيه" className="px-2 py-2.5 border-l border-gray-100 align-top break-words">
                                   <span className="text-[11px] font-semibold text-gray-800 line-clamp-2" title={forTitle}>{forTitle}</span>
-                                  {(row.isInstallment || shownNote) && (
-                                    <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-gray-500">
-                                      {row.isInstallment && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 font-bold text-blue-700 border border-blue-200">قسط</span>}
-                                      {shownNote && <span className="line-clamp-1" title={shownNote}>{shownNote}</span>}
-                                    </div>
-                                  )}
+                                  <div data-cell="kind" className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-gray-500">
+                                    {typeBadge(row.type)}
+                                    <ClientAgeBadge isNew={row.clientIsNew} />
+                                    {row.isInstallment && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 font-bold text-blue-700 border border-blue-200">قسط</span>}
+                                  </div>
+                                  {shownNote && <div className="mt-0.5 text-[10px] text-gray-500 line-clamp-2" title={shownNote}>{shownNote}</div>}
                                 </td>
                                 {/* What the accounts desk confirms the money by: the operation number, who sent it, and from which number. */}
-                                <td data-cell="transfer" data-cap="بيانات التحويل" className="px-3 py-2.5 border-l border-gray-100 min-w-[150px] text-[11px]">
+                                <td data-cell="transfer" data-cap="بيانات التحويل" className="px-2 py-2.5 border-l border-gray-100 text-[11px] align-top break-all">
                                   {row.transactionId && <div className="font-mono font-bold text-gray-800" dir="ltr">#{row.transactionId}</div>}
                                   {row.senderName && <div className="font-bold text-gray-700">{String(row.senderName)}</div>}
                                   {row.fromAccountNumber && <div className="font-mono text-gray-500" dir="ltr">{String(row.fromAccountNumber)}</div>}
@@ -428,13 +427,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                   ))}
                                   {!row.transactionId && !row.senderName && !row.fromAccountNumber && !row.proofUrl && !row.linkedTransfers?.length && <span className="text-gray-300">—</span>}
                                 </td>
-                                <td data-cell="kind" data-cap="النوع" className="px-3 py-2.5 border-l border-gray-100 text-center">
-                                  <div className="flex flex-col items-center gap-1">
-                                    {typeBadge(row.type)}
-                                    <ClientAgeBadge isNew={row.clientIsNew} />
-                                  </div>
-                                </td>
-                                <td data-cell="amount" data-cap="المبلغ" className="px-3 py-2.5 border-l border-gray-100 text-center">
+                                <td data-cell="amount" data-cap="المبلغ" className="px-2 py-2.5 border-l border-gray-100 text-center align-top">
                                   <span className="font-extrabold text-emerald-700 text-[12px]">{row.amount?.toLocaleString('ar-EG-u-nu-latn')}</span>
                                   <span className="text-[9px] text-gray-400 mr-0.5">{row.currency || 'EGP'}</span>
                                   {/* Every transfer that confirmed the payment, not only the first. */}
@@ -443,37 +436,40 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                       {row.linkedTransfers?.length} تحويلات: {row.linkedTransfers?.map(transfer => transfer.amount.toLocaleString('ar-EG-u-nu-latn')).join(' + ')}
                                     </span>
                                   )}
+                                  {/* The whole price the row pays towards — a course, a track or a certificate — for the accountant to check the booking against (3 Dec 2026). */}
+                                  <div data-cell="full-price" className="mt-1 text-[10px] text-gray-500">
+                                    من <span className="font-bold text-gray-700">{row.fullPrice ? row.fullPrice.toLocaleString('ar-EG-u-nu-latn') : '—'}</span>
+                                  </div>
+                                  {/* A booking below the official price says by how much and why, for the accountant (4 Dec 2026, the owner). */}
+                                  {row.discount ? (
+                                    <div data-cell="discount" className="mt-1 rounded-md border border-orange-200 bg-orange-50 px-1.5 py-1 text-right text-[10px] text-orange-800">
+                                      <span className="font-bold">خصم {row.discount.toLocaleString('ar-EG-u-nu-latn')}</span>
+                                      <span className="block break-words">السبب: {row.discountReason || <span className="text-red-600 font-bold">مش مكتوب</span>}</span>
+                                    </div>
+                                  ) : null}
                                 </td>
-                                {/* The whole price the row pays towards — a course, a track or a certificate — for the accountant to check the booking against (3 Dec 2026). */}
-                                <td data-cell="full-price" data-cap="تكلفة الكورس كاملة" className="px-3 py-2.5 border-l border-gray-100 text-center">
-                                  {row.fullPrice
-                                    ? <><span className="font-extrabold text-gray-800 text-[12px]">{row.fullPrice.toLocaleString('ar-EG-u-nu-latn')}</span><span className="text-[9px] text-gray-400 mr-0.5">{row.currency || 'EGP'}</span></>
-                                    : <span className="text-gray-300">—</span>}
-                                </td>
-                                <td data-cell="method" data-cap="وسيلة الدفع" className="px-3 py-2.5 border-l border-gray-100 text-center">
+                                <td data-cell="method" data-cap="وسيلة الدفع" className="px-2 py-2.5 border-l border-gray-100 text-center align-top">
                                   {payMethodBadge(row.paymentMethod)}
                                 </td>
-                                <td data-cell="who" data-cap="المنفذ" className="px-3 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-500">
+                                <td data-cell="who" data-cap="سجّلها وامتى" className="px-2 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-500 align-top break-words">
                                   <ExecutorLink staffId={row.staffId} name={row.staffName} reference={`الدفعة #${row.id.slice(-6)}`} notify={notify} />
                                   {row.branchReviewedBy && <span className="mt-0.5 block rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold text-teal-700" title={`راجعها ${row.branchReviewedBy}`}>✓ راجعها الدقي</span>}
+                                  <div data-cell="date" className="mt-1 text-[10px] font-bold text-gray-800" dir="ltr">{fmtDate}</div>
                                 </td>
-                                <td data-cell="date" data-cap="التاريخ" className="px-3 py-2.5 border-l border-gray-100 text-center text-[11px] font-bold text-gray-800 whitespace-nowrap" dir="ltr">
-                                  {fmtDate}
-                                </td>
-                                <td data-cell="status" data-cap="الحالة" className="px-3 py-2.5 border-l border-gray-100 text-center">
+                                <td data-cell="status" data-cap="الحالة" className="px-2 py-2.5 border-l border-gray-100 text-center align-top">
                                   {isPending
                                     ? <><span className="text-[10px] bg-amber-100 text-amber-700 border border-amber-200 rounded-full px-2 py-0.5 font-bold">⏳ انتظار</span><DuplicateHint twin={row.possibleDuplicateOf} /></>
                                     : isFailed
                                       ? <span className="text-[10px] bg-red-100 text-red-700 border border-red-200 rounded-full px-2 py-0.5 font-bold">{row.status === 'refunded' ? '↩ مرتجع' : '✕ فاشلة'}</span>
                                       : <span className="text-[10px] bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-full px-2 py-0.5 font-bold">✓ مؤكد</span>}
                                 </td>
-                                <td data-cell="actions" data-cap="" className="px-3 py-2.5 text-center">
-                                  <div className="flex items-center justify-center gap-1">
+                                <td data-cell="actions" data-cap="" className="px-2 py-2.5 text-center align-top">
+                                  <div className="flex flex-wrap items-center justify-center gap-1">
                                     {isPending && canManageFinancial && (
                                       <>
                                         {/* A desk payment with no method on its row asks for one, as the
                                             online manager's list does: approving is when it is known. */}
-                                        {canAccept && isDeskPayment(row) && !storedMethodOf(row) && (
+                                        {canAccept && !row.recordedByMe && isDeskPayment(row) && !storedMethodOf(row) && (
                                           <select aria-label="طريقة الدفع" value={approveMethod[row.id] || ''}
                                             onChange={event => setApproveMethod(prev => ({ ...prev, [row.id]: event.target.value }))}
                                             className={`text-[10px] rounded-lg px-1 py-1 border-2 font-bold max-w-[110px] ${approveMethod[row.id] ? 'border-gray-200 bg-white' : 'border-amber-400 bg-amber-50 text-amber-800'}`}>
@@ -481,11 +477,14 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                             {paymentBoxes.map((method: string) => <option key={method} value={method}>{method}</option>)}
                                           </select>
                                         )}
-                                        {canAccept && (
+                                        {canAccept && !row.recordedByMe && (
                                           <button onClick={() => handleConfirmOrder(row)}
                                             className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded-lg font-bold transition">
                                             ✓ قبول
                                           </button>
+                                        )}
+                                        {canAccept && row.recordedByMe && (
+                                          <span className="text-[9px] font-bold text-gray-400" title="مينفعش تأكد دفعة انت اللي سجلتها">سجّلتها انت — يأكدها حد تاني</span>
                                         )}
                                         <button onClick={() => handleRejectOrder(row)}
                                           className="text-[10px] bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded-lg font-bold transition">
@@ -495,7 +494,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                           className="text-[10px] bg-violet-600 hover:bg-violet-700 text-white px-2 py-1 rounded-lg font-bold transition" title="ربط بتحويل وتأكيد">
                                           🔗 ربط
                                         </button>
-                                        {isDeskPayment(row) && (
+                                        {isDeskPayment(row) && row.staffId && (
                                           <button type="button" onClick={() => setAsking(row)}
                                             className="text-[10px] bg-sky-600 hover:bg-sky-700 text-white px-2 py-1 rounded-lg font-bold transition" title="استفسار أو طلب تعديل للموظف اللي سجّل الدفعة">
                                             💬 استفسار
@@ -529,7 +528,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                           })}
                           {tabRows.length === 0 && !(orderReviewTab === 'review' && clientRequests.count > 0) && (
                             <tr>
-                              <td colSpan={13} className="py-12 text-center text-gray-400">
+                              <td colSpan={9} className="py-12 text-center text-gray-400">
                                 <div className="flex flex-col items-center gap-2">
                                   <CreditCard size={28} className="text-gray-200" />
                                   <span className="text-sm">{desk.loading ? 'جاري التحميل…' : 'لا توجد طلبات في هذا التصنيف'}</span>
@@ -541,9 +540,9 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                         {tabRows.length > 0 && (
                           <tfoot>
                             <tr className="bg-gradient-to-l from-emerald-50 to-white border-t-2 border-emerald-100">
-                              <td colSpan={6} className="px-3 py-2.5 font-bold text-gray-600 text-xs">الإجمالي ({desk.total.toLocaleString('ar-EG-u-nu-latn')} طلب)</td>
+                              <td colSpan={4} className="px-3 py-2.5 font-bold text-gray-600 text-xs">الإجمالي ({desk.total.toLocaleString('ar-EG-u-nu-latn')} طلب)</td>
                               <td className="px-3 py-2.5 text-center font-extrabold text-emerald-700 text-[12px]">{tabTotal.toLocaleString('ar-EG-u-nu-latn')} ج</td>
-                              <td colSpan={6} />
+                              <td colSpan={4} />
                             </tr>
                           </tfoot>
                         )}

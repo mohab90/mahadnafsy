@@ -5,6 +5,7 @@ import { mysqlAdmin } from '../../lib/mysqlapi';
 import { useVisibleInterval } from '../../../shared/useVisibleInterval';
 import { CAIRO_TIME_ZONE } from '../../../shared/cairoDate';
 import { StaffMessageScopeSelect, sentLabel, useStaffMessageTargets } from '../../components/StaffMessageScopeSelect';
+import { AskedPaymentEdit } from '../../components/AskedPaymentEdit';
 
 type Notify = (kind: 'success' | 'error' | 'warning' | 'info', message: string) => void;
 
@@ -13,6 +14,8 @@ type StaffMessage = {
   direction?: 'to_staff' | 'from_staff' | 'peer_broadcast';
   broadcast_label?: string | null; body: string; created_at: string;
   staff_name?: string | null; staff_id?: string;
+  /** A message about a payment (migration 468): an «edit» ask lets its recorder correct it while it waits. */
+  payment_id?: string | null; inquiry_kind?: 'question' | 'edit' | null;
 };
 type Latest = { id: string; author_name: string | null; broadcast_label: string | null; body: string } | null;
 
@@ -181,6 +184,9 @@ export default function MessagesBell({
                       {!mine && (
                         <button type="button" onClick={() => { if (peer) setReplyTo(m.id); else { setReplyTo(null); setScope('management'); } }}
                           className="mt-1 text-[10px] font-bold text-sky-700 hover:underline">↩ رد</button>
+                      )}
+                      {peer && m.inquiry_kind === 'edit' && m.payment_id && (
+                        <AskedPaymentEdit paymentId={m.payment_id} notify={(type, text) => notify(type, text)} />
                       )}
                     </div>
                   </div>

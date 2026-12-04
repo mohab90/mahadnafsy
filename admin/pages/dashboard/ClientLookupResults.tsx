@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, Lock, Wallet } from 'lucide-react';
 import { mysqlAdmin } from '../../lib/mysqlapi';
+import { phoneShown } from '../../../shared/phoneDisplay';
 
 type LookupType = 'lead' | 'online' | 'daqqi' | 'tagamoa';
 export type LookupRow = {
@@ -34,7 +35,7 @@ const TYPE_STYLE: Record<LookupType, { avatar: string; badge: string; row: strin
 /**
  * «بحث»: every client the institute holds, from the second letter, whoever owns them —
  * GET /admin/client-lookup — as ONE list. Each row says what the person is (ليد · مشترك
- * أونلاين · مشترك الدقي · مشترك التجمع), who has them, and offers the two things a desk does
+ * أونلاين · مشترك الدقي), who has them, and offers the two things a desk does
  * next: «حجز / دفع» and the file. A file the caller may not open says whose it is instead.
  */
 export function ClientLookupList({ query, onPay, onOpen }: {
@@ -80,7 +81,7 @@ export function ClientLookupList({ query, onPay, onOpen }: {
                 {row.name || '—'}
                 {row.clientCode && <span className="mr-1.5 text-[10px] font-normal text-gray-400">{row.clientCode}</span>}
               </p>
-              <p className="truncate text-xs text-gray-500" dir="ltr" style={{ textAlign: 'right' }}>{row.phone || '—'}{row.email ? ` · ${row.email}` : ''}{row.sharedPhone && <span className="mr-1 rounded bg-sky-100 px-1 text-[9px] font-bold text-sky-800" title="رقم مشترك مع حساب مرتبط">🔗 رقم مشترك</span>}</p>
+              <p className="truncate text-xs text-gray-500" dir="ltr" style={{ textAlign: 'right' }}>{phoneShown(row.phone) || '—'}{row.email ? ` · ${row.email}` : ''}{row.sharedPhone && <span className="mr-1 rounded bg-sky-100 px-1 text-[9px] font-bold text-sky-800" title="رقم مشترك مع حساب مرتبط">🔗 رقم مشترك</span>}</p>
             </div>
             <div className="shrink-0 text-left">
               <span className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold ${style.badge}`} title={row.place}>{row.typeLabel}</span>

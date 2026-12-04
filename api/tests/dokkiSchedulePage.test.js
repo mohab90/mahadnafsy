@@ -109,12 +109,14 @@ test('the table is eleven columns at the page\'s width, not thirteen over 1,050p
   assert.doesNotMatch(row, /min-w-\[100px\]/);
 });
 
-test('the week\'s two answers sit side by side, and the open round\'s clients on their own ground', () => {
+test('the lectures sit behind one button in the actions column, and the open round\'s clients on their own ground', () => {
   const row = read('admin/pages/dashboard/tabs/daqqi/DaqqiRoundRow.tsx');
-  // Small ✓ / ✗ in the same line as the other action icons (the actions column is
-  // narrow now), the «worked» answer first.
-  assert.match(row, /title="المحاضرة اشتغلت في ميعادها الأسبوع ده"/);
-  assert.ok(row.indexOf('title="المحاضرة اشتغلت في ميعادها الأسبوع ده"') < row.indexOf('title="ماشتغلتش — تتأجل للأسبوع الجاي"'));
+  const button = read('admin/pages/dashboard/tabs/daqqi/DaqqiLecturesButton.tsx');
+  // 4 Dec 2026, the owner: no chips in the lecture column — one «المحاضرات» button among the actions, the weeks answered in its dialog, «اشتغلت» first.
+  const actions = row.slice(row.indexOf('data-cell="actions"'));
+  assert.match(actions, /<DaqqiLecturesButton round=\{round\} onMark=\{handleDaqqiMarkWeek\} \/>/);
+  assert.doesNotMatch(row.slice(row.indexOf('data-cell="lecture"'), row.indexOf('data-cell="collected"')), /DaqqiLecturesButton|DaqqiWeekStrip/);
+  assert.ok(button.indexOf('mark(session.week, true)') < button.indexOf('mark(session.week, false)'));
   assert.match(row, /<td colSpan=\{11\} className="border-b border-sky-200 border-r-4 border-r-sky-400 bg-sky-50 px-4 py-3">/);
   assert.match(row, /isExpanded \? 'bg-sky-100\/70' : index % 2 \? 'bg-gray-50' : 'bg-white'/);
   assert.doesNotMatch(row, /<td colSpan=\{13\} className="bg-gray-50/);

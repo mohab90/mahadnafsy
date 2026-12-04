@@ -20,9 +20,9 @@ const logger = require('../../lib/logger');
 const { requireAuth, requireAdminOrStaff } = require('../../middleware/auth');
 const { ANOTHER_REPS, isCertificateDataRep, repMayWrite, requireCertificateDataWriter } = require('../../lib/certificateDataAccess');
 const { financialRecordMatches, resolveFinancialScope } = require('../../lib/financialScope');
-const { checkEnglishName, checkNationalId } = require('../../lib/bookingIdentity');
+const { checkArabicName, checkEnglishName, checkNationalId } = require('../../lib/bookingIdentity');
 const { actorName, logClientEvent } = require('../../lib/clientHistory');
-const { setClientNationalId, setItemDates } = require('../../lib/certificateData');
+const { setClientCertificateName, setClientNationalId, setItemDates } = require('../../lib/certificateData');
 const { trackOfCourseMap } = require('../../lib/trackCertificates');
 const { setClientEnglishName } = require('../../lib/clientEnglishName');
 const { dateOnlyInTimeZone, safeDateOnly } = require('../../lib/dates');
@@ -37,7 +37,7 @@ const cairoDay = value => (value ? dateOnlyInTimeZone(new Date(value)) : null);
 
 async function loadSubscriber(req, db = pool, lock = false) {
   const [[row]] = await db.query(
-    `SELECT id, name, name_en, national_id, nationality, client_code, branch_id, assigned_cs_id, assigned_sales_id, lead_id,
+    `SELECT id, name, name_ar, name_en, national_id, nationality, client_code, branch_id, assigned_cs_id, assigned_sales_id, lead_id,
             personal_photo_url, id_photo_url, qualification_photo_url
        FROM subscribers WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL LIMIT 1${lock ? ' FOR UPDATE' : ''}`,
     [req.tenantId, req.params.id]);
@@ -96,6 +96,8 @@ router.get('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
       ...loose.filter(item => !listed.has(String(item.course_id))).map(item => ({ ...item, title: `شهادة: ${item.title || ''}` }))];
     res.json({
       id: row.id, name: row.name, clientCode: row.client_code || null,
+      // The name as the certificates print it (4 Dec 2026): the client's own, else the latest typed on one of their certificates.
+      nameAr: row.name_ar || (await pool.query("SELECT name_ar FROM certificate_requests WHERE tenant_id = ? AND subscriber_id = ? AND NULLIF(name_ar, '') IS NOT NULL ORDER BY requested_at DESC LIMIT 1", [req.tenantId, row.id]))[0][0]?.name_ar || '',
       nameEn: row.name_en || '', nationalId: row.national_id || '', nationality: row.nationality || null, egyptian: isEgyptian(row),
       courses: [...others, ...courses].map(course => ({
         courseId: course.course_id, title: course.title || '', titleEn: course.title_en || (others.includes(course) ? course.title : null),
@@ -122,6 +124,10 @@ router.put('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
 
     const english = checkEnglishName(body.nameEn);
     if (!english.ok) { await conn.rollback(); return res.status(400).json({ error: english.error, code: 'NAME_EN_INVALID' }); }
+    // The Arabic name as the certificates print it: sent only when typed, and the client's certificates not printed yet follow (lib/certificateData.js).
+    const typedArabic = String(body.nameAr ?? '').trim();
+    const arabic = typedArabic && typedArabic !== String(row.name_ar || '').trim() ? checkArabicName(typedArabic) : { ok: true, value: null };
+    if (!arabic.ok) { await conn.rollback(); return res.status(400).json({ error: arabic.error.replace('اسم العميل بالعربي', 'الاسم على الشهادة'), code: 'NAME_AR_INVALID' }); }
     // «مصري ولا لاء» (2 Dec 2026): the answer is the client's nationality, and it decides what the number is held to.
     const nationality = chosenNationality(body.nationality);
     if (nationality === false) { await conn.rollback(); return res.status(400).json({ error: 'اختار جنسية العميل', code: 'NATIONALITY_INVALID' }); }
@@ -151,9 +157,10 @@ router.put('/api/admin/subscribers/:id/certificate-data', ...GUARD, async (req, 
       await setItemDates(conn, { tenantId: req.tenantId, subscriberId: row.id, itemId: date.courseId, start: date.start, end: date.end, actor: actorName(req) });
     }
     if (english.value) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId: row.id, nameEn: english.value });
+    if (arabic.value) await setClientCertificateName(conn, { tenantId: req.tenantId, subscriberId: row.id, nameAr: arabic.value });
     await logClientEvent(conn, {
       tenantId: req.tenantId, subscriberId: row.id, action: 'certificate_data', actor: actorName(req),
-      label: `بيانات الشهادة${english.value ? ` · ${english.value}` : ''}${id.value ? (isEgyptian(row) ? ' · الرقم القومي' : ' · رقم الجواز/الهوية') : ''}${dates.length ? ` · تواريخ ${dates.length} كورس` : ''}`,
+      label: `بيانات الشهادة${arabic.value ? ` · الاسم: ${arabic.value}` : ''}${english.value ? ` · ${english.value}` : ''}${id.value ? (isEgyptian(row) ? ' · الرقم القومي' : ' · رقم الجواز/الهوية') : ''}${dates.length ? ` · تواريخ ${dates.length} كورس` : ''}`,
     });
     await conn.commit();
     res.json({ ok: true });

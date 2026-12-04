@@ -27,7 +27,7 @@ const { actorName, logClientEvent } = require('../lib/clientHistory');
 const { sanitize } = require('../lib/helpers');
 const { checkArabicName, checkEnglishName, checkNationalId } = require('../lib/bookingIdentity');
 const { dateOnlyInTimeZone } = require('../lib/dates');
-const { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, PRIOR_PAID_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, setClientNationalId, setItemDates } = require('../lib/certificateData');
+const { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, PRIOR_PAID_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, setClientCertificateName, setClientNationalId, setItemDates } = require('../lib/certificateData');
 const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { logFinancialAudit } = require('../lib/finance');
 const { writeAuditEvent } = require('../lib/auditTrail');
@@ -790,6 +790,8 @@ router.put('/api/admin/certificate-requests/:id/client-data', requireAuth, requi
       await setClientNationalId(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, nationalId: id.value });
       // The English name is the client's: it replaces theirs and every certificate of theirs follows (lib/clientEnglishName.js).
       if (english.value) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, nameEn: english.value });
+      // The Arabic name too: the client's, and their other certificates not printed yet follow (lib/certificateData.js setClientCertificateName).
+      if (arabic.value) await setClientCertificateName(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, nameAr: arabic.value });
       await logClientEvent(conn, {
         tenantId: req.tenantId, subscriberId: request.subscriber_id, action: 'certificate_data', actor: actorName(req),
         label: `تعديل بيانات الشهادة${arabic.value && arabic.value !== request.name_ar ? ` · الاسم: ${arabic.value}` : ''}${english.value ? ` · ${english.value}` : ''}${id.value ? ' · الرقم القومي' : ''}${start ? ` · من ${start}` : ''}${end ? ` لـ ${end}` : ''}`,
@@ -1036,7 +1038,9 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     }
     const initialStatus = Number(finalPrice) > 0 ? 'PRICED' : 'PENDING';
     const requestId = require('crypto').randomUUID();
-    const nameForRequest = b.nameAr || certificateNameOf((await conn.query('SELECT name FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]))[0][0]?.name);
+    // The name the client's certificates carry (subscribers.name_ar), else one made from their name.
+    const [[named]] = await conn.query('SELECT name, name_ar FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
+    const nameForRequest = b.nameAr || named?.name_ar || certificateNameOf(named?.name);
     await withFreshCode(code => conn.query(
       `INSERT INTO certificate_requests
          (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, name_en_source, nationality,
@@ -1377,7 +1381,7 @@ async function certificateEligible(db, { tenantId, subscriberId, courseId, track
 router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
   try {
     const tenantId = req.tenantId || req.user?.tenant_id || 'tenant-default';
-    const sub = await resolveSubscriberRow(req, ['id', 'name', 'branch']);
+    const sub = await resolveSubscriberRow(req, ['id', 'name', 'name_ar', 'branch']);
     if (!sub) return res.status(403).json({ error: 'not_subscribed' });
     const b = req.body || {};
     const pricingConfig = await loadPricing(tenantId);
@@ -1413,7 +1417,7 @@ router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
       `INSERT INTO certificate_requests
          (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, name_en_source, nationality, id_number, status, price, currency, note, tenant_id, requested_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [requestId, code, sub.id, track ? null : b.courseId, track, type, b.customName || null, b.nameAr || certificateNameOf(sub.name), b.nameEn || null, b.nameEn ? 'client' : null,
+      [requestId, code, sub.id, track ? null : b.courseId, track, type, b.customName || null, b.nameAr || sub.name_ar || certificateNameOf(sub.name), b.nameEn || null, b.nameEn ? 'client' : null,
        nationality, b.idNumber || null, status, price, currency,
        // Say so on the row when the country could not be resolved, so the admin
        // pricing a PENDING request knows this one was priced by nationality

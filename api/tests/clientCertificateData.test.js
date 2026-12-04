@@ -23,7 +23,7 @@ const connection = {
   release() {},
   query: async (sql, params = []) => {
     const flat = String(sql).replace(/\s+/g, ' ').trim();
-    if (/^SELECT id, name, name_en, national_id/.test(flat)) return [subscriber ? [subscriber] : []];
+    if (/^SELECT id, name, name_ar, name_en, national_id/.test(flat)) return [subscriber ? [subscriber] : []];
     if (/^SELECT assigned_sales_id, assigned_cs_id FROM leads/.test(flat)) return [leadRow ? [leadRow] : []];
     if (/^SELECT name, client_code FROM subscribers WHERE tenant_id = \? AND national_id/.test(flat)) return [otherHolder ? [otherHolder] : []];
     writes.push({ sql: flat, params });

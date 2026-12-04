@@ -113,7 +113,7 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
     // it one. A payment not marked as an instalment is the whole of it, and is its price.
     const isInstallment = Boolean(Number(payment.is_installment) || payment.isInstallment === true);
     // The client's own nationality prices it and is kept on the request, so the price list is read the same way afterwards.
-    const [[client]] = await db.query('SELECT name, name_en, name_en_source, name_en_auto, nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [payment.subscriber_id, tenantId]).catch(() => [[]]);
+    const [[client]] = await db.query('SELECT name, name_ar, name_en, name_en_source, name_en_auto, nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [payment.subscriber_id, tenantId]).catch(() => [[]]);
     const nationality = client?.nationality || null;
     // A request opened by an EMPLOYEE (17 Nov 2026, the owner): the certificate prints in English, so the client's English name is required — typed here, or already on the
     // client's file — and the request says which course (or track) it is for. A request opened by the system (an old payment, the client's own proof) is not held to it.
@@ -146,7 +146,7 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
         // payment.date is a DATETIME — a Date — when the payment comes from its
         // row, and String(Date).slice(0, 10) is «Mon Oct 12», not a date.
         cairoDayOf(payment.date) || cairoToday(),
-        certificateNameOf(client?.name),
+        client?.name_ar || certificateNameOf(client?.name),
         details?.nameEn || nameEn,
         nationality,
         details?.startDate || null,

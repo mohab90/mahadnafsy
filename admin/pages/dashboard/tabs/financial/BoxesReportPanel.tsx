@@ -67,7 +67,7 @@ export function BoxesReportPanel({ branch, useReport = useBoxesReport }: { branc
             <div key={currency} className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
               <p className="text-xs font-bold text-emerald-800">الرصيد العام الحالي ({unit(currency)})</p>
               <p className="mt-1 text-2xl font-extrabold text-emerald-900">{num(total)} {unit(currency)}</p>
-              {balances.unplaced?.[currency] ? <p className="text-[11px] font-bold text-amber-700">فلوس مستنية تحديد خزنة: {num(balances.unplaced[currency])} {unit(currency)} (مش داخلة في الرصيد ده)</p> : null}
+              {balances.unplaced?.[currency] ? <p className="text-[11px] font-bold text-amber-700">{balances.unplaced[currency] < 0 ? `مصروفات من خزن مش متسجلة: ${num(-balances.unplaced[currency])} ${unit(currency)} — محتاجة تتحدد خزنتها` : `فلوس مستنية تحديد خزنة: ${num(balances.unplaced[currency])} ${unit(currency)}`} (مش داخلة في الرصيد ده)</p> : null}
               {balances.general[currency] ? <p className="text-[11px] text-emerald-700">منه تسوية عامة {num(balances.general[currency])}</p> : null}
               {canManage && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
