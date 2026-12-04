@@ -435,7 +435,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
         )}
       </div>
 
-      <DaqqiOverviewStrip overview={overview} clients={seats?.clients ?? null} waiting={seats?.waiting ?? null} />
+      <DaqqiOverviewStrip overview={overview} clients={seats?.clients ?? null} waiting={seats?.waiting ?? null} waitingOld={seats?.waitingOld ?? 0} waitDays={seats?.waitDays ?? 120} />
 
       {/* The clients table that sat here was removed by request — this page is
           the schedule. Adding a client moved to the header. */}

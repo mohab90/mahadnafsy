@@ -20,7 +20,7 @@ function useSettled<T>(value: T, ms: number): T {
   return settled;
 }
 
-interface DokkiOverviewFigures { clients: number; waiting: number }
+interface DokkiOverviewFigures { clients: number; waiting: number; waitingOld?: number; waitDays?: number }
 
 /**
  * How many clients the branch has and how many wait for a seat. Asked again when the rounds' seats change (`signature`)

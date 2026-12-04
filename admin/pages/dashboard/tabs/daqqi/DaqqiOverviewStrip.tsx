@@ -9,11 +9,14 @@ const num = (value: number) => value.toLocaleString('ar-EG-u-nu-latn');
 /** A figure the server has not answered yet reads as a dash, not as a zero. */
 const numOrDash = (value: number | null) => (value === null ? '—' : num(value));
 
-export function DaqqiOverviewStrip({ overview, clients, waiting }: {
+export function DaqqiOverviewStrip({ overview, clients, waiting, waitingOld = 0, waitDays = 120 }: {
   overview: ReturnType<typeof daqqiOverview>;
   /** How many clients the branch has, and how many wait for a seat — null until the server answers. */
   clients: number | null;
   waiting: number | null;
+  /** Unseated with only older bookings (before `waitDays`): told apart, not counted as waiting now. */
+  waitingOld?: number;
+  waitDays?: number;
 }) {
   const physicalBranch = usePhysicalBranch();
   const share = clients ? Math.round((overview.placed / clients) * 100) : 0;
@@ -21,7 +24,7 @@ export function DaqqiOverviewStrip({ overview, clients, waiting }: {
     { label: `عملاء ${physicalBranch.label}`, value: numOrDash(clients), note: 'كل عملاء الفرع' },
     { label: 'مسكّنين في روندات', value: num(overview.placed), note: clients === null ? '' : `${num(share)}% من العملاء` },
     {
-      label: 'حاجزين ومش مسكّنين', value: numOrDash(waiting), note: 'كورسهم له روند مفتوح',
+      label: 'حاجزين ومش مسكّنين', value: numOrDash(waiting), note: `حجزوا آخر ${num(waitDays)} يوم وكورسهم له روند مفتوح${waitingOld > 0 ? ` · غيرهم ${num(waitingOld)} حجز أقدم` : ''}`,
       tone: waiting && waiting > 0 ? 'attention' : undefined,
     },
     {
@@ -31,8 +34,8 @@ export function DaqqiOverviewStrip({ overview, clients, waiting }: {
     },
     {
       label: 'محاضرات الأسبوع ده', value: `${num(overview.week.held)} اشتغلت`,
-      note: `${num(overview.week.postponed)} اتأجلت · ${num(overview.week.unanswered)} لسه متسجلتش`,
-      tone: overview.week.unanswered > 0 ? 'attention' : undefined,
+      note: `${num(overview.week.postponed)} اتأجلت · ${num(overview.week.unanswered)} لسه متسجلتش${overview.week.overdue > 0 ? ` · ${num(overview.week.overdue)} أسبوع فات من غير تسجيل (أجر المحاضر مستنيه)` : ''}`,
+      tone: overview.week.unanswered > 0 || overview.week.overdue > 0 ? 'attention' : undefined,
     },
     { label: 'محصّل الروندات المفتوحة', value: `${num(overview.collected)} ج.م`, note: `المتبقي ${num(overview.remaining)} ج.م${overview.prior > 0 ? ` · قبل السيستم ${num(overview.prior)}` : ''}` },
   ];

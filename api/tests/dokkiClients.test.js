@@ -135,7 +135,7 @@ test('the picker for a round, the picker for a new round and the strip choose th
   const openCourses = [...new Set(open.map(round => round.courseId))];
   const waiting = subs.filter(client => openCourses.some(courseId => !seatedIn.get(courseId)?.has(client.id)
     && screen.isEnrolledInCourse([], client.enrolledCourseIds || [], courseId))).length;
-  assert.deepEqual(overviewOf(facts), { clients: subs.length, waiting });
+  assert.deepEqual(overviewOf(facts), { clients: subs.length, waiting, waitingOld: 0, waitDays: 120 }, 'bookings with no date wait');
   assert.ok(waiting > 0 && waiting < subs.length, 'the world has some waiting and some not');
 });
 
@@ -157,8 +157,21 @@ test('the facts come from the branch\'s active clients, their enrolments, and th
   assert.ok(!facts.courses.has('zzz') || queries.some(query => /IN \(/.test(query.sql)), 'a small branch asks for its own clients\' enrolments');
   assert.deepEqual(facts.rounds.map(round => [round.id, round.finished, [...round.attendees]]), [['r1', false, ['b']], ['r2', true, []]]);
   // a: holds c1 and c2, open course c1 only (r2 is finished) → waiting; b sits in r1 and holds nothing → not.
-  assert.deepEqual(overviewOf(facts), { clients: 2, waiting: 1 });
+  assert.deepEqual(overviewOf(facts), { clients: 2, waiting: 1, waitingOld: 0, waitDays: 120 });
   assert.ok(queries.every(query => /tenant_id/.test(query.sql)), 'every read names the tenant');
+});
+
+test('a booking waits for a seat while it is recent: an old unseated booking is counted apart, not as waiting now', () => {
+  const now = Date.parse('2026-12-04T10:00:00Z');
+  const day = n => now - n * 86400000;
+  const facts = {
+    clients: ['fresh', 'old', 'mixed', 'seated'].map(id => ({ id })),
+    courses: new Map([['fresh', new Set(['c1'])], ['old', new Set(['c1'])], ['mixed', new Set(['c1', 'c2'])], ['seated', new Set(['c1'])]]),
+    booked: new Map([['fresh', new Map([['c1', day(10)]])], ['old', new Map([['c1', day(900)]])],
+      ['mixed', new Map([['c1', day(900)], ['c2', day(30)]])], ['seated', new Map([['c1', day(5)]])]]),
+    rounds: [{ id: 'r1', courseId: 'c1', finished: false, attendees: new Set(['seated']) }, { id: 'r2', courseId: 'c2', finished: false, attendees: new Set() }],
+  };
+  assert.deepEqual(overviewOf(facts, now), { clients: 4, waiting: 2, waitingOld: 1, waitDays: 120 }, 'fresh and mixed wait; old is apart; seated is not counted');
 });
 
 test('the endpoints are the schedule\'s own: its permission, its branch, its data scope', () => {
@@ -209,7 +222,7 @@ test('the route answers from a stubbed database', async () => {
     } finally { server.close(); }
   }
   const admin = { isSuperAdmin: true, staffRecord: null };
-  assert.deepEqual((await get('/api/admin/dokki/overview?branch=DAQQI', admin)).body, { clients: 3, waiting: 2 });
+  assert.deepEqual((await get('/api/admin/dokki/overview?branch=DAQQI', admin)).body, { clients: 3, waiting: 2, waitingOld: 0, waitDays: 120 });
   const page = (await get('/api/admin/dokki/candidates?branch=DAQQI&enrolled=c1&housing=unhoused&housedFor=c1&limit=1&offset=1', admin)).body;
   assert.deepEqual(page, { rows: [{ id: 's2' }], total: 2, ids: ['s1', 's2'] });
   // A Tagamoa desk cannot read Dokki's clients.
@@ -217,5 +230,5 @@ test('the route answers from a stubbed database', async () => {
   assert.equal(refused.status, 403);
   // A role with no client scope sees none.
   const none = await get('/api/admin/dokki/overview', { isSuperAdmin: false, staffRecord: { id: 'h', role: 'hr' } });
-  assert.deepEqual(none.body, { clients: 0, waiting: 0 });
+  assert.deepEqual(none.body, { clients: 0, waiting: 0, waitingOld: 0, waitDays: 120 });
 });

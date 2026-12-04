@@ -12,6 +12,11 @@
 // Above this many clients the enrolments are read once for the tenant and picked out here, not asked for by id.
 const READ_WHOLE_TABLE_ABOVE = 2000;
 
+// 4 Dec 2026, the evaluation: «حاجزين ومش مسكّنين» read 4,000 — nearly every client brought from the old sheets holds a
+// course that has a round today and was never seated, years after they studied it. A booking waits for a seat while it is
+// this recent; older unseated bookings are counted apart (waitingOld), not as clients waiting now.
+const SEAT_WAIT_DAYS = 120;
+
 /**
  * `base`: { where, params } on `subscribers s` — the branch's clients the person may see (routes/admin/dokkiclients.js).
  * Returns { clients: [{id, name, phone, clientCode, createdAt}] newest first, courses: Map(id → Set(courseId)),
@@ -29,7 +34,7 @@ async function readBranchFacts(db, tenantId, base, branch) {
   const wholeTable = ids.length > READ_WHOLE_TABLE_ABOVE;
   const inBranch = wholeTable ? new Set(ids) : null;
   const [enrolRows] = ids.length ? await db.query(
-    `SELECT x.subscriber_id, x.course_id FROM enrollments x
+    `SELECT x.subscriber_id, x.course_id, x.enrolled_at FROM enrollments x
       WHERE x.tenant_id = ? AND x.status = 'active' AND x.course_id IS NOT NULL${wholeTable ? '' : ` AND x.subscriber_id IN (${ids.map(() => '?').join(',')})`}`,
     [tenantId, ...(wholeTable ? [] : ids)]
   ) : [[]];
@@ -43,17 +48,22 @@ async function readBranchFacts(db, tenantId, base, branch) {
   ) : [[]];
 
   const courses = new Map();
+  const booked = new Map();
   for (const row of enrolRows) {
     if (inBranch && !inBranch.has(row.subscriber_id)) continue;
-    if (!courses.has(row.subscriber_id)) courses.set(row.subscriber_id, new Set());
-    courses.get(row.subscriber_id).add(String(row.course_id));
+    if (!courses.has(row.subscriber_id)) { courses.set(row.subscriber_id, new Set()); booked.set(row.subscriber_id, new Map()); }
+    const courseId = String(row.course_id);
+    courses.get(row.subscriber_id).add(courseId);
+    const at = row.enrolled_at ? new Date(row.enrolled_at).getTime() : NaN;
+    const dates = booked.get(row.subscriber_id);
+    if (Number.isFinite(at) && !(dates.get(courseId) >= at)) dates.set(courseId, at);
   }
   const rounds = roundRows.map(row => ({ id: row.id, courseId: row.course_id, finished: String(row.status || '').toLowerCase() === 'finished', attendees: new Set() }));
   const roundById = new Map(rounds.map(round => [round.id, round]));
   for (const seat of seatRows) roundById.get(seat.round_id)?.attendees.add(seat.subscriber_id);
   return {
     clients: clients.map(row => ({ id: row.id, name: row.name, phone: row.phone, clientCode: row.client_code, createdAt: row.created_at })),
-    courses, rounds,
+    courses, booked, rounds,
   };
 }
 
@@ -73,17 +83,25 @@ const coursesOf = (facts, id) => facts.courses.get(id) || new Set();
 
 /**
  * The strip above the schedule: how many clients the branch has, and how many of them hold a course that has an open
- * round and sit in no round of it (each person once, however many courses wait — daqqiOverview's `waiting`).
+ * round and sit in no round of it (each person once, however many courses wait). `waiting`: booked within SEAT_WAIT_DAYS
+ * (a booking with no date counts as waiting); `waitingOld`: only older bookings wait.
  */
-function overviewOf(facts) {
+function overviewOf(facts, now = Date.now()) {
   const seats = seatsOf(facts.rounds);
   const openCourses = [...new Set(facts.rounds.filter(round => !round.finished).map(round => round.courseId))];
-  const waiting = facts.clients.filter(client => {
+  const since = now - SEAT_WAIT_DAYS * 86400000;
+  let waiting = 0;
+  let waitingOld = 0;
+  for (const client of facts.clients) {
     const held = coursesOf(facts, client.id);
     const seated = seats.get(client.id) || new Set();
-    return openCourses.some(courseId => !seated.has(courseId) && held.has(courseId));
-  }).length;
-  return { clients: facts.clients.length, waiting };
+    const unseated = openCourses.filter(courseId => !seated.has(courseId) && held.has(courseId));
+    if (!unseated.length) continue;
+    const dates = facts.booked?.get(client.id);
+    if (unseated.some(courseId => !(dates?.get(courseId) < since))) waiting += 1;
+    else waitingOld += 1;
+  }
+  return { clients: facts.clients.length, waiting, waitingOld, waitDays: SEAT_WAIT_DAYS };
 }
 
 /** Seated in a round for every course of theirs that has one (daqqiHousingNeeds.ts isFullyHoused over housingNeedOf). */

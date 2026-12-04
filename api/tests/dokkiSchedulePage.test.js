@@ -48,15 +48,26 @@ test('the branch in numbers: who is placed, the week\'s lectures, the open round
   const overview = utils.daqqiOverview({ rounds, weekKey: WEEK, priceOf: id => ({ c1: 2000, c2: 1000, c3: 3000 }[id] || 0) });
   assert.equal(overview.placed, 2);
   assert.deepEqual(overview.rounds, { active: 3, fresh: 2, finished: 1 });
-  assert.deepEqual(overview.week, { held: 1, postponed: 1, unanswered: 1 });
+  assert.deepEqual(overview.week, { held: 1, postponed: 1, unanswered: 1, overdue: 0 });
   // Open rounds only: the finished round's 3,000 is not «محصّل الروندات المفتوحة».
   assert.equal(overview.collected, 2000);
   assert.equal(overview.remaining, 2000, 'two seats at 2,000 less the 2,000 paid');
 });
 
+test('past weeks of the running rounds nobody marked a week after their day are counted above the schedule: the lecturer\'s fee waits on them', { skip: !utils }, () => {
+  const daysAgo = n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  const marked = utils.roundMarks({ startDate: daysAgo(23), postponedWeeks: [], heldWeeks: [] }).sessions.map(session => session.week);
+  const rounds = [
+    round('c1', 'active', [], { startDate: daysAgo(23) }),                       // 23, 16 and 9 days ago: three weeks more than a week past, unmarked
+    round('c1', 'active', [], { startDate: daysAgo(23), heldWeeks: marked }),   // every week marked
+    round('c2', 'finished', [], { startDate: daysAgo(60) }),                     // a finished round asks nothing
+  ];
+  assert.equal(utils.daqqiOverview({ rounds, weekKey: 'x', priceOf: () => 0 }).week.overdue, 3);
+});
+
 test('the strip stands where the «سكّن N» list stood', () => {
   const page = read('admin/pages/dashboard/tabs/DaqqiScheduleTab.tsx');
-  assert.match(page, /<DaqqiOverviewStrip overview=\{overview\} clients=\{seats\?\.clients \?\? null\} waiting=\{seats\?\.waiting \?\? null\} \/>/);
+  assert.match(page, /<DaqqiOverviewStrip overview=\{overview\} clients=\{seats\?\.clients \?\? null\} waiting=\{seats\?\.waiting \?\? null\} waitingOld=\{seats\?\.waitingOld \?\? 0\}/);
   assert.doesNotMatch(page, /unplacedByRound/);
   assert.doesNotMatch(page, /عملاء حاجزين ومش مسكّنين في روند/);
   const strip = read('admin/pages/dashboard/tabs/daqqi/DaqqiOverviewStrip.tsx');

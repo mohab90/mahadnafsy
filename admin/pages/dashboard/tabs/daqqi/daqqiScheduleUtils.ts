@@ -237,7 +237,7 @@ export function roundMoney(round: Pick<DaqqiRound, 'attendees'>, catalogue: numb
   }, { collected: 0, prior: 0, applied: 0, paid: 0, expected: 0, remaining: 0 });
 }
 
-type OverviewRound = Pick<DaqqiRound, 'courseId' | 'status' | 'attendees' | 'postponedWeeks' | 'heldWeeks'>;
+type OverviewRound = Pick<DaqqiRound, 'courseId' | 'status' | 'attendees' | 'postponedWeeks' | 'heldWeeks'> & Partial<Pick<DaqqiRound, 'startDate'>>;
 
 /**
  * The branch in numbers, for the strip above the schedule: who is placed, what
@@ -259,6 +259,8 @@ export function daqqiOverview({ rounds, priceOf, weekKey }: {
   const placed = new Set(open.flatMap(round => round.attendees.map(a => a.subscriberId)));
   const held = active.filter(round => (round.heldWeeks || []).includes(weekKey)).length;
   const postponed = active.filter(round => (round.postponedWeeks || []).includes(weekKey)).length;
+  // Past weeks of the running rounds nobody marked a week after their day (roundMarks' overdue): the lecturer's fee waits on them.
+  const overdue = active.reduce((sum, round) => sum + (round.startDate ? roundMarks({ startDate: round.startDate, postponedWeeks: round.postponedWeeks, heldWeeks: round.heldWeeks }).overdue : 0), 0);
   let collected = 0, prior = 0, remaining = 0;
   // A client who holds a track sits in each of its courses' rounds with the track's
   // money on every one: counted once per track, not once per round.
@@ -278,7 +280,7 @@ export function daqqiOverview({ rounds, priceOf, weekKey }: {
   return {
     placed: placed.size,
     rounds: { active: active.length, fresh: open.length - active.length, finished: rounds.length - open.length },
-    week: { held, postponed, unanswered: active.length - held - postponed },
+    week: { held, postponed, unanswered: active.length - held - postponed, overdue },
     collected,
     prior,
     remaining,
