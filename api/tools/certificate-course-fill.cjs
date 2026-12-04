@@ -48,11 +48,18 @@ const apply = process.argv.includes('--apply');
   const backup = path.join(process.env.BACKUP_DIR || os.homedir(), `certificate-course-fill-backup-${Date.now()}.json`);
   fs.writeFileSync(backup, JSON.stringify(plan.map(p => ({ id: p.id, course_id: null, bundle_id: null })), null, 1));
   let changed = 0;
+  const duplicates = [];
   for (const p of plan) {
-    const [result] = await pool.query('UPDATE certificate_requests SET course_id = ?, bundle_id = ? WHERE id = ? AND tenant_id = ? AND course_id IS NULL AND bundle_id IS NULL',
-      [p.course_id, p.bundle_id, p.id, TENANT]);
-    changed += result.affectedRows;
+    try {
+      const [result] = await pool.query('UPDATE certificate_requests SET course_id = ?, bundle_id = ? WHERE id = ? AND tenant_id = ? AND course_id IS NULL AND bundle_id IS NULL',
+        [p.course_id, p.bundle_id, p.id, TENANT]);
+      changed += result.affectedRows;
+    } catch (error) {
+      // The client already has an active request for that course and type: this one is its double, left for the desk to merge or cancel.
+      if (error.code !== 'ER_DUP_ENTRY') throw error;
+      duplicates.push(p.id);
+    }
   }
-  console.log(`changed ${changed}; backup ${backup}`);
+  console.log(`changed ${changed}; left as doubles of an active request (for the desk): ${duplicates.length}${duplicates.length ? ` [${duplicates.join(', ')}]` : ''}; backup ${backup}`);
   process.exit(0);
 })().catch(error => { console.error(error.message); process.exit(1); });
