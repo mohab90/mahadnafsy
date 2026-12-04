@@ -16,7 +16,7 @@ test('a waiting payment is one definition, and the boards count from it', () => 
   assert.match(read('api/lib/teamReports.js'), /WHERE p\.tenant_id=\? AND \$\{WAITING_PAYMENT_SQL\('p'\)\}/);
   assert.match(read('api/routes/finance/cockpit.js'), /FROM payments p WHERE p\.tenant_id=\? AND \$\{WAITING_PAYMENT_SQL\('p'\)\}/);
   // The orders page's tile adds the new clients' requests, which its review tab lists too.
-  assert.match(read('admin/pages/dashboard/tabs/orders/OrdersAdminView.tsx'), /value: kpi\.pending \+ clientRequests\.count/);
+  assert.match(read('admin/pages/dashboard/tabs/orders/OrdersAdminView.tsx'), /value: desk\.counts\.review \+ clientRequests\.count/);
 });
 
 test('waitingReview counts the three things the review tab lists, and says which', async () => {
@@ -41,7 +41,7 @@ test('a decided payment clears its waiting notifications, in the status route an
   assert.deepEqual(asked[0].params, ['T', ...WAITING_TITLES, 'p1']);
   assert.match(asked[0].sql, /JSON_UNQUOTE\(JSON_EXTRACT\(data_json, '\$\.paymentId'\)\) = \?/);
   assert.match(read('api/routes/core/financepay.js'), /if \(status !== 'pending'\) settleWaitingNotifications\(pool, \{ tenantId, paymentId: id \}\)/);
-  assert.match(read('api/lib/paymentCorrections.js'), /await settleWaitingNotifications\(conn, \{ tenantId, paymentId \}\);/);
+  assert.match(read('api/lib/paymentCorrections.js'), /await settleWaitingNotifications\(conn, \{ tenantId, paymentId \}\)\.catch\(\(\) => 0\);/);
   // The titles the senders use are the ones cleared.
   assert.ok(read('api/routes/subscriber-payments.js').includes(`'${WAITING_TITLES[0]}'`));
   assert.ok(read('api/routes/misc/_shared.js').includes(`'${WAITING_TITLES[1]}'`));

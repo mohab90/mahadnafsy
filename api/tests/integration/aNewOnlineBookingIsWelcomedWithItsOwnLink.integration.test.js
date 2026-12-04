@@ -66,7 +66,7 @@ test('the first payment for an online course is welcomed with paid of total and 
   const rows = await waitOutbox('pay-welcome-1');
   assert.equal(rows.length, 1);
   const payload = payloadOf(rows[0]);
-  assert.equal(payload.category, 'welcome', 'its own switch, apart from payment messages');
+  assert.equal(payload.category, 'online_welcome', 'its own switch, apart from payment messages and the new-subscriber greeting');
   assert.equal(rows[0].channel_id, 'ch-welcome-cs');
   assert.match(payload.message, /سارة/);
   assert.match(payload.message, /دفعت 1,500 ج\.م من إجمالي 4,500 ج\.م، والمتبقي 3,000 ج\.م/);
@@ -82,4 +82,15 @@ test('a second payment for the same course is not a new booking: no welcome, and
   assert.equal((await confirm('pay-welcome-2')).status, 200);
   await new Promise(resolve => setTimeout(resolve, 600));
   assert.equal((await outboxOf('pay-welcome-2')).length, 0);
+});
+
+test('a certificate payment carries its course but is no booking: no welcome', { skip }, async () => {
+  await pool.query(
+    `INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, is_active, created_at) VALUES ('sub-welcome-cert', ?, 'هدى علي', '01055560002', 'welcome2@example.test', 'ONLINE_EGYPT', 1, UTC_TIMESTAMP())`, [T]);
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, branch, course_id, amount, amount_egp, currency, payment_type, payment_method, date, status, item_title)
+     VALUES ('pay-welcome-cert', ?, 'sub-welcome-cert', 'ONLINE_EGYPT', 'co-welcome', 600, 600, 'EGP', 'CERTIFICATE', 'فودافون كاش', NOW(), 'pending', 'شهادة')`, [T]);
+  assert.equal((await confirm('pay-welcome-cert')).status, 200);
+  await new Promise(resolve => setTimeout(resolve, 600));
+  assert.equal((await outboxOf('pay-welcome-cert')).length, 0);
 });

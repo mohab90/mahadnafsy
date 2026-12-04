@@ -120,7 +120,8 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
        FROM payments WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`, [paymentId, tenantId]);
   if (!pay) throw refuse(404, 'الدفعة مش موجودة أو اتمسحت قبل كده', 'NOT_FOUND');
   // Gone: its «waiting for review» notifications go with it, in the same transaction (lib/notification.js).
-  await settleWaitingNotifications(conn, { tenantId, paymentId });
+  // Never the reason a void fails: the bell is tidied, the money decision stands.
+  await settleWaitingNotifications(conn, { tenantId, paymentId }).catch(() => 0);
   // A refund's own row (lib/refunds.js insertRefundRow): voided alone, the refund record and its request stayed granted and the payment it came from could
   // never be voided again (HAS_REFUND) — 2 Dec 2026 live test. Money that left the box is not taken back by deleting its line.
   if (String(pay.source || '') === 'refund' || Number(pay.amount) < 0) {

@@ -63,7 +63,7 @@ const ALWAYS_ALLOWED = new Set(['owner_report', 'staff_alert']);
 // 'marketing' is the re-engagement message to a lead gone quiet (lib/
 // scheduledJobHandlers.js leadRetargeting) — a promotion, so it has its own
 // switch instead of riding 'reminder', which a customer's own session uses.
-const PANEL_CATEGORIES = new Set(['welcome', 'reminder', 'payment', 'crm', 'inbox_reply', 'automation', 'broadcast', 'marketing']);
+const PANEL_CATEGORIES = new Set(['welcome', 'online_welcome', 'reminder', 'payment', 'crm', 'inbox_reply', 'automation', 'broadcast', 'marketing']);
 
 // «ستوب» / STOP (lib/whatsappInbound.js) is kept in marketing_suppressions.
 // Every promotional kind is checked against it here, at the moment it is sent,

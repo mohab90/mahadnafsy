@@ -237,8 +237,8 @@ export function usePaymentModalModel({
   // «اي حجز جديد لعميل جديد غير السعر الرسمي بتاع الكورس يبقي اجباري يدخل سبب الخصم» (3 Dec 2026): a client with no money yet, booked below the branch's own
   // price, says why — the server refuses it without (DISCOUNT_REASON_REQUIRED) and keeps the reason on the payment.
   // What the client has paid is the server's (GET /admin/clients/:id/money), never summed from rows here.
-  const newClient = mode !== 'subscriber' || (money != null && Object.values(money.totals || {}).every(total => !(Number(total.paid) > 0)));
-  const belowOfficial = tierBooking && newClient && _agreedPx <= 0 && chosenTier?.price != null && _effPx > 0 && _effPx < chosenTier.price;
+  // 4 Dec 2026, «السعر الرسمي السيستم»: any new booking below the system's price says why — a returning client's too (the server insists for a new client).
+  const belowOfficial = tierBooking && _agreedPx <= 0 && chosenTier?.price != null && _effPx > 0 && _effPx < chosenTier.price;
   const priceReasonMissing = belowOfficial && !String(d.priceReason || '').trim();
   // The reason travels in the payment's note (and, for a discount, as priceReason for the server's check).
   const withReason = (draft: PaymentDraft): PaymentDraft => (belowOfficial && String(d.priceReason || '').trim()

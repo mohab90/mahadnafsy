@@ -17,7 +17,7 @@
  *
  * «ترحيب بحجز أونلاين جديد» (the owner, 4 Dec 2026): the client's FIRST confirmed payment for an online course or track gets, instead, the welcome — how much they
  * paid of the course's total (lib/clientMoney.js, the one answer) and a link of their own that lands on the course page: the activation link when they have no
- * site account, the sign-in page sent on to the course when they have one. Kind 'welcome', its own switch, so it can leave while payment messages stay shut.
+ * site account, the sign-in page sent on to the course when they have one. Kind 'online_welcome', its own switch (not the new-subscriber greeting's 'welcome'), so it can leave while payment messages stay shut.
  */
 
 const { createHash, randomBytes } = require('crypto');
@@ -29,6 +29,7 @@ const { getTenantSetting } = require('./tenantSettings');
 const { isRealPhone, toDialable } = require('./phoneNumber');
 const { isSuppressed } = require('./marketingConsent');
 const { clientMoney, cents } = require('./clientMoney');
+const { ITEM_PAYMENT_SQL, isItemPaymentType } = require('./agreedPrice');
 
 const auto = require('./autoMessages');
 const { SETTING, ACTIVATION_DAYS, DEFAULT_TEMPLATES, sendersOf, senderFor, fill } = auto;
@@ -51,7 +52,7 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
     const senders = await readSetting(tenantId, db);
     if (!paymentOn(senders)) return { queued: false, reason: 'off' };
     const [[payment]] = await db.query(
-      `SELECT p.id, p.subscriber_id, p.amount, p.currency, p.status, p.created_at, p.branch AS payment_branch, p.item_title, p.course_id, p.bundle_id,
+      `SELECT p.id, p.subscriber_id, p.amount, p.currency, p.status, p.created_at, p.branch AS payment_branch, p.item_title, p.course_id, p.bundle_id, p.payment_type,
               s.name, s.phone, s.branch, s.firebase_uid, COALESCE(c.title, b.title) AS title,
               EXISTS (SELECT 1 FROM users u WHERE u.id = s.firebase_uid AND u.tenant_id = s.tenant_id AND u.is_active = 1) AS has_account
          FROM payments p
@@ -107,7 +108,7 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
     try {
       await outbox.enqueue({
         channel: 'whatsapp', recipient: phone, channelId: auto.channelOf(senders, chosen, branch),
-        payload: { message, category: welcome ? 'welcome' : 'payment' },
+        payload: { message, category: welcome ? 'online_welcome' : 'payment' },
         tenantId, dedupeKey, refType: REF_TYPE, refId: payment.id,
       }, db);
     } catch (error) {
@@ -127,14 +128,16 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
  * total. Another paid payment for the same item before this one: not a new booking.
  */
 async function welcomeFor(db, tenantId, senders, payment, branch) {
-  if (!branch.startsWith('ONLINE') || !(payment.course_id || payment.bundle_id)) return null;
+  // A course or track payment only: a certificate's payment carries its course too, and is no booking.
+  if (!branch.startsWith('ONLINE') || !(payment.course_id || payment.bundle_id) || !isItemPaymentType(payment.payment_type)) return null;
   const message = auto.messageFor(senders, 'online_welcome', branch).message;
   if (!message) return null;
   const column = payment.course_id ? 'course_id' : 'bundle_id';
   const item = payment.course_id || payment.bundle_id;
   const [[earlier]] = await db.query(
-    `SELECT id FROM payments WHERE tenant_id=? AND subscriber_id=? AND ${column}=? AND status='paid' AND deleted_at IS NULL AND id<>? AND created_at <= ? LIMIT 1`,
-    [tenantId, payment.subscriber_id, item, payment.id, payment.created_at]);
+    // Any other paid payment for the item, whenever it was made: two instalments confirmed in either order welcome the client once.
+    `SELECT p.id FROM payments p WHERE p.tenant_id=? AND p.subscriber_id=? AND p.${column}=? AND p.status='paid' AND p.deleted_at IS NULL AND p.id<>? AND ${ITEM_PAYMENT_SQL} LIMIT 1`,
+    [tenantId, payment.subscriber_id, item, payment.id]);
   if (earlier) return null;
   const money = await clientMoney(db, { tenantId, subscriberId: payment.subscriber_id }).catch(() => null);
   const line = (money?.items || []).find(row => String(row.item) === String(item));

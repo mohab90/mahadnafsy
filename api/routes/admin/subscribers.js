@@ -1099,7 +1099,7 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
         try {
           const settings = await getTenantSetting('settings', { tenantId, fallback: {} });
           const welcomeMsg = settings.subscriberWelcomeMsg
-            || `أهلاً ${safeName || ''} 🎉\nيسعدنا انضمامك لأسرة مهد نفسي. سيتواصل معك فريقنا قريباً لتجهيز اشتراكك.`;
+            || `أهلاً ${safeName || ''} 🎉\nيسعدنا انضمامك لأسرة معهد الدراسات النفسية. سيتواصل معك فريقنا قريباً لتجهيز اشتراكك.`;
           // Queued, once per new subscriber.
           const recipient = require('../../lib/phoneNumber').toDialable(safePhone);
           if (recipient) {
