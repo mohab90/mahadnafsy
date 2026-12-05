@@ -4,6 +4,7 @@ const logger = require('../lib/logger');
 const { syncRoundFeesFromDates, syncRoundLectures } = require('../lib/instructorPay');
 const express = require('express');
 const { paymentEgpSql } = require('../lib/paymentEgp');
+const { ITEM_PAYMENT_SQL } = require('../lib/agreedPrice');
 const router = express.Router();
 const { uuidv4 } = require('../lib/id');
 
@@ -766,6 +767,31 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
     sendRouteError(res, e);
   } finally {
     conn.release();
+  }
+});
+
+// GET /api/admin/daqqi-rounds/:roundId/collected — the money the round's clients paid, by day, for «المحاضرات» to put under the lecture it was taken at (5 Dec 2026, the
+// owner: «كل محاضره اشتغلت فيها عدد اللي حضر وايضا كام فلوس اتحصلت في كل محاضره»). Confirmed money only, in pounds (lib/paymentEgp.js), the round's course or the track
+// that holds it apart from everything else they paid (certificates, books…). The screen hides it from whoever is not shown revenue.
+router.get('/api/admin/daqqi-rounds/:roundId/collected', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(fromParam('roundId')), hideRevenueFromSupport(['days.*.course', 'days.*.other']), async (req, res) => {
+  try {
+    const [[round]] = await pool.query('SELECT course_id, start_date FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [req.params.roundId, req.tenantId]);
+    if (!round) return res.status(404).json({ error: 'Round not found' });
+    const [rows] = await pool.query(
+      `SELECT DATE_FORMAT(p.date, '%Y-%m-%d') AS day,
+              SUM(CASE WHEN ${ITEM_PAYMENT_SQL} AND (p.course_id = ? OR p.bundle_id IN (SELECT bc.bundle_id FROM bundle_courses bc WHERE bc.tenant_id = p.tenant_id AND bc.course_id = ?))
+                       THEN ${paymentEgpSql('p')} ELSE 0 END) AS course,
+              SUM(CASE WHEN ${ITEM_PAYMENT_SQL} AND (p.course_id = ? OR p.bundle_id IN (SELECT bc.bundle_id FROM bundle_courses bc WHERE bc.tenant_id = p.tenant_id AND bc.course_id = ?))
+                       THEN 0 ELSE ${paymentEgpSql('p')} END) AS other
+         FROM payments p
+         JOIN daqqi_attendees da ON da.tenant_id = p.tenant_id AND da.subscriber_id = p.subscriber_id AND da.round_id = ?
+        WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.status = 'paid' AND p.amount > 0 AND p.date >= DATE_SUB(?, INTERVAL 7 DAY)
+        GROUP BY day ORDER BY day`,
+      [round.course_id, round.course_id, round.course_id, round.course_id, req.params.roundId, req.tenantId, round.start_date]);
+    res.json({ days: rows.map(row => ({ day: row.day, course: Math.round(Number(row.course) || 0), other: Math.round(Number(row.other) || 0) })) });
+  } catch (error) {
+    logger.error('[daqqi-round-collected]', error.message);
+    sendRouteError(res, error);
   }
 });
 

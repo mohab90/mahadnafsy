@@ -69,7 +69,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 20
   },
   "manage_daqqi": {
-    "read": 25,
+    "read": 26,
     "write": 15
   },
   "manage_discounts": {
