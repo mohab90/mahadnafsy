@@ -7183,7 +7183,7 @@
    {
     "file": "admin/pages/unified-client/useUnifiedClientPayments.ts",
     "must": {
-     "source": "subPaidTotals\\[settlementCurrency\\]",
+     "source": "subPaidTotals\\[item\\.currency as keyof typeof subPaidTotals\\]",
      "flags": ""
     }
    },
@@ -9142,7 +9142,7 @@
    {
     "file": "admin/pages/dashboard/tabs/SalesTeamTab.tsx",
     "must": {
-     "source": "SALES_ROLES = new Set\\(\\['sales', 'sales_collection_manager'\\]\\)",
+     "source": "SALES_ROLES = new Set\\(\\['sales', 'sales_collection_manager', 'sales_collection'\\]\\)",
      "flags": ""
     },
     "code": true
@@ -13607,7 +13607,7 @@
    {
     "file": "api/lib/leadAssignment.js",
     "must": {
-     "source": "FROM staff WHERE id=\\? AND tenant_id=\\?[\\s\\S]*UPPER\\(role\\)='SALES'",
+     "source": "FROM staff WHERE id=\\? AND tenant_id=\\?[\\s\\S]*UPPER\\(role\\) IN \\('SALES','SALES_COLLECTION'\\)",
      "flags": ""
     }
    },
@@ -18699,7 +18699,7 @@
    {
     "file": "admin/pages/unified-client/useUnifiedClientEditState.ts",
     "must": {
-     "source": "csStaffList: staffMembers\\.filter\\(member => member\\.role === 'collection'",
+     "source": "csStaffList: staffMembers\\.filter\\(member => isCollectionJob\\(member\\.role\\)",
      "flags": ""
     }
    }
@@ -19503,7 +19503,7 @@
    {
     "file": "admin/pages/dashboard/tabs/LeadsTab.tsx",
     "must": {
-     "source": "const isSalesOnly = \\['sales', 'collection'\\]\\.includes\\(",
+     "source": "const isSalesOnly = \\['sales', 'collection', 'sales_collection'\\]\\.includes\\(",
      "flags": ""
     }
    }
@@ -19573,7 +19573,7 @@
    {
     "file": "api/routes/admin/subscribers.js",
     "must": {
-     "source": "if \\(staffRole === 'collection' && !req\\.isSuperAdmin\\) \\{",
+     "source": "if \\(isCollectionJob\\(staffRole\\) && !req\\.isSuperAdmin\\) \\{",
      "flags": ""
     }
    },
@@ -33918,7 +33918,7 @@
      "api/routes/admin/leads/lists.js"
     ],
     "count": {
-     "source": "\\['sales', 'collection'\\]\\.includes\\(String\\(req\\.staffRecord\\?\\.role",
+     "source": "\\(isSalesJob\\(req\\.staffRecord\\?\\.role\\) \\|\\| isCollectionJob\\(req\\.staffRecord\\?\\.role\\)\\)",
      "flags": "g",
      "op": "==",
      "n": 2

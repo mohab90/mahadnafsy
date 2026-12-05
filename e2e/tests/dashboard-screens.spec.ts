@@ -61,7 +61,7 @@ const SCREENS = [
   'customer_inbox', 'cs_lives', 'whatsapp_web', 'team_inbox', 'cx_team', 'ratings', 'branch_hr', 'service_hub', 'refund_requests', 'consultations', 'cert_requests',
   'financial', 'orders', 'financial_reports', 'recurring_expenses',
   'hr', 'staff_performance', 'offboarding', 'instructors', 'join_us', 'lecturer_applications', 'interviews',
-  'marketing_hub', 'campaigns', 'notif_inbox', 'staff_announcements',
+  'marketing_hub', 'campaigns', 'notif_inbox', 'staff_announcements', 'admin_reports',
   'content_hub', 'courses', 'lectures', 'bundles', 'quizzes', 'course_waitlist',
   'live_streams', 'community',
   'settings_hub', 'system_settings', 'integrations', 'lead_sources_settings',
