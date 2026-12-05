@@ -82,7 +82,7 @@ test('the catalogue lists every report with its group and a one-line description
   const res = await app.call('GET', '/api/admin/reports/catalog', { session: admin });
   assert.equal(res.status, 200, res.text);
   const groups = new Set(res.body.map(entry => entry.group));
-  assert.deepEqual([...groups].sort(), ['collections', 'finance', 'hr', 'marketing', 'operations', 'sales']);
+  assert.deepEqual([...groups].sort(), ['collections', 'dokki', 'finance', 'hr', 'marketing', 'operations', 'refunds', 'sales', 'support']);
   for (const entry of res.body) { assert.ok(entry.title && entry.description && entry.groupLabel, entry.key); assert.ok(entry.description.length < 140, `${entry.key}: one line`); }
   for (const key of ['daily-digest', 'staff-productivity', 'cohort-retention', 'branch-comparison']) assert.ok(res.body.some(entry => entry.key === key), key);
   assert.equal((await app.call('GET', '/api/admin/reports/catalog', { session: sales })).status, 403);
