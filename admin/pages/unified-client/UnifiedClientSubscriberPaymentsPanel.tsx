@@ -2,12 +2,14 @@ import { itemTitle } from '../../lib/itemTitle';
 import React, { Suspense, type Dispatch, type SetStateAction } from 'react';
 import { paymentMethodLabel } from '../../../shared/paymentMethods';
 import { ModalFallback } from '../../../shared/ui/ModalFallback';
-import { CreditCard, Pencil, Plus, Printer, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { CreditCard, FileText, Pencil, Plus, Printer, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 
 import type { PaymentDraft } from '../../components/PaymentModal';
 import type { Course, PaymentHistoryEntry, PaymentProof, SubscriberItem } from '../../types';
 import { moneyItemsOf, moneyLineTitle } from '../../lib/agreedPrice';
 import { printReceipt } from '../../lib/printReceipt';
+import { clientStatementHtml, openClientStatement } from '../../lib/clientStatement';
+import { useSiteData } from '../../context/SiteDataContext';
 import { ptLabels } from './constants';
 import { UnifiedClientPaymentSummaryPanel } from './UnifiedClientPaymentSummaryPanel';
 import type { SettlementCurrency } from '../../lib/branchCurrency';
@@ -102,6 +104,7 @@ export function UnifiedClientSubscriberPaymentsPanel({
 }: UnifiedClientSubscriberPaymentsPanelProps) {
   // What a payment is for: its stored name (a certificate's comes named from the server), else its course, else its track — a track's payment showed none.
   const paymentItem = (p: PaymentHistoryEntry) => p.itemTitle || courses.find(c => c.id === p.courseId)?.title || bundles.find(b => b.id === p.bundleId)?.title || '';
+  const { currentStaff } = useSiteData();
   const held = moneyItemsOf(subscriber).filter(line => line.currency === settlementCurrency);
   const awaitingCount = subHistory.filter(payment => payment.status === 'pending').length;
   const [correcting, setCorrecting] = React.useState<{ payment: PaymentHistoryEntry; mode: 'edit' | 'void' } | null>(null);
@@ -115,6 +118,15 @@ export function UnifiedClientSubscriberPaymentsPanel({
   const canDeleteMoney = useCanDeleteMoney();
   return (
     <>
+      {subscriber && (
+        <button type="button" onClick={() => {
+          const html = clientStatementHtml(subscriber, { courses, bundles, staffName: currentStaff?.name, today: cairoDay(new Date().toISOString()) || '' });
+          if (!openClientStatement(html)) notify('error', 'المتصفح منع فتح الكشف — اسمح بالنوافذ المنبثقة للسيستم وجرب تاني');
+        }}
+          className="mb-2 w-full py-2.5 rounded-xl border-2 border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-sm font-bold flex items-center justify-center gap-2">
+          <FileText size={16} /> كشف حساب العميل (PDF)
+        </button>
+      )}
       <button onClick={onShowPaymentForm}
         className="w-full py-3 border-2 border-dashed border-emerald-200 rounded-xl text-emerald-600 hover:bg-emerald-50 text-sm flex items-center justify-center gap-2">
         <Plus size={18} /> حجز أو دفع جديد

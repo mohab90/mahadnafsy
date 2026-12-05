@@ -59,11 +59,11 @@ export function DaqqiLecturesButton({ round, onMark }: {
         المحاضرات{late ? ` (${late})` : ''}
       </button>
       {open && (
-        <Modal open onClose={() => setOpen(false)} size="sm" tone="indigo" icon={<CalendarCheck size={16} />}
+        <Modal open onClose={() => setOpen(false)} size="lg" tone="indigo" icon={<CalendarCheck size={16} />}
           title="محاضرات الروند" subtitle={`${round.code || ''} — اشتغلت ${marks.held} · اتأجلت ${sessions.filter(session => session.state === 'postponed').length} · متسجلتش ${sessions.filter(session => session.state === 'unmarked').length}`}>
           <div dir="rtl" className="max-h-[60vh] space-y-1 overflow-y-auto">
             {sessions.map((session, index) => (
-              <div key={session.week} className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-xs ${session.overdue ? 'border-red-300 bg-red-50' : 'border-gray-100'}`}>
+              <div key={session.week} className={`flex flex-wrap items-center gap-2 rounded-lg border px-2 py-1.5 text-xs ${session.overdue ? 'border-red-300 bg-red-50' : 'border-gray-100'}`}>
                 <span className="w-16 shrink-0 font-bold text-gray-700">أسبوع {index + 1}</span>
                 <span className="w-24 shrink-0 text-gray-500" dir="ltr">{session.date}</span>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${STATE_TONE[session.state]}`}>{STATE_LABEL[session.state]}</span>
