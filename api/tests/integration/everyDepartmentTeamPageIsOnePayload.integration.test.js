@@ -47,7 +47,7 @@ before(async () => {
   // Dokki: a reception member running a round that started on Saturday 31 Oct, with one client who came on the 10th.
   await staff('th-rec', 'ريسبشن', 'RECEPTION_DAQQI');
   await pool.query("INSERT INTO subscribers (id, tenant_id, name, branch, is_active, created_at) VALUES ('th-dsub', ?, 'عميل دقي', 'DAQQI', 1, NOW())", [T]);
-  await pool.query("INSERT INTO daqqi_rounds (id, tenant_id, code, course_id, instructor_name, reception_id, reception_name, day_of_week, start_date, time_slot, status, current_lecture, branch) VALUES ('th-r1', ?, 'TH1', 'th-c', 'محاضر', 'th-rec', 'ريسبشن', 'SAT', '2026-10-31', 'MORNING', 'ACTIVE', 1, 'DAQQI')", [T]);
+  await pool.query("INSERT INTO daqqi_rounds (id, tenant_id, code, course_id, instructor_name, reception_id, reception_name, day_of_week, start_date, time_slot, status, current_lecture, held_weeks_json, branch) VALUES ('th-r1', ?, 'TH1', 'th-c', 'محاضر', 'th-rec', 'ريسبشن', 'SAT', '2026-10-31', 'MORNING', 'ACTIVE', 1, '[\"2026-11-07\"]', 'DAQQI')", [T]);
   await pool.query("INSERT INTO daqqi_attendees (tenant_id, round_id, subscriber_id, name, phone, booked_at) VALUES (?, 'th-r1', 'th-dsub', 'عميل دقي', '0100', '2026-10-30 10:00:00')", [T]);
   await pool.query("INSERT INTO daqqi_attendance_events (id, tenant_id, round_id, subscriber_id, session_number, status, source, marked_at) VALUES ('th-ev1', ?, 'th-r1', 'th-dsub', 2, 'PRESENT', 'MANUAL', '2026-11-10 12:00:00')", [T]);
   // HR: attendance in the period
@@ -105,6 +105,7 @@ test('sales: the refund paid out on the booking of a rep is theirs in the period
   assert.ok(sales.columns.some(column => column.key === 'targetPct'));
 });
 
+// A lecture counts once its week is marked held (b78f21c9), so the round marks the Saturday of the 7th.
 test('Dokki: the rounds, the lectures they held in the period, the attendance and the reception member who runs them', { skip }, async () => {
   const dokki = await hub.buildTeamHub('daqqi', { tenantId: T, ...RANGE });
   const card = key => dokki.kpis.find(item => item.key === key);
