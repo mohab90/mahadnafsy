@@ -149,7 +149,23 @@ test('the route runs the whole loop: the model finds Rodina, reads her activity,
   assert.equal(res.body.text, 'حجزت 2');
   assert.deepEqual(res.body.toolsUsed, ['find_employee', 'employee_activity']);
   assert.match(sent[0].systemInstruction.parts[0].text, /مش «أسئلة شخصية»/, 'the assistant is told these are not personal questions');
-  assert.equal(sent[0].tools[0].functionDeclarations.length, 7, 'the owner is offered every function');
+  assert.equal(sent[0].tools[0].functionDeclarations.length, 8, 'the owner is offered every function (course_sales since 5 Dec 2026)');
   const [[audit]] = await pool.query("SELECT metadata_json FROM audit_logs WHERE tenant_id=? AND action='admin_ai.ask' ORDER BY created_at DESC LIMIT 1", [T]);
   assert.deepEqual((typeof audit.metadata_json === 'string' ? JSON.parse(audit.metadata_json) : audit.metadata_json).tools.map(call => call.name), ['find_employee', 'employee_activity']);
+});
+
+test('«أكتر كورس مبيعاً»: each course by name, most money first, the least at the bottom; a certificate is not a course sale (5 Dec 2026)', { skip }, async () => {
+  for (const [id, title] of [['ai-co-a', 'دبلومة أ'], ['ai-co-b', 'دبلومة ب']]) {
+    await pool.query("INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES (?, ?, ?, '', '', '', '', 'GENERAL', 'RECORDED', 1000)", [id, T, title]);
+  }
+  for (const [id, course, amount, type] of [['ai-s1', 'ai-co-a', 400, 'COURSE'], ['ai-s2', 'ai-co-b', 900, 'COURSE'], ['ai-s3', 'ai-co-a', 5000, 'CERTIFICATE']]) {
+    const today = dates.cairoToday();
+    await pool.query(
+      `INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, amount_egp, currency, payment_type, payment_method, status, date, is_installment, branch)
+       VALUES (?, ?, 'ai-c1', ?, ?, ?, 'EGP', ?, 'كاش', 'paid', ?, 0, 'DAQQI')`, [id, T, course, amount, amount, type, today]);
+  }
+  const { runTool } = tools.buildAdminTools(requestOf(FULL));
+  const sales = await runTool('course_sales', {});
+  assert.deepEqual(sales.top.map(item => [item.title, item.egp, item.bookings]), [['دبلومة ب', 900, 1], ['دبلومة أ', 400, 1]]);
+  assert.equal(sales.bottom[0].title, 'دبلومة أ');
 });

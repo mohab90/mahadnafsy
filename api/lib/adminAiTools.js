@@ -235,6 +235,33 @@ function buildAdminTools(req, { db = pool, today = cairoToday() } = {}) {
       },
     },
     {
+      // «ايه اكتر كورس مبيعا واقل كورس» (5 Dec 2026): the assistant had money by branch only and answered that no course ranking existed.
+      name: 'course_sales',
+      description: 'مبيعات كل كورس ومسار بالاسم في فترة، مترتبة من الأكتر للأقل: عدد الحجوزات الجديدة، عدد العملاء، وفلوس الكورس المؤكدة (كل الدفعات: حجز وأقساط). استخدمها لسؤال «أكتر كورس مبيعاً» أو «أقل كورس» أو مبيعات كورس معين، وقول الفترة اللي اتحسبت.',
+      parameters: { type: 'object', properties: { ...PERIOD_PROPS, branch: { type: 'string', description: 'اختياري: DAQQI أو ONLINE_EGYPT أو ONLINE_SAUDI أو ONLINE_ABROAD' } } },
+      allowed: () => canAny('view_financial', 'view_reports'),
+      needs: 'view_financial',
+      run: async args => {
+        const { from, to } = periodOf(args, today);
+        const scope = scopeClause(req, {}, { branchColumn: 'p.branch_id', subscriberAlias: 's' });
+        if (!scope) return restricted('view_financial (نطاق الحساب مش بيسمح بتقارير مجمّعة)');
+        const branch = String(args.branch || '').toUpperCase();
+        const [rows] = await db.query(
+          `SELECT COALESCE(p.bundle_id, p.course_id) AS item, MAX(p.bundle_id IS NOT NULL) AS track,
+                  COALESCE(MAX(b.title), MAX(NULLIF(c.title_ar, '')), MAX(c.title), MAX(p.item_title)) AS title,
+                  SUM(COALESCE(p.is_installment, 0) = 0) AS bookings, COUNT(DISTINCT p.subscriber_id) AS clients, COALESCE(SUM(${MONEY_EGP}), 0) AS egp
+             FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
+             LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id = p.tenant_id
+             LEFT JOIN bundles b ON b.id = p.bundle_id AND b.tenant_id = p.tenant_id
+            WHERE p.tenant_id = ? AND p.status = 'paid' AND p.amount > 0 AND p.date BETWEEN ? AND ? AND p.deleted_at IS NULL AND ${salesPaymentSql('p')}
+              AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL)${branch ? ' AND p.branch = ?' : ''}${scope.sql}
+            GROUP BY 1 ORDER BY egp DESC`, [tenantId, from, to, ...(branch ? [branch] : []), ...scope.params]);
+        const items = rows.map(row => ({ title: row.title || row.item, track: Boolean(num(row.track)), bookings: num(row.bookings), clients: num(row.clients), egp: Math.round(num(row.egp)) }));
+        return { period: { from, to }, ...(branch ? { branch } : {}), count: items.length, top: items.slice(0, 10), bottom: items.slice(-5).reverse(),
+          note: 'مترتبة بفلوس الكورس المؤكدة في الفترة. الكورسات اللي مفيش عليها ولا دفعة في الفترة مش في القايمة.' };
+      },
+    },
+    {
       name: 'daily_checks',
       description: 'تقرير المراجعة اليومي: الحجوزات اللي سعرها غريب (أقل من نص سعر الكورس أو أكتر من ضعفه)، العميل الغير مصري اللي اتحجز بالسعر المصري، الشهادات اللي اتسجلت بأقل من سعرها، والمتأخرات (أونلاين بقالهم شهرين من غير دفع، الدقي المتأخرين على الراوند، الأقساط المتأخرة). استخدمها لأي سؤال عن أخطاء أو مراجعة أو متأخرات.',
       parameters: { type: 'object', properties: { days: { type: 'number', description: 'كام يوم لورا تتراجع فيهم الحجوزات (الافتراضي 1: امبارح والنهارده، أقصى حاجة 31)' } } },
