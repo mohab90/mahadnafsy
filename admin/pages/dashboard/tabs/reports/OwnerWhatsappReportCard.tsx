@@ -33,7 +33,7 @@ export function OwnerWhatsappReportCard({ notify }: { notify: Notify }) {
     if (first.current) { first.current = false; return undefined; }
     const timer = setTimeout(() => {
       mysqlAdmin.adminPost<{ preview: string }>('/admin/reports/whatsapp/preview', { parts: parts ? parts.split(',') : [], note })
-        .then(result => setPreview(result.preview)).catch(() => undefined);
+        .then(result => setPreview(result.preview)).catch(() => setPreview('تعذّر تحديث شكل الرسالة — جرّب تاني'));
     }, 500);
     return () => clearTimeout(timer);
   }, [parts, note]);

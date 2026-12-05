@@ -41,7 +41,7 @@ const skip = lib ? false : 'admin dependencies (esbuild) not installed';
 
 // The role bars as DashboardNavigation.tsx lists them (the parse tools/role-bar-gate-scan.mjs uses).
 const BAR_ROLE = {
-  isSalesOnly: ['sales'], isCollectionRole: ['collection'], isReceptionDaqqi: ['reception_daqqi', 'reception_tagamoa'],
+  isSalesOnly: ['sales', 'sales_collection'], isCollectionRole: ['collection'], isReceptionDaqqi: ['reception_daqqi', 'reception_tagamoa'],
   isSupport: ['support'], isDaqqiManager: ['daqqi_manager', 'tagamoa_manager'], isOnlineManager: ['online_manager'],
   isSalesCollectionManager: ['sales_collection_manager'],
 };

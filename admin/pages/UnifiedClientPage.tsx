@@ -14,7 +14,7 @@ import {
   
   CreditCard, 
 } from 'lucide-react';
-import { useSiteData, useEnsureLectures } from '../context/SiteDataContext';
+import { useSiteData, useEnsureLectures, useEnsureSiteLists } from '../context/SiteDataContext';
 import { useAccess } from '../hooks/useAccess';
 import { DaqqiHousingModal } from './dashboard/tabs/DaqqiHousingModal';
 import { clientStanding } from './unified-client/constants';
@@ -59,6 +59,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   // Same list every other screen shows — see hooks/useBranches.
   const branchOptions = useBranches();
   const { courses, bundles, isAdmin, currentStaff, deleteLead, updateSubscriber, deleteSubscriber, reloadSubscribers, getCourseLectures, daqqiRounds } = useSiteData();
+  useEnsureSiteLists(['daqqiRounds']); // «تسكين» lists the rounds
 
   const { isCustomerService, isOnlineManager, canManageCourseAccess, canSeeCourses, canCorrectPayments, canSeeProofs, canDelete, canEditCertificateData } = useUnifiedClientPermissions({ isAdmin, currentStaff });
 

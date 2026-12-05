@@ -200,7 +200,9 @@ async function sendOwnerDailyReport({ tenantId, date = cairoToday(), force = fal
   if (!settings.phones.length) return { sent: 0, reason: 'no_numbers' };
   if (!settings.enabled && !force) return { sent: 0, reason: 'disabled' };
   const report = await buildDailyIncomeReport({ tenantId, date }, db);
-  const text = composeOwnerReport(report, settings.parts, await extrasOf({ tenantId, report, parts: settings.parts }, db), settings.note);
+  // An added part that cannot be read leaves the message without it, never without the message.
+  const extras = await extrasOf({ tenantId, report, parts: settings.parts }, db).catch(() => ({}));
+  const text = composeOwnerReport(report, settings.parts, extras, settings.note);
   if (queue) {
     const outbox = require('./outbox');
     let queued = 0;

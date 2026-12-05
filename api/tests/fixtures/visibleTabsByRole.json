@@ -2,6 +2,7 @@
  "admin": {
   "menu": [
    "activity",
+   "admin_reports",
    "ask_ai",
    "branch_workspaces",
    "branches_settings",
@@ -65,6 +66,7 @@
   "gate": [
    "about_page",
    "activity",
+   "admin_reports",
    "analytics",
    "ask_ai",
    "branch_hr",
@@ -166,6 +168,7 @@
  "manager": {
   "menu": [
    "activity",
+   "admin_reports",
    "ask_ai",
    "branch_workspaces",
    "branches_settings",
@@ -229,6 +232,7 @@
   "gate": [
    "about_page",
    "activity",
+   "admin_reports",
    "analytics",
    "ask_ai",
    "branch_hr",
@@ -596,6 +600,67 @@
    "staff_home",
    "staff_performance",
    "staff_settings",
+   "tasks_board",
+   "tickets",
+   "whatsapp_web"
+  ],
+  "bar": [
+   "leads",
+   "online_clients",
+   "orders",
+   "sales_daqqi_schedule",
+   "staff_performance",
+   "team_inbox",
+   "whatsapp_web"
+  ]
+ },
+ "sales_collection": {
+  "menu": [
+   "consultations",
+   "customer_inbox",
+   "cx_team",
+   "daqqi_accounting",
+   "financial",
+   "financial_reports",
+   "leads",
+   "online_clients",
+   "online_hub",
+   "orders",
+   "refund_requests",
+   "sales_daqqi_schedule",
+   "service_hub",
+   "staff_performance",
+   "subscriptions",
+   "tagamoa_accounting",
+   "tasks_board",
+   "whatsapp_web"
+  ],
+  "gate": [
+   "analytics",
+   "consultation_calendar",
+   "consultations",
+   "customer_inbox",
+   "cx_team",
+   "daqqi_accounting",
+   "faq_manager",
+   "financial",
+   "financial_reports",
+   "leads",
+   "my_hr",
+   "notifications",
+   "nps_dashboard",
+   "online_clients",
+   "online_hub",
+   "orders",
+   "refund_requests",
+   "registrations",
+   "sales_daqqi_schedule",
+   "service_hub",
+   "staff_home",
+   "staff_performance",
+   "staff_settings",
+   "subscriptions",
+   "tagamoa_accounting",
    "tasks_board",
    "tickets",
    "whatsapp_web"

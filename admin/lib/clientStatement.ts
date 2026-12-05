@@ -5,6 +5,7 @@ import { escapeHtml } from './safeHtml';
 import { moneyItemsOf, moneyLineTitle } from './agreedPrice';
 import { DEFAULT_CERT_TYPES } from './certificateCatalog';
 import { branchNameAr } from '../constants/branches';
+import { cairoDay } from '../../shared/cairoDate';
 import type { PaymentHistoryEntry, SubscriberItem } from '../types';
 
 type Named = { id: string; title: string };
@@ -14,7 +15,7 @@ const STATUS: Record<string, string> = { paid: 'مؤكدة', pending: 'بانت�
 const CERT: Record<string, string> = { pending: 'مستني', priced: 'متسعرة', paid: 'مدفوعة', in_progress: 'في الجهة المسئولة', not_sent: 'متبعتتش', issued: 'صدرت', shipped: 'اتشحنت', at_branch: 'في الفرع', delivered: 'اتسلمت' };
 
 const money = (value: number, currency = 'EGP') => `${Number(value || 0).toLocaleString('ar-EG-u-nu-latn')} ${CURRENCY[currency] || currency}`;
-const day = (value?: string) => String(value || '').slice(0, 10);
+const day = (value?: string) => (value ? cairoDay(value) || '' : '');
 
 /** The statement as a printable page. `courses` and `bundles` name what a payment row only gives by id. */
 export function clientStatementHtml(client: SubscriberItem, { courses, bundles, staffName, today }: { courses: Named[]; bundles: Named[]; staffName?: string; today: string }): string {

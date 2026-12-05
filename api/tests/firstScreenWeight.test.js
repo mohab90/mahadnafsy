@@ -105,7 +105,7 @@ test('the inline-picture tool can delete what it finds, after saving it', () => 
   const tool = read('tools/externalize-inline-images.cjs');
   
   
-  assert.ok(tool.indexOf('inline-images-backup-') < tool.indexOf('const stored = CLEAR'), 'the backup is written before the first change');
+  assert.ok(tool.indexOf('inline-images-backup-') < tool.indexOf('const stored = '), 'the backup is written before the first change');
 });
 
 

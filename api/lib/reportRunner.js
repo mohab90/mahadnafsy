@@ -18,6 +18,7 @@ const { listPresence } = require('./staffPresence');
 const { salesPaymentSql } = require('./salesMoney');
 const { PAYMENT_EGP_SQL, PAYMENT_REP_SQL } = require('./teamDailyReport');
 const { CATEGORY_META } = require('./ticketRouting');
+const { BRANCH_LABELS_AR } = require('./branches');
 
 const num = value => Number(value) || 0;
 const pct = (now, before) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
@@ -135,7 +136,7 @@ const capped = (rows, notes = [], more = 'صغّر الفترة عشان تشو�
 const dayRange = range => [range.from, range.to];
 const instantRange = range => [cairoDayStartUtc(range.from), cairoDayStartUtc(addDaysToDateOnly(range.to, 1))];
 const day = value => (value instanceof Date ? value.toISOString().slice(0, 10) : String(value || '').slice(0, 10));
-const BRANCH = { DAQQI: 'الدقي', ONLINE_EGYPT: 'أونلاين مصر', ONLINE_SAUDI: 'أونلاين السعودية', ONLINE_ABROAD: 'أونلاين الخارج', TAGAMOA: 'التجمع' };
+const BRANCH = BRANCH_LABELS_AR;
 const TYPE = { COURSE: 'كورس', BUNDLE: 'مسار', TRACK: 'مسار', CERTIFICATE: 'شهادة', CONSULTATION: 'استشارة', CARNET: 'كارنيه', BOOK: 'كتاب' };
 const PAYMENT_STATUS = { paid: 'مؤكدة', pending: 'بانتظار الاعتماد', failed: 'مرفوضة', refunded: 'مستردة' };
 

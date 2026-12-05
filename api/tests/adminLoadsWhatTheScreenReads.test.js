@@ -263,6 +263,7 @@ const TAB_ENTRIES = {
   lead_sources_settings: `${T}/LeadSourcesSettingsTab.tsx`,
   integrations: `${T}/IntegrationsTab.tsx`,
   security_center: `${T}/SecurityCenterTab.tsx`,
+  admin_reports: `${T}/AdminReportsTab.tsx`,
   staff_home: PROFILE,
   staff_settings: PROFILE,
   my_hr: PROFILE,

@@ -105,7 +105,7 @@ test('an account holding only one box is offered exactly the menu entries that b
       if (entry.key === 'team_inbox') return key === 'use_team_inbox';
       if (entry.key === 'whatsapp_web') return true;
       // The assistant and the activity log are the administration's whatever box is ticked (3 Dec 2026, admin/lib/access.ts ADMINISTRATION_TABS).
-      if (entry.key === 'ask_ai' || entry.key === 'activity') return false;
+      if (entry.key === 'ask_ai' || entry.key === 'activity' || entry.key === 'admin_reports') return false;
       const gate = lib.TAB_PERMISSION_MAP[entry.key];
       return gate === null || (Array.isArray(gate) ? gate : [gate]).includes(key);
     }).map(entry => entry.key).sort();
