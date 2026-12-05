@@ -70,7 +70,7 @@ async function listAssignmentMembers(tenantId, db = pool) {
             p.course_ids_json AS courseIdsJson,p.sources_json AS sourcesJson
        FROM crm_assignment_members p
        JOIN staff s ON s.id=p.staff_id AND s.tenant_id=p.tenant_id
-        AND s.is_active=1 AND s.deleted_at IS NULL AND UPPER(s.role)='SALES'
+        AND s.is_active=1 AND s.deleted_at IS NULL AND UPPER(s.role) IN ('SALES','SALES_COLLECTION')
       WHERE p.tenant_id=? ORDER BY p.team_key,p.branch_key,s.name`,
     [tenantId]
   );
@@ -109,7 +109,7 @@ async function saveAssignmentMembers(tenantId, members, db = pool) {
     // getNextSalesRep only ever picks staff whose role is SALES, so a member who
     // is anything else can never be handed a lead — keeping the row would be a
     // silent no-op rather than a working configuration.
-    const usable = row && String(row.role || '').toUpperCase() === 'SALES'
+    const usable = row && ['SALES', 'SALES_COLLECTION'].includes(String(row.role || '').toUpperCase())
       && Number(row.is_active) === 1 && !row.deleted_at;
     if (!usable) {
       const who = row?.name || member.staffName || staffId || '(بدون اسم)';

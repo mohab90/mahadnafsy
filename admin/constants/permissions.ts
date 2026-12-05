@@ -14,6 +14,8 @@ export const ROLES = {
   SALES_COLLECTION_MANAGER: 'sales_collection_manager',
   SALES:                    'sales',
   COLLECTION:               'collection',
+  // «مبيعات وتحصيل مع بعض» (5 Dec 2026): one person who is both (api/constants/permissions.js ROLES.SALES_COLLECTION).
+  SALES_COLLECTION:         'sales_collection',
   SUPPORT:                  'support',
   DAQQI_MANAGER:            'daqqi_manager',
   RECEPTION_DAQQI:          'reception_daqqi',
@@ -41,6 +43,7 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
   sales_collection_manager: 'مدير المبيعات والتحصيل',
   sales:                    'مسئول مبيعات',
   collection:               'مسئول تحصيل',
+  sales_collection:         'سيلز وتحصيل',
   support:                  'خدمة عملاء',
   daqqi_manager:            'مدير الدقي',
   reception_daqqi:          'ريسبشن الدقي',
@@ -57,6 +60,10 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
 };
 
 /** A staff role as people read it. The stored role is lower-case on the staff row and upper-case in some HR and branch payloads; a role nobody named reads «موظف», never its code. */
+/** A job that works as a sales rep / as a collection officer — the combined job is both (api/constants/permissions.js isSalesJob, isCollectionJob). */
+export const isSalesJob = (role: unknown): boolean => ['sales', 'sales_collection'].includes(String(role || '').toLowerCase());
+export const isCollectionJob = (role: unknown): boolean => ['collection', 'sales_collection'].includes(String(role || '').toLowerCase());
+
 export function roleLabel(role: unknown): string {
   const key = String(role ?? '').trim().toLowerCase();
   if (key === 'owner') return 'المالك';
@@ -456,14 +463,17 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleKey, PermissionKey[] | '*'> = 
   // Exactly the Dokki jobs' permissions, filled in just below.
   tagamoa_manager: [],
   reception_tagamoa: [],
+  // Both lists, filled in just below (the server's ROLE_PERMS does the same).
+  sales_collection: [],
 };
+ROLE_DEFAULT_PERMISSIONS.sales_collection = [...new Set([...(ROLE_DEFAULT_PERMISSIONS.sales as PermissionKey[]), ...(ROLE_DEFAULT_PERMISSIONS.collection as PermissionKey[])])];
 ROLE_DEFAULT_PERMISSIONS.tagamoa_manager = [...(ROLE_DEFAULT_PERMISSIONS.daqqi_manager as PermissionKey[])];
 ROLE_DEFAULT_PERMISSIONS.reception_tagamoa = [...(ROLE_DEFAULT_PERMISSIONS.reception_daqqi as PermissionKey[])];
 
 
 // ── 7. DATA SCOPE PER ROLE ────────────────────────────────────────────────────
 // Controls what rows the server returns from the unified /api/staff/subscribers endpoint.
-type DataScope = 'all' | 'assigned_sales' | 'assigned_cs' | 'none' | `branch:${string}`;
+type DataScope = 'all' | 'assigned_sales' | 'assigned_cs' | 'assigned_both' | 'none' | `branch:${string}`;
 
 export const ROLE_DATA_SCOPE: Record<RoleKey, DataScope> = {
   admin:                    'all',
@@ -476,6 +486,7 @@ export const ROLE_DATA_SCOPE: Record<RoleKey, DataScope> = {
   reception_tagamoa:        'branch:TAGAMOA',
   sales:                    'assigned_sales',
   collection:               'assigned_cs',
+  sales_collection:         'assigned_both',
   support:                  'all',
   hr:                       'none',
   accountant:               'all',

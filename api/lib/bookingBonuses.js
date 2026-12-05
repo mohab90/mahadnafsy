@@ -24,7 +24,7 @@ const { uuidv4 } = require('./id');
 const { normalizeBonuses } = require('./priceTiers');
 const { cairoDayOf, cairoToday } = require('./dates');
 
-const SALES_ROLES = new Set(['sales', 'sales_collection_manager']);
+const SALES_ROLES = new Set(['sales', 'sales_collection_manager', 'sales_collection']);
 const SERVICE_ROLES = new Set(['collection', 'support', 'reception_daqqi', 'reception_tagamoa']);
 
 const round2 = n => Math.round(Number(n) * 100) / 100;

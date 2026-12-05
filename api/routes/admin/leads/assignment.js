@@ -1,4 +1,5 @@
 'use strict';
+const { isSalesJob, isCollectionJob } = require('../../../constants/permissions');
 // Handing leads to reps and collection officers, and messaging them in bulk.
 // One part of routes/admin/leads.js, which puts the parts back together in order.
 const { Router } = require('express');
@@ -42,7 +43,7 @@ router.post('/api/admin/leads/bulk-assign', requireAuth, requireAdminOrStaff, re
   let lockName = null;
   try {
     // Desk work: a rep or a collection officer edits their own leads, not the pool.
-    if (['sales', 'collection'].includes(String(req.staffRecord?.role || '').toLowerCase())) return res.status(403).json({ error: 'غير مصرح' });
+    if ((isSalesJob(req.staffRecord?.role) || isCollectionJob(req.staffRecord?.role))) return res.status(403).json({ error: 'غير مصرح' });
     const { statusFilter, skip } = req.body || {};
     // Get unassigned leads (excluding converted/lost/hidden)
     //
@@ -119,7 +120,7 @@ router.post('/api/admin/leads/bulk-assign', requireAuth, requireAdminOrStaff, re
 // is skipped unless the desk says to take it over.
 router.post('/api/admin/leads/assign-collection', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), bulkOperationLimiter, async (req, res) => {
   const role = String(req.staffRecord?.role || '').toLowerCase();
-  if (['sales', 'collection'].includes(role)) return res.status(403).json({ error: 'التوزيع شغل المسئول' });
+  if (isSalesJob(role) || isCollectionJob(role)) return res.status(403).json({ error: 'التوزيع شغل المسئول' });
   const leadIds = [...new Set((Array.isArray(req.body?.leadIds) ? req.body.leadIds : []).map(String).filter(Boolean))];
   const includeAssigned = req.body?.includeAssigned === true;
   // Where the batch lives afterwards, as the sales distribution already lets
@@ -219,7 +220,7 @@ router.post('/api/admin/leads/move-to-local-new', requireAuth, requireAdminOrSta
   try {
     // Desk work, like handing leads out: a rep or a collection officer does not refill the pool.
     const deskRole = String(req.staffRecord?.role || '').toLowerCase();
-    if (deskRole === 'sales' || deskRole === 'collection') return res.status(403).json({ error: 'غير مصرح' });
+    if (isSalesJob(deskRole) || isCollectionJob(deskRole)) return res.status(403).json({ error: 'غير مصرح' });
     const ids = [...new Set((Array.isArray(req.body?.leadIds) ? req.body.leadIds : []).map(id => String(id || '').trim()).filter(Boolean))];
     const batchSource = typeof req.body?.source === 'string' ? req.body.source.trim() : '';
     if (!ids.length && !batchSource) return res.status(400).json({ error: 'اختار العملاء أو الدفعة اللي هتتنقل لمحلي جديد.', code: 'NOTHING_CHOSEN' });

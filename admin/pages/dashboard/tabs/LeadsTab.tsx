@@ -151,7 +151,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
   // desk tools. They were shown the manager's CRM: every tab, the team's
   // performance, the distribution panels — «ليه بيظهر في حساب التحصيل قيم
   // العملاء المحتملين كامله؟ خلي يظهرله زي ما بيظهر للسيلز».
-  const isSalesOnly = ['sales', 'collection'].includes(String(selfStaff?.role || staffSelfProp?.role || '').toLowerCase());
+  const isSalesOnly = ['sales', 'collection', 'sales_collection'].includes(String(selfStaff?.role || staffSelfProp?.role || '').toLowerCase());
   // lib/access.ts: the server's permission table for this account (an admin holds all of them).
   const access = useAccess();
   const canExportLeads = access.can('export_leads');

@@ -52,7 +52,7 @@ export function useUnifiedClientPermissions(params: {
 
   // «بيانات الشهادة»: the English name, national id and course dates — customer service and the accounts by permission, and the sales and collection reps
   // on their own or nobody's clients (api/lib/certificateDataAccess.js; the server answers for a client of another rep).
-  const canEditCertificateData = isAdmin || ['sales', 'collection'].includes(String(currentStaff?.role || '').toLowerCase())
+  const canEditCertificateData = isAdmin || ['sales', 'collection', 'sales_collection'].includes(String(currentStaff?.role || '').toLowerCase())
     || ['manage_certificates', 'manage_financial'].some(permission => hasPermission(currentStaff ? {
     role: currentStaff.role as RoleKey,
     permissions: currentStaff.permissions as PermissionKey[] | undefined,

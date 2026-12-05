@@ -1,4 +1,5 @@
 'use strict';
+const { isCollectionJob } = require('../../constants/permissions');
 const { signerName } = require('../../lib/staffNames');
 const { followClientIdentity } = require('../../lib/clientIdentityCopies');
 const { IDENTITY_LOCKED, canEditClientIdentity, changesIdentity } = require('../../lib/clientIdentityRight');
@@ -800,7 +801,7 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
       // A new customer from a collection account waits for the manager to see
       // the money (routes/subscriber-payments.js keeps it as a request). This
       // route makes one outright, with no money at all.
-      if (staffRole === 'collection' && !req.isSuperAdmin) {
+      if (isCollectionJob(staffRole) && !req.isSuperAdmin) {
         return res.status(403).json({
           error: 'العميل الجديد من حساب التحصيل بيتسجل بحجز ودفعة، والمسئول بيراجع التحويل ويعتمده.',
           code: 'COLLECTION_BOOKING_REQUIRED',

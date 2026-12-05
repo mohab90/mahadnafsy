@@ -15,7 +15,7 @@ const STATUS_COLOR: Record<string, string> = {
 
 // Who is on the sales team. Everyone else has no leads assigned and no sales
 // target, so ranking them by conversion rate said nothing true about them.
-const SALES_ROLES = new Set(['sales', 'sales_collection_manager']);
+const SALES_ROLES = new Set(['sales', 'sales_collection_manager', 'sales_collection']);
 
 export default function SalesTeamTab({ salesTargets = [], onOpenStaffProfile }: {
   notify: NotifyFn;

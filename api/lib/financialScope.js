@@ -56,7 +56,7 @@ function resolveFinancialScope(req, { requestedBranch = null, allowAssigned = fa
     };
   }
 
-  if (allowAssigned && ['assigned_cs', 'assigned_sales'].includes(dataScope) && req.staffRecord?.id) {
+  if (allowAssigned && ['assigned_cs', 'assigned_sales', 'assigned_both'].includes(dataScope) && req.staffRecord?.id) {
     return {
       kind: dataScope,
       branch: null,
@@ -86,6 +86,9 @@ function financialRecordMatches(scope, record) {
   }
   if (scope.kind === 'assigned_sales') {
     return String(record.assigned_sales_id || '') === String(scope.staffId);
+  }
+  if (scope.kind === 'assigned_both') {
+    return [record.assigned_sales_id, record.assigned_cs_id].some(id => String(id || '') === String(scope.staffId));
   }
   return false;
 }
@@ -120,6 +123,9 @@ function financialScopeClause(scope, { branchColumn, subscriberAlias = 's' } = {
   }
   if (scope.kind === 'assigned_sales') {
     return { sql: ` AND ${subscriberAlias}.assigned_sales_id=?`, params: [scope.staffId] };
+  }
+  if (scope.kind === 'assigned_both') {
+    return { sql: ` AND (${subscriberAlias}.assigned_sales_id=? OR ${subscriberAlias}.assigned_cs_id=?)`, params: [scope.staffId, scope.staffId] };
   }
   if (scope.kind === 'all' || scope.kind === 'branch') return { sql: '', params: [] };
   // An unrecognised scope closes rather than opens — the same direction

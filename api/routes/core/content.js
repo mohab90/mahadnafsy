@@ -1,4 +1,5 @@
 'use strict';
+const { isCollectionJob } = require('../../constants/permissions');
 
 const express = require('express');
 const router = express.Router();
@@ -129,7 +130,7 @@ router.get('/api/admin/subscribers/:id/course-access', requireAuth, requireAdmin
 // الكورس بيتم من الحسابات او الادارة فقط». By role, not by grid: two collection
 // officers hold manage_financial, which these routes ask for.
 const refuseCollection = (req, res, message) => {
-  if (!req.isSuperAdmin && String(req.staffRecord?.role || '').toLowerCase() === 'collection') {
+  if (!req.isSuperAdmin && isCollectionJob(req.staffRecord?.role)) {
     res.status(403).json({ error: message, code: 'COLLECTION_NOT_ALLOWED' });
     return true;
   }

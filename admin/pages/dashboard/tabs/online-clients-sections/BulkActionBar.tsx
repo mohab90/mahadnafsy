@@ -3,6 +3,7 @@ import { Modal } from '../../../../../shared/ui/Modal';
 import type { StaffMember, SubscriberItem } from '../../../../types';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useCanDelete } from '../../../../hooks/useCanDelete';
+import { isCollectionJob } from '../../../../constants/permissions';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type BulkAction = null|'pause'|'finish'|'delete'|'assign';
@@ -73,7 +74,7 @@ export function BulkActionBar({
               <select value={collOnlineBulkAssignTo} onChange={e=>setCollOnlineBulkAssignTo(e.target.value)}
                 className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-purple-300">
                 <option value="">-- اختر مسئول --</option>
-                {staffMembers.filter(s=>(s.role||'').toLowerCase()==='collection').map(s=>(
+                {staffMembers.filter(s=>isCollectionJob(s.role)).map(s=>(
                   <option key={s.id} value={s.id}>{s.name}</option>
                 ))}
               </select>

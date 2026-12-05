@@ -22,6 +22,7 @@ import { describePermission } from '../../constants/permissionDetails';
 import { ROLE_DATA_SCOPE } from '../../constants/permissions';
 import { cairoMonthStart } from '../../../shared/cairoDate';
 import { canPreviewAccounts, previewUrl } from '../../lib/previewMode';
+import { isSalesJob } from '../../constants/permissions';
 
 const createStaffAccount = async (staff: StaffMember, password: string): Promise<void> => {
   await mysqlAdmin.createStaffAccount({ ...staff, staffId: staff.id, password } as unknown as Record<string, unknown>);
@@ -244,7 +245,7 @@ export default function StaffSettingsPanel({
                   placeholder="التخصص" value={draft.specialization ?? ''}
                   onChange={e => setDraft({ ...draft, specialization: e.target.value })} />
               </div>
-              {draft.role === 'sales' && (
+              {isSalesJob(draft.role) && (
                 <div>
                   <label className="block text-xs font-semibold text-orange-600 mb-1">نسبة العمولة %</label>
                   <input type="number" min="0" max="100"
@@ -443,6 +444,7 @@ export default function StaffSettingsPanel({
                   ['all',            'كل الداتا'],
                   ['assigned_sales', 'المُسنَد له كمبيعات فقط'],
                   ['assigned_cs',    'المُسنَد له كخدمة عملاء فقط'],
+                  ['assigned_both',  'المُسنَد له كمبيعات أو كتحصيل'],
                   ['none',           'لا يرى أي داتا عملاء'],
                 ] as const).map(([val, label]) => (
                   <button key={val || 'default'} type="button"

@@ -49,9 +49,9 @@ const CATEGORY_META = Object.freeze({
 // Management, HR and the two branches keep their manager: that is who they are for.
 const DEPARTMENT_ROLES = Object.freeze({
   support:     ['support'],
-  collection:  ['collection'],
+  collection:  ['collection', 'sales_collection'],
   accounting:  ['accountant'],
-  sales:       ['sales'],
+  sales:       ['sales', 'sales_collection'],
   instruction: ['instructor', 'trainer'],
   management:  ['manager', 'admin'],
   daqqi:       ['daqqi_manager', 'reception_daqqi'],

@@ -4,6 +4,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { StaffMember, SubscriberItem } from '../../../../types';
 import type { SubscriberSavePayload } from '../onlineClientsUtils';
 import { BLANK_DISTRIBUTION, planDistribution, type DistributionEntry } from './clientsScreenRules';
+import { isCollectionJob } from '../../../../constants/permissions';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -63,7 +64,7 @@ export function OldDataDistributionPanel({ isDaqqiClientsTab, branchLabel, branc
     ? staffMembers.filter(s => (branchKey === 'TAGAMOA'
       ? s.role === 'tagamoa_manager' || s.role === 'reception_tagamoa'
       : s.role === 'daqqi_manager' || s.role === 'reception_daqqi'))
-    : staffMembers.filter(s => (s.role || '').toLowerCase() === 'collection');
+    : staffMembers.filter(s => isCollectionJob(s.role));
 
   return (
     <div className="mb-4 bg-gradient-to-l from-indigo-50 to-violet-50 border border-indigo-200 rounded-2xl p-4 space-y-3">

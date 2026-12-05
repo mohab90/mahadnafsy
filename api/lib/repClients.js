@@ -4,7 +4,7 @@
  * source of new clients. A rep sees the problems and refunds of the clients assigned to THEM and of clients assigned to nobody; a client assigned to another
  * rep is that rep's alone. Admins, managers and support keep their own scope.
  */
-const REP_ROLES = Object.freeze(['sales', 'collection', 'reception_daqqi', 'reception_tagamoa']);
+const REP_ROLES = Object.freeze(['sales', 'collection', 'sales_collection', 'reception_daqqi', 'reception_tagamoa']);
 
 const isRepStaff = (req, staff = req.staffRecord) => !req.isSuperAdmin && REP_ROLES.includes(String(staff?.role || '').toLowerCase());
 

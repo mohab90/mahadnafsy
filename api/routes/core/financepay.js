@@ -1,4 +1,5 @@
 'use strict';
+const { isCollectionJob } = require('../../constants/permissions');
 
 const { signerName } = require('../../lib/staffNames');
 const express = require('express');
@@ -106,7 +107,7 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
       // Confirming money is somebody else's job than recording it: the accountant's and customer service's (and the owner's), never the one who typed the
       // payment, and a collection officer approves nobody's (lib/paymentApprovalPolicy.js).
       const approverRole = String(req.staffRecord?.role || '').toLowerCase();
-      if (!req.isSuperAdmin && approverRole === 'collection') {
+      if (!req.isSuperAdmin && isCollectionJob(approverRole)) {
         await conn.rollback(); transactionStarted = false;
         return res.status(403).json({ error: 'اعتماد المدفوعات شغل المسئول', code: 'COLLECTION_CANNOT_APPROVE' });
       }
@@ -121,7 +122,7 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
         ? await conn.query('SELECT role FROM staff WHERE tenant_id=? AND id=? LIMIT 1', [tenantId, payment.staff_id])
         : [[null]];
       const transfer = req.body?.transfer && typeof req.body.transfer === 'object' ? req.body.transfer : null;
-      if (String(recorder?.role || '').toLowerCase() === 'collection' && !transfer && !isCashMethod(settledMethod)) {
+      if (isCollectionJob(recorder?.role) && !transfer && !isCashMethod(settledMethod)) {
         await conn.rollback(); transactionStarted = false;
         return res.status(400).json({ error: 'اربط الدفعة بالتحويل اللي وصل قبل الاعتماد', code: 'TRANSFER_REQUIRED' });
       }
@@ -458,7 +459,7 @@ router.get('/api/admin/incoming-transfers', requireAuth, requireAdminOrStaff, re
 // Record a transfer as it arrived, before (or without) a payment to confirm.
 router.post('/api/admin/incoming-transfers', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'confirm_transfers'), refuseBranchManagers, async (req, res) => {
   try {
-    if (!req.isSuperAdmin && String(req.staffRecord?.role || '').toLowerCase() === 'collection') {
+    if (!req.isSuperAdmin && isCollectionJob(req.staffRecord?.role)) {
       return res.status(403).json({ error: 'تسجيل التحويلات الواردة شغل المسئول' });
     }
     const aliases = await accountAliases(req.tenantId);
@@ -523,7 +524,7 @@ router.delete('/api/admin/incoming-transfers/:id', requireAuth, requireAdminOrSt
 // «رفع ملف التحويلات»: the accounts team's sheet, read on the screen (shared/transferSheet.ts).
 router.post('/api/admin/incoming-transfers/import', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
   try {
-    if (!req.isSuperAdmin && String(req.staffRecord?.role || '').toLowerCase() === 'collection') {
+    if (!req.isSuperAdmin && isCollectionJob(req.staffRecord?.role)) {
       return res.status(403).json({ error: 'تسجيل التحويلات الواردة شغل المسئول' });
     }
     const aliases = await accountAliases(req.tenantId);

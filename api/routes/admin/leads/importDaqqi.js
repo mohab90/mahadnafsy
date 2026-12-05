@@ -1,4 +1,5 @@
 'use strict';
+const { isSalesJob, isCollectionJob } = require('../../../constants/permissions');
 // Importing «دقي» leads from a sheet.
 // One part of routes/admin/leads.js, which puts the parts back together in order.
 const { Router } = require('express');
@@ -29,7 +30,7 @@ const router = Router();
 router.post('/api/admin/import/daqqi', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), requirePermission('manage_payments'), async (req, res) => {
   try {
     // Desk work: a rep or a collection officer edits their own leads, not the pool.
-    if (['sales', 'collection'].includes(String(req.staffRecord?.role || '').toLowerCase())) return res.status(403).json({ error: 'غير مصرح' });
+    if ((isSalesJob(req.staffRecord?.role) || isCollectionJob(req.staffRecord?.role))) return res.status(403).json({ error: 'غير مصرح' });
     const { rows, dryRun } = req.body || {};
     if (!Array.isArray(rows) || !rows.length) return res.status(400).json({ error: 'لا توجد بيانات للاستيراد' });
     // Every row costs ~5 queries and the whole import runs in ONE transaction, so an

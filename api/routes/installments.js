@@ -1,4 +1,5 @@
 'use strict';
+const { isCollectionJob } = require('../constants/permissions');
 /**
  * Installment plans — creation and payment confirmation.
  *
@@ -79,7 +80,7 @@ router.post('/api/admin/subscribers/:subscriberId/installment-plans', requireAut
     // A collection officer schedules what is left of the price the client
     // agreed, in its currency; a plan of any other total is a price change,
     // and that is the accounts' or the administration's.
-    if (!req.isSuperAdmin && String(req.staffRecord?.role || '').toLowerCase() === 'collection') {
+    if (!req.isSuperAdmin && isCollectionJob(req.staffRecord?.role)) {
       const item = bundleId ? `bundle:${bundleId}` : String(courseId || '');
       const balance = item ? balanceFor(await itemBalances(pool, { tenantId: req.tenantId, subscriberId }), item) : null;
       if (!balance || Math.abs(Number(balance.remaining) - total) > 0.01 || String(balance.currency) !== String(currency || 'EGP')) {

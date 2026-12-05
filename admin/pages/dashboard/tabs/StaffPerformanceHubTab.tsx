@@ -7,6 +7,7 @@ import { useAccess } from '../../../hooks/useAccess';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { roleLabel } from '../../../constants/permissions';
 import { cairoMonthOnly } from '../../../../shared/cairoDate';
+import { isSalesJob } from '../../../constants/permissions';
 
 /**
  * «أداء الموظفين» — ONE page (18 Nov 2026). Every employee against THEIR OWN target for the month, from the database over every row
@@ -68,7 +69,7 @@ export default function StaffPerformanceHubTab({ notify }: { notify: NotifyFn })
   const navigate = useNavigate();
   const { isAdmin, currentStaff } = useSiteData();
   // A sales rep's own page is the interactive one (8 Oct 2026): it celebrates each booking and new client and says how far the target is. The board is for everyone else.
-  const repPulse = !isAdmin && Boolean(currentStaff?.id) && String(currentStaff?.role || '').toLowerCase() === 'sales';
+  const repPulse = !isAdmin && Boolean(currentStaff?.id) && isSalesJob(currentStaff?.role);
   const mayReadHr = access.can('view_hr');
   const months = useMemo(() => lastMonths(12), []);
   const [month, setMonth] = useState(months[0].key);

@@ -21,7 +21,7 @@ const { paymentEgpSql } = require('./paymentEgp');
 
 const num = value => Number(value) || 0;
 const KIND = {
-  sales: 'sales', sales_collection_manager: 'sales',
+  sales: 'sales', sales_collection_manager: 'sales', sales_collection: 'sales',
   collection: 'collection', online_manager: 'collection',
   support: 'support',
   reception_daqqi: 'reception', reception_tagamoa: 'reception',

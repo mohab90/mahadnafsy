@@ -120,7 +120,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 router.get('/api/admin/expenses/page', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'branch_books'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
-    if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales') return res.json({ rows: [], total: 0, filteredTotals: [], byCategory: [] });
+    if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales' || scope.kind === 'assigned_both') return res.json({ rows: [], total: 0, filteredTotals: [], byCategory: [] });
     const tenantId = scopedTenantId(req);
     const limit = parseLimit(req.query.limit, 100, 500);
     const offset = parseOffset(req.query.offset);
@@ -180,7 +180,7 @@ router.get('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePermi
     // Staff who see their own clients' money see no expenses — none is a
     // client's. The dashboard asked on every load and was refused: 127 times
     // on 5–7 Oct, for collection officers.
-    if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales') return res.json([]);
+    if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales' || scope.kind === 'assigned_both') return res.json([]);
     const branchSql = scope.branchId ? ' AND branch_id=?' : '';
     const params = scope.branchId ? [scopedTenantId(req), scope.branchId] : [scopedTenantId(req)];
     // 500 was a fixed cut, and the screens total what they are handed: the

@@ -9,7 +9,7 @@
 const { requireAnyPermission } = require('../middleware/auth');
 const { belongsToAnotherRep } = require('./repClients');
 
-const CERTIFICATE_DATA_REP_ROLES = Object.freeze(['sales', 'collection']);
+const CERTIFICATE_DATA_REP_ROLES = Object.freeze(['sales', 'collection', 'sales_collection']);
 const DESK = requireAnyPermission('manage_certificates', 'manage_financial');
 const ANOTHER_REPS = 'العميل ده تبع زميل تاني — اطلب منه أو من خدمة العملاء';
 

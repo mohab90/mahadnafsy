@@ -72,7 +72,7 @@ router.post('/api/admin/payment-links', requireAuth, requireAdminOrStaff, requir
       if (!financialRecordMatches(scope, subscriber)) {
         return res.status(404).json({ error: 'Subscriber not found' });
       }
-    } else if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales') {
+    } else if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales' || scope.kind === 'assigned_both') {
       return res.status(400).json({ error: 'subscriber_id is required for assigned-record financial scope' });
     }
     const effectiveBranch = subscriber?.branch || scope.branch || defaultDigitalBranch(branch);

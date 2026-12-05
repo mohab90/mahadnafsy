@@ -68,7 +68,10 @@ async function loadOutstandingBalances(tenantId, subscriberIds = null, scope = n
   let where = '';
   if (subscriberIds) { where += ' AND s.id IN (?)'; params.push(subscriberIds); }
   if (scope?.branchId) { where += ' AND s.branch_id=?'; params.push(scope.branchId); }
-  else if (scope?.kind === 'assigned_sales' || scope?.kind === 'assigned_cs') {
+  else if (scope?.kind === 'assigned_both') {
+    where += ' AND (s.assigned_sales_id=? OR s.assigned_cs_id=?)';
+    params.push(scope.staffId, scope.staffId);
+  } else if (scope?.kind === 'assigned_sales' || scope?.kind === 'assigned_cs') {
     where += ` AND s.${scope.kind === 'assigned_sales' ? 'assigned_sales_id' : 'assigned_cs_id'}=?`;
     params.push(scope.staffId);
   }

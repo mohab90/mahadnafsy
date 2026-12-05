@@ -41,6 +41,7 @@ const { followUpDayFromBody } = require('../../../lib/leadFollowUps');
 const { toIdentity, phoneProblem, phoneShown } = require('../../../lib/phoneNumber');
 const { clientHoldingPhone } = require('../../../lib/phoneDuplicates');
 const { releaseFromFollowUpPool } = require('../../../lib/followUpPool');
+const { isSalesJob } = require('../../../constants/permissions');
 
 const router = Router();
 
@@ -227,7 +228,7 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
       else { csId = null; csName = null; }
       salesId = null; salesName = null;
       delete crmData.assignedSalesId; delete crmData.assignedSalesName;
-    } else if (staffRole === 'sales') {
+    } else if (isSalesJob(staffRole)) {
       salesId = req.staffRecord.id;
       salesName = req.staffRecord.name || salesName;
       crmData.assignedSalesId = salesId;

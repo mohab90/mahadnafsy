@@ -17,7 +17,8 @@ export function useCurrentStaff({ currentStaff }: { currentStaff: StaffMember | 
   const role = (currentStaff?.role || '').toLowerCase();
   return {
     currentStaff,
-    isSalesOnly: role === 'sales',
+    // The combined job (sales + collection) works from the rep's bar and screens; its scope brings its collection clients into them.
+    isSalesOnly: role === 'sales' || role === 'sales_collection',
     isCollectionRole: role === 'collection',
     // The Tagamoa desk and manager work exactly as Dokki's do, at their branch.
     isReceptionDaqqi: role === 'reception_daqqi' || role === 'reception_tagamoa',

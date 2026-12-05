@@ -6,7 +6,7 @@
 const BY_ROLE = Object.freeze({
   daqqi_manager: 'الدقي', reception_daqqi: 'الدقي',
   tagamoa_manager: 'التجمع', reception_tagamoa: 'التجمع',
-  sales: 'المبيعات', sales_collection_manager: 'المبيعات',
+  sales: 'المبيعات', sales_collection_manager: 'المبيعات', sales_collection: 'المبيعات',
   collection: 'التحصيل أونلاين', online_manager: 'التحصيل أونلاين',
   support: 'خدمة العملاء', hr: 'الموارد البشرية', accountant: 'الحسابات', marketing_manager: 'التسويق',
   admin: 'الإدارة', manager: 'الإدارة',

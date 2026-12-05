@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import type { LeadItem, StaffMember, SubscriberItem } from '../../types';
 import type { UnifiedClientSubscriberDraft } from './UnifiedClientEditTab';
+import { isCollectionJob } from '../../constants/permissions';
+import { isSalesJob } from '../../constants/permissions';
 
 interface Params {
   lead?: LeadItem;
@@ -134,12 +136,12 @@ export function useUnifiedClientEditState(params: Params) {
     showCurrentPassword, setShowCurrentPassword, showNewPassword, setShowNewPassword,
     accountDiag, setAccountDiag, accountDiagLoading, setAccountDiagLoading,
     createAccLoading, setCreateAccLoading, createAccMsg, setCreateAccMsg,
-    salesStaffList: staffMembers.filter(member => member.role === 'sales' && member.status === 'active'),
+    salesStaffList: staffMembers.filter(member => isSalesJob(member.role) && member.status === 'active'),
     // The client's collection officer (assigned_cs_id) — the field every scope,
     // report and distribution reads as collection. It offered customer-service
     // agents, so picking one made them the client's collector, and the officer's
     // name then showed under «خدمة العملاء».
-    csStaffList: staffMembers.filter(member => member.role === 'collection' && member.status === 'active'),
+    csStaffList: staffMembers.filter(member => isCollectionJob(member.role) && member.status === 'active'),
     handleSaveLeadEdit, handleSaveSubEdit,
   };
 }

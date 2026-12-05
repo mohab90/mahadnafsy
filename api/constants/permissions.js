@@ -22,6 +22,9 @@ const ROLES = Object.freeze({
   SALES_COLLECTION_MANAGER: 'sales_collection_manager',
   SALES:                    'sales',
   COLLECTION:               'collection',
+  // «حساب لموظف يكون مبيعات وتحصيل مع بعض» (5 Dec 2026, the owner, for Shahenda, «واقدر اعمل غيرها»): one person who is a sales rep and a collection officer at
+  // once — a rep's leads and clients and a collection officer's clients, the rights of both, and the limits of both (isSalesJob / isCollectionJob below).
+  SALES_COLLECTION:         'sales_collection',
   SUPPORT:                  'support',
   DAQQI_MANAGER:            'daqqi_manager',
   RECEPTION_DAQQI:          'reception_daqqi',
@@ -366,6 +369,8 @@ const ROLE_PERMS_BASE = {
 };
 ROLE_PERMS_BASE[ROLES.TAGAMOA_MANAGER] = [...ROLE_PERMS_BASE[ROLES.DAQQI_MANAGER]];
 ROLE_PERMS_BASE[ROLES.RECEPTION_TAGAMOA] = [...ROLE_PERMS_BASE[ROLES.RECEPTION_DAQQI]];
+// The combined job holds both lists, once each (ROLES.SALES_COLLECTION).
+ROLE_PERMS_BASE[ROLES.SALES_COLLECTION] = [...new Set([...ROLE_PERMS_BASE[ROLES.SALES], ...ROLE_PERMS_BASE[ROLES.COLLECTION]])];
 const ROLE_PERMS = Object.freeze(ROLE_PERMS_BASE);
 
 // ── 4. FULL ACCESS ROLES ──────────────────────────────────────────────────────
@@ -398,6 +403,7 @@ const DATA_SCOPE = Object.freeze({
   // Assigned only
   [ROLES.SALES]:      'assigned_sales',   // WHERE assigned_sales_id = me
   [ROLES.COLLECTION]: 'assigned_cs',      // WHERE assigned_cs_id = me
+  [ROLES.SALES_COLLECTION]: 'assigned_both', // WHERE assigned_sales_id = me OR assigned_cs_id = me
 
   [ROLES.SUPPORT]:     'all',
   [ROLES.HR]:          'none',
@@ -419,7 +425,15 @@ const DATA_SCOPE = Object.freeze({
 // yes and the data layer says no. `staff.data_scope` lets one person's scope be
 // set independently of their role; NULL keeps the role default, so nothing
 // changes for anyone who does not have an override.
-const VALID_SCOPE_KINDS = new Set(['all', 'none', 'assigned_sales', 'assigned_cs']);
+const VALID_SCOPE_KINDS = new Set(['all', 'none', 'assigned_sales', 'assigned_cs', 'assigned_both']);
+// The scopes that are «what is assigned to me»: a rep's, a collection officer's, and both at once.
+const ASSIGNED_SCOPES = new Set(['assigned_sales', 'assigned_cs', 'assigned_both']);
+const isAssignedScope = scope => ASSIGNED_SCOPES.has(String(scope || ''));
+// A job that works as a sales rep / as a collection officer: the rules written for «sales» and for «collection» hold for the combined job too.
+const SALES_JOBS = new Set(['sales', 'sales_collection']);
+const COLLECTION_JOBS = new Set(['collection', 'sales_collection']);
+const isSalesJob = role => SALES_JOBS.has(String(role || '').toLowerCase());
+const isCollectionJob = role => COLLECTION_JOBS.has(String(role || '').toLowerCase());
 
 function normalizeDataScope(value) {
   const raw = String(value || '').trim().toLowerCase();
@@ -653,6 +667,9 @@ module.exports = {
   isGridBound,
   holdsEverything,
   DATA_SCOPE,
+  isAssignedScope,
+  isSalesJob,
+  isCollectionJob,
   normalizeDataScope,
   resolveDataScope,
   resolvePermissions,

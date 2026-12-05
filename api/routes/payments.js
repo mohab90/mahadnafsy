@@ -83,6 +83,9 @@ router.post('/api/admin/migrate-branches', requireAuth, requireAdmin, async (req
  * The filters of the payments list AND of its summary — one function, so a total can never be taken over other rows than the list shows. Returns the conditions that follow
  * «p.tenant_id = ? AND p.deleted_at IS NULL» (each starting with AND) and their parameters after the tenant id.
  */
+// How a client is «assigned to me» (one placeholder: me), per assigned scope; the combined job (sales + collection) is either.
+const ASSIGNED_TO = { assigned_cs: 'assigned_cs_id = ?', assigned_sales: 'assigned_sales_id = ?', assigned_both: '? IN (assigned_cs_id, assigned_sales_id)' };
+
 function paymentListFilters(req, { startDate, endDate, channel, paymentType, source, status, subscriberId }) {
   // `source` is read here, not just on /review.
   //
@@ -116,14 +119,14 @@ function paymentListFilters(req, { startDate, endDate, channel, paymentType, sou
     // filed under Dokki for an online client is not Dokki's money.
     sql += ' AND p.branch_id = ? AND (s.id IS NULL OR s.branch_id = p.branch_id)';
     params.push(scope.branchId);
-  } else if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales') {
-    const assignmentColumn = scope.kind === 'assigned_cs' ? 'assigned_cs_id' : 'assigned_sales_id';
+  } else if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales' || scope.kind === 'assigned_both') {
+    const assignedToMe = ASSIGNED_TO[scope.kind];
     // Show payments where this staff is recorded as the seller (staff_id match),
     // OR where the subscriber is assigned to this staff — covers the 76% of payments
     // that were entered without staff_id but belong to assigned clients.
     sql += ` AND (p.staff_id = ? OR p.subscriber_id IN (
       SELECT id FROM subscribers
-      WHERE tenant_id=? AND deleted_at IS NULL AND ${assignmentColumn} = ?
+      WHERE tenant_id=? AND deleted_at IS NULL AND ${assignedToMe}
     ))`;
     params.push(scope.staffId, req.tenantId, scope.staffId);
   }
@@ -306,13 +309,13 @@ router.get('/api/admin/payments/review', requireAuth, requireAdminOrStaff, requi
 
     // Restrict non-admin staff to their own payments
     // EXCEPTION: manager/accountant roles see ALL payments regardless of who entered them
-    if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales') {
-      const assignmentColumn = scope.kind === 'assigned_cs' ? 'assigned_cs_id' : 'assigned_sales_id';
+    if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales' || scope.kind === 'assigned_both') {
+      const assignedToMe = ASSIGNED_TO[scope.kind];
       // Show: payments directly attributed to this staff, OR payments for their assigned subscribers
       // Do NOT include random NULL-staff_id payments that belong to other staff's clients
       where += ` AND (p.staff_id = ? OR p.subscriber_id IN
         (SELECT id FROM subscribers
-         WHERE tenant_id=? AND deleted_at IS NULL AND ${assignmentColumn} = ?))`;
+         WHERE tenant_id=? AND deleted_at IS NULL AND ${assignedToMe}))`;
       params.push(scope.staffId, req.tenantId, scope.staffId);
     }
 

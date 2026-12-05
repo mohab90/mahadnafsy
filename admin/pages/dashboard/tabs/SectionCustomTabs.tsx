@@ -14,6 +14,7 @@ import {
   emptySectionTabs, normalizeSectionTabs,
   type SectionKey, type SectionTabsMap,
 } from './sectionTabs';
+import { isSalesJob } from '../../../constants/permissions';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -99,7 +100,7 @@ export default function SectionCustomTabs({
   useEnsureSiteLists(['leads'], Boolean(active));
 
   const salesReps = useMemo(
-    () => staffMembers.filter(member => String(member.role || '').toLowerCase() === 'sales'),
+    () => staffMembers.filter(member => isSalesJob(member.role)),
     [staffMembers]);
 
   const book = useCallback((lead: LeadItem) => {

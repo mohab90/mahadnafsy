@@ -1,4 +1,5 @@
 'use strict';
+const { isSalesJob } = require('../constants/permissions');
 /**
  * «عملاء السوشيال» — a tab of «قاعدة العملاء» for everyone who wrote to the company on Messenger, WhatsApp or Instagram.
  *
@@ -160,7 +161,7 @@ async function addSocialContact(req, contactId) {
     if (!course) throw refuse(404, 'الكورس مش موجود');
 
     const staffId = req.staffRecord?.id || null;
-    const inSales = String(req.staffRecord?.role || '').toLowerCase() === 'sales';
+    const inSales = isSalesJob(req.staffRecord?.role);
     const repId = inSales || !contact.assigned_sales_id ? staffId : contact.assigned_sales_id;
     const repName = repId === staffId ? (req.staffRecord?.name || null) : contact.assigned_sales_name;
     let crm = {};

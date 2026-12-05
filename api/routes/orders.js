@@ -1,4 +1,5 @@
 'use strict';
+const { isCollectionJob } = require('../constants/permissions');
 const logger = require('../lib/logger');
 const express = require('express');
 const { mustLinkTransfer, mayConfirm, CONFIRM_ROLE_REQUIRED, TRANSFER_REQUIRED } = require('../lib/paymentApprovalPolicy');
@@ -273,7 +274,7 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
       .map(id => String(id || '').trim()).filter(Boolean))].slice(0, 20);
     const linkedTransferId = transferIds[0] || null;
     // As on a payment's own approval (routes/core/financepay.js): a collection officer approves nobody's money, the manager does.
-    if (!req.isSuperAdmin && String(req.staffRecord?.role || '').toLowerCase() === 'collection') {
+    if (!req.isSuperAdmin && isCollectionJob(req.staffRecord?.role)) {
       return res.status(403).json({ error: 'اعتماد المدفوعات شغل المسئول', code: 'COLLECTION_CANNOT_APPROVE' });
     }
     await conn.beginTransaction();

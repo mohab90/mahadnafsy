@@ -29,7 +29,7 @@ router.get('/api/admin/follow-up-pool', requireAuth, requireAdminOrStaff, requir
     const names = new Map(people.map(person => [person.id, person.name]));
     // Who can take it: the sales side that is still employed.
     const [candidates] = await pool.query(
-      "SELECT id, name FROM staff WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL AND role IN ('SALES','COLLECTION','SALES_COLLECTION_MANAGER','ONLINE_MANAGER') ORDER BY name", [req.tenantId]);
+      "SELECT id, name FROM staff WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL AND role IN ('SALES','COLLECTION','SALES_COLLECTION','SALES_COLLECTION_MANAGER','ONLINE_MANAGER') ORDER BY name", [req.tenantId]);
     res.json({
       people: candidates,
       counts: result.counts,

@@ -335,7 +335,7 @@ export interface LeadItem {
   internalQuickNote?: string; // Internal team-only note persisted in CRM JSON
 }
 
-export type StaffRole = 'instructor' | 'trainer' | 'expert' | 'sales' | 'manager' | 'admin' | 'support' | 'reception_daqqi' | 'daqqi_manager' | 'reception_tagamoa' | 'tagamoa_manager' | 'collection' | 'accountant' | 'consultant' | 'sales_collection_manager' | 'hr' | 'marketing_manager' | 'online_manager' | 'other';
+export type StaffRole = 'instructor' | 'trainer' | 'expert' | 'sales' | 'sales_collection' | 'manager' | 'admin' | 'support' | 'reception_daqqi' | 'daqqi_manager' | 'reception_tagamoa' | 'tagamoa_manager' | 'collection' | 'accountant' | 'consultant' | 'sales_collection_manager' | 'hr' | 'marketing_manager' | 'online_manager' | 'other';
 
 export type StaffPermission =
   // Dashboard overview

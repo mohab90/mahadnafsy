@@ -26,11 +26,11 @@ const { tryJson, sanitize, parseLimit, parseOffset, parseCrm, calcLeadScoreServe
 const { COURSE_COLS, mapCourse, getNextClientCode } = require('../../lib/mappers');
 const { createNotification } = require('../../lib/notification');
 const { logLeadEvent } = require('../../lib/crm');
-const { branchesFromScope, leadScope, collectionLeadScope } = require('../../lib/leadAccess');
+const { branchesFromScope, leadScope, collectionLeadScope, assignedClientSql } = require('../../lib/leadAccess');
 const { enqueueEmailSequence } = require('../../lib/emailSequence');
 const { ADMIN_EMAILS, requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
 const { financialScopeClause, resolveFinancialScope } = require('../../lib/financialScope');
-const { VALID_BRANCHES, VALID_PAY_TYPES, VALID_SOURCES, normalizeDataScope, resolveDataScope, hasPermission, PERMISSIONS } = require('../../constants/permissions');
+const { VALID_BRANCHES, VALID_PAY_TYPES, VALID_SOURCES, normalizeDataScope, resolveDataScope, isAssignedScope, isSalesJob, hasPermission, PERMISSIONS } = require('../../constants/permissions');
 const { safeIsoString, safeDateOnly, sqlCairoDayStartUtc, sqlCairoDayEndUtc, sqlCairoWall, cairoToday, cairoDayStartUtc, addDaysToDateOnly } = require('../../lib/dates');
 const { bulkOperationLimiter } = require('../../middleware/rateLimits');
 const { keyset } = require('../../lib/pagination');
@@ -84,7 +84,7 @@ router.get('/api/admin/online-performance', requireAuth, requireAdminOrStaff,
              ) sl ON sl.id = st.id
             WHERE st.tenant_id=? AND st.is_active=1 AND st.deleted_at IS NULL
               -- «توزيع العملاء» is the collection's distribution (the owner, 3 Dec 2026: «ليه بيظهر فيها اسماء السيلز ؟؟»): the collection officers only.
-              AND LOWER(st.role) = 'collection'
+              AND LOWER(st.role) IN ('collection', 'sales_collection')
             ORDER BY clients DESC, leads DESC`, [req.tenantId, req.tenantId, req.tenantId]),
         // Six months of both, so the screen's chart has a server-side source.
         pool.query(
@@ -153,16 +153,12 @@ router.get('/api/admin/subscribers/stats', requireAuth, requireAdminOrStaff, req
       const branches = branchesFromScope(scope);
       scopeClause = branches.length ? ownOrPlaced(branches) : '1=0';
       scopeParams.push(...branches, ...branches);
-    } else if (scope === 'assigned_sales') {
+    } else if (isAssignedScope(scope)) {
       const staffId = req.staffRecord?.id;
       if (!staffId) return res.status(403).json({ error: 'Staff record required' });
-      scopeClause = `(s.assigned_sales_id = ? OR (s.lead_id IS NOT NULL AND EXISTS (SELECT 1 FROM leads l WHERE l.id = s.lead_id AND l.tenant_id=s.tenant_id AND l.assigned_sales_id = ?)))`;
-      scopeParams.push(staffId, staffId);
-    } else if (scope === 'assigned_cs') {
-      const staffId = req.staffRecord?.id;
-      if (!staffId) return res.status(403).json({ error: 'Staff record required' });
-      scopeClause = `s.assigned_cs_id = ?`;
-      scopeParams.push(staffId);
+      const own = assignedClientSql(scope, staffId);
+      scopeClause = own.sql;
+      scopeParams.push(...own.params);
     }
 
     const params = [req.tenantId, ...ADMIN_EMAILS, ...scopeParams];
@@ -302,16 +298,12 @@ function subscriberScope(req) {
     const branches = branchesFromScope(scope);
     clause = branches.length ? ownOrPlaced(branches) : '1=0';
     params.push(...branches, ...branches);
-  } else if (scope === 'assigned_sales') {
+  } else if (isAssignedScope(scope)) {
     const staffId = req.staffRecord?.id;
     if (!staffId) return { forbidden: true };
-    clause = `(s.assigned_sales_id = ? OR (s.lead_id IS NOT NULL AND EXISTS (SELECT 1 FROM leads l WHERE l.id = s.lead_id AND l.tenant_id=s.tenant_id AND l.assigned_sales_id = ?)))`;
-    params.push(staffId, staffId);
-  } else if (scope === 'assigned_cs') {
-    const staffId = req.staffRecord?.id;
-    if (!staffId) return { forbidden: true };
-    clause = 's.assigned_cs_id = ?';
-    params.push(staffId);
+    const own = assignedClientSql(scope, staffId);
+    clause = own.sql;
+    params.push(...own.params);
   }
   return { clause, params };
 }
@@ -374,7 +366,7 @@ router.get('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requirePe
       const branches = branchesFromScope(scope);
       scopeClause = branches.length ? ownOrPlaced(branches) : '1=0';
       scopeParams.push(...branches, ...branches);
-    } else if (scope === 'assigned_sales') {
+    } else if (isAssignedScope(scope)) {
       const staffId = req.staffRecord?.id;
       if (!staffId) return res.status(403).json({ error: 'Staff record required' });
       // crm_json used to be an OR-fallback here for a NULL assigned_sales_id column,
@@ -385,13 +377,9 @@ router.get('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requirePe
       // resurface as "still mine" (and, worse, get silently reassigned back — see
       // the auto-backfill this scope used to feed at /api/staff/my-subscribers).
       // The column is the only field every assignment code path keeps current.
-      scopeClause = `(s.assigned_sales_id = ? OR (s.lead_id IS NOT NULL AND EXISTS (SELECT 1 FROM leads l WHERE l.id = s.lead_id AND l.tenant_id=s.tenant_id AND l.assigned_sales_id = ?)))`;
-      scopeParams.push(staffId, staffId);
-    } else if (scope === 'assigned_cs') {
-      const staffId = req.staffRecord?.id;
-      if (!staffId) return res.status(403).json({ error: 'Staff record required' });
-      scopeClause = `s.assigned_cs_id = ?`;
-      scopeParams.push(staffId);
+      const own = assignedClientSql(scope, staffId);
+      scopeClause = own.sql;
+      scopeParams.push(...own.params);
     }
     // scope === 'all' falls through with scopeClause = '1=1' (no extra restriction)
 
@@ -547,16 +535,13 @@ function staffSubscriberScope(req) {
       SELECT 1 FROM staff st WHERE st.tenant_id=s.tenant_id AND st.email = s.email AND st.is_active = 1
     )${adminExclusions}`;
     params.push(...ADMIN_EMAILS.map(e => e.toLowerCase()));
-  } else if (scope === 'assigned_sales') {
+  } else if (isAssignedScope(scope)) {
     if (!staffId) return { forbidden: true };
     // See the matching comment on /api/admin/subscribers above — crm_json is a
     // stale creation-time snapshot, not a live mirror of the column.
-    whereClause = `(s.assigned_sales_id = ? OR (s.lead_id IS NOT NULL AND EXISTS (SELECT 1 FROM leads l WHERE l.id = s.lead_id AND l.tenant_id=s.tenant_id AND l.assigned_sales_id = ?)))`;
-    params.push(staffId, staffId);
-  } else if (scope === 'assigned_cs') {
-    if (!staffId) return { forbidden: true };
-    whereClause = `s.assigned_cs_id = ?`;
-    params.push(staffId);
+    const own = assignedClientSql(scope, staffId);
+    whereClause = own.sql;
+    params.push(...own.params);
   } else if (scope.startsWith('branch:')) {
     const branches = branchesFromScope(scope); // e.g. 'DAQQI' or 'ONLINE_EGYPT,ONLINE_SAUDI'
     whereClause = branches.length ? ownOrPlaced(branches) : '1=0';
@@ -740,7 +725,7 @@ async function staffClientsPage(req, sc) {
   const limit = parseLimit(req.query.limit, 24, 500);
   const offset = parseOffset(req.query.offset || 0);
   // A rep's «عملائي» is every client they sold, whichever branch studies (the screen's isSalesStaff).
-  const allBranches = String(req.staffRecord?.role || '').toLowerCase() === 'sales';
+  const allBranches = isSalesJob(req.staffRecord?.role);
   const view = await scopeView(req, sc, filters, { allBranches });
   return {
     rows: await loadShapedByIds(tenantId, view.ids.slice(offset, offset + limit)),
@@ -849,6 +834,13 @@ router.get('/api/staff/leads', requireAuth, requireAdminOrStaff, requirePermissi
       const collection = collectionLeadScope(req.tenantId, staffId, '');
       whereClause = `hidden = 0${collection.sql}`;
       params.push(...collection.params);
+    }
+    // The combined job: both of the above (lib/leadAccess.js).
+    else if (scope === 'assigned_both') {
+      if (!staffId) return res.status(403).json({ error: 'Staff record required' });
+      const collection = collectionLeadScope(req.tenantId, staffId, '');
+      whereClause = `hidden = 0 AND (assigned_sales_id = ? OR ${collection.sql.replace(/^ AND /, '')})`;
+      params.push(staffId, ...collection.params);
     }
     // 'all' sees all leads; branch scopes see what lib/leadAccess.js gives
     // them — their branch, or the Dokki desk the leads handed to its team.
@@ -1283,7 +1275,7 @@ router.get('/api/staff/overview-summary', requireAuth, requireAdminOrStaff, requ
       const calls = new Map();
       if (withTeam) {
         const [members] = await pool.query(
-          "SELECT id, name, LOWER(role) AS role FROM staff WHERE tenant_id=? AND LOWER(role)='collection' AND is_active=1 AND deleted_at IS NULL ORDER BY name", [tenantId]);
+          "SELECT id, name, LOWER(role) AS role FROM staff WHERE tenant_id=? AND LOWER(role) IN ('collection','sales_collection') AND is_active=1 AND deleted_at IS NULL ORDER BY name", [tenantId]);
         const ids = members.map(member => member.id);
         if (ids.length) {
           // The leads each officer works, by the sales owner and by the collection owner (two indexed reads, not an OR).

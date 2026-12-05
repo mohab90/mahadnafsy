@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/sheetImport';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useIsMobile } from '../../../../hooks/useIsMobile';
+import { isCollectionJob } from '../../../../constants/permissions';
 
 /**
  * Header keys are compared with separators and case stripped, so
@@ -355,8 +356,8 @@ export function ArchiveTab({ leads, staffMembers, addLead, updateLead, reloadLea
     // Only a collection officer can hold a collection lead — the server checks
     // the role, so an admin in this list could only fail.
     return bulkAssignRole === 'sales'
-      ? ['sales', 'admin'].includes(role)
-      : role === 'collection' && s.status !== 'inactive';
+      ? ['sales', 'sales_collection', 'admin'].includes(role)
+      : isCollectionJob(role) && s.status !== 'inactive';
   });
 
   const doBulkAssign = async () => {

@@ -23,7 +23,7 @@ export type OnboardResult = {
  */
 const HIRE_ROLES: RoleKey[] = [
   'sales', 'collection', 'support', 'reception_daqqi', 'reception_tagamoa', 'accountant', 'hr', 'marketing_manager',
-  'online_manager', 'daqqi_manager', 'tagamoa_manager', 'sales_collection_manager', 'manager', 'admin',
+  'online_manager', 'daqqi_manager', 'tagamoa_manager', 'sales_collection_manager', 'sales_collection', 'manager', 'admin',
   'instructor', 'trainer', 'expert', 'consultant', 'other',
 ];
 const ROLE_OPTIONS = HIRE_ROLES.map(role => ({

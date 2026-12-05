@@ -4,6 +4,7 @@ import { cairoDateOnly, cairoDaysAgo } from '../../../../../shared/cairoDate';
 import type { Bundle, Course, DaqqiRound, StaffMember } from '../../../../types';
 import { SUB_STATUS_CFG } from '../../dashboardShared';
 import { FOLLOW_FILTERS, type FollowFilter } from '../../../../lib/clientFollowUp';
+import { isCollectionJob } from '../../../../constants/permissions';
 
 /** The collection filter's «none»: clients with no collection officer. */
 export const NO_COLLECTOR = '__none__';
@@ -200,7 +201,7 @@ export function FiltersToolbar({
             className="border border-gray-200 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none max-w-[150px]">
             <option value="">كل مسئولي التحصيل</option>
             <option value={NO_COLLECTOR}>⚠️ بدون مسئول تحصيل</option>
-            {(isOnlineManager ? onlineTeamMembers : isAdmin ? staffMembers : staffMembers).filter(s => (s.role||'').toLowerCase() === 'collection').map(s => (
+            {(isOnlineManager ? onlineTeamMembers : isAdmin ? staffMembers : staffMembers).filter(s => isCollectionJob(s.role)).map(s => (
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>

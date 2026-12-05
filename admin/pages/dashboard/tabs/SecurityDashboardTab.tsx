@@ -25,6 +25,7 @@ const MFA_ROLES = [
   ['accountant', 'محاسب'],
   ['online_manager', 'مدير الأونلاين'],
   ['sales_collection_manager', 'مدير المبيعات والتحصيل'],
+  ['sales_collection', 'سيلز وتحصيل'],
   ['collection', 'التحصيل'],
   ['daqqi_manager', 'مدير الدقي'],
   ['tagamoa_manager', 'مدير التجمع'],

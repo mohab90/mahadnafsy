@@ -7,6 +7,7 @@ import { useBranches } from '../../../hooks/useBranches';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import type { AutomationWorkflow, AutomationTrigger, AutomationAction } from '../../../types';
 import type { TabKey } from '../navigation';
+import { isSalesJob } from '../../../constants/permissions';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -632,7 +633,7 @@ const AutomationTab: React.FC<Props> = ({ notify, setActiveTab }) => {
             <select value={fbDefaultSalesId} onChange={e => setFbDefaultSalesId(e.target.value)}
               className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm">
               <option value="">توزيع تلقائي (Round-Robin)</option>
-              {staffMembers.filter(s => s.role === 'sales').map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {staffMembers.filter(s => isSalesJob(s.role)).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
 

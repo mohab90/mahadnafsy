@@ -1,4 +1,5 @@
 'use strict';
+const { isCollectionJob } = require('../constants/permissions');
 
 const { isCashMethod } = require('./incomingTransfers');
 const { canonicalChannel, CASH_BOX, isDokkiVisa } = require('./paymentChannels');
@@ -81,7 +82,7 @@ function entryStatus(req, method, requested = 'paid') {
 function mayConfirm(req, method) {
   if (req?.isSuperAdmin) return true;
   if (CONFIRMER_ROLES.has(approverRoleOf(req))) return true;
-  return isDeskBox(method) && approverRoleOf(req) !== 'collection' && hasPermission(req?.staffRecord, 'manage_financial');
+  return isDeskBox(method) && !isCollectionJob(approverRoleOf(req)) && hasPermission(req?.staffRecord, 'manage_financial');
 }
 
 const CONFIRM_ROLE_REQUIRED = Object.freeze({

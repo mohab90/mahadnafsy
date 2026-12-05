@@ -4,6 +4,7 @@ import { CAIRO_TIME_ZONE, cairoDateOnly } from '../../../../../shared/cairoDate'
 import { useSiteData } from '../../../../context/SiteDataContext';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { Card } from '../ManagementHubTab';
+import { isSalesJob } from '../../../../constants/permissions';
 
 /**
  * «المتابعات والتحفيز» of «فريق وتقارير المبيعات» (25 Nov 2026): the two parts of the old «مركز المبيعات» that are work, not figures — each rep's open leads of the
@@ -63,7 +64,7 @@ function RepLeadsCard({ staffId, staffName, createdFrom }: { staffId: string; st
 export default function SalesFollowUpsAndPosts({ notify, from }: { notify: NotifyFn; from: string }) {
   // The team's messages are kept under /api/admin/kv, the administrator's alone: whoever else reads this page sees the follow-ups.
   const { staffMembers, isAdmin } = useSiteData();
-  const team = useMemo(() => staffMembers.filter(s => s.role === 'sales' && s.status === 'active'), [staffMembers]);
+  const team = useMemo(() => staffMembers.filter(s => isSalesJob(s.role) && s.status === 'active'), [staffMembers]);
   const [posts, setPosts] = useState<MotivPost[]>([]);
   const [text, setText] = useState('');
   const [emoji, setEmoji] = useState('🔥');

@@ -1,4 +1,5 @@
 'use strict';
+const { isSalesJob, isCollectionJob } = require('../../../constants/permissions');
 // The lead table, board, pool tabs and the full list — paged on the server.
 // One part of routes/admin/leads.js, which puts the parts back together in order.
 const { Router } = require('express');
@@ -46,7 +47,7 @@ router.get('/api/admin/leads/table', requireAuth, requireAdminOrStaff, requirePe
     // A rep's table is their own leads, whatever the desk filters say — the same
     // split the browser made on its role.
     const role = String(req.staffRecord?.role || '').toLowerCase();
-    const salesOnly = !req.isSuperAdmin && ['sales', 'collection'].includes(role);
+    const salesOnly = !req.isSuperAdmin && (isSalesJob(role) || isCollectionJob(role));
     const filter = leadTableFilter(req.query, { today: cairoToday(), salesOnly });
     const search = leadTableSearch(req.query.q);
     const hidden = req.query.hidden === '1' ? 1 : 0;
@@ -140,7 +141,7 @@ router.get('/api/admin/leads/board', requireAuth, requireAdminOrStaff, requirePe
       if (BOARD_STATUS.test(status || '')) limits[status] = Math.min(Math.max(parseInt(n, 10) || 15, 1), 500);
     }
     const role = String(req.staffRecord?.role || '').toLowerCase();
-    const salesOnly = !req.isSuperAdmin && ['sales', 'collection'].includes(role);
+    const salesOnly = !req.isSuperAdmin && (isSalesJob(role) || isCollectionJob(role));
     const filter = leadTableFilter(req.query, { today: cairoToday(), salesOnly });
     const search = leadTableSearch(req.query.q);
     const hidden = req.query.hidden === '1' ? 1 : 0;
@@ -199,7 +200,7 @@ router.get('/api/admin/leads/pool', requireAuth, requireAdminOrStaff, requirePer
     // The pools are the desk's. A rep's own hidden and archived leads would
     // otherwise come back to them through «محلي جديد».
     const role = String(req.staffRecord?.role || '').toLowerCase();
-    if (!req.isSuperAdmin && ['sales', 'collection'].includes(role) && ['localNew', 'followUp'].includes(view)) {
+    if (!req.isSuperAdmin && (isSalesJob(role) || isCollectionJob(role)) && ['localNew', 'followUp'].includes(view)) {
       return res.json({ rows: [], total: 0, truncated: false, breakdown: null });
     }
     const where = `${accessScope.sql}${filter.sql}`;

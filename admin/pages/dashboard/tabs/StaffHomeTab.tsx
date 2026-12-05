@@ -198,8 +198,8 @@ export default function StaffHomeTab({ staff, notify, onNavigate, hideHeader = f
     return base.slice(0, 5);
   }, [staff]);
 
-  const isSalesRole = ['sales', 'consultant', 'sales_collection_manager'].includes((staff.role || '').toLowerCase());
-  const isCollectionRole = ['collection', 'online_manager', 'sales_collection_manager'].includes((staff.role || '').toLowerCase());
+  const isSalesRole = ['sales', 'consultant', 'sales_collection_manager', 'sales_collection'].includes((staff.role || '').toLowerCase());
+  const isCollectionRole = ['collection', 'online_manager', 'sales_collection_manager', 'sales_collection'].includes((staff.role || '').toLowerCase());
   // Whose day is a pipeline. The HR manager holds view_leads so the lists
   // arrive, and was shown «آخر النشاطات» over archived clients and «ليدات بدون
   // موعد متابعة» — someone else's work on her own page. Customer service has

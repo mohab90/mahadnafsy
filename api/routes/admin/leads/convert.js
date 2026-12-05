@@ -1,4 +1,5 @@
 'use strict';
+const { isCollectionJob } = require('../../../constants/permissions');
 // A lead's timeline, and turning a lead into a customer.
 // One part of routes/admin/leads.js, which puts the parts back together in order.
 const { Router } = require('express');
@@ -105,7 +106,7 @@ router.post('/api/admin/leads/:id/convert', requireAuth, requireAdminOrStaff, re
     // A collection officer's new customer is not added until the manager has
     // seen the money: «لا يضاف حتي يراجع تحويله ومدفوعاته من حساب المسئول».
     // That is a booking, which goes to review — not this free conversion.
-    if (String(req.staffRecord?.role || '').toLowerCase() === 'collection') {
+    if (isCollectionJob(req.staffRecord?.role)) {
       await conn.rollback(); transactionStarted = false;
       return res.status(403).json({
         error: 'العميل الجديد من حساب التحصيل بيتسجل بحجز ودفعة، والمسئول بيراجع التحويل ويعتمده — استخدم «حجز / دفعة».',

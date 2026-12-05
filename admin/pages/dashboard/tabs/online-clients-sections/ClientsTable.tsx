@@ -39,6 +39,7 @@ import { useCanDelete } from '../../../../hooks/useCanDelete';
 import { followUpOf, statusOfDate } from '../../../../lib/clientFollowUp';
 import { whatsAppBubbleMounted } from '../../../../lib/whatsappBubbleBus';
 import { LazySelect } from '../../../../components/LazySelect';
+import { isCollectionJob } from '../../../../constants/permissions';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type HousingInfo = { roundId: string; roundCode: string; receptionId: string; receptionName: string };
@@ -237,7 +238,7 @@ export function ClientsTable({
                     className="w-full border border-gray-200 rounded text-[10px] px-1 py-0.5 bg-white focus:outline-none focus:ring-1 focus:ring-teal-300"
                     title="مسئول التحصيل">
                     <option value="">— مسئول التحصيل —</option>
-                    {(isOnlineManager?onlineTeamMembers:staffMembers).filter(st=>(st.role||'').toLowerCase()==='collection').map(st=><option key={st.id} value={st.id}>{st.name}</option>)}
+                    {(isOnlineManager?onlineTeamMembers:staffMembers).filter(st=>isCollectionJob(st.role)).map(st=><option key={st.id} value={st.id}>{st.name}</option>)}
                   </LazySelect>
                 ) : csName ? (
                   <div className="flex items-center gap-1">

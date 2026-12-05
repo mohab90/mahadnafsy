@@ -1,4 +1,5 @@
 'use strict';
+const { isCollectionJob } = require('../constants/permissions');
 const { followClientIdentity } = require('../lib/clientIdentityCopies');
 const { signerName } = require('../lib/staffNames');
 const { canEditClientIdentity } = require('../lib/clientIdentityRight');
@@ -91,7 +92,7 @@ async function leadMissing(tenantId, leadId) {
   return { error: 'العميل ده مبقاش معاك — اتنقل لحد تاني. حدّث الصفحة.', code: 'LEAD_MOVED' };
 }
 
-const reviewedByManager = req => !req.isSuperAdmin && String(req.staffRecord?.role || '').toLowerCase() === 'collection';
+const reviewedByManager = req => !req.isSuperAdmin && isCollectionJob(req.staffRecord?.role);
 
 const TRANSIENT_TX_ERRORS = new Set(['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT']);
 const transactionBackoff = attempt => new Promise(resolve =>

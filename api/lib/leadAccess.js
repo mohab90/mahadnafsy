@@ -37,6 +37,19 @@ function collectionLeadScope(tenantId, staffId, alias = 'l') {
   };
 }
 
+/**
+ * The clients assigned to me, by scope: a rep's (assigned to them, or the lead they came from is), a collection officer's (assigned_cs_id), or both for the
+ * combined job (assigned_both). null for a scope that is not «assigned to me». `alias` is the subscribers alias.
+ */
+function assignedClientSql(scope, staffId, alias = 's') {
+  const sales = { sql: `(${alias}.assigned_sales_id = ? OR (${alias}.lead_id IS NOT NULL AND EXISTS (SELECT 1 FROM leads own_lead WHERE own_lead.id = ${alias}.lead_id AND own_lead.tenant_id=${alias}.tenant_id AND own_lead.assigned_sales_id = ?)))`, params: [staffId, staffId] };
+  const cs = { sql: `${alias}.assigned_cs_id = ?`, params: [staffId] };
+  if (scope === 'assigned_sales') return sales;
+  if (scope === 'assigned_cs') return cs;
+  if (scope === 'assigned_both') return { sql: `(${sales.sql} OR ${cs.sql})`, params: [...sales.params, ...cs.params] };
+  return null;
+}
+
 function leadScope({ tenantId, staffRecord, isSuperAdmin }, alias = 'l') {
   if (!staffRecord || isSuperAdmin) return { scope: 'all', sql: '', params: [], none: false };
   const scope = resolveDataScope(staffRecord, { fallback: 'assigned_sales' });
@@ -49,6 +62,11 @@ function leadScope({ tenantId, staffRecord, isSuperAdmin }, alias = 'l') {
   // behind every client they collect from. It was the second alone, so data
   // distributed to the collection team reached nobody's screen.
   if (scope === 'assigned_cs') return { scope, ...collectionLeadScope(tenantId, staffRecord.id, alias), none: false };
+  // The combined job: a rep's leads and a collection officer's, together. Without this line the scope fell through to the last one, every lead.
+  if (scope === 'assigned_both') {
+    const collection = collectionLeadScope(tenantId, staffRecord.id, alias);
+    return { scope, sql: ` AND (${alias}.assigned_sales_id=? OR ${collection.sql.replace(/^ AND /, '')})`, params: [staffRecord.id, ...collection.params], none: false };
+  }
   const team = BRANCH_TEAM[scope];
   if (team && team.roles.includes(String(staffRecord.role || '').toLowerCase())) {
     const listed = staffRecord.branch_team;
@@ -79,4 +97,4 @@ function leadScope({ tenantId, staffRecord, isSuperAdmin }, alias = 'l') {
 // Every physical branch's desk roles (Dokki's and Tagamoa's).
 const BRANCH_DESK_ROLES = Object.values(BRANCH_TEAM).flatMap(team => team.roles);
 
-module.exports = { leadScope, collectionLeadScope, branchesFromScope, DAQQI_TEAM_ROLES, BRANCH_DESK_ROLES };
+module.exports = { leadScope, assignedClientSql, collectionLeadScope, branchesFromScope, DAQQI_TEAM_ROLES, BRANCH_DESK_ROLES };

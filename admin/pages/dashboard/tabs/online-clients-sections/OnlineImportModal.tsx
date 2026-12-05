@@ -5,6 +5,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { StaffMember } from '../../../../types';
 import OldDataImportPanel from '../online/OldDataImportPanel';
 import { parseSheetLink } from './CollectionSettingsModal';
+import { isCollectionJob } from '../../../../constants/permissions';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type Destination = 'active' | 'old_local' | 'old_intl';
@@ -28,7 +29,7 @@ export function OnlineImportModal({ staffMembers, notify, onClose, onImported }:
   const [destination, setDestination] = useState<Destination>('active');
   const [market, setMarket] = useState<Market>('local');
   const [staffId, setStaffId] = useState('');
-  const officers = useMemo(() => staffMembers.filter(member => (member.role || '').toLowerCase() === 'collection' && member.status !== 'inactive'), [staffMembers]);
+  const officers = useMemo(() => staffMembers.filter(member => isCollectionJob(member.role) && member.status !== 'inactive'), [staffMembers]);
   const chip = (on: boolean) => `rounded-xl border px-3 py-1.5 text-xs font-bold transition ${on ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-gray-200 bg-white text-gray-600 hover:border-indigo-300'}`;
 
   return (

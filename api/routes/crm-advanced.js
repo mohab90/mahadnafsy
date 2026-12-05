@@ -44,7 +44,7 @@ function actor(req) {
 function ownRepOnly(req) {
   const { scope, none } = leadScope(req, 'l');
   if (none) return String(req.staffRecord?.id || '__none__');
-  return scope === 'assigned_sales' || scope === 'assigned_cs' ? String(req.staffRecord.id) : null;
+  return ['assigned_sales', 'assigned_cs', 'assigned_both'].includes(scope) ? String(req.staffRecord.id) : null;
 }
 
 // GET /api/admin/crm/team-report?from=YYYY-MM-DD&to=YYYY-MM-DD — «أداء الفريق»'s

@@ -154,7 +154,7 @@ async function collectionStaff(db, tenantId) {
        LEFT JOIN (SELECT assigned_cs_id, MAX(assigned_cs_at) AS last_at FROM subscribers
                    WHERE tenant_id=? AND deleted_at IS NULL GROUP BY assigned_cs_id) got
          ON got.assigned_cs_id = st.id
-      WHERE st.tenant_id=? AND UPPER(st.role)='COLLECTION' AND st.is_active=1 AND st.is_test=0 AND st.deleted_at IS NULL
+      WHERE st.tenant_id=? AND UPPER(st.role) IN ('COLLECTION','SALES_COLLECTION') AND st.is_active=1 AND st.is_test=0 AND st.deleted_at IS NULL
       ORDER BY got.last_at IS NOT NULL, got.last_at, st.name`,
     [tenantId, tenantId]);
   return rows;

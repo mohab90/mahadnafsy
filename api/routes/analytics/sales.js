@@ -50,7 +50,7 @@ router.get('/api/admin/reports/sales-performance', requireAuth, requireAdminOrSt
           COUNT(*) AS payment_count
         FROM payments p WHERE p.tenant_id=? AND p.status IN ('paid','confirmed') AND DATE(p.\`date\`) BETWEEN ? AND ? AND p.staff_id IS NOT NULL AND p.deleted_at IS NULL AND ${salesPaymentSql('p')} GROUP BY p.staff_id
       ) rd ON rd.staff_id = st.id
-      WHERE st.tenant_id=? AND UPPER(st.role) IN ('SALES','SALES_COLLECTION_MANAGER','MANAGER') AND st.is_active=1
+      WHERE st.tenant_id=? AND UPPER(st.role) IN ('SALES','SALES_COLLECTION','SALES_COLLECTION_MANAGER','MANAGER') AND st.is_active=1
       ORDER BY revenue_egp DESC`, [req.tenantId, fromUtc, toUtc, req.tenantId, from, to, req.tenantId]);
 
     // Pay is a different question from performance. A caller who holds the

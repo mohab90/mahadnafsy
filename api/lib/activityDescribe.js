@@ -116,7 +116,7 @@ function describeLabel(label, entity) {
 /** The employee's department: their HR department when set, else their role's. */
 const ROLE_DEPARTMENTS = {
   admin: 'الإدارة', manager: 'الإدارة',
-  online_manager: 'الأونلاين', sales: 'المبيعات', sales_collection_manager: 'المبيعات والتحصيل',
+  online_manager: 'الأونلاين', sales: 'المبيعات', sales_collection_manager: 'المبيعات والتحصيل', sales_collection: 'سيلز وتحصيل',
   collection: 'التحصيل', support: 'خدمة العملاء',
   daqqi_manager: 'فرع الدقي', reception_daqqi: 'فرع الدقي',
   accountant: 'الحسابات', hr: 'الموارد البشرية', marketing_manager: 'التسويق',

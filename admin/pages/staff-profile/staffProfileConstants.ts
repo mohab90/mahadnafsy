@@ -15,7 +15,7 @@ export const ROLE_LABELS: Record<string, string> = {
   manager: 'مدير', admin: 'أدمن', support: 'مسئول خدمة عملاء',
   reception_daqqi: 'ريسبشن الدقي', collection: 'مسئول تحصيل',
   accountant: 'محاسب', consultant: 'استشاري', daqqi_manager: 'مدير الدقي', online_manager: 'مدير أونلاين',
-  sales_collection_manager: 'مدير المبيعات والتحصيل', hr: 'موارد بشرية', marketing_manager: 'مسئول تسويق',
+  sales_collection_manager: 'مدير المبيعات والتحصيل', sales_collection: 'سيلز وتحصيل', hr: 'موارد بشرية', marketing_manager: 'مسئول تسويق',
   other: 'أخرى',
 };
 
@@ -95,6 +95,7 @@ export const ROLE_OPTIONS: { value: StaffMember['role']; label: string }[] = [
   { value: 'sales_collection_manager', label: 'مدير المبيعات والتحصيل' },
   { value: 'sales', label: 'مسئول مبيعات' },
   { value: 'collection', label: 'مسئول تحصيل' },
+  { value: 'sales_collection', label: 'سيلز وتحصيل' },
   { value: 'support', label: 'مسئول خدمة عملاء' },
   { value: 'hr', label: 'موارد بشرية' },
   { value: 'marketing_manager', label: 'مسئول تسويق' },
@@ -121,6 +122,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, StaffPermission[]> = {
 export const ROLE_PRESETS = [
   { role:'sales',                    icon:'🏷️', label:'مسئول مبيعات',            desc:'ليدات + عملاء أونلاين + طلبات' },
   { role:'collection',               icon:'💰', label:'مسئول تحصيل',             desc:'عملاء أونلاين + مدفوعات + مالية' },
+  { role:'sales_collection',         icon:'🔁', label:'سيلز وتحصيل',             desc:'ليداته وعملاءه كسيلز + العملاء المسئول عن تحصيلهم' },
   { role:'support',                  icon:'🎧', label:'مسئول خدمة عملاء',        desc:'ليدات + عملاء أونلاين + رسائل' },
   { role:'sales_collection_manager', icon:'🏆', label:'مدير المبيعات والتحصيل', desc:'إشراف على فرق المبيعات والتحصيل + تقارير' },
   { role:'online_manager',            icon:'🌐', label:'مدير الأونلاين',          desc:'إدارة عملاء الأونلاين + المحتوى + التحصيل' },

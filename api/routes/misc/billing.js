@@ -154,9 +154,9 @@ function paymentInScope(scope, payment) {
     return String(payment.branch_id || '') === String(scope.branchId)
       && (!payment.scope_subscriber_id || String(payment.scope_client_branch_id || '') === String(scope.branchId));
   }
-  if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales') {
-    const assigned = scope.kind === 'assigned_cs' ? payment.scope_assigned_cs_id : payment.scope_assigned_sales_id;
-    return String(payment.staff_id || '') === String(scope.staffId) || String(assigned || '') === String(scope.staffId);
+  if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales' || scope.kind === 'assigned_both') {
+    const assigned = scope.kind === 'assigned_cs' ? [payment.scope_assigned_cs_id] : scope.kind === 'assigned_sales' ? [payment.scope_assigned_sales_id] : [payment.scope_assigned_cs_id, payment.scope_assigned_sales_id];
+    return [payment.staff_id, ...assigned].some(id => String(id || '') === String(scope.staffId));
   }
   return scope.kind === 'all';
 }

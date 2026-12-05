@@ -98,7 +98,7 @@ async function listDistributableReps(tenantId, db = pool, options = {}) {
        FROM staff s
        LEFT JOIN crm_assignment_members p
          ON p.tenant_id=s.tenant_id AND p.staff_id=s.id AND p.team_key=?
-      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND UPPER(s.role)='SALES'
+      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND UPPER(s.role) IN ('SALES','SALES_COLLECTION')
       ORDER BY s.name ASC`,
     [teamKey, tenantId]
   );
@@ -253,7 +253,7 @@ async function assignLead({ tenantId, leadId, salesId, actor = null, reason = 'L
       throw error;
     }
     const [[staff]] = await conn.query(
-      "SELECT id,name FROM staff WHERE id=? AND tenant_id=? AND UPPER(role)='SALES' AND is_active=1 AND deleted_at IS NULL LIMIT 1",
+      "SELECT id,name FROM staff WHERE id=? AND tenant_id=? AND UPPER(role) IN ('SALES','SALES_COLLECTION') AND is_active=1 AND deleted_at IS NULL LIMIT 1",
       [salesId, tenantId]
     );
     if (!staff) {
@@ -322,7 +322,7 @@ async function createBatchAssigner(tenantId, db = pool, options = {}) {
        LEFT JOIN crm_assignment_members p
          ON p.tenant_id=s.tenant_id AND p.staff_id=s.id AND p.team_key=?
         AND p.branch_key IN (?, '*')
-      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND UPPER(s.role)='SALES'`,
+      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND UPPER(s.role) IN ('SALES','SALES_COLLECTION')`,
     [teamKey, branch, tenantId]
   );
 
