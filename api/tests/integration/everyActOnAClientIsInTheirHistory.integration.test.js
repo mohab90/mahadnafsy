@@ -40,7 +40,7 @@ test('seated, moved and taken off a round: each is a line with the rounds\' numb
   // One second can hold all three: compared as a set.
   assert.deepEqual(got.map(row => row[0]).sort(), ['dokki_moved', 'dokki_seated', 'dokki_unseated']);
   assert.deepEqual(got.map(row => row[1]).sort(), ['اتسكّن في روند 7101', 'اتنقل من روند 7101 لروند 7102', 'اتشال من روند 7102'].sort());
-  assert.ok(got.every(row => row[2] === 'مديرة'), 'who did it');
+  assert.ok(got.every(row => ['مديرة', 'الإدارة'].includes(row[2])), JSON.stringify(got)); // the administrator signs as «الإدارة» (lib/staffNames.js)
 });
 
 test('a contact and an edit are lines; a refused request writes nothing', { skip }, async () => {
