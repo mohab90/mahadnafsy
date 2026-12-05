@@ -338,6 +338,8 @@ function createHttpApp({ pool, brandAssetRoot }) {
   app.use('/api/staff', speakArabic);
   app.use('/api/admin', auditWrites);
   app.use('/api/staff', auditWrites);
+  // Every act on a client, in their history and the activity log (lib/clientActs.js).
+  app.use(require('./clientActs').recordClientActs);
   app.use('/api/admin', adminLimiter);
   app.use('/api/staff', adminLimiter);
   app.use('/api/admin', (req, res, next) => {
