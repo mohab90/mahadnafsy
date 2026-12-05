@@ -26,7 +26,10 @@ const SECTION = 'owner_reports';
 // the message, in its order; the owner ticks which go. All of them until then.
 const REPORT_PARTS = Object.freeze([
   ['income', 'إجمالي الدخل'], ['review', 'المقبول وتحت المراجعة'], ['teams', 'الدخل لكل فريق'],
-  ['counts', 'الليدز والحجوزات والشهادات'], ['link', 'رابط التفاصيل'],
+  ['counts', 'الليدز والحجوزات والشهادات'],
+  // «محتاج اشوف شكل الرساله اليومية ... واطورها واعدلها» (5 Dec 2026): four more the owner may tick, read only when ticked (lib below, extrasOf).
+  ['dokki', 'الدقي النهارده'], ['topCourses', 'أكتر كورسات اتحجزت'], ['refunds', 'الاسترداد'], ['late', 'الأقساط المتأخرة'],
+  ['link', 'رابط التفاصيل'],
 ]);
 const PART_KEYS = REPORT_PARTS.map(([key]) => key);
 // The parts of the longer report this replaced, onto the ones that carry what they showed: an owner who had unticked some keeps the rest.
@@ -34,7 +37,8 @@ const OLD_PART = {
   branches: 'teams', sales: 'teams', salesLeaders: 'teams', collection: 'teams', daqqi: 'teams', tagamoa: 'teams',
   pending: 'review', leads: 'counts', certificates: 'counts', support: 'counts', consultations: 'counts', topCourses: 'counts',
 };
-const DEFAULTS = { enabled: false, phones: [], hour: DAY_ENDS_AT_HOUR + 2, parts: PART_KEYS };
+const DEFAULTS = { enabled: false, phones: [], hour: DAY_ENDS_AT_HOUR + 2, parts: PART_KEYS, note: '' };
+const NOTE_MAX = 300;
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
@@ -57,6 +61,8 @@ async function ownerReportSettings(tenantId, db = pool) {
     phones: (Array.isArray(stored?.phones) ? stored.phones : []).map(String).filter(phone => toDialable(phone)).slice(0, 5),
     hour: hourOf(stored?.hour),
     parts: partsOf(stored?.parts),
+    // A line of the owner's own at the end of the message.
+    note: String(stored?.note || '').trim().slice(0, NOTE_MAX),
   };
 }
 
@@ -75,8 +81,48 @@ const TEAM_LINES = [
   ['other', '▫️', 'بدون فريق'],
 ];
 
-/** The day's report as one WhatsApp message, with the parts chosen (all when none was saved). */
-function composeOwnerReport(report, parts = PART_KEYS) {
+/**
+ * What the four added parts say about the business day, read only for the parts ticked: the Dokki bookings, the courses booked most, the refund requests and refunds,
+ * and the instalments now overdue. Same window as the rest of the message (19:00 to 19:00).
+ */
+async function extrasOf({ tenantId, report, parts }, db = pool) {
+  const want = new Set(parts);
+  const window = [tenantId, report.startUtc, report.endUtc];
+  const extras = {};
+  if (want.has('dokki')) {
+    const [[row]] = await db.query(
+      `SELECT COUNT(DISTINCT CONCAT(p.subscriber_id, '|', COALESCE(p.bundle_id, p.course_id))) AS bookings FROM payments p
+        WHERE p.tenant_id=? AND p.created_at >= ? AND p.created_at < ? AND p.deleted_at IS NULL AND p.status IN ('paid','pending') AND p.is_installment=0
+          AND p.branch='DAQQI' AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL)`, window);
+    extras.dokki = { bookings: Number(row?.bookings) || 0 };
+  }
+  if (want.has('topCourses')) {
+    const [rows] = await db.query(
+      `SELECT COALESCE(MAX(b.title), MAX(NULLIF(c.title_ar, '')), MAX(c.title), MAX(p.item_title)) AS title, COUNT(DISTINCT p.subscriber_id) AS n
+         FROM payments p LEFT JOIN courses c ON c.id=p.course_id AND c.tenant_id=p.tenant_id LEFT JOIN bundles b ON b.id=p.bundle_id AND b.tenant_id=p.tenant_id
+        WHERE p.tenant_id=? AND p.created_at >= ? AND p.created_at < ? AND p.deleted_at IS NULL AND p.status IN ('paid','pending') AND p.is_installment=0
+          AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL) AND p.amount > 0
+        GROUP BY COALESCE(p.bundle_id, p.course_id) ORDER BY n DESC LIMIT 3`, window);
+    extras.topCourses = rows.map(row => ({ title: row.title || '—', n: Number(row.n) || 0 }));
+  }
+  if (want.has('refunds')) {
+    const [[row]] = await db.query(
+      `SELECT SUM(created_at >= ? AND created_at < ?) AS requested, SUM(status='REFUNDED' AND refunded_at >= ? AND refunded_at < ?) AS refunded,
+              COALESCE(SUM(IF(status='REFUNDED' AND refunded_at >= ? AND refunded_at < ?, COALESCE(refunded_amount, amount), 0)), 0) AS money,
+              SUM(status IN ('PENDING','ESCALATED')) AS waiting
+         FROM refund_requests WHERE tenant_id=? AND deleted_at IS NULL`,
+      [report.startUtc, report.endUtc, report.startUtc, report.endUtc, report.startUtc, report.endUtc, tenantId]);
+    extras.refunds = { requested: Number(row?.requested) || 0, refunded: Number(row?.refunded) || 0, money: Number(row?.money) || 0, waiting: Number(row?.waiting) || 0 };
+  }
+  if (want.has('late')) {
+    const [[row]] = await db.query('SELECT COUNT(*) AS n, COUNT(DISTINCT subscriber_id) AS clients FROM installment_entries WHERE tenant_id=? AND paid=0 AND due_date < ?', [tenantId, report.date]);
+    extras.late = { count: Number(row?.n) || 0, clients: Number(row?.clients) || 0 };
+  }
+  return extras;
+}
+
+/** The day's report as one WhatsApp message, with the parts chosen (all when none was saved); `extras` carries the added parts' figures (extrasOf), `note` the owner's line. */
+function composeOwnerReport(report, parts = PART_KEYS, extras = {}, note = '') {
   const want = new Set(parts);
   const { income, counts, teams } = report;
   const [y, m, d] = report.date.split('-').map(Number);
@@ -119,6 +165,20 @@ function composeOwnerReport(report, parts = PART_KEYS) {
       `🎓 شهادات: *${n(counts.certificatesRequested)}* اتطلبت · *${n(counts.certificatesIssued)}* اتصدرت`,
     );
   }
+  if (want.has('dokki') && extras.dokki) {
+    lines.push('', `🏢 *الدقي النهارده*: ${n(teams.daqqi?.totalEgp)} ج.م · ${n(extras.dokki.bookings)} حجز جديد`);
+  }
+  if (want.has('topCourses') && extras.topCourses?.length) {
+    lines.push('', '🏆 *أكتر كورسات اتحجزت النهارده*', ...extras.topCourses.map((course, i) => `${i + 1}. ${course.title} — ${n(course.n)}`));
+  }
+  if (want.has('refunds') && extras.refunds) {
+    const r = extras.refunds;
+    lines.push('', `↩️ *الاسترداد*: ${n(r.requested)} طلب جديد · ${n(r.refunded)} اترد (${n(r.money)} ج.م) · ${n(r.waiting)} مستني قرار`);
+  }
+  if (want.has('late') && extras.late) {
+    lines.push('', `⏰ *أقساط متأخرة*: ${n(extras.late.count)} قسط عند ${n(extras.late.clients)} عميل`);
+  }
+  if (note) lines.push('', `📝 ${note}`);
   if (want.has('link')) lines.push('', '🔗 https://admin.mahadnafsy.com/dashboard/management_hub');
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -140,7 +200,7 @@ async function sendOwnerDailyReport({ tenantId, date = cairoToday(), force = fal
   if (!settings.phones.length) return { sent: 0, reason: 'no_numbers' };
   if (!settings.enabled && !force) return { sent: 0, reason: 'disabled' };
   const report = await buildDailyIncomeReport({ tenantId, date }, db);
-  const text = composeOwnerReport(report, settings.parts);
+  const text = composeOwnerReport(report, settings.parts, await extrasOf({ tenantId, report, parts: settings.parts }, db), settings.note);
   if (queue) {
     const outbox = require('./outbox');
     let queued = 0;
@@ -175,4 +235,4 @@ async function queueDueOwnerReports({ queue, logger }, db = pool) {
   }
 }
 
-module.exports = { REPORT_PARTS, SECTION, composeOwnerReport, hourOf, ownerReportSettings, partsOf, queueDueOwnerReports, sendOwnerDailyReport };
+module.exports = { NOTE_MAX, REPORT_PARTS, SECTION, composeOwnerReport, extrasOf, hourOf, ownerReportSettings, partsOf, queueDueOwnerReports, sendOwnerDailyReport };

@@ -41,6 +41,7 @@ export type TabKey =
   // retired keys redirect into the matching section. See tabs/SectionedTab.tsx.
   | 'campaigns'
   | 'management_hub'
+  | 'admin_reports'
   | 'policies'
   | 'about_page'
   | 'home_offer'
@@ -188,6 +189,8 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
       // «صفحة إدارة واحدة قوية» (16 Nov 2026): one page for what «نظرة عامة», «تقارير الإدارة», «لوحة KPI» and «مين فاتح السيستم دلوقتي» each showed a piece of.
       // The four were deleted on 18 Nov 2026 (the owner's decision): their addresses, and every link to them, open the first screen of the account's own menu (/dashboard).
       { key: 'management_hub', label: 'لوحة الإدارة', icon: BarChart3 },
+      // «صفحه للتقارير خاصه بالادارة فقط» (5 Dec 2026): back, as the administration's own.
+      { key: 'admin_reports', label: 'تقارير الإدارة', icon: FileText },
       { key: 'activity', label: 'سجل النشاط', icon: Activity },
       // Sits under الإدارة by request. It previously had its own heading
       // because ask_ai is also granted to sales and support, so for those roles

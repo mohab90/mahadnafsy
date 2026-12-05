@@ -59,7 +59,7 @@ const BRANCH_HR_ROLES = ['daqqi_manager', 'tagamoa_manager'];
 // «حساب نور مسئول الموارد البشرية ليه بيظهره المساعد وليه يظهرله صفحه سجل النشاط شيلهم منه فورا ومن اي حد غير حازم والادارة» (the owner, 3 Dec 2026):
 // the AI assistant and the activity log are the administration's — the ADMIN and MANAGER jobs (Hazem's) and the owner. The server holds the same line.
 const ADMINISTRATION_JOBS = new Set(['admin', 'manager']);
-const ADMINISTRATION_TABS = new Set(['ask_ai', 'activity']);
+const ADMINISTRATION_TABS = new Set(['ask_ai', 'activity', 'admin_reports']);
 const AGGREGATE_ONLY_TABS = new Set(['recurring_expenses']);
 
 /** Whether the viewer holds `permission` — api/constants/permissions.js hasPermission, with the owner's delete list. */

@@ -63,6 +63,7 @@ export const contentHubRouteTabs = new Set<string>([
   'branch_workspaces',
   'notif_inbox',
   'staff_announcements',
+  'admin_reports',
   'system_settings',
   'lecturer_applications',
   // These four are registered in GeneralDashboardTabs' notifyTabs but were

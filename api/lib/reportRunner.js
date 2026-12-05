@@ -16,12 +16,14 @@ const { buildPerformance } = require('./performanceBoard');
 const { buildOverviewBoard } = require('./overviewBoard');
 const { listPresence } = require('./staffPresence');
 const { salesPaymentSql } = require('./salesMoney');
+const { PAYMENT_EGP_SQL, PAYMENT_REP_SQL } = require('./teamDailyReport');
+const { CATEGORY_META } = require('./ticketRouting');
 
 const num = value => Number(value) || 0;
 const pct = (now, before) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
 
 const GROUPS = {
-  sales: 'المبيعات', finance: 'المالية', collections: 'التحصيل', hr: 'الموارد البشرية', marketing: 'التسويق', operations: 'العمليات',
+  sales: 'المبيعات والأونلاين', dokki: 'الدقي', finance: 'المالية', collections: 'التحصيل', refunds: 'الاسترداد', support: 'خدمة العملاء', hr: 'الموارد البشرية', marketing: 'التسويق', operations: 'العمليات',
 };
 const col = (key, label, kind = 'text') => ({ key, label, kind });
 const MONEY_COLS = [col('label', 'البند'), col('payments', 'عدد الدفعات', 'number'), col('moneyEgp', 'المبلغ (ج.م)', 'money')];
@@ -126,8 +128,130 @@ async function instalmentAgeing(tenantId, range) {
   };
 }
 
+// 5 Dec 2026, the owner: «تحميل لتقرير معين مفصل ... للمبيعات والاسترداد والتحصيل والدقي والاونلاين وخدمه العملاء وكل شئ». The detailed ones below are one row per
+// payment, request, instalment or ticket, so the downloaded sheet is the whole list; a list stops at ROW_CAP and says so.
+const ROW_CAP = 5000;
+const capped = (rows, notes = [], more = 'صغّر الفترة عشان تشوف الباقي.') => ({ rows: rows.slice(0, ROW_CAP), notes: rows.length > ROW_CAP ? [...notes, `أول ${ROW_CAP} صف بس — ${more}`] : notes });
+const dayRange = range => [range.from, range.to];
+const instantRange = range => [cairoDayStartUtc(range.from), cairoDayStartUtc(addDaysToDateOnly(range.to, 1))];
+const day = value => (value instanceof Date ? value.toISOString().slice(0, 10) : String(value || '').slice(0, 10));
+const BRANCH = { DAQQI: 'الدقي', ONLINE_EGYPT: 'أونلاين مصر', ONLINE_SAUDI: 'أونلاين السعودية', ONLINE_ABROAD: 'أونلاين الخارج', TAGAMOA: 'التجمع' };
+const TYPE = { COURSE: 'كورس', BUNDLE: 'مسار', TRACK: 'مسار', CERTIFICATE: 'شهادة', CONSULTATION: 'استشارة', CARNET: 'كارنيه', BOOK: 'كتاب' };
+const PAYMENT_STATUS = { paid: 'مؤكدة', pending: 'بانتظار الاعتماد', failed: 'مرفوضة', refunded: 'مستردة' };
+
+// Every payment of the period, confirmed or waiting, with its receipt number, item, rep and who recorded it. Refunds are the refunds report's.
+async function paymentsDetailed(tenantId, range, where = '', label = '') {
+  const [rows] = await pool.query(
+    `SELECT p.date, p.income_no, p.status, p.payment_type, p.amount, p.currency, ${PAYMENT_EGP_SQL} AS egp, p.payment_method, p.transaction_id, p.branch, p.is_installment, p.staff_name,
+            sub.client_code, sub.name, sub.phone, COALESCE(b.title, NULLIF(c.title_ar, ''), c.title, p.item_title) AS item, rep.name AS rep
+       FROM payments p LEFT JOIN subscribers sub ON sub.id = p.subscriber_id AND sub.tenant_id = p.tenant_id LEFT JOIN leads l ON l.id = sub.lead_id AND l.tenant_id = sub.tenant_id
+       LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id = p.tenant_id LEFT JOIN bundles b ON b.id = p.bundle_id AND b.tenant_id = p.tenant_id
+       LEFT JOIN staff rep ON rep.tenant_id = p.tenant_id AND rep.id = ${PAYMENT_REP_SQL}
+      WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.amount > 0 AND COALESCE(p.source, '') <> 'refund' AND p.date >= ? AND p.date <= ?${where}
+      ORDER BY p.date, p.income_no LIMIT ${ROW_CAP + 1}`, [tenantId, ...dayRange(range)]);
+  return {
+    columns: [col('date', 'التاريخ'), col('receipt', 'رقم الإيصال'), col('code', 'كود العميل'), col('name', 'العميل'), col('phone', 'التليفون'), col('type', 'النوع'), col('item', 'البند'),
+      col('kind', 'حجز / قسط'), col('amount', 'المبلغ'), col('egp', 'بالجنيه', 'money'), col('method', 'طريقة الدفع'), col('transfer', 'رقم التحويل'), col('branch', 'الفرع'),
+      col('rep', 'السيلز'), col('by', 'سجّلها'), col('status', 'الحالة')],
+    ...capped(rows.map(row => ({
+      date: day(row.date), receipt: row.income_no || '', code: row.client_code || '', name: row.name || '', phone: row.phone || '', type: TYPE[String(row.payment_type || '').toUpperCase()] || row.payment_type || '',
+      item: row.item || '', kind: num(row.is_installment) ? 'قسط' : 'حجز', amount: `${num(row.amount)} ${row.currency || 'EGP'}`, egp: Math.round(num(row.egp)), method: row.payment_method || '',
+      transfer: row.transaction_id || '', branch: BRANCH[row.branch] || row.branch || '', rep: row.rep || '', by: row.staff_name || '', status: PAYMENT_STATUS[row.status || 'paid'] || row.status,
+    })), label ? [label] : []),
+  };
+}
+
+const REFUND_STATUS = { PENDING: 'مستني', ESCALATED: 'اتصعّد للإدارة', APPROVED: 'اتوافق عليه', REFUNDED: 'اترد', REJECTED: 'اترفض', REFUND_APPROVED_KEPT: 'اتوافق والعميل كمّل' };
+async function refundsDetailed(tenantId, range) {
+  const [rows] = await pool.query(
+    `SELECT r.created_at, r.status, r.amount, r.currency, r.refunded_amount, r.reason, r.decision_note, COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, r.course_item) AS course_item, r.resolved_at, r.created_by, s.client_code, s.name, s.phone, s.branch
+       FROM refund_requests r LEFT JOIN subscribers s ON s.id = r.subscriber_id AND s.tenant_id = r.tenant_id
+       LEFT JOIN courses c ON c.id = r.course_item AND c.tenant_id = r.tenant_id LEFT JOIN bundles b ON b.id = r.course_item AND b.tenant_id = r.tenant_id
+      WHERE r.tenant_id = ? AND r.deleted_at IS NULL AND r.created_at >= ? AND r.created_at < ? ORDER BY r.created_at LIMIT ${ROW_CAP + 1}`, [tenantId, ...instantRange(range)]);
+  const refunded = rows.filter(row => row.status === 'REFUNDED').reduce((sum, row) => sum + num(row.refunded_amount || row.amount), 0);
+  return {
+    columns: [col('date', 'تاريخ الطلب'), col('code', 'كود العميل'), col('name', 'العميل'), col('phone', 'التليفون'), col('branch', 'الفرع'), col('item', 'الكورس'), col('amount', 'المطلوب'),
+      col('refunded', 'اللي اترد', 'money'), col('status', 'الحالة'), col('reason', 'السبب'), col('decision', 'قرار الإدارة'), col('resolved', 'اتقفل في'), col('by', 'سجّله')],
+    ...capped(rows.map(row => ({
+      date: day(row.created_at), code: row.client_code || '', name: row.name || '', phone: row.phone || '', branch: BRANCH[row.branch] || row.branch || '', item: row.course_item || '',
+      amount: `${num(row.amount)} ${row.currency || 'EGP'}`, refunded: num(row.refunded_amount), status: REFUND_STATUS[row.status] || row.status, reason: row.reason || '', decision: row.decision_note || '',
+      resolved: day(row.resolved_at), by: row.created_by || '',
+    })), [`${rows.length} طلب استرداد في الفترة، منهم ${rows.filter(row => row.status === 'REFUNDED').length} اترد بإجمالي ${Math.round(refunded)}.`]),
+  };
+}
+
+// The instalments that are due and unpaid on the last day of the period, each with the client and who collects from them.
+async function lateInstalments(tenantId, range) {
+  const [rows] = await pool.query(
+    `SELECT e.due_date, e.amount, e.seq, p.currency, p.title, s.client_code, s.name, s.phone, s.branch, s.assigned_cs_name, DATEDIFF(?, e.due_date) AS late
+       FROM installment_entries e JOIN installment_plans p ON p.id = e.plan_id AND p.tenant_id = e.tenant_id LEFT JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id
+      WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ? ORDER BY e.due_date LIMIT ${ROW_CAP + 1}`, [range.to, tenantId, range.to]);
+  return {
+    columns: [col('due', 'ميعاد القسط'), col('late', 'متأخر (يوم)', 'number'), col('code', 'كود العميل'), col('name', 'العميل'), col('phone', 'التليفون'), col('branch', 'الفرع'),
+      col('plan', 'الخطة'), col('seq', 'رقم القسط', 'number'), col('amount', 'المبلغ'), col('collector', 'مسؤول التحصيل')],
+    ...capped(rows.map(row => ({ due: day(row.due_date), late: num(row.late), code: row.client_code || '', name: row.name || '', phone: row.phone || '', branch: BRANCH[row.branch] || row.branch || '',
+      plan: row.title || '', seq: num(row.seq), amount: `${num(row.amount)} ${row.currency || 'EGP'}`, collector: row.assigned_cs_name || '' })), [], 'الأقدم تأخيراً الأول.'),
+  };
+}
+
+// Dokki: each round that was running in the period — its course, people, and the money its people paid in the period.
+async function dokkiRounds(tenantId, range) {
+  const [rows] = await pool.query(
+    `SELECT r.code, r.day_of_week, r.time_slot, r.start_date, r.status, r.current_lecture, r.instructor_name, COALESCE(NULLIF(c.title_ar, ''), c.title) AS course,
+            (SELECT COUNT(*) FROM daqqi_attendees a WHERE a.round_id = r.id AND a.tenant_id = r.tenant_id) AS people,
+            (SELECT COALESCE(SUM(${PAYMENT_EGP_SQL}), 0) FROM payments p WHERE p.tenant_id = r.tenant_id AND p.deleted_at IS NULL AND p.status = 'paid' AND p.amount > 0 AND p.date >= ? AND p.date <= ?
+                AND p.course_id = r.course_id AND p.subscriber_id IN (SELECT a.subscriber_id FROM daqqi_attendees a WHERE a.round_id = r.id AND a.tenant_id = r.tenant_id)) AS egp
+       FROM daqqi_rounds r LEFT JOIN courses c ON c.id = r.course_id AND c.tenant_id = r.tenant_id
+      WHERE r.tenant_id = ? AND COALESCE(r.branch, 'DAQQI') = 'DAQQI' AND r.start_date <= ? AND (r.status = 'ACTIVE' OR r.start_date >= ?)
+      ORDER BY r.start_date`, [...dayRange(range), tenantId, range.to, addDaysToDateOnly(range.from, -120)]);
+  return {
+    columns: [col('code', 'الروند'), col('course', 'الكورس'), col('slot', 'الميعاد'), col('start', 'بدأ'), col('lecture', 'المحاضرة الحالية', 'number'), col('people', 'العملاء', 'number'),
+      col('egp', 'فلوس الكورس في الفترة (ج)', 'money'), col('instructor', 'المحاضر'), col('status', 'الحالة')],
+    rows: rows.map(row => ({ code: row.code, course: row.course || '', slot: `${row.day_of_week || ''} ${row.time_slot === 'MORNING' ? 'صباحي' : row.time_slot === 'EVENING' ? 'مسائي' : row.time_slot || ''}`.trim(),
+      start: day(row.start_date), lecture: num(row.current_lecture), people: num(row.people), egp: Math.round(num(row.egp)), instructor: row.instructor_name || '', status: row.status === 'ACTIVE' ? 'شغال' : row.status })),
+    notes: ['الفلوس = دفعات كورس الروند المؤكدة من عملاء الروند في الفترة (حجز وأقساط).'],
+  };
+}
+
+// Online: each rep's confirmed money and clients in the period, the three online branches apart.
+async function onlineByRep(tenantId, range) {
+  const [rows] = await pool.query(
+    `SELECT COALESCE(rep.name, 'من غير سيلز') AS rep, p.branch, COUNT(*) AS payments, SUM(COALESCE(p.is_installment, 0) = 0) AS bookings, COUNT(DISTINCT p.subscriber_id) AS clients, COALESCE(SUM(${PAYMENT_EGP_SQL}), 0) AS egp
+       FROM payments p LEFT JOIN subscribers sub ON sub.id = p.subscriber_id AND sub.tenant_id = p.tenant_id LEFT JOIN leads l ON l.id = sub.lead_id AND l.tenant_id = sub.tenant_id
+       LEFT JOIN staff rep ON rep.tenant_id = p.tenant_id AND rep.id = ${PAYMENT_REP_SQL}
+      WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.status = 'paid' AND p.amount > 0 AND COALESCE(p.source, '') <> 'refund' AND p.branch LIKE 'ONLINE%' AND p.date >= ? AND p.date <= ?
+      GROUP BY 1, 2 ORDER BY egp DESC`, [tenantId, ...dayRange(range)]);
+  return {
+    columns: [col('rep', 'السيلز'), col('branch', 'الفرع'), col('bookings', 'حجوزات', 'number'), col('payments', 'كل الدفعات', 'number'), col('clients', 'عملاء', 'number'), col('egp', 'المبلغ (ج.م)', 'money')],
+    rows: rows.map(row => ({ rep: row.rep, branch: BRANCH[row.branch] || row.branch, bookings: num(row.bookings), payments: num(row.payments), clients: num(row.clients), egp: Math.round(num(row.egp)) })),
+    notes: ['كل الدفعات المؤكدة (كورسات وشهادات وغيرها) لعملاء كل سيلز في فروع الأونلاين.'],
+  };
+}
+
+// Customer service: the tickets opened in the period by kind — how many, closed, still open, the first answer's time and the clients' rating.
+async function ticketsByKind(tenantId, range) {
+  const [rows] = await pool.query(
+    `SELECT COALESCE(NULLIF(category, ''), 'من غير نوع') AS kind, COUNT(*) AS opened, SUM(status IN ('resolved', 'closed')) AS resolved, SUM(status NOT IN ('resolved', 'closed')) AS still_open,
+            AVG(TIMESTAMPDIFF(MINUTE, created_at, first_response_at)) AS first_minutes, AVG(csat_score) AS csat, SUM(sla_breached = 1) AS late
+       FROM support_tickets WHERE tenant_id = ? AND deleted_at IS NULL AND created_at >= ? AND created_at < ? GROUP BY 1 ORDER BY opened DESC`, [tenantId, ...instantRange(range)]);
+  return {
+    columns: [col('kind', 'النوع'), col('opened', 'اتفتح', 'number'), col('resolved', 'اتحل', 'number'), col('open', 'لسه مفتوح', 'number'), col('late', 'عدّى الوقت', 'number'),
+      col('first', 'أول رد (ساعة)', 'number'), col('csat', 'تقييم العميل من 5', 'number')],
+    rows: rows.map(row => ({ kind: CATEGORY_META[row.kind]?.label || row.kind, opened: num(row.opened), resolved: num(row.resolved), open: num(row.still_open), late: num(row.late),
+      first: row.first_minutes == null ? null : Math.round(num(row.first_minutes) / 6) / 10, csat: row.csat == null ? null : Math.round(num(row.csat) * 10) / 10 })),
+  };
+}
+
 const income = key => async (tenantId, range) => ({ columns: MONEY_COLS, rows: (await managementOf(tenantId, range)).income[key] });
 const REPORTS = [
+  { key: 'payments-detailed', group: 'sales', title: 'كل الدفعات بالتفصيل', description: 'كل دفعة في الفترة: رقم الإيصال، العميل، البند، المبلغ، طريقة الدفع، السيلز واللي سجّلها.', run: (tenantId, range) => paymentsDetailed(tenantId, range) },
+  { key: 'online-by-rep', group: 'sales', title: 'الأونلاين — كل سيلز', description: 'فلوس وحجوزات وعملاء كل سيلز في فروع الأونلاين.', run: onlineByRep },
+  { key: 'dokki-payments', group: 'dokki', title: 'الدقي — كل الدفعات', description: 'كل دفعة لعملاء الدقي في الفترة بالتفصيل.', run: (tenantId, range) => paymentsDetailed(tenantId, range, " AND p.branch = 'DAQQI'") },
+  { key: 'dokki-rounds', group: 'dokki', title: 'الدقي — الروندات', description: 'كل روند شغال: الكورس، الميعاد، عدد العملاء، والفلوس اللي اتحصلت في الفترة.', run: dokkiRounds },
+  { key: 'refunds-detailed', group: 'refunds', title: 'طلبات الاسترداد', description: 'كل طلب استرداد اتسجل في الفترة: العميل، الكورس، المبلغ، الحالة، السبب وقرار الإدارة.', run: refundsDetailed },
+  { key: 'late-instalments', group: 'collections', title: 'الأقساط المتأخرة بالتفصيل', description: 'كل قسط فات ميعاده ومتدفعش لحد آخر يوم في الفترة، مع العميل ومسؤول التحصيل.', run: lateInstalments },
+  { key: 'instalments-paid', group: 'collections', title: 'الأقساط اللي اتحصلت', description: 'كل دفعة قسط في الفترة بالتفصيل.', run: (tenantId, range) => paymentsDetailed(tenantId, range, ' AND p.is_installment = 1') },
+  { key: 'tickets-by-kind', group: 'support', title: 'خدمة العملاء — التذاكر', description: 'التذاكر اللي اتفتحت في الفترة حسب النوع: اتحل، لسه مفتوح، وقت أول رد وتقييم العميل.', run: ticketsByKind },
   { key: 'daily-digest', group: 'operations', title: 'الملخص اليومي للإدارة', description: 'إيه اللي اتغير النهارده عن إمبارح وعن نفس اليوم الأسبوع اللي فات، وأي حاجة محتاجة تدخل.', run: dailyDigest },
   { key: 'branch-comparison', group: 'operations', title: 'مقارنة الفروع', description: 'كل فرع جنب التاني: ليدات، تحويل، عملاء جدد، مبيعات، تحصيل، مصروفات وصافي.', run: branchComparison },
   { key: 'cohort-retention', group: 'operations', title: 'احتفاظ العملاء بالشهور', description: 'من كل شهر تسجيل، كام في المية دفعوا في نفس الشهر وبعده بشهر وشهرين و3.', run: cohortRetention },
@@ -145,7 +269,7 @@ const REPORTS = [
   { key: 'top-sources', group: 'marketing', title: 'أكتر مصادر جابت عملاء', description: 'الليدات من كل مصدر وكام منهم بقى عميل.', run: async (tenantId, range) => ({
     columns: [col('source', 'المصدر'), col('leads', 'ليدات', 'number'), col('converted', 'اتحولوا عملاء', 'number'), col('rate', 'النسبة ٪', 'number')], rows: (await managementOf(tenantId, range)).topSources }) },
   { key: 'staff-productivity', group: 'hr', title: 'إنتاجية الموظفين', description: 'إجراءات كل موظف في السيستم، ساعات نشاطه، والإجراءات في الساعة.', run: staffProductivity },
-  { key: 'support-resolved', group: 'hr', title: 'خدمة العملاء — مشاكل اتحلت', description: 'ترتيب فريق الخدمة بعدد المشاكل اللي اتحلت في الفترة.', run: async (tenantId, range) => ({ columns: LEADER_COLS('مشاكل اتحلت'), rows: leadersRows((await managementOf(tenantId, range)).leaders.supportByResolved) }) },
+  { key: 'support-resolved', group: 'support', title: 'خدمة العملاء — مشاكل اتحلت', description: 'ترتيب فريق الخدمة بعدد المشاكل اللي اتحلت في الفترة.', run: async (tenantId, range) => ({ columns: LEADER_COLS('مشاكل اتحلت'), rows: leadersRows((await managementOf(tenantId, range)).leaders.supportByResolved) }) },
 ];
 const byKey = new Map(REPORTS.map(report => [report.key, report]));
 

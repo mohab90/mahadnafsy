@@ -23,6 +23,8 @@ export const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffP
   // /api/admin/sales-targets — an HR manager holds view_reports for HR's own
   // reports and was shown both, then refused by the server.
   management_hub:     ['manage_settings', 'view_management'],
+  // The administration's only: admin/lib/access.ts ADMINISTRATION_TABS decides before this line is read.
+  admin_reports:      'view_management',
   analytics:          'view_reports',
   ask_ai:             'ask_ai',
   // Every employee's (29 Nov 2026, the owner: «كل الحسابات لازم يظهرلها واتسابي ولوحة المهام»): GET /api/admin/tasks scopes anyone who is not the owner, the admin or the

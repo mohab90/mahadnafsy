@@ -10,7 +10,7 @@ const { hasPermission } = require('../constants/permissions');
 const { reportRange } = require('../lib/teamDailyReport');
 const { TEAM_REPORTS } = require('../lib/teamReports');
 const { buildManagementReport } = require('../lib/managementReport');
-const { REPORT_PARTS, SECTION, composeOwnerReport, ownerReportSettings, sendOwnerDailyReport } = require('../lib/ownerDailyReport');
+const { NOTE_MAX, REPORT_PARTS, SECTION, composeOwnerReport, extrasOf, ownerReportSettings, sendOwnerDailyReport } = require('../lib/ownerDailyReport');
 const { buildDailyIncomeReport, DAY_ENDS_AT_HOUR } = require('../lib/dailyIncomeReport');
 const { setTenantSetting } = require('../lib/tenantSettings');
 const { toDialable } = require('../lib/phoneNumber');
@@ -66,17 +66,30 @@ router.get('/api/admin/reports/management', requireAuth, requireAdmin, async (re
 router.get('/api/admin/reports/catalog', requireAuth, requireAdmin, (_req, res) => res.json(catalog()));
 router.get('/api/admin/reports/run/:key', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const report = await runReport(req.params.key, req.tenantId, reportRange(req.query));
+    const report = await runReport(req.params.key, req.tenantId, reportRange(req.query, { maxDays: 366 }));
     if (!report) return res.status(404).json({ error: 'Unknown report' });
     res.json(report);
   } catch (error) { failed(res, error, 'report-run'); }
 });
 
+// Today's message as it would go now, with the parts and the note given.
+async function previewOf(tenantId, settings) {
+  const report = await buildDailyIncomeReport({ tenantId, date: cairoToday() });
+  return composeOwnerReport(report, settings.parts, await extrasOf({ tenantId, report, parts: settings.parts }), settings.note);
+}
+
+// «شوف شكل الرسالة» before saving: the parts and note ticked on the screen, not yet stored.
+router.post('/api/admin/reports/whatsapp/preview', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const parts = Array.isArray(req.body?.parts) ? req.body.parts.map(String).filter(part => REPORT_PARTS.some(([key]) => key === part)) : REPORT_PARTS.map(([key]) => key);
+    res.json({ preview: await previewOf(req.tenantId, { parts, note: String(req.body?.note || '').trim().slice(0, NOTE_MAX) }) });
+  } catch (error) { failed(res, error, 'owner-report-preview'); }
+});
+
 router.get('/api/admin/reports/whatsapp', requireAuth, requireAdmin, async (req, res) => {
   try {
     const settings = await ownerReportSettings(req.tenantId);
-    const report = await buildDailyIncomeReport({ tenantId: req.tenantId, date: cairoToday() });
-    res.json({ ...settings, preview: composeOwnerReport(report, settings.parts), allParts: REPORT_PARTS.map(([key, label]) => ({ key, label })) });
+    res.json({ ...settings, preview: await previewOf(req.tenantId, settings), allParts: REPORT_PARTS.map(([key, label]) => ({ key, label })), noteMax: NOTE_MAX });
   } catch (error) { failed(res, error, 'owner-report-settings'); }
 });
 
@@ -92,10 +105,10 @@ router.put('/api/admin/reports/whatsapp', requireAuth, requireAdmin, async (req,
       phones: phones.slice(0, 5),
       hour: Number.isInteger(hour) && hour >= DAY_ENDS_AT_HOUR && hour <= 23 ? hour : DAY_ENDS_AT_HOUR + 2,
       parts: Array.isArray(req.body?.parts) ? req.body.parts.map(String).filter(part => REPORT_PARTS.some(([key]) => key === part)) : REPORT_PARTS.map(([key]) => key),
+      note: String(req.body?.note || '').trim().slice(0, NOTE_MAX),
     }, { tenantId: req.tenantId, actorId: req.user?.uid || req.user?.email });
     const saved = await ownerReportSettings(req.tenantId);
-    const report = await buildDailyIncomeReport({ tenantId: req.tenantId, date: cairoToday() });
-    res.json({ ok: true, ...saved, preview: composeOwnerReport(report, saved.parts) });
+    res.json({ ok: true, ...saved, preview: await previewOf(req.tenantId, saved) });
   } catch (error) { failed(res, error, 'owner-report-save'); }
 });
 

@@ -43,6 +43,7 @@ export const FaqManagerTab = lazy(() => import('./tabs/FaqManagerTab'));
 export const NpsDashboardTab = lazy(() => import('./tabs/NpsDashboardTab'));
 export const NotifInboxMgmtTab = lazy(() => import('./tabs/NotifInboxMgmtTab'));
 export const StaffAnnouncementsTab = lazy(() => import('./tabs/StaffAnnouncementsTab'));
+export const AdminReportsTab = lazy(() => import('./tabs/AdminReportsTab'));
 export const NotificationsAdminTab = lazy(() => import('./tabs/NotificationsAdminTab'));
 export const OnlineTeamTab = lazy(() => import('./tabs/OnlineTeamTab'));
 export const OtpSettingsTab = lazy(() => import('./tabs/OtpSettingsTab'));

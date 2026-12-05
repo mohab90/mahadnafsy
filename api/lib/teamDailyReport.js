@@ -17,12 +17,13 @@ const { paymentEgpSql } = require('./paymentEgp');
 
 const MAX_DAYS = 93;
 
-function reportRange(query = {}) {
+// The teams' reports read at most a quarter; «تقارير الإدارة» asks for a year (maxDays 366).
+function reportRange(query = {}, { maxDays = MAX_DAYS } = {}) {
   const today = cairoToday();
   const to = isValidDateOnly(query.to) ? query.to : today;
   let from = isValidDateOnly(query.from) ? query.from : to;
   if (from > to) from = to;
-  const earliest = addDaysToDateOnly(to, -(MAX_DAYS - 1));
+  const earliest = addDaysToDateOnly(to, -(maxDays - 1));
   if (from < earliest) from = earliest;
   return { from, to, today };
 }

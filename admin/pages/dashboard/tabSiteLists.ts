@@ -87,6 +87,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   faq_manager: [],
   notif_inbox: [],
   staff_announcements: [],
+  admin_reports: [],
   notifications: [],
   cx_team: [],
   consultation_calendar: [],
