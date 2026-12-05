@@ -60,7 +60,7 @@ for (const role of ALLOWED) {
 }
 
 const book = (role, client_, extra = {}) => app.call('POST', '/api/admin/subscriber-payments', { session: as[role], body: {
-  ...extra, client: client_, payment: { paymentType: 'course', courseId: 'co-id', amount: 100, currency: 'EGP', paymentMethod: 'خزنة الدقي', status: 'pending', date: '2026-11-05', note: `${role} ${Math.random()}` } } });
+  ...extra, client: client_, payment: { paymentType: 'course', courseId: 'co-id', amount: 100, currency: 'EGP', paymentMethod: 'خزنة الدقي', status: 'pending', date: new Date(Date.now() - 3 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }), note: `${role} ${Math.random()}` } } });
 
 test('a rep\'s booking for an existing client neither renames the client nor is stopped by their name; customer service\'s does rename', { skip }, async () => {
   const booked = await book('SALES', { nameAr: 'هند سعيد محمود', phoneConfirmed: true }, { subscriber_id: 'sub-id' });
