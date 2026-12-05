@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Phone,
   Shield,
+  Home,
   Trash2,
 } from 'lucide-react';
 
@@ -44,6 +45,8 @@ type Props = {
   onAddCommunication: () => void;
   onOpenInstallmentPlan: () => void;
   onOpenAccess: () => void;
+  /** A Dokki client is seated in a round where an online client is given access (5 Dec 2026): set when the client is Dokki's and the viewer runs the Dokki desk. */
+  onSeat?: () => void;
   onEdit: () => void;
   onToggleSubscriberStatus: () => void;
   onDeleteClient: () => void;
@@ -75,6 +78,7 @@ export function UnifiedClientHeroHeader({
   onAddCommunication,
   onOpenInstallmentPlan,
   onOpenAccess,
+  onSeat,
   onEdit,
   onToggleSubscriberStatus,
   onDeleteClient,
@@ -189,7 +193,12 @@ export function UnifiedClientHeroHeader({
               <CalendarDays size={14} /> أقساط
             </button>
           )}
-          {canManageCourseAccess && isSub && (
+          {onSeat ? (
+            <button onClick={onSeat}
+              className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-bold flex items-center gap-1.5 transition-colors border border-indigo-500/30 shadow-sm">
+              <Home size={14} /> تسكين
+            </button>
+          ) : canManageCourseAccess && isSub && (
             <button onClick={onOpenAccess}
               className="px-3 py-2 bg-violet-600 hover:bg-violet-500 text-white rounded-xl text-sm font-bold flex items-center gap-1.5 transition-colors border border-violet-500/30 shadow-sm">
               <Shield size={14} /> صلاحية

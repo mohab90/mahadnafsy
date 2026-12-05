@@ -57,6 +57,9 @@ type UnifiedClientSubscriberPaymentsPanelProps = {
   onPaymentsChanged?: () => void | Promise<void>;
 };
 
+// The payment's number in the institute's series; one waiting for approval is numbered when it is approved.
+const receiptLabel = (p: PaymentHistoryEntry) => (p.disbursementNo ? `صرف رقم ${p.disbursementNo}` : p.incomeNo ? `إيصال رقم ${p.incomeNo}` : p.status === 'pending' ? 'الرقم بعد الاعتماد' : '');
+
 /** Money counts only once confirmed; a request awaiting approval, a failure or a refund is listed but marked. */
 const isConfirmed = (payment: PaymentHistoryEntry) => !payment.status || payment.status === 'paid';
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
@@ -208,13 +211,14 @@ export function UnifiedClientSubscriberPaymentsPanel({
                     {p.paymentType && <span className="text-[10px] font-bold bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">{ptLabels[p.paymentType] || p.paymentType}</span>}
                     {p.isInstallment === true && <span className="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">💳 قسط</span>}
                     {p.isInstallment === false && <span className="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">🆕 حجز</span>}
+                    {receiptLabel(p) && <span className="text-[11px] font-extrabold bg-gray-800 text-white px-2 py-0.5 rounded-full">{receiptLabel(p)}</span>}
                   </div>
                   {(paymentItem(p) || p.courseId || p.bundleId) && <p className="text-xs text-gray-500 truncate">{paymentItem(p) || itemTitle(p.courseId || p.bundleId, null, courses, bundles)}</p>}
                   <div className="flex items-center gap-2 flex-wrap text-[10px] text-gray-400">
                     {p.paymentMethod && <span className="bg-gray-100 px-1.5 py-0.5 rounded">{p.paymentMethod}</span>}
                     {p.staffName && <span className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded">بواسطة: {p.staffName}</span>}
                     <span>{cairoDay(p.at)}</span>
-                    {p.transactionId && <span className="italic">رقم العملية: #{p.transactionId}</span>}
+                    {p.transactionId && <span className="italic">رقم التحويل: #{p.transactionId}</span>}
                     {p.senderName && <span className="italic">المحوّل: {p.senderName}</span>}
                     {p.fromAccountNumber && <span className="italic" dir="ltr">{p.fromAccountNumber}</span>}
                     {p.note && !p.transactionId && <span className="italic">{p.note}</span>}
@@ -233,7 +237,7 @@ export function UnifiedClientSubscriberPaymentsPanel({
                         sections: [
                           [{ label: 'العميل:', value: clientName }],
                           [{ label: 'الخدمة:', value: courseName || ptLabels[p.paymentType || ''] || 'دفعة' }, { label: 'النوع:', value: ptLabels[p.paymentType || ''] || '—' },
-                            { label: 'وسيلة الدفع:', value: paymentMethodLabel(p.paymentMethod) || '—' }, ...(p.transactionId ? [{ label: 'رقم العملية:', value: p.transactionId }] : [])],
+                            { label: 'وسيلة الدفع:', value: paymentMethodLabel(p.paymentMethod) || '—' }, ...(receiptLabel(p) ? [{ label: 'رقم الإيصال:', value: receiptLabel(p) }] : []), ...(p.transactionId ? [{ label: 'رقم التحويل:', value: p.transactionId }] : [])],
                           [{ label: 'المبلغ:', value: `${Number(p.amount).toLocaleString('ar-EG-u-nu-latn')} ${p.currency || 'EGP'}`, strong: true }, ...(p.staffName ? [{ label: 'بواسطة:', value: p.staffName }] : [])],
                         ],
                         footer: ['mahadnafsy.com'],

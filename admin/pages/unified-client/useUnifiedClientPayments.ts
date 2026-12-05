@@ -354,7 +354,6 @@ export function useUnifiedClientPayments(params: Params) {
     leadPayments, leadPaidEGP, enrolledCourse, leadRemaining,
     subHistory, confirmedHistory, subPaidTotals, otherPaidTotals, bookingMap,
     subExpectedEGP, subRemainingEGP,
-    discountBase: subExpectedEGP || subPaidTotals[settlementCurrency],
     settlementCurrency, settlementLabel,
     handleAddLeadPayment, handlePayModalSubmit, openLegacyPaymentForm,
     openSubscriberPaymentForm,

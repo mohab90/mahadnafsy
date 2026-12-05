@@ -103,7 +103,7 @@ async function loadCertificateRequests(tenantId, subscriberIds, db = pool) {
 
 const PAYMENT_COLUMNS = {
   full: 'id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type, payment_method, transaction_id, is_installment, course_expected, `date`, note, '
-    + 'status, staff_id, staff_name, from_account, sender_name, source, item_title, cert_type, certificate_request_id, branch',
+    + 'status, staff_id, staff_name, from_account, sender_name, source, item_title, cert_type, certificate_request_id, branch, income_no, disbursement_no',
   slim: 'id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type, payment_method, transaction_id, is_installment, course_expected, `date`, note, '
     + 'status, staff_id, staff_name, from_account, sender_name, source, item_title, certificate_request_id',
 };
@@ -156,9 +156,12 @@ async function loadPayments(tenantId, subscriberIds, { shape = 'full', staffName
       certType: p.cert_type || null,
       certId: p.certificate_request_id || null,
       branch: p.branch || null,
+      // Its number in the institute's series: «إيصال إيراد» for money in, «إيصال صرف» for money out; a payment waiting for approval is numbered when approved.
+      ...(p.income_no ? { incomeNo: Number(p.income_no) } : {}),
+      ...(p.disbursement_no ? { disbursementNo: Number(p.disbursement_no) } : {}),
     };
     // courseExpected stays on the slim rows: the price a booking recorded is one of the three figures the agreed price is read from (lib/clientItems.js).
-    if (shape === 'slim') { delete payment.certType; delete payment.certId; delete payment.branch; }
+    if (shape === 'slim') { delete payment.certType; delete payment.certId; delete payment.branch; delete payment.incomeNo; delete payment.disbursementNo; }
     (bySubscriber[p.subscriber_id] ||= []).push(payment);
     return bySubscriber;
   }, {});

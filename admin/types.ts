@@ -489,6 +489,8 @@ export interface PaymentHistoryEntry {
   senderName?: string;          // Name of whoever sent the transfer
   proofUrl?: string;            // Google Drive link of the transfer screenshot the client uploaded
   transactionId?: string;       // Payment transaction / operation reference number
+  incomeNo?: number;            // Its number in the institute's income receipts (given when the payment is confirmed)
+  disbursementNo?: number;      // Its number in the disbursement receipts (a refund)
   isInstallment?: boolean;      // false/undefined = new booking, true = installment
   courseId?: string;            // Which course this payment applies to
   bundleId?: string;            // Which bundle/path this payment applies to

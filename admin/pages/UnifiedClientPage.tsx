@@ -15,6 +15,8 @@ import {
   CreditCard, 
 } from 'lucide-react';
 import { useSiteData, useEnsureLectures } from '../context/SiteDataContext';
+import { useAccess } from '../hooks/useAccess';
+import { DaqqiHousingModal } from './dashboard/tabs/DaqqiHousingModal';
 import { clientStanding } from './unified-client/constants';
 import { confirmDialog } from '../../shared/ui/confirmDialog';
 import { useUnifiedClientActiveTab, type UnifiedClientTab } from './unified-client/useUnifiedClientActiveTab';
@@ -56,12 +58,16 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
   const navigate = useNavigate(); const goBack = useGoBack();
   // Same list every other screen shows — see hooks/useBranches.
   const branchOptions = useBranches();
-  const { courses, bundles, isAdmin, currentStaff, deleteLead, updateSubscriber, deleteSubscriber, reloadSubscribers, getCourseLectures } = useSiteData();
+  const { courses, bundles, isAdmin, currentStaff, deleteLead, updateSubscriber, deleteSubscriber, reloadSubscribers, getCourseLectures, daqqiRounds } = useSiteData();
 
   const { isCustomerService, isOnlineManager, canManageCourseAccess, canSeeCourses, canCorrectPayments, canSeeProofs, canDelete, canEditCertificateData } = useUnifiedClientPermissions({ isAdmin, currentStaff });
 
   // Lectures are not loaded at login any more — the client's progress is «شاهد N من M محاضرة», and M comes from here.
   useEnsureLectures();
+  const { can } = useAccess();
+  // «تسكين» from the client's own page: the same dialog «عملاء الدقي» opens.
+  const [seating, setSeating] = useState(false);
+  const [seatRoundId, setSeatRoundId] = useState('');
 
   const isSub = !!subscriber;
   // Who the page is about and what is known of them (useUnifiedClientRecord.ts).
@@ -175,6 +181,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
         onAddCommunication={openContact}
         onOpenInstallmentPlan={() => setActiveTab('installments')}
         onOpenAccess={() => setShowAccessModal(true)}
+        onSeat={isSub && clientBranch === 'DAQQI' && can('manage_daqqi') ? () => setSeating(true) : undefined}
         onEdit={() => { setEditing(true); setActiveTab('edit'); }}
         onToggleSubscriberStatus={() => updateSubscriber({ ...subscriber!, status: clientStanding(subscriber!).active ? 'paused' : 'active' }, ['status'])}
         onDeleteClient={async () => {
@@ -379,6 +386,12 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
           </div>
         </div>
       </div>
+
+      {seating && subscriber && (
+        <DaqqiHousingModal subscriber={subscriber} roundId={seatRoundId} rounds={daqqiRounds} setRoundId={setSeatRoundId} notify={notify}
+          housingMap={new Map(subDaqqiRounds.slice(0, 1).map(round => [subscriber.id, { roundId: round.id, roundCode: round.code, receptionId: round.receptionId || '', receptionName: round.receptionName || '' }]))}
+          onClose={() => setSeating(false)} />
+      )}
 
       {(showAccessModal || showContactPopup || showConvertModal
         || showAddComm || showLeadPayForm

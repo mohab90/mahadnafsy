@@ -6,7 +6,6 @@ import {
   UnifiedClientSidebarLeadCourseCard,
   UnifiedClientSidebarActivityCard,
   UnifiedClientSidebarCertificatesCard,
-  UnifiedClientSidebarDiscountCard,
   UnifiedClientSidebarInstallmentsCard,
   UnifiedClientSidebarLinkedSubscriberCard,
   UnifiedClientSidebarNotesCard,
@@ -144,15 +143,6 @@ export default function UnifiedClientSidebar(props: Props) {
         />
       )}
 
-      {/* ── 9. Discount quick-setter (subscriber only) ── */}
-      {isSub && payments.discountBase > 0 && (
-        <UnifiedClientSidebarDiscountCard
-          subscriber={subscriber}
-          discountBase={payments.discountBase}
-          settlementLabel={settlementLabel}
-          onUpdateDiscount={(discount) => updateSubscriber({ ...subscriber!, discount }, ['discount'])}
-        />
-      )}
 
       {/* ── 10. Linked subscriber cross-link (lead view only) ── */}
       {!isSub && linkedSub && (

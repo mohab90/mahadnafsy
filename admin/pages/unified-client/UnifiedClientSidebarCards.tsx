@@ -498,44 +498,6 @@ export function UnifiedClientSidebarPromoCard({
   );
 }
 
-export function UnifiedClientSidebarDiscountCard({
-  subscriber,
-  discountBase,
-  settlementLabel,
-  onUpdateDiscount,
-}: {
-  subscriber?: SubscriberItem;
-  discountBase: number;
-  settlementLabel: string;
-  onUpdateDiscount: (discount: number) => void;
-}) {
-  if (!subscriber || discountBase <= 0) return null;
-
-  return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
-      <p className="text-xs font-extrabold text-gray-700 flex items-center gap-1.5 mb-3"><Tag size={13} className="text-orange-500" /> خصم سريع</p>
-      <div className="grid grid-cols-3 gap-1.5 mb-2">
-        {[5, 10, 15, 20, 25, 30].map(pct => {
-          const val = Math.round(discountBase * pct / 100);
-          const isActive = subscriber.discount === val;
-          return (
-            <button key={pct} onClick={() => onUpdateDiscount(val)}
-              className={`py-1.5 rounded-xl text-xs font-bold border-2 transition ${isActive ? 'border-orange-500 bg-orange-50 text-orange-700' : 'border-gray-200 bg-white text-gray-600 hover:border-orange-300'}`}>
-              {pct}%<span className="block text-[9px] font-normal text-gray-400">{val.toLocaleString('ar-EG-u-nu-latn')}</span>
-            </button>
-          );
-        })}
-      </div>
-      {subscriber.discount != null && subscriber.discount > 0 && (
-        <button onClick={() => onUpdateDiscount(0)} className="w-full py-1.5 text-xs text-red-500 hover:bg-red-50 rounded-xl transition">
-          ✕ إلغاء الخصم ({subscriber.discount.toLocaleString('ar-EG-u-nu-latn')} {settlementLabel})
-        </button>
-      )}
-      <p className="text-[10px] text-gray-400 mt-1.5 text-center">محسوبة من {discountBase.toLocaleString('ar-EG-u-nu-latn')} {settlementLabel}</p>
-    </div>
-  );
-}
-
 export function UnifiedClientSidebarLinkedSubscriberCard({
   linkedSub,
   onOpen,
