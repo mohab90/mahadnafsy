@@ -38,11 +38,15 @@ const WATCHED = [
   ['community_videos', 'thumbnail', 'cover'],
   ['community_library', 'thumbnail', 'cover'],
 ];
+// [table, column, kind] of columns holding a JSON list of pictures.
+const WATCHED_LISTS = [
+  ['courses', 'gallery_images_json', 'gallery'],
+];
 const DATA_URL = /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i;
 
 (async () => {
   const db = await mysql.createConnection({
-    host: process.env.DB_HOST, user: process.env.DB_USER,
+    host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 3306), user: process.env.DB_USER,
     password: process.env.DB_PASSWORD, database: process.env.DB_NAME,
   });
   const [present] = await db.query(
@@ -56,6 +60,18 @@ const DATA_URL = /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i;
     const [rows] = await db.query(
       `SELECT id, ${tenantSql} AS tenant_id, \`${column}\` AS value FROM \`${table}\` WHERE \`${column}\` LIKE 'data:image/%'`);
     for (const row of rows) if (DATA_URL.test(String(row.value || ''))) found.push({ table, column, kind, ...row });
+  }
+  // A column holding a JSON list of pictures (4 Dec 2026: one course's gallery was 458 KB of base64 in the admin panel's first answer): each picture of the list
+  // that is inline is stored as a file, the others stay as they are.
+  for (const [table, column, kind] of WATCHED_LISTS) {
+    if (!has.has(`${table}.${column}`) || !has.has(`${table}.id`)) { console.log(`skip ${table}.${column} (not in this database)`); continue; }
+    const tenantSql = has.has(`${table}.tenant_id`) ? 'tenant_id' : "'tenant-default'";
+    const [rows] = await db.query(`SELECT id, ${tenantSql} AS tenant_id, \`${column}\` AS value FROM \`${table}\` WHERE \`${column}\` LIKE '%data:image/%'`);
+    for (const row of rows) {
+      let list = null;
+      try { list = JSON.parse(String(row.value)); } catch { continue; }
+      if (Array.isArray(list) && list.some(item => DATA_URL.test(String(item || '')))) found.push({ table, column, kind, list, ...row });
+    }
   }
 
   console.log(`pictures stored inside rows: ${found.length}`);
@@ -72,10 +88,24 @@ const DATA_URL = /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i;
   fs.writeFileSync(backup, JSON.stringify(found, null, 1), { mode: 0o600 });
   console.log(`old values saved: ${backup}`);
 
+  // A list: its inline pictures become files (dropped with --clear), in their places; `url` is the list as it is written back, `size` the files' bytes.
+  async function storeList(f) {
+    let size = 0;
+    const out = [];
+    for (const item of f.list) {
+      if (!DATA_URL.test(String(item || ''))) { out.push(item); continue; }
+      if (CLEAR) continue;
+      const file = await storeMediaImage({ tenantId: f.tenant_id, dataUrl: item, kind: f.kind });
+      size += file.size;
+      out.push(file.url);
+    }
+    return { url: JSON.stringify(out), size };
+  }
+
   let failed = 0;
   for (const f of found) {
     try {
-      const stored = CLEAR ? { url: '', size: 0 } : await storeMediaImage({ tenantId: f.tenant_id, dataUrl: f.value, kind: f.kind });
+      const stored = f.list ? await storeList(f) : CLEAR ? { url: '', size: 0 } : await storeMediaImage({ tenantId: f.tenant_id, dataUrl: f.value, kind: f.kind });
       const [result] = await db.query(
         `UPDATE \`${f.table}\` SET \`${f.column}\` = ? WHERE id = ? AND \`${f.column}\` = ?`, [stored.url, f.id, f.value]);
       // affectedRows counts matches, not changes, so recount below.
