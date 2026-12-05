@@ -502,13 +502,13 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                         )}
                                       </>
                                     )}
-                                    {isDeskPayment(row) && row.status !== 'refunded' && (correctsPayment(isAdmin, actions.approverRole, row.branchId) || (canAcceptDirectly && isPending)) && (
+                                    {(isDeskPayment(row) || (row.paymentId && row.status === 'paid')) && row.status !== 'refunded' && (correctsPayment(isAdmin, actions.approverRole, row.branchId) || (canAcceptDirectly && isPending)) && (
                                       <button type="button" onClick={() => setCorrecting({ row, mode: 'edit' })}
                                         className="text-indigo-400 hover:text-indigo-600 p-1 rounded-md hover:bg-indigo-50 transition" title="تعديل الدفعة" aria-label="تعديل الدفعة">
                                         <Pencil size={11} />
                                       </button>
                                     )}
-                                    {canAcceptDirectly && (isDeskPayment(row) || row.status === 'paid') && row.status !== 'refunded' ? (
+                                    {canAcceptDirectly && (isDeskPayment(row) || (row.paymentId && row.status === 'paid')) && row.status !== 'refunded' ? (
                                       canDeleteMoney && (
                                         <button type="button" onClick={() => setCorrecting({ row, mode: 'void' })}
                                           className="text-red-400 hover:text-red-600 p-1 rounded-md hover:bg-red-50 transition" title="مسح الدفعة" aria-label="مسح الدفعة">
@@ -749,7 +749,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                   {correcting && (
                     <PaymentCorrectionModal
                       mode={correcting.mode}
-                      payment={{ id: correcting.row.id, amount: Number(correcting.row.amount) || 0, currency: correcting.row.currency,
+                      payment={{ id: correcting.row.paymentId || correcting.row.id, amount: Number(correcting.row.amount) || 0, currency: correcting.row.currency,
                         courseId: correcting.row.type === 'course' ? (correcting.row.courseId || correcting.row.itemId) : undefined,
                         bundleId: correcting.row.type === 'bundle' ? (correcting.row.bundleId || correcting.row.itemId) : undefined,
                         paymentMethod: storedMethodOf(correcting.row), branch: correcting.row.branchId, transactionId: correcting.row.transactionId, note: correcting.row.note,

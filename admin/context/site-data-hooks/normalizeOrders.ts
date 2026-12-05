@@ -54,6 +54,7 @@ export function normalizeOrders(rows: unknown): OrderItem[] {
     discount: Number(row.discount) > 0 ? Number(row.discount) : null,
     discountReason: (row.discountReason ?? row.discount_reason ?? null) as string | null,
     fullPrice: Number(row.fullPrice ?? row.full_price) > 0 ? Number(row.fullPrice ?? row.full_price) : null,
+    paymentId: (row.paymentId ?? row.payment_id ?? null) as string | null,
     note: (row.note ?? row.notes ?? undefined) as string | undefined,
   }));
 }

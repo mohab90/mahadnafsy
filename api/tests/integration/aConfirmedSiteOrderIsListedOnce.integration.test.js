@@ -49,11 +49,15 @@ test('an order confirmed with a transfer is one row of 500 in «مدفوعات �
   const page = await accepted();
   const mine = page.rows.filter(row => Number(row.amount) === 500);
   assert.equal(mine.length, 1, JSON.stringify(page.rows.map(row => [row.id, row.src, row.transaction_id])));
+  const [[paid]] = await pool.query("SELECT id FROM payments WHERE tenant_id=? AND subscriber_id='sub-oo-1' AND status='paid'", [T]);
+  assert.equal(mine[0].payment_id, paid.id, 'the row carries its payment, so «تعديل» and «مسح» correct the money (5 Dec 2026)');
 });
 
 test('an order confirmed before the fix (its number is the payment\'s id) is not listed twice either', { skip }, async () => {
   const [[payment]] = await pool.query("SELECT id FROM payments WHERE tenant_id=? AND subscriber_id='sub-oo-1' LIMIT 1", [T]);
   await pool.query("UPDATE orders SET transaction_id=? WHERE tenant_id=? AND id='ord-oo-1'", [payment.id, T]);
   const page = await accepted();
-  assert.equal(page.rows.filter(row => Number(row.amount) === 500).length, 1);
+  const rows = page.rows.filter(row => Number(row.amount) === 500);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].payment_id, payment.id, 'found by the payment id as its number too');
 });

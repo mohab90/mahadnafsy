@@ -817,6 +817,8 @@ export interface OrderItem {
   discountReason?: string | null;
   /** The whole price of the course, track or certificate the row pays towards (GET /api/admin/orders/page full_price), for the accountant to check. */
   fullPrice?: number | null;
+  /** The payment row the money is: the row itself for a desk payment, the payment a paid site order produced (GET /api/admin/orders/page payment_id). */
+  paymentId?: string | null;
 }
 
 export interface TestimonialItem {

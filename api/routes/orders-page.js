@@ -258,6 +258,17 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     for (const tied of tiedRows) tiedBy.set(String(tied.payment_id), [...(tiedBy.get(String(tied.payment_id)) || []), { id: tied.id, amount: Number(tied.amount) || 0, currency: tied.currency, reference: tied.reference || null, method: tied.method || null, linkedBy: tied.linked_by_name || null, linkedAt: tied.linked_at ? safeIsoString(tied.linked_at) : null }]);
     // The whole price each row is part of, for the accountant to check it against (the owner, 3 Dec 2026). A failure leaves the column empty, never the page.
     const fullPrices = await bookingFullPrices(pool, { tenantId: req.tenantId, rows: tabRows }).catch(error => { logger.warn?.('[orders-page] full price', error?.message); return tabRows.map(() => null); });
+    // A site order that was paid is listed by the order, its payment row stays out of the list: the payment's id goes with it, so «تعديل» and «مسح» correct the money
+    // and not the order (5 Dec 2026, the owner: «الفلوس الداخلة في تاب الإيرادات محتاجين يبقى فيها إمكانية تعديل أو حذف»).
+    const orderKeys = [...new Set(tabRows.filter(row => row.src === 'order' && row.transaction_id).map(row => String(row.transaction_id)))];
+    const [orderPayments] = orderKeys.length
+      ? await pool.query('SELECT id, transaction_id FROM payments WHERE tenant_id = ? AND deleted_at IS NULL AND amount > 0 AND (transaction_id IN (?) OR id IN (?))', [req.tenantId, orderKeys, orderKeys])
+      : [[]];
+    const paymentOfOrder = new Map();
+    for (const payment of orderPayments) {
+      if (payment.transaction_id) paymentOfOrder.set(String(payment.transaction_id), payment.id);
+      paymentOfOrder.set(String(payment.id), payment.id);
+    }
     const rows = tabRows.map((row, index) => {
       const crm = row.src === 'crm';
       return {
@@ -273,6 +284,7 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
         created_at: crm ? paymentMoment(row) : safeIsoString(row.created_at), paid_at: row.paid_at ? safeIsoString(row.paid_at) : null,
         from_account: row.from_account || null, sender_name: row.sender_name || null, proof_url: crm ? (row.proof_url || null) : (proofOf.get(row.id) || null),
         linked_transfer_id: row.linked_transfer_id || null, source: crm ? 'crm' : undefined,
+        payment_id: crm ? row.id : (row.transaction_id && paymentOfOrder.get(String(row.transaction_id))) || null,
         possible_duplicate_of: twins.get(row.id) || null,
         recorded_by_me: crm && mine.has(String(row.id)),
         discount: crm ? (discountOf.get(String(row.id)) ?? null) : null,
