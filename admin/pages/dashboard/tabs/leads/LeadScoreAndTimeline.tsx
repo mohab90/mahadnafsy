@@ -43,7 +43,8 @@ export function getScoreBreakdown(lead: LeadItem) {
 export function ScoreBadge({ score }: { score: number }) {
   const color = score >= 70 ? 'bg-emerald-500' : score >= 40 ? 'bg-amber-500' : 'bg-gray-400';
   return (
-    <span className={`${color} text-white text-[11px] font-bold px-1.5 py-0.5 rounded-full`}>{score}</span>
+    // Named, so the number beside a lead is not read as an age or a count (6 Dec 2026, U6): «تقييم الليد» out of 100 — the contact, the interest and the stage.
+    <span className={`${color} text-white text-[11px] font-bold px-1.5 py-0.5 rounded-full`} title={`تقييم الليد ${score} من 100 — بيزيد مع مرحلة الليد واهتمامه والتواصل، ويقل لما يعدّي وقت من غير تواصل`} aria-label={`تقييم الليد ${score} من 100`}>{score}<span className="sr-only"> من 100</span></span>
   );
 }
 
