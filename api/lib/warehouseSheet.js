@@ -193,7 +193,7 @@ async function matchRows(db, tenantId, rows) {
 }
 
 /** What makes a sheet line the same certificate from one import to the next: the person (name and number) and what the certificate is. */
-const digitsOf = value => String(value ?? '').replace(/D/g, '').replace(/^0+/, '');
+const digitsOf = value => String(value ?? '').replace(/\D/g, '').replace(/^0+/, '');
 const personKey = row => `${nameKey(row.client_name ?? row.clientName)}|${digitsOf(row.phone)}`;
 const certificateKey = row => `${personKey(row)}|${nameKey(row.certificate_type ?? row.certificateType)}|${nameKey(row.course)}`;
 
@@ -217,6 +217,15 @@ async function replaceSheets(conn, tenantId, sheets, matched) {
       const plan = incoming.map(row => ({ row, line: null }));
       for (const item of plan) item.line = take(certificateKey, item.row);
       for (const item of plan) if (!item.line) item.line = take(personKey, item.row);
+      // Else the one line of that name on this sheet, when the sheet has one row of that name: a number or a certificate typed again another way is still the
+      // same person's line (6 Dec 2026: 53 lines came back as new ones, beside the old ones that carried the desk's ties and shipping).
+      const nameOnly = row => nameKey(row.client_name ?? row.clientName);
+      const once = (list, key) => list.filter(entry => nameOnly(entry) === key).length === 1;
+      for (const item of plan) {
+        if (item.line) continue;
+        const key = nameOnly(item.row);
+        if (once(incoming, key) && once(held, key)) item.line = take(nameOnly, item.row);
+      }
       // Out of the way first, so no two lines hold one row number on the way: every held line goes negative, then each takes its row of today; a line no longer
       // on the sheet keeps a negative number of its own.
       const below = Math.min(0, ...held.map(line => Number(line.sheet_row))) - 100000;

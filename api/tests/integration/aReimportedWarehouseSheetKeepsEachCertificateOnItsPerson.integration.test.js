@@ -60,3 +60,17 @@ test('a certificate added in the middle of the sheet is added; the ones below ke
   assert.ok(kept.find(row => row.client_name === 'سارة محمد').sheet_row < 0);
   assert.equal(kept.find(row => row.sheet_row === 3).status, 'SHIPPED');
 });
+
+// 6 Dec 2026, the production import: 53 lines whose number was written another way («+20 101 1110 004») or whose certificate was typed again came back as new
+// lines beside the old ones, which kept the desk's ties and shipping. The number is its digits, and a name the sheet and the table each hold once is the same line.
+test('a number written another way, or a certificate typed again, is still the same line', { skip }, async () => {
+  await pool.query('DELETE FROM warehouse_sheet_certificates WHERE tenant_id = ?', [T]);
+  await importing([line(2, 'نورا ممدوح', '+20 101 1110 004'), line(3, 'ريم عادل', '01011110005', 'تضامن')]);
+  await pool.query("UPDATE warehouse_sheet_certificates SET status = 'SHIPPED', shipping_address = 'المرج' WHERE tenant_id = ? AND client_name = 'نورا ممدوح'", [T]);
+  await pool.query("UPDATE warehouse_sheet_certificates SET shipping_address = 'المعادي' WHERE tenant_id = ? AND client_name = 'ريم عادل'", [T]);
+  await importing([line(2, 'نورا ممدوح', '01011110004'), line(3, 'ريم عادل', '01011110005', 'تضامن 25')]);
+  const after = await rows();
+  assert.equal(after.length, 2, 'nothing was added beside them');
+  assert.deepEqual(after.map(row => [row.client_name, row.status, row.shipping_address]), [['نورا ممدوح', 'SHIPPED', 'المرج'], ['ريم عادل', 'IN_WAREHOUSE', 'المعادي']]);
+  assert.equal(after[1].certificate_type, 'تضامن 25', 'the line reads the sheet as it is now');
+});
