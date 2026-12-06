@@ -19,6 +19,8 @@ export type SheetCert = {
   match: 'MATCHED' | 'AMBIGUOUS' | 'LEAD_ONLY' | 'UNMATCHED'; client: Person | null; candidates: Person[];
   lastChange?: StatusChange | null; lastContact?: LastContact | null;
   wanted?: boolean; wantedBy?: string | null;
+  /** The line of the sheet; at or under 0 the line is no longer on the sheet (lib/warehouseSheet.js keeps it with what the desk did). */
+  sheetRow?: number;
 };
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -69,6 +71,10 @@ export function SheetCertCard({ row, busy, onMove, onLink, onContact, onWhatsApp
           {row.address && <p className="whitespace-pre-line text-[11px] text-gray-500">{row.address}</p>}
         </div>
         <div className="rounded-xl bg-gray-50 p-2 text-[11px] text-gray-500">من شيت المخزن ({row.sheet === 'INTERNATIONAL' ? 'دولي 26' : 'محلي 26'})</div>
+        {row.sheetRow !== undefined && row.sheetRow <= 0 && (
+          // A line the warehouse took off its sheet stays here with what the desk did (it may be on its way); it is said, so it is not read as a second copy.
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-2 text-[11px] font-bold text-amber-800">⚠️ الشهادة دي مبقتش في شيت المخزن — راجعوا مع المخزن</div>
+        )}
         <div className="space-y-1.5">
           <MoveButtons status={row.status} busy={busy} onMove={onMove} />
           {row.status === 'shipped' && (row.governorate || row.shippingAddress) && (
