@@ -449,7 +449,7 @@ router.post('/api/admin/tickets/:id/convert-to-refund', requireAuth, requireAdmi
       tenantId: req.tenantId, subscriberId: ticket.subscriber_id, action: 'ticket_to_refund', actor: actor.name,
       label: `المشكلة «${String(ticket.subject || '').slice(0, 120)}» اتحوّلت لطلب استرداد`,
     }).catch(() => {});
-    res.json({ ok: true, refundId, skipped: Boolean(captured.body.skipped) });
+    res.json({ ok: true, refundId, skipped: Boolean(opened.body.skipped) });
   } catch (e) { logger.error('[cs/convert-to-refund]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
