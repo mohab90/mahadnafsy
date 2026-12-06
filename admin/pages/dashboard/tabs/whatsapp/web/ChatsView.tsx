@@ -66,10 +66,11 @@ export default function ChatsView({ notify, onSent, disabled, embedded, openTarg
     } catch (error) { notify('error', errorText(error)); }
   }, [search, filter, notify]);
 
-  const loadMessages = useCallback(async (jid: string, rematch = false) => {
+  // poll: the open chat asked again on the timer — the server then writes only what changed (unread, a new message's timeline and interest).
+  const loadMessages = useCallback(async (jid: string, rematch = false, poll = false) => {
     try {
       const result = await mysqlAdmin.adminGet<{ messages: Message[]; interest?: Interest | null; leadId?: string | null; subscriberId?: string | null }>(
-        `${API}/messages?jid=${encodeURIComponent(jid)}${rematch ? '&rematch=1' : ''}`);
+        `${API}/messages?jid=${encodeURIComponent(jid)}${rematch ? '&rematch=1' : ''}${poll ? '&poll=1' : ''}`);
       setMessages(current => keepIfSame(current, result.messages));
       if (result.interest !== undefined) setInterest(result.interest);
       // The number matched just now (or since): the header follows at once.
@@ -141,7 +142,7 @@ export default function ChatsView({ notify, onSent, disabled, embedded, openTarg
 
   const activeJid = active?.jid || null;
   useEffect(() => { setInterest(null); setRegistering(null); if (activeJid) void loadMessages(activeJid); }, [activeJid, loadMessages]);
-  useVisibleInterval(() => { if (activeJid) void loadMessages(activeJid); }, 4000, Boolean(activeJid));
+  useVisibleInterval(() => { if (activeJid) void loadMessages(activeJid, false, true); }, 4000, Boolean(activeJid));
 
   useEffect(() => {
     if (messages.length !== lastCount.current) bottom.current?.scrollIntoView({ block: 'end' });

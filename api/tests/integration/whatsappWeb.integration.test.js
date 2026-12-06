@@ -31,7 +31,7 @@ const handler = (method, path) => {
   assert.ok(layer, path);
   return layer.route.stack.at(-1).handle;
 };
-async function call(method, path, { staffId, query = {}, body = {}, all = false } = {}) {
+async function call(method, path, { staffId, query = {}, body = {}, all = false, preview = false } = {}) {
   const res = {
     statusCode: 200, body: null,
     status(code) { this.statusCode = code; return this; },
@@ -40,6 +40,7 @@ async function call(method, path, { staffId, query = {}, body = {}, all = false 
   await handler(method, path)({
     params: {}, body, query, headers: {}, tenantId: TENANT, user: { uid: staffId },
     staffRecord: all ? null : { id: staffId, role: 'sales' }, isSuperAdmin: all, ip: '127.0.0.1', get: () => undefined,
+    ...(preview ? { isPreview: true } : {}),
   }, res);
   return res;
 }
@@ -78,6 +79,14 @@ test('a message reported twice is stored once, and counts as unread until the ch
   assert.equal(body.chats[0].name, 'Mona');
 });
 
+// 6 Dec 2026 review (S9): the owner looking through a rep's screen must not read the rep's messages for them.
+test('the owner looking through the rep\'s screen leaves the rep\'s new messages new', { skip }, async () => {
+  const seen = await call('get', '/api/staff/whatsapp-web/messages', { staffId: 'wa-rep-1', query: { jid: LEAD_JID }, preview: true });
+  assert.equal(seen.statusCode, 200, JSON.stringify(seen.body));
+  assert.equal(seen.body.messages.length, 2);
+  assert.equal((await call('get', '/api/staff/whatsapp-web/chats', { staffId: 'wa-rep-1' })).body.chats[0].unread, 2);
+});
+
 test('opening the chat reads it and matches the number to the lead, however it was spelled', { skip }, async () => {
   const { body } = await call('get', '/api/staff/whatsapp-web/messages', { staffId: 'wa-rep-1', query: { jid: LEAD_JID } });
   assert.deepEqual(body.messages.map(m => m.body), ['عايزة أعرف سعر الكورس', 'لو سمحت']);
@@ -86,6 +95,10 @@ test('opening the chat reads it and matches the number to the lead, however it w
   assert.equal(chats.length, 1, 'searchable by the lead\'s CRM name');
   assert.equal(chats[0].unread, 0);
   assert.equal(chats[0].crmName, 'منى');
+  // 6 Dec 2026 review (P3): the screen asks again every four seconds; with nothing new since, the poll reads and writes nothing more.
+  const quiet = await call('get', '/api/staff/whatsapp-web/messages', { staffId: 'wa-rep-1', query: { jid: LEAD_JID, poll: '1' } });
+  assert.equal(quiet.body.messages.length, 2);
+  assert.equal('interest' in quiet.body, false, 'no interest recomputed on a quiet poll');
 });
 
 test('a send from the tab is the rep\'s, counted, and on the lead\'s timeline once — even when the phone echoes it first', { skip }, async () => {

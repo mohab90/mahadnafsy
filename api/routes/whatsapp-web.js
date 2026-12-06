@@ -18,6 +18,8 @@ const { cairoToday, addDaysToDateOnly, cairoDayStartUtc } = require('../lib/date
 
 const guard = [requireAuth, requireAdminOrStaff, requireChannel('whatsapp')];
 const me = req => req.staffRecord?.id || req.user?.uid;
+// A poll whose newest message is older than this has nothing new to put on the timeline (the screen polls every 4 seconds).
+const POLL_FRESH_MS = 15000;
 const tenant = req => req.tenantId;
 
 function fail(res, error, where) {
@@ -104,13 +106,24 @@ router.get('/api/staff/whatsapp-web/messages', ...guard, async (req, res) => {
       `SELECT id, wa_id AS waId, from_me AS fromMe, sent_by_system AS sentBySystem, body, kind, status, sent_at AS sentAt
          FROM wa_web_messages WHERE tenant_id=? AND staff_id=? AND jid=?${older}
         ORDER BY sent_at DESC, id DESC LIMIT 80`, params);
-    // Opening a chat reads it, and is when its number is matched to the CRM.
-    await pool.query('UPDATE wa_web_chats SET unread=0 WHERE tenant_id=? AND staff_id=? AND jid=?', [tenant(req), me(req), jid]);
+    // The open chat is asked again every few seconds (poll=1). Each ask used to write three times — unread, the timeline backfill, the interest —
+    // about 27,000 writes an hour for ten reps (6 Dec 2026 review, P3). A poll now writes only what changed: unread when there is some, and the
+    // backfill and interest only when a message came in since the last poll. The owner looking through a rep's screen writes nothing (S9): the
+    // rep's new messages stay new for the rep.
+    const poll = req.query.poll === '1';
+    const watching = req.isPreview === true;
+    const newest = rows[0]?.sentAt ? new Date(rows[0].sentAt).getTime() : 0;
+    const quiet = poll && !(newest > Date.now() - POLL_FRESH_MS);
+    if (!watching) {
+      // Opening a chat reads it.
+      await pool.query('UPDATE wa_web_chats SET unread=0 WHERE tenant_id=? AND staff_id=? AND jid=? AND unread<>0', [tenant(req), me(req), jid]);
+    }
     const { matchChat, refreshInterest, backfillChatToCrm } = require('../lib/whatsappWebStore');
-    const match = await matchChat(tenant(req), me(req), jid, { fresh: req.query.rematch === '1' });
+    // Opening is when its number is matched to the CRM (a poll reads the match already made).
+    const match = await matchChat(tenant(req), me(req), jid, { fresh: req.query.rematch === '1' && !watching });
     // Whatever was said before this number was matched joins the customer's timeline now (idempotent).
-    if (!before) await backfillChatToCrm(tenant(req), me(req), jid, match).catch(error => logger.warn('[wa-web timeline backfill]', error.message));
-    const interest = before ? undefined : await refreshInterest(tenant(req), me(req), jid);
+    if (!before && !quiet && !watching) await backfillChatToCrm(tenant(req), me(req), jid, match).catch(error => logger.warn('[wa-web timeline backfill]', error.message));
+    const interest = before || quiet || watching ? undefined : await refreshInterest(tenant(req), me(req), jid);
     res.json({
       messages: rows.reverse().map(r => ({ ...r, fromMe: Boolean(r.fromMe), sentBySystem: Boolean(r.sentBySystem) })),
       ...match,
