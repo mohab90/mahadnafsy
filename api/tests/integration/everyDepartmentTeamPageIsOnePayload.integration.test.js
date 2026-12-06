@@ -52,6 +52,8 @@ before(async () => {
   await pool.query("INSERT INTO daqqi_rounds (id, tenant_id, code, course_id, instructor_name, reception_id, reception_name, day_of_week, start_date, time_slot, status, current_lecture, held_weeks_json, branch) VALUES ('th-r1', ?, 'TH1', 'th-c', 'محاضر', 'th-rec', 'ريسبشن', 'SAT', '2026-10-31', 'MORNING', 'ACTIVE', 1, '[\"2026-11-07\"]', 'DAQQI')", [T]);
   await pool.query("INSERT INTO daqqi_attendees (tenant_id, round_id, subscriber_id, name, phone, booked_at) VALUES (?, 'th-r1', 'th-dsub', 'عميل دقي', '0100', '2026-10-30 10:00:00')", [T]);
   await pool.query("INSERT INTO daqqi_attendance_events (id, tenant_id, round_id, subscriber_id, session_number, status, source, marked_at) VALUES ('th-ev1', ?, 'th-r1', 'th-dsub', 2, 'PRESENT', 'MANUAL', '2026-11-10 12:00:00')", [T]);
+  // someone marked present who is not on the round's list: not one of the expected, so not counted as came (L4: «نسبة الحضور 800%»)
+  await pool.query("INSERT INTO daqqi_attendance_events (id, tenant_id, round_id, subscriber_id, session_number, status, source, marked_at) VALUES ('th-ev2', ?, 'th-r1', 'th-stranger', 2, 'PRESENT', 'MANUAL', '2026-11-10 12:05:00')", [T]);
   // HR: attendance in the period
   await pool.query("INSERT INTO attendance_logs (id, tenant_id, staff_id, branch, date, status, late_minutes, deduction_days) VALUES ('th-a1', ?, 'th-s1', 'ONLINE_EGYPT', '2026-11-10', 'PRESENT', 0, 0), ('th-a2', ?, 'th-s1', 'ONLINE_EGYPT', '2026-11-11', 'LATE', 25, 0.25), ('th-a3', ?, 'th-s2', 'ONLINE_EGYPT', '2026-11-11', 'ABSENT', 0, 1)", [T, T, T]);
 });
@@ -113,9 +115,10 @@ test('Dokki: the rounds, the lectures they held in the period, the attendance an
   const dokki = await hub.buildTeamHub('daqqi', { tenantId: T, ...RANGE });
   const card = key => dokki.kpis.find(item => item.key === key);
   assert.equal(card('rounds').value, 1);
-  assert.equal(card('held').value, 0, 'no Saturday between the 10th and the 12th');
+  assert.equal(card('held').value, 1, 'no Saturday between the 10th and the 12th, but the attendance of a lecture was taken on the 10th');
+  assert.equal(card('attendance').value, 100, 'one client of the round, one lecture, one mark; the one not on the list is not counted');
   const reception = dokki.rows.find(row => row.id === 'th-rec');
-  assert.deepEqual([reception.rounds, reception.lecturesHeld], [1, 0]);
+  assert.deepEqual([reception.rounds, reception.lecturesHeld], [1, 1]);
   const wide = await hub.buildTeamHub('daqqi', { tenantId: T, from: '2026-11-01', to: '2026-11-12', today: '2026-11-12' });
   assert.equal(wide.kpis.find(item => item.key === 'held').value, 1, 'the Saturday of the 7th');
   assert.equal(wide.kpis.find(item => item.key === 'attendance').value, 100, 'one client, one lecture, one mark');

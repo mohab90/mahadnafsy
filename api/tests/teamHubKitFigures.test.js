@@ -53,6 +53,9 @@ test('a running round held the lectures between the two days; one not started he
   assert.equal(heldInPeriod(round, '2026-11-01', '2026-11-21'), 3);
   assert.equal(heldInPeriod({ ...round, start_date: '2026-12-05' }, '2026-11-01', '2026-11-30'), 0);
   assert.equal(heldInPeriod({ ...round, status: 'FINISHED', current_lecture: 21 }, '2026-11-01', '2026-11-30', 4), 4);
+  // attendance taken for more sessions than the weeks ticked held: the sessions count (L4)
+  assert.equal(heldInPeriod(round, '2026-11-15', '2026-11-21', 3), 3);
+  assert.equal(heldInPeriod(round, '2026-11-01', '2026-11-21', 1), 3);
 });
 
 test('the marketing spend is the MARKETING category and any category of the institute\'s list named for marketing or ads', () => {

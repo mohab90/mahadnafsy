@@ -16,13 +16,18 @@ const { num, pct, previousRange, rank, kpi, daySeries, alertIf } = require('./te
 
 const ymd = value => (value instanceof Date ? value.toISOString().slice(0, 10) : String(value || '').slice(0, 10));
 
-/** The lectures a round held between from and to (Cairo days): what it had held by `to` less what it had held the day before `from`. A finished round counts the sessions marked in the period. */
+/**
+ * The lectures a round held between from and to (Cairo days): what it had held by `to` less what it had held the day before `from` — and never fewer than the
+ * sessions whose attendance was taken in the period: reception takes the attendance and seldom ticks the week held, so the page said «محاضرات اتعملت 1» in a week of
+ * twenty rounds and «نسبة الحضور 800%» (6 Dec 2026, L4). A finished round counts the sessions marked in the period.
+ */
 function heldInPeriod(round, from, to, markedSessions = 0) {
   const status = String(round.status || '').toUpperCase();
   if (status === 'FINISHED' || status === 'CANCELLED') return markedSessions;
   const start = ymd(round.start_date);
-  if (!start || start > to) return 0;
-  return Math.max(0, roundHeldLectures(round, to) - (start <= addDaysToDateOnly(from, -1) ? roundHeldLectures(round, addDaysToDateOnly(from, -1)) : 0));
+  if (!start || start > to) return markedSessions;
+  const scheduled = Math.max(0, roundHeldLectures(round, to) - (start <= addDaysToDateOnly(from, -1) ? roundHeldLectures(round, addDaysToDateOnly(from, -1)) : 0));
+  return Math.max(scheduled, markedSessions);
 }
 
 async function roundFigures(db, { tenantId, branch, from, to }) {
@@ -41,8 +46,12 @@ async function roundFigures(db, { tenantId, branch, from, to }) {
       `SELECT a.round_id, COUNT(*) AS n FROM daqqi_attendees a JOIN subscribers s ON s.id = a.subscriber_id AND s.tenant_id = a.tenant_id AND s.deleted_at IS NULL
         WHERE a.tenant_id = ? AND a.round_id IN (${marks}) GROUP BY a.round_id`, [tenantId, ...ids]),
     db.query(
-      `SELECT round_id, COUNT(DISTINCT subscriber_id, session_number) AS came, COUNT(DISTINCT session_number) AS sessions
-         FROM daqqi_attendance_events WHERE tenant_id = ? AND round_id IN (${marks}) AND status = 'PRESENT' AND marked_at >= ? AND marked_at < ? GROUP BY round_id`,
+      // the sessions with anyone marked present, and of the round's own clients (the ones the expectation counts) who came to which: the rate stays within 100%
+      `SELECT e.round_id, COUNT(DISTINCT CASE WHEN a.subscriber_id IS NOT NULL THEN CONCAT(e.subscriber_id, '#', e.session_number) END) AS came, COUNT(DISTINCT e.session_number) AS sessions
+         FROM daqqi_attendance_events e
+         LEFT JOIN daqqi_attendees a ON a.tenant_id = e.tenant_id AND a.round_id = e.round_id AND a.subscriber_id = e.subscriber_id
+              AND EXISTS (SELECT 1 FROM subscribers s WHERE s.id = a.subscriber_id AND s.tenant_id = a.tenant_id AND s.deleted_at IS NULL)
+        WHERE e.tenant_id = ? AND e.round_id IN (${marks}) AND e.status = 'PRESENT' AND e.marked_at >= ? AND e.marked_at < ? GROUP BY e.round_id`,
       [tenantId, ...ids, startUtc, endUtc]),
     // The course money the round's clients paid in the period (a certificate is the branch's own money, counted on the reports page).
     db.query(
@@ -126,7 +135,7 @@ async function branchHub({ tenantId, from, to, today, branch = 'DAQQI' }) {
       { key: 'rounds', title: 'الروندات: المحاضرات اللي اتعملت في الفترة', format: 'int', rows: [...all].sort((a, c) => c.held - a.held || c.collectedEgp - a.collectedEgp).slice(0, 12)
         .map(round => ({ label: `${round.code} — ${round.course}`, value: round.held, sub: `· حضور ${round.attendance ?? '—'}% · ${round.clients} عميل · ${round.collectedEgp.toLocaleString('en-US')} ج` })) },
     ],
-    note: `«محاضرات اتعملت» من مواعيد الروند وتأجيلاته (الروند المنتهي: الجلسات اللي اتسجل فيها حضور). نسبة الحضور = الحضور المتسجل ÷ (عملاء الروند × المحاضرات اللي اتعملت). روندات الموظف = الروندات اللي هو الريسبشن بتاعها. المكالمات والواتساب من «سجل التواصل».`,
+    note: `«محاضرات اتعملت» من مواعيد الروند وتأجيلاته، أو الجلسات اللي اتسجل فيها حضور في الفترة لو أكتر. نسبة الحضور = الحضور المتسجل ÷ (عملاء الروند × المحاضرات اللي اتعملت). روندات الموظف = الروندات اللي هو الريسبشن بتاعها. المكالمات والواتساب من «سجل التواصل».`,
     previous,
   };
 }
