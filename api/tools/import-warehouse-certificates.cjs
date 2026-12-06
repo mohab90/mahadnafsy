@@ -39,7 +39,10 @@ const csv = rows => `﻿${rows.map(row => row.map(cell => `"${String(cell ?? '')
 
 async function readSheet(sheet) {
   if (FILES[sheet]) return fs.readFileSync(FILES[sheet], 'utf8');
-  const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(SHEET_ID)}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(SHEETS[sheet].title)}`;
+  // by the tab's gid when the sheet is ours (the by-name read answered with another tab, 6 Dec 2026), by its name on another sheet
+  const url = SHEETS[sheet].gid && SHEET_ID === DEFAULT_SHEET_ID
+    ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(SHEET_ID)}/export?format=csv&gid=${SHEETS[sheet].gid}`
+    : `https://docs.google.com/spreadsheets/d/${encodeURIComponent(SHEET_ID)}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(SHEETS[sheet].title)}`;
   const res = await fetch(url, { redirect: 'follow' });
   const text = await res.text();
   if (!res.ok || /^\s*</.test(text)) throw new Error(`could not read «${SHEETS[sheet].title}» from Google (HTTP ${res.status}); download it as CSV and pass --intl= / --local=`);

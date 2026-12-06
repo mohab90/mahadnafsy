@@ -19,8 +19,9 @@ const { normalizeArabicName } = require('./linkSiteAccounts');
 const { DEFAULT_TENANT_ID } = require('./leadMatching');
 
 const SHEETS = {
-  INTERNATIONAL: { title: 'دولي 26' },
-  LOCAL: { title: 'محلي 26' },
+  // gid: the tab's own number in the sheet's link — Google's by-name read answered with another tab (6 Dec 2026)
+  INTERNATIONAL: { title: 'دولي 26', gid: '2083429535' },
+  LOCAL: { title: 'محلي 26', gid: '1214583320' },
 };
 
 /** RFC 4180 CSV (Google's export): quoted cells may hold commas, quotes and line breaks. */
@@ -191,31 +192,54 @@ async function matchRows(db, tenantId, rows) {
   return out;
 }
 
+/** What makes a sheet line the same certificate from one import to the next: the person (name and number) and what the certificate is. */
+const digitsOf = value => String(value ?? '').replace(/D/g, '').replace(/^0+/, '');
+const personKey = row => `${nameKey(row.client_name ?? row.clientName)}|${digitsOf(row.phone)}`;
+const certificateKey = row => `${personKey(row)}|${nameKey(row.certificate_type ?? row.certificateType)}|${nameKey(row.course)}`;
+
 /**
- * Writes these (matched) rows of the given sheets, in one transaction: a line already imported is updated in place, a new one is added. What the desk did to a
+ * Writes these (matched) rows of the given sheets, in one transaction: a certificate already imported is updated in place, a new one is added. What the desk did to a
  * certificate stays: its status and shipping (29 Nov 2026, the buttons), and a client tied to it by hand (linked_by) — the import then leaves its link alone.
  * A line no longer on the sheet is kept: it may already be on its way to the client. `conn` must be a connection, not the pool.
+ *
+ * A line is the same certificate by WHO and WHAT, not by its row number (6 Dec 2026): the warehouse adds certificates in the middle of the sheet, and keyed by the row
+ * an import wrote the next person onto a line that already carried the previous one's status and shipping. Each imported line is found by its person and certificate
+ * (else its person alone, once), moved to its row on the sheet today, and only what is found nowhere is added.
  */
 async function replaceSheets(conn, tenantId, sheets, matched) {
   await conn.beginTransaction();
   try {
-    for (const row of matched) {
-      if (!sheets.includes(row.sheet)) continue;
-      const { match } = row;
-      await conn.query(
-        `INSERT INTO warehouse_sheet_certificates
-           (tenant_id, sheet, sheet_row, entry_date, client_name, course, certificate_type, phone, address, notes, match_status, match_by, subscriber_id, lead_id, candidate_ids)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-           entry_date = VALUES(entry_date), client_name = VALUES(client_name), course = VALUES(course), certificate_type = VALUES(certificate_type),
-           phone = VALUES(phone), address = VALUES(address), notes = VALUES(notes), imported_at = CURRENT_TIMESTAMP,
-           match_status = IF(linked_by IS NULL, VALUES(match_status), match_status),
-           match_by = IF(linked_by IS NULL, VALUES(match_by), match_by),
-           subscriber_id = IF(linked_by IS NULL, VALUES(subscriber_id), subscriber_id),
-           lead_id = IF(linked_by IS NULL, VALUES(lead_id), lead_id),
-           candidate_ids = IF(linked_by IS NULL, VALUES(candidate_ids), candidate_ids)`,
-        [tenantId, row.sheet, row.sheetRow, row.entryDate, row.clientName, row.course || null, row.certificateType || null, row.phone || null, row.address || null,
-          row.notes || null, match.status, match.by, match.subscriberId, match.leadId, match.candidates.length ? JSON.stringify(match.candidates) : null]);
+    for (const sheet of sheets) {
+      const incoming = matched.filter(row => row.sheet === sheet);
+      const [held] = await conn.query('SELECT id, sheet_row, client_name, phone, certificate_type, course FROM warehouse_sheet_certificates WHERE tenant_id = ? AND sheet = ? FOR UPDATE', [tenantId, sheet]);
+      const claimed = new Set();
+      const take = (keyOf, row) => { const want = keyOf(row); const hit = held.find(line => !claimed.has(line.id) && keyOf(line) === want); if (hit) claimed.add(hit.id); return hit; };
+      const plan = incoming.map(row => ({ row, line: null }));
+      for (const item of plan) item.line = take(certificateKey, item.row);
+      for (const item of plan) if (!item.line) item.line = take(personKey, item.row);
+      // Out of the way first, so no two lines hold one row number on the way: every held line goes negative, then each takes its row of today; a line no longer
+      // on the sheet keeps a negative number of its own.
+      const below = Math.min(0, ...held.map(line => Number(line.sheet_row))) - 100000;
+      await conn.query('UPDATE warehouse_sheet_certificates SET sheet_row = ? - sheet_row WHERE tenant_id = ? AND sheet = ? AND sheet_row > 0', [below, tenantId, sheet]);
+      for (const { row, line } of plan) {
+        const { match } = row;
+        const data = [row.entryDate, row.clientName, row.course || null, row.certificateType || null, row.phone || null, row.address || null, row.notes || null];
+        if (line) {
+          await conn.query(
+            `UPDATE warehouse_sheet_certificates SET sheet_row = ?, entry_date = ?, client_name = ?, course = ?, certificate_type = ?, phone = ?, address = ?, notes = ?,
+               imported_at = CURRENT_TIMESTAMP,
+               match_status = IF(linked_by IS NULL, ?, match_status), match_by = IF(linked_by IS NULL, ?, match_by),
+               subscriber_id = IF(linked_by IS NULL, ?, subscriber_id), lead_id = IF(linked_by IS NULL, ?, lead_id), candidate_ids = IF(linked_by IS NULL, ?, candidate_ids)
+             WHERE id = ? AND tenant_id = ?`,
+            [row.sheetRow, ...data, match.status, match.by, match.subscriberId, match.leadId, match.candidates.length ? JSON.stringify(match.candidates) : null, line.id, tenantId]);
+        } else {
+          await conn.query(
+            `INSERT INTO warehouse_sheet_certificates
+               (tenant_id, sheet, sheet_row, entry_date, client_name, course, certificate_type, phone, address, notes, match_status, match_by, subscriber_id, lead_id, candidate_ids)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [tenantId, sheet, row.sheetRow, ...data, match.status, match.by, match.subscriberId, match.leadId, match.candidates.length ? JSON.stringify(match.candidates) : null]);
+        }
+      }
     }
     await conn.commit();
   } catch (error) {

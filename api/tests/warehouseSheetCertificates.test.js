@@ -89,9 +89,10 @@ test('29 Nov 2026: the sheet certificates sit in the external certificates tabs 
 
 test('a re-import keeps what the desk did: the status, the shipping and a client tied by hand', () => {
   const lib = read('api/lib/warehouseSheet.js');
-  assert.match(lib, /ON DUPLICATE KEY UPDATE/);
+  // a line is found by its person and certificate, not its row (6 Dec 2026: the behaviour is in aReimportedWarehouseSheetKeepsEachCertificateOnItsPerson.integration)
+  assert.ok(lib.includes('UPDATE warehouse_sheet_certificates SET sheet_row = ?, entry_date'));
   assert.equal(/DELETE FROM warehouse_sheet_certificates/.test(lib), false, 'nothing is deleted');
-  for (const column of ['match_status', 'subscriber_id', 'candidate_ids']) assert.match(lib, new RegExp(column + ' = IF\\(linked_by IS NULL, VALUES\\(' + column + '\\), ' + column + '\\)'), column);
+  for (const column of ['match_status', 'subscriber_id', 'candidate_ids']) assert.ok(lib.includes(`${column} = IF(linked_by IS NULL, ?, ${column})`), column);
   assert.equal(/status = VALUES\(status\)/.test(lib), false, 'the status is never overwritten');
 });
 
