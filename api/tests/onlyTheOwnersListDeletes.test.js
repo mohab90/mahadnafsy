@@ -141,8 +141,10 @@ function fakeDb({ staff, saved = null, callerRole = 'manager' }) {
     async query(sql, params) {
       if (/FROM tenant_settings/.test(sql)) return [saved ? [{ config_json: JSON.stringify(saved) }] : []];
       if (/FROM site_config/.test(sql)) return [[]];
+      // lib/authTenant.js: tying a row to its sign-in, and the rows tied to a sign-in that no longer exists (none here).
+      if (/^UPDATE staff SET user_id/.test(sql) || /LEFT JOIN users/.test(sql)) return [[]];
       if (/LOWER\(TRIM\(email\)\)/.test(sql)) {
-        const row = staff.find(item => item.email === params[1]);
+        const row = staff.find(item => item.email === params[params.length - 1]);
         return [[row ? { id: row.id, role: callerRole, tenant_id: params[0] } : undefined]];
       }
       if (/FROM staff/.test(sql)) return [staff.map(({ id, name }) => ({ id, name }))];

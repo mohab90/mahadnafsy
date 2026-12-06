@@ -30,14 +30,48 @@ async function findActiveStaff(req, email, { includePermissions = false, query }
   const fields = includePermissions
     ? 'id, role, data_scope, permissions_json, tenant_id'
     : 'id, role, data_scope, tenant_id';
-  const [[staff]] = await query(
-    `SELECT ${fields} FROM staff
-     WHERE tenant_id = ?
-       AND LOWER(TRIM(email)) COLLATE utf8mb4_unicode_ci = ?
-       AND is_active = 1
-     LIMIT 1`,
-    [tenantId, String(email).toLowerCase().trim()],
-  );
+  // The employee is the row tied to this sign-in (staff.user_id = the token's users.id, migration 474). A row is found by its email only while it is tied
+  // to no sign-in or to this one, so editing a row's email to someone else's never makes it answer for their sign-in (A4, 6 Dec 2026). A row found by its
+  // email and tied to nothing is tied to this sign-in on the way.
+  const uid = String(req.user?.uid || '').trim();
+  const [[staff]] = uid
+    ? await query(
+      `SELECT ${fields}, user_id FROM staff
+       WHERE tenant_id = ?
+         AND (user_id = ? OR (LOWER(TRIM(email)) COLLATE utf8mb4_unicode_ci = ? AND user_id IS NULL))
+         AND is_active = 1
+       ORDER BY user_id IS NULL
+       LIMIT 1`,
+      [tenantId, uid, String(email).toLowerCase().trim()],
+    )
+    : await query(
+      `SELECT ${fields}, user_id FROM staff
+       WHERE tenant_id = ?
+         AND LOWER(TRIM(email)) COLLATE utf8mb4_unicode_ci = ?
+         AND is_active = 1
+       LIMIT 1`,
+      [tenantId, String(email).toLowerCase().trim()],
+    );
+  // A row tied to a sign-in that no longer exists is no one's: it answers for its email again, and is tied to this sign-in.
+  if (!staff && uid) {
+    const [[orphan]] = await query(
+      `SELECT ${fields.split(', ').map(column => `s.${column}`).join(', ')}, s.user_id FROM staff s
+         LEFT JOIN users u ON u.id = s.user_id AND u.tenant_id = s.tenant_id
+        WHERE s.tenant_id = ? AND LOWER(TRIM(s.email)) COLLATE utf8mb4_unicode_ci = ? AND s.is_active = 1 AND u.id IS NULL
+        LIMIT 1`,
+      [tenantId, String(email).toLowerCase().trim()],
+    );
+    if (orphan) {
+      await query('UPDATE staff SET user_id = ? WHERE id = ? AND tenant_id = ?', [uid, orphan.id, tenantId]).catch(() => {});
+      orphan.user_id = uid;
+      await attachBranchTeam(query, tenantId, orphan);
+      return orphan;
+    }
+  }
+  if (staff && uid && !staff.user_id) {
+    await query('UPDATE staff SET user_id = ? WHERE id = ? AND tenant_id = ? AND user_id IS NULL', [uid, staff.id, tenantId]).catch(() => {});
+    staff.user_id = uid;
+  }
   if (staff) await attachBranchTeam(query, tenantId, staff);
   return staff || null;
 }
