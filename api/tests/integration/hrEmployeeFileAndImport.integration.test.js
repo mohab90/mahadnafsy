@@ -68,7 +68,8 @@ test('nobody edits their own compensation or access, an employee is switched off
   assert.equal(Number((await emp()).is_active), 1);
   assert.equal((await edit('st-ef-emp', { commission_rate: 150 })).statusCode, 400, 'above 100 percent');
   assert.equal((await edit('st-ef-emp', { commission_rate: -1 })).statusCode, 400);
-  assert.equal((await edit('st-ef-emp', { email: 'not-an-email' })).statusCode, 400);
+  assert.equal((await edit('st-ef-emp', { email: 'not-an-email' }, true)).statusCode, 400);
+  assert.equal((await edit('st-ef-emp', { email: 'taken-by-hr@example.test' })).statusCode, 403, 'HR does not move a sign-in email (6 Dec 2026)');
   assert.equal((await edit('st-ef-nobody', { notes: 'x' })).statusCode, 404);
   assert.equal(Number((await emp()).commission_rate), 5, 'nothing changed');
 });
@@ -89,7 +90,7 @@ test('the permission grid and data scope are a super administrator\'s: refused l
 
 test('changing the email moves the sign-in with it, ends the old sessions and leaves an audit event', { skip }, async () => {
   const before = (await pool.query("SELECT session_version FROM users WHERE id='us-ef-1'"))[0][0];
-  const moved = await edit('st-ef-emp', { email: 'New-EF@Example.test' });
+  const moved = await edit('st-ef-emp', { email: 'New-EF@Example.test' }, true);
   assert.equal(moved.statusCode, 200, JSON.stringify(moved.body));
   assert.equal((await emp()).email, 'new-ef@example.test', 'lower-cased');
   assert.ok(before, 'the sign-in row exists');
