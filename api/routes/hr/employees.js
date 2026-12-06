@@ -243,6 +243,12 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
     if (req.isSuperAdmin && req.body.role !== undefined) allowed.push('role');
     const updates = {};
     for (const k of allowed) { if (req.body[k] !== undefined) updates[k] = req.body[k] ?? null; }
+    // The email is the account's sign-in and where its password reset goes: changing it hands the account to whoever owns the new address. Only the administration does
+    // it (code review, 6 Dec 2026: HR could move the administration's own email).
+    if (updates.email !== undefined && String(updates.email || '').trim().toLowerCase() !== String(current.email || '').trim().toLowerCase() && !req.isSuperAdmin) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(403).json({ error: 'تغيير إيميل الدخول للإدارة بس', code: 'EMAIL_CHANGE_ADMIN_ONLY' });
+    }
 
     // Access control fields. The staff-profile page has shown a full permission
     // grid and a data-scope picker for a while, but neither was in `allowed`, so

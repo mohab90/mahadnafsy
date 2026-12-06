@@ -70,3 +70,26 @@ test('the administration gives an employee the job from the HR page, and takes i
     assert.equal(row.role, role.toUpperCase());
   }
 });
+
+// 6 Dec 2026, live QA: «موظف التحصيل غلط.» — the job could not be made a client's collection officer; only COLLECTION was accepted there.
+test('a client is handed to the job as its collection officer', { skip }, async () => {
+  const res = await app.call('PUT', '/api/admin/subscribers/sub-sc-0003/assign-collection', { session: admin, body: { collectionId: 'st-sc-both' } });
+  assert.equal(res.status, 200, res.text);
+  const [[row]] = await pool.query('SELECT assigned_cs_id FROM subscribers WHERE id = ?', ['sub-sc-0003']);
+  assert.equal(row.assigned_cs_id, 'st-sc-both');
+  const refused = await app.call('PUT', '/api/admin/subscribers/sub-sc-0003/assign-collection', { session: admin, body: { collectionId: 'st-sc-other' } });
+  assert.equal(refused.status, 400, 'a plain sales rep is still not a collection officer');
+});
+
+// 6 Dec 2026, code review: HR could change any account's sign-in email — the administration's included — and so take the account over through a password reset.
+test('only the administration changes an employee\'s sign-in email', { skip }, async () => {
+  const hr = await signInStaff(pool, app, { tenantId: T, id: 'st-sc-hr', role: 'HR', name: 'موارد بشرية', permissions: ['manage_hr', 'view_hr'] });
+  const taken = await app.call('PUT', '/api/admin/hr/employees/st-sc-admin', { session: hr, body: { email: 'someone-else@example.test' } });
+  assert.equal(taken.status, 403, taken.text);
+  const [[kept]] = await pool.query('SELECT email FROM staff WHERE id = ?', ['st-sc-admin']);
+  assert.equal(kept.email, 'st-sc-admin@example.test');
+  const notes = await app.call('PUT', '/api/admin/hr/employees/st-sc-other', { session: hr, body: { notes: 'ملاحظة', email: 'ST-SC-OTHER@example.test' } });
+  assert.equal(notes.status, 200, `the same email in another case is no change: ${notes.text}`);
+  const moved = await app.call('PUT', '/api/admin/hr/employees/st-sc-other', { session: admin, body: { email: 'st-sc-other2@example.test' } });
+  assert.equal(moved.status, 200, moved.text);
+});

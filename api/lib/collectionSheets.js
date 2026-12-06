@@ -237,7 +237,7 @@ async function importCollectionRows({ tenantId, staff = null, kind = 'old_local'
 
 async function officerById(db, tenantId, staffId) {
   const [[staff]] = await db.query(
-    `SELECT id, name FROM staff WHERE id=? AND tenant_id=? AND UPPER(role)='COLLECTION'
+    `SELECT id, name FROM staff WHERE id=? AND tenant_id=? AND UPPER(role) IN ('COLLECTION','SALES_COLLECTION')
         AND is_active=1 AND deleted_at IS NULL LIMIT 1`, [staffId, tenantId]);
   return staff || null;
 }

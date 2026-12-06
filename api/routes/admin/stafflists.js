@@ -1019,7 +1019,7 @@ router.put('/api/admin/subscribers/:id/assign-collection', requireAuth, requireA
     if (!row) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Subscriber not found' }); }
     let collection = null;
     if (collectionId) {
-      [[collection]] = await conn.query("SELECT id,name FROM staff WHERE id=? AND tenant_id=? AND UPPER(role)='COLLECTION' AND is_active=1 LIMIT 1", [collectionId, req.tenantId]);
+      [[collection]] = await conn.query("SELECT id,name FROM staff WHERE id=? AND tenant_id=? AND UPPER(role) IN ('COLLECTION','SALES_COLLECTION') AND is_active=1 LIMIT 1", [collectionId, req.tenantId]);
       if (!collection) { await conn.rollback(); conn.release(); conn = null; return res.status(400).json({ error: 'Invalid collection staff' }); }
     }
     const crm = tryJson(row.crm_json, {});
@@ -1045,7 +1045,7 @@ router.post('/api/admin/bulk-assign-collection', requireAuth, requireAdminOrStaf
     conn = await pool.getConnection(); await conn.beginTransaction();
     // Get all active collection staff
     const [csRows] = await conn.query(
-      "SELECT id, name FROM staff WHERE tenant_id=? AND UPPER(role)='COLLECTION' AND is_active=1 ORDER BY name FOR UPDATE", [req.tenantId]
+      "SELECT id, name FROM staff WHERE tenant_id=? AND UPPER(role) IN ('COLLECTION','SALES_COLLECTION') AND is_active=1 ORDER BY name FOR UPDATE", [req.tenantId]
     );
     if (csRows.length === 0) { await conn.rollback(); conn.release(); conn = null; return res.status(400).json({ error: 'لا يوجد موظفو تحصيل نشطون' }); }
 

@@ -131,7 +131,7 @@ router.post('/api/admin/leads/assign-collection', requireAuth, requireAdminOrSta
   const conn = await pool.getConnection();
   try {
     const [[officer]] = await conn.query(
-      `SELECT id, name FROM staff WHERE tenant_id=? AND id=? AND UPPER(role)='COLLECTION'
+      `SELECT id, name FROM staff WHERE tenant_id=? AND id=? AND UPPER(role) IN ('COLLECTION','SALES_COLLECTION')
           AND is_active=1 AND deleted_at IS NULL LIMIT 1`, [req.tenantId, String(req.body?.staffId || '')]);
     if (!officer) return res.status(400).json({ error: 'اختار مسئول تحصيل نشط' });
     const accessScope = leadScope(req, 'l');
