@@ -71,11 +71,14 @@ async function buildTeamDailyReport({ tenantId, from, to, today, onlyRepId = nul
   // hourly backlog, a reassignment), and it sits far down the rep's list, which
   // is newest first — «بيقول انه اتوزعلهم داتا اليوم وبدخل بيكون دا مش حقيقي».
   const [received] = await db.query(
-    `SELECT assigned_sales_id AS rep, COUNT(*) AS newLeads,
-            SUM(created_at >= ? AND created_at < ?) AS freshLeads
-       FROM leads
-      WHERE tenant_id=? AND hidden=0 AND assigned_at >= ? AND assigned_at < ?
-      GROUP BY assigned_sales_id`,
+    `SELECT l.assigned_sales_id AS rep, COUNT(*) AS newLeads,
+            SUM(l.created_at >= ? AND l.created_at < ?) AS freshLeads,
+            -- of these, the ones someone talked to after the handover: the contact rate's numerator, out of the same leads as its denominator
+            -- (6 Dec 2026, L3: every lead talked to in the period over the leads handed out in it read 150.6%)
+            SUM(EXISTS(SELECT 1 FROM communications c WHERE c.tenant_id=l.tenant_id AND c.lead_id=l.id AND c.date >= l.assigned_at)) AS receivedContacted
+       FROM leads l
+      WHERE l.tenant_id=? AND l.hidden=0 AND l.assigned_at >= ? AND l.assigned_at < ?
+      GROUP BY l.assigned_sales_id`,
     [startUtc, endUtc, tenantId, startUtc, endUtc]
   );
 
@@ -130,6 +133,7 @@ async function buildTeamDailyReport({ tenantId, from, to, today, onlyRepId = nul
         contacts: num(c.contacts), leadsContacted: num(c.leadsContacted),
         newLeads: num(receivedBy.get(id)?.newLeads),
         freshLeads: num(receivedBy.get(id)?.freshLeads),
+        receivedContacted: num(receivedBy.get(id)?.receivedContacted),
         followUpsDue: num(f.followUpsDue), followUpsOverdue: num(f.followUpsOverdue),
         bookings: num(m.bookings), installments: num(m.installments), moneyEgp: Math.round(num(m.moneyEgp)),
       };
@@ -149,6 +153,7 @@ async function buildTeamDailyReport({ tenantId, from, to, today, onlyRepId = nul
     newLeads: num(arrived?.total),
     newLeadsUnassigned: num(arrived?.unassigned),
     calls: sum('calls'), whatsapp: sum('whatsapp'), contacts: sum('contacts'), leadsContacted: sum('leadsContacted'),
+    receivedLeads: sum('newLeads'), receivedContacted: sum('receivedContacted'),
     followUpsDue: sum('followUpsDue'), followUpsOverdue: sum('followUpsOverdue'),
     // The whole desk's money, the unattributed included, so the headline is
     // what came in and the table says who.

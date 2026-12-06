@@ -27,8 +27,8 @@ test('each column is compared the way it is stored', async () => {
     async query(sql, params) {
       seen.push({ sql, params });
       if (/FROM staff/.test(sql)) return [[{ id: 's1', name: 'A' }, { id: 's2', name: 'B' }]];
-      if (/FROM communications/.test(sql)) return [[{ rep: 's1', calls: 4, whatsapp: 1, meetings: 0, contacts: 5, leadsContacted: 4 }]];
       if (/COUNT\(\*\) AS newLeads/.test(sql)) return [[{ rep: 's2', newLeads: 5 }]];
+      if (/AS leadsContacted/.test(sql)) return [[{ rep: 's1', calls: 4, whatsapp: 1, meetings: 0, contacts: 5, leadsContacted: 4 }]];
       if (/AS unassigned/.test(sql)) return [[{ total: 59, unassigned: 7 }]];
       if (/followUpsDue/.test(sql)) return [[{ rep: 's1', followUpsDue: 2, followUpsOverdue: 3 }]];
       if (/FROM payments/.test(sql)) return [[{ rep: 's2', bookings: 1, installments: 0, moneyEgp: 900 }, { rep: null, bookings: 8, installments: 0, moneyEgp: 11591 }]];
@@ -38,7 +38,7 @@ test('each column is compared the way it is stored', async () => {
   const report = await buildTeamDailyReport({ tenantId: 't', from: '2026-09-27', to: '2026-09-27', today: '2026-09-27' }, db);
   const q = pattern => seen.find(entry => pattern.test(entry.sql));
   // UTC instants: Cairo's midnight, 21:00 the evening before in September.
-  assert.deepEqual(q(/FROM communications/).params, ['t', '2026-09-26 21:00:00', '2026-09-27 21:00:00']);
+  assert.deepEqual(q(/AS leadsContacted/).params, ['t', '2026-09-26 21:00:00', '2026-09-27 21:00:00']);
   // Handed out in the range, and of those, how many arrived in it.
   assert.deepEqual(q(/COUNT\(\*\) AS newLeads/).params,
     ['2026-09-26 21:00:00', '2026-09-27 21:00:00', 't', '2026-09-26 21:00:00', '2026-09-27 21:00:00']);

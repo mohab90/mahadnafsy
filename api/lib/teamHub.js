@@ -120,7 +120,7 @@ async function salesHub({ tenantId, from, to, today }) {
     const refund = extras.refunds.get(id);
     return {
       id, name: rep.name, drill: rep.newLeads > 0,
-      leadsReceived: rep.newLeads, contacted: rep.leadsContacted, contactRate: pct(rep.leadsContacted, rep.newLeads), calls: rep.calls,
+      leadsReceived: rep.newLeads, contacted: rep.leadsContacted, contactRate: pct(rep.receivedContacted, rep.newLeads), calls: rep.calls,
       bookings: rep.bookings, conversion: pct(rep.bookings, rep.newLeads), salesEgp: bookingsEgp, collectedEgp: rep.moneyEgp,
       refundsEgp: refund ? Math.round(num(refund.egp)) : 0,
       targetPct: target && target.pct !== null ? target.pct : null,
@@ -140,7 +140,7 @@ async function salesHub({ tenantId, from, to, today }) {
     kpis: [
       kpi('leads', 'ليدز دخلت', t.newLeads, 'int', { before: b.newLeads, sub: t.newLeadsUnassigned ? `${t.newLeadsUnassigned} مستنيين توزيع` : 'كلهم اتوزعوا' }),
       kpi('contacted', 'اتكلمنا مع', t.leadsContacted, 'int', { before: b.leadsContacted, sub: `${t.calls} مكالمة · ${t.whatsapp} واتساب` }),
-      kpi('contactRate', 'نسبة التواصل', pct(t.leadsContacted, t.newLeads), 'pct', { before: pct(b.leadsContacted, b.newLeads) }),
+      kpi('contactRate', 'نسبة التواصل', pct(t.receivedContacted, t.receivedLeads), 'pct', { before: pct(b.receivedContacted, b.receivedLeads), sub: `${t.receivedContacted} من ${t.receivedLeads} ليد اتوزعت في الفترة` }),
       kpi('bookings', 'حجوزات', t.bookings, 'int', { before: b.bookings, sub: t.installments ? `+ ${t.installments} قسط` : 'بدون أقساط' }),
       kpi('conversion', 'حجوزات لكل 100 ليد', pct(t.bookings, t.newLeads), 'pct', { before: pct(b.bookings, b.newLeads), tone: 'indigo' }),
       kpi('salesEgp', 'مبيعات (حجوزات)', totalSales, 'egp', { tone: 'emerald', sub: totalRefunds ? `اتخصم منها استرداد ${totalRefunds.toLocaleString('en-US')} ج` : 'مفيش استردادات' }),
@@ -169,7 +169,7 @@ async function salesHub({ tenantId, from, to, today }) {
       { key: 'courses', title: 'أعلى الكورسات مبيعًا', format: 'egp', rows: extras.courses.map(row => ({ label: row.title, value: Math.round(num(row.egp)), sub: `(${num(row.n)} دفعة)` })) },
       { key: 'status', title: 'ليدز الفترة حسب الحالة', format: 'int', rows: statusRows(extras.statuses) },
     ],
-    note: 'نسبة التواصل = الليدز اللي اتكلمنا معاها ÷ اللي استلمها. حجوزات لكل 100 ليد = الحجوزات ÷ الليدز اللي دخلت في الفترة (ممكن تعدّي 100 لو الحجوزات من ليدز أقدم). «استرداد اتخصم» = الاستردادات اللي اتصرفت في الفترة على حجوزات الموظف (من 24 نوفمبر الاسترداد بيتخصم من مبيعات السيلز في شهر صرفه). «من تارجت الشهر» = إنجازه من تارجته في شهر آخر يوم في الفترة. سرعة الرد بالدقايق من تسليم الليد لأول مكالمة أو رسالة مسجلة.',
+    note: 'نسبة التواصل = من الليدز اللي اتوزعت في الفترة، اللي اتكلمنا معاها بعد ما اتسلمت. «اتكلمنا مع» = كل ليد اتكلمنا معاها في الفترة، حتى لو قديمة. حجوزات لكل 100 ليد = الحجوزات ÷ الليدز اللي دخلت في الفترة (ممكن تعدّي 100 لو الحجوزات من ليدز أقدم). «استرداد اتخصم» = الاستردادات اللي اتصرفت في الفترة على حجوزات الموظف (من 24 نوفمبر الاسترداد بيتخصم من مبيعات السيلز في شهر صرفه). «من تارجت الشهر» = إنجازه من تارجته في شهر آخر يوم في الفترة. سرعة الرد بالدقايق من تسليم الليد لأول مكالمة أو رسالة مسجلة.',
     previous,
   };
 }

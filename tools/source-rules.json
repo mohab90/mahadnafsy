@@ -4177,7 +4177,7 @@
    {
     "file": "api/lib/teamDailyReport.js",
     "must": {
-     "source": "hidden=0 AND assigned_at >= \\? AND assigned_at < \\?",
+     "source": "l\\.hidden=0 AND l\\.assigned_at >= \\? AND l\\.assigned_at < \\?",
      "flags": ""
     }
    },

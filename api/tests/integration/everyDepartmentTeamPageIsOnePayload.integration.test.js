@@ -37,6 +37,8 @@ before(async () => {
   await lead('th-l5', 'th-s2', '2026-11-11 09:00:00');
   for (let i = 1; i <= 2; i += 1) await lead(`th-p${i}`, 'th-s1', `2026-11-08 0${i}:00:00`);
   for (let i = 1; i <= 3; i += 1) await pool.query("INSERT INTO communications (tenant_id, type, date, notes, staff_id, lead_id) VALUES (?, 'CALL', ?, 'x', 'th-s1', ?)", [T, `2026-11-11 0${i}:30:00`, `th-l${i}`]);
+  // and A talked to the two older leads this period too: «اتكلمنا مع» counts them, the contact rate does not — it is out of the leads handed out in the period (L3: 150.6%)
+  for (let i = 1; i <= 2; i += 1) await pool.query("INSERT INTO communications (tenant_id, type, date, notes, staff_id, lead_id) VALUES (?, 'CALL', ?, 'x', 'th-s1', ?)", [T, `2026-11-11 1${i}:30:00`, `th-p${i}`]);
   await pool.query("INSERT INTO subscribers (id, tenant_id, name, branch, branch_id, assigned_sales_id, is_active, created_at) VALUES ('th-sub', ?, 'عميل', 'ONLINE_EGYPT', 'branch-online-egypt', 'th-s1', 1, NOW())", [T]);
   const pay = (id, amount, installment) => pool.query(
     "INSERT INTO payments (id, tenant_id, subscriber_id, branch, branch_id, amount, amount_egp, currency, payment_type, course_id, is_installment, date, status) VALUES (?,?, 'th-sub', 'ONLINE_EGYPT', 'branch-online-egypt', ?, ?, 'EGP', 'COURSE', 'th-c', ?, '2026-11-11 12:00:00', 'paid')", [id, T, amount, amount, installment]);
@@ -59,14 +61,15 @@ test('sales: leads received, contacted, contact rate, bookings, conversion, sale
   const sales = await hub.buildTeamHub('sales', { tenantId: T, ...RANGE });
   assert.equal(sales.title, 'فريق وتقارير المبيعات');
   const a = sales.rows.find(row => row.id === 'th-s1');
-  assert.deepEqual([a.leadsReceived, a.contacted, a.contactRate, a.bookings, a.conversion], [4, 3, 75, 1, 25]);
+  assert.deepEqual([a.leadsReceived, a.contacted, a.contactRate, a.bookings, a.conversion], [4, 5, 75, 1, 25]);
   assert.deepEqual([a.salesEgp, a.collectedEgp, a.avgDeal, a.responseMinutes, a.rank], [1000, 1500, 1000, 30, 1]);
   assert.equal(a.changes.leadsReceived, 100, '4 leads against 2 the period before');
   const b = sales.rows.find(row => row.id === 'th-s2');
   assert.deepEqual([b.leadsReceived, b.contacted, b.rank], [1, 0, null]);
   const card = key => sales.kpis.find(item => item.key === key);
   assert.equal(card('leads').value, 5);
-  assert.equal(card('contactRate').value, 60);
+  assert.equal(card('contactRate').value, 60, '3 of the 5 leads handed out, not the 5 talked to over them');
+  assert.equal(card('contacted').value, 5);
   assert.equal(card('collectedEgp').value, 1300, '1,500 in, less the 200 paid back on the 12th');
   assert.ok(sales.columns.every(column => column.label && !/^[a-zA-Z]+$/.test(column.label)), 'every column is named in Arabic');
   const drill = await hub.personDrill('sales', { tenantId: T, personId: 'th-s1', from: RANGE.from, to: RANGE.to });
