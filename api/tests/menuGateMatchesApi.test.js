@@ -21,7 +21,7 @@ const { codeOnlyKeepingUrls: codeOnly } = require('./support/repo');
 const read = rel => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
 
 const gates = codeOnly(read('admin/pages/dashboard/dashboardShared.tsx') + read('admin/pages/dashboard/tabPermissionMap.ts'));
-const permissions = read('admin/constants/permissions.ts');
+const panel = require('./support/repo').bundle('admin/constants/permissions.ts');
 
 /** The permission(s) a tab is gated on, as written in the map. */
 const gateFor = tab => {
@@ -32,10 +32,9 @@ const gateFor = tab => {
 
 /** What a role is granted in ROLE_PERMISSIONS. */
 const roleGrants = role => {
-  const start = permissions.indexOf(`  ${role}: [`);
-  assert.ok(start > 0, `${role} must be a role`);
-  const body = permissions.slice(start, permissions.indexOf('],', start));
-  return new Set((body.match(/'([a-z_]+)'/g) || []).map(s => s.replace(/'/g, '')));
+  const grants = panel.ROLE_DEFAULT_PERMISSIONS[role];
+  assert.ok(Array.isArray(grants), `${role} must be a role`);
+  return new Set(grants);
 };
 
 const hr = roleGrants('hr');

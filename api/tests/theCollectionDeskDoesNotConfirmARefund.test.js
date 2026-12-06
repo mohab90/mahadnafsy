@@ -27,7 +27,5 @@ test('the collection role no longer carries approve_refunds by default, here and
   const { ROLE_PERMS: ROLE_PERMS_BASE, ROLES } = require('../constants/permissions');
   for (const role of [ROLES.COLLECTION, ROLES.SALES_COLLECTION]) assert.ok(!ROLE_PERMS_BASE[role].includes('approve_refunds'), role);
   assert.ok(ROLE_PERMS_BASE[ROLES.COLLECTION].includes('manage_payments'), 'asking for a refund is still theirs');
-  const panel = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../admin/constants/permissions.ts'), 'utf8');
-  const block = panel.slice(panel.indexOf('  collection: ['), panel.indexOf('],', panel.indexOf('  collection: [')));
-  assert.ok(!block.includes("'approve_refunds'"), 'the panel mirrors it');
+  assert.ok(!require('./support/repo').bundle('admin/constants/permissions.ts').ROLE_DEFAULT_PERMISSIONS.collection.includes('approve_refunds'), 'the panel mirrors it');
 });

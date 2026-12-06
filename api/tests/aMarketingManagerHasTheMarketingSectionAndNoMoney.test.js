@@ -41,9 +41,9 @@ test('it holds the permission each marketing screen asks for', () => {
 
 test('every list of roles knows it: the server\'s, the permission screen\'s, the pickers, the labels, the department', () => {
   assert.deepEqual(resolvePermissions({ role: 'marketing_manager' }), ROLE_PERMS.marketing_manager);
-  const screen = read('admin/constants/permissions.ts');
-  assert.ok(screen.includes("MARKETING_MANAGER:        'marketing_manager'"));
-  assert.ok(screen.includes("marketing_manager:        'مسئول تسويق'"), 'the label the permission screen shows');
+  const panel = require('./support/repo').bundle('admin/constants/permissions.ts');
+  assert.equal(panel.ROLES.MARKETING_MANAGER, 'marketing_manager');
+  assert.equal(panel.ROLE_LABELS.marketing_manager, 'مسئول تسويق', 'the label the permission screen shows');
   assert.ok(read('admin/types.ts').includes("'marketing_manager'"), 'the staff role type');
   const constants = read('admin/pages/staff-profile/staffProfileConstants.ts');
   assert.ok(constants.includes("{ value: 'marketing_manager', label: 'مسئول تسويق' }"), 'the role picker of the staff screens');
@@ -55,9 +55,7 @@ test('every list of roles knows it: the server\'s, the permission screen\'s, the
 });
 
 test('the screen\'s defaults equal the server\'s', () => {
-  const screen = read('admin/constants/permissions.ts');
-  const block = screen.slice(screen.indexOf('marketing_manager: ['), screen.indexOf('],', screen.indexOf('marketing_manager: [')));
-  const listed = [...block.matchAll(/'([a-z_]+)'/g)].map(match => match[1]).sort();
+  const listed = [...require('./support/repo').bundle('admin/constants/permissions.ts').ROLE_DEFAULT_PERMISSIONS.marketing_manager].sort();
   assert.deepEqual(listed, [...ROLE_PERMS.marketing_manager].sort());
   assert.ok(path.isAbsolute(ROOT));
 });

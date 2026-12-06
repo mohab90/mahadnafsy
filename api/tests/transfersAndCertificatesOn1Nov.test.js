@@ -43,7 +43,7 @@ test('the routes a transfer is confirmed through accept it, and the managers\' c
 });
 
 test('the permission is in the screens\' lists, so the owner can tick it per employee', () => {
-  assert.match(read('admin/constants/permissions.ts'), /CONFIRM_TRANSFERS:\s+'confirm_transfers'/);
+  assert.match(read('admin/constants/permissionModel.generated.ts'), /"CONFIRM_TRANSFERS": "confirm_transfers"/);
   assert.match(read('admin/types.ts'), /\| 'confirm_transfers'/);
   assert.ok(read('admin/pages/staff-profile/staffProfileConstants.ts').includes("confirm_transfers: 'تأكيد التحويلات"));
   assert.ok(read('admin/pages/Dashboard.tsx').includes("canManageFinancial: !isDaqqiManager && (hasPermission('manage_financial') || hasPermission('confirm_transfers'))"));

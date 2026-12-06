@@ -33,7 +33,7 @@ test('every key in the map is a real permission, and the admin screens use the s
   const known = new Set(Object.values(PERMISSIONS));
   for (const [screen, actions] of Object.entries(SCREEN_ACTIONS)) for (const key of [screen, ...actions]) assert.ok(known.has(key), key);
   const admin = fs.readFileSync(path.join(__dirname, '..', '..', 'admin', 'constants', 'permissions.ts'), 'utf8');
-  for (const [screen, actions] of Object.entries(SCREEN_ACTIONS)) assert.ok(admin.includes(`${screen}: [${actions.map(key => `'${key}'`).join(', ')}]`), screen);
+  assert.deepEqual(require('./support/repo').bundle('admin/constants/permissions.ts').SCREEN_ACTIONS, SCREEN_ACTIONS, 'the panel reads the server\'s map (permissionModel.generated.ts)');
   assert.match(admin, /if \(String\(staff\.role\)\.toLowerCase\(\) === 'manager' && Array\.isArray\(perms\)\) perms = withScreenActions\(perms\);/);
 });
 

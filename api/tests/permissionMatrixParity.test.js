@@ -14,30 +14,21 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const api = require('../constants/permissions');
-const { ROOT } = require('./support/repo');
+const { ROOT, bundle } = require('./support/repo');
 
-const ADMIN_SOURCE = fs.readFileSync(
-  path.join(ROOT, 'admin', 'constants', 'permissions.ts'), 'utf8'
-);
-
-/**
- * Load the admin matrix by stripping its TypeScript and evaluating it.
- *
- * The two files name the same tables differently — ROLE_PERMS/DATA_SCOPE on the
- * API side, ROLE_DEFAULT_PERMISSIONS/ROLE_DATA_SCOPE on the admin side — which
- * is part of why nobody noticed they could drift.
- */
+// Since 6 Dec 2026 (A3) the panel's tables are generated from the server's file (tools/gen-permission-model.mjs → admin/constants/permissionModel.generated.ts);
+// the panel's module is bundled and its exported tables compared here, and the generated copy must be current.
 const loadAdmin = () => {
-  const js = require('node:module').stripTypeScriptTypes(ADMIN_SOURCE)
-    .replace(/^export /gm, '')
-    .replace(/\bas const\b/g, '');
-  const module_ = { exports: {} };
-  // eslint-disable-next-line no-new-func
-  new Function('module', 'exports', `${js}\nmodule.exports = { ROLE_PERMS: ROLE_DEFAULT_PERMISSIONS, DATA_SCOPE: ROLE_DATA_SCOPE, FULL_ACCESS_ROLES };`)(
-    module_, module_.exports
-  );
-  return module_.exports;
+  const panel = bundle('admin/constants/permissions.ts');
+  return { ROLE_PERMS: panel.ROLE_DEFAULT_PERMISSIONS, DATA_SCOPE: panel.ROLE_DATA_SCOPE, FULL_ACCESS_ROLES: panel.FULL_ACCESS_ROLES };
 };
+
+test('the panel\'s generated copy of the server\'s tables is current', async () => {
+  const { pathToFileURL } = require('node:url');
+  const tool = await import(pathToFileURL(path.join(ROOT, 'tools', 'gen-permission-model.mjs')).href);
+  const committed = fs.readFileSync(tool.GENERATED_PATH, 'utf8').replace(/\r\n/g, '\n');
+  assert.equal(committed, tool.generatedText(), 'admin/constants/permissionModel.generated.ts is stale: run node tools/gen-permission-model.mjs');
+});
 
 const sorted = list => (list === '*' ? '*' : [...list].sort());
 

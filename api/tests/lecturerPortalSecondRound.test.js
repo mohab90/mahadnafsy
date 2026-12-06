@@ -148,7 +148,7 @@ test('a lecturer marks attendance only in a round that is theirs, through the sa
 test('a lecturer lands on the portal after signing in, and the two role lists agree', () => {
   
   const api = read('api/lib/lecturerPortal.js').match(/LECTURER_ROLES = Object\.freeze\(\[([^\]]*)\]/)[1].replace(/['\s]/g, '');
-  const admin = read('admin/constants/permissions.ts').match(/LECTURER_ROLES: readonly string\[\] = \[([^\]]*)\]/)[1].replace(/['\s]/g, '');
+  const admin = require('./support/repo').bundle('admin/constants/permissions.ts').LECTURER_ROLES.join(',');
   assert.equal(admin, api);
 });
 

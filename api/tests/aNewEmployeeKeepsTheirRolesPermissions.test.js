@@ -42,13 +42,7 @@ test('null is the role, [] is nothing — and the server and the panel agree', (
   assert.deepEqual(server.resolvePermissions({ role: 'sales', permissions_json: null }), roleDefaults, 'NULL → the role');
   assert.deepEqual(server.resolvePermissions({ role: 'sales', permissions_json: '[]' }), [], '[] → nothing, deliberately');
 
-  const js = require('node:module')
-    .stripTypeScriptTypes(read('admin/constants/permissions.ts'))
-    .replace(/^export /gm, '');
-  const box = { exports: {} };
-  // eslint-disable-next-line no-new-func
-  new Function('module', 'exports', js + '\nmodule.exports = { resolvePermissions };')(box, box.exports);
-  const panel = box.exports.resolvePermissions;
+  const panel = require('./support/repo').bundle('admin/constants/permissions.ts').resolvePermissions;
   assert.deepEqual(panel({ role: 'sales' }), roleDefaults, 'absent → the role, as on the server');
   assert.deepEqual(panel({ role: 'sales', permissions: null }), roleDefaults, 'null → the role');
   assert.deepEqual(panel({ role: 'sales', permissions: [] }), [], '[] → nothing, as on the server');
