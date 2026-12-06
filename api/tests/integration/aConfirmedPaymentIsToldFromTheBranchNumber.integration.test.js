@@ -92,6 +92,7 @@ test('the admin chooses the two numbers and the message, and only a company numb
 });
 
 let activationToken;
+let activationCode;
 test('a new online client\'s confirmed payment queues one message from customer service, with a personal link', { skip }, async () => {
   await pendingPayment('pay-pw-online', 'sub-pw-online', 'ONLINE_EGYPT');
   assert.equal((await confirm('pay-pw-online')).status, 200);
@@ -105,8 +106,12 @@ test('a new online client\'s confirmed payment queues one message from customer 
   assert.match(payload.message, /كورس العلاج المعرفي/);
   activationToken = (payload.message.match(/\/activate\?t=([A-Za-z0-9_-]+)/) || [])[1];
   assert.ok(activationToken, payload.message);
-  const [[link]] = await pool.query('SELECT token_hash, expires_at > NOW() AS live FROM site_activation_links WHERE tenant_id=? AND payment_id=?', [T, 'pay-pw-online']);
+  // 6 Dec 2026: the message carries a six-digit code too, kept only as an HMAC.
+  activationCode = (payload.message.match(/كود التفعيل: (\d{6})/) || [])[1];
+  assert.ok(activationCode, payload.message);
+  const [[link]] = await pool.query('SELECT token_hash, code_hash, expires_at > NOW() AS live FROM site_activation_links WHERE tenant_id=? AND payment_id=?', [T, 'pay-pw-online']);
   assert.notEqual(link.token_hash, activationToken, 'only the hash is kept');
+  assert.ok(link.code_hash && !link.code_hash.includes(activationCode), 'only the code\'s HMAC is kept');
   assert.equal(Number(link.live), 1);
   // A second confirmation of the same payment (any path) queues nothing more.
   assert.deepEqual(await senders.queuePaymentConfirmedWhatsApp(T, 'pay-pw-online', pool), { queued: false, reason: 'already' });
@@ -118,9 +123,16 @@ test('the link names the client and their course; a password makes the account, 
   assert.equal(info.status, 200, info.text);
   assert.equal(info.body.name, 'منى sub-pw-online');
   assert.deepEqual(info.body.courses, ['كورس العلاج المعرفي']);
-  assert.equal((await app.call('POST', `/api/auth/activation/${activationToken}`, { tenantId: T, body: { password: 'short' } })).status, 400);
+  assert.equal(info.body.needsCode, true);
+  assert.equal((await app.call('POST', `/api/auth/activation/${activationToken}`, { tenantId: T, body: { password: 'short', email: 'pw-online@example.test', code: activationCode } })).status, 400);
+  assert.equal((await app.call('POST', `/api/auth/activation/${activationToken}`, { tenantId: T, body: { password: 'Activate-2026!', email: 'not-an-email', code: activationCode } })).body.code, 'BAD_EMAIL');
+  const wrongCode = String((Number(activationCode) + 1) % 1000000).padStart(6, '0');
+  const wrong = await app.call('POST', `/api/auth/activation/${activationToken}`, { tenantId: T, body: { password: 'Activate-2026!', email: 'pw-online@example.test', code: wrongCode } });
+  assert.equal(wrong.status, 400);
+  assert.equal(wrong.body.attemptsLeft, 4, 'a wrong code counts');
   const res = await fetch(`${app.base}/api/auth/activation/${activationToken}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': T }, body: JSON.stringify({ password: 'Activate-2026!' }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': T },
+    body: JSON.stringify({ password: 'Activate-2026!', email: 'PW-online@example.test', code: activationCode }),
   });
   assert.equal(res.status, 200, await res.clone().text());
   assert.equal((await res.json()).signedIn, true);

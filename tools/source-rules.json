@@ -7920,14 +7920,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/routes/analytics/financial.js",
+    "file": "api/lib/recurringExpenseRun.js",
     "must": {
      "source": "INSERT INTO expenses[\\s\\S]{0,300}branch_id",
      "flags": ""
     }
    },
    {
-    "file": "api/routes/analytics/financial.js",
+    "file": "api/lib/recurringExpenseRun.js",
     "must": {
      "source": "postExpenseJournal\\([\\s\\S]{0,220}branch_id: rec\\.branch_id",
      "flags": ""

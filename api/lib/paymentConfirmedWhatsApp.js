@@ -32,6 +32,7 @@ const { clientMoney, cents } = require('./clientMoney');
 const { ITEM_PAYMENT_SQL, isItemPaymentType } = require('./agreedPrice');
 
 const auto = require('./autoMessages');
+const activationCode = require('./activationCode');
 const { SETTING, ACTIVATION_DAYS, DEFAULT_TEMPLATES, sendersOf, senderFor, fill } = auto;
 const REF_TYPE = 'payment_confirmed';
 const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
@@ -90,21 +91,27 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
         [tenantId, payment.subscriber_id, payment.id, payment.created_at]);
       if (!earlier) kind = 'onlineNew';
     }
+    let code = null;
     if (kind === 'onlineNew' || kind === 'newAccount') {
       const token = randomBytes(24).toString('base64url');
+      // The code (OTP) the activation page asks for with the link, on the client's own number (lib/activationCode.js): only its HMAC is kept.
+      code = activationCode.makeCode();
       // One link per payment (unique key): a second confirmation racing this one stops here instead of replacing the token.
       try {
         await db.query(
-          `INSERT INTO site_activation_links (id, tenant_id, subscriber_id, payment_id, token_hash, expires_at)
-           VALUES (?,?,?,?,?, DATE_ADD(NOW(), INTERVAL ? DAY))`,
-          [uuidv4(), tenantId, payment.subscriber_id, payment.id, hashToken(token), ACTIVATION_DAYS]);
+          `INSERT INTO site_activation_links (id, tenant_id, subscriber_id, payment_id, token_hash, code_hash, code_sent_at, expires_at)
+           VALUES (?,?,?,?,?,?, NOW(), DATE_ADD(NOW(), INTERVAL ? DAY))`,
+          [uuidv4(), tenantId, payment.subscriber_id, payment.id, hashToken(token), activationCode.codeHash(hashToken(token), code), ACTIVATION_DAYS]);
       } catch (error) {
         if (error.code === 'ER_DUP_ENTRY') return { queued: false, reason: 'already' };
         throw error;
       }
       values['الرابط'] = `${SITE()}/activate?t=${token}`;
+      values['الكود'] = code;
     }
-    const message = fill(auto.templateOf(chosen, welcome ? 'online_welcome' : 'payment_confirmed', kind, dedupeKey), values);
+    let message = fill(auto.templateOf(chosen, welcome ? 'online_welcome' : 'payment_confirmed', kind, dedupeKey), values);
+    // The owner's own wording may not place the code: it is added at the end, never left out.
+    if (code && !message.includes(code)) message = `${message}\n${activationCode.codeLine(code)}`;
     try {
       await outbox.enqueue({
         channel: 'whatsapp', recipient: phone, channelId: auto.channelOf(senders, chosen, branch),

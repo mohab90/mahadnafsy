@@ -25,9 +25,14 @@ const outboxOf = async (paymentId, refType = 'payment_confirmed') => {
   const [rows] = await pool.query('SELECT * FROM message_outbox WHERE tenant_id=? AND ref_type=? AND ref_id=?', [T, refType, paymentId]);
   return rows;
 };
+// The code (OTP) sent with each link (6 Dec 2026), by token.
+const codes = new Map();
 const tokenOf = async paymentId => {
   const [row] = await outboxOf(paymentId);
-  return (payloadOf(row).message.match(/\/activate\?t=([A-Za-z0-9_-]+)/) || [])[1];
+  const { message } = payloadOf(row);
+  const token = (message.match(/\/activate\?t=([A-Za-z0-9_-]+)/) || [])[1];
+  if (token) codes.set(token, (message.match(/كود التفعيل: (\d{6})/) || [])[1]);
+  return token;
 };
 async function client(id, { branch = 'ONLINE_EGYPT', phone, email = null }) {
   await pool.query(
@@ -39,8 +44,10 @@ async function payment(id, subscriberId, { branch = 'ONLINE_EGYPT', status = 'pa
     `INSERT INTO payments (id, tenant_id, subscriber_id, branch, course_id, amount, currency, payment_type, payment_method, date, status, item_title)
      VALUES (?, ?, ?, ?, 'co-a2', ?, 'EGP', ?, 'فودافون كاش', NOW(), ?, 'كورس الأمان')`, [id, T, subscriberId, branch, amount, type, status]);
 }
-const activate = (token, password = 'Activate-2026!') => fetch(`${app.base}/api/auth/activation/${token}`, {
-  method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': T }, body: JSON.stringify({ password }),
+let mailSeq = 0;
+const activate = (token, password = 'Activate-2026!', extra = {}) => fetch(`${app.base}/api/auth/activation/${token}`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': T },
+  body: JSON.stringify({ password, code: codes.get(token), email: `a2-${++mailSeq}@example.test`, ...extra }),
 });
 const read = token => app.call('GET', `/api/auth/activation/${token}`, { tenantId: T });
 
@@ -75,7 +82,7 @@ test('two people opening the same link at the same moment: one account is made, 
   assert.equal((await wa.queuePaymentConfirmedWhatsApp(T, 'pay-a2-race', pool)).kind, 'onlineNew');
   const token = await tokenOf('pay-a2-race');
   assert.ok(token && token.length >= 32, 'a token of at least 192 random bits');
-  const answers = await Promise.all([1, 2, 3, 4].map(n => activate(token, `Race-password-${n}!`)));
+  const answers = await Promise.all([1, 2, 3, 4].map(n => activate(token, `Race-password-${n}!`, { email: 'a2-race@example.test' })));
   const statuses = answers.map(res => res.status).sort();
   assert.deepEqual(statuses, [200, 410, 410, 410], statuses.join(','));
   const [users] = await pool.query("SELECT id FROM users WHERE tenant_id=? AND email='a2-race@example.test'", [T]);
@@ -134,7 +141,7 @@ test('a live link shows the holder only their own client, and a password never r
   // The body names nobody: a user id or subscriber id in it is ignored, the row of the token decides.
   const hacked = await fetch(`${app.base}/api/auth/activation/${token}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': T },
-    body: JSON.stringify({ password: 'Activate-2026!', subscriberId: 'sub-a2-other', userId: 'u-st-a2-admin', email: 'a2-other@example.test', phone: '01066660004' }),
+    body: JSON.stringify({ password: 'Activate-2026!', code: codes.get(token), email: 'a2-me@example.test', subscriberId: 'sub-a2-other', userId: 'u-st-a2-admin', phone: '01066660004' }),
   });
   assert.equal(hacked.status, 200);
   const [[mine]] = await pool.query("SELECT firebase_uid FROM subscribers WHERE id='sub-a2-me' AND tenant_id=?", [T]);

@@ -1,35 +1,58 @@
 'use strict';
 const { isWeakPassword, WEAK_PASSWORD_MESSAGE } = require('../../lib/weakPasswords');
-// «افتح حسابك»: the personal link a new online client is sent on WhatsApp when their payment is confirmed
-// (lib/paymentConfirmedWhatsApp.js). It names the client and their course; choosing a password makes the site account,
-// ties it to their client record — so «حسابي» shows their course at once — and signs them in. The token is random, only its
-// SHA-256 is stored, it expires, and it is spent by the account it makes. One part of routes/auth.js.
+// «فعّل حسابك»: the page a new online client is sent to on WhatsApp when their payment is confirmed (lib/paymentConfirmedWhatsApp.js) — their own page, apart from
+// the site's sign-in and sign-up. Since 6 Dec 2026 (the owner: «الرساله دي كمان يكون فيها otp علي الرقم ... صفحه مخصصه ... يدخل الotp ويدخل ايميل وباسورد للحساب
+// بتاعه ... وبمجرد ما ياكدهم الصفحه تحوله اتوماتك للكورس بتاعه») the message carries a code too, and the page asks for the code, an email and a password: that makes the
+// site account, ties it to their client record, signs them in and sends them to their course. Opened from the link, the link names the client; opened bare, the
+// client gives the number the message came to. The token is random and kept only as a SHA-256; the code only as an HMAC (lib/activationCode.js), five wrong
+// tries lock it until a new one is sent. One part of routes/auth.js.
 const { Router } = require('express');
 const {
-  logger, pool, bcrypt, uuidv4, signAccessToken, setAuthCookie, invalidateIdentity, registerLimiter, logLoginAttempt,
+  logger, pool, bcrypt, uuidv4, signAccessToken, setAuthCookie, invalidateIdentity, logLoginAttempt,
   rotateSingleSession, claimWhatsAppIdentity,
 } = require('./_shared');
 const { hashToken } = require('../../lib/paymentConfirmedWhatsApp');
 const { findAccountByPhone } = require('../../lib/whatsappOtp');
+const { toIdentity, toDialable } = require('../../lib/phoneNumber');
+const activationCode = require('../../lib/activationCode');
+const outbox = require('../../lib/outbox');
+const { activationLimiter } = require('../../middleware/rateLimits');
 
 const router = Router();
 
 const GONE = { error: 'الرابط ده انتهى أو اتستخدم قبل كده — لو محتاج رابط جديد كلّم خدمة العملاء.', code: 'LINK_GONE' };
 const EXISTS = { error: 'عندك حساب على الموقع بالفعل — ادخل برقمك أو إيميلك وكلمة السر، ولو نسيتها اضغط «نسيت كلمة المرور».', code: 'ACCOUNT_EXISTS' };
+const LOCKED = { error: 'الكود اتكتب غلط كذا مرة — اضغط «ابعتلي كود جديد» وهيوصلك كود تاني على الواتساب.', code: 'CODE_LOCKED' };
+const NO_MATCH = { error: 'الرقم أو الكود مش مظبوطين — اتأكد من الكود اللي وصلك في رسالة الواتساب.', code: 'WRONG_CODE' };
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 
-/** The link's row and its client, or null when it is unknown, expired or spent. */
-async function linkOf(db, tenantId, token, lock = false) {
-  if (!/^[A-Za-z0-9_-]{20,64}$/.test(String(token || ''))) return null;
-  const [[row]] = await db.query(
-    `SELECT l.id, l.subscriber_id, l.used_at, l.expires_at < NOW() AS expired,
+const LINK_SQL = `SELECT l.id, l.subscriber_id, l.used_at, l.expires_at < NOW() AS expired, l.token_hash, l.code_hash, l.code_attempts, l.code_sent_at, l.code_resends,
+            TIMESTAMPDIFF(SECOND, l.code_sent_at, NOW()) AS code_age,
             (SELECT COALESCE(CONCAT('/course/', p.course_id), CONCAT('/bundle/', p.bundle_id)) FROM payments p WHERE p.id = l.payment_id AND p.tenant_id = l.tenant_id) AS landing,
             s.name, s.email, s.phone, s.firebase_uid,
             EXISTS (SELECT 1 FROM users u WHERE u.id = s.firebase_uid AND u.tenant_id = s.tenant_id AND u.is_active = 1) AS has_account
        FROM site_activation_links l
-       JOIN subscribers s ON s.id = l.subscriber_id AND s.tenant_id = l.tenant_id AND s.deleted_at IS NULL
-      WHERE l.tenant_id = ? AND l.token_hash = ? LIMIT 1${lock ? ' FOR UPDATE' : ''}`, [tenantId, hashToken(token)]);
-  if (!row || row.used_at || Number(row.expired) === 1) return null;
-  return row;
+       JOIN subscribers s ON s.id = l.subscriber_id AND s.tenant_id = l.tenant_id AND s.deleted_at IS NULL`;
+
+const usable = row => (row && !row.used_at && Number(row.expired) !== 1 ? row : null);
+
+/** The link's row and its client, by its token, or null when it is unknown, expired or spent. */
+async function linkOf(db, tenantId, token, lock = false) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(String(token || ''))) return null;
+  const [[row]] = await db.query(`${LINK_SQL} WHERE l.tenant_id = ? AND l.token_hash = ? LIMIT 1${lock ? ' FOR UPDATE' : ''}`, [tenantId, hashToken(token)]);
+  return usable(row);
+}
+
+/** The open links (with a code) of the clients on this number, newest first — the page opened without its link. */
+async function linksOfPhone(db, tenantId, phone, lock = false) {
+  const identity = toIdentity(phone);
+  const digits = identity.replace(/\D/g, '');
+  if (digits.length < 8) return [];
+  const [rows] = await db.query(
+    `${LINK_SQL} WHERE l.tenant_id = ? AND l.used_at IS NULL AND l.expires_at > NOW() AND l.code_hash IS NOT NULL
+        AND (s.phone = ? OR RIGHT(s.phone_digits, 10) = RIGHT(?, 10))
+      ORDER BY l.created_at DESC LIMIT 5${lock ? ' FOR UPDATE' : ''}`, [tenantId, identity, digits]);
+  return rows.map(usable).filter(Boolean);
 }
 
 /** What the client holds, to show on the page before they choose a password. */
@@ -49,65 +72,144 @@ const masked = phone => {
   return digits.length > 4 ? `${'•'.repeat(Math.min(8, digits.length - 4))}${digits.slice(-4)}` : '';
 };
 
-router.get('/api/auth/activation/:token', registerLimiter, async (req, res) => {
+router.get('/api/auth/activation/:token', activationLimiter, async (req, res) => {
   try {
     const link = await linkOf(pool, req.tenantId, req.params.token);
     if (!link) return res.status(410).json(GONE);
     res.json({
       name: link.name || '', phone: masked(link.phone), email: link.email || '',
       courses: await coursesOf(req.tenantId, link.subscriber_id), hasAccount: Number(link.has_account) === 1, landing: link.landing || null,
+      needsCode: Boolean(link.code_hash), codeLocked: Boolean(link.code_hash) && Number(link.code_attempts) >= activationCode.MAX_ATTEMPTS,
     });
   } catch (error) { logger.error('[activation] read failed', error.message); res.status(500).json({ error: 'تعذّر فتح الرابط' }); }
 });
 
-router.post('/api/auth/activation/:token', registerLimiter, async (req, res) => {
-  const password = String(req.body?.password || '');
-  if (password.length < 8 || password.length > 128) return res.status(400).json({ error: 'كلمة السر لازم تكون 8 حروف أو أرقام على الأقل', code: 'WEAK_PASSWORD' });
-  if (isWeakPassword(password)) return res.status(400).json({ error: WEAK_PASSWORD_MESSAGE, code: 'WEAK_PASSWORD' });
-  const tenantId = req.tenantId;
-  const conn = await pool.getConnection();
-  let userId; let name; let email; let landing = null;
+/** The checks the page's fields need before anything is read: { email, password } or a refusal. */
+function readForm(body) {
+  const password = String(body?.password || '');
+  const email = String(body?.email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > 200) return { refusal: { error: 'اكتب إيميل صحيح — هتدخل بيه على الموقع بعد كده', code: 'BAD_EMAIL' } };
+  if (password.length < 8 || password.length > 128) return { refusal: { error: 'كلمة السر لازم تكون 8 حروف أو أرقام على الأقل', code: 'WEAK_PASSWORD' } };
+  if (isWeakPassword(password)) return { refusal: { error: WEAK_PASSWORD_MESSAGE, code: 'WEAK_PASSWORD' } };
+  return { email, password };
+}
+
+/**
+ * Open the account for one link whose code was checked: the user, tied to the client record, the link spent. Inside the caller's transaction.
+ * Resolves { userId, name, landing } or { refusal: [status, body] }.
+ */
+async function openAccount(conn, tenantId, link, { email, password }) {
+  if (Number(link.has_account) === 1) return { refusal: [409, EXISTS] };
+  // A number that already opens an account: that account is the client's way in, not a second one.
+  if (await findAccountByPhone(conn, { tenantId, phone: link.phone })) return { refusal: [409, EXISTS] };
+  const [[taken]] = await conn.query('SELECT id FROM users WHERE tenant_id=? AND LOWER(email)=? LIMIT 1', [tenantId, email]);
+  if (taken) return { refusal: [409, { error: 'الإيميل ده عليه حساب تاني على الموقع — اكتب إيميل تاني، أو ادخل بالحساب ده لو بتاعك.', code: 'EMAIL_TAKEN' }] };
+  const phone = await claimWhatsAppIdentity(conn, { tenantId, phone: link.phone });
+  const userId = uuidv4();
+  const name = String(link.name || '').trim() || 'عميل';
+  await conn.query(
+    'INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active, phone_verified_at) VALUES (?,?,?,?,?,?,?,1,?)',
+    [userId, tenantId, email, phone, await bcrypt.hash(password, 12), name, 'user', phone ? new Date() : null]);
+  // Tied to the client record, so /api/me/* finds their courses and payments straight away; the email they chose becomes the record's when it had none.
+  await conn.query("UPDATE subscribers SET firebase_uid=?, email=COALESCE(NULLIF(email, ''), ?) WHERE id=? AND tenant_id=?", [userId, email, link.subscriber_id, tenantId]);
+  await conn.query('UPDATE site_activation_links SET used_at=NOW(), user_id=? WHERE id=? AND tenant_id=?', [userId, link.id, tenantId]);
+  return { userId, name, landing: link.landing || null };
+}
+
+/** Signs the new account in and answers the page: where to go next. */
+async function signInAndAnswer(req, res, { userId, email, name, landing }) {
   try {
-    await conn.beginTransaction();
-    const link = await linkOf(conn, tenantId, req.params.token, true);
-    if (!link) { await conn.rollback(); return res.status(410).json(GONE); }
-    if (Number(link.has_account) === 1) { await conn.rollback(); return res.status(409).json(EXISTS); }
-    // «بمجرد الدخول يدخل علي صفحه الكورس بتاعه» (4 Dec 2026): the page of the course this link was sent for.
-    landing = link.landing || null;
-    email = String(link.email || '').toLowerCase().trim() || null;
-    // A number or e-mail that already opens an account: that account is the client's way in, not a second one.
-    if (await findAccountByPhone(conn, { tenantId, phone: link.phone })) { await conn.rollback(); return res.status(409).json(EXISTS); }
-    if (email) {
-      const [[taken]] = await conn.query('SELECT id FROM users WHERE tenant_id=? AND email=? LIMIT 1', [tenantId, email]);
-      if (taken) { await conn.rollback(); return res.status(409).json(EXISTS); }
-    }
-    const phone = await claimWhatsAppIdentity(conn, { tenantId, phone: link.phone });
-    if (!phone && !email) { await conn.rollback(); return res.status(409).json({ error: 'مفيش رقم أو إيميل صالح على ملفك — كلّم خدمة العملاء.', code: 'NO_IDENTITY' }); }
-    userId = uuidv4();
-    name = String(link.name || '').trim() || 'عميل';
-    await conn.query(
-      'INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active, phone_verified_at) VALUES (?,?,?,?,?,?,?,1,?)',
-      [userId, tenantId, email, phone, await bcrypt.hash(password, 12), name, 'user', phone ? new Date() : null]);
-    // Tied to the client record, so /api/me/* finds their courses and payments straight away.
-    await conn.query('UPDATE subscribers SET firebase_uid=? WHERE id=? AND tenant_id=?', [userId, link.subscriber_id, tenantId]);
-    await conn.query('UPDATE site_activation_links SET used_at=NOW(), user_id=? WHERE id=? AND tenant_id=?', [userId, link.id, tenantId]);
-    await conn.commit();
-  } catch (error) {
-    await conn.rollback().catch(() => {});
-    logger.error('[activation] failed', error.message);
-    return res.status(500).json({ error: 'تعذّر فتح الحساب — جرّب تاني' });
-  } finally { conn.release(); }
-  try {
-    const session = await rotateSingleSession(pool, { userId, tenantId, req, allowConcurrent: false });
-    invalidateIdentity(tenantId, userId, email);
-    setAuthCookie(res, signAccessToken({ uid: userId, email, tenantId, sessionVersion: session.sessionVersion, sessionId: session.sessionId, isStaff: false }));
+    const session = await rotateSingleSession(pool, { userId, tenantId: req.tenantId, req, allowConcurrent: false });
+    invalidateIdentity(req.tenantId, userId, email);
+    setAuthCookie(res, signAccessToken({ uid: userId, email, tenantId: req.tenantId, sessionVersion: session.sessionVersion, sessionId: session.sessionId, isStaff: false }));
     await logLoginAttempt({ userId, email, req, status: 'success' }).catch(() => {});
   } catch (error) {
     // The account is made; only the automatic sign-in failed — the client signs in by hand.
     logger.warn('[activation] signed up but not signed in', error.message);
     return res.json({ ok: true, signedIn: false, name, landing });
   }
-  res.json({ ok: true, signedIn: true, name, landing });
+  return res.json({ ok: true, signedIn: true, name, landing });
+}
+
+/**
+ * The page's «فعّل حسابي»: `pick(conn)` finds the link(s) under lock; the first whose code matches is opened. A wrong code counts against every link it was tried
+ * on (committed, so the count survives), and a locked one is refused until a new code is sent.
+ */
+async function activate(req, res, pick) {
+  const form = readForm(req.body);
+  if (form.refusal) return res.status(400).json(form.refusal);
+  const tenantId = req.tenantId;
+  const conn = await pool.getConnection();
+  let opened = null;
+  try {
+    await conn.beginTransaction();
+    const { links, gone } = await pick(conn);
+    if (!links.length) { await conn.rollback(); return res.status(gone ? 410 : 400).json(gone ? GONE : NO_MATCH); }
+    const open = links.filter(link => !link.code_hash || Number(link.code_attempts) < activationCode.MAX_ATTEMPTS);
+    if (!open.length) { await conn.rollback(); return res.status(429).json(LOCKED); }
+    const link = open.find(candidate => activationCode.codeMatches(candidate, req.body?.code));
+    if (!link) {
+      const ids = open.filter(candidate => candidate.code_hash).map(candidate => candidate.id);
+      if (ids.length) await conn.query('UPDATE site_activation_links SET code_attempts = code_attempts + 1 WHERE tenant_id=? AND id IN (?)', [tenantId, ids]);
+      await conn.commit();
+      const left = Math.max(0, activationCode.MAX_ATTEMPTS - 1 - Math.min(...open.map(candidate => Number(candidate.code_attempts))));
+      return res.status(400).json(left ? { ...NO_MATCH, error: `الكود مش مظبوط — فاضلك ${left} محاولات.`, attemptsLeft: left } : LOCKED);
+    }
+    const result = await openAccount(conn, tenantId, link, form);
+    if (result.refusal) { await conn.rollback(); return res.status(result.refusal[0]).json(result.refusal[1]); }
+    await conn.commit();
+    opened = result;
+  } catch (error) {
+    await conn.rollback().catch(() => {});
+    logger.error('[activation] failed', error.message);
+    return res.status(500).json({ error: 'تعذّر فتح الحساب — جرّب تاني' });
+  } finally { conn.release(); }
+  return signInAndAnswer(req, res, { ...opened, email: form.email });
+}
+
+router.post('/api/auth/activation/:token', activationLimiter, (req, res) => activate(req, res, async conn => {
+  const link = await linkOf(conn, req.tenantId, req.params.token, true);
+  return link ? { links: [link] } : { links: [], gone: true };
+}));
+
+// Opened without the link: the number the message came to picks the client's open links, the code picks the one.
+router.post('/api/auth/activation-by-phone', activationLimiter, (req, res) => activate(req, res, async conn => ({
+  links: await linksOfPhone(conn, req.tenantId, req.body?.phone, true),
+})));
+
+// «ابعتلي كود جديد»: a new code to the client's own number — at most every minute and MAX_RESENDS times; it unlocks a code locked by wrong tries.
+router.post('/api/auth/activation/:token/resend', activationLimiter, async (req, res) => {
+  const tenantId = req.tenantId;
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const link = await linkOf(conn, tenantId, req.params.token, true);
+    if (!link) { await conn.rollback(); return res.status(410).json(GONE); }
+    if (Number(link.code_resends) >= activationCode.MAX_RESENDS) {
+      await conn.rollback();
+      return res.status(429).json({ error: 'اتبعت أكتر من كود — كلّم خدمة العملاء وهيساعدوك تفعّل حسابك.', code: 'RESEND_LIMIT' });
+    }
+    if (link.code_sent_at && Number(link.code_age) < activationCode.RESEND_AFTER_SECONDS) {
+      await conn.rollback();
+      return res.status(429).json({ error: 'استنى دقيقة وبعدين اطلب كود جديد.', code: 'RESEND_TOO_SOON', retryAfter: activationCode.RESEND_AFTER_SECONDS - Number(link.code_age) });
+    }
+    const recipient = toDialable(link.phone);
+    if (!recipient) { await conn.rollback(); return res.status(409).json({ error: 'مفيش رقم واتساب صالح على ملفك — كلّم خدمة العملاء.', code: 'NO_PHONE' }); }
+    const code = activationCode.makeCode();
+    const resends = Number(link.code_resends) + 1;
+    await conn.query('UPDATE site_activation_links SET code_hash=?, code_attempts=0, code_sent_at=NOW(), code_resends=? WHERE id=? AND tenant_id=?',
+      [activationCode.codeHash(link.token_hash, code), resends, link.id, tenantId]);
+    await outbox.enqueue({
+      channel: 'whatsapp', recipient, tenantId, dedupeKey: `activation-code:${link.id}:${resends}`, refType: 'activation_code', refId: link.id,
+      payload: { message: `${activationCode.codeLine(code)}\nاكتبه في صفحة تفعيل حسابك على موقع معهد الدراسات النفسية. الكود ليك انت بس.`, category: 'online_welcome' },
+    }, conn);
+    await conn.commit();
+    res.json({ ok: true, sentTo: masked(link.phone) });
+  } catch (error) {
+    await conn.rollback().catch(() => {});
+    logger.error('[activation] resend failed', error.message);
+    res.status(500).json({ error: 'تعذّر إرسال كود جديد — جرّب تاني' });
+  } finally { conn.release(); }
 });
 
 module.exports = router;

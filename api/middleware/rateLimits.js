@@ -136,6 +136,11 @@ const forgotPasswordLimiter = [
 const registerLimiter = limiter('register', {
   windowMs: hour, max: 10, message: 'عدد تسجيلات كثير، انتظر ساعة وحاول مرة أخرى',
 });
+// The online client's activation page: each code locks itself after five wrong tries, so here only failed answers count, generously (a family on one
+// line, a page opened again), apart from sign-ups.
+const activationLimiter = limiter('activation', {
+  windowMs: 15 * minute, max: 40, skipSuccessfulRequests: true, message: 'محاولات كتير، استنى ربع ساعة وجرّب تاني',
+});
 const paymobLimiter = limiter('paymob', {
   windowMs: minute, max: 60, message: 'طلبات دفع كثيرة، حاول بعد دقيقة',
 });
@@ -191,6 +196,7 @@ module.exports = {
   resetOtpLimiter,
   forgotPasswordLimiter,
   registerLimiter,
+  activationLimiter,
   paymobLimiter,
   publicLimiter,
   funnelStepLimiter,
