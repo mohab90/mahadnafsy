@@ -16,6 +16,7 @@ const { pool } = require('../lib/db');
 const { tryJson } = require('../lib/helpers');
 const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission, holdsOwnerPowers, isOwnerAddress, isOwnerRequest } = require('../middleware/auth');
 const { writeAuditEvent } = require('../lib/auditTrail');
+const { handBackWork } = require('../lib/followUpPool');
 
 // The roles that can administer a tenant. Mirrors SUPER_ADMIN_ROLES in
 // middleware/auth.js — the delete guard below has to know what an owner is in
@@ -206,7 +207,7 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
     // and data scope. A non-owner may not rewrite a manager's row, and what the
     // employee already holds is not a new grant (see lib/permissionGrant.js).
     const [[existingStaff]] = await pool.query(
-      'SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id FROM staff WHERE id=? AND tenant_id=? LIMIT 1',
+      'SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id, is_active FROM staff WHERE id=? AND tenant_id=? LIMIT 1',
       [id, req.tenantId]);
     // A branch manager writes inside their branch. Rewriting another branch's
     // employee, or filing a new one under a branch that is not theirs, is the
@@ -341,7 +342,17 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
         'UPDATE leads SET assigned_sales_id=NULL, assigned_sales_name=NULL WHERE tenant_id=? AND assigned_sales_id=?',
         [req.tenantId, id]);
     }
-    res.json({ ok: true, id });
+    // Saved as not active: the account is closed, and its open work goes to «داتا متابعة» as from the toggle (6 Dec 2026, the owner).
+    let handedBack = null;
+    if (existingStaff && Number(existingStaff.is_active) && !Number(isActive)) {
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        handedBack = await handBackWork(conn, { tenantId: req.tenantId, staff: { id, name, role, branch_id: existingStaff.branch_id }, actor: req.staffRecord?.name || req.user?.email || 'الإدارة' });
+        await conn.commit();
+      } catch (error) { await conn.rollback().catch(() => {}); throw error; } finally { conn.release(); }
+    }
+    res.json({ ok: true, id, handedBack });
   } catch (e) {
     // The check above catches the ordinary case; this is the race, and it must
     // still say what happened rather than reporting a server fault.

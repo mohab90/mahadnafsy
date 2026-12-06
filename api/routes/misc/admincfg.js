@@ -20,6 +20,7 @@ const { getTenantSetting, setTenantSetting } = require('../../lib/tenantSettings
 const { getMfaPolicy, saveMfaPolicy } = require('../../lib/mfaPolicy');
 const { invalidateIpWhitelist } = require('../../middleware/ipWhitelist');
 const { writeAuditEvent } = require('../../lib/auditTrail');
+const { handBackWork } = require('../../lib/followUpPool');
 const { DEFAULT_NAME_PATTERN, isDeleteManager, resolveDeleteRights, saveDeleteRights } = require('../../lib/deleteRights');
 
 function validateConfigSection(section, value) {
@@ -176,7 +177,7 @@ router.post('/api/admin/staff/:id/toggle-active', requireAuth, requireSuperAdmin
   try {
     await conn.beginTransaction();
     // Locked while read: two clicks would otherwise both act on the same value.
-    const [[staff]] = await conn.query('SELECT id, is_active, email FROM staff WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
+    const [[staff]] = await conn.query('SELECT id, name, role, branch_id, is_active, email FROM staff WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
     if (!staff) {
       await conn.rollback();
       return res.status(404).json({ error: 'Not found' });
@@ -190,27 +191,15 @@ router.post('/api/admin/staff/:id/toggle-active', requireAuth, requireSuperAdmin
       'UPDATE users SET is_active=?, session_version=session_version+1 WHERE tenant_id=? AND email=?',
       [newActive, req.tenantId, staff.email]
     );
-    // Unassigning is part of the same decision, so it commits or rolls back
-    // with it. These used to swallow their errors and still answer ok, which
-    // left clients assigned to someone who no longer works here.
-    if (!newActive) {
-      await conn.query(
-        'UPDATE leads SET assigned_sales_id=NULL, assigned_sales_name=NULL WHERE tenant_id=? AND assigned_sales_id=?',
-        [req.tenantId, staff.id]
-      );
-      await conn.query(
-        'UPDATE subscribers SET assigned_sales_id=NULL, assigned_sales_name=NULL WHERE tenant_id=? AND assigned_sales_id=?',
-        [req.tenantId, staff.id]
-      );
-      await conn.query(
-        'UPDATE subscribers SET assigned_cs_id=NULL, assigned_cs_name=NULL WHERE tenant_id=? AND assigned_cs_id=?',
-        [req.tenantId, staff.id]
-      );
-    }
+    // A closed account hands its open work back in the same transaction (6 Dec 2026, the owner: «اي حساب سيلز بيتقفل بيروح الداتا بتاعته لتاب داتا متابعه»):
+    // open leads and active clients go to «داتا متابعة» with the leaver's mark, open tasks to the colleagues of the role. Unassigning them bare used to drop
+    // the leads in «محلي جديد», where nobody could tell they had been somebody's.
+    const handedBack = newActive ? null
+      : await handBackWork(conn, { tenantId: req.tenantId, staff, actor: req.staffRecord?.name || req.user?.email || 'الإدارة' });
     await conn.commit();
     invalidateIdentity(req.tenantId, '', staff.email);
-    if (!newActive) logger.info(`[staff] deactivated ${staff.id} — leads and subscribers unassigned`);
-    res.json({ ok: true, is_active: !!newActive });
+    if (handedBack) logger.info(`[staff] deactivated ${staff.id} — ${handedBack.leads} leads, ${handedBack.clients} clients to the follow-up pool`);
+    res.json({ ok: true, is_active: !!newActive, handedBack });
   } catch (e) {
     await conn.rollback().catch(() => {});
     res.status(500).json({ error: 'Internal server error' });
