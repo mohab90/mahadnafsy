@@ -255,7 +255,9 @@ const ROLE_PERMS_BASE = {
     // distribution tools, which refuse the role by name.
     'view_leads', 'manage_leads',
     'view_subscribers', 'manage_subscribers', 'export_subscribers',
-    'view_orders', 'manage_orders', 'manage_payments', 'approve_refunds',
+    // no approve_refunds (6 Dec 2026, X3): deciding a refund is the administration's and confirming the money went back the accountant's; with it the officer
+    // could mark their own client's refund «اترد». Asking for a refund is manage_payments.
+    'view_orders', 'manage_orders', 'manage_payments',
     'view_financial', 'manage_financial',
     'view_reports',
     'manage_inbox', 'manage_notifications',

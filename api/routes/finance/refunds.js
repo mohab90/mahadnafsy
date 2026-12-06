@@ -403,6 +403,10 @@ router.post('/api/admin/finance/refunds/:id/blame', requireAuth, requireAdmin, a
 // The money going back is confirmed by the administration (the screen shows it to them) or by whoever holds approve_refunds, the accountant.
 router.post('/api/admin/finance/refunds/:id/mark-refunded', requireAuth, requireAdminOrStaff, administrationOr('approve_refunds'), async (req, res) => {
   try {
+    // Not the collection desk, whatever its permissions say (6 Dec 2026, X3): an officer confirming their own client's money went back is no check at all.
+    if (!req.isSuperAdmin && require('../../constants/permissions').isCollectionJob(req.staffRecord?.role)) {
+      return res.status(403).json({ error: 'تأكيد إن الفلوس رجعت شغل الحسابات، مش التحصيل', code: 'COLLECTION_CANNOT_CONFIRM_REFUND' });
+    }
     // The same row-level rule the decision itself (PUT above) applies: a branch
     // accountant confirmed another branch's refunds by id.
     const scope = resolveFinancialScope(req, { requestedBranch: null, allowAssigned: true });
