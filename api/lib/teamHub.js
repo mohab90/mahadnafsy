@@ -139,7 +139,7 @@ async function salesHub({ tenantId, from, to, today }) {
   return {
     kpis: [
       kpi('leads', 'ليدز دخلت', t.newLeads, 'int', { before: b.newLeads, sub: t.newLeadsUnassigned ? `${t.newLeadsUnassigned} مستنيين توزيع` : 'كلهم اتوزعوا' }),
-      kpi('contacted', 'اتكلمنا مع', t.leadsContacted, 'int', { before: b.leadsContacted, sub: `${t.calls} مكالمة · ${t.whatsapp} واتساب` }),
+      kpi('contacted', 'ليدز اتكلمنا معاها في الفترة', t.leadsContacted, 'int', { before: b.leadsContacted, sub: `جديدة وقديمة · ${t.calls} مكالمة · ${t.whatsapp} واتساب` }),
       kpi('contactRate', 'نسبة التواصل', pct(t.receivedContacted, t.receivedLeads), 'pct', { before: pct(b.receivedContacted, b.receivedLeads), sub: `${t.receivedContacted} من ${t.receivedLeads} ليد اتوزعت في الفترة` }),
       kpi('bookings', 'حجوزات', t.bookings, 'int', { before: b.bookings, sub: t.installments ? `+ ${t.installments} قسط` : 'بدون أقساط' }),
       kpi('conversion', 'حجوزات لكل 100 ليد', pct(t.bookings, t.newLeads), 'pct', { before: pct(b.bookings, b.newLeads), tone: 'indigo' }),

@@ -98,7 +98,7 @@ async function marketingHub({ tenantId, from, to, viewer }) {
     rowLabel: 'المصدر',
     kpis: [
       kpi('leads', 'ليدز جديدة', total, 'int', { before: prevTotal }),
-      kpi('contacted', 'اتكلمنا معاهم', sum(rows, 'contacted'), 'int', { sub: `${pct(sum(rows, 'contacted'), total) ?? 0}% من الليدز` }),
+      kpi('contacted', 'من ليدز الفترة اتكلمنا معاهم', sum(rows, 'contacted'), 'int', { sub: `${pct(sum(rows, 'contacted'), total) ?? 0}% من الليدز` }),
       kpi('interested', 'مهتمين', sum(rows, 'interested'), 'int'),
       kpi('converted', 'اتحوّلوا عملاء', converted, 'int', { before: prevConverted, tone: 'emerald' }),
       kpi('conversion', 'نسبة التحويل', pct(converted, total), 'pct', { before: pct(prevConverted, prevTotal), tone: 'indigo' }),
