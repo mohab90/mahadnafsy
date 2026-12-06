@@ -134,11 +134,14 @@ async function money(tenantId, r, branches, category = '') {
       [tenantId, curFrom, curTo, ...pay.params]),
     pool.query(`SELECT e.category, SUM(COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0))) AS total FROM expenses e WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND e.date >= ? AND e.date < ?${exp.sql} GROUP BY e.category`,
       [tenantId, curFrom, curTo, ...exp.params]),
+    // The courses and the tracks (diplomas) by the money paid on them: a track's payment carries its bundle, not a course, and was left out, so the five summed to 28,000 of
+    // 137,000 (6 Dec 2026, L10).
     pool.query(
-      `SELECT COALESCE(c.title_ar, c.title, NULLIF(p.item_title, ''), 'غير محدد') AS title, COUNT(*) AS bookings, SUM(${paymentEgpSql('p')}) AS egp
-         FROM payments p LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id = p.tenant_id
-        WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.course_id IS NOT NULL AND ${COURSE_MONEY} AND p.date >= ? AND p.date < ?${pay.sql}
-        GROUP BY p.course_id, title ORDER BY egp DESC LIMIT 5`, [tenantId, curFrom, curTo, ...pay.params]),
+      `SELECT CASE WHEN p.bundle_id IS NOT NULL THEN CONCAT('bundle:', p.bundle_id) ELSE p.course_id END AS item,
+              COALESCE(IF(p.bundle_id IS NOT NULL, b.title, NULL), c.title_ar, c.title, NULLIF(p.item_title, ''), 'غير محدد') AS title, COUNT(*) AS bookings, SUM(${paymentEgpSql('p')}) AS egp
+         FROM payments p LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id = p.tenant_id LEFT JOIN bundles b ON b.id = p.bundle_id AND b.tenant_id = p.tenant_id
+        WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL) AND ${COURSE_MONEY} AND p.date >= ? AND p.date < ?${pay.sql}
+        GROUP BY item, title ORDER BY egp DESC LIMIT 5`, [tenantId, curFrom, curTo, ...pay.params]),
     loadExpenseCategories(tenantId),
   ]);
   const inMap = new Map(series.map(row => [row.k, num(row.egp)]));
