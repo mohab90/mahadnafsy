@@ -53,6 +53,14 @@ const FinancialStatementPanel = React.lazy(() => import('./financial/FinancialSt
  * The books: «الحسابات» (FinancialMainTab) and «حسابات الدقي» / «حسابات التجمع» (FinancialBranchTab). It holds no list of clients: the orders, expenses, instalments, the payments
  * waiting for review, the person a payment is for and the exports all come from the server.
  */
+/** The branch's own clients for the branch's books — it read the whole company's, «14274 مشترك» on Dokki's books with 4,660 at Dokki (6 Dec 2026, L22). */
+export function branchClients(stats: { total: number; byBranch?: Record<string, number> } | null | undefined, branch?: string): number | undefined {
+  if (!stats) return undefined;
+  if (!branch) return stats.total;
+  const wanted = branch.toUpperCase();
+  return Object.entries(stats.byBranch || {}).reduce((sum, [key, n]) => sum + (key.toUpperCase() === wanted ? Number(n) || 0 : 0), 0);
+}
+
 export default function FinancialTab({ notify, branchFilter }: {
   notify: NotifyFn; branchFilter?: string;
 }) {
@@ -177,7 +185,7 @@ export default function FinancialTab({ notify, branchFilter }: {
   return (
     <div className="space-y-5">
       <FinancialHeader
-        branchFilter={branchFilter} branchName={branchName} subscriberCount={subscriberStats?.total}
+        branchFilter={branchFilter} branchName={branchName} subscriberCount={branchClients(subscriberStats, branchFilter)}
         fxFresh={fxFresh} sarRate={sarRate} usdRate={usdRate} canManageFinancial={canManageFinancial} fxRefreshing={fxRefreshing} onRefreshFx={refreshFxRates}
         onAddIncome={income.openIncomeForm}
         onAddExpense={() => { expense.openExpenseForm(); route.moveToExpensesToAdd(); }}
