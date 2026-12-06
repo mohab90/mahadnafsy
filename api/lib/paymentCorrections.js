@@ -32,6 +32,7 @@ const { pool } = require('./db');
 const { insertNotification, settleWaitingNotifications } = require('./notification');
 const { postJournalEntry, logPaymentAudit, logFinancialAudit } = require('./finance');
 const { assertWritable, closedPeriodFor } = require('./periodLock');
+const { optionalStep, ignoreUnlessFatal } = require('./optionalStep');
 const { itemRemaining, planFollowsMoney } = require('./planFollowsMoney');
 const { normalizeBranch, branchIdForBranch } = require('./branches');
 const { dateOnlyInTimeZone } = require('./dates');
@@ -121,7 +122,7 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
   if (!pay) throw refuse(404, 'الدفعة مش موجودة أو اتمسحت قبل كده', 'NOT_FOUND');
   // Gone: its «waiting for review» notifications go with it, in the same transaction (lib/notification.js).
   // Never the reason a void fails: the bell is tidied, the money decision stands.
-  await settleWaitingNotifications(conn, { tenantId, paymentId }).catch(() => 0);
+  await optionalStep(settleWaitingNotifications(conn, { tenantId, paymentId }), 0);
   // A refund's own row (lib/refunds.js insertRefundRow): voided alone, the refund record and its request stayed granted and the payment it came from could
   // never be voided again (HAS_REFUND) — 2 Dec 2026 live test. Money that left the box is not taken back by deleting its line.
   if (String(pay.source || '') === 'refund' || Number(pay.amount) < 0) {
@@ -227,13 +228,13 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
     entityType: 'payment', entityId: paymentId, action: 'void',
     oldData: { amount: Number(pay.amount), currency: pay.currency, status: pay.status, date: pay.date }, newData: { reason: why },
     amount: Number(pay.amount_egp) || Number(pay.amount) || 0, actor, tenantId, db: conn,
-  }).catch(() => {});
+  }).catch(ignoreUnlessFatal);
   // A numbered receipt that is voided leaves a hole in the branch's sequence: the managers are
   // told which one, in the same transaction (lib/receiptNumbers.js, GET /api/admin/receipts/gaps).
   if (pay.receipt_no) {
     await insertNotification(conn, 'payment', '⚠️ إيصال اتمسح من التسلسل',
       `إيصال رقم ${pay.receipt_no} (${pay.branch === 'TAGAMOA' ? 'التجمع' : 'الدقي'}) — ${Number(pay.amount)} ${pay.currency || 'EGP'} اتمسح بواسطة ${actor}: ${why}`,
-      { receiptNo: pay.receipt_no, branch: pay.branch, paymentId, reason: why, tab: 'orders' }, tenantId, null).catch(() => {});
+      { receiptNo: pay.receipt_no, branch: pay.branch, paymentId, reason: why, tab: 'orders' }, tenantId, null).catch(ignoreUnlessFatal);
   }
   return { voided: true, journalId, subscriberId: pay.subscriber_id };
 }
@@ -297,7 +298,7 @@ async function editPaymentDetails(conn, { tenantId, paymentId, actor, reason, ch
   await logFinancialAudit({
     entityType: 'payment', entityId: paymentId, action: 'edit', oldData: before, newData: { ...after, reason: String(reason || '').slice(0, 300) },
     amount: Number(pay.amount) || 0, actor, tenantId, db: conn,
-  }).catch(() => {});
+  }).catch(ignoreUnlessFatal);
   return { changed: true };
 }
 

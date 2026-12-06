@@ -16,6 +16,7 @@
  * (FIN-02) — previously a refund left no trace there, so sales/CRM staff
  * would keep treating a refunded customer as a normal paying convert.
  */
+const { optionalStep } = require('./optionalStep');
 const { logPaymentAudit, postJournalEntry, postPaymentJournal, _paymentAccountCode, toEgp } = require('./finance');
 const { stampPaymentNumber } = require('./receiptNumbers');
 const { uuidv4 } = require('./id');
@@ -61,13 +62,13 @@ async function insertRefundRow(conn, {
     payType: paymentType || 'OTHER', date, actor, tenantId,
     branch: branch || null, branchId: branchId || null,
   }, conn);
-  await conn.query(
+  await optionalStep(conn.query(
     `INSERT INTO refunds (id, tenant_id, payment_id, subscriber_id, amount, currency, reason,
                           status, requested_by, approved_by, journal_posted, created_at, resolved_at)
      VALUES (?,?,?,?,?,?,?, 'done', ?, ?, 1, NOW(), NOW())`,
     [uuidv4(), tenantId, sourcePaymentId || refundId, subscriberId, amount, currency || 'EGP',
       sourcePaymentId ? 'استرداد جزئي' : 'استرداد بدون دفعة مسجّلة', actor || null, actor || null],
-  ).catch(() => { /* the ledger row is a record, not the refund itself */ });
+  )); // the ledger row is a record, not the refund itself — unless the database ended the transaction (lib/optionalStep.js)
   return refundId;
 }
 
