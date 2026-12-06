@@ -29330,7 +29330,7 @@
     "from": "router.post('/api/admin/leads/assign-collection'",
     "to": "router.post('/api/admin/leads/bulk-whatsapp'",
     "must": {
-     "source": "UPPER\\(role\\)='COLLECTION'",
+     "source": "UPPER\\(role\\) IN \\('COLLECTION','SALES_COLLECTION'\\)",
      "flags": ""
     }
    },
