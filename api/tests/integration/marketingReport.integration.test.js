@@ -19,7 +19,7 @@ const { cairoToday, addDaysToDateOnly } = require('../../lib/dates');
 let pool, hub;
 
 async function clean() {
-  for (const table of ['payments', 'leads', 'subscribers']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
+  for (const table of ['payments', 'leads', 'subscribers', 'expenses']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
 }
 before(async () => {
   if (!ENABLED) return;
@@ -66,4 +66,19 @@ test('the marketing spend and what a lead costs are for whoever reads the books'
   assert.ok(card(await hub.buildTeamHub('marketing', week()), 'spend'), 'the owner sees it');
   const marketer = { tenantId: T, isSuperAdmin: false, staffRecord: { id: 'mk', role: 'support', permissions_json: JSON.stringify(['manage_channel_settings', 'view_leads']), data_scope: 'all' } };
   assert.equal(card(await hub.buildTeamHub('marketing', { ...week(), viewer: marketer }), 'spend'), undefined, 'a marketer without view_financial does not');
+});
+
+// 6 Dec 2026 (L8): «تكلفة الليد 1 ج» from 201 pounds of marketing expenses over 12,000 leads — the ads were not in the books.
+test('a lead costing under five pounds says the ads are missing from the books, and an alert asks for them', { skip }, async () => {
+  const spend = amount => pool.query("INSERT INTO expenses (id, tenant_id, description, amount, currency, amount_egp, category, date, box_method) VALUES (?, ?, 'إعلانات', ?, 'EGP', ?, 'MARKETING', NOW(), 'cash')", [`mo-e-${amount}`, T, amount, amount]);
+  await spend(4);   // 2 pounds a lead
+  const thin = await hub.buildTeamHub('marketing', week());
+  assert.equal(card(thin, 'cpl').value, 2);
+  assert.match(card(thin, 'cpl').sub, /ناقص/);
+  assert.match(thin.alerts.find(item => item.key === 'spend-missing').text, /^مصروف التسويق المسجل في الفترة 4 ج بس لـ 2 ليد/);
+  await spend(396); // 200 pounds a lead
+  const real = await hub.buildTeamHub('marketing', week());
+  assert.equal(card(real, 'cpl').value, 200);
+  assert.equal(card(real, 'cpl').sub, null);
+  assert.equal(real.alerts.find(item => item.key === 'spend-missing'), undefined);
 });

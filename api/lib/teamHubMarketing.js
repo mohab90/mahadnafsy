@@ -94,6 +94,11 @@ async function marketingHub({ tenantId, from, to, viewer }) {
   const sum = (list, key) => list.reduce((total, row) => total + num(row[key]), 0);
   const total = sum(rows, 'leads'); const converted = sum(rows, 'converted');
   const prevTotal = sum(before.bySource, 'leads'); const prevConverted = sum(before.bySource, 'converted');
+  // A lead does not cost under five pounds: below that the ads are not in the books, and the cost is not one to decide on (6 Dec 2026, L8: «تكلفة الليد 1 ج»
+  // from 201 pounds of marketing expenses over 12,000 leads). The figure stays, said to be partial, with an alert to record the ads.
+  const cpl = total > 0 && spend?.now > 0 ? Math.round(spend.now / total) : null;
+  const spendMissing = !!spend && total > 0 && (spend.now <= 0 || spend.now / total < MIN_REAL_LEAD_COST);
+  const partial = spendMissing ? { sub: 'ناقص: مصروف الإعلانات مش متسجل كله' } : {};
   return {
     rowLabel: 'المصدر',
     kpis: [
@@ -105,8 +110,8 @@ async function marketingHub({ tenantId, from, to, viewer }) {
       kpi('revenue', 'إيراد محصّل', now.revenue, 'egp', { before: before.revenue, tone: 'emerald', sub: `${now.payments} دفعة` }),
       ...(spend ? [
         kpi('spend', 'مصروف التسويق', spend.now, 'egp', { before: spend.before, goodWhenUp: false, sub: 'من مصروفات بند التسويق' }),
-        kpi('cpl', 'تكلفة الليد', total > 0 && spend.now > 0 ? Math.round(spend.now / total) : null, 'egp', { goodWhenUp: false }),
-        kpi('cpa', 'تكلفة العميل', converted > 0 && spend.now > 0 ? Math.round(spend.now / converted) : null, 'egp', { goodWhenUp: false }),
+        kpi('cpl', 'تكلفة الليد', cpl, 'egp', { goodWhenUp: false, ...partial }),
+        kpi('cpa', 'تكلفة العميل', converted > 0 && spend.now > 0 ? Math.round(spend.now / converted) : null, 'egp', { goodWhenUp: false, ...partial }),
       ] : []),
     ],
     columns: [
@@ -118,6 +123,7 @@ async function marketingHub({ tenantId, from, to, viewer }) {
     podiumKey: 'converted',
     alerts: [
       ...alertIf(stale?.n, { key: 'untouched', tone: 'amber', text: `${num(stale?.n)} ليد جديد من أكتر من يومين محدش كلمه`, to: '/dashboard/leads' }),
+      ...alertIf(spendMissing ? 1 : 0, { key: 'spend-missing', tone: 'amber', text: `مصروف التسويق المسجل في الفترة ${Math.round(spend?.now || 0).toLocaleString('en-US')} ج بس لـ ${total.toLocaleString('en-US')} ليد — سجّل مصروف الإعلانات في المصروفات (بند التسويق) علشان تكلفة الليد والعميل تبقى حقيقية`, to: '/dashboard/financial/expenses' }),
     ],
     series: { label: 'الليدز يوم بيوم', format: 'int', secondLabel: 'اتحوّلوا', ...daySeries(from, to, line, { second: true }) },
     breakdowns: [
@@ -130,6 +136,8 @@ async function marketingHub({ tenantId, from, to, viewer }) {
     previous,
   };
 }
+
+const MIN_REAL_LEAD_COST = 5;
 
 async function spendOf(tenantId, from, to, previous) {
   const codes = marketingCodes(await loadExpenseCategories(tenantId).catch(() => []));
