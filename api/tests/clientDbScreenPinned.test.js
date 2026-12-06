@@ -106,7 +106,8 @@ test('each filter sends its own parameter, goes back to page one and drops the r
 test('the type list and the branch list are the account\'s: the course list is sorted in Arabic', async t => {
   await withScreen(t, {}, async screen => {
     const types = screen.all(o => o.type === 'option', selectWith(screen, 'subscriber_online')).map(o => o.props.value);
-    assert.deepEqual(types, ['all', 'subscriber', 'subscriber_online', 'subscriber_daqqi', 'subscriber_regular', 'lead', 'lead_local', 'lead_intl', 'registration']);
+    // «مشتركو التجمع» only while that branch is on — it is stopped (6 Dec 2026, U8), and the branch list here does not hold it
+    assert.deepEqual(types, ['all', 'subscriber', 'subscriber_online', 'subscriber_daqqi', 'lead', 'lead_local', 'lead_intl', 'registration']);
     const courses = screen.all(o => o.type === 'option', selectWith(screen, 'c-1')).map(o => o.props.value);
     assert.deepEqual(courses, ['', 'c-2', 'c-1']);
     const branches = screen.all(o => o.type === 'option', selectWith(screen, 'DAQQI')).map(o => screen.text(o));
