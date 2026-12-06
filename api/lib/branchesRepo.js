@@ -25,7 +25,9 @@ async function listBranches(tenantId = DEFAULT_TENANT) {
         [tenantId]
       );
       if (!rows.length) throw new Error('empty');
-      return rows;
+      // A branch the owner stopped stays off the list even when its row is switched on (lib/enabledBranches.js, 6 Dec 2026 U8).
+      const { isStoppedBranch } = require('./enabledBranches');
+      return rows.filter(row => !isStoppedBranch(row.branch_key));
     });
   } catch {
     // No branches configured: the built-in list, without Tagamoa — it stays

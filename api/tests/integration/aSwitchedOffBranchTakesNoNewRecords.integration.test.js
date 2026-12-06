@@ -104,3 +104,14 @@ test('a staff member editing a record that is already on the switched-off branch
   assert.equal(await enabled.movesOntoDisabledBranch('DAQQI', 'TAGAMOA', T), false);
   assert.equal(await enabled.movesOntoDisabledBranch(null, 'DAQQI', T), false);
 });
+
+// 6 Dec 2026 (U8): the stopped Tagamoa branch is not offered by the branch list even when its row in الإعدادات ← الفروع is switched on — the screens'
+// pickers («رسالة للموظفين», «قاعدة العملاء»'s filter, the payment dialog) read this list.
+test('the branch list leaves out the stopped Tagamoa branch even when its row is on', { skip }, async () => {
+  await setBranch('TAGAMOA', 1);
+  await setBranch('DAQQI', 1);
+  await require("../../lib/db").cacheInvalidate(`branches:${T}`);
+  const keys = (await require('../../lib/branchesRepo').listBranches(T)).map(row => row.branch_key);
+  assert.ok(keys.includes('DAQQI'), 'the open branch is listed: ' + keys.join(','));
+  assert.ok(!keys.includes('TAGAMOA'), 'the stopped branch is offered again');
+});

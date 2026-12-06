@@ -1,5 +1,6 @@
 import { Search } from 'lucide-react';
 import type { ClientDbSort, ClientDbTypeFilter } from './clientDbRules';
+import { useBranches } from '../../../../hooks/useBranches';
 
 interface Props {
   search: string; onSearch: (value: string) => void;
@@ -16,6 +17,8 @@ const SELECT = 'border border-gray-200 rounded-lg px-2 py-1.5 text-xs focus:outl
 
 /** The search, the type, branch, course and sort of «قاعدة العملاء», and how many results the server found. */
 export function ClientDbFilters({ search, onSearch, typeFilter, onType, branchFilter, onBranch, branchOptions, courseFilter, onCourse, courseOptions, sort, onSort, seen, total, loading, failed, onRetry }: Props) {
+  // «مشتركو التجمع» only while the branch is on, as the menu reads it (6 Dec 2026, U8).
+  const tagamoaOn = useBranches().some(branch => String(branch.id).toUpperCase() === 'TAGAMOA');
   return (
     <div className="bg-white border border-gray-200 rounded-2xl p-3 shadow-sm">
       <div className="flex flex-wrap gap-2 items-center">
@@ -37,7 +40,7 @@ export function ClientDbFilters({ search, onSearch, typeFilter, onType, branchFi
           <option value="subscriber">مشتركون (كل)</option>
           <option value="subscriber_online">مشتركون أونلاين</option>
           <option value="subscriber_daqqi">مشتركو الدقي</option>
-          <option value="subscriber_regular">مشتركو التجمع</option>
+          {(tagamoaOn || typeFilter === 'subscriber_regular') && <option value="subscriber_regular">مشتركو التجمع</option>}
           {seen?.leads !== false && (<>
             <option value="lead">عملاء محتملون (كل)</option>
             <option value="lead_local">عملاء محتملون محليون</option>

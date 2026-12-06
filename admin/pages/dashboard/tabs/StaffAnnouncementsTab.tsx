@@ -3,6 +3,7 @@ import { Eye, ImagePlus, Megaphone, Send, Square, Trash2, X } from 'lucide-react
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { uploadImage } from '../../../lib/uploadImage';
 import { ROLE_LABELS, type RoleKey } from '../../../constants/permissions';
+import { useBranches } from '../../../hooks/useBranches';
 import { popupImage, popupVideo } from '../../../../shared/siteOffers';
 import { cairoDateTime } from '../../../../shared/cairoDate';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
@@ -34,7 +35,9 @@ export default function StaffAnnouncementsTab({ notify }: { notify: NotifyFn }) 
   useEffect(() => { load(); }, [load]);
 
   const set = <K extends keyof typeof BLANK>(key: K, value: (typeof BLANK)[K]) => setDraft(current => ({ ...current, [key]: value }));
-  const roleKeys = useMemo(() => (Object.keys(ROLE_LABELS) as RoleKey[]).filter(role => role !== 'admin'), []);
+  // The Tagamoa jobs only while the branch is on (الإعدادات ← الفروع), as the menu reads it (6 Dec 2026, U8: the branch is stopped and «لمين؟» still offered them).
+  const tagamoaOn = useBranches().some(branch => String(branch.id).toUpperCase() === 'TAGAMOA');
+  const roleKeys = useMemo(() => (Object.keys(ROLE_LABELS) as RoleKey[]).filter(role => role !== 'admin' && (tagamoaOn || !role.endsWith('_tagamoa') && !role.startsWith('tagamoa_'))), [tagamoaOn]);
   const videoProblem = draft.videoUrl.trim() !== '' && !popupVideo(draft.videoUrl);
 
   const addImage = async (file?: File) => {
