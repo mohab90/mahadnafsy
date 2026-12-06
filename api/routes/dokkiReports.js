@@ -52,8 +52,12 @@ router.get('/api/admin/dokki/reports', ...dokkiGuard, hideRevenueFromSupport(['e
 });
 router.get('/api/admin/dokki/late-collection', ...dokkiGuard, async (req, res) => {
   try {
-    const clients = await lateClients(pool, { tenantId: req.tenantId, branch: requestedBranch(req) });
-    res.json({ count: clients.length, amountDue: clients.reduce((sum, row) => sum + row.amountDue, 0), clients });
+    // Held 30 s like the branch report beside it (dropped by the next write): every seat's money is read for it, the page's slowest answer (6 Dec 2026, P11).
+    const branch = requestedBranch(req);
+    res.json(await cached(`figures:dokki-late:${req.tenantId}:${branch}`, 30 * 1000, async () => {
+      const clients = await lateClients(pool, { tenantId: req.tenantId, branch });
+      return { count: clients.length, amountDue: clients.reduce((sum, row) => sum + row.amountDue, 0), clients };
+    }));
   } catch (error) { fail(res, error, 'late'); }
 });
 router.get('/api/admin/dokki/late-count', ...dokkiGuard, async (req, res) => {

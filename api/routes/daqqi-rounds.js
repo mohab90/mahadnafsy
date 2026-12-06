@@ -8,7 +8,7 @@ const { ITEM_PAYMENT_SQL } = require('../lib/agreedPrice');
 const router = express.Router();
 const { uuidv4 } = require('../lib/id');
 
-const { pool } = require('../lib/db');
+const { pool, cached } = require('../lib/db');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSuperAdmin } = require('../middleware/auth');
 const { hasPermission, PERMISSIONS } = require('../constants/permissions');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
@@ -143,6 +143,8 @@ router.get('/api/admin/daqqi-performance', requireAuth, requireAdminOrStaff,
       // One branch's figures when asked (?branch=), else every branch this account reaches.
       const scope = roundsFilter(req, 'r');
       const tenant = [req.tenantId, ...scope.params];
+      // Held 30 s per scope (dropped by the next write), as the branch's other figures are: every seat's revenue is read for it (6 Dec 2026, P11).
+      const figures = await cached(`figures:daqqi-performance:${JSON.stringify(tenant)}:${scope.sql}`, 30 * 1000, async () => {
       const [[byStatus], [[totals]], [byInstructor], [byReception], [roundOwners]] = await Promise.all([
         pool.query(`SELECT r.status, COUNT(*) n FROM daqqi_rounds r WHERE r.tenant_id=?${scope.sql} GROUP BY r.status`, tenant),
         // Seats only. The money is read below from the payments themselves: the figure kept
@@ -204,7 +206,7 @@ router.get('/api/admin/daqqi-performance', requireAuth, requireAdminOrStaff,
       // same case trap mappers.js documents for courses.type.
       const counted = status => Number(
         byStatus.find(row => String(row.status || '').toLowerCase() === status)?.n || 0);
-      res.json({
+      return {
         rounds: {
           total: byStatus.reduce((sum, row) => sum + Number(row.n || 0), 0),
           active: counted('active'),
@@ -217,6 +219,10 @@ router.get('/api/admin/daqqi-performance', requireAuth, requireAdminOrStaff,
           .map(row => ({ ...row, revenue: round2(earnedByInstructor.get(`${row.id || ''}\u0000${row.name}`) || 0) }))
           .sort((a, b) => b.revenue - a.revenue || Number(b.rounds) - Number(a.rounds)),
         byReception,
+      };
+      });
+      res.json({
+        ...figures,
         // Whether this caller may also see the rounds themselves. The screen
         // hides its schedule for anyone who cannot, instead of drawing an empty
         // one from an array the API refused them.
