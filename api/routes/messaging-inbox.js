@@ -67,6 +67,9 @@ router.get('/api/admin/messaging/inbox', ...view, async (req, res) => {
   try {
     const limit = parseLimit(req.query.limit, 50, 200);
     const unansweredOnly = req.query.unanswered === '1';
+    // The conversations of the last `days` (90 unless asked, at most ten years): it grouped every message ever logged, slower with each one (6 Dec 2026, P6).
+    const days = Math.min(3650, Math.max(1, Number.parseInt(req.query.days, 10) || 90));
+    const since = new Date(Date.now() - days * 86400000);
     // Same ownership rule the CRM uses, so the inbox cannot become a way
     // around lead assignment.
     const scope = inboxScope(req);
@@ -86,7 +89,7 @@ router.get('/api/admin/messaging/inbox', ...view, async (req, res) => {
        FROM communications c
        LEFT JOIN leads l       ON l.id = c.lead_id       AND l.tenant_id = c.tenant_id
        LEFT JOIN subscribers s ON s.id = c.subscriber_id AND s.tenant_id = c.tenant_id
-      WHERE c.tenant_id = ?
+      WHERE c.tenant_id = ? AND c.date >= ?
         AND c.type IN ('WHATSAPP','MESSENGER')
         AND (c.lead_id IS NOT NULL OR c.subscriber_id IS NOT NULL)
         ${scope.sql}
@@ -94,7 +97,7 @@ router.get('/api/admin/messaging/inbox', ...view, async (req, res) => {
       ${unansweredOnly ? "HAVING last_direction = 'IN'" : ''}
       ORDER BY last_at DESC
       LIMIT ?`,
-      [req.tenantId, ...scope.params, limit]
+      [req.tenantId, since, ...scope.params, limit]
     );
 
     res.json(rows.map(row => ({

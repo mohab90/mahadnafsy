@@ -53,3 +53,15 @@ test('the client\'s sales rep and CS see the conversation and may answer it; ano
   assert.deepEqual(hidden.body, []);
   assert.equal((await answer(stranger)).status, 404);
 });
+
+// P6 (6 Dec 2026): the list groups the conversations of the last 90 days unless asked for more, not every message ever logged.
+test('a conversation silent for half a year is not in the default list, and is with ?days=365', { skip }, async () => {
+  await pool.query(
+    "INSERT INTO subscribers (id, tenant_id, name, phone, branch, is_active, assigned_sales_id, created_at) VALUES ('sub-io-old', ?, 'عميلة قديمة', '01055550002', 'ONLINE_EGYPT', 1, 'st-io-rep', NOW())", [T]);
+  await pool.query(
+    "INSERT INTO communications (id, tenant_id, subscriber_id, type, direction, date, notes, created_at) VALUES ('cm-io-old', ?, 'sub-io-old', 'WHATSAPP', 'IN', NOW() - INTERVAL 200 DAY, 'سؤال قديم', NOW())", [T]);
+  const recent = await list(rep);
+  assert.ok(!recent.body.some(row => row.subscriber_id === 'sub-io-old'));
+  const year = await app.call('GET', '/api/admin/messaging/inbox?days=365', { session: rep });
+  assert.ok(year.body.some(row => row.subscriber_id === 'sub-io-old'), year.text);
+});
