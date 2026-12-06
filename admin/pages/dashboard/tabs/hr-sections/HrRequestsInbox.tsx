@@ -4,6 +4,7 @@ import { cairoDay, cairoMonthStart } from '../../../../../shared/cairoDate';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { roleLabel } from '../../../../constants/permissions';
+import { getLeaves } from './leavesRequest';
 import {
   ADVANCE_STATUS_COLORS, ADVANCE_STATUS_LABELS, LEAVE_STATUS_COLORS, LEAVE_STATUS_LABELS,
   LEAVE_TYPE_COLORS, leaveTypeLabel,
@@ -49,8 +50,10 @@ const matchesKind = (item: Item, kind: KindFilter) => {
  * showed as «LATE_PERMIT» with no hours. The HR manager and the
  * administration read this same list, pending first.
  */
-export default function HrRequestsInbox({ notify, canManage, onCount }: {
+export default function HrRequestsInbox({ notify, canManage, onCount, version = 0, onChanged }: {
   notify: Notify; canManage: boolean; onCount?: (pending: number) => void;
+  /** Bumped when the leaves panel beside it changed a leave, so the two never disagree; onChanged tells it the same the other way. */
+  version?: number; onChanged?: () => void;
 }) {
   const [leaves, setLeaves] = useState<LeaveRow[]>([]);
   const [advances, setAdvances] = useState<AdvanceRow[]>([]);
@@ -70,7 +73,7 @@ export default function HrRequestsInbox({ notify, canManage, onCount }: {
       // leave and advance ever filed on each visit to الموارد البشرية, to show the pending few.
       const scope = status === 'PENDING' ? '?status=PENDING' : '';
       const [leaveRows, advanceRows] = await Promise.all([
-        getJson<LeaveRow[]>(`/api/admin/hr/leaves${scope}`),
+        getLeaves<LeaveRow[]>(scope),
         getJson<{ rows: AdvanceRow[]; total: number; counts: Record<string, number> }>(`/api/admin/hr/advances?paged=1&limit=200${scope ? `&${scope.slice(1)}` : ''}`),
       ]);
       setLeaves(Array.isArray(leaveRows) ? leaveRows : []);
@@ -79,7 +82,8 @@ export default function HrRequestsInbox({ notify, canManage, onCount }: {
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحميل الطلبات');
     } finally { setLoading(false); }
-  }, [notify, status]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- version is the cue to read again
+  }, [notify, status, version]);
   useEffect(() => { void load(); }, [load]);
 
   const items = useMemo<Item[]>(() => [
@@ -110,7 +114,7 @@ export default function HrRequestsInbox({ notify, canManage, onCount }: {
       if (!response.ok) throw new Error(payload.error || 'تعذر حفظ الرد');
       notify('success', decision === 'APPROVED' ? 'اتوافق على الطلب ووصل للموظف' : 'اترفض الطلب ووصل للموظف');
       if (payload.warning?.message) notify('info', payload.warning.message);
-      await load();
+      if (onChanged && item.kind === 'leave') onChanged(); else await load();
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر حفظ الرد');
     } finally { setBusy(''); }

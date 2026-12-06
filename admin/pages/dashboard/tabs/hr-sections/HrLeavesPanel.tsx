@@ -8,6 +8,7 @@ import { X, Plus, Calendar, CheckCircle, XCircle } from 'lucide-react';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import type { StaffMember } from '../../../../types';
 import HrLeaveEncashmentModal from './HrLeaveEncashmentModal';
+import { getLeaves } from './leavesRequest';
 import { LEAVE_TYPE_LABELS, leaveTypeLabel, LEAVE_TYPE_COLORS, LEAVE_STATUS_LABELS, LEAVE_STATUS_COLORS } from './hrLabels';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
@@ -23,9 +24,11 @@ type LeaveRecord = {
   approved_by_name?: string;
 };
 
-export default function HrLeavesPanel({ notify, staff }: {
+export default function HrLeavesPanel({ notify, staff, version = 0, onChanged }: {
   notify: Notify;
   staff: StaffMember[];
+  /** As HrRequestsInbox's: the page's one cue that a leave changed. */
+  version?: number; onChanged?: () => void;
 }) {
   // ── Leaves state ────────────────────────────────────────────
   const [leavesFilter, setLeavesFilter] = useState<'all' | 'PENDING' | 'APPROVED' | 'REJECTED'>('PENDING');
@@ -42,11 +45,13 @@ export default function HrLeavesPanel({ notify, staff }: {
   const fetchLeaves = useCallback(async () => {
     setLoadingLeaves(true);
     try {
-      const url = leavesFilter === 'all' ? '/api/admin/hr/leaves' : `/api/admin/hr/leaves?status=${leavesFilter}`;
-      const res = await fetch(url, { credentials: 'include', headers: adminAuthHeaders() });
-      if (res.ok) setLeaves(await res.json());
+      const rows = await getLeaves<LeaveRecord[]>(leavesFilter === 'all' ? '' : `?status=${leavesFilter}`);
+      setLeaves(Array.isArray(rows) ? rows : []);
     } catch { notify('error', 'تعذر تحميل طلبات الإجازة'); } finally { setLoadingLeaves(false); }
-  }, [leavesFilter, notify]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- version is the cue to read again
+  }, [leavesFilter, notify, version]);
+  // After a change: the whole page reads again when it listens, this panel alone when it stands by itself.
+  const changed = useCallback(() => { if (onChanged) onChanged(); else void fetchLeaves(); }, [onChanged, fetchLeaves]);
 
   const updateLeaveStatus = useCallback(async (leaveId: string, status: 'APPROVED' | 'REJECTED') => {
     try {
@@ -60,10 +65,10 @@ export default function HrLeavesPanel({ notify, staff }: {
         notify('success', status === 'APPROVED' ? 'تمت الموافقة على الإجازة ✅' : 'تم رفض الإجازة');
         // An annual leave past the year's balance is approved all the same; HR is told.
         if (answer.warning?.message) notify('info', answer.warning.message);
-        fetchLeaves();
+        changed();
       } else { const d = await res.json(); notify('error', d.error || 'فشل التحديث'); }
     } catch { notify('error', 'خطأ في الاتصال'); }
-  }, [notify, fetchLeaves]);
+  }, [notify, changed]);
 
   const submitLeaveRequest = useCallback(async () => {
     if (!leaveFormReady) return;
@@ -80,13 +85,13 @@ export default function HrLeavesPanel({ notify, staff }: {
       setLeaveForm({ staff_id: '', type: 'ANNUAL', start_date: '', end_date: '', start_time: '', end_time: '', reason: '', approve_now: false });
       if (approveNow && created.id) {
         await updateLeaveStatus(created.id, 'APPROVED');
-        fetchLeaves(); // a refused approval still leaves the request, waiting
+        changed(); // a refused approval still leaves the request, waiting
         return;
       }
       notify('success', 'تم تسجيل الطلب ✅');
-      fetchLeaves();
+      changed();
     } catch { notify('error', 'خطأ في الاتصال'); }
-  }, [leaveForm, leaveFormReady, isHourPermit, notify, fetchLeaves, updateLeaveStatus]);
+  }, [leaveForm, leaveFormReady, isHourPermit, notify, changed, updateLeaveStatus]);
 
   // The panel only mounts while its tab is open, so mounting is the cue to load.
   useEffect(() => { fetchLeaves(); }, [fetchLeaves]);
