@@ -7,7 +7,7 @@ const { Router } = require('express');
 const router = Router();
 const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
 const { getEffectiveHrPolicy } = require('../../lib/hrPolicy');
-const { PERMISSIONS, RETIRED_PERMISSIONS, normalizeDataScope } = require('../../constants/permissions');
+const { PERMISSIONS, RETIRED_PERMISSIONS, ROLES, normalizeDataScope } = require('../../constants/permissions');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { requireHr, staffReachSql } = require('../../lib/branchHr');
 const { sqlCairoToday, cairoYearMonth } = require('../../lib/dates');
@@ -301,7 +301,8 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
     }
     if (updates.email) updates.email = String(updates.email).trim().toLowerCase();
     if (updates.role) {
-      const roles = new Set(['INSTRUCTOR','TRAINER','EXPERT','SALES','MANAGER','ADMIN','SUPPORT','RECEPTION_DAQQI','COLLECTION','ACCOUNTANT','CONSULTANT','OTHER','ONLINE_MANAGER','DAQQI_MANAGER','SALES_COLLECTION_MANAGER','HR','TAGAMOA_MANAGER','RECEPTION_TAGAMOA']);
+      // Every job the permission table knows (constants/permissions.js ROLES = staff.role's ENUM); a list of its own here missed «سيلز وتحصيل» and «مسئول تسويق».
+      const roles = new Set(Object.values(ROLES).map(role => role.toUpperCase()));
       updates.role = String(updates.role).toUpperCase();
       if (!roles.has(updates.role)) {
         await conn.rollback(); transactionStarted = false;

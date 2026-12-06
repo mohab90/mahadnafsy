@@ -512,7 +512,7 @@ const ROLE_LABEL_AR = {
   ADMIN: 'الإدارة', INSTRUCTOR: 'المحاضرين', TRAINER: 'المدربين',
   CONSULTANT: 'الاستشاريين', EXPERT: 'الخبراء', RECEPTION_DAQQI: 'ريسبشن الدقي',
   DAQQI_MANAGER: 'مديري الدقي', ONLINE_MANAGER: 'مديري الأونلاين',
-  SALES_COLLECTION_MANAGER: 'مديري المبيعات والتحصيل', OTHER: 'أخرى',
+  SALES_COLLECTION_MANAGER: 'مديري المبيعات والتحصيل', SALES_COLLECTION: 'سيلز وتحصيل', MARKETING_MANAGER: 'التسويق', OTHER: 'أخرى',
 };
 
 /**
@@ -572,7 +572,7 @@ async function resolveAudience(req, body) {
 // (8 Oct 2026). The teams an employee can write to, by the roles that make them
 // up — and, for a branch, everyone placed at it.
 const MESSAGE_TEAMS = {
-  sales: { label: 'فريق المبيعات', roles: ['SALES', 'SALES_MANAGER', 'SALES_COLLECTION_MANAGER'] },
+  sales: { label: 'فريق المبيعات', roles: ['SALES', 'SALES_MANAGER', 'SALES_COLLECTION_MANAGER', 'SALES_COLLECTION'] },
   online: { label: 'فريق الأونلاين والتحصيل', roles: ['COLLECTION', 'ONLINE_MANAGER'] },
   support: { label: 'خدمة العملاء', roles: ['SUPPORT'] },
   daqqi: { label: 'فريق الدقي', roles: ['DAQQI_MANAGER', 'RECEPTION_DAQQI'], branchId: 'branch-daqqi' },

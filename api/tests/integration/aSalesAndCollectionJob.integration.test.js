@@ -60,3 +60,13 @@ test('it is offered among the collection officers the desk distributes to', { sk
   assert.match(text, /st-sc-both/);
   assert.doesNotMatch(text, /st-sc-other/);
 });
+
+// 6 Dec 2026: «لما بغير وظيفه شاهنده بيظهر ايرور ❌ دور الموظف غلط» — the HR save had a job list of its own that did not know the new job.
+test('the administration gives an employee the job from the HR page, and takes it back', { skip }, async () => {
+  for (const role of ['sales_collection', 'marketing_manager', 'sales']) {
+    const res = await app.call('PUT', '/api/admin/hr/employees/st-sc-other', { session: admin, body: { role } });
+    assert.equal(res.status, 200, `${role}: ${res.text}`);
+    const [[row]] = await pool.query('SELECT role FROM staff WHERE id = ?', ['st-sc-other']);
+    assert.equal(row.role, role.toUpperCase());
+  }
+});

@@ -13,7 +13,7 @@ const { writeAuditEvent } = require('../../lib/auditTrail');
 const { requireTenantQuota } = require('../../middleware/tenantQuota');
 const bcrypt = require('bcryptjs');
 const { toIdentity } = require('../../lib/phoneNumber');
-const { PERMISSIONS } = require('../../constants/permissions');
+const { PERMISSIONS, ROLES } = require('../../constants/permissions');
 const { assertGrantable, heldByTarget } = require('../../lib/permissionGrant');
 const { ADMIN_EMAILS, holdsOwnerPowers } = require('../../middleware/auth');
 const { sqlCairoToday } = require('../../lib/dates');
@@ -25,12 +25,7 @@ const { signerName } = require('../../lib/staffNames');
 const ALL_PERMISSIONS = Object.values(PERMISSIONS).map(String);
 
 const ROLE_FOR_TYPE = { INSTRUCTOR: 'instructor', CONSULTANT: 'consultant', EMPLOYEE: 'support' };
-const STAFF_ROLES = new Set([
-  'INSTRUCTOR', 'TRAINER', 'EXPERT', 'SALES', 'MANAGER', 'ADMIN', 'SUPPORT',
-  'RECEPTION_DAQQI', 'COLLECTION', 'ACCOUNTANT', 'CONSULTANT', 'OTHER',
-  'ONLINE_MANAGER', 'DAQQI_MANAGER', 'SALES_COLLECTION_MANAGER', 'HR',
-  'TAGAMOA_MANAGER', 'RECEPTION_TAGAMOA',
-]);
+const STAFF_ROLES = new Set(Object.values(ROLES).map(role => role.toUpperCase()));
 const talentPoolJobId = tenantId => `talent-${String(tenantId || 'tenant-default').slice(0, 29)}`;
 
 /** A branch key as the forms send it ('daqqi'), lower-case; blank is none. */
