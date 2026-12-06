@@ -142,6 +142,12 @@ test('a course PDF over 5 MB goes to Drive resumably, opens from there, and repl
   const opened = await fetch(`${app.base}/api/courses/cm-course/documents/FREE/file`, { headers: { 'X-Tenant-Id': T } });
   assert.equal(opened.status, 200);
   assert.deepEqual(Buffer.from(await opened.arrayBuffer()), bigPdf('one'));
+  const reads = () => fake.calls.filter(call => call.method === 'GET' && call.path === `/drive/v3/files/${row.drive_file_id}`).length;
+  const readsBefore = reads();
+  assert.ok(readsBefore >= 1, 'the first open read it from Drive');
+  const twice = await Promise.all([1, 2, 3].map(() => fetch(`${app.base}/api/courses/cm-course/documents/FREE/file`, { headers: { 'X-Tenant-Id': T } })));
+  for (const again of twice) assert.deepEqual(Buffer.from(await again.arrayBuffer()), bigPdf('one'));
+  assert.equal(reads(), readsBefore, 'read from Drive once, then from the documents\' cache');
 
   const second = await uploadPdf('FREE', bigPdf('two'));
   assert.equal(second.statusCode, 200);

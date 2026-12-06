@@ -45,6 +45,8 @@ function defaultRoot({ env = process.env, platform = process.platform, exists = 
 }
 const ROOT = path.resolve(process.env.COURSE_DOCUMENT_DIR || defaultRoot());
 const TEMP_DIR = path.join(ROOT, '.tmp');
+// PDFs kept on Google Drive, read once and kept here for the next reader (lib/courseMediaDrive.js pdfFromDrive).
+const DRIVE_CACHE_DIR = path.join(ROOT, '.drive-cache');
 const ROOT_IN_RELEASE = insideRelease(ROOT);
 const TIERS = Object.freeze(['FREE', 'FIRST_PAYMENT', 'EIGHTY_PERCENT']);
 const MAX_BYTES = Math.min(Math.max(Number(process.env.COURSE_DOCUMENT_MAX_BYTES) || 50 * 1024 * 1024, 1024 * 1024), 200 * 1024 * 1024);
@@ -151,13 +153,13 @@ async function saveDocument(db, { tenantId, courseId, tier, title, tempPath, ori
         driveFileId, size, originalSize, hash, uploadedBy]);
   } catch (error) {
     await fs.promises.unlink(finalPath).catch(() => {});
-    await courseMedia.forgetDrivePdf(driveFileId);
+    await courseMedia.forgetDrivePdf(driveFileId, DRIVE_CACHE_DIR);
     throw error;
   }
   if (driveFileId) await fs.promises.unlink(finalPath).catch(() => {});
   if (before) {
     await fs.promises.unlink(filePathOf(before)).catch(() => {});
-    await courseMedia.forgetDrivePdf(before.drive_file_id);
+    await courseMedia.forgetDrivePdf(before.drive_file_id, DRIVE_CACHE_DIR);
   }
   const [[row]] = await db.query('SELECT * FROM course_documents WHERE tenant_id=? AND course_id=? AND tier=? LIMIT 1', [tenantId, courseId, tier]);
   return adminShape(row);
@@ -168,7 +170,7 @@ async function removeDocument(db, { tenantId, courseId, tier }) {
   if (!row) return false;
   await db.query('DELETE FROM course_documents WHERE id=? AND tenant_id=?', [row.id, tenantId]);
   await fs.promises.unlink(filePathOf(row)).catch(() => {});
-  await courseMedia.forgetDrivePdf(row.drive_file_id);
+  await courseMedia.forgetDrivePdf(row.drive_file_id, DRIVE_CACHE_DIR);
   return true;
 }
 
@@ -210,6 +212,6 @@ function describeFor(rows, earned) {
 }
 
 module.exports = {
-  ROOT, ROOT_IN_RELEASE, TEMP_DIR, defaultRoot, TIERS, MAX_BYTES, REQUIREMENT,
+  ROOT, ROOT_IN_RELEASE, TEMP_DIR, DRIVE_CACHE_DIR, defaultRoot, TIERS, MAX_BYTES, REQUIREMENT,
   normalizeTier, courseDirectory, filePathOf, inspectPdf, listDocuments, publicShape, adminShape, saveDocument, removeDocument, clientEarned, describeFor,
 };

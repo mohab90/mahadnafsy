@@ -164,13 +164,31 @@ async function pdfToDrive(filePath, name) {
   return file.id;
 }
 
-/** A PDF kept on Drive, as bytes. */
-async function pdfFromDrive(fileId) {
-  return (await drive.readFile(fileId)).buffer;
+/** A PDF kept on Drive, as a path on this disk. */
+// Read from Drive ONCE and kept in `cacheDir` (the documents' own folder, which a release does not replace): the free PDF is open to every visitor, and reading 50 MB
+// from Drive into memory on each request would let a few visitors exhaust the server and Drive's quota (code review, 6 Dec 2026). Asks for the same file at the same
+// moment share the one read. Resolves the cached file's path.
+const reading = new Map();
+const cachedPdfPath = (cacheDir, fileId) => path.join(cacheDir, `${String(fileId).replace(/[^A-Za-z0-9_-]/g, '')}.pdf`);
+async function pdfFromDrive(fileId, cacheDir) {
+  const file = cachedPdfPath(cacheDir, fileId);
+  if (await fs.promises.access(file).then(() => true, () => false)) return file;
+  if (!reading.has(file)) {
+    reading.set(file, (async () => {
+      const { buffer } = await drive.readFile(fileId);
+      await fs.promises.mkdir(cacheDir, { recursive: true });
+      const temp = `${file}.${process.pid}.${Date.now()}.part`;
+      await fs.promises.writeFile(temp, buffer, { mode: 0o600 });
+      await fs.promises.rename(temp, file);
+      return file;
+    })().finally(() => reading.delete(file)));
+  }
+  return reading.get(file);
 }
 
-/** A replaced or removed PDF goes to Drive's bin; a failure there loses nothing and is only logged. */
-async function forgetDrivePdf(fileId) {
+/** A replaced or removed PDF goes to Drive's bin (and out of the cache); a failure there loses nothing and is only logged. */
+async function forgetDrivePdf(fileId, cacheDir = null) {
+  if (fileId && cacheDir) await fs.promises.unlink(cachedPdfPath(cacheDir, fileId)).catch(() => {});
   if (!fileId || !drive.isConfigured()) return;
   await drive.trashFile(fileId).catch(error => logger.warn('an old course PDF stayed on Drive', { err: error.message }));
 }
