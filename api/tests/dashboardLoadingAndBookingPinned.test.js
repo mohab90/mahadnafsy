@@ -31,7 +31,7 @@ function timers() {
 const baseArgs = rec => ({
   activeTab: 'leads', onProfilePage: false, isNonAdminStaff: false, usesStaffScopedData: false, readsOwnPayments: false, mayReadLeads: true, mayReadClients: true,
   loadFullCrmData: () => rec.push('crm'), loadFullLeads: () => rec.push('leads'), loadFullSubscribers: () => rec.push('subscribers'),
-  ensureSiteLists: lists => rec.push(['lists', [...lists]]), fetchSalesData: () => rec.push('sales'), fetchSalesDataIfStale: ms => rec.push(['stale', ms]),
+  ensureSiteLists: lists => rec.push(['lists', [...lists]]), holdSiteLists: lists => { rec.push(['hold', [...lists]]); return () => rec.push(['release', [...lists]]); }, fetchSalesData: () => rec.push('sales'), fetchSalesDataIfStale: ms => rec.push(['stale', ms]),
 });
 
 test('the loading hook asks for the screen’s lists, fetches the employee data once, and not a thing for a profile page’s lists', async t => {
@@ -43,8 +43,9 @@ test('the loading hook asks for the screen’s lists, fetches the employee data 
   const rec = [];
   const host = r.host(r.module.useDashboardLoading, baseArgs(rec));
   host.render();
-  assert.deepEqual(rec, [['lists', []], 'sales']);
+  assert.deepEqual(rec, [['lists', []], ['hold', []], 'sales']);
   host.unmount();
+  assert.deepEqual(rec.at(-1), ['release', []], 'the screen lets its lists go when it closes, so the background refresh stops keeping them (P12)');
 
   const onProfile = [];
   const profile = r.host(r.module.useDashboardLoading, { ...baseArgs(onProfile), onProfilePage: true });

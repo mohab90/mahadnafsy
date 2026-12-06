@@ -119,6 +119,7 @@ export function useAdminDataRuntime(state: RuntimeState): {
   loadFullLeads: () => Promise<void>;
   loadFullSubscribers: () => Promise<void>;
   ensureSiteLists: (lists: readonly SiteList[]) => Promise<void>;
+  holdSiteLists: (lists: readonly SiteList[]) => () => void;
 } {
   const {
     authUser, isHydratingRef, dbContentLoadedRef, lastCRMWriteRef,
@@ -141,6 +142,13 @@ export function useAdminDataRuntime(state: RuntimeState): {
   // Each on-demand list, once asked for: the request in flight or answered.
   // The poll reads it the same way — a list no screen asked for is not polled.
   const listLoadsRef = useRef(new Map<SiteList, Promise<void>>());
+  // And which of them a screen on display holds now: the poll refreshes those only. It refreshed every list ever asked for, so after one visit to a Dokki
+  // screen every page went on downloading all the rounds (6 Dec 2026 review, P12–P14: offboarding and the online clients pulling 30 KB of rounds).
+  const onScreenRef = useRef(new Map<SiteList, number>());
+  const holdSiteLists = useCallback((lists: readonly SiteList[]) => {
+    for (const list of lists) onScreenRef.current.set(list, (onScreenRef.current.get(list) || 0) + 1);
+    return () => { for (const list of lists) onScreenRef.current.set(list, Math.max(0, (onScreenRef.current.get(list) || 0) - 1)); };
+  }, []);
 
   useEffect(() => {
     if (!authUser?.email || (!authUser.isAdmin && !authUser.uid)) return;
@@ -392,7 +400,7 @@ export function useAdminDataRuntime(state: RuntimeState): {
         // asking for. If the full table was never pulled, the first page is what
         // is on screen and the first page is what gets refreshed — and a list no
         // screen has asked for (siteLists.ts) is not refreshed at all.
-        const asked = (list: SiteList) => listLoadsRef.current.has(list);
+        const asked = (list: SiteList) => listLoadsRef.current.has(list) && (onScreenRef.current.get(list) || 0) > 0;
         const nothing = Promise.resolve(null);
         const leadsFetch = fullLeadsRef.current
           ? mysqlAdmin.listAllLeads()
@@ -510,5 +518,5 @@ export function useAdminDataRuntime(state: RuntimeState): {
     await Promise.allSettled([loadFullLeads(), loadFullSubscribers()]);
   }, [loadFullLeads, loadFullSubscribers]);
 
-  return { loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists };
+  return { loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists, holdSiteLists };
 }

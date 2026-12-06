@@ -25,7 +25,7 @@ export function useDashboardModel() {
     loadFullCrmData,
     loadFullLeads,
     loadFullSubscribers,
-    ensureSiteLists,
+    ensureSiteLists, holdSiteLists,
     daqqiRounds: siteDaqqiRounds,
     bulkSetDaqqiRounds,
     staffMembers,
@@ -98,7 +98,7 @@ export function useDashboardModel() {
   useDashboardLoading({
     activeTab, onProfilePage, isNonAdminStaff, usesStaffScopedData, readsOwnPayments,
     mayReadLeads: access.can('view_leads'), mayReadClients: access.can('view_subscribers'),
-    loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists, fetchSalesData: staffPanel.fetchSalesData, fetchSalesDataIfStale: staffPanel.fetchSalesDataIfStale,
+    loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists, holdSiteLists, fetchSalesData: staffPanel.fetchSalesData, fetchSalesDataIfStale: staffPanel.fetchSalesDataIfStale,
   });
 
   // «قاعدة العملاء»'s book button, the payment dialog's two saves and the orders export (useDashboardActions.ts).

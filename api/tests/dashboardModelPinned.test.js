@@ -51,7 +51,7 @@ async function mount({ isAdmin = true, role = null, path = '/dashboard/leads', p
   state.router = { navigate: (to, options) => nav.push([to, options]), path, search, params: params ?? { tab: path.split('/')[2], param: path.split('/')[3] } };
   state.site = {
     courses: [], bundles: [], therapists: [], subscribers: [], leads: [], loadFullCrmData: rec('crm'), loadFullLeads: rec('leads'), loadFullSubscribers: rec('subscribers'),
-    ensureSiteLists: rec('lists'), daqqiRounds: [], bulkSetDaqqiRounds: noop, staffMembers: [], orders: [], communityPosts: [], communityLibraryItems: [], communityVideos: [],
+    ensureSiteLists: rec('lists'), holdSiteLists: () => noop, daqqiRounds: [], bulkSetDaqqiRounds: noop, staffMembers: [], orders: [], communityPosts: [], communityLibraryItems: [], communityVideos: [],
     communityEvents: [], content: {}, notifications: [], isAdmin, authUser: { id: 'u1', permissions: undefined }, currentStaff, staffSelf: isAdmin ? null : currentStaff,
     mergeContent: noop, recordSubscriberPayment: noop, reloadLeads: noop, reloadSubscribers: noop,
   };

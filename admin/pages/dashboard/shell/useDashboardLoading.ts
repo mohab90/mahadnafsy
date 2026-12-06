@@ -18,13 +18,15 @@ type Args = {
   loadFullLeads: () => Promise<unknown> | void;
   loadFullSubscribers: () => Promise<unknown> | void;
   ensureSiteLists: (lists: readonly SiteList[]) => Promise<unknown> | void;
+  /** The open screen's lists are held while it is open, so the background refresh keeps them, and only them, fresh. */
+  holdSiteLists: (lists: readonly SiteList[]) => () => void;
   fetchSalesData: () => Promise<unknown> | void;
   fetchSalesDataIfStale: (maxAgeMs: number) => Promise<unknown> | void;
 };
 
 export function useDashboardLoading({
   activeTab, onProfilePage, isNonAdminStaff, usesStaffScopedData, readsOwnPayments, mayReadLeads, mayReadClients,
-  loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists, fetchSalesData, fetchSalesDataIfStale,
+  loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists, holdSiteLists, fetchSalesData, fetchSalesDataIfStale,
 }: Args): void {
   // A write on a screen that pages from the server reloads no list (lib/crmChanged.ts).
   useEffect(() => {
@@ -34,14 +36,15 @@ export function useDashboardLoading({
 
   const clientsArePaged = staffClientsArePaged(activeTab);
   useEffect(() => {
-    if (onProfilePage) return;
+    if (onProfilePage) return undefined;
     const plan = loadPlanForTab({ activeTab, clientsArePaged, mayReadLeads, mayReadClients, usesStaffScopedData, readsOwnPayments });
     if (plan.full === 'crm') void loadFullCrmData();
     else if (plan.full === 'leads') void loadFullLeads();
     else if (plan.full === 'subscribers') void loadFullSubscribers();
     // After the full loads above, so a list a full load is bringing waits for it.
     void ensureSiteLists(plan.lists);
-  }, [onProfilePage, activeTab, clientsArePaged, usesStaffScopedData, readsOwnPayments, mayReadLeads, mayReadClients, loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists]);
+    return holdSiteLists(plan.lists);
+  }, [onProfilePage, activeTab, clientsArePaged, usesStaffScopedData, readsOwnPayments, mayReadLeads, mayReadClients, loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists, holdSiteLists]);
 
   useEffect(() => {
     void fetchSalesData();

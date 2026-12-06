@@ -77,6 +77,8 @@ export interface SiteDataShape {
    *  single branch, which otherwise read the 500 newest clients of every branch. */
   /** The lists that come when a screen asks (site-data-hooks/siteLists.ts); see useEnsureSiteLists. */
   ensureSiteLists: (lists: readonly SiteList[]) => Promise<void>;
+  /** Marks lists as on screen until the returned release is called: the background refresh keeps only those fresh. */
+  holdSiteLists: (lists: readonly SiteList[]) => () => void;
   staffMembers: StaffMember[];
   consultations: ConsultationItem[];
   lectures: CourseLectureItem[];
@@ -370,7 +372,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // The panel is the staff's: no account here is a client, so nothing asks for «my subscription» or «my consultations» (29 Nov 2026: two requests on
   // every sign-in and a poll every five minutes, for state no screen read).
 
-  const { loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists } = useAdminDataRuntime({
+  const { loadFullCrmData, loadFullLeads, loadFullSubscribers, ensureSiteLists, holdSiteLists } = useAdminDataRuntime({
     authUser, isHydratingRef, dbContentLoadedRef, lastCRMWriteRef,
     subscribersRef, leadsRef, wholeTablesRef, staffMembersRef, contentRef,
     setRemoteReady, setSubscribers, setLeads, setStaffMembers, setConsultations,
@@ -511,6 +513,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     loadFullLeads,
     loadFullSubscribers,
     ensureSiteLists,
+    holdSiteLists,
     staffMembers,
     consultations,
     lectures,
@@ -665,7 +668,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     joinUsApplications, contactMessages, automationWorkflows, adminAiConfig, aiAgentConfig,
     messagingChannels, inboxConversations, fbLeadAdsConfig, courseQuizzes, quizAttempts,
     liveStreams, currency, authUser, isAdmin, currentStaff, staffSelf, staffSelfLoading, remoteReady,
-    staffScopedSubscribers, staffScopedLeads, ensureSiteLists]);
+    staffScopedSubscribers, staffScopedLeads, ensureSiteLists, holdSiteLists]);
 
   // The same values, grouped by how often they change, so a screen that reads
   // only one group re-renders only when that group does. Provided around the
@@ -742,7 +745,12 @@ export const useEnsureLectures = () => {
 /** The same for the on-demand lists (site-data-hooks/siteLists.ts): a page or popup drawn outside the
  *  dashboard's tabs that reads one asks with this, or it reads an empty list as "none". */
 export const useEnsureSiteLists = (lists: readonly SiteList[], active = true) => {
-  const { ensureSiteLists } = useSiteData();
+  const { ensureSiteLists, holdSiteLists } = useSiteData();
   const key = lists.join(',');
-  useEffect(() => { if (active && key) void ensureSiteLists(key.split(',') as SiteList[]); }, [active, key, ensureSiteLists]);
+  useEffect(() => {
+    if (!active || !key) return undefined;
+    const wanted = key.split(',') as SiteList[];
+    void ensureSiteLists(wanted);
+    return holdSiteLists(wanted);
+  }, [active, key, ensureSiteLists, holdSiteLists]);
 };
