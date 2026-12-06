@@ -19,6 +19,7 @@ const { hideRevenueFromSupport } = require('../lib/supportRevenue');
 
 const express = require('express');
 const { pool, cached } = require('../lib/db');
+const { amountEgpSql, paymentEgpSql } = require('../lib/paymentEgp');
 const logger = require('../lib/logger');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { financialScopeClause, resolveFinancialScope } = require('../lib/financialScope');
@@ -49,7 +50,7 @@ function halvesOf(scopeFor, tenantId) {
            o.bundle_id AS bundle_id, o.item_id AS item_id, o.item_title AS item_title, o.staff_id AS staff_id, o.staff_name AS staff_name,
            COALESCE(NULLIF(o.staff_name, ''), '') AS staff, o.branch_id AS branch_id, o.created_at AS at, o.created_at AS created_at, o.paid_at AS paid_at,
            o.notes AS note, 0 AS is_installment, NULL AS from_account, NULL AS sender_name, NULL AS proof_url, o.linked_transfer_id AS linked_transfer_id,
-           s.client_code AS client_code, CASE WHEN o.type = 'certificate' THEN o.item_id END AS cert_request
+           s.client_code AS client_code, CASE WHEN o.type = 'certificate' THEN o.item_id END AS cert_request, ${amountEgpSql('o')} AS egp
       FROM orders o
       LEFT JOIN subscribers s ON s.id = o.subscriber_id AND s.tenant_id = o.tenant_id
      WHERE o.tenant_id = ? AND o.deleted_at IS NULL${orderScope.sql}`,
@@ -65,7 +66,7 @@ function halvesOf(scopeFor, tenantId) {
            CASE WHEN p.note IS NOT NULL AND p.note <> '' THEN LEFT(CONCAT(LOWER(COALESCE(p.payment_type, '')), ' — ', p.note), 80) ELSE COALESCE(NULLIF(p.payment_type, ''), 'دفعة يدوية') END AS item_title,
            p.staff_id AS staff_id, p.staff_name AS staff_name, COALESCE(st.name, NULLIF(p.staff_name, ''), '') AS staff, p.branch_id AS branch_id, p.date AS at, p.created_at AS created_at,
            NULL AS paid_at, p.note AS note, COALESCE(p.is_installment, 0) AS is_installment, p.from_account AS from_account, p.sender_name AS sender_name, p.proof_url AS proof_url,
-           NULL AS linked_transfer_id, s.client_code AS client_code, p.certificate_request_id AS cert_request
+           NULL AS linked_transfer_id, s.client_code AS client_code, p.certificate_request_id AS cert_request, ${paymentEgpSql('p')} AS egp
       FROM payments p
       LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
       LEFT JOIN staff st ON st.id = p.staff_id AND st.tenant_id = p.tenant_id
@@ -142,6 +143,9 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     const monthStart = cairoDayStartUtc(`${today.slice(0, 7)}-01`);
     const ranges = [...days.map(day => [cairoDayStartUtc(day), cairoDayStartUtc(addDaysToDate(day))]), [monthStart, cairoDayStartUtc(addDaysToDate(today))]];
     const rangeSelects = ranges.map((_, i) => `COALESCE(SUM(CASE WHEN status = 'paid' AND type <> 'transfer' AND at >= ? AND at < ? THEN amount END), 0) AS c${i}`);
+    // and each cell in pounds, every payment at its own pound value (lib/paymentEgp.js), as the management page and the accounts add it: the screen converted the
+    // currencies itself and said «إيراد الشهر 178,930» against their 178,936 (6 Dec 2026, L16)
+    const egpSelects = ranges.map((_, i) => `COALESCE(SUM(CASE WHEN status = 'paid' AND type <> 'transfer' AND at >= ? AND at < ? THEN egp END), 0) AS e${i}`);
     const rangeParams = ranges.flat();
 
     // Each half of the list is asked on its own, from its own table's indexes, and the two answers are put together here: the union as one derived table was
@@ -154,19 +158,20 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     const book = cached(bookKey, 15_000, async () => {
       const [statuses, rangeRows, staffs, methods] = await Promise.all([
         both('SELECT status, type, currency, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount', 'GROUP BY status, type, currency', []),
-        both(`SELECT currency, ${rangeSelects.join(', ')}`, 'GROUP BY currency', [], rangeParams),
+        both(`SELECT currency, ${rangeSelects.join(', ')}, ${egpSelects.join(', ')}`, 'GROUP BY currency', [], [...rangeParams, ...rangeParams]),
         both('SELECT DISTINCT staff AS name', "WHERE staff <> '' LIMIT 200", []),
         both('SELECT DISTINCT payment_method AS method', "WHERE payment_method IS NOT NULL AND payment_method <> '' LIMIT 200", []),
       ]);
       // currency → the day cells and the month cell, the two halves added
-      const cellsOf = {};
+      const cellsOf = {}; const egpCells = ranges.map(() => 0);
       for (const row of rangeRows.flat()) {
-        const [currency, ...values] = Object.values(row);
-        cellsOf[currency] = (cellsOf[currency] || values.map(() => 0)).map((total, i) => total + Number(values[i]));
+        const values = ranges.map((_, i) => Number(row[`c${i}`]) || 0);
+        cellsOf[row.currency] = (cellsOf[row.currency] || values.map(() => 0)).map((total, i) => total + values[i]);
+        ranges.forEach((_, i) => { egpCells[i] += Number(row[`e${i}`]) || 0; });
       }
       return {
         statusRows: statuses.flat(),
-        cellsOf,
+        cellsOf, egpCells,
         staffNames: [...new Set(staffs.flat().map(row => row.name))].sort(),
         methodNames: [...new Set(methods.flat().map(row => row.method))],
       };
@@ -176,7 +181,7 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     // pages down, under everything dated after it — the officer saw it «بانتظار المسئول» and the desk never met it (13 Nov 2026). The other tabs stay
     // by the day the money is dated.
     const newestBy = tab === 'review' ? 'created_at' : 'at';
-    const [tabHalves, totalHalves, { statusRows, cellsOf, staffNames, methodNames }] = await Promise.all([
+    const [tabHalves, totalHalves, { statusRows, cellsOf, egpCells, staffNames, methodNames }] = await Promise.all([
       both('SELECT *', `WHERE ${TABS[tab]}${filters} ORDER BY ${newestBy} DESC, id LIMIT ?`, [...filterParams, wanted]),
       both(`SELECT ${TAB_CASE} AS tab, currency, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount`, `WHERE 1=1${filters} GROUP BY tab, currency`, filterParams),
       book,
@@ -207,8 +212,8 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
       else if (row.status === 'refunded') stats.refunded += n;
     }
     const cell = (currency, at) => round2((cellsOf[currency] || [])[at] || 0);
-    const daily = days.map((day, i) => ({ day, EGP: cell('EGP', i), SAR: cell('SAR', i), USD: cell('USD', i) }));
-    const month = { EGP: cell('EGP', 7), SAR: cell('SAR', 7), USD: cell('USD', 7) };
+    const daily = days.map((day, i) => ({ day, EGP: cell('EGP', i), SAR: cell('SAR', i), USD: cell('USD', i), egp: round2(egpCells[i]) }));
+    const month = { EGP: cell('EGP', 7), SAR: cell('SAR', 7), USD: cell('USD', 7), egp: round2(egpCells[7]) };
 
     // The page's rows, shaped as GET /api/admin/orders shapes them: who recorded a payment, a payment's moment, an order's transfer screenshot.
     const paymentRows = tabRows.filter(row => row.src === 'crm');

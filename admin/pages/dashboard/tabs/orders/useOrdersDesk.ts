@@ -220,9 +220,10 @@ export function useOrdersDesk(options: {
   const kpi: OrdersKpi = stats ? {
     total: stats.total, paid: stats.paid, pending: stats.pending, failedOrRefunded: stats.failed + stats.refunded,
     revenueEGP: stats.revenue.EGP, revenueSAR: stats.revenue.SAR,
-    last7: stats.daily.map(day => ({ ds: day.day, rev: egp(day) })),
-    todayEgp: egp(stats.daily.find(day => day.day === cairoDateOnly()) || {}),
-    monthEgp: egp(stats.month),
+    // the server's pounds (each payment at its own pound value) where it sends them, so «إيراد الشهر» is the management page's (L16)
+    last7: stats.daily.map(day => ({ ds: day.day, rev: day.egp ?? egp(day) })),
+    todayEgp: (today => (today ? today.egp ?? egp(today) : 0))(stats.daily.find(day => day.day === cairoDateOnly())),
+    monthEgp: stats.month.egp ?? egp(stats.month),
   } : EMPTY_KPI;
   return {
     rows: data ? normalizeOrders(data.rows) : [],

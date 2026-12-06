@@ -15,6 +15,9 @@ const rateSql = alias => `(SELECT NULLIF(CASE ${alias}.currency WHEN 'SAR' THEN 
 /** SQL: the pounds of the payment under `alias`; NULL when it cannot be told. */
 const paymentEgpSql = (alias = 'p') => `COALESCE(${alias}.amount_egp, CASE WHEN COALESCE(${alias}.currency, 'EGP') = 'EGP' THEN ${alias}.amount ELSE ROUND(${alias}.amount * ${rateSql(alias)}, 2) END)`;
 
+/** SQL: the pounds of a row with no frozen pound value (a site order): a pound amount as it is, else at the tenant's rate; NULL with no rate. */
+const amountEgpSql = (alias = 'o') => `CASE WHEN COALESCE(${alias}.currency, 'EGP') = 'EGP' THEN ${alias}.amount ELSE ROUND(${alias}.amount * ${rateSql(alias)}, 2) END`;
+
 /** SQL condition: a payment with no pound value, to be shown as not converted. */
 const unconvertedSql = (alias = 'p') => `(${paymentEgpSql(alias)} IS NULL)`;
 
@@ -33,4 +36,4 @@ function egpOf(amount, currency, rates) {
   return rate > 0 ? (Number(amount) || 0) * rate : null;
 }
 
-module.exports = { egpOf, paymentEgpSql, tenantRates, unconvertedSql };
+module.exports = { amountEgpSql, egpOf, paymentEgpSql, tenantRates, unconvertedSql };

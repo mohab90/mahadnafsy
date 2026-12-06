@@ -126,9 +126,10 @@ export interface OrdersPage {
   stats: {
     total: number; paid: number; pending: number; failed: number; refunded: number;
     revenue: Record<'EGP' | 'SAR' | 'USD', number>;
-    daily: Array<{ day: string } & Record<'EGP' | 'SAR' | 'USD', number>>;
+    /** each day and the month per currency, and `egp`: every payment at its own pound value, as the management page and the accounts add them */
+    daily: Array<{ day: string; egp?: number } & Record<'EGP' | 'SAR' | 'USD', number>>;
     today: { day: string } & Record<'EGP' | 'SAR' | 'USD', number>;
-    month: Record<'EGP' | 'SAR' | 'USD', number>;
+    month: { egp?: number } & Record<'EGP' | 'SAR' | 'USD', number>;
   };
   facets: { staff: string[]; methods: string[]; methodChannels?: Record<string, string>; branches?: string[] };
 }
