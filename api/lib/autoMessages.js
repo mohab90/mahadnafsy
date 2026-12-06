@@ -17,7 +17,6 @@ const { createHash } = require('crypto');
 const SETTING = 'whatsapp_senders';
 const VERSION = 2;
 const PAYMENT_MESSAGE_ID = 'payment-confirmed';
-const WELCOME_MESSAGE_ID = 'online-welcome';
 const SENDERS = Object.freeze(['branch', 'customerService', 'dokki']);
 const AUDIENCES = Object.freeze(['all', 'dokki', 'online']);
 const MAX_MESSAGES = 30;
@@ -221,6 +220,6 @@ const triggerCatalog = () => Object.fromEntries(Object.entries(TRIGGERS).map(([k
 }]));
 
 module.exports = {
-  SETTING, VERSION, PAYMENT_MESSAGE_ID, WELCOME_MESSAGE_ID, SENDERS, AUDIENCES, ACTIVATION_DAYS, MAX_MESSAGES, TRIGGERS, SAMPLE_VALUES, DEFAULT_TEMPLATES,
+  SETTING, VERSION, PAYMENT_MESSAGE_ID, SENDERS, AUDIENCES, ACTIVATION_DAYS, MAX_MESSAGES, TRIGGERS, SAMPLE_VALUES, DEFAULT_TEMPLATES,
   sendersOf, senderFor, channelOf, messageFor, composeFor, templateOf, fill, moneyText, firstName, triggerCatalog, rotationIndex,
 };

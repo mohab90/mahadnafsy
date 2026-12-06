@@ -52,4 +52,4 @@ function rememberKnownLogin(req, res, identifier) {
   res.append('Set-Cookie', `${COOKIE}=${tags.join('.')}; HttpOnly; Path=/api/auth; Max-Age=${MAX_AGE_SECONDS}; SameSite=None; Secure`);
 }
 
-module.exports = { isKnownLogin, rememberKnownLogin, KNOWN_LOGIN_COOKIE: COOKIE };
+module.exports = { isKnownLogin, rememberKnownLogin };

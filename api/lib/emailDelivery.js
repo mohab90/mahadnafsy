@@ -20,8 +20,6 @@ const EVENTS = Object.freeze({
 });
 // The addresses that go on the do-not-mail list.
 const SUPPRESS = new Set(['hard_bounce', 'blocked', 'spam', 'unsubscribed']);
-// What a person at the institute should hear about.
-const PROBLEMS = Object.freeze(['hard_bounce', 'soft_bounce', 'blocked', 'spam', 'error']);
 
 const text = (value, limit) => String(value ?? '').trim().slice(0, limit);
 
@@ -107,4 +105,4 @@ function outboxResultOf(sent) {
   return sent;
 }
 
-module.exports = { outboxResultOf, EVENTS, SUPPRESS, PROBLEMS, parseEvents, recordEvents, summary };
+module.exports = { outboxResultOf, EVENTS, SUPPRESS, parseEvents, recordEvents, summary };

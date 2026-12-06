@@ -172,18 +172,6 @@ function faqJsonLd(faqs, path) {
   }, path);
 }
 
-/** The site itself, once, on the front page. */
-function websiteJsonLd(site) {
-  return ldScript({
-    '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    name: SITE_NAME,
-    url: `${site}/`,
-    inLanguage: 'ar',
-    publisher: provider(site),
-  }, '/');
-}
-
 function personJsonLd({ name, title, bio, image, url, site }, path) {
   return ldScript({
     '@context': 'https://schema.org',
@@ -446,6 +434,5 @@ module.exports = {
   robotsTxt,
   sitemapXml,
   summarise,
-  websiteJsonLd,
   bodyHtml,
 };
