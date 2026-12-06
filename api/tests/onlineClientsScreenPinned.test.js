@@ -41,7 +41,7 @@ test('opening the screen asks the server for the first page of the active client
       assert.match(text, /المتوقفين 2/);
       assert.match(text, /المستردين 1/);
       assert.match(text, /محلي 140/);
-      assert.match(text, /🔴 متابعات متأخرة 7/);
+      assert.match(text, /🔴 متابعات فات ميعادها 7/);
       assert.match(text, /🟡 متابعات النهاردة 2/);
       assert.match(text, /📅 بكرة 1/);
       assert.match(text, /140 مطابق/);
@@ -116,9 +116,9 @@ test('typing in the search waits for a pause, then asks for the text from page o
 test('the follow-up counters above the table are filters: one click filters, a second click clears', async t => {
   await withScreen(t, {}, async screen => {
     listRequests(screen);
-    await screen.click(screen.button(/متابعات متأخرة/));
+    await screen.click(screen.button(/متابعات فات ميعادها/));
     assert.deepEqual(listRequests(screen), [listAt(0, 'follow=overdue&')]);
-    await screen.click(screen.button(/متابعات متأخرة/));
+    await screen.click(screen.button(/متابعات فات ميعادها/));
     assert.deepEqual(listRequests(screen), [FIRST]);
     await screen.click(screen.button(/متابعات النهاردة/));
     assert.deepEqual(listRequests(screen), [listAt(0, 'follow=today&')]);

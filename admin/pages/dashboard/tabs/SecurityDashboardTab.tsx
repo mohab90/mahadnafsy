@@ -72,7 +72,8 @@ const SecurityDashboardTab: React.FC<Props> = ({ notify }) => {
     fetch('/api/admin/security/stats', { credentials: 'include', headers: adminAuthHeaders() })
       .then(response => (response.ok ? response.json() : null))
       .then(body => { if (!cancelled && body?.today) setSignIns({ logins: Number(body.today.logins) || 0, failed: Number(body.today.failed) || 0 }); })
-      .catch(() => undefined);
+      // The tiles keep their dash, which says the figure was not read — never a 0.
+      .catch((error: unknown) => console.warn('[security] sign-ins of today', error));
     return () => { cancelled = true; };
   }, [refreshKey]);
 

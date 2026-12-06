@@ -198,7 +198,7 @@ async function buildSupportTeamReport({ tenantId, from, to, today }, db = pool) 
     [b.startUtc, b.endUtc, b.startUtc, b.endUtc, tenantId]
   );
   // «مستنية» is the certificates page's «طلبات جديدة» tab (lib/certificateTabs.js): it counted the old system's requests too and said 448 against the tab's 193 (L13).
-  certs.waiting = (await certificateTabCounts(db, tenantId)).total.new;
+  const certsWaiting = (await certificateTabCounts(db, tenantId)).total.new;
   const [[messages]] = await db.query(
     `SELECT SUM(created_at >= ? AND created_at < ?) AS received, SUM(status='NEW') AS unread
        FROM contact_messages WHERE tenant_id=?`,
@@ -245,7 +245,7 @@ async function buildSupportTeamReport({ tenantId, from, to, today }, db = pool) 
     totals: {
       calls: sumRows(rows, 'calls'), clientsReviewed: sumRows(rows, 'clientsReviewed'),
       problemsResolved: num(tickets?.resolved), problemsOpened: num(tickets?.opened), problemsOpen: num(tickets?.stillOpen),
-      certificatesRequested: num(certs?.requested), certificatesIssued: num(certs?.issued), certificatesWaiting: num(certs?.waiting),
+      certificatesRequested: num(certs?.requested), certificatesIssued: num(certs?.issued), certificatesWaiting: num(certsWaiting),
       contactMessages: num(messages?.received), contactUnread: num(messages?.unread),
       consultationsRequested: num(consultations?.requested), consultationsWaiting: num(consultations?.waiting),
       refundsRequested: num(refunds?.requested), refundsWaiting: num(refunds?.waiting),

@@ -19,14 +19,17 @@ async function sentToday(db, tenantId, day) {
 }
 
 /** Sends today's report if its hour has come and it was not sent. Returns the report, or null when nothing was due. */
-async function runDailyChecksIfDue({ logger, tenantId = DEFAULT_TENANT, now = new Date(), force = false } = {}, db = pool) {
+async function runDailyChecksIfDue({ logger, tenantId = DEFAULT_TENANT, now = new Date(), force = false, parity = require('./figureParity').figureParity } = {}, db = pool) {
   const clock = cairoClock(now);
   if (!force && clock.minutes < SEND_FROM_HOUR * 60) return null;
   if (!force && await sentToday(db, tenantId, clock.date)) return null;
   const report = await dailyChecks(db, { tenantId, today: clock.date });
+  // And whether the figures two pages both show still agree (lib/figureParity.js; 6 Dec 2026, L25). A failure to read them does not hold the report back.
+  report.parity = parity ? await parity(db, { tenantId, today: clock.date }).catch(error => { logger?.warn?.('[daily-checks] parity', error.message); return null; }) : null;
   const text = composeDailyChecks(report);
   const { createNotification } = require('./notification');
-  const headline = `${report.problems.length} حجز محتاج مراجعة · أونلاين متأخر شهرين ${report.overdue.online.count} · الدقي متأخر ${report.overdue.dokki.count}`;
+  const apart = (report.parity || []).filter(row => row.ok === false).length;
+  const headline = `${report.problems.length} حجز محتاج مراجعة · أونلاين متأخر شهرين ${report.overdue.online.count} · الدقي متأخر ${report.overdue.dokki.count}${apart ? ` · ${apart} رقم مش متطابق بين الصفحات` : ''}`;
   await createNotification('system', TITLE, `${headline}\n\n${text}`.slice(0, 3900), { day: clock.date }, tenantId);
   const { phones } = await require('./ownerDailyReport').ownerReportSettings(tenantId, db);
   const outbox = require('./outbox');

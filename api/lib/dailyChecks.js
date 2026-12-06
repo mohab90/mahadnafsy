@@ -157,6 +157,7 @@ function composeDailyChecks(report, { link = '' } = {}) {
   lines.push(`• الدقي متأخرين على الراوند: ${dokki.count} عميل — عليهم ${money(dokki.egp)} ج`);
   for (const row of dokki.top.slice(0, 5)) lines.push(`   - ${row.name}: ${money(row.amountDue)} ج (${row.lectures} محاضرة من غير دفع · ${row.course})`);
   if (instalments) lines.push(`• أقساط متأخرة: ${instalments.plans} خطة لـ ${instalments.clients} عميل`);
+  if (report.parity) lines.push(...require('./figureParity').composeParity(report.parity));
   if (link) lines.push('', link);
   return lines.join('\n');
 }
