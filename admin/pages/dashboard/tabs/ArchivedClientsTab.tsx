@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Archive, RotateCcw, Search, AlertCircle } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 // Deleting a customer archives them — payments, orders and enrolments are all
 // kept — and the screen says "تمت أرشفة العميل". But every list in the system
@@ -131,7 +132,7 @@ export default function ArchivedClientsTab({ notify }: { notify: Notify }) {
                   <td className="px-4 py-3 font-mono text-xs text-gray-500">{row.client_code || '—'}</td>
                   <td className="px-4 py-3 font-bold text-gray-800">{row.name || '—'}</td>
                   <td className="px-4 py-3 text-xs text-gray-600">
-                    <div dir="ltr" className="text-right">{row.phone || '—'}</div>
+                    <div dir="ltr" className="text-right">{phoneShown(row.phone) || '—'}</div>
                     <div dir="ltr" className="text-right text-gray-400">{row.email || ''}</div>
                   </td>
                   <td className="px-4 py-3 text-xs text-gray-600">{row.branch || '—'}</td>

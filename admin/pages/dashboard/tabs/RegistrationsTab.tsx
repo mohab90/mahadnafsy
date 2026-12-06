@@ -10,6 +10,7 @@ import { currencyForBranch } from '../../../lib/branchCurrency';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { CAIRO_TIME_ZONE } from '../../../../shared/cairoDate';
 import { bookingTierFields } from '../../../lib/bookingIdentity';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
@@ -172,7 +173,7 @@ const RegistrationsTab: React.FC<Props> = ({ notify }) => {
                 <tr key={r.id} className={`hover:bg-primary-50/30 transition-colors ${idx % 2 === 1 ? 'bg-gray-50/70' : 'bg-white'}`}>
                   <td className="px-3 py-2 border border-gray-200 text-xs font-bold text-gray-800">{r.name || '—'}</td>
                   <td className="px-3 py-2 border border-gray-200 text-xs text-gray-600" dir="ltr">{r.email || '—'}</td>
-                  <td className="px-3 py-2 border border-gray-200 text-xs text-gray-600" dir="ltr">{r.phone || '—'}</td>
+                  <td className="px-3 py-2 border border-gray-200 text-xs text-gray-600" dir="ltr">{phoneShown(r.phone) || '—'}</td>
                   <td className="px-3 py-2 border border-gray-200 text-xs">
                     {r.origin ? (
                       <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${r.origin === 'محلي' ? 'bg-indigo-100 text-indigo-800' : 'bg-teal-100 text-teal-800'}`}>

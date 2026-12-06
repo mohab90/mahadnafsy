@@ -6,6 +6,7 @@ import { cairoDay } from '../../../../../shared/cairoDate';
 import { leadSourceLabel } from '../../../../../shared/leadSourceLabel';
 // The CRM's own words for every lead status («no_answer_wa», «closed» were printed as codes — 26 Nov 2026).
 import { crmStatusLabels } from '../../dashboardShared';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -190,7 +191,7 @@ export function SegmentationTab({ notify }: { notify: NotifyFn }) {
               {rows.map(l => (
                 <tr key={l.id} className="hover:bg-gray-50 transition">
                   <td className="px-4 py-3 font-semibold text-gray-800">{l.name || '—'}</td>
-                  <td className="px-4 py-3 text-gray-600 font-mono text-xs">{l.phone || '—'}</td>
+                  <td className="px-4 py-3 text-gray-600 font-mono text-xs">{phoneShown(l.phone) || '—'}</td>
                   <td className="px-4 py-3"><span className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded-lg text-xs">{STATUS_LABEL_SEG[l.status] || l.status}</span></td>
                   <td className="px-4 py-3 text-gray-500 text-xs">{l.source ? leadSourceLabel(l.source) : '—'}</td>
                   <td className="px-4 py-3 text-center">

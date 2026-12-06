@@ -15,6 +15,7 @@ import { MyPerformanceSection } from './MyPerformanceSection';
 import { MyRequestsSection } from './MyRequestsSection';
 import { MySettingsSection } from './MySettingsSection';
 import { useMyHr } from './useMyHr';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 type Notify = (kind: 'success' | 'error' | 'warning' | 'info', message: string) => void;
 type Section = 'today' | 'requests' | 'job' | 'performance' | 'messages' | 'settings';
@@ -104,7 +105,7 @@ export function MyProfilePage({ activeTab, staff, notify, onNavigate }: MyProfil
             </div>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-indigo-100/80" dir="ltr">
               {staff.email && <span className="flex items-center gap-1"><Mail size={11} /> {staff.email}</span>}
-              {staff.phone && <span className="flex items-center gap-1"><Phone size={11} /> {staff.phone}</span>}
+              {staff.phone && <span className="flex items-center gap-1"><Phone size={11} /> {phoneShown(staff.phone)}</span>}
             </div>
           </div>
           <div className="grid w-full grid-cols-3 gap-2 sm:w-auto">

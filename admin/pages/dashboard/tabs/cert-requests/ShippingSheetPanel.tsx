@@ -14,6 +14,7 @@ import { exportCSV } from '../financial/financialExports';
 import { EGYPT_GOVERNORATES } from '../../../../constants/egyptGovernorates';
 import Pager from '../management/Pager';
 import LinkShipmentClient from './LinkShipmentClient';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -242,7 +243,7 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
                   <tr key={keyOf(row)} className="hover:bg-gray-50">
                     <td className="px-2 py-2"><input type="checkbox" aria-label={`اختار ${row.clientName}`} checked={picked.has(keyOf(row))} onChange={() => toggle(row)} /></td>
                     <td className="px-3 py-2 font-bold text-gray-900">{row.clientName || '—'}{row.clientCode && <span className="mr-1 font-normal text-gray-400">{row.clientCode}</span>}</td>
-                    <td className="px-3 py-2" dir="ltr">{row.phone || '—'}</td>
+                    <td className="px-3 py-2" dir="ltr">{phoneShown(row.phone) || '—'}</td>
                     <td className="px-3 py-2" dir="ltr">{row.englishName || '—'}</td>
                     <td className="px-3 py-2 max-w-[180px] truncate" title={row.course}>{kindLabel && <span className={`ml-1 rounded px-1 text-[10px] font-bold ${kindBadge}`}>{kindLabel}</span>}{row.course || '—'}</td>
                     <td className="px-3 py-2 max-w-[260px]">{row.address || <span className="text-amber-600">ناقص العنوان</span>}</td>

@@ -4,6 +4,7 @@ import { LogIn, RefreshCw, Search, ShieldAlert, Globe, Monitor, Download } from 
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { downloadCsv } from '../../../../../shared/csv';
 import { type LoginEvent, STATE_META, branchChip, deviceLabel, fmtTime } from './loginUi';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 // Every sign-in attempt, whoever it was for — the second mode of the sign-in page
 // (LoginAccountsPanel). A login row is an authentication event, not a CRM record,
@@ -175,7 +176,7 @@ export function LoginHistoryPanel() {
                       <p className="font-medium text-gray-800">{r.name || (r.user_id ? '—' : 'حساب مش معروف')}</p>
                       <p className="text-[11px] text-gray-400">{r.email || '—'}{r.client_code ? ` · ${r.client_code}` : ''}</p>
                     </td>
-                    <td className="py-2.5 px-3 text-xs font-mono text-gray-600" dir="ltr">{r.phone || '—'}</td>
+                    <td className="py-2.5 px-3 text-xs font-mono text-gray-600" dir="ltr">{phoneShown(r.phone) || '—'}</td>
                     <td className="py-2.5 px-3">
                       {(() => { const chip = branchChip(r.client_kind, r.branch_label); return (<><span className={`text-[11px] px-2 py-0.5 rounded-lg font-bold ${chip.cls}`}>{chip.text}</span>{r.also_lead ? <span className="block text-[10px] text-red-600 mt-0.5" title="ليد مفتوح بنفس الرقم أو الإيميل — مكرر">ليد مكرر</span> : null}</>); })()}
                     </td>
