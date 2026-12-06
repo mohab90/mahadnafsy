@@ -85,12 +85,13 @@ export const InterviewFilters: React.FC<{
   const set = (patch: Partial<InterviewFilterState>) => onChange({ ...value, ...patch });
   const active = interviewFiltersActive(value);
 
-  const views: Array<{ key: InterviewFilterState['view']; label: string; count: number; tone: string }> = [
-    { key: 'all', label: 'الكل', count: counts.all, tone: 'bg-gray-800 text-white' },
-    { key: 'interview', label: 'في المقابلات', count: counts.interview, tone: 'bg-indigo-600 text-white' },
-    { key: 'offer', label: 'المقبولون', count: counts.offer, tone: 'bg-emerald-600 text-white' },
+  // The first chip is «في المقابلات» + «المقبولون» of the open tab, not everyone: it read «الكل 6» beside «المرفوضون 15» (6 Dec 2026, L21).
+  const views: Array<{ key: InterviewFilterState['view']; label: string; count: number; tone: string; hint: string }> = [
+    { key: 'all', label: 'الجاريين', count: counts.all, tone: 'bg-gray-800 text-white', hint: 'في المقابلات + المقبولون، في التبويب المفتوح فوق' },
+    { key: 'interview', label: 'في المقابلات', count: counts.interview, tone: 'bg-indigo-600 text-white', hint: 'لسه في مرحلة المقابلة' },
+    { key: 'offer', label: 'المقبولون', count: counts.offer, tone: 'bg-emerald-600 text-white', hint: 'اتقبلوا ومستنيين عرض أو تعيين' },
     // Turned down from the interviews screen — its own list, whatever the tab above says.
-    { key: 'rejected', label: 'المرفوضون', count: counts.rejected, tone: 'bg-rose-600 text-white' },
+    { key: 'rejected', label: 'المرفوضون', count: counts.rejected, tone: 'bg-rose-600 text-white', hint: 'كل اللي اترفضوا من شاشة المقابلات، مش بس التبويب المفتوح' },
   ];
 
   const timelines: Array<{ key: InterviewFilterState['timeline']; label: string; hint: string; count: number }> = [
@@ -133,6 +134,7 @@ export const InterviewFilters: React.FC<{
           <button
             key={v.key}
             onClick={() => set({ view: v.key })}
+            title={v.hint}
             className={`inline-flex min-h-[32px] shrink-0 items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold md:min-h-0 transition ${
               value.view === v.key ? v.tone : 'bg-gray-50 text-gray-600 ring-1 ring-gray-200 hover:bg-gray-100'}`}
           >
