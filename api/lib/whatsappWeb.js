@@ -424,9 +424,21 @@ async function sendText(tenantId, staffId, { jid, phone, text, media = null }) {
   const to = jid ? String(jid) : store.jidForPhone(phone);
   if (!to || !/@(s\.whatsapp\.net|lid)$/.test(to)) throw new WaWebError(400, 'الرقم مش صالح للإرسال');
 
-  if ((await sentToday(tenantId, staffId)) >= DAILY_LIMIT) {
+  // The day's count is read, then this send is reserved with nothing awaited in between: two sends at the same moment each read the count before
+  // either was recorded, and both went out past the cap (6 Dec 2026 review, B10). A reservation lasts until the send is recorded or fails.
+  const counted = await sentToday(tenantId, staffId);
+  if (counted + (session.reserved || 0) >= DAILY_LIMIT) {
     throw new WaWebError(429, `وصلت للحد اليومي (${DAILY_LIMIT} رسالة) — ده لحماية رقمك من الحظر`, 'WA_WEB_DAILY_LIMIT');
   }
+  session.reserved = (session.reserved || 0) + 1;
+  try {
+    return await sendReserved(tenantId, staffId, session, { jid, to, body, file });
+  } finally {
+    session.reserved -= 1;
+  }
+}
+
+async function sendReserved(tenantId, staffId, session, { jid, to, body, file }) {
   // Paced per rep: a burst of identical messages is what gets a number banned.
   const wait = session.lastSendAt + MIN_GAP_MS - Date.now();
   session.lastSendAt = Math.max(Date.now(), session.lastSendAt + MIN_GAP_MS);

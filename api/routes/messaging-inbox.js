@@ -41,7 +41,8 @@ function fail(res, error, message) {
  * leadScope alone is not enough here: it only constrains leads, and a
  * conversation with a paying client has no lead row at all — a CS rep would see
  * an empty inbox. So the lead side keeps the CRM's own rule (assigned rep,
- * branch, or everything) and the client side is scoped to the assigned CS.
+ * branch, or everything) and the client side is scoped to the client's own people: the assigned CS and, since 6 Dec 2026 (review B10: the rep saw
+ * their client's conversation and could not answer it), the client's sales rep.
  */
 function inboxScope(req) {
   const scope = leadScope(req, 'l');
@@ -51,8 +52,8 @@ function inboxScope(req) {
   const staffId = req.staffRecord?.id || null;
   return {
     sql: ` AND ((c.lead_id IS NOT NULL AND ${leadCondition})
-            OR (c.subscriber_id IS NOT NULL AND s.assigned_cs_id = ?))`,
-    params: [...scope.params, staffId],
+            OR (c.subscriber_id IS NOT NULL AND (s.assigned_cs_id = ? OR s.assigned_sales_id = ?)))`,
+    params: [...scope.params, staffId, staffId],
   };
 }
 
@@ -153,7 +154,7 @@ router.post('/api/admin/messaging/inbox/reply', ...reply, bulkOperationLimiter, 
     // A scoped rep may only answer their own clients. Without this any sales rep
     // could reply inside any client conversation in the institute.
     const seesEveryone = scope.scope === 'all';
-    const clientOwnership = seesEveryone ? '' : ' AND s.assigned_cs_id=?';
+    const clientOwnership = seesEveryone ? '' : ' AND (s.assigned_cs_id=? OR s.assigned_sales_id=?)';
     const [[target]] = await pool.query(
       leadId
         ? `SELECT l.id, l.name, l.phone, l.messenger_psid, l.messenger_last_inbound_at
@@ -163,7 +164,7 @@ router.post('/api/admin/messaging/inbox/reply', ...reply, bulkOperationLimiter, 
             WHERE s.tenant_id=? AND s.id=? AND s.deleted_at IS NULL${clientOwnership} LIMIT 1`,
       leadId
         ? [req.tenantId, leadId, ...scope.params]
-        : (seesEveryone ? [req.tenantId, subscriberId] : [req.tenantId, subscriberId, req.staffRecord?.id || null])
+        : (seesEveryone ? [req.tenantId, subscriberId] : [req.tenantId, subscriberId, req.staffRecord?.id || null, req.staffRecord?.id || null])
     );
     if (!target) return res.status(404).json({ error: 'المحادثة غير موجودة أو غير مصرح بها' });
 
