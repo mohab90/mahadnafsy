@@ -26,6 +26,16 @@ test('the CRM header says its count is the offline leads, not all of them', t =>
   assert.match(html, /CRM — إدارة المبيعات/);
 });
 
+// 6 Dec 2026, U7: today's 14 new leads were looked for in the table; nobody holds them yet, so they are in «محلي جديد». The header says so, with the way there.
+test('the header names the new leads waiting in «محلي جديد», except on that tab', t => {
+  const r = header();
+  if (!r) return t.skip('admin dependencies are not installed here');
+  const html = r.markup(r.React.createElement(r.module.LeadsTabHeader, props({ totalLeads: 8, unassignedCount: 14 })));
+  assert.match(html, /14 ليد جديد مستني التوزيع في «محلي جديد»/);
+  const there = r.markup(r.React.createElement(r.module.LeadsTabHeader, props({ totalLeads: 8, unassignedCount: 14, subTab: 'localNew' })));
+  assert.doesNotMatch(there, /مستني التوزيع/);
+});
+
 test('a salesperson sees their own title and no count', t => {
   const r = header();
   if (!r) return t.skip('admin dependencies are not installed here');

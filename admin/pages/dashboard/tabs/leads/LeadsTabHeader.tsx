@@ -73,6 +73,10 @@ export function LeadsTabHeader({
               {/* every lead, whatever its source («0 عميل محتمل أوفلاين» over 20,679 leads, 6 Dec 2026, L17), and the follow-ups due today or before — the bell's rule */}
               {totalLeads.toLocaleString('ar-EG-u-nu-latn')} ليد ·{' '}
               <span className={overdueCount > 0 ? 'text-red-600 font-bold' : ''}>{overdueCount.toLocaleString('ar-EG-u-nu-latn')} متابعتهم النهارده أو فات ميعادها</span>
+              {/* the new leads nobody holds yet are in «محلي جديد», not in this table — said here with the way there (6 Dec 2026, U7: today's 14 were looked for in the table) */}
+              {unassignedCount > 0 && subTab !== 'localNew' && (
+                <>{' · '}<button type="button" onClick={() => setSubTab('localNew')} className="font-bold text-amber-700 hover:underline">{unassignedCount.toLocaleString('ar-EG-u-nu-latn')} ليد جديد مستني التوزيع في «محلي جديد» ←</button></>
+              )}
             </p>
           )}
         </div>
