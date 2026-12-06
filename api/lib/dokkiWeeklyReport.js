@@ -32,7 +32,7 @@ async function buildDokkiWeeklyReport(db, { tenantId, branch = 'DAQQI', today = 
     `SELECT r.id, r.code, r.start_date, r.status, r.reception_name, r.instructor_name, r.postponed_weeks_json, r.held_weeks_json,
             c.price_egp, COALESCE(NULLIF(c.title_ar, ''), c.title) AS course_title
        FROM daqqi_rounds r LEFT JOIN courses c ON c.id = r.course_id AND c.tenant_id = r.tenant_id
-      WHERE r.tenant_id = ? AND r.branch = ? AND r.status <> 'FINISHED'
+      WHERE r.tenant_id = ? AND r.branch = ? AND r.status NOT IN ('FINISHED', 'CANCELLED')
       ORDER BY r.start_date`, [tenantId, branch]);
   const thisWeek = weekKey(today);
   const attendees = rounds.length
@@ -62,6 +62,7 @@ async function buildDokkiWeeklyReport(db, { tenantId, branch = 'DAQQI', today = 
     }
     return {
       id: round.id, code: round.code, course: round.course_title || '', reception: round.reception_name || '', lecturer: round.instructor_name || '',
+      running: String(round.status || '').toUpperCase() === 'ACTIVE',
       clients: people.length, came: cameThisWeek.get(round.id) || 0, lecture,
       // Weeks since it began that nobody answered, this one included when unanswered.
       unconfirmedWeeks: started ? Math.max(0, lecture - held.length) : 0,
@@ -72,7 +73,9 @@ async function buildDokkiWeeklyReport(db, { tenantId, branch = 'DAQQI', today = 
   const sum = key => rows.reduce((total, row) => total + row[key], 0);
   return {
     branch, branchLabel: BRANCH_LABEL[branch] || branch, week: thisWeek, rounds: rows,
-    totals: { rounds: rows.length, clients: sum('clients'), came: sum('came'), unconfirmedWeeks: sum('unconfirmedWeeks'), owed: sum('owed'), owing: sum('owing') },
+    // «شغال» is a running round (ACTIVE), as the team page and the schedule count them; the ones not started yet are listed and counted apart (6 Dec 2026, L19:
+    // «روندات شغالة 30» here, 22 on the team page). A cancelled round is not on the report.
+    totals: { rounds: rows.filter(row => row.running).length, upcoming: rows.filter(row => !row.running).length, clients: sum('clients'), came: sum('came'), unconfirmedWeeks: sum('unconfirmedWeeks'), owed: sum('owed'), owing: sum('owing') },
   };
 }
 
@@ -82,7 +85,7 @@ function composeDokkiWeeklyReport(report) {
   const { totals } = report;
   return [
     `📋 *تقرير ${report.branchLabel} الأسبوعي — أسبوع ${report.week}*`,
-    `${n(totals.rounds)} روند شغال · ${n(totals.clients)} عميل · حضر الأسبوع ده ${n(totals.came)}`,
+    `${n(totals.rounds)} روند شغال${totals.upcoming ? ` (و${n(totals.upcoming)} لسه ما بدأتش)` : ''} · ${n(totals.clients)} عميل · حضر الأسبوع ده ${n(totals.came)}`,
     totals.unconfirmedWeeks ? `⚠️ أسابيع محدش أكّدها (اشتغلت/اتأجلت): ${n(totals.unconfirmedWeeks)} — أجر المحاضر بيتحسب منها` : '✅ كل الأسابيع متأكدة',
     `💰 المتبقي على العملاء: ${n(totals.owed)} ج.م (${n(totals.owing)} عميل)`,
     '',

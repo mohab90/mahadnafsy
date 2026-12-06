@@ -6,7 +6,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 // روند» and «الواتساب يتابع لوحده أي عميل غاب محاضرتين … نوقفها شوية» (9 Oct 2026):
 // this week's report (api/lib/dokkiWeeklyReport.js) and the branch's two switches.
 type Row = { id: string; code: string; course: string; reception: string; clients: number; came: number; lecture: number; unconfirmedWeeks: number; thisWeekAnswered: boolean; owed: number; owing: number };
-type Report = { branchLabel: string; week: string; rounds: Row[]; totals: { rounds: number; clients: number; came: number; unconfirmedWeeks: number; owed: number; owing: number }; message: string };
+type Report = { branchLabel: string; week: string; rounds: Row[]; totals: { rounds: number; upcoming?: number; clients: number; came: number; unconfirmedWeeks: number; owed: number; owing: number }; message: string };
 type Switches = { absenceFollowUp: boolean; weeklyReport: boolean; dailyBrief: boolean };
 type Daily = { rounds: Array<{ id: string; owing: unknown[] }>; message: string };
 const n = (value: number) => Number(value || 0).toLocaleString('ar-EG-u-nu-latn');
@@ -46,7 +46,7 @@ export function DokkiWeeklyPanel({ branch, canSwitch, notify }: {
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
-          ['روندات شغالة', n(report.totals.rounds), 'bg-teal-50 text-teal-800'],
+          ['روندات شغالة', `${n(report.totals.rounds)}${report.totals.upcoming ? ` (+${n(report.totals.upcoming)} لسه ما بدأتش)` : ''}`, 'bg-teal-50 text-teal-800'],
           ['حضروا الأسبوع ده', `${n(report.totals.came)} / ${n(report.totals.clients)}`, 'bg-sky-50 text-sky-800'],
           ['أسابيع مش متأكدة', n(report.totals.unconfirmedWeeks), report.totals.unconfirmedWeeks ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'],
           ['المتبقي على العملاء', `${n(report.totals.owed)} ج.م`, 'bg-rose-50 text-rose-800'],

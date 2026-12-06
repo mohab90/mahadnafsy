@@ -92,3 +92,25 @@ test('the absence follow-up is ready and off until the branch switches it on', a
   assert.match(outboxed[0].payload.message, /فاتك 2 محاضرات/);
   assert.equal(outboxed[0].dedupeKey, 'absence:t:r-1:s-2:2', 'once per lecture missed');
 });
+
+test('«روندات شغالة» are the running rounds, as the team page counts them; one not started yet is counted apart and a cancelled one is not on the report (L19)', async () => {
+  let roundsSql = '';
+  const twoRounds = {
+    query: async (sql, params) => {
+      const flat = String(sql).replace(/\s+/g, ' ');
+      if (/FROM daqqi_rounds r LEFT JOIN courses c/.test(flat)) {
+        roundsSql = flat;
+        return [[
+          { id: 'r-1', code: '3018', start_date: '2026-09-14', status: 'ACTIVE', postponed_weeks_json: '[]', held_weeks_json: '[]', course_title: 'أ' },
+          { id: 'r-2', code: '3019', start_date: '2026-10-20', status: 'SCHEDULED', postponed_weeks_json: '[]', held_weeks_json: '[]', course_title: 'ب' },
+        ]];
+      }
+      return db.query(sql, params);
+    },
+  };
+  const report = await buildDokkiWeeklyReport(twoRounds, { tenantId: 't', branch: 'DAQQI', today: '2026-10-10' });
+  assert.match(roundsSql, /NOT IN \('FINISHED', 'CANCELLED'\)/);
+  assert.equal(report.totals.rounds, 1);
+  assert.equal(report.totals.upcoming, 1);
+  assert.match(composeDokkiWeeklyReport(report), /1 روند شغال \(و1 لسه ما بدأتش\)/);
+});
