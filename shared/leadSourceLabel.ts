@@ -26,7 +26,7 @@ function sourceCode(raw: string | null | undefined): string | null {
 
 // Arabic text that spells one of these names once the article, hamza, ya and ta marbuta are put on one footing is that name (api/lib/leadSourceLabels.js the same).
 const ARABIC_NAMES = ['الصحة النفسية', 'عرض 24 ساعة'];
-const foldArabic = (text: string) => String(text).trim().replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+const foldArabic = (text: string) => String(text).trim().replace(/[\u064B-\u065F\u0670\u0640\u200B-\u200F\u061C]/g, '').replace(/[إأآٱ]/g, 'ا').replace(/[ىیئ]/g, 'ي').replace(/ک/g, 'ك').replace(/ة/g, 'ه')
   .split(/\s+/).map(word => (word.length > 3 && word.startsWith('ال') ? word.slice(2) : word)).join(' ');
 const ARABIC_BY_FOLD = new Map(ARABIC_NAMES.map(name => [foldArabic(name), name]));
 
