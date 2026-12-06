@@ -62,7 +62,7 @@ export const messagingApi = {
   saveFbLeadConfig: (cfg: Record<string, unknown>) =>
     apiFetch<{ ok: boolean }>('/admin/facebook-lead-ads-config', { method: 'PUT', body: JSON.stringify(cfg) }, A),
   // ── Notifications ──
-  getNotifications: () => apiFetch<{ rows: AR[]; unread: number }>('/admin/notifications', {}, A),
+  getNotifications: () => apiFetch<{ rows: AR[]; unread: number; digest?: Array<{ type: string; unread: number }> }>('/admin/notifications', {}, A),
   markAllNotificationsRead: () => apiFetch<{ ok: boolean }>('/admin/notifications/read-all', { method: 'PATCH', body: '{}' }, A),
   markNotificationRead: (id: string) => apiFetch<{ ok: boolean }>(`/admin/notifications/${id}/read`, { method: 'PATCH', body: '{}' }, A),
   deleteNotification: (id: string) => apiFetch<{ ok: boolean }>(`/admin/notifications/${id}`, { method: 'DELETE' }, A),

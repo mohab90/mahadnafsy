@@ -53,6 +53,9 @@ const TYPE_COLOR: Record<string, string> = {
 export default function NotifInboxMgmtTab({ notify }: { notify: NotifyFn }) {
   const canDelete = useCanDelete();
   const [rows, setRows] = useState<NotifRow[]>([]);
+  // The unread are the server's, of every notification, as the bell reads them — not of the latest hundred loaded here (6 Dec 2026, L14: the bell 196, this page 54).
+  const [serverUnread, setServerUnread] = useState(0);
+  const [unreadByType, setUnreadByType] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState('all');
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
@@ -61,7 +64,12 @@ export default function NotifInboxMgmtTab({ notify }: { notify: NotifyFn }) {
   const load = useCallback(() => {
     setLoading(true);
     mysqlAdmin.getNotifications()
-      .then(res => setRows((res.rows as unknown as NotifRow[]) || []))
+      .then(res => {
+        setRows((res.rows as unknown as NotifRow[]) || []);
+        setServerUnread(Number(res.unread) || 0);
+        const digest = res.digest || [];
+        setUnreadByType(Object.fromEntries(digest.map(row => [row.type, Number(row.unread) || 0])));
+      })
       .catch(() => notify('error', 'تعذر تحميل الإشعارات'))
       .finally(() => setLoading(false));
   }, [notify]);
@@ -79,6 +87,11 @@ export default function NotifInboxMgmtTab({ notify }: { notify: NotifyFn }) {
   async function markRead(id: string) {
     try {
       await mysqlAdmin.markNotificationRead(id);
+      const was = rows.find(n => n.id === id);
+      if (was && !was.read_at) {
+        setServerUnread(n => Math.max(0, n - 1));
+        if (was.type) setUnreadByType(prev => ({ ...prev, [was.type as string]: Math.max(0, (prev[was.type as string] || 0) - 1) }));
+      }
       setRows(prev => prev.map(n => (n.id === id ? { ...n, read_at: new Date().toISOString() } : n)));
     } catch { notify('error', 'تعذر تحديث الإشعار'); }
   }
@@ -86,6 +99,7 @@ export default function NotifInboxMgmtTab({ notify }: { notify: NotifyFn }) {
   async function markAllRead() {
     try {
       await mysqlAdmin.markAllNotificationsRead();
+      setServerUnread(0); setUnreadByType({});
       setRows(prev => prev.map(n => (n.read_at ? n : { ...n, read_at: new Date().toISOString() })));
       notify('success', 'تم تعليم كل الإشعارات كمقروءة');
     } catch { notify('error', 'تعذر تحديث الإشعارات'); }
@@ -94,11 +108,14 @@ export default function NotifInboxMgmtTab({ notify }: { notify: NotifyFn }) {
   async function deleteNotif(id: string) {
     try {
       await mysqlAdmin.deleteNotification(id);
+      const was = rows.find(n => n.id === id);
+      if (was && !was.read_at) setServerUnread(n => Math.max(0, n - 1));
       setRows(prev => prev.filter(n => n.id !== id));
     } catch { notify('error', 'تعذر حذف الإشعار'); }
   }
 
-  const unreadCount = rows.filter(n => !n.read_at).length;
+  const unreadCount = serverUnread;
+  const readLoaded = rows.filter(n => n.read_at).length;
   const types = [...new Set(rows.map(n => n.type).filter(Boolean))];
 
   function timeAgo(dt: string) {
@@ -145,8 +162,8 @@ export default function NotifInboxMgmtTab({ notify }: { notify: NotifyFn }) {
         </div>
         <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
           className="border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white">
-          <option value="all">كل الأنواع ({rows.length})</option>
-          {types.map(t => <option key={t} value={t}>{TYPE_LABEL[t] || t}</option>)}
+          <option value="all">كل الأنواع</option>
+          {types.map(t => <option key={t} value={t}>{TYPE_LABEL[t] || t}{unreadByType[t] ? ` (${unreadByType[t]} غير مقروء)` : ''}</option>)}
         </select>
         <label className="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" checked={showUnreadOnly} onChange={e => setShowUnreadOnly(e.target.checked)} className="accent-amber-500" />
@@ -157,9 +174,9 @@ export default function NotifInboxMgmtTab({ notify }: { notify: NotifyFn }) {
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: 'إجمالي الإشعارات', val: rows.length, color: 'gray' },
-          { label: 'غير مقروء', val: unreadCount, color: 'amber' },
-          { label: 'مقروء', val: rows.length - unreadCount, color: 'emerald' },
+          { label: 'غير مقروء (كلهم)', val: unreadCount, color: 'amber' },
+          { label: `آخر ${rows.length} إشعار متحمّلين هنا`, val: rows.length, color: 'gray' },
+          { label: 'مقروء منهم', val: readLoaded, color: 'emerald' },
           { label: 'المعروض', val: filtered.length, color: 'blue' },
         ].map(k => (
           <div key={k.label} className={`bg-${k.color}-50 border border-${k.color}-100 rounded-2xl p-4 text-center`}>
