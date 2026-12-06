@@ -436,6 +436,7 @@ async function postExpenseJournal(expense, sign, actor, db = pool, tenantId = ex
 }
 
 module.exports = {
+  journalDate,
   getVatPercent,
   toPiastres,
   logPaymentAudit,

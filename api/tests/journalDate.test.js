@@ -13,15 +13,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { journalDate } = (() => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'finance.js'), 'utf8');
-  const fn = src.slice(src.indexOf('function journalDate'));
-  const body = fn.slice(0, fn.indexOf('\n}') + 2);
-  // dateOnlyInTimeZone is the real one; the normaliser is meaningless without it.
-  const { dateOnlyInTimeZone } = require('../lib/dates');
-  // eslint-disable-next-line no-new-func
-  return { journalDate: new Function('dateOnlyInTimeZone', `${body}\nreturn journalDate;`)(dateOnlyInTimeZone) };
-})();
+// The module's own function, not its text cut out and evaluated (6 Dec 2026, A8).
+const { journalDate } = require('../lib/finance');
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 

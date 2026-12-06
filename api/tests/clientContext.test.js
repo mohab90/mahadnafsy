@@ -89,11 +89,28 @@ test('a provider hiccup is not cached like an answer, and a second provider back
   }
 });
 
-test('failed lookups carry a seconds-long memory, successful ones the long one', () => {
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'lib', 'clientContext.js'), 'utf8');
-  assert.match(source, /FAILURE_TTL_MS = Math\.max\(1_000, Number\(process\.env\.GEOIP_FAILURE_TTL_MS\) \|\| 15_000\)/);
-  assert.match(source, /remember\(context\(countryCode, 'geo-provider'\), CACHE_TTL_MS\)/);
-  assert.doesNotMatch(source, /cache\.set\(key, \{ value, expiresAt: Date\.now\(\) \+ CACHE_TTL_MS \}\)/, 'no failure is cached for half an hour');
+// Read from what the lookup keeps, not from the text of the file (6 Dec 2026, A8).
+test('failed lookups carry a seconds-long memory, successful ones the long one', async () => {
+  const saved = { url: process.env.GEOIP_API_URL, fb: process.env.GEOIP_FALLBACK_API_URL, def: process.env.GEO_DEFAULT_COUNTRY_CODE, env: process.env.NODE_ENV };
+  process.env.NODE_ENV = 'production';
+  process.env.GEOIP_API_URL = 'https://primary.example.test/{ip}';
+  delete process.env.GEOIP_FALLBACK_API_URL;
+  delete process.env.GEO_DEFAULT_COUNTRY_CODE;
+  const { cache } = require('../lib/clientContext')._test;
+  const keptFor = ip => cache.get(require('node:crypto').createHash('sha256').update(ip).digest('hex')).expiresAt - Date.now();
+  try {
+    cache.clear();
+    await resolveClientContext(request('198.51.100.30'), { fetchImpl: async () => { throw new Error('offline'); } });
+    const failure = keptFor('198.51.100.30');
+    assert.ok(failure > 0 && failure <= 15_000, `a failure is kept seconds, not half an hour (${failure} ms)`);
+    await resolveClientContext(request('198.51.100.31'), { fetchImpl: async () => ({ ok: true, json: async () => ({ country: 'SA' }) }) });
+    assert.ok(keptFor('198.51.100.31') > 29 * 60_000, 'an answer is kept the long time');
+  } finally {
+    cache.clear();
+    for (const [key, value] of Object.entries({ NODE_ENV: saved.env, GEOIP_API_URL: saved.url, GEOIP_FALLBACK_API_URL: saved.fb, GEO_DEFAULT_COUNTRY_CODE: saved.def })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
 });
 
 test('the site keeps the last server-given currency for display and retries a failed lookup', () => {
