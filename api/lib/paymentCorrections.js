@@ -282,6 +282,10 @@ async function editPaymentDetails(conn, { tenantId, paymentId, actor, reason, ch
     } else newDate = null;
   }
   if (!sets.length) return { changed: false };
+  // The method is the box the money sits in and the branch is whose books it is in: either one rewrites a closed month's boxes and branch P&L, so the payment's own
+  // month has to be open (code review, 6 Dec 2026). The note and the transaction number change no figure and stay editable.
+  const movesMoney = newBranch || (changes.paymentMethod !== undefined && String(after.payment_method || '') !== String(pay.payment_method || ''));
+  if (movesMoney && !newDate) await assertWritable(dateOnlyInTimeZone(new Date(pay.date)), conn, tenantId);
   await conn.query(`UPDATE payments SET ${sets.join(', ')} WHERE id=? AND tenant_id=?`, [...params, paymentId, tenantId]);
   if (newDate) {
     await conn.query("UPDATE journal_entries SET entry_date=? WHERE tenant_id=? AND ref_type='payment' AND ref_id=?", [newDate, tenantId, paymentId]);

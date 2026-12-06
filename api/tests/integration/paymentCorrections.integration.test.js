@@ -278,3 +278,21 @@ test('an inquiry on a payment reaches the employee who recorded it, and the repl
   const [[own]] = await pool.query("SELECT direction FROM staff_messages WHERE tenant_id=? AND staff_id='st-pc-acc'", [TENANT]);
   assert.equal(own.direction, 'from_staff', 'the sender sees what it asked');
 });
+
+// 6 Dec 2026, code review: a payment's box (its method) or branch was changed inside a closed month, which rewrote that month's boxes and branch P&L after closing.
+test('a closed month keeps its payments\' boxes and branches; the note is still editable', { skip }, async () => {
+  const id = await record({ transactionId: 'TX-PC-LOCK' });
+  const [[pay]] = await pool.query('SELECT DATE_FORMAT(date, "%Y-%m") AS label FROM payments WHERE id=?', [id]);
+  await pool.query("INSERT INTO accounting_periods (id, tenant_id, period_label, status, closed_at) VALUES ('per-pc-lock', ?, ?, 'closed', NOW())", [TENANT, pay.label]);
+  try {
+    const method = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id }, body: { reason: 'الخزنة غلط', paymentMethod: 'فودافون كاش' }, staff: MANAGER });
+    assert.equal(method.statusCode, 409, JSON.stringify(method.body));
+    const note = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id }, body: { reason: 'ملاحظة', note: 'اتأكدنا' }, staff: MANAGER });
+    assert.equal(note.statusCode, 200, JSON.stringify(note.body));
+    const [[row]] = await pool.query('SELECT payment_method, note FROM payments WHERE id=?', [id]);
+    assert.equal(row.payment_method, 'كاش');
+    assert.equal(row.note, 'اتأكدنا');
+  } finally {
+    await pool.query("DELETE FROM accounting_periods WHERE id='per-pc-lock'");
+  }
+});
