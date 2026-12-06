@@ -140,10 +140,22 @@ function isRegisteredBox(method, currency, catalog) {
   return boxOf(method, cur, catalog).box !== CATCH_ALL;
 }
 
-/** Refuses, in Arabic, a payment, transfer or expense whose box and currency are not a registered box (nothing is written, no box is made). */
-async function assertRegisteredBox(db, tenantId, method, currency) {
+/**
+ * Refuses, in Arabic, a payment, transfer or expense whose box and currency are not a registered box (nothing is written, no box is made). With `requireList`
+ * (a refund paying money out) a tenant with no list of boxes takes only a box that already holds money: any typed name passed, and the money left a box nobody
+ * keeps (6 Dec 2026, S10).
+ */
+async function assertRegisteredBox(db, tenantId, method, currency, { requireList = false } = {}) {
   if (!collapse(method)) return;
   const catalog = await loadBoxCatalog(db, tenantId);
+  if (requireList && !catalog?.active) {
+    // No list: a box is one that already holds money — a name typed for the first time is not a box.
+    const [[held]] = await db.query('SELECT 1 AS ok FROM payments WHERE tenant_id = ? AND payment_method = ? AND deleted_at IS NULL LIMIT 1', [tenantId, collapse(method)]);
+    if (held) return;
+    const error = new Error(`الخزنة «${collapse(method)}» مفيهاش أي فلوس في السيستم، ومفيش خزن مسجلة — اختار خزنة موجودة أو سجّل الخزن (الإعدادات ← وسائل الدفع)`);
+    error.status = 400; error.statusCode = 400; error.code = 'BOX_NOT_KNOWN';
+    throw error;
+  }
   if (isRegisteredBox(method, currency, catalog)) return;
   const cur = String(currency || 'EGP').toUpperCase();
   const error = new Error(`الخزنة «${collapse(method)}» بعملة ${{ EGP: 'الجنيه', SAR: 'الريال', USD: 'الدولار' }[cur] || cur} مش مسجلة في السيستم — اختار خزنة من الخزن المسجلة (الإعدادات ← وسائل الدفع)`);

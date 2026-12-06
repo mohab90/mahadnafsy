@@ -26,6 +26,8 @@ function tables({ pay = payment(), req = request(), refundedBefore = 0 } = {}) {
     if (/FROM accounting_periods/.test(sql)) return [];
     if (/FROM finance_document_sequences/.test(sql)) return [{ next_number: 2 }];
     if (/FROM tenant_chart_of_accounts/.test(sql)) return ['1100', '4100', '4900'].map(code => ({ code, is_active: 1 }));
+    // with no list of boxes, the named box is one that already holds money (lib/boxCatalog.js, S10)
+    if (/FROM payments WHERE tenant_id = \? AND payment_method = \?/.test(sql)) return [{ ok: 1 }];
     return undefined;
   };
 }

@@ -257,7 +257,7 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
         await conn.rollback();
         return res.status(400).json({ error: 'اختار الخزنة اللي فلوس الاسترداد هتطلع منها', code: 'REFUND_BOX_REQUIRED' });
       }
-      await assertRegisteredBox(conn, tenantId, box, rr.currency || 'EGP');
+      await assertRegisteredBox(conn, tenantId, box, rr.currency || 'EGP', { requireList: true });
     }
     let refundedAmount = null;
     if (normalizedStatus === 'APPROVED') {
@@ -341,7 +341,7 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
   } catch (e) {
     try { await conn.rollback(); } catch (_) {}
     logger.error('[finance/refunds PUT]', e.message);
-    res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error' });
+    res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error', code: e.status ? e.code : undefined });
   } finally {
     conn.release();
   }

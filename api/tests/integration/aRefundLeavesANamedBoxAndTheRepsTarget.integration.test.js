@@ -69,6 +69,13 @@ test('an approval without a box, or with a box that is not registered, is refuse
   assert.equal(none.body.code, 'REFUND_BOX_REQUIRED');
   const stranger = await decide('rr-rb-1', { status: 'APPROVED', box: 'ويسترن يونيون' });
   assert.equal(stranger.statusCode, 400, JSON.stringify(stranger.body));
+  // S10 (6 Dec 2026): with no list of boxes at all, any typed name passed and the money left a box nobody keeps — only a box holding money now.
+  const { setTenantSetting } = require('../../lib/tenantSettings');
+  await setTenantSetting('content', { 'finance.payment_methods': '' }, { tenantId: T, db: pool });
+  const noList = await decide('rr-rb-1', { status: 'APPROVED', box: 'أي خزنة' });
+  await setTenantSetting('content', { 'finance.payment_methods': `${IN_BOX}||${OUT_BOX}` }, { tenantId: T, db: pool });
+  assert.equal(noList.statusCode, 400, JSON.stringify(noList.body));
+  assert.equal(noList.body.code, 'BOX_NOT_KNOWN');
   const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM payments WHERE tenant_id=? AND amount<0", [T]);
   assert.equal(Number(n), 0);
 });
