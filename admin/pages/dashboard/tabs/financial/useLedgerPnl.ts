@@ -21,10 +21,10 @@ export function useLedgerPnl(aggregate: boolean, branchFilter?: string) {
     const today = cairoDateOnly();
     const filteredFrom = globalDateFrom || '2000-01-01';
     const filteredTo = globalDateTo || today;
-    Promise.all([
-      mysqlAdmin.getFinancialPnl('2000-01-01', today, branchFilter || undefined),
-      mysqlAdmin.getFinancialPnl(filteredFrom, filteredTo, branchFilter || undefined),
-    ]).then(([allPnl, filteredPnl]) => {
+    const allTime = mysqlAdmin.getFinancialPnl('2000-01-01', today, branchFilter || undefined);
+    // With no range picked the range is all time: one request answers both, not the same one twice on every opening (6 Dec 2026, P9).
+    const filtered = filteredFrom === '2000-01-01' && filteredTo === today ? allTime : mysqlAdmin.getFinancialPnl(filteredFrom, filteredTo, branchFilter || undefined);
+    Promise.all([allTime, filtered]).then(([allPnl, filteredPnl]) => {
       if (!active) return;
       setLedgerAllPnl(allPnl);
       setLedgerFilteredPnl(filteredPnl);
