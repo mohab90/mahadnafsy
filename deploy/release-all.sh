@@ -295,6 +295,15 @@ install_deps client
 if [[ "$PREPARE_ONLY" -eq 0 ]]; then
   say "3/10 release gate (lint, unit tests, quality, dependency audit — the builds are step 4)"
   npm run release:gate -- --skip-live --no-build || refuse "npm run release:gate failed — see above"
+  # The integration tests against a real MariaDB (6 Dec 2026 review, A8): GitHub's CI runs them, but a release no longer waits for a push, so the gate itself runs them
+  # whenever release.local.env names a test database (TEST_DB_HOST/PORT/USER/PASSWORD/NAME — a throwaway one: every file migrates its own copy and drops it).
+  if [[ -n "${TEST_DB_USER:-}" && -n "${TEST_DB_NAME:-}" ]]; then
+    say "3/10 integration tests against ${TEST_DB_HOST:-127.0.0.1}:${TEST_DB_PORT:-3306}/${TEST_DB_NAME}"
+    ( export DB_HOST="${TEST_DB_HOST:-127.0.0.1}" DB_PORT="${TEST_DB_PORT:-3306}" DB_USER="$TEST_DB_USER" DB_PASSWORD="${TEST_DB_PASSWORD:-}" DB_NAME="$TEST_DB_NAME" NODE_ENV=test
+      npm --prefix api run test:integration ) || refuse "the integration tests failed — see above"
+  else
+    echo "!!! no TEST_DB_* in release.local.env: the integration tests did not run in this gate" >&2
+  fi
 else
   say "3/10 release gate skipped (--prepare-only uploads nothing)"
 fi
