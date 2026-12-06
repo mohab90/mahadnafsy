@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import { Card, Stat, num } from '../ManagementHubTab';
+import { nameShown } from '../../../../../shared/nameDisplay';
 import { cairoDateLabel } from '../../../../../shared/cairoDate';
 
 /**
@@ -37,7 +38,7 @@ export default function LateInstalmentsCard({ late, loading, error, onOpen }: { 
                 {late.rows.map(row => (
                   <tr key={row.planId} className="border-t border-gray-100">
                     <td className="py-1.5"><button type="button" onClick={() => onOpen(`/client/${encodeURIComponent(row.subscriberId)}`)} className="text-right font-bold text-gray-800 hover:text-indigo-700">
-                      {row.name}{row.code && <span className="mr-1 text-[10px] font-normal text-gray-400">{row.code}</span>}
+                      {nameShown(row.name)}{row.code && <span className="mr-1 text-[10px] font-normal text-gray-400">{row.code}</span>}
                     </button></td>
                     <td className={row.ownerName ? 'text-gray-700' : 'text-amber-600'}>{row.ownerName || 'من غير مسؤول'}</td>
                     <td className="font-bold text-red-600">{money(row.amount, row.currency)}</td>

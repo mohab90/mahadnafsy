@@ -3,6 +3,7 @@ import { BRANCH_LABELS_AR } from '../../../../../shared/branchLabels';
 import { AlertTriangle, ArrowLeftRight } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { UnpaidClient } from '../../../../lib/api/staffApi';
+import { nameShown } from '../../../../../shared/nameDisplay';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type Officer = { id: string; name: string };
@@ -99,7 +100,7 @@ export function UnpaidClientsSection({ officers, notify }: { officers: Officer[]
             {shown.slice(0, limit).map(row => (
               <tr key={row.id} className={picked.has(row.id) ? 'bg-indigo-50/50' : ''}>
                 <td className="py-2"><input type="checkbox" aria-label={`تحديد ${row.name}`} checked={picked.has(row.id)} onChange={() => toggle(row.id)} /></td>
-                <td><a href={`/client/${row.id}`} className="font-bold text-gray-800 hover:underline">{row.name}</a>{row.code && <span className="mr-1 text-[10px] text-gray-400">{row.code}</span>}</td>
+                <td><a href={`/client/${row.id}`} className="font-bold text-gray-800 hover:underline">{nameShown(row.name)}</a>{row.code && <span className="mr-1 text-[10px] text-gray-400">{row.code}</span>}</td>
                 <td className="text-xs text-gray-600">{BRANCH_AR[row.branch] || row.branch}</td>
                 <td dir="ltr" className="text-right text-xs text-gray-500">{row.phone ? phoneShown(row.phone) : '—'}</td>
                 <td className={row.officerName ? 'text-gray-700' : 'text-amber-700'}>{row.officerName || 'من غير مسئول'}</td>
