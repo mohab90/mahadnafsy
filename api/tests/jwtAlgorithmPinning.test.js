@@ -104,3 +104,16 @@ test('jsonwebtoken itself refuses a mismatched algorithm under the pin', () => {
   const wrong = jwt.sign({ uid: 'u1' }, SECRET, { algorithm: 'HS512' });
   assert.throws(() => jwt.verify(wrong, SECRET, { algorithms: ['HS256'] }), /invalid algorithm/i);
 });
+
+// 6 Dec 2026 review, P10: the request's token is verified once and the answer reused — the refusal too, so a second reader on the same request cannot be talked into
+// accepting what the first refused, and a different token on the same request is verified afresh.
+test('a request verifies its token once, keeps the refusal too, and never reuses it for another token', () => {
+  const { verifyOnce } = require('../lib/verifiedToken');
+  const good = signAccessToken({ uid: 'u-1', email: 'a@example.test', tenantId: 'tenant-x', sessionVersion: 1, sessionId: 's-1' });
+  const req = {};
+  const first = verifyOnce(req, good, SECRET);
+  assert.equal(verifyOnce(req, good, SECRET), first, 'the second reader got a fresh verification');
+  assert.throws(() => verifyOnce(req, hs512(claims), SECRET), 'another token on the same request is verified, not handed the first answer');
+  assert.throws(() => verifyOnce(req, hs512(claims), SECRET));
+  assert.throws(() => verifyOnce(req, good, 'another-secret-0123456789abcdef0123456789'), 'another secret is another question');
+});

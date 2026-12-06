@@ -13,7 +13,6 @@
  * are rejected rather than silently falling back to another tenant.
  */
 const logger = require('../lib/logger');
-const jwt = require('jsonwebtoken');
 const { resolveSecret } = require('../lib/secretResolver');
 const net = require('net');
 const { domainToASCII } = require('node:url');
@@ -108,7 +107,7 @@ function extractSignedTenant(req) {
   const jwtSecret = resolveSecret('JWT_SECRET');
   if (!jwtSecret) return null;
   try {
-    const payload = jwt.verify(token, jwtSecret, { algorithms: ['HS256'] });
+    const payload = require('../lib/verifiedToken').verifyOnce(req, token, jwtSecret);
     const tenantId = payload.tid || payload.tenant_id;
     // The signature is verified, so the uid is trustworthy as a rate-limit key.
     // The admin limiter runs before requireAuth and had no user to key on, so

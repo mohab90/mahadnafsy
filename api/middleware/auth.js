@@ -4,6 +4,7 @@ const logger = require('../lib/logger');
 const jwt  = require('jsonwebtoken');
 const { pool } = require('../lib/db');
 const { JWT_SECRET, tokenBlacklist } = require('../lib/token');
+const { verifyOnce } = require('../lib/verifiedToken');
 const { writeAuditEvent } = require('../lib/auditTrail');
 
 // The algorithm is named on both sides rather than left to the library's
@@ -11,7 +12,6 @@ const { writeAuditEvent } = require('../lib/auditTrail');
 // against production confirms it — so nothing is open today. It opens the day a
 // key pair is introduced for anything, because a token signed HS256 using that
 // public key as its secret then verifies as though it were RS256.
-const JWT_VERIFY_OPTIONS = { algorithms: ['HS256'] };
 const {
   listEnv,
   PLATFORM_ADMIN_EMAILS,
@@ -216,7 +216,7 @@ function hasSignedToken(req) {
   if (!token && header.startsWith('Bearer ')) token = header.slice(7);
   if (!token) return false;
   try {
-    const payload = jwt.verify(token, JWT_SECRET, JWT_VERIFY_OPTIONS);
+    const payload = verifyOnce(req, token, JWT_SECRET);
     return Boolean(payload?.uid) && !(payload.jti && tokenBlacklist.has(payload.jti));
   } catch {
     return false;
@@ -235,7 +235,7 @@ async function optionalAuth(req, res, next) {
   }
   if (token) {
     try {
-      const payload = jwt.verify(token, JWT_SECRET, JWT_VERIFY_OPTIONS);
+      const payload = verifyOnce(req, token, JWT_SECRET);
       if (!payload.jti || !tokenBlacklist.has(payload.jti)) {
         const tenantId = getTrustedTenantId(req, tenantIdFromPayload(payload));
         if (!tenantId) return next();
@@ -323,7 +323,7 @@ async function requireAuth(req, res, next) {
   }
   if (!token) return res.status(401).json({ error: 'Unauthorized' });
   try {
-    const payload = jwt.verify(token, JWT_SECRET, JWT_VERIFY_OPTIONS);
+    const payload = verifyOnce(req, token, JWT_SECRET);
     if (payload.jti && tokenBlacklist.has(payload.jti)) {
       return res.status(401).json({ error: 'Token revoked' });
     }
