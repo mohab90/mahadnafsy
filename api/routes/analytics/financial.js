@@ -5,13 +5,12 @@ const router  = express.Router();
 
 const { pool } = require('../../lib/db');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../../middleware/auth');
-const { getVatPercent, logFinancialAudit, postExpenseJournal } = require('../../lib/finance');
-const { assertWritable } = require('../../lib/periodLock');
+const { getVatPercent, logFinancialAudit } = require('../../lib/finance');
+const { assertRegisteredBox } = require('../../lib/boxCatalog');
 const { bulkOperationLimiter } = require('../../middleware/rateLimits');
 const { resolveFinancialScope } = require('../../lib/financialScope');
 const { dateOnlyInTimeZone, isValidDateOnly, zonedDateTimeParts } = require('../../lib/dates');
 const { getTenantSetting } = require('../../lib/tenantSettings');
-const { nextExpenseNo } = require('../../lib/receiptNumbers');
 
 function validDateRange(from, to) {
   return isValidDateOnly(from) && isValidDateOnly(to) && from <= to;
@@ -89,7 +88,7 @@ router.get  ('/api/admin/recurring-expenses', requireAuth, requireAdminOrStaff, 
     const branchSql = scope.branchId ? ' AND branch_id=?' : '';
     const [rows] = await pool.query(
       `SELECT id, title, amount_egp, category, notes, frequency, day_of_month, is_active,
-              last_run, branch, branch_id, created_at, created_by
+              last_run, branch, branch_id, box_method, created_at, created_by
        FROM recurring_expenses
        WHERE tenant_id=? AND deleted_at IS NULL${branchSql}
        ORDER BY created_at DESC`,
@@ -101,6 +100,12 @@ router.get  ('/api/admin/recurring-expenses', requireAuth, requireAdminOrStaff, 
     res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error', code: e.code });
   }
 });
+// The box a recurring expense is paid from: one of the institute's registered EGP boxes (lib/recurringExpenseRun.js takes it from there every month). Empty = none yet.
+async function recurringBox(tenantId, value) {
+  const box = String(value || '').trim().slice(0, 100);
+  if (box) await assertRegisteredBox(pool, tenantId, box, 'EGP');
+  return box || null;
+}
 router.post  ('/api/admin/recurring-expenses', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
   const conn = await pool.getConnection();
   let tx = false;
@@ -118,6 +123,7 @@ router.post  ('/api/admin/recurring-expenses', requireAuth, requireAdminOrStaff,
     if (!allowedFrequencies.has(String(frequency))) return res.status(400).json({ error: 'Invalid frequency' });
     if (!Number.isInteger(day) || day < 1 || day > 28) return res.status(400).json({ error: 'day_of_month must be between 1 and 28' });
     if (!EXPENSE_CATEGORIES.has(normalizedCategory)) return res.status(400).json({ error: 'Invalid expense category' });
+    const boxMethod = await recurringBox(req.tenantId, req.body.box_method);
     const id = require('crypto').randomUUID();
     const actor = req.user?.email || req.staffRecord?.name || 'system';
     const newData = {
@@ -129,15 +135,16 @@ router.post  ('/api/admin/recurring-expenses', requireAuth, requireAdminOrStaff,
       day_of_month: day,
       branch: scope.branch,
       branch_id: scope.branchId,
+      box_method: boxMethod,
     };
     await conn.beginTransaction();
     tx = true;
     await conn.query(
       `INSERT INTO recurring_expenses
-         (id,tenant_id,title,amount_egp,category,notes,frequency,day_of_month,created_by,branch,branch_id)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+         (id,tenant_id,title,amount_egp,category,notes,frequency,day_of_month,created_by,branch,branch_id,box_method)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
       [id, req.tenantId, newData.title, amount, normalizedCategory, newData.notes,
-       frequency, day, actor, scope.branch, scope.branchId]
+       frequency, day, actor, scope.branch, scope.branchId, boxMethod]
     );
     await logFinancialAudit({
       entityType: 'recurring_expense',
@@ -184,11 +191,12 @@ router.put  ('/api/admin/recurring-expenses/:id', requireAuth, requireAdminOrSta
     if (normalizedCategory != null && !EXPENSE_CATEGORIES.has(normalizedCategory)) {
       return res.status(400).json({ error: 'Invalid expense category' });
     }
+    const boxMethod = req.body.box_method === undefined ? null : await recurringBox(req.tenantId, req.body.box_method);
     const branchSql = scope.branchId ? ' AND branch_id=?' : '';
     await conn.beginTransaction();
     tx = true;
     const [[oldRow]] = await conn.query(
-      `SELECT id,title,amount_egp,category,notes,frequency,day_of_month,is_active,branch,branch_id
+      `SELECT id,title,amount_egp,category,notes,frequency,day_of_month,is_active,branch,branch_id,box_method
          FROM recurring_expenses
         WHERE id=? AND tenant_id=? AND deleted_at IS NULL${branchSql}
         FOR UPDATE`,
@@ -207,6 +215,7 @@ router.put  ('/api/admin/recurring-expenses/:id', requireAuth, requireAdminOrSta
       frequency ?? null,
       day,
       is_active == null ? null : Number(Boolean(is_active)),
+      boxMethod,
       req.params.id,
       req.tenantId,
     ];
@@ -216,12 +225,12 @@ router.put  ('/api/admin/recurring-expenses/:id', requireAuth, requireAdminOrSta
        SET title=COALESCE(?,title), amount_egp=COALESCE(?,amount_egp),
            category=COALESCE(?,category), notes=COALESCE(?,notes),
            frequency=COALESCE(?,frequency), day_of_month=COALESCE(?,day_of_month),
-           is_active=COALESCE(?,is_active)
+           is_active=COALESCE(?,is_active), box_method=COALESCE(?,box_method)
        WHERE id=? AND tenant_id=? AND deleted_at IS NULL${branchSql}`,
       params
     );
     const [[newRow]] = await conn.query(
-      `SELECT id,title,amount_egp,category,notes,frequency,day_of_month,is_active,branch,branch_id
+      `SELECT id,title,amount_egp,category,notes,frequency,day_of_month,is_active,branch,branch_id,box_method
          FROM recurring_expenses WHERE id=? AND tenant_id=?`,
       [req.params.id, req.tenantId]
     );
@@ -256,7 +265,7 @@ router.delete('/api/admin/recurring-expenses/:id', requireAuth, requireAdminOrSt
     await conn.beginTransaction();
     tx = true;
     const [[oldRow]] = await conn.query(
-      `SELECT id,title,amount_egp,category,notes,frequency,day_of_month,is_active,branch,branch_id
+      `SELECT id,title,amount_egp,category,notes,frequency,day_of_month,is_active,branch,branch_id,box_method
          FROM recurring_expenses
         WHERE id=? AND tenant_id=? AND deleted_at IS NULL${branchSql}
         FOR UPDATE`,
@@ -305,81 +314,9 @@ setInterval(async () => {
   const now = zonedDateTimeParts();
   if (now.hour !== 8 || now.minute > 4) return;
   const today = `${now.year}-${String(now.month).padStart(2, '0')}-${String(now.day).padStart(2, '0')}`;
-  const dom = now.day;
-  const monthStart = `${now.year}-${String(now.month).padStart(2, '0')}-01`;
+  // Each one is posted like a hand-entered expense: numbered, from its own box (lib/recurringExpenseRun.js).
   try {
-    const [recs] = await pool.query(
-      `SELECT id, tenant_id, title, amount_egp, category, notes, frequency, day_of_month,
-              is_active, last_run, branch, branch_id, created_at, created_by
-       FROM recurring_expenses
-       WHERE deleted_at IS NULL AND is_active=1 AND frequency='monthly'
-         AND day_of_month=? AND (last_run IS NULL OR last_run < ?)`,
-      [dom, monthStart]
-    );
-    let created = 0;
-    for (const candidate of recs) {
-      const conn = await pool.getConnection();
-      let tx = false;
-      try {
-        await conn.beginTransaction();
-        tx = true;
-        const [[rec]] = await conn.query(
-          `SELECT id, tenant_id, title, amount_egp, category, frequency, last_run, branch, branch_id
-           FROM recurring_expenses
-           WHERE id=? AND tenant_id=? AND deleted_at IS NULL AND is_active=1
-             AND frequency='monthly' AND (last_run IS NULL OR last_run < ?)
-           FOR UPDATE`,
-          [candidate.id, candidate.tenant_id, monthStart]
-        );
-        if (!rec) { await conn.rollback(); tx = false; continue; }
-        await assertWritable(today, conn, rec.tenant_id);
-        const expenseId = require('crypto').randomUUID();
-        const expenseCategory = EXPENSE_CATEGORIES.has(String(rec.category || '').toUpperCase())
-          ? String(rec.category).toUpperCase()
-          : 'OTHER';
-        const description = `[تلقائي] ${rec.title}${rec.category ? ' — ' + rec.category : ''}`;
-        const expenseNo = await nextExpenseNo(conn, { tenantId: rec.tenant_id, branchId: rec.branch_id });
-        await conn.query(
-          `INSERT INTO expenses
-             (id,description,amount,currency,category,\`date\`,note,tenant_id,branch_id,expense_no)
-           VALUES (?,?,?,'EGP',?,?,?,?,?,?)`,
-          [expenseId, description, rec.amount_egp, expenseCategory, today,
-           `مصروف متكرر - ${rec.frequency}`, rec.tenant_id, rec.branch_id, expenseNo]
-        );
-        const journalId = await postExpenseJournal(
-          {
-            id: expenseId,
-            tenant_id: rec.tenant_id,
-            branch_id: rec.branch_id,
-            description,
-            amount: rec.amount_egp,
-            currency: 'EGP',
-            category: expenseCategory,
-            date: today,
-          },
-          +1, 'recurring-expense-cron', conn, rec.tenant_id
-        );
-        if (!journalId) throw new Error('Recurring expense journal posting failed');
-        await logFinancialAudit({
-          entityType: 'expense',
-          entityId: expenseId,
-          action: 'recurring_create',
-          newData: { recurring_expense_id: rec.id, journal_id: journalId, date: today },
-          amount: Number(rec.amount_egp),
-          actor: 'recurring-expense-cron',
-          tenantId: rec.tenant_id,
-          db: conn,
-          strict: true,
-        });
-        await conn.query('UPDATE recurring_expenses SET last_run=? WHERE id=? AND tenant_id=?', [today, rec.id, rec.tenant_id]);
-        await conn.commit();
-        tx = false;
-        created += 1;
-      } catch (e) {
-        if (tx) await conn.rollback().catch(() => {});
-        logger.warn('[cron recurring] item skipped:', e.message);
-      } finally { conn.release(); }
-    }
+    const created = await require('../../lib/recurringExpenseRun').runDueRecurringExpenses(today);
     if (created) logger.info(`[cron recurring] created ${created} expense(s)`);
   } catch (e) { logger.warn('[cron recurring]', e.message); }
 // unref: a test or tool that loads this file must still be able to exit.

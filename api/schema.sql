@@ -4731,6 +4731,7 @@ CREATE TABLE `recurring_expenses` (
   `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
   `branch` varchar(50) DEFAULT NULL,
   `branch_id` varchar(36) DEFAULT NULL,
+  `box_method` varchar(100) DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_recurring_expenses_tenant` (`tenant_id`),

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCcw, Plus, Trash2, Edit2, Save, Calendar } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
+import PayFromBoxSelect from './hr-sections/PayFromBoxSelect';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { cairoDateOnly } from '../../../../shared/cairoDate';
 import {
@@ -109,7 +110,7 @@ const RecurringExpensesTab: React.FC<Props> = ({ notify }) => {
       </div>
 
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-blue-700 text-xs">
-        <strong>ملاحظة:</strong> البنود ذات التكرار "شهري" فقط تُنشئ مصروفًا حقيقيًا تلقائيًا كل شهر (في اليوم المحدد). البنود الأسبوعية/ربع السنوية/السنوية للمتابعة والتخطيط فقط حاليًا ولا تُسجَّل تلقائيًا بعد.
+        <strong>ملاحظة:</strong> البنود ذات التكرار "شهري" فقط تُنشئ مصروفًا حقيقيًا تلقائيًا كل شهر (في اليوم المحدد)، برقم صرف ومن الخزنة اللي تختارها. البند اللي مالوش خزنة أو خزنته رصيدها مش مكفّي مش بيتسجل، وبيوصلك إشعار تسجله بإيدك. البنود الأسبوعية/ربع السنوية/السنوية للمتابعة والتخطيط فقط حاليًا.
       </div>
 
       {/* Add form */}
@@ -134,6 +135,7 @@ const RecurringExpensesTab: React.FC<Props> = ({ notify }) => {
               className="border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400" />
             <input value={draft.notes || ''} onChange={e => setDraft(p => ({ ...p, notes: e.target.value }))}
               placeholder="ملاحظات (اختياري)" className="border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none" />
+            <PayFromBoxSelect value={draft.box_method || ''} onChange={box => setDraft(p => ({ ...p, box_method: box }))} className="!rounded-xl !px-3 !py-2 !text-sm" />
           </div>
           <div className="flex gap-3 mt-3">
             <button onClick={addItem} className="bg-orange-600 text-white px-6 py-2 rounded-xl font-bold text-sm hover:bg-orange-700">إضافة</button>
@@ -200,6 +202,7 @@ const RecurringExpensesTab: React.FC<Props> = ({ notify }) => {
                       </select>
                       <input type="number" min={1} max={28} value={draft.day_of_month ?? item.day_of_month} onChange={e => setDraft(p => ({ ...p, day_of_month: Math.min(28, Math.max(1, +e.target.value || 1)) }))}
                         className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none" />
+                      <PayFromBoxSelect value={draft.box_method ?? item.box_method ?? ''} onChange={box => setDraft(p => ({ ...p, box_method: box }))} />
                     </div>
                     <div className="flex gap-2">
                       <button onClick={() => saveEdit(item.id)} className="flex items-center gap-1 text-xs bg-orange-600 text-white px-3 py-1.5 rounded-lg"><Save size={12} /> حفظ</button>
@@ -219,6 +222,9 @@ const RecurringExpensesTab: React.FC<Props> = ({ notify }) => {
                         <span className="text-gray-400">≈ {format(monthlyEq)} ج.م/شهر</span>
                         {item.frequency === 'monthly' && <span><Calendar size={10} className="inline ml-0.5" />يوم {item.day_of_month} من كل شهر</span>}
                         {item.last_run && <span>آخر تسجيل: {item.last_run.slice(0, 10)}</span>}
+                        {item.frequency === 'monthly' && (item.box_method
+                          ? <span>من خزنة: {item.box_method}</span>
+                          : <span className="font-bold text-red-600">مالوش خزنة — مش هيتسجل لوحده</span>)}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
