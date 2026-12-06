@@ -148,6 +148,9 @@ test('customer service sees and decides a collection officer\'s new client', { s
   assert.equal(cockpit.body.alerts.pendingReviews, total, 'the accounts summary says the board number');
   const finance = await require('../../lib/managementHub').buildSection('finance', { tenantId: T, query: {} });
   assert.equal(finance.waiting.requests, 1, 'the management money section names the new client waiting');
+  // L15: the ledger's cash (1100) is beside the boxes' total, from the same entries the chart of accounts reads.
+  const [[cash]] = await pool.query("SELECT COALESCE(SUM(l.debit - l.credit), 0) AS egp FROM journal_entries e JOIN journal_entry_lines l ON l.entry_id = e.id AND l.account_code = '1100' WHERE e.tenant_id = ?", [T]);
+  assert.equal(finance.boxes.ledgerCashEgp, Math.round(Number(cash.egp)), 'the board names the cash of the ledger beside the boxes');
   const team = await require('../../lib/teamReports').buildOnlineTeamReport({ tenantId: T, from: '2026-01-01', to: '2099-12-31', today: '2026-12-06' }, pool);
   assert.equal(team.rows.find(row => row.id === 'st-wq-collection')?.pendingReview >= 1, true, 'the officer row counts the client they sent');
 });

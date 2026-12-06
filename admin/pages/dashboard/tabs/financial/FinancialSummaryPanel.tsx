@@ -18,7 +18,7 @@ type Finance = {
   byType: { label: string; egp: number; payments: number }[];
   waiting: { payments: { count: number; egp: number }; requests?: number | null; refunds: { count: number; egp: number } };
   books: { unposted: number; unpostedEgp: number };
-  boxes: { totalEgp: number; unplacedEgp: number; top: { method: string; balance: number }[] } | null;
+  boxes: { totalEgp: number; unplacedEgp: number; ledgerCashEgp?: number | null; top: { method: string; balance: number }[] } | null;
 };
 const STORAGE = 'finance-summary-filters';
 
@@ -85,6 +85,13 @@ export function FinancialSummaryPanel({ useSectionData = useSection }: { useSect
         <Kpi label="أقساط مجدولة فات ميعادها" value={c ? egp(c.overdue.egp) : '…'} sub={c ? `${num(c.overdue.clients)} عميل — من خطط التقسيط بس، الباقي على العملاء في «المديونيات»` : undefined} tone="text-amber-700" onClick={() => go('/dashboard/financial/outstanding')} />
       </div>
 
+      {f?.boxes && f.boxes.ledgerCashEgp != null && Math.abs(f.boxes.ledgerCashEgp - f.boxes.totalEgp) >= 1 && (
+        // L15 (6 Dec 2026): the two cash figures of the system, side by side, and why they are not one number.
+        <p className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-[11px] leading-relaxed text-sky-900">
+          «رصيد الخزائن» {egp(f.boxes.totalEgp)} = الفلوس اللي في الخزن من ساعة ما اتفتحت. «نقدية وبنوك» في دليل الحسابات {egp(f.boxes.ledgerCashEgp)} = كل القيود على حساب النقدية (1100) من أول السيستم —
+          منها دفعات قبل ما الخزن تتفتح ودفعات وفلوس اتسجلت من غير خزنة. الفرق {egp(f.boxes.ledgerCashEgp - f.boxes.totalEgp)}: المحاسب يراجعه في «الخزن» و«دليل الحسابات».
+        </p>
+      )}
       {f && (f.waiting.payments.count > 0 || (f.waiting.requests ?? 0) > 0 || f.waiting.refunds.count > 0 || f.books.unposted > 0) && (
         <div className="flex flex-wrap gap-2">
           {f.waiting.payments.count > 0 && <button type="button" onClick={() => go('/dashboard/orders')} title="دفعات اتسجلت وفاضل المحاسب يأكدها — بتتأكد وتتربط بتحويلها في «الطلبات والمدفوعات ← قيد المراجعة»" className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"><AlertTriangle size={12} /> {num(f.waiting.payments.count)} دفعة مستنية تأكيد المحاسب ({egp(f.waiting.payments.egp)})</button>}

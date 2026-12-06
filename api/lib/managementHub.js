@@ -279,6 +279,9 @@ async function finance(tenantId, r, branches) {
         AND NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.tenant_id = p.tenant_id AND je.ref_type = 'payment' AND je.ref_id = p.id)`, [tenantId, curFrom, curTo, ...pay.params]),
     branches ? null : listBoxes(pool, { tenantId }),
   ]);
+  // «نقدية وبنوك» (1100) in the chart of accounts, beside the boxes: the two disagreed on the live board, 661,994 against 2,160,701, with nothing on the screen saying
+  // why (6 Dec 2026 report, L15). The ledger counts every entry posted to cash since the first; the boxes, what was placed in a box since they opened.
+  const ledgerCash = listed ? round(num((await pool.query("SELECT COALESCE(SUM(jel.debit - jel.credit), 0) AS egp FROM journal_entries je JOIN journal_entry_lines jel ON jel.entry_id = je.id AND jel.account_code = '1100' WHERE je.tenant_id = ?", [tenantId]))[0]?.[0]?.egp)) : null;
   const channels = new Map();
   for (const row of byMethod) {
     const label = canonicalChannel(row.method) || 'غير محدد';
@@ -296,6 +299,7 @@ async function finance(tenantId, r, branches) {
     boxes: listed ? {
       totalEgp: Math.round((totalOf(listed.balances, 'EGP') - listed.boxes.filter(box => box.review && box.currency === 'EGP').reduce((sum, box) => sum + box.balance, 0)) * 100) / 100,
       unplacedEgp: listed.boxes.filter(box => box.review && box.currency === 'EGP').reduce((sum, box) => sum + box.balance, 0),
+      ledgerCashEgp: ledgerCash,
       top: listed.boxes.filter(box => box.currency === 'EGP' && !box.review).sort((a, b) => b.balance - a.balance).slice(0, 6).map(box => ({ method: box.method, balance: box.balance })),
     } : null,
   };
