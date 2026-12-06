@@ -82,7 +82,9 @@ export function FinancialSummaryPanel({ useSectionData = useSection }: { useSect
         <Kpi label="المصروفات" value={m ? egp(m.expenses.total) : '…'} change={m?.expenses.change} goodWhenUp={false} tone="text-rose-700" onClick={() => go('/dashboard/financial/expenses')} />
         <Kpi label="الصافي" value={m ? egp(net) : '…'} change={m?.net.change} sub={margin === null ? undefined : `هامش ${margin}%`} tone={net < 0 ? 'text-red-600' : 'text-gray-900'} onClick={() => go('/dashboard/financial/pl')} />
         <Kpi label="رصيد الخزائن" value={f?.boxes ? egp(f.boxes.totalEgp) : f ? 'للحسابات الرئيسية' : '…'} sub={f?.boxes?.unplacedEgp ? (f.boxes.unplacedEgp < 0 ? `مصروفات من خزن مش متسجلة: ${egp(-f.boxes.unplacedEgp)} — محتاجة تتحدد خزنتها` : `فلوس مستنية تحديد خزنة: ${egp(f.boxes.unplacedEgp)}`) : undefined} tone="text-sky-700" onClick={() => go('/dashboard/financial/boxes')} />
-        <Kpi label="أقساط مجدولة فات ميعادها" value={c ? egp(c.overdue.egp) : '…'} sub={c ? `${num(c.overdue.clients)} عميل — من خطط التقسيط بس، الباقي على العملاء في «المديونيات»` : undefined} tone="text-amber-700" onClick={() => go('/dashboard/financial/outstanding')} />
+        {/* The late clients (lib/unpaidClients.js lateClients): the figure of «لوحة الإدارة» and «فريق الأونلاين», named as they name it. It was labelled «instalments
+            only» while it read the late list, so one figure carried two meanings (6 Dec 2026 review, L1). */}
+        <Kpi label="متأخرين (مدفعوش من 28 يوم)" value={c ? egp(c.overdue.egp) : '…'} sub={c ? `${num(c.overdue.clients)} عميل عليهم فلوس — نفس رقم لوحة الإدارة وفريق الأونلاين` : undefined} tone="text-amber-700" onClick={() => go('/dashboard/financial/outstanding')} />
       </div>
 
       {f?.boxes && f.boxes.ledgerCashEgp != null && Math.abs(f.boxes.ledgerCashEgp - f.boxes.totalEgp) >= 1 && (
