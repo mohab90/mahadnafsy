@@ -10,6 +10,7 @@ import { realCourseIds } from './tabs/leads/leadCourseLabel';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import { fetchClientsByIds } from './useClientsByIds';
 import { normalizeLeads } from '../../context/site-data-hooks/crmRows';
+import { useTuckOnScroll } from '../../hooks/useTuckOnScroll';
 import { ClientLookupList, type LookupRow } from './ClientLookupResults';
 
 type DashboardQuickBookingProps = {
@@ -40,6 +41,7 @@ export function DashboardQuickBooking({
   navigate,
 }: DashboardQuickBookingProps) {
   const close = () => setOpen(false);
+  const tuck = useTuckOnScroll();
 
   return (
     <>
@@ -51,7 +53,7 @@ export function DashboardQuickBooking({
             setSearch('');
           }}
           aria-label="بحث في كل العملاء"
-          className="fixed bottom-4 left-4 z-40 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg transition hover:bg-emerald-700 active:scale-95 md:bottom-6 md:left-6"
+          className={`fixed bottom-4 left-4 z-40 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg transition hover:bg-emerald-700 active:scale-95 md:bottom-6 md:left-6 ${tuck}`}
           title="بحث في كل العملاء — وحجز جديد / تسجيل دفعة"
         >
           <Search size={17} />

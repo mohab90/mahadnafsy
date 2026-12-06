@@ -3,6 +3,7 @@ import { Loader2, MessageCircle, X } from 'lucide-react';
 import { useAccess } from '../../hooks/useAccess';
 import type { NotifyFn } from '../../types';
 import { WhatsAppWebTab } from './lazyTabs';
+import { useTuckOnScroll } from '../../hooks/useTuckOnScroll';
 import { listenForWhatsAppRequests, type WhatsAppOpenRequest } from '../../lib/whatsappBubbleBus';
 
 /**
@@ -21,6 +22,7 @@ export function WhatsAppBubble({ notify }: { notify: NotifyFn }) {
   const { canOpenTab } = useAccess();
   const allowed = canOpenTab('whatsapp_web');
   const [open, setOpen] = useState(false);
+  const tuck = useTuckOnScroll();
   // Mounted at the first opening and kept, so a closed drawer keeps the open chat and the typed draft.
   const [everOpened, setEverOpened] = useState(false);
   // The chat a «واتساب» button asked for (a new number each time, so the same chat can be asked for twice).
@@ -57,7 +59,7 @@ export function WhatsAppBubble({ notify }: { notify: NotifyFn }) {
           aria-label="واتسابي"
           title="واتسابي — محادثاتك من غير ما تسيب الصفحة"
           data-testid="whatsapp-bubble"
-          className="fixed bottom-16 left-4 z-40 flex h-10 w-10 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg transition hover:bg-[#1ebe5b] active:scale-95 md:bottom-[4.5rem] md:left-6"
+          className={`fixed bottom-16 left-4 z-40 flex h-10 w-10 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg transition hover:bg-[#1ebe5b] active:scale-95 md:bottom-[4.5rem] md:left-6 ${tuck}`}
         >
           <MessageCircle size={18} />
         </button>
