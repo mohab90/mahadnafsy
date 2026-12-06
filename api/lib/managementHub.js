@@ -17,6 +17,7 @@ const { WAITING_PAYMENT_SQL, waitingReview, waitingReviewText } = require('./wai
  */
 
 const { pool, cached } = require('./db');
+const { certificateTabCounts } = require('./certificateTabs');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, sqlCairoWall } = require('./dates');
 const { branchIdForBranch, BRANCH_LABELS_AR } = require('./branches');
 const { loadExpenseCategories, mergeByCategoryLabel } = require('./expenseCategories');
@@ -314,20 +315,20 @@ async function dokki(tenantId, r, branches) {
 // ── certificates: the requests on their way and what was issued ──────────────────────────────────────────────────────────────────────────────────────
 async function certificates(tenantId, r) {
   const [curFrom, curTo] = bounds(r.from, r.to);
-  const [[byStatus], [[inRange]], [[issued]]] = await Promise.all([
-    pool.query('SELECT status, COUNT(*) AS n FROM certificate_requests WHERE tenant_id = ? GROUP BY status', [tenantId]),
+  const [tabs, [[inRange]], [[issued]]] = await Promise.all([
+    certificateTabCounts(pool, tenantId),
     pool.query('SELECT COUNT(*) AS n FROM certificate_requests WHERE tenant_id = ? AND requested_at >= ? AND requested_at < ?', [tenantId, curFrom, curTo]),
     pool.query('SELECT COUNT(*) AS n FROM certificate_requests WHERE tenant_id = ? AND issued_at >= ? AND issued_at < ?', [tenantId, curFrom, curTo]),
   ]);
-  const counts = Object.fromEntries(byStatus.map(row => [row.status, num(row.n)]));
-  const sum = (...keys) => keys.reduce((total, key) => total + num(counts[key]), 0);
+  // The certificates page's own tabs, by its own names (lib/certificateTabs.js), so the figure here is the one on the tab it opens.
+  const t = tabs.total;
   return {
     requested: num(inRange.n), issued: num(issued.n),
     pipeline: [
-      { key: 'waiting', label: 'مستنية سعر أو دفع', count: sum('PENDING', 'PRICED') },
-      { key: 'working', label: 'اتدفعت وتحت التنفيذ', count: sum('PAID', 'IN_PROGRESS', 'NOT_SENT') },
-      { key: 'shipping', label: 'اتصدرت وفي الشحن', count: sum('ISSUED', 'IN_WAREHOUSE', 'SHIPPED', 'AT_BRANCH') },
-      { key: 'delivered', label: 'اتسلمت', count: sum('DELIVERED') },
+      { key: 'new', label: 'طلبات جديدة', count: t.new },
+      { key: 'warehouse', label: 'شهادات المخزن', count: t.warehouse },
+      { key: 'shipping', label: 'الشحن', count: t.shipping },
+      { key: 'delivered', label: 'شهادات مُسلّمة', count: t.delivered },
     ],
   };
 }

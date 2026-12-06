@@ -1,6 +1,7 @@
 'use strict';
 
 const { WAITING_PAYMENT_SQL } = require('./waitingReview');
+const { certificateTabCounts } = require('./certificateTabs');
 
 // «محتاج منك تقرير زيه لفريق الاونلاين ولفريق خدمه العملاء ولفريق الدقي …
 // زي خدمه العملاء مطلوب المكالمات ومطلوب نعرف حل كام مشكله عمل كام شهاده عمل
@@ -192,11 +193,12 @@ async function buildSupportTeamReport({ tenantId, from, to, today }, db = pool) 
   );
   const [[certs]] = await db.query(
     `SELECT SUM(requested_at >= ? AND requested_at < ?) AS requested,
-            SUM(issued_at >= ? AND issued_at < ?) AS issued,
-            SUM(status IN ('PENDING','PRICED','PAID','IN_PROGRESS','NOT_SENT')) AS waiting
+            SUM(issued_at >= ? AND issued_at < ?) AS issued
        FROM certificate_requests WHERE tenant_id=?`,
     [b.startUtc, b.endUtc, b.startUtc, b.endUtc, tenantId]
   );
+  // «مستنية» is the certificates page's «طلبات جديدة» tab (lib/certificateTabs.js): it counted the old system's requests too and said 448 against the tab's 193 (L13).
+  certs.waiting = (await certificateTabCounts(db, tenantId)).total.new;
   const [[messages]] = await db.query(
     `SELECT SUM(created_at >= ? AND created_at < ?) AS received, SUM(status='NEW') AS unread
        FROM contact_messages WHERE tenant_id=?`,

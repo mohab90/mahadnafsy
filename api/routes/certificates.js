@@ -64,7 +64,7 @@ const POST_PAYMENT_STATUSES = new Set(['PAID','IN_PROGRESS','NOT_SENT','ISSUED',
 // 29 Nov 2026, the owner: «موجودة في الشركة» and «في الفرع» are gone («الغيهم اصلا») — the desk moves a paid certificate with five buttons: في الجهة، في المخزن، في الشحن،
 // العميل استلم، مرتجع. A request still in one of the two (none on 29 Nov) can leave it, never go into it.
 const PAID_STAGES = ['PAID', 'IN_PROGRESS', 'IN_WAREHOUSE', 'SHIPPED', 'DELIVERED', 'RETURNED'];
-const RETIRED_STAGES = ['ISSUED', 'AT_BRANCH'];
+const { OLD_CERTIFICATES_BEFORE, RETIRED_STAGES, CERT_TABS, certificateTabCounts } = require('../lib/certificateTabs');
 const CERT_TRANSITIONS = new Map([
   ['PENDING', new Set(['PRICED', ...PAID_STAGES])],
   ['PRICED', new Set(PAID_STAGES)],
@@ -430,7 +430,6 @@ const PAY_STATE_SQL = `CASE WHEN cr.status NOT IN ('PENDING','PRICED') THEN NULL
   WHEN EXISTS (SELECT 1 FROM payments pp WHERE pp.tenant_id = cr.tenant_id AND pp.certificate_request_id = cr.id AND pp.deleted_at IS NULL AND pp.status = 'failed') THEN 'rejected'
   ELSE 'none' END`;
 const PAY_STATES = ['awaiting', 'partial', 'rejected', 'none'];
-const OLD_CERTIFICATES_BEFORE = '2026-10-01';
 function pagedCertificateFilters(query) {
   const where = []; const params = [];
   if (query.era === 'old') { where.push('cr.requested_at < ?'); params.push(OLD_CERTIFICATES_BEFORE); }
@@ -489,42 +488,11 @@ function finishedPaying(tenantId, scope, scopeParams) {
 // 29 Nov 2026, the owner: the external certificates' tabs — «طلبات جديدة»، «شهادات المخزن»، «الشحن»، «مُسلّمة»، «مرتجع»، «شهادات قديمة»، «الكل» — each a set of statuses
 // (a certificate is in the tab of its status, and moves with the buttons), «جديدة» and «قديمة» split by the day the old system ended. The warehouse sheet's
 // certificates (warehouse_sheet_certificates) are counted in the tab of theirs. The screen asks each tab with era + statuses; this answers every tab's count at once.
-const BEFORE_WAREHOUSE = ['PENDING', 'PRICED', 'PAID', 'NOT_SENT', 'IN_PROGRESS'];
-const CERT_TABS = {
-  new: { era: 'new', statuses: BEFORE_WAREHOUSE },
-  warehouse: { statuses: ['IN_WAREHOUSE', ...RETIRED_STAGES] },
-  shipping: { statuses: ['SHIPPED'] },
-  delivered: { statuses: ['DELIVERED'] },
-  returned: { statuses: ['RETURNED'] },
-  old: { era: 'old', statuses: BEFORE_WAREHOUSE },
-  all: {},
-};
-const SHEET_TAB_OF = { IN_PROGRESS: 'new', IN_WAREHOUSE: 'warehouse', SHIPPED: 'shipping', DELIVERED: 'delivered', RETURNED: 'returned' };
+// The tabs and their counts are lib/certificateTabs.js: the management page and customer service read the same.
 router.get('/api/admin/certificate-requests/tab-counts', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT status, requested_at >= ? AS is_new, COUNT(*) AS n FROM certificate_requests WHERE tenant_id = ? GROUP BY status, is_new`, [OLD_CERTIFICATES_BEFORE, req.tenantId]);
-    const counts = Object.fromEntries(Object.keys(CERT_TABS).map(key => [key, 0]));
-    for (const row of rows) {
-      const status = String(row.status).toUpperCase();
-      for (const [key, tab] of Object.entries(CERT_TABS)) {
-        if (tab.statuses && !tab.statuses.includes(status)) continue;
-        if (tab.era === 'new' && !Number(row.is_new)) continue;
-        if (tab.era === 'old' && Number(row.is_new)) continue;
-        counts[key] += Number(row.n);
-      }
-    }
-    const [sheet] = await pool.query('SELECT status, COUNT(*) AS n FROM warehouse_sheet_certificates WHERE tenant_id = ? GROUP BY status', [req.tenantId]);
-    const sheetCounts = Object.fromEntries(Object.keys(CERT_TABS).map(key => [key, 0]));
-    for (const row of sheet) {
-      const tab = SHEET_TAB_OF[String(row.status).toUpperCase()];
-      if (tab) sheetCounts[tab] += Number(row.n);
-      sheetCounts.all += Number(row.n);
-    }
-    const [[wanted]] = await pool.query(
-      `SELECT (SELECT COUNT(*) FROM certificate_requests WHERE tenant_id = ? AND wanted_at IS NOT NULL) + (SELECT COUNT(*) FROM warehouse_sheet_certificates WHERE tenant_id = ? AND wanted_at IS NOT NULL) AS n`,
-      [req.tenantId, req.tenantId]);
-    res.json({ counts, sheetCounts, tabs: CERT_TABS, wanted: Number(wanted.n) });
+    const { counts, sheetCounts, wanted } = await certificateTabCounts(pool, req.tenantId);
+    res.json({ counts, sheetCounts, tabs: CERT_TABS, wanted });
   } catch (e) { logger.error('[certificate-tab-counts]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
