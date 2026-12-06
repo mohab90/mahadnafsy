@@ -102,7 +102,7 @@ async function openAccount(conn, tenantId, link, { email, password }) {
   if (Number(link.has_account) === 1) return { refusal: [409, EXISTS] };
   // A number that already opens an account: that account is the client's way in, not a second one.
   if (await findAccountByPhone(conn, { tenantId, phone: link.phone })) return { refusal: [409, EXISTS] };
-  const [[taken]] = await conn.query('SELECT id FROM users WHERE tenant_id=? AND LOWER(email)=? LIMIT 1', [tenantId, email]);
+  const [[taken]] = await conn.query('SELECT id FROM users WHERE tenant_id=? AND email=? LIMIT 1', [tenantId, email]);
   if (taken) return { refusal: [409, { error: 'الإيميل ده عليه حساب تاني على الموقع — اكتب إيميل تاني، أو ادخل بالحساب ده لو بتاعك.', code: 'EMAIL_TAKEN' }] };
   const phone = await claimWhatsAppIdentity(conn, { tenantId, phone: link.phone });
   const userId = uuidv4();

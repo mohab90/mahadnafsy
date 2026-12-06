@@ -150,14 +150,20 @@ test('sqlCairoWall: the summers it inlines are exactly the zone database\'s', ()
   assert.match(sql, /^\(l\.created_at \+ INTERVAL \(CASE (WHEN l\.created_at >= '[\d: -]+' AND l\.created_at < '[\d: -]+' THEN 180 ?)+ ELSE 120 END\) MINUTE\)$/);
   const summers = [...sql.matchAll(/>= '([^']+)' AND l\.created_at < '([^']+)'/g)].map(m => [m[1], m[2]]);
   assert.deepEqual(summers.find(([from]) => from.startsWith('2026')), ['2026-04-23 22:00:00', '2026-10-29 21:00:00']);
-  // Evaluate the CASE the way MariaDB will, every 20 minutes through 2023-2027,
-  // and compare with Intl.
+  // Evaluate the CASE the way MariaDB will through 2023-2027 and compare with Intl: every 23 hours (so every hour of the day comes round), and every
+  // 20 minutes for a day either side of each change the SQL makes — a change the SQL misses shows on the daily walk as a whole season wrong, one it
+  // misplaces shows in the dense window. (Every 20 minutes for five years took 50 seconds of the unit run.)
   const wall = instant => {
     const stamp = new Date(instant).toISOString().slice(0, 19).replace('T', ' ');
     const summer = summers.some(([from, to]) => stamp >= from && stamp < to);
     return new Date(instant + (summer ? 180 : 120) * 60000).toISOString().slice(0, 16);
   };
-  for (let t = Date.UTC(2023, 0, 1); t < Date.UTC(2028, 0, 1); t += 20 * 60000) {
+  const instants = [];
+  for (let t = Date.UTC(2023, 0, 1); t < Date.UTC(2028, 0, 1); t += 23 * 3600000) instants.push(t);
+  for (const edge of summers.flat().map(stamp => Date.parse(`${stamp.replace(' ', 'T')}Z`))) {
+    for (let t = edge - 26 * 3600000; t <= edge + 26 * 3600000; t += 20 * 60000) instants.push(t);
+  }
+  for (const t of instants) {
     const p = zonedDateTimeParts(new Date(t));
     const expected = `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}T${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
     if (wall(t) !== expected) assert.fail(`${new Date(t).toISOString()}: SQL would say ${wall(t)}, Cairo says ${expected}`);

@@ -69,7 +69,9 @@ test('a housed client gets their round\'s next session, what they owe for it and
   housed = [
     { id: 'r-1', code: '3018', branch: 'TAGAMOA', course_id: 'c-2', course_title: 'العلاج الأسري', instructor_name: 'د. منى',
       day_of_week: 'السبت', start_date: new Date('2026-09-05T00:00:00Z'), time_slot: 'EVENING', room: '2', postponed_weeks_json: '[]' },
-    { id: 'r-0', code: '2990', branch: 'DAQQI', course_id: 'c-9', course_title: 'قديم', start_date: new Date('2027-01-02T00:00:00Z'),
+    { id: 'r-0', code: '2990', branch: 'DAQQI', course_id: 'c-9', course_title: 'قديم',
+      // Always ahead of today (it was 2 Jan 2027, which would have made this round the earlier one from that day on).
+      start_date: new Date(`${new Date(Date.now() + 730 * 86400000).toISOString().slice(0, 10)}T00:00:00Z`),
       time_slot: 'MORNING', room: '', postponed_weeks_json: null },
   ];
   const res = await call();

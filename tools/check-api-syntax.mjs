@@ -3,6 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import Module from 'node:module';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'api');
@@ -19,7 +21,16 @@ function visit(directory) {
 
 visit(root);
 const failures = [];
+// Compiled here, as CommonJS, without running anything: a file that compiles is sound. Only a file that does not (an ES module, or a real error) is
+// handed to `node --check`, which has the last word — one process per file for all 2,000 took minutes of every release (6 Dec 2026).
+const compiles = file => {
+  try {
+    new vm.Script(Module.wrap(fs.readFileSync(file, 'utf8').replace(/^#!.*/, '')), { filename: file });
+    return true;
+  } catch { return false; }
+};
 for (const file of files) {
+  if (!file.endsWith('.mjs') && compiles(file)) continue;
   const result = spawnSync(process.execPath, ['--check', file], {
     encoding: 'utf8',
     windowsHide: true,

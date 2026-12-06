@@ -44,7 +44,7 @@ async function postRecurringExpense({ id, tenantId, today }, db = pool) {
     await conn.beginTransaction(); open = true;
     const [[rec]] = await conn.query(
       `SELECT id, tenant_id, title, amount_egp, category, frequency, branch_id, box_method FROM recurring_expenses
-        WHERE id=? AND tenant_id=? AND deleted_at IS NULL AND is_active=1 AND (last_run IS NULL OR last_run < ?) FOR UPDATE`, [id, tenantId, monthStart]);
+        WHERE id=? AND tenant_id=? AND deleted_at IS NULL AND is_active=1 AND frequency='monthly' AND (last_run IS NULL OR last_run < ?) FOR UPDATE`, [id, tenantId, monthStart]);
     if (!rec) { await conn.rollback(); open = false; return { posted: false, reason: 'ran' }; }
     const amount = Number(rec.amount_egp);
     if (!rec.box_method) {

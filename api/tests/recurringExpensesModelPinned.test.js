@@ -50,7 +50,7 @@ test('a new item needs a name and an amount, with defaults for the rest; numbers
   assert.deepEqual(m.addRequest({}), { error: 'أدخل الاسم والمبلغ' });
   assert.deepEqual(m.addRequest({ title: '  ', amount_egp: 5 }), { error: 'أدخل الاسم والمبلغ' });
   assert.deepEqual(m.addRequest({ title: 'إيجار', amount_egp: 0 }), { error: 'أدخل الاسم والمبلغ' });
-  assert.deepEqual(m.addRequest({ title: ' إيجار ', amount_egp: 9000 }).payload, { title: 'إيجار', amount_egp: 9000, category: 'OTHER', frequency: 'monthly', day_of_month: 1, notes: null });
+  assert.deepEqual(m.addRequest({ title: ' إيجار ', amount_egp: 9000 }).payload, { title: 'إيجار', amount_egp: 9000, category: 'OTHER', frequency: 'monthly', day_of_month: 1, notes: null, box_method: null });
   assert.equal(m.addRequest({ title: 'x', amount_egp: 1, category: 'RENT', frequency: 'weekly', day_of_month: 3, notes: 'n' }).payload.frequency, 'weekly');
   assert.equal(m.money(1234567), '1,234,567');
   assert.equal(m.money(1234.6), '1,235');

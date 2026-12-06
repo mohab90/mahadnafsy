@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck.tsbuildinfo",
     "build": "vite build",
     "preview": "vite preview",
     "deploy": "node deploy_client.cjs",
-    "lint": "eslint --ext .ts,.tsx --max-warnings 0 ."
+    "lint": "eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint/ --ext .ts,.tsx --max-warnings 0 ."
   },
   "dependencies": {
     "@types/dompurify": "^3.0.5",

@@ -9,6 +9,8 @@ const h = install();
 const router = require('../routes/installments');
 after(() => setTimeout(() => process.exit(), 300).unref());
 
+// A date some weeks back, so the test never ages out of the one-year window a payment may be dated in.
+const PAID = new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10);
 const PAY_PATH = '/api/admin/installment-plans/:planId/entries/:index/pay';
 const plan = {
   id: 'plan-1', tenant_id: TENANT, subscriber_id: 'sub-1', course_id: null, bundle_id: null, title: 'Track', currency: 'EGP',
@@ -31,13 +33,13 @@ test.beforeEach(() => {
 });
 
 test('a backdated instalment is journalled on its own date, in the same period the lock was checked for', async () => {
-  const res = await run(router, 'POST', PAY_PATH, { as: ACCOUNTS, params: { planId: 'plan-1', index: '0' }, body: { amount: 1000, paymentMethod: 'cash', paidDate: '2026-10-30' }, harness: h });
+  const res = await run(router, 'POST', PAY_PATH, { as: ACCOUNTS, params: { planId: 'plan-1', index: '0' }, body: { amount: 1000, paymentMethod: 'cash', paidDate: PAID }, harness: h });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const periods = statements(/FROM accounting_periods/).map(c => c.params[1]);
-  assert.ok(periods.length && periods.every(label => label === '2026-10'), `the lock is read for October only: ${periods}`);
+  assert.ok(periods.length && periods.every(label => label === PAID.slice(0, 7)), `the lock is read for the payment's month only: ${periods}`);
   const entry = statements(/INSERT INTO journal_entries/)[0];
-  assert.equal(entry.params[6], '2026-10-30', 'entry_date is the payment date');
-  assert.ok(statements(/INSERT INTO payments/)[0].params.includes('2026-10-30'));
+  assert.equal(entry.params[6], PAID, 'entry_date is the payment date');
+  assert.ok(statements(/INSERT INTO payments/)[0].params.includes(PAID));
 });
 
 test('a payment date that is not a date is refused before anything is written', async () => {

@@ -58,6 +58,8 @@ test('audit secret deployment requires current non-local Secret Manager evidence
   assert.equal(auditSecretDeploymentPolicy({ ...valid, AUDIT_SECRET_ROTATED_AT: '2024-01-01' }, now).ok, false);
 });
 
+// Rotated a month ago: the policy refuses secrets older than 370 days, so a fixed date would age out.
+const ROTATED = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
 test('production startup fails closed unless managed JWT and audit secrets are ready', () => {
   const valid = {
     NODE_ENV: 'production',
@@ -69,12 +71,12 @@ test('production startup fails closed unless managed JWT and audit secrets are r
     JWT_SECRET_REFERENCE: 'projects/prod/secrets/jwt/versions/7',
     SESSION_BINDING_SECRET_REFERENCE: 'projects/prod/secrets/session/versions/4',
     OTP_HMAC_SECRET_REFERENCE: 'projects/prod/secrets/otp/versions/2',
-    AUTH_SECRET_ROTATED_AT: '2026-07-01',
+    AUTH_SECRET_ROTATED_AT: ROTATED,
     AUDIT_HMAC_SECRET: 'a'.repeat(48),
     AUDIT_SECRET_SOURCE: 'secret-manager',
     AUDIT_SECRET_PROVIDER: 'provider-secret-service',
     AUDIT_SECRET_REFERENCE: 'projects/prod/secrets/audit/versions/7',
-    AUDIT_SECRET_ROTATED_AT: '2026-07-01',
+    AUDIT_SECRET_ROTATED_AT: ROTATED,
   };
   assert.equal(criticalProductionPolicy(valid).ok, true);
   assert.equal(criticalProductionPolicy({ ...valid, AUDIT_HMAC_SECRET: valid.JWT_SECRET }).ok, false);
@@ -102,11 +104,11 @@ test('production auth policy accepts independent Secret Manager mounted files', 
     JWT_SECRET_REFERENCE: 'projects/prod/secrets/jwt/versions/7',
     SESSION_BINDING_SECRET_REFERENCE: 'projects/prod/secrets/session/versions/4',
     OTP_HMAC_SECRET_REFERENCE: 'projects/prod/secrets/otp/versions/2',
-    AUTH_SECRET_ROTATED_AT: '2026-07-01',
+    AUTH_SECRET_ROTATED_AT: ROTATED,
     AUDIT_SECRET_SOURCE: 'secret-manager',
     AUDIT_SECRET_PROVIDER: 'provider-secret-service',
     AUDIT_SECRET_REFERENCE: 'projects/prod/secrets/audit/versions/7',
-    AUDIT_SECRET_ROTATED_AT: '2026-07-01',
+    AUDIT_SECRET_ROTATED_AT: ROTATED,
   });
   assert.deepEqual(result, { ok: true, errors: [] });
 });

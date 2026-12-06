@@ -25,17 +25,19 @@ function tables({ closed = false } = {}) {
   };
 }
 const record = payment => run(router, 'POST', PATH, { as: 'owner', body: { subscriber_id: 'sub-1', payment: { currency: 'EGP', paymentMethod: 'cash', paymentType: 'OTHER', ...payment } }, harness: h });
+// A date some weeks back, so the test never ages out of the one-year window a payment may be dated in.
+const PAID = new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10);
 test.beforeEach(() => { h.calls.length = 0; h.state.transactions.length = 0; h.state.staff = null; tables(); });
 
 test('one paid payment writes one payment row, one balanced two-line entry on the same day, one audit row, and commits once', async () => {
-  const res = await record({ amount: 1200.5, date: '2026-11-05' });
+  const res = await record({ amount: 1200.5, date: PAID });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const inserts = statements(/INSERT INTO payments/);
   assert.equal(inserts.length, 1);
-  assert.ok(inserts[0].params.includes(1200.5) && inserts[0].params.includes(TENANT) && inserts[0].params.includes('2026-11-05'));
+  assert.ok(inserts[0].params.includes(1200.5) && inserts[0].params.includes(TENANT) && inserts[0].params.includes(PAID));
   const entries = statements(/INSERT INTO journal_entries/);
   assert.equal(entries.length, 1);
-  assert.equal(entries[0].params[6], '2026-11-05', 'the entry is on the payment date');
+  assert.equal(entries[0].params[6], PAID, 'the entry is on the payment date');
   const lines = statements(/INSERT INTO journal_entry_lines/);
   assert.deepEqual(lines.map(l => [l.params[2], l.params[4], l.params[5]]).sort(), [['1100', 1200.5, 0], ['4900', 0, 1200.5]]);
   assert.equal(statements(/INSERT INTO payment_audit_log/).length, 1);

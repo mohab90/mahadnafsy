@@ -17,7 +17,7 @@
 #      branch, a commit whose GitHub Actions CI is not green, and a machine
 #      without the e2e dependencies step 9 needs
 #   2. installs the API's and the two front ends' dependencies
-#   3. npm run release:gate -- --skip-live (lint, unit tests, quality, builds,
+#   3. npm run release:gate -- --skip-live (lint, unit tests, quality, side by side;
 #      dependency audit; the live readiness half needs production's secrets)
 #   4. release:prepare — retried, because on Windows an antivirus can lock a freshly
 #      written file for a second and tar then fails with «Permission denied»
@@ -275,14 +275,26 @@ say "2/10 dependencies"
 # installs its own. --ignore-scripts because its native extras (bcrypt, ssh2's
 # cpu-features) need a compiler a Windows laptop may not have, and each has a
 # pure-JS fallback the tests already use.
-npm ci --prefix api --ignore-scripts --no-audit --no-fund
-npm ci --prefix admin --no-audit --no-fund
-npm ci --prefix client --no-audit --no-fund
+# A folder whose lockfile (and Node) did not change since its last clean install
+# is left as it is: three clean installs took about a minute of every release.
+install_deps() { # <folder> [npm ci flags…]
+  local dir="$1"; shift
+  local want; want="$(node -e 'const c=require("crypto"),f=require("fs");process.stdout.write(c.createHash("sha256").update(f.readFileSync(process.argv[1])).update(process.version+" "+process.argv.slice(2).join(" ")).digest("hex"))' "$dir/package-lock.json" "$@")"
+  if [[ -f "$dir/node_modules/.release-installed" && "$(cat "$dir/node_modules/.release-installed")" == "$want" ]]; then
+    echo "$dir: dependencies unchanged since the last clean install — kept"
+    return 0
+  fi
+  npm ci --prefix "$dir" "$@" --no-audit --no-fund
+  printf '%s' "$want" > "$dir/node_modules/.release-installed"
+}
+install_deps api --ignore-scripts
+install_deps admin
+install_deps client
 
 # ── 3. release gate ──────────────────────────────────────────────────────────
 if [[ "$PREPARE_ONLY" -eq 0 ]]; then
-  say "3/10 release gate (lint, unit tests, quality, builds, dependency audit)"
-  npm run release:gate -- --skip-live || refuse "npm run release:gate failed — see above"
+  say "3/10 release gate (lint, unit tests, quality, dependency audit — the builds are step 4)"
+  npm run release:gate -- --skip-live --no-build || refuse "npm run release:gate failed — see above"
 else
   say "3/10 release gate skipped (--prepare-only uploads nothing)"
 fi

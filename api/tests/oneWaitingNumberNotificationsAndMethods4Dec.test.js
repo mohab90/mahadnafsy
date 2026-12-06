@@ -41,7 +41,7 @@ test('a decided payment clears its waiting notifications, in the status route an
   assert.deepEqual(asked[0].params, ['T', ...WAITING_TITLES, 'p1']);
   assert.match(asked[0].sql, /JSON_UNQUOTE\(JSON_EXTRACT\(data_json, '\$\.paymentId'\)\) = \?/);
   assert.match(read('api/routes/core/financepay.js'), /if \(status !== 'pending'\) settleWaitingNotifications\(pool, \{ tenantId, paymentId: id \}\)/);
-  assert.match(read('api/lib/paymentCorrections.js'), /await settleWaitingNotifications\(conn, \{ tenantId, paymentId \}\)\.catch\(\(\) => 0\);/);
+  assert.match(read('api/lib/paymentCorrections.js'), /await optionalStep\(settleWaitingNotifications\(conn, \{ tenantId, paymentId \}\), 0\);/);
   // The titles the senders use are the ones cleared.
   assert.ok(read('api/routes/subscriber-payments.js').includes(`'${WAITING_TITLES[0]}'`));
   assert.ok(read('api/routes/misc/_shared.js').includes(`'${WAITING_TITLES[1]}'`));

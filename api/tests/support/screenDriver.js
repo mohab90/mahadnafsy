@@ -20,6 +20,7 @@ const T = {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const tick = () => new Promise(resolve => setImmediate(resolve));
+const BUILT = new Map();
 
 /** The screen's source, bundled; `stubs` puts the test's own file in place of a module (a path ending as written without its extension → a file under tests/support). */
 async function bundle(relativeFile, { stubs = {} } = {}) {
@@ -40,12 +41,18 @@ async function bundle(relativeFile, { stubs = {} } = {}) {
       });
     },
   };
-  const out = await esbuild.build({
-    entryPoints: [path.join(ROOT, relativeFile)], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'automatic', logLevel: 'silent',
-    nodePaths: [nm], define: { 'import.meta.env': '{}' }, external: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'], plugins: [plugin],
-  });
+  // Built once per file and stubs in a test process (a screen test mounts the same screen many times; each build took seconds), evaluated afresh on
+  // every mount so no module state outlives a screen.
+  const cacheKey = JSON.stringify([relativeFile, stubs]);
+  if (!BUILT.has(cacheKey)) {
+    BUILT.set(cacheKey, esbuild.build({
+      entryPoints: [path.join(ROOT, relativeFile)], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'automatic', logLevel: 'silent',
+      nodePaths: [nm], define: { 'import.meta.env': '{}' }, external: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'], plugins: [plugin],
+    }).then(out => out.outputFiles[0].text).catch(error => { BUILT.delete(cacheKey); throw error; }));
+  }
+  const code = await BUILT.get(cacheKey);
   const module = { exports: {} };
-  new Function('module', 'exports', 'require', out.outputFiles[0].text)(module, module.exports, id => (id === 'react' ? React : require(path.join(nm, id))));
+  new Function('module', 'exports', 'require', code)(module, module.exports, id => (id === 'react' ? React : require(path.join(nm, id))));
   return { module: module.exports, React };
 }
 

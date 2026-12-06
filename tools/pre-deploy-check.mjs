@@ -16,8 +16,11 @@ const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 // database and the applied migration, staging before production. Run the full
 // gate (no flag) where production's environment is.
 const skipLive = process.argv.includes('--skip-live');
+// --no-build: the static checks without the admin and client builds — deploy/release-all.sh builds both again in its next step (release:prepare), and a
+// build that fails there stops the release before anything is backed up or uploaded, so building them here too only doubled the wait.
+const noBuild = process.argv.includes('--no-build');
 const gates = [
-  ['Static QA and production builds', ['run', 'qa:launch']],
+  noBuild ? ['Static QA', ['run', 'qa:launch:static']] : ['Static QA and production builds', ['run', 'qa:launch']],
   ['Dependency policy', ['run', 'audit:dependencies']],
   ...(skipLive ? [] : [['Live production readiness', ['--prefix', 'api', 'run', 'readiness:production:live']]]),
 ];

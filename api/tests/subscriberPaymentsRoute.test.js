@@ -25,6 +25,8 @@ const COLLECTION = { id: 'st-coll', role: 'COLLECTION', data_scope: 'assigned_cs
 const NO_RIGHTS = { id: 'st-none', role: 'SALES', data_scope: 'all', permissions_json: '[]' };
 
 const SUBSCRIBER = { id: 'sub-1', name: 'Hind', email: 'h@x.test', phone: '01012345678', lead_id: null, assigned_sales_id: null, assigned_cs_id: 'st-coll', tenant_id: TENANT, branch: 'DAQQI', branch_id: 'branch-daqqi', client_code: 'C1' };
+// A date some weeks back, so the test never ages out of the one-year window a payment may be dated in.
+const PAID = new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10);
 const cash = (over = {}) => ({ subscriber_id: 'sub-1', payment: { amount: 1200.5, currency: 'EGP', paymentMethod: 'cash', paymentType: 'OTHER', ...over } });
 
 const statements = pattern => h.calls.filter(c => pattern.test(c.sql));
@@ -187,10 +189,10 @@ test('a collection officer\'s booking of a new client becomes a request for the 
 
 test('a payment identical to one already recorded the same day is refused, and a client being booked at that moment makes the second wait; both undo the transaction', async () => {
   withSubscriber([/SELECT GET_LOCK/, [{ acquired: 1 }]], [/FROM payments\s+WHERE tenant_id = \? AND deleted_at IS NULL\s+AND subscriber_id = \?/, [{ id: 'pay-old' }]]);
-  const twin = await record('owner', cash({ date: '2026-10-05', transactionId: 'TX-1' }));
+  const twin = await record('owner', cash({ date: PAID, transactionId: 'TX-1' }));
   assert.equal(twin.status, 409);
   const twinQuery = statements(/FROM payments\s+WHERE tenant_id = \? AND deleted_at IS NULL\s+AND subscriber_id = \?/)[0];
-  assert.deepEqual(twinQuery.params.slice(0, 4), [TENANT, 'sub-1', 1200.5, '2026-10-05']);
+  assert.deepEqual(twinQuery.params.slice(0, 4), [TENANT, 'sub-1', 1200.5, PAID]);
   assert.ok(h.state.transactions.includes('rollback'));
   assert.equal(statements(/INSERT INTO payments/).length, 0);
 
