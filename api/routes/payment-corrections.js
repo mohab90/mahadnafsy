@@ -17,6 +17,7 @@ const router = express.Router();
 const logger = require('../lib/logger').child({ module: 'payment-corrections' });
 const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
+const { dateOnlyInTimeZone } = require('../lib/dates');
 const { createNotification } = require('../lib/notification');
 const { canCorrectPayments, correctedBranchOf, voidPayment, editPaymentDetails } = require('../lib/paymentCorrections');
 const { normalizeBranch } = require('../lib/branches');
@@ -168,7 +169,7 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, askedO
       paymentMethod: body.paymentMethod !== undefined ? body.paymentMethod : pay.payment_method,
       // A transaction number is unique: the old row holds it until it is voided, then it moves (below).
       transactionId: keepsTxn ? undefined : (body.transactionId || undefined),
-      date: body.date || String(pay.date instanceof Date ? pay.date.toISOString() : pay.date).slice(0, 10),
+      date: body.date || dateOnlyInTimeZone(new Date(pay.date)),
       note: [body.note !== undefined ? body.note : pay.note, `تصحيح لدفعة ${pay.id}: ${reason}`].filter(Boolean).join(' | ').slice(0, 2000),
       isInstallment: Boolean(pay.is_installment),
       ...(expected !== undefined ? { courseExpected: expected } : {}),
@@ -193,7 +194,7 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, askedO
     asRecording.isPaymentCorrection = true;
     // Its original is voided in the same transaction, so it does not count against what is left on the item (routes/subscriber-payments.js).
     asRecording.replacing = { courseId: pay.course_id || null, bundleId: pay.bundle_id || null, currency: pay.currency, amount: pay.amount, status: pay.status,
-      day: String(pay.date instanceof Date ? pay.date.toISOString() : pay.date || '').slice(0, 10) || null };
+      day: (pay.date ? dateOnlyInTimeZone(new Date(pay.date)) : null) };
     // One transaction: the original is locked (SELECT … FOR UPDATE) before anything is decided, the corrected payment is written, the original voided and the
     // transfers moved — all or nothing. A confirmation or a second correction at the same moment waits for the lock, then finds the payment changed.
     let confirmedBy = [];
