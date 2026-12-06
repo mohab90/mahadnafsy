@@ -46,7 +46,7 @@ function buildCustomerTools(ctx, { db = pool, today = cairoToday() } = {}) {
   let handoffs = 0;
   const handoffLog = [];
 
-  const publicPrices = () => require('../routes/public-pricing').loadPublicPrices(tenantId);
+  const publicPrices = () => require('./publicPrices').loadPublicPrices(tenantId);
   const courseRow = (course, prices) => ({
     courseId: course.id, title: course.title_ar || course.title, type: { RECORDED: 'مسجّل', LIVE: 'لايف', MIX: 'مسجّل + لايف' }[course.type] || course.type,
     level: course.level || null, duration: course.duration || null, hours: course.hours || null, instructor: course.instructor || null,

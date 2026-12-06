@@ -885,7 +885,7 @@ router.get('/api/public/bootstrap', publicLimiter, async (req, res) => {
     bundles: () => loadBundles(req, 100),
     therapists: () => loadTherapists(req, 100),
     testimonials: () => loadTestimonials(req),
-    prices: () => require('./public-pricing').loadPublicPrices(tenantId),
+    prices: () => require('../lib/publicPrices').loadPublicPrices(tenantId),
     paymentAvailability: () => require('./public-orders').loadPaymentAvailability(req.tenantId),
   };
   const names = Object.keys(pieces);
