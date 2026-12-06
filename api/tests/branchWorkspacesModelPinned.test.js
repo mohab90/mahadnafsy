@@ -59,3 +59,20 @@ test('the words: a function or page the menu has no word for is shown as its key
   assert.ok(m.TAB_OPTIONS.every(tab => m.TAB_LABEL[tab]), 'every page offered has a word');
   assert.ok(m.MODULES.every(mod => m.MODULE_LABEL[mod]), 'every function offered has a word');
 });
+
+// 6 Dec 2026 (U13): the screen showed the two workspaces it was born with while الإعدادات ← الفروع has five.
+test('every branch of the branches table is on the workspaces screen, once, the stopped one off', { skip }, () => {
+  const saved = [{ key: 'daqqi', slug: 'daqqi', label: 'فرع الدقي', type: 'physical', is_active: true, timezone: 'Africa/Cairo', currency: 'EGP', modules: [], tabs: [] }];
+  const rows = [
+    { branch_key: 'DAQQI', label: 'الدقي', branch_type: 'physical', is_active: 1 },
+    { branch_key: 'ONLINE_EGYPT', slug: 'online-egypt', label: 'أونلاين مصر', branch_type: 'online', is_active: 1 },
+    { branch_key: 'TAGAMOA', label: 'التجمع', branch_type: 'physical', is_active: 1 },
+    { branch_key: 'TANTA_OFFICE', label: 'مكتب', is_active: 1, internal_only: 1 },
+  ];
+  const list = m.withMissingBranches(saved, rows);
+  assert.deepEqual(list.map(b => b.key), ['daqqi', 'ONLINE_EGYPT', 'TAGAMOA'], 'Dokki is not added twice; the office is not a branch');
+  assert.equal(list[0], saved[0], 'a saved workspace is kept as it was');
+  assert.equal(list.find(b => b.key === 'TAGAMOA').is_active, false);
+  assert.equal(list.find(b => b.key === 'ONLINE_EGYPT').type, 'online');
+  assert.equal(m.withMissingBranches(saved, null), saved, 'a branches list that failed changes nothing');
+});

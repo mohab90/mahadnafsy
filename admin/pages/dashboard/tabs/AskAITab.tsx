@@ -3,6 +3,7 @@ import { useAccess } from '../../../hooks/useAccess';
 import { copyText } from '../../../../shared/copyText';
 import { AlertCircle, Bot, RefreshCw, Send, Trash2, Users, Zap, Copy, Check, ChevronDown, ChevronUp, Sparkles, TrendingUp, DollarSign } from 'lucide-react';
 import { useSiteData } from '../../../context/SiteDataContext';
+import { aiProviderLabel } from '../../../lib/aiProviderLabel';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -229,10 +230,8 @@ _(من بيانات السيستم: ${[...new Set(toolsUsed)].map(name => TOOL_L
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <div className="text-[11px] bg-white/20 px-3 py-1 rounded-full font-bold">
-              {adminAiDraft.provider === 'openai' ? `🤖 ${adminAiDraft.model||'gpt-4o-mini'}`
-                : adminAiDraft.provider === 'claude' ? `🧠 ${adminAiDraft.model||'claude-3-haiku'}`
-                : `✨ ${adminAiDraft.model||'gemini-2.0-flash-lite'}`}
+            <div className="text-[11px] bg-white/20 px-3 py-1 rounded-full font-bold" title={adminAiDraft.model || undefined}>
+              {aiProviderLabel(adminAiDraft.provider)}
             </div>
             {aiMessages.length > 0 && (
               <button onClick={() => setAiMessages([])} title="مسح المحادثة"

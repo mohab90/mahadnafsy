@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Building2, Plus, Trash2 } from 'lucide-react';
 import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
-import { canSave, MODULES, moduleLabel, newBranch, normaliseCurrency, normaliseKey, normaliseSlug, problems, readBranches, TAB_OPTIONS, tabLabel, toggled, type BranchWorkspace } from './branch-workspaces/branchWorkspaceModel';
+import { canSave, MODULES, moduleLabel, newBranch, normaliseCurrency, normaliseKey, normaliseSlug, problems, readBranches, TAB_OPTIONS, tabLabel, toggled, type BranchWorkspace, withMissingBranches } from './branch-workspaces/branchWorkspaceModel';
 import { Card, Field, Input, NotifyFn, SaveBar, SectionHeader, Toggle } from './saasConnectorUi';
 
 export default function BranchWorkspacesTab({ notify }: { notify: NotifyFn }) {
@@ -12,11 +12,12 @@ export default function BranchWorkspacesTab({ notify }: { notify: NotifyFn }) {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    fetch('/api/admin/sys-config?section=branch_workspaces', { credentials: 'include', headers: adminAuthHeaders() })
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => {
+    const get = (url: string) => fetch(url, { credentials: 'include', headers: adminAuthHeaders() }).then(res => (res.ok ? res.json() : null));
+    // The branches of الإعدادات ← الفروع join the list, so no branch is missing here (U13); a branches list that failed leaves the workspaces as they are.
+    Promise.all([get('/api/admin/sys-config?section=branch_workspaces'), get('/api/admin/branches').catch(() => null)])
+      .then(([data, branches]) => {
         const list = readBranches(data);
-        if (list) { setItems(list); setLoaded(true); } else notify('error', 'فشل تحميل مساحات الفروع');
+        if (list) { setItems(withMissingBranches(list, branches)); setLoaded(true); } else notify('error', 'فشل تحميل مساحات الفروع');
       })
       .catch(() => notify('error', 'فشل تحميل مساحات الفروع'));
   }, [notify]);

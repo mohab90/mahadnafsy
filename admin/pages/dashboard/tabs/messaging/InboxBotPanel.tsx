@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { Bot, BookOpen, Loader2, RotateCcw, Save, Send, UserRound } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { BotTestConsole } from './bot/BotTestConsole';
+import { aiProviderLabel } from '../../../../lib/aiProviderLabel';
 import { chatPayload, parseKeywords, toggleDay, type Turn } from './bot/inboxBotModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -118,7 +119,7 @@ export default function InboxBotPanel({ notify }: { notify: NotifyFn }) {
               البوت محتاج مفتاح ذكاء اصطناعي (Claude أو OpenAI أو Gemini). حطه في <Link to="/dashboard/integrations/ai" className="font-bold underline">التكاملات ← إعدادات AI</Link>.
             </p>
           )}
-          {ai?.configured && <p className="mt-3 text-[11px] text-gray-500">بيشتغل على <b dir="ltr">{ai.provider} · {ai.model}</b> — من إعدادات AI.</p>}
+          {ai?.configured && <p className="mt-3 text-[11px] text-gray-500">بيشتغل على <b title={ai.model}>{aiProviderLabel(ai.provider)}</b> — من إعدادات AI.</p>}
         </section>
 
         <section className="space-y-3 rounded-2xl border border-gray-200 bg-white p-5">

@@ -88,7 +88,7 @@ export function applyBrandTheme(content: Record<string, string> | undefined | nu
     root.style.setProperty('--brand', scale['600']);
   }
 
-  if (name) document.title = name;
+  if (name) document.title = `لوحة الإدارة | ${name}`;
 
   if (logo) {
     let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');

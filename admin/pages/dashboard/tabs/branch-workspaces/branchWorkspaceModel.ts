@@ -49,3 +49,28 @@ export function problems(items: BranchWorkspace[]): string[] {
   dup(b => b.slug, 'الرابط المختصر');
   return out;
 }
+
+type BranchRow = { branch_key?: string; slug?: string; label?: string; branch_type?: string; timezone?: string; currency?: string; is_active?: number | boolean; internal_only?: number | boolean };
+
+/**
+ * The workspace list with every branch of الإعدادات ← الفروع it is missing added after it (6 Dec 2026, U13: the screen held the two branches it was born with
+ * while the institute has five). A branch is matched by its key, case and dashes aside; the stopped Tagamoa branch is added switched off; an internal office is not a branch.
+ */
+export function withMissingBranches(items: BranchWorkspace[], rows: unknown): BranchWorkspace[] {
+  if (!Array.isArray(rows)) return items;
+  const keyOf = (value: string) => value.toUpperCase().replace(/[\s-]+/g, '_');
+  const have = new Set(items.map(item => keyOf(item.key)));
+  const added: BranchWorkspace[] = [];
+  for (const row of rows as BranchRow[]) {
+    const key = keyOf(String(row?.branch_key || ''));
+    if (!key || have.has(key) || row.internal_only) continue;
+    have.add(key);
+    const type = row.branch_type === 'online' || row.branch_type === 'hybrid' ? row.branch_type : 'physical';
+    added.push({
+      key, slug: String(row.slug || key.toLowerCase().replace(/_/g, '-')), label: String(row.label || key), type,
+      is_active: Boolean(row.is_active) && key !== 'TAGAMOA', timezone: String(row.timezone || 'Africa/Cairo'), currency: String(row.currency || 'EGP'),
+      modules: ['clients', 'leads', 'payments'], tabs: type === 'online' ? ['online_clients', 'leads', 'orders'] : ['online_clients', 'orders'],
+    });
+  }
+  return added.length ? [...items, ...added] : items;
+}
