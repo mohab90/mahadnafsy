@@ -367,35 +367,45 @@ router.delete('/api/admin/installment-plans/:planId', requireAuth, requireAdminO
 
 // DELETE /api/admin/installment-plans/:planId/entries/:index — remove one not-yet-paid entry
 router.delete('/api/admin/installment-plans/:planId/entries/:index', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+  // Read, changed and written under the plan's lock, like a payment on it (above): a payment recorded on another entry at the same moment is not overwritten by this
+  // copy of the plan read before it (code review, 6 Dec 2026).
+  const conn = await pool.getConnection();
+  let open = false;
   try {
     const { planId } = req.params;
     const index = parseInt(req.params.index, 10);
-    const [[plan]] = await pool.query(
+    await conn.beginTransaction(); open = true;
+    const [[plan]] = await conn.query(
       `SELECT ip.*, s.branch_id, s.assigned_cs_id, s.assigned_sales_id
          FROM installment_plans ip
          JOIN subscribers s ON s.id=ip.subscriber_id AND s.tenant_id=ip.tenant_id
-        WHERE ip.id=? AND ip.tenant_id=? AND s.deleted_at IS NULL LIMIT 1`,
+        WHERE ip.id=? AND ip.tenant_id=? AND s.deleted_at IS NULL LIMIT 1 FOR UPDATE`,
       [planId, req.tenantId]
     );
-    if (!plan || !planMatchesScope(req, plan)) return res.status(404).json({ error: 'Plan not found' });
+    if (!plan || !planMatchesScope(req, plan)) { await conn.rollback(); open = false; return res.status(404).json({ error: 'Plan not found' }); }
 
     let update;
     try {
       update = removeInstallmentEntry(plan, { index });
     } catch (e) {
+      await conn.rollback(); open = false;
       return res.status(e.statusCode || 400).json({ error: e.message });
     }
 
-    await pool.query(
+    await conn.query(
       `UPDATE installment_plans SET installment_amounts=?, due_dates=?, paid_dates=?, payment_ids=?, paid_amounts=?,
          installments_count=?, total_amount=? WHERE id=? AND tenant_id=?`,
       [JSON.stringify(update.installmentAmounts), JSON.stringify(update.dueDates), JSON.stringify(update.paidDates),
        JSON.stringify(update.paymentIds), JSON.stringify(update.paidAmounts), update.installmentsCount, update.totalAmount,
        planId, req.tenantId]
     );
-    await syncPlanEntries(pool, req.tenantId, planId);
+    await syncPlanEntries(conn, req.tenantId, planId);
+    await conn.commit(); open = false;
     res.json({ ok: true });
-  } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+  } catch (e) {
+    if (open) await conn.rollback().catch(() => {});
+    logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' });
+  } finally { conn.release(); }
 });
 
 module.exports = router;
