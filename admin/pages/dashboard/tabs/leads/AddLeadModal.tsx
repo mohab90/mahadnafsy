@@ -5,6 +5,7 @@
 // import from it are untouched.
 
 import { latinDigits } from '../../../../../shared/latinDigits';
+import { phoneLengthWarning } from '../../../../../shared/phoneDisplay';
 import { useState } from 'react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { Plus, Tag, UserPlus, X } from 'lucide-react';
@@ -104,6 +105,7 @@ export function AddLeadModal({ courses, bundles, salesReps, sources, branches, o
               <input value={draft.phone} onChange={e => set('phone', latinDigits(e.target.value))}
                 placeholder="01XXXXXXXXX" dir="ltr"
                 className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm" />
+              {phoneLengthWarning(draft.phone) && <p className="mt-1 text-[11px] font-bold text-amber-700">⚠️ {phoneLengthWarning(draft.phone)}</p>}
             </div>
             <div>
               <label className="text-xs font-bold text-gray-600 mb-1 block">البريد الإلكتروني</label>

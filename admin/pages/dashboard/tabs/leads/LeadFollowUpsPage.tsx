@@ -131,7 +131,7 @@ export function LeadFollowUpsPage({
               <li key={lead.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <div className="min-w-[180px] flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={() => onOpenLead(lead.id)} className="font-bold text-gray-900 hover:text-primary-700">{lead.name || lead.phone}</button>
+                    <button type="button" onClick={() => onOpenLead(lead.id)} className="font-bold text-gray-900 hover:text-primary-700">{lead.name || phoneShown(lead.phone)}</button>
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${TONE[config.tone].badge}`}>{dueLabel(group, lead)}</span>
                     <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${LEAD_STATUS_CFG[lead.status as LeadStatus]?.color || 'bg-gray-100 text-gray-500'}`}>
                       {crmStatusLabels[lead.status] || lead.status}

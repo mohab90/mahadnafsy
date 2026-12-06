@@ -4,6 +4,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { NotifyFn } from '../CrmSettingsModal';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 interface DuplicateLead {
   id: string;
@@ -197,7 +198,7 @@ export function LeadDuplicateReviewPanel({
                   <tr key={lead.id} className={targets[index] === lead.id ? 'bg-indigo-50' : 'border-t border-gray-100'}>
                     <td className="p-3"><input type="radio" name={`duplicate-target-${index}`} checked={targets[index] === lead.id} onChange={() => setTargets(current => ({ ...current, [index]: lead.id }))} /></td>
                     <td className="p-3 font-bold text-gray-900">{lead.name || 'بدون اسم'}</td>
-                    <td className="p-3" dir="ltr">{lead.phone || '—'}</td>
+                    <td className="p-3" dir="ltr">{phoneShown(lead.phone) || '—'}</td>
                     <td className="p-3">{lead.email || '—'}</td>
                     <td className="p-3">{lead.status || '—'}</td>
                     <td className="p-3">{Number(lead.score || 0)}</td>

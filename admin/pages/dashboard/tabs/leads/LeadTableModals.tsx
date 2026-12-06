@@ -8,6 +8,7 @@ import type { Bundle, LeadItem, LeadStatus } from '../../../../types';
 import { toDialable } from '../../../../lib/whatsappLink';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { communicationsNewestFirst } from '../leadUtils';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 
 export type LeadContactDraft = { type: 'call' | 'whatsapp' | 'email' | 'meeting' | 'note'; date: string; notes: string; outcome: string; nextFollowUp: string; newStatus: LeadStatus | ''; lostReason: string };
@@ -283,7 +284,7 @@ export function LeadTableModals({
     open
     onClose={() => setWaMenuRow(null)}
     title="رسائل واتساب جاهزة"
-    subtitle={`${waMenuRow.name} — ${waMenuRow.phone}`}
+    subtitle={`${waMenuRow.name} — ${phoneShown(waMenuRow.phone)}`}
   >
             <div className="space-y-4">
               {templates.map(cat => (

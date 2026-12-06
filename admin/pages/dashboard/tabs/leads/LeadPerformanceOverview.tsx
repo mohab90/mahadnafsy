@@ -5,6 +5,7 @@ import type { LeadItem, LeadStatus, SalesTarget, StaffMember } from '../../../..
 import type { NotifyFn } from '../CrmSettingsModal';
 import { useCrmData } from '../../../../context/siteDataSlices';
 import { LEAD_STATUS_CFG, ScoreBadge, crmStatusLabels } from './LeadSubcomponents';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type SalesPerformanceRow = {
   rep: StaffMember;
@@ -399,7 +400,7 @@ export function LeadPerformanceOverview({
                     <tr key={lead.id} className="border-b border-gray-50 hover:bg-orange-50/30 transition">
                       <td className="py-2.5 px-4">
                         <p className="font-bold text-gray-900 text-xs">{lead.name}</p>
-                        <p className="text-[10px] text-gray-400 font-mono">{lead.phone}</p>
+                        <p className="text-[10px] text-gray-400 font-mono" dir="ltr">{phoneShown(lead.phone)}</p>
                         <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${LEAD_STATUS_CFG[lead.status as LeadStatus]?.color || 'bg-gray-100 text-gray-500'}`}>
                           {crmStatusLabels[lead.status] || lead.status}
                         </span>

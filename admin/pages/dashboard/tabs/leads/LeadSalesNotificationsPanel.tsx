@@ -8,6 +8,7 @@ import { toDialable } from '../../../../lib/whatsappLink';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import LeadOutcomeButtons from './LeadOutcomeButtons';
 import { announceCrmChanged } from '../../../../lib/crmChanged';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 /**
  * «متابعات السيلز» — the one follow-up drawer.
@@ -89,7 +90,7 @@ function LeadNotificationRow({
           )}
         </div>
         <div className="flex items-center gap-2 text-xs text-gray-500 flex-wrap">
-          {lead.phone && <a href={`tel:${lead.phone}`} className="text-blue-600 hover:underline">{lead.phone}</a>}
+          {lead.phone && <a href={`tel:${lead.phone}`} className="text-blue-600 hover:underline" dir="ltr">{phoneShown(lead.phone)}</a>}
           {lead.nextFollowUpDate && daysSince !== null && daysSince > 0 && (
             <span className="text-red-500 font-bold">متأخر {daysSince} يوم</span>
           )}

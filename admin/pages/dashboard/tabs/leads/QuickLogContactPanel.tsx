@@ -4,6 +4,7 @@ import { Modal } from '../../../../../shared/ui/Modal';
 import type { CommunicationRecord, LeadItem } from '../../../../types';
 import { WhyDisabled } from '../../../../components/WhyDisabled';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 /**
  * Log a call, a WhatsApp message or a note against a lead.
@@ -70,7 +71,7 @@ export function QuickLogContactPanel({
               {addCommSearchResults.map(l => (
                 <button key={l.id} onClick={() => selectLeadForCommunication(l)} className="w-full text-right px-3 py-2 text-xs hover:bg-gray-50 flex justify-between items-center">
                   <span className="font-bold text-gray-800">{l.name}</span>
-                  <span className="text-gray-400 font-mono">{l.phone}</span>
+                  <span className="text-gray-400 font-mono" dir="ltr">{phoneShown(l.phone)}</span>
                 </button>
               ))}
             </div>

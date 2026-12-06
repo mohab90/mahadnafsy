@@ -3,6 +3,7 @@ import { Check, FileText, Plus, RefreshCw, Send, ShoppingCart, X } from 'lucide-
 import type { BundleItem, CourseItem, LeadItem, SubscriberItem } from '../../../../types';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { cairoDaysAhead } from '../../../../../shared/cairoDate';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type QuoteStatus = 'draft' | 'pending_approval' | 'approved' | 'sent' | 'accepted' | 'rejected' | 'expired' | 'converted' | 'cancelled';
@@ -84,7 +85,7 @@ function ServerPicker({ label, placeholder, className, search, onPick }: {
 
 const searchLeads = async (term: string): Promise<Found[]> => {
   const result = await mysqlAdmin.adminGet<{ rows: LeadItem[] }>(`/admin/leads/table?q=${encodeURIComponent(term)}&page=0&pageSize=20&withTotal=0`);
-  return result.rows.map(lead => ({ id: lead.id, label: `${lead.name} — ${lead.phone}` }));
+  return result.rows.map(lead => ({ id: lead.id, label: `${lead.name} — ${phoneShown(lead.phone)}` }));
 };
 const searchClients = async (term: string): Promise<Found[]> => {
   const rows = await mysqlAdmin.adminGet<SubscriberItem[]>(`/staff/subscribers?limit=20&q=${encodeURIComponent(term)}`);

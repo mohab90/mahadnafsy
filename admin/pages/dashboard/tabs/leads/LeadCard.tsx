@@ -31,6 +31,7 @@ import LeadOutcomeButtons from './LeadOutcomeButtons';
 import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
 import { leadSourceLabel } from '../../../../../shared/leadSourceLabel';
 import { TERMINAL_LEAD_STATUSES } from '../../../../../shared/leadStatuses';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 // A lead in one of these is finished; offering "did they answer" on it would
 // be inviting a rep to reopen something that is closed.
@@ -114,7 +115,7 @@ function LeadCardView({ lead, score, onSelect, onStatusChange, onBook, onContact
           <ScoreBadge score={score} />
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-400">
-          <span className="tabular-nums" dir="ltr">{lead.phone || '—'}</span>
+          <span className="tabular-nums" dir="ltr">{phoneShown(lead.phone) || '—'}</span>
           {cfg && <span className={`rounded-full px-1.5 py-px text-[10px] font-bold ${cfg.color}`}>{cfg.label}</span>}
           {interestLevelLabel(lead.interestLevel) && <span className="rounded-full bg-gray-50 px-1.5 py-px text-[10px] font-bold text-gray-500">{interestLevelLabel(lead.interestLevel)}</span>}
           {rotLevel > 0 && <span className={`rounded-full px-1.5 py-px text-[10px] font-bold ${ROTTEN_CFG[rotLevel].badge}`}>{ROTTEN_CFG[rotLevel].label}</span>}

@@ -21,6 +21,7 @@ import {
 import { TagInput } from './LeadInputs';
 import { ScoreBadge, getScoreBreakdown, LeadJourneyTimeline } from './LeadScoreAndTimeline';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 
 export function QuickEditPanel({ lead, onClose, onSave, courses, bundles, notify, instituteBranches }: {
@@ -71,7 +72,7 @@ export function QuickEditPanel({ lead, onClose, onSave, courses, bundles, notify
       open
       onClose={onClose}
       title={draft.name}
-      subtitle={<>{draft.phone} · <ScoreBadge score={calcLeadScore(draft)} /></>}
+      subtitle={<>{phoneShown(draft.phone)} · <ScoreBadge score={calcLeadScore(draft)} /></>}
       align="drawer"
       bodyClassName="p-0"
     >
