@@ -98,8 +98,8 @@ const employee = role => ({ id: 'staff-yasmin', name: 'Yasmin Farid', email: 'ya
 const releases = () => db.all(/^UPDATE leads SET assigned_sales_id=NULL, assigned_sales_name=NULL/);
 
 test('a rep moved out of sales hands their leads back to «محلي جديد»', async () => {
-  db.reset([[/SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id FROM staff WHERE id=\?/,
-    [[{ id: 'staff-yasmin', tenant_id: 'tenant-default', role: 'SALES', permissions_json: null, data_scope: null, branch_id: null }]]]]);
+  db.reset([[/SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id, is_active FROM staff WHERE id=\?/,
+    [[{ id: 'staff-yasmin', tenant_id: 'tenant-default', role: 'SALES', permissions_json: null, data_scope: null, branch_id: null, is_active: 1 }]]]]);
   const res = await call(saveStaff, employee('collection'));
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   const [release] = releases();
@@ -108,8 +108,8 @@ test('a rep moved out of sales hands their leads back to «محلي جديد»',
 });
 
 test('saving a rep who stays in sales, or a new employee, touches no lead', async () => {
-  db.reset([[/SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id FROM staff WHERE id=\?/,
-    [[{ id: 'staff-yasmin', tenant_id: 'tenant-default', role: 'SALES', permissions_json: null, data_scope: null, branch_id: null }]]]]);
+  db.reset([[/SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id, is_active FROM staff WHERE id=\?/,
+    [[{ id: 'staff-yasmin', tenant_id: 'tenant-default', role: 'SALES', permissions_json: null, data_scope: null, branch_id: null, is_active: 1 }]]]]);
   assert.equal((await call(saveStaff, employee('sales'))).statusCode, 200);
   assert.equal(releases().length, 0, 'still sales');
   db.reset();

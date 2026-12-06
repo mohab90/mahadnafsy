@@ -34,7 +34,7 @@ test('a branch manager may not write outside their branch', () => {
   assert.ok(/OUTSIDE_YOUR_BRANCH/.test(handler), 'a refusal outside the branch needs a code of its own');
   assert.ok(handler.includes('inBranch(writeBranch, existingStaff, req.staffRecord?.id)'),
     'the write must use the same rule the list does, or a manager sees a colleague they cannot save');
-  assert.ok(handler.includes('SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id FROM staff'),
+  assert.ok(handler.includes('SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id, is_active FROM staff'),
     'the row\'s branch and scope have to be read before they can be judged');
 });
 
