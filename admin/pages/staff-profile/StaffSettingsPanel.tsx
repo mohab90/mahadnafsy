@@ -13,7 +13,7 @@ import { compressImage } from '../../../shared/imageCompress';
 import { useEffect, useState } from 'react';
 import type { StaffMember, StaffPermission } from '../../types';
 import { mysqlAdmin, mysqlAuth } from '../../lib/mysqlapi';
-import { ROLE_LABELS, PERMISSION_LABELS, ROLE_OPTIONS, ROLE_PRESETS, PERM_CATEGORIES, ROLE_DEFAULT_PERMISSIONS } from './staffProfileConstants';
+import { ROLE_LABELS, PERMISSION_LABELS, ROLE_OPTIONS, ROLE_PRESETS, PERM_CATEGORIES, ROLE_DEFAULT_PERMISSIONS, presetKeepingPersonal } from './staffProfileConstants';
 import { canOpenTab, viewerOf } from '../../lib/access';
 import { DASHBOARD_MENU_GROUPS, TOP_LEVEL_MENU_ITEMS, TOP_LEVEL_MENU_ROLE } from '../dashboard/navigation';
 import { placeTopLevel } from '../dashboard/shell/dashboardRules';
@@ -356,7 +356,7 @@ export default function StaffSettingsPanel({
                   const isActive = draft.role === preset.role;
                   return (
                     <button key={preset.role} type="button"
-                      onClick={() => setDraft({ ...draft, permissions: ROLE_DEFAULT_PERMISSIONS[preset.role] || [] })}
+                      onClick={() => setDraft({ ...draft, permissions: presetKeepingPersonal(ROLE_DEFAULT_PERMISSIONS[preset.role] || [], draft.permissions || []) })}
                       className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border transition text-center group ${
                         isActive
                           ? 'border-primary-400 bg-primary-50 shadow-sm'
@@ -384,6 +384,7 @@ export default function StaffSettingsPanel({
                       const map: Record<string,string> = {
                         sales:          'يشوف الليدات بتاعته بس — ليدات + مشتركين مرتبطين + طلباتهم + استشارات',
                         collection:     'يشوف كل المشتركين — مشتركين + مدفوعات + تقارير مالية + إدارة الطلبات',
+                        sales_collection: 'ليداته وعملاءه كسيلز + العملاء المسئول عن تحصيلهم — صندوق الرسائل بيتعلّم للشخص نفسه',
                         support:        'ليدات + مشتركين + صندوق الوارد + إشعارات + تقارير + استشارات',
                         manager:        'وصول كامل لجميع أقسام لوحة التحكم',
                         admin:          'وصول كامل — مثل المدير تماماً',

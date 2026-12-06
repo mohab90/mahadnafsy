@@ -119,6 +119,12 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, StaffPermission[]> = {
   other:  ['view_dashboard'] as StaffPermission[],
 };
 
+// Ticked per person, never by a job (the shared inbox: «واتساب الشركة وماسنجر»): a job's quick preset keeps it as the person had it — pressing «سيلز وتحصيل» took the
+// inbox away from whoever had it (6 Dec 2026 report, U15).
+export const PERSONAL_PERMISSIONS: readonly StaffPermission[] = ['use_team_inbox' as StaffPermission];
+export const presetKeepingPersonal = (preset: readonly StaffPermission[], current: readonly StaffPermission[]): StaffPermission[] =>
+  [...new Set([...preset, ...current.filter(key => PERSONAL_PERMISSIONS.includes(key))])];
+
 export const ROLE_PRESETS = [
   { role:'sales',                    icon:'🏷️', label:'مسئول مبيعات',            desc:'ليدات + عملاء أونلاين + طلبات' },
   { role:'collection',               icon:'💰', label:'مسئول تحصيل',             desc:'عملاء أونلاين + مدفوعات + مالية' },
