@@ -64,7 +64,8 @@ test('every admin screen that reads lectures asks for them to be loaded', () => 
     if (!source.includes('useSiteData(')) continue;
     const keys = siteDataKeys(source);
     if (!LECTURE_KEYS.some(key => keys.has(key))) continue;
-    readers.push({ rel, asks: source.includes('useEnsureLectures()') });
+    // or asks for them on the click that reads them (ActivityTab's content backup, P14 6 Dec 2026)
+    readers.push({ rel, asks: source.includes('useEnsureLectures()') || /\bensureLectures\(\)/.test(source) });
   }
 
   // The premise: there are readers to check. If a refactor renamed the keys,

@@ -50,7 +50,8 @@ function contextKeys(source) {
 /** The lists a module asks for with useEnsureSiteLists([...]). */
 function askedLists(source) {
   const asked = new Set();
-  for (const match of source.matchAll(/useEnsureSiteLists\(\[([^\]]*)\]/g)) {
+  // on opening (useEnsureSiteLists), or on the click that reads them (ensureSiteLists: the activity log's content backup, P14 6 Dec 2026)
+  for (const match of source.matchAll(/\b(?:useEnsureSiteLists|ensureSiteLists)\(\[([^\]]*)\]/g)) {
     for (const name of match[1].matchAll(/'([A-Za-z]+)'/g)) asked.add(name[1]);
   }
   return asked;

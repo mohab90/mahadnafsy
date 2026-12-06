@@ -100,7 +100,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   lecturer_applications: [],
   // سجل النظام searches the log on the server; the full backup it offers
   // writes out the loaded lists.
-  activity: ['testimonials', 'discounts'], // the content backup's own lists; the clients, leads and payments files are written by the server when asked for
+  activity: [], // the content backup asks for its own lists when it is pressed (ActivityTab askBackup); the clients, leads and payments files are written by the server
   // The academy (CoursesTab): each view asks for what it reads as well.
   courses: [], // client counts per course are the database's (GET /admin/course-enrollment-stats)
   lectures: [],

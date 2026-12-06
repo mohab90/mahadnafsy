@@ -1,6 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Activity, Database, Download, Loader2, RefreshCw, Trash2 } from 'lucide-react';
-import { useSiteData, useEnsureLectures, useEnsureSiteLists } from '../../../context/SiteDataContext';
+import { useSiteData } from '../../../context/SiteDataContext';
 import { DataTable } from '../../../components/shared/DataTable';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { promptDialog } from '../../../../shared/ui/promptDialog';
@@ -34,12 +34,27 @@ const ActivityTab: React.FC<Props> = ({ isSalesOnly }) => {
   const {
     isAdmin, clearAllData, courses, bundles, lectures, chapters, therapists, testimonials,
     staffMembers, consultations, communityPosts, communityLibraryItems,
-    communityVideos, communityEvents, discounts, content,
+    communityVideos, communityEvents, discounts, content, ensureLectures, ensureSiteLists,
   } = useSiteData();
 
-  // Lectures are not loaded at login any more — the backup export writes the lectures and chapters into the file.
-  useEnsureLectures();
-  useEnsureSiteLists(['consultations', 'community']); // the export lists them
+  // The content backup's lists — every lecture, the community, the consultations, the discounts — are read when the backup is asked for, not on opening the log:
+  // the log downloaded 3,000 lectures and the rest on every visit for a button seldom pressed (6 Dec 2026 review, P14). Once they are in, the file is written
+  // from them on the next render.
+  const [backup, setBackup] = useState<'idle' | 'loading' | 'ready'>('idle');
+  const askBackup = async () => {
+    setBackup('loading');
+    await Promise.allSettled([ensureLectures(), ensureSiteLists(['consultations', 'community', 'testimonials', 'discounts'])]);
+    setBackup('ready');
+  };
+  useEffect(() => {
+    if (backup !== 'ready') return;
+    downloadJson(`backup_site_content_${exportStamp(new Date())}.json`, contentBackup({
+      courses, bundles, lectures, chapters, therapists, testimonials,
+      staffMembers, consultations, communityPosts, communityLibraryItems,
+      communityVideos, communityEvents, discounts, content,
+    }, new Date()));
+    setBackup('idle');
+  }, [backup, courses, bundles, lectures, chapters, therapists, testimonials, staffMembers, consultations, communityPosts, communityLibraryItems, communityVideos, communityEvents, discounts, content]);
 
   const log = useActivityLog();
   const { rows, loading, hasMore } = log;
@@ -74,14 +89,11 @@ const ActivityTab: React.FC<Props> = ({ isSalesOnly }) => {
           {isAdmin && (
             <button
               type="button"
-              onClick={() => downloadJson(`backup_site_content_${stamp}.json`, contentBackup({
-                courses, bundles, lectures, chapters, therapists, testimonials,
-                staffMembers, consultations, communityPosts, communityLibraryItems,
-                communityVideos, communityEvents, discounts, content,
-              }, new Date()))}
+              disabled={backup !== 'idle'}
+              onClick={() => void askBackup()}
               className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
             >
-              <Database size={14} /> نسخة المحتوى والكتالوج (JSON)
+              {backup === 'idle' ? <Database size={14} /> : <Loader2 size={14} className="animate-spin" />} نسخة المحتوى والكتالوج (JSON)
             </button>
           )}
           {isAdmin && FULL_EXPORTS.map(([kind, name, label]) => (
