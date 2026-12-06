@@ -133,13 +133,13 @@ export function ViewTabsBar({
         <div className="flex min-w-0 basis-full flex-wrap items-center gap-1 md:flex-1 md:basis-0">
           {([
             // Everyone not finished, paused or refunded — what it always showed.
-            { key: 'active'     as const, label: 'النشطين',       color: 'blue'   },
+            { key: 'active'     as const, label: 'النشطين', title: 'كل العملاء الحاليين: محلي وسعودي ودولي، من غير المنتهين والمتوقفين والمستردين', color: 'blue'   },
             // What the client pays in: جنيه، ريال، دولار (onlineClientsUtils).
-            { key: 'real-local' as const, label: '🇪🇬 محلي',       color: 'teal'   },
-            { key: 'real-saudi' as const, label: '🇸🇦 سعودي',      color: 'emerald' },
-            { key: 'real-intl'  as const, label: '🌍 دولي',        color: 'cyan'   },
-            { key: 'finished'   as const, label: 'المنتهين',      color: 'green'  },
-            { key: 'paused'     as const, label: 'المتوقفين',     color: 'amber'  },
+            { key: 'real-local' as const, label: '🇪🇬 محلي', title: 'المحليين الحاليين اللي عندهم كورس مفتوح أو حجز — جزء من «النشطين»', color: 'teal'   },
+            { key: 'real-saudi' as const, label: '🇸🇦 سعودي', title: 'كل عملاء السعودية: الحاليين والمنتهين والمتوقفين والقدام (من غير المستردين)', color: 'emerald' },
+            { key: 'real-intl'  as const, label: '🌍 دولي', title: 'كل العملاء الدوليين: الحاليين والمنتهين والمتوقفين والقدام (من غير المستردين)', color: 'cyan'   },
+            { key: 'finished'   as const, label: 'المنتهين', title: 'المحليين المنتهين (السعودي والدولي في تبويبهم)', color: 'green'  },
+            { key: 'paused'     as const, label: 'المتوقفين', title: 'المحليين المتوقفين (السعودي والدولي في تبويبهم)', color: 'amber'  },
             { key: 'refunded'   as const, label: 'المستردين',     color: 'red'    },
             ...(isDaqqiClientsTab ? [
               // «عملاء 24» and «عملاء 25» are folded into المنتهين / المتوقفين; what is older than 2024 has this tab.
@@ -147,7 +147,7 @@ export function ViewTabsBar({
             ] : [
               { key: 'old_local' as const, label: '🏠 محلي قديم',  color: 'indigo' },
             ]),
-          ] as {key:ViewTabKey;label:string;color:string}[]).filter(vt => !isDaqqiClientsTab || !MARKET_TAB[vt.key]).map(vt => {
+          ] as {key:ViewTabKey;label:string;title?:string;color:string}[]).filter(vt => !isDaqqiClientsTab || !MARKET_TAB[vt.key]).map(vt => {
             const market = MARKET_TAB[vt.key];
             const base = vt.key === 'old_local' ? allCombined.filter(s => !isIntlSub(s)) : allCombined;
             const cnt = tabCounts ? (tabCounts[vt.key] ?? 0) : vt.key === 'active'
@@ -172,7 +172,7 @@ export function ViewTabsBar({
               violet:  active ? 'bg-violet-600 text-white border-violet-600'   : 'border-violet-200 text-violet-700 hover:bg-violet-100',
             };
             return (
-              <button key={vt.key} onClick={() => { setCollOnlineViewTab(vt.key); setCollOnlinePage(1); }}
+              <button key={vt.key} title={vt.title} onClick={() => { setCollOnlineViewTab(vt.key); setCollOnlinePage(1); }}
                 className={`shrink-0 border rounded-lg px-2 py-1 text-[11px] font-bold transition flex items-center gap-1 ${colorMap[vt.color]}`}>
                 {vt.label} <span className={`inline-flex items-center justify-center min-w-[1rem] h-4 px-1 rounded-full text-[9px] font-extrabold ${active?'bg-white/30':'bg-gray-200 text-gray-600'}`}>{cnt}</span>
               </button>
