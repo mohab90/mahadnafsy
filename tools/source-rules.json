@@ -17728,7 +17728,7 @@
    {
     "file": "api/lib/leadAssignment.js",
     "must": {
-     "source": "if \\(rep && options\\.loadsTtlMs > 0\\) noteAssigned\\(tenantId, rep\\.id\\);",
+     "source": "if \\(rep && loadsTtlMs > 0\\) noteAssigned\\(tenantId, rep\\.id\\);",
      "flags": ""
     }
    },
