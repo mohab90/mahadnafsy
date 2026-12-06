@@ -187,6 +187,13 @@ deploy() { # <label> <apidir> <admindir> <clientdir> <service> <port>
     mv "$apidir.prev" "$apidir"; rm -rf "$next"; restore_static "$label" "$admindir" "$clientdir"; return 1
   fi
   { [ -e "$apidir.prev/uploads" ] || [ -L "$apidir.prev/uploads" ]; } && mv "$apidir.prev/uploads" "$apidir/uploads"
+  # A unit that runs as an ordinary user (deploy/run-api-as-user.sh, W2) is handed its new release; uploads/ is already its own.
+  local runas
+  runas=$(systemctl show -p User --value "$svc" 2>/dev/null || true)
+  if [ -n "$runas" ] && [ "$runas" != root ]; then
+    chown "$runas:$runas" "$apidir"
+    find "$apidir" -mindepth 1 -maxdepth 1 ! -name uploads -exec chown -R "$runas:$runas" {} +
+  fi
   # One unit: the single restart, exactly as before. Extra web instances
   # enabled on the server (deploy/MULTI_INSTANCE.md): one at a time, each
   # answering before the next goes down, so nginx always has one to send to.
