@@ -122,6 +122,24 @@ test('deleting an employee takes them off the list; restoring brings them back',
   assert.ok((await listed()).includes('st-sa-new-sales'));
 });
 
+// 6 Dec 2026, R1: 334 clients were left on employees who had been deleted — nobody followed them. A member of staff who still holds a client or an open lead is not
+// deleted until they are moved; a converted or lost lead does not hold them.
+test('an employee who still holds a client or an open lead is not deleted until they are moved', { skip }, async () => {
+  await createStaff(admin, { id: 'st-sa-holder', name: 'ماسكة عملاء', email: 'holder@example.test', role: 'SALES' });
+  await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, branch, branch_id, assigned_cs_id) VALUES ('sub-sa-held', ?, 'عميلة', '1022000771', 'ONLINE_EGYPT', 'branch-online-egypt', 'st-sa-holder')", [T]);
+  await pool.query("INSERT INTO leads (id, tenant_id, name, email, phone, source, status, branch, assigned_sales_id, hidden, created_at) VALUES ('lead-sa-open', ?, 'ليد', '', '1022000772', 'MANUAL', 'new', 'ONLINE_EGYPT', 'st-sa-holder', 0, NOW()), ('lead-sa-done', ?, 'ليد', '', '1022000773', 'MANUAL', 'converted', 'ONLINE_EGYPT', 'st-sa-holder', 0, NOW())", [T, T]);
+  const refused = await app.call('DELETE', '/api/admin/staff/st-sa-holder', { session: admin });
+  assert.equal(refused.status, 409, refused.text);
+  assert.equal(refused.body.code, 'STAFF_HAS_CLIENTS');
+  assert.deepEqual([refused.body.clients, refused.body.leads], [1, 1], 'the converted lead is not counted');
+  assert.match(refused.body.error, /انقلهم/);
+  assert.equal((await one("SELECT deleted_at FROM staff WHERE id='st-sa-holder'")).deleted_at, null, 'still on the list');
+  await pool.query("UPDATE subscribers SET assigned_cs_id='st-sa-admin' WHERE id='sub-sa-held'");
+  await pool.query("UPDATE leads SET assigned_sales_id='st-sa-admin' WHERE id='lead-sa-open'");
+  const removed = await app.call('DELETE', '/api/admin/staff/st-sa-holder', { session: admin });
+  assert.equal(removed.status, 200, removed.text);
+});
+
 test('nobody deletes their own account', { skip }, async () => {
   const res = await app.call('DELETE', '/api/admin/staff/st-sa-admin', { session: admin });
   assert.equal(res.status, 409, res.text);

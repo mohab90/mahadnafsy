@@ -69,7 +69,7 @@ const StaffProfile: React.FC = () => {
     setDeleting(true);
     try {
       const ok = await deleteStaffMember(staff.id);
-      if (!ok) throw new Error('تعذر حذف الموظف — قد تحتاج صلاحية سوبر أدمن');
+      if (!ok) throw new Error('تعذر حذف الموظف — السبب ظاهر في الإشعار فوق');
       navigate('/dashboard/hr');
     } catch (err: unknown) {
       setDeleting(false);

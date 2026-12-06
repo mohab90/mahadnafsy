@@ -55,8 +55,9 @@ export function useStaffState(
   const deleteStaffMember = async (id: string) => {
     lastWriteRef.current = Date.now();
     try { await mysqlAdmin.deleteStaff(id); }
-    catch {
-      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'staff', name: id } }));
+    catch (error) {
+      // the server's reason — «عليه 12 عميل و3 ليد مفتوح — انقلهم…» (R1, 6 Dec 2026) — not a guess about permissions
+      window.dispatchEvent(new CustomEvent('site-persist-error', { detail: { field: 'staff', name: id, action: 'delete', reason: error instanceof Error ? error.message : '' } }));
       return false;
     }
     const next = staffMembersRef.current.filter(row => row.id !== id);

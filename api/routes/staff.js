@@ -514,6 +514,21 @@ router.delete('/api/admin/staff/:id', requireAuth, requireSuperAdmin, async (req
       }
     }
 
+    // Not while clients or open leads are filed on them: 334 clients were left on collection officers who had been deleted, and nobody followed them up
+    // (6 Dec 2026 review, R1). Move them first (توزيع العملاء / الليدز), then delete.
+    const terminal = require('../lib/leadStatuses').TERMINAL_LIST;
+    const [[held]] = await pool.query(
+      `SELECT (SELECT COUNT(*) FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND (assigned_cs_id=? OR assigned_sales_id=?)) AS clients,
+              (SELECT COUNT(*) FROM leads WHERE tenant_id=? AND hidden=0 AND assigned_sales_id=? AND COALESCE(status,'') NOT IN (?)) AS leads`,
+      [req.tenantId, target.id, target.id, req.tenantId, target.id, terminal]
+    );
+    if (Number(held?.clients) || Number(held?.leads)) {
+      return res.status(409).json({
+        error: `«${target.name}» عليه ${Number(held.clients)} عميل و${Number(held.leads)} ليد مفتوح — انقلهم لموظف تاني الأول وبعدين امسحه`,
+        code: 'STAFF_HAS_CLIENTS', clients: Number(held.clients), leads: Number(held.leads),
+      });
+    }
+
     // deleted_at is what the list filters on. Setting is_active alone left the
     // person on screen, which is the whole complaint. is_active goes with it so
     // every reader that checks either one agrees.
