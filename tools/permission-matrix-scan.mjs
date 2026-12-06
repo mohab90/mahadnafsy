@@ -74,7 +74,8 @@ export function scanPermissionMatrix() {
 
   const navigation = readFileSync(join(ROOT, 'admin/pages/dashboard/navigation.tsx'), 'utf8');
   const dashboard = readFileSync(join(ROOT, 'admin/pages/dashboard/dashboardShared.tsx'), 'utf8') + '\n' + readFileSync(join(ROOT, 'admin/pages/dashboard/tabPermissionMap.ts'), 'utf8');
-  const frontendPermissions = readFileSync(join(ROOT, 'admin/constants/permissions.ts'), 'utf8');
+  // The panel's keys are generated from the server's file (tools/gen-permission-model.mjs, A3); the registry is read where it is written.
+  const frontendPermissions = readFileSync(join(ROOT, 'admin/constants/permissionModel.generated.ts'), 'utf8');
   // Comments come out before the union is read. The declaration ends at the
   // first `;`, and the merged-menu refactor put a prose `;` in the comment
   // directly beneath `export type TabKey =` — so the capture stopped inside the
@@ -109,7 +110,7 @@ export function scanPermissionMatrix() {
       .map(permission => `${tab}:${permission}`));
 
   const frontendRegistry = frontendPermissions.match(/export const PERMISSIONS = \{([\s\S]*?)\} as const/)?.[1] || '';
-  const frontendTokens = new Set([...frontendRegistry.matchAll(/:\s*'([a-z_]+)'/g)].map(match => match[1]));
+  const frontendTokens = new Set([...frontendRegistry.matchAll(/:\s*['"]([a-z_]+)['"]/g)].map(match => match[1]));
   const permissionRegistryDrift = [
     ...[...validPermissions].filter(token => !frontendTokens.has(token)).map(token => `missing-frontend:${token}`),
     ...[...frontendTokens].filter(token => !validPermissions.has(token)).map(token => `missing-backend:${token}`),

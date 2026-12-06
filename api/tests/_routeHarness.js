@@ -27,7 +27,11 @@ function install({ answer } = {}) {
   const record = async (sql, params = []) => {
     const text = String(sql).replace(/\s+/g, ' ').trim();
     // The guards' own lookup of who is calling.
-    if (/FROM staff WHERE tenant_id = \? AND LOWER\(TRIM\(email\)\)/.test(text)) return [state.staff ? [state.staff] : []];
+    // (by the sign-in it is tied to, else its email — lib/authTenant.js findActiveStaff, A4)
+    if (/FROM staff WHERE tenant_id = \? AND (\(user_id = \? OR )?\(?LOWER\(TRIM\(email\)\)/.test(text)) return [state.staff ? [state.staff] : []];
+    // … the row tied to a sign-in that no longer exists, and the row tied on the way: part of the same lookup, not the route's work.
+    if (/FROM staff s LEFT JOIN users u ON u\.id = s\.user_id/.test(text)) return [[]];
+    if (/^UPDATE staff SET user_id = \?/.test(text)) return [{ affectedRows: 1 }];
     calls.push({ sql: text, params });
     const rows = await state.answer(text, params);
     if (rows === undefined) return /^\(?\s*SELECT/i.test(text) ? [[]] : [{ affectedRows: 1, insertId: 0 }];
