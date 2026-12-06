@@ -2,6 +2,7 @@
 
 const { pool } = require('./db');
 const { uuidv4 } = require('./id');
+const { NOT_A_LEAVER_SQL } = require('./staffLeavers');
 
 function normalizeBranch(value) {
   return String(value || '*').trim().toUpperCase().replace(/[-\s]/g, '_') || '*';
@@ -71,6 +72,7 @@ async function listAssignmentMembers(tenantId, db = pool) {
        FROM crm_assignment_members p
        JOIN staff s ON s.id=p.staff_id AND s.tenant_id=p.tenant_id
         AND s.is_active=1 AND s.deleted_at IS NULL AND UPPER(s.role) IN ('SALES','SALES_COLLECTION')
+        AND ${NOT_A_LEAVER_SQL}
       WHERE p.tenant_id=? ORDER BY p.team_key,p.branch_key,s.name`,
     [tenantId]
   );

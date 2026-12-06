@@ -26,6 +26,8 @@ async function runDailyChecksIfDue({ logger, tenantId = DEFAULT_TENANT, now = ne
   const report = await dailyChecks(db, { tenantId, today: clock.date });
   // And whether the figures two pages both show still agree (lib/figureParity.js; 6 Dec 2026, L25). A failure to read them does not hold the report back.
   report.parity = parity ? await parity(db, { tenantId, today: clock.date }).catch(error => { logger?.warn?.('[daily-checks] parity', error.message); return null; }) : null;
+  // And who has left on paper but still signs in (lib/staffLeavers.js; 6 Dec 2026, R3).
+  report.leavers = await require('./staffLeavers').leaversStillOn(db, { tenantId }).catch(error => { logger?.warn?.('[daily-checks] leavers', error.message); return []; });
   const text = composeDailyChecks(report);
   const { createNotification } = require('./notification');
   const apart = (report.parity || []).filter(row => row.ok === false).length;

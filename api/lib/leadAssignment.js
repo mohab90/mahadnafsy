@@ -2,6 +2,7 @@
 
 const { TERMINAL_SQL } = require('./leadStatuses');
 const { pool } = require('./db');
+const { NOT_A_LEAVER_SQL } = require('./staffLeavers');
 const { logLeadEventStrict } = require('./crm');
 const { findLeadById } = require('./leadRepository');
 const { normalizeBranch, parseRuleList, repTakesLead } = require('./leadAssignmentPolicy');
@@ -98,7 +99,7 @@ async function listDistributableReps(tenantId, db = pool, options = {}) {
        FROM staff s
        LEFT JOIN crm_assignment_members p
          ON p.tenant_id=s.tenant_id AND p.staff_id=s.id AND p.team_key=?
-      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND UPPER(s.role) IN ('SALES','SALES_COLLECTION')
+      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND UPPER(s.role) IN ('SALES','SALES_COLLECTION') AND ${NOT_A_LEAVER_SQL}
       ORDER BY s.name ASC`,
     [teamKey, tenantId]
   );
@@ -360,7 +361,7 @@ async function createBatchAssigner(tenantId, db = pool, options = {}) {
        LEFT JOIN crm_assignment_members p
          ON p.tenant_id=s.tenant_id AND p.staff_id=s.id AND p.team_key=?
         AND p.branch_key IN (?, '*')
-      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND UPPER(s.role) IN ('SALES','SALES_COLLECTION')`,
+      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND UPPER(s.role) IN ('SALES','SALES_COLLECTION') AND ${NOT_A_LEAVER_SQL}`,
     [teamKey, branch, tenantId]
   );
 
