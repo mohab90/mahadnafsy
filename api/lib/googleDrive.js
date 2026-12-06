@@ -128,7 +128,7 @@ function googleReason(body) {
 }
 
 /** One Drive call; resolves the parsed JSON (or the bytes, with `raw`). Throws a coded error. */
-async function driveCall(config, { method = 'GET', url, headers = {}, body, raw = false, code = 'DRIVE_REQUEST_FAILED' }, deps = {}) {
+async function driveCall(config, { method = 'GET', url, headers = {}, body, raw = false, respond = false, code = 'DRIVE_REQUEST_FAILED' }, deps = {}) {
   const { fetchImpl = global.fetch } = deps;
   const token = await accessToken(config, deps);
   let response;
@@ -138,6 +138,7 @@ async function driveCall(config, { method = 'GET', url, headers = {}, body, raw 
     throw driveError('DRIVE_UNREACHABLE', `Google Drive could not be reached (${error.message})`);
   }
   if (response.ok) {
+    if (respond) return response;
     if (raw) return Buffer.from(await response.arrayBuffer());
     if (response.status === 204) return {};
     return response.json().catch(() => ({}));
@@ -179,6 +180,40 @@ async function uploadImage({ name, mimeType, buffer }, { env = process.env, fetc
   }, { fetchImpl, now });
   if (!file.id) throw driveError('DRIVE_UPLOAD_FAILED', 'Google Drive answered without a file id', { status: 200, reason: '' });
   return { id: file.id, name: file.name || name, url: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view` };
+}
+
+// Google takes a multipart upload up to 5 MB; a larger file (a course's PDF) goes in a resumable one: the metadata first, then the bytes to the address Google gives.
+const MULTIPART_MAX = 4 * 1024 * 1024;
+
+/** Upload any file into the folder (6 Dec 2026: a course's picture and its PDFs); resolves { id, name, url }, and throws like uploadImage. */
+async function uploadFile({ name, mimeType, buffer }, deps = {}) {
+  if (buffer.length <= MULTIPART_MAX) return uploadImage({ name, mimeType, buffer }, deps);
+  const { env = process.env } = deps;
+  const config = readConfig(env);
+  if (!config.configured) throw notConfigured();
+  const start = await driveCall(config, {
+    method: 'POST',
+    url: `${config.urls.upload}/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,webViewLink`,
+    headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mimeType, 'X-Upload-Content-Length': String(buffer.length) },
+    body: JSON.stringify({ name: safeName(name), parents: [config.folderId] }),
+    respond: true,
+    code: 'DRIVE_UPLOAD_FAILED',
+  }, deps);
+  const location = start.headers.get('location');
+  if (!location) throw driveError('DRIVE_UPLOAD_FAILED', 'Google Drive gave no upload address', { status: start.status, reason: '' });
+  const file = await driveCall(config, { method: 'PUT', url: location, headers: { 'Content-Type': mimeType }, body: buffer, code: 'DRIVE_UPLOAD_FAILED' }, deps);
+  if (!file.id) throw driveError('DRIVE_UPLOAD_FAILED', 'Google Drive answered without a file id', { status: 200, reason: '' });
+  return { id: file.id, name: file.name || name, url: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view` };
+}
+
+/** Move one of the system's own files to Drive's bin (a course PDF replaced or removed): restorable from the bin for 30 days. */
+async function trashFile(fileId, { env = process.env, fetchImpl = global.fetch, now = Date.now } = {}) {
+  const config = readConfig(env);
+  if (!config.configured) throw notConfigured();
+  await driveCall(config, {
+    method: 'PATCH', url: `${config.urls.api}/files/${encodeURIComponent(String(fileId))}?supportsAllDrives=true`,
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }), code: 'DRIVE_REQUEST_FAILED',
+  }, { fetchImpl, now });
 }
 
 /**
@@ -344,6 +379,6 @@ function publicStatus(env = process.env) {
 }
 
 module.exports = {
-  readConfig, isConfigured, uploadImage, readFile, fileIdOf, testConnection, describeDriveError, publicStatus,
+  readConfig, isConfigured, uploadImage, uploadFile, trashFile, readFile, fileIdOf, testConnection, describeDriveError, publicStatus,
   cleanDriveLink, cleanPhotoLinks, resetTokenCache, safeName, TEST_PIXEL,
 };

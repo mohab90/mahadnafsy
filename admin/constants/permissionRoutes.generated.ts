@@ -62,11 +62,11 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_content": {
     "read": 1,
-    "write": 1
+    "write": 2
   },
   "manage_courses": {
     "read": 4,
-    "write": 20
+    "write": 21
   },
   "manage_daqqi": {
     "read": 26,

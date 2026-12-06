@@ -46,8 +46,10 @@ export function CourseDocumentsSection({ courseId, notify }: { courseId: string;
     if (file.size > MAX_MB * 1024 * 1024) { notify('error', `الملف أكبر من ${MAX_MB} ميجا.`); return; }
     setBusy(tier);
     try {
-      await mysqlAdmin.uploadCourseDocument(courseId, tier, file, titles[tier] || file.name.replace(/\.pdf$/i, ''));
-      notify('success', 'اتحفظ الملف.');
+      const { document: saved } = await mysqlAdmin.uploadCourseDocument(courseId, tier, file, titles[tier] || file.name.replace(/\.pdf$/i, ''));
+      notify('success', saved?.originalSize && saved.originalSize > saved.size
+        ? `اتحفظ الملف — اتضغط من ${sizeLabel(saved.originalSize)} لـ ${sizeLabel(saved.size)}${saved.onDrive ? ' واترفع على جوجل درايف' : ''}.`
+        : `اتحفظ الملف${saved?.onDrive ? ' على جوجل درايف' : ''}.`);
       await load();
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذّر رفع الملف.');
@@ -66,7 +68,7 @@ export function CourseDocumentsSection({ courseId, notify }: { courseId: string;
     <div className="space-y-3" data-testid="course-documents">
       <div>
         <p className="text-xs font-bold text-gray-700">ملفات PDF الخاصة بالدبلومة</p>
-        <p className="text-[11px] text-gray-400">الملفات بتتخزن على السيرفر في مكان خاص، ومفيش لينك مباشر ليها: السيرفر هو اللي يقرر مين يفتح كل ملف حسب اللي دفعه.</p>
+        <p className="text-[11px] text-gray-400">الملف بيتضغط لأصغر حجم ممكن وبيترفع على جوجل درايف، ومفيش لينك مباشر ليه: السيستم هو اللي يقرر مين يفتح كل ملف حسب اللي دفعه.</p>
       </div>
       {TIERS.map(({ tier, name, rule, tone }) => {
         const current = documents?.find(item => item.tier === tier);
@@ -82,7 +84,10 @@ export function CourseDocumentsSection({ courseId, notify }: { courseId: string;
               <div className="mb-2 flex items-center gap-2 rounded-lg bg-white/70 px-3 py-2 text-xs text-gray-700">
                 <FileText size={14} className="text-red-600" />
                 <span className="min-w-0 flex-1 truncate" dir="ltr">{current.fileName}</span>
-                <span className="text-gray-400">{sizeLabel(current.size)}</span>
+                <span className="text-gray-400">
+                  {sizeLabel(current.size)}{current.originalSize && current.originalSize > current.size ? ` (كان ${sizeLabel(current.originalSize)})` : ''}
+                </span>
+                {current.onDrive && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700">جوجل درايف</span>}
                 <a
                   href={`/api/courses/${encodeURIComponent(courseId)}/documents/${tier}/file`} target="_blank" rel="noopener noreferrer"
                   className="font-bold text-primary-700 hover:underline"

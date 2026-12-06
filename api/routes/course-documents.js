@@ -14,6 +14,7 @@ const { writeAuditEvent } = require('../lib/auditTrail');
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
 const docs = require('../lib/courseDocuments');
+const courseMedia = require('../lib/courseMediaDrive');
 const logger = require('../lib/logger').child({ module: 'course-documents' });
 
 const router = express.Router();
@@ -45,7 +46,7 @@ router.get('/api/admin/courses/:id/documents', requireAuth, requireAdminOrStaff,
     if (!course) return res.status(404).json({ error: 'الكورس مش موجود' });
     const rows = await docs.listDocuments(pool, req.tenantId, course.id);
     res.set('Cache-Control', 'private, no-store');
-    res.json({ documents: rows.map(docs.publicShape), tiers: docs.TIERS, requirements: docs.REQUIREMENT });
+    res.json({ documents: rows.map(docs.adminShape), tiers: docs.TIERS, requirements: docs.REQUIREMENT });
   } catch (error) { logger.error('list', { err: error.message }); res.status(500).json({ error: 'Internal server error' }); }
 });
 
@@ -125,18 +126,21 @@ router.get('/api/courses/:course/documents/:tier/file', publicLimiter, optionalA
         error: docs.REQUIREMENT[tier], code: earned.signedIn ? 'DOCUMENT_LOCKED' : 'SIGN_IN_REQUIRED', requirement: docs.REQUIREMENT[tier],
       });
     }
-    const file = docs.filePathOf(row);
-    const stat = await fs.promises.stat(file).catch(() => null);
-    if (!stat) { logger.error('file missing on disk', { courseId: course.id, tier }); return res.status(404).json({ error: 'الملف مش موجود' }); }
+    // Kept on Google Drive (lib/courseMediaDrive.js): read with the system's own account and handed on — the client never gets a Drive link.
+    const bytes = row.drive_file_id ? await courseMedia.pdfFromDrive(row.drive_file_id).catch(error => { logger.error('drive read', { err: error.message }); return null; }) : null;
+    const file = row.drive_file_id ? null : docs.filePathOf(row);
+    const stat = file ? await fs.promises.stat(file).catch(() => null) : null;
+    if (!bytes && !stat) { logger.error('file missing', { courseId: course.id, tier, drive: Boolean(row.drive_file_id) }); return res.status(404).json({ error: 'الملف مش موجود' }); }
     res.set({
       'Content-Type': 'application/pdf',
-      'Content-Length': String(stat.size),
+      'Content-Length': String(bytes ? bytes.length : stat.size),
       'Content-Disposition': `inline; filename="document.pdf"; filename*=UTF-8''${encodeURIComponent(row.original_name)}`,
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
       // the free one may be kept by anybody; the others are this client's alone
       'Cache-Control': tier === 'FREE' ? 'public, max-age=300' : 'private, no-store',
     });
+    if (bytes) return res.end(bytes);
     fs.createReadStream(file).on('error', error => { logger.error('stream', { err: error.message }); res.destroy(error); }).pipe(res);
   } catch (error) { logger.error('site file', { err: error.message }); if (!res.headersSent) res.status(500).json({ error: 'Internal server error' }); }
 });

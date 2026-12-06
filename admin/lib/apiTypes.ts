@@ -348,7 +348,7 @@ export type SalesScheduleRound = {
 
 
 export type CourseDocumentTier = 'FREE' | 'FIRST_PAYMENT' | 'EIGHTY_PERCENT';
-export interface CourseDocument { tier: CourseDocumentTier; title: string; fileName: string; size: number; updatedAt: string }
+export interface CourseDocument { tier: CourseDocumentTier; title: string; fileName: string; size: number; updatedAt: string; originalSize?: number | null; onDrive?: boolean }
 
 
 /**

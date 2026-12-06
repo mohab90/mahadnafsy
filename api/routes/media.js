@@ -10,6 +10,9 @@ const { sendRouteError } = require('../lib/helpers');
 const { imageProxyLimiter } = require('../middleware/rateLimits');
 const { KIND_PX, mediaImagePath, storeMediaImage } = require('../lib/mediaImages');
 const { bucketUrlFor } = require('../lib/storedFiles');
+const { pool } = require('../lib/db');
+const courseMedia = require('../lib/courseMediaDrive');
+const { describeDriveError } = require('../lib/googleDrive');
 
 // Whoever adds the pictures the site shows: events, courses and their gallery,
 // instructors, the institute's gallery.
@@ -21,6 +24,17 @@ router.post('/api/admin/media/images', requireAuth, requireAdminOrStaff,
       res.json(await storeMediaImage({ tenantId: req.tenantId, dataUrl: req.body?.dataUrl, kind }));
     } catch (error) { sendRouteError(res, error); }
   });
+
+// A course's picture (its cover, its gallery): squeezed as small as it goes and kept on Google Drive (lib/courseMediaDrive.js, 6 Dec 2026).
+router.post('/api/admin/media/course-images', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_courses', 'manage_content'), async (req, res) => {
+  try {
+    res.json(await courseMedia.storeCourseImage(pool, { tenantId: req.tenantId, dataUrl: req.body?.dataUrl, staffId: req.user?.uid || null }));
+  } catch (error) {
+    if (error.statusCode) return sendRouteError(res, error);
+    if (/^DRIVE_/.test(String(error.code || ''))) return res.status(502).json({ error: describeDriveError(error), code: error.code });
+    sendRouteError(res, error);
+  }
+});
 
 // Only a stored picture's own name (lib/mediaImages.js: 24 hex + .webp).
 // Matching any /api/media/:x/:y also took /api/media/lectures/:lectureId —
@@ -41,6 +55,15 @@ router.get('/api/media/:tenant/:file([a-f0-9]{24}\\.webp)', imageProxyLimiter, a
       if (remote) {
         res.set('Cache-Control', 'public, max-age=600');
         return res.redirect(302, remote);
+      }
+    } catch { /* answered below */ }
+    // A course picture kept on Google Drive: only a name drive_media holds is read from there.
+    try {
+      const kept = await courseMedia.driveImage(pool, req.params.tenant, req.params.file);
+      if (kept) {
+        res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        res.type(kept.mime);
+        return res.end(kept.buffer);
       }
     } catch { /* answered below */ }
     // Not cached: the file may yet arrive (a sweep, a restore).

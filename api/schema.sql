@@ -1381,7 +1381,9 @@ CREATE TABLE `course_documents` (
   `title` varchar(300) NOT NULL,
   `original_name` varchar(300) NOT NULL,
   `stored_name` varchar(120) NOT NULL,
+  `drive_file_id` varchar(128) DEFAULT NULL,
   `size_bytes` bigint(20) NOT NULL,
+  `original_bytes` bigint(20) DEFAULT NULL,
   `sha256` char(64) NOT NULL,
   `uploaded_by` varchar(64) DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
@@ -2110,6 +2112,25 @@ CREATE TABLE `drip_sequences` (
   PRIMARY KEY (`id`),
   KEY `idx_drip_sequences_tenant` (`tenant_id`,`created_at`),
   KEY `idx_drip_sequences_tenant_active` (`tenant_id`,`archived_at`,`is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `drive_media`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `drive_media` (
+  `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
+  `name` varchar(40) NOT NULL,
+  `file_id` varchar(128) NOT NULL,
+  `mime` varchar(60) NOT NULL DEFAULT 'image/webp',
+  `size_bytes` int(11) NOT NULL DEFAULT 0,
+  `original_bytes` int(11) DEFAULT NULL,
+  `created_by` varchar(160) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`tenant_id`,`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

@@ -12,3 +12,15 @@ export async function uploadImage(file: File, kind: PublicImageKind): Promise<st
   const { url } = await mysqlAdmin.adminPost<{ url: string }>('/admin/media/images', { dataUrl, kind });
   return url;
 }
+
+export type CourseImage = { url: string; size: number; originalSize: number; onDrive: boolean };
+
+/**
+ * A course's picture (its cover, its gallery): compressed here, squeezed again on the server to the smallest WebP that still looks like it and kept on Google Drive
+ * (api/lib/courseMediaDrive.js, 6 Dec 2026). `originalSize` is the file as it was picked, so the screen can say how much was saved.
+ */
+export async function uploadCourseImage(file: File): Promise<CourseImage> {
+  const dataUrl = await compressImage(file, 'cover');
+  const stored = await mysqlAdmin.adminPost<CourseImage>('/admin/media/course-images', { dataUrl });
+  return { ...stored, originalSize: file.size };
+}

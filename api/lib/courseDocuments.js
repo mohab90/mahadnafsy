@@ -21,6 +21,8 @@ const path = require('node:path');
 const { uuidv4 } = require('./id');
 const { safeTenantSegment } = require('./uploadSafety');
 const { itemBalances, balanceFor } = require('./agreedPrice');
+const courseMedia = require('./courseMediaDrive');
+const logger = require('./logger').child({ module: 'course-documents' });
 const { resolveSubscriberRow } = require('./subscriberIdentity');
 
 // A release replaces the API's folder, so documents kept inside it would go with the next deploy (as videos would: VIDEO_UPLOAD_DIR). The server says so at boot.
@@ -101,7 +103,7 @@ const cleanName = value => String(value || 'document.pdf').replace(/[\u0000-\u00
 
 async function listDocuments(db, tenantId, courseId) {
   const [rows] = await db.query(
-    `SELECT id, tenant_id, course_id, tier, title, original_name, stored_name, size_bytes, uploaded_by, created_at, updated_at
+    `SELECT id, tenant_id, course_id, tier, title, original_name, stored_name, drive_file_id, size_bytes, original_bytes, uploaded_by, created_at, updated_at
        FROM course_documents WHERE tenant_id=? AND course_id=? ORDER BY FIELD(tier, 'FREE','FIRST_PAYMENT','EIGHTY_PERCENT')`,
     [tenantId, courseId]);
   return rows;
@@ -114,13 +116,17 @@ const publicShape = row => ({
   size: Number(row.size_bytes) || 0,
   updatedAt: row.updated_at,
 });
+/** The desk's view adds what the squeezing saved and where the file is kept. */
+const adminShape = row => ({ ...publicShape(row), originalSize: Number(row.original_bytes) || null, onDrive: Boolean(row.drive_file_id) });
 
 /**
  * Put `tempPath` (an upload already on this disk) in as the course's document for `tier`, replacing the one that was there. The upload is checked first; the old file is
  * removed only after the new row is in.
  */
 async function saveDocument(db, { tenantId, courseId, tier, title, tempPath, originalName, uploadedBy = null }) {
-  const { size } = await inspectPdf(tempPath);
+  await inspectPdf(tempPath);
+  // Squeezed first, and kept on Google Drive when it is set up (6 Dec 2026, lib/courseMediaDrive.js); the copy on this disk goes once Drive has it.
+  const { size, originalSize } = await courseMedia.squeezePdf(tempPath, { check: inspectPdf });
   const directory = courseDirectory(tenantId, courseId);
   await fs.promises.mkdir(directory, { recursive: true });
   const storedName = `${tier.toLowerCase()}-${uuidv4()}.pdf`;
@@ -131,28 +137,38 @@ async function saveDocument(db, { tenantId, courseId, tier, title, tempPath, ori
     await fs.promises.copyFile(tempPath, finalPath);
     await fs.promises.unlink(tempPath).catch(() => {});
   });
-  const [[before]] = await db.query('SELECT id, tenant_id, course_id, stored_name FROM course_documents WHERE tenant_id=? AND course_id=? AND tier=? LIMIT 1', [tenantId, courseId, tier]);
+  // Drive refusing keeps the file here, as before Drive: the upload is not lost for it.
+  const driveFileId = await courseMedia.pdfToDrive(finalPath, `${courseId}-${tier.toLowerCase()}-${cleanName(originalName)}`)
+    .catch(error => { logger.warn('a course PDF stayed on this server: Drive refused it', { err: error.message }); return null; });
+  const [[before]] = await db.query('SELECT id, tenant_id, course_id, stored_name, drive_file_id FROM course_documents WHERE tenant_id=? AND course_id=? AND tier=? LIMIT 1', [tenantId, courseId, tier]);
   try {
     await db.query(
-      `INSERT INTO course_documents (id, tenant_id, course_id, tier, title, original_name, stored_name, size_bytes, sha256, uploaded_by)
-       VALUES (?,?,?,?,?,?,?,?,?,?)
-       ON DUPLICATE KEY UPDATE title=VALUES(title), original_name=VALUES(original_name), stored_name=VALUES(stored_name), size_bytes=VALUES(size_bytes),
-                               sha256=VALUES(sha256), uploaded_by=VALUES(uploaded_by)`,
-      [uuidv4(), tenantId, courseId, tier, String(title || '').trim().slice(0, 300) || cleanName(originalName).replace(/\.pdf$/i, ''), cleanName(originalName), storedName, size, hash, uploadedBy]);
+      `INSERT INTO course_documents (id, tenant_id, course_id, tier, title, original_name, stored_name, drive_file_id, size_bytes, original_bytes, sha256, uploaded_by)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE title=VALUES(title), original_name=VALUES(original_name), stored_name=VALUES(stored_name), drive_file_id=VALUES(drive_file_id),
+                               size_bytes=VALUES(size_bytes), original_bytes=VALUES(original_bytes), sha256=VALUES(sha256), uploaded_by=VALUES(uploaded_by)`,
+      [uuidv4(), tenantId, courseId, tier, String(title || '').trim().slice(0, 300) || cleanName(originalName).replace(/\.pdf$/i, ''), cleanName(originalName), storedName,
+        driveFileId, size, originalSize, hash, uploadedBy]);
   } catch (error) {
     await fs.promises.unlink(finalPath).catch(() => {});
+    await courseMedia.forgetDrivePdf(driveFileId);
     throw error;
   }
-  if (before) await fs.promises.unlink(filePathOf(before)).catch(() => {});
+  if (driveFileId) await fs.promises.unlink(finalPath).catch(() => {});
+  if (before) {
+    await fs.promises.unlink(filePathOf(before)).catch(() => {});
+    await courseMedia.forgetDrivePdf(before.drive_file_id);
+  }
   const [[row]] = await db.query('SELECT * FROM course_documents WHERE tenant_id=? AND course_id=? AND tier=? LIMIT 1', [tenantId, courseId, tier]);
-  return publicShape(row);
+  return adminShape(row);
 }
 
 async function removeDocument(db, { tenantId, courseId, tier }) {
-  const [[row]] = await db.query('SELECT id, tenant_id, course_id, stored_name FROM course_documents WHERE tenant_id=? AND course_id=? AND tier=? LIMIT 1', [tenantId, courseId, tier]);
+  const [[row]] = await db.query('SELECT id, tenant_id, course_id, stored_name, drive_file_id FROM course_documents WHERE tenant_id=? AND course_id=? AND tier=? LIMIT 1', [tenantId, courseId, tier]);
   if (!row) return false;
   await db.query('DELETE FROM course_documents WHERE id=? AND tenant_id=?', [row.id, tenantId]);
   await fs.promises.unlink(filePathOf(row)).catch(() => {});
+  await courseMedia.forgetDrivePdf(row.drive_file_id);
   return true;
 }
 
@@ -195,5 +211,5 @@ function describeFor(rows, earned) {
 
 module.exports = {
   ROOT, ROOT_IN_RELEASE, TEMP_DIR, defaultRoot, TIERS, MAX_BYTES, REQUIREMENT,
-  normalizeTier, courseDirectory, filePathOf, inspectPdf, listDocuments, publicShape, saveDocument, removeDocument, clientEarned, describeFor,
+  normalizeTier, courseDirectory, filePathOf, inspectPdf, listDocuments, publicShape, adminShape, saveDocument, removeDocument, clientEarned, describeFor,
 };

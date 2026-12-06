@@ -1,0 +1,180 @@
+'use strict';
+
+/**
+ * A course's picture and its PDFs, squeezed as small as they will go and kept on Google Drive (6 Dec 2026, the owner: «في تفاصيل كل كورس اقدر ارفع صورة للكورس والمهم انها
+ * لازم تضغط جدا جدا وتبقي باقل حجم ممكن ... واقدر كمان ارفع نسخه pdf للمحتوي ,,, بس الpdf والصور تروح للسيرفر الخارجي اللي هو جوجل درايف بس الاهم انها تضغط وتبقي خفيفه»).
+ *
+ * The picture: WebP at most 1200 px on its long side, the quality stepped down until it is under 90 KB (or reaches the floor), named by its content like every site picture
+ * (lib/mediaImages.js) and served at the same kind of address, /api/media/<tenant>/<name>.webp — routes/media.js reads it back from Drive when it is not on this disk, only
+ * for a name drive_media holds, and keeps the last ones read in memory. Browsers keep it a year: the name is its content.
+ *
+ * The PDF: rewritten by Ghostscript at screen resolution (pictures inside it at 120 dpi), kept only when that came out smaller and still reads as a PDF. Where Ghostscript is
+ * not installed the file goes as it came, and the server says so once.
+ *
+ * Without Drive set up (lib/googleDrive.js) both stay on this server as before; nothing is refused for it.
+ */
+
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+const sharp = require('sharp');
+const drive = require('./googleDrive');
+const { imageFromDataUrl, storeMediaImage } = require('./mediaImages');
+const { safeTenantSegment } = require('./uploadSafety');
+const logger = require('./logger').child({ module: 'course-media-drive' });
+
+const IMAGE = Object.freeze({ maxPx: 1200, quality: 62, floor: 34, step: 7, targetBytes: 90 * 1024 });
+const NAME = /^[a-f0-9]{24}\.webp$/;
+
+/**
+ * The smallest WebP of the picture that still looks like it: the quality comes down until it fits targetBytes or reaches the floor; a picture still too heavy there (fine
+ * grain, noise) is made smaller on the screen too, down to two thirds of maxPx — never under, a course page shows it wide.
+ */
+async function squeezeImage(buffer, { maxPx = IMAGE.maxPx, targetBytes = IMAGE.targetBytes } = {}) {
+  let best = null;
+  for (const px of [maxPx, Math.round(maxPx * 0.82), Math.round(maxPx * 0.67)]) {
+    const squeezed = await squeezeAt(buffer, px, targetBytes);
+    if (!best || squeezed.buffer.length < best.buffer.length) best = squeezed;
+    if (squeezed.buffer.length <= targetBytes) break;
+  }
+  return best;
+}
+
+async function squeezeAt(buffer, maxPx, targetBytes) {
+  let quality = IMAGE.quality;
+  for (;;) {
+    let output;
+    try {
+      output = await sharp(buffer, { failOn: 'error', limitInputPixels: 40_000_000 })
+        .rotate()
+        .resize({ width: maxPx, height: maxPx, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality, effort: 6, smartSubsample: true })
+        .toBuffer();
+    } catch {
+      throw Object.assign(new Error('تعذّر قراءة الصورة'), { statusCode: 400 });
+    }
+    if (output.length <= targetBytes || quality <= IMAGE.floor) return { buffer: output, quality };
+    quality = Math.max(IMAGE.floor, quality - IMAGE.step);
+  }
+}
+
+/** Store a course picture: on Drive when it is set up, else on this server. Resolves { url, size, originalSize, onDrive }. */
+async function storeCourseImage(db, { tenantId, dataUrl, staffId = null }) {
+  const source = imageFromDataUrl(dataUrl);
+  if (!drive.isConfigured()) {
+    const local = await storeMediaImage({ tenantId, dataUrl, kind: 'cover', maxPx: IMAGE.maxPx, quality: IMAGE.quality });
+    return { ...local, originalSize: source.length, onDrive: false };
+  }
+  const tenant = safeTenantSegment(tenantId);
+  const { buffer } = await squeezeImage(source);
+  const name = `${crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 24)}.webp`;
+  const url = `/api/media/${tenant}/${name}`;
+  const [[known]] = await db.query('SELECT file_id FROM drive_media WHERE tenant_id=? AND name=? LIMIT 1', [tenant, name]);
+  if (!known) {
+    const file = await drive.uploadFile({ name: `course-picture-${name}`, mimeType: 'image/webp', buffer });
+    await db.query('INSERT IGNORE INTO drive_media (tenant_id, name, file_id, mime, size_bytes, original_bytes, created_by) VALUES (?,?,?,?,?,?,?)',
+      [tenant, name, file.id, 'image/webp', buffer.length, source.length, staffId]);
+  }
+  return { url, size: buffer.length, originalSize: source.length, onDrive: true };
+}
+
+// The pictures read back from Drive lately, newest last; at most CACHE_BYTES of them.
+const CACHE_BYTES = 48 * 1024 * 1024;
+const cache = new Map();
+let cachedBytes = 0;
+function remember(key, value) {
+  cache.delete(key);
+  cache.set(key, value);
+  cachedBytes += value.buffer.length;
+  for (const [oldest, entry] of cache) {
+    if (cachedBytes <= CACHE_BYTES) break;
+    cache.delete(oldest);
+    cachedBytes -= entry.buffer.length;
+  }
+}
+
+/** A picture kept on Drive, by its address' tenant and name: { buffer, mime } or null when the name is not one of drive_media's. */
+async function driveImage(db, tenant, name) {
+  if (!NAME.test(String(name || ''))) return null;
+  const key = `${tenant}/${name}`;
+  const hit = cache.get(key);
+  if (hit) { cache.delete(key); cache.set(key, hit); return hit; }
+  const [[row]] = await db.query('SELECT file_id, mime FROM drive_media WHERE tenant_id=? AND name=? LIMIT 1', [tenant, name]);
+  if (!row) return null;
+  const { buffer } = await drive.readFile(row.file_id);
+  const value = { buffer, mime: row.mime || 'image/webp' };
+  remember(key, value);
+  return value;
+}
+
+let ghostscript;
+/** Ghostscript's command on this machine, or null (asked once). */
+function ghostscriptCommand() {
+  if (ghostscript !== undefined) return ghostscript;
+  ghostscript = new Promise(resolve => {
+    const candidates = process.platform === 'win32' ? ['gswin64c', 'gswin32c', 'gs'] : ['gs'];
+    const next = index => {
+      if (index >= candidates.length) {
+        logger.warn('Ghostscript is not installed: course PDFs are kept as uploaded, not squeezed (apt-get install ghostscript)');
+        return resolve(null);
+      }
+      execFile(candidates[index], ['--version'], { timeout: 10_000 }, error => (error ? next(index + 1) : resolve(candidates[index])));
+    };
+    next(0);
+  });
+  return ghostscript;
+}
+
+/**
+ * Squeeze a PDF on this disk in place. Resolves { size, originalSize, squeezed }. The smaller file replaces the upload only when Ghostscript finished, it is smaller, and
+ * `check` (the caller's PDF test) accepts it.
+ */
+async function squeezePdf(filePath, { check, timeoutMs = 5 * 60_000 } = {}) {
+  const originalSize = (await fs.promises.stat(filePath)).size;
+  const command = await ghostscriptCommand();
+  if (!command) return { size: originalSize, originalSize, squeezed: false };
+  const output = `${filePath}.squeezed.pdf`;
+  const args = [
+    '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.5', '-dPDFSETTINGS=/ebook', '-dNOPAUSE', '-dQUIET', '-dBATCH', '-dSAFER',
+    '-dDetectDuplicateImages=true', '-dCompressFonts=true', '-dSubsetFonts=true',
+    '-dDownsampleColorImages=true', '-dColorImageDownsampleType=/Bicubic', '-dColorImageResolution=120',
+    '-dDownsampleGrayImages=true', '-dGrayImageDownsampleType=/Bicubic', '-dGrayImageResolution=120',
+    '-dDownsampleMonoImages=true', '-dMonoImageResolution=300',
+    `-sOutputFile=${output}`, filePath,
+  ];
+  try {
+    await new Promise((resolve, reject) => execFile(command, args, { timeout: timeoutMs, windowsHide: true }, error => (error ? reject(error) : resolve())));
+    const size = (await fs.promises.stat(output)).size;
+    if (size > 0 && size < originalSize && (!check || await check(output).then(() => true, () => false))) {
+      await fs.promises.rename(output, filePath);
+      return { size, originalSize, squeezed: true };
+    }
+  } catch (error) {
+    logger.warn('a course PDF could not be squeezed; kept as uploaded', { err: error.message });
+  }
+  await fs.promises.unlink(output).catch(() => {});
+  return { size: originalSize, originalSize, squeezed: false };
+}
+
+/** Put a PDF on Drive; resolves its file id, or null when Drive is not set up. */
+async function pdfToDrive(filePath, name) {
+  if (!drive.isConfigured()) return null;
+  const file = await drive.uploadFile({ name: path.basename(name || filePath), mimeType: 'application/pdf', buffer: await fs.promises.readFile(filePath) });
+  return file.id;
+}
+
+/** A PDF kept on Drive, as bytes. */
+async function pdfFromDrive(fileId) {
+  return (await drive.readFile(fileId)).buffer;
+}
+
+/** A replaced or removed PDF goes to Drive's bin; a failure there loses nothing and is only logged. */
+async function forgetDrivePdf(fileId) {
+  if (!fileId || !drive.isConfigured()) return;
+  await drive.trashFile(fileId).catch(error => logger.warn('an old course PDF stayed on Drive', { err: error.message }));
+}
+
+const _testing = { reset() { cache.clear(); cachedBytes = 0; ghostscript = undefined; }, setGhostscript(value) { ghostscript = Promise.resolve(value); } };
+
+module.exports = { IMAGE, squeezeImage, storeCourseImage, driveImage, squeezePdf, pdfToDrive, pdfFromDrive, forgetDrivePdf, _testing };

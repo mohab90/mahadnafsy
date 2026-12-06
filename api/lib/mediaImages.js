@@ -74,4 +74,4 @@ function mediaImagePath(tenant, filename) {
   return path.join(ROOT, tenant, filename);
 }
 
-module.exports = { KIND_PX, ROOT, mediaImagePath, storeMediaImage };
+module.exports = { KIND_PX, ROOT, imageFromDataUrl, mediaImagePath, storeMediaImage };

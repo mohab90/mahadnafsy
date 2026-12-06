@@ -71,6 +71,7 @@ async function startFakeDrive({ port = 0, serviceAccount = null, oauth = null, f
   };
   const tokens = new Map();
   const files = new Map();
+  const uploads = new Map();
   const calls = [];
 
   function caller(req) {
@@ -117,6 +118,22 @@ async function startFakeDrive({ port = 0, serviceAccount = null, oauth = null, f
       const { folder } = state;
       const folderVisible = folder.shared;
 
+      // A resumable upload: the metadata opens a session, the bytes follow to its address (lib/googleDrive.js uploadFile, a file over 4 MB).
+      if (req.method === 'POST' && url.pathname === '/upload/drive/v3/files' && url.searchParams.get('uploadType') === 'resumable') {
+        const metadata = JSON.parse(body.toString('utf8') || '{}');
+        if ((metadata.parents || [])[0] !== folder.id || !folderVisible) return googleError(res, 404, 'notFound', 'File not found.');
+        const session = crypto.randomBytes(8).toString('hex');
+        uploads.set(session, { metadata, mimeType: req.headers['x-upload-content-type'] });
+        res.writeHead(200, { Location: `http://${req.headers.host}/upload/drive/v3/files?uploadType=resumable&upload_id=${session}` });
+        return res.end();
+      }
+      if (req.method === 'PUT' && url.pathname === '/upload/drive/v3/files' && uploads.has(url.searchParams.get('upload_id'))) {
+        const { metadata, mimeType } = uploads.get(url.searchParams.get('upload_id'));
+        uploads.delete(url.searchParams.get('upload_id'));
+        const id = `1Fk${crypto.randomBytes(14).toString('hex')}`;
+        files.set(id, { id, name: metadata.name, parent: folder.id, mimeType, data: body, trashed: false, by: who.mode });
+        return json(res, 200, { id, name: metadata.name, webViewLink: `https://drive.google.com/file/d/${id}/view?usp=drivesdk` });
+      }
       if (req.method === 'POST' && url.pathname === '/upload/drive/v3/files') {
         const parsed = parseMultipart(body, req.headers['content-type']);
         if (!parsed) return googleError(res, 400, 'badRequest', 'Malformed multipart body.');
