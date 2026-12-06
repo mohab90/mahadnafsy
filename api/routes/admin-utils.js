@@ -620,15 +620,18 @@ router.post('/api/me/refund-request', requireAuth, async (req, res) => {
 // paid for that course here and before the system, when anything is recorded.
 // A function of its own so the ticket screen can open a refund from a problem (routes/support.js, convert-to-refund)
 // through the very same checks, without holding the permission to decide refunds.
-async function createRefundByAdmin(req, res) {
+// A2 (6 Dec 2026): opening a refund is a function of the request that says what to answer, { status, body }, so a ticket turned into a
+// refund calls it directly with no stand-in response object; the route below is the only place that writes to the response.
+const answer = (status, body) => ({ status, body });
+async function openRefund(req) {
   try {
     const { subscriber_id, payment_id, amount, currency = 'EGP', reason, refund_method, course_item } = req.body;
     const requestedAmount = Number(amount);
     if (!subscriber_id || !reason || !Number.isFinite(requestedAmount) || requestedAmount <= 0) {
-      return res.status(400).json({ error: 'subscriber_id, reason and a positive amount are required' });
+      return answer(400, { error: 'subscriber_id, reason and a positive amount are required' });
     }
     if (!payment_id && !course_item) {
-      return res.status(400).json({ error: 'اختار الدفعة أو الكورس اللي الاسترداد ليه' });
+      return answer(400, { error: 'اختار الدفعة أو الكورس اللي الاسترداد ليه' });
     }
     const actor = req.staffRecord?.name || req.user?.email || 'admin';
     const tenantId = req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
@@ -636,10 +639,10 @@ async function createRefundByAdmin(req, res) {
       'SELECT id, branch_id, assigned_cs_id, assigned_sales_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1',
       [subscriber_id, tenantId]
     );
-    if (!subInTenant) return res.status(404).json({ error: 'Subscriber not found' });
+    if (!subInTenant) return answer(404, { error: 'Subscriber not found' });
     // Whoever opens a request is held to their own clients' scope (the accounts and managers see all).
     if (!financialRecordMatches(resolveFinancialScope(req, { allowAssigned: true }), subInTenant)) {
-      return res.status(404).json({ error: 'Subscriber not found' });
+      return answer(404, { error: 'Subscriber not found' });
     }
     let payment = null;
     if (payment_id) {
@@ -650,22 +653,22 @@ async function createRefundByAdmin(req, res) {
           LIMIT 1`,
         [payment_id, subscriber_id, tenantId]
       );
-      if (!payment) return res.status(404).json({ error: 'Eligible payment not found' });
+      if (!payment) return answer(404, { error: 'Eligible payment not found' });
       // Same rule as the customer's own request above and as the approval: up to what is still on the payment, not exactly it (lib/refunds.js refundRoom).
       const { refusal } = await refundRoom(pool, tenantId, payment, requestedAmount);
-      if (refusal) return res.status(409).json({ error: refusal });
+      if (refusal) return answer(409, { error: refusal });
       if (String(currency).toUpperCase() !== String(payment.currency).toUpperCase()) {
-        return res.status(400).json({ error: 'Refund currency must match payment currency' });
+        return answer(400, { error: 'Refund currency must match payment currency' });
       }
       if (/paymob/i.test(`${payment.payment_method || ''} ${payment.source || ''}`)) {
-        return res.status(409).json({ error: 'Paymob refunds are suspended until the gateway review is complete' });
+        return answer(409, { error: 'Paymob refunds are suspended until the gateway review is complete' });
       }
       // Skip if a PENDING refund request already exists for this payment.
       const [[existing]] = await pool.query(
         "SELECT id FROM refund_requests WHERE tenant_id=? AND payment_id=? AND status='PENDING' LIMIT 1",
         [tenantId, payment_id]
       );
-      if (existing) return res.json({ ok: true, id: existing.id, skipped: true });
+      if (existing) return answer(200, { ok: true, id: existing.id, skipped: true });
     }
     const item = String(course_item || '').trim().slice(0, 80)
       || (payment ? itemKey({ courseId: payment.course_id, bundleId: payment.bundle_id }) : '') || null;
@@ -675,12 +678,12 @@ async function createRefundByAdmin(req, res) {
       // report nets it there. A rail code, or «same as the payment» with no
       // payment, would open a box of its own.
       if (!refund_method || refund_method === 'same_as_payment') {
-        return res.status(400).json({ error: 'اختار الخزنة اللي الفلوس هتخرج منها' });
+        return answer(400, { error: 'اختار الخزنة اللي الفلوس هتخرج منها' });
       }
       const balance = balanceFor(await itemBalances(pool, { tenantId, subscriberId: subscriber_id }), item);
       const paidForItem = (Number(balance?.paid) || 0) + (Number(balance?.priorPaid) || 0);
       if (paidForItem > 0 && requestedAmount - paidForItem > 0.01) {
-        return res.status(409).json({ error: `مبلغ الاسترداد أكبر من المدفوع للكورس ده (${paidForItem})` });
+        return answer(409, { error: `مبلغ الاسترداد أكبر من المدفوع للكورس ده (${paidForItem})` });
       }
       if (balance?.currency) refundCurrency = balance.currency;
     }
@@ -699,7 +702,7 @@ async function createRefundByAdmin(req, res) {
       [subscriber_id, tenantId]
     );
     if (!refundSubscriber) {
-      return res.status(404).json({ error: 'Subscriber not found — cannot open a refund request against a client that does not exist' });
+      return answer(404, { error: 'Subscriber not found — cannot open a refund request against a client that does not exist' });
     }
 
     // branch_id: the refunds screen is scoped by it, and without it a branch
@@ -720,13 +723,19 @@ async function createRefundByAdmin(req, res) {
       tenantId, subscriberId: subscriber_id, action: 'refund_requested', actor,
       label: `طلب استرداد ${requestedAmount} ${refundCurrency}${title ? ` لـ«${title}»` : ''}${payment ? '' : ' (بدون دفعة مسجّلة)'} — ${String(reason).slice(0, 300)}`,
     });
-    res.json({ ok: true, id });
-  } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+    return answer(200, { ok: true, id });
+  } catch (e) { logger.error('[route]', e.message); return answer(500, { error: 'Internal server error' }); }
+}
+
+async function createRefundByAdmin(req, res) {
+  const out = await openRefund(req);
+  return res.status(out.status).json(out.body);
 }
 
 // Opening a request is customer service's (manage_inbox) and, since 2 Dec 2026, every desk that takes money from its own clients — sales, collection, the Dokki desk (manage_payments): it waits PENDING, held to their own clients' reach. Deciding it is the administration's (PUT /api/admin/finance/refunds/:id).
 router.post('/api/admin/refund-requests/by-admin', requireAuth, requireAdminOrStaff, requireAnyPermission('approve_refunds', 'manage_inbox', 'manage_payments'), createRefundByAdmin);
 router.createRefundByAdmin = createRefundByAdmin;
+router.openRefund = openRefund;
 
 // GET /api/admin/refund-requests — list all refund requests
 router.get('/api/admin/refund-requests', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {

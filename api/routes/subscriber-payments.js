@@ -149,7 +149,10 @@ router.get('/api/admin/payment-boxes', requireAuth, requireAdminOrStaff, require
  * (req.subscriberRequest, set by the approve route below): the same booking,
  * as the approver, in one transaction with the request's own status.
  */
-async function recordSubscriberPayment(req, res) {
+// A2 (6 Dec 2026): recording a payment is a function of the request that says what to answer, { status, body }, so the payment correction and
+// the request approval call it directly with no stand-in response object; the route below is the only place that writes to the response.
+const answer = (status, body) => ({ status, body });
+async function recordPayment(req) {
   let conn;
   let receiptNo = null;
   let incomeNo = null;
@@ -162,20 +165,20 @@ async function recordSubscriberPayment(req, res) {
     const subscriberDraft = req.body.subscriber || {};
     const createFromDraftRequested = !subscriber_id && !leadId && subscriberDraft && typeof subscriberDraft === 'object';
     if ((!subscriber_id && !leadId && !createFromDraftRequested) || !payment) {
-      return res.status(400).json({ error: 'بيانات الحجز ناقصة — اختر العميل وأدخل الدفعة وحاول تاني.', code: 'BOOKING_DATA_MISSING' });
+      return answer(400, { error: 'بيانات الحجز ناقصة — اختر العميل وأدخل الدفعة وحاول تاني.', code: 'BOOKING_DATA_MISSING' });
     }
     // To the piastre: the column keeps two decimals, so a 100.005 typed here was stored as 100.01 while the journal booked 100.00.
     const paymentAmount = toPiastres(payment.amount);
     if (!Number.isFinite(paymentAmount) || paymentAmount <= 0 || paymentAmount > 10000000) {
-      return res.status(400).json({ error: 'المبلغ لازم يكون رقم أكبر من صفر (وأقل من 10,000,000).', code: 'AMOUNT_INVALID' });
+      return answer(400, { error: 'المبلغ لازم يكون رقم أكبر من صفر (وأقل من 10,000,000).', code: 'AMOUNT_INVALID' });
     }
     const paymentCurrency = String(payment.currency || 'EGP').toUpperCase();
     if (!['EGP', 'SAR', 'USD'].includes(paymentCurrency)) {
-      return res.status(400).json({ error: 'العملة دي مش مدعومة — اختر جنيه أو ريال أو دولار.', code: 'CURRENCY_UNSUPPORTED' });
+      return answer(400, { error: 'العملة دي مش مدعومة — اختر جنيه أو ريال أو دولار.', code: 'CURRENCY_UNSUPPORTED' });
     }
     const requestedStatus = String(payment.status || 'paid').toLowerCase();
     if (!['paid', 'pending'].includes(requestedStatus)) {
-      return res.status(400).json({ error: 'الدفعة اليدوية الجديدة لازم تكون «مدفوعة» أو «معلّقة» فقط.', code: 'STATUS_INVALID' });
+      return answer(400, { error: 'الدفعة اليدوية الجديدة لازم تكون «مدفوعة» أو «معلّقة» فقط.', code: 'STATUS_INVALID' });
     }
     // «تسكين» with the booking: a Dokki booking may name the round the client is seated
     // in. Checked before any money is recorded, so a stale round is told at once.
@@ -184,7 +187,7 @@ async function recordSubscriberPayment(req, res) {
       const [[round]] = await pool.query(
         'SELECT id, branch FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [daqqiRoundId, req.tenantId]);
       // A round at another branch than this account's is not one it may seat into.
-      if (!round || !canTouchBranch(req, round.branch)) return res.status(400).json({ error: 'الروند اللي اخترته مش موجود — حدّث الصفحة واختار روند تاني' });
+      if (!round || !canTouchBranch(req, round.branch)) return answer(400, { error: 'الروند اللي اخترته مش موجود — حدّث الصفحة واختار روند تاني' });
     }
     // Recording and approving money are separate responsibilities.
     const canApprovePayment = !reviewedByManager(req) && Boolean(
@@ -213,10 +216,10 @@ async function recordSubscriberPayment(req, res) {
           WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1`,
         [subscriber_id, req.tenantId]
       );
-      if (!subRow) return res.status(404).json({ error: 'العميل ده مش موجود أو اتشال من قاعدة العملاء — حدّث الصفحة.', code: 'SUBSCRIBER_NOT_FOUND' });
+      if (!subRow) return answer(404, { error: 'العميل ده مش موجود أو اتشال من قاعدة العملاء — حدّث الصفحة.', code: 'SUBSCRIBER_NOT_FOUND' });
     } else if (leadId) {
       const accessScope = bookAny ? { none: false, sql: '', params: [] } : leadScope(req, 'l');
-      if (accessScope.none) return res.status(404).json({ error: 'مش متاح لك تسجّل دفعة على عملاء محتملين.', code: 'LEAD_OUT_OF_SCOPE' });
+      if (accessScope.none) return answer(404, { error: 'مش متاح لك تسجّل دفعة على عملاء محتملين.', code: 'LEAD_OUT_OF_SCOPE' });
       const [[lead]] = await pool.query(
         `SELECT l.id,l.client_code,l.name,l.email,l.phone,l.branch,l.branch_id,
                 l.assigned_sales_id,l.assigned_sales_name,l.assigned_cs_id,l.assigned_cs_name,
@@ -226,7 +229,7 @@ async function recordSubscriberPayment(req, res) {
           LIMIT 1`,
         [req.tenantId, leadId, ...accessScope.params]
       );
-      if (!lead) return res.status(404).json(await leadMissing(req.tenantId, leadId));
+      if (!lead) return answer(404, await leadMissing(req.tenantId, leadId));
       const [[existing]] = await pool.query(
         `SELECT id,name,email,phone,lead_id,assigned_sales_id,assigned_sales_name,
                 assigned_cs_id,assigned_cs_name,tenant_id,branch,branch_id,client_code
@@ -264,13 +267,13 @@ async function recordSubscriberPayment(req, res) {
       }
     } else {
       if (!req.isSuperAdmin && !hasPermission(req.staffRecord, 'manage_subscribers')) {
-        return res.status(403).json({ error: 'مش من صلاحياتك تسجّل عميل جديد — اطلب من المسئول أو اختر عميل موجود.', code: 'CANNOT_CREATE_CLIENT' });
+        return answer(403, { error: 'مش من صلاحياتك تسجّل عميل جديد — اطلب من المسئول أو اختر عميل موجود.', code: 'CANNOT_CREATE_CLIENT' });
       }
       const safeName = sanitize(subscriberDraft.name || '', 300);
       const safeEmail = sanitize(subscriberDraft.email || '', 255).trim().toLowerCase();
       const typedPhone = sanitize(subscriberDraft.phone || '', 30).trim();
       if (!safeName || !typedPhone) {
-        return res.status(400).json({ error: 'اسم العميل ورقم التليفون مطلوبين لتسجيل عميل جديد.', code: 'NAME_PHONE_REQUIRED' });
+        return answer(400, { error: 'اسم العميل ورقم التليفون مطلوبين لتسجيل عميل جديد.', code: 'NAME_PHONE_REQUIRED' });
       }
       // The branch, or the branch of whoever is recording it.
       //
@@ -285,7 +288,7 @@ async function recordSubscriberPayment(req, res) {
       const branch = VALID_BRANCHES.has(rawBranch) ? rawBranch
         : (VALID_BRANCHES.has(staffBranch) ? staffBranch : null);
       if (!branch) {
-        return res.status(400).json({
+        return answer(400, {
           error: 'اختر الفرع — حسابك مش مربوط بفرع، فمحتاجين نعرف الحجز ده تبع أنهي فرع.',
           code: 'BRANCH_REQUIRED',
         });
@@ -303,7 +306,7 @@ async function recordSubscriberPayment(req, res) {
       const sharedAsked = subscriberDraft.sharedPhone && typeof subscriberDraft.sharedPhone === 'object' ? subscriberDraft.sharedPhone : null;
       if (sharedAsked) {
         const verdict = await sharedPhoneSlot(pool, { tenantId: req.tenantId, phone: safePhone, sharedWithId: String(sharedAsked.withId || ''), reason: sharedAsked.reason, relation: String(sharedAsked.relation || '') });
-        if (!verdict.ok) return res.status(verdict.status).json(verdict.body);
+        if (!verdict.ok) return answer(verdict.status, verdict.body);
         sharing = { ...verdict, reason: String(sharedAsked.reason).trim().slice(0, 300), relation: String(sharedAsked.relation) };
       }
       const [[existing]] = await pool.query(
@@ -318,7 +321,7 @@ async function recordSubscriberPayment(req, res) {
         // Says who it is: «العميل مسجل من قبل» alone sent the desk searching.
         const sameNumber = existing.phone === safePhone || spellings.includes(String(existing.phone || '').replace(/\D/g, '')) || spellings.includes(String(existing.phone2 || ''));
         const who = `«${existing.name || 'عميل'}»${existing.client_code ? ` (كود ${existing.client_code})` : ''}`;
-        return res.status(409).json({
+        return answer(409, {
           error: `العميل مسجل من قبل بنفس ${sameNumber ? 'رقم التليفون' : 'الإيميل'}: ${who}${existing.owner_name ? ` — المسئول عنه ${existing.owner_name}` : ''}. سجّل الدفعة على ملفه بدل تسجيله من جديد (زر «بحث»).`,
           code: 'SUBSCRIBER_EXISTS', existingId: existing.id, existingName: existing.name || null, existingCode: existing.client_code || null,
         });
@@ -350,13 +353,13 @@ async function recordSubscriberPayment(req, res) {
     // An employee asked to correct their own payment while it waits (routes/payment-corrections.js askedToEdit, 4 Dec 2026) corrects it whoever the client is assigned to.
     const correctsOwnAsked = Boolean(req.isPaymentCorrection && req.correctsAsRecorder);
     if (!createFromDraft && !bookAny && !correctsOwnAsked && !financialRecordMatches(scope, subRow)) {
-      return res.status(403).json({ error: 'العميل ده خارج نطاق صلاحياتك في الدفع — ده عميل مسئول عنه موظف أو فرع تاني.', code: 'SUBSCRIBER_OUT_OF_SCOPE' });
+      return answer(403, { error: 'العميل ده خارج نطاق صلاحياتك في الدفع — ده عميل مسئول عنه موظف أو فرع تاني.', code: 'SUBSCRIBER_OUT_OF_SCOPE' });
     }
     // «متخليش السيستم يقبل عميل دفع بدون رقم تليفون حقيقي»: money is recorded
     // only against a client who can be reached. 29 paying clients had no real
     // number — none at all, or one too short to dial.
     if (!isRealPhone(completeForBranch(subRow.phone, subRow.branch))) {
-      return res.status(400).json({
+      return answer(400, {
         error: 'لازم يكون للعميل رقم تليفون حقيقي قبل تسجيل أي دفعة — عدّل رقم العميل الأول (موبايل مصري أو رقم بكود الدولة).',
         code: 'PHONE_REQUIRED',
       });
@@ -378,7 +381,7 @@ async function recordSubscriberPayment(req, res) {
     let paymentBranchId = VALID_BRANCHES.has(chosenBranch)
       ? branchIdForBranch(chosenBranch)
       : (subRow.branch_id || branchIdForBranch(paymentBranch));
-    try { assertBranchCurrency(paymentBranch, paymentCurrency); } catch (error) { return res.status(error.status).json({ error: error.message, code: error.code }); }
+    try { assertBranchCurrency(paymentBranch, paymentCurrency); } catch (error) { return answer(error.status, { error: error.message, code: error.code }); }
     const id = String(payment.id || uuidv4()).slice(0, 100);
     const paymentType = (payment.paymentType || payment.payment_type || 'OTHER').toUpperCase();
     const validTypes = ['COURSE','CERTIFICATE','CONSULTATION','BOOK','CARNEH','OTHER'];
@@ -393,11 +396,11 @@ async function recordSubscriberPayment(req, res) {
       payment.certId || payment.cert_id || payment.certReqId || payment.certificate_request_id || ''
     ).trim();
     if (rawCertificateRequestId.length > 36) {
-      return res.status(400).json({ error: 'طلب الشهادة المختار غير صالح — حدّث الصفحة واختاره تاني.', code: 'CERTIFICATE_REQUEST_INVALID' });
+      return answer(400, { error: 'طلب الشهادة المختار غير صالح — حدّث الصفحة واختاره تاني.', code: 'CERTIFICATE_REQUEST_INVALID' });
     }
     const suppliedCertificateRequestId = sanitize(rawCertificateRequestId, 36) || null;
     if (safeType === 'CERTIFICATE' && !suppliedCertificateRequestId && !certType) {
-      return res.status(400).json({ error: 'اختار نوع الشهادة (أو طلب شهادة موجود) قبل تسجيل دفعها', code: 'CERTIFICATE_TYPE_REQUIRED' });
+      return answer(400, { error: 'اختار نوع الشهادة (أو طلب شهادة موجود) قبل تسجيل دفعها', code: 'CERTIFICATE_TYPE_REQUIRED' });
     }
     let certificateRequestId = safeType === 'CERTIFICATE'
       ? (suppliedCertificateRequestId || uuidv4())
@@ -429,7 +432,7 @@ async function recordSubscriberPayment(req, res) {
         'SELECT name FROM staff WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1',
         [resolvedStaffId, paymentTenantId]
       );
-      if (!su) return res.status(400).json({ error: 'الموظف المسجَّل عليه الدفعة مش تابع للمعهد ده.', code: 'STAFF_NOT_IN_TENANT' });
+      if (!su) return answer(400, { error: 'الموظف المسجَّل عليه الدفعة مش تابع للمعهد ده.', code: 'STAFF_NOT_IN_TENANT' });
       resolvedStaffName = su.name || null;
     }
 
@@ -459,12 +462,12 @@ async function recordSubscriberPayment(req, res) {
     const submittedDate = payment.date || payment.at;
     const resolvedDate = submittedDate ? cairoDayOf(submittedDate) : cairoToday();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(resolvedDate)) {
-      return res.status(400).json({ error: 'تاريخ الدفعة غير صحيح.', code: 'PAYMENT_DATE_INVALID' });
+      return answer(400, { error: 'تاريخ الدفعة غير صحيح.', code: 'PAYMENT_DATE_INVALID' });
     }
     // 12 Nov 2026, «مينفعش يعمل حجز بتاريخ لسه مجاش، ينفع يكون بتاريخ قديم لكن لسه مجاش لا»: a booking or a payment may be backdated, never dated ahead.
     // 2 Dec 2026: nor years back (lib/paymentDateWindow.js) — a correction keeping its payment's own day is not held to it again.
     const dateRefusal = paymentDateRefusal(resolvedDate, { req, today: cairoToday(), keeps: req.replacing?.day || null });
-    if (dateRefusal) return res.status(400).json(dateRefusal);
+    if (dateRefusal) return answer(400, dateRefusal);
     const isPaid = storedStatus === 'paid';
     // A riyal or dollar payment is posted in pounds at today's rate. A stale
     // rate is fetched now; one that still cannot be had is said, not «500»
@@ -473,7 +476,7 @@ async function recordSubscriberPayment(req, res) {
       const fx = await ensureFreshFx(paymentTenantId, paymentCurrency);
       if (!fx.usable) {
         const stale = fxStaleError(paymentCurrency, fx.snapshot);
-        return res.status(stale.statusCode).json({ error: stale.message, code: stale.code });
+        return answer(stale.statusCode, { error: stale.message, code: stale.code });
       }
     }
     // A settled payment has to say how the money arrived.
@@ -491,17 +494,17 @@ async function recordSubscriberPayment(req, res) {
     const resolvedMethod = sanitize(payment.paymentMethod || payment.payment_method || '', 100) || null;
     // Asked as paid by someone who could settle it, the method is still required even though only cash is stored settled now.
     if ((isPaid || (requestedStatus === 'paid' && canApprovePayment)) && !resolvedMethod) {
-      return res.status(400).json({ error: 'لازم تحدد طريقة الدفع قبل ما تأكد السداد. من غيرها مش هيبقى معروف الفلوس وصلت إزاي.' });
+      return answer(400, { error: 'لازم تحدد طريقة الدفع قبل ما تأكد السداد. من غيرها مش هيبقى معروف الفلوس وصلت إزاي.' });
     }
     // «فقط اتعامل مع الخزن المسجله»: a payment into a box that is not on the institute's list, or in a currency that box does not hold, is refused.
     if (resolvedMethod) {
       // 25 Nov 2026: a branch manager records into her branch's own boxes only (lib/branchBooks.js), never «خزنة الإداري» or another branch's or company box.
       // Any registered box, a branch's staff included (the owner, 26 Nov 2026).
-      try { await assertRegisteredBox(pool, paymentTenantId, resolvedMethod, paymentCurrency); } catch (error) { if (error.status) return res.status(error.status).json({ error: error.message, code: error.code }); throw error; }
+      try { await assertRegisteredBox(pool, paymentTenantId, resolvedMethod, paymentCurrency); } catch (error) { if (error.status) return answer(error.status, { error: error.message, code: error.code }); throw error; }
     }
     const courseId = payment.courseId || payment.course_id || null;
     const bundleId = payment.bundleId || payment.bundle_id || null;
-    if (courseId && bundleId) return res.status(400).json({ error: 'الدفعة تكون على كورس أو على باقة، مش الاتنين مع بعض.', code: 'COURSE_AND_BUNDLE' });
+    if (courseId && bundleId) return answer(400, { error: 'الدفعة تكون على كورس أو على باقة، مش الاتنين مع بعض.', code: 'COURSE_AND_BUNDLE' });
     // A COURSE payment has to name what was bought.
     //
     // 88 rows on production are payment_type COURSE with neither a course nor a
@@ -514,7 +517,7 @@ async function recordSubscriberPayment(req, res) {
     // Only COURSE is held to it. CERTIFICATE carries its own request id, and
     // OTHER exists precisely for payments that fit nothing else.
     if (safeType === 'COURSE' && !courseId && !bundleId) {
-      return res.status(400).json({ error: '\u062f\u0641\u0639\u0629 \u0646\u0648\u0639\u0647\u0627 \u0643\u0648\u0631\u0633 \u0644\u0627\u0632\u0645 \u062a\u062d\u062f\u062f \u0627\u0644\u0643\u0648\u0631\u0633 \u0623\u0648 \u0627\u0644\u0628\u0627\u0642\u0629. \u0645\u0646 \u063a\u064a\u0631\u0647\u0645 \u0645\u0634 \u0647\u064a\u0628\u0642\u0649 \u0645\u0639\u0631\u0648\u0641 \u0627\u062a\u062f\u0641\u0639\u062a \u0645\u0642\u0627\u0628\u0644 \u0625\u064a\u0647.' });
+      return answer(400, { error: '\u062f\u0641\u0639\u0629 \u0646\u0648\u0639\u0647\u0627 \u0643\u0648\u0631\u0633 \u0644\u0627\u0632\u0645 \u062a\u062d\u062f\u062f \u0627\u0644\u0643\u0648\u0631\u0633 \u0623\u0648 \u0627\u0644\u0628\u0627\u0642\u0629. \u0645\u0646 \u063a\u064a\u0631\u0647\u0645 \u0645\u0634 \u0647\u064a\u0628\u0642\u0649 \u0645\u0639\u0631\u0648\u0641 \u0627\u062a\u062f\u0641\u0639\u062a \u0645\u0642\u0627\u0628\u0644 \u0625\u064a\u0647.' });
     }
     // A price typed from a collection account is not a price change: the
     // client's agreed price stands (lib/agreedPrice.js), and changing it is the
@@ -522,7 +525,7 @@ async function recordSubscriberPayment(req, res) {
     const suppliedExpected = reviewedByManager(req) ? null : (payment.courseExpected ?? payment.course_expected);
     const courseExpected = suppliedExpected == null ? null : Number(suppliedExpected);
     if (courseExpected != null && (!Number.isFinite(courseExpected) || courseExpected <= 0 || courseExpected > 10000000)) {
-      return res.status(400).json({ error: 'سعر الكورس المتفق عليه لازم يكون رقم أكبر من صفر.', code: 'EXPECTED_INVALID' });
+      return answer(400, { error: 'سعر الكورس المتفق عليه لازم يكون رقم أكبر من صفر.', code: 'EXPECTED_INVALID' });
     }
     // What the customer owes for this course, when nobody said.
     //
@@ -561,7 +564,7 @@ async function recordSubscriberPayment(req, res) {
       ].filter(Boolean);
       const off = placed.length ? await disabledBranchKeys(paymentTenantId) : new Set();
       if (placed.some(branch => off.has(normalizeBranch(branch, null)))) {
-        return res.status(400).json({ error: STOPPED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
+        return answer(400, { error: STOPPED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
       }
     }
     // «رجع يظهر للمديرين ولحساب هنا فقط انه يدخل سعر مختلف للعميل»: a price set
@@ -579,10 +582,10 @@ async function recordSubscriberPayment(req, res) {
       ? await agreedPriceDetail(pool, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId, currency: paymentCurrency })
       : null;
     const heldPrice = held && (held.source === 'client' || held.source === 'booking') ? held.price : null;
-    const priceChangedResponse = price => res.status(409).json({ error: 'السعر اتغير، افتح من جديد', code: 'PRICE_CHANGED', price });
+    const priceChangedResponse = price => answer(409, { error: 'السعر اتغير، افتح من جديد', code: 'PRICE_CHANGED', price });
     let tierPrice = null;
     if (priceTier && paysForItem && (courseId || bundleId)) {
-      if (!PRICE_TIER_KEYS.has(priceTier)) return res.status(400).json({ error: 'فئة السعر المختارة غير معروفة — حدّث الصفحة.', code: 'PRICE_TIER_UNKNOWN' });
+      if (!PRICE_TIER_KEYS.has(priceTier)) return answer(400, { error: 'فئة السعر المختارة غير معروفة — حدّث الصفحة.', code: 'PRICE_TIER_UNKNOWN' });
       tierPrice = await resolveTierPrice(pool, {
         tenantId: paymentTenantId,
         type: bundleId ? 'bundle' : 'course',
@@ -592,7 +595,7 @@ async function recordSubscriberPayment(req, res) {
         discountPct: Number(payment.discountPct) || 0,
       });
       if (!tierPrice) {
-        return res.status(400).json({
+        return answer(400, {
           error: Number(payment.discountPct)
             ? 'نسبة الخصم دي مش مسموحة'
             : payment.useDiscount
@@ -602,7 +605,7 @@ async function recordSubscriberPayment(req, res) {
         });
       }
       if (tierPrice.currency !== paymentCurrency) {
-        return res.status(400).json({ error: `السعر في الفرع ده بالـ${tierPrice.currency} — الدفعة لازم تكون بنفس العملة`, code: 'TIER_CURRENCY_MISMATCH' });
+        return answer(400, { error: `السعر في الفرع ده بالـ${tierPrice.currency} — الدفعة لازم تكون بنفس العملة`, code: 'TIER_CURRENCY_MISMATCH' });
       }
       if (courseExpected != null && !clientPrice && !priceMatches(courseExpected, heldPrice ?? tierPrice.price)) return priceChangedResponse(heldPrice ?? tierPrice.price);
     }
@@ -616,7 +619,7 @@ async function recordSubscriberPayment(req, res) {
       // The client's nationality decides which ID is asked for, not the price (lib/bookingIdentity.js nationalIdIsEgyptian).
       const [[holder]] = subscriber_id ? await pool.query('SELECT nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriber_id, req.tenantId]) : [[null]];
       const checked = validateBookingIdentity(bookingClient, { egyptian: nationalIdIsEgyptian({ nationality: holder?.nationality, priceTier }), nameLocked });
-      if (!checked.ok) return res.status(400).json({ error: checked.error, code: checked.code });
+      if (!checked.ok) return answer(400, { error: checked.error, code: checked.code });
       bookingIdentity = checked.identity;
     }
     let resolvedExpected = clientPrice ? courseExpected : heldPrice != null ? heldPrice : tierPrice ? tierPrice.price : courseExpected;
@@ -645,7 +648,7 @@ async function recordSubscriberPayment(req, res) {
       const plan = await planRetake(pool, {
         tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId, currency: paymentCurrency, amount: paymentAmount,
       });
-      if (!plan.ok) return res.status(plan.status).json({ error: plan.error, code: plan.code });
+      if (!plan.ok) return answer(plan.status, { error: plan.error, code: plan.code });
       resolvedExpected = plan.expected;
       payment.isInstallment = false;
       payment.note = [payment.note || payment.notes, plan.note].filter(Boolean).join(' | ');
@@ -660,7 +663,7 @@ async function recordSubscriberPayment(req, res) {
         "SELECT 1 AS yes FROM payments WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL AND status<>'failed' LIMIT 1", [paymentTenantId, subscriber_id]);
       if (!paidBefore) {
         const reason = sanitize(String(payment.priceReason || '').trim(), 300);
-        if (!reason) return res.status(400).json({ error: `السعر أقل من السعر الرسمي (${tierPrice.listPrice}) — اكتب سبب الخصم`, code: 'DISCOUNT_REASON_REQUIRED', official: tierPrice.listPrice });
+        if (!reason) return answer(400, { error: `السعر أقل من السعر الرسمي (${tierPrice.listPrice}) — اكتب سبب الخصم`, code: 'DISCOUNT_REASON_REQUIRED', official: tierPrice.listPrice });
         const said = String(payment.note || payment.notes || '');
         if (!said.includes(reason)) payment.note = [said, `سبب الخصم: ${reason}`].filter(Boolean).join(' | ');
       }
@@ -670,14 +673,14 @@ async function recordSubscriberPayment(req, res) {
         'SELECT id FROM courses WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1',
         [courseId, paymentTenantId]
       );
-      if (!course) return res.status(400).json({ error: 'الكورس المختار مش موجود — حدّث الصفحة واختاره تاني.', code: 'COURSE_NOT_FOUND' });
+      if (!course) return answer(400, { error: 'الكورس المختار مش موجود — حدّث الصفحة واختاره تاني.', code: 'COURSE_NOT_FOUND' });
     }
     if (bundleId) {
       const [[bundle]] = await pool.query(
         'SELECT id FROM bundles WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1',
         [bundleId, paymentTenantId]
       );
-      if (!bundle) return res.status(400).json({ error: 'الباقة المختارة مش موجودة — حدّث الصفحة واختارها تاني.', code: 'BUNDLE_NOT_FOUND' });
+      if (!bundle) return answer(400, { error: 'الباقة المختارة مش موجودة — حدّث الصفحة واختارها تاني.', code: 'BUNDLE_NOT_FOUND' });
     }
 
     // A new customer from a collection account is a request, not a customer:
@@ -701,7 +704,7 @@ async function recordSubscriberPayment(req, res) {
       createNotification('payment', '🆕 عميل جديد مستني مراجعتك',
         `${req.staffRecord.name || 'مسئول تحصيل'} — ${sanitize(subRow.name || '', 120)} · ${paymentAmount} ${paymentCurrency}`,
         { requestId, tab: 'orders' }, paymentTenantId).catch(() => {});
-      return res.status(202).json({
+      return answer(202, {
         ok: true, requestId, status: 'pending_review', approvalRequired: true, subscriberCreated: false,
         message: 'اتبعت للمسئول — العميل هيتضاف بعد ما يراجع التحويل ويعتمده',
       });
@@ -828,7 +831,7 @@ async function recordSubscriberPayment(req, res) {
           await conn.rollback();
           conn.release();
           conn = null;
-          return res.status(refusal.status).json(refusal.body);
+          return answer(refusal.status, refusal.body);
         }
         await conn.query('UPDATE subscribers SET phone2=? WHERE id=? AND tenant_id=?', [draftPhone2, subscriber_id, paymentTenantId]);
       }
@@ -917,7 +920,7 @@ async function recordSubscriberPayment(req, res) {
           await conn.rollback();
           conn.release();
           conn = null;
-          return res.status(refusal.status).json(refusal.body);
+          return answer(refusal.status, refusal.body);
         }
         await conn.query(
           `INSERT INTO subscribers
@@ -1298,7 +1301,7 @@ async function recordSubscriberPayment(req, res) {
         actorId: req.staffRecord?.id, actorName: req.staffRecord?.name, pending: storedStatus === 'pending',
       });
     }
-    res.json({
+    return answer(200, {
       ok: true,
       id,
       subscriberId: subscriber_id,
@@ -1325,9 +1328,9 @@ async function recordSubscriberPayment(req, res) {
       if (reference) {
         // This institute's payment only: the unique index spans every institute, so the row it collided with may be another's.
         const owner = await findReferenceOwner(pool, { tenantId: req.tenantId, reference }).catch(() => null);
-        return res.status(409).json({ code: 'TRANSACTION_REFERENCE_IN_USE', error: referenceInUseMessage(reference, owner) });
+        return answer(409, { code: 'TRANSACTION_REFERENCE_IN_USE', error: referenceInUseMessage(reference, owner) });
       }
-      return res.status(409).json({ error: 'الدفعة دي متسجلة بالفعل.', code: 'PAYMENT_ALREADY_EXISTS' });
+      return answer(409, { error: 'الدفعة دي متسجلة بالفعل.', code: 'PAYMENT_ALREADY_EXISTS' });
     }
     // resolveFinancialScope refuses with .status, not .statusCode: a branch
     // that does not exist (400) or one outside this account's reach (403) was
@@ -1335,10 +1338,15 @@ async function recordSubscriberPayment(req, res) {
     // A closed accounting period (409) or a lock that cannot be read (503, lib/periodLock.js) is said to the desk in words too.
     const periodStatus = ['ACCOUNTING_PERIOD_CLOSED', 'ACCOUNTING_PERIOD_LOCK_UNAVAILABLE'].includes(e?.code) ? e.status : null;
     const status = e?.statusCode || periodStatus || (e instanceof FinancialScopeError ? e.status : null);
-    res.status(status || 500).json(status
+    return answer(status || 500, status
       ? { error: e.message, ...(e instanceof FinancialScopeError || e?.code === 'PRICE_CHANGED' || periodStatus || /^TRANSFER/.test(e?.code || '') || e?.code === 'TRANSACTION_REFERENCE_IN_USE' ? { code: e.code, ...(e.existing ? { existing: e.existing } : {}) } : {}), ...(e?.code === 'PRICE_CHANGED' ? { price: e.price } : {}) }
       : { error: 'Internal server error' });
   }
+}
+
+async function recordSubscriberPayment(req, res) {
+  const out = await recordPayment(req);
+  return res.status(out.status).json(out.body);
 }
 
 router.post('/api/admin/subscriber-payments', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), recordSubscriberPayment);
@@ -1508,4 +1516,5 @@ router.post('/api/admin/subscriber-requests/:id/reject', requireAuth, requireAdm
 
 // The same recording path, for a correction that is a different payment (lib/paymentCorrections.js).
 router.recordSubscriberPayment = recordSubscriberPayment;
+router.recordPayment = recordPayment;
 module.exports = router;

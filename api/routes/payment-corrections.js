@@ -180,13 +180,8 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, askedO
       ...(certificateId ? { certId: certificateId } : {}),
       itemTitle: pay.item_title || undefined,
     };
-    const captured = { statusCode: 200, body: null };
-    const fakeRes = {
-      status(code) { captured.statusCode = code; return this; },
-      json(payload) { captured.body = payload; return this; },
-      set() { return this; },
-    };
-    const recorder = require('./subscriber-payments').recordSubscriberPayment;
+    // Recorded the way every payment is (routes/subscriber-payments.js recordPayment answers { status, body }, A2).
+    const { recordPayment } = require('./subscriber-payments');
     // Inherits the request (auth, tenant, staff, req.get) with the corrected payment as its body.
     const asRecording = Object.create(req);
     asRecording.body = { subscriber_id: pay.subscriber_id, payment };
@@ -226,12 +221,12 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, askedO
         await conn.query('UPDATE payments SET transaction_id=? WHERE id=? AND tenant_id=?', [pay.transaction_id, newId, req.tenantId]);
       }
     };
-    await recorder(asRecording, fakeRes);
-    if (captured.statusCode >= 400 || !captured.body) {
-      return res.status(captured.statusCode || 500).json(captured.body || { error: 'تعذر تسجيل الدفعة المصححة' });
+    const recorded = await recordPayment(asRecording);
+    if (recorded.status >= 400 || !recorded.body) {
+      return res.status(recorded.status || 500).json(recorded.body || { error: 'تعذر تسجيل الدفعة المصححة' });
     }
-    const newId = captured.body.id || null;
-    res.json({ ok: true, mode: 'replaced', oldId: pay.id, newId, result: captured.body });
+    const newId = recorded.body.id || null;
+    res.json({ ok: true, mode: 'replaced', oldId: pay.id, newId, result: recorded.body });
   } catch (error) { fail(res, error, '[payments correct]'); }
 });
 

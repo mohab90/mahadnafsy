@@ -526,7 +526,7 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
 //
 // «لازم يكون في زر تحويل لاسترداد لو العميل مشكلته متحلتش وهنا بيتشال خالص بيروح قسم الاسترداد ولكن بيروح معاه كل
 // التفاصيل اللي حصلت قبل كدا في المشكلة». The refund request is opened by the same code and checks as any other
-// (routes/admin-utils.js createRefundByAdmin) — without the permission to decide refunds, since only a request is made
+// (routes/admin-utils.js openRefund) — without the permission to decide refunds, since only a request is made
 // and its approval stays with the refunds desk — then it takes the ticket's history with it, and the ticket is closed
 // and points at the refund. Nothing is deleted: the ticket sits in the archive, the refund shows where it came from.
 router.post('/api/admin/tickets/:id/convert-to-refund', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
@@ -545,20 +545,18 @@ router.post('/api/admin/tickets/:id/convert-to-refund', requireAuth, requireAdmi
 
     const body = req.body || {};
     const reason = cleanText(body.reason, 600) || cleanText(ticket.subject, 300) || 'مشكلة متحلتش';
-    const createRefund = require('./admin-utils').createRefundByAdmin;
-    const captured = { statusCode: 200, body: null };
-    const fakeRes = { status(code) { captured.statusCode = code; return this; }, json(payload) { captured.body = payload; return this; }, set() { return this; } };
+    const { openRefund } = require('./admin-utils');
     const asRefund = Object.create(req);
     asRefund.body = {
       subscriber_id: ticket.subscriber_id, payment_id: body.payment_id || null, course_item: body.course_item || null,
       amount: body.amount, currency: body.currency || 'EGP', refund_method: body.refund_method || null,
       reason: `من مشكلة #${ticket.ticket_code || ticket.id.slice(0, 8)}: ${reason}`,
     };
-    await createRefund(asRefund, fakeRes);
-    if (captured.statusCode >= 400 || !captured.body?.id) {
-      return res.status(captured.statusCode >= 400 ? captured.statusCode : 500).json(captured.body || { error: 'تعذر فتح طلب الاسترداد' });
+    const opened = await openRefund(asRefund);
+    if (opened.status >= 400 || !opened.body?.id) {
+      return res.status(opened.status >= 400 ? opened.status : 500).json(opened.body || { error: 'تعذر فتح طلب الاسترداد' });
     }
-    const refundId = captured.body.id;
+    const refundId = opened.body.id;
     const actor = await actorOf(req);
     const conn = await pool.getConnection();
     try {
