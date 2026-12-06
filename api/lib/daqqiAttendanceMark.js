@@ -71,15 +71,16 @@ async function markRoundAttendance(conn, { tenantId, roundId, subscriberId, sess
   // refused 1 later — so a late correction was impossible. The events are what
   // say which sessions were marked.
   //
-  // A client with no events at all predates them and keeps the old rule, so
-  // their carried-over count is not marked a second time.
+  // The count carried over from before the events — the count less the marked events — stands for the round's first lectures, and stays so after a first
+  // mark: the rule held only while a client had no event, so one carried at 3, marked at 4, then marked at 2 read 5 attendances of 5 lectures with 2 counted
+  // twice (6 Dec 2026 review, B6).
   const [[marked]] = await conn.query(
     `SELECT COUNT(*) AS total, COALESCE(SUM(session_number=?),0) AS this_session
        FROM daqqi_attendance_events WHERE tenant_id=? AND round_id=? AND subscriber_id=?`,
     [sessionNumber, tenantId, roundId, subscriberId]
   );
-  const alreadyMarked = Number(marked?.this_session) > 0
-    || (Number(marked?.total) === 0 && Number(attendee.attended_lectures || 0) >= sessionNumber);
+  const carried = Math.max(0, Number(attendee.attended_lectures || 0) - Number(marked?.total || 0));
+  const alreadyMarked = Number(marked?.this_session) > 0 || sessionNumber <= carried;
   if (alreadyMarked) throw refuse(`حضور العميل ده في المحاضرة ${sessionNumber} متسجل قبل كده`, 409, 'ATTENDANCE_ALREADY_MARKED');
   const eventId = uuidv4();
   await conn.query(
