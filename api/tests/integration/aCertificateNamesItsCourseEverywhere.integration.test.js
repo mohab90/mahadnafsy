@@ -92,3 +92,19 @@ test('the work on a certificate whose course its payment names is measured on th
   const move = await app.call('PATCH', '/api/admin/certificate-requests/cr-cn-p', { session: admin, body: { status: 'IN_PROGRESS' } });
   assert.notEqual(move.body?.code, 'COURSE_NOT_PAID_ENOUGH', move.text);
 });
+
+// 6 Dec 2026, R7: the owner filter listed «donia» and «donia hassan» — one person, the copy on some clients older than her name. It lists the staff list's name, once,
+// and that name finds every certificate of hers.
+test('the owner filter names each owner once, as the staff list does, and finds all their certificates', { skip }, async () => {
+  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, joined_at, is_active) VALUES ('st-cn-owner', ?, 'donia hassan', 'cn-owner@example.test', '', 'COLLECTION', CURDATE(), 1)", [T]);
+  await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, branch, branch_id, assigned_cs_id, assigned_cs_name) VALUES ('sub-cn-2', ?, 'عميلة تانية', '01066644002', 'ONLINE_EGYPT', 'branch-online-egypt', 'st-cn-owner', 'donia')", [T]);
+  await pool.query("UPDATE subscribers SET assigned_cs_id='st-cn-owner', assigned_cs_name='donia hassan' WHERE id=?", [SUB]);
+  await pool.query(`INSERT INTO certificate_requests (id, certificate_code, subscriber_id, course_id, type, status, price, paid_amount, currency, tenant_id, requested_at)
+    VALUES ('cr-cn-2', 'CODE-cr-cn-2', 'sub-cn-2', 'co-cn', 'AIN_SHAMS', 'PRICED', 800, 0, 'EGP', ?, NOW())`, [T]);
+  const all = await app.call('GET', '/api/admin/certificate-requests?page=1', { session: admin });
+  assert.equal(all.status, 200, all.text);
+  assert.deepEqual(all.body.paging?.owners ?? all.body.owners, ['donia hassan'], 'one person, one name');
+  const hers = await app.call('GET', `/api/admin/certificate-requests?page=1&owner=${encodeURIComponent('donia hassan')}`, { session: admin });
+  const rows = hers.body.rows || hers.body.requests || hers.body;
+  assert.ok(rows.some(row => row.id === 'cr-cn-2') && rows.some(row => row.id === 'cr-cn-c'), 'both clients\' certificates, whatever their copy says');
+});

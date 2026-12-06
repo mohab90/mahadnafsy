@@ -210,6 +210,10 @@ const sheetScope = tenantId => [tenantId, tenantId, tenantId, tenantId, tenantId
 const SHIPPING_KINDS = ['request', 'institute', 'extra', 'imported'];
 const likeOf = text => `%${text.replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
 
+// The client's owner as the staff list names them today; the copy on the client only when the account is gone. The copies drifted («donia» and «donia hassan»,
+// «habiba» and «habiba hamad»), so the owner filter listed one person twice and found half their certificates under each (6 Dec 2026, R7).
+const OWNER_NAME_SQL = `COALESCE((SELECT ow.name FROM staff ow WHERE ow.id = COALESCE(NULLIF(s.assigned_cs_id, ''), s.assigned_sales_id) AND ow.tenant_id = s.tenant_id LIMIT 1), s.assigned_cs_name, s.assigned_sales_name)`;
+
 router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
     const states = SHIPPING_STATES[String(req.query.state || 'shipped')] || SHIPPING_STATES.shipped;
@@ -452,7 +456,7 @@ function pagedCertificateSearch(query) {
   if (PAY_STATES.includes(String(query.payState || ''))) { where.push(`(${PAY_STATE_SQL}) = ?`); params.push(String(query.payState)); }
   const branch = String(query.branch || '').toUpperCase().replace(/[^A-Z_]/g, '');
   if (branch) { where.push('s.branch = ?'); params.push(branch); }
-  if (query.owner) { where.push("COALESCE(s.assigned_cs_name, s.assigned_sales_name) = ?"); params.push(String(query.owner).slice(0, 120)); }
+  if (query.owner) { where.push(`${OWNER_NAME_SQL} = ?`); params.push(String(query.owner).slice(0, 120)); }
   if (query.wanted === '1') where.push('cr.wanted_at IS NOT NULL');
   if (query.party) { where.push('(cr.collection_party LIKE ? OR cr.note LIKE ?)'); const like = `%${String(query.party).slice(0, 80)}%`; params.push(like, like); }
   return { where, params };
@@ -529,7 +533,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
       const [byType] = await pool.query(`SELECT cr.type, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id = ?${era.where.map(clause => ` AND ${clause}`).join('')} GROUP BY cr.type`, [req.tenantId, ...era.params]);
       const [byPayState] = await pool.query(
         `SELECT ${PAY_STATE_SQL} AS state, COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id = ? ${era.where.map(clause => `AND ${clause} `).join('')}AND cr.status IN ('PENDING','PRICED') GROUP BY state`, [req.tenantId, ...era.params]);
-      const [owners] = await pool.query(`SELECT DISTINCT COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner ${joins} WHERE ${scope.join(' AND ')} LIMIT 200`, scopeParams);
+      const [owners] = await pool.query(`SELECT DISTINCT ${OWNER_NAME_SQL} AS owner ${joins} WHERE ${scope.join(' AND ')} LIMIT 200`, scopeParams);
       const [branches] = await pool.query(`SELECT DISTINCT s.branch AS branch ${joins} WHERE ${scope.join(' AND ')}`, scopeParams);
       const [otherEra] = req.query.era === 'old' || req.query.era === 'new'
         ? await pool.query(`SELECT COUNT(*) AS n FROM certificate_requests cr WHERE cr.tenant_id=? AND cr.requested_at ${req.query.era === 'old' ? '>=' : '<'} ?`, [req.tenantId, OLD_CERTIFICATES_BEFORE])
@@ -558,7 +562,7 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
                          WHERE cc.tenant_id=cr.tenant_id AND cc.subscriber_id=cr.subscriber_id AND cc.course_id=cr.course_id),
                        (SELECT MAX(e.completed_at) FROM enrollments e
                          WHERE e.tenant_id=cr.tenant_id AND e.subscriber_id=cr.subscriber_id AND e.course_id=cr.course_id)) AS suggested_end,
-              COALESCE(s.assigned_cs_name, s.assigned_sales_name) AS owner_name,
+              ${OWNER_NAME_SQL} AS owner_name,
               -- The course this certificate is for (lib/certificateData.js, the one reading of it).
               ${ITEM_NAME_SQL} AS course_title,
               ${ITEM_ID_SQL} AS item_id,
