@@ -32,6 +32,8 @@ function install({ answer } = {}) {
     // … the row tied to a sign-in that no longer exists, and the row tied on the way: part of the same lookup, not the route's work.
     if (/FROM staff s LEFT JOIN users u ON u\.id = s\.user_id/.test(text)) return [[]];
     if (/^UPDATE staff SET user_id = \?/.test(text)) return [{ affectedRows: 1 }];
+    // … and whether that sign-in's address is proven before a row is claimed by it (S1/S5/S6, 7 Dec 2026).
+    if (/^SELECT email_unverified FROM users WHERE id = \? AND tenant_id = \?/.test(text)) return [[{ email_unverified: 0 }]];
     calls.push({ sql: text, params });
     const rows = await state.answer(text, params);
     if (rows === undefined) return /^\(?\s*SELECT/i.test(text) ? [[]] : [{ affectedRows: 1, insertId: 0 }];

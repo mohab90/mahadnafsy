@@ -13,6 +13,7 @@ const {
 } = require('./_shared');
 const { hashToken } = require('../../lib/paymentConfirmedWhatsApp');
 const { staffOwnsEmail, STAFF_EMAIL_REFUSAL } = require('../../lib/staffEmailGuard');
+const { issueEmailVerification } = require('../../lib/emailVerification');
 const { findAccountByPhone } = require('../../lib/whatsappOtp');
 const { toIdentity, toDialable } = require('../../lib/phoneNumber');
 const activationCode = require('../../lib/activationCode');
@@ -111,7 +112,8 @@ async function openAccount(conn, tenantId, link, { email, password }) {
   const userId = uuidv4();
   const name = String(link.name || '').trim() || 'عميل';
   await conn.query(
-    'INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active, phone_verified_at) VALUES (?,?,?,?,?,?,?,1,?)',
+    // The number is proven by the code; the email is a claim until its owner proves it (lib/emailVerification.js) — never a way in, nor a password reset's address, before.
+    'INSERT INTO users (id, tenant_id, email, email_unverified, phone, password_hash, name, role, is_active, phone_verified_at) VALUES (?,?,?,1,?,?,?,?,1,?)',
     [userId, tenantId, email, phone, await bcrypt.hash(password, 12), name, 'user', phone ? new Date() : null]);
   // Tied to the client record, so /api/me/* finds their courses and payments straight away; the email they chose becomes the record's when it had none.
   await conn.query("UPDATE subscribers SET firebase_uid=?, email=COALESCE(NULLIF(email, ''), ?) WHERE id=? AND tenant_id=?", [userId, email, link.subscriber_id, tenantId]);
@@ -131,7 +133,8 @@ async function signInAndAnswer(req, res, { userId, email, name, landing }) {
     logger.warn('[activation] signed up but not signed in', error.message);
     return res.json({ ok: true, signedIn: false, name, landing });
   }
-  return res.json({ ok: true, signedIn: true, name, landing });
+  return res.json({ ok: true, signedIn: true, name, landing, emailVerificationPending: true,
+    notice: 'بعتنالك رسالة تأكيد على إيميلك. لحد ما تأكده ادخل برقم الموبايل اللي جالك عليه الكود.' });
 }
 
 /**
@@ -167,6 +170,8 @@ async function activate(req, res, pick) {
     logger.error('[activation] failed', error.message);
     return res.status(500).json({ error: 'تعذّر فتح الحساب — جرّب تاني' });
   } finally { conn.release(); }
+  issueEmailVerification(pool, { tenantId, userId: opened.userId, email: form.email, name: opened.name })
+    .catch(error => logger.warn('[activation] verification email not sent', error.message));
   return signInAndAnswer(req, res, { ...opened, email: form.email });
 }
 

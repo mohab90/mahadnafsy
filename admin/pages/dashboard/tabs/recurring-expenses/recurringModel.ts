@@ -8,6 +8,8 @@ export interface RecurringItem {
 }
 
 export const FREQ_LABELS: Record<Frequency, string> = { weekly: 'أسبوعي', monthly: 'شهري', quarterly: 'ربع سنوي', yearly: 'سنوي' };
+/** The cadences a new or edited one may take: the server runs these (api/lib/recurringExpenseRun.js); a weekly one is only read, from before 7 Dec 2026. */
+export const OFFERED_FREQUENCIES: Frequency[] = ['monthly', 'quarterly', 'yearly'];
 /** How many times a year each frequency charges. */
 export const FREQ_MULTIPLIER: Record<Frequency, number> = { weekly: 52, monthly: 12, quarterly: 4, yearly: 1 };
 export const CATEGORY_LABELS: Record<string, string> = {

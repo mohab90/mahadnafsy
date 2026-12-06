@@ -36,6 +36,7 @@ const { queuePaymentReceipt } = require('../lib/paymentReceipt');
 const { isRealPhone } = require('../lib/phoneNumber');
 const { recordPaymentCompensation } = require('../lib/paymentCompensation');
 const { cleanReference, assertReferenceFree } = require('../lib/transactionReference');
+const { assertRegisteredBox } = require('../lib/boxCatalog');
 
 async function requireScopedSubscriber(req, subscriberId, db = pool) {
   const [[subscriber]] = await db.query(
@@ -197,6 +198,9 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
     // taken: no instalment is refused for being above it.
     // The operation number is written once, however it is typed (lib/transactionReference.js).
     await assertReferenceFree(conn, { tenantId: req.tenantId, reference });
+    // A registered box in the plan's currency, as every other payment (7 Dec 2026 review, B6: «فودافون كاش » with a space was a box of its own,
+    // and the real box read less than it held).
+    await assertRegisteredBox(conn, req.tenantId, method, plan.currency || 'EGP');
 
     const payId = `inst-${uuidv4()}`;
     let update;
@@ -248,8 +252,8 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
       `INSERT INTO payments
          (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
           transaction_id, is_installment, course_expected, note, date, status, source, item_title, branch, branch_id,
-          tenant_id, staff_name, created_at, receipt_no)
-       VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,'paid','installment',?,?,?,?,?,NOW(),?)`,
+          tenant_id, staff_id, staff_name, created_at, receipt_no)
+       VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,'paid','installment',?,?,?,?,?,?,NOW(),?)`,
       [payId, plan.subscriber_id, plan.course_id || null, plan.bundle_id || null, paidAmount, plan.currency || 'EGP',
        payType, method, reference,
        // The course's agreed price (the plan's total when none is on file),
@@ -266,7 +270,8 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
        courseExpected, `${update.partial ? `جزء من القسط (الباقي ${update.remaining}) — ` : ''}قسط رقم ${index + 1} من ${update.installmentAmounts.length} — خطة ${plan.title || planId}`,
        effectiveDate,
        plan.title || null, branch, plan.branch_id || branchIdForBranch(branch),
-       req.tenantId, req.user?.email || req.staffRecord?.name || 'system', receiptNo]
+       // Whoever took it, as recordPayment and the waiting path write it (7 Dec 2026 review, B7: with no staff_id it counted in no target and no report).
+       req.tenantId, req.staffRecord?.id || null, req.user?.email || req.staffRecord?.name || 'system', receiptNo]
     );
     await stampPaymentNumber(conn, { tenantId: req.tenantId, paymentId: payId, amount: paidAmount });
     const journalId = await postPaymentJournal({

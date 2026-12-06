@@ -133,4 +133,22 @@ function heldByTarget({ existingStaff = null, role = null, tenantId } = {}) {
   return [...held];
 }
 
-module.exports = { ALL_PERMISSIONS, assertGrantable, heldByTarget, readRequestedPermissions };
+/**
+ * A job that corrects payments or approves refunds — admin, manager, accountant (lib/paymentCorrections.js CORRECTING_ROLES), and every role whose
+ * defaults carry approve_refunds (the branch and online managers) — is the owner's to give, change or take away. manage_staff is the right to
+ * onboard staff, not to mint money powers: HR made an accountant's login with a password of its own, or moved a colleague to accountant, and the
+ * new role's defaults counted as already held (7 Dec 2026 review, S2).
+ */
+function roleIsOwnersToGive(role, tenantId) {
+  const key = String(role || '').toLowerCase();
+  if (['admin', 'manager', 'accountant'].includes(key)) return true;
+  const defaults = getEffectiveRoleDefaults(key, tenantId);
+  return defaults === '*' || (Array.isArray(defaults) && defaults.includes('approve_refunds'));
+}
+
+const MONEY_ROLE_REFUSAL = Object.freeze({
+  error: 'الوظيفة دي فيها صلاحيات فلوس (تصحيح دفعات أو اعتماد استرداد) — إعطاؤها أو تغييرها لصاحب المعهد بس.',
+  code: 'MONEY_ROLE_OWNER_ONLY',
+});
+
+module.exports = { ALL_PERMISSIONS, assertGrantable, heldByTarget, readRequestedPermissions, roleIsOwnersToGive, MONEY_ROLE_REFUSAL };

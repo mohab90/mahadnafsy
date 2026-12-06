@@ -269,12 +269,13 @@ async function finance(tenantId, r, branches) {
   const [curFrom, curTo] = bounds(r.from, r.to);
   const { canonicalChannel } = require('./paymentChannels');
   const { listBoxes, totalOf } = require('./boxBalances');
-  const [[byMethod], [byType], [[waiting]], [[refunds]], [[unposted]], listed] = await Promise.all([
+  const [[byMethod], [byType], [[waiting]], [refundsByCurrency], [[unposted]], listed] = await Promise.all([
     pool.query(`SELECT p.payment_method AS method, SUM(${paymentEgpSql('p')}) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY p.payment_method`, [tenantId, curFrom, curTo, ...pay.params]),
     pool.query(`SELECT COALESCE(p.payment_type, 'OTHER') AS type, SUM(${paymentEgpSql('p')}) AS egp, COUNT(*) AS n FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql} GROUP BY 1 ORDER BY egp DESC`, [tenantId, curFrom, curTo, ...pay.params]),
     // A desk payment waiting, as every board counts it (lib/waitingReview.js).
     pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp FROM payments p WHERE p.tenant_id = ? AND ${WAITING_PAYMENT_SQL('p')}${pay.sql}`, [tenantId, ...pay.params]),
-    pool.query("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS egp FROM refund_requests WHERE tenant_id = ? AND status = 'PENDING' AND deleted_at IS NULL", [tenantId]),
+    // Each currency on its own and then in pounds: 500 dollars waiting read as 500 pounds (7 Dec 2026 review, L5).
+    pool.query("SELECT UPPER(COALESCE(NULLIF(currency, ''), 'EGP')) AS currency, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount FROM refund_requests WHERE tenant_id = ? AND status = 'PENDING' AND deleted_at IS NULL GROUP BY 1", [tenantId]),
     pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS egp FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?${pay.sql}
         AND NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.tenant_id = p.tenant_id AND je.ref_type = 'payment' AND je.ref_id = p.id)`, [tenantId, curFrom, curTo, ...pay.params]),
     branches ? null : listBoxes(pool, { tenantId }),
@@ -282,6 +283,12 @@ async function finance(tenantId, r, branches) {
   // «نقدية وبنوك» (1100) in the chart of accounts, beside the boxes: the two disagreed on the live board, 661,994 against 2,160,701, with nothing on the screen saying
   // why (6 Dec 2026 report, L15). The ledger counts every entry posted to cash since the first; the boxes, what was placed in a box since they opened.
   const ledgerCash = listed ? round(num((await pool.query("SELECT COALESCE(SUM(jel.debit - jel.credit), 0) AS egp FROM journal_entries je JOIN journal_entry_lines jel ON jel.entry_id = je.id AND jel.account_code = '1100' WHERE je.tenant_id = ?", [tenantId]))[0]?.[0]?.egp)) : null;
+  const { toEgp } = require('./finance');
+  const refunds = { n: 0, egp: 0 };
+  for (const row of refundsByCurrency) {
+    refunds.n += num(row.n);
+    refunds.egp += row.currency === 'EGP' ? num(row.amount) : num(await toEgp(num(row.amount), row.currency, tenantId).catch(() => 0));
+  }
   const channels = new Map();
   for (const row of byMethod) {
     const label = canonicalChannel(row.method) || 'غير محدد';

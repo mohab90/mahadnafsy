@@ -20,6 +20,13 @@ function getTrustedTenantId(req, signedTenantId = req.user?.tenant_id) {
   return requestTenantId || userTenantId;
 }
 
+// A row is claimed by its email only for a sign-in whose address is proven. An address typed on a sign-up or activation page is a claim, not
+// the employee: a client who typed an employee's address would have become them (7 Dec 2026 review, S1/S5/S6).
+async function emailProven(query, tenantId, uid) {
+  const [[account]] = await query('SELECT email_unverified FROM users WHERE id = ? AND tenant_id = ? LIMIT 1', [uid, tenantId]);
+  return Boolean(account) && Number(account.email_unverified) !== 1;
+}
+
 async function findActiveStaff(req, email, { includePermissions = false, query } = {}) {
   if (typeof query !== 'function') throw new TypeError('findActiveStaff requires a query function');
   const tenantId = getTrustedTenantId(req);
@@ -53,7 +60,7 @@ async function findActiveStaff(req, email, { includePermissions = false, query }
       [tenantId, String(email).toLowerCase().trim()],
     );
   // A row tied to a sign-in that no longer exists is no one's: it answers for its email again, and is tied to this sign-in.
-  if (!staff && uid) {
+  if (!staff && uid && await emailProven(query, tenantId, uid)) {
     const [[orphan]] = await query(
       `SELECT ${fields.split(', ').map(column => `s.${column}`).join(', ')}, s.user_id FROM staff s
          LEFT JOIN users u ON u.id = s.user_id AND u.tenant_id = s.tenant_id
@@ -69,6 +76,7 @@ async function findActiveStaff(req, email, { includePermissions = false, query }
     }
   }
   if (staff && uid && !staff.user_id) {
+    if (!await emailProven(query, tenantId, uid)) return null;
     await query('UPDATE staff SET user_id = ? WHERE id = ? AND tenant_id = ? AND user_id IS NULL', [uid, staff.id, tenantId]).catch(() => {});
     staff.user_id = uid;
   }

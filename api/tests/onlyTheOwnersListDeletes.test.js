@@ -143,6 +143,7 @@ function fakeDb({ staff, saved = null, callerRole = 'manager' }) {
       if (/FROM site_config/.test(sql)) return [[]];
       // lib/authTenant.js: tying a row to its sign-in, and the rows tied to a sign-in that no longer exists (none here).
       if (/^UPDATE staff SET user_id/.test(sql) || /LEFT JOIN users/.test(sql)) return [[]];
+      if (/SELECT email_unverified FROM users/.test(sql)) return [[{ email_unverified: 0 }]];
       if (/LOWER\(TRIM\(email\)\)/.test(sql)) {
         const row = staff.find(item => item.email === params[params.length - 1]);
         return [[row ? { id: row.id, role: callerRole, tenant_id: params[0] } : undefined]];

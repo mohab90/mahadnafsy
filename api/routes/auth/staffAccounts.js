@@ -13,6 +13,8 @@ const {
   uuidv4,
   assertGrantable,
   heldByTarget,
+  roleIsOwnersToGive,
+  MONEY_ROLE_REFUSAL,
   generateTemporaryPassword,
   pool,
   queuePaymentReceipt,
@@ -83,6 +85,8 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
       code: 'OWNER_REQUIRED_FOR_PRIVILEGED_ROLE',
     });
   }
+  // A job with money powers, with a password the creator picked, is a way to correct payments as somebody else (7 Dec 2026 review, S2).
+  if ((!req.isSuperAdmin || !holdsOwnerPowers(req)) && roleIsOwnersToGive(requestedRole, req.tenantId)) return res.status(403).json(MONEY_ROLE_REFUSAL);
 
   const conn = await pool.getConnection();
   let transactionStarted = false;
@@ -108,9 +112,15 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
     // guard above only stopped *creating* an admin; it never looked at whose
     // account the email already opened.
     const [[staffByEmail]] = await conn.execute(
-      'SELECT id, role, branch_id FROM staff WHERE tenant_id=? AND LOWER(TRIM(email))=? AND deleted_at IS NULL LIMIT 1',
+      'SELECT id, role, branch_id, is_active FROM staff WHERE tenant_id=? AND LOWER(TRIM(email))=? AND deleted_at IS NULL LIMIT 1',
       [tenantId, normalizedEmail]);
     if (!req.isSuperAdmin) {
+      // This route switches the row on (is_active=1): an employee whose service ended comes back through the administration, not through a new
+      // login (7 Dec 2026 review, S8).
+      if (staffByEmail && !Number(staffByEmail.is_active)) {
+        return refuse(409, { error: 'الموظف ده خدمته منتهية — رجوعه بيتعمل من الإدارة', code: 'USE_OFFBOARDING_WORKFLOW' });
+      }
+      if (staffByEmail && roleIsOwnersToGive(staffByEmail.role, tenantId)) return refuse(403, MONEY_ROLE_REFUSAL);
       const ownerEmail = ADMIN_EMAILS.some(e => String(e).toLowerCase() === normalizedEmail);
       const privilegedStaff = staffByEmail && ['admin', 'manager'].includes(String(staffByEmail.role || '').toLowerCase());
       if (ownerEmail || privilegedStaff) {
@@ -154,7 +164,7 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
     let existingStaff = null;
     if (staffId) {
       const [[row]] = await conn.execute(
-        'SELECT id, tenant_id, role, email, permissions_json FROM staff WHERE id=? LIMIT 1', [staffId]);
+        'SELECT id, tenant_id, role, email, permissions_json, is_active FROM staff WHERE id=? LIMIT 1', [staffId]);
       if (row && row.tenant_id !== tenantId) {
         return refuse(403, { error: 'Staff id belongs to another tenant', code: 'STAFF_TENANT_MISMATCH' });
       }
@@ -169,6 +179,8 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
             code: 'OWNER_REQUIRED_FOR_PRIVILEGED_ACCOUNT',
           });
         }
+        if (roleIsOwnersToGive(row.role, tenantId)) return refuse(403, MONEY_ROLE_REFUSAL);
+        if (!Number(row.is_active)) return refuse(409, { error: 'الموظف ده خدمته منتهية — رجوعه بيتعمل من الإدارة', code: 'USE_OFFBOARDING_WORKFLOW' });
         const rowEmail = String(row.email || '').trim().toLowerCase();
         if (rowEmail && rowEmail !== normalizedEmail) {
           return refuse(409, {
@@ -228,12 +240,12 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
     const numberOrNull = value => value === undefined || value === null || value === '' ? null : Number(value);
     await conn.execute(
       `INSERT INTO staff
-         (id, tenant_id, branch_id, firebase_uid, name, email, phone, role, image,
+         (id, tenant_id, branch_id, firebase_uid, user_id, name, email, phone, role, image,
           specialization, joined_at, is_active, notes, commission_rate, permissions_json,
           monthly_target, monthly_target_type, monthly_leads_target, monthly_bonus)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE
-         branch_id=VALUES(branch_id), firebase_uid=VALUES(firebase_uid), name=VALUES(name),
+         branch_id=VALUES(branch_id), firebase_uid=VALUES(firebase_uid), user_id=VALUES(user_id), name=VALUES(name),
          email=VALUES(email), phone=VALUES(phone), role=VALUES(role), image=VALUES(image),
          specialization=VALUES(specialization), joined_at=VALUES(joined_at), is_active=1,
          notes=VALUES(notes), commission_rate=VALUES(commission_rate),
@@ -241,7 +253,8 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
          monthly_target_type=VALUES(monthly_target_type),
          monthly_leads_target=VALUES(monthly_leads_target), monthly_bonus=VALUES(monthly_bonus)`,
       [
-        id, tenantId, branchId, uid, name.trim(),
+        // The row is tied to this login by id (A5): never again by whoever signs in first with its address.
+        id, tenantId, branchId, uid, uid, name.trim(),
         email.toLowerCase().trim(), phone || '', dbRole, req.body.image || null,
         req.body.specialization || null, joinedAt, 1, req.body.notes || null,
         numberOrNull(req.body.commissionRate ?? req.body.commission_rate), permissionsJson,

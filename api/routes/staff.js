@@ -27,7 +27,7 @@ const { requireTenantQuota } = require('../middleware/tenantQuota');
 const { mapTherapist } = require('../lib/mappers');
 const { consultationClock } = require('../lib/consultationRequests');
 const { onConsultationCompleted } = require('../lib/consultationCompletion');
-const { assertGrantable, heldByTarget, readRequestedPermissions } = require('../lib/permissionGrant');
+const { assertGrantable, heldByTarget, readRequestedPermissions, roleIsOwnersToGive, MONEY_ROLE_REFUSAL } = require('../lib/permissionGrant');
 const { branchIdForBranch } = require('../lib/branches');
 
 /**
@@ -199,7 +199,7 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
     // rejected by DATETIME columns, which 500'd staff creation when no date was supplied.
     const joinedAt = String(s.joinedAt || s.joined_at || new Date().toISOString()).slice(0, 19).replace('T', ' ');
     const commissionRate = s.commissionRate || s.commission_rate || null;
-    const isActive = s.is_active !== undefined ? s.is_active : (s.status === 'inactive' ? 0 : 1);
+    let isActive = s.is_active !== undefined ? s.is_active : (s.status === 'inactive' ? 0 : 1);
     // …and may not hand out a permission they were never given. This used
     // to test `Array.isArray(s.permissions)` while storing `s.permissions_json`,
     // so sending the list as a JSON string walked straight past it.
@@ -239,6 +239,24 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
       return res.status(403).json({
         error: 'تعديل حساب مدير يحتاج صلاحية المالك',
         code: 'OWNER_REQUIRED_FOR_PRIVILEGED_ACCOUNT',
+      });
+    }
+    // A job with money powers is the owner's to give, and so is the row of whoever holds one (7 Dec 2026 review, S2). The screen re-sends the
+    // whole record, so the role guard looks at a role that changes; editing yourself is the self-edit rules' below.
+    const ownerGives = req.isSuperAdmin && holdsOwnerPowers(req);
+    if (!ownerGives) {
+      const roleChanges = !existingStaff || role !== String(existingStaff.role || 'other').toUpperCase();
+      const givesMoneyRole = roleChanges && roleIsOwnersToGive(role, req.tenantId);
+      const touchesMoneyRow = existingStaff && existingStaff.id !== req.staffRecord?.id && roleIsOwnersToGive(existingStaff.role, req.tenantId);
+      if (givesMoneyRole || touchesMoneyRow) return res.status(403).json(MONEY_ROLE_REFUSAL);
+    }
+    // An account is switched on or off by the end-of-service workflow, or by the administration: saving the record «active» brought back an
+    // employee whose service had ended, with their leads routing and a full month's pay (7 Dec 2026 review, S8 — the HR screen already refused it).
+    // A record that does not say leaves the row as it is, never «active» by default.
+    if (existingStaff && s.is_active === undefined && s.status === undefined) isActive = existingStaff.is_active;
+    if (existingStaff && !req.isSuperAdmin && Number(isActive ? 1 : 0) !== Number(existingStaff.is_active ? 1 : 0)) {
+      return res.status(409).json({
+        error: 'تشغيل أو إيقاف حساب موظف بيتعمل من «إنهاء الخدمة» أو من الإدارة', code: 'USE_OFFBOARDING_WORKFLOW',
       });
     }
     // Nobody sets their own pay.

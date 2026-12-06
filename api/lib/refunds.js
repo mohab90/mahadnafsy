@@ -41,7 +41,16 @@ async function insertRefundRow(conn, {
   const refundId = uuidv4();
   // The rep who booked the money carries its refund (24 Nov 2026, the owner: «يتخصم من تارجت السيلز»): every rep figure sums payments by staff_id and date
   // (lib/staffTargetBoard.js, lib/monthlyBonuses.js, the HR reports), so the refund comes off their sales in the month it is paid out — and in pounds, like the sale.
-  const egp = await toEgp(amount, currency || 'EGP', tenantId).catch(() => null);
+  // Out of a payment in riyals or dollars, the refund is that payment's own pounds, in proportion — never today's rate: a full refund of 1,000 riyals
+  // booked at 13,000 and refunded at 13,500 read as a 500 loss on money that all went back (7 Dec 2026 review, L2).
+  const [[source]] = sourcePaymentId && String(currency || 'EGP').toUpperCase() !== 'EGP'
+    ? await conn.query('SELECT amount, amount_egp, currency FROM payments WHERE id=? AND tenant_id=? LIMIT 1', [sourcePaymentId, tenantId])
+    : [[null]];
+  const sameMoney = source && String(source.currency || 'EGP').toUpperCase() === String(currency || 'EGP').toUpperCase()
+    && Number(source.amount) > 0 && Number(source.amount_egp) > 0;
+  const egp = sameMoney
+    ? Math.round((Number(amount) / Number(source.amount)) * Number(source.amount_egp) * 100) / 100
+    : await toEgp(amount, currency || 'EGP', tenantId).catch(() => null);
   await conn.query(
     `INSERT INTO payments
        (id, tenant_id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type,

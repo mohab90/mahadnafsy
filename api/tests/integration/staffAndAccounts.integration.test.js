@@ -209,3 +209,42 @@ test('HR opens a login for a new employee, but does not set a password on one th
   });
   assert.equal(byOwner.status, 200, byOwner.text);
 });
+
+// 7 Dec 2026 review, S2/S8/A5: a job with money powers is the owner's to give — not a new accountant's login with a password HR picked, not a
+// colleague moved to accountant; an employee whose service ended is not switched back on by saving the record; a login made here is tied to its row.
+test('a job with money powers is the owner\'s to give, and an ended employee comes back only through the administration', { skip }, async () => {
+  const minted = await app.call('POST', '/api/admin/staff-account', {
+    session: hr, body: { email: 'new.accountant@example.test', password: 'hr-picked-pass-1', name: 'محاسب', role: 'ACCOUNTANT' },
+  });
+  assert.equal(minted.status, 403, minted.text);
+  assert.equal(minted.body.code, 'MONEY_ROLE_OWNER_ONLY');
+  assert.equal(await one("SELECT id FROM users WHERE tenant_id=? AND email='new.accountant@example.test'", [T]), undefined);
+  for (const role of ['ACCOUNTANT', 'ONLINE_MANAGER', 'DAQQI_MANAGER', 'SALES_COLLECTION_MANAGER']) {
+    const moved = await createStaff(hr, { id: 'st-sa-new-sales', name: 'مندوبة', email: 'new.sales@example.test', role });
+    assert.equal(moved.status, 403, `${role}: ${moved.text}`);
+  }
+  assert.equal((await one("SELECT role FROM staff WHERE id='st-sa-new-sales'")).role, 'SALES');
+  const byOwner = await createStaff(admin, { id: 'st-sa-new-acc', name: 'محاسبة', email: 'owner.accountant@example.test', role: 'ACCOUNTANT' });
+  assert.equal(byOwner.status, 200, byOwner.text);
+  const touch = await createStaff(hr, { id: 'st-sa-new-acc', name: 'محاسبة - اسم جديد', email: 'owner.accountant@example.test', role: 'ACCOUNTANT', permissions: ['view_financial'] });
+  assert.equal(touch.status, 403, touch.text);
+
+  await pool.query("UPDATE staff SET is_active=0 WHERE id='st-sa-new-sales'");
+  const back = await createStaff(hr, { id: 'st-sa-new-sales', name: 'مندوبة', email: 'new.sales@example.test', role: 'SALES', is_active: 1 });
+  assert.equal(back.status, 409, back.text);
+  assert.equal(back.body.code, 'USE_OFFBOARDING_WORKFLOW');
+  const silent = await createStaff(hr, { id: 'st-sa-new-sales', name: 'مندوبة - تعديل', email: 'new.sales@example.test', role: 'SALES' });
+  assert.equal(silent.status, 200, `a record that does not say keeps the row as it is: ${silent.text}`);
+  const login = await app.call('POST', '/api/admin/staff-account', {
+    session: hr, body: { email: 'new.sales@example.test', password: 'first-password-2', name: 'مندوبة', role: 'SALES', staffId: 'st-sa-new-sales' },
+  });
+  assert.equal(login.status, 409, login.text);
+  assert.equal((await one("SELECT is_active FROM staff WHERE id='st-sa-new-sales'")).is_active, 0);
+
+  const fresh = await app.call('POST', '/api/admin/staff-account', {
+    session: hr, body: { email: 'tied.sales@example.test', password: 'first-password-3', name: 'مندوب جديد', role: 'SALES' },
+  });
+  assert.equal(fresh.status, 200, fresh.text);
+  const row = await one("SELECT s.user_id, u.id AS uid FROM staff s JOIN users u ON u.tenant_id=s.tenant_id AND u.email=s.email WHERE s.tenant_id=? AND s.email='tied.sales@example.test'", [T]);
+  assert.equal(row.user_id, row.uid, 'the row is tied to its login when it is made');
+});

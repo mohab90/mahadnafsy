@@ -5,7 +5,7 @@ import PayFromBoxSelect from './hr-sections/PayFromBoxSelect';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { cairoDateOnly } from '../../../../shared/cairoDate';
 import {
-  addRequest, byCategory, CATEGORIES, CATEGORY_LABELS, CAT_COLORS, filterItems, FREQ_LABELS, FREQ_MULTIPLIER, money, recurringStats, type Draft, type Frequency, type RecurringItem,
+  addRequest, byCategory, CATEGORIES, CATEGORY_LABELS, CAT_COLORS, filterItems, FREQ_LABELS, FREQ_MULTIPLIER, OFFERED_FREQUENCIES, money, recurringStats, type Draft, type Frequency, type RecurringItem,
 } from './recurring-expenses/recurringModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -110,7 +110,7 @@ const RecurringExpensesTab: React.FC<Props> = ({ notify }) => {
       </div>
 
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-blue-700 text-xs">
-        <strong>ملاحظة:</strong> البنود ذات التكرار "شهري" فقط تُنشئ مصروفًا حقيقيًا تلقائيًا كل شهر (في اليوم المحدد)، برقم صرف ومن الخزنة اللي تختارها. البند اللي مالوش خزنة أو خزنته رصيدها مش مكفّي مش بيتسجل، وبيوصلك إشعار تسجله بإيدك. البنود الأسبوعية/ربع السنوية/السنوية للمتابعة والتخطيط فقط حاليًا.
+        <strong>ملاحظة:</strong> كل بند بيتسجل مصروف حقيقي تلقائي في اليوم المحدد — الشهري كل شهر، وربع السنوي كل 3 شهور، والسنوي كل سنة (من الشهر اللي اتعمل فيه) — برقم صرف ومن الخزنة اللي تختارها. لو اليوم فات من غير ما يتسجل (السيرفر كان واقف مثلاً) بيتسجل في أول تشغيل بعده. البند اللي مالوش خزنة، أو خزنته اتشالت، أو رصيدها مش مكفّي مش بيتسجل، وبيوصلك إشعار تسجله بإيدك.
       </div>
 
       {/* Add form */}
@@ -128,7 +128,7 @@ const RecurringExpensesTab: React.FC<Props> = ({ notify }) => {
             </select>
             <select value={draft.frequency || 'monthly'} onChange={e => setDraft(p => ({ ...p, frequency: e.target.value as Frequency }))}
               className="border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none">
-              {Object.entries(FREQ_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              {OFFERED_FREQUENCIES.map(k => <option key={k} value={k}>{FREQ_LABELS[k]}</option>)}
             </select>
             <input type="number" min={1} max={28} value={draft.day_of_month ?? 1} onChange={e => setDraft(p => ({ ...p, day_of_month: Math.min(28, Math.max(1, +e.target.value || 1)) }))}
               placeholder="يوم الاستحقاق (1-28)" title="يوم الاستحقاق من الشهر"
@@ -198,7 +198,7 @@ const RecurringExpensesTab: React.FC<Props> = ({ notify }) => {
                       </select>
                       <select value={draft.frequency ?? item.frequency} onChange={e => setDraft(p => ({ ...p, frequency: e.target.value as Frequency }))}
                         className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none">
-                        {Object.entries(FREQ_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                        {OFFERED_FREQUENCIES.map(k => <option key={k} value={k}>{FREQ_LABELS[k]}</option>)}
                       </select>
                       <input type="number" min={1} max={28} value={draft.day_of_month ?? item.day_of_month} onChange={e => setDraft(p => ({ ...p, day_of_month: Math.min(28, Math.max(1, +e.target.value || 1)) }))}
                         className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none" />

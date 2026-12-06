@@ -1,4 +1,5 @@
 'use strict';
+const { paymentEgpSql } = require('../../lib/paymentEgp');
 const logger = require('../../lib/logger');
 const { announceLiveStream, noticeOptions } = require('../../lib/liveStreams');
 const { onConsultationCompleted } = require('../../lib/consultationCompletion');
@@ -138,8 +139,9 @@ router.get('/api/admin/subscribers/archived', requireAuth, requireAdminOrStaff, 
               s.deleted_at, s.created_at,
               (SELECT a.actor FROM activity_logs a WHERE a.tenant_id=s.tenant_id AND a.entity='subscriber' AND a.entity_id=s.id AND a.action='archived'
                 ORDER BY a.at DESC LIMIT 1) AS archived_by,
-              (SELECT COALESCE(SUM(p.amount),0) FROM payments p
-                WHERE p.subscriber_id=s.id AND p.tenant_id=s.tenant_id AND p.deleted_at IS NULL) AS total_paid
+              -- In pounds, paid money only — refunds come off it, a payment still waiting is not paid (7 Dec 2026 review, L6).
+              (SELECT COALESCE(SUM(${paymentEgpSql('p')}),0) FROM payments p
+                WHERE p.subscriber_id=s.id AND p.tenant_id=s.tenant_id AND p.deleted_at IS NULL AND p.status IN ('paid','confirmed')) AS total_paid
          FROM subscribers s
         WHERE ${where}
         ORDER BY s.deleted_at DESC

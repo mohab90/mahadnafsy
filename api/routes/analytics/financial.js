@@ -115,7 +115,8 @@ router.post  ('/api/admin/recurring-expenses', requireAuth, requireAdminOrStaff,
     const amount = Number(amount_egp);
     const day = Number(day_of_month);
     const normalizedCategory = String(category || 'OTHER').toUpperCase();
-    const allowedFrequencies = new Set(['monthly', 'weekly', 'quarterly', 'yearly']);
+    // The cadences the run knows (lib/recurringExpenseRun.js dueDateOf); weekly was taken and never ran — and the table's ENUM cannot hold it (7 Dec 2026 review, B1).
+    const allowedFrequencies = new Set(['monthly', 'quarterly', 'yearly']);
     if (!String(title || '').trim()) return res.status(400).json({ error: 'title is required' });
     if (!Number.isFinite(amount) || amount <= 0 || amount > 10000000) {
       return res.status(400).json({ error: 'amount_egp must be a finite positive amount' });
@@ -179,7 +180,7 @@ router.put  ('/api/admin/recurring-expenses/:id', requireAuth, requireAdminOrSta
     if (amount != null && (!Number.isFinite(amount) || amount <= 0 || amount > 10000000)) {
       return res.status(400).json({ error: 'amount_egp must be a finite positive amount' });
     }
-    if (frequency != null && !['monthly', 'weekly', 'quarterly', 'yearly'].includes(String(frequency))) {
+    if (frequency != null && !['monthly', 'quarterly', 'yearly'].includes(String(frequency))) {
       return res.status(400).json({ error: 'Invalid frequency' });
     }
     if (day != null && (!Number.isInteger(day) || day < 1 || day > 28)) {

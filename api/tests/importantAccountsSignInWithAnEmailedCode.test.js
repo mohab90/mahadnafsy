@@ -21,7 +21,7 @@ const stub = (rel, exports) => {
   require.cache[file] = { id: file, filename: file, loaded: true, exports };
 };
 stub('../lib/db', {
-  pool: { async query(sql) { if (/FROM staff/.test(sql)) return [[staffRow]]; return [{ affectedRows: 1 }]; } },
+  pool: { async query(sql) { if (/FROM staff/.test(sql)) return [[staffRow]]; if (/SELECT email_unverified FROM users/.test(sql)) return [[{ email_unverified: 0 }]]; return [{ affectedRows: 1 }]; } },
 });
 stub('../lib/tenantSettings', {
   getTenantSetting: async () => storedPolicy,

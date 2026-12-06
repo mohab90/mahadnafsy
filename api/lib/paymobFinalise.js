@@ -1,4 +1,5 @@
 'use strict';
+const { optionalStep } = require('./optionalStep');
 // A Paymob payment that went through becomes a paid order: the payment row,
 // the entitlement, the journal, the receipt — once, however many times Paymob
 // calls. Reached from the callback and the webhook in routes/public-orders.js.
@@ -206,10 +207,11 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
       phone: order.customer_phone,
       fallbackBranch: normalizePaymentBranch(extra?.branch) || 'ONLINE_EGYPT',
     });
-    const [[leadBranchRow]] = await conn.query(
+    // The lead's branch is a hint; a failed read leaves it out — unless it ended the transaction (lib/optionalStep.js; 7 Dec 2026 review, B4).
+    const [[leadBranchRow]] = await optionalStep(conn.query(
       'SELECT l.branch FROM leads l JOIN subscribers s ON s.lead_id = l.id WHERE s.id = ? AND (l.tenant_id = ? OR l.tenant_id IS NULL) LIMIT 1',
       [sub.id, tenantId]
-    ).catch(() => [[null]]);
+    ), [[null]]);
     const paymentBranch = normalizePaymentBranch(sub?.branch)
       || normalizePaymentBranch(leadBranchRow?.branch)
       || normalizePaymentBranch(extra?.branch)

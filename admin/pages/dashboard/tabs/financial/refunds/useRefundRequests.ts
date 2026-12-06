@@ -92,7 +92,8 @@ export function useRefundRequests({ branch, notify, staffMembers, closeMenu, fil
 
   useEffect(() => { void load(); }, [load]);
 
-  const call = async (path: string, init: RequestInit, okMessage: string, id: string) => {
+  // onRefusal answers a refusal the screen can act on (the box short of a refund); true means it took it from there.
+  const call = async (path: string, init: RequestInit, okMessage: string, id: string, onRefusal?: (code: string, message: string) => Promise<boolean>) => {
     closeMenu();
     setBusy(id);
     try {
@@ -102,6 +103,7 @@ export function useRefundRequests({ branch, notify, staffMembers, closeMenu, fil
         ...init,
       });
       const body = await res.json().catch(() => ({}));
+      if (!res.ok && onRefusal && body.code && await onRefusal(String(body.code), String(body.error || ''))) return;
       if (!res.ok || body.error) throw new Error(body.error || 'تعذر تنفيذ الإجراء');
       notify(body.message || okMessage, 'success');
       await load();
@@ -172,10 +174,23 @@ export function useRefundRequests({ branch, notify, staffMembers, closeMenu, fil
       if (!decisionNote) { notify(status === 'REJECTED' ? 'سبب الرفض مطلوب' : 'اكتب ما تم عمله', 'error'); return; }
     }
 
-    void call(`/api/admin/finance/refunds/${encodeURIComponent(row.id)}`, {
-      method: 'PUT',
-      body: JSON.stringify({ status, refunded_amount: refundedAmount, decision_note: decisionNote, branch, ...(box ? { box } : {}) }),
-    }, 'تم تسجيل القرار', row.id);
+    const path = `/api/admin/finance/refunds/${encodeURIComponent(row.id)}`;
+    const payload = { status, refunded_amount: refundedAmount, decision_note: decisionNote, branch, ...(box ? { box } : {}) };
+    // The box has to hold the refund (api/routes/finance/refunds.js, 7 Dec 2026): past its balance only on purpose, with a reason kept on the refund.
+    const send = (extra: { force?: true; forceReason?: string }): Promise<void> => call(path, { method: 'PUT', body: JSON.stringify({ ...payload, ...extra }) }, 'تم تسجيل القرار', row.id,
+      async (code, message) => {
+        if (code !== 'BOX_INSUFFICIENT' || extra.force) return false;
+        const reason = await promptDialog({
+          title: 'الاسترداد أكبر من رصيد الخزنة', message: `${message}
+
+اكتب سبب صرفه رغم كده — هيتسجل مع الاسترداد.`,
+          placeholder: 'السبب', confirmLabel: 'أكّد الصرف', multiline: true,
+        });
+        if (!reason || !reason.trim()) return false;
+        await send({ force: true, forceReason: reason.trim() });
+        return true;
+      });
+    void send({});
   };
 
   const escalate = async (row: RefundRow) => {

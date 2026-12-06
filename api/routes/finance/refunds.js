@@ -24,6 +24,8 @@ const {
 
 const { tryJson, parseLimit, parseOffset } = require('../../lib/helpers');
 const { assertRegisteredBox, loadBoxCatalog } = require('../../lib/boxCatalog');
+const { acquireBoxLock, releaseBoxLock, BOXES_BUSY } = require('../../lib/boxLock');
+const { assertBoxCovers } = require('../../lib/boxBalances');
 const { administrationOr, requireAdministration } = require('../../lib/administration');
 
 const router = Router();
@@ -191,6 +193,7 @@ router.get('/api/admin/finance/refunds', requireAuth, requireAdminOrStaff, requi
 // was refused). A key alone never decides (api/lib/administration.js).
 router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, requireAdministration, async (req, res) => {
   const conn = await pool.getConnection();
+  let boxLock = null;
   try {
     const scope = resolveFinancialScope(req, {
       requestedBranch: req.body?.branch || null,
@@ -203,13 +206,18 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
     // forced into approve or reject and the truth lived in the note.
     if (!['APPROVED', 'REJECTED', 'HANDLING'].includes(normalizedStatus))
       return res.status(400).json({ error: 'invalid status' });
-    const decisionNote = String(req.body?.decision_note || '').trim().slice(0, 5000);
+    let decisionNote = String(req.body?.decision_note || '').trim().slice(0, 5000);
     if (normalizedStatus === 'REJECTED' && !decisionNote)
       return res.status(400).json({ error: 'سبب الرفض مطلوب' });
     if (normalizedStatus === 'HANDLING' && !decisionNote)
       return res.status(400).json({ error: 'اكتب ما تم عمله في الطلب' });
     const actor = req.staffRecord?.name || req.user?.email || 'admin';
     const tenantId = req.tenantId;
+    // Paying a refund out takes money from a box: under the tenant's box lock, like an expense (lib/boxLock.js), so two payouts never read the same balance.
+    if (normalizedStatus === 'APPROVED') {
+      boxLock = await acquireBoxLock(conn, tenantId);
+      if (!boxLock) return res.status(409).json(BOXES_BUSY);
+    }
     await conn.beginTransaction();
 
     const [[rr]] = await conn.query(
@@ -269,6 +277,13 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
         await conn.rollback();
         return res.status(400).json({ error: `المبلغ المسترد يجب أن يكون بين 1 و ${requested}` });
       }
+      // The box has to hold it (7 Dec 2026 review, B5: a refund of 5,000 from a box holding 2,000 left it at −3,000). Past the balance only on
+      // purpose, with a reason — the expense's rule (lib/boxBalances.js assertBoxCovers).
+      const overdrawReason = String(req.body?.forceReason || '').trim().slice(0, 300);
+      const held = await assertBoxCovers(conn, {
+        tenantId, method: box, currency: rr.currency || 'EGP', amount: refundedAmount, force: req.body?.force === true, reason: overdrawReason,
+      });
+      if (refundedAmount > held + 0.001) decisionNote = [decisionNote, `صُرف أكبر من رصيد الخزنة (${held}) — السبب: ${overdrawReason}`].filter(Boolean).join(' | ');
     }
 
     await conn.query(
@@ -343,6 +358,7 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
     logger.error('[finance/refunds PUT]', e.message);
     res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error', code: e.status ? e.code : undefined });
   } finally {
+    await releaseBoxLock(conn, boxLock);
     conn.release();
   }
 });

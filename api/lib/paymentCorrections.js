@@ -117,7 +117,7 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
   if (!why) throw refuse(400, 'اكتب سبب المسح', 'REASON_REQUIRED');
   const [[pay]] = await conn.query(
     `SELECT id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type, status,
-            branch, branch_id, date, receipt_no, certificate_request_id, source
+            branch, branch_id, date, DATE_FORMAT(date, '%Y-%m-%d') AS date_ymd, receipt_no, certificate_request_id, source
        FROM payments WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`, [paymentId, tenantId]);
   if (!pay) throw refuse(404, 'الدفعة مش موجودة أو اتمسحت قبل كده', 'NOT_FOUND');
   // Gone: its «waiting for review» notifications go with it, in the same transaction (lib/notification.js).
@@ -131,8 +131,8 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
   const status = String(pay.status || '').toLowerCase();
   if (status === 'refunded') throw refuse(409, 'الدفعة دي اتعملها استرداد — مينفعش تتمسح', 'REFUNDED');
   const [[refunded]] = await conn.query(
-    `SELECT COUNT(*) AS n FROM refunds WHERE tenant_id=? AND payment_id=? AND status IN ('approved','done')`, [tenantId, paymentId])
-    .catch(() => [[{ n: 0 }]]);
+    `SELECT COUNT(*) AS n FROM refunds WHERE tenant_id=? AND payment_id=? AND status IN ('approved','done')`, [tenantId, paymentId]);
+  // Read, never assumed: a failed check read «no refund» and let a refunded payment be voided (7 Dec 2026 review, B4).
   if (Number(refunded.n) > 0) throw refuse(409, 'الدفعة دي عليها استرداد — اعمل الاسترداد بدل المسح', 'HAS_REFUND');
 
   const today = dateOnlyInTimeZone();
@@ -144,6 +144,11 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
         SELECT payroll_run_id FROM instructor_fees WHERE source_payment_id=? AND tenant_id=? AND status='included_in_payroll'
         UNION SELECT payroll_run_id FROM crm_commissions WHERE payment_id=? AND tenant_id=? AND status='INCLUDED_IN_PAYROLL')`, [tenantId, paymentId, tenantId, paymentId, tenantId]);
     if (Number(held.n) > 0) throw refuse(409, `عمولة أو أتعاب الدفعة دي داخلة في مسير مرتبات ${held.month}/${held.year} — الغي المسير الأول وبعدين امسح الدفعة`, 'IN_PAYROLL_RUN');
+  }
+  // A closed month keeps its figures: every report reads the payments table, so deleting one of its payments rewrote a month already handed over
+  // while its books stayed as they were (7 Dec 2026 review, L1). Money that has to go back from a closed month goes back as a refund, dated today.
+  if (wasPaid && await closedPeriodFor(pay.date_ymd, conn, tenantId)) {
+    throw refuse(409, `شهر ${String(pay.date_ymd).slice(0, 7)} مقفول — الدفعة مينفعش تتمسح منه. لو الفلوس رجعت للعميل اعمل استرداد (هيتسجل بتاريخ النهارده)، أو افتح الشهر الأول.`, 'PERIOD_CLOSED');
   }
   let journalId = null;
   if (wasPaid) {
