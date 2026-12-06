@@ -65,6 +65,16 @@ const SecurityDashboardTab: React.FC<Props> = ({ notify }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [eventFilter, setEventFilter] = useState<string>('all');
   const [refreshKey, setRefreshKey] = useState(0);
+  // Today's sign-ins and failed attempts, from the server's sign-in log — not the activity log loaded here, which said 0 on a day with both (6 Dec 2026, L23).
+  const [signIns, setSignIns] = useState<{ logins: number; failed: number } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/admin/security/stats', { credentials: 'include', headers: adminAuthHeaders() })
+      .then(response => (response.ok ? response.json() : null))
+      .then(body => { if (!cancelled && body?.today) setSignIns({ logins: Number(body.today.logins) || 0, failed: Number(body.today.failed) || 0 }); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [refreshKey]);
 
   useEffect(() => {
     fetch('/api/admin/security/mfa-policy', { credentials: 'include', headers: adminAuthHeaders() })
@@ -95,17 +105,16 @@ const SecurityDashboardTab: React.FC<Props> = ({ notify }) => {
     [activityLogs, eventFilter, searchTerm]
   );
 
+  const failedToday = signIns?.failed ?? 0;
   const stats = useMemo(() => {
     const now = new Date();
     const today = cairoDateOnly(now);
-    const loginLogs = activityLogs.filter(l => l.action === 'login');
-    const failedLogins = activityLogs.filter(l => l.action === 'login_failed');
     const todayActivity = activityLogs.filter(l => cairoDay(l.at) === today).length;
     const sensitiveCount = activityLogs.filter(l => SENSITIVE_ACTIONS.includes(l.action)).length;
     const uniqueActors = new Set(activityLogs.map(l => l.actor)).size;
     const suspiciousActors = staffMembers.filter(s => isSuspicious(activityLogs, s.id)).length;
 
-    return { logins: loginLogs.length, failedLogins: failedLogins.length, todayActivity, sensitiveCount, uniqueActors, suspiciousActors };
+    return { todayActivity, sensitiveCount, uniqueActors, suspiciousActors };
     // refreshKey is deliberate and the rule cannot see why: this memo reads the
     // clock, not just its inputs — `today` and isSuspicious()'s one-hour window
     // both move on their own. Without it, تحديث could not refresh "نشاط اليوم"
@@ -202,8 +211,8 @@ const SecurityDashboardTab: React.FC<Props> = ({ notify }) => {
         </div>
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-4">
           {[
-            { label: 'تسجيل دخول', value: stats.logins, bg: 'bg-white/15' },
-            { label: 'محاولات فاشلة', value: stats.failedLogins, bg: stats.failedLogins > 5 ? 'bg-red-500/30' : 'bg-white/15' },
+            { label: 'دخول النهارده', value: signIns ? signIns.logins : '—', bg: 'bg-white/15' },
+            { label: 'محاولات فاشلة النهارده', value: signIns ? signIns.failed : '—', bg: failedToday > 5 ? 'bg-red-500/30' : 'bg-white/15' },
             { label: 'نشاط اليوم', value: stats.todayActivity, bg: 'bg-white/15' },
             { label: 'أنشطة حساسة', value: stats.sensitiveCount, bg: stats.sensitiveCount > 0 ? 'bg-amber-500/25' : 'bg-white/15' },
             { label: 'مستخدمون نشطون', value: stats.uniqueActors, bg: 'bg-white/15' },
@@ -218,12 +227,12 @@ const SecurityDashboardTab: React.FC<Props> = ({ notify }) => {
       </div>
 
       {/* Alerts */}
-      {(stats.failedLogins > 5 || stats.suspiciousActors > 0) && (
+      {(failedToday > 5 || stats.suspiciousActors > 0) && (
         <div className="space-y-2">
-          {stats.failedLogins > 5 && (
+          {failedToday > 5 && (
             <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">
               <AlertTriangle size={15} className="shrink-0" />
-              تحذير: {stats.failedLogins} محاولة دخول فاشلة — تحقق من البروتوكولات الأمنية
+              تحذير: {failedToday} محاولة دخول فاشلة النهارده — تحقق من البروتوكولات الأمنية
             </div>
           )}
           {stats.suspiciousActors > 0 && (

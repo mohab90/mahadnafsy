@@ -306,9 +306,14 @@ router.get('/api/admin/security/login-history', requireAuth, requireAdmin, async
   } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// GET /api/admin/security/stats — summary of login activity
-router.get('/api/admin/security/stats', requireAuth, requireAdmin, async (req, res) => {
+// GET /api/admin/security/stats — summary of login activity. Read by «لوحة الأمان» (view_security), whose sign-in tiles counted the activity log loaded in the
+// browser and read «0 تسجيل دخول — 0 محاولات فاشلة» on a day with both (6 Dec 2026, L23); today's figures are the sign-in log's, by the Cairo day.
+router.get('/api/admin/security/stats', requireAuth, requireAdminOrStaff, requirePermission('view_security'), async (req, res) => {
   try {
+    const [dayStart, dayEnd] = cairoDayBoundsUtc(cairoToday());
+    const [[today]] = await pool.query(
+      `SELECT COALESCE(SUM(status IN ('success','2fa_success')), 0) AS logins, COALESCE(SUM(status='failed'), 0) AS failed
+         FROM login_history WHERE tenant_id=? AND created_at >= ? AND created_at < ?`, [req.tenantId, dayStart, dayEnd]);
     const [[{ total }]] = await pool.query('SELECT COUNT(*) AS total FROM login_history WHERE tenant_id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)', [req.tenantId]);
     const [[{ failed }]] = await pool.query("SELECT COUNT(*) AS failed FROM login_history WHERE tenant_id=? AND status='failed' AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)", [req.tenantId]);
     const [[{ unique_ips }]] = await pool.query("SELECT COUNT(DISTINCT ip) AS unique_ips FROM login_history WHERE tenant_id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)", [req.tenantId]);
@@ -321,11 +326,11 @@ router.get('/api/admin/security/stats', requireAuth, requireAdmin, async (req, r
       ORDER BY created_at DESC LIMIT 20`, [req.tenantId]);
     const [dailyActivity] = await pool.query(`
       SELECT DATE(${sqlCairoWall('created_at')}) AS day,
-             SUM(CASE WHEN status='success' THEN 1 ELSE 0 END) AS successes,
+             SUM(CASE WHEN status IN ('success','2fa_success') THEN 1 ELSE 0 END) AS successes,
              SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failures
       FROM login_history WHERE tenant_id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
       GROUP BY day ORDER BY day`, [req.tenantId]);
-    res.json({ total: parseInt(total), failed: parseInt(failed), unique_ips: parseInt(unique_ips), suspicious, recentLogins, dailyActivity });
+    res.json({ total: parseInt(total), failed: parseInt(failed), unique_ips: parseInt(unique_ips), today: { logins: Number(today.logins) || 0, failed: Number(today.failed) || 0 }, suspicious, recentLogins, dailyActivity });
   } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
 });
 

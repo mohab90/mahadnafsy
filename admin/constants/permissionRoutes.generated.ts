@@ -229,7 +229,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 1
   },
   "view_security": {
-    "read": 3,
+    "read": 4,
     "write": 0
   },
   "view_settings": {
