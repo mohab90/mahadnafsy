@@ -855,7 +855,8 @@ router.get('/api/staff/leads', requireAuth, requireAdminOrStaff, requirePermissi
       params.push(...branchScope.params);
     }
 
-    const limit  = parseLimit(req.query.limit, 5000, 20000);
+    // A page at a time (the screens read /api/admin/leads/table): up to 20,000 leads with their phones in one answer was the whole book in a few calls (6 Dec 2026, S7/P7).
+    const limit  = parseLimit(req.query.limit, 200, 500);
     const offset = parseOffset(req.query.offset || 0);
     params.push(limit, offset);
 
@@ -943,8 +944,9 @@ router.get('/api/staff/my-daqqi-clients', requireAuth, requireAdminOrStaff, requ
     const [rows] = await pool.query(
       `SELECT s.* FROM subscribers s
        WHERE s.tenant_id=? AND s.deleted_at IS NULL AND s.branch = ?
-       ORDER BY ${NEWEST_SUBSCRIPTION} DESC, s.created_at DESC LIMIT 5000`
-      , [req.tenantId, branch]
+       ORDER BY ${NEWEST_SUBSCRIPTION} DESC, s.created_at DESC LIMIT ? OFFSET ?`
+      // A page at a time, as the leads above (S7/P7): it handed every client of the branch with their phones in one answer.
+      , [req.tenantId, branch, parseLimit(req.query.limit, 500, 500), parseOffset(req.query.offset || 0)]
     );
     if (rows.length === 0) return res.json([]);
 
