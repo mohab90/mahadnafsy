@@ -38,7 +38,8 @@ test('migration 351 adds the digits as a virtual column with an index, and the l
 
 test('the one-lead path reads the reps\' open counts at most a few seconds old, and counts its own assignments on top; everyone else reads fresh', async () => {
   const { getNextSalesRep, SINGLE_LEAD_LOADS_TTL_MS } = require('../lib/leadAssignment');
-  assert.ok(SINGLE_LEAD_LOADS_TTL_MS > 0 && SINGLE_LEAD_LOADS_TTL_MS <= 5000);
+  // 6 Dec 2026 review (P2): every single-lead pick reads through the cache unless it asks for fresh counts, for up to half a minute.
+  assert.ok(SINGLE_LEAD_LOADS_TTL_MS > 0 && SINGLE_LEAD_LOADS_TTL_MS <= 30000);
   let loadReads = 0;
   const db = {
     async query(sql) {
@@ -49,15 +50,17 @@ test('the one-lead path reads the reps\' open counts at most a few seconds old, 
     },
   };
   const pick = (extra = {}) => getNextSalesRep('t-cache', db, { mode: 'least', ...extra });
+  // Two tenants: the cache and the turns of the fresh picks above must not reach the burst below.
+  const pickBurst = (extra = {}) => getNextSalesRep('t-cache-burst', db, { mode: 'least', ...extra });
 
-  const fresh = [await pick(), await pick()];
-  assert.equal(loadReads, 2, 'without the option every pick reads the table');
-  assert.equal(fresh[0].id, fresh[1].id, 'and, with nothing changing, picks the same rep');
+  const fresh = [await pick({ loadsTtlMs: 0 }), await pick({ loadsTtlMs: 0 })];
+  assert.equal(loadReads, 2, 'asked for fresh counts, every pick reads the table');
+  assert.notEqual(fresh[0].id, fresh[1].id, 'and the second pick sees the turn the first took (B5), even though the table still says 3 and 3');
 
   loadReads = 0;
   const burst = [];
-  for (let i = 0; i < 6; i += 1) burst.push((await pick({ loadsTtlMs: SINGLE_LEAD_LOADS_TTL_MS })).id);
-  assert.equal(loadReads, 1, 'six leads of one burst read the table once');
+  for (let i = 0; i < 6; i += 1) burst.push((await pickBurst()).id);
+  assert.equal(loadReads, 1, 'six leads of one burst read the table once — the default for a single lead');
   assert.deepEqual(burst.filter(id => id === 'r-a').length, 3, 'and are still shared out by load: three each, not six to whoever was lightest');
   assert.deepEqual(burst.filter(id => id === 'r-b').length, 3);
 });

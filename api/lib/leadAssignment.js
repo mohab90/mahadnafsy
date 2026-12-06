@@ -214,26 +214,64 @@ function createRepRotation(reps, { mode = 'rr' } = {}) {
 // Load counts only leads still open, so a veteran's converted history does not
 // make them look permanently "full". options.lead ({ source, courseIds }, or a
 // leads row) limits the pick to reps whose course and source rules take it.
+//
+// Picks are taken one at a time per institute (6 Dec 2026 review, B5): five leads of one campaign in the same second each read the same turn order —
+// the turn written by the first sits in its caller's transaction, unseen by the others until it commits — and all five went to the same rep. Each pick
+// now waits for the one before it, and sees the turn it took (recentTurns) whether or not that transaction has committed yet. The counts of open leads
+// come from a short cache (SINGLE_LEAD_LOADS_TTL_MS) with this process's own assignments added (P2: the count is about a second at production size,
+// and it was read afresh for every lead and message).
+const pickQueues = new Map();
+const recentTurns = new Map();
+// A wait is never longer than PICK_WAIT_MS: a pick runs on its caller's connection, and one that is held up by a lock of a transaction queued behind it
+// must not hold that transaction forever — past the wait, the next pick goes ahead as it did before the queue existed.
+const PICK_WAIT_MS = 3000;
+function oneAtATime(tenantId, work) {
+  const queued = pickQueues.get(tenantId) || Promise.resolve();
+  let timer;
+  const before = Promise.race([queued, new Promise(resolve => { timer = setTimeout(resolve, PICK_WAIT_MS); timer.unref?.(); })])
+    .finally(() => clearTimeout(timer));
+  const run = before.then(work, work);
+  const settled = run.then(() => {}, () => {});
+  pickQueues.set(tenantId, settled);
+  settled.then(() => { if (pickQueues.get(tenantId) === settled) pickQueues.delete(tenantId); });
+  return run;
+}
+function turnTakenAt(tenantId, repId, fromDb) {
+  const mine = recentTurns.get(tenantId)?.get(String(repId)) || 0;
+  return Math.max(fromDb, mine);
+}
+function noteTurn(tenantId, repId) {
+  if (!recentTurns.has(tenantId)) recentTurns.set(tenantId, new Map());
+  const turns = recentTurns.get(tenantId);
+  // Strictly increasing, so two picks in one millisecond still order.
+  const last = Math.max(0, ...turns.values());
+  turns.set(String(repId), Math.max(Date.now(), last + 1));
+}
+
 async function getNextSalesRep(tenantId, db = pool, options = {}) {
-  const mode = options.mode || await distributionMode(tenantId, db);
-  if (mode === 'none') return null;
-  const reps = await listDistributableReps(tenantId, db, {
-    branch: options.branch,
-    teamKey: options.teamKey,
-    lead: options.lead,
-    loadsTtlMs: options.loadsTtlMs,
+  return oneAtATime(tenantId, async () => {
+    const mode = options.mode || await distributionMode(tenantId, db);
+    if (mode === 'none') return null;
+    const loadsTtlMs = options.loadsTtlMs ?? SINGLE_LEAD_LOADS_TTL_MS;
+    const reps = await listDistributableReps(tenantId, db, {
+      branch: options.branch,
+      teamKey: options.teamKey,
+      lead: options.lead,
+      loadsTtlMs,
+    });
+    const rep = reps
+      .map(entry => ({ ...entry, open: entry.activeLeads, lastAt: turnTakenAt(tenantId, entry.id, timeOf(entry.lastAssignedAt)) }))
+      .sort(turnOrder(mode))[0] || null;
+    if (rep?.policyId) {
+      await db.query(
+        'UPDATE crm_assignment_members SET last_assigned_at=NOW(3) WHERE id=? AND tenant_id=?',
+        [rep.policyId, tenantId]
+      );
+    }
+    if (rep) noteTurn(tenantId, rep.id);
+    if (rep && loadsTtlMs > 0) noteAssigned(tenantId, rep.id);
+    return rep ? { id: rep.id, name: rep.name } : null;
   });
-  const rep = reps
-    .map(entry => ({ ...entry, open: entry.activeLeads, lastAt: timeOf(entry.lastAssignedAt) }))
-    .sort(turnOrder(mode))[0] || null;
-  if (rep?.policyId) {
-    await db.query(
-      'UPDATE crm_assignment_members SET last_assigned_at=NOW(3) WHERE id=? AND tenant_id=?',
-      [rep.policyId, tenantId]
-    );
-  }
-  if (rep && options.loadsTtlMs > 0) noteAssigned(tenantId, rep.id);
-  return rep ? { id: rep.id, name: rep.name } : null;
 }
 
 async function assignLead({ tenantId, leadId, salesId, actor = null, reason = 'Lead assigned', metadata = {} }, db = null) {
@@ -419,6 +457,6 @@ async function createBatchAssigner(tenantId, db = pool, options = {}) {
 }
 
 // What the website's one-lead path asks for (lib/publicLead.js, routes/lead-capture-crm.js): counts up to this old.
-const SINGLE_LEAD_LOADS_TTL_MS = 3000;
+const SINGLE_LEAD_LOADS_TTL_MS = 20000;
 
 module.exports = { SINGLE_LEAD_LOADS_TTL_MS, assignLead, createBatchAssigner, createRepRotation, distributionMode, getNextSalesRep, listDistributableReps };
