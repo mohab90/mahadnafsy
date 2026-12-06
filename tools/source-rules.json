@@ -20075,9 +20075,9 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/routes/support.js",
+    "file": "api/lib/ticketBranchQueue.js",
     "must": {
-     "source": "const WEBSITE_CHANNELS = \\['web', 'web_contact', 'user_dashboard', 'ai_assistant'\\];",
+     "source": "const WEBSITE_CHANNELS = Object\\.freeze\\(\\['web', 'web_contact', 'user_dashboard', 'ai_assistant'\\]\\);",
      "flags": ""
     }
    },
@@ -29522,7 +29522,7 @@
     "from": "router.get('/api/admin/cs/inbox'",
     "to": "// ── STATS + AGENT WORKLOAD",
     "must": {
-     "source": "const queues = \\['support', 'management', \\.\\.\\.Object\\.keys\\(DEPARTMENT_BRANCH\\)\\];",
+     "source": "const queue = administrationQueue\\('t'\\);",
      "flags": ""
     }
    },
@@ -29531,7 +29531,7 @@
     "from": "router.get('/api/admin/cs/inbox'",
     "to": "// ── STATS + AGENT WORKLOAD",
     "must": {
-     "source": "where\\.push\\(`\\(t\\.department IN \\(\\$\\{queues\\.map\\(\\(\\) => '\\?'\\)\\.join\\(','\\)\\}\\) OR t\\.escalated_at IS NOT NULL OR t\\.channel IN \\(\\$\\{WEBSITE_CHANNELS",
+     "source": "where\\.push\\(queue\\.sql\\);",
      "flags": ""
     }
    },
