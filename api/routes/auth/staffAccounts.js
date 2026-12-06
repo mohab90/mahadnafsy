@@ -121,6 +121,15 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
       }
       // A login with no staff record is a customer. Turning it into staff and
       // resetting its password is taking over somebody's student account.
+      // A member of staff's login that already exists keeps its password: setting one for them is signing in as them (6 Dec 2026 review, S2 —
+      // HR could reset the collection officer's password and record payments in their name). They change it themselves («نسيت كلمة السر»), or the
+      // owner does.
+      if (existing.length > 0 && staffByEmail) {
+        return refuse(403, {
+          error: 'الموظف ده عنده دخول بالفعل — يغيّر كلمة السر بنفسه من «نسيت كلمة السر»، أو الإدارة تغيّرها.',
+          code: 'EXISTING_LOGIN_OWNER_ONLY',
+        });
+      }
       if (existing.length > 0 && !staffByEmail) {
         return refuse(403, {
           error: 'هذا البريد مسجّل لحساب عميل — تحويله لحساب موظف يحتاج صلاحية المالك',

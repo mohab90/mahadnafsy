@@ -26,7 +26,7 @@ const { requireTenantQuota } = require('../middleware/tenantQuota');
 const { mapTherapist } = require('../lib/mappers');
 const { consultationClock } = require('../lib/consultationRequests');
 const { onConsultationCompleted } = require('../lib/consultationCompletion');
-const { assertGrantable, heldByTarget } = require('../lib/permissionGrant');
+const { assertGrantable, heldByTarget, readRequestedPermissions } = require('../lib/permissionGrant');
 const { branchIdForBranch } = require('../lib/branches');
 
 /**
@@ -250,6 +250,16 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
       'monthlyTarget', 'monthly_target', 'monthlyLeadsTarget', 'monthly_leads_target'];
     const editingSelf = Boolean(existingStaff && req.staffRecord?.id && existingStaff.id === req.staffRecord.id);
     if (editingSelf && !req.isSuperAdmin) {
+      // …nor their own job or permissions (6 Dec 2026 review, S2: HR changed its own role to the accountant's and corrected payments with it). The
+      // screen re-sends the whole record, so only a role that differs, or a permission list that differs from what the row holds, is a change.
+      const roleChanged = s.role !== undefined && role !== String(existingStaff.role || 'other').toUpperCase();
+      const askedPermissions = readRequestedPermissions(s);
+      const storedPermissions = readRequestedPermissions({ permissions_json: existingStaff.permissions_json }) || [];
+      const permissionsChanged = Array.isArray(askedPermissions)
+        && [...new Set(askedPermissions)].sort().join(',') !== [...new Set(storedPermissions)].sort().join(',');
+      if (roleChanged || (permissionsChanged && existingStaff.permissions_json != null)) {
+        return res.status(403).json({ error: 'تغيير وظيفتك أو صلاحياتك انت شخصياً متاح للإدارة بس.', code: 'OWN_ROLE_REFUSED' });
+      }
       const touched = OWN_PAY_FIELDS.filter(field => s[field] !== undefined && s[field] !== null && s[field] !== '');
       if (touched.length) {
         return res.status(403).json({

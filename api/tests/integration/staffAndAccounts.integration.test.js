@@ -160,3 +160,34 @@ test('no route puts a password on a member of staff\'s address', { skip }, async
   const [twins] = await pool.query('SELECT id FROM users WHERE tenant_id=? AND LOWER(email)=?', [T, hr.email]);
   assert.equal(twins.length, 1, 'still one login on the HR address: the employee\'s own');
 });
+
+test('HR cannot change its own job or permissions, and still edits its own name and adds a collection officer', { skip }, async () => {
+  const promote = await createStaff(hr, { id: 'st-sa-hr', name: 'الموارد البشرية', email: hr.email, role: 'ACCOUNTANT' });
+  assert.equal(promote.status, 403, promote.text);
+  assert.equal(promote.body.code, 'OWN_ROLE_REFUSED');
+  const widen = await createStaff(hr, { id: 'st-sa-hr', name: 'الموارد البشرية', email: hr.email, role: 'HR', permissions: ['view_dashboard', 'view_staff', 'manage_staff'] });
+  assert.equal(widen.status, 403, widen.text);
+  assert.equal((await one("SELECT role FROM staff WHERE id='st-sa-hr'")).role, 'HR');
+  const rename = await createStaff(hr, { id: 'st-sa-hr', name: 'الموارد البشرية - هبة', email: hr.email, role: 'HR', permissions: ['view_dashboard', 'view_staff', 'manage_staff', 'view_hr'] });
+  assert.equal(rename.status, 200, rename.text);
+  const collector = await createStaff(hr, { id: 'st-sa-new-coll', name: 'تحصيل', email: 'new.collection@example.test', role: 'COLLECTION' });
+  assert.equal(collector.status, 200, `hiring is unchanged: ${collector.text}`);
+});
+
+test('HR opens a login for a new employee, but does not set a password on one that already signs in', { skip }, async () => {
+  const opened = await app.call('POST', '/api/admin/staff-account', {
+    session: hr, body: { email: 'new.collection@example.test', password: 'first-password-1', name: 'تحصيل', role: 'COLLECTION', staffId: 'st-sa-new-coll' },
+  });
+  assert.equal(opened.status, 200, opened.text);
+  const before = await one("SELECT password_hash FROM users WHERE tenant_id=? AND email='new.collection@example.test'", [T]);
+  const reset = await app.call('POST', '/api/admin/staff-account', {
+    session: hr, body: { email: 'new.collection@example.test', password: 'hr-knows-this-1', name: 'تحصيل', role: 'COLLECTION', staffId: 'st-sa-new-coll' },
+  });
+  assert.equal(reset.status, 403, reset.text);
+  assert.equal(reset.body.code, 'EXISTING_LOGIN_OWNER_ONLY');
+  assert.equal((await one("SELECT password_hash FROM users WHERE tenant_id=? AND email='new.collection@example.test'", [T])).password_hash, before.password_hash);
+  const byOwner = await app.call('POST', '/api/admin/staff-account', {
+    session: admin, body: { email: 'new.collection@example.test', password: 'owner-reset-1A', name: 'تحصيل', role: 'COLLECTION', staffId: 'st-sa-new-coll' },
+  });
+  assert.equal(byOwner.status, 200, byOwner.text);
+});
