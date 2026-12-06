@@ -9,9 +9,10 @@ const { isWeakPassword, WEAK_PASSWORD_MESSAGE } = require('../../lib/weakPasswor
 const { Router } = require('express');
 const {
   logger, pool, bcrypt, uuidv4, signAccessToken, setAuthCookie, invalidateIdentity, logLoginAttempt,
-  rotateSingleSession, claimWhatsAppIdentity,
+  rotateSingleSession, claimWhatsAppIdentity, ADMIN_EMAILS,
 } = require('./_shared');
 const { hashToken } = require('../../lib/paymentConfirmedWhatsApp');
+const { staffOwnsEmail, STAFF_EMAIL_REFUSAL } = require('../../lib/staffEmailGuard');
 const { findAccountByPhone } = require('../../lib/whatsappOtp');
 const { toIdentity, toDialable } = require('../../lib/phoneNumber');
 const activationCode = require('../../lib/activationCode');
@@ -104,6 +105,8 @@ async function openAccount(conn, tenantId, link, { email, password }) {
   if (await findAccountByPhone(conn, { tenantId, phone: link.phone })) return { refusal: [409, EXISTS] };
   const [[taken]] = await conn.query('SELECT id FROM users WHERE tenant_id=? AND email=? LIMIT 1', [tenantId, email]);
   if (taken) return { refusal: [409, { error: 'الإيميل ده عليه حساب تاني على الموقع — اكتب إيميل تاني، أو ادخل بالحساب ده لو بتاعك.', code: 'EMAIL_TAKEN' }] };
+  // A staff member's address would make this client that employee: lib/authTenant.js ties a staff row with no sign-in yet to the login carrying its email.
+  if (await staffOwnsEmail(conn, tenantId, email, ADMIN_EMAILS)) return { refusal: [STAFF_EMAIL_REFUSAL.status, STAFF_EMAIL_REFUSAL.body] };
   const phone = await claimWhatsAppIdentity(conn, { tenantId, phone: link.phone });
   const userId = uuidv4();
   const name = String(link.name || '').trim() || 'عميل';

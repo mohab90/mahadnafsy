@@ -44,7 +44,7 @@ before(async () => {
 });
 after(async () => {
   if (!ENABLED) return;
-  for (const table of ['site_activation_links', 'message_outbox', 'payments', 'subscribers', 'users', 'courses', 'messaging_channels']) {
+  for (const table of ['site_activation_links', 'message_outbox', 'payments', 'subscribers', 'users', 'staff', 'courses', 'messaging_channels']) {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
   }
   await app?.close(); await pool.end().catch(() => {});
@@ -104,5 +104,19 @@ test('an email already on another account is refused, and the code is not spent'
   assert.equal(taken.status, 409);
   assert.equal(taken.body.code, 'EMAIL_TAKEN');
   const ok = await post(`/api/auth/activation/${token}`, { email: 'ac4@example.test', password: 'Activate-2026!', code });
+  assert.equal(ok.status, 200, ok.text);
+});
+
+// 7 Dec 2026 review: a staff row with no sign-in yet is tied to the login carrying its email (lib/authTenant.js), so a client who typed an employee's
+// address here would have become that employee. Refused, and the code is not spent.
+test('an employee\'s email is refused, and the code is not spent', { skip }, async () => {
+  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES ('st-ac-5', ?, 'موظفة', 'staff.ac5@example.test', '01077770055', 'MANAGER', 1, CURDATE())", [T]);
+  const { token, code } = await welcome('sub-ac-5', '01077770005');
+  const refused = await post(`/api/auth/activation/${token}`, { email: 'Staff.AC5@example.test', password: 'Activate-2026!', code });
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.code, 'STAFF_INVITATION_REQUIRED');
+  const [[staff]] = await pool.query("SELECT user_id FROM staff WHERE id='st-ac-5'");
+  assert.equal(staff.user_id, null);
+  const ok = await post(`/api/auth/activation/${token}`, { email: 'ac5@example.test', password: 'Activate-2026!', code });
   assert.equal(ok.status, 200, ok.text);
 });
