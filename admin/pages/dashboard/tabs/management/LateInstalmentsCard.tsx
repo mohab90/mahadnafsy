@@ -26,7 +26,7 @@ export default function LateInstalmentsCard({ late, loading, error, onOpen }: { 
             <Stat label="عملاء متأخرين" value={num(late.clients)} tone="text-red-600" />
             <Stat label="لسه مادفعوش خالص" value={num(late.neverPaid ?? 0)} />
             <Stat label="المطلوب منهم" value={Object.entries(late.byCurrency).map(([currency, value]) => money(value, currency)).join(' + ') || '—'} tone="text-red-600" />
-            <Stat label="من غير مسؤول" value={num(late.withoutOwner)} tone={late.withoutOwner ? 'text-amber-600' : undefined} />
+            <Stat label="منهم من غير مسؤول تحصيل" value={num(late.withoutOwner)} tone={late.withoutOwner ? 'text-amber-600' : undefined} />
           </div>
           <div className="overflow-x-auto" data-testid="late-instalments">
             <table className="w-full min-w-[640px] text-xs">
