@@ -126,6 +126,23 @@ function ghostscriptCommand() {
   return ghostscript;
 }
 
+const GS_MEMORY_BYTES = 2 * 1024 ** 3;
+const NOBODY = 65534;
+const tool = name => ['/usr/bin', '/bin', '/usr/sbin', '/sbin'].map(dir => path.join(dir, name)).find(file => fs.existsSync(file)) || null;
+
+/**
+ * Ghostscript reads a file a member of staff uploaded, and it has had holes that run code even under -dSAFER (6 Dec 2026 review, S5). On Linux it runs with its
+ * memory capped (prlimit) and, when the API runs as root, as nobody (setpriv): a hole is then a capped process that owns nothing, not root on the server.
+ * Returns [file, argv] to execFile. Elsewhere, or without the tools, Ghostscript runs as it is — still its own process, under its time limit.
+ */
+function confinedCommand(command, args, { platform = process.platform, uid = process.getuid?.(), prlimit = tool('prlimit'), setpriv = tool('setpriv') } = {}) {
+  if (platform !== 'linux') return [command, args];
+  let argv = [command, ...args];
+  if (prlimit) argv = [prlimit, `--as=${GS_MEMORY_BYTES}`, '--', ...argv];
+  if (setpriv && uid === 0) argv = [setpriv, `--reuid=${NOBODY}`, `--regid=${NOBODY}`, '--clear-groups', '--', ...argv];
+  return [argv[0], argv.slice(1)];
+}
+
 /**
  * Squeeze a PDF on this disk in place. Resolves { size, originalSize, squeezed }. The smaller file replaces the upload only when Ghostscript finished, it is smaller, and
  * `check` (the caller's PDF test) accepts it.
@@ -134,26 +151,34 @@ async function squeezePdf(filePath, { check, timeoutMs = 5 * 60_000 } = {}) {
   const originalSize = (await fs.promises.stat(filePath)).size;
   const command = await ghostscriptCommand();
   if (!command) return { size: originalSize, originalSize, squeezed: false };
-  const output = `${filePath}.squeezed.pdf`;
+  // Ghostscript works in a folder of its own that a confined process may read and write (nobody owns nothing under the uploads).
+  const work = await fs.promises.mkdtemp(path.join(require('node:os').tmpdir(), 'gs-'));
+  await fs.promises.chmod(work, 0o777).catch(() => {});
+  const input = path.join(work, 'in.pdf');
+  await fs.promises.copyFile(filePath, input);
+  await fs.promises.chmod(input, 0o644).catch(() => {});
+  const output = path.join(work, 'out.pdf');
   const args = [
     '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.5', '-dPDFSETTINGS=/ebook', '-dNOPAUSE', '-dQUIET', '-dBATCH', '-dSAFER',
     '-dDetectDuplicateImages=true', '-dCompressFonts=true', '-dSubsetFonts=true',
     '-dDownsampleColorImages=true', '-dColorImageDownsampleType=/Bicubic', '-dColorImageResolution=120',
     '-dDownsampleGrayImages=true', '-dGrayImageDownsampleType=/Bicubic', '-dGrayImageResolution=120',
     '-dDownsampleMonoImages=true', '-dMonoImageResolution=300',
-    `-sOutputFile=${output}`, filePath,
+    `-sOutputFile=${output}`, input,
   ];
+  const [file, argv] = confinedCommand(command, args);
   try {
-    await new Promise((resolve, reject) => execFile(command, args, { timeout: timeoutMs, windowsHide: true }, error => (error ? reject(error) : resolve())));
+    await new Promise((resolve, reject) => execFile(file, argv, { timeout: timeoutMs, killSignal: 'SIGKILL', windowsHide: true }, error => (error ? reject(error) : resolve())));
     const size = (await fs.promises.stat(output)).size;
     if (size > 0 && size < originalSize && (!check || await check(output).then(() => true, () => false))) {
-      await fs.promises.rename(output, filePath);
+      await fs.promises.copyFile(output, filePath);
       return { size, originalSize, squeezed: true };
     }
   } catch (error) {
     logger.warn('a course PDF could not be squeezed; kept as uploaded', { err: error.message });
+  } finally {
+    await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {});
   }
-  await fs.promises.unlink(output).catch(() => {});
   return { size: originalSize, originalSize, squeezed: false };
 }
 
@@ -193,6 +218,6 @@ async function forgetDrivePdf(fileId, cacheDir = null) {
   await drive.trashFile(fileId).catch(error => logger.warn('an old course PDF stayed on Drive', { err: error.message }));
 }
 
-const _testing = { reset() { cache.clear(); cachedBytes = 0; ghostscript = undefined; }, setGhostscript(value) { ghostscript = Promise.resolve(value); } };
+const _testing = { reset() { cache.clear(); cachedBytes = 0; ghostscript = undefined; }, setGhostscript(value) { ghostscript = Promise.resolve(value); }, confinedCommand };
 
 module.exports = { IMAGE, squeezeImage, storeCourseImage, driveImage, squeezePdf, pdfToDrive, pdfFromDrive, forgetDrivePdf, _testing };
