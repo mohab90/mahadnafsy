@@ -28,6 +28,11 @@ export type RegisterRow = {
   online: boolean;
   client: { id: string; name: string | null; code: string | null; phone: string | null };
   recordedBy: string | null;
+  /** Where the money was taken (DAQQI, ONLINE_EGYPT …), the stored method and the item: what «تعديل» opens with. */
+  branch?: string | null;
+  rawMethod?: string | null;
+  courseId?: string | null;
+  bundleId?: string | null;
 };
 export type Facets = {
   channels: { channel: string; count: number; amountEgp: number }[];

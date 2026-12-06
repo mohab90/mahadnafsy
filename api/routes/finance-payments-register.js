@@ -114,7 +114,7 @@ function registerWhere(query, { base, baseParams }, channels) {
 }
 
 const REGISTER_COLUMNS = `p.id, p.payment_no, p.receipt_no, p.income_no, p.disbursement_no, p.date, p.created_at, p.amount, p.currency, p.amount_egp, p.payment_type, p.payment_method,
-                  p.transaction_id, p.from_account, p.sender_name, p.proof_url, p.status, p.note, p.source, p.is_installment, p.branch,
+                  p.transaction_id, p.from_account, p.sender_name, p.proof_url, p.status, p.note, p.source, p.is_installment, p.branch, p.course_id, p.bundle_id,
                   ${SERVICE_SQL} AS service,
                   p.subscriber_id, s.name AS client_name, s.client_code, s.phone AS client_phone,
                   p.staff_id, COALESCE(st.name, NULLIF(p.staff_name, '')) AS staff_name`;
@@ -153,6 +153,9 @@ function registerRow(r) {
     client: { id: r.subscriber_id, name: r.client_name, code: r.client_code, phone: r.client_phone },
     recordedBy: r.staff_name || (r.source === 'paymob' ? 'دفع أونلاين (Paymob)' : null),
     staffId: r.staff_id,
+    // what «تعديل» opens with (components/PaymentCorrectionModal.tsx)
+    courseId: r.course_id || null,
+    bundleId: r.bundle_id || null,
   };
 }
 

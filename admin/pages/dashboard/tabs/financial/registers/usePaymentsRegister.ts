@@ -9,6 +9,8 @@ import { PAGE_SIZE, type Register } from './registerModel';
 
 export type RegisterData = {
   data: Register | null; loading: boolean; error: string; page: number; setPage: (page: number) => void; exporting: boolean; exportCsv: () => Promise<void>;
+  /** Read the page again (after a payment on it was corrected or wiped). */
+  reload?: () => void;
 };
 
 export function usePaymentsRegister(query: string): RegisterData {
@@ -16,6 +18,7 @@ export function usePaymentsRegister(query: string): RegisterData {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [round, setRound] = useState(0);
   // A new set of filters starts at the first page; a save or a return to the register keeps the page that was open (lib/rememberedState.ts).
   const [page, setPage] = useRememberedPage('register.page', query);
 
@@ -27,7 +30,7 @@ export function usePaymentsRegister(query: string): RegisterData {
       .catch(err => { if (alive) setError(err instanceof Error ? err.message : 'تعذّر تحميل المدفوعات'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [query, page]);
+  }, [query, page, round]);
 
   // Every payment the filters match, read and written by the server a page at a time (GET /admin/finance/payments-register/export); a failed download shows the reason and makes no file.
   const exportCsv = useCallback(async () => {
@@ -37,5 +40,6 @@ export function usePaymentsRegister(query: string): RegisterData {
     finally { setExporting(false); }
   }, [query]);
 
-  return { data, loading, error, page, setPage, exporting, exportCsv };
+  const reload = useCallback(() => setRound(value => value + 1), []);
+  return { data, loading, error, page, setPage, exporting, exportCsv, reload };
 }

@@ -1,6 +1,6 @@
 // «سجل المدفوعات»'s table: every payment with its running number, the client, the service by name, its channel, who recorded it and the transfer's details,
 // a receipt button for each, and the pager. The receipt is printed straight from the button on the 80 mm slip (lib/printReceipt.ts).
-import { Receipt } from 'lucide-react';
+import { Pencil, Receipt, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { printReceipt } from '../../../../../lib/printReceipt';
 import { cairoDay } from '../../../../../../shared/cairoDate';
@@ -23,9 +23,11 @@ function printRegisterReceipt(row: RegisterRow) {
   });
 }
 
-type Props = { data: Register | null; error: string; loading: boolean; page: number; onPage: (page: number) => void };
+/** «تعديل» / «مسح» of a row, when the person looking may (6 Dec 2026, the owner: «العمليات في الصفحه دي ... اقدر اعملها حذف او تعديل لكل عمليه»). */
+export type RegisterCorrector = { canEdit: (row: RegisterRow) => boolean; canVoid: (row: RegisterRow) => boolean; open: (row: RegisterRow, mode: 'edit' | 'void') => void };
+type Props = { data: Register | null; error: string; loading: boolean; page: number; onPage: (page: number) => void; corrector?: RegisterCorrector };
 
-export function RegisterTable({ data, error, loading, page, onPage }: Props) {
+export function RegisterTable({ data, error, loading, page, onPage, corrector }: Props) {
   const navigate = useNavigate();
   return (
     <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
@@ -45,6 +47,7 @@ export function RegisterTable({ data, error, loading, page, onPage }: Props) {
               <th className="px-3 py-3">بيانات التحويل</th>
               <th className="px-3 py-3">ملاحظة</th>
               <th className="px-3 py-3 w-12">إيصال</th>
+              {corrector && <th className="px-3 py-3 w-16">تعديل / مسح</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-50">
@@ -83,12 +86,24 @@ export function RegisterTable({ data, error, loading, page, onPage }: Props) {
                   <button type="button" onClick={() => printRegisterReceipt(row)} title="طباعة إيصال"
                     className="text-[11px] bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 text-gray-600 px-2 py-1 rounded-lg"><Receipt size={11} /></button>
                 </td>
+                {corrector && (
+                  <td className="px-3 py-2.5 whitespace-nowrap">
+                    {row.status !== 'refunded' && corrector.canEdit(row) && (
+                      <button type="button" onClick={() => corrector.open(row, 'edit')} title="تعديل العملية" aria-label="تعديل العملية"
+                        className="rounded-md p-1 text-indigo-500 hover:bg-indigo-50 hover:text-indigo-700"><Pencil size={13} /></button>
+                    )}
+                    {row.status !== 'refunded' && corrector.canVoid(row) && (
+                      <button type="button" onClick={() => corrector.open(row, 'void')} title="مسح العملية" aria-label="مسح العملية"
+                        className="rounded-md p-1 text-red-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={13} /></button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
             {data && data.rows.length === 0 && (
-              <tr><td colSpan={11} className="py-12 text-center text-gray-400 text-sm">{loading ? 'جاري التحميل…' : 'لا توجد مدفوعات مطابقة للفلتر'}</td></tr>
+              <tr><td colSpan={corrector ? 12 : 11} className="py-12 text-center text-gray-400 text-sm">{loading ? 'جاري التحميل…' : 'لا توجد مدفوعات مطابقة للفلتر'}</td></tr>
             )}
-            {!data && <tr><td colSpan={11} className="py-12 text-center text-gray-400 text-sm">جاري التحميل…</td></tr>}
+            {!data && <tr><td colSpan={corrector ? 12 : 11} className="py-12 text-center text-gray-400 text-sm">جاري التحميل…</td></tr>}
           </tbody>
         </table>
       </div>

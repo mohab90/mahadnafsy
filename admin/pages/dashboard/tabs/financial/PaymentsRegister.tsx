@@ -3,6 +3,7 @@ import { ArrowDown01, Download, Search, X } from 'lucide-react';
 import { cairoDateOnly, cairoDaysAgo } from '../../../../../shared/cairoDate';
 import { ReceiptGapsReport } from '../daqqi/ReceiptGapsAlert';
 import { RegisterTable } from './registers/RegisterTable';
+import { CorrectableRegisterTable } from './registers/CorrectableRegisterTable';
 import { RegisterTotals } from './registers/RegisterTotals';
 import { filtersActive as anyFilter, registerQuery } from './registers/registerModel';
 import { usePaymentsRegister, type RegisterData } from './registers/usePaymentsRegister';
@@ -14,8 +15,10 @@ import { usePaymentsRegister, type RegisterData } from './registers/usePaymentsR
  * server, so it does not depend on which client histories the browser loaded.
  * `useRegister` is the data hook; a test hands in one that answers with known rows.
  */
-export function PaymentsRegister({ branch, initialMethod, initialFrom, initialTo, useRegister = usePaymentsRegister }: {
+export function PaymentsRegister({ branch, initialMethod, initialFrom, initialTo, useRegister = usePaymentsRegister, notify }: {
   branch?: string; initialMethod?: string; initialFrom?: string; initialTo?: string; useRegister?: (query: string) => RegisterData;
+  /** With it, every operation has «تعديل» and «مسح» (registers/CorrectableRegisterTable.tsx). */
+  notify?: (type: 'success' | 'error' | 'info', text: string) => void;
 }) {
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
@@ -34,7 +37,7 @@ export function PaymentsRegister({ branch, initialMethod, initialFrom, initialTo
   useEffect(() => { const t = setTimeout(() => setSearch(q.trim()), 350); return () => clearTimeout(t); }, [q]);
 
   const query = useMemo(() => registerQuery({ search, from, to, channel, method, type, staff, status, branch, byNumber }), [search, from, to, channel, method, type, staff, status, branch, byNumber]);
-  const { data, loading, error, page, setPage, exporting, exportCsv } = useRegister(query);
+  const { data, loading, error, page, setPage, exporting, exportCsv, reload } = useRegister(query);
 
   const quick = (days: number | 'month') => {
     const today = cairoDateOnly();
@@ -106,7 +109,9 @@ export function PaymentsRegister({ branch, initialMethod, initialFrom, initialTo
 
       {byNumber && <ReceiptGapsReport branch={branch ? branch.toUpperCase() : undefined} />}
 
-      <RegisterTable data={data} error={error} loading={loading} page={page} onPage={setPage} />
+      {notify && reload
+        ? <CorrectableRegisterTable data={data} error={error} loading={loading} page={page} onPage={setPage} notify={notify} onChanged={reload} />
+        : <RegisterTable data={data} error={error} loading={loading} page={page} onPage={setPage} />}
     </div>
   );
 }

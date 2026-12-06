@@ -271,7 +271,7 @@ export default function FinancialTab({ notify, branchFilter }: {
       {/* The payments register, from the server: numbered, the service by name,
           channels merged, who recorded each, the client one click away. */}
       {financialSubTab === 'orders' && (
-        <PaymentsRegister branch={branchFilter || undefined} initialMethod={orderMethodFilter || undefined} initialFrom={registerRange.from} initialTo={registerRange.to} />
+        <PaymentsRegister branch={branchFilter || undefined} initialMethod={orderMethodFilter || undefined} initialFrom={registerRange.from} initialTo={registerRange.to} notify={notify} />
       )}
 
       {/* Expenses sub-tab */}
