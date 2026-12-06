@@ -17,6 +17,8 @@ const { PATTERNS } = require('./arabicErrorTable3');
 const HAS_ARABIC = /[؀-ۿ]/;
 const FALLBACK = 'الطلب اترفض — راجع البيانات وحاول تاني، ولو اتكرر بلّغ الدعم الفني.';
 const SERVER_FALLBACK = 'حصل خطأ في السيرفر — حاول تاني، ولو اتكرر بلّغ الدعم الفني.';
+// A refusal for who is asking, not for what was typed (6 Dec 2026, U5): «راجع البيانات» sent people to check a form that was fine.
+const FORBIDDEN_FALLBACK = 'العملية أو الصفحة دي مش من صلاحيات حسابك — لو محتاجها اطلبها من المدير.';
 
 /** The Arabic for one English refusal; null when it should be left as it is. */
 function arabicError(text, status = 400) {
@@ -28,7 +30,7 @@ function arabicError(text, status = 400) {
     const match = pattern.exec(message);
     if (match) return say(match);
   }
-  return status >= 500 ? SERVER_FALLBACK : FALLBACK;
+  return status >= 500 ? SERVER_FALLBACK : status === 403 ? FORBIDDEN_FALLBACK : FALLBACK;
 }
 
 /** Express middleware: a 4xx/5xx JSON answer's `error` (or `message` without one) is said in Arabic. */
@@ -45,4 +47,4 @@ function speakArabic(_req, res, next) {
   next();
 }
 
-module.exports = { TABLE, PATTERNS, arabicError, speakArabic, FALLBACK };
+module.exports = { TABLE, PATTERNS, arabicError, speakArabic, FALLBACK, FORBIDDEN_FALLBACK };

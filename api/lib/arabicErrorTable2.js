@@ -252,4 +252,8 @@ module.exports = {
   'Subscriber not found': 'العميل ده مش موجود أو اتشال من قاعدة العملاء — حدّث الصفحة.',
   'Subscriber not found or no email': 'العميل مش موجود أو ملوش إيميل.',
   'Subscriber not found — cannot open a refund request against a client that does not exist': 'العميل مش موجود — مينفعش تفتح طلب استرداد لعميل مش موجود.',
+  // lib/financialScope.js (6 Dec 2026, U5: a collection officer opening the financial summary read «راجع البيانات» and thought they had typed something wrong)
+  'Aggregate financial reports are not available for this data scope': 'التقارير المالية المجمّعة مش من صلاحيات حسابك — حسابك بيشوف فلوس عملاءه هو بس.',
+  'Requested branch is outside your financial scope': 'الفرع ده برّه الحسابات اللي مسموحلك تشوفها.',
+  'Invalid configured financial branch scope': 'نطاق الفرع المتسجّل على حسابك مش صحيح — كلّم المدير يظبطه.',
 };

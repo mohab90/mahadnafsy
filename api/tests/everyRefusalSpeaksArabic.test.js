@@ -81,3 +81,11 @@ test('the layer speaks on /api/admin and /api/staff, keeps the English beside it
   assert.match(read('admin/lib/api/transport.ts'), /\{ status: res\.status, code: b\.code, english: b\.error_en \}/);
   assert.match(read('admin/App.tsx'), /\.code === 'NOT_STAFF'/);
 });
+
+// 6 Dec 2026, U5: a refusal for who is asking said «راجع البيانات وحاول تاني».
+test('a 403 nobody worded says it is not the account\'s to do, never «check the data»', () => {
+  const { FORBIDDEN_FALLBACK } = require('../lib/arabicErrors');
+  assert.equal(arabicError('Some refusal nobody translated', 403), FORBIDDEN_FALLBACK);
+  assert.equal(arabicError('Some refusal nobody translated', 400), FALLBACK);
+  assert.match(arabicError('Aggregate financial reports are not available for this data scope', 403), /مش من صلاحيات حسابك/);
+});
