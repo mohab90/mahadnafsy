@@ -3,7 +3,7 @@ import { CAIRO_TIME_ZONE } from '../../../../../../shared/cairoDate';
 /** The rep's link to WhatsApp (api/lib/whatsappWeb.js): where it stands, and the QR to scan while it is being linked. */
 export type WaState = {
   status: 'disconnected' | 'connecting' | 'linking' | 'connected' | 'reconnecting' | 'logged_out';
-  qr: string | null; phone: string | null; name: string | null;
+  qr: string | null; phone: string | null; name: string | null; lastError?: string | null;
   sentToday?: number; dailyLimit?: number;
 };
 export type Interest = { score: number; level: 'hot' | 'warm' | 'cold' | 'lost'; label: string; reasons: string[] };

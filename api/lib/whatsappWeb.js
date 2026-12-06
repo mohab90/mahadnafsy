@@ -274,10 +274,15 @@ async function openSession(tenantId, staffId) {
         return;
       }
       if (!linked) {
-        // The QR codes ran out with nobody scanning: wait for the rep to ask again.
+        // The QR codes ran out with nobody scanning: wait for the rep to ask again. Closed before any code was shown, WhatsApp refused the connection itself — on
+        // 5 Dec 2026 it refused the library's old version (405) and the rep's button only spun and came back, with nothing said anywhere (6 Dec, the owner: «ليه مش
+        // بيظهر الكود ؟»). That one is said: in the log, and to the rep.
+        const refused = !session.qrAt;
+        if (refused) baseLogger.warn('[wa-web] WhatsApp closed the connection before a code', { staffId, code, error: lastDisconnect?.error?.message });
         session.status = 'disconnected';
         session.qr = null;
-        await saveState(tenantId, staffId, { status: 'disconnected' });
+        session.lastError = refused ? `واتساب رفض الاتصال قبل ما يطلع الكود (${code || 'من غير سبب'}) — جرّب كمان شوية، ولو اتكررت بلّغ الإدارة` : null;
+        await saveState(tenantId, staffId, { status: 'disconnected', last_error: session.lastError });
         return;
       }
       // A linked session dropped (network, a restart WhatsApp asks for right

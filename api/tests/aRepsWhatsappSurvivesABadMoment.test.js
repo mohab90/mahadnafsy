@@ -70,6 +70,31 @@ test('two asks to connect share one connection; an unknown stream error keeps th
   assert.ok(!fs.existsSync(dir), 'unlinked from the phone: forgotten');
 });
 
+// 6 Dec 2026, the owner: «ليه مش بيظهر الكود ؟» — WhatsApp refused the old library (405) before any code, and the rep only saw the button come back.
+test('a connection WhatsApp refuses before any code tells the rep why; codes that ran out unscanned say nothing', async t => {
+  const wa = require('../lib/whatsappWeb');
+  const made = [];
+  wa._testing.useLibrary({
+    ...pieces, DisconnectReason: { loggedOut: 401, badSession: 500, restartRequired: 515 }, Browsers: { ubuntu: () => [] },
+    default: config => { const handlers = {}; made.push({ config, handlers }); return { ev: { on: (name, fn) => { handlers[name] = fn; } }, end() {} }; },
+  });
+  wa._testing.attach('t', 'other', { end() {} });
+  t.after(() => wa._testing.reset());
+  const update = u => made.at(-1).handlers['connection.update'](u);
+  await wa.connect('t', 'fresh');
+  await update({ connection: 'close', lastDisconnect: { error: { output: { statusCode: 405 } } } });
+  let state = await wa.getState('t', 'fresh');
+  assert.equal(state.status, 'disconnected');
+  assert.match(state.lastError, /واتساب رفض الاتصال.*405/);
+  await wa.connect('t', 'fresh');
+  await update({ qr: 'code-1' });
+  assert.equal((await wa.getState('t', 'fresh')).status, 'linking');
+  await update({ connection: 'close', lastDisconnect: { error: { output: { statusCode: 408 } } } });
+  state = await wa.getState('t', 'fresh');
+  assert.equal(state.status, 'disconnected');
+  assert.equal(state.lastError, null);
+});
+
 test('stopping closes the connections without logging out', async () => {
   const wa = require('../lib/whatsappWeb');
   const calls = [];

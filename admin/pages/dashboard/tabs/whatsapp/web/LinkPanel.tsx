@@ -18,6 +18,7 @@ export default function LinkPanel({ state, busy, onConnect }: { state: WaState; 
           الموبايل مش لازم يفضل فاتح بعد الربط. السيستم بيبعت بهدوء وبحد يومي، لأن الإرسال الجماعي السريع ممكن يخلّي واتساب يقفل الرقم.
         </p>
         {state.status === 'logged_out' && <p className="text-xs text-red-600">الربط اتشال من الموبايل — اربط تاني.</p>}
+        {state.status === 'disconnected' && state.lastError && <p className="rounded-xl bg-red-50 p-3 text-xs text-red-700" data-testid="wa-link-error">{state.lastError}</p>}
       </div>
       <div className="flex min-h-[300px] flex-col items-center justify-center gap-3 rounded-2xl bg-gray-50 p-4">
         {state.status === 'linking' && state.qr ? (
