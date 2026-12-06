@@ -147,7 +147,7 @@ async function salesHub({ tenantId, from, to, today }) {
       kpi('collectedEgp', 'اتحصّل', t.moneyEgp, 'egp', { before: b.moneyEgp, tone: 'emerald', sub: 'حجوزات وأقساط' }),
       kpi('avgDeal', 'متوسط الحجز', t.bookings > 0 ? Math.round(totalSales / t.bookings) : null, 'egp'),
       kpi('response', 'سرعة الرد على الليد', answered.length ? Math.round(answered.reduce((sum, row) => sum + row.responseMinutes, 0) / answered.length) : null, 'minutes', { goodWhenUp: false, sub: 'من التسليم لأول تواصل' }),
-      kpi('overdue', 'متابعات متأخرة', t.followUpsOverdue, 'int', { tone: 'red', goodWhenUp: false, sub: `${t.followUpsDue} مستحقة في الفترة` }),
+      kpi('overdue', 'متابعات متأخرة', t.followUpsOverdue, 'int', { tone: 'red', goodWhenUp: false, sub: `فات ميعادها قبل النهارده · ${t.followUpsDue} مستحقة في الفترة` }),
     ],
     columns: [
       { key: 'leadsReceived', label: 'ليدز استلمها', format: 'int', trend: true }, { key: 'contactRate', label: 'نسبة التواصل', format: 'pct' },

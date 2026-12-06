@@ -9,7 +9,7 @@ const { renderAdmin } = require('./_renderAdmin');
 
 const header = () => renderAdmin('admin/pages/dashboard/tabs/leads/LeadsTabHeader.tsx');
 const props = (over = {}) => ({
-  isSalesOnly: false, canAdministerCrm: true, canManageLeads: true, canExportLeads: true, totalOfflineLeads: 0, overdueCount: 0,
+  isSalesOnly: false, canAdministerCrm: true, canManageLeads: true, canExportLeads: true, totalLeads: 0, overdueCount: 0,
   subTab: 'pipeline', setSubTab() {}, onAddLead() {}, showActionsMenu: false, actionsMenuRef: { current: null },
   onToggleActionsMenu() {}, onCloseActionsMenu() {}, onOpenSettings() {}, notify() {}, onMigrateBranches() {}, migratingBranches: false,
   onExportCsv() {}, ...over,
@@ -18,10 +18,11 @@ const props = (over = {}) => ({
 test('the CRM header says its count is the offline leads, not all of them', t => {
   const r = header();
   if (!r) return t.skip('admin dependencies are not installed here');
-  const html = r.markup(r.React.createElement(r.module.LeadsTabHeader, props({ totalOfflineLeads: 8, overdueCount: 3 })));
+  const html = r.markup(r.React.createElement(r.module.LeadsTabHeader, props({ totalLeads: 8, overdueCount: 3 })));
   // «0 عميل محتمل» sat above 601,000 leads: the figure is only the leads of the offline sources.
-  assert.match(html, /8 عميل محتمل أوفلاين/);
-  assert.match(html, /3 يحتاج متابعة عاجلة/);
+  assert.match(html, /8 ليد/);
+  assert.doesNotMatch(html, /أوفلاين/, "every lead, whatever its source (L17)");
+  assert.match(html, /3 متابعتهم النهارده أو فات ميعادها/);
   assert.match(html, /CRM — إدارة المبيعات/);
 });
 

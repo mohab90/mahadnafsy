@@ -12,7 +12,7 @@ interface LeadsTabHeaderProps {
   canAdministerCrm: boolean;
   canManageLeads: boolean;
   canExportLeads: boolean;
-  totalOfflineLeads: number;
+  totalLeads: number;
   overdueCount: number;
   unassignedCount?: number;
   followUpCount?: number;
@@ -38,7 +38,7 @@ export function LeadsTabHeader({
   canAdministerCrm,
   canManageLeads,
   canExportLeads,
-  totalOfflineLeads,
+  totalLeads,
   overdueCount,
   unassignedCount = 0,
   followUpCount = 0,
@@ -70,8 +70,9 @@ export function LeadsTabHeader({
           </h2>
           {(canAdministerCrm || canExportLeads) && (
             <p className="mt-0.5 text-xs text-gray-500 md:text-sm">
-              {totalOfflineLeads} عميل محتمل أوفلاين ·{' '}
-              <span className={overdueCount > 0 ? 'text-red-600 font-bold' : ''}>{overdueCount} يحتاج متابعة عاجلة</span>
+              {/* every lead, whatever its source («0 عميل محتمل أوفلاين» over 20,679 leads, 6 Dec 2026, L17), and the follow-ups due today or before — the bell's rule */}
+              {totalLeads.toLocaleString('ar-EG-u-nu-latn')} ليد ·{' '}
+              <span className={overdueCount > 0 ? 'text-red-600 font-bold' : ''}>{overdueCount.toLocaleString('ar-EG-u-nu-latn')} متابعتهم النهارده أو فات ميعادها</span>
             </p>
           )}
         </div>

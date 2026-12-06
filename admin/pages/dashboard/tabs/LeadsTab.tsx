@@ -14,7 +14,7 @@ import type {
 import type { PaymentDraft } from '../../../components/PaymentModal';
 import { createClientPaymentDraft } from '../../../lib/clientActionDrafts';
 import type { CrmSettingsSection, NotifyFn } from './CrmSettingsModal';
-import { DEFAULT_SOURCES, isOnlineSource } from './crmConstants';
+import { DEFAULT_SOURCES } from './crmConstants';
 import { useLeadSubTab } from './leads/useLeadSubTab';
 import type { SubTabKey } from './leads/LeadSubTabs';
 import type { ConvertLeadModalState } from './leads/ConvertLeadModal';
@@ -364,12 +364,8 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
   const repRevenue = useRepRevenue(targetMonth, performanceOnly);
   const { salesPerformance, commsByRep } = useLeadPerformanceData(salesReps, repRevenue, salesTargets, targetMonth, leadStats);
 
-  // The CRM header's "N عميل محتمل" — every lead whose source is not one of the
-  // online ones: total minus the online buckets of bySource, a count per source
-  // over the whole table (0 until the stats answer).
-  const offlineLeadTotal = useMemo(() => Object.entries(leadStats?.bySource || {})
-    .filter(([source]) => !isOnlineSource(source))
-    .reduce((sum, [, count]) => sum + count, 0), [leadStats]);
+  // The CRM header's «N ليد»: every lead the caller sees, the server's count (it left out the online sources and read 0 over 20,679 leads, L17).
+  const leadTotal = leadStats?.total ?? 0;
 
   const { monthlyTrend, funnelData, sourcesData, totalConverted, totalLost } = useLeadAnalyticsData(leadStats);
 
@@ -465,7 +461,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
         canAdministerCrm={isAdmin}
         canManageLeads={canManageLeads}
         canExportLeads={canExportLeads}
-        totalOfflineLeads={offlineLeadTotal}
+        totalLeads={leadTotal}
         overdueCount={dueFollowups ?? 0}
         unassignedCount={unassignedCount}
         followUpCount={followUpCount}
