@@ -116,3 +116,11 @@ test('the endpoint answers the managers, a branch’s manager sees only their br
   assert.equal((await call({ id: 'r', role: 'sales' })).status, 403);
   assert.equal((await call({ id: 'c', role: 'collection' })).body.code, 'MANAGERS_ONLY');
 });
+
+// 6 Dec 2026, code review: Math.max(...keys) overflowed the call stack past ~125,000 receipts and took the accounting screen down.
+test('a series of 200,000 receipts is checked without overflowing', () => {
+  const rows = Array.from({ length: 200000 }, (_, i) => ({ receiptNo: i + 1 })).filter(row => row.receiptNo !== 7);
+  const result = require('../lib/receiptNumbers').sequenceProblems(rows);
+  assert.equal(result.highest, 200000);
+  assert.deepEqual(result.missing, [7]);
+});

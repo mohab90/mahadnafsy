@@ -128,7 +128,9 @@ async function nextExpenseNo(conn, { tenantId, branchId }) {
 function sequenceProblems(rows, exempt = new Set()) {
   const present = new Map();
   for (const row of rows) present.set(Number(row.receiptNo), row);
-  const highest = Math.max(0, ...present.keys());
+  // A loop, not Math.max(...keys): spreading 130,000 numbers overflows the call stack and took the accounting screen down (code review, 6 Dec 2026).
+  let highest = 0;
+  for (const number of present.keys()) if (number > highest) highest = number;
   const missing = [];
   const removed = [];
   for (let number = 1; number <= highest; number += 1) {
