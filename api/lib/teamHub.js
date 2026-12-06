@@ -179,7 +179,7 @@ async function onlineExtras(db, { tenantId, from, to, today }) {
   const dayAfter = addDaysToDateOnly(to, 1);
   const [[overdue], [line], [[active]]] = await Promise.all([
     // Each officer's late clients today — owing, and nothing paid for 28 days (lib/unpaidClients.js, the one reading every board uses).
-    lateClients(db, { tenantId, today }).then(rows => [lateFigures(rows, { today, limit: 0 }).summary.owners.map(owner => ({ rep: owner.ownerId, n: owner.clients, clients: owner.clients, egp: owner.egp }))]),
+    lateClients(db, { tenantId, today }).then(rows => [lateFigures(rows, { today, limit: 0 }).summary]),
     db.query(
       `SELECT DATE_FORMAT(p.date, '%Y-%m-%d') AS k, SUM(${PAYMENT_EGP_SQL}) AS v
          FROM payments p JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
@@ -192,7 +192,7 @@ async function onlineExtras(db, { tenantId, from, to, today }) {
         WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND s.assigned_cs_id IS NOT NULL AND s.assigned_cs_id <> '' AND COALESCE(s.branch, '') NOT IN ('DAQQI','TAGAMOA')
           AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status='paid') AND p.amount > 0 AND p.date >= ?`, [tenantId, addDaysToDateOnly(today, -89)]),
   ]);
-  return { overdue: new Map(overdue.map(row => [String(row.rep), row])), line, activeClients: num(active?.n) };
+  return { overdue: new Map(overdue.owners.map(owner => [String(owner.ownerId), owner])), late: overdue, line, activeClients: num(active?.n) };
 }
 
 async function onlineHub({ tenantId, from, to, today }) {
@@ -219,8 +219,12 @@ async function onlineHub({ tenantId, from, to, today }) {
   });
   rank(rows, 'collectedEgp');
   const t = current.totals; const b = before.totals;
-  const overdueClients = rows.reduce((sum, row) => sum + row.overdueClients, 0);
-  const overdueEgp = rows.reduce((sum, row) => sum + row.overdueEgp, 0);
+  // The whole late list, as the hub and «المتأخرين» show it (6 Dec 2026, L1: this card summed the team's rows only and said 1,632 against the hub's 2,555); the part no
+  // one on the team holds — no officer, or an officer who left — is named under it.
+  const overdueClients = num(extras.late.count);
+  const overdueEgp = Math.round(num(extras.late.byCurrency.EGP));
+  const teamLate = rows.reduce((sum, row) => sum + row.overdueClients, 0);
+  const outsideTeam = overdueClients - teamLate;
   const pending = rows.reduce((sum, row) => sum + num(row.pendingReview), 0);
   return {
     kpis: [
@@ -229,7 +233,7 @@ async function onlineHub({ tenantId, from, to, today }) {
       kpi('contacts', 'تواصل ومتابعات', t.calls + t.whatsapp, 'int', { before: b.calls + b.whatsapp, sub: `${t.reached} عميل اتكلم` }),
       kpi('payments', 'دفعات اتحصّلت', t.payments, 'int', { before: b.payments }),
       kpi('collectedEgp', 'اتحصّل', t.collectedEgp, 'egp', { before: b.collectedEgp, tone: 'emerald', sub: `منه شهادات ${t.certificatesEgp.toLocaleString('en-US')} ج` }),
-      kpi('overdue', 'متأخر دلوقتي', overdueEgp, 'egp', { tone: 'red', goodWhenUp: false, sub: `${overdueClients} عميل عليهم فلوس ومدفعوش من أكتر من 28 يوم` }),
+      kpi('overdue', 'متأخر دلوقتي', overdueEgp, 'egp', { tone: 'red', goodWhenUp: false, sub: `${overdueClients} عميل عليهم فلوس ومدفعوش من أكتر من 28 يوم${outsideTeam > 0 ? ` (منهم ${outsideTeam} من غير مسئول تحصيل في الفريق)` : ''}` }),
       kpi('onlineMoney', 'كل دخل الأونلاين', t.onlineMoneyEgp, 'egp', { before: b.onlineMoneyEgp }),
     ],
     columns: [

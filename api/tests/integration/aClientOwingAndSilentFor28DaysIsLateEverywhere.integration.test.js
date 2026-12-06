@@ -73,3 +73,20 @@ test('the officer and management are told once a day, with the count refreshed r
   assert.match(management, /^2 عميل أونلاين عليهم فلوس ومدفعوش من أكتر من 28 يوم \(9,000 جنيه\)/);
   assert.match(management, /1 منهم من غير مسؤول تحصيل/);
 });
+
+// 6 Dec 2026 (L1): the hub said 2,555 late, the online team's board 1,632 (its officers only) and «مركز الأونلاين» about 0 (unpaid instalments) — one figure now.
+test('the online team board and «مركز الأونلاين» show the late list\'s own figure, each officer\'s part of it', { skip }, async () => {
+  const today = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
+  const { buildTeamHub } = require('../../lib/teamHub');
+  const board = await buildTeamHub('online', { tenantId: T, from: `${today.slice(0, 7)}-01`, to: today, today });
+  const card = board.kpis.find(k => k.key === 'overdue');
+  assert.equal(card.value, 9000, 'the whole list, the client nobody collects from too');
+  assert.match(card.sub, /^2 عميل .* \(منهم 1 من غير مسئول تحصيل في الفريق\)$/);
+  const router = require('../../routes/admin/stafflists');
+  const handler = router.stack.find(layer => layer.route?.path === '/api/admin/online-team-summary' && layer.route.methods.get).route.stack.at(-1).handle;
+  const res = { body: null, json(value) { this.body = value; return this; }, status() { return this; } };
+  await handler({ tenantId: T, query: { range: 'month' } }, res);
+  assert.deepEqual([res.body.overdue.count, res.body.overdue.byCurrency.EGP], [2, 9000]);
+  assert.deepEqual([res.body.staff['lo-col'].overdueCount, res.body.staff['lo-col'].overdueByCurrency.EGP], [1, 5000]);
+  assert.deepEqual(res.body.team.collection, [{ id: 'lo-col', name: 'منى التحصيل' }], 'the team comes named from the server');
+});

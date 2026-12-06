@@ -41,7 +41,7 @@ export function OnlineOverviewSection(p: Props) {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: 'إجمالي محصل', value: fmtMoney(p.paidThisPeriod), sub: 'ج.م مكافئ — هذه الفترة', icon: Receipt, color: 'text-green-600', bg: 'bg-green-50' },
-          { label: 'أقساط متأخرة', value: p.overdueInstallments, sub: formatCurrencyAmounts(p.overdueByCurrency), icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-50' },
+          { label: 'عملاء متأخرين (28 يوم)', value: p.overdueInstallments, sub: formatCurrencyAmounts(p.overdueByCurrency), icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-50' },
           { label: 'حركات تحصيل', value: p.paymentsInPeriod, sub: 'دفعات مؤكدة', icon: CreditCard, color: 'text-cyan-600', bg: 'bg-cyan-50' },
           { label: 'عملاء نشطون', value: p.activeClients, sub: 'أونلاين', icon: Users, color: 'text-teal-600', bg: 'bg-teal-50' },
         ].map(c => (

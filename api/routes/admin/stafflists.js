@@ -9,7 +9,7 @@ const { ARCHIVE_SOURCE_PREFIXES } = require('../../lib/leadArchive');
 const logger = require('../../lib/logger');
 const crypto   = require('crypto');
 const express  = require('express');
-const { paymentEgpSql } = require('../../lib/paymentEgp');
+const { paymentEgpSql, tenantRates } = require('../../lib/paymentEgp');
 
 // «ترتيب العملاء الأحدث للأقدم بناءً على تاريخ الاشتراك»: a client's latest subscription — the newest of their courses'
 // subscription days (the access panel's «تاريخ الاشتراك») — and the day they were registered when they hold none.
@@ -36,6 +36,7 @@ const { bulkOperationLimiter } = require('../../middleware/rateLimits');
 const { keyset } = require('../../lib/pagination');
 const { installmentPlansBySubscriber, withInstallmentPlans } = require('../../lib/installmentPlansBySubscriber');
 const { loadItemMoney, withItemMoney } = require('../../lib/itemMoney');
+const { lateClients, lateFigures } = require('../../lib/unpaidClients');
 const { withMoneyItems } = require('../../lib/clientMoneyItems');
 const { loadCollectionPicker, subscriberMarket } = require('../../lib/collectionDistribution');
 const { requireCollectionLead } = require('../collection-distribution');
@@ -664,7 +665,11 @@ async function scopeCatalogue(tenantId) {
     return { courses, bundles };
   });
   const priceOf = row => ({ EGP: Number(row.price_egp) || 0, SAR: Number(row.price_sar) || 0, USD: Number(row.price_usd) || 0 });
+  // The tenant's rates: without them a riyal or dollar balance counted 0, so «الباقي» above the online list left out every Saudi and abroad client's debt and
+  // came out below the late list's own total (6 Dec 2026, L1). In the facts' signature, so the kept facts are worked out again when they change.
+  const rates = await cached(`staff-clients:rates:${tenantId}`, 30 * 1000, () => tenantRates(tenantId, pool));
   const catalogue = {
+    rates,
     courses: new Map(catalogueRows.courses.map(row => [row.id, { price: priceOf(row) }])),
     bundles: new Map(catalogueRows.bundles.map(row => [row.id, { price: priceOf(row), courseIds: row.course_ids ? String(row.course_ids).split(',') : [] }])),
   };
@@ -1302,7 +1307,7 @@ router.get('/api/staff/overview-summary', requireAuth, requireAdminOrStaff, requ
 
 // ────────────────────────────────────────────────────────────
 // GET /api/admin/online-team-summary?range=today|7d|30d|month|all — «مركز الأونلاين»: what the online and collection teams
-// collected in the period, the instalments overdue (all, and each collection officer's), the last seven days, the active
+// collected in the period, the late clients (all, and each collection officer's), the last seven days, the active
 // clients, and per employee how many clients they hold and how much their clients and they paid.
 //
 // The screen filtered every online client and downloaded every payment of the period to work these out.
@@ -1320,8 +1325,8 @@ router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, r
     const egp = paymentEgpSql('p');
     const paidOnline = "p.deleted_at IS NULL AND p.status='paid' AND p.branch IN (?)";
     const clientsOnline = 's.deleted_at IS NULL AND s.branch IN (?)';
-    // The six sums read every online payment and every overdue instalment (1.4 s on the lab): held 30 s per period, dropped by the next write like the other figures.
-    const [[[paid]], [weekly], [byCollector], [viaClients], [plans], [[active]], [subsCount]] = await cached(`figures:online-team-summary:${tenantId}:${range}:${today}`, 30 * 1000, () => Promise.all([
+    // The sums read every online payment (1.4 s on the lab): held 30 s per period, dropped by the next write like the other figures.
+    const [[[paid]], [weekly], [byCollector], [viaClients], [late], [[active]], [subsCount]] = await cached(`figures:online-team-summary:${tenantId}:${range}:${today}`, 30 * 1000, () => Promise.all([
       pool.query(`SELECT COALESCE(SUM(${egp}), 0) AS total, COUNT(*) AS n FROM payments p WHERE p.tenant_id=? AND ${paidOnline} AND p.date >= ?`, [tenantId, ONLINE_BRANCHES, from]),
       pool.query(
         `SELECT DATE(${sqlCairoWall('p.date')}) AS day, SUM(${egp}) AS total, SUM(CASE WHEN p.is_installment=1 THEN ${egp} ELSE 0 END) AS installments
@@ -1338,15 +1343,9 @@ router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, r
             UNION
             SELECT p.staff_id, p.id, ${egp} FROM payments p WHERE p.tenant_id=? AND ${paidOnline} AND p.date >= ? AND p.subscriber_id IS NULL AND p.staff_id IS NOT NULL
           ) x GROUP BY x.id`, [tenantId, ONLINE_BRANCHES, from, tenantId, ONLINE_BRANCHES, from, tenantId, ONLINE_BRANCHES, from]),
-      // The instalments overdue, from the instalments themselves (installment_entries — what the plan screens and the late list read), not from the plan's JSON copies,
-      // which came back empty for plans made through the newer screens: the page showed zero late instalments (18 Nov 2026).
-      pool.query(
-        `SELECT s.assigned_cs_id AS cs_id, COALESCE(NULLIF(ip.currency, ''), 'EGP') AS currency, COUNT(*) AS n, COALESCE(SUM(e.amount), 0) AS amount
-           FROM installment_entries e
-           JOIN installment_plans ip ON ip.id=e.plan_id AND ip.tenant_id=e.tenant_id AND ip.status IN ('active', 'overdue')
-           JOIN subscribers s ON s.id=ip.subscriber_id AND s.tenant_id=ip.tenant_id
-          WHERE e.tenant_id=? AND e.paid=0 AND e.due_date < ? AND ${clientsOnline}
-          GROUP BY s.assigned_cs_id, currency`, [tenantId, today, ONLINE_BRANCHES]),
+      // The late clients: owing, and nothing paid for 28 days (lib/unpaidClients.js) — the one reading the hub, the team board and the late list use. It read
+      // the unpaid instalments, which almost nobody has (one plan on production), so this page said about 0 late while the hub said 2,555 (6 Dec 2026, L1).
+      lateClients(pool, { tenantId, today }).then(rows => [lateFigures(rows, { today, limit: 0 }).summary]),
       pool.query(
         `SELECT COUNT(*) AS n FROM subscribers s WHERE s.tenant_id=? AND ${clientsOnline}
             AND CASE WHEN JSON_VALID(s.crm_json) THEN COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.crm_json,'$.status')),'') ELSE '' END = 'active'`, [tenantId, ONLINE_BRANCHES]),
@@ -1357,19 +1356,14 @@ router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, r
             SELECT s.assigned_sales_id, s.id, 'sales' FROM subscribers s WHERE s.tenant_id=? AND ${clientsOnline} AND s.assigned_sales_id IS NOT NULL
           ) y GROUP BY id`, [tenantId, ONLINE_BRANCHES, tenantId, ONLINE_BRANCHES]),
     ]));
-    const overdue = { count: 0, byCurrency: { EGP: 0, SAR: 0, USD: 0 } };
+    // Late clients, in pounds (every balance is read in EGP); each officer's from the same list.
+    const overdue = { count: late.count, byCurrency: { EGP: Number(late.byCurrency.EGP) || 0, SAR: 0, USD: 0 } };
     const staff = {};
     const row = id => (staff[id] ||= { subs: 0, csSubs: 0, paymentsCount: 0, revenue: 0, collected: 0, overdueCount: 0, overdueByCurrency: { EGP: 0, SAR: 0, USD: 0 } });
-    for (const group of plans) {
-      const code = String(group.currency || 'EGP').toUpperCase();
-      const n = Number(group.n) || 0; const amount = Number(group.amount) || 0;
-      overdue.count += n;
-      if (code in overdue.byCurrency) overdue.byCurrency[code] += amount;
-      if (group.cs_id) {
-        const mine = row(group.cs_id);
-        mine.overdueCount += n;
-        if (code in mine.overdueByCurrency) mine.overdueByCurrency[code] += amount;
-      }
+    for (const owner of late.owners) {
+      const mine = row(owner.ownerId);
+      mine.overdueCount = owner.clients;
+      mine.overdueByCurrency.EGP = Math.round(owner.egp);
     }
     for (const r of subsCount) { const mine = row(r.id); mine.subs = Number(r.any_n) || 0; mine.csSubs = Number(r.cs_n) || 0; }
     for (const r of viaClients) { const mine = row(r.id); mine.paymentsCount = Number(r.n) || 0; mine.revenue = Number(r.total) || 0; }
