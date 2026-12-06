@@ -27,6 +27,9 @@ paths_of() {
   unit_env "$unit" | grep -E '^[A-Z_]*(_DIR|_FILE)=' | cut -d= -f2-
   [ -f "$dir/.env" ] && grep -E '^[A-Z_]*_DIR=' "$dir/.env" | cut -d= -f2- | tr -d "\"'"
   echo "${MAHAD_BACKUP_DIR:-/var/backups/mahad-db}"
+  # The folders the code writes by default when .env names none (lib/whatsappWeb.js, routes/imageProxy.js, lib/dbBackup.js, lib/courseDocuments.js).
+  local fixed
+  for fixed in /var/lib/mahad-api /var/cache/mahad /var/backups/mahad-db-app /var/lib/mahad; do [ -e "$fixed" ] && echo "$fixed"; done
 }
 
 echo "== units and the folders they use"
@@ -62,6 +65,8 @@ fi
 id "$RUN_AS" >/dev/null 2>&1 || useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin "$RUN_AS"
 for path in "${!SEEN[@]}"; do
   [ -e "$path" ] || continue
+  # systemd's credentials (LoadCredential) are a read-only mount it makes readable to the unit's User= itself.
+  [[ "$path" == /run/credentials/* ]] && continue
   if [ -f "$path" ] && [[ "$path" == *secret* || "$path" == *SECRET* || "$path" == /etc/* ]]; then
     # A secret file stays root's; the user reads it through its group.
     chgrp "$RUN_AS" "$path"; chmod 640 "$path"
