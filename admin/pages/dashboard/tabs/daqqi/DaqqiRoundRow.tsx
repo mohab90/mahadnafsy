@@ -188,6 +188,7 @@ export function DaqqiRoundRow({
                           <td data-cell="people" data-cap="المحاضر والريسبشن" className="px-2 py-2.5 text-xs">
                             <div className="text-gray-800 break-words">{round.instructorName || '—'}</div>
                             {round.receptionName && <div className="text-gray-500 text-[11px] break-words">ريسبشن: {round.receptionName}</div>}
+                            {round.receptionMissing && <div className="text-amber-700 text-[11px] font-bold" title="الريسبشن المسجّل على الروند مش موظف شغال في الموظفين — افتح تعديل الروند واختار الريسبشن من القايمة">⚠️ الريسبشن مش في الموظفين</div>}
                           </td>
                           <td data-cell="status" data-cap="الحالة" className="px-2 py-2.5" onClick={e => e.stopPropagation()}>
                             {!canChangeStatus ? (

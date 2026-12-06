@@ -636,6 +636,8 @@ export interface DaqqiRound {
   instructorName: string;
   receptionId: string;
   receptionName: string;
+  /** The reception filed on the round is no active member of staff (GET /api/admin/daqqi-rounds; 6 Dec 2026, R2) — the round wants one picked from the list. */
+  receptionMissing?: boolean;
   dayOfWeek: DaqqiDayOfWeek;
   startDate: string;
   timeSlot: DaqqiTimeSlot;

@@ -166,7 +166,7 @@ router.get('/api/admin/daqqi-performance', requireAuth, requireAdminOrStaff,
             GROUP BY r.instructor_id, name`, tenant),
         pool.query(
           `SELECT r.reception_id id,
-                  COALESCE(NULLIF(TRIM(r.reception_name),''), s.name, '—') name,
+                  COALESCE(s.name, NULLIF(TRIM(r.reception_name),''), '—') name,
                   COUNT(DISTINCT r.id) rounds,
                   COUNT(DISTINCT CASE WHEN r.status='ACTIVE' THEN r.id END) active,
                   COUNT(a.subscriber_id) students
@@ -274,7 +274,7 @@ router.get('/api/admin/daqqi-rounds/sales-schedule', requireAuth, requireAdminOr
     // A branch's own desk (its reception and manager hold view_leads too) sees its own branch's schedule.
     const own = roundsScopeSql(req, 'r');
     const [rounds] = await pool.query(
-      `SELECT r.id, r.code, r.branch, r.course_id, c.title AS course_title, r.instructor_id, r.instructor_name, r.reception_name, r.day_of_week,
+      `SELECT r.id, r.code, r.branch, r.course_id, c.title AS course_title, r.instructor_id, r.instructor_name, COALESCE((SELECT rs.name FROM staff rs WHERE rs.id=r.reception_id AND rs.tenant_id=r.tenant_id AND rs.deleted_at IS NULL LIMIT 1), NULLIF(TRIM(r.reception_name),'')) AS reception_name, r.day_of_week,
               r.start_date, r.time_slot, r.room, r.postponed_weeks_json
          FROM daqqi_rounds r
          LEFT JOIN courses c ON c.id = r.course_id AND c.tenant_id = r.tenant_id
@@ -308,7 +308,11 @@ router.get('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requireP
     const finishedAsked = Number.parseInt(String(req.query?.finished ?? '100'), 10);
     const finishedLimit = Math.min(5000, Math.max(0, Number.isFinite(finishedAsked) ? finishedAsked : 100));
     const [rounds] = await pool.query(
-      `SELECT id, code, branch, course_id, instructor_id, instructor_name, reception_id, reception_name,
+      `SELECT id, code, branch, course_id, instructor_id, instructor_name, reception_id,
+       -- the reception's name as the staff list spells it today; the copy on the round only when the account is gone (6 Dec 2026, R2: one account read
+       -- «donia hassan», «donia» and «mai» on three rounds). receptionMissing marks a round whose reception is no member of staff, to be given one.
+       COALESCE((SELECT rs.name FROM staff rs WHERE rs.id=daqqi_rounds.reception_id AND rs.tenant_id=daqqi_rounds.tenant_id AND rs.deleted_at IS NULL LIMIT 1), NULLIF(TRIM(daqqi_rounds.reception_name),'')) AS reception_name,
+       (reception_id IS NOT NULL AND reception_id<>'' AND NOT EXISTS (SELECT 1 FROM staff rm WHERE rm.id=daqqi_rounds.reception_id AND rm.tenant_id=daqqi_rounds.tenant_id AND rm.deleted_at IS NULL AND rm.is_active=1)) AS reception_missing,
        day_of_week, start_date, time_slot, status, current_lecture, postponed_weeks_json, held_weeks_json, created_at, room
        FROM daqqi_rounds WHERE tenant_id=?${scope.sql}
          AND (status<>'FINISHED' OR id IN (SELECT id FROM (SELECT id FROM daqqi_rounds WHERE tenant_id=?${scope.sql} AND status='FINISHED' ORDER BY created_at DESC LIMIT ?) newest_finished))
@@ -341,6 +345,7 @@ router.get('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requireP
       instructorName: String(r.instructor_name || '').trim() || lecturers.get(r.instructor_id) || '',
       receptionId: r.reception_id || '',
       receptionName: r.reception_name,
+      receptionMissing: Boolean(Number(r.reception_missing)),
       dayOfWeek: roundDayName(r.day_of_week, ymd(r.start_date)),
       room: r.room || '',
       startDate: ymd(r.start_date),
@@ -559,6 +564,12 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
     }
 
     const receptionId = d.receptionId || d.reception_id;
+    // The name saved with the round is the staff list's, never the form's (6 Dec 2026, R2).
+    let receptionName = d.receptionName || d.reception_name || '';
+    if (receptionId) {
+      const [[named]] = await conn.query('SELECT name FROM staff WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [receptionId, req.tenantId]);
+      if (named?.name) receptionName = named.name;
+    }
     if (receptionId && receptionId !== existing?.reception_id) {
       const [[staff]] = await conn.query(
         `SELECT id FROM staff WHERE id=? AND tenant_id=? AND is_active=1 AND deleted_at IS NULL
@@ -601,7 +612,7 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
         [
           courseId, d.instructorId || d.instructor_id || null,
           d.instructorName || d.instructor_name || '', d.receptionId || d.reception_id || null,
-          d.receptionName || d.reception_name || '', dayOfWeek,
+          receptionName, dayOfWeek,
           startDate, timeSlot, status,
           currentLecture, postponedJson, heldJson, room, id, req.tenantId,
         ]
@@ -623,7 +634,7 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
         [
           id, code, roundBranch, courseId,
           d.instructorId || d.instructor_id || null, d.instructorName || d.instructor_name || '',
-          d.receptionId || d.reception_id || null, d.receptionName || d.reception_name || '',
+          d.receptionId || d.reception_id || null, receptionName,
           dayOfWeek, startDate, timeSlot, status,
           currentLecture, postponedJson, heldJson,
           toMysqlDt(d.createdAt || new Date().toISOString()),

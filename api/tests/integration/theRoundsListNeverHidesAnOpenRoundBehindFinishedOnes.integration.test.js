@@ -28,7 +28,7 @@ async function list(query = {}) {
   return res;
 }
 const clean = async () => {
-  for (const table of ['daqqi_attendees', 'daqqi_rounds', 'courses']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [TENANT]).catch(() => {});
+  for (const table of ['daqqi_attendees', 'daqqi_rounds', 'courses', 'staff']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [TENANT]).catch(() => {});
 };
 before(async () => {
   if (!ENABLED) return;
@@ -70,4 +70,19 @@ test('more finished rounds are asked for in steps, and none can be asked for', {
   const none = await list({ finished: '0' });
   assert.equal(count(none, 'finished'), 0);
   assert.equal(count(none, 'active'), 3);
+});
+
+// 6 Dec 2026, R2: one account read «donia hassan», «donia» and «mai» on three rounds — each round kept the name its form had typed. The list reads the name from the
+// staff list, and marks a round whose reception is no active member of staff, so it is given one.
+test('a round shows its reception as the staff list names them, and says when that is nobody on the staff', { skip }, async () => {
+  await pool.query(`INSERT INTO staff (id, tenant_id, name, email, phone, role, joined_at, is_active, deleted_at) VALUES
+    ('rs-live', ?, 'مريم جمال', 'rs-live@example.test', '', 'RECEPTION_DAQQI', CURDATE(), 1, NULL),
+    ('rs-gone', ?, 'donia hassan', 'rs-gone@example.test', '', 'RECEPTION_DAQQI', CURDATE(), 0, NOW())`, [TENANT, TENANT]);
+  await pool.query("UPDATE daqqi_rounds SET reception_id='rs-live', reception_name='mai' WHERE id='rp-open-0'");
+  await pool.query("UPDATE daqqi_rounds SET reception_id='rs-gone', reception_name='donia' WHERE id='rp-open-1'");
+  const rows = (await list({ finished: '0' })).body;
+  const of = id => rows.find(round => round.id === id);
+  assert.deepEqual([of('rp-open-0').receptionName, of('rp-open-0').receptionMissing], ['مريم جمال', false], 'the name of today, not the copy');
+  assert.deepEqual([of('rp-open-1').receptionName, of('rp-open-1').receptionMissing], ['donia', true], 'a reception who left is named as filed, and flagged');
+  assert.equal(of('rp-open-2').receptionMissing, false, 'a round with no reception is not flagged');
 });
