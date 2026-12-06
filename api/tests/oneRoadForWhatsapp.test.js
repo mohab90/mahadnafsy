@@ -66,7 +66,7 @@ test('the jobs and fire-and-forget sends queue under a key', () => {
   const expectations = {
     'lib/automationEngine.js': /dedupeKey: `automation:\$\{wf\.id\}/,
     'lib/paymobFinalise.js': /dedupeKey: `paymob-admin-alert:\$\{merchantOrderId\}`/,
-    'routes/misc/_shared.js': /queueReminderWhatsApp\(\{ tenantId, phone: p\.phone, message: msg, category: 'crm', dedupeKey: logKey \}\)/,
+    'lib/adminShared.js': /queueReminderWhatsApp\(\{ tenantId, phone: p\.phone, message: msg, category: 'crm', dedupeKey: logKey \}\)/,
     'routes/subscriber-payments.js': /dedupeKey: `payment-received-wa:\$\{id\}`/,
     'routes/core/financepay.js': /dedupeKey: `payment-confirmed-wa:\$\{id\}`/,
     'routes/payment-proofs.js': /dedupeKey: `payment-proof-\$\{action\}:\$\{proof\.id\}`/,
@@ -74,7 +74,7 @@ test('the jobs and fire-and-forget sends queue under a key', () => {
     'routes/admin/leads/convert.js': /dedupeKey: `lead-converted-wa:\$\{lead\.id\}`/,
   };
   for (const [file, pattern] of Object.entries(expectations)) assert.match(read(file), pattern, file);
-  for (const file of ['lib/automationEngine.js', 'lib/paymobFinalise.js', 'routes/misc/_shared.js', 'routes/subscriber-payments.js', 'routes/core/financepay.js', 'routes/payment-proofs.js', 'routes/admin/leads/convert.js']) {
+  for (const file of ['lib/automationEngine.js', 'lib/paymobFinalise.js', 'lib/adminShared.js', 'routes/subscriber-payments.js', 'routes/core/financepay.js', 'routes/payment-proofs.js', 'routes/admin/leads/convert.js']) {
     assert.doesNotMatch(read(file).replace(/^\s*\/\/.*$/gm, ''), /sendWhatsApp\(/, `${file} no longer sends directly`);
   }
   // The direct ones say why.

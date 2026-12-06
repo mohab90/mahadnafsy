@@ -44,7 +44,7 @@ test('a decided payment clears its waiting notifications, in the status route an
   assert.match(read('api/lib/paymentCorrections.js'), /await optionalStep\(settleWaitingNotifications\(conn, \{ tenantId, paymentId \}\), 0\);/);
   // The titles the senders use are the ones cleared.
   assert.ok(read('api/routes/subscriber-payments.js').includes(`'${WAITING_TITLES[0]}'`));
-  assert.ok(read('api/routes/misc/_shared.js').includes(`'${WAITING_TITLES[1]}'`));
+  assert.ok(read('api/lib/adminShared.js').includes(`'${WAITING_TITLES[1]}'`));
 });
 
 test('«دفعة جديدة» folds an hour at a time, and the orders filter offers each box once', () => {

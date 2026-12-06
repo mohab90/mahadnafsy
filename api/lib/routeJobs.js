@@ -15,10 +15,10 @@ let started = false;
 function startRouteJobs({ logger = require('./logger') } = {}) {
   if (started) return false;
   started = true;
-  require('../routes/misc/_shared').startSharedRouteJobs();
+  require('./adminShared').startSharedRouteJobs();
   require('./ticketSweeps').scheduleSlaSweep();
-  require('../routes/gsheets').startSheetsAutoSync();
-  require('../routes/analytics/financial').startRecurringExpenses();
+  require('./sheetsAutoSync').startSheetsAutoSync();
+  require('./recurringExpenseRun').startRecurringExpenses();
   logger.info('[jobs] route timers started in this process');
   return true;
 }

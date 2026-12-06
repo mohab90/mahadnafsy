@@ -25,7 +25,7 @@ test('the preview sums the day\'s and the month\'s payments by their own date', 
 });
 
 test('the report the owner receives sums them the same way', () => {
-  const shared = read('api/routes/misc/_shared.js');
+  const shared = read('api/lib/adminShared.js');
   assert.doesNotMatch(shared, /AS (month_)?revenue FROM payments[^`]*created_at/);
   assert.equal((shared.match(/AS (month_)?revenue FROM payments WHERE tenant_id=\? AND status='paid' AND date >= \?/g) || []).length, 2);
 });

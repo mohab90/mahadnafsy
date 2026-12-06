@@ -9,7 +9,7 @@ const { getVatPercent, logFinancialAudit } = require('../../lib/finance');
 const { assertRegisteredBox } = require('../../lib/boxCatalog');
 const { bulkOperationLimiter } = require('../../middleware/rateLimits');
 const { resolveFinancialScope } = require('../../lib/financialScope');
-const { dateOnlyInTimeZone, isValidDateOnly, zonedDateTimeParts } = require('../../lib/dates');
+const { dateOnlyInTimeZone, isValidDateOnly } = require('../../lib/dates');
 const { getTenantSetting } = require('../../lib/tenantSettings');
 
 function validDateRange(from, to) {
@@ -311,17 +311,6 @@ router.delete('/api/admin/recurring-expenses/:id', requireAuth, requireAdminOrSt
 // frequencies remain informational/manual until multi-cadence scheduling
 // is built.
 // Started by the jobs' process (lib/routeJobs.js), not when this file is required (6 Dec 2026 review, A5).
-function startRecurringExpenses() { setInterval(async () => {
-  const now = zonedDateTimeParts();
-  if (now.hour !== 8 || now.minute > 4) return;
-  const today = `${now.year}-${String(now.month).padStart(2, '0')}-${String(now.day).padStart(2, '0')}`;
-  // Each one is posted like a hand-entered expense: numbered, from its own box (lib/recurringExpenseRun.js).
-  try {
-    const created = await require('../../lib/recurringExpenseRun').runDueRecurringExpenses(today);
-    if (created) logger.info(`[cron recurring] created ${created} expense(s)`);
-  } catch (e) { logger.warn('[cron recurring]', e.message); }
-// unref: a timer is not a reason for the process to stay up.
-}, 60000).unref?.(); }
 
 // Structured Installment Plans used to live here — a duplicate, older
 // implementation of the same feature routes/installments.js now owns
@@ -568,4 +557,3 @@ router.get('/api/admin/financial/cash-flow', requireAuth, requireAdminOrStaff, r
 });
 
 module.exports = router;
-module.exports.startRecurringExpenses = startRecurringExpenses;

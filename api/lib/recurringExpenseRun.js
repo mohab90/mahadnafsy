@@ -16,6 +16,7 @@ const { assertRegisteredBox } = require('./boxCatalog');
 const { assertBoxCovers } = require('./boxBalances');
 const { acquireBoxLock, releaseBoxLock } = require('./boxLock');
 const logger = require('./logger').child({ module: 'recurring-expenses' });
+const { zonedDateTimeParts } = require('./dates');
 
 const TITLE = 'مصروف متكرر ماتسجلش';
 const CATEGORIES = new Set(['SALARIES', 'MARKETING', 'RENT', 'SOFTWARE', 'EQUIPMENT', 'UTILITIES', 'MAINTENANCE', 'TRAVEL', 'OTHER']);
@@ -113,4 +114,18 @@ async function runDueRecurringExpenses(today, db = pool) {
   return posted;
 }
 
-module.exports = { postRecurringExpense, runDueRecurringExpenses, TITLE };
+// Every morning at 08:00 Cairo the recurring expenses that are due are posted (A1, 6 Dec 2026: the timer lived in routes/analytics/financial.js; lib/routeJobs.js
+// starts it in the jobs' process).
+function startRecurringExpenses() { setInterval(async () => {
+  const now = zonedDateTimeParts();
+  if (now.hour !== 8 || now.minute > 4) return;
+  const today = `${now.year}-${String(now.month).padStart(2, '0')}-${String(now.day).padStart(2, '0')}`;
+  // Each one is posted like a hand-entered expense: numbered, from its own box (lib/recurringExpenseRun.js).
+  try {
+    const created = await runDueRecurringExpenses(today);
+    if (created) logger.info(`[cron recurring] created ${created} expense(s)`);
+  } catch (e) { logger.warn('[cron recurring]', e.message); }
+// unref: a timer is not a reason for the process to stay up.
+}, 60000).unref?.(); }
+
+module.exports = { startRecurringExpenses, postRecurringExpense, runDueRecurringExpenses, TITLE };

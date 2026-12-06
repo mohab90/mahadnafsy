@@ -22,7 +22,7 @@ function sourcesUnder(dir) {
 }
 
 test('every section a settings screen names is one the server accepts', () => {
-  const shared = fs.readFileSync(path.join(ROOT, 'api/routes/misc/_shared.js'), 'utf8');
+  const shared = fs.readFileSync(path.join(ROOT, 'api/lib/adminShared.js'), 'utf8');
   const block = shared.slice(shared.indexOf('const SYS_DEFAULTS = {'), shared.indexOf('\n};', shared.indexOf('const SYS_DEFAULTS = {')));
   const declared = new Set([...block.matchAll(/\n {2}([a-z_]+):/g)].map(match => match[1]));
   const named = new Set();

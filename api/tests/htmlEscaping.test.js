@@ -103,8 +103,8 @@ test('customer names in HTML mail are escaped', () => {
   // takeover — but a lead who names themselves with a closing tag rewrites the
   // message a salesperson is reading.
   const pins = [
-    ['routes/misc/_shared.js', '${escapeHtml(lead.name)}'],
-    ['routes/misc/_shared.js', '${escapeHtml(p.name)}'],
+    ['lib/adminShared.js', '${escapeHtml(lead.name)}'],
+    ['lib/adminShared.js', '${escapeHtml(p.name)}'],
     // Paymob's own confirmation is gone: every paid payment gets the lifecycle
     // receipt (lib/paymentReceipt.js), escaped here.
     ['lib/lifecycle.js', "${escapeHtml(c.name || '')}"],

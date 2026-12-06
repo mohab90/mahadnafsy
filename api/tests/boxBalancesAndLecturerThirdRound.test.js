@@ -189,7 +189,7 @@ test('a session is reminded once per time it is at, and a moved one again for it
     at = '2026-06-10 15:00:00';
     assert.equal(await sendDueConsultationReminders(db, { tenantId: 't1', now }), 1, 'moved to 15:00 — reminded for the new time');
   } finally { outbox.enqueue = original; }
-  const shared = read('api/routes/misc/_shared.js');
+  const shared = read('api/lib/adminShared.js');
   
   
 });

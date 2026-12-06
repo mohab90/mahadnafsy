@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'routes', 'misc', '_shared.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'lib', 'adminShared.js'), 'utf8');
 const sweep = source.slice(source.indexOf('async function runPaymentReviewSweep'), source.indexOf('function schedulePaymentReviewSweep'));
 
 test('the overdue-review alert names the amount it was entered in when there is no pound figure yet', () => {

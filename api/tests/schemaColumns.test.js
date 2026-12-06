@@ -40,7 +40,7 @@ test('nothing asks courses for is_active — the column is is_published', () => 
 
 
 test('the daily report reads its mail settings from the environment', () => {
-  const src = read('routes/misc/_shared.js');
+  const src = read('lib/adminShared.js');
   
   
   // 465 is implicit TLS; asking for STARTTLS there never connects.

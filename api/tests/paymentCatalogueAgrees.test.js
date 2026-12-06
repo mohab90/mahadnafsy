@@ -21,7 +21,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const shared = fs.readFileSync(
-  path.join(__dirname, '..', 'routes', 'misc', '_shared.js'), 'utf8');
+  path.join(__dirname, '..', 'lib', 'adminShared.js'), 'utf8');
 
 // Just the payment_methods array out of SYS_DEFAULTS.
 const block = (() => {

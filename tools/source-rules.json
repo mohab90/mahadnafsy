@@ -1316,7 +1316,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/routes/misc/_shared.js",
+    "file": "api/lib/adminShared.js",
     "must": {
      "source": "scheduleFollowUpDigest\\(\\)",
      "flags": ""
@@ -1407,7 +1407,7 @@
     }
    },
    {
-    "file": "api/routes/misc/_shared.js",
+    "file": "api/lib/adminShared.js",
     "must": {
      "source": "runAutoCertificateSweep\\(tenantId\\)\\.then\\(\\(\\) => sweepInstituteCertificates\\(tenantId\\)\\)",
      "flags": ""
@@ -12565,7 +12565,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/routes/misc/_shared.js",
+    "file": "api/lib/adminShared.js",
     "must": {
      "source": "scheduleConsultationReminders\\(\\);",
      "flags": ""
@@ -16649,14 +16649,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/routes/misc/_shared.js",
+    "file": "api/lib/adminShared.js",
     "mustNot": {
      "source": "^schedule\\w+\\(\\);$",
      "flags": "m"
     }
    },
    {
-    "file": "api/routes/misc/_shared.js",
+    "file": "api/lib/adminShared.js",
     "mustNot": {
      "source": "^require\\('[^']+followUpDigest'\\)\\.scheduleFollowUpDigest\\(\\);$",
      "flags": "m"
@@ -16670,7 +16670,7 @@
     }
    },
    {
-    "file": "api/routes/misc/_shared.js",
+    "file": "api/lib/adminShared.js",
     "must": {
      "source": "function startSharedRouteJobs\\(\\)",
      "flags": ""
@@ -16684,7 +16684,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/routes/misc/_shared.js",
+    "file": "api/lib/adminShared.js",
     "must": {
      "source": "tenantId, lead\\.assigned_sales_id \\|\\| null,",
      "flags": ""
@@ -18781,21 +18781,21 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/routes/misc/_shared.js",
+    "file": "api/lib/adminShared.js",
     "must": {
      "source": "secure: smtpPort === 465",
      "flags": ""
     }
    },
    {
-    "file": "api/routes/misc/_shared.js",
+    "file": "api/lib/adminShared.js",
     "mustNot": {
      "source": "smtpSettings",
      "flags": ""
     }
    },
    {
-    "file": "api/routes/misc/_shared.js",
+    "file": "api/lib/adminShared.js",
     "mustNot": {
      "source": "FROM settings\\b",
      "flags": ""
@@ -26291,7 +26291,7 @@
   "checks": [
    {
     "file": "api/routes/admin-utils.js",
-    "from": "async function createRefundByAdmin",
+    "from": "async function openRefund",
     "to": "router.createRefundByAdmin = createRefundByAdmin;",
     "must": {
      "source": "if \\(!payment_id && !course_item\\)",
@@ -26300,7 +26300,7 @@
    },
    {
     "file": "api/routes/admin-utils.js",
-    "from": "async function createRefundByAdmin",
+    "from": "async function openRefund",
     "to": "router.createRefundByAdmin = createRefundByAdmin;",
     "must": {
      "source": "if \\(payment_id\\) \\{",
@@ -26309,7 +26309,7 @@
    },
    {
     "file": "api/routes/admin-utils.js",
-    "from": "async function createRefundByAdmin",
+    "from": "async function openRefund",
     "to": "router.createRefundByAdmin = createRefundByAdmin;",
     "must": {
      "source": "paidForItem > 0 && requestedAmount - paidForItem > 0\\.01",
@@ -26318,7 +26318,7 @@
    },
    {
     "file": "api/routes/admin-utils.js",
-    "from": "async function createRefundByAdmin",
+    "from": "async function openRefund",
     "to": "router.createRefundByAdmin = createRefundByAdmin;",
     "must": {
      "source": "subInTenant\\.branch_id",
@@ -26327,7 +26327,7 @@
    },
    {
     "file": "api/routes/admin-utils.js",
-    "from": "async function createRefundByAdmin",
+    "from": "async function openRefund",
     "to": "router.createRefundByAdmin = createRefundByAdmin;",
     "must": {
      "source": "action: 'refund_requested'",
@@ -26336,7 +26336,7 @@
    },
    {
     "file": "api/routes/admin-utils.js",
-    "from": "async function createRefundByAdmin",
+    "from": "async function openRefund",
     "to": "router.createRefundByAdmin = createRefundByAdmin;",
     "must": {
      "source": "!refund_method \\|\\| refund_method === 'same_as_payment'",
@@ -27827,7 +27827,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/routes/support.js",
+    "file": "api/lib/ticketSweeps.js",
     "from": "async function slaSweep",
     "to": "async function autoResolveSweep",
     "must": {
@@ -28509,7 +28509,7 @@
     "from": "'/api/admin/tickets/:id/convert-to-refund'",
     "to": "// ── STATS + AGENT WORKLOAD",
     "must": {
-     "source": "createRefundByAdmin",
+     "source": "openRefund",
      "flags": ""
     }
    },
@@ -29415,7 +29415,7 @@
     "from": "if (reviewedByManager(req) && (createFromLead",
     "to": "// ── Begin atomic transaction",
     "must": {
-     "source": "res\\.status\\(202\\)",
+     "source": "answer\\(202,",
      "flags": ""
     }
    },
@@ -29887,14 +29887,14 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/routes/support.js",
+    "file": "api/lib/tickets.js",
     "must": {
      "source": "const ticketScope =",
      "flags": ""
     }
    },
    {
-    "file": "api/routes/support.js",
+    "file": "api/lib/tickets.js",
     "must": {
      "source": "canAccessTicket\\(req,",
      "flags": ""
