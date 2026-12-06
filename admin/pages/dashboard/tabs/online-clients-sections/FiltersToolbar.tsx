@@ -130,9 +130,10 @@ export function FiltersToolbar({
       setCollOnlineDateTo('');
     }
   };
-  // The word «متابعات» is dropped on a phone, where three chips must share one line.
+  // The word «متابعات» is dropped on a phone, where three chips must share one line. «فات ميعادها», not «متأخرة»: on a phone the chip read «🔴 متأخرة 8» beside
+  // «متأخرين 22 عميل» on the branch's report, which are the clients late on their instalment (6 Dec 2026, L19).
   const chips: Array<[FollowFilter, ReactNode, number, string]> = [
-    ['overdue', <>🔴 <span className="hidden md:inline">متابعات </span>متأخرة</>, followCounts.overdue, 'border-red-200 bg-red-50 text-red-700'],
+    ['overdue', <>🔴 <span className="hidden md:inline">متابعات </span>فات ميعادها</>, followCounts.overdue, 'border-red-200 bg-red-50 text-red-700'],
     ['today', <>🟡 <span className="hidden md:inline">متابعات </span>النهاردة</>, followCounts.today, 'border-amber-200 bg-amber-50 text-amber-800'],
     ['tomorrow', '📅 بكرة', followCounts.tomorrow, 'border-indigo-200 bg-indigo-50 text-indigo-700'],
   ];

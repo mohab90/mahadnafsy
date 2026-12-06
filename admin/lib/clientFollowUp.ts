@@ -75,8 +75,8 @@ export type FollowFilter = '' | 'due' | 'overdue' | 'today' | 'tomorrow' | 'week
 
 export const FOLLOW_FILTERS: Array<[FollowFilter, string]> = [
   ['', 'كل المتابعات'],
-  ['due', '🔔 مستحقة (متأخرة + النهاردة)'],
-  ['overdue', '🔴 متأخرة'],
+  ['due', '🔔 مستحقة (فات ميعادها + النهاردة)'],
+  ['overdue', '🔴 متابعة فات ميعادها'],
   ['today', '🟡 النهاردة'],
   ['tomorrow', '📅 بكرة'],
   ['week', '🗓 الأسبوع ده'],

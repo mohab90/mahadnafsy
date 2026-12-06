@@ -102,7 +102,7 @@ test('«روندات شغالة» are the running rounds, as the team page count
         roundsSql = flat;
         return [[
           { id: 'r-1', code: '3018', start_date: '2026-09-14', status: 'ACTIVE', postponed_weeks_json: '[]', held_weeks_json: '[]', course_title: 'أ' },
-          { id: 'r-2', code: '3019', start_date: '2026-10-20', status: 'SCHEDULED', postponed_weeks_json: '[]', held_weeks_json: '[]', course_title: 'ب' },
+          { id: 'r-2', code: '3019', start_date: '2026-10-20', status: 'NEW', postponed_weeks_json: '[]', held_weeks_json: '[]', course_title: 'ب' },
         ]];
       }
       return db.query(sql, params);
