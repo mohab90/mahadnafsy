@@ -290,7 +290,8 @@ async function finance(tenantId, r, branches) {
   return {
     byMethod: [...channels.values()].map(row => ({ ...row, egp: round(row.egp) })).sort((a, b) => b.egp - a.egp).slice(0, 8),
     byType: byType.map(row => ({ label: TYPE[row.type] || row.type, egp: round(row.egp), payments: num(row.n) })),
-    waiting: { payments: { count: num(waiting.n), egp: round(waiting.egp) }, refunds: { count: num(refunds.n), egp: round(refunds.egp) } },
+    // the new clients' bookings waiting beside the payments (6 Dec 2026, R4) — the whole company only: a request has no branch until it is approved
+    waiting: { payments: { count: num(waiting.n), egp: round(waiting.egp) }, requests: branches ? null : num((await pool.query("SELECT COUNT(*) AS n FROM subscriber_requests WHERE tenant_id = ? AND status = 'pending'", [tenantId]))[0]?.[0]?.n), refunds: { count: num(refunds.n), egp: round(refunds.egp) } },
     books: { unposted: num(unposted.n), unpostedEgp: round(unposted.egp) },
     boxes: listed ? {
       totalEgp: Math.round((totalOf(listed.balances, 'EGP') - listed.boxes.filter(box => box.review && box.currency === 'EGP').reduce((sum, box) => sum + box.balance, 0)) * 100) / 100,

@@ -121,6 +121,10 @@ async function buildOnlineTeamReport({ tenantId, from, to, today }, db = pool) {
       GROUP BY rep`,
     [tenantId]
   );
+  // and the new clients the officer sent, waiting for the manager (subscriber_requests) — on the orders page's review tab beside the payments, so counted here too
+  // (6 Dec 2026, R4: a new client's booking waiting was in neither «مستنية مراجعة»).
+  const [requested] = await db.query("SELECT requested_by AS rep, COUNT(*) AS n FROM subscriber_requests WHERE tenant_id=? AND status='pending' GROUP BY requested_by", [tenantId]);
+  for (const row of requested || []) pending.push(row);
   const [[online]] = await db.query(
     `SELECT COUNT(*) AS payments, SUM(${MONEY_EGP}) AS moneyEgp
        FROM payments p
@@ -130,7 +134,8 @@ async function buildOnlineTeamReport({ tenantId, from, to, today }, db = pool) {
   );
   const loadBy = byKey(load);
   const collectedBy = byKey(collected);
-  const pendingBy = byKey(pending);
+  const pendingBy = new Map();
+  for (const row of pending) { const key = String(row.rep || ''); pendingBy.set(key, { n: num(pendingBy.get(key)?.n) + num(row.n) }); }
   const rows = officers.map(officer => {
     const id = String(officer.id);
     const c = contacts.get(id) || {};

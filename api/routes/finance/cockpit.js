@@ -211,6 +211,9 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
       `SELECT COUNT(*) AS n FROM payments p WHERE p.tenant_id=? AND ${WAITING_PAYMENT_SQL('p')}${paymentScopeSql}`,
       scope.branchId ? [req.tenantId, scope.branchId] : [req.tenantId]
     );
+    // The whole company's count is the orders page's review tab's (lib/waitingReview.js): the new clients' requests and the site's orders waiting too (6 Dec 2026, R4).
+    // A branch's view keeps its own payments: a request carries no branch until it is approved.
+    if (!scope.branchId) pendingReviews.n = (await require('../../lib/waitingReview').waitingReview(pool, { tenantId: req.tenantId })).total;
     // Any unpaid instalment whose date has passed — not the one at index
     // paid_count.
     //

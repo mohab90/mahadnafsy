@@ -125,8 +125,8 @@ test('the counters that say «waiting» agree with what the review tab lists', {
   assert.equal(res.body.stats.pending, listed, 'the head figure and the tab are one number');
   const cockpit = await app.call('GET', '/api/admin/finance/cockpit', { session: who.accountant });
   if (cockpit.status === 200 && cockpit.body?.alerts) {
-    assert.equal(cockpit.body.alerts.pendingReviews, (await one("SELECT COUNT(*) AS c FROM payments WHERE tenant_id=? AND status='pending' AND deleted_at IS NULL AND amount > 0", [T])).c,
-      'the finance alert counts what can be reviewed');
+    assert.equal(cockpit.body.alerts.pendingReviews, Number((await one(`SELECT (SELECT COUNT(*) FROM payments WHERE tenant_id=? AND status='pending' AND deleted_at IS NULL AND amount > 0) + (SELECT COUNT(*) FROM subscriber_requests WHERE tenant_id=? AND status='pending') + (SELECT COUNT(*) FROM orders WHERE tenant_id=? AND status IN ('pending','PENDING') AND deleted_at IS NULL AND COALESCE(type,'') <> 'transfer') AS c`, [T, T, T])).c),
+      'the finance alert counts what can be reviewed — the new clients waiting too (R4)');
   }
 });
 
@@ -141,6 +141,15 @@ test('customer service sees and decides a collection officer\'s new client', { s
     assert.equal(queue.status, 200, `${key}: ${queue.text}`);
     assert.ok(queue.body.some(request => request.id === draft.body.requestId || request.requestId === draft.body.requestId), `${key} sees the request`);
   }
+  // 6 Dec 2026, R4: the booking waiting was in no «مستنية مراجعة» but the tab's own rows. Every count of it now holds it.
+  const { waitingReview } = require('../../lib/waitingReview');
+  const total = (await waitingReview(pool, { tenantId: T })).total;
+  const cockpit = await app.call('GET', '/api/admin/finance/cockpit', { session: who.accountant });
+  assert.equal(cockpit.body.alerts.pendingReviews, total, 'the accounts summary says the board number');
+  const finance = await require('../../lib/managementHub').buildSection('finance', { tenantId: T, query: {} });
+  assert.equal(finance.waiting.requests, 1, 'the management money section names the new client waiting');
+  const team = await require('../../lib/teamReports').buildOnlineTeamReport({ tenantId: T, from: '2026-01-01', to: '2099-12-31', today: '2026-12-06' }, pool);
+  assert.equal(team.rows.find(row => row.id === 'st-wq-collection')?.pendingReview >= 1, true, 'the officer row counts the client they sent');
 });
 
 test('the audit tool finds what waits in no review list, by cause, and never writes', { skip }, async () => {
@@ -161,6 +170,6 @@ test('the audit tool finds what waits in no review list, by cause, and never wri
   assert.equal(summarize(found).zero_amount, 1);
   const cockpit = await app.call('GET', '/api/admin/finance/cockpit', { session: who.accountant });
   assert.equal(cockpit.status, 200, cockpit.text);
-  assert.equal(cockpit.body.alerts.pendingReviews, (await one("SELECT COUNT(*) AS c FROM payments WHERE tenant_id=? AND status='pending' AND deleted_at IS NULL AND amount > 0", [T])).c,
+  assert.equal(cockpit.body.alerts.pendingReviews, Number((await one(`SELECT (SELECT COUNT(*) FROM payments WHERE tenant_id=? AND status='pending' AND deleted_at IS NULL AND amount > 0) + (SELECT COUNT(*) FROM subscriber_requests WHERE tenant_id=? AND status='pending') + (SELECT COUNT(*) FROM orders WHERE tenant_id=? AND status IN ('pending','PENDING') AND deleted_at IS NULL AND COALESCE(type,'') <> 'transfer') AS c`, [T, T, T])).c),
     'the alert counts what can be reviewed, not the stubs');
 });

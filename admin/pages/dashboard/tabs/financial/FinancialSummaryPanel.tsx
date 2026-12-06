@@ -16,7 +16,7 @@ import {
 type Finance = {
   byMethod: { label: string; egp: number; payments: number }[];
   byType: { label: string; egp: number; payments: number }[];
-  waiting: { payments: { count: number; egp: number }; refunds: { count: number; egp: number } };
+  waiting: { payments: { count: number; egp: number }; requests?: number | null; refunds: { count: number; egp: number } };
   books: { unposted: number; unpostedEgp: number };
   boxes: { totalEgp: number; unplacedEgp: number; top: { method: string; balance: number }[] } | null;
 };
@@ -85,9 +85,10 @@ export function FinancialSummaryPanel({ useSectionData = useSection }: { useSect
         <Kpi label="أقساط مجدولة فات ميعادها" value={c ? egp(c.overdue.egp) : '…'} sub={c ? `${num(c.overdue.clients)} عميل — من خطط التقسيط بس، الباقي على العملاء في «المديونيات»` : undefined} tone="text-amber-700" onClick={() => go('/dashboard/financial/outstanding')} />
       </div>
 
-      {f && (f.waiting.payments.count > 0 || f.waiting.refunds.count > 0 || f.books.unposted > 0) && (
+      {f && (f.waiting.payments.count > 0 || (f.waiting.requests ?? 0) > 0 || f.waiting.refunds.count > 0 || f.books.unposted > 0) && (
         <div className="flex flex-wrap gap-2">
           {f.waiting.payments.count > 0 && <button type="button" onClick={() => go('/dashboard/orders')} title="دفعات اتسجلت وفاضل المحاسب يأكدها — بتتأكد وتتربط بتحويلها في «الطلبات والمدفوعات ← قيد المراجعة»" className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"><AlertTriangle size={12} /> {num(f.waiting.payments.count)} دفعة مستنية تأكيد المحاسب ({egp(f.waiting.payments.egp)})</button>}
+          {(f.waiting.requests ?? 0) > 0 && <button type="button" onClick={() => go('/dashboard/orders')} title="عملاء جداد سجّلهم التحصيل — العميل مش بيتضاف غير لما يتراجع تحويله ويتعتمد في «الطلبات والمدفوعات ← قيد المراجعة»" className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"><AlertTriangle size={12} /> {num(f.waiting.requests ?? 0)} عميل جديد مستني المراجعة</button>}
           {f.waiting.refunds.count > 0 && <button type="button" onClick={() => go('/dashboard/financial/refunds')} className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800"><AlertTriangle size={12} /> {num(f.waiting.refunds.count)} طلب استرداد مستني ({egp(f.waiting.refunds.egp)})</button>}
           {f.books.unposted > 0 && <button type="button" onClick={() => go('/dashboard/financial/reconciliation')} className="flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800"><AlertTriangle size={12} /> {num(f.books.unposted)} دفعة في الفترة مش مترحّلة للدفاتر ({egp(f.books.unpostedEgp)})</button>}
         </div>
