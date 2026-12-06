@@ -36,7 +36,7 @@ export function useDashboardLoading({
 
   const clientsArePaged = staffClientsArePaged(activeTab);
   useEffect(() => {
-    if (onProfilePage) return undefined;
+    if (onProfilePage) return;
     const plan = loadPlanForTab({ activeTab, clientsArePaged, mayReadLeads, mayReadClients, usesStaffScopedData, readsOwnPayments });
     if (plan.full === 'crm') void loadFullCrmData();
     else if (plan.full === 'leads') void loadFullLeads();
