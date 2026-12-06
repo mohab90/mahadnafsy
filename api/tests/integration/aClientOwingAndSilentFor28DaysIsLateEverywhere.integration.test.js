@@ -30,14 +30,15 @@ before(async () => {
   await pool.query("INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('lo-course', ?, 'دبلومة', '', '', '', '', 'GENERAL', 'RECORDED', 6000)", [T]);
   const sub = (id, branch, officer) => [id, T, id.toUpperCase(), `عميل ${id}`, `10177803${id.slice(-2)}`, branch, 1, officer, officer ? 'منى التحصيل' : null, daysAgo(300)];
   await pool.query('INSERT INTO subscribers (id, tenant_id, client_code, name, phone, branch, is_active, assigned_cs_id, assigned_cs_name, created_at) VALUES ?',
-    [[sub('lo-s01', 'ONLINE_EGYPT', 'lo-col'), sub('lo-s02', 'ONLINE_EGYPT', 'lo-col'), sub('lo-s03', 'ONLINE_EGYPT', 'lo-col'), sub('lo-s04', 'DAQQI', 'lo-col'), sub('lo-s05', 'ONLINE_SAUDI', null)]]);
+    [[sub('lo-s01', 'ONLINE_EGYPT', 'lo-col'), sub('lo-s02', 'ONLINE_EGYPT', 'lo-col'), sub('lo-s03', 'ONLINE_EGYPT', 'lo-col'), sub('lo-s04', 'DAQQI', 'lo-col'), sub('lo-s05', 'ONLINE_SAUDI', null), sub('lo-s06', 'ONLINE_EGYPT', 'lo-gone')]]);
   const pay = (id, subId, amount, day) => [id, T, subId, amount, amount, 'EGP', 'COURSE', 'CASH', 'paid', day, 'lo-course', 6000];
   await pool.query('INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, payment_type, payment_method, status, date, course_id, course_expected) VALUES ?',
     [[pay('lo-p1', 'lo-s01', 1000, daysAgo(40)),   // owes 5000, silent 40 days: late by 12
       pay('lo-p2', 'lo-s02', 1000, daysAgo(10)),   // paid lately: not late
       pay('lo-p3', 'lo-s03', 6000, daysAgo(120)),  // paid in full: not late
       pay('lo-p4', 'lo-s04', 1000, daysAgo(90)),   // Dokki: its own late list
-      pay('lo-p5', 'lo-s05', 2000, daysAgo(100))]]); // owes 4000, silent 100 days, nobody collects
+      pay('lo-p5', 'lo-s05', 2000, daysAgo(100)),  // owes 4000, silent 100 days, nobody collects
+      pay('lo-p6', 'lo-s06', 6000, daysAgo(5))]]);  // paid in full, filed on an officer who left
 });
 after(async () => { if (ENABLED) { await clean(); await pool.end(); } });
 
@@ -82,6 +83,10 @@ test('the online team board and «مركز الأونلاين» show the late li
   const card = board.kpis.find(k => k.key === 'overdue');
   assert.equal(card.value, 9000, 'the whole list, the client nobody collects from too');
   assert.match(card.sub, /^2 عميل .* \(منهم 1 من غير مسئول تحصيل في الفريق\)$/);
+  // L20: «عملاء الفريق» and the ones of them who paid lately count the same clients — the team's (the officer who left is not on the team).
+  const clients = board.kpis.find(k => k.key === 'clients');
+  assert.equal(clients.value, 3);
+  assert.equal(clients.sub, 'منهم 2 دفعوا في آخر 90 يوم');
   const router = require('../../routes/admin/stafflists');
   const handler = router.stack.find(layer => layer.route?.path === '/api/admin/online-team-summary' && layer.route.methods.get).route.stack.at(-1).handle;
   const res = { body: null, json(value) { this.body = value; return this; }, status() { return this; } };

@@ -177,7 +177,7 @@ async function salesHub({ tenantId, from, to, today }) {
 // ── الأونلاين (التحصيل) ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function onlineExtras(db, { tenantId, from, to, today }) {
   const dayAfter = addDaysToDateOnly(to, 1);
-  const [[overdue], [line], [[active]]] = await Promise.all([
+  const [[overdue], [line], [active]] = await Promise.all([
     // Each officer's late clients today — owing, and nothing paid for 28 days (lib/unpaidClients.js, the one reading every board uses).
     lateClients(db, { tenantId, today }).then(rows => [lateFigures(rows, { today, limit: 0 }).summary]),
     db.query(
@@ -186,13 +186,15 @@ async function onlineExtras(db, { tenantId, from, to, today }) {
         WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status='paid') AND p.date >= ? AND p.date < ?
           AND s.assigned_cs_id IS NOT NULL AND s.assigned_cs_id <> '' AND COALESCE(s.branch, '') NOT IN ('DAQQI','TAGAMOA')
         GROUP BY k`, [tenantId, from, dayAfter]),
-    // Online clients with an officer who paid anything in the last 90 days — the ones the team is actually carrying.
+    // Online clients with an officer who paid anything in the last 90 days — the ones the team is actually carrying —, per officer: the card counts the team's own,
+    // as «عملاء الفريق» does (6 Dec 2026, L20: «عملاء الفريق 4,427 · 9,371 دفعوا في آخر 90 يوم», the 9,371 counting the clients of officers who left).
     db.query(
-      `SELECT COUNT(DISTINCT s.id) AS n FROM subscribers s JOIN payments p ON p.subscriber_id = s.id AND p.tenant_id = s.tenant_id
+      `SELECT s.assigned_cs_id AS id, COUNT(DISTINCT s.id) AS n FROM subscribers s JOIN payments p ON p.subscriber_id = s.id AND p.tenant_id = s.tenant_id
         WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND s.assigned_cs_id IS NOT NULL AND s.assigned_cs_id <> '' AND COALESCE(s.branch, '') NOT IN ('DAQQI','TAGAMOA')
-          AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status='paid') AND p.amount > 0 AND p.date >= ?`, [tenantId, addDaysToDateOnly(today, -89)]),
+          AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status='paid') AND p.amount > 0 AND p.date >= ?
+        GROUP BY s.assigned_cs_id`, [tenantId, addDaysToDateOnly(today, -89)]),
   ]);
-  return { overdue: new Map(overdue.owners.map(owner => [String(owner.ownerId), owner])), late: overdue, line, activeClients: num(active?.n) };
+  return { overdue: new Map(overdue.owners.map(owner => [String(owner.ownerId), owner])), late: overdue, line, activeByOfficer: new Map(active.map(row => [String(row.id), num(row.n)])) };
 }
 
 async function onlineHub({ tenantId, from, to, today }) {
@@ -226,9 +228,10 @@ async function onlineHub({ tenantId, from, to, today }) {
   const teamLate = rows.reduce((sum, row) => sum + row.overdueClients, 0);
   const outsideTeam = overdueClients - teamLate;
   const pending = rows.reduce((sum, row) => sum + num(row.pendingReview), 0);
+  const activeClients = rows.reduce((sum, row) => sum + num(extras.activeByOfficer.get(String(row.id))), 0);
   return {
     kpis: [
-      kpi('clients', 'عملاء الفريق', t.clients, 'int', { sub: `${extras.activeClients.toLocaleString('en-US')} دفعوا في آخر 90 يوم` }),
+      kpi('clients', 'عملاء الفريق', t.clients, 'int', { sub: `منهم ${activeClients.toLocaleString('en-US')} دفعوا في آخر 90 يوم` }),
       kpi('received', 'اتوزعوا في الفترة', t.received, 'int', { before: b.received }),
       kpi('contacts', 'تواصل ومتابعات', t.calls + t.whatsapp, 'int', { before: b.calls + b.whatsapp, sub: `${t.reached} عميل اتكلم` }),
       kpi('payments', 'دفعات اتحصّلت', t.payments, 'int', { before: b.payments }),
