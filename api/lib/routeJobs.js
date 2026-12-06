@@ -8,9 +8,8 @@
 // web process. Now they start once, from the process that owns the jobs
 // (lib/processRole.js runsJobs): server.js with MAHAD_ROLE=all, or worker.js.
 //
-// routes/gsheets.js and routes/analytics/financial.js keep their own timers:
-// one runs under the 'sheets_sync' job lock, the other claims each recurring
-// expense with SELECT … FOR UPDATE and its last_run, so neither repeats work.
+// routes/gsheets.js's sheet sync (under the 'sheets_sync' job lock) and routes/analytics/financial.js's recurring expenses (each claimed with SELECT … FOR UPDATE and
+// its last_run) started on require too, in every process and every test that loaded them; they start here now with the rest (6 Dec 2026 review, A5).
 let started = false;
 
 function startRouteJobs({ logger = require('./logger') } = {}) {
@@ -18,6 +17,8 @@ function startRouteJobs({ logger = require('./logger') } = {}) {
   started = true;
   require('../routes/misc/_shared').startSharedRouteJobs();
   require('../routes/support').scheduleSlaSweep();
+  require('../routes/gsheets').startSheetsAutoSync();
+  require('../routes/analytics/financial').startRecurringExpenses();
   logger.info('[jobs] route timers started in this process');
   return true;
 }

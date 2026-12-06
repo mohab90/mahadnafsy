@@ -94,3 +94,17 @@ test('the scheduler runs messages, money and jobs as separate guarded ticks', ()
   }
   
 });
+
+// 6 Dec 2026 review, A5: the sheet sync and the recurring expenses started their timers the moment their route file was required — in every web process and every test.
+// They start with the other route timers now, from the process that owns the jobs.
+test('no route file starts a timer when it is required; the jobs process starts them', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const strip = source => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  for (const rel of ['routes/gsheets.js', 'routes/analytics/financial.js']) {
+    const source = strip(fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'));
+    assert.ok(!/^setInterval\(/m.test(source), `${rel} starts a timer at the top of the file again`);
+  }
+  const jobs = fs.readFileSync(path.join(__dirname, '..', 'lib', 'routeJobs.js'), 'utf8');
+  assert.ok(jobs.includes("require('../routes/gsheets').startSheetsAutoSync();") && jobs.includes("require('../routes/analytics/financial').startRecurringExpenses();"));
+});

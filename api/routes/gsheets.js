@@ -251,7 +251,8 @@ router.post('/api/admin/leads/gsheet-sync-all', requireAuth, requireAdmin, requi
 // the default tenant's sheets, and two processes (a release overlapping the old
 // one) each ran this one too.
 let _gsheetAutoRunning = false;
-setInterval(async () => {
+// Started by the jobs' process (lib/routeJobs.js), not when this file is required (6 Dec 2026 review, A5).
+function startSheetsAutoSync() { setInterval(async () => {
   if (_gsheetAutoRunning) return;
   _gsheetAutoRunning = true;
   try {
@@ -270,6 +271,7 @@ setInterval(async () => {
   finally { _gsheetAutoRunning = false; }
 // unref: a timer is not a reason for the process to stay up (a test or a tool
 // that loads this file would otherwise never exit).
-}, 15 * 60 * 1000).unref?.();
+}, 15 * 60 * 1000).unref?.(); }
 
 module.exports = router;
+module.exports.startSheetsAutoSync = startSheetsAutoSync;
