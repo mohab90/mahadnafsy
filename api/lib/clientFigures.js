@@ -126,12 +126,21 @@ async function subscriptionsSummary(pool, tenantId, base, { range = '6months', s
     `SELECT DATE_FORMAT(s.created_at, '%Y-%m') AS month, COUNT(*) AS n, COALESCE(SUM(pd.egp), 0) AS revenue
        FROM subscribers s LEFT JOIN ${paidPerClient} pd ON pd.id = s.id
       WHERE s.tenant_id = ? AND (${base.where}) AND s.created_at >= ? GROUP BY month`, [tenantId, ...scopeParams, `${earliest}-01`]).then(([rows]) => ({ earliest, rows })));
-  const coursesQuery = pool.query(
-    `SELECT e.course_id AS course_id, COUNT(*) AS n, COALESCE(SUM(pd.egp), 0) AS revenue
-       FROM enrollments e JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id LEFT JOIN ${paidPerClient} pd ON pd.id = s.id
-      WHERE e.tenant_id = ? AND e.course_id IS NOT NULL AND (e.status IS NULL OR e.status = 'active') AND (${base.where})
-      GROUP BY e.course_id ORDER BY n DESC LIMIT 8`, [tenantId, tenantId, ...base.params]);
-  const [[statusRows], [[kpi]], { earliest, rows: monthRows }, [courseRows]] = await Promise.all([statusQuery, kpiQuery, monthsQuery, coursesQuery]);
+  // The courses joined in the range, each with the money paid on that course (6 Dec 2026, L5: every client's whole payments were counted under each course they hold,
+  // over all time, so the table summed to about 8 M under a period total of 2.35 M, and its shares — of all the clients — added up to 109%).
+  const enrolledSql = `FROM enrollments e JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id
+      WHERE e.tenant_id = ? AND e.course_id IS NOT NULL AND (e.status IS NULL OR e.status = 'active') AND COALESCE(e.enrolled_at, s.created_at) >= ? AND (${base.where})`;
+  const enrolledParams = [tenantId, start, ...base.params];
+  const coursesQuery = pool.query(`SELECT e.course_id AS course_id, COUNT(*) AS n ${enrolledSql} GROUP BY e.course_id ORDER BY n DESC LIMIT 8`, enrolledParams);
+  // each payment once, though a client joined the course twice
+  const courseMoneyQuery = pool.query(
+    `SELECT x.course_id, SUM(x.egp) AS egp FROM (
+        SELECT DISTINCT e.course_id, p.id, ${MONEY_EGP} AS egp ${enrolledSql.replace('WHERE e.tenant_id = ?', `JOIN payments p ON p.subscriber_id = e.subscriber_id AND p.tenant_id = e.tenant_id AND p.course_id = e.course_id AND p.status = 'paid' AND p.deleted_at IS NULL
+      WHERE e.tenant_id = ?`)}
+      ) x GROUP BY x.course_id`, enrolledParams);
+  const enrolledQuery = pool.query(`SELECT COUNT(*) AS n ${enrolledSql}`, enrolledParams);
+  const [[statusRows], [[kpi]], { earliest, rows: monthRows }, [courseRows], [courseMoney], [[enrolled]]] = await Promise.all([statusQuery, kpiQuery, monthsQuery, coursesQuery, courseMoneyQuery, enrolledQuery]);
+  const moneyOf = new Map(courseMoney.map(row => [String(row.course_id), Number(row.egp) || 0]));
 
   const byStatus = Object.fromEntries(STATUSES.map(name => [name, 0]));
   let total = 0;
@@ -148,7 +157,9 @@ async function subscriptionsSummary(pool, tenantId, base, { range = '6months', s
     total, byStatus,
     filtered: { count: Number(kpi.n) || 0, active: Number(kpi.active) || 0, revenue: Math.round(Number(kpi.revenue) || 0) },
     months,
-    courses: courseRows.map(row => ({ courseId: row.course_id, count: Number(row.n) || 0, revenue: Math.round(Number(row.revenue) || 0) })),
+    // each course's share is of every course joined in the range, so the shares of all the courses add up to 100%
+    enrolments: Number(enrolled?.n) || 0,
+    courses: courseRows.map(row => ({ courseId: row.course_id, count: Number(row.n) || 0, revenue: Math.round(moneyOf.get(String(row.course_id)) || 0) })),
   };
 }
 

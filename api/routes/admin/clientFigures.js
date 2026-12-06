@@ -59,7 +59,7 @@ router.get('/api/admin/subscriptions-summary', requireAuth, requireAdminOrStaff,
     const today = cairoToday();
     res.json(base
       ? await cached(`figures:subscriptions:${req.tenantId}:${who(req)}:${range}:${status}:${today}`, 30 * 1000, () => subscriptionsSummary(pool, req.tenantId, base, { range, status, today }))
-      : { total: 0, byStatus: {}, filtered: { count: 0, active: 0, revenue: 0 }, months: [], courses: [] });
+      : { total: 0, byStatus: {}, filtered: { count: 0, active: 0, revenue: 0 }, months: [], enrolments: 0, courses: [] });
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/subscriptions-summary]', e.message); sendRouteError(res, e); }
 });
 

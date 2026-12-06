@@ -17,6 +17,8 @@ interface Summary {
   byStatus: Record<string, number>;
   filtered: { count: number; active: number; revenue: number };
   months: Array<{ month: string; subscriptions: number; revenue: number }>;
+  /** every course joined in the range: the courses' shares are of this */
+  enrolments: number;
   courses: Array<{ courseId: string; count: number; revenue: number }>;
 }
 
@@ -50,6 +52,7 @@ export default function SubscriptionsTab() {
   const totalRevenue = summary?.filtered.revenue ?? 0;
   const avgRevenue = filteredCount > 0 ? Math.round(totalRevenue / filteredCount) : 0;
   const activeCount = summary?.filtered.active ?? 0;
+  const enrolments = summary?.enrolments ?? 0;
 
   const statusOptions = ['all', 'active', 'finished', 'paused', 'refunded', 'leads'];
 
@@ -86,7 +89,7 @@ export default function SubscriptionsTab() {
         {statusOptions.map(s => (
           <button key={s} onClick={() => setStatusFilter(s)}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${statusFilter === s ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
-            {s === 'all' ? `الكل (${total.toLocaleString('ar-EG-u-nu-latn')})` : `${STATUS_LABEL[s] || s} (${(summary?.byStatus[s] ?? 0).toLocaleString('ar-EG-u-nu-latn')})`}
+            {s === 'all' ? `كل العملاء في كل الفروع (${total.toLocaleString('ar-EG-u-nu-latn')})` : `${STATUS_LABEL[s] || s} (${(summary?.byStatus[s] ?? 0).toLocaleString('ar-EG-u-nu-latn')})`}
           </button>
         ))}
       </div>
@@ -94,9 +97,9 @@ export default function SubscriptionsTab() {
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: 'الاشتراكات', val: filteredCount.toLocaleString('ar-EG-u-nu-latn'), color: 'blue', icon: Users },
-          { label: 'النشطون', val: activeCount, color: 'emerald', icon: Star },
-          { label: 'إجمالي الإيراد', val: `${(totalRevenue / 1000).toFixed(1)}ك ج`, color: 'violet', icon: DollarSign },
+          { label: 'اشتركوا في الفترة', val: filteredCount.toLocaleString('ar-EG-u-nu-latn'), color: 'blue', icon: Users },
+          { label: 'منهم نشطين دلوقتي', val: activeCount.toLocaleString('ar-EG-u-nu-latn'), color: 'emerald', icon: Star },
+          { label: 'دفعوا (اللي اشتركوا في الفترة)', val: `${(totalRevenue / 1000).toFixed(1)}ك ج`, color: 'violet', icon: DollarSign },
           { label: 'متوسط الاشتراك', val: `${avgRevenue.toLocaleString('ar-EG-u-nu-latn')} ج`, color: 'amber', icon: BarChart3 },
         ].map(k => {
           const Icon = k.icon;
@@ -131,7 +134,7 @@ export default function SubscriptionsTab() {
 
       {/* Course breakdown */}
       <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
-        <div className="p-4 border-b border-gray-100"><h3 className="font-bold text-gray-800">🎓 توزيع الاشتراكات حسب الكورس</h3></div>
+        <div className="p-4 border-b border-gray-100"><h3 className="font-bold text-gray-800">🎓 الكورسات اللي اتسجلت في الفترة</h3><p className="mt-1 text-xs text-gray-500">الإيراد = اللي اتدفع على الكورس نفسه. النسبة من كل تسجيلات الكورسات في الفترة.</p></div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-gray-50">
@@ -154,7 +157,7 @@ export default function SubscriptionsTab() {
                         <div className="h-1.5 rounded-full bg-blue-400"
                           style={{ width: `${(c.count / (courseBreakdown[0]?.count || 1)) * 100}%` }} />
                       </div>
-                      <span className="text-xs text-gray-500">{total > 0 ? Math.round((c.count / total) * 100) : 0}%</span>
+                      <span className="text-xs text-gray-500">{enrolments > 0 ? Math.round((c.count / enrolments) * 100) : 0}%</span>
                     </div>
                   </td>
                 </tr>
