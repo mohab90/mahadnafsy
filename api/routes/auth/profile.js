@@ -12,6 +12,10 @@ const {
   clearAuthCookie,
   requireAuth,
   invalidateIdentity,
+  signAccessToken,
+  setAuthCookie,
+  revokeToken,
+  tokenExpiryMs,
 } = require('./_shared');
 
 const router = Router();
@@ -77,11 +81,27 @@ router.post('/api/staff/me/email/confirm', requireAuth, async (req, res) => {
     const checked = await loginEmailCode.checkLoginCode(conn, { tenantId: req.tenantId, userId: changeKey(req.user.uid), code: req.body?.code });
     if (!checked.ok) return res.status(400).json({ error: checked.reason === 'expired' ? 'الكود منتهي — اطلب كود جديد' : 'الكود غلط', code: checked.reason === 'expired' ? 'CODE_EXPIRED' : 'CODE_WRONG' });
     await conn.beginTransaction();
-    await conn.query('UPDATE users SET email=?, email_unverified=0 WHERE id=? AND tenant_id=?', [address, req.user.uid, req.tenantId]);
+    // A new session version: a token still carrying the old address (this device's, another device's, a stolen one) is refused from now on — the
+    // employee is known by that address, which could later be given to someone else (6 Dec 2026 review, S6). This device gets a fresh one below.
+    await conn.query('UPDATE users SET email=?, email_unverified=0, session_version=session_version+1 WHERE id=? AND tenant_id=?', [address, req.user.uid, req.tenantId]);
     await conn.query('UPDATE staff SET email=? WHERE id=? AND tenant_id=?', [address, staff.id, req.tenantId]);
+    const [[fresh]] = await conn.query('SELECT session_version FROM users WHERE id=? AND tenant_id=?', [req.user.uid, req.tenantId]);
     await conn.commit();
     invalidateIdentity(req.tenantId, req.user.uid, req.user.email);
     invalidateIdentity(req.tenantId, req.user.uid, address);
+    if (req.user.jti) await revokeToken(req.user.jti, tokenExpiryMs(req.user)).catch(() => {});
+    try {
+      setAuthCookie(res, signAccessToken({
+        uid: req.user.uid, email: address, tenantId: req.tenantId,
+        sessionVersion: Number(fresh.session_version), sessionId: req.user.session_id,
+        mfaVerified: req.user.mfa_verified, isStaff: req.user.is_staff === true,
+      }));
+    } catch (error) {
+      // The address is changed; only this device's new session could not be written — the employee signs in again with the new address.
+      logger.warn('[staff/me/email/confirm] changed, not re-signed', error.message);
+      try { clearAuthCookie(res); } catch { /* a response without cookies */ }
+      return res.json({ ok: true, email: address, signInAgain: true });
+    }
     res.json({ ok: true, email: address });
   } catch (error) {
     await conn.rollback().catch(() => {});

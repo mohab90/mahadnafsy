@@ -62,8 +62,11 @@ test('the code goes to the NEW address and changes the login and the employee re
   assert.match(code, /^\d{6}$/);
   assert.equal((await call('post', '/api/staff/me/email/confirm', { newEmail: 'new1@example.test', code: '000000' })).body.code, 'CODE_WRONG');
   assert.equal((await call('post', '/api/staff/me/email/confirm', { newEmail: 'other@example.test', code })).body.code, 'CODE_EXPIRED', 'a code confirms the address it was mailed to');
+  const [[was]] = await pool.query("SELECT session_version FROM users WHERE id='u-self-1'");
   const done = await call('post', '/api/staff/me/email/confirm', { newEmail: 'new1@example.test', code });
   assert.equal(done.statusCode, 200, JSON.stringify(done.body));
+  const [[now]] = await pool.query("SELECT session_version FROM users WHERE id='u-self-1'");
+  assert.equal(Number(now.session_version), Number(was.session_version) + 1, 'a token carrying the old address is refused from now on');
   const [[user]] = await pool.query("SELECT email FROM users WHERE id='u-self-1'");
   const [[staff]] = await pool.query("SELECT email FROM staff WHERE id='st-self-1'");
   assert.equal(user.email, 'new1@example.test');

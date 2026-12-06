@@ -33,6 +33,12 @@ export function ChangeEmailCard({ currentEmail, notify, onChanged }: { currentEm
     setBusy(true);
     try {
       const result = await mysqlAdmin.confirmMyEmailChange(newEmail.trim(), code.trim());
+      if (result.signInAgain) {
+        // The address changed but this device's session could not be renewed: sign in again with the new one.
+        notify('success', 'اتغيّر الإيميل — ادخل تاني بالإيميل الجديد');
+        window.location.assign('/auth');
+        return;
+      }
       notify('success', 'اتغيّر الإيميل — ادخل بيه من دلوقتي');
       onChanged?.(result.email);
       setNewEmail(''); setPassword(''); setCode(''); setSentTo('');
