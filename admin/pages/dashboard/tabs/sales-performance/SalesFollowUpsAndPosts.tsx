@@ -5,6 +5,7 @@ import { useSiteData } from '../../../../context/SiteDataContext';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { Card } from '../ManagementHubTab';
 import { isSalesJob } from '../../../../constants/permissions';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 /**
  * «المتابعات والتحفيز» of «فريق وتقارير المبيعات» (25 Nov 2026): the two parts of the old «مركز المبيعات» that are work, not figures — each rep's open leads of the
@@ -50,7 +51,7 @@ function RepLeadsCard({ staffId, staffName, createdFrom }: { staffId: string; st
           <div key={lead.id} className="flex items-center gap-3 px-3 py-2 text-sm">
             <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLOR[lead.status || 'new'] || 'bg-gray-100 text-gray-600'}`}>{STATUS_LABEL[lead.status || 'new'] || 'أخرى'}</span>
             <span className="flex-1 font-medium text-gray-700">{lead.name}</span>
-            <span className="text-xs text-gray-400" dir="ltr">{lead.phone}</span>
+            <span className="text-xs text-gray-400" dir="ltr">{phoneShown(lead.phone)}</span>
             {lead.nextFollowUpDate && String(lead.nextFollowUpDate).slice(0, 10) === today && (
               <span className="flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-600"><Clock size={10} /> النهارده</span>
             )}

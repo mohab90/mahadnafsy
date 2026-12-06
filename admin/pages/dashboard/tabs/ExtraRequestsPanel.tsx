@@ -14,6 +14,7 @@ import { BulkMoveBar } from './cert-requests/BulkMoveBar';
 import { StatusChangeLine } from './cert-requests/CertDeskParts';
 import { hasAddress, ShippingDialog } from './cert-requests/ShippingDialog';
 import { SelectionExportBar, useRowPicker } from './SelectionExportBar';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', message: string) => void;
 type Stage = ExtraRequestRow['stage'];
@@ -155,7 +156,7 @@ export default function ExtraRequestsPanel({ notify }: { notify: NotifyFn }) {
                       <button type="button" onClick={() => navigate(`/client/${row.clientCode || row.subscriberId}`)} disabled={!row.clientCode && !row.subscriberId}
                         className="truncate text-right text-sm font-extrabold text-gray-900 hover:text-primary-700 hover:underline">{row.subscriberName || '—'}</button>
                       <div className="flex flex-wrap items-center gap-1 text-[10px]">
-                        {row.subscriberPhone && <a href={`tel:${row.subscriberPhone}`} dir="ltr" className="font-bold text-blue-600 hover:underline">{row.subscriberPhone}</a>}
+                        {row.subscriberPhone && <a href={`tel:${row.subscriberPhone}`} dir="ltr" className="font-bold text-blue-600 hover:underline">{phoneShown(row.subscriberPhone)}</a>}
                         {row.clientCode && <span className="rounded bg-gray-100 px-1.5 font-bold text-gray-500" dir="ltr">{row.clientCode}</span>}
                         <span className="rounded bg-teal-50 px-1.5 font-bold text-teal-700">{row.branch ? branchLabels[normBranchKey(row.branch)] || row.branch : 'أونلاين'}</span>
                       </div>

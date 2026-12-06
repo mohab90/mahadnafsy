@@ -9,6 +9,7 @@ import { mysqlAdmin } from '../../lib/mysqlapi';
 import { waLink } from '../../lib/whatsappLink';
 import type { CommunityEventItem, Therapist } from '../../types';
 import { cdnImg } from '../../../shared/img';
+import { phoneShown } from '../../../shared/phoneDisplay';
 
 const SITE = 'https://mahadnafsy.com';
 const EVENT_TYPES = ['ندوة', 'ورشة عمل', 'محاضرة', 'لقاء مفتوح', 'مؤتمر', 'دورة قصيرة'];
@@ -279,7 +280,7 @@ export function CommunityEventsAdmin({ events, therapists, addEvent, updateEvent
                         <td className="p-2 font-bold text-gray-800">{row.name}</td>
                         <td className="p-2" dir="ltr">
                           {waLink(row.phone)
-                            ? <a href={waLink(row.phone) || undefined} target="_blank" rel="noreferrer" className="text-emerald-700 underline">{row.phone}</a>
+                            ? <a href={waLink(row.phone) || undefined} target="_blank" rel="noreferrer" className="text-emerald-700 underline">{phoneShown(row.phone)}</a>
                             : row.phone}
                         </td>
                         <td className="p-2 text-xs">

@@ -25,3 +25,19 @@ test('no leads screen prints a raw phone', () => {
   }
   assert.deepEqual(raw, []);
 });
+
+// And every other screen: «عملاء في خطر», the attendance, the certificates, the HR cards… (6 Dec 2026, U2 — the same number with and without its zero on two pages).
+test('no admin screen prints a phone field raw between tags', () => {
+  const root = path.join(__dirname, '../../admin');
+  const raw = [];
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === 'dist') continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.tsx') && /> ?\{[a-zA-Z]+\.(?:phone|subscriberPhone)(?: \|\| '—')?\}</.test(fs.readFileSync(full, 'utf8'))) raw.push(path.relative(root, full));
+    }
+  };
+  walk(root);
+  assert.deepEqual(raw, []);
+});

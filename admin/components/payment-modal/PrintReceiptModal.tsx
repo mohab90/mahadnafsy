@@ -2,6 +2,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { printReceipt } from '../../lib/printReceipt';
+import { phoneShown } from '../../../shared/phoneDisplay';
 
 // ── PrintReceipt sub-component ─────────────────────────────────────────────
 export interface PrintData {
@@ -68,7 +69,7 @@ export const PrintReceiptModal: React.FC<{ data: PrintData; onClose: () => void 
         <div className="border-t border-dashed border-gray-400 my-1.5" />
         <div className="space-y-0.5">
           <div className="flex justify-between"><span className="text-gray-600">الاسم:</span><span className="font-bold text-right flex-1 mr-1">{data.subName}</span></div>
-          {data.phone && <div className="flex justify-between"><span className="text-gray-600">الهاتف:</span><span className="font-bold">{data.phone}</span></div>}
+          {data.phone && <div className="flex justify-between"><span className="text-gray-600">الهاتف:</span><span className="font-bold">{phoneShown(data.phone)}</span></div>}
           <div className="flex justify-between"><span className="text-gray-600">الكورس:</span><span className="font-bold text-right flex-1 mr-1">{data.courseName}</span></div>
           <div className="flex justify-between">
             <span className="text-gray-600">نوع الدفع:</span>

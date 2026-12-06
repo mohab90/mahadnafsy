@@ -7,6 +7,7 @@ import { usePhysicalBranch } from '../../../lib/physicalBranch';
 import { cairoDay, cairoMonthOnly } from '../../../../shared/cairoDate';
 import { leaveTypeLabel } from './hr-sections/hrLabels';
 import { roleLabel } from '../../../constants/permissions';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 // «نضيف لحساب مدير الدقي نظام الموارد البشريه ولكن فقط علي موظفين الدقي يقدر
 // ينشأ حساب ويقدر يشوف الاذونات والغيابات» (9 Oct 2026). The branch's staff, a new
@@ -106,7 +107,7 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
                   </div>
                   <div className="text-gray-500">{roleLabel(String(employee.role).toUpperCase())}</div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2 text-gray-500" dir="ltr">
-                    {employee.phone && <span>{employee.phone}</span>}
+                    {employee.phone && <span>{phoneShown(employee.phone)}</span>}
                     {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" className="font-bold text-emerald-700 hover:underline">WhatsApp</a>}
                     {employee.email && <span className="truncate">{employee.email}</span>}
                   </div>

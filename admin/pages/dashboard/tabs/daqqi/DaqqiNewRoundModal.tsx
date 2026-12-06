@@ -13,6 +13,7 @@ import { useDokkiCandidates } from './useDokkiClients';
 import { courseMoneyFor } from '../../../../lib/agreedPrice';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { usePhysicalBranch } from '../../../../lib/physicalBranch';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 
 export function DaqqiNewRoundModal({
@@ -216,7 +217,7 @@ function NewRoundAttendees({
                 <div className="flex-1 min-w-0">
                   <div className="font-bold text-gray-800 text-sm">{s.name}</div>
                   <div className="text-[11px] text-gray-500 flex flex-wrap gap-x-3 gap-y-0.5">
-                    <span>{s.phone}</span>
+                    <span>{phoneShown(s.phone)}</span>
                     {bookingDate && <span className="text-gray-400">📅 {bookingDate}</span>}
                     <span className="text-green-700 font-semibold">مدفوع: {paid.toLocaleString('ar-EG-u-nu-latn')} ج.م</span>
                     {cp > 0 && <span className="text-gray-400">من {cp.toLocaleString('ar-EG-u-nu-latn')} ج.م</span>}

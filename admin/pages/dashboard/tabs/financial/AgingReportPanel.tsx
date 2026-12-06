@@ -22,6 +22,7 @@ interface AgingReportPanelProps {
 }
 
 import { toDialable } from '../../../../lib/whatsappLink';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 const agingBuckets = [
   { label: '90+ يوم', min: 91, max: Infinity, bg: 'bg-red-50', border: 'border-red-200', txt: 'text-red-700' },
   { label: '61-90 يوم', min: 61, max: 90, bg: 'bg-orange-50', border: 'border-orange-200', txt: 'text-orange-700' },
@@ -132,7 +133,7 @@ export function AgingReportPanel({ branchFilter, toEGP, exportCSV, useAging = us
                 <tr key={`${row.planId}-${row.installmentNumber}`} className="border-b border-gray-50 hover:bg-gray-50/50">
                   <td className="py-2.5">
                     <p className="font-bold text-gray-900">{row.subscriberName}</p>
-                    <p className="text-xs text-gray-500">{row.subscriberPhone}</p>
+                    <p className="text-xs text-gray-500">{phoneShown(row.subscriberPhone)}</p>
                   </td>
                   <td className="py-2.5 text-gray-700">{row.title || '—'}</td>
                   <td className="py-2.5 font-bold text-red-600">

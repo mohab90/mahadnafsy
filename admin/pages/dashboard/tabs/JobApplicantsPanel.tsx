@@ -11,6 +11,7 @@ import { promptDialog } from '../../../../shared/ui/promptDialog';
 import { CAIRO_TIME_ZONE, cairoDateOnly } from '../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { webLink } from '../../../lib/webLink';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -131,7 +132,7 @@ export const JobApplicantsPanel: React.FC<{
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px] text-gray-600">
-              {row.phone && <span className="font-mono" dir="ltr">{row.phone}</span>}
+              {row.phone && <span className="font-mono" dir="ltr">{phoneShown(row.phone)}</span>}
               {row.email && <span className="flex items-center gap-1"><Mail size={11} />{row.email}</span>}
               {row.branch && <span className="flex items-center gap-1"><Building2 size={11} />{BRANCHES[row.branch] || row.branch}</span>}
               {row.experience_years && <span className="flex items-center gap-1"><Briefcase size={11} />{YEARS[row.experience_years] || row.experience_years}</span>}

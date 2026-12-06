@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link2, Loader2, X } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type Client = { id: string; clientCode: string; name: string; phone: string };
 
@@ -42,7 +43,7 @@ export default function LinkShipmentClient({ shipmentId, guess, onLinked, onErro
         {found.map(client => (
           <li key={client.id}>
             <button type="button" disabled={busy} onClick={() => void link(client)} className="w-full rounded px-1 py-1 text-right hover:bg-amber-50">
-              <span className="font-bold">{client.name}</span> <span className="text-gray-500">{client.clientCode}</span> <span dir="ltr" className="text-gray-400">{client.phone}</span>
+              <span className="font-bold">{client.name}</span> <span className="text-gray-500">{client.clientCode}</span> <span dir="ltr" className="text-gray-400">{phoneShown(client.phone)}</span>
             </button>
           </li>
         ))}

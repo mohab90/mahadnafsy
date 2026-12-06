@@ -3,6 +3,7 @@ import { RefreshCw, Search, ShieldAlert, UserCheck, PhoneOff, Users, Wallet, Che
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { type AttemptState, type LoginEvent, STATE_META, branchChip, deviceLabel, fmtTime } from './loginUi';
 import { LoginHistoryPanel } from './LoginHistoryPanel';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 // «حسابات الدخول» and «سجل تسجيلات الدخول» in one page (16 Oct 2026).
 //
@@ -245,7 +246,7 @@ export function LoginAccountsPanel({ onOpenProfile, onBookAndPay, busyId, notify
                           </button>
                         </td>
                         <td className="py-2.5 px-3">
-                          {r.phone ? <span className="font-mono text-xs" dir="ltr">{r.phone}</span>
+                          {r.phone ? <span className="font-mono text-xs" dir="ltr">{phoneShown(r.phone)}</span>
                             : <span className="text-xs font-bold leading-none text-red-400" title="مفيش رقم" aria-label="مفيش رقم">—</span>}
                         </td>
                         <td className="py-2.5 px-3">

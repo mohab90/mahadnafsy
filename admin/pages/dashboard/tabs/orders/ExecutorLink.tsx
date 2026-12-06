@@ -5,6 +5,7 @@ import { useSiteData } from '../../../../context/SiteDataContext';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { roleLabel } from '../../../../constants/permissions';
 import StaffMessageDialog from '../hr-sections/StaffMessageDialog';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 /**
  * «المنفذ» on the orders and payments screens (18 Nov 2026): the person behind a payment is a link to their page, a hover card with their month against their own target,
@@ -60,7 +61,7 @@ export default function ExecutorLink({ staffId, name, reference, notify }: {
           onMouseEnter={show} onMouseLeave={hide}>
           <span className="block text-sm font-extrabold text-gray-900">{card.name}</span>
           <span className="block text-gray-500">{roleLabel(card.role)}{card.branch ? ` · ${card.branch}` : ''}</span>
-          {card.phone && <span dir="ltr" className="mt-1 block text-right tabular-nums text-gray-700">{card.phone}</span>}
+          {card.phone && <span dir="ltr" className="mt-1 block text-right tabular-nums text-gray-700">{phoneShown(card.phone)}</span>}
           {figures && (
             <span className="mt-2 block rounded-lg bg-gray-50 p-2">
               <span className="block text-gray-500">{figures.metric.label} ({card.month})</span>

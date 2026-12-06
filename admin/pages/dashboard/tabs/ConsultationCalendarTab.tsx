@@ -4,6 +4,7 @@ import { ConsultationTimingBadge } from '../../../components/ConsultationTimingB
 import { useCrmData } from '../../../context/siteDataSlices';
 import { useEnsureSiteLists } from '../../../context/SiteDataContext';
 import { CAIRO_TIME_ZONE, cairoDateOnly } from '../../../../shared/cairoDate';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 
 // consultations.status is enum('PENDING','CONFIRMED','COMPLETED','CANCELLED'),
@@ -177,7 +178,7 @@ export default function ConsultationCalendarTab() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-semibold text-gray-800 truncate">{c.clientName || c.name || '—'}</div>
-                        {c.phone && <div className="text-xs text-gray-400 font-mono">{c.phone}</div>}
+                        {c.phone && <div className="text-xs text-gray-400 font-mono">{phoneShown(c.phone)}</div>}
                         {staff && <div className="text-xs text-purple-600">{staff.name}</div>}
                         <div className="mt-0.5"><ConsultationTimingBadge item={c} /></div>
                         {c.notes && <div className="text-xs text-gray-500 mt-1 truncate">{c.notes}</div>}

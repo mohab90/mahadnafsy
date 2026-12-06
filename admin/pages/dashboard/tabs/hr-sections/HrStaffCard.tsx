@@ -9,6 +9,7 @@ import { ROLE_COLORS } from './hrLabels';
 import { fmtMoney } from './hrFormat';
 import { cdnImg } from '../../../../../shared/img';
 import { roleLabel } from '../../../../constants/permissions';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 export type StaffBasics = { id: string; branchId?: string | null; baseSalary?: number | null; biometricNo?: string };
 export type StaffMonth = {
@@ -113,7 +114,7 @@ export default function HrStaffCard({ member, basics, month, board, showPay, onO
           <Phone size={12} className="shrink-0 text-gray-400" />
           {member.phone ? (
             <>
-              <span dir="ltr" className="select-all tabular-nums">{member.phone}</span>
+              <span dir="ltr" className="select-all tabular-nums">{phoneShown(member.phone)}</span>
               <a href={`https://wa.me/${whatsappOf(member.phone)}`} target="_blank" rel="noreferrer" className="mr-auto rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100">واتساب</a>
             </>
           ) : <span className="text-gray-400">بدون موبايل</span>}

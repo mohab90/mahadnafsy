@@ -21,6 +21,7 @@ import { announceCrmChanged } from '../../../lib/crmChanged';
 import { useStaffHomeSummary } from '../useStaffHomeSummary';
 import { useAccess } from '../../../hooks/useAccess';
 import { roleLabel } from '../../../constants/permissions';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 type TabKey = string;
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -437,7 +438,7 @@ export default function StaffHomeTab({ staff, notify, onNavigate, hideHeader = f
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-gray-800 truncate">{lead.name}</p>
-                      <p className="text-xs text-gray-400 truncate">{lead.phone}</p>
+                      <p className="text-xs text-gray-400 truncate">{phoneShown(lead.phone)}</p>
                     </div>
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium flex-shrink-0 ${STATUS_COLOR[lead.status || ''] || 'bg-gray-100 text-gray-600'}`}>
                       {STATUS_LABEL[lead.status || ''] || lead.status}
@@ -603,7 +604,7 @@ function FollowupRow({ lead, onNavigate }: { lead: LeadItem; onNavigate: () => v
       <div className="flex-1 min-w-0">
         <button type="button" onClick={openClient} title="فتح صفحة العميل"
           className="block max-w-full text-sm font-semibold text-gray-800 truncate hover:text-rose-700 hover:underline text-right">{lead.name}</button>
-        <p className="text-xs text-gray-400">{lead.phone}</p>
+        <p className="text-xs text-gray-400">{phoneShown(lead.phone)}</p>
       </div>
       <div className="flex items-center gap-1.5 flex-shrink-0">
         {recorded && <span className="text-[10px] font-bold text-emerald-600">✓ اتسجل</span>}

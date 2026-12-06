@@ -4,6 +4,7 @@ import { AlertTriangle, ExternalLink } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { waLink } from '../../../lib/whatsappLink';
 import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 // «عملاء في خطر» (8 Oct 2026): clients in a running round with two of a low
 // rating, two lectures missed and money owed (api/lib/clientsAtRisk.js) — the
@@ -36,7 +37,7 @@ export function ClientsAtRiskPanel() {
                   <tr key={`${row.subscriberId}-${row.roundCode}`} className="border-t border-rose-50 first:border-t-0">
                     <td className="px-3 py-2">
                       <div className="whitespace-nowrap font-bold text-gray-800">{row.name}</div>
-                      {row.phone && <div className="text-right text-[11px] text-gray-500" dir="ltr">{row.phone}</div>}
+                      {row.phone && <div className="text-right text-[11px] text-gray-500" dir="ltr">{phoneShown(row.phone)}</div>}
                     </td>
                     <td className="px-3 py-2 text-gray-600"><div className="font-bold text-indigo-700">روند {row.roundCode}</div><div className="text-[11px]">{row.courseTitle}</div></td>
                     <td className="px-3 py-2">

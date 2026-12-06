@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Download } from 'lucide-react';
 import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
 import { usePhysicalBranch } from '../../../lib/physicalBranch';
 import { pctBarColor, pctColor, reportQuery, searchRounds, STATUS_AR, STATUS_COLOR, summaryOf, toggledSet, type RoundReport } from './daqqi-attendance/attendanceModel';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 function pctBar(pct: number | null) {
   const v = pct ?? 0;
@@ -199,7 +200,7 @@ export default function DaqqiAttendanceTab({ notify }: { notify: (msg: string, t
                                     )}
                                   </span>
                                 </td>
-                                <td className="px-4 py-2 text-gray-500 font-mono text-xs" dir="ltr">{att.phone}</td>
+                                <td className="px-4 py-2 text-gray-500 font-mono text-xs" dir="ltr">{phoneShown(att.phone)}</td>
                                 <td className="px-4 py-2 text-center">
                                   <span className="bg-emerald-100 text-emerald-700 rounded-full px-2 py-0.5 text-xs font-bold">
                                     {att.attendedLectures}

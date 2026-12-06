@@ -10,6 +10,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { hasAddress } from './ShippingDialog';
 import { LastContactLine, MoveButtons, RowActions, StatusChangeLine, WantedButton } from './CertDeskParts';
 import { STATUS_META, type CertStatus, type LastContact, type StatusChange } from './certRequestModel';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type Person = { id: string; name: string; clientCode: string; phone: string; branch?: string };
 export type SheetCert = {
@@ -130,7 +131,7 @@ export function LinkClientDialog({ row, notify, onClose, onLinked }: { row: Shee
               <button type="button" disabled={Boolean(saving)} onClick={() => void pick(person)}
                 className="flex w-full items-center justify-between gap-2 rounded-xl border border-gray-100 px-3 py-2 text-right text-sm hover:border-indigo-300 hover:bg-indigo-50 disabled:opacity-50">
                 <span><b>{person.name}</b>{person.clientCode && <span className="mr-1 text-xs text-gray-400">#{person.clientCode}</span>}</span>
-                <span className="text-xs text-gray-500" dir="ltr">{person.phone}</span>
+                <span className="text-xs text-gray-500" dir="ltr">{phoneShown(person.phone)}</span>
               </button>
             </li>
           ))}

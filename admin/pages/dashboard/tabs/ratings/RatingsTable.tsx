@@ -2,6 +2,7 @@ import { ExternalLink, Trash2 } from 'lucide-react';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { RATING_QUESTIONS, satisfactionOf } from '../../../../lib/clientRatings';
 import { scoreCls, type RatingRow } from './ratingsRules';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 /** The ratings, a line each: the client, the round and course, the four scores, the mood, the note, who wrote it down. Deleting is the administration's. */
 export function RatingsTable({ rows, canDelete, onOpenClient, onRemove }: {
@@ -28,7 +29,7 @@ export function RatingsTable({ rows, canDelete, onOpenClient, onRemove }: {
               <tr key={row.id} className="border-t border-slate-100 align-top hover:bg-slate-50/60">
                 <td className="px-3 py-2">
                   <div className="whitespace-nowrap font-bold text-slate-800">{row.subscriberName || '—'}</div>
-                  {row.phone && <div className="text-right text-[11px] text-slate-500" dir="ltr">{row.phone}</div>}
+                  {row.phone && <div className="text-right text-[11px] text-slate-500" dir="ltr">{phoneShown(row.phone)}</div>}
                 </td>
                 <td className="px-3 py-2">
                   <div className="font-bold text-indigo-700">{row.roundCode ? `روند ${row.roundCode}` : '—'}</div>

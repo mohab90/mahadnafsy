@@ -4,6 +4,7 @@ import { Modal } from '../../../../../shared/ui/Modal';
 import type { Bundle, Course, DaqqiRound } from '../../../../types';
 import { itemTitle } from '../../../../lib/itemTitle';
 import { courseBundles, nextSlotAfterToday, roundLecture } from './daqqiScheduleUtils';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 export { nextSlotAfterToday };
 
@@ -106,7 +107,7 @@ export function ContinueRoundModal({ round, courses, bundles, coursePath, onClos
               <label key={attendee.subscriberId} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-xs hover:bg-gray-50">
                 <input type="checkbox" checked={chosen.has(attendee.subscriberId)} onChange={() => toggle(attendee.subscriberId)} />
                 <span className="font-semibold text-gray-800">{attendee.name}</span>
-                <span className="text-gray-400" dir="ltr">{attendee.phone}</span>
+                <span className="text-gray-400" dir="ltr">{phoneShown(attendee.phone)}</span>
               </label>
             ))}
           </div>

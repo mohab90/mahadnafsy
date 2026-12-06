@@ -4,6 +4,7 @@ import { Loader2, MessageCircle, Plus, Search, UserCheck } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
 import { Modal } from '../../../../../shared/ui/Modal';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 // «عملاء السوشيال» (api/routes/social-contacts.js): everyone who wrote to the company on Messenger, WhatsApp or Instagram. They are recorded
 // automatically and kept out of «العملاء المحتملين»; a rep who finds a real prospect adds him — phone, name, course — and he becomes a lead
@@ -99,7 +100,7 @@ export function SocialContactsPanel({ notify, courses, onAdded }: { notify: Noti
               <tr key={contact.id} className="border-t border-gray-50 hover:bg-gray-50">
                 <td className="px-3 py-2.5">
                   <div className="font-bold text-gray-800">{contact.name}</div>
-                  {contact.phone && contact.phone !== contact.name && <div dir="ltr" className="text-right text-xs text-gray-400">{contact.phone}</div>}
+                  {contact.phone && contact.phone !== contact.name && <div dir="ltr" className="text-right text-xs text-gray-400">{phoneShown(contact.phone)}</div>}
                 </td>
                 <td className="px-3 py-2.5"><span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${CHANNEL[contact.channel].badge}`}>{CHANNEL[contact.channel].label}</span></td>
                 <td className="max-w-[260px] px-3 py-2.5">

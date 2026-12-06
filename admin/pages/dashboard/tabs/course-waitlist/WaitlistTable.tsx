@@ -1,6 +1,7 @@
 // The waiting list of one course: position, name and code, contacts, status, and the actions the status allows.
 import { Clock, Mail, Phone, RefreshCw, Send, Users, XCircle } from 'lucide-react';
 import { actionsFor, statusColor, statusLabel, type WaitlistEntry, type WaitlistStatus } from './waitlistModel';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type Props = { entries: WaitlistEntry[]; loading: boolean; busyId: string | null; onStatus: (id: string, status: WaitlistStatus, alsoNotify?: boolean) => void };
 
@@ -36,7 +37,7 @@ export function WaitlistTable({ entries, loading, busyId, onStatus }: Props) {
                     <td className="px-4 py-3">
                       <div className="space-y-0.5">
                         {e.email && <div className="flex items-center gap-1 text-gray-600 text-xs"><Mail size={11} />{e.email}</div>}
-                        {e.phone && <div className="flex items-center gap-1 text-gray-600 text-xs"><Phone size={11} />{e.phone}</div>}
+                        {e.phone && <div className="flex items-center gap-1 text-gray-600 text-xs"><Phone size={11} />{phoneShown(e.phone)}</div>}
                       </div>
                     </td>
                     <td className="px-4 py-3">

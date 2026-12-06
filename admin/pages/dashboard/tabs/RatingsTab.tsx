@@ -29,7 +29,6 @@ export default function RatingsTab({ notify }: { notify: NotifyFn }) {
 
   return (
     <div className="space-y-4" dir="rtl">
-      <ClientsAtRiskPanel />
       <RatingsSummary summary={summary} shownCount={shown.length} loaded={rows.length} loading={loading}
         mood={mood} setMood={setMood} lecturer={lecturer} setLecturer={setLecturer} onReload={() => void load()} />
       <div className="flex flex-wrap items-center gap-2">
@@ -61,6 +60,9 @@ export default function RatingsTab({ notify }: { notify: NotifyFn }) {
       ) : (
         <RatingsTable rows={shown} canDelete={isAdmin} onOpenClient={row => navigate(`/client/${row.clientCode || row.subscriberId}`)} onRemove={row => void remove(row)} />
       )}
+
+      {/* The ratings first, then the clients the ratings and the payments say are slipping away: the page opened on «عملاء في خطر» and read as another page (6 Dec 2026, U4). */}
+      <ClientsAtRiskPanel />
     </div>
   );
 }

@@ -345,7 +345,7 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
       // The same job down four pipes — WhatsApp/Messenger, email, SMS, drip.
       // Choosing a channel for a segment meant opening all four to see what
       // each had sent. All on manage_channel_settings. See tabs/CampaignsTab.tsx.
-      { key: 'campaigns', label: 'الحملات', icon: Megaphone },
+      { key: 'campaigns', label: 'صندوق الرسائل والحملات', icon: Megaphone }, // it opens on the inbox (the owner, 4 Nov 2026); the name says so (6 Dec 2026, U3)
       { key: 'notif_inbox', label: 'إدارة صندوق الإشعارات', icon: Bell },
     ],
   },

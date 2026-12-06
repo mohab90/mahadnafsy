@@ -6,6 +6,7 @@ import { SITE, certificateUrl, formPrintUrl } from '../../../../lib/certificateF
 import { EnglishNameSourceBadge } from '../../../../components/EnglishNameSourceBadge';
 import { hasAddress } from '../cert-requests/ShippingDialog';
 import { STAGES, downloadedLine, isEdited, isReady, mayMove, movesOf, printedLine, shareText, type Row, type Stage } from './instituteCertificateRules';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 const iconBtn = 'inline-flex h-7 w-7 items-center justify-center rounded-md transition';
 
@@ -27,7 +28,7 @@ export function InstituteCertificateRow({ row, follows, selected, busy, onToggle
           <td className="px-2 py-2">
             {follows ? <div className="text-[11px] font-bold text-gray-400">↳ شهادة تانية لنفس العميل</div> : <>
             <div className="break-words font-bold leading-snug text-gray-800">{row.subscriberName}</div>
-            {row.phone && <div className="text-right text-[11px] text-gray-500" dir="ltr">{row.phone}</div>}
+            {row.phone && <div className="text-right text-[11px] text-gray-500" dir="ltr">{phoneShown(row.phone)}</div>}
             <div className="text-[10px] text-gray-400">{row.branch ? branchLabels[normBranchKey(row.branch)] || row.branch : ''}</div>
             </>}
           </td>

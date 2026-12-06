@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { cairoDateTime } from '../../../../shared/cairoDate';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 const ContactsTab: React.FC = () => {
   const { contactMessages, updateContactMessage, deleteContactMessage } = useSiteData();
@@ -51,7 +52,7 @@ const ContactsTab: React.FC = () => {
                 <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${statusColors[msg.status]}`}>{statusLabels[msg.status]}</span>
               </div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-                <div><span className="text-gray-400 text-xs">الهاتف:</span> <a href={`tel:${msg.phone}`} className="font-medium text-blue-600 hover:underline">{msg.phone}</a></div>
+                <div><span className="text-gray-400 text-xs">الهاتف:</span> <a href={`tel:${msg.phone}`} className="font-medium text-blue-600 hover:underline">{phoneShown(msg.phone)}</a></div>
                 {msg.email && <div><span className="text-gray-400 text-xs">البريد:</span> <a href={`mailto:${msg.email}`} className="font-medium text-blue-600 hover:underline break-all text-xs">{msg.email}</a></div>}
                 {msg.subject && <div className="col-span-2"><span className="text-gray-400 text-xs">الموضوع:</span> <span className="font-medium text-gray-700">{msg.subject}</span></div>}
               </div>

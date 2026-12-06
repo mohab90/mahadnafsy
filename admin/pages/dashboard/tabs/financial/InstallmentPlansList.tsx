@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2, Clock } from 'lucide-react';
 import type { SubscriberItem } from '../../../../types';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 interface PayingEntryDraft {
   subId: string;
@@ -24,7 +25,7 @@ export function InstallmentPlansList({ subscribersWithPlans, today, onPayEntry }
             <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center text-xs font-bold text-primary-700">{subscriber.name.charAt(0)}</div>
             <div>
               <p className="font-bold text-gray-900">{subscriber.name}</p>
-              <p className="text-xs text-gray-500">{subscriber.phone}</p>
+              <p className="text-xs text-gray-500">{phoneShown(subscriber.phone)}</p>
             </div>
           </div>
           <div className="p-4 space-y-4">

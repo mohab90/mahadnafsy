@@ -3,6 +3,7 @@ import { Modal } from '../../../../shared/ui/Modal';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { cairoDateTime } from '../../../../shared/cairoDate';
 import { CHANNELS_LABEL, LiveNoticeChoice, defaultNotice, noticeBody, type NoticeChoice, type Reach } from './LiveNoticeChoice';
+import { phoneShown } from '../../../../shared/phoneDisplay';
 
 // Who a live is for — the course's clients who paid 90% and did not attend a live
 // of it before (api/lib/liveStreams.js) — who came, and «إعادة الإشعار».
@@ -76,7 +77,7 @@ export function LiveAudienceModal({ streamId, title, onClose, notify }: {
                 <tbody>
                   {audience.attendees.map(row => (
                     <tr key={row.subscriberId} className="border-t border-gray-100">
-                      <td className="px-3 py-1.5"><div className="font-bold">{row.name}</div><div className="text-[10px] text-gray-400" dir="ltr">{row.phone}</div></td>
+                      <td className="px-3 py-1.5"><div className="font-bold">{row.name}</div><div className="text-[10px] text-gray-400" dir="ltr">{phoneShown(row.phone)}</div></td>
                       <td className="px-3 py-1.5 text-gray-500">{cairoDateTime(row.joinedAt)}</td>
                       <td className="px-3 py-1.5 text-gray-500">{row.via === 'site' ? 'الموقع' : 'لينك الواتساب'}</td>
                     </tr>

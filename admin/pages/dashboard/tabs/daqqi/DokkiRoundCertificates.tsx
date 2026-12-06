@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { EnglishNameSourceBadge } from '../../../../components/EnglishNameSourceBadge';
 import { FILTERS, STATE_CLASS, STATE_LABEL, certificatePageUrl, requestNameOf, requestNameProblem, requestable, roundPrintUrl, visibleClients, type RoundCertClient, type RoundCertificates, type StateFilter } from './roundCertificatesModel';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 
@@ -30,7 +31,7 @@ function ClientCertificateRow({ client, picked, canRequest, onToggle, onOpenClie
         </div>
         <div className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-gray-500">
           {client.clientCode && <span className="font-mono" dir="ltr">{client.clientCode}</span>}
-          {client.phone && <span dir="ltr">{client.phone}</span>}
+          {client.phone && <span dir="ltr">{phoneShown(client.phone)}</span>}
           <span>حضر {client.attendedLectures.toLocaleString('ar-EG-u-nu-latn')} محاضرة</span>
         </div>
         {client.reason && <p className={`mt-1 text-xs ${client.state === 'ISSUED' ? 'font-bold text-red-600' : 'text-gray-600'}`}>{client.reason}</p>}

@@ -26,6 +26,7 @@ import { satisfactionOf } from '../../../../lib/clientRatings';
 import { riskOf } from '../../../../lib/clientsAtRisk';
 import { latestPresent } from '../../../../lib/daqqiAttendance';
 import { whatsAppBubbleMounted } from '../../../../lib/whatsappBubbleBus';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type RoundRatings = Record<string, { average: number; count: number; at: string; note: string | null }>;
 
@@ -325,7 +326,7 @@ export function DaqqiRoundRow({
                                               </div>
                                               <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                                                 {a.phone
-                                                  ? <a href={`tel:${a.phone}`} dir="ltr" className="text-[11px] text-blue-600 hover:underline">{a.phone}</a>
+                                                  ? <a href={`tel:${a.phone}`} dir="ltr" className="text-[11px] text-blue-600 hover:underline">{phoneShown(a.phone)}</a>
                                                   : <span className="text-[11px] font-bold leading-none text-red-400" title="العميل من غير رقم" aria-label="من غير رقم">—</span>}
                                                 {attSub?.clientCode && (
                                                   <button onClick={e => { e.stopPropagation(); navigate(`/client/${attSub.clientCode}`); }} className="text-[10px] font-mono text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded hover:bg-indigo-100 inline-block">#{attSub.clientCode}</button>

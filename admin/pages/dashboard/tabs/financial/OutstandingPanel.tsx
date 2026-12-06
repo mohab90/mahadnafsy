@@ -5,6 +5,7 @@ import { BulkStubPanel } from '../FinancialPanels';
 import { toDialable } from '../../../../lib/whatsappLink';
 import { downloadCsv } from '../../../../../shared/csv';
 import { sendRemindersInBatches, type ReminderResult } from './outstandingReminders';
+import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type OutstandingSub = {
@@ -170,7 +171,7 @@ export function OutstandingPanel({ notify, useBalances = useOutstanding }: { not
                     </td>
                     <td className="py-3 px-3">
                       <p className="font-bold text-gray-900">{sub.name}</p>
-                      <p className="text-xs text-gray-500">{sub.phone}</p>
+                      <p className="text-xs text-gray-500">{phoneShown(sub.phone)}</p>
                     </td>
                     <td className="py-3 px-3 text-gray-700">{Math.round(sub.total_expected).toLocaleString('ar-EG-u-nu-latn')} ج.م</td>
                     <td className="py-3 px-3 text-emerald-600 font-bold">{Math.round(sub.total_paid).toLocaleString('ar-EG-u-nu-latn')} ج.م</td>
