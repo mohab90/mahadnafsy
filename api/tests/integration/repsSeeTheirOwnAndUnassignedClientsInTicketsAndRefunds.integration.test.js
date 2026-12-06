@@ -1,8 +1,8 @@
 'use strict';
 /**
- * 22 Nov 2026, the owner: the tickets and the refunds are a source of new clients for the sales, collection and reception roles. A rep sees the problems and the
- * refunds of the clients assigned to THEM and of clients assigned to nobody; a client assigned to another rep never appears to them. Admins, managers and support
- * keep their scope. Real MariaDB, over HTTP with real sessions. Runs only with DB_* (or TEST_DB_*).
+ * 22 Nov 2026, the owner: the refunds are a source of new clients for the sales, collection and reception roles — a rep sees the refunds of the clients assigned to
+ * THEM and of clients assigned to nobody. 6 Dec 2026 (X2): the tickets are only what concerns them — their own clients, and what they hold or opened. Admins,
+ * managers and support keep their scope. Real MariaDB, over HTTP with real sessions. Runs only with DB_* (or TEST_DB_*).
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -62,14 +62,14 @@ const refundIds = async user => {
   return res.body.rows.map(r => r.id).sort();
 };
 
-test('a sales rep sees the tickets of their own clients, of clients assigned to nobody and of no client; not another rep\'s', { skip }, async () => {
-  assert.deepEqual(await ticketIds('salesA'), ['tk-sub-r-none', 'tk-sub-r-sales-a', 'tk-visitor']);
-  assert.deepEqual(await ticketIds('salesB'), ['tk-sub-r-both', 'tk-sub-r-none', 'tk-sub-r-sales-b', 'tk-visitor'], 'a client owned in sales by B is B\'s even when collection holds it too');
+test('a sales rep sees the tickets of their own clients only (6 Dec 2026, X2)', { skip }, async () => {
+  assert.deepEqual(await ticketIds('salesA'), ['tk-sub-r-sales-a'], 'only their own client: not one assigned to nobody, not a visitor (6 Dec 2026, X2)');
+  assert.deepEqual(await ticketIds('salesB'), ['tk-sub-r-both', 'tk-sub-r-sales-b'], 'a client owned in sales by B is B\'s even when collection holds it too');
 });
 
 test('a collection officer and the front desk follow the same rule', { skip }, async () => {
-  assert.deepEqual(await ticketIds('collection'), ['tk-sub-r-both', 'tk-sub-r-cs', 'tk-sub-r-none', 'tk-visitor']);
-  assert.deepEqual(await ticketIds('reception'), ['tk-sub-r-none', 'tk-visitor'], 'the desk owns no client, so only the unassigned ones');
+  assert.deepEqual(await ticketIds('collection'), ['tk-sub-r-both', 'tk-sub-r-cs']);
+  assert.deepEqual(await ticketIds('reception'), [], 'the desk owns no client and holds no ticket here');
 });
 
 test('support and the administration keep seeing every ticket they saw', { skip }, async () => {
@@ -80,21 +80,21 @@ test('support and the administration keep seeing every ticket they saw', { skip 
 
 test('the counts and the inbox of a rep follow the same scope', { skip }, async () => {
   const list = await app.call('GET', '/api/admin/tickets', { session: who.salesA });
-  assert.equal(list.body.counts.all, 3);
-  assert.equal(list.body.total, 3);
+  assert.equal(list.body.counts.all, 1);
+  assert.equal(list.body.total, 1);
   const inbox = await app.call('GET', '/api/admin/cs/inbox', { session: who.salesA });
   assert.equal(inbox.status, 200, inbox.text);
-  assert.deepEqual(inbox.body.tickets.map(t => t.id).sort(), ['tk-sub-r-none', 'tk-sub-r-sales-a', 'tk-visitor']);
-  assert.equal(inbox.body.counts.waiting, 3);
+  assert.deepEqual(inbox.body.tickets.map(t => t.id).sort(), ['tk-sub-r-sales-a']);
+  assert.equal(inbox.body.counts.waiting, 1);
 });
 
-test('another rep\'s ticket cannot be opened, answered or closed by guessing its id; their own and an unassigned one can', { skip }, async () => {
+test('another rep\'s ticket cannot be opened, answered or closed by guessing its id; their own can', { skip }, async () => {
   const other = 'tk-sub-r-sales-b';
   assert.equal((await app.call('GET', `/api/admin/tickets/${other}`, { session: who.salesA })).status, 404);
   assert.equal((await app.call('POST', `/api/admin/tickets/${other}/reply`, { session: who.salesA, body: { body: 'مرحبا' } })).status, 404);
   assert.equal((await app.call('PUT', `/api/admin/tickets/${other}/status`, { session: who.salesA, body: { status: 'closed', closed_reason: 'x' } })).status, 404);
   assert.equal((await app.call('GET', '/api/admin/tickets/tk-sub-r-sales-a', { session: who.salesA })).status, 200);
-  assert.equal((await app.call('GET', '/api/admin/tickets/tk-sub-r-none', { session: who.salesA })).status, 200);
+  assert.equal((await app.call('GET', '/api/admin/tickets/tk-sub-r-none', { session: who.salesA })).status, 404, 'a client assigned to nobody is not theirs either');
   assert.equal((await app.call('GET', `/api/admin/tickets/${other}`, { session: who.salesB })).status, 200);
 });
 

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Whose clients a rep may see in the tickets and the refunds (owner, 22 Nov 2026): the sales, collection and reception roles work these screens as a
+ * Whose clients a rep may see in the refunds (owner, 22 Nov 2026; the tickets are narrower since 6 Dec 2026 — routes/support.js ticketScope): the sales, collection and reception roles work these screens as a
  * source of new clients. A rep sees the problems and refunds of the clients assigned to THEM and of clients assigned to nobody; a client assigned to another
  * rep is that rep's alone. Admins, managers and support keep their own scope.
  */

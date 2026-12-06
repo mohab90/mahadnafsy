@@ -27,7 +27,7 @@ const { writeAuditEvent } = require('../lib/auditTrail');
 const { phoneIdentityClause } = require('../lib/leadMatching');
 const { logClientEvent } = require('../lib/clientHistory');
 const { branchForId, branchIdForBranch, normalizeBranch } = require('../lib/branches');
-const { isRepStaff, otherRepsClientSql } = require('../lib/repClients');
+const { isRepStaff } = require('../lib/repClients');
 const { DEPARTMENT_BRANCH, administrationQueue, branchDepartment, branchQueueOf, routeToBranch, staffBranch } = require('../lib/ticketBranchQueue');
 // Where a client writes on the site: the contact form, the enquiry box, their dashboard, the assistant.
 // «مشكلة رفعها موظف» vs «مشكلة العميل»: an employee opened it (from a client's row, or a call taken by phone) —
@@ -117,14 +117,13 @@ const ticketScope = (req, alias = 't') => {
   if (req.isSuperAdmin || ['manager', 'admin'].includes(String(req.staffRecord?.role || '').toLowerCase())) {
     return { sql: '1=1', params: [] };
   }
-  // A sales, collection or reception rep (22 Nov 2026): the problems of the clients assigned to them and of clients assigned to nobody (or no client at all),
-  // and whatever they hold or opened; a client assigned to another rep is that rep's (lib/repClients.js).
+  // A sales, collection or reception rep reads only what concerns them (6 Dec 2026, the owner, X2: «لا بيقروا اللى يخصهم فقط»): the tickets they hold or
+  // opened and the problems of the clients assigned to them. A client assigned to nobody, a visitor's enquiry and another rep's client are not theirs.
   if (isRepStaff(req)) {
     const me = req.staffRecord?.id || '';
-    const other = otherRepsClientSql('sb_scope', me);
     return {
-      sql: `(${alias}.assigned_to=? OR ${alias}.created_by_id=? OR NOT EXISTS (SELECT 1 FROM subscribers sb_scope WHERE sb_scope.id=${alias}.subscriber_id AND sb_scope.tenant_id=${alias}.tenant_id AND ${other.sql}))`,
-      params: [me, me, ...other.params],
+      sql: `(${alias}.assigned_to=? OR ${alias}.created_by_id=? OR EXISTS (SELECT 1 FROM subscribers sb_scope WHERE sb_scope.id=${alias}.subscriber_id AND sb_scope.tenant_id=${alias}.tenant_id AND (sb_scope.assigned_sales_id=? OR sb_scope.assigned_cs_id=?)))`,
+      params: [me, me, me, me],
     };
   }
   const departments = departmentsForStaff(req.staffRecord);
