@@ -12,7 +12,7 @@ import { API_BASE, REQUEST_TIMEOUT_MS, getToken } from './base';
 const BOOTSTRAP_CORE = [
   '/admin/staff', '/admin/content', '/admin/courses?limit=500', '/admin/bundles?limit=500', '/admin/therapists',
   '/admin/notification-settings', '/branches',
-  '/staff/announcements/pending', '/admin/hr/staff-messages/inbox', '/admin/notifications', '/admin/payment-proofs?countOnly=1', '/admin/online-users',
+  '/staff/announcements/pending', '/admin/hr/staff-messages/inbox?countOnly=1', '/admin/notifications', '/admin/payment-proofs?countOnly=1', '/admin/online-users',
 ];
 const BOOTSTRAP_MAX_AGE_MS = 10_000;
 const BOOTSTRAP_RETRY_MS = 30_000;

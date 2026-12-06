@@ -60,7 +60,7 @@ export default function MessagesBell({
       lastUnread.current = count;
       setUnread(count);
     } else {
-      const r = await mysqlAdmin.adminGet<{ unread: number }>('/admin/hr/staff-messages/inbox').catch(() => null);
+      const r = await mysqlAdmin.adminGet<{ unread: number }>('/admin/hr/staff-messages/inbox?countOnly=1').catch(() => null);
       setUnread(r?.unread || 0);
     }
   }, [mode, notify, open]);

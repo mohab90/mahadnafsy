@@ -31,7 +31,7 @@ const CORE = period => [
   ['/admin/notification-settings', '../routes/config', '/api/admin/notification-settings', {}],
   ['/branches', '../routes/public', '/api/branches', {}],
   ['/staff/announcements/pending', '../routes/staff-announcements', '/api/staff/announcements/pending', {}],
-  ['/admin/hr/staff-messages/inbox', '../routes/hr/staffprofile', '/api/admin/hr/staff-messages/inbox', {}],
+  ['/admin/hr/staff-messages/inbox?countOnly=1', '../routes/hr/staffprofile', '/api/admin/hr/staff-messages/inbox', { countOnly: '1' }],
   ['/admin/notifications', '../routes/notifications', '/api/admin/notifications', {}],
   ['/admin/payment-proofs?countOnly=1', '../routes/payment-proofs', '/api/admin/payment-proofs', { countOnly: '1' }],
   ['/admin/online-users', '../routes/admin/catalog', '/api/admin/online-users', {}],

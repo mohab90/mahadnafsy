@@ -887,7 +887,9 @@ router.get('/api/staff/me/messages/unread-count', requireAuth, async (req, res) 
 
 router.get('/api/admin/hr/staff-messages/inbox', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
   try {
-    const [rows] = await pool.query(
+    // ?countOnly=1: the bell's count, asked every 15 s — it downloaded the 60 latest messages each time to read one number (6 Dec 2026 review, P15).
+    const countOnly = req.query.countOnly === '1';
+    const [rows] = countOnly ? [[]] : await pool.query(
       `SELECT m.id, m.staff_id, m.author_name, m.body, m.read_at, m.created_at, m.broadcast_label,
               s.name staff_name, s.role
          FROM staff_messages m
@@ -901,7 +903,7 @@ router.get('/api/admin/hr/staff-messages/inbox', requireAuth, requireAdminOrStaf
         WHERE tenant_id=? AND direction='from_staff' AND read_at IS NULL`,
       [req.tenantId]
     );
-    res.json({ unread: Number(unread?.n || 0), messages: rows });
+    res.json(countOnly ? { unread: Number(unread?.n || 0) } : { unread: Number(unread?.n || 0), messages: rows });
   } catch (e) {
     logger.error('[hr/staff-messages/inbox]', e.message);
     hrError(res, e);
