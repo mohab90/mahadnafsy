@@ -60,9 +60,10 @@ async function periods(tenantId, today) {
   ]);
   const out = {};
   for (const key of Object.keys(days)) {
-    // The net keeps every pound it had: what was read as course money and is a consultation's, a carnet's or a book's is its own row, and still in it.
-    const course = num(m[`${key}_course`]); const other = num(m[`${key}_other`]); const expenses = num(e[key]);
-    out[key] = { day: days[key], leads: num(l[key]), bookings: num(m[`${key}_bookings`]), courseMoney: Math.round(course), certificateMoney: Math.round(num(m[`${key}_cert`])), otherMoney: Math.round(other), expenses: Math.round(expenses), net: Math.round(course + other - expenses) };
+    // The net keeps every pound it had: what was read as course money and is a consultation's, a carnet's or a book's is its own row, and still in it; and the
+    // certificates, as the management report and the profit list count them (6 Dec 2026, L7: the daily summary said 36,480 for a day they said 40,880).
+    const course = num(m[`${key}_course`]); const cert = num(m[`${key}_cert`]); const other = num(m[`${key}_other`]); const expenses = num(e[key]);
+    out[key] = { day: days[key], leads: num(l[key]), bookings: num(m[`${key}_bookings`]), courseMoney: Math.round(course), certificateMoney: Math.round(cert), otherMoney: Math.round(other), expenses: Math.round(expenses), net: Math.round(course + cert + other - expenses) };
   }
   return out;
 }

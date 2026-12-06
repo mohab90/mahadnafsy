@@ -35,7 +35,7 @@ test('the overview board', { skip }, async () => {
   const { buildOverviewBoard } = require('../../lib/overviewBoard');
   const board = await buildOverviewBoard(T, { today, canSeeMonitor: false, canSeePresence: false });
   const now = board.periods.today;
-  assert.deepEqual([now.courseMoney, now.certificateMoney, now.otherMoney, now.net, now.bookings], [3040, 500, 400, 3440, 3]);
+  assert.deepEqual([now.courseMoney, now.certificateMoney, now.otherMoney, now.net, now.bookings], [3040, 500, 400, 3940, 3], 'the net keeps the certificates (L7)');
   assert.equal(board.alerts.collection.collected, 3940, 'what the target is measured on keeps every pound');
 });
 
@@ -54,7 +54,7 @@ test('the KPI board: revenue is course money; the total, the target and the tren
 
 test('the management page, the KPI summary and the payments summary', { skip }, async () => {
   const hub = await app.call('GET', `/api/admin/kpi/summary`, { session: admin });
-  assert.deepEqual([hub.body.money.month, hub.body.money.certificates, hub.body.money.other, hub.body.money.net], [3040, 500, 400, 3440], hub.text.slice(0, 300));
+  assert.deepEqual([hub.body.money.month, hub.body.money.certificates, hub.body.money.other, hub.body.money.net], [3040, 500, 400, 3940], hub.text.slice(0, 300));
   const list = await app.call('GET', '/api/admin/payments/summary', { session: admin });
   const paid = list.body.groups.paid;
   assert.deepEqual([paid.totalEgp, paid.courseEgp, paid.certificateEgp, paid.otherEgp], [3940, 3040, 500, 400]);

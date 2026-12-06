@@ -116,7 +116,8 @@ async function build(tenantId) {
       today: num(money.today), week: num(money.week), month, prevMonth: num(money.prev_month),
       prevSameDays: num(money.prev_same_days), changeVsSameDays: pct(month, num(money.prev_same_days)),
       payments: num(money.month_payments), average: num(money.month_payments) ? Math.round(month / num(money.month_payments)) : 0,
-      certificates: num(certificates.month), other: num(certificates.other), expenses: num(expenses.month), net: month + num(certificates.other) - num(expenses.month),
+      // the net keeps the certificates, as the management report and the profit list count it (6 Dec 2026, L7)
+      certificates: num(certificates.month), other: num(certificates.other), expenses: num(expenses.month), net: month + num(certificates.month) + num(certificates.other) - num(expenses.month),
     },
     leads: {
       today: num(leads.today), week: num(leads.week), month: monthLeads, prevSameDays: num(leads.prev_same_days),

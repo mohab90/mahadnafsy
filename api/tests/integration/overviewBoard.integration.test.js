@@ -77,7 +77,7 @@ test('today, yesterday and the same weekday last week add up to the ledger, hidd
   const res = await board(admin);
   assert.equal(res.status, 200, res.text);
   const { today, yesterday, lastWeek } = res.body.periods;
-  assert.deepEqual({ ...today, day: undefined }, { day: undefined, leads: 3, bookings: 1, courseMoney: 1500, certificateMoney: 300, otherMoney: 0, expenses: 200, net: 1300 });
+  assert.deepEqual({ ...today, day: undefined }, { day: undefined, leads: 3, bookings: 1, courseMoney: 1500, certificateMoney: 300, otherMoney: 0, expenses: 200, net: 1600 }, 'the certificates in the net, as the management report counts them');
   assert.deepEqual({ ...yesterday, day: undefined }, { day: undefined, leads: 2, bookings: 1, courseMoney: 800, certificateMoney: 0, otherMoney: 0, expenses: 500, net: 300 });
   assert.deepEqual({ ...lastWeek, day: undefined }, { day: undefined, leads: 1, bookings: 2, courseMoney: 1000, certificateMoney: 0, otherMoney: 0, expenses: 50, net: 950 });
   assert.equal(today.day, cairoToday());
