@@ -1315,7 +1315,13 @@ router.get('/api/staff/overview-summary', requireAuth, requireAdminOrStaff, requ
 // The screen filtered every online client and downloaded every payment of the period to work these out.
 // ────────────────────────────────────────────────────────────
 const ONLINE_BRANCHES = ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD'];
-router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), hideRevenueFromSupport(['paid.total', 'weekly.*.value', 'collectionWeekly.*.value', 'staff.*.revenue', 'staff.*.collected']), async (req, res) => {
+// Not a physical branch's desk (6 Dec 2026, X1): the Dokki reception holds manage_subscribers for its own clients, and read here what every online employee's clients paid.
+const notABranchDesk = (req, res, next) => {
+  const scope = String(require('../../constants/permissions').resolveDataScope(req.staffRecord, { isSuperAdmin: req.isSuperAdmin }) || '');
+  if (!req.isSuperAdmin && scope.startsWith('branch:')) return res.status(403).json({ error: 'فريق الأونلاين والتحصيل مش من صلاحيات موظفين الفروع', code: 'ONLINE_TEAM_NOT_FOR_BRANCH' });
+  return next();
+};
+router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), notABranchDesk, hideRevenueFromSupport(['paid.total', 'weekly.*.value', 'collectionWeekly.*.value', 'staff.*.revenue', 'staff.*.collected']), async (req, res) => {
   try {
     const tenantId = req.tenantId;
     const range = ['today', '7d', '30d', 'month', 'all'].includes(String(req.query.range)) ? String(req.query.range) : 'month';

@@ -98,6 +98,8 @@ export function canOpenTab(viewer: Viewer, tab: string): boolean {
   if (AGGREGATE_ONLY_TABS.has(tab) && !(viewer.dataScope === 'all' || viewer.dataScope.startsWith('branch:'))) return false;
   // A Dokki employee is confined to Dokki: Tagamoa's screens ask for Tagamoa's data, which the server refuses them (lab sweep of 7 Nov 2026: seven refusals for the Dokki desk).
   if (tab.startsWith('tagamoa_') && branchOfRole(viewer.role) === 'DAQQI') return false;
+  // The online team's page is not a branch desk's: the server refuses it the summary (api/routes/admin/stafflists.js notABranchDesk; 6 Dec 2026, X1).
+  if (tab === 'online_hub' && viewer.dataScope.startsWith('branch:')) return false;
   const required = TAB_PERMISSION_MAP[tab as TabKey];
   if (required === null) return true;
   if (Array.isArray(required)) return required.some(permission => can(viewer, permission));
