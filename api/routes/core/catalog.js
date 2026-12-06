@@ -473,7 +473,9 @@ router.post('/api/admin/live-streams', requireAuth, requireAdminOrStaff, require
     try { noticeOptions(s.notice); } catch (error) { return res.status(400).json({ error: error.message }); }
     const id = s.id || uuidv4();
     let streamUrl        = urlValue(s.stream_url ?? s.streamUrl, { field: 'stream_url', label: 'رابط البث' });
-    const scheduledInput = s.scheduled_at       ?? s.scheduledAt       ?? new Date();
+    // No time is no time: it used to be «now», so every live saved without one — the old lives brought over on 30 Nov — read the moment of the save (6 Dec 2026, U11).
+    // An edit that sends none keeps the live's own.
+    let scheduledInput   = s.scheduled_at       ?? s.scheduledAt       ?? null;
     const durationMins   = s.duration_minutes   ?? s.durationMinutes   ?? 60;
     let instructorName = s.instructor_name    ?? s.instructorName    ?? s.instructor ?? null;
     // The lecturer's own account (8 Oct 2026): they open it from «لايفاتي» and are told it is coming.
@@ -503,7 +505,8 @@ router.post('/api/admin/live-streams', requireAuth, requireAdminOrStaff, require
     // down). A link typed by hand is the administration's own choice: it is kept as typed, and it replaces a room the system had made. An edit that sends no link
     // changes none: the live keeps the one it has.
     let room = null;
-    if (Number.isNaN(liveInstant(scheduledInput).getTime())) return res.status(400).json({ error: 'حدّد تاريخ وساعة اللايف' });
+    scheduledInput = scheduledInput ?? before?.scheduled_at ?? null;
+    if (scheduledInput == null || scheduledInput === '' || Number.isNaN(liveInstant(scheduledInput).getTime())) return res.status(400).json({ error: 'حدّد تاريخ وساعة اللايف' });
     // stored as the UTC wall clock the database takes (an ISO string with a «Z» is refused by a strict one)
     const scheduledAt = sqlUtc(liveInstant(scheduledInput));
     const movedTime = Boolean(before) && liveInstant(before.scheduled_at).getTime() !== liveInstant(scheduledAt).getTime();

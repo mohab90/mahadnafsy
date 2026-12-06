@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { Ban, CalendarClock, Loader2, Pencil, Plus, Radio, RefreshCw, Save, Users, X } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useSiteData } from '../../../context/SiteDataContext';
@@ -10,7 +10,7 @@ import { CHANNELS_LABEL, LiveNoticeChoice, defaultNotice, noticeBody, type Notic
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type Live = {
   id: string; title: string; instructorId?: string; instructorName: string; scheduledAt: string; durationMinutes?: number; streamUrl: string;
-  visibility: string; targetCourseIds: string[]; status: string; announcedAt: string | null; announcedChannels?: string | null; cancelledAt: string | null; cancelReason: string | null;
+  visibility: string; targetCourseIds: string[]; status: string; description?: string; announcedAt: string | null; announcedChannels?: string | null; cancelledAt: string | null; cancelReason: string | null;
 };
 type Draft = { id?: string; title: string; courseId: string; instructorId: string; instructorName: string; at: string; duration: number; link: string; everyone: boolean; announced: boolean; originalAt: string };
 
@@ -20,6 +20,9 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   ended: { label: 'خلص', cls: 'bg-slate-100 text-slate-600' },
   cancelled: { label: 'اتلغى', cls: 'bg-rose-50 text-rose-700' },
 };
+// A live made to hold the attendance of the owner's sheet (api/tools/import-live-attendance.cjs) has no day of its own: its date is the day of the import, which the list
+// showed as the live's — 30/11 02:38 on every one (6 Dec 2026, U11). The tool marks it in the description.
+const fromSheet = (live: Live): boolean => String(live.description || '').startsWith('حضور سابق اتسجل من الشيت');
 const empty = (): Draft => ({ title: '', courseId: '', instructorId: '', instructorName: '', at: cairoDateTimeInput(new Date(Date.now() + 86400000)), duration: 60, link: '', everyone: false, announced: false, originalAt: '' });
 
 /**
@@ -35,6 +38,8 @@ export default function CsLivesTab({ notify }: { notify: NotifyFn }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [roomMaker, setRoomMaker] = useState(false);
   const [view, setView] = useState<'upcoming' | 'past' | 'cancelled'>('upcoming');
+  // The screen opened on «الجاية 0», empty, with every live in «اللي خلصت» (6 Dec 2026, U11): with none coming it opens on those that were — once, on the first load.
+  const openedOn = useRef(false);
   // «الكل» or one course's, in the view on show (30 Nov 2026).
   const [course, setCourse] = useState('');
   const [notice, setNotice] = useState<NoticeChoice>(defaultNotice);
@@ -52,7 +57,12 @@ export default function CsLivesTab({ notify }: { notify: NotifyFn }) {
         mysqlAdmin.adminGet<Live[]>('/admin/live-streams?limit=200'),
         mysqlAdmin.adminGet<{ configured: boolean }>('/admin/live-streams/room-maker').catch(() => ({ configured: false })),
       ]);
-      setLives(Array.isArray(rows) ? rows : []);
+      const list = Array.isArray(rows) ? rows : [];
+      setLives(list);
+      if (!openedOn.current) {
+        openedOn.current = true;
+        if (!list.some(live => ['upcoming', 'live'].includes(live.status)) && list.some(live => live.status === 'ended')) setView('past');
+      }
       setRoomMaker(Boolean(maker?.configured));
     } catch (error) { notify('error', error instanceof Error ? error.message : 'تعذّر تحميل اللايفات'); } finally { setLoading(false); }
   }, [notify]);
@@ -184,7 +194,7 @@ export default function CsLivesTab({ notify }: { notify: NotifyFn }) {
                 </div>
                 <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${STATUS[live.status]?.cls || 'bg-slate-100 text-slate-600'}`}>{STATUS[live.status]?.label || 'غير معروف'}</span>
               </div>
-              <p className="mt-2 flex items-center gap-1 text-sm font-bold text-slate-700"><CalendarClock size={14} /> {cairoDateTime(live.scheduledAt)} <span className="text-xs font-normal text-slate-400">(بتوقيت القاهرة)</span></p>
+              <p className="mt-2 flex items-center gap-1 text-sm font-bold text-slate-700"><CalendarClock size={14} /> {fromSheet(live) ? <span className="text-xs text-amber-700">حضور سابق من الشيت — يوم اللايف مش معروف</span> : <>{cairoDateTime(live.scheduledAt)} <span className="text-xs font-normal text-slate-400">(بتوقيت القاهرة)</span></>}</p>
               <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Users size={12} /> {live.visibility === 'all_subscribers' ? 'الإشعار لكل العملاء على الموقع، والواتساب لعملاء الكورس' : 'لعملاء الكورس'}</p>
               {live.announcedAt && <p className="mt-0.5 text-xs font-bold text-emerald-700">اتبعت: {CHANNELS_LABEL[live.announcedChannels || 'both'] || 'إشعار + واتساب'} · {cairoDateTime(live.announcedAt)}</p>}
               {live.streamUrl && <a href={webLink(live.streamUrl)} target="_blank" rel="noreferrer" className="mt-1 block truncate text-xs font-bold text-sky-700" dir="ltr">{live.streamUrl}</a>}

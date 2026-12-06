@@ -90,6 +90,18 @@ test('a live for a course tells its clients on the site and on WhatsApp from the
   assert.ok(seen.body.notifications.some(item => /لايف الإرشاد/.test(item.title) && item.link === 'live'), JSON.stringify(seen.body));
 });
 
+// 6 Dec 2026 (U11): a save with no time used to take «now», so every live saved without one read the moment of the save. A new live without one is refused; an edit
+// that sends none keeps the live's own.
+test('a live with no time is refused, and an edit that sends none keeps its time', { skip }, async () => {
+  const missing = await create(support, { scheduledAt: undefined });
+  assert.equal(missing.status, 400, missing.text);
+  const [[was]] = await pool.query('SELECT scheduled_at FROM live_streams WHERE id=?', [courseLive]);
+  const edit = await create(support, { id: courseLive, scheduledAt: undefined, title: 'لايف الإرشاد' });
+  assert.equal(edit.status, 200, edit.text);
+  const [[now]] = await pool.query('SELECT scheduled_at FROM live_streams WHERE id=?', [courseLive]);
+  assert.equal(new Date(now.scheduled_at).getTime(), new Date(was.scheduled_at).getTime(), 'the edit moved the live to the moment of the save');
+});
+
 test('«كل العملاء»: the notice reaches every client\'s site, the WhatsApp only the course\'s', { skip }, async () => {
   const res = await create(support, { title: 'لايف مفتوح', visibility: 'ALL_SUBSCRIBERS' });
   assert.equal(res.status, 200, res.text);
