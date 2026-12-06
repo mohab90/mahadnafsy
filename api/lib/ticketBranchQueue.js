@@ -83,6 +83,35 @@ async function routeToBranch(conn, { tenantId, branch }) {
   return { department: branchDepartment(branch), branch, assignee, managers };
 }
 
+// Where a client writes from the site (the contact form, their dashboard, the assistant).
+const WEBSITE_CHANNELS = Object.freeze(['web', 'web_contact', 'user_dashboard', 'ai_assistant']);
+
+/**
+ * The administration's queue on «مشاكل العملاء»: the support and management departments, every branch's own queue, whatever was escalated, and whatever
+ * a client wrote on the site. One definition for the page and for the figure that links to it — the management board counted every open ticket of
+ * every department (58) and the page it opened showed 0 (6 Dec 2026 live test).
+ */
+function administrationQueue(alias = 't') {
+  const queues = ['support', 'management', ...Object.keys(DEPARTMENT_BRANCH)];
+  return {
+    sql: `(${alias}.department IN (${queues.map(() => '?').join(',')}) OR ${alias}.escalated_at IS NOT NULL OR ${alias}.channel IN (${WEBSITE_CHANNELS.map(() => '?').join(',')}))`,
+    params: [...queues, ...WEBSITE_CHANNELS],
+  };
+}
+
+/** What waits on that page's «مستني» tile: its open tickets and the site's messages nobody has answered or made a ticket of. */
+async function waitingOnTheAdministration(db, tenantId) {
+  const queue = administrationQueue('t');
+  const [[[tickets]], [[contacts]]] = await Promise.all([
+    db.query(`SELECT COUNT(*) AS n FROM support_tickets t WHERE t.tenant_id = ? AND t.deleted_at IS NULL AND t.status IN ('open','in_progress') AND ${queue.sql}`,
+      [tenantId, ...queue.params]),
+    db.query(`SELECT COUNT(*) AS n FROM contact_messages WHERE tenant_id = ? AND converted_ticket_id IS NULL
+                AND LOWER(COALESCE(status,'new')) IN ('new','read','pending','unread')`, [tenantId]),
+  ]);
+  return Number(tickets.n || 0) + Number(contacts.n || 0);
+}
+
 module.exports = {
-  BRANCH_QUEUE_CATEGORIES, DEPARTMENT_BRANCH, branchDepartment, branchQueueOf, worksAtBranch, staffBranch, routeToBranch,
+  BRANCH_QUEUE_CATEGORIES, DEPARTMENT_BRANCH, WEBSITE_CHANNELS, administrationQueue, waitingOnTheAdministration,
+  branchDepartment, branchQueueOf, worksAtBranch, staffBranch, routeToBranch,
 };

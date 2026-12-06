@@ -373,7 +373,8 @@ async function alerts(tenantId, r) {
   // The same number as the orders page's review tab: desk payments, the site's orders and new clients' requests waiting (lib/waitingReview.js).
   const [waiting, [[tickets]], [[refunds]]] = await Promise.all([
     waitingReview(pool, { tenantId }),
-    pool.query("SELECT COUNT(*) AS n FROM support_tickets WHERE tenant_id = ? AND status IN ('open', 'in_progress')", [tenantId]),
+    // The «مستني» tile of the page the figure opens, counted the same way (lib/ticketBranchQueue.js).
+    require('./ticketBranchQueue').waitingOnTheAdministration(pool, tenantId).then(n => [[{ n }]]),
     pool.query("SELECT COUNT(*) AS n FROM refund_requests WHERE tenant_id = ? AND status = 'PENDING' AND deleted_at IS NULL", [tenantId]),
   ]);
   const items = [];
@@ -384,7 +385,7 @@ async function alerts(tenantId, r) {
   if (board.leadsWithoutFollowUp.count) add('followups', 'amber', `${board.leadsWithoutFollowUp.count.toLocaleString('en-US')} ليد مفتوح من غير موعد متابعة`, '/dashboard/leads');
   if (waiting.total) add('payments', 'amber', waitingReviewText(waiting), '/dashboard/orders');
   if (num(refunds.n)) add('refunds', 'rose', `${num(refunds.n)} طلب استرداد مستني قرار`, '/dashboard/refund_requests');
-  if (num(tickets.n)) add('tickets', 'sky', `${num(tickets.n).toLocaleString('en-US')} تذكرة دعم مفتوحة`, '/dashboard/customer_inbox');
+  if (num(tickets.n)) add('tickets', 'sky', `${num(tickets.n).toLocaleString('en-US')} مشكلة عميل مستنية رد`, '/dashboard/customer_inbox');
   return { items, collectionPace: board.collection };
 }
 

@@ -28,9 +28,8 @@ const { phoneIdentityClause } = require('../lib/leadMatching');
 const { logClientEvent } = require('../lib/clientHistory');
 const { branchForId, branchIdForBranch, normalizeBranch } = require('../lib/branches');
 const { isRepStaff, otherRepsClientSql } = require('../lib/repClients');
-const { DEPARTMENT_BRANCH, branchDepartment, branchQueueOf, routeToBranch, staffBranch } = require('../lib/ticketBranchQueue');
+const { DEPARTMENT_BRANCH, administrationQueue, branchDepartment, branchQueueOf, routeToBranch, staffBranch } = require('../lib/ticketBranchQueue');
 // Where a client writes on the site: the contact form, the enquiry box, their dashboard, the assistant.
-const WEBSITE_CHANNELS = ['web', 'web_contact', 'user_dashboard', 'ai_assistant'];
 // «مشكلة رفعها موظف» vs «مشكلة العميل»: an employee opened it (from a client's row, or a call taken by phone) —
 // an internal case worked by staff — or the client wrote it themself (the site, their dashboard, the assistant, a rating).
 const STAFF_ORIGIN_SQL = "(t.created_by_id IS NOT NULL OR t.channel IN ('internal','phone'))";
@@ -378,9 +377,9 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
     // العملاء من السايت بيسمع في الصفحه دي» (10 Oct 2026).
     // A branch's own queue (lib/ticketBranchQueue.js) is in view as well.
     else if (!department && unscoped) {
-      const queues = ['support', 'management', ...Object.keys(DEPARTMENT_BRANCH)];
-      where.push(`(t.department IN (${queues.map(() => '?').join(',')}) OR t.escalated_at IS NOT NULL OR t.channel IN (${WEBSITE_CHANNELS.map(() => '?').join(',')}))`);
-      params.push(...queues, ...WEBSITE_CHANNELS);
+      const queue = administrationQueue('t');
+      where.push(queue.sql);
+      params.push(...queue.params);
     }
     if (branchFilter === 'CENTRAL') {
       where.push(`(t.department IS NULL OR t.department NOT IN (${Object.keys(DEPARTMENT_BRANCH).map(() => '?').join(',')}))`);
