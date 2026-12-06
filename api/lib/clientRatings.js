@@ -47,7 +47,7 @@ async function saveRating(db, { tenantId, round, subscriberId, scores, note = nu
   let ticketId = null;
   if (average < LOW_RATING) {
     const [[client]] = await db.query('SELECT name, email FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]);
-    const { createRoutedTicket } = require('../routes/support');
+    const { createRoutedTicket } = require('./tickets');
     const { logClientEvent } = require('./clientHistory');
     const subject = `تقييم واطي ${average}/10 — روند ${round.code || ''}`.trim();
     const body = [

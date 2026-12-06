@@ -188,7 +188,7 @@ function buildCustomerTools(ctx, { db = pool, today = cairoToday() } = {}) {
         const whatsapp = clipText((await getTenantSetting('content', { tenantId, fallback: {} }).catch(() => ({})))['footer.whatsapp'], 20) || null;
         let result;
         if (subscriber?.id && topic === 'support') {
-          const { createRoutedTicket } = require('../routes/support');
+          const { createRoutedTicket } = require('./tickets');
           const conn = await db.getConnection();
           try {
             await conn.beginTransaction();

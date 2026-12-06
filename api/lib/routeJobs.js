@@ -16,7 +16,7 @@ function startRouteJobs({ logger = require('./logger') } = {}) {
   if (started) return false;
   started = true;
   require('../routes/misc/_shared').startSharedRouteJobs();
-  require('../routes/support').scheduleSlaSweep();
+  require('./ticketSweeps').scheduleSlaSweep();
   require('../routes/gsheets').startSheetsAutoSync();
   require('../routes/analytics/financial').startRecurringExpenses();
   logger.info('[jobs] route timers started in this process');

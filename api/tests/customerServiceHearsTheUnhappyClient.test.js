@@ -15,7 +15,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-cs-secret-01234567
 
 test('a rating under 5 opens a ticket for customer service by itself; a good one does not', async () => {
   const tickets = [];
-  const supportFile = require.resolve('../routes/support');
+  const supportFile = require.resolve('../lib/tickets');
   require.cache[supportFile] = { id: supportFile, filename: supportFile, loaded: true, exports: { createRoutedTicket: async (_db, args) => { tickets.push(args); return { id: 'tk-1' }; } } };
   const historyFile = require.resolve('../lib/clientHistory');
   const history = [];

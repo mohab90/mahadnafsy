@@ -26,44 +26,30 @@ const { findSubscriberForIdentity } = require('../lib/privacyService');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { phoneIdentityClause } = require('../lib/leadMatching');
 const { logClientEvent } = require('../lib/clientHistory');
-const { branchForId, branchIdForBranch, normalizeBranch } = require('../lib/branches');
-const { isRepStaff } = require('../lib/repClients');
-const { DEPARTMENT_BRANCH, administrationQueue, branchDepartment, branchQueueOf, routeToBranch, staffBranch } = require('../lib/ticketBranchQueue');
+const { branchForId, normalizeBranch } = require('../lib/branches');
+const { DEPARTMENT_BRANCH, administrationQueue } = require('../lib/ticketBranchQueue');
 // Where a client writes on the site: the contact form, the enquiry box, their dashboard, the assistant.
 // «مشكلة رفعها موظف» vs «مشكلة العميل»: an employee opened it (from a client's row, or a call taken by phone) —
 // an internal case worked by staff — or the client wrote it themself (the site, their dashboard, the assistant, a rating).
 const STAFF_ORIGIN_SQL = "(t.created_by_id IS NOT NULL OR t.channel IN ('internal','phone'))";
 const {
-  CATEGORY_META, DEPARTMENT_LABEL, DEPARTMENT_ROLES, resolveDepartment, defaultPriority,
+  CATEGORY_META, DEPARTMENT_LABEL, resolveDepartment,
   computeSlaDue, pickAssignee, logTicketEvent, reopenTicketSql,
 } = require('../lib/ticketRouting');
 
 const CLOSED_STATUSES = ['resolved', 'closed'];
 const OPEN_STATUSES = ['open', 'in_progress'];
 const { escapeHtml } = require('../lib/html');
+const { ticketCodeOf, TEXT_LIMITS, VALID_PRIORITIES, cleanText, departmentsForStaff, ticketScope, canAccessTicket, canReachTicket, createRoutedTicket } = require('../lib/tickets');
+const { autoResolveSweep, staleSweep, scheduleSlaSweep } = require('../lib/ticketSweeps');
 const { scalarFields } = require('../lib/inputFields');
 
-/** A ticket's code: T and the first eight characters of its id (migration 464 coded the tickets before the same way). */
-const ticketCodeOf = id => `T${String(id).slice(0, 8).toUpperCase()}`;
 const hashCsatToken = token => createHash('sha256').update(String(token || '')).digest('hex');
-const TEXT_LIMITS = Object.freeze({ subject: 500, body: 20000, reason: 1000 });
-const VALID_PRIORITIES = new Set(['urgent', 'high', 'medium', 'low']);
-const cleanText = (value, max) => String(value ?? '').trim().slice(0, max);
 const normalizedEmail = value => String(value || '').trim().toLowerCase();
 const ownsTicket = (ticket, subscriber, email) => Boolean(ticket && (
   (subscriber?.id && ticket.subscriber_id === subscriber.id)
   || (email && normalizedEmail(ticket.subscriber_email) === email)
 ));
-const departmentsForRole = role => Object.entries(DEPARTMENT_ROLES)
-  .filter(([, roles]) => roles.includes(String(role || '').toLowerCase()))
-  .map(([department]) => department);
-// A member of a branch's staff also answers the branch's own queue
-// (lib/ticketBranchQueue.js), whatever their role.
-const departmentsForStaff = staff => {
-  const departments = departmentsForRole(staff?.role);
-  const branch = staffBranch(staff);
-  return branch && !departments.includes(branchDepartment(branch)) ? [...departments, branchDepartment(branch)] : departments;
-};
 // What a list of tickets may be narrowed by, all in SQL: the page a screen holds is never the thing it filters or counts.
 const ACTIVE_SQL = "t.status IN ('open','in_progress')";
 const CLOSED_SQL = "t.status IN ('resolved','closed')";
@@ -109,62 +95,6 @@ function ticketListFilters(req) {
   return { where, params };
 }
 
-// The categories each department owns (lib/ticketRouting.js), so a ticket the
-// SLA sweep escalated is still its department's to answer.
-const categoriesOf = departments => Object.entries(CATEGORY_META)
-  .filter(([, meta]) => departments.includes(meta.department)).map(([category]) => category);
-const ticketScope = (req, alias = 't') => {
-  if (req.isSuperAdmin || ['manager', 'admin'].includes(String(req.staffRecord?.role || '').toLowerCase())) {
-    return { sql: '1=1', params: [] };
-  }
-  // A sales, collection or reception rep reads only what concerns them (6 Dec 2026, the owner, X2: «لا بيقروا اللى يخصهم فقط»): the tickets they hold or
-  // opened and the problems of the clients assigned to them. A client assigned to nobody, a visitor's enquiry and another rep's client are not theirs.
-  if (isRepStaff(req)) {
-    const me = req.staffRecord?.id || '';
-    return {
-      sql: `(${alias}.assigned_to=? OR ${alias}.created_by_id=? OR EXISTS (SELECT 1 FROM subscribers sb_scope WHERE sb_scope.id=${alias}.subscriber_id AND sb_scope.tenant_id=${alias}.tenant_id AND (sb_scope.assigned_sales_id=? OR sb_scope.assigned_cs_id=?)))`,
-      params: [me, me, me, me],
-    };
-  }
-  const departments = departmentsForStaff(req.staffRecord);
-  if (!departments.length) return { sql: '1=0', params: [] };
-  // 16 tickets had no department (made before routing existed) and 13 had been
-  // escalated to management, which moved them out of customer service's list —
-  // 29 of the 41 open tickets were in no employee's queue at all.
-  const categories = categoriesOf(departments);
-  const unrouted = departments.includes('support') ? ` OR ${alias}.department IS NULL` : '';
-  const escalated = categories.length
-    ? ` OR (${alias}.escalated_at IS NOT NULL AND ${alias}.category IN (${categories.map(() => '?').join(',')}))` : '';
-  return {
-    // The employee who opened a ticket keeps it in their list wherever it is routed (16 Nov 2026 full test: a refund problem went to the accounts and vanished from its opener's).
-    sql: `(${alias}.department IN (${departments.map(() => '?').join(',')}) OR ${alias}.assigned_to=? OR ${alias}.created_by_id=?${unrouted}${escalated})`,
-    params: [...departments, req.staffRecord?.id || '', req.staffRecord?.id || '', ...categories],
-  };
-};
-// `ticket` is the row as the route read it, and it must carry department, assigned_to, category and
-// escalated_at: a route that selected fewer refused the tickets a colleague had escalated — which the list
-// shows — with «Not found» (the «تعليق على اتصال» error, 25 Oct 2026). tests/aTicketCommentOnACall.test.js
-// pins every call site.
-const canAccessTicket = (req, ticket) => {
-  if (!ticket) return false;
-  if (req.isSuperAdmin || ['manager', 'admin'].includes(String(req.staffRecord?.role || '').toLowerCase())) return true;
-  const departments = departmentsForStaff(req.staffRecord);
-  return ticket.assigned_to === req.staffRecord?.id
-    || (!!ticket.created_by_id && ticket.created_by_id === req.staffRecord?.id)
-    || departments.includes(ticket.department)
-    || (!ticket.department && departments.includes('support'))
-    || (!!ticket.escalated_at && categoriesOf(departments).includes(ticket.category));
-};
-
-// The guard every route that opens one ticket asks. A rep's rule is about the ticket's client, so it is read from the database with the same SQL the list uses;
-// everyone else's is the row's own department, holder and category (canAccessTicket).
-async function canReachTicket(req, ticket) {
-  if (!ticket) return false;
-  if (!isRepStaff(req)) return canAccessTicket(req, ticket);
-  const scope = ticketScope(req);
-  const [rows] = await pool.query(`SELECT 1 FROM support_tickets t WHERE t.id=? AND t.tenant_id=? AND ${scope.sql} LIMIT 1`, [ticket.id || req.params.id, req.tenantId, ...scope.params]);
-  return rows.length > 0;
-}
 
 async function actorOf(req) {
   const name = signerName(req);
@@ -184,68 +114,6 @@ function slaFlag(t) {
   return 'ontime';
 }
 
-// Create a ticket with full routing + SLA. Returns the inserted row id.
-async function createRoutedTicket(conn, {
-  tenantId, subscriberId, email, name, subject, body, category, priority, channel,
-  sourceType, sourceId, actor, raisedBy = null, branch = null,
-}) {
-  subject = cleanText(subject, TEXT_LIMITS.subject);
-  body = cleanText(body, TEXT_LIMITS.body);
-  if (!subject || !body) throw new Error('Ticket subject and body are required');
-  const cat = CATEGORY_META[category] ? category : 'general';
-  let dept = resolveDepartment(cat);
-  const prio = VALID_PRIORITIES.has(String(priority || '').toLowerCase())
-    ? String(priority).toLowerCase()
-    : defaultPriority(cat);
-  const slaDue = computeSlaDue(prio);
-  // Which branch it is for: the client's, else the branch of the employee who
-  // raised it (10 Oct 2026: «تبع فرع ايه … مين المسئول في الفرع اللى رفعتها»).
-  let ticketBranch = branch;
-  if (subscriberId) {
-    const [[client]] = await conn.query('SELECT branch FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]);
-    ticketBranch = client?.branch || ticketBranch;
-  }
-  // A Dokki (or any branch's) client's problem goes to that branch's queue,
-  // when the branch has someone who can open it (lib/ticketBranchQueue.js).
-  const queueBranch = branchQueueOf({ branch: ticketBranch, category: cat });
-  const branchRoute = queueBranch ? await routeToBranch(conn, { tenantId, branch: queueBranch }) : null;
-  if (branchRoute) dept = branchRoute.department;
-  const assignee = branchRoute ? branchRoute.assignee : await pickAssignee(conn, tenantId, dept);
-  const normalizedTicketBranch = ticketBranch ? normalizeBranch(ticketBranch, null) : null;
-  const id = uuidv4();
-  await conn.query(
-    `INSERT INTO support_tickets
-       (id, tenant_id, ticket_code, subscriber_id, subscriber_email, subscriber_name, subject, body,
-        status, priority, category, department, channel, source_type, source_id,
-        assigned_to, sla_due_at, created_by_id, created_by_name, branch, branch_id, raised_by_staff)
-     VALUES (?,?,?,?,?,?,?,?, 'open', ?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    // Every ticket has a code from its first moment (2 Dec 2026: none ever had one, so a refund converted from it showed none — migration 464 codes the old ones).
-    [id, tenantId, ticketCodeOf(id), subscriberId || null, email || null, name || null, subject, body,
-     prio, cat, dept, channel || 'system', sourceType || null, sourceId || null,
-     assignee?.id || null, slaDue, raisedBy?.id || null, raisedBy?.name || null,
-     ticketBranch ? String(normalizedTicketBranch || ticketBranch).toUpperCase().slice(0, 16) : null,
-     normalizedTicketBranch ? branchIdForBranch(normalizedTicketBranch) : null, raisedBy ? 1 : 0]
-  );
-  await logTicketEvent(conn, { tenantId, ticketId: id, type: 'created', actorId: actor?.id, actorName: actor?.name, to: cat, detail: subject });
-  await logTicketEvent(conn, { tenantId, ticketId: id, type: 'routed', actorId: actor?.id, actorName: actor?.name, to: `${DEPARTMENT_LABEL[dept] || dept}${assignee ? ' → ' + assignee.name : ''}` });
-  if (assignee?.id) {
-    await insertNotification(
-      conn, 'ticket', 'تذكرة جديدة موجّهة إليك',
-      `${name || email || 'عميل'}: ${subject}`,
-      { ticketId: id, department: dept }, tenantId, assignee.id
-    );
-  }
-  // The branch's managers hear of every problem in their queue.
-  for (const manager of branchRoute?.managers || []) {
-    if (manager.id === assignee?.id) continue;
-    await insertNotification(
-      conn, 'ticket', `${cat === 'complaint' ? 'شكوى' : 'مشكلة'} جديدة في فرع ${DEPARTMENT_LABEL[dept] || queueBranch}`,
-      `${name || email || 'عميل'}: ${subject}${assignee ? ` — مع ${assignee.name}` : ' — لسه محدش استلمها'}`,
-      { ticketId: id, department: dept, branch: queueBranch }, tenantId, manager.id
-    );
-  }
-  return { id, department: dept, priority: prio, assignee, slaDue, branch: branchRoute ? queueBranch : null };
-}
 
 // ── UNIFIED INBOX ────────────────────────────────────────────────────────────
 // Tickets + not-yet-converted contact messages, with routing + SLA, filterable.
@@ -1630,117 +1498,6 @@ router.post('/api/me/tickets/:id/reply', requireAuth, async (req, res) => {
   } catch (e) { if (conn) { await conn.rollback().catch(() => {}); conn.release(); } logger.error('[me/ticket reply]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// ── SLA + ESCALATION WORKER ──────────────────────────────────────────────────
-// Periodic sweep: any open ticket past its SLA with no first response gets a
-// one-time breach alert (guarded by a ticket_events note); if it stays unanswered
-// well past due it auto-escalates to management. Self-scheduled (unref'd), so it
-// never keeps the process alive and is a no-op until the DB is reachable.
-async function slaSweep() {
-  try {
-    const [rows] = await pool.query(
-      `SELECT id, tenant_id, assigned_to, sla_due_at, subject
-         FROM support_tickets
-        WHERE deleted_at IS NULL AND status IN ('open','in_progress') AND first_response_at IS NULL
-          AND sla_due_at IS NOT NULL AND sla_due_at < NOW() AND escalated_at IS NULL
-        ORDER BY sla_due_at ASC LIMIT 200`);
-    for (const t of rows) {
-      const breachMs = Date.now() - new Date(t.sla_due_at).getTime();
-      const [[flag]] = await pool.query(
-        "SELECT COUNT(*) AS n FROM ticket_events WHERE ticket_id=? AND tenant_id=? AND event_type='note' AND to_value='sla_breach'",
-        [t.id, t.tenant_id]).catch(() => [[{ n: 1 }]]);
-      if (!flag || !flag.n) {
-        await logTicketEvent(pool, { tenantId: t.tenant_id, ticketId: t.id, type: 'note', to: 'sla_breach', detail: 'تجاوز زمن الاستجابة (SLA)' });
-         createNotification('ticket', '⏰ تجاوز زمن الاستجابة', `تذكرة لم يُرد عليها ضمن المهلة: ${t.subject || ''}`, { ticketId: t.id }, t.tenant_id, t.assigned_to || null).catch(() => {});
-      }
-      if (breachMs > 6 * 3600 * 1000) { // >6h past due → escalate: management is told
-        // The ticket stays with its department and its owner. Moving it to
-        // management took it out of customer service's list — and management
-        // does not answer tickets — so escalated tickets were answered by no one.
-        const assignee = await pickAssignee(pool, t.tenant_id, 'management');
-        await pool.query(
-          "UPDATE support_tickets SET priority='high', escalated_at=NOW(), updated_at=NOW() WHERE id=? AND tenant_id=? AND escalated_at IS NULL",
-          [t.id, t.tenant_id]);
-        await logTicketEvent(pool, { tenantId: t.tenant_id, ticketId: t.id, type: 'escalated', actorName: 'النظام', to: assignee?.name || 'الإدارة', detail: 'تصعيد تلقائي (تجاوز SLA)' });
-        // Alert the manager it was escalated to (in-app + WhatsApp if we have a phone).
-         createNotification('ticket', '⚠️ تصعيد تلقائي (SLA)', `تذكرة تجاوزت المهلة وصُعّدت للإدارة: ${t.subject || ''}`, { ticketId: t.id, department: 'management' }, t.tenant_id, assignee?.id || null).catch(() => {});
-        if (assignee?.id) {
-          try {
-            const [[mgr]] = await pool.query('SELECT phone FROM staff WHERE id=? AND tenant_id=? LIMIT 1', [assignee.id, t.tenant_id]);
-            const notifyWhatsApp = (phone, message) => require('../lib/whatsapp').sendWhatsApp(phone, message, { tenantId: t.tenant_id, category: 'staff_alert' });
-            if (mgr?.phone) notifyWhatsApp(mgr.phone, `⚠️ تذكرة دعم تجاوزت زمن الاستجابة وتم تصعيدها إليك: ${t.subject || ''}`).catch(() => {});
-          } catch { /* whatsapp best-effort */ }
-        }
-      }
-    }
-  } catch (e) { logger.warn('[cs/slaSweep]', e.message); }
-}
-// «ولا تذكرة دعم اتقفلت». A ticket the team answered, where the client has
-// said nothing for seven days since, is resolved: the answer stood. Recorded on
-// the ticket's timeline, and its owner is told; the client can reopen it by
-// replying, as ever.
-const AUTO_RESOLVE_DAYS = 7;
-async function autoResolveSweep() {
-  try {
-    const [rows] = await pool.query(
-      `SELECT t.id, t.tenant_id, t.assigned_to, t.subject
-         FROM support_tickets t
-        WHERE t.deleted_at IS NULL AND t.status='in_progress' AND t.first_response_at IS NOT NULL
-          AND (SELECT MAX(tr.created_at) FROM ticket_replies tr
-                WHERE tr.ticket_id=t.id AND tr.tenant_id=t.tenant_id AND UPPER(tr.author_type)='STAFF')
-              < DATE_SUB(NOW(), INTERVAL ? DAY)
-          AND NOT EXISTS (SELECT 1 FROM ticket_replies tr
-                WHERE tr.ticket_id=t.id AND tr.tenant_id=t.tenant_id AND UPPER(tr.author_type)<>'STAFF'
-                  AND tr.created_at > (SELECT MAX(s.created_at) FROM ticket_replies s
-                                        WHERE s.ticket_id=t.id AND s.tenant_id=t.tenant_id AND UPPER(s.author_type)='STAFF'))
-        LIMIT 100`, [AUTO_RESOLVE_DAYS]);
-    for (const t of rows) {
-      const [result] = await pool.query(
-        "UPDATE support_tickets SET status='resolved', resolved_at=NOW(), updated_at=NOW() WHERE id=? AND tenant_id=? AND status='in_progress'",
-        [t.id, t.tenant_id]);
-      if (!result.affectedRows) continue;
-      await logTicketEvent(pool, {
-        tenantId: t.tenant_id, ticketId: t.id, type: 'status', actorName: 'النظام', to: 'resolved',
-        detail: `اتقفلت تلقائياً — الفريق رد ومفيش رد من العميل ${AUTO_RESOLVE_DAYS} أيام`,
-      });
-      createNotification('ticket', 'تذكرة اتقفلت تلقائياً', `مفيش رد من العميل ${AUTO_RESOLVE_DAYS} أيام بعد ردكم: ${t.subject || ''}`,
-        { ticketId: t.id }, t.tenant_id, t.assigned_to || null).catch(() => {});
-    }
-  } catch (e) { logger.warn('[cs/autoResolveSweep]', e.message); }
-}
-
-// «مشكلة مفتوحة من 29 يوم ومحدش شافها» (2 Dec 2026 live test). The sweep above sees only a ticket nobody has
-// answered yet; one that had a first reply and then sat — or never had an SLA — stayed open for weeks with no
-// one told. A problem still open STALE_DAYS after it came in is escalated once (escalated_at is the guard), and
-// the administration gets it as an urgent «🚨 مهم جدا» on the bell. Nothing about the ticket's owner changes.
-const STALE_DAYS = 7;
-async function staleSweep(db = pool) {
-  const [rows] = await db.query(
-    `SELECT id, tenant_id, subject, subscriber_name, subscriber_email, DATEDIFF(NOW(), created_at) AS days
-       FROM support_tickets
-      -- Once as «مهم جدا»: an earlier escalation of another kind (the first-response timer marks escalated_at and raises it to high) does not stand
-      -- in for it — the 29-day problem of the 2 Dec live test had one from its second day, and so never reached the administration (3 Dec 2026).
-      WHERE deleted_at IS NULL AND status IN ('open','in_progress') AND COALESCE(escalation_kind, '') <> 'critical'
-        AND created_at < NOW() - INTERVAL ? DAY
-      ORDER BY created_at ASC LIMIT 200`, [STALE_DAYS]);
-  let escalated = 0;
-  for (const t of rows) {
-    const [result] = await db.query(
-      "UPDATE support_tickets SET priority='urgent', escalation_kind='critical', escalated_at=NOW(), updated_at=NOW() WHERE id=? AND tenant_id=? AND COALESCE(escalation_kind, '') <> 'critical'",
-      [t.id, t.tenant_id]);
-    if (!result.affectedRows) continue;
-    escalated += 1;
-    await logTicketEvent(db, { tenantId: t.tenant_id, ticketId: t.id, type: 'escalated', actorName: 'النظام', to: 'الإدارة', detail: `تصعيد تلقائي — مفتوحة من ${t.days} يوم` });
-    await createNotification('escalation_critical', `🚨 مهم جدا — مشكلة مفتوحة من ${t.days} يوم`,
-      `${t.subscriber_name || t.subscriber_email || 'عميل'}: ${t.subject || 'تذكرة'}`, { ticketId: t.id, days: Number(t.days) }, t.tenant_id, null).catch(() => {});
-  }
-  return { escalated };
-}
-
-function scheduleSlaSweep() {
-  const iv = setInterval(() => { slaSweep().catch(() => {}); autoResolveSweep().catch(() => {}); staleSweep().catch(error => logger.warn('[cs/staleSweep]', error.message)); }, 10 * 60 * 1000); // every 10 min
-  if (iv.unref) iv.unref();
-  return iv;
-}
 
 module.exports = router;
 module.exports.createRoutedTicket = createRoutedTicket;

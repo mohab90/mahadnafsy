@@ -74,9 +74,9 @@ test('each kind needs the permission its own screen asks for', async () => {
   await searchSystem(sales, '0101', db);
   assert.ok(!db.calls.some(call => /FROM payments/.test(call.sql)));
   assert.ok(!db.calls.some(call => /FROM course_completions/.test(call.sql)));
-  // Tickets it may answer (manage_inbox), but only its own department's queue.
+  // Tickets: only what concerns it — what it holds or opened and its own clients' (6 Dec 2026, X2).
   const tickets = db.calls.find(call => /FROM support_tickets/.test(call.sql));
-  assert.match(tickets.sql, /t\.department IN \(\?\) OR t\.assigned_to=\?/);
+  assert.match(tickets.sql, /t\.assigned_to=\? OR t\.created_by_id=\? OR EXISTS \(SELECT 1 FROM subscribers sb_scope/);
   assert.ok(tickets.params.includes('rep-1'));
   // And the leads it does search are its own.
   const leads = db.calls.find(call => /FROM leads/.test(call.sql));

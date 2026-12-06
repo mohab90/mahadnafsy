@@ -194,7 +194,7 @@ async function searchSystem(req, rawQuery, db = pool) {
 
   const tickets = async () => {
     if (!kinds.tickets) return [];
-    const scope = require('../routes/support').ticketScope(req);
+    const scope = require('./tickets').ticketScope(req);
     if (scope.sql === '1=0') return [];
     const [rows] = await db.query(
       `SELECT t.id, t.ticket_code, t.subject, t.status, t.subscriber_name, t.created_at
