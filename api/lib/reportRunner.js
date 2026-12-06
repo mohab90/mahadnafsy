@@ -133,7 +133,8 @@ async function instalmentAgeing(tenantId, range) {
 // payment, request, instalment or ticket, so the downloaded sheet is the whole list; a list stops at ROW_CAP and says so.
 const ROW_CAP = 5000;
 const capped = (rows, notes = [], more = 'صغّر الفترة عشان تشوف الباقي.') => ({ rows: rows.slice(0, ROW_CAP), notes: rows.length > ROW_CAP ? [...notes, `أول ${ROW_CAP} صف بس — ${more}`] : notes });
-const dayRange = range => [range.from, range.to];
+// [first day, the day after the last]: payments.date carries a time (a corrected one is at 12:00), so the last day is « < the day after », never « <= the last day ».
+const dayRange = range => [range.from, addDaysToDateOnly(range.to, 1)];
 const instantRange = range => [cairoDayStartUtc(range.from), cairoDayStartUtc(addDaysToDateOnly(range.to, 1))];
 const day = value => (value instanceof Date ? value.toISOString().slice(0, 10) : String(value || '').slice(0, 10));
 const BRANCH = BRANCH_LABELS_AR;
@@ -148,7 +149,7 @@ async function paymentsDetailed(tenantId, range, where = '', label = '') {
        FROM payments p LEFT JOIN subscribers sub ON sub.id = p.subscriber_id AND sub.tenant_id = p.tenant_id LEFT JOIN leads l ON l.id = sub.lead_id AND l.tenant_id = sub.tenant_id
        LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id = p.tenant_id LEFT JOIN bundles b ON b.id = p.bundle_id AND b.tenant_id = p.tenant_id
        LEFT JOIN staff rep ON rep.tenant_id = p.tenant_id AND rep.id = ${PAYMENT_REP_SQL}
-      WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.amount > 0 AND COALESCE(p.source, '') <> 'refund' AND p.date >= ? AND p.date <= ?${where}
+      WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.amount > 0 AND COALESCE(p.source, '') <> 'refund' AND p.date >= ? AND p.date < ?${where}
       ORDER BY p.date, p.income_no LIMIT ${ROW_CAP + 1}`, [tenantId, ...dayRange(range)]);
   return {
     columns: [col('date', 'التاريخ'), col('receipt', 'رقم الإيصال'), col('code', 'كود العميل'), col('name', 'العميل'), col('phone', 'التليفون'), col('type', 'النوع'), col('item', 'البند'),
@@ -200,7 +201,7 @@ async function dokkiRounds(tenantId, range) {
   const [rows] = await pool.query(
     `SELECT r.code, r.day_of_week, r.time_slot, r.start_date, r.status, r.current_lecture, r.instructor_name, COALESCE(NULLIF(c.title_ar, ''), c.title) AS course,
             (SELECT COUNT(*) FROM daqqi_attendees a WHERE a.round_id = r.id AND a.tenant_id = r.tenant_id) AS people,
-            (SELECT COALESCE(SUM(${PAYMENT_EGP_SQL}), 0) FROM payments p WHERE p.tenant_id = r.tenant_id AND p.deleted_at IS NULL AND p.status = 'paid' AND p.amount > 0 AND p.date >= ? AND p.date <= ?
+            (SELECT COALESCE(SUM(${PAYMENT_EGP_SQL}), 0) FROM payments p WHERE p.tenant_id = r.tenant_id AND p.deleted_at IS NULL AND p.status = 'paid' AND p.amount > 0 AND p.date >= ? AND p.date < ?
                 AND p.course_id = r.course_id AND p.subscriber_id IN (SELECT a.subscriber_id FROM daqqi_attendees a WHERE a.round_id = r.id AND a.tenant_id = r.tenant_id)) AS egp
        FROM daqqi_rounds r LEFT JOIN courses c ON c.id = r.course_id AND c.tenant_id = r.tenant_id
       WHERE r.tenant_id = ? AND COALESCE(r.branch, 'DAQQI') = 'DAQQI' AND r.start_date <= ? AND (r.status = 'ACTIVE' OR r.start_date >= ?)
@@ -220,7 +221,7 @@ async function onlineByRep(tenantId, range) {
     `SELECT COALESCE(rep.name, 'من غير سيلز') AS rep, p.branch, COUNT(*) AS payments, SUM(COALESCE(p.is_installment, 0) = 0) AS bookings, COUNT(DISTINCT p.subscriber_id) AS clients, COALESCE(SUM(${PAYMENT_EGP_SQL}), 0) AS egp
        FROM payments p LEFT JOIN subscribers sub ON sub.id = p.subscriber_id AND sub.tenant_id = p.tenant_id LEFT JOIN leads l ON l.id = sub.lead_id AND l.tenant_id = sub.tenant_id
        LEFT JOIN staff rep ON rep.tenant_id = p.tenant_id AND rep.id = ${PAYMENT_REP_SQL}
-      WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.status = 'paid' AND p.amount > 0 AND COALESCE(p.source, '') <> 'refund' AND p.branch LIKE 'ONLINE%' AND p.date >= ? AND p.date <= ?
+      WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.status = 'paid' AND p.amount > 0 AND COALESCE(p.source, '') <> 'refund' AND p.branch LIKE 'ONLINE%' AND p.date >= ? AND p.date < ?
       GROUP BY 1, 2 ORDER BY egp DESC`, [tenantId, ...dayRange(range)]);
   return {
     columns: [col('rep', 'السيلز'), col('branch', 'الفرع'), col('bookings', 'حجوزات', 'number'), col('payments', 'كل الدفعات', 'number'), col('clients', 'عملاء', 'number'), col('egp', 'المبلغ (ج.م)', 'money')],

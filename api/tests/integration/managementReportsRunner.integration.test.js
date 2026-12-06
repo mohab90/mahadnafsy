@@ -133,3 +133,20 @@ test('who may run them: admin yes, sales no, signed out no, an unknown report is
   assert.equal((await run(null, 'staff-productivity')).status, 401);
   assert.equal((await run(admin, 'no-such-report')).status, 404);
 });
+
+// 6 Dec 2026, code review: the detailed reports compared a timed column with the bare last day, so a payment at noon on the last day (a corrected one) was left out.
+test('a payment at noon on the last day is in the detailed payments report', { skip }, async () => {
+  const before = (await run(admin, 'payments-detailed')).body.rows.length;
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, date, amount, currency, fx_rate_to_egp, amount_egp, payment_type, course_id, status, branch, payment_method, is_installment)
+     VALUES ('pay-rr-lastday', ?, 'sub-rr-5', '2026-03-31 12:00:00', 400, 'EGP', 1, 400, 'COURSE', 'co-rr-1', 'paid', 'ONLINE_EGYPT', 'كاش', 0)`, [T]);
+  try {
+    const res = await run(admin, 'payments-detailed');
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.rows.length, before + 1);
+    const april = await run(admin, 'payments-detailed', 'from=2026-04-01&to=2026-04-30');
+    assert.ok(!JSON.stringify(april.body.rows).includes('pay-rr-lastday'));
+  } finally {
+    await pool.query("DELETE FROM payments WHERE id='pay-rr-lastday'");
+  }
+});
