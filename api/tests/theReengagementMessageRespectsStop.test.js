@@ -114,9 +114,23 @@ test('the pending-payment reminder is queued once a day per payment, as a remind
   assert.match(queued[0].dedupeKey, /^pending-payment-reminder:pay-1:\d{4}-\d{2}-\d{2}$/);
 });
 
-test('the scheduled jobs no longer send WhatsApp themselves', () => {
-  const source = require('node:fs').readFileSync(require.resolve('../lib/scheduledJobHandlers'), 'utf8');
-  assert.doesNotMatch(source, /sendWhatsApp\(/);
-  assert.doesNotMatch(source, /installmentSentToday/, 'the in-memory Set a restart emptied is gone');
-  assert.match(source, /const dedupeKey = `installment-reminder:\$\{subscriber\.id\}:\$\{dueDate\}:\$\{plan\.courseId \|\| ''\}`/);
+// Run, not read (6 Dec 2026, A8): the instalment reminder goes through the queue with one key per client, day and course, so the hourly job and a restart
+// between two runs can never send it twice — the queue's key holds it, where an in-memory Set a restart emptied used to.
+test('the instalment reminder is queued by its key, the same key on every run', async () => {
+  const { addDaysToDateOnly, cairoToday } = require('../lib/dates');
+  const due = addDaysToDateOnly(cairoToday(), 3);
+  const crm = JSON.stringify({ installmentPlans: [{ courseId: 'c-1', courseTitle: 'دبلوم', currency: 'EGP', entries: [{ dueDate: due, amount: 700 }, { dueDate: addDaysToDateOnly(due, 30), amount: 700 }] }] });
+  const pool = {
+    query: async sql => (/FROM subscribers s/.test(sql) && /installment_plans/.test(sql)
+      ? [[{ id: 's-1', tenant_id: 't1', name: 'منى علي', phone: '01011111111', branch: 'ONLINE_EGYPT', crm_json: crm }]]
+      : [[]]),
+  };
+  delete require.cache[require.resolve('../lib/scheduledJobHandlers')];
+  const handlers = require('../lib/scheduledJobHandlers').createScheduledJobHandlers({ pool, logger: quiet });
+  queued.length = 0;
+  await handlers.installmentReminder();
+  await handlers.installmentReminder();
+  assert.equal(queued.length, 2, 'each run hands the queue the one instalment due in three days; the one a month later is not reminded');
+  assert.deepEqual(queued.map(message => message.dedupeKey), [`installment-reminder:s-1:${due}:c-1`, `installment-reminder:s-1:${due}:c-1`], 'and the same key both times, so it goes once');
+  assert.ok(queued.every(message => message.channel === 'whatsapp' && message.payload.category === 'reminder'));
 });
