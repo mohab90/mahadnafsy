@@ -22,20 +22,6 @@ export const paymentsApi = {
     apiFetch(`/admin/finance/revenue-breakdown?month=${encodeURIComponent(month)}${branch ? `&branch=${encodeURIComponent(branch.toUpperCase())}` : ''}`, {}, A),
   listAllOrders:           (limit = 500)  => apiFetch<AR[]>(`/admin/orders?limit=${limit}`, {}, A),
   runAbandonedCheckout:    (hours = 24, limit = 100) => apiFetch<{ ok: boolean; scanned: number; sent: number; failed: number; skipped: number }>('/admin/automation/abandoned-checkout/run', { method: 'POST', body: JSON.stringify({ hours, limit }) }, A),
-  getPayments:             async (startDate?: string, endDate?: string, maxRows = 50000, branch?: string) => {
-    const all: AR[] = [];
-    const pageSize = 5000;
-    while (all.length < maxRows) {
-      const p = new URLSearchParams({ limit: String(pageSize), offset: String(all.length) });
-      if (startDate) p.set('startDate', startDate);
-      if (endDate)   p.set('endDate', endDate);
-      if (branch)    p.set('branch', branch);
-      const page = await apiFetch<AR[]>(`/admin/payments?${p}`, {}, A);
-      all.push(...page);
-      if (page.length < pageSize) break;
-    }
-    return all.slice(0, maxRows);
-  },
   // Staff-created refund. The route has existed since refunds were built but
   // nothing in the admin ever called it, so a refund could only ever start from
   // the customer's side.

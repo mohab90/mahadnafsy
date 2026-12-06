@@ -187,14 +187,14 @@ router.post('/api/me/payment-proof', requireAuth, async (req, res) => {
 router.patch('/api/me/progress', requireAuth, async (req, res) => {
   try {
     const tenantId = tenantIdFor(req);
-    const { lectureId, pct, watchSeconds } = req.body || {};
+    const { lectureId, pct, watchSeconds, durationSeconds } = req.body || {};
     if (!lectureId || pct === undefined) return res.status(400).json({ error: 'lectureId and pct required' });
     const progress = Math.min(100, Math.max(0, Number(pct) || 0));
     const sub = await resolveSubscriberRow(req, ['id', 'name']);
     if (!sub) return res.status(404).json({ error: 'Subscriber not found' });
     const actor = req.user?.email || req.user?.uid || sub.id;
     const savedProgress = await recordLectureProgress({
-      tenantId, subscriberId: sub.id, lectureId, progress, watchSeconds,
+      tenantId, subscriberId: sub.id, lectureId, progress, watchSeconds, durationSeconds,
     });
     // ── Auto-complete: delegate to the shared completeCourse() (LMS-07) instead
     // of reimplementing eligibility/cert-issuing here — this used to duplicate

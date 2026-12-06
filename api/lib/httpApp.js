@@ -225,8 +225,10 @@ function timeRequests(req, res, next) {
 // progress, a staff session renews its token every half hour: with thirty people online that was a write every two seconds, each one
 // emptying the counters of everybody's screen, so the held figures were never held and every dashboard recounted its tables on every read
 // (1 Nov 2026: «السيستم بيفضل يعمل ريفريش كتير لكل الموظفين»). These writes touch no lead, client, payment, ticket or inbox count. Nor does a visitor's
-// step through the ad funnel (routes/funnel.js), posted on every page and click of the site.
-const QUIET_WRITES = /^\/api\/(me\/(heartbeat|progress)|lectures\/[^/]+\/view|push\/(subscribe|test-send)|auth\/(refresh|logout)|staff\/(me\/preferences|presence)|admin\/hr\/staff-messages\/mark-read|staff\/announcements\/[^/]+\/seen|public\/funnel-step)\/?$/;
+// step through the ad funnel (routes/funnel.js), posted on every page and click of the site. Nor a message arriving from WhatsApp, Messenger or
+// the mail service: each one emptied every dashboard's counters, many times a minute on a busy inbox (7 Dec 2026 review, P1); the board's own
+// 20-second hold covers its inbox number. Paymob's and the lead forms' webhooks still drop them: they bring money and leads.
+const QUIET_WRITES = /^\/api\/(me\/(heartbeat|progress)|lectures\/[^/]+\/view|push\/(subscribe|test-send)|auth\/(refresh|logout)|staff\/(me\/preferences|presence)|admin\/hr\/staff-messages\/mark-read|staff\/announcements\/[^/]+\/seen|public\/funnel-step|webhooks\/(whatsapp\/meta|messenger|brevo))\/?$/;
 const isQuietWrite = path => QUIET_WRITES.test(String(path || '').split('?')[0]);
 
 function dropFiguresAfterWrites(req, res, next) {

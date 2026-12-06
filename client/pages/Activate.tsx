@@ -85,7 +85,10 @@ const Activate: React.FC = () => {
 
   const resend = async () => {
     setBusy(true); setError(''); setNote('');
-    const { ok, body } = await postJson(`/api/auth/activation/${encodeURIComponent(token)}/resend`, {});
+    if (!token && phone.replace(/\D/g, '').length < 10) { setBusy(false); setError('اكتب رقم الموبايل اللي جالك عليه الواتساب'); return; }
+    const { ok, body } = token
+      ? await postJson(`/api/auth/activation/${encodeURIComponent(token)}/resend`, {})
+      : await postJson('/api/auth/activation-by-phone/resend', { phone });
     setBusy(false);
     if (!ok) { setError(body.error || 'تعذّر إرسال كود جديد'); return; }
     setLocked(false); setCode('');
@@ -132,15 +135,14 @@ const Activate: React.FC = () => {
         <p className="text-xs text-ink/60">بعد كده هتدخل على الموقع بالإيميل ده وكلمة السر دي.</p>
         {error && <p className="text-sm font-bold text-rose-600">{error}</p>}
         {note && <p className="text-sm font-bold text-emerald-700">{note}</p>}
-        <button type="submit" disabled={busy || (Boolean(token) && locked)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary-600 py-2.5 font-bold text-white disabled:opacity-60">
+        <button type="submit" disabled={busy || locked} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary-600 py-2.5 font-bold text-white disabled:opacity-60">
           {busy ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />} فعّل حسابي وادخل الكورس
         </button>
-        {token && needsCode && (
+        {needsCode && (
           <button type="button" onClick={resend} disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl border border-line py-2 text-sm font-bold text-primary-600 disabled:opacity-60">
             <RefreshCw size={14} /> ابعتلي كود جديد على الواتساب
           </button>
         )}
-        {!token && <p className="text-xs text-ink/60">الكود ماوصلكش أو اتقفل؟ افتح الرابط اللي في رسالة الواتساب واطلب كود جديد، أو كلّم خدمة العملاء.</p>}
       </form>
     </Card>
   );

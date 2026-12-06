@@ -11,6 +11,7 @@ import { waLink } from '../../../../lib/whatsappLink';
 import { ConsultationTimingBadge } from '../../../../components/ConsultationTimingBadge';
 import { webLink } from '../../../../lib/webLink';
 import { BookConsultationForClientModal } from './BookConsultationForClientModal';
+import { telHref } from '../../../../../shared/phoneDisplay';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -227,7 +228,7 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
                   {/* The client */}
                   <div className="min-w-0">
                     <div className="truncate text-sm font-extrabold text-gray-900">{item.clientName || item.name || '—'}</div>
-                    {phone && <a href={`tel:${phone}`} dir="ltr" className="flex items-center justify-end gap-1 font-bold text-blue-600 hover:underline"><Phone size={11} />{phone}</a>}
+                    {phone && <a href={telHref(phone)} dir="ltr" className="flex items-center justify-end gap-1 font-bold text-blue-600 hover:underline"><Phone size={11} />{phone}</a>}
                     {item.clientEmail && <div className="truncate text-[11px] text-gray-400" dir="ltr">{item.clientEmail}</div>}
                   </div>
 
@@ -265,7 +266,7 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
                       </select>
                     )}
                     <div className="flex flex-wrap items-center gap-1">
-                      {phone && <a href={`tel:${phone}`} title="اتصال" aria-label="اتصال" className={`${iconBtn} border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100`}><Phone size={14} /></a>}
+                      {phone && <a href={telHref(phone)} title="اتصال" aria-label="اتصال" className={`${iconBtn} border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100`}><Phone size={14} /></a>}
                       {wa && <a href={wa} target="_blank" rel="noopener noreferrer" title="واتساب" aria-label="واتساب" className={`${iconBtn} border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100`}><MessageCircle size={14} /></a>}
                       {!item.orderOnly && status === 'pending' && (
                         <button disabled={busy} onClick={() => void setStatus(item, 'confirmed', 'مؤكدة')} title="تأكيد الحجز" aria-label="تأكيد الحجز" className={`${iconBtn} border-blue-200 bg-white text-blue-700 hover:bg-blue-50`}><Check size={14} /></button>

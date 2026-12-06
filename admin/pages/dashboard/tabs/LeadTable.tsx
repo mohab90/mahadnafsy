@@ -13,7 +13,7 @@ import { useCanDelete } from '../../../hooks/useCanDelete';
 import { useAccess } from '../../../hooks/useAccess';
 import { MoveSelectedToLocalNew } from './leads/MoveToLocalNew';
 import { useLeadClients } from './leads/useLeadClients';
-import { phoneShown } from '../../../../shared/phoneDisplay';
+import { phoneShown, telHref } from '../../../../shared/phoneDisplay';
 import { leadSourceLabel } from '../../../../shared/leadSourceLabel';
 import { LeadTableModals, type LeadContactDraft } from './leads/LeadTableModals';
 import { LazySelect } from '../../../components/LazySelect';
@@ -316,7 +316,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                       )}
                     </div>
                     <div className="flex items-center gap-1 mt-0.5">
-                      <a href={`tel:${row.phone}`} className="text-blue-600 hover:underline text-xs font-mono font-semibold">{phoneShown(row.phone)}</a>
+                      <a href={telHref(row.phone)} className="text-blue-600 hover:underline text-xs font-mono font-semibold">{phoneShown(row.phone)}</a>
                     </div>
                     {row.status === 'converted' && (() => {
                       const sub = clientOf[row.id];

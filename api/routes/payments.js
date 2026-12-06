@@ -139,7 +139,9 @@ const PAYMENT_LIST_FROM = `FROM payments p
 
 router.get('/api/admin/payments', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
   try {
-    const limit = Math.min(5000, Math.max(1, Number.parseInt(req.query.limit, 10) || 2000));
+    // 200 a page, 500 at most: the list carries each payer's number, sender account and receipt picture, and 5,000 a request let anyone with
+    // view_financial copy the whole book in a few calls (7 Dec 2026 review, S9). The last caller that paged 5,000 at a time (getPayments) had none left.
+    const limit = Math.min(500, Math.max(1, Number.parseInt(req.query.limit, 10) || 200));
     const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
     const { startDate, endDate, channel, paymentType, source, status, subscriberId } = req.query;
     const filters = paymentListFilters(req, { startDate, endDate, channel, paymentType, source, status, subscriberId });

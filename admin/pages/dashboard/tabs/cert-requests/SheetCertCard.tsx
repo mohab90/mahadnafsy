@@ -10,7 +10,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { hasAddress } from './ShippingDialog';
 import { LastContactLine, MoveButtons, RowActions, StatusChangeLine, WantedButton } from './CertDeskParts';
 import { STATUS_META, type CertStatus, type LastContact, type StatusChange } from './certRequestModel';
-import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 
 type Person = { id: string; name: string; clientCode: string; phone: string; branch?: string };
 export type SheetCert = {
@@ -43,7 +43,7 @@ export function SheetCertCard({ row, busy, onMove, onLink, onContact, onWhatsApp
             <span className="text-sm font-extrabold text-gray-500">{row.clientName}</span>
           )}
           <div className="flex flex-wrap items-center gap-1 text-[10px]">
-            {(client?.phone || row.phone) && <a href={`tel:${client?.phone || row.phone}`} dir="ltr" className="font-bold text-blue-600 hover:underline">{client?.phone || row.phone}</a>}
+            {(client?.phone || row.phone) && <a href={telHref(client?.phone || row.phone)} dir="ltr" className="font-bold text-blue-600 hover:underline">{client?.phone || row.phone}</a>}
             {client?.clientCode && <span className="rounded bg-gray-100 px-1.5 font-bold text-gray-500" dir="ltr">{client.clientCode}</span>}
             {!client && <span className="rounded bg-rose-100 px-1.5 font-bold text-rose-700">مش مربوطة بعميل على السيستم</span>}
           </div>

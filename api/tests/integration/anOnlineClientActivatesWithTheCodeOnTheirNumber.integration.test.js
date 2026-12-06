@@ -120,3 +120,23 @@ test('an employee\'s email is refused, and the code is not spent', { skip }, asy
   const ok = await post(`/api/auth/activation/${token}`, { email: 'ac5@example.test', password: 'Activate-2026!', code });
   assert.equal(ok.status, 200, ok.text);
 });
+
+// 7 Dec 2026 review, B9: a client with two open links on their number (two bookings paid before activating). A wrong code counted against every link, so
+// five wrong tries locked both; and the page opened without its link had no way to ask for a new code.
+test('wrong tries count once, not on every link of the number, and the number asks for a new code', { skip }, async () => {
+  const first = await welcome('sub-ac-6', '01077770006');
+  const form = { phone: '01077770006', email: 'ac6@example.test', password: 'Activate-2026!' };
+  const wrong = first.code === '000001' ? '000002' : '000001';
+  for (let i = 0; i < 4; i += 1) await post('/api/auth/activation-by-phone', { ...form, code: wrong });
+  const [[tries]] = await pool.query("SELECT SUM(code_attempts) AS n FROM site_activation_links WHERE tenant_id=? AND subscriber_id='sub-ac-6'", [T]);
+  assert.equal(Number(tries.n), 4, 'four wrong tries are four');
+  await pool.query("UPDATE site_activation_links SET code_sent_at = NOW() - INTERVAL 5 MINUTE WHERE tenant_id=? AND subscriber_id='sub-ac-6'", [T]);
+  const asked = await post('/api/auth/activation-by-phone/resend', { phone: '+20 107 777 0006' });
+  assert.equal(asked.status, 200, asked.text);
+  const [[sent]] = await pool.query("SELECT COUNT(*) AS n FROM message_outbox WHERE tenant_id=? AND ref_type='activation_code'", [T]);
+  assert.ok(Number(sent.n) >= 1, 'a new code, to the number on the file');
+  const nobody = await post('/api/auth/activation-by-phone/resend', { phone: '01077779998' });
+  assert.equal(nobody.status, 410);
+  const old = await post('/api/auth/activation-by-phone', { ...form, code: first.code });
+  assert.equal(old.status, 400, 'the new code replaced the old one');
+});

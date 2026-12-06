@@ -46,7 +46,7 @@ test('a lead call and WhatsApp are real buttons, icon-only, and every icon has a
   for (const label of ['اتصال', 'تسجيل تواصل', 'تفاصيل وتعديل', 'حجز ودفع']) assert.ok(card.includes(`aria-label="${label}"`), label);
   assert.ok(read(`${tabs}/leads/WhatsAppLink.tsx`).includes('aria-label={title}'));
   const clientCard = read(`${tabs}/online-clients-sections/ClientCard.tsx`);
-  assert.ok(clientCard.includes('href={`tel:${row.phone}`}') && clientCard.includes('href={wa}'));
+  assert.ok(clientCard.includes('href={telHref(row.phone)}') && clientCard.includes('href={wa}'));
   assert.ok(read(`${tabs}/online-clients-sections/ClientsTable.tsx`).includes('sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'));
 });
 

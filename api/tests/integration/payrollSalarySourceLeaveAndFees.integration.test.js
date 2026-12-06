@@ -195,8 +195,13 @@ test('overriding a deduction on a line brings the statutory split with it, is no
   assert.deepEqual([details.dedSocial, details.dedTax, details.statutoryCappedByOverride], [100, 50, true], 'the withheld part cannot exceed the deduction taken: 200/100 become 100/50');
   assert.equal(Number(row.is_manual_override), 1);
   assert.equal((await pool.query('SELECT total_amount FROM payroll_runs WHERE id=?', [run.body.run.id]))[0][0].total_amount > 0, true);
-  assert.equal((await setStatus('fin-approve', run.body.run.id, 'APPROVED')).statusCode, 200);
-  assert.equal((await override(e, { other_deductions: 0 })).statusCode, 409, 'an approved run is not edited');
+  // S7 (7 Dec 2026): the line changed by hand is shown to whoever approves, and its author cannot approve.
+  const unseen = await setStatus('fin-approve', run.body.run.id, 'APPROVED');
+  assert.equal(unseen.body.code, 'PAYROLL_MANUAL_OVERRIDES', JSON.stringify(unseen.body));
+  assert.match(unseen.body.error, /تسوية/);
+  assert.equal((await call('put', '/api/admin/hr/payroll/:runId/status', { actor: 'hr-x', params: { runId: run.body.run.id }, body: { status: 'APPROVED', overridesSeen: true } })).body.code, 'PAYROLL_SOD');
+  assert.equal((await call('put', '/api/admin/hr/payroll/:runId/status', { actor: 'fin-approve', params: { runId: run.body.run.id }, body: { status: 'APPROVED', overridesSeen: true } })).statusCode, 200);
+  assert.equal((await override(e, { other_deductions: 0, deductions_note: 'x' })).statusCode, 409, 'an approved run is not edited');
 });
 
 test('a foreign-currency salary with no usable exchange rate stops the run instead of guessing one', { skip }, async () => {

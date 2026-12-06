@@ -7,6 +7,7 @@ import { waLink, toDisplay } from '../../../../lib/whatsappLink';
 import { PHONE_RESULTS, branchLabel, fmtDateTime, yearsLabel } from '../hr-sections/applicantLabels';
 import { KIND, KindBadge, YesNoBadge, kindOfApplicant } from '../join-us/joinUsUi';
 import { isPastInterview } from './InterviewFilters';
+import { telHref } from '../../../../../shared/phoneDisplay';
 
 export type Stage = 'applied' | 'screening' | 'interview' | 'offer' | 'hired' | 'rejected';
 export const GRADES = ['A+', 'A', 'B+', 'B', 'C+', 'C', 'R', 'W'] as const;
@@ -150,7 +151,7 @@ const InterviewCard: React.FC<{ row: JobApplicant; busy: boolean; actions: Inter
           <span className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 py-1 pl-1 pr-2.5 text-sm font-bold text-gray-800">
             <Phone size={13} className="text-gray-500" />
             <span dir="ltr">{shownPhone}</span>
-            <a href={`tel:${row.phone}`} title="اتصال"
+            <a href={telHref(row.phone)} title="اتصال"
               className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700 md:px-2 md:py-1 md:text-[11px]">
               <PhoneCall size={11} /> اتصال
             </a>

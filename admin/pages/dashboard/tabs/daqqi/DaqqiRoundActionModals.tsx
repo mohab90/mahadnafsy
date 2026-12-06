@@ -7,7 +7,7 @@ import { ArrowLeftRight, BookOpen, X } from 'lucide-react';
 import type { Course, DaqqiRound, SubscriberItem } from '../../../../types';
 import { getCurrentWeekKey } from './daqqiScheduleUtils';
 import { DaqqiRoundPicker } from './DaqqiRoundPicker';
-import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 
 type DaqqiTransferModalState = { subscriberId: string; fromRoundId: string } | null;
 type DaqqiPostponeModalState = { roundId: string; newDate: string } | null;
@@ -110,7 +110,7 @@ export const DaqqiToskeenRoundModal: React.FC<ToskeenModalProps> = ({
               <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm flex-shrink-0">{subscriber.name.charAt(0)}</div>
               <div>
                 <p className="font-bold text-gray-800 text-sm">{subscriber.name}</p>
-                <a href={`tel:${subscriber.phone}`} className="text-xs text-blue-600">{phoneShown(subscriber.phone)}</a>
+                <a href={telHref(subscriber.phone)} className="text-xs text-blue-600">{phoneShown(subscriber.phone)}</a>
               </div>
             </div>
             {subscriber.enrolledCourseIds.length > 0 && (

@@ -48,9 +48,10 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
-       ('ep-s1', ?, 'مدير', ?, '01022220001', 'ADMIN', 1, '2025-01-01', ?),
-       ('ep-s2', ?, 'تسويق', ?, '01022220002', 'SUPPORT', 1, '2025-01-01', ?)`,
+    `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, permissions_json, user_id) VALUES
+       ('ep-s1', ?, 'مدير', ?, '01022220001', 'ADMIN', 1, '2025-01-01', ?, 'ep-full'),
+       ('ep-s2', ?, 'تسويق', ?, '01022220002', 'SUPPORT', 1, '2025-01-01', ?, 'ep-mk')`,
+    // tied to their sign-ins (staff.user_id): a row is no longer claimed by an email whose sign-in is not on file (7 Dec 2026 review, S1/S6)
     [T, accounts.full.email, JSON.stringify([]), T, accounts.marketer.email, JSON.stringify(['view_courses'])]);
   const categories = ['RENT', 'SALARIES', 'OTHER', 'MARKETING'];
   const branches = ['branch-daqqi', 'branch-tagamoa', 'branch-online-egypt'];

@@ -105,7 +105,23 @@ router.get('/api/staff/subscribers/:id/communications',
   async (req, res) => {
     try {
       const subscriber = await scopedSubscriber(req);
-      if (!subscriber) return res.status(404).json({ error: 'Subscriber not found' });
+      if (!subscriber) {
+        // A lead's file asks here with the lead's id: it answered «not found», so the file said «التواصل (0)» while the leads table counted two
+        // (7 Dec 2026 live test). The lead's own contacts, under the leads' scope.
+        const scope = require('../../lib/leadAccess').leadScope(req, 'l');
+        const [[lead]] = await pool.query(
+          `SELECT l.id FROM leads l WHERE l.id=? AND l.tenant_id=? AND l.deleted_at IS NULL${scope.sql} LIMIT 1`, [req.params.id, req.tenantId, ...scope.params]);
+        if (!lead) return res.status(404).json({ error: 'Subscriber not found' });
+        const [rows] = await pool.query(
+          `SELECT c.id, c.type, c.date, c.notes, c.outcome, c.next_follow_up, c.direction, st.name AS staff_name
+             FROM communications c LEFT JOIN staff st ON st.id=c.staff_id AND st.tenant_id=c.tenant_id
+            WHERE c.tenant_id=? AND c.lead_id=? ORDER BY c.date DESC LIMIT 300`, [req.tenantId, lead.id]);
+        return res.json(rows.map(row => ({
+          id: row.id, type: String(row.type || 'NOTE').toLowerCase(), date: safeIsoString(row.date), notes: row.notes || '',
+          outcome: row.outcome || null, nextFollowUp: safeIsoString(row.next_follow_up) || null,
+          staffName: row.staff_name || null, stage: 'lead', direction: String(row.direction || 'OUT').toLowerCase(),
+        })));
+      }
       // «لما ادخل مش بلاقي تاريخ على سجل التواصل»: the contacts were read only through subscribers.lead_id, so a client whose lead was made apart from the
       // record (a sheet import, a second sign-up, the same person asked about again) showed an empty history while their calls sat on that lead. Every lead of the
       // same number or e-mail is the same person's history.
@@ -325,10 +341,24 @@ router.get('/api/staff/client/:code', requireAuth, requireAdminOrStaff, requireP
       const clientCode = r.client_code || crm.clientCode || null;
       const status = (r.status || 'new').toLowerCase();
       const interestedCourseIds = tryJson(r.interested_course_ids_json, crm.interestedCourseIds || []);
+      // The lead's contacts are rows in `communications`, where the leads table counts them; crm_json holds only the old ones. The file read crm_json
+      // alone and said «التواصل (0)» beside a table that said two (7 Dec 2026 live test).
+      const [contactRows] = await pool.query(
+        `SELECT c.id, c.type, c.date, c.notes, c.outcome, c.next_follow_up, st.name AS staff_name
+           FROM communications c LEFT JOIN staff st ON st.id=c.staff_id AND st.tenant_id=c.tenant_id
+          WHERE c.tenant_id=? AND c.lead_id=? ORDER BY c.date DESC LIMIT 300`, [req.tenantId, r.id]);
+      const contactIds = new Set(contactRows.map(row => row.id));
+      const communications = [
+        ...contactRows.map(row => ({
+          id: row.id, type: String(row.type || 'NOTE').toLowerCase(), date: safeIsoString(row.date) || '', notes: row.notes || '',
+          outcome: row.outcome || undefined, nextFollowUp: safeIsoString(row.next_follow_up) || undefined, staffName: row.staff_name || undefined,
+        })),
+        ...(Array.isArray(crm.communications) ? crm.communications.filter(entry => entry && !contactIds.has(entry.id)) : []),
+      ];
       return res.json({ type: 'lead', data: {
         id: r.id, name: r.name, email: r.email, phone: r.phone,
         source: r.source, status, notes: r.notes, createdAt: r.created_at,
-        ...crm, interestedCourseIds, clientCode,
+        ...crm, communications, interestedCourseIds, clientCode,
         assignedSalesId: r.assigned_sales_id || null,
         assignedSalesName: r.assigned_sales_name || null,
         clientType: r.client_type || null,

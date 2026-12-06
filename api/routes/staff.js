@@ -244,7 +244,8 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
     // A job with money powers is the owner's to give, and so is the row of whoever holds one (7 Dec 2026 review, S2). The screen re-sends the
     // whole record, so the role guard looks at a role that changes; editing yourself is the self-edit rules' below.
     const ownerGives = req.isSuperAdmin && holdsOwnerPowers(req);
-    if (!ownerGives) {
+    const editsSelf = existingStaff && existingStaff.id === req.staffRecord?.id;
+    if (!ownerGives && !editsSelf) {
       const roleChanges = !existingStaff || role !== String(existingStaff.role || 'other').toUpperCase();
       const givesMoneyRole = roleChanges && roleIsOwnersToGive(role, req.tenantId);
       const touchesMoneyRow = existingStaff && existingStaff.id !== req.staffRecord?.id && roleIsOwnersToGive(existingStaff.role, req.tenantId);

@@ -255,10 +255,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ courseId, onClose }) =
   }, [selectedId, selected?.locked, selected?.videoUrl]);
 
   // Persist completion through the canonical LMS progress endpoint.
-  const markLectureComplete = (lectureId: string, watchSeconds?: number) => {
+  const markLectureComplete = (lectureId: string, watchSeconds?: number, duration?: number) => {
     if (markedRef.current.has(lectureId)) return;
     markedRef.current.add(lectureId);
-    void mysqlClient.saveLectureProgress(lectureId, 100, watchSeconds ?? getSavedTime(lectureId))
+    void mysqlClient.saveLectureProgress(lectureId, 100, watchSeconds ?? getSavedTime(lectureId), duration || lengthRef.current.get(lectureId) || 0)
       .then(result => {
         if (result.ok) refreshMySubscriber();
       })
@@ -271,6 +271,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ courseId, onClose }) =
     try { return parseInt(localStorage.getItem(`vt:${subscriber.id}:${lectureId}`) || '0') || 0; } catch { return 0; }
   };
   const saveTime = (lectureId: string, seconds: number, duration?: number) => {
+    if (duration && Number.isFinite(duration) && duration > 0) lengthRef.current.set(lectureId, duration);
     if (!subscriber || seconds < 3) return;
     try { localStorage.setItem(`vt:${subscriber.id}:${lectureId}`, String(Math.floor(seconds))); } catch { /* quota */ }
     const bucket = Math.floor(seconds / 15);
@@ -286,10 +287,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ courseId, onClose }) =
       const watched = duration && duration > 0
         ? Math.min(100, Math.round((seconds / duration) * 100))
         : stored;
-      void mysqlClient.saveLectureProgress(lectureId, Math.max(stored, watched), seconds).catch(() => {});
+      void mysqlClient.saveLectureProgress(lectureId, Math.max(stored, watched), seconds, duration || 0).catch(() => {});
     }
   };
   const watchSyncRef = useRef(new Map<string, number>());
+  // Each lecture's length as the player last reported it, sent with the completion mark.
+  const lengthRef = useRef(new Map<string, number>());
   // Ref to avoid double-seeking on native video remount
   const timeSeekedRef = useRef<Set<string>>(new Set());
   useEffect(() => { timeSeekedRef.current.delete(selectedId); }, [selectedId]);
@@ -369,7 +372,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ courseId, onClose }) =
                   onTimeUpdate={(currentTime, duration) => {
                     saveTime(selected.id, currentTime, duration);
                     if (duration > 0 && currentTime / duration >= 0.8) {
-                      markLectureComplete(selected.id, currentTime);
+                      markLectureComplete(selected.id, currentTime, duration);
                     }
                   }}
                   onEnded={() => markLectureComplete(selected.id)}
@@ -403,7 +406,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ courseId, onClose }) =
                 startTime={getSavedTime(selected.id)}
                 onTimeUpdate={(currentTime, duration) => {
                   if (Math.floor(currentTime) % 5 === 0) saveTime(selected.id, currentTime, duration);
-                  if (duration > 0 && currentTime / duration >= 0.8) markLectureComplete(selected.id, currentTime);
+                  if (duration > 0 && currentTime / duration >= 0.8) markLectureComplete(selected.id, currentTime, duration);
                 }}
                 onSeeked={(vid) => {
                   const t = getSavedTime(selected.id);

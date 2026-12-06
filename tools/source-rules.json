@@ -3636,7 +3636,7 @@
    {
     "file": "api/routes/installments.js",
     "must": {
-     "source": "tenant_id, staff_name, created_at, receipt_no\\)",
+     "source": "tenant_id, (staff_id, )?staff_name, created_at, receipt_no\\)",
      "flags": ""
     }
    }
@@ -8995,7 +8995,7 @@
    {
     "file": "client/components/UserDashboardVideoPlayer.tsx",
     "must": {
-     "source": "saveLectureProgress\\(lectureId, 100,\\s*watchSeconds \\?\\? getSavedTime\\(lectureId\\)\\)",
+     "source": "saveLectureProgress\\(lectureId, 100,\\s*watchSeconds \\?\\? getSavedTime\\(lectureId\\)",
      "flags": ""
     }
    },
@@ -9368,7 +9368,7 @@
    {
     "file": "admin/pages/dashboard/tabs/online-clients-sections/ClientNameCell.tsx",
     "must": {
-     "source": "href=\\{`tel:\\$\\{row\\.phone\\}`\\} onClick=\\{onCall\\}",
+     "source": "href=\\{telHref\\(row\\.phone\\)\\} onClick=\\{onCall\\}",
      "flags": ""
     }
    },
@@ -31275,7 +31275,7 @@
    {
     "file": "admin/pages/dashboard/tabs/client-db/ClientDbCard.tsx",
     "must": {
-     "source": "href=\\{`tel:\\$\\{row\\.phone\\}`\\}",
+     "source": "href=\\{telHref\\(row\\.phone\\)\\}",
      "flags": ""
     }
    }

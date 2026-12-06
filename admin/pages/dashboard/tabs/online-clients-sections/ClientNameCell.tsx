@@ -7,7 +7,7 @@
 import type { SubscriberItem } from '../../../../types';
 import { waLink } from '../../../../lib/whatsappLink';
 import { rejectedPaymentOf, rejectedPaymentTitle } from '../../../../lib/rejectedPayment';
-import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 
 export default function ClientNameCell({ row, clientCode, navigate, onCall }: {
   row: SubscriberItem;
@@ -25,7 +25,7 @@ export default function ClientNameCell({ row, clientCode, navigate, onCall }: {
       })()}
       {/* A client with no number has an empty cell and a small red dash, not a sentence. */}
       {row.phone
-        ? <a href={`tel:${row.phone}`} onClick={onCall} className="text-xs font-semibold text-blue-600">{phoneShown(row.phone)}</a>
+        ? <a href={telHref(row.phone)} onClick={onCall} className="text-xs font-semibold text-blue-600">{phoneShown(row.phone)}</a>
         : <span className="block text-xs font-bold leading-none text-red-400" title="مفيش رقم — ضيفه قبل تسجيل أي دفعة" aria-label="مفيش رقم">—</span>}
       {/* No payment is taken for a client who cannot be reached (the server
           refuses it), so a number that is there but cannot be dialled is shown before anyone tries. */}

@@ -21,7 +21,7 @@ import {
 import { TagInput } from './LeadInputs';
 import { ScoreBadge, getScoreBreakdown, LeadJourneyTimeline } from './LeadScoreAndTimeline';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
-import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 
 
 export function QuickEditPanel({ lead, onClose, onSave, courses, bundles, notify, instituteBranches }: {
@@ -231,7 +231,7 @@ export function QuickEditPanel({ lead, onClose, onSave, courses, bundles, notify
 
           {/* Phone quick links */}
           <div className="flex gap-2">
-            <a href={`tel:${draft.phone}`}
+            <a href={telHref(draft.phone)}
               className="flex-1 flex items-center justify-center gap-1.5 text-xs border border-gray-200 rounded-xl py-2 hover:bg-gray-50 text-gray-600 font-medium">
               <Phone size={13} /> اتصال
             </a>

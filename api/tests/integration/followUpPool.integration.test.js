@@ -60,6 +60,8 @@ before(async () => {
   await pool.query(
     `INSERT INTO subscribers (id, tenant_id, name, phone, branch, branch_id, assigned_sales_id, assigned_sales_name) VALUES
        ('fp-c1', ?, 'عميلة ١', '1019402001', 'DAQQI', 'branch-daqqi', 'fp-leaver', 'منى المغادرة')`, [T]);
+  // A stopped client with instalments still due goes to the pool as well (7 Dec 2026 review, B10).
+  await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, branch, branch_id, assigned_sales_id, assigned_sales_name, is_active) VALUES ('fp-c2', ?, 'عميلة موقوفة', '1019402002', 'DAQQI', 'branch-daqqi', 'fp-leaver', 'منى المغادرة', 0)", [T]);
   await pool.query(
     `INSERT INTO tasks (id, tenant_id, title, assigned_to, assigned_name, status, due_date) VALUES
        ('fp-t1', ?, 'مهمة ١', 'fp-leaver', 'منى المغادرة', 'todo', '2026-11-20'),
@@ -87,7 +89,7 @@ const handBack = async () => {
 
 test('a leaver\'s open leads and clients wait in the pool, tasks go round-robin to the role and branch, finished work stays', { skip }, async () => {
   const moved = await handBack();
-  assert.deepEqual([moved.leads, moved.clients, moved.tasks], [2, 1, 4]);
+  assert.deepEqual([moved.leads, moved.clients, moved.tasks], [2, 2, 4]);
   const [leads] = await pool.query("SELECT id, assigned_sales_id, followup_pool_at, followup_pool_from FROM leads WHERE tenant_id=? ORDER BY id", [T]);
   const byId = Object.fromEntries(leads.map(row => [row.id, row]));
   for (const id of ['fp-l1', 'fp-l2']) assert.deepEqual([byId[id].assigned_sales_id, !!byId[id].followup_pool_at, byId[id].followup_pool_from], [null, true, 'fp-leaver'], id);
@@ -103,7 +105,7 @@ test('a leaver\'s open leads and clients wait in the pool, tasks go round-robin 
 
   assert.equal(Number((await pool.query("SELECT COUNT(*) n FROM lead_timeline WHERE tenant_id=? AND event_type='follow_up_pool'", [T]))[0][0].n), 2, 'a timeline entry per lead');
   assert.equal(Number((await pool.query("SELECT COUNT(*) n FROM activity_logs WHERE tenant_id=? AND action='follow_up_pool' AND entity='task'", [T]))[0][0].n), 4, 'a log row per task');
-  assert.equal(Number((await pool.query("SELECT COUNT(*) n FROM activity_logs WHERE tenant_id=? AND action='follow_up_pool' AND entity='subscriber'", [T]))[0][0].n), 1);
+  assert.equal(Number((await pool.query("SELECT COUNT(*) n FROM activity_logs WHERE tenant_id=? AND action='follow_up_pool' AND entity='subscriber'", [T]))[0][0].n), 2);
 });
 
 test('with no colleague of the role left, a task is unassigned rather than left on a closed account', { skip }, async () => {
@@ -118,8 +120,8 @@ test('with no colleague of the role left, a task is unassigned rather than left 
 test('the pool lists what was handed back, a manager distributes it, and a row that left the pool cannot be taken twice', { skip }, async () => {
   const list = await call('get', '/api/admin/follow-up-pool');
   assert.equal(list.statusCode, 200, JSON.stringify(list.body));
-  assert.deepEqual(list.body.counts, { leads: 2, clients: 1 });
-  assert.deepEqual(list.body.rows.map(row => row.type).sort(), ['client', 'lead', 'lead']);
+  assert.deepEqual(list.body.counts, { leads: 2, clients: 2 });
+  assert.deepEqual(list.body.rows.map(row => row.type).sort(), ['client', 'client', 'lead', 'lead']);
   assert.equal(list.body.rows[0].fromName, 'منى المغادرة');
   assert.equal((await call('get', '/api/admin/follow-up-pool', { query: { search: '1019401001' } })).body.rows.length, 1);
 
@@ -127,11 +129,11 @@ test('the pool lists what was handed back, a manager distributes it, and a row t
   assert.equal((await call('post', '/api/admin/follow-up-pool/distribute', { who: rep, body: { items: [{ type: 'lead', id: 'fp-l1' }], staffIds: ['fp-a'] } })).statusCode, 403, 'a rep does not distribute');
 
   const manager = { isSuperAdmin: false, staffRecord: { id: 'fp-mgr', name: 'مدير المبيعات', role: 'online_manager', permissions_json: JSON.stringify(['view_leads', 'manage_leads']) } };
-  const items = [{ type: 'lead', id: 'fp-l1' }, { type: 'lead', id: 'fp-l2' }, { type: 'client', id: 'fp-c1' }, { type: 'lead', id: 'fp-other' }];
+  const items = [{ type: 'lead', id: 'fp-l1' }, { type: 'lead', id: 'fp-l2' }, { type: 'client', id: 'fp-c1' }, { type: 'client', id: 'fp-c2' }, { type: 'lead', id: 'fp-other' }];
   const done = await call('post', '/api/admin/follow-up-pool/distribute', { who: manager, body: { items, staffIds: ['fp-a', 'fp-b'] } });
   assert.equal(done.statusCode, 200, JSON.stringify(done.body));
-  assert.deepEqual([done.body.leads, done.body.clients], [2, 1], 'fp-other was never in the pool');
-  assert.deepEqual(done.body.perPerson, { 'fp-a': 2, 'fp-b': 1 }, 'turns between the two');
+  assert.deepEqual([done.body.leads, done.body.clients], [2, 2], 'fp-other was never in the pool');
+  assert.deepEqual(done.body.perPerson, { 'fp-a': 2, 'fp-b': 2 }, 'turns between the two');
   assert.equal((await pool.query("SELECT assigned_sales_id FROM leads WHERE id='fp-other'"))[0][0].assigned_sales_id, 'fp-a', 'a lead outside the pool is not moved');
   assert.deepEqual((await call('get', '/api/admin/follow-up-pool')).body.counts, { leads: 0, clients: 0 }, 'distributed rows leave the tab');
   assert.equal(Number((await pool.query("SELECT COUNT(*) n FROM lead_timeline WHERE tenant_id=? AND event_type='follow_up_pool_assigned'", [T]))[0][0].n), 2);

@@ -64,5 +64,9 @@ test('a hand override on unchanged values keeps the run\'s net, overtime pay inc
   assert.equal(same.statusCode, 200, JSON.stringify(same.body));
   assert.equal(same.body.net_salary, 11050, 'the override on unchanged values is the run\'s net');
   const more = await call('put', '/api/admin/hr/payroll/items/:itemId', { params: { itemId: item.id }, body: { bonus: 400, other_deductions: 350 } });
-  assert.equal(more.body.net_salary, 11150, 'a changed bonus moves the net by that much and no more');
+  assert.equal(more.statusCode, 400, 'a changed bonus needs its reason (S7)');
+  assert.equal(more.body.code, 'PAYROLL_OVERRIDE_REASON');
+  const reasoned = await call('put', '/api/admin/hr/payroll/items/:itemId', { params: { itemId: item.id }, body: { bonus: 400, bonus_note: 'شغل إضافي', other_deductions: 350 } });
+  assert.equal(reasoned.statusCode, 200, JSON.stringify(reasoned.body));
+  assert.equal(reasoned.body.net_salary, 11150, 'a changed bonus moves the net by that much and no more');
 });

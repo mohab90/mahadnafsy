@@ -1,6 +1,6 @@
 import { BookOpen, CreditCard, ExternalLink, MessageSquare, Phone, Trash2, UserPlus } from 'lucide-react';
 import { cairoDay } from '../../../../../shared/cairoDate';
-import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 
 type ClientDbCardRow = {
   id: string;
@@ -66,7 +66,7 @@ export function ClientDbCard({
       </div>
 
       <footer className="mt-2 flex items-center justify-between gap-1 border-t border-gray-50 px-2 py-2">
-        {row.phone ? <a href={`tel:${row.phone}`} title="اتصال" aria-label="اتصال" className={`${round} hover:text-sky-600`}><Phone size={16} /></a> : <span aria-label="مفيش رقم" className={`${round} opacity-40`}><Phone size={16} /></span>}
+        {row.phone ? <a href={telHref(row.phone)} title="اتصال" aria-label="اتصال" className={`${round} hover:text-sky-600`}><Phone size={16} /></a> : <span aria-label="مفيش رقم" className={`${round} opacity-40`}><Phone size={16} /></span>}
         {wa ? <a href={wa} target="_blank" rel="noopener noreferrer" title="واتس أب" aria-label="واتس أب" className={`${round} hover:text-emerald-600`}><MessageSquare size={16} /></a> : <span aria-label="الرقم غير صالح للواتساب" className={`${round} opacity-40`}><MessageSquare size={16} /></span>}
         {isRegistration
           ? <button type="button" onClick={onConvert} disabled={busy} title="تحويل لعميل محتمل" aria-label="تحويل لعميل محتمل" className={`${round} text-amber-600`}><UserPlus size={16} /></button>

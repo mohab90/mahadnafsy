@@ -10,7 +10,7 @@ import { EnglishNameSourceBadge } from '../../../../components/EnglishNameSource
 import { hasAddress } from './ShippingDialog';
 import { LastContactLine, MoveButtons, RowActions, StatusChangeLine, WantedButton } from './CertDeskParts';
 import { branchName, cardFigures, NATIONALITIES, num, photoViewUrl, statusMetaOf, UNPAID, type CertRow, type CertStatus } from './certRequestModel';
-import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 
 type Props = {
   row: CertRow;
@@ -47,7 +47,7 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
           <button type="button" onClick={openClient} disabled={!row.subscriberId} data-testid="cert-client-name"
             className="truncate text-right text-sm font-extrabold text-gray-900 hover:text-primary-700 hover:underline disabled:no-underline">{row.subscriberName || '—'}</button>
           <div className="flex flex-wrap items-center gap-1 text-[10px]">
-            {row.subscriberPhone && <a href={`tel:${row.subscriberPhone}`} dir="ltr" className="font-bold text-blue-600 hover:underline">{phoneShown(row.subscriberPhone)}</a>}
+            {row.subscriberPhone && <a href={telHref(row.subscriberPhone)} dir="ltr" className="font-bold text-blue-600 hover:underline">{phoneShown(row.subscriberPhone)}</a>}
             {row.clientCode && <span className="rounded bg-gray-100 px-1.5 font-bold text-gray-500" dir="ltr">{row.clientCode}</span>}
             <span className="rounded bg-teal-50 px-1.5 font-bold text-teal-700">{branchName(row.branch)}</span>
             {row.ownerName && <span className="rounded bg-indigo-50 px-1.5 font-bold text-indigo-700">{row.ownerName}</span>}

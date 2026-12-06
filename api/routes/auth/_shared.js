@@ -8,7 +8,7 @@ const jwt    = require('jsonwebtoken');
 const { createHmac } = require('crypto');
 const { resolveSecret } = require('../../lib/secretResolver');
 const { uuidv4 } = require('../../lib/id');
-const { assertGrantable, heldByTarget } = require('../../lib/permissionGrant');
+const { assertGrantable, heldByTarget, roleIsOwnersToGive, MONEY_ROLE_REFUSAL } = require('../../lib/permissionGrant');
 const { generateTemporaryPassword, generateNumericCode } = require('../../lib/secureCredentials');
 
 const { pool, getStaffIdByEmail, requireDb } = require('../../lib/db');
@@ -58,6 +58,8 @@ module.exports = {
   uuidv4,
   assertGrantable,
   heldByTarget,
+  roleIsOwnersToGive,
+  MONEY_ROLE_REFUSAL,
   generateTemporaryPassword,
   generateNumericCode,
   pool,

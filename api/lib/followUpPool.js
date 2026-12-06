@@ -61,9 +61,10 @@ async function handBackWork(conn, { tenantId, staff, actor = 'النظام' }) {
     }
   }
 
-  // Clients.
+  // Clients: every one not deleted. A stopped or finished client with instalments still due stayed on the closed account, followed by nobody, and the
+  // account could then not be deleted for «clients on its name» nobody could see (7 Dec 2026 review, B10/L9).
   const [clientRows] = await conn.query(
-    `SELECT id FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND is_active=1 AND (assigned_sales_id=? OR assigned_cs_id=?) FOR UPDATE`,
+    `SELECT id FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND (assigned_sales_id=? OR assigned_cs_id=?) FOR UPDATE`,
     [tenantId, staff.id, staff.id]);
   const clientIds = idsOf(clientRows);
   if (clientIds.length) {

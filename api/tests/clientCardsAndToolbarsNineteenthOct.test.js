@@ -32,7 +32,7 @@ test('the client card names each course with what was paid and what is left, and
 test('a call is a plain call: it does not open the contact log on its own', () => {
   const card = read(`${sections}/ClientCard.tsx`);
   assert.doesNotMatch(card, /onCall/);
-  assert.match(card, /href=\{`tel:\$\{row\.phone\}`\} title="اتصال"/);
+  assert.match(card, /href=\{telHref\(row\.phone\)\} title="اتصال"/);
   assert.doesNotMatch(read(`${sections}/ClientsTable.tsx`), /onCall=/);
 });
 

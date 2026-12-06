@@ -50,3 +50,30 @@ for (const [role, allowed] of [['support', true], ['daqqi_manager', true], ['sal
     assert.equal(money.statusCode, allowed ? 200 : 403, JSON.stringify(money.body));
   });
 }
+
+// 7 Dec 2026 live test: a lead's file said «التواصل (0)» beside a leads table that counted two. The file asks for the contacts with the lead's id.
+test('a lead\'s file reads the lead\'s own contacts, and its answer carries them', { skip }, async () => {
+  await pool.query("INSERT INTO leads (id, tenant_id, client_code, name, phone, status, branch, source) VALUES ('lead-cc-1', ?, 'CC900002', 'ليد', '01099990002', 'contacted', 'ONLINE_EGYPT', 'website')", [TENANT]);
+  await pool.query(
+    `INSERT INTO communications (id, tenant_id, lead_id, type, date, notes) VALUES
+       ('cm-cc-1', ?, 'lead-cc-1', 'CALL', NOW() - INTERVAL 1 DAY, 'أول مكالمة'), ('cm-cc-2', ?, 'lead-cc-1', 'WHATSAPP', NOW(), 'رسالة')`, [TENANT, TENANT]);
+  const callAs = async (method, path, params) => {
+    const layer = subscribers.stack.find(item => item.route?.path === path && item.route.methods[method]);
+    const res = { statusCode: 200, body: null, set() { return this; }, status(code) { this.statusCode = code; return this; }, json(payload) { this.body = payload; return this; } };
+    const req = { params, body: {}, query: {}, headers: {}, tenantId: TENANT, user: { uid: 'u', email: 'x@example.test' }, staffRecord: null, isSuperAdmin: true, ip: '127.0.0.1', get: () => undefined };
+    for (const handle of layer.route.stack.map(entry => entry.handle).filter(fn => !['requireAuth', 'requireAdminOrStaff'].includes(fn.name))) {
+      let advanced = false;
+      await handle(req, res, () => { advanced = true; });
+      if (!advanced) break;
+    }
+    return res;
+  };
+  const timeline = await callAs('get', '/api/staff/subscribers/:id/communications', { id: 'lead-cc-1' });
+  assert.equal(timeline.statusCode, 200, JSON.stringify(timeline.body));
+  assert.deepEqual(timeline.body.map(entry => entry.notes), ['رسالة', 'أول مكالمة']);
+  const file = await callAs('get', '/api/staff/client/:code', { code: 'CC900002' });
+  assert.equal(file.statusCode, 200, JSON.stringify(file.body));
+  assert.equal(file.body.type, 'lead');
+  assert.equal(file.body.data.communications.length, 2, 'the count on the file is the table\'s');
+  await pool.query("DELETE FROM leads WHERE tenant_id=?", [TENANT]);
+});

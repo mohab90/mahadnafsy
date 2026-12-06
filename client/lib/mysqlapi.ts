@@ -118,7 +118,7 @@ async function apiFetchInner<T>(path: string, options: RequestInit = {}, auth = 
   }
 }
 
-type QueuedProgress = { lectureId: string; pct: number; watchSeconds?: number };
+type QueuedProgress = { lectureId: string; pct: number; watchSeconds?: number; durationSeconds?: number };
 const isRetryableProgressError = (error: unknown) =>
   error instanceof TypeError ||
   (error instanceof DOMException && error.name === 'AbortError') ||
@@ -142,13 +142,14 @@ const readProgressQueue = (): QueuedProgress[] => {
 const writeProgressQueue = (items: QueuedProgress[]) => {
   try { localStorage.setItem(progressQueueKey(), JSON.stringify(items.slice(-200))); } catch { /* storage unavailable */ }
 };
-const queueProgress = (lectureId: string, pct: number, watchSeconds = 0) => {
+const queueProgress = (lectureId: string, pct: number, watchSeconds = 0, durationSeconds = 0) => {
   const queued = readProgressQueue();
   const current = queued.find(item => item.lectureId === lectureId);
   if (current) {
     current.pct = Math.max(current.pct, pct);
     current.watchSeconds = Math.max(current.watchSeconds || 0, watchSeconds);
-  } else queued.push({ lectureId, pct, watchSeconds });
+    current.durationSeconds = Math.max(current.durationSeconds || 0, durationSeconds);
+  } else queued.push({ lectureId, pct, watchSeconds, durationSeconds });
   writeProgressQueue(queued);
 };
 async function flushLectureProgressQueue() {
@@ -168,16 +169,18 @@ async function flushLectureProgressQueue() {
   if (synced && typeof window !== 'undefined') window.dispatchEvent(new Event('mahad-progress-synced'));
   return synced;
 }
-async function saveLectureProgress(lectureId: string, pct: number, watchSeconds = 0) {
+// The video's length travels with the time: the server checks «watched to the end» against it (7 Dec 2026 review, B8).
+async function saveLectureProgress(lectureId: string, pct: number, watchSeconds = 0, durationSeconds = 0) {
+  const length = Number.isFinite(durationSeconds) && durationSeconds > 0 ? Math.round(durationSeconds) : 0;
   try {
     const result = await apiFetch<{ ok: boolean }>('/me/progress', {
-      method: 'PATCH', body: JSON.stringify({ lectureId, pct, watchSeconds }),
+      method: 'PATCH', body: JSON.stringify({ lectureId, pct, watchSeconds, durationSeconds: length }),
     }, true);
     void flushLectureProgressQueue();
     return { ...result, queued: false };
   } catch (error) {
     if (isRetryableProgressError(error)) {
-      queueProgress(lectureId, pct, watchSeconds);
+      queueProgress(lectureId, pct, watchSeconds, length);
       return { ok: false, queued: true };
     }
     throw error;

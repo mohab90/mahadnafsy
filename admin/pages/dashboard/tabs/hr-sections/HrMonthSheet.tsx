@@ -19,6 +19,7 @@ import { BonusRoundCells, BonusTotalCell, RoundOverrideEditor } from './HrBonusR
 import { bonusTotal, estimatedMonthPay, netBasicSalary } from './bonusSheetCells';
 import { SalaryPayoutDialog } from '../financial/SalaryPayoutDialog';
 import { useRememberedState } from '../../../../lib/rememberedState';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type AttendanceRow = {
@@ -127,8 +128,15 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
   const setRunStatus = async (status: string) => {
     if (!run) return;
     if (status === 'PAID' && !payBox) { notify('error', 'اختار الخزنة اللي المرتبات هتتصرف منها'); return; }
+    const send = (extra: Record<string, unknown> = {}) =>
+      mysqlAdmin.adminPut(`/admin/hr/payroll/${encodeURIComponent(run.id)}/status`, status === 'PAID' ? { status, box: payBox, currency: 'EGP' } : { status, ...extra });
     try {
-      await mysqlAdmin.adminPut(`/admin/hr/payroll/${encodeURIComponent(run.id)}/status`, status === 'PAID' ? { status, box: payBox, currency: 'EGP' } : { status });
+      try { await send(); } catch (error) {
+        // Lines changed by hand are approved only after the approver has seen them (7 Dec 2026 review, S7).
+        if ((error as { code?: string })?.code !== 'PAYROLL_MANUAL_OVERRIDES') throw error;
+        if (!await confirmDialog({ title: 'بنود اتعدّلت بإيدها', message: (error as Error).message, confirmLabel: 'راجعتهم — اعتمد', tone: 'normal' })) return;
+        await send({ overridesSeen: true });
+      }
       notify('success', `المسير بقى «${PAYROLL_STATUS_LABELS[status] || status}»`);
       await load();
     } catch (error) { notify('error', error instanceof Error ? error.message : 'فشل التحديث'); }

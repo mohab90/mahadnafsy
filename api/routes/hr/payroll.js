@@ -628,6 +628,22 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'فصل المهام يمنع نفس الشخص من احتساب واعتماد مسير الرواتب', code: 'PAYROLL_SOD' });
     }
+    if (status === 'APPROVED') {
+      // The lines changed by hand are shown to whoever approves, by name, figure and reason; and nobody approves a figure they typed themself (S7).
+      const [overrides] = await conn.query(
+        `SELECT pi.override_by, pi.bonus, pi.bonus_note, pi.other_deductions, pi.deductions_note, s.name
+           FROM payroll_items pi LEFT JOIN staff s ON s.id = pi.staff_id AND s.tenant_id = pi.tenant_id
+          WHERE pi.tenant_id=? AND pi.payroll_run_id=? AND pi.is_manual_override=1`, [tenantId, runId]);
+      if (overrides.some(row => String(row.override_by || '') === String(actorId))) {
+        await conn.rollback(); transactionStarted = false;
+        return res.status(409).json({ error: 'فصل المهام: انت عدّلت بند في المسير ده بإيدك، فاعتماده لحد تاني.', code: 'PAYROLL_SOD' });
+      }
+      if (overrides.length && req.body?.overridesSeen !== true) {
+        await conn.rollback(); transactionStarted = false;
+        const lines = overrides.map(row => `• ${row.name || '—'}: مكافأة ${Number(row.bonus) || 0}${row.bonus_note ? ` (${row.bonus_note})` : ''}، خصم ${Number(row.other_deductions) || 0}${row.deductions_note ? ` (${row.deductions_note})` : ''}`);
+        return res.status(409).json({ error: `في ${overrides.length} بند اتعدّل بإيده في المسير ده — راجعهم قبل الاعتماد:\n${lines.join('\n')}`, code: 'PAYROLL_MANUAL_OVERRIDES' });
+      }
+    }
     if (status === 'PAID' && String(prevRun.approved_by || '') === String(actorId)) {
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'فصل المهام يمنع نفس الشخص من اعتماد وصرف مسير الرواتب', code: 'PAYROLL_SOD' });
@@ -800,6 +816,14 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
     const parsedDeductions = Number(other_deductions);
     const b = bonus != null && bonus !== '' && Number.isFinite(parsedBonus) ? Math.max(0, parsedBonus) : Number(item.bonus) || 0;
     const od = other_deductions != null && other_deductions !== '' && Number.isFinite(parsedDeductions) ? Math.max(0, parsedDeductions) : Number(item.other_deductions) || 0;
+    // A figure typed onto a colleague's line needs its reason, like a bonus or a deduction made in «اعتمادات المرتبات»; and whoever typed it cannot be
+    // the one who approves the run (7 Dec 2026 review, S7: HR added 5,000 to a colleague's line and the accountant approved the run on its total).
+    const bonusChanged = Math.abs(b - (Number(item.bonus) || 0)) >= 0.01;
+    const deductionChanged = Math.abs(od - (Number(item.other_deductions) || 0)) >= 0.01;
+    if ((bonusChanged && !String(bonus_note || '').trim()) || (deductionChanged && !String(deductions_note || '').trim())) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(400).json({ error: 'اكتب سبب المكافأة أو الخصم اللي اتغيّر — التعديل اليدوي على بند المسير لازم يبقى بسبب.', code: 'PAYROLL_OVERRIDE_REASON' });
+    }
     // Include instructor earnings stored at calculation time — otherwise a manual
     // override silently drops them from the net.
     const calcDet = (() => { try { return typeof item.calculation_details === 'string' ? JSON.parse(item.calculation_details) : (item.calculation_details || {}); } catch { return {}; } })();
@@ -838,7 +862,7 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
       UPDATE payroll_items SET bonus=?, bonus_note=?, other_deductions=?, deductions_note=?,
         net_salary=?, calculation_details=?, is_manual_override=1, override_by=? WHERE id=? AND tenant_id=?
     `, [b, bonus_note || null, od, deductions_note || null, net, JSON.stringify(nextDetails),
-      req.staffRecord?.id || null, itemId, req.tenantId]);
+      req.staffRecord?.id || req.user?.uid || null, itemId, req.tenantId]);
     // Recalculate run total
     const [[{ total }]] = await conn.query(
       'SELECT SUM(net_salary) AS total FROM payroll_items WHERE payroll_run_id=? AND tenant_id=?',

@@ -4,7 +4,7 @@ import type { SubscriberItem } from '../../../../types';
 import { waLink } from '../../../../lib/whatsappLink';
 import { WhatsAppIcon } from '../../../../components/WhatsAppIcon';
 import { SUB_STATUS_CFG, type SubStatus } from '../../dashboardShared';
-import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 
 export type ClientCardAction = {
   key: string;
@@ -108,7 +108,7 @@ export default function ClientCard({
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-400">
             {row.phone
-              ? <a href={`tel:${row.phone}`} className="tabular-nums hover:text-sky-600" dir="ltr">{phoneShown(row.phone)}</a>
+              ? <a href={telHref(row.phone)} className="tabular-nums hover:text-sky-600" dir="ltr">{phoneShown(row.phone)}</a>
               : <span className="font-bold leading-none text-red-400" title="مفيش رقم" aria-label="مفيش رقم">—</span>}
             <span className="truncate" title={[place, createdAt].filter(Boolean).join(' · ')}>{[place, createdAt].filter(Boolean).join(' · ')}</span>
           </div>
@@ -164,7 +164,7 @@ export default function ClientCard({
       <footer className="mt-2 border-t border-gray-50 px-2 py-1.5">
         <div className="flex items-center justify-between gap-1">
           {row.phone ? (
-            <a href={`tel:${row.phone}`} title="اتصال" aria-label="اتصال" className={`${round} hover:text-sky-600`}><Phone size={16} /></a>
+            <a href={telHref(row.phone)} title="اتصال" aria-label="اتصال" className={`${round} hover:text-sky-600`}><Phone size={16} /></a>
           ) : <span title="مفيش رقم" aria-label="مفيش رقم" className={`${round} opacity-40`}><Phone size={16} /></span>}
           {wa ? (
             <a href={wa} target="_blank" rel="noreferrer" onClick={onWhats} title="واتساب" aria-label="واتساب" className={`${round} hover:text-emerald-600`}><WhatsAppIcon size={16} /></a>

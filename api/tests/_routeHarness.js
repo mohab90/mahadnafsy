@@ -36,6 +36,8 @@ function install({ answer } = {}) {
     if (/^SELECT email_unverified FROM users WHERE id = \? AND tenant_id = \?/.test(text)) return [[{ email_unverified: 0 }]];
     calls.push({ sql: text, params });
     const rows = await state.answer(text, params);
+    // The box lock (lib/boxLock.js) is free unless the test's tables say otherwise.
+    if (rows === undefined && /^SELECT GET_LOCK\(/.test(text)) return [[{ acquired: 1 }]];
     if (rows === undefined) return /^\(?\s*SELECT/i.test(text) ? [[]] : [{ affectedRows: 1, insertId: 0 }];
     return [rows];
   };

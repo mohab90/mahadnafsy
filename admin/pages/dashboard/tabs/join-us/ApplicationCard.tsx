@@ -12,6 +12,7 @@ import {
   KIND, KindBadge, RatingStars, STAGE_LABEL, STATUS, type Status, YesNoBadge, kindOf, statusOf,
 } from './joinUsUi';
 import { webLink } from '../../../../lib/webLink';
+import { telHref } from '../../../../../shared/phoneDisplay';
 
 type Note = { id: string; kind: string; body: string; author_name: string | null; created_at: string };
 
@@ -116,7 +117,7 @@ const ApplicationCard: React.FC<{
           <span className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 py-1 pl-1 pr-2.5 text-sm font-bold text-gray-800">
             <Phone size={13} className="text-gray-500" />
             <span dir="ltr">{shownPhone}</span>
-            <a href={`tel:${app.phone}`} title="اتصال"
+            <a href={telHref(app.phone)} title="اتصال"
               className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700 md:px-2 md:py-1 md:text-[11px]">
               <PhoneCall size={11} /> اتصال
             </a>

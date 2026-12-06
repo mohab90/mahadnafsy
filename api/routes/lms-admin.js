@@ -21,14 +21,21 @@ const mediaUrlIsValid = value => {
   if (/^enc:[A-Za-z0-9+/=]+$/.test(url)) return true;
   try { return ['http:', 'https:'].includes(new URL(url).protocol); } catch { return false; }
 };
+// The lecture's length in seconds: 0 when the editor left it empty, null when it wrote something that is not a length. That used to be saved as 0 as
+// well, and a lecture with no length cannot check «watched to the end» (7 Dec 2026 review, B8): two lectures on live hold a video link in it.
+// A bare number is minutes, «45:30» minutes and seconds, «1:05:00» hours too.
 const durationSeconds = (value, explicit) => {
   const direct = Number(explicit);
-  if (Number.isInteger(direct) && direct >= 0 && direct <= 86400) return direct;
-  const parts = String(value || '').split(':').map(Number);
-  if (parts.some(part => !Number.isFinite(part) || part < 0)) return 0;
-  if (parts.length === 2) return Math.min(86400, parts[0] * 60 + parts[1]);
-  if (parts.length === 3) return Math.min(86400, parts[0] * 3600 + parts[1] * 60 + parts[2]);
-  return 0;
+  if (explicit !== undefined && explicit !== null && explicit !== '' && Number.isInteger(direct) && direct > 0 && direct <= 86400) return direct;
+  const text = String(value || '').trim();
+  if (!text) return 0;
+  if (!/^\d{1,3}(:\d{1,2}){0,2}$/.test(text)) return null;
+  const parts = text.split(':').map(Number);
+  if (parts.length > 1 && parts.slice(1).some(part => part > 59)) return null;
+  const seconds = parts.length === 1 ? parts[0] * 60
+    : parts.length === 2 ? parts[0] * 60 + parts[1]
+      : parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return seconds > 0 && seconds <= 86400 ? seconds : null;
 };
 
 // GET /api/admin/lectures?limit=&offset= — the lectures as the editor needs them.
@@ -134,6 +141,9 @@ router.post('/api/admin/lectures', requireAuth, requireAdminOrStaff, requirePerm
     }
     const duration = String(l.duration || '').slice(0, 50);
     const normalizedDurationSeconds = durationSeconds(duration, l.durationSeconds ?? l.duration_seconds);
+    if (normalizedDurationSeconds === null) {
+      return res.status(400).json({ error: 'المدة مش مفهومة — اكتبها بالدقايق (45) أو دقايق:ثواني (45:30) أو ساعات:دقايق:ثواني (1:05:00).', code: 'DURATION_UNREADABLE' });
+    }
     await pool.query(
       `INSERT INTO course_lectures
        (id,course_id,chapter_id,title,lecture_type,video_url,duration,duration_seconds,
@@ -142,7 +152,8 @@ router.post('/api/admin/lectures', requireAuth, requireAdminOrStaff, requirePerm
        ON DUPLICATE KEY UPDATE
          title=VALUES(title), video_url=VALUES(video_url),
          chapter_id=VALUES(chapter_id), course_id=VALUES(course_id),
-         lecture_type=VALUES(lecture_type),duration=VALUES(duration),duration_seconds=VALUES(duration_seconds),
+         lecture_type=VALUES(lecture_type),duration=VALUES(duration),
+         duration_seconds=IF(VALUES(duration_seconds)>0, VALUES(duration_seconds), duration_seconds),
          sort_order=VALUES(sort_order), description=VALUES(description),
          is_preview=VALUES(is_preview), is_published=VALUES(is_published),
          drip_unlock_days=VALUES(drip_unlock_days), thumbnail=VALUES(thumbnail)`,

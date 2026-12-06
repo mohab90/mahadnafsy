@@ -17,3 +17,9 @@ export function phoneLengthWarning(phone: unknown): string {
   if (/^1[0125]/.test(local) && local.length !== 10 && !local.startsWith('+')) return `الرقم ناقصه الصفر أو طوله غلط — المكتوب ${local.length} رقم`;
   return '';
 }
+
+// A «اتصال» link. The stored number has no leading zero, so tel:1102773611 dialled nothing from a phone (7 Dec 2026 live test): the number a person reads is the
+// number the phone calls.
+export function telHref(phone: unknown): string {
+  return `tel:${phoneShown(phone).replace(/[\s-]/g, '')}`;
+}

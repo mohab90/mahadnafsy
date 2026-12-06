@@ -15,7 +15,8 @@ const { hashToken } = require('../../lib/paymentConfirmedWhatsApp');
 const { staffOwnsEmail, STAFF_EMAIL_REFUSAL } = require('../../lib/staffEmailGuard');
 const { issueEmailVerification } = require('../../lib/emailVerification');
 const { findAccountByPhone } = require('../../lib/whatsappOtp');
-const { toIdentity, toDialable } = require('../../lib/phoneNumber');
+const { toDialable } = require('../../lib/phoneNumber');
+const { spellingsOf } = require('../../lib/phoneDuplicates');
 const activationCode = require('../../lib/activationCode');
 const outbox = require('../../lib/outbox');
 const { activationLimiter } = require('../../middleware/rateLimits');
@@ -47,13 +48,14 @@ async function linkOf(db, tenantId, token, lock = false) {
 
 /** The open links (with a code) of the clients on this number, newest first — the page opened without its link. */
 async function linksOfPhone(db, tenantId, phone, lock = false) {
-  const identity = toIdentity(phone);
-  const digits = identity.replace(/\D/g, '');
-  if (digits.length < 8) return [];
+  // Every spelling of the number, compared on indexed columns: RIGHT(phone_digits, 10) read every client of the institute (7 Dec 2026 review, P8).
+  const spellings = spellingsOf(phone);
+  const digitSpellings = [...new Set(spellings.map(spelling => spelling.replace(/\D/g, '')).filter(digits => digits.length >= 8))];
+  if (!digitSpellings.length) return [];
   const [rows] = await db.query(
     `${LINK_SQL} WHERE l.tenant_id = ? AND l.used_at IS NULL AND l.expires_at > NOW() AND l.code_hash IS NOT NULL
-        AND (s.phone = ? OR RIGHT(s.phone_digits, 10) = RIGHT(?, 10))
-      ORDER BY l.created_at DESC LIMIT 5${lock ? ' FOR UPDATE' : ''}`, [tenantId, identity, digits]);
+        AND (s.phone IN (?) OR s.phone_digits IN (?))
+      ORDER BY l.created_at DESC LIMIT 5${lock ? ' FOR UPDATE' : ''}`, [tenantId, spellings, digitSpellings]);
   return rows.map(usable).filter(Boolean);
 }
 
@@ -138,8 +140,9 @@ async function signInAndAnswer(req, res, { userId, email, name, landing }) {
 }
 
 /**
- * The page's «فعّل حسابي»: `pick(conn)` finds the link(s) under lock; the first whose code matches is opened. A wrong code counts against every link it was tried
- * on (committed, so the count survives), and a locked one is refused until a new code is sent.
+ * The page's «فعّل حسابي»: `pick(conn)` finds the link(s) under lock; the first whose code matches is opened. A wrong code counts once, against the newest
+ * open link (committed, so the count survives): counted against every link of the number, a daughter's five wrong tries locked her mother's link on the same
+ * phone too (7 Dec 2026 review, B9). A locked one is refused until a new code is sent — by its link, or by the number.
  */
 async function activate(req, res, pick) {
   const form = readForm(req.body);
@@ -155,10 +158,11 @@ async function activate(req, res, pick) {
     if (!open.length) { await conn.rollback(); return res.status(429).json(LOCKED); }
     const link = open.find(candidate => activationCode.codeMatches(candidate, req.body?.code));
     if (!link) {
-      const ids = open.filter(candidate => candidate.code_hash).map(candidate => candidate.id);
-      if (ids.length) await conn.query('UPDATE site_activation_links SET code_attempts = code_attempts + 1 WHERE tenant_id=? AND id IN (?)', [tenantId, ids]);
+      const counted = open.find(candidate => candidate.code_hash);
+      if (counted) await conn.query('UPDATE site_activation_links SET code_attempts = code_attempts + 1 WHERE tenant_id=? AND id=?', [tenantId, counted.id]);
       await conn.commit();
-      const left = Math.max(0, activationCode.MAX_ATTEMPTS - 1 - Math.min(...open.map(candidate => Number(candidate.code_attempts))));
+      const tries = open.map(candidate => Number(candidate.code_attempts) + (candidate === counted ? 1 : 0));
+      const left = Math.max(0, activationCode.MAX_ATTEMPTS - Math.min(...tries));
       return res.status(400).json(left ? { ...NO_MATCH, error: `الكود مش مظبوط — فاضلك ${left} محاولات.`, attemptsLeft: left } : LOCKED);
     }
     const result = await openAccount(conn, tenantId, link, form);
@@ -185,39 +189,58 @@ router.post('/api/auth/activation-by-phone', activationLimiter, (req, res) => ac
   links: await linksOfPhone(conn, req.tenantId, req.body?.phone, true),
 })));
 
-// «ابعتلي كود جديد»: a new code to the client's own number — at most every minute and MAX_RESENDS times; it unlocks a code locked by wrong tries.
-router.post('/api/auth/activation/:token/resend', activationLimiter, async (req, res) => {
+const RESEND_LIMIT = { error: 'اتبعت أكتر من كود — كلّم خدمة العملاء وهيساعدوك تفعّل حسابك.', code: 'RESEND_LIMIT' };
+
+/** A new code on one link, inside the caller's transaction: [status, body] when refused, null when queued. */
+async function sendNewCode(conn, tenantId, link) {
+  if (Number(link.code_resends) >= activationCode.MAX_RESENDS) return [429, RESEND_LIMIT];
+  if (link.code_sent_at && Number(link.code_age) < activationCode.RESEND_AFTER_SECONDS) {
+    return [429, { error: 'استنى دقيقة وبعدين اطلب كود جديد.', code: 'RESEND_TOO_SOON', retryAfter: activationCode.RESEND_AFTER_SECONDS - Number(link.code_age) }];
+  }
+  const recipient = toDialable(link.phone);
+  if (!recipient) return [409, { error: 'مفيش رقم واتساب صالح على ملفك — كلّم خدمة العملاء.', code: 'NO_PHONE' }];
+  const code = activationCode.makeCode();
+  const resends = Number(link.code_resends) + 1;
+  await conn.query('UPDATE site_activation_links SET code_hash=?, code_attempts=0, code_sent_at=NOW(), code_resends=? WHERE id=? AND tenant_id=?',
+    [activationCode.codeHash(link.token_hash, code), resends, link.id, tenantId]);
+  await outbox.enqueue({
+    channel: 'whatsapp', recipient, tenantId, dedupeKey: `activation-code:${link.id}:${resends}`, refType: 'activation_code', refId: link.id,
+    payload: { message: `${activationCode.codeLine(code)}\nاكتبه في صفحة تفعيل حسابك على موقع معهد الدراسات النفسية. الكود ليك انت بس.`, category: 'online_welcome' },
+  }, conn);
+  return null;
+}
+
+/** «ابعتلي كود جديد»: `pick(conn)` finds the link(s) under lock; each gets a new code to its own client's number — at most every minute and MAX_RESENDS times. */
+async function resend(req, res, pick) {
   const tenantId = req.tenantId;
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const link = await linkOf(conn, tenantId, req.params.token, true);
-    if (!link) { await conn.rollback(); return res.status(410).json(GONE); }
-    if (Number(link.code_resends) >= activationCode.MAX_RESENDS) {
-      await conn.rollback();
-      return res.status(429).json({ error: 'اتبعت أكتر من كود — كلّم خدمة العملاء وهيساعدوك تفعّل حسابك.', code: 'RESEND_LIMIT' });
+    const links = await pick(conn);
+    if (!links.length) { await conn.rollback(); return res.status(410).json(GONE); }
+    let refusal = null;
+    let sent = null;
+    for (const link of links) {
+      const refused = await sendNewCode(conn, tenantId, link);
+      if (refused) refusal = refusal || refused; else sent = sent || link;
     }
-    if (link.code_sent_at && Number(link.code_age) < activationCode.RESEND_AFTER_SECONDS) {
-      await conn.rollback();
-      return res.status(429).json({ error: 'استنى دقيقة وبعدين اطلب كود جديد.', code: 'RESEND_TOO_SOON', retryAfter: activationCode.RESEND_AFTER_SECONDS - Number(link.code_age) });
-    }
-    const recipient = toDialable(link.phone);
-    if (!recipient) { await conn.rollback(); return res.status(409).json({ error: 'مفيش رقم واتساب صالح على ملفك — كلّم خدمة العملاء.', code: 'NO_PHONE' }); }
-    const code = activationCode.makeCode();
-    const resends = Number(link.code_resends) + 1;
-    await conn.query('UPDATE site_activation_links SET code_hash=?, code_attempts=0, code_sent_at=NOW(), code_resends=? WHERE id=? AND tenant_id=?',
-      [activationCode.codeHash(link.token_hash, code), resends, link.id, tenantId]);
-    await outbox.enqueue({
-      channel: 'whatsapp', recipient, tenantId, dedupeKey: `activation-code:${link.id}:${resends}`, refType: 'activation_code', refId: link.id,
-      payload: { message: `${activationCode.codeLine(code)}\nاكتبه في صفحة تفعيل حسابك على موقع معهد الدراسات النفسية. الكود ليك انت بس.`, category: 'online_welcome' },
-    }, conn);
+    if (!sent) { await conn.rollback(); return res.status(refusal[0]).json(refusal[1]); }
     await conn.commit();
-    res.json({ ok: true, sentTo: masked(link.phone) });
+    res.json({ ok: true, sentTo: masked(sent.phone) });
   } catch (error) {
     await conn.rollback().catch(() => {});
     logger.error('[activation] resend failed', error.message);
     res.status(500).json({ error: 'تعذّر إرسال كود جديد — جرّب تاني' });
   } finally { conn.release(); }
-});
+}
+
+router.post('/api/auth/activation/:token/resend', activationLimiter, (req, res) => resend(req, res, async conn => {
+  const link = await linkOf(conn, req.tenantId, req.params.token, true);
+  return link ? [link] : [];
+}));
+
+// The page opened without its link could not ask for a new code at all, and a locked code waited for customer service (B9): the number asks, the same
+// limits hold on each of its links, and the code still goes only to the number on the client's file.
+router.post('/api/auth/activation-by-phone/resend', activationLimiter, (req, res) => resend(req, res, conn => linksOfPhone(conn, req.tenantId, req.body?.phone, true)));
 
 module.exports = router;

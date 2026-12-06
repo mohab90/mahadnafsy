@@ -5,7 +5,7 @@ import { cairoDateTime, cairoDay } from '../../../../../shared/cairoDate';
 import { LEAD_STATUS_CFG, crmStatusLabels } from './LeadSubcomponents';
 import type { ReminderLead } from './useLeadRemindersData';
 import WhatsAppLink from './WhatsAppLink';
-import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 
 /**
  * «المتابعات» — «صفحه المتابعات محتاج يتعملها اعاده تصميم وهيكله وتبقي ابسط
@@ -144,7 +144,7 @@ export function LeadFollowUpsPage({
                   {said && <p className="mt-0.5 line-clamp-1 text-xs text-gray-600">آخر تواصل: {said}</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <a href={`tel:${lead.phone}`} title="اتصال" className="grid h-8 w-8 place-items-center rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"><Phone size={14} /></a>
+                  <a href={telHref(lead.phone)} title="اتصال" className="grid h-8 w-8 place-items-center rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"><Phone size={14} /></a>
                   <WhatsAppLink leadId={lead.id} phone={lead.phone}
                     className="grid h-8 w-8 place-items-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100">
                     <MessageCircle size={14} />

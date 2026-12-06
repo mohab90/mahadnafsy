@@ -13,17 +13,36 @@ const MAX_SPEED = 2;
 const SLACK_SECONDS = 30;
 const SLACK_SHARE = 0.1;
 
-/** The most watch time the next save may bring the stored figure to. */
-function allowedWatchSeconds(previous) {
-  if (!previous) return FIRST_SAVE_SECONDS;
+const grows = since => since * MAX_SPEED + Math.min(SLACK_SECONDS, Math.ceil(since * SLACK_SHARE));
+
+/**
+ * The most watch time the next save may bring the stored figure to.
+ * `sinceAny` is the seconds since the student's last save on ANY lecture: one person plays one video at a time, and a clock kept per lecture let ten
+ * tabs each finish a lecture in the time of one (7 Dec 2026 review, L7).
+ */
+function allowedWatchSeconds(previous, sinceAny = null) {
+  const lastAnywhere = sinceAny === null || sinceAny === undefined ? null : Math.max(0, Number(sinceAny));
+  if (!previous) return lastAnywhere === null ? FIRST_SAVE_SECONDS : Math.min(FIRST_SAVE_SECONDS, grows(lastAnywhere));
   // Saved before this was kept: its figure stands, the next save is measured.
   if (previous.since === null || previous.since === undefined) return Infinity;
-  const since = Math.max(0, Number(previous.since));
-  return Number(previous.watch_seconds || 0) + since * MAX_SPEED + Math.min(SLACK_SECONDS, Math.ceil(since * SLACK_SHARE));
+  const since = lastAnywhere === null ? Math.max(0, Number(previous.since)) : Math.min(lastAnywhere, Math.max(0, Number(previous.since)));
+  return Number(previous.watch_seconds || 0) + grows(since);
+}
+
+/**
+ * How long the lecture is. The editor's figure when it has one; else the length the player reports, learnt onto the lecture the first time — on 7 Dec
+ * 2026 every one of the 2,589 lectures on live had none, so «watched to the end» was whatever the browser said (review, B8/S4). A length the player
+ * reports can only lengthen the check, never shorten one the lecture already holds.
+ */
+function lectureLength(stored, reported) {
+  const known = Math.max(0, Math.floor(Number(stored) || 0));
+  const told = Math.floor(Number(reported) || 0);
+  const fromPlayer = told >= 1 && told <= 86400 ? told : 0;
+  return { seconds: Math.max(known, fromPlayer), learn: known === 0 && fromPlayer > 0 ? fromPlayer : 0 };
 }
 
 async function recordLectureProgress({
-  tenantId, subscriberId, lectureId, progress, watchSeconds = 0,
+  tenantId, subscriberId, lectureId, progress, watchSeconds = 0, durationSeconds: reportedDuration = 0,
 }, db = pool) {
   const requestedProgress = Math.min(100, Math.max(0, Number(progress) || 0));
   const normalizedWatchSeconds = Math.min(86400, Math.max(0, Math.floor(Number(watchSeconds) || 0)));
@@ -33,7 +52,12 @@ async function recordLectureProgress({
     error.statusCode = 403;
     throw error;
   }
-  const durationSeconds = Math.max(0, Number(access.lecture.duration_seconds) || 0);
+  const length = lectureLength(access.lecture.duration_seconds, reportedDuration);
+  const durationSeconds = length.seconds;
+  if (length.learn) {
+    await db.query('UPDATE course_lectures SET duration_seconds=? WHERE id=? AND tenant_id=? AND COALESCE(duration_seconds,0)=0',
+      [length.learn, lectureId, tenantId]);
+  }
   // What the browser says is how far into the video it is, and a seek moves
   // that as far as anyone likes: «watched 80%» was one request away. The time
   // credited grows only as fast as time passes since the last save — twice
@@ -44,11 +68,17 @@ async function recordLectureProgress({
        FROM lecture_completions WHERE tenant_id=? AND subscriber_id=? AND lecture_id=? LIMIT 1`,
     [tenantId, subscriberId, lectureId]);
   const previous = Array.isArray(previousRows) ? previousRows[0] : null;
-  const allowed = allowedWatchSeconds(previous);
+  const [lastRows] = await db.query(
+    `SELECT TIMESTAMPDIFF(SECOND, MAX(progress_saved_at), NOW()) AS since_any
+       FROM lecture_completions WHERE tenant_id=? AND subscriber_id=?`,
+    [tenantId, subscriberId]);
+  const sinceAny = Array.isArray(lastRows) && lastRows[0] ? lastRows[0].since_any : null;
+  const allowed = allowedWatchSeconds(previous, sinceAny);
   const creditedSeconds = Math.min(normalizedWatchSeconds, allowed);
+  // With no length from the editor or the player, nothing checks the claim: it may show progress, but not finish the lecture.
   const verifiedProgress = durationSeconds > 0
     ? Math.min(requestedProgress, Math.floor((creditedSeconds / durationSeconds) * 100))
-    : requestedProgress;
+    : Math.min(requestedProgress, 99);
   const normalizedProgress = requestedProgress >= 100 && durationSeconds > 0
     ? (creditedSeconds >= Math.ceil(durationSeconds * 0.8) ? 100 : Math.min(verifiedProgress, 99))
     : verifiedProgress;
@@ -76,4 +106,4 @@ async function recordLectureProgress({
   };
 }
 
-module.exports = { recordLectureProgress, allowedWatchSeconds, FIRST_SAVE_SECONDS, MAX_SPEED, SLACK_SECONDS };
+module.exports = { recordLectureProgress, allowedWatchSeconds, lectureLength, FIRST_SAVE_SECONDS, MAX_SPEED, SLACK_SECONDS };

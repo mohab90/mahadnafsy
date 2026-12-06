@@ -86,7 +86,7 @@ test('the whole refund leaves the named box with a disbursement number, comes of
   assert.equal(await repRevenue(lastMonth), 1000);
   assert.equal(await boxBalance(IN_BOX), 1000);
 
-  const res = await decide('rr-rb-1', { status: 'APPROVED', box: OUT_BOX });
+  const res = await decide('rr-rb-1', { status: 'APPROVED', box: OUT_BOX, force: true, forceReason: 'خزنة الصرف فاضية في الاختبار' });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
 
   const [[row]] = await pool.query("SELECT amount, amount_egp, payment_method, staff_id, disbursement_no, date FROM payments WHERE tenant_id=? AND amount<0", [T]);

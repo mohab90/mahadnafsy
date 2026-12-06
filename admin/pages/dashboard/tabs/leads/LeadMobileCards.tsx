@@ -1,6 +1,6 @@
 import { Eye, EyeOff, MessageCircle, Phone, Trash2, UserRound, Wallet } from 'lucide-react';
 import { cairoDay, cairoDateOnly } from '../../../../../shared/cairoDate';
-import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 import { leadSourceLabel } from '../../../../../shared/leadSourceLabel';
 import { LazySelect } from '../../../../components/LazySelect';
 import type { Bundle, LeadItem, LeadStatus } from '../../../../types';
@@ -73,7 +73,7 @@ export function LeadMobileCards(props: Props) {
                     {crmStatusLabels[row.status] || row.status}
                   </span>
                 </div>
-                <a href={`tel:${row.phone}`} dir="ltr" className="mt-1 inline-flex min-h-11 min-w-11 items-center gap-2 text-right font-mono text-base font-bold text-blue-700">
+                <a href={telHref(row.phone)} dir="ltr" className="mt-1 inline-flex min-h-11 min-w-11 items-center gap-2 text-right font-mono text-base font-bold text-blue-700">
                   <Phone size={16} />{phoneShown(row.phone)}
                 </a>
               </div>

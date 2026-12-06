@@ -186,7 +186,9 @@ router.post('/api/community/posts', requireAuth, communityPostLimiter, async (re
       [
         id, req.tenantId, title, p.tag || p.category || 'general', p.body.trim().slice(0, 5000),
         author, 'عضو',
-        subscriber.id, p.authorImage || p.imageUrl || null, JSON.stringify(p.tags || []),
+        // The author's picture is not taken from the request: any address was stored and shown to every visitor once the post was approved — a
+        // pixel that logs each reader (7 Dec 2026 review, S10). The page draws the author's initials when there is none.
+        subscriber.id, null, JSON.stringify(p.tags || []),
         0, 0, 0, new Date().toISOString(),
       ]
     );
@@ -290,6 +292,9 @@ router.post('/api/community/posts/:id/like', requireAuth, communityPostLimiter, 
   }
 });
 
+const COMMENTS_A_DAY = 20;
+const LINK_IN_TEXT = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|me|ly|link|xyz|info|eg)\b)/i;
+
 router.post('/api/community/posts/:id/comments', requireAuth, communityPostLimiter, async (req, res) => {
   try {
     const body = String(req.body?.body || '').trim().slice(0, 2000);
@@ -301,6 +306,12 @@ router.post('/api/community/posts/:id/comments', requireAuth, communityPostLimit
       [req.tenantId, req.params.id]
     );
     if (!post) return res.status(404).json({ error: 'Post not found' });
+    // A comment shows at once, so it carries no links and a member writes at most COMMENTS_A_DAY a day: spam had nothing in its way (S10).
+    if (LINK_IN_TEXT.test(body)) return res.status(400).json({ error: 'التعليق مايبقاش فيه روابط.', code: 'COMMENT_LINK' });
+    const [[today]] = await pool.query(
+      'SELECT COUNT(*) AS n FROM community_post_comments WHERE tenant_id=? AND subscriber_id=? AND created_at >= NOW() - INTERVAL 1 DAY',
+      [req.tenantId, subscriber.id]);
+    if (Number(today?.n || 0) >= COMMENTS_A_DAY) return res.status(429).json({ error: 'وصلت لحد التعليقات النهارده — كمّل بكرة.', code: 'COMMENT_DAILY_LIMIT' });
     const id = uuidv4();
     const author = String(subscriber.name || 'عضو').slice(0, 200);
     await pool.query(

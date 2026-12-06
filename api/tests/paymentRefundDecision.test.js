@@ -31,7 +31,8 @@ function tables({ pay = payment(), req = request(), refundedBefore = 0 } = {}) {
     return undefined;
   };
 }
-const approve = body => run(router, 'PUT', '/api/admin/finance/refunds/:id', { as: ACCOUNTS, params: { id: 'rf-1' }, body: { status: 'APPROVED', box: 'cash', ...body }, harness: h });
+const approve = body => run(router, 'PUT', '/api/admin/finance/refunds/:id', { as: ACCOUNTS, params: { id: 'rf-1' }, body: { status: 'APPROVED', box: 'cash', force: true, forceReason: 'خزنة الاختبار فاضية', ...body }, harness: h });
+// The test's boxes hold nothing, so approving pays out past the balance with a reason (7 Dec 2026 review, B4); the refusal itself is the last test here.
 test.beforeEach(() => { h.calls.length = 0; h.state.transactions.length = 0; h.state.staff = null; });
 
 // 24 Nov 2026, the owner: a refund names the box it is paid out of. The whole payment back is then its own negative row in THAT box (with its disbursement number,
@@ -94,4 +95,14 @@ test('a refund into a closed accounting period is refused and books nothing', as
   const res = await approve({});
   assert.equal(res.status, 409);
   assert.equal(statements(/INSERT INTO (payments|journal_entries)|UPDATE payments/).length, 0);
+});
+
+test('a refund bigger than the box holds is refused unless the accounts confirm it with a reason', async () => {
+  tables();
+  const refused = await approve({ force: undefined, forceReason: undefined });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.equal(refused.body.code, 'BOX_INSUFFICIENT');
+  assert.equal(statements(/INSERT INTO payments/).length, 0, 'nothing booked');
+  const noReason = await approve({ forceReason: '' });
+  assert.equal(noReason.body.code, 'BOX_OVERDRAW_REASON_REQUIRED');
 });
