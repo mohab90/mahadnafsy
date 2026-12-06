@@ -1,5 +1,5 @@
 import { Landmark } from 'lucide-react';
-import { Card, ChangeBadge, Stat, egp, num } from '../ManagementHubTab';
+import { Card, ChangeBadge, Stat, dueInstalments, egp, num } from '../ManagementHubTab';
 import type { Change } from './managementTypes';
 
 /**
@@ -40,8 +40,8 @@ export default function BranchDetailsCard({ board, loading, error, onOpen }: { b
 
               <p className="mb-1 text-[11px] font-bold text-gray-500">التحصيل</p>
               <div className="mb-3 grid grid-cols-2 gap-2">
-                <Stat label="أقساط مستحقة في الفترة" value={egp(department.collection.due.egp)} />
-                <Stat label="اتحصّل منها" value={department.collection.due.rate === null ? '—' : `${department.collection.due.rate}%`}
+                <Stat label="أقساط مستحقة في الفترة" value={dueInstalments(department.collection.due).value} hint={dueInstalments(department.collection.due).hint} />
+                <Stat label="اتحصّل منها" value={dueInstalments(department.collection.due).rate}
                   tone={department.collection.due.rate !== null && department.collection.due.rate < 50 ? 'text-red-600' : 'text-emerald-700'} />
                 <Stat label="متأخر دلوقتي" value={egp(department.collection.overdue.egp)} tone="text-red-600" />
                 <Stat label="عملاء متأخرين" value={num(department.collection.overdue.clients)} />

@@ -4,7 +4,7 @@ import { AlertTriangle, BarChart3, CalendarDays, Landmark, RefreshCw, Vault, Wal
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import {
-  Bars, Card, DEPARTMENT_OPTIONS, egp, Kpi, num, queryOf, RANGES, Stat, Trend, useSection,
+  Bars, Card, DEPARTMENT_OPTIONS, dueInstalments, egp, Kpi, num, queryOf, RANGES, Stat, Trend, useSection,
   type Collection, type Filters, type Money,
 } from '../ManagementHubTab';
 
@@ -118,7 +118,7 @@ export function FinancialSummaryPanel({ useSectionData = useSection }: { useSect
           action={<button type="button" onClick={() => go('/dashboard/financial/aging')} className="text-[11px] font-bold text-indigo-600 hover:underline">تقرير التقادم</button>}>
           {c && (
             <>
-              <div className="mb-3 grid grid-cols-2 gap-2"><Stat label="أقساط مستحقة في الفترة" value={egp(c.due.egp)} /><Stat label="اتحصّل منها" value={c.due.rate === null ? '—' : `${c.due.rate}%`} tone="text-emerald-700" /></div>
+              <div className="mb-3 grid grid-cols-2 gap-2"><Stat label="أقساط مستحقة في الفترة" value={dueInstalments(c.due).value} hint={dueInstalments(c.due).hint} /><Stat label="اتحصّل منها" value={dueInstalments(c.due).rate} tone="text-emerald-700" /></div>
               <Bars rows={c.aging.map(row => ({ label: row.label, value: row.egp }))} tone="bg-amber-500" />
             </>
           )}

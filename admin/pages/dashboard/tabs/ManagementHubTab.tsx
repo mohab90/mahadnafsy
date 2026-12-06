@@ -170,9 +170,17 @@ export function Bars({ rows, tone = 'bg-indigo-500', format = egp }: { rows: { l
   );
 }
 
-export const Stat = ({ label, value, tone = 'text-gray-900' }: { label: string; value: string; tone?: string }) => (
-  <div className="rounded-xl bg-gray-50 p-2.5"><p className="text-[10px] font-bold text-gray-500">{label}</p><p className={`text-base font-extrabold ${tone}`}>{value}</p></div>
+export const Stat = ({ label, value, tone = 'text-gray-900', hint }: { label: string; value: string; tone?: string; hint?: string }) => (
+  <div className="rounded-xl bg-gray-50 p-2.5" title={hint}><p className="text-[10px] font-bold text-gray-500">{label}</p><p className={`text-base font-extrabold ${tone}`}>{value}</p>{hint && <p className="mt-0.5 text-[10px] leading-tight text-gray-400">{hint}</p>}</div>
 );
+
+/**
+ * «أقساط مستحقة في الفترة»: almost nobody has an instalment plan (one on production, 6 Dec 2026), so the tile said «0 ج» beside millions late and read as nothing due.
+ * With no instalment due in the period it says so, and where the collection is followed instead (L9).
+ */
+export const dueInstalments = (due: { count: number; egp: number; rate: number | null }) => due.count > 0
+  ? { value: egp(due.egp), rate: due.rate === null ? '—' : `${due.rate}%`, hint: undefined }
+  : { value: '—', rate: '—', hint: 'مفيش أقساط بمواعيد في الفترة — التحصيل بيتتابع من «متأخر دلوقتي» (من آخر دفعة)' };
 
 export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyFn }) {
   const navigate = useNavigate();
@@ -263,8 +271,8 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
           <div className="grid gap-4 lg:grid-cols-3">
             <div className="space-y-2">
               <div className="grid grid-cols-2 gap-2">
-                <Stat label="أقساط مستحقة في الفترة" value={egp(c.due.egp)} />
-                <Stat label="اتحصّل منها" value={c.due.rate === null ? '—' : `${c.due.rate}%`} tone={c.due.rate !== null && c.due.rate < 50 ? 'text-red-600' : 'text-emerald-700'} />
+                <Stat label="أقساط مستحقة في الفترة" value={dueInstalments(c.due).value} hint={dueInstalments(c.due).hint} />
+                <Stat label="اتحصّل منها" value={dueInstalments(c.due).rate} tone={c.due.rate !== null && c.due.rate < 50 ? 'text-red-600' : 'text-emerald-700'} />
                 <Stat label="متأخر دلوقتي" value={egp(c.overdue.egp)} tone="text-red-600" />
                 <Stat label="عملاء متأخرين" value={num(c.overdue.clients)} />
               </div>
