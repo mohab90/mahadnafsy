@@ -106,5 +106,5 @@ test('no route file starts a timer when it is required; the jobs process starts 
     assert.ok(!/^setInterval\(/m.test(source), `${rel} starts a timer at the top of the file again`);
   }
   const jobs = fs.readFileSync(path.join(__dirname, '..', 'lib', 'routeJobs.js'), 'utf8');
-  assert.ok(jobs.includes("require('../routes/gsheets').startSheetsAutoSync();") && jobs.includes("require('../routes/analytics/financial').startRecurringExpenses();"));
+  assert.ok(jobs.includes("require('./sheetsAutoSync').startSheetsAutoSync();") && jobs.includes("require('./recurringExpenseRun').startRecurringExpenses();"), 'the timers live in lib (A1)');
 });

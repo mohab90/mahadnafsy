@@ -42,8 +42,9 @@ async function slaSweep() {
         if (assignee?.id) {
           try {
             const [[mgr]] = await pool.query('SELECT phone FROM staff WHERE id=? AND tenant_id=? LIMIT 1', [assignee.id, t.tenant_id]);
-            const notifyWhatsApp = (phone, message) => require('./whatsapp').sendWhatsApp(phone, message, { tenantId: t.tenant_id, category: 'staff_alert' });
-            if (mgr?.phone) notifyWhatsApp(mgr.phone, `⚠️ تذكرة دعم تجاوزت زمن الاستجابة وتم تصعيدها إليك: ${t.subject || ''}`).catch(() => {});
+            // Queued like the other timers' messages (retried, paced, once per ticket), not sent from the loop.
+            if (mgr?.phone) require('./adminShared').queueReminderWhatsApp({ tenantId: t.tenant_id, phone: mgr.phone, category: 'staff_alert',
+              message: `⚠️ تذكرة دعم تجاوزت زمن الاستجابة وتم تصعيدها إليك: ${t.subject || ''}`, dedupeKey: `ticket-sla-escalated:${t.id}` });
           } catch { /* whatsapp best-effort */ }
         }
       }
