@@ -77,7 +77,14 @@ test('marking the same lecture twice is still refused', async () => {
   assert.equal((await mark()).statusCode, 409);
 });
 
+// The rule itself, run (6 Dec 2026, A8) — the rounds list, the sales' booking list and the attendance report all read it.
 test('a round past its start date reads as running, not «جديدة»', () => {
+  const { roundStatus } = router;
+  assert.equal(roundStatus({ status: 'NEW', start_date: '2026-11-01' }, '2026-12-06'), 'active', 'four weeks in');
+  assert.equal(roundStatus({ status: 'NEW', start_date: '2026-12-06' }, '2026-12-06'), 'active', 'from its first day');
+  assert.equal(roundStatus({ status: 'NEW', start_date: '2026-12-20' }, '2026-12-06'), 'new', 'not begun');
+  assert.equal(roundStatus({ status: 'FINISHED', start_date: '2026-01-01' }, '2026-12-06'), 'finished', 'a finished round stays finished');
+  assert.equal(roundStatus({ status: null, start_date: null }, '2026-12-06'), 'new');
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../routes/daqqi-rounds.js'), 'utf8');
-  assert.match(source, /status: \(r\.status === 'NEW' && ymd\(r\.start_date\) <= cairoToday\(\) \? 'ACTIVE' : \(r\.status \|\| 'NEW'\)\)\.toLowerCase\(\),/);
+  assert.equal((source.match(/status: roundStatus\(r\)/g) || []).length, 3, 'the three lists read the one rule');
 });
