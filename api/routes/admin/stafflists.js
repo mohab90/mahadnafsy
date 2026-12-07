@@ -709,7 +709,8 @@ async function staffClientsPage(req, sc) {
  * below asks view_subscribers, which they do not hold. The id, the code, the name and the branch, found by what is typed, in the caller's own finance scope — nothing
  * else of the client, and no list to page through.
  */
-router.get('/api/staff/client-picker', requireAuth, requireAdminOrStaff, requireAnyPermission('approve_refunds', 'manage_payments'), async (req, res) => {
+// manage_inbox too (7 Dec 2026, live test «مفيش اختيار عميل في الفورم»): customer service ties a ticket taken by phone to the client it picks here.
+router.get('/api/staff/client-picker', requireAuth, requireAdminOrStaff, requireAnyPermission('approve_refunds', 'manage_payments', 'manage_inbox'), async (req, res) => {
   try {
     const id = String(req.query.id || '').trim().slice(0, 64);
     const term = String(req.query.q || '').trim().slice(0, 100);

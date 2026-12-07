@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Modal } from '../../../../shared/ui/Modal';
 import { UserMinus, Plus, X, Check, RefreshCw } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
+import { roleLabel } from '../../../constants/permissions';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -102,7 +103,7 @@ export default function OffboardingTab({ notify }: { notify: NotifyFn }) {
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
                   <span className="font-bold text-gray-900">{o.staff_name || o.staff_id}</span>
-                  <span className="text-xs text-gray-400 mr-2">{o.staff_role || ''}</span>
+                  <span className="text-xs text-gray-400 mr-2">{o.staff_role ? roleLabel(o.staff_role) : ''}</span>
                   <span className={`text-[11px] px-2 py-0.5 rounded-full mr-2 ${STATUS_COLOR[o.status]}`}>{STATUS_LABEL[o.status]}</span>
                 </div>
                 <div className="text-xs text-gray-500">
@@ -168,7 +169,7 @@ export default function OffboardingTab({ notify }: { notify: NotifyFn }) {
                 <select value={form.staff_id} onChange={e => setForm(f => ({ ...f, staff_id: e.target.value }))}
                   className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
                   <option value="">— اختر —</option>
-                  {staff.map(s => <option key={s.id} value={s.id}>{s.name}{s.role ? ` (${s.role})` : ''}</option>)}
+                  {staff.map(s => <option key={s.id} value={s.id}>{s.name}{s.role ? ` (${roleLabel(s.role)})` : ''}</option>)}
                 </select>
               </div>
               <div>
