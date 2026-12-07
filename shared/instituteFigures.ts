@@ -26,7 +26,8 @@ const OLD_KEYS: Record<'graduates' | 'years' | 'countries' | 'programs' | 'exper
   programs: ['home.stats.programs', 'about.stats.programs', 'joinus.stats.programs'],
   experts: ['home.stats.experts'],
 };
-const DEFAULTS = { graduates: 35000, years: 12, countries: 15, programs: 50, experts: 20, rating: '4.9' };
+// The owner's figures of 7 Dec 2026: 12 years, more than 25,000 graduates, more than 20 lecturers.
+const DEFAULTS = { graduates: 25000, years: 12, countries: 15, programs: 50, experts: 20, rating: '4.9' };
 
 /** «35K», «+35,000», «35 ألف», «٣٥٠٠٠» → 35000; nothing readable → NaN. */
 export function figureNumber(value: unknown): number {

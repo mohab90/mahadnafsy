@@ -8,12 +8,17 @@
 // Run on the server from /var/www/mahad-api:
 //   node tools/institute-figures-one-source.cjs            dry run: what would change, writes nothing
 //   node tools/institute-figures-one-source.cjs --apply    saves the old content to a JSON file first, then writes
+//   ... --set=institute.graduates=25000 --set=institute.years=12    a figure the owner gave (7 Dec 2026: 12 years, 25,000+ graduates, 20+ lecturers)
 require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
 const { pool } = require('../lib/db');
 
 const APPLY = process.argv.includes('--apply');
+// --set institute.graduates=25000 (repeatable): a figure the owner gave, written over what the old keys said. Only the five institute.* figures.
+const FIGURE_KEYS = ['institute.graduates', 'institute.years', 'institute.countries', 'institute.programs', 'institute.experts'];
+const SET = process.argv.filter(arg => arg.startsWith('--set=')).map(arg => arg.slice(6).split('='))
+  .filter(([key, value]) => FIGURE_KEYS.includes(key) && /^\d+$/.test(value || ''));
 const OLD = {
   'institute.graduates': ['home.stats.graduates', 'home.hero.trustCount', 'about.stats.graduates', 'joinus.stats.students'],
   'institute.years': ['about.stats.years'],
@@ -39,8 +44,14 @@ function plan(content) {
     next[key] = String(Math.max(...values));
     changes.push(`${key}: (فاضي) → ${next[key]}`);
   }
+  // The figure the texts were written with, before any --set.
   const graduates = figureNumber(next['institute.graduates']);
   const years = figureNumber(next['institute.years']);
+  for (const [key, value] of SET) {
+    if (String(next[key] ?? '') === value) continue;
+    changes.push(`${key}: ${next[key] ?? '(فاضي)'} → ${value}`);
+    next[key] = value;
+  }
   for (const key of TEXTS) {
     const before = String(content[key] || '');
     if (!before) continue;
