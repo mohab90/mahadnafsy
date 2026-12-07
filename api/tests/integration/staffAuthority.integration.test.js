@@ -42,9 +42,9 @@ before(async () => {
   let n = 0;
   for (const role of ROLES) {
     n += 1;
-    await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES (?, ?, ?, ?, ?, ?, 1, '2024-01-01')", [`st-au-${role}`, T, role, emailOf(role), `101234050${n}`, role.toUpperCase()]);
+    await pool.query("INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, '2024-01-01')", [`st-au-${role}`, T, `u-${emailOf(role)}`, role, emailOf(role), `101234050${n}`, role.toUpperCase()]);
   }
-  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES ('st-au-off', ?, 'off', 'off-au@example.test', '1012340509', 'ADMIN', 0, '2024-01-01')", [T]);
+  await pool.query("INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at) VALUES ('st-au-off', ?, 'u-off-au@example.test', 'off', 'off-au@example.test', '1012340509', 'ADMIN', 0, '2024-01-01')", [T]);
 });
 after(async () => {
   if (!ENABLED) return;

@@ -36,11 +36,11 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
-       ('sr-admin', ?, 'مدير', ?, '01033330001', 'ADMIN', 1, '2025-01-01', '[]'),
-       ('sr-lim', ?, 'محدود', ?, '01033330002', 'OTHER', 1, '2025-01-01', ?),
-       ('sr-s1', ?, 'مندوب ١', 'sr-s1@x.t', '01033330003', 'SALES', 1, '2025-01-01', '[]'),
-       ('sr-s2', ?, 'مندوب ٢', 'sr-s2@x.t', '01033330004', 'SALES', 1, '2025-01-01', '[]')`,
+    `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
+       ('sr-admin', ?, 'sr-admin', 'مدير', ?, '01033330001', 'ADMIN', 1, '2025-01-01', '[]'),
+       ('sr-lim', ?, 'sr-lim', 'محدود', ?, '01033330002', 'OTHER', 1, '2025-01-01', ?),
+       ('sr-s1', ?, NULL, 'مندوب ١', 'sr-s1@x.t', '01033330003', 'SALES', 1, '2025-01-01', '[]'),
+       ('sr-s2', ?, NULL, 'مندوب ٢', 'sr-s2@x.t', '01033330004', 'SALES', 1, '2025-01-01', '[]')`,
     [T, accounts.admin.email, T, accounts.limited.email, JSON.stringify(['view_leads']), T, T]);
   await pool.query("INSERT INTO subscribers (id, tenant_id, name, is_active, client_code) VALUES ('sr-sub', ?, 'عميل', 1, 'SR1')", [T]);
   const pay = (id, staff, amount, currency, egp, date, status = 'paid', deleted = false) => pool.query(
