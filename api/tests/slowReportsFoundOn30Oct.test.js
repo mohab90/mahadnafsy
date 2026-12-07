@@ -36,7 +36,7 @@ test('a Tagamoa tab loads what the Dokki screen it draws loads, not every list',
     assert.notEqual(listsForTab(tagamoa), SITE_LISTS, `${tagamoa} still loads every list`);
   }
   // A real screen nobody has listed still gets everything; a key that is no screen gets nothing (29 Nov 2026).
-  assert.equal(listsForTab('analytics'), SITE_LISTS);
+  assert.equal(listsForTab('site_design'), SITE_LISTS);
   assert.deepEqual([...listsForTab('a_screen_nobody_listed')], []);
 });
 

@@ -93,7 +93,7 @@ function DaqqiStatsWithAttendance({ notify }: { notify: NotifyFn }) {
     <div className="space-y-6">
       <DokkiWeeklyPanel branch={physicalBranch.key} canSwitch={isAdmin || ['daqqi_manager', 'tagamoa_manager', 'manager'].includes(String(currentStaff?.role || '').toLowerCase())} notify={notify} />
       <TeamReportPanel team={physicalBranch.filter} notify={notify} />
-      <AnalyticsTab notify={notify} />
+      {/* The company-wide analytics are the owner's «التحليلات» screen, not the branch's: here they mixed the whole institute's figures into Dokki's (live test, 7 Dec 2026). */}
       <DaqqiAttendanceTab notify={(message, type) => notify(type || 'info', message)} />
     </div>
   );
@@ -118,6 +118,8 @@ const notifyTabs: NotifyTabEntry[] = [
   { key: 'cx_team', Component: CxReportPage, spinner: 'primary' },
   { key: 'daqqi_accounting', Component: FinancialBranchTab, branchFilter: 'daqqi', spinner: 'emerald' },
   { key: 'daqqi_stats', Component: DaqqiStatsWithAttendance, spinner: 'blue' },
+  // The institute's analytics, the administration's own (view_reports); they sat inside Dokki's statistics until 7 Dec 2026.
+  { key: 'analytics', Component: AnalyticsTab, spinner: 'blue' },
   { key: 'daqqi_reports', Component: DokkiTeamAndReportsTab, spinner: 'blue' },
   { key: 'financial_reports', Component: FinancialReportsHub, spinner: 'amber' },
   { key: 'recurring_expenses', Component: RecurringExpensesTab, spinner: 'primary' },

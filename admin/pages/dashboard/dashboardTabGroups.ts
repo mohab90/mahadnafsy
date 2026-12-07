@@ -46,6 +46,7 @@ export const contentHubRouteTabs = new Set<string>([
   'branch_hr',
   'daqqi_accounting',
   'daqqi_stats',
+  'analytics',
   'daqqi_reports',
   'financial_reports',
   'recurring_expenses',
