@@ -27,6 +27,13 @@ const paymentItem = (payment: PaymentHistoryEntry) =>
 
 const NO_CLIENTS: SubscriberItem[] = [];
 
+// 7 Dec 2026, the owner: «طلب الاسترداد لفلوس كورس ولا شهاده ولا استشارة ولا اخري لازم يتحدد ويكون بناءا علي حجزة». The kind is picked first; a course
+// refund rests on one of the client's courses, the others on the payment the client made for them (the server checks the same: routes/admin-utils.js).
+export type RefundType = 'COURSE' | 'CERTIFICATE' | 'CONSULTATION' | 'OTHER';
+export const REFUND_TYPE_LABELS: Record<RefundType, string> = { COURSE: 'كورس', CERTIFICATE: 'شهادة', CONSULTATION: 'استشارة', OTHER: 'أخرى (كتاب، كارنيه، غيره)' };
+export const refundTypeOfPayment = (paymentType?: string): RefundType =>
+  ({ certificate: 'CERTIFICATE', consultation: 'CONSULTATION', book: 'OTHER', carneh: 'OTHER', other: 'OTHER' } as Record<string, RefundType>)[String(paymentType || '').toLowerCase()] || 'COURSE';
+
 export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, fill, subscriber: presetSubscriber, item: presetItem, itemTitle: presetTitle }: {
   onClose: () => void;
   onCreated: () => void;
@@ -60,6 +67,8 @@ export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, fi
   const [branch, setBranch] = useState<'DAQQI' | 'ONLINE' | ''>('');
   const [search, setSearch] = useState('');
   const [subscriberId, setSubscriberId] = useState(presetSubscriber?.id || '');
+  const [refundType, setRefundType] = useState<RefundType | ''>(presetItem ? 'COURSE' : '');
+  const forCourse = refundType === 'COURSE';
   const [courseItem, setCourseItem] = useState(presetItem || '');
   const [paymentId, setPaymentId] = useState('');
   const [amount, setAmount] = useState('');
@@ -115,15 +124,18 @@ export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, fi
   ])];
   const payments = (subscriber?.paymentHistory || [])
     .filter(isRefundable)
-    .filter(payment => !courseItem || paymentItem(payment) === courseItem);
+    .filter(payment => !!refundType && refundTypeOfPayment(payment.paymentType) === refundType)
+    .filter(payment => !forCourse || !courseItem || paymentItem(payment) === courseItem);
   const payment = payments.find(item => item.id === paymentId) || null;
   const currency = payment?.currency || (subscriber ? clientCurrency(subscriber) : 'EGP');
   const value = Number(amount);
   const overPayment = !!payment && value - Number(payment.amount) > 0.01;
-  const ready = !!subscriber && (!!payment || (!!courseItem && !!box)) && value > 0 && !overPayment && !!reason.trim();
+  const ready = !!subscriber && !!refundType && (!!payment || (forCourse && !!courseItem && !!box)) && value > 0 && !overPayment && !!reason.trim();
 
   const submit = async () => {
     if (!subscriber) return notify('error', 'اختر العميل.');
+    if (!refundType) return notify('error', 'اختار الاسترداد لفلوس إيه.');
+    if (!forCourse && !payment) return notify('error', 'اختار الدفعة اللي العميل دفعها.');
     if (!payment && !courseItem) return notify('error', 'اختار الكورس أو الدفعة اللي الاسترداد ليها.');
     if (!payment && !box) return notify('error', 'اختار الخزنة اللي الفلوس هتخرج منها.');
     if (!(value > 0)) return notify('error', 'اكتب مبلغ الاسترداد.');
@@ -134,7 +146,8 @@ export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, fi
       await mysqlAdmin.createRefundByAdmin({
         subscriber_id: subscriber.id,
         payment_id: payment?.id || null,
-        course_item: courseItem || null,
+        course_item: forCourse ? courseItem || null : null,
+        refund_type: refundType,
         amount: value,
         currency,
         reason: reason.trim(),
@@ -204,18 +217,34 @@ export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, fi
           )}
 
           {subscriber && (
+            <div>
+              <label className="text-xs text-gray-600 font-bold mb-1 block">الاسترداد لفلوس إيه <span className="text-red-500">*</span></label>
+              <div className="grid grid-cols-2 gap-2">
+                {(Object.keys(REFUND_TYPE_LABELS) as RefundType[]).map(key => (
+                  <button key={key} type="button" disabled={!!presetItem && key !== 'COURSE'}
+                    onClick={() => { setRefundType(key); setPaymentId(''); if (key !== 'COURSE') setCourseItem(''); }}
+                    className={`py-2 rounded-xl text-xs font-bold border transition disabled:opacity-40 ${
+                      refundType === key ? 'bg-rose-600 text-white border-rose-600' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+                    {REFUND_TYPE_LABELS[key]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {subscriber && refundType && (
             <>
-              <div>
+              {forCourse && <div>
                 <label className="text-xs text-gray-600 font-bold mb-1 block">الكورس اللي الاسترداد ليه</label>
                 <select value={courseItem} disabled={!!presetItem}
                   onChange={event => { setCourseItem(event.target.value); setPaymentId(''); }} className={`${field} disabled:bg-gray-50`}>
                   <option value="">{items.length ? 'اختار الكورس...' : 'العميل مش مشترك في كورسات'}</option>
                   {items.map(key => <option key={key} value={key}>{key.startsWith('bundle:') ? '📌 ' : ''}{titleOf(key)}</option>)}
                 </select>
-              </div>
+              </div>}
 
               <div>
-                <label className="text-xs text-gray-600 font-bold mb-1 block">من دفعة (اختياري)</label>
+                <label className="text-xs text-gray-600 font-bold mb-1 block">{forCourse ? 'من دفعة (اختياري)' : <>الدفعة اللي العميل دفعها <span className="text-red-500">*</span></>}</label>
                 <select value={paymentId} className={field}
                   onChange={event => {
                     setPaymentId(event.target.value);
@@ -225,17 +254,18 @@ export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, fi
                       if (!courseItem && paymentItem(picked)) setCourseItem(paymentItem(picked));
                     }
                   }}>
-                  <option value="">بدون دفعة مسجّلة</option>
+                  <option value="">{forCourse ? 'بدون دفعة مسجّلة' : payments.length ? 'اختار الدفعة...' : `مفيش دفعات ${REFUND_TYPE_LABELS[refundType]} للعميل ده`}</option>
                   {payments.map(item => (
                     <option key={item.id} value={item.id}>
+                      {item.itemTitle ? `${item.itemTitle} — ` : ''}
                       {Number(item.amount).toLocaleString('ar-EG-u-nu-latn')} {item.currency || 'EGP'} — {cairoDay(item.at)}
                       {item.paymentMethod ? ` — ${item.paymentMethod}` : ''}
                     </option>
                   ))}
                 </select>
-                <p className="text-[10px] text-gray-400 mt-1 leading-5">
+                {forCourse && <p className="text-[10px] text-gray-400 mt-1 leading-5">
                   من غير دفعة الاسترداد بيتسجل على الكورس وبيتخصم من الخزنة اللي هتختارها تحت — للعملاء اللي دفعاتهم مش متسجلة.
-                </p>
+                </p>}
               </div>
 
               <div>
@@ -250,7 +280,7 @@ export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, fi
             </>
           )}
 
-          {payment || !subscriber ? (
+          {payment || !subscriber || !forCourse ? (
             <div>
               <label className="text-xs text-gray-600 font-bold mb-1 block">وسيلة الاسترداد</label>
               <select value={method} onChange={event => setMethod(event.target.value)} className={field}>

@@ -16,7 +16,7 @@ import { promptDialog } from '../../../../../shared/ui/promptDialog';
 import { cairoDateTime } from '../../../../../shared/cairoDate';
 import { ClientContactDialog } from '../../../unified-client/ClientContactLog';
 import { branchLabels, normBranchKey } from '../../../unified-client/constants';
-import { normalizeStatus, num, money, day, branchName, ownerOf, type RefundRow } from './refunds/refundModel';
+import { normalizeStatus, num, money, day, branchName, ownerOf, refundFor, type RefundRow } from './refunds/refundModel';
 import { useRefundRequests } from './refunds/useRefundRequests';
 import { useRememberedState } from '../../../../lib/rememberedState';
 import { isAdministration, mayFileRefund } from '../../../../lib/administration';
@@ -235,7 +235,7 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
                   {statusBlock(row)}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gray-50 px-2.5 py-1.5">
-                  <span className="font-bold text-indigo-700">{row.course_title || 'مش مربوط بكورس'}</span>
+                  <span className="font-bold text-indigo-700">{refundFor(row)}</span>
                   <span className="font-extrabold text-amber-700">{money(row.amount, row.currency)}</span>
                 </div>
                 <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-gray-500">
@@ -276,7 +276,7 @@ export default function FinancialRefundsPanel({ notify, branch }: { notify: Noti
                       <div className="text-[10px] text-gray-400">{[row.client_code, branchName(row.subscriber_branch)].filter(s => s && s !== '—').join(' · ')}</div>
                     </td>
                     <td className={`${td} min-w-[150px]`}>
-                      <div className="font-bold text-indigo-700">{row.course_title || 'مش مربوط بكورس'}</div>
+                      <div className="font-bold text-indigo-700">{refundFor(row)}</div>
                       <div className="text-gray-600">
                         دفع <b className="text-gray-800">{num(row.paid_total).toLocaleString('ar-EG-u-nu-latn')}</b>
                         {num(row.course_total) > 0 && <span className="text-gray-400"> من {num(row.course_total).toLocaleString('ar-EG-u-nu-latn')}</span>}

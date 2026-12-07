@@ -623,12 +623,23 @@ router.post('/api/me/refund-request', requireAuth, async (req, res) => {
 // A2 (6 Dec 2026): opening a refund is a function of the request that says what to answer, { status, body }, so a ticket turned into a
 // refund calls it directly with no stand-in response object; the route below is the only place that writes to the response.
 const answer = (status, body) => ({ status, body });
+// 7 Dec 2026, the owner: a refund is for a course, a certificate, a consultation or something else, and it rests on what the client booked. The kind a payment
+// was taken as (payments.payment_type) is the kind of refund it gives back.
+const REFUND_TYPES = ['COURSE', 'CERTIFICATE', 'CONSULTATION', 'OTHER'];
+const refundTypeOfPayment = paymentType => ({ CERTIFICATE: 'CERTIFICATE', CONSULTATION: 'CONSULTATION', BOOK: 'OTHER', CARNEH: 'OTHER', OTHER: 'OTHER' })[String(paymentType || '').toUpperCase()] || 'COURSE';
 async function openRefund(req) {
   try {
     const { subscriber_id, payment_id, amount, currency = 'EGP', reason, refund_method, course_item } = req.body;
+    const askedType = String(req.body.refund_type || '').trim().toUpperCase();
     const requestedAmount = Number(amount);
     if (!subscriber_id || !reason || !Number.isFinite(requestedAmount) || requestedAmount <= 0) {
       return answer(400, { error: 'subscriber_id, reason and a positive amount are required' });
+    }
+    if (askedType && !REFUND_TYPES.includes(askedType)) {
+      return answer(400, { error: 'نوع الاسترداد لازم يكون كورس أو شهادة أو استشارة أو أخرى' });
+    }
+    if (!payment_id && askedType && askedType !== 'COURSE') {
+      return answer(400, { error: 'استرداد الشهادة أو الاستشارة أو غيرهم بيتعمل من الدفعة اللي العميل دفعها: اختارها' });
     }
     if (!payment_id && !course_item) {
       return answer(400, { error: 'اختار الدفعة أو الكورس اللي الاسترداد ليه' });
@@ -647,13 +658,16 @@ async function openRefund(req) {
     let payment = null;
     if (payment_id) {
       [[payment]] = await pool.query(
-        `SELECT id, subscriber_id, amount, currency, payment_method, source, course_id, bundle_id
+        `SELECT id, subscriber_id, amount, currency, payment_method, source, course_id, bundle_id, payment_type
            FROM payments
           WHERE id=? AND subscriber_id=? AND tenant_id=? AND status='paid' AND deleted_at IS NULL
           LIMIT 1`,
         [payment_id, subscriber_id, tenantId]
       );
       if (!payment) return answer(404, { error: 'Eligible payment not found' });
+      if (askedType && askedType !== refundTypeOfPayment(payment.payment_type)) {
+        return answer(400, { error: 'الدفعة دي مش من نوع الاسترداد اللي اخترته: اختار دفعة من نفس النوع' });
+      }
       // Same rule as the customer's own request above and as the approval: up to what is still on the payment, not exactly it (lib/refunds.js refundRoom).
       const { refusal } = await refundRoom(pool, tenantId, payment, requestedAmount);
       if (refusal) return answer(409, { error: refusal });
@@ -681,6 +695,8 @@ async function openRefund(req) {
         return answer(400, { error: 'اختار الخزنة اللي الفلوس هتخرج منها' });
       }
       const balance = balanceFor(await itemBalances(pool, { tenantId, subscriberId: subscriber_id }), item);
+      // Only a course the client booked (enrolled, paid for, or paid before the system): a refund rests on the booking.
+      if (!balance) return answer(400, { error: 'الكورس ده مش من حجوزات العميل: اختار كورس محجوز له' });
       const paidForItem = (Number(balance?.paid) || 0) + (Number(balance?.priorPaid) || 0);
       if (paidForItem > 0 && requestedAmount - paidForItem > 0.01) {
         return answer(409, { error: `مبلغ الاسترداد أكبر من المدفوع للكورس ده (${paidForItem})` });
@@ -710,9 +726,9 @@ async function openRefund(req) {
     const id = uuidv4();
     await pool.query(
       // created_by: whoever opens it does not approve it (lib/hrLimits.js actorIdOf; finance/refunds.js).
-      'INSERT INTO refund_requests (id, tenant_id, branch_id, subscriber_id, payment_id, amount, currency, reason, refund_method, status, course_item, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO refund_requests (id, tenant_id, branch_id, subscriber_id, payment_id, amount, currency, reason, refund_method, status, course_item, refund_type, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [id, tenantId, subInTenant.branch_id || null, subscriber_id, payment_id || null, requestedAmount, refundCurrency,
-        String(reason).substring(0, 1000), refund_method || null, 'PENDING', item, require('../lib/hrLimits').actorIdOf(req)]
+        String(reason).substring(0, 1000), refund_method || null, 'PENDING', item, payment ? refundTypeOfPayment(payment.payment_type) : 'COURSE', require('../lib/hrLimits').actorIdOf(req)]
     );
     await pool.query(
       'INSERT INTO activity_logs (id, tenant_id, action, entity, entity_id, label, actor) VALUES (?,?,?,?,?,?,?)',
@@ -745,7 +761,7 @@ router.get('/api/admin/refund-requests', requireAuth, requireAdminOrStaff, requi
     let sql = `
       SELECT r.id, r.tenant_id, r.branch_id, r.subscriber_id, r.payment_id, r.amount, r.currency, r.reason, r.status, r.admin_note,
              r.refund_method, r.created_at, r.resolved_at, r.resolved_by, r.refunded_amount, r.decision_note, r.escalated_at, r.escalated_by,
-             r.blamed_staff_id, r.blame_note, r.deleted_at, r.refunded_at, r.course_item, r.ticket_id, r.ticket_code,
+             r.blamed_staff_id, r.blame_note, r.deleted_at, r.refunded_at, r.course_item, r.refund_type, r.ticket_id, r.ticket_code,
              (r.ticket_history IS NOT NULL) AS has_ticket_history,
              s.name AS subscriber_name, s.email AS subscriber_email, s.phone AS subscriber_phone,
              p.payment_type, p.payment_method, p.date AS payment_date

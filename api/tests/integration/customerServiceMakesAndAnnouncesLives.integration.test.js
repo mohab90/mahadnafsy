@@ -22,6 +22,9 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await ensureTenant(pool, T);
   await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active, created_at) VALUES ('sub-csl-1', ?, 'عميلة', '1019700041', 'sub-csl-1@example.test', 'ONLINE_EGYPT', 'branch-online-egypt', 1, UTC_TIMESTAMP())", [T]);
+  // A refund rests on a booking (7 Dec 2026).
+  await pool.query("INSERT IGNORE INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('course-csl-1', ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 1000)", [T]);
+  await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, status, access_type, enrolled_at) VALUES ('en-csl-1', ?, 'sub-csl-1', 'course-csl-1', 'active', 'full', NOW())", [T]);
   app = await startApp(pool);
   support = await signInStaff(pool, app, { tenantId: T, id: 'st-csl-support', role: 'SUPPORT', name: 'خدمة العملاء' });
 });

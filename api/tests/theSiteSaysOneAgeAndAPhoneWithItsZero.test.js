@@ -7,9 +7,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { read } = require('./support/repo');
 
-test('the About page has one age, worked out from the founding year', () => {
+// Since 7 Dec 2026 the age is the institute's one figure (shared/instituteFigures.ts: institute.years; the founding year is worked out from it).
+test('the About page has one age, the institute\'s one figure', () => {
   const page = read('client/pages/AboutUs.tsx');
-  assert.match(page, /const YEARS_SINCE_FOUNDING = new Date\(\)\.getFullYear\(\) - FOUNDED;/);
+  assert.ok(page.includes('const figures = instituteFigures(content);'));
+  assert.ok(page.includes('${figures.years} عاماً'));
   assert.doesNotMatch(page, />13\+</);
   assert.doesNotMatch(page, /'15 عاماً'/);
 });

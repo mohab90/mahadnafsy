@@ -5579,7 +5579,7 @@
    {
     "file": "admin/pages/dashboard/tabs/financial/AddRefundModal.tsx",
     "must": {
-     "source": "<option value=\"\">بدون دفعة مسجّلة<\\/option>",
+     "source": "\\{forCourse \\? 'بدون دفعة مسجّلة'",
      "flags": ""
     }
    },
@@ -5593,7 +5593,7 @@
    {
     "file": "admin/pages/dashboard/tabs/financial/AddRefundModal.tsx",
     "must": {
-     "source": "course_item: courseItem \\|\\| null",
+     "source": "course_item: forCourse \\? courseItem \\|\\| null : null",
      "flags": ""
     }
    },
@@ -20184,7 +20184,7 @@
    {
     "file": "admin/pages/dashboard/tabs/financial/FinancialRefundsPanel.tsx",
     "must": {
-     "source": "row\\.course_title \\|\\| 'مش مربوط بكورس'",
+     "source": "\\{refundFor\\(row\\)\\}",
      "flags": ""
     }
    },

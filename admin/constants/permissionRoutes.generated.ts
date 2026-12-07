@@ -90,7 +90,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_instructors": {
     "read": 0,
-    "write": 3
+    "write": 4
   },
   "manage_join_us": {
     "read": 0,

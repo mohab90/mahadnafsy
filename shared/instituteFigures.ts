@@ -43,7 +43,7 @@ function read(content: Content, name: keyof typeof OLD_KEYS): number {
   return old.length ? Math.max(...old) : DEFAULTS[name];
 }
 
-const latin = (value: number) => value.toLocaleString('en-US');
+const latin = (value: number) => value.toLocaleString('ar-EG-u-nu-latn');
 
 export function instituteFigures(content: Content, now: Date = new Date()): InstituteFigures {
   const graduates = read(content, 'graduates');

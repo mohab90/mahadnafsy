@@ -27,6 +27,12 @@ before(async () => {
   await pool.query(
     `INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, payment_type, payment_method, status, date, branch, branch_id)
      VALUES ('pay-csr-1', ?, 'sub-csr-1', 1000, 'EGP', 'OTHER', 'كاش', 'paid', CURDATE(), 'ONLINE_EGYPT', 'branch-online-egypt')`, [T]);
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, payment_type, payment_method, status, date, branch, branch_id)
+     VALUES ('pay-csr-cert', ?, 'sub-csr-1', 600, 'EGP', 'CERTIFICATE', 'كاش', 'paid', CURDATE(), 'ONLINE_EGYPT', 'branch-online-egypt')`, [T]);
+  // An old booking with no payment behind it: a refund rests on the booking (7 Dec 2026).
+  await pool.query("INSERT IGNORE INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('course-csr-old', ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 1000)", [T]);
+  await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, status, access_type, enrolled_at) VALUES ('en-csr-old', ?, 'sub-csr-1', 'course-csr-old', 'active', 'full', NOW())", [T]);
   app = await startApp(pool);
   support = await signInStaff(pool, app, { tenantId: T, id: 'st-csr-support', role: 'SUPPORT', name: 'خدمة العملاء' });
   accountant = await signInStaff(pool, app, { tenantId: T, id: 'st-csr-acc', role: 'ACCOUNTANT', name: 'المحاسب' });
@@ -66,6 +72,32 @@ test('a refund with no payment is recorded against the course, with its amount a
     session: support, body: { subscriber_id: 'sub-csr-1', amount: 100, currency: 'EGP', reason: 'x', refund_method: 'خزنة الدقي - كاش' },
   });
   assert.equal(noCourse.status, 400, 'neither a payment nor a course says nothing about what is refunded');
+});
+
+// 7 Dec 2026, the owner: «طلب الاسترداد لفلوس كورس ولا شهاده ولا استشارة ولا اخري لازم يتحدد ويكون بناءا علي حجزة».
+test('a refund says what the money was for, and rests on what the client booked or paid', { skip }, async () => {
+  const open = body => app.call('POST', '/api/admin/refund-requests/by-admin', {
+    session: support, body: { subscriber_id: 'sub-csr-1', currency: 'EGP', reason: 'نوع الاسترداد', refund_method: 'خزنة الدقي - كاش', ...body },
+  });
+  const typeOf = async id => (await pool.query('SELECT refund_type FROM refund_requests WHERE id=?', [id]))[0][0].refund_type;
+
+  const certificate = await open({ refund_type: 'CERTIFICATE', payment_id: 'pay-csr-cert', amount: 300 });
+  assert.equal(certificate.status, 200, certificate.text);
+  assert.equal(await typeOf(certificate.body.id), 'CERTIFICATE');
+
+  const wrongKind = await open({ refund_type: 'CONSULTATION', payment_id: 'pay-csr-cert', amount: 100 });
+  assert.equal(wrongKind.status, 400, 'a certificate payment is not given back as a consultation');
+  const noPayment = await open({ refund_type: 'CERTIFICATE', course_item: 'course-csr-old', amount: 100 });
+  assert.equal(noPayment.status, 400, 'anything but a course is given back from its payment');
+  const notBooked = await open({ refund_type: 'COURSE', course_item: 'course-never-booked', amount: 100 });
+  assert.equal(notBooked.status, 400, 'a course the client never booked is refused');
+  const unknown = await open({ refund_type: 'GIFT', payment_id: 'pay-csr-cert', amount: 100 });
+  assert.equal(unknown.status, 400);
+
+  // Without a kind named, the payment says it: the other-kind payment is OTHER.
+  const derived = await open({ payment_id: 'pay-csr-1', amount: 50 });
+  assert.equal(derived.status, 200, derived.text);
+  assert.equal(await typeOf(derived.body.id), 'OTHER');
 });
 
 test('a rep with no inbox or refund permission still cannot open one', { skip }, async () => {

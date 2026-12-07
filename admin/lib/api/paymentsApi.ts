@@ -30,6 +30,8 @@ export const paymentsApi = {
     currency: string; reason: string; refund_method: string;
     /** The course it is for: a course id, or 'bundle:<id>'. */
     course_item?: string | null;
+    /** What the money was for: COURSE, CERTIFICATE, CONSULTATION or OTHER. */
+    refund_type?: 'COURSE' | 'CERTIFICATE' | 'CONSULTATION' | 'OTHER';
   }) => post('/admin/refund-requests/by-admin', payload as unknown as AR),
   // ── Orders ──
   updateOrderStatus: (id: string, status: string, reason?: string) => patch(`/admin/orders/${id}`, { status, ...(reason ? { reason } : {}) }),

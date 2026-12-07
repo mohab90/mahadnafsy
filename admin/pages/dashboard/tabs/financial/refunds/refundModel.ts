@@ -30,6 +30,8 @@ export interface RefundRow {
   blame_note?: string;
   course_title?: string;
   course_item?: string | null;
+  /** What the money was for (migration 476): COURSE, CERTIFICATE, CONSULTATION or OTHER. */
+  refund_type?: string | null;
   course_total?: number | string;
   paid_total?: number | string;
   attended_count?: number;
@@ -48,3 +50,7 @@ export const money = (value: unknown, currency = 'EGP') => `${num(value).toLocal
 export const day = (value?: string) => (value ? String(value).slice(0, 10) : '—');
 export const branchName = (branch?: string) => (branch ? branchLabels[normBranchKey(branch)] || branch : '—');
 export const ownerOf = (row: RefundRow) => row.handler_name || row.assigned_cs_name || '';
+
+// What a refund was for, in words: the course's name when it was for a course, else its kind (7 Dec 2026).
+const REFUND_KIND: Record<string, string> = { CERTIFICATE: 'استرداد شهادة', CONSULTATION: 'استرداد استشارة', OTHER: 'استرداد أخرى (كتاب، كارنيه، غيره)' };
+export const refundFor = (row: RefundRow) => REFUND_KIND[String(row.refund_type || '').toUpperCase()] || row.course_title || 'مش مربوط بكورس';

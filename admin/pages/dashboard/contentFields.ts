@@ -28,6 +28,7 @@ export const aboutPageFields: ContentField[] = [
   { key: 'institute.programs', label: 'عدد البرامج', multiline: false, section: 'الأرقام', type: 'number', min: 0, hint: 'رقم واحد للمعهد كله: بيتغير في كل صفحات الموقع مرة واحدة' },
   { key: 'institute.countries', label: 'عدد الدول', multiline: false, section: 'الأرقام', type: 'number', min: 0, hint: 'رقم واحد للمعهد كله: بيتغير في كل صفحات الموقع مرة واحدة' },
   { key: 'institute.years', label: 'سنين الخبرة', multiline: false, section: 'الأرقام', type: 'number', min: 0, hint: 'رقم واحد للمعهد كله: بيتغير في كل صفحات الموقع مرة واحدة', placeholder: '12' },
+  { key: 'institute.experts', label: 'عدد الخبراء', multiline: false, section: 'الأرقام', type: 'number', min: 0, hint: 'رقم واحد للمعهد كله: بيتغير في كل صفحات الموقع مرة واحدة' },
   { key: 'about.team.title', label: 'عنوان القسم', multiline: false, section: 'فريق العمل' },
   { key: 'about.team.subtitle', label: 'الوصف', multiline: true, section: 'فريق العمل' },
 ];
@@ -42,11 +43,8 @@ export const homeOfferFields: ContentField[] = [
   { key: 'home.hero.certificateSubtitle', label: 'شارة الشهادة — السطر التاني', multiline: false, section: 'hero' },
   { key: 'home.hero.trustLabel', label: 'الكلام اللي بعد عدد الطلاب', multiline: false, section: 'hero' },
   // ── The numbers under the hero ──
-  { key: 'institute.graduates', label: 'عدد الخريجين', multiline: false, section: 'stats', type: 'number', min: 0, hint: 'رقم واحد للمعهد كله: بيتغير في كل صفحات الموقع مرة واحدة' },
   { key: 'home.stats.graduatesLabel', label: 'تحت عدد الخريجين', multiline: false, section: 'stats' },
-  { key: 'institute.programs', label: 'عدد البرامج', multiline: false, section: 'stats', type: 'number', min: 0, hint: 'رقم واحد للمعهد كله: بيتغير في كل صفحات الموقع مرة واحدة' },
   { key: 'home.stats.programsLabel', label: 'تحت عدد البرامج', multiline: false, section: 'stats' },
-  { key: 'institute.experts', label: 'عدد الخبراء', multiline: false, section: 'stats', type: 'number', min: 0, hint: 'رقم واحد للمعهد كله: بيتغير في كل صفحات الموقع مرة واحدة' },
   { key: 'home.stats.expertsLabel', label: 'تحت عدد الخبراء', multiline: false, section: 'stats' },
   { key: 'home.stats.rating', label: 'متوسط التقييم (من 5)', multiline: false, section: 'stats', hint: 'بيظهر كمان جنب «آراء العملاء»' },
   // ── Programmes ──
@@ -187,9 +185,6 @@ export const pageJoinUsFields: ContentField[] = [
   { key: 'joinus.heroTitle', label: 'العنوان الكبير', multiline: false, section: 'أول الصفحة' },
   { key: 'joinus.heroSubtitle', label: 'السطر تحت العنوان', multiline: true, section: 'أول الصفحة' },
   { key: 'joinus.heroBadge', label: 'الشارة', multiline: false, section: 'أول الصفحة' },
-  { key: 'institute.graduates', label: 'عدد الطلاب والخريجين', multiline: false, section: 'الأرقام', type: 'number', min: 0, hint: 'رقم واحد للمعهد كله: بيتغير في كل صفحات الموقع مرة واحدة' },
-  { key: 'institute.countries', label: 'عدد الدول', multiline: false, section: 'الأرقام', type: 'number', min: 0, hint: 'رقم واحد للمعهد كله: بيتغير في كل صفحات الموقع مرة واحدة' },
-  { key: 'institute.programs', label: 'عدد البرامج', multiline: false, section: 'الأرقام', type: 'number', min: 0, hint: 'رقم واحد للمعهد كله: بيتغير في كل صفحات الموقع مرة واحدة' },
   { key: 'joinus.benefits.title', label: 'عنوان القسم', multiline: false, section: 'المزايا' },
   { key: 'joinus.benefits.subtitle', label: 'الوصف', multiline: true, section: 'المزايا' },
   { key: 'joinus.form.title', label: 'عنوان النموذج', multiline: false, section: 'نموذج التقديم' },
