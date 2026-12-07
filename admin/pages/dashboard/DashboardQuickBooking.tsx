@@ -12,6 +12,7 @@ import { fetchClientsByIds } from './useClientsByIds';
 import { normalizeLeads } from '../../context/site-data-hooks/crmRows';
 import { useTuckOnScroll } from '../../hooks/useTuckOnScroll';
 import { ClientLookupList, type LookupRow } from './ClientLookupResults';
+import { QUICK_BOOKING_EVENT, type QuickBookingPreset } from '../../lib/quickBookingEvent';
 
 type DashboardQuickBookingProps = {
   open: boolean;
@@ -40,8 +41,18 @@ export function DashboardQuickBooking({
   setSubPayDraft,
   navigate,
 }: DashboardQuickBookingProps) {
-  const close = () => setOpen(false);
+  const [preset, setPreset] = React.useState<QuickBookingPreset | null>(null);
+  const close = () => { setOpen(false); setPreset(null); };
   const tuck = useTuckOnScroll();
+  React.useEffect(() => {
+    const onOpen = (event: Event) => {
+      setPreset((event as CustomEvent<QuickBookingPreset>).detail || null);
+      setSearch('');
+      setOpen(true);
+    };
+    window.addEventListener(QUICK_BOOKING_EVENT, onOpen);
+    return () => window.removeEventListener(QUICK_BOOKING_EVENT, onOpen);
+  }, [setOpen, setSearch]);
 
   return (
     <>
@@ -62,6 +73,7 @@ export function DashboardQuickBooking({
 
       {open && (
         <QuickBookingModal
+          preset={preset}
           search={search}
           leads={leads}
           subscribers={subscribers}
@@ -79,6 +91,7 @@ export function DashboardQuickBooking({
 }
 
 function QuickBookingModal({
+  preset,
   search,
   leads,
   subscribers,
@@ -89,7 +102,9 @@ function QuickBookingModal({
   setSubPayRow,
   setSubPayDraft,
   navigate,
-}: Omit<DashboardQuickBookingProps, 'open' | 'setOpen'> & { onClose: () => void }) {
+}: Omit<DashboardQuickBookingProps, 'open' | 'setOpen'> & { onClose: () => void; preset: QuickBookingPreset | null }) {
+  // A book or a carnet: its own item with its own price, not the client's course (PaymentModal's isItem).
+  const asItem = <T extends PaymentDraft>(draft: T): T => (preset ? { ...draft, paymentType: preset.paymentType, bookingType: 'new_booking', courseId: '' } : draft);
   // «بحث»: one list for everyone in the system, from the second letter, whoever owns them
   // (ClientLookupList). «حجز / دفع» books in place, the person read from the server; one the server does not
   // answer for opens their file on the payment screen (?pay=now).
@@ -109,12 +124,12 @@ function QuickBookingModal({
     if (lead) {
       onClose();
       setLeadPayRow(lead);
-      setLeadPayDraft(createClientPaymentDraft({
+      setLeadPayDraft(asItem(createClientPaymentDraft({
         courseId: realCourseIds(lead.interestedCourseIds)[0] || lead.enrolledCourseId || '',
         currency: currencyForBranch(lead.branch),
         branch: lead.branch || '',
         email: lead.email || '',
-      }));
+      })));
     } else if (subscriber) {
       onClose();
       setSubPayRow(subscriber);
@@ -122,7 +137,7 @@ function QuickBookingModal({
         currency: currencyForBranch(subscriber.branch),
         courseId: subscriber.enrolledCourseIds?.[0] || '',
       }));
-      setSubPayDraft((previous) => ({ ...previous, bookingType: (subscriber.enrolledCourseIds || []).length > 0 ? 'installment' : 'new_booking' }));
+      setSubPayDraft((previous) => asItem({ ...previous, bookingType: (subscriber.enrolledCourseIds || []).length > 0 ? 'installment' : 'new_booking' }));
     } else {
       onClose();
       navigate(`/client/${row.clientCode || row.id}?pay=now`);
@@ -133,8 +148,8 @@ function QuickBookingModal({
     <Modal
       open
       onClose={onClose}
-      title="بحث"
-      subtitle="كل العملاء — بالاسم أو رقم الهاتف أو الكود"
+      title={preset ? `حجز ودفع ${preset.title}` : 'بحث'}
+      subtitle={preset ? `اختار العميل، وبعدها سجّل ${preset.title} ودفعته. الشحن بيتسجل من «طلبات إضافية» بعد كده` : 'كل العملاء — بالاسم أو رقم الهاتف أو الكود'}
       icon={<div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center"><Search size={20} className="text-emerald-600" /></div>}
       size="lg"
       align="sheet"

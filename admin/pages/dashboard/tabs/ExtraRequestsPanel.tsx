@@ -15,6 +15,7 @@ import { StatusChangeLine } from './cert-requests/CertDeskParts';
 import { hasAddress, ShippingDialog } from './cert-requests/ShippingDialog';
 import { SelectionExportBar, useRowPicker } from './SelectionExportBar';
 import { phoneShown, telHref } from '../../../../shared/phoneDisplay';
+import { openQuickBooking } from '../../../lib/quickBookingEvent';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', message: string) => void;
 type Stage = ExtraRequestRow['stage'];
@@ -116,6 +117,11 @@ export default function ExtraRequestsPanel({ notify }: { notify: NotifyFn }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 font-bold text-gray-900"><Package size={18} className="text-amber-500" /> طلبات إضافية</h3>
         <div className="flex items-center gap-2">
+          {/* «حجز ودفع»: the dashboard's one booking window, opened on a book or a carnet; the paid request lands here and ships from its row. */}
+          <button type="button" onClick={() => openQuickBooking({ paymentType: 'book', title: 'كتاب' })} data-testid="extra-book-and-pay"
+            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700">+ حجز ودفع كتاب</button>
+          <button type="button" onClick={() => openQuickBooking({ paymentType: 'carneh', title: 'كارنيه' })} data-testid="extra-carneh-and-pay"
+            className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100">+ حجز ودفع كارنيه</button>
           <span className="text-sm text-gray-500">{shown.length} / {rows.length} طلب</span>
           <button onClick={() => void load()} disabled={loading} className="flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-50">
             {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} تحديث
