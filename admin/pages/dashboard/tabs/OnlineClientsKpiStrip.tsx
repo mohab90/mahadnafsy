@@ -16,7 +16,7 @@ type OnlineClientsKpiStripProps = {
   /** «محلي / سعودي / دولي» for an online client, null for a branch one. */
   marketOf: (subscriber: SubscriberItem) => 'local' | 'saudi' | 'intl' | null;
   /** The client figures from the server, when the screen holds one page of the clients (always, on the Dokki tab). */
-  counts?: { total: number; local: number; saudi: number; intl: number; active?: number; finished?: number; paused?: number };
+  counts?: { total: number; local: number; saudi: number; intl: number; active?: number; finished?: number; paused?: number; remainingOld?: number };
 };
 
 type Stat = { label: string; value: string | number; icon: ElementType; tone: string };
@@ -52,6 +52,8 @@ export function OnlineClientsKpiStrip({
     { label: 'تحصيل الأسبوع', value: `${fmtK(collWeekRev)} ج`, icon: CalendarDays, tone: 'blue' },
     { label: 'تحصيل الشهر', value: `${fmtK(collMonthRev)} ج`, icon: CalendarRange, tone: 'indigo' },
     { label: 'المتبقي', value: `${fmtK(collTotalRem)} ج`, icon: Hourglass, tone: 'rose' },
+    // Dokki's records from before the system owe apart, never inside «المتبقي» (7 Dec 2026).
+    ...(isDaqqiClientsTab && counts?.remainingOld ? [{ label: 'متبقي الداتا القديمة', value: `${fmtK(counts.remainingOld)} ج`, icon: Wallet, tone: 'amber' }] : []),
   ];
 
   const group = (title: string, TitleIcon: ElementType, stats: Stat[]) => (

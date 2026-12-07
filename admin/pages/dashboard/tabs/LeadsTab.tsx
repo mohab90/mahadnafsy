@@ -365,7 +365,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
   const { salesPerformance, commsByRep } = useLeadPerformanceData(salesReps, repRevenue, salesTargets, targetMonth, leadStats);
 
   // The CRM header's «N ليد»: every lead the caller sees, the server's count (it left out the online sources and read 0 over 20,679 leads, L17).
-  const leadTotal = leadStats?.total ?? 0;
+  const leadTotal = leadStats ? leadStats.total : null;
 
   const { monthlyTrend, funnelData, sourcesData, totalConverted, totalLost } = useLeadAnalyticsData(leadStats);
 

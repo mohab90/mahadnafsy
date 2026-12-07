@@ -55,13 +55,13 @@ async function insertRefundRow(conn, {
     `INSERT INTO payments
        (id, tenant_id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type,
         payment_method, transaction_id, is_installment, date, note, status, staff_name, staff_id,
-        source, branch, branch_id, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,?,'paid',?,?,'refund',?,?,NOW())`,
+        source, branch, branch_id, refund_of_payment_id, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,?,'paid',?,?,'refund',?,?,?,NOW())`,
     [
       refundId, tenantId, subscriberId, courseId || null, bundleId || null,
       -amount, Number.isFinite(Number(egp)) && egp !== null ? -Math.abs(Number(egp)) : null, currency || 'EGP', paymentType || 'OTHER',
       method || null, null, date, note, actor || null, staffId || null,
-      branch || null, branchId || null,
+      branch || null, branchId || null, sourcePaymentId || null,
     ],
   );
   await stampPaymentNumber(conn, { tenantId, paymentId: refundId, amount: -amount });
@@ -139,8 +139,9 @@ async function refundedSoFar(conn, tenantId, pay) {
   } catch (_) { /* the ledger is only one of the two sources */ }
   try {
     const [rows] = await conn.query(
-      "SELECT COALESCE(-SUM(amount),0) AS total FROM payments WHERE tenant_id=? AND subscriber_id=? AND source='refund' AND amount<0 AND deleted_at IS NULL AND note LIKE ?",
-      [tenantId, pay.subscriber_id, `%من دفعة ${pay.id}%`],
+      // The refund rows name the payment they gave back (migration 475; it was the note's words, searched with LIKE — 7 Dec 2026 review, P5).
+      "SELECT COALESCE(-SUM(amount),0) AS total FROM payments WHERE tenant_id=? AND refund_of_payment_id=? AND source='refund' AND amount<0 AND deleted_at IS NULL",
+      [tenantId, pay.id],
     );
     viaRows = Number(rows?.[0]?.total) || 0;
   } catch (_) { /* as above */ }

@@ -96,7 +96,8 @@ async function buildDokkiReport(db, { tenantId, branch = 'DAQQI', period = 'week
     branch, ...span,
     expectedCollection: { amount: Math.round(num(expected.amount)), instalments: num(expected.n) },
     actualCollection: { amount: Math.round(num(actual.amount)), payments: num(actual.n) },
-    lateCollection: { clients: late.length, amountDue: Math.round(lateAmount), overdueInstalments: num(expected.overdue_n), overdueInstalmentsAmount: Math.round(num(expected.overdue_amount)) },
+    // A client late in two rounds is one client on two lines (7 Dec 2026: 24 lines were read as 24 clients, 23 people).
+    lateCollection: { clients: new Set(late.map(row => row.subscriberId)).size, lines: late.length, amountDue: Math.round(lateAmount), overdueInstalments: num(expected.overdue_n), overdueInstalmentsAmount: Math.round(num(expected.overdue_amount)) },
     rotation,
     certificates: { count: num(certificates.n), amount: Math.round(num(certificates.amount)) },
   };

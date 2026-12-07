@@ -71,9 +71,9 @@ before(async () => {
   ]);
   for (const [index, row] of staffRows.entries()) {
     await pool.query(
-      `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at)
-       VALUES (?, ?, ?, ?, ?, ?, 1, '2025-01-01')`,
-      [row.id, T, row.name, row.email, `10123400${String(index).padStart(2, '0')}`, row.id.startsWith('dr-target') ? 'SALES' : 'MANAGER']);
+      `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, '2025-01-01')`,
+      [row.id, T, `u-${row.id}`, row.name, row.email, `10123400${String(index).padStart(2, '0')}`, row.id.startsWith('dr-target') ? 'SALES' : 'MANAGER']);
   }
   for (const id of ['dr-sub-1', 'dr-sub-2', 'dr-sub-3', 'dr-sub-4']) {
     await pool.query('INSERT INTO subscribers (id, tenant_id, name, is_active) VALUES (?, ?, ?, 1)', [id, T, `عميل ${id}`]);

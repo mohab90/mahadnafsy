@@ -43,9 +43,9 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
-       ('ab-s1', ?, 'مدير', ?, '01011110001', 'ADMIN', 1, '2025-01-01', ?),
-       ('ab-s2', ?, 'محاسب', ?, '01011110002', 'ACCOUNTANT', 1, '2025-01-01', ?)`,
+    `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
+       ('ab-s1', ?, 'ab-full', 'مدير', ?, '01011110001', 'ADMIN', 1, '2025-01-01', ?),
+       ('ab-s2', ?, 'ab-acc', 'محاسب', ?, '01011110002', 'ACCOUNTANT', 1, '2025-01-01', ?)`,
     [T, accounts.full.email, JSON.stringify([]), T, accounts.accountant.email, JSON.stringify(['view_financial'])]);
   await pool.query(
     `INSERT INTO courses (id, tenant_id, slug, title, description, short_description, instructor, thumbnail, category, type, price_egp, is_published)

@@ -204,7 +204,8 @@ function screenRun(screen, clients, rounds, f) {
     today: screen.calcSubscribersPaidEGP(allCombined, TODAY, TODAY),
     week: screen.calcSubscribersPaidEGP(allCombined, screen.cairoWeekStart()),
     month: screen.calcSubscribersPaidEGP(allCombined, `${screen.cairoMonthOnly()}-01`),
-    remaining: allCombined.reduce((sum, s) => sum + balanceOf(s).remainingEgp, 0),
+    // owed: a refunded client owes nothing, and the records from before the system are their own figure (7 Dec 2026)
+    remaining: allCombined.filter(s => !['refunded', 'refund_pending', 'old_data', 'daqqi_old_local', 'daqqi_old_intl'].includes(s.clientStatus || '')).reduce((sum, s) => sum + balanceOf(s).remainingEgp, 0),
     unassigned: allCombined.filter(s => !s.assignedCsId).length,
   };
   // The old-data distribution panel: the matching clients nobody holds, and what each person holds (`subscribers.filter`).

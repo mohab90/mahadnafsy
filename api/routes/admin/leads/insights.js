@@ -23,6 +23,7 @@ const {
 
 const { CONVERTED_LEAD_STATUSES } = require('../../../lib/leadStatuses');
 const { salesPaymentSql } = require('../../../lib/salesMoney');
+const { PAYMENT_REP_SQL } = require('../../../lib/teamDailyReport');
 const { FOLLOW_UP_DATE, FOLLOW_UP_OPEN, dueOn } = require('../../../lib/leadFollowUps');
 const { addDaysToDateOnly, cairoToday, cairoDayStartUtc, monthRange } = require('../../../lib/dates');
 const { hasPermission, PERMISSIONS } = require('../../../constants/permissions');
@@ -177,25 +178,27 @@ router.get('/api/admin/leads/rep-revenue', requireAuth, requireAdminOrStaff, req
     const scopeParams = [];
     if (scope.startsWith('branch:')) {
       const branches = branchesFromScope(scope);
-      scopeSql = branches.length ? ` AND s.branch IN (${branches.map(() => '?').join(',')})` : ' AND 1=0';
+      scopeSql = branches.length ? ` AND sub.branch IN (${branches.map(() => '?').join(',')})` : ' AND 1=0';
       scopeParams.push(...branches);
     } else if (scope !== 'all') {
-      scopeSql = ' AND s.assigned_sales_id = ?';
+      scopeSql = ` AND ${PAYMENT_REP_SQL} = ?`;
       scopeParams.push(String(req.staffRecord?.id || ''));
     }
+    // A payment is credited to the rep the team report credits (lib/teamDailyReport.js PAYMENT_REP_SQL: the client's rep, else the one written on the client, else
+    // the lead's): the targets and the team table on one page read 16,085 and 19,945 for the same rep and month (7 Dec 2026).
     const [rows] = await pool.query(
-      `SELECT s.assigned_sales_id AS staff_id, SUM(${paymentEgpSql('p')}) AS egp
+      `SELECT ${PAYMENT_REP_SQL} AS rep, SUM(${paymentEgpSql('p')}) AS egp
          FROM payments p
-         JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
-        WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND s.deleted_at IS NULL
-          AND s.assigned_sales_id IS NOT NULL AND s.assigned_sales_id <> ''
+         JOIN subscribers sub ON sub.id = p.subscriber_id AND sub.tenant_id = p.tenant_id
+         LEFT JOIN leads l ON l.id = sub.lead_id AND l.tenant_id = sub.tenant_id
+        WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND sub.deleted_at IS NULL
           AND (p.status IS NULL OR p.status = 'paid') AND ${salesPaymentSql('p')}
           AND p.\`date\` >= ? AND p.\`date\` < ?${scopeSql}
-        GROUP BY s.assigned_sales_id`,
+        GROUP BY rep HAVING rep IS NOT NULL`,
       [req.tenantId, range.startDate, range.endDate, ...scopeParams],
     );
     const byStaff = {};
-    for (const row of rows) byStaff[String(row.staff_id)] = Number(row.egp) || 0;
+    for (const row of rows) byStaff[String(row.rep)] = Number(row.egp) || 0;
     res.json({ month: range.startDate.slice(0, 7), byStaff });
   } catch (e) { logger.error('[leads-rep-revenue]', e.message); sendRouteError(res, e); }
 });

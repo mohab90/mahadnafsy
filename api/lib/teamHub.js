@@ -159,7 +159,7 @@ async function salesHub({ tenantId, from, to, today }) {
     rows,
     podiumKey: 'collectedEgp',
     alerts: [
-      ...alertIf(t.newLeadsUnassigned, { key: 'unassigned', tone: 'amber', text: `${t.newLeadsUnassigned} ليد مستني توزيع`, to: '/dashboard/leads' }),
+      ...alertIf(t.newLeadsUnassigned, { key: 'unassigned', tone: 'amber', text: `${t.newLeadsUnassigned} ليد من ليدز الفترة مستني توزيع`, to: '/dashboard/leads' }),
       ...alertIf(t.followUpsOverdue, { key: 'overdue', tone: 'red', text: `${t.followUpsOverdue} متابعة متأخرة على الفريق`, to: '/dashboard/leads' }),
       ...alertIf(behind, { key: 'behind', tone: 'amber', text: `${behind} سيلز متأخرين عن تارجت الشهر` }),
     ],

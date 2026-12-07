@@ -40,10 +40,10 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
-       ('bk-s1', ?, 'مدير', ?, '01011110011', 'ADMIN', 1, '2025-01-01', ?),
-       ('bk-s2', ?, 'كاشير', ?, '01011110012', 'ACCOUNTANT', 1, '2025-01-01', ?),
-       ('bk-s3', ?, 'مندوب', ?, '01011110013', 'SALES', 1, '2025-01-01', ?)`,
+    `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
+       ('bk-s1', ?, 'bk-full', 'مدير', ?, '01011110011', 'ADMIN', 1, '2025-01-01', ?),
+       ('bk-s2', ?, 'bk-cash', 'كاشير', ?, '01011110012', 'ACCOUNTANT', 1, '2025-01-01', ?),
+       ('bk-s3', ?, 'bk-rep', 'مندوب', ?, '01011110013', 'SALES', 1, '2025-01-01', ?)`,
     [T, accounts.full.email, JSON.stringify([]), T, accounts.cashier.email, JSON.stringify(['view_financial']), T, accounts.rep.email, JSON.stringify(['view_leads'])]);
   await pool.query("INSERT INTO subscribers (id, tenant_id, client_code, name, phone) VALUES ('bk-sub', ?, 'BK1', 'هبة', '1017770099')", [T]);
   await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, payment_type, payment_method, status, date) VALUES ('bk-p1', ?, 'bk-sub', 500, 500, 'EGP', 'COURSE', 'CASH', 'paid', NOW())", [T]);

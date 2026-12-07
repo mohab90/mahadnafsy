@@ -994,7 +994,8 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
          safeNotes||null,
          clearCs ? 1 : 0, csId, clearCs ? 1 : 0, csName,
          clearSales ? 1 : 0, salesId, clearSales ? 1 : 0, salesName,
-         branchVal, branchIdVal, clientTypeVal,
+         // The branch and its id move together: a save that carries no branch keeps both (it used to file a Dokki client's id under Online Egypt — 7 Dec 2026).
+         branchVal, branchVal ? branchIdVal : null, clientTypeVal,
          statusCarried ? 1 : 0, owned.set.client_status ?? null, marketCarried ? 1 : 0, owned.set.market ?? null, JSON.stringify(owned.crm), id, tenantId]
       );
     } else {

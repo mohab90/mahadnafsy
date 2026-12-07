@@ -12,7 +12,8 @@ interface LeadsTabHeaderProps {
   canAdministerCrm: boolean;
   canManageLeads: boolean;
   canExportLeads: boolean;
-  totalLeads: number;
+  /** null while the counts are on their way: «… ليد», never «0 ليد» (7 Dec 2026). */
+  totalLeads: number | null;
   overdueCount: number;
   unassignedCount?: number;
   followUpCount?: number;
@@ -71,7 +72,7 @@ export function LeadsTabHeader({
           {(canAdministerCrm || canExportLeads) && (
             <p className="mt-0.5 text-xs text-gray-500 md:text-sm">
               {/* every lead, whatever its source («0 عميل محتمل أوفلاين» over 20,679 leads, 6 Dec 2026, L17), and the follow-ups due today or before — the bell's rule */}
-              {totalLeads.toLocaleString('ar-EG-u-nu-latn')} ليد ·{' '}
+              {totalLeads == null ? '…' : totalLeads.toLocaleString('ar-EG-u-nu-latn')} ليد ·{' '}
               <span className={overdueCount > 0 ? 'text-red-600 font-bold' : ''}>{overdueCount.toLocaleString('ar-EG-u-nu-latn')} متابعتهم النهارده أو فات ميعادها</span>
               {/* the new leads nobody holds yet are in «محلي جديد», not in this table — said here with the way there (6 Dec 2026, U7: today's 14 were looked for in the table) */}
               {unassignedCount > 0 && subTab !== 'localNew' && (

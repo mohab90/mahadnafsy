@@ -317,7 +317,7 @@ export default function ManagementHubTab({ notify: _notify }: { notify?: NotifyF
             )}
           </Card>
         )}
-        <Card title="الشهادات" icon={<GraduationCap size={16} className="text-violet-600" />} loading={certificates.loading} error={certificates.error}
+        <Card title="الشهادات الخارجية (الطلبات)" icon={<GraduationCap size={16} className="text-violet-600" />} loading={certificates.loading} error={certificates.error}
           action={<button type="button" onClick={() => go('/dashboard/cert_requests')} className="text-[11px] font-bold text-indigo-600 hover:underline">الطلبات</button>}>
           {certificates.data && (
             <>

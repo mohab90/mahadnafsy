@@ -53,3 +53,13 @@ test('a test account registering a Dokki client leaves them unassigned', { skip 
   assert.equal(booked.status, 200, booked.text);
   assert.equal(await officerOf('1077700103'), null);
 });
+
+test('saving a Dokki client without a branch in the form keeps the branch and its id together (7 Dec 2026: the id went to Online Egypt)', { skip }, async () => {
+  const made = await app.call('POST', '/api/admin/subscribers', { session: desk, body: { name: 'عميل يتعدل', phone: '01077700104', branch: 'DAQQI' } });
+  assert.equal(made.status, 200, made.text);
+  const [[row]] = await pool.query('SELECT id FROM subscribers WHERE tenant_id=? AND phone=?', [T, '1077700104']);
+  const saved = await app.call('POST', '/api/admin/subscribers', { session: desk, body: { id: row.id, name: 'عميل يتعدل', phone: '01077700104', notes: 'تعديل' } });
+  assert.equal(saved.status, 200, saved.text);
+  const [[after]] = await pool.query('SELECT branch, branch_id FROM subscribers WHERE id=?', [row.id]);
+  assert.deepEqual({ ...after }, { branch: 'DAQQI', branch_id: 'branch-daqqi' });
+});

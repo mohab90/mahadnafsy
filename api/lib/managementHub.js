@@ -408,6 +408,14 @@ async function alerts(tenantId, r) {
 // ── branches: each department apart — what it sold, what it collected, how its clients rotate, the certificates ───────────────────────────────────────
 // Online and Dokki (and Tagamoa once it is switched on) side by side, whatever the page's branch filter says: the point of the block is to compare them.
 const DEPARTMENT_LABELS = { online: 'الأونلاين', dokki: 'الدقي', tagamoa: 'التجمع' };
+// Dokki's late is its own rule (lib/dokkiLateCollection.js: three lectures attended since the last payment), the one its section shows; the 28-day rule is the online
+// clients' (lib/unpaidClients.js), so read for Dokki it was always 0 (7 Dec 2026).
+async function dokkiOverdue(tenantId, today) {
+  const late = await require('./dokkiLateCollection').lateClients(pool, { tenantId, branch: 'DAQQI', today });
+  const clients = new Set(late.map(row => row.subscriberId)).size;
+  return { count: clients, clients, egp: round(late.reduce((sum, row) => sum + num(row.amountDue), 0)), rule: 'lectures' };
+}
+
 async function branchBoard(tenantId, r) {
   const off = await disabledBranchKeys(tenantId);
   const [curFrom, curTo] = bounds(r.from, r.to); const [prevFrom, prevTo] = bounds(r.prevFrom, r.prevTo);
@@ -436,7 +444,7 @@ async function branchBoard(tenantId, r) {
     return {
       key, label: DEPARTMENT_LABELS[key],
       sales: { revenue: round(revenue), previous: round(sums.prev_course), change: pct(revenue, num(sums.prev_course)), bookings: num(sums.bookings), leads: newLeads, converted, conversionRate: newLeads ? Math.round((converted / newLeads) * 1000) / 10 : 0 },
-      collection: { due: collected.due, overdue: collected.overdue },
+      collection: { due: collected.due, overdue: key === 'dokki' ? await dokkiOverdue(tenantId, r.today) : collected.overdue },
       rotation,
       certificates: { count: num(sums.cert_count), amount: round(sums.cert_egp), openRequests: requests },
       other: { amount: round(sums.other_egp) },

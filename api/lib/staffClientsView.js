@@ -404,7 +404,7 @@ function viewOfFacts(clients, filters, { today, weekStart, monthStart, allBranch
     }
   }
 
-  let collectedToday = 0; let collectedWeek = 0; let collectedMonth = 0; let remaining = 0; let unassigned = 0;
+  let collectedToday = 0; let collectedWeek = 0; let collectedMonth = 0; let remaining = 0; let remainingOld = 0; let unassigned = 0;
   const markets = { local: 0, saudi: 0, intl: 0 };
   // The Dokki strip: how many, how many not finished, paused or refunded, the finished and the paused.
   const dokkiCounts = { active: 0, finished: 0, paused: 0 };
@@ -415,7 +415,10 @@ function viewOfFacts(clients, filters, { today, weekStart, monthStart, allBranch
     if (!terminal && !OLD_DATA_STATUSES.includes(status)) dokkiCounts.active += 1;
     if (status === 'finished') dokkiCounts.finished += 1;
     if (status === 'paused') dokkiCounts.paused += 1;
-    remaining += balance.remainingEgp;
+    // What is owed: a refunded client owes nothing, and at Dokki the records from before the system are their own figure (7 Dec 2026: the strip read 3.5 M
+    // against 0.9 M in the table, with refunds and old imports inside it).
+    if (status === 'refunded' || status === 'refund_pending') { /* nothing owed */ } else if (dokki && OLD_DATA_STATUSES.includes(status)) remainingOld += balance.remainingEgp;
+    else remaining += balance.remainingEgp;
     if (!client.assignedCsId) unassigned += 1;
     else assignedCounts[client.assignedCsId] = (assignedCounts[client.assignedCsId] || 0) + 1;
     for (const [day, amount] of client.collected) {
@@ -426,7 +429,7 @@ function viewOfFacts(clients, filters, { today, weekStart, monthStart, allBranch
   }
   return {
     ids: matching, tabCounts, followCounts,
-    figures: { total: all.length, ...markets, ...(dokki ? dokkiCounts : {}), today: collectedToday, week: collectedWeek, month: collectedMonth, remaining, unassigned },
+    figures: { total: all.length, ...markets, ...(dokki ? dokkiCounts : {}), today: collectedToday, week: collectedWeek, month: collectedMonth, remaining, ...(dokki ? { remainingOld } : {}), unassigned },
     // The old-data distribution panel's: how many of the matching clients nobody holds, and how many each person holds —
     // on both screens, since the administration's online screen pages from the server too.
     unassignedMatching, assignedCounts,

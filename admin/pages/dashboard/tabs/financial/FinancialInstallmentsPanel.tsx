@@ -37,7 +37,7 @@ export function FinancialInstallmentsPanel({ branch, today, toEGP, exportCSV, no
     {/* Summary */}
     <div className="grid grid-cols-3 gap-4">
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-        <p className="text-xs text-amber-700 font-bold mb-1">إجمالي المديونيات</p>
+        <p className="text-xs text-amber-700 font-bold mb-1" title="أقساط خطط التقسيط اللي ميعادها جه ومتدفعتش بس — مش كل اللي على العملاء (ده في «المتبقي» بصفحة العملاء)">أقساط مجدولة مش مدفوعة</p>
         <p className="text-xl font-extrabold text-amber-900">{summary ? `${totalOutstanding.toLocaleString('ar-EG-u-nu-latn')} ج.م` : '…'}</p>
       </div>
       <div className="bg-red-50 border border-red-200 rounded-xl p-4">

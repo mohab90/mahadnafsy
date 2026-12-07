@@ -31,10 +31,10 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
-       ('ci-admin', ?, 'مدير', 'ci-admin@x.t', '01066660001', 'ADMIN', 1, '2025-01-01', '[]'),
-       ('ci-r1', ?, 'مندوب ١', 'ci-r1@x.t', '01066660002', 'SALES', 1, '2025-01-01', '[]'),
-       ('ci-r2', ?, 'مندوب ٢', 'ci-r2@x.t', '01066660003', 'SALES', 1, '2025-01-01', '[]')`, [T, T, T]);
+    `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
+       ('ci-admin', ?, 'ci-admin', 'مدير', 'ci-admin@x.t', '01066660001', 'ADMIN', 1, '2025-01-01', '[]'),
+       ('ci-r1', ?, 'ci-r1', 'مندوب ١', 'ci-r1@x.t', '01066660002', 'SALES', 1, '2025-01-01', '[]'),
+       ('ci-r2', ?, 'ci-r2', 'مندوب ٢', 'ci-r2@x.t', '01066660003', 'SALES', 1, '2025-01-01', '[]')`, [T, T, T]);
   const lead = (id, status, rep, followUp, createdDaysAgo) => pool.query(
     `INSERT INTO leads (id, tenant_id, name, source, status, hidden, assigned_sales_id, next_follow_up_date, created_at)
      VALUES (?, ?, ?, 'test', ?, 0, ?, ${followUp ? 'DATE_SUB(NOW(), INTERVAL 1 DAY)' : 'NULL'}, DATE_SUB(NOW(), INTERVAL ? DAY))`, [id, T, `عميل ${id}`, status, rep, createdDaysAgo]);

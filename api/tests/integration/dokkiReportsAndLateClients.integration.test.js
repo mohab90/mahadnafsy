@@ -111,7 +111,8 @@ test('the report for today: expected, actual and late collection, the rotation r
   assert.deepEqual(res.body.expectedCollection, { amount: 1100, instalments: 2 }, 'the two instalments due today');
   assert.deepEqual(res.body.actualCollection, { amount: 2500, payments: 2 }, 'course money only: 500 + 2,000, not the 300 certificate');
   assert.deepEqual(res.body.certificates, { count: 1, amount: 300 });
-  assert.equal(res.body.lateCollection.clients, 2);
+  assert.equal(res.body.lateCollection.clients, 2, 'people, not lines');
+  assert.equal(res.body.lateCollection.lines, 2);
   assert.equal(res.body.lateCollection.amountDue, 5000);
   assert.deepEqual([res.body.rotation.clients, res.body.rotation.rotated, res.body.rotation.ratePercent], [2, 1, 50], 'B paid today (first course), G paid today for a second course');
   const week = await call('/api/admin/dokki/reports');

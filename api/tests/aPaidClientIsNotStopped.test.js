@@ -36,3 +36,10 @@ test('the stop/start button wins over the lifecycle field it does not write', { 
   assert.equal(standing({ status: 'active', clientStatus: 'paused' }).active, true, 'restarted by hand');
   assert.equal(standing({ status: 'paused', clientStatus: 'active' }).label, 'متوقف', 'stopped by hand');
 });
+
+test('a client saved with no course and no payment is not «مشترك نشط» (7 Dec 2026)', { skip }, () => {
+  assert.deepEqual(standing({ clientStatus: 'active', enrolledCourseIds: [], paymentHistory: [] }), { active: true, label: 'مسجّل بدون اشتراك' });
+  assert.equal(standing({ enrolledCourseIds: ['c1'] }).label, 'مشترك نشط');
+  assert.equal(standing({ enrolledCourseIds: [], paymentHistory: [{}] }).label, 'مشترك نشط', 'a payment waiting for its course');
+  assert.equal(standing({ enrolledCourseIds: [], clientStatus: 'paused' }).label, 'متوقف');
+});

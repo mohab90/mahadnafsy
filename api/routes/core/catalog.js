@@ -134,20 +134,32 @@ router.get('/api/admin/subscribers/archived', requireAuth, requireAdminOrStaff, 
       where += ' AND (s.name LIKE ? OR s.email LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ?)';
       params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
     }
+    // The page first, then who archived each one and what each paid in two grouped reads over the page's ids — not two reads per row (7 Dec 2026 review, P7).
     const [rows] = await pool.query(
-      `SELECT s.id, s.client_code, s.name, s.email, s.phone, s.branch,
-              s.deleted_at, s.created_at,
-              (SELECT a.actor FROM activity_logs a WHERE a.tenant_id=s.tenant_id AND a.entity='subscriber' AND a.entity_id=s.id AND a.action='archived'
-                ORDER BY a.at DESC LIMIT 1) AS archived_by,
-              -- In pounds, paid money only — refunds come off it, a payment still waiting is not paid (7 Dec 2026 review, L6).
-              (SELECT COALESCE(SUM(${paymentEgpSql('p')}),0) FROM payments p
-                WHERE p.subscriber_id=s.id AND p.tenant_id=s.tenant_id AND p.deleted_at IS NULL AND p.status IN ('paid','confirmed')) AS total_paid
+      `SELECT s.id, s.client_code, s.name, s.email, s.phone, s.branch, s.deleted_at, s.created_at
          FROM subscribers s
         WHERE ${where}
         ORDER BY s.deleted_at DESC
         LIMIT 500`,
       params
     );
+    if (rows.length) {
+      const ids = rows.map(row => row.id);
+      const [[actors], [paid]] = await Promise.all([
+        pool.query(
+          `SELECT a.entity_id AS id, a.actor
+             FROM activity_logs a WHERE a.tenant_id=? AND a.entity='subscriber' AND a.action='archived' AND a.entity_id IN (?) ORDER BY a.at ASC`,
+          [req.tenantId, ids]),
+        // In pounds, paid money only — refunds come off it, a payment still waiting is not paid (7 Dec 2026 review, L6).
+        pool.query(
+          `SELECT p.subscriber_id AS id, COALESCE(SUM(${paymentEgpSql('p')}),0) AS total
+             FROM payments p WHERE p.tenant_id=? AND p.subscriber_id IN (?) AND p.deleted_at IS NULL AND p.status IN ('paid','confirmed') GROUP BY p.subscriber_id`,
+          [req.tenantId, ids]),
+      ]);
+      const by = list => new Map(list.map(row => [row.id, row])); // oldest first, so the latest archive of a client is the one kept
+      const actorOf = by(actors); const paidOf = by(paid);
+      for (const row of rows) { row.archived_by = actorOf.get(row.id)?.actor ?? null; row.total_paid = paidOf.get(row.id)?.total ?? 0; }
+    }
     res.json(rows);
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });

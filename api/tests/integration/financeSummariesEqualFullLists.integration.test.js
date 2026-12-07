@@ -32,13 +32,13 @@ async function call(router, route, query = {}) {
   return res;
 }
 
-/** Every row the payments list matches, read in pages until it runs out (the list itself stops at 5,000 a page). */
+/** Every row the payments list matches, read in pages until it runs out (the list itself stops at 500 a page since 7 Dec 2026). */
 async function fullPaymentList(query) {
   const all = [];
   for (;;) {
-    const page = (await call(payments, '/api/admin/payments', { ...query, limit: '5000', offset: String(all.length) })).body;
+    const page = (await call(payments, '/api/admin/payments', { ...query, limit: '500', offset: String(all.length) })).body;
     all.push(...page);
-    if (page.length < 5000) return all;
+    if (page.length < 500) return all;
   }
 }
 
@@ -122,12 +122,12 @@ for (const [name, query] of [
 test('past the list\'s cap the list is cut and the summary is not: the capped list cannot give the total', { skip }, async () => {
   const query = { source: 'paymob' };
   const cut = (await call(payments, '/api/admin/payments', query.limit ? query : { ...query, limit: '5000' })).body;
-  assert.equal(cut.length, 5000, 'the list stops at its cap');
+  assert.equal(cut.length, 500, 'the list stops at its cap, whatever is asked');
   const summary = (await call(payments, '/api/admin/payments/summary', query)).body;
   const everything = sumRows(await fullPaymentList(query));
   assert.notEqual(sumRows(cut).paid.count, summary.groups.paid.count, 'a sum of the capped rows is a different figure');
   assert.equal(summary.groups.paid.count, everything.paid.count);
-  assert.ok(summary.groups.paid.count > 5000);
+  assert.ok(summary.groups.paid.count > 500);
 });
 
 test('the summary keeps the groups, certificate money and the deleted rows where the screen has them', { skip }, async () => {
