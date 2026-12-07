@@ -34,6 +34,15 @@ function hrReach(req, level = 'view') {
   return null;
 }
 
+/**
+ * The pay of the staff — salaries, bonuses, commissions, the payroll, advances, the lecturers' pay — and the HR settings are the administration's and the
+ * HR manager's only (7 Dec 2026, the owner: «اي حد مفتوح له نظام الموارد البشرية بيشوف المرتبات واعدادات الموارد دي خاصه بالادارة فقط ومدير الموارد البشرية»).
+ * manage_hr is that line: the administration holds every key, and the HR manager holds it; view_hr alone opens the people, their attendance days, their
+ * requests and their appraisals, without a pound of anyone's pay.
+ */
+const HR_PAY_PERMISSION = 'manage_hr';
+const seesHrPay = req => Boolean(req.isSuperAdmin || hasPermission(req.staffRecord, HR_PAY_PERMISSION));
+
 /** Guard for a route a branch manager may use too; sets req.hrReach. */
 const requireHr = level => (req, res, next) => {
   const reach = hrReach(req, level);
@@ -161,6 +170,8 @@ async function applicantInReach(db, req, id) {
 const outOfRecruitReach = res => res.status(404).json({ error: 'الطلب ده مش على فرعك' });
 
 module.exports = {
+  HR_PAY_PERMISSION,
+  seesHrPay,
   BRANCH_HR, hrReach, outOfReach, requireHr, staffInReach, staffReachSql, notifyBranchManagers,
   requireRecruiting, joinUsReachSql, applicantReachSql, joinUsInReach, applicantInReach, outOfRecruitReach,
 };

@@ -14,7 +14,7 @@ const { leaveBalanceOf } = require('../../lib/leaveBalance');
 const { holdsOwnerPowers } = require('../../middleware/auth');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
 
-router.get('/api/admin/hr/compensation/pending', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/compensation/pending', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
     const [salaries, adjustments, fees, rates] = await Promise.all([
       pool.query(
@@ -64,7 +64,7 @@ router.get('/api/admin/hr/compensation/pending', requireAuth, requireAdminOrStaf
   }
 });
 
-router.get('/api/admin/hr/instructors/:staffId/rates', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/instructors/:staffId/rates', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
     const [[row]] = await pool.query(
       `SELECT id, staff_id, consultation_rate_type, consultation_rate_value, lecture_rate_per_hour,
@@ -169,7 +169,7 @@ function instructorPayFields(body = {}) {
  * «أجور المحاضرين» — every instructor, how they are paid, and the month's
  * lectures and bonuses as recorded (lib/instructorPay.js), by status.
  */
-router.get('/api/admin/hr/instructor-pay', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/instructor-pay', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
     const month = Number(req.query.month);
     const year = Number(req.query.year);
@@ -279,7 +279,7 @@ router.put('/api/admin/hr/instructor-rate-proposals/:id/status', requireAuth, re
 // HR v16 — Employee Bonuses & Deductions
 // ══════════════════════════════════════════════════════════════
 
-router.get('/api/admin/hr/employees/:staffId/bonuses', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/employees/:staffId/bonuses', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
     const [rows] = await pool.query(
       `SELECT b.*, c.name AS created_by_name
@@ -448,7 +448,7 @@ router.delete('/api/admin/hr/bonuses/:id', requireAuth, requireAdminOrStaff, req
 // ══════════════════════════════════════════════════════════════
 
 // GET /api/admin/hr/instructor-fees?staffId=&month=&year=&status=
-router.get('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
     const { staffId, month, year, status } = req.query;
     let sql = `SELECT f.*, s.name AS staff_name, c.title AS course_title

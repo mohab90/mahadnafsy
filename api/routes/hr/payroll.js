@@ -2,7 +2,7 @@
 const { Router } = require('express');
 const router = Router();
 const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
-const { requireHr, staffReachSql } = require('../../lib/branchHr');
+const { requireHr, staffReachSql, seesHrPay } = require('../../lib/branchHr');
 const { hasPermission } = require('../../constants/permissions');
 const { getEffectiveHrPolicy } = require('../../lib/hrPolicy');
 const { getFxToEgp, getFxSnapshot, isFxSnapshotUsable } = require('../../lib/finance');
@@ -68,7 +68,7 @@ const clockMinutes = value => {
   return hours * 60 + minutes;
 };
 
-router.get('/api/admin/hr/payroll', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/payroll', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
     const [runs] = await pool.query(`
       SELECT pr.*,
@@ -510,7 +510,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
 });
 
 // GET /api/admin/hr/payroll/:runId — get payroll run with items
-router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
     const { runId } = req.params;
     const [[run]] = await pool.query(
@@ -1163,8 +1163,8 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
     // The year's leave balance (21 days; a free day, an annual leave and an absence marked «من رصيد الإجازات» each spend one).
     const balances = await leaveBalances(pool, { tenantId: req.tenantId, year: y, entitlement: Number(policy.annual_leave_days) || 21 });
     // The month's bonuses and extra deductions per employee, approved and still waiting (9 Nov 2026: the month sheet shows them beside the net).
-    // A branch manager reaches their branch's attendance, not its pay (lib/branchHr.js): salary, bonuses and the bonus plan's figures go only to whoever holds view_hr.
-    const seesPay = Boolean(req.hrReach?.all);
+    // A branch manager reaches their branch's attendance, not its pay (lib/branchHr.js): salary, bonuses and the bonus plan's figures go only to the administration and the HR manager (seesHrPay).
+    const seesPay = Boolean(req.hrReach?.all) && seesHrPay(req);
     const [bonusRows] = rows.length && seesPay ? await pool.query(
       `SELECT staff_id, type, status, source = 'BONUS_PLAN' AS from_plan, COALESCE(SUM(amount), 0) AS amount, COUNT(*) AS n FROM employee_bonuses
         WHERE tenant_id=? AND for_year=? AND for_month=? AND status IN ('APPROVED','PENDING') AND staff_id IN (?)

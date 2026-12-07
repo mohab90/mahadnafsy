@@ -10,9 +10,13 @@
  * series at all. These endpoints answer with just the aggregates the page
  * draws, so the page stays fast regardless of CRM size.
  */
+const { seesHrPay } = require('../../lib/branchHr');
 const { signerName } = require('../../lib/staffNames');
 const { CONVERTED_SQL } = require('../../lib/leadStatuses');
 const { Router } = require('express');
+/** Whether the caller reads this employee's pay: the administration, the HR manager, or the employee themself. */
+const ownPayOrHr = (req, staffId) => seesHrPay(req) || String(req.staffRecord?.id || '') === String(staffId);
+
 const router = Router();
 const {
   requireAuth, requireAdminOrStaff, requirePermission, requirePermissionOrSelf, requireAnyPermission, logger, pool, uuidv4,
@@ -255,10 +259,11 @@ router.get('/api/admin/hr/staff/:id/profile', requireAuth, requireAdminOrStaff, 
         name: staff.name,
         role: staff.role,
         joinedAt: staff.joined_at || staff.created_at,
-        commissionRate: Number(staff.commission_rate || 0),
+        // The pay is the administration's and the HR manager's, and the employee's own (lib/branchHr.js seesHrPay).
+        commissionRate: ownPayOrHr(req, staff.id) ? Number(staff.commission_rate || 0) : null,
         monthlyTarget: Number(staff.monthly_target || 0),
         monthlyTargetType: staff.monthly_target_type || 'egp',
-        monthlyBonus: Number(staff.monthly_bonus || 0),
+        monthlyBonus: ownPayOrHr(req, staff.id) ? Number(staff.monthly_bonus || 0) : null,
       },
       today: {
         date: today,
@@ -1269,7 +1274,7 @@ router.get('/api/admin/hr/staff/:id/activity', requireAuth, requireAdminOrStaff,
       converted: n(L.converted), convertedMonth: n(L.convertedMonth), lost: n(L.lost), pending: n(L.pending), contacted: n(L.contacted),
       noAnswer: n(L.noAnswer), notInterested: n(L.notInterested), interested: n(L.interested),
       revTotal, revToday: Math.round(n(P.today)), revYest: Math.round(n(P.yesterday)), revWeek: Math.round(n(P.week)), revMonth: Math.round(n(P.month)),
-      commission: rate ? Math.round(revTotal * rate / 100) : 0,
+      commission: !ownPayOrHr(req, staff.id) ? null : rate ? Math.round(revTotal * rate / 100) : 0,
       callsTotal: n(C.total), callsToday: n(C.today), callsYest: n(C.yesterday), callsWeek: n(C.week), callsMonth: n(C.month),
       bookingsTotal: n(P.n),
       comms: commList, bookings: payList, callsByDay: byDay(callsDaily), conversionsByDay: byDay(convDaily),

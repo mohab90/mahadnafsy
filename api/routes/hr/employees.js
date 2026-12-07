@@ -9,7 +9,7 @@ const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaff
 const { getEffectiveHrPolicy } = require('../../lib/hrPolicy');
 const { PERMISSIONS, RETIRED_PERMISSIONS, ROLES, normalizeDataScope } = require('../../constants/permissions');
 const { writeAuditEvent } = require('../../lib/auditTrail');
-const { requireHr, staffReachSql } = require('../../lib/branchHr');
+const { requireHr, staffReachSql, seesHrPay } = require('../../lib/branchHr');
 const { sqlCairoToday, cairoYearMonth } = require('../../lib/dates');
 const { repMoneySql } = require('../../lib/repRevenue');
 
@@ -19,8 +19,8 @@ const { repMoneySql } = require('../../lib/repRevenue');
 router.get('/api/admin/hr/employees', requireAuth, requireAdminOrStaff, requireAnyPermission('view_hr', 'branch_hr'), requireHr('view'), async (req, res) => {
   try {
     const reach = staffReachSql(req.hrReach, 's');
-    // A branch manager reaches their branch's people, not their pay (same rule as the month sheet): the commission rate goes only to whoever holds view_hr.
-    const seesPay = Boolean(req.hrReach?.all);
+    // A branch manager reaches their branch's people, not their pay (same rule as the month sheet): the commission rate goes only to the administration and the HR manager (seesHrPay).
+    const seesPay = Boolean(req.hrReach?.all) && seesHrPay(req);
     const [employees] = await pool.query(`
       SELECT s.id, s.name, s.email, s.phone, s.role, s.image, s.is_active,
              s.department_id, s.manager_id, s.employment_type, s.hire_date,
@@ -179,13 +179,16 @@ router.get('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
         (SELECT COALESCE(SUM(amount_egp),0) FROM payments WHERE tenant_id=? AND staff_id=? AND status='paid' AND date >= ? AND date < ? AND deleted_at IS NULL AND ${repMoneySql('payments')}) AS revenue_generated
     `, [req.tenantId, id, monthStart, nextMonthStart, req.tenantId, id, monthStart, nextMonthStart, req.tenantId, id, monthStart, nextMonthStart]);
 
+    // The pay in the file — salary, bank, commission, bonus — is the administration's and the HR manager's (lib/branchHr.js seesHrPay).
+    const pay = seesHrPay(req);
     res.json({
-      staff,
-      salary: salary || null,
-      commission: {
+      staff: pay ? staff : { ...staff, commission_rate: null, monthly_bonus: null, bank_name: null },
+      salary: pay ? salary || null : null,
+      commission: pay ? {
         thisMonth: commThisMonth?.count > 0 ? commThisMonth : commissionFallback,
         history: commHistory,
-      },
+      } : { thisMonth: null, history: [] },
+      paySeen: pay,
       attendance: attendance || {},
       leaveBalance: {
         annualEntitlement: balance.entitlement,

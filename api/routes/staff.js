@@ -29,6 +29,7 @@ const { consultationClock } = require('../lib/consultationRequests');
 const { onConsultationCompleted } = require('../lib/consultationCompletion');
 const { assertGrantable, heldByTarget, readRequestedPermissions, roleIsOwnersToGive, MONEY_ROLE_REFUSAL } = require('../lib/permissionGrant');
 const { branchIdForBranch } = require('../lib/branches');
+const { seesHrPay } = require('../lib/branchHr');
 
 /**
  * The branch this reader is confined to, or null for the whole institute.
@@ -391,6 +392,9 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
 router.get('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermission('view_staff'), async (req, res) => {
   try {
     const canViewSensitive = req.isSuperAdmin === true || hasPermission(req.staffRecord, PERMISSIONS.VIEW_STAFF);
+    // The pay — salary, commission rate, bonus — is the administration's and the HR manager's, and each employee's own (7 Dec 2026; lib/branchHr.js seesHrPay).
+    const allPay = seesHrPay(req);
+    const seesPayOf = row => allPay || String(row.id) === String(req.staffRecord?.id || '');
     // A branch manager reads their own branch — everyone whose work is scoped
     // to it, and their own row, which is theirs wherever it sits.
     const branch = staffBranchScope(req);
@@ -429,13 +433,13 @@ router.get('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermissi
       specialization: r.specialization || null,
       joinedAt: r.joined_at || r.created_at || null,
       firebaseUid: canViewSensitive ? (r.firebase_uid || null) : null,
-      commissionRate: canViewSensitive ? (r.commission_rate || null) : null,
+      commissionRate: seesPayOf(r) ? (r.commission_rate || null) : null,
       notes: canViewSensitive ? (r.notes || null) : null,
-      salary: canViewSensitive ? Number(r.base_salary || 0) : undefined,
+      salary: seesPayOf(r) ? Number(r.base_salary || 0) : undefined,
       monthlyTarget: canViewSensitive ? Number(r.monthly_target || 0) : undefined,
       monthlyTargetType: canViewSensitive ? (r.monthly_target_type || 'egp') : undefined,
       monthlyLeadsTarget: canViewSensitive ? Number(r.monthly_leads_target || 0) : undefined,
-      monthlyBonus: canViewSensitive ? Number(r.monthly_bonus || 0) : undefined,
+      monthlyBonus: seesPayOf(r) ? Number(r.monthly_bonus || 0) : undefined,
       nationalId: canViewSensitive ? (r.national_id || '') : undefined,
       address: canViewSensitive ? (r.address || '') : undefined,
       hrNotes: canViewSensitive ? (r.hr_notes || '') : undefined,

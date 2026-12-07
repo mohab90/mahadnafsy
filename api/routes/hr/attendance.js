@@ -73,7 +73,7 @@ router.put('/api/admin/hr/auto-absence', requireAuth, requireAdminOrStaff, requi
   } catch (error) { logger.error('[hr/auto-absence]', error.message); hrError(res, error); }
 });
 
-router.get('/api/admin/hr/policies', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/policies', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
     const [rows] = await pool.query(
       `SELECT id,version,annual_leave_days,sick_leave_days,work_days_per_month,

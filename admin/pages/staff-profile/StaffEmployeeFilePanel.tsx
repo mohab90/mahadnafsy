@@ -53,11 +53,14 @@ const StaffEmployeeFilePanel: React.FC<{ staffId: string; staffName: string; not
     const load = useCallback(async () => {
       setLoading(true);
       try {
-        const [documents, payRow] = await Promise.all([
+        // The pay is the administration's and the HR manager's only (7 Dec 2026): refused to anyone else, the documents still show and the pay box does not.
+        const [documents, paid] = await Promise.all([
           mysqlAdmin.listStaffDocuments(staffId),
-          mysqlAdmin.getStaffPay(staffId),
+          mysqlAdmin.getStaffPay(staffId).catch(() => null),
         ]);
         setDocs(documents);
+        if (!paid) { setPay(null); return; }
+        const payRow = paid;
         setPay({
           baseSalary: payRow.baseSalary == null ? '' : String(payRow.baseSalary),
           commissionType: payRow.commissionType || 'NONE',

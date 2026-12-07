@@ -22,6 +22,8 @@ const { normalizeLevels, parseSchemeInput } = require('../../lib/bonusPlan');
 
 const view = [requireAuth, requireAdminOrStaff, requirePermission('view_hr')];
 const manage = [requireAuth, requireAdminOrStaff, requirePermission('manage_hr')];
+// Reading anyone's pay, or the HR settings, is the administration's and the HR manager's (lib/branchHr.js HR_PAY_PERMISSION).
+const pay = manage;
 // Pay is money, not an HR detail — it sits behind the financial permission the
 // rest of the money surface uses rather than manage_hr.
 const managePay = [requireAuth, requireAdminOrStaff, requirePermission('manage_financial')];
@@ -104,7 +106,7 @@ router.put('/api/admin/hr/staff/:staffId/documents/:docType', ...manage, async (
 });
 
 // ── Pay basis ────────────────────────────────────────────────────────────────
-router.get('/api/admin/hr/staff/:staffId/pay', ...view, async (req, res) => {
+router.get('/api/admin/hr/staff/:staffId/pay', ...pay, async (req, res) => {
   try {
     const [[row]] = await pool.query(
       `SELECT base_salary, commission_type, commission_rate, monthly_target, bonus_scheme, booking_first_target, collection_levels_json
@@ -195,7 +197,7 @@ router.post('/api/admin/hr/staff/:staffId/preview-start', ...manage, async (req,
 // and the monthly target in clients, bookings or money.
 const TARGET_TYPES = new Set(['clients', 'bookings', 'egp']);
 
-router.get('/api/admin/hr/staff-basics', ...view, async (req, res) => {
+router.get('/api/admin/hr/staff-basics', ...pay, async (req, res) => {
   try {
     const [rows] = await pool.query(
       `SELECT id, name, role, branch_id, base_salary, biometric_user_no, monthly_target, monthly_target_type, monthly_bonus, free_days_per_month,

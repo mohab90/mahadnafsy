@@ -35,6 +35,8 @@ type HrSection = typeof HR_SECTIONS[number];
 const SECTION_ALIASES: Record<string, HrSection> = { payroll: 'attendance', basics: 'settings', bonuses: 'settings', performance: 'records', recruitment: 'records' };
 /** Sections that moved out of this screen: their old addresses go to the menu entry that has them. */
 const MOVED_SECTIONS: Record<string, string> = { requests: '/dashboard/hr_requests', leaves: '/dashboard/hr_requests' };
+/** The sections that show pay or the HR settings. */
+const PAY_SECTIONS = new Set<HrSection>(['attendance', 'settings', 'lecturers']);
 const sectionFor = (param?: string): HrSection =>
   (HR_SECTIONS as readonly string[]).includes(param || '') ? param as HrSection : SECTION_ALIASES[param || ''] || 'directory';
 
@@ -91,7 +93,10 @@ const HrTab: React.FC<Props> = ({ notify }) => {
   // The directory first; /dashboard/hr/<section> opens that section — the
   // settings hub links «سياسة الحضور والخصومات» straight to attendance.
   const { param: sectionParam } = useParams<{ param?: string }>();
-  const [subTab, setSubTab] = useState<HrSection>(() => sectionFor(sectionParam));
+  // The pay — the attendance-and-salaries sheet, the HR settings, the lecturers' pay — is the administration's and the HR manager's (manage_hr) only (7 Dec 2026,
+  // the owner: «المرتبات واعدادات الموارد دي خاصه بالادارة فقط ومدير الموارد البشرية»); the server refuses it to anyone else (api/lib/branchHr.js seesHrPay).
+  const seesPay = canManageHr;
+  const [subTab, setSubTab] = useState<HrSection>(() => { const wanted = sectionFor(sectionParam); return !seesPay && PAY_SECTIONS.has(wanted) ? 'directory' : wanted; });
   // The old addresses of a section that moved out.
   useEffect(() => { if (MOVED_SECTIONS[sectionParam || '']) navigate(MOVED_SECTIONS[sectionParam || ''], { replace: true }); }, [sectionParam, navigate]);
   const [search, setSearch] = useRememberedState('hr.search', '');
@@ -124,7 +129,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
     let cancelled = false;
     const [y, m] = cairoMonthOnly().split('-');
     void Promise.allSettled([
-      mysqlAdmin.adminGet<StaffBasics[]>('/admin/hr/staff-basics'),
+      seesPay ? mysqlAdmin.adminGet<StaffBasics[]>('/admin/hr/staff-basics') : Promise.resolve([] as StaffBasics[]),
       mysqlAdmin.adminGet<StaffMonth[]>(`/admin/hr/attendance/summary?month=${parseInt(m, 10)}&year=${y}`),
     ]).then(([basics, month]) => {
       if (cancelled) return;
@@ -132,7 +137,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
       if (month.status === 'fulfilled' && Array.isArray(month.value)) setMonthById(new Map(month.value.map(row => [row.id, row])));
     });
     return () => { cancelled = true; };
-  }, [subTab]);
+  }, [subTab, seesPay]);
 
   // ── Side effects ─────────────────────────────────────────────
   useEffect(() => {
@@ -226,7 +231,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
           ['settings', 'إعدادات الموارد البشرية', Settings2],
           ['lecturers', 'المحاضرون وأجورهم', GraduationCap],
           ['records', 'التقييمات والإجراءات', ClipboardList],
-        ] as const).map(([key, label, Icon]) => (
+        ] as const).filter(([key]) => seesPay || !PAY_SECTIONS.has(key)).map(([key, label, Icon]) => (
           <button key={key} type="button" onClick={() => setSubTab(key)}
             aria-current={subTab === key ? 'page' : undefined}
             className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold transition-colors ${
@@ -283,7 +288,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
                   )}
                   <HrStaffCard member={member}
                     basics={basicsById.get(member.id)} month={monthById.get(member.id)}
-                    board={boardById.get(member.id)} showPay={canManageFinance}
+                    board={boardById.get(member.id)} showPay={seesPay}
                     onOpen={() => navigate(`/staff/${member.id}`)}
                     onEdit={() => navigate(`/staff/${member.id}?tab=settings`)}
                     onPay={canManageFinance ? () => setPaying({ id: member.id, name: member.name }) : undefined}
@@ -321,7 +326,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
         </div>
       )}
 
-      {subTab === 'settings' && (
+      {seesPay && subTab === 'settings' && (
         <div className="space-y-6">
           <section className="space-y-2">
             <h3 className="text-sm font-extrabold text-gray-800">الرواتب والبصمة والتارجت لكل موظف</h3>
@@ -340,9 +345,9 @@ const HrTab: React.FC<Props> = ({ notify }) => {
         </div>
       )}
 
-      {subTab === 'lecturers' && <HrInstructorPayPanel notify={notify} canManage={canManagePayroll} />}
+      {seesPay && subTab === 'lecturers' && <HrInstructorPayPanel notify={notify} canManage={canManagePayroll} />}
 
-      {subTab === 'attendance' && (
+      {seesPay && subTab === 'attendance' && (
         <div className="space-y-5">
           <HrMonthSheet notify={notify} canManageFinance={canManageFinance} canManagePayroll={canManagePayroll} />
           <div className="flex items-center gap-2 pt-1 text-sm font-extrabold text-gray-700"><Wallet size={16} /> اعتمادات المرتبات والسلف</div>

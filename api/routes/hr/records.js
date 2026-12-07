@@ -31,7 +31,7 @@ const safeDocumentUrl = value => {
 };
 
 // A branch manager reaches the advances of their branch's staff, as they reach its leaves (lib/branchHr.js).
-router.get('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireAnyPermission('view_hr', 'branch_hr'), requireHr('view'), async (req, res) => {
+router.get('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireHr('manage'), async (req, res) => {
   try {
     const { staff_id, status } = req.query;
     let sql = `SELECT a.*, s.name AS staff_name, s.role, s.image,

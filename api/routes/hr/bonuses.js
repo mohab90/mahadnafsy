@@ -25,7 +25,8 @@ const { writeAuditEvent } = require('../../lib/auditTrail');
 const { roundProgressOf } = require('../../lib/roundProgress');
 const { cairoYearMonth, dateOnlyInTimeZone } = require('../../lib/dates');
 
-const view = [requireAuth, requireAdminOrStaff, requirePermission('view_hr')];
+// The bonus plan, the commissions and the bonuses are pay: the administration's and the HR manager's (lib/branchHr.js HR_PAY_PERMISSION).
+const view = [requireAuth, requireAdminOrStaff, requirePermission('manage_hr')];
 const manage = [requireAuth, requireAdminOrStaff, requirePermission('manage_hr')];
 const managePay = [requireAuth, requireAdminOrStaff, requirePermission('manage_financial')];
 
@@ -129,9 +130,9 @@ router.post('/api/admin/hr/monthly-bonuses', ...manage, async (req, res) => {
 });
 
 // GET /api/admin/hr/staff/:id/round-progress — a rep's current round: its dates, the bookings counted so far, the next step and what is left to reach it, and the
-// rounds already over this month. The employee reads their own (the page every rep lands on); someone else's needs view_hr. Reads only, the same computation as the
+// rounds already over this month. The employee reads their own (the page every rep lands on); someone else's needs manage_hr (pay). Reads only, the same computation as the
 // payroll's bonus columns.
-router.get('/api/admin/hr/staff/:id/round-progress', requireAuth, requireAdminOrStaff, requirePermissionOrSelf('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/staff/:id/round-progress', requireAuth, requireAdminOrStaff, requirePermissionOrSelf('manage_hr'), async (req, res) => {
   try {
     const { year, month } = cairoYearMonth();
     res.set('Cache-Control', 'no-store');

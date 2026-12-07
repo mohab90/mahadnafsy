@@ -1,5 +1,5 @@
 'use strict';
-// «بدل رصيد الإجازات» (lib/leaveEncashment.js): the year's unused leave days turned into money at each employee's salary. The list is read with view_hr; writing the pending
+// «بدل رصيد الإجازات» (lib/leaveEncashment.js): the year's unused leave days turned into money at each employee's salary. The list is read with manage_hr (pay); writing the pending
 // bonuses is manage_hr, audited, and never for the signed-in person's own record (the owner excepted, lib/hrSelfMutation.js) — someone else runs it for him.
 const { Router } = require('express');
 const router = Router();
@@ -15,7 +15,7 @@ const fail = (res, error, label) => {
 };
 
 // GET /api/admin/hr/leave-encashment?year=2026[&month=12][&pay_year=2026] — every active employee with the year's entitlement, used, remaining, day's pay and amount. Writes nothing.
-router.get('/api/admin/hr/leave-encashment', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/leave-encashment', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
     const period = periodOf({ year: req.query.year, month: req.query.month, payYear: req.query.pay_year });
     res.set('Cache-Control', 'no-store');

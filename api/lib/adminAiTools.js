@@ -133,8 +133,9 @@ function buildAdminTools(req, { db = pool, today = cairoToday() } = {}) {
           ]);
           out.hr = {
             leaves: leaves.map(row => ({ type: row.type, from: dayText(row.start_date), to: dayText(row.end_date), days: num(row.days), status: row.status, reason: row.reason })),
-            advances: advances.map(row => ({ amount: num(row.amount), currency: row.currency, status: row.status, reason: row.reason, deductFrom: row.deduct_month ? `${row.deduct_year}-${String(row.deduct_month).padStart(2, '0')}` : null })),
-            bonusesAndDeductions: bonuses.map(row => ({ kind: row.type, amount: num(row.amount), currency: row.currency, status: row.status, reason: row.reason, month: row.for_month ? `${row.for_year}-${String(row.for_month).padStart(2, '0')}` : null })),
+            // Advances, bonuses and deductions are pay: the administration's and the HR manager's (manage_hr, lib/branchHr.js).
+            advances: !can('manage_hr') ? restricted('manage_hr') : advances.map(row => ({ amount: num(row.amount), currency: row.currency, status: row.status, reason: row.reason, deductFrom: row.deduct_month ? `${row.deduct_year}-${String(row.deduct_month).padStart(2, '0')}` : null })),
+            bonusesAndDeductions: !can('manage_hr') ? restricted('manage_hr') : bonuses.map(row => ({ kind: row.type, amount: num(row.amount), currency: row.currency, status: row.status, reason: row.reason, month: row.for_month ? `${row.for_year}-${String(row.for_month).padStart(2, '0')}` : null })),
             attendanceByStatus: Object.fromEntries(attendance.map(row => [row.status, { days: num(row.n), lateMinutes: num(row.late_minutes) }])),
           };
         } else out.hr = restricted('view_hr');
