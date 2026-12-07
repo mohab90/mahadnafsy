@@ -122,9 +122,13 @@ test('an upload is scaled and re-encoded until it fits, and never refused for be
 });
 
 test('every upload screen compresses, and the public pictures go to files', () => {
-  for (const file of ['admin/pages/dashboard/CommunityEventsAdmin.tsx', 'admin/pages/dashboard/tabs/CoursesTab.tsx',
-    'admin/pages/dashboard/tabs/courses/CourseInstructorsPanel.tsx', 'admin/pages/dashboard/dashboardGallery.ts']) {
+  for (const file of ['admin/pages/dashboard/CommunityEventsAdmin.tsx', 'admin/pages/dashboard/tabs/CoursesTab.tsx', 'admin/pages/dashboard/dashboardGallery.ts']) {
     assert.match(read(file), /uploadImage\(file, '(cover|gallery|certificate|photo)'\)/, file);
+  }
+  // A lecturer's photo is compressed here and squeezed again on its way to Google Drive (7 Dec 2026).
+  assert.match(read('admin/pages/dashboard/tabs/courses/CourseInstructorsPanel.tsx'), /uploadLecturerPhoto\(file\)/);
+  assert.match(read('admin/lib/uploadImage.ts'), /compressImage\(file, 'photo'\)/);
+  for (const file of []) {
   }
   assert.match(read('admin/pages/staff-profile/StaffSettingsPanel.tsx'), /compressImage\(file, 'avatar'\)/);
   for (const file of ['client/pages/Checkout.tsx', 'client/components/student-dashboard/useStudentPaymentProof.ts']) {
