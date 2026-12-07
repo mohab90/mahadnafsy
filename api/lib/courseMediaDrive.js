@@ -59,20 +59,28 @@ async function squeezeAt(buffer, maxPx, targetBytes) {
   }
 }
 
-/** Store a course picture: on Drive when it is set up, else on this server. Resolves { url, size, originalSize, onDrive }. */
-async function storeCourseImage(db, { tenantId, dataUrl, staffId = null }) {
+// What each picture is squeezed to. A lecturer's photo (7 Dec 2026, the owner: «ارفع صور المحاضرين من جديد … تقل في مساحتها وتروح علي جوجل درايف») is a portrait the
+// site shows at most a few hundred pixels wide: 600 px and about 40 KB.
+const PROFILES = Object.freeze({
+  cover: { maxPx: IMAGE.maxPx, targetBytes: IMAGE.targetBytes, prefix: 'course-picture', localKind: 'cover' },
+  photo: { maxPx: 600, targetBytes: 40 * 1024, prefix: 'lecturer-photo', localKind: 'photo' },
+});
+
+/** Store a course picture or a lecturer's photo: on Drive when it is set up, else on this server. Resolves { url, size, originalSize, onDrive }. */
+async function storeCourseImage(db, { tenantId, dataUrl, staffId = null, kind = 'cover' }) {
+  const profile = PROFILES[kind] || PROFILES.cover;
   const source = imageFromDataUrl(dataUrl);
   if (!drive.isConfigured()) {
-    const local = await storeMediaImage({ tenantId, dataUrl, kind: 'cover', maxPx: IMAGE.maxPx, quality: IMAGE.quality });
+    const local = await storeMediaImage({ tenantId, dataUrl, kind: profile.localKind, maxPx: profile.maxPx, quality: IMAGE.quality });
     return { ...local, originalSize: source.length, onDrive: false };
   }
   const tenant = safeTenantSegment(tenantId);
-  const { buffer } = await squeezeImage(source);
+  const { buffer } = await squeezeImage(source, { maxPx: profile.maxPx, targetBytes: profile.targetBytes });
   const name = `${crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 24)}.webp`;
   const url = `/api/media/${tenant}/${name}`;
   const [[known]] = await db.query('SELECT file_id FROM drive_media WHERE tenant_id=? AND name=? LIMIT 1', [tenant, name]);
   if (!known) {
-    const file = await drive.uploadFile({ name: `course-picture-${name}`, mimeType: 'image/webp', buffer });
+    const file = await drive.uploadFile({ name: `${profile.prefix}-${name}`, mimeType: 'image/webp', buffer });
     await db.query('INSERT IGNORE INTO drive_media (tenant_id, name, file_id, mime, size_bytes, original_bytes, created_by) VALUES (?,?,?,?,?,?,?)',
       [tenant, name, file.id, 'image/webp', buffer.length, source.length, staffId]);
   }

@@ -24,3 +24,13 @@ export async function uploadCourseImage(file: File): Promise<CourseImage> {
   const stored = await mysqlAdmin.adminPost<CourseImage>('/admin/media/course-images', { dataUrl });
   return { ...stored, originalSize: file.size };
 }
+
+/**
+ * A lecturer's photo (7 Dec 2026, the owner: «ارفع صور المحاضرين من جديد … تقل في مساحتها وتروح علي جوجل درايف»): compressed here, squeezed on the server to about 40 KB
+ * and kept on Google Drive like a course picture.
+ */
+export async function uploadLecturerPhoto(file: File): Promise<CourseImage> {
+  const dataUrl = await compressImage(file, 'photo');
+  const stored = await mysqlAdmin.adminPost<CourseImage>('/admin/media/course-images', { dataUrl, kind: 'photo' });
+  return { ...stored, originalSize: file.size };
+}

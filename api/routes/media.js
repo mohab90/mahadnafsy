@@ -25,10 +25,12 @@ router.post('/api/admin/media/images', requireAuth, requireAdminOrStaff,
     } catch (error) { sendRouteError(res, error); }
   });
 
-// A course's picture (its cover, its gallery): squeezed as small as it goes and kept on Google Drive (lib/courseMediaDrive.js, 6 Dec 2026).
-router.post('/api/admin/media/course-images', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_courses', 'manage_content'), async (req, res) => {
+// A course's picture (its cover, its gallery) or a lecturer's photo (kind 'photo', 7 Dec 2026): squeezed as small as it goes and kept on Google Drive
+// (lib/courseMediaDrive.js, 6 Dec 2026).
+router.post('/api/admin/media/course-images', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_courses', 'manage_content', 'manage_instructors'), async (req, res) => {
   try {
-    res.json(await courseMedia.storeCourseImage(pool, { tenantId: req.tenantId, dataUrl: req.body?.dataUrl, staffId: req.user?.uid || null }));
+    const kind = req.body?.kind === 'photo' ? 'photo' : 'cover';
+    res.json(await courseMedia.storeCourseImage(pool, { tenantId: req.tenantId, dataUrl: req.body?.dataUrl, staffId: req.user?.uid || null, kind }));
   } catch (error) {
     if (error.statusCode) return sendRouteError(res, error);
     if (/^DRIVE_/.test(String(error.code || ''))) return res.status(502).json({ error: describeDriveError(error), code: error.code });

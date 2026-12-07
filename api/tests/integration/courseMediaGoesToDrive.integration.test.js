@@ -117,6 +117,18 @@ test('a course picture is squeezed under 90 KB, kept on Drive once, and shown by
   assert.equal([...fake.files.values()].filter(file => /course-picture-/.test(file.name)).length, 1, 'the same picture twice is one file');
 });
 
+test('a lecturer\'s photo (7 Dec 2026) is squeezed to a portrait of about 40 KB and kept on Drive the same way', { skip }, async () => {
+  const res = await app.call('POST', '/api/admin/media/course-images', { session: admin, body: { dataUrl: await bigPhoto(), kind: 'photo' } });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.body.onDrive, true);
+  assert.ok(res.body.size <= 40 * 1024, `squeezed to ${res.body.size} bytes`);
+  const sharp = require('sharp');
+  const file = [...fake.files.values()].find(item => /^lecturer-photo-/.test(item.name));
+  assert.ok(file, 'on Drive, named as a lecturer\'s photo');
+  const { width, height } = await sharp(file.data).metadata();
+  assert.ok(Math.max(width, height) <= 600, `${width}×${height}`);
+});
+
 test('a picture name Drive does not hold is not looked for there', { skip }, async () => {
   const calls = fake.calls.length;
   const res = await fetch(`${app.base}/api/media/tenant-default/${'0'.repeat(24)}.webp`);

@@ -6,7 +6,7 @@ import { roleLabel } from '../../../../constants/permissions';
 import type { ConsultationItem, StaffMember, Therapist, TherapistAvailabilitySlot } from '../../../../types';
 import { useRef, useState } from 'react';
 import { useSiteData, useEnsureSiteLists } from '../../../../context/SiteDataContext';
-import { uploadImage } from '../../../../lib/uploadImage';
+import { uploadLecturerPhoto } from '../../../../lib/uploadImage';
 import { LecturerAccountSection } from './LecturerAccountSection';
 
 const blankTherapist = (): Therapist => ({ id: '', name: '', specialty: '', image: '', experience: 1, rating: 4.8, price: { EGP: 0, SAR: 0, USD: 0 }, title: '', bio: '', featured: false, sortOrder: 99, showOnHome: false, showOnAbout: false, languages: [], focusAreas: [], qualifications: [], consultationSettings: { enabled: false, sessionDurationMinutes: 50, sessionPrice: { EGP: 0, SAR: 0, USD: 0 }, meetingProvider: 'google_meet', providerBaseUrl: defaultMeetingBaseUrls.google_meet, autoCreateMeetingLink: true, intakeFormUrl: '', bookingNotes: '', availableSlots: [], portal: { username: '', password: '', temporaryPassword: true } } });
@@ -37,11 +37,25 @@ export function CourseInstructorsPanel({ activeTab, notify }: Props) {
   const [editingTherapistId, setEditingTherapistId] = useState('');
   const [isTherapistFormOpen, setIsTherapistFormOpen] = useState(false);
   const [therapistDraft, setTherapistDraft] = useState<Therapist>(blankTherapist());
-  const handleTherapistImageUpload = async (files: FileList | null) => { const file = files?.[0]; if (!file) return; try { const uploaded = await uploadImage(file, 'photo'); setTherapistDraft((prev) => ({ ...prev, image: uploaded })); } catch { notify('error', '\u0627\u0644\u0635\u0648\u0631\u0629 \u0643\u0628\u064a\u0631\u0629 \u062c\u062f\u0627\u064b \u0623\u0648 \u062a\u0639\u0630\u0631 \u0636\u063a\u0637\u0647\u0627.'); } };
+  // The photo is squeezed to about 40 KB and kept on Google Drive (lib/courseMediaDrive.js); the server's own reason is shown when it is refused.
+  const [photoNote, setPhotoNote] = useState('');
+  const handleTherapistImageUpload = async (files: FileList | null) => {
+    const file = files?.[0]; if (!file) return;
+    setPhotoNote('جاري رفع الصورة…');
+    try {
+      const uploaded = await uploadLecturerPhoto(file);
+      setTherapistDraft((prev) => ({ ...prev, image: uploaded.url }));
+      const kb = (bytes: number) => Math.max(1, Math.round(bytes / 1024)).toLocaleString('ar-EG-u-nu-latn');
+      setPhotoNote(`الصورة اترفعت${uploaded.onDrive ? ' على جوجل درايف' : ''}: ${kb(uploaded.size)} كيلو بدل ${kb(uploaded.originalSize)}. دوس «حفظ» عشان تتسجل على المحاضر.`);
+    } catch (error) {
+      setPhotoNote('');
+      notify('error', error instanceof Error && error.message ? error.message : 'تعذر رفع الصورة.');
+    }
+  };
 
   const startEditTherapist = (row: Therapist) => {
   setEditingTherapistId(row.id);
-  setIsTherapistFormOpen(true);
+  setIsTherapistFormOpen(true); setPhotoNote('');
   setTherapistDraft({
     ...row,
     languages: [...(row.languages || [])],
@@ -130,7 +144,7 @@ export function CourseInstructorsPanel({ activeTab, notify }: Props) {
               }
               setEditingTherapistId('');
               setTherapistDraft(blankTherapist());
-              setIsTherapistFormOpen(true);
+              setIsTherapistFormOpen(true); setPhotoNote('');
             }}
             className="bg-primary-600 hover:bg-primary-700 text-white rounded-xl px-4 py-2.5 font-bold text-sm"
           >
@@ -162,6 +176,7 @@ export function CourseInstructorsPanel({ activeTab, notify }: Props) {
                 <button type="button" onClick={() => therapistImageInputRef.current?.click()} className="w-full px-3 py-2 rounded-xl bg-primary-600 text-white text-sm font-bold">
                   <Upload size={14} className="inline ml-1" />رفع صورة
                 </button>
+                {photoNote && <p className="text-[11px] font-bold text-emerald-700" data-testid="lecturer-photo-note">{photoNote}</p>}
                 <input className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" placeholder="أو ضع رابط الصورة" value={therapistDraft.image} onChange={(e) => setTherapistDraft({ ...therapistDraft, image: e.target.value })} />
               </div>
             </div>
