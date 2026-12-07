@@ -63,6 +63,8 @@ test('the shipping company\'s sheet holds the institute certificate beside the a
   const mine = sheet.body.rows.find(item => item.id === 'cc-is-1');
   assert.deepEqual([mine.clientName, mine.englishName, mine.course, mine.governorate, mine.state], ['منى علي', 'Mona Ali', 'دبلومة الإرشاد', 'الجيزة', 'shipped']);
   assert.equal(sheet.body.counts.shipped, 2);
+  // 7 Dec 2026, the owner: one client's things are one parcel on the sheet, on one page, received or returned together.
+  assert.deepEqual([sheet.body.parcels, sheet.body.total, new Set(sheet.body.rows.map(item => item.parcel)).size], [1, 2, 1]);
   assert.deepEqual((await call('GET', `/api/admin/certificate-requests/shipping?governorate=${encodeURIComponent('الجيزة')}`)).body.rows.map(item => item.id), ['cc-is-1']);
 
   const delivered = await call('PATCH', '/api/admin/institute-certificates/cc-is-1/status', { status: 'DELIVERED' });

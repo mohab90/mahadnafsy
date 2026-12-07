@@ -40,13 +40,17 @@ test('29 Nov 2026: «الشهادات الخارجية» holds the seven tabs an
 
 test('the shipping sheet shows the columns, filters by state, governorate and day, exports Excel and CSV, and marks a delivery', () => {
   const sheet = read(`${TABS}/cert-requests/ShippingSheetPanel.tsx`);
-  for (const text of ['اسم العميل', 'التليفون', 'الاسم بالإنجليزي على الشهادة', 'الكورس', 'العنوان', 'المحافظة', 'تاريخ الإرسال للشحن', 'الحالة']) assert.ok(sheet.includes(text), text);
+  for (const text of ['اسم العميل', 'التليفون', 'الاسم بالإنجليزي على الشهادة', 'محتوى الشحنة', 'العنوان', 'المحافظة', 'تاريخ الإرسال للشحن', 'الحالة']) assert.ok(sheet.includes(text), text);
   assert.match(sheet, /aria-label="المحافظة"/);
   assert.match(sheet, /type="date"/);
   assert.match(sheet, /exportToExcel\(/);
   assert.match(sheet, /exportCSV\(/);
   assert.match(sheet, /data-testid="mark-delivered"/);
   assert.match(sheet, /all: '1'/, 'the export is the whole match, not the page');
+  // 7 Dec 2026: one line per client's parcel, received or returned whole.
+  assert.ok(sheet.includes('parcelsOf(rows).map(exportParcel)'));
+  assert.match(sheet, /'استلم الكل'/);
+  assert.match(sheet, /'مرتجع الكل'/);
 });
 
 test('the stages are the five the buttons move between, and the shipped state is worded «في الشحن»', () => {

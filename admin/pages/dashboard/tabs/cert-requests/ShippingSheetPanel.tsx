@@ -22,22 +22,44 @@ type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type Kind = 'request' | 'institute' | 'extra' | 'imported';
 type SheetRow = {
   id: string; kind?: Kind; state: string; clientName: string; phone: string; englishName: string; course: string; address: string; governorate: string;
-  shippedAt: string | null; deliveredAt: string | null; subscriberId?: string | null; clientCode?: string; country?: string; batchId?: string | null; batchDay?: string | null; company?: string;
+  shippedAt: string | null; deliveredAt: string | null; subscriberId?: string | null; clientCode?: string; country?: string; batchId?: string | null; batchDay?: string | null; company?: string; parcel?: string;
 };
-type Sheet = { rows: SheetRow[]; total: number; page: number; pages: number; counts: Record<string, number> };
+type Sheet = { rows: SheetRow[]; total: number; parcels?: number; page: number; pages: number; counts: Record<string, number> };
 type Batch = { id: string; day: string; company: string; note: string; items: number };
 
 const STATE_LABEL: Record<string, string> = { shipped: 'في الشحن', delivered: 'تم التسليم', returned: 'مرتجع' };
 const STATE_BADGE: Record<string, string> = { shipped: 'bg-cyan-100 text-cyan-700', delivered: 'bg-emerald-100 text-emerald-800', returned: 'bg-rose-100 text-rose-700' };
 const KIND_LABEL: Record<Kind, [string, string]> = {
-  request: ['', ''], institute: ['شهادة معهد', 'bg-amber-100 text-amber-800'], extra: ['طلب إضافي', 'bg-sky-100 text-sky-800'], imported: ['شيت الشحن', 'bg-violet-100 text-violet-800'],
+  request: ['شهادة خارجية', 'bg-indigo-100 text-indigo-800'], institute: ['شهادة معهد', 'bg-amber-100 text-amber-800'], extra: ['', 'bg-sky-100 text-sky-800'], imported: ['شيت الشحن', 'bg-violet-100 text-violet-800'],
 };
+// An extra names itself (كارنيه، كتاب، توثيق): its own title is its label.
+const itemLabel = (row: SheetRow) => (row.kind === 'extra' ? row.course : `${KIND_LABEL[row.kind || 'request'][0]}: ${row.course || '—'}`);
+// 7 Dec 2026, the owner: one client's institute and external certificates, books and carnet are one parcel — received together or returned together.
+type Parcel = { key: string; rows: SheetRow[]; head: SheetRow };
+const parcelsOf = (rows: SheetRow[]): Parcel[] => {
+  const byKey = new Map<string, Parcel>();
+  for (const row of rows) {
+    const key = row.parcel || `${row.kind || 'request'}:${row.id}`;
+    const parcel = byKey.get(key);
+    if (parcel) parcel.rows.push(row); else byKey.set(key, { key, rows: [row], head: row });
+  }
+  return [...byKey.values()];
+};
+const distinct = (values: string[]) => [...new Set(values.filter(Boolean))];
 const COLUMNS: ExportColumn[] = [
-  { header: 'اسم العميل', key: 'clientName', width: 26 }, { header: 'التليفون', key: 'phone', width: 16 }, { header: 'الاسم بالإنجليزي على الشهادة', key: 'englishName', width: 28 },
-  { header: 'الكورس', key: 'course', width: 26 }, { header: 'العنوان', key: 'address', width: 44 }, { header: 'المحافظة / الدولة', key: 'governorate', width: 16 },
+  { header: 'اسم العميل', key: 'clientName', width: 26 }, { header: 'التليفون', key: 'phone', width: 16 }, { header: 'محتوى الشحنة', key: 'content', width: 48 },
+  { header: 'عدد القطع', key: 'pieces', width: 10 }, { header: 'الاسم بالإنجليزي على الشهادة', key: 'englishName', width: 28 },
+  { header: 'العنوان', key: 'address', width: 44 }, { header: 'المحافظة / الدولة', key: 'governorate', width: 16 },
   { header: 'تاريخ الإرسال للشحن', key: 'shippedAt', width: 16 }, { header: 'شركة الشحن', key: 'company', width: 16 }, { header: 'الحالة', key: 'state', width: 14 },
 ];
-const exportRow = (row: SheetRow) => ({ ...row, governorate: row.governorate || row.country || '', shippedAt: row.shippedAt || '', company: row.company || '', state: STATE_LABEL[row.state] || row.state });
+// The company gets one line per parcel: the client, everything in it, one address.
+const exportParcel = ({ head, rows }: Parcel) => ({
+  clientName: head.clientName, phone: head.phone, content: rows.map(itemLabel).join(' + '), pieces: rows.length,
+  englishName: distinct(rows.map(row => row.englishName)).join(' / '),
+  address: distinct(rows.map(row => row.address))[0] || '', governorate: head.governorate || head.country || '',
+  shippedAt: distinct(rows.map(row => row.shippedAt || '')).join(' / '), company: distinct(rows.map(row => row.company || '')).join(' / '),
+  state: distinct(rows.map(row => STATE_LABEL[row.state] || row.state)).join(' / '),
+});
 const select = 'rounded-lg border border-gray-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary-400';
 const keyOf = (row: SheetRow) => `${row.kind || 'request'}:${row.id}`;
 
@@ -103,32 +125,44 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
   const downloadExcel = async () => {
     const rows = await whole();
     if (!rows.length) { notify('error', 'مفيش شحنات للتنزيل.'); return; }
-    await exportToExcel(rows.map(exportRow), COLUMNS, { filename: `shipping-${cairoDateOnly()}`, title: 'الشحن' });
+    await exportToExcel(parcelsOf(rows).map(exportParcel), COLUMNS, { filename: `shipping-${cairoDateOnly()}`, title: 'الشحن' });
   };
   const downloadCsv = async () => {
     const rows = await whole();
     if (!rows.length) { notify('error', 'مفيش شحنات للتنزيل.'); return; }
-    exportCSV(`shipping-${cairoDateOnly()}.csv`, rows.map(row => COLUMNS.map(column => String((exportRow(row) as Record<string, unknown>)[column.key] ?? ''))), COLUMNS.map(column => column.header));
+    exportCSV(`shipping-${cairoDateOnly()}.csv`, parcelsOf(rows).map(parcel => COLUMNS.map(column => String((exportParcel(parcel) as Record<string, unknown>)[column.key] ?? ''))), COLUMNS.map(column => column.header));
   };
-  // «تم التسليم» and «مرتجع» go to the row's own desk (3 Dec 2026, the owner: «لازم في صفحه الشحن نحدد الشهاده لو مرتجع»).
-  const setOutcome = async (row: SheetRow, outcome: 'DELIVERED' | 'RETURNED') => {
+  // «تم التسليم» and «مرتجع» go to each thing's own desk (3 Dec 2026, the owner: «لازم في صفحه الشحن نحدد الشهاده لو مرتجع»), for the whole parcel at once.
+  const setOutcome = async (parcel: Parcel, outcome: 'DELIVERED' | 'RETURNED') => {
     const word = outcome === 'DELIVERED' ? 'استلم' : 'رجعت شحنته (مرتجع)';
-    if (!await confirmDialog(`تأكيد إن «${row.clientName}» ${word}؟`)) return;
-    setBusyId(row.id);
+    const open = parcel.rows.filter(row => row.state !== outcome.toLowerCase());
+    const what = open.length > 1 ? ` (${open.length} حاجات: ${open.map(itemLabel).join('، ')})` : '';
+    if (!await confirmDialog(`تأكيد إن «${parcel.head.clientName}» ${word}${what}؟`)) return;
+    setBusyId(parcel.key);
+    let done = 0;
     try {
-      if (row.kind === 'institute') await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: outcome });
-      else if (row.kind === 'extra') await mysqlAdmin.adminPatch(`/admin/extra-requests/${encodeURIComponent(row.id)}/stage`, { stage: outcome });
-      else if (row.kind === 'imported') await mysqlAdmin.adminPatch(`/admin/imported-shipments/${encodeURIComponent(row.id)}`, { status: outcome });
-      else await mysqlAdmin.updateCertificateRequest(row.id, outcome.toLowerCase());
-      notify('success', `${row.clientName}: ${STATE_LABEL[outcome.toLowerCase()]}`);
-      await load();
+      for (const row of open) {
+        if (row.kind === 'institute') await mysqlAdmin.adminPatch(`/admin/institute-certificates/${encodeURIComponent(row.id)}/status`, { status: outcome });
+        else if (row.kind === 'extra') await mysqlAdmin.adminPatch(`/admin/extra-requests/${encodeURIComponent(row.id)}/stage`, { stage: outcome });
+        else if (row.kind === 'imported') await mysqlAdmin.adminPatch(`/admin/imported-shipments/${encodeURIComponent(row.id)}`, { status: outcome });
+        else await mysqlAdmin.updateCertificateRequest(row.id, outcome.toLowerCase());
+        done += 1;
+      }
+      notify('success', `${parcel.head.clientName}: ${STATE_LABEL[outcome.toLowerCase()]}${done > 1 ? ` (${done})` : ''}`);
     }
-    catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر حفظ الحالة'); }
-    finally { setBusyId(''); }
+    catch (error) { notify('error', `${done ? `اتحفظ ${done} من ${open.length}، والباقي: ` : ''}${error instanceof Error ? error.message : 'تعذر حفظ الحالة'}`); }
+    finally { setBusyId(''); await load(); }
   };
 
   const pickedItems = () => (sheet?.rows || []).filter(row => picked.has(keyOf(row))).map(row => ({ kind: row.kind || 'request', id: row.id }));
-  const toggle = (row: SheetRow) => setPicked(old => { const next = new Set(old); if (next.has(keyOf(row))) next.delete(keyOf(row)); else next.add(keyOf(row)); return next; });
+  const parcels = parcelsOf(sheet?.rows || []);
+  const parcelPicked = (parcel: Parcel) => parcel.rows.every(row => picked.has(keyOf(row)));
+  const toggle = (parcel: Parcel) => setPicked(old => {
+    const next = new Set(old);
+    const on = !parcel.rows.every(row => next.has(keyOf(row)));
+    for (const row of parcel.rows) { if (on) next.add(keyOf(row)); else next.delete(keyOf(row)); }
+    return next;
+  });
   const allPicked = !!sheet?.rows.length && sheet.rows.every(row => picked.has(keyOf(row)));
   const pickAll = () => setPicked(allPicked ? new Set() : new Set((sheet?.rows || []).map(keyOf)));
   const runAction = async (work: () => Promise<string>) => {
@@ -198,7 +232,7 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
         <label className="flex items-center gap-1 text-xs text-gray-500">إلى <input type="date" className={select} value={to} onChange={event => setTo(event.target.value)} /></label>
         <input type="search" aria-label="بحث" placeholder="اسم، موبايل، كود، عنوان" className={`${select} w-44`} value={search} onChange={event => setSearch(event.target.value)} />
         <label className="flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" checked={unlinked} onChange={event => setUnlinked(event.target.checked)} /> مش مربوطة بعميل</label>
-        <span className="text-xs text-gray-500">{(sheet?.total ?? 0).toLocaleString('ar-EG-u-nu-latn')} شحنة</span>
+        <span className="text-xs text-gray-500">{(sheet?.parcels ?? sheet?.total ?? 0).toLocaleString('ar-EG-u-nu-latn')} شحنة لعميل · {(sheet?.total ?? 0).toLocaleString('ar-EG-u-nu-latn')} قطعة</span>
       </div>
       {chosen && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 p-2 text-xs" data-testid="shipping-run-edit">
@@ -233,48 +267,71 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
           <table className="w-full min-w-[980px] text-xs">
             <thead><tr className="bg-gray-50 text-right font-bold text-gray-500">
               <th className="px-2 py-2"><input type="checkbox" aria-label="اختار الكل" checked={allPicked} onChange={pickAll} /></th>
-              <th className="px-3 py-2">العميل</th><th className="px-3 py-2">التليفون</th><th className="px-3 py-2">الاسم بالإنجليزي</th><th className="px-3 py-2">الكورس</th>
+              <th className="px-3 py-2">العميل</th><th className="px-3 py-2">محتوى الشحنة</th>
               <th className="px-3 py-2">العنوان</th><th className="px-3 py-2">المحافظة</th><th className="px-3 py-2">تاريخ الإرسال</th><th className="px-3 py-2">الدفعة</th><th className="px-3 py-2">الحالة</th><th className="px-3 py-2" />
             </tr></thead>
-            <tbody className="divide-y divide-gray-100">
-              {sheet?.rows.map(row => {
-                const [kindLabel, kindBadge] = KIND_LABEL[row.kind || 'request'];
+            <tbody className="divide-y divide-gray-200">
+              {parcels.map(parcel => {
+                const { head, rows } = parcel;
+                const states = distinct(rows.map(row => row.state));
+                const runs = distinct(rows.map(row => (row.batchId ? `${row.batchDay ? cairoDay(row.batchDay) : ''} ${row.company || ''}`.trim() : '')));
+                const addresses = distinct(rows.map(row => row.address));
+                const unlinked = rows.filter(row => row.kind === 'imported' && !row.subscriberId);
                 return (
-                  <tr key={keyOf(row)} className="hover:bg-gray-50">
-                    <td className="px-2 py-2"><input type="checkbox" aria-label={`اختار ${row.clientName}`} checked={picked.has(keyOf(row))} onChange={() => toggle(row)} /></td>
-                    <td className="px-3 py-2 font-bold text-gray-900">{row.clientName || '—'}{row.clientCode && <span className="mr-1 font-normal text-gray-400">{row.clientCode}</span>}</td>
-                    <td className="px-3 py-2" dir="ltr">{phoneShown(row.phone) || '—'}</td>
-                    <td className="px-3 py-2" dir="ltr">{row.englishName || '—'}</td>
-                    <td className="px-3 py-2 max-w-[180px] truncate" title={row.course}>{kindLabel && <span className={`ml-1 rounded px-1 text-[10px] font-bold ${kindBadge}`}>{kindLabel}</span>}{row.course || '—'}</td>
-                    <td className="px-3 py-2 max-w-[260px]">{row.address || <span className="text-amber-600">ناقص العنوان</span>}</td>
-                    <td className="px-3 py-2">{row.governorate || (row.country ? <span className="rounded bg-indigo-50 px-1 font-bold text-indigo-700">{row.country}</span> : '—')}</td>
-                    <td className="px-3 py-2 whitespace-nowrap">{row.shippedAt ? cairoDay(row.shippedAt) : '—'}</td>
-                    <td className="px-3 py-2 whitespace-nowrap">{row.batchId ? <span>{row.batchDay ? cairoDay(row.batchDay) : ''} <span className="font-bold text-cyan-800">{row.company}</span></span> : <span className="text-gray-300">—</span>}</td>
-                    <td className="px-3 py-2"><span className={`rounded-full px-2 py-0.5 font-bold ${STATE_BADGE[row.state] || ''}`}>{STATE_LABEL[row.state] || row.state}</span></td>
+                  <tr key={parcel.key} className="align-top hover:bg-gray-50" data-testid="shipping-parcel">
+                    <td className="px-2 py-2"><input type="checkbox" aria-label={`اختار ${head.clientName}`} checked={parcelPicked(parcel)} onChange={() => toggle(parcel)} /></td>
+                    <td className="px-3 py-2">
+                      <p className="font-bold text-gray-900">{head.clientName || '—'}{head.clientCode && <span className="mr-1 font-normal text-gray-400">{head.clientCode}</span>}</p>
+                      <p className="text-gray-500" dir="ltr">{phoneShown(head.phone) || '—'}</p>
+                    </td>
+                    <td className="px-3 py-2 min-w-[240px]">
+                      {rows.length > 1 && <p className="mb-1 text-[11px] font-bold text-cyan-800">{rows.length} قطع في شحنة واحدة</p>}
+                      <ul className="space-y-1">
+                        {rows.map(row => {
+                          const [kindLabel, kindBadge] = KIND_LABEL[row.kind || 'request'];
+                          return (
+                            <li key={keyOf(row)} className="flex flex-wrap items-center gap-1">
+                              <span className={`rounded px-1 text-[10px] font-bold ${kindBadge}`}>{kindLabel || row.course || 'طلب إضافي'}</span>
+                              {row.kind !== 'extra' && <span className="max-w-[200px] truncate" title={row.course}>{row.course || '—'}</span>}
+                              {row.englishName && <span className="text-gray-400" dir="ltr">{row.englishName}</span>}
+                              {states.length > 1 && <span className={`rounded-full px-1.5 text-[10px] font-bold ${STATE_BADGE[row.state] || ''}`}>{STATE_LABEL[row.state] || row.state}</span>}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </td>
+                    <td className="px-3 py-2 max-w-[260px]">
+                      {addresses.length ? addresses.map(address => <p key={address}>{address}</p>) : <span className="text-amber-600">ناقص العنوان</span>}
+                      {addresses.length > 1 && <p className="text-[10px] font-bold text-amber-700">العناوين مختلفة: راجعها قبل الشحن</p>}
+                    </td>
+                    <td className="px-3 py-2">{head.governorate || (head.country ? <span className="rounded bg-indigo-50 px-1 font-bold text-indigo-700">{head.country}</span> : '—')}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{distinct(rows.map(row => (row.shippedAt ? cairoDay(row.shippedAt) : ''))).join(' / ') || '—'}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{runs.length ? runs.map(run => <p key={run} className="font-bold text-cyan-800">{run}</p>) : <span className="text-gray-300">—</span>}</td>
+                    <td className="px-3 py-2">{states.map(state => <span key={state} className={`ml-1 rounded-full px-2 py-0.5 font-bold ${STATE_BADGE[state] || ''}`}>{STATE_LABEL[state] || state}</span>)}</td>
                     <td className="px-3 py-2">
                       <div className="flex flex-col items-start gap-1">
-                        {row.kind === 'imported' && !row.subscriberId && (
-                          <LinkShipmentClient shipmentId={row.id} guess={row.phone || row.clientName} onLinked={() => { notify('success', 'اتربطت بالعميل'); void load(); }} onError={text => notify('error', text)} />
+                        {unlinked.map(row => (
+                          <LinkShipmentClient key={row.id} shipmentId={row.id} guess={row.phone || row.clientName} onLinked={() => { notify('success', 'اتربطت بالعميل'); void load(); }} onError={text => notify('error', text)} />
+                        ))}
+                        {rows.some(row => row.state === 'shipped') && (
+                          <button type="button" disabled={busyId === parcel.key} onClick={() => void setOutcome(parcel, 'DELIVERED')} data-testid="mark-delivered"
+                            className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-40"><PackageCheck size={12} /> {rows.length > 1 ? 'استلم الكل' : 'تم التسليم'}</button>
                         )}
-                        {row.state === 'shipped' && (
-                          <button type="button" disabled={busyId === row.id} onClick={() => void setOutcome(row, 'DELIVERED')} data-testid="mark-delivered"
-                            className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-40"><PackageCheck size={12} /> تم التسليم</button>
-                        )}
-                        {row.state !== 'returned' && (
-                          <button type="button" disabled={busyId === row.id} onClick={() => void setOutcome(row, 'RETURNED')} data-testid="mark-returned"
-                            className="flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-40"><Undo2 size={12} /> مرتجع</button>
+                        {rows.some(row => row.state !== 'returned') && (
+                          <button type="button" disabled={busyId === parcel.key} onClick={() => void setOutcome(parcel, 'RETURNED')} data-testid="mark-returned"
+                            className="flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-40"><Undo2 size={12} /> {rows.length > 1 ? 'مرتجع الكل' : 'مرتجع'}</button>
                         )}
                       </div>
                     </td>
                   </tr>
                 );
               })}
-              {sheet && sheet.rows.length === 0 && <tr><td colSpan={11} className="py-8 text-center text-gray-400">مفيش شحنات مطابقة</td></tr>}
+              {sheet && sheet.rows.length === 0 && <tr><td colSpan={9} className="py-8 text-center text-gray-400">مفيش شحنات مطابقة</td></tr>}
             </tbody>
           </table>
         </div>
       )}
-      {sheet && <Pager page={sheet.page} pages={sheet.pages} total={sheet.total} onPage={setPage} />}
+      {sheet && <Pager page={sheet.page} pages={sheet.pages} total={sheet.parcels ?? sheet.total} onPage={setPage} />}
     </div>
   );
 }

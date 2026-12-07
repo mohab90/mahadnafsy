@@ -207,6 +207,8 @@ const SHEET_FROM = `FROM (${SHIPPING_SHEET_SQL}) t
   LEFT JOIN shipment_batch_items bi ON bi.tenant_id=? AND bi.kind=t.kind AND bi.item_id=t.id
   LEFT JOIN shipment_batches sb ON sb.tenant_id=bi.tenant_id AND sb.id=bi.batch_id`;
 const sheetScope = tenantId => [tenantId, tenantId, tenantId, tenantId, tenantId];
+// One parcel: the client's own things, whatever desk each is from; an old sheet's row not tied to a client goes by its phone, or alone.
+const PARCEL_SQL = `COALESCE(t.subscriber_id, NULLIF(t.subscriber_phone, ''), CONCAT(t.kind, ':', t.id))`;
 const SHIPPING_KINDS = ['request', 'institute', 'extra', 'imported'];
 const likeOf = text => `%${text.replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
 
@@ -241,15 +243,23 @@ router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdmin
       where.push('(t.subscriber_name LIKE ? OR t.subscriber_phone LIKE ? OR t.name_en LIKE ? OR t.client_name_en LIKE ? OR t.shipping_address LIKE ? OR t.client_code LIKE ? OR t.course_title LIKE ?)');
       params.push(like, like, like, like, like, like, like);
     }
+    // 7 Dec 2026, the owner: «العميل له شهادات معهد وشهادات خارجيه وكتب وكارنيه … كل دول بيتجمعوا مع بعض تحت اسم العميل في شيت الشحن ويا كلهم العميل بيستلمهم
+    // يا بيرجعهم». The sheet pages by parcel — one client's things together — so a client is never split across two pages.
     const everything = req.query.all === '1';
-    const limit = everything ? 5000 : 50;
+    const limit = everything ? 5000 : 30;
     const scope = sheetScope(req.tenantId);
-    const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${SHEET_FROM} WHERE ${where.join(' AND ')}`, [...scope, ...params]);
-    const pages = Math.max(1, Math.ceil(Number(total.n) / limit));
+    const filter = where.join(' AND ');
+    const [[total]] = await pool.query(`SELECT COUNT(*) AS n, COUNT(DISTINCT ${PARCEL_SQL}) AS parcels ${SHEET_FROM} WHERE ${filter}`, [...scope, ...params]);
+    const pages = Math.max(1, Math.ceil(Number(total.parcels) / limit));
     const page = everything ? 1 : Math.min(Math.max(1, Number.parseInt(req.query.page, 10) || 1), pages);
-    const [rows] = await pool.query(
-      `SELECT t.*, sb.id AS batch_id, sb.shipped_on AS batch_day, sb.company ${SHEET_FROM} WHERE ${where.join(' AND ')}
-        ORDER BY t.shipped_at DESC, t.opened_at DESC, t.id LIMIT ? OFFSET ?`, [...scope, ...params, limit, (page - 1) * limit]);
+    const [parcels] = await pool.query(
+      `SELECT x.parcel FROM (SELECT ${PARCEL_SQL} AS parcel, t.shipped_at, t.opened_at ${SHEET_FROM} WHERE ${filter}) x
+        GROUP BY x.parcel ORDER BY MAX(x.shipped_at) DESC, MAX(x.opened_at) DESC, x.parcel LIMIT ? OFFSET ?`, [...scope, ...params, limit, (page - 1) * limit]);
+    const order = new Map(parcels.map((row, index) => [row.parcel, index]));
+    const [found] = parcels.length ? await pool.query(
+      `SELECT t.*, ${PARCEL_SQL} AS parcel, sb.id AS batch_id, sb.shipped_on AS batch_day, sb.company ${SHEET_FROM} WHERE ${filter} AND ${PARCEL_SQL} IN (?)
+        ORDER BY t.shipped_at DESC, t.opened_at DESC, t.id`, [...scope, ...params, parcels.map(row => row.parcel)]) : [[]];
+    const rows = [...found].sort((a, b) => order.get(a.parcel) - order.get(b.parcel));
     const [byState] = await pool.query(`SELECT t.status, COUNT(*) AS n FROM (${SHIPPING_SHEET_SQL}) t WHERE t.status IN ('SHIPPED','DELIVERED','RETURNED') GROUP BY t.status`, scope.slice(1));
     res.json({
       rows: rows.map(row => ({
@@ -257,9 +267,9 @@ router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdmin
         englishName: (row.kind === 'institute' ? row.name_en || row.client_name_en : row.client_name_en || row.name_en) || '', arabicName: row.name_ar || '', course: row.course_title || '',
         address: row.shipping_address || '', governorate: row.shipping_governorate || '', shippedAt: dayOf(row.shipped_at), deliveredAt: row.delivered_at || null,
         subscriberId: row.subscriber_id || null, clientCode: row.client_code || '', country: row.country || '',
-        batchId: row.batch_id || null, batchDay: dayOf(row.batch_day), company: row.company || '',
+        batchId: row.batch_id || null, batchDay: dayOf(row.batch_day), company: row.company || '', parcel: row.parcel,
       })),
-      total: Number(total.n), page, pages, pageSize: limit, governorates: EGYPT_GOVERNORATES,
+      total: Number(total.n), parcels: Number(total.parcels), page, pages, pageSize: limit, governorates: EGYPT_GOVERNORATES,
       counts: Object.fromEntries(byState.map(row => [String(row.status).toLowerCase(), Number(row.n)])),
     });
   } catch (e) { logger.error('[certificate-shipping]', e.message); res.status(500).json({ error: 'Internal server error' }); }
