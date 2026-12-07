@@ -12,6 +12,7 @@ import { offerHours, offerIsShown, offerPrices, offerRemainingMs, offerDiscountP
 import { useSeo } from '../lib/useSeo';
 import { VideoSurface } from '../components/VideoSurface';
 import { expressPrice } from '../lib/consultations';
+import { instituteFigures } from '../../shared/instituteFigures';
 
 // Countdown for the timed offer, from the moment the marketing team started it
 // (offer.timerStartedAt, «ابدأ العداد» in التسويق ← الخصومات) for as many hours
@@ -155,7 +156,7 @@ const HomeClassic: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-2 bg-white/60 px-4 py-2 rounded-lg backdrop-blur-sm border border-white">
                     <Users size={18} className="text-primary-500" />
-                    <span>أكثر من 10,000 طالب</span>
+                    <span>أكثر من {instituteFigures(content).graduatesLong} طالب</span>
                 </div>
             </div>
           </div>
@@ -198,10 +199,10 @@ const HomeClassic: React.FC = () => {
         <div className="container mx-auto px-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center divide-x-0 md:divide-x divide-gray-100 rtl:md:divide-x-reverse">
             {[
-              { icon: BookOpen,      value: content['home.stats.programs']  || '50+', label: content['home.stats.programsLabel']  || 'برنامج تدريبي' },
-              { icon: Users,         value: content['home.stats.experts']   || '30+', label: content['home.stats.expertsLabel']   || 'خبير ومدرب' },
-              { icon: GraduationCap, value: content['home.stats.graduates'] || '12K', label: content['home.stats.graduatesLabel'] || 'خريج' },
-              { icon: Star,          value: content['home.stats.rating']    || '4.9', label: 'تقييم الطلاب' },
+              { icon: BookOpen,      value: `${instituteFigures(content).programs}+`, label: content['home.stats.programsLabel']  || 'برنامج تدريبي' },
+              { icon: Users,         value: `${instituteFigures(content).experts}+`, label: content['home.stats.expertsLabel']   || 'خبير ومدرب' },
+              { icon: GraduationCap, value: instituteFigures(content).graduatesShort, label: content['home.stats.graduatesLabel'] || 'خريج' },
+              { icon: Star,          value: instituteFigures(content).rating, label: 'تقييم الطلاب' },
             ].map(({ icon: Icon, value, label }, i) => (
               <div key={i} className="px-2">
                 <Icon size={40} className="mx-auto text-primary-500 mb-4 animate-bounce-slow" style={{ animationDelay: `${i * 0.4}s` }} />

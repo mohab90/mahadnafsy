@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Send, CheckCircle, Users, Award, BookOpen, Globe, Star, GraduationCap, Heart } from 'lucide-react';
 import { useStaticData } from '../context/siteDataSlices';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
+import { instituteFigures } from '../../shared/instituteFigures';
 
 const JoinUs: React.FC = () => {
   useEffect(() => { document.title = 'انضم إلينا | معهد الدراسات النفسية'; }, []);
@@ -39,10 +40,10 @@ const JoinUs: React.FC = () => {
   };
 
   const benefits = [
-    { icon: Users, title: 'جمهور واسع', desc: 'وصل لأكثر من 12,000 متخصص نفسي مسجل في المنصة من جميع أنحاء الوطن العربي.', color: 'text-blue-500 bg-blue-50' },
+    { icon: Users, title: 'جمهور واسع', desc: `وصل لأكثر من ${instituteFigures(content).graduatesLong} متخصص نفسي مسجل في المنصة من جميع أنحاء الوطن العربي.`, color: 'text-blue-500 bg-blue-50' },
     { icon: Award, title: 'هوية مهنية معتمدة', desc: 'احصل على شارة "خبير معتمد" وملف احترافي يُبرز خبرتك ويزيد من مصداقيتك.', color: 'text-amber-500 bg-amber-50' },
     { icon: BookOpen, title: 'أثر تعليمي حقيقي', desc: 'ساهم في بناء جيل جديد من المعالجين النفسيين المحترفين بمحتوى علمي وعملي راقٍ.', color: 'text-emerald-500 bg-emerald-50' },
-    { icon: Globe, title: 'انتشار عربي', desc: 'محاضراتك تصل لطلاب من مصر، السعودية، الإمارات، والكويت وأكثر من 15 دولة عربية.', color: 'text-violet-500 bg-violet-50' },
+    { icon: Globe, title: 'انتشار عربي', desc: `محاضراتك تصل لطلاب من مصر، السعودية، الإمارات، والكويت وأكثر من ${instituteFigures(content).countries} دولة عربية.`, color: 'text-violet-500 bg-violet-50' },
     { icon: Star, title: 'دعم متكامل', desc: 'فريق المعهد يدعمك بالتصوير، الإنتاج، التسويق، وضمان جودة المحتوى بالكامل.', color: 'text-rose-500 bg-rose-50' },
     { icon: Heart, title: 'مجتمع راقٍ', desc: 'انضم لشبكة من أفضل الأطباء والمعالجين النفسيين وتبادل الخبرات والمعرفة.', color: 'text-pink-500 bg-pink-50' },
   ];
@@ -75,9 +76,9 @@ const JoinUs: React.FC = () => {
           </p>
           <div className="flex flex-wrap justify-center gap-6 mt-10">
             {[
-              { value: content['joinus.stats.students'] || '12K+', label: 'طالب نشط' },
-              { value: content['joinus.stats.countries'] || '15+', label: 'دولة عربية' },
-              { value: content['joinus.stats.programs'] || '50+', label: 'برنامج معتمد' },
+              { value: `${instituteFigures(content).graduatesShort}+`, label: 'طالب نشط' },
+              { value: `${instituteFigures(content).countries}+`, label: 'دولة عربية' },
+              { value: `${instituteFigures(content).programs}+`, label: 'برنامج معتمد' },
             ].map((stat) => (
               <div key={stat.label} className="text-center">
                 <p className="text-3xl font-extrabold text-primary-400">{stat.value}</p>

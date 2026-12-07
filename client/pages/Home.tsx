@@ -24,6 +24,7 @@ import ConsultationSection from '../components/home/ConsultationSection';
 import { expressBookable } from '../lib/consultations';
 import GoalFinder from '../components/home/GoalFinder';
 import HomeFaq from '../components/home/HomeFaq';
+import { instituteFigures } from '../../shared/instituteFigures';
 
 // Countdown for the timed offer, from the moment the marketing team started it
 // (offer.timerStartedAt, «ابدأ العداد» in التسويق ← الخصومات) for as many hours
@@ -178,7 +179,7 @@ const Home: React.FC = () => {
       </section>
 
       {/* ── Real graduation photos ── */}
-      <GraduatesGallery graduates={content['home.hero.trustCount'] || content['home.stats.graduates'] || '12,000'} onOpen={index => setLightbox({ kind: 'photo', index })} />
+      <GraduatesGallery graduates={instituteFigures(content).graduatesLong} onOpen={index => setLightbox({ kind: 'photo', index })} />
 
       {/* ── Four steps, and what is paid today ── */}
       <PaymentPlanner content={content} courses={courses} currency={currency} initialCourseId={goalCourse?.id} />

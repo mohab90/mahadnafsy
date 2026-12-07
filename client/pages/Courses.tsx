@@ -4,6 +4,7 @@ import { useSiteData } from '../context/SiteDataContext';
 import CourseCard from '../components/CourseCard';
 import PageHeader from '../components/PageHeader';
 import { useSeo } from '../lib/useSeo';
+import { instituteFigures } from '../../shared/instituteFigures';
 
 /** One filter choice, drawn as a pill: ink when chosen, paper when not. */
 const Pill: React.FC<{ value: string; current: string; onPick: (value: string) => void; children: React.ReactNode }> = ({ value, current, onPick, children }) => {
@@ -47,7 +48,7 @@ const Courses: React.FC = () => {
         <ul className="mx-auto grid max-w-3xl grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-center">
           {[
             { icon: BookOpen, label: 'دبلومات معتمدة', sub: 'شهادات موثقة' },
-            { icon: Users, label: '12,000+ طالب', sub: 'من الوطن العربي' },
+            { icon: Users, label: `${instituteFigures(content).graduatesLong}+ طالب`, sub: 'من الوطن العربي' },
             { icon: Play, label: 'محاضرات تفاعلية', sub: 'تسجيلات حصرية' },
             { icon: Award, label: 'تميز أكاديمي', sub: 'معايير دولية' },
           ].map(({ icon: Icon, label, sub }) => (

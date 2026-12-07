@@ -6,6 +6,7 @@ import { cdnImg } from '../../lib/img';
 import Picture from '../Picture';
 import { useCountUp, useInView } from './Reveal';
 import { heroText, type HeroVariantId } from '../../../shared/siteDesigns';
+import { instituteFigures } from '../../../shared/instituteFigures';
 
 type Content = Record<string, string | undefined>;
 
@@ -139,7 +140,7 @@ const ProofChips: React.FC<{ content: Content; light: boolean }> = ({ content, l
     </span>
     <span className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-extrabold ring-1 sm:text-sm ${light ? 'bg-ink/40 text-white ring-white/25' : 'bg-white/10 text-white ring-white/20'}`}>
       <BadgeCheck size={17} className="text-gold-pale" />
-      {content['home.hero.trustCount'] || '+12,000'} {content['home.hero.trustLabel'] || 'طالب يثقون بنا'}
+      +{instituteFigures(content).graduatesLong} {content['home.hero.trustLabel'] || 'طالب يثقون بنا'}
     </span>
   </div>
 );
@@ -216,11 +217,12 @@ const HeroSection: React.FC<{ content: Content; therapists: Therapist[]; hasVide
   const theme = THEMES[variant];
   const text = heroText(content, variant);
   const faces = therapists.filter(t => t.image).sort((a, b) => Number(!!b.showOnHome) - Number(!!a.showOnHome) || (a.sortOrder ?? 99) - (b.sortOrder ?? 99)).slice(0, 4);
+  const figures = instituteFigures(content);
   const stats = [
-    { value: content['home.stats.graduates'] || '12K', label: content['home.stats.graduatesLabel'] || 'خريج' },
-    { value: content['home.stats.programs'] || '50+', label: content['home.stats.programsLabel'] || 'برنامج تدريبي' },
-    { value: content['home.stats.experts'] || '30+', label: content['home.stats.expertsLabel'] || 'خبير ومدرب' },
-    { value: content['home.stats.rating'] || '4.9', label: 'تقييم الطلاب', star: true },
+    { value: figures.graduatesShort, label: content['home.stats.graduatesLabel'] || 'خريج' },
+    { value: `${figures.programs}+`, label: content['home.stats.programsLabel'] || 'برنامج تدريبي' },
+    { value: `${figures.experts}+`, label: content['home.stats.expertsLabel'] || 'خبير ومدرب' },
+    { value: figures.rating, label: 'تقييم الطلاب', star: true },
   ];
 
   return (

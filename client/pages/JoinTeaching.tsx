@@ -4,6 +4,7 @@ import { ArrowLeft, Send, Check, CheckCircle, Users, Award, BookOpen, Globe, Sta
 import { useSiteData } from '../context/SiteDataContext';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
 import { useSeo } from '../lib/useSeo';
+import { instituteFigures } from '../../shared/instituteFigures';
 
 // Split out of the old single JoinUs.tsx (which toggled instructor/consultant/
 // employee copy in place with the same layout) per the owner's explicit
@@ -81,10 +82,10 @@ const JoinTeaching: React.FC = () => {
   };
 
   const benefits = [
-    { icon: Users, title: 'جمهور واسع', desc: 'وصل لأكثر من 12,000 متخصص نفسي مسجل في المنصة من جميع أنحاء الوطن العربي.' },
+    { icon: Users, title: 'جمهور واسع', desc: `وصل لأكثر من ${instituteFigures(content).graduatesLong} متخصص نفسي مسجل في المنصة من جميع أنحاء الوطن العربي.` },
     { icon: Award, title: 'هوية مهنية معتمدة', desc: 'احصل على شارة "خبير معتمد" وملف احترافي يُبرز خبرتك ويزيد من مصداقيتك.' },
     { icon: BookOpen, title: 'أثر تعليمي حقيقي', desc: 'ساهم في بناء جيل جديد من المعالجين النفسيين المحترفين بمحتوى علمي وعملي راقٍ.' },
-    { icon: Globe, title: 'انتشار عربي', desc: 'محاضراتك تصل لطلاب من مصر، السعودية، الإمارات، والكويت وأكثر من 15 دولة عربية.' },
+    { icon: Globe, title: 'انتشار عربي', desc: `محاضراتك تصل لطلاب من مصر، السعودية، الإمارات، والكويت وأكثر من ${instituteFigures(content).countries} دولة عربية.` },
     { icon: Star, title: 'دعم متكامل', desc: 'فريق المعهد يدعمك بالتصوير، الإنتاج، التسويق، وضمان جودة المحتوى بالكامل.' },
     { icon: Heart, title: 'مجتمع راقٍ', desc: 'انضم لشبكة من أفضل الأطباء والمعالجين النفسيين وتبادل الخبرات والمعرفة.' },
   ];
@@ -119,9 +120,9 @@ const JoinTeaching: React.FC = () => {
           </p>
           <div className="mx-auto mt-8 grid max-w-lg grid-cols-3 divide-x divide-white/15 rounded-[24px] bg-white/[.07] py-4 ring-1 ring-white/15 rtl:divide-x-reverse">
             {[
-              { value: content['joinus.stats.students'] || '12K+', label: 'طالب نشط' },
-              { value: content['joinus.stats.countries'] || '15+', label: 'دولة عربية' },
-              { value: content['joinus.stats.programs'] || '50+', label: 'برنامج معتمد' },
+              { value: `${instituteFigures(content).graduatesShort}+`, label: 'طالب نشط' },
+              { value: `${instituteFigures(content).countries}+`, label: 'دولة عربية' },
+              { value: `${instituteFigures(content).programs}+`, label: 'برنامج معتمد' },
             ].map((stat) => (
               <div key={stat.label} className="px-2 text-center">
                 <p className="text-2xl font-black tabular-nums text-gold-light sm:text-3xl">{stat.value}</p>

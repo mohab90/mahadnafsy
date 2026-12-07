@@ -5,14 +5,14 @@ import { useSiteData } from '../context/SiteDataContext';
 import { useSeo } from '../lib/useSeo';
 import { cdnImg, cdnSrcSet } from '../lib/img';
 import PageHeader from '../components/PageHeader';
+import { fillFigures, instituteFigures } from '../../shared/instituteFigures';
 
-// «منذ 2010»: one number for the years, worked out from the founding year — the page said «15 عاماً» in its header and «13+» beside the story (logic sweep, 26 Nov 2026).
-const FOUNDED = 2010;
-const YEARS_SINCE_FOUNDING = new Date().getFullYear() - FOUNDED;
+// Every figure here is the institute's one figure (shared/instituteFigures.ts): the header kept a graduates count and a years count of its own while the owner had typed others (7 Dec 2026).
 
 const AboutUs: React.FC = () => {
-    useSeo({ title: 'عن المعهد | معهد الدراسات النفسية', path: '/about', description: 'معهد الدراسات النفسية — رواد التعليم النفسي منذ 2010، وأكثر من 12,000 خريج في 15 دولة.' });
     const { content, therapists } = useSiteData();
+    const figures = instituteFigures(content);
+    useSeo({ title: 'عن المعهد | معهد الدراسات النفسية', path: '/about', description: `معهد الدراسات النفسية — رواد التعليم النفسي منذ ${figures.foundedYear}، وأكثر من ${figures.graduatesLong} خريج في ${figures.countries} دولة.` });
     const teamMembers = [...therapists]
       .filter(t => t.showOnAbout)
       .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99))
@@ -27,16 +27,16 @@ const AboutUs: React.FC = () => {
     <div className="min-h-screen bg-white">
       {/* Hero */}
       <PageHeader
-        eyebrow={<span className="inline-flex items-center gap-1.5"><History size={14} />رواد التعليم النفسي منذ 2010</span>}
+        eyebrow={<span className="inline-flex items-center gap-1.5"><History size={14} />رواد التعليم النفسي منذ {figures.foundedYear}</span>}
         title={content['about.heroTitle'] || 'عن المعهد'}
-        subtitle={content['about.heroSubtitle'] || 'رواد التعليم النفسي في الوطن العربي منذ عام 2010'}
+        subtitle={fillFigures(content['about.heroSubtitle'] || 'رواد التعليم النفسي في الوطن العربي منذ عام {سنة_التأسيس}', figures)}
       >
         <div className="mx-auto grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            { icon: Users, label: '12,000+ خريج', sub: 'في الوطن العربي' },
-            { icon: Globe, label: '15+ دولة', sub: 'نصل إليها' },
-            { icon: Award, label: '50+ برنامج', sub: 'معتمد دولياً' },
-            { icon: GraduationCap, label: `${YEARS_SINCE_FOUNDING} عاماً`, sub: 'من التميز' },
+            { icon: Users, label: `${figures.graduatesLong}+ خريج`, sub: 'في الوطن العربي' },
+            { icon: Globe, label: `${figures.countries}+ دولة`, sub: 'نصل إليها' },
+            { icon: Award, label: `${figures.programs}+ برنامج`, sub: 'معتمد دولياً' },
+            { icon: GraduationCap, label: `${figures.years} عاماً`, sub: 'من التميز' },
           ].map(({ icon: Icon, label, sub }) => (
             <div key={label} className="flex items-center gap-2.5 rounded-2xl border border-line bg-white px-3 py-3 text-right">
               <span className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-primary-50 text-primary-700"><Icon size={18} /></span>
@@ -63,7 +63,7 @@ const AboutUs: React.FC = () => {
               className="h-64 w-full rounded-[28px] bg-sand object-cover sm:h-80"
             />
             <div className="absolute -bottom-6 left-6 hidden rounded-[20px] border border-line bg-white px-6 py-4 shadow-[0_30px_50px_-25px_rgba(26,15,18,.35)] md:block">
-              <p className="text-center text-3xl font-black tabular-nums text-primary-700">{YEARS_SINCE_FOUNDING}+</p>
+              <p className="text-center text-3xl font-black tabular-nums text-primary-700">{figures.years}+</p>
               <p className="text-center text-sm text-muted">عاماً من التميز الأكاديمي</p>
             </div>
           </div>
@@ -74,10 +74,10 @@ const AboutUs: React.FC = () => {
             </span>
             <h2 className="mt-2 text-3xl font-black leading-tight text-ink sm:text-4xl">{content['about.storyTitle'] || 'كيف بدأت الرحلة؟'}</h2>
             <p className="mt-5 text-base leading-loose text-muted-body sm:text-lg">
-              {content['about.storyParagraph1'] || 'تأسس معهد الدراسات النفسية في عام 2010 بجهود نخبة من أساتذة الطب النفسي وعلم النفس في مصر، بهدف سد الفجوة بين الدراسة النظرية في الجامعات والواقع العملي في العيادات والمستشفيات.'}
+              {fillFigures(content['about.storyParagraph1'] || 'تأسس معهد الدراسات النفسية في عام {سنة_التأسيس} بجهود نخبة من أساتذة الطب النفسي وعلم النفس في مصر، بهدف سد الفجوة بين الدراسة النظرية في الجامعات والواقع العملي في العيادات والمستشفيات.', figures)}
             </p>
             <p className="mt-4 text-base leading-loose text-muted-body sm:text-lg">
-              {content['about.storyParagraph2'] || 'بدأنا كمركز تدريب صغير، واليوم نفتخر بتخريج أكثر من 12,000 متخصص يعملون في كبرى المؤسسات العلاجية في الوطن العربي. نحن نؤمن بأن المعالج النفسي المحترف يحتاج إلى أكثر من مجرد كتب؛ يحتاج إلى تدريب حي وممارسة حقيقية.'}
+              {fillFigures(content['about.storyParagraph2'] || 'بدأنا كمركز تدريب صغير، واليوم نفتخر بتخريج أكثر من {الخريجين} متخصص يعملون في كبرى المؤسسات العلاجية في الوطن العربي. نحن نؤمن بأن المعالج النفسي المحترف يحتاج إلى أكثر من مجرد كتب؛ يحتاج إلى تدريب حي وممارسة حقيقية.', figures)}
             </p>
           </div>
         </div>
@@ -112,10 +112,10 @@ const AboutUs: React.FC = () => {
         <div className="container mx-auto px-4">
           <div className="grid grid-cols-2 gap-y-8 rounded-[28px] bg-ink px-4 py-10 text-center text-white sm:px-8 md:grid-cols-4 md:divide-x md:divide-white/10 md:rtl:divide-x-reverse">
             {[
-              { icon: Users, value: content['about.stats.graduates'] || '12K+', label: 'خريج' },
-              { icon: Award, value: content['about.stats.programs'] || '50+', label: 'برنامج معتمد' },
-              { icon: Globe, value: content['about.stats.countries'] || '15+', label: 'دولة' },
-              { icon: History, value: content['about.stats.years'] || '13', label: 'سنة خبرة' },
+              { icon: Users, value: `${figures.graduatesShort}+`, label: 'خريج' },
+              { icon: Award, value: `${figures.programs}+`, label: 'برنامج معتمد' },
+              { icon: Globe, value: `${figures.countries}+`, label: 'دولة' },
+              { icon: History, value: String(figures.years), label: 'سنة خبرة' },
             ].map(({ icon: Icon, value, label }) => (
               <div key={label} className="px-2">
                 <Icon size={30} className="mx-auto text-gold-light" />
