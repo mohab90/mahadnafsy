@@ -129,7 +129,7 @@ router.get('/api/admin/subscribers/archived', requireAuth, requireAdminOrStaff, 
   try {
     const q = String(req.query.q || '').trim();
     const params = [req.tenantId];
-    let where = 's.tenant_id=? AND s.deleted_at IS NOT NULL';
+    let where = 's.deleted_at IS NOT NULL';
     if (q) {
       where += ' AND (s.name LIKE ? OR s.email LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ?)';
       params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
@@ -138,7 +138,7 @@ router.get('/api/admin/subscribers/archived', requireAuth, requireAdminOrStaff, 
     const [rows] = await pool.query(
       `SELECT s.id, s.client_code, s.name, s.email, s.phone, s.branch, s.deleted_at, s.created_at
          FROM subscribers s
-        WHERE ${where}
+        WHERE s.tenant_id = ? AND ${where}
         ORDER BY s.deleted_at DESC
         LIMIT 500`,
       params
