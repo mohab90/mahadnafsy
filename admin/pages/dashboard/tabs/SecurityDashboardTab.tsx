@@ -10,6 +10,8 @@ import PermissionsReviewPanel from './PermissionsReviewPanel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
+/** Today's failed sign-ins for one account tried (GET /api/admin/security/stats failedToday). */
+interface FailedAccount { account: string; attempts: number; ips: number; reasons: string | null; last_attempt: string; known_account: number }
 
 interface MfaPolicy {
   enabled: boolean;
@@ -66,12 +68,12 @@ const SecurityDashboardTab: React.FC<Props> = ({ notify }) => {
   const [eventFilter, setEventFilter] = useState<string>('all');
   const [refreshKey, setRefreshKey] = useState(0);
   // Today's sign-ins and failed attempts, from the server's sign-in log — not the activity log loaded here, which said 0 on a day with both (6 Dec 2026, L23).
-  const [signIns, setSignIns] = useState<{ logins: number; failed: number } | null>(null);
+  const [signIns, setSignIns] = useState<{ logins: number; failed: number; byAccount: FailedAccount[] } | null>(null);
   useEffect(() => {
     let cancelled = false;
     fetch('/api/admin/security/stats', { credentials: 'include', headers: adminAuthHeaders() })
       .then(response => (response.ok ? response.json() : null))
-      .then(body => { if (!cancelled && body?.today) setSignIns({ logins: Number(body.today.logins) || 0, failed: Number(body.today.failed) || 0 }); })
+      .then(body => { if (!cancelled && body?.today) setSignIns({ logins: Number(body.today.logins) || 0, failed: Number(body.today.failed) || 0, byAccount: Array.isArray(body.failedToday) ? body.failedToday : [] }); })
       // The tiles keep their dash, which says the figure was not read — never a 0.
       .catch((error: unknown) => console.warn('[security] sign-ins of today', error));
     return () => { cancelled = true; };
@@ -228,12 +230,31 @@ const SecurityDashboardTab: React.FC<Props> = ({ notify }) => {
       </div>
 
       {/* Alerts */}
-      {(failedToday > 5 || stats.suspiciousActors > 0) && (
+      {(failedToday > 0 || stats.suspiciousActors > 0) && (
         <div className="space-y-2">
           {failedToday > 5 && (
             <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">
               <AlertTriangle size={15} className="shrink-0" />
               تحذير: {failedToday} محاولة دخول فاشلة النهارده — تحقق من البروتوكولات الأمنية
+            </div>
+          )}
+          {failedToday > 0 && !!signIns?.byAccount.length && (
+            <div className="bg-white border border-red-100 rounded-xl p-3 text-xs">
+              <p className="font-bold text-gray-700 mb-2">المحاولات الفاشلة النهارده، بالحساب اللي اتجرّب</p>
+              <table className="w-full">
+                <thead><tr className="text-gray-400 text-right"><th className="py-1">الحساب</th><th>المحاولات</th><th>من كام عنوان</th><th>السبب</th><th>آخر محاولة</th></tr></thead>
+                <tbody>
+                  {signIns.byAccount.map(row => (
+                    <tr key={row.account} className="border-t border-gray-50">
+                      <td className="py-1 font-mono" dir="ltr">{row.account}{Number(row.known_account) ? '' : ' (مش حساب عندنا)'}</td>
+                      <td className="font-bold text-red-600">{Number(row.attempts)}</td>
+                      <td>{Number(row.ips)}</td>
+                      <td className="text-gray-500">{row.reasons || '—'}</td>
+                      <td className="text-gray-500">{cairoDateTime(row.last_attempt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
           {stats.suspiciousActors > 0 && (

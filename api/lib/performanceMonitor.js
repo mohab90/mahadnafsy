@@ -159,4 +159,7 @@ function regressions({ minSamples = 40, ratio = 2, minMs = 500 } = {}) {
 
 function reset() { routes.clear(); shapes.clear(); }
 
-module.exports = { runInRequest, recordQuery, recordRequest, snapshot, regressions, shapeOf, reset, SLOW_REQUEST_MS, SLOW_QUERY_MS };
+// The running request's own store, or null outside one (a job, a test calling a function directly).
+const requestStore = () => als.getStore() || null;
+
+module.exports = { runInRequest, requestStore, recordQuery, recordRequest, snapshot, regressions, shapeOf, reset, SLOW_REQUEST_MS, SLOW_QUERY_MS };

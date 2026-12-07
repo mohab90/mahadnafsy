@@ -330,7 +330,15 @@ router.get('/api/admin/security/stats', requireAuth, requireAdminOrStaff, requir
              SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failures
       FROM login_history WHERE tenant_id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
       GROUP BY day ORDER BY day`, [req.tenantId]);
-    res.json({ total: parseInt(total), failed: parseInt(failed), unique_ips: parseInt(unique_ips), today: { logins: Number(today.logins) || 0, failed: Number(today.failed) || 0 }, suspicious, recentLogins, dailyActivity });
+    // Today's failed attempts by the account tried, with why and from how many addresses (live test, 7 Dec 2026: «116 محاولة دخول فاشلة» and nothing to read
+    // behind it). A forgotten password reads as one account many times from one address; a guess at many accounts as many names.
+    const [failedToday] = await pool.query(
+      `SELECT COALESCE(NULLIF(email, ''), NULLIF(phone, ''), '—') AS account, COUNT(*) AS attempts, COUNT(DISTINCT ip) AS ips,
+              GROUP_CONCAT(DISTINCT NULLIF(failure_reason, '') ORDER BY failure_reason SEPARATOR '، ') AS reasons, MAX(created_at) AS last_attempt,
+              MAX(user_id IS NOT NULL) AS known_account
+         FROM login_history WHERE tenant_id=? AND status='failed' AND created_at >= ? AND created_at < ?
+        GROUP BY account ORDER BY attempts DESC LIMIT 30`, [req.tenantId, dayStart, dayEnd]);
+    res.json({ total: parseInt(total), failed: parseInt(failed), unique_ips: parseInt(unique_ips), today: { logins: Number(today.logins) || 0, failed: Number(today.failed) || 0 }, failedToday, suspicious, recentLogins, dailyActivity });
   } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
 });
 

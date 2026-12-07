@@ -121,6 +121,11 @@ async function buildStaffTargetBoard(tenantId, { month = cairoToday().slice(0, 7
     // Today's line in the attendance log, for the directory card: present / late / absent / on leave, and when they checked in.
     db.query('SELECT staff_id, status, check_in FROM attendance_logs WHERE tenant_id = ? AND date = ?', [tenantId, today]),
   ]);
+  // One target per person and month (7 Dec 2026, «أهداف السيلز موجودة ومش موجودة في نفس الوقت»): a money target set for this month in «الأهداف»
+  // (sales_targets) is the target; without one, the employee's own (staff.monthly_target). GET /api/admin/sales-targets answers the same.
+  const [monthTargets] = await db.query('SELECT staff_id, revenue_target FROM sales_targets WHERE tenant_id = ? AND period = ? AND revenue_target > 0', [tenantId, month]);
+  const monthTargetOf = new Map(monthTargets.map(row => [row.staff_id, num(row.revenue_target)]));
+  for (const s of staffRows) if (monthTargetOf.has(s.id)) { s.monthly_target = monthTargetOf.get(s.id); s.monthly_target_type = 'egp'; }
   const todayOf = new Map(attendanceToday.map(r => [r.staff_id, { status: String(r.status || '').toUpperCase(), checkIn: r.check_in ? String(r.check_in).slice(0, 5) : null }]));
   let rows = staffRows
     .filter(s => !LECTURER_ROLES.has(String(s.role || '').toLowerCase()))

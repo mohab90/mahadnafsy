@@ -8,6 +8,7 @@
 // The lead timeline was the only other place, and a client imported from a
 // sheet has no lead — 1,920 Dokki clients among them — so it could not be it.
 
+const { requestStore } = require('./performanceMonitor');
 const { uuidv4 } = require('./id');
 const { signerName } = require('./staffNames');
 
@@ -20,6 +21,9 @@ async function logClientEvent(db, { tenantId, subscriberId, action, label, actor
     [uuidv4(), tenantId, String(action).slice(0, 50), ENTITY, subscriberId,
       String(label).slice(0, 2000), actor ? String(actor).slice(0, 255) : null],
   );
+  // The request now has its line in words: the audit middleware writes no second, path-shaped one for it (7 Dec 2026, «كل دفعة بتتسجل سطرين في سجل النشاط»).
+  const store = requestStore();
+  if (store) store.readableLogged = true;
 }
 
 /** The name to write: the staff member's, never the account's email (8 Oct 2026). */

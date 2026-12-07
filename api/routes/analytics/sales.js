@@ -129,6 +129,15 @@ router.get('/api/admin/sales-targets', requireAuth, requireAdminOrStaff,
     if (period) { sql += ' AND period = ?'; params.push(period); }
     else sql += ' ORDER BY period DESC LIMIT 500';
     const [rows] = await pool.query(sql, params);
+    // One target per person and month (7 Dec 2026): without a row for the month, an employee's own money target (staff.monthly_target, written in HR) is
+    // their target here too, as on the staff performance board (lib/staffTargetBoard.js). fromStaffFile says where it came from.
+    if (period) {
+      const [own] = await pool.query(
+        `SELECT id AS staffId, monthly_target AS revenueTarget, monthly_leads_target AS leadsTarget FROM staff
+          WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL AND monthly_target > 0 AND COALESCE(monthly_target_type, 'egp') = 'egp'`, [req.tenantId]);
+      const set = new Set(rows.filter(row => Number(row.revenueTarget) > 0).map(row => row.staffId));
+      for (const row of own) if (!set.has(row.staffId)) rows.push({ ...row, period, updatedAt: null, fromStaffFile: true });
+    }
     res.json(rows);
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });

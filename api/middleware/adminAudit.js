@@ -2,6 +2,7 @@
 const logger = require('../lib/logger');
 const { departmentOf, describeRequest, summarizeBody } = require('../lib/activityDescribe');
 const { notePresence, whoIs } = require('../lib/staffPresence');
+const { requestStore } = require('../lib/performanceMonitor');
 
 // Marking a notification read is not an act anyone looks for in the log, and a
 // WhatsApp or team message an employee sends is kept with its conversation.
@@ -10,6 +11,7 @@ const NOT_WORTH_A_ROW = /^\/api\/admin\/notifications\/[^/]+\/read$|^\/api\/staf
 function createAdminAuditMiddleware({ pool, uuidv4, publishRealtimeEvent }) {
   return function auditAdmin(req, res, next) {
     if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+    const store = requestStore();
     res.on('finish', () => {
       if (res.statusCode >= 200 && res.statusCode < 300) {
         try {
@@ -33,7 +35,8 @@ function createAdminAuditMiddleware({ pool, uuidv4, publishRealtimeEvent }) {
           // A dropped audit row used to leave nothing behind — no row, no log
           // line, no way to know the trail has a hole in it. 52,047 rows say
           // this works; the point is being able to say so.
-          pool.query(
+          // A request that wrote its own line in words (lib/clientHistory.js logClientEvent) is one line in the log, not two.
+          if (!store?.readableLogged) pool.query(
             `INSERT INTO activity_logs (id, tenant_id, action, entity, entity_id, label, actor, actor_name, department, details)
              VALUES (?,?,?,?,?,?,?,?,?,?)`,
             [uuidv4(), req.tenantId, action, entity, entityId || null, label, actor, actorName, department, details]

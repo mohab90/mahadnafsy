@@ -266,7 +266,7 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
                         <select value={draft.assigneeId || ''} onChange={e => setDraft(p => ({ ...p, assigneeId: e.target.value || undefined }))}
                           className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none">
                           <option value="">— مسؤول —</option>
-                          {teamMembers.map(s => <option key={s.id} value={s.id}>{s.name.split(' ')[0]}</option>)}
+                          {teamMembers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                         </select>
                       )}
                     </div>
@@ -295,8 +295,9 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
                           {task.column === 'done' && <Check size={10} />}
                         </button>
                         <p className={`text-sm font-medium flex-1 ${task.column === 'done' ? 'line-through text-gray-400' : 'text-gray-800'}`}>{task.title}</p>
-                        <button onClick={() => deleteTask(task.id)} className="text-gray-300 hover:text-red-400 shrink-0">
-                          <X size={13} />
+                        <button type="button" onClick={() => deleteTask(task.id)} title="حذف المهمة" aria-label="حذف المهمة"
+                          className="-m-1 p-1 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50 shrink-0">
+                          <Trash2 size={14} />
                         </button>
                       </div>
                       {task.description && <p className="text-xs text-gray-500 pr-6">{task.description}</p>}
@@ -304,7 +305,7 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
                         <span className={`text-xs px-1.5 py-0.5 rounded-full ${p.bg} ${p.color}`}>{p.icon} {p.label}</span>
                         {assignee && (
                           <span className="text-xs bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
-                            <User size={9} /> {assignee.name.split(' ')[0]}
+                            <User size={9} /> <span className="truncate max-w-[9rem]">{assignee.name}</span>
                           </span>
                         )}
                         {task.dueDate && (
@@ -365,7 +366,7 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
                   <div className="flex items-center gap-2 text-xs shrink-0">
                     <span className={`px-2 py-0.5 rounded-full ${p.bg} ${p.color}`}>{p.icon} {p.label}</span>
                     <span className={`px-2 py-0.5 rounded-full font-medium ${col.dotColor.replace('bg-', 'bg-').replace('-500', '-100')} text-gray-600`}>{col.label}</span>
-                    {assignee && <span className="text-gray-400">{assignee.name.split(' ')[0]}</span>}
+                    {assignee && <span className="text-gray-400 truncate max-w-[9rem]">{assignee.name}</span>}
                     {task.dueDate && <span className={late ? 'text-red-500 font-bold' : 'text-gray-400'}>{task.dueDate}</span>}
                     <button onClick={() => deleteTask(task.id)} className="text-gray-300 hover:text-red-400 mr-1"><Trash2 size={13} /></button>
                   </div>
