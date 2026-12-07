@@ -53,7 +53,7 @@ function mockConn(paymentRow, { periodClosed = false, leadId = null } = {}) {
 
 test('applyRefundReversal: returns null when the refund request has no linked payment', async () => {
   const conn = mockConn(null);
-  const result = await applyRefundReversal({ paymentId: null, tenantId: 't1', actor: 'admin' }, conn);
+  const result = await applyRefundReversal({ paymentId: null, tenantId: 't1', actor: 'admin', box: 'خزنة الدقي' }, conn);
   assert.equal(result, null);
   assert.equal(conn.calls.length, 0, 'must not issue any query when there is nothing to reverse');
 });
@@ -63,33 +63,38 @@ test('applyRefundReversal: refuses to mutate a payment in a closed accounting pe
     { id: 'pay-1', subscriber_id: 's1', course_id: 'c1', bundle_id: null, amount: 500, amount_egp: 500, currency: 'EGP', payment_type: 'COURSE', status: 'paid', transaction_id: null },
     { periodClosed: true }
   );
-  await assert.rejects(() => applyRefundReversal({ paymentId: 'pay-1', refundAmount: 500, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin' }, conn), (err) => {
+  await assert.rejects(() => applyRefundReversal({ paymentId: 'pay-1', refundAmount: 500, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin', box: 'خزنة الدقي' }, conn), (err) => {
     assert.equal(err.status, 409);
     return true;
   });
-  assert.ok(!conn.calls.some(c => c.sql.includes("SET status='refunded'")), 'must not touch the payment once the period-lock check rejects it');
+  assert.ok(!conn.calls.some(c => c.sql.includes('INSERT INTO payments')), 'must write nothing once the period-lock check rejects it');
 });
 
-test('applyRefundReversal: marks the payment refunded, cancels its commission, revokes the entitlement, and flips the linked order', async () => {
+test('applyRefundReversal: the whole payment back is its own row out of the box; the payment stays what came in, and the commission, the course and the order follow', async () => {
   const conn = mockConn({
     id: 'pay-1', subscriber_id: 's1', course_id: 'c1', bundle_id: null,
     amount: 500, amount_egp: 500, currency: 'EGP', payment_type: 'COURSE', status: 'paid', transaction_id: 'txn-abc',
   });
-  const result = await applyRefundReversal({ paymentId: 'pay-1', refundAmount: 500, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin@x.com' }, conn);
+  const result = await applyRefundReversal({ paymentId: 'pay-1', refundAmount: 500, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin@x.com', box: 'خزنة الدقي' }, conn);
 
-  assert.ok(conn.calls.some(c => c.sql.includes("SET status='refunded'") && c.sql.includes('payments')), 'must mark the payment refunded');
+  const inserted = conn.calls.find(c => c.sql.includes('INSERT INTO payments'));
+  assert.ok(inserted && inserted.params.includes(-500) && inserted.params.includes('خزنة الدقي') && inserted.params.includes('pay-1'), 'a negative row out of the box, naming its payment');
+  assert.ok(!conn.calls.some(c => c.sql.includes("SET status='refunded'") && c.sql.includes('UPDATE payments')), 'the payment itself is never rewritten');
   assert.ok(conn.calls.some(c => c.sql.includes('payment_audit_log')), 'must write an audit trail row');
   assert.ok(conn.calls.some(c => c.sql.includes("SET status='CANCELLED'") && c.sql.includes('crm_commissions')), 'must cancel any pending commission on the refunded payment');
   assert.ok(conn.calls.some(c => c.sql.includes("UPDATE enrollments SET status='revoked'")), 'must auditably revoke the course entitlement');
-  assert.ok(conn.calls.some(c => c.sql.includes('INSERT INTO entitlement_events')), 'must preserve an entitlement audit event');
-  assert.ok(conn.calls.some(c => c.sql.includes("UPDATE course_completions") && c.sql.includes("status='revoked'")), 'must revoke a paid-only completion certificate');
-  assert.ok(conn.calls.some(c => c.sql.includes('INSERT INTO certificate_lifecycle_events')), 'must preserve certificate revocation history');
-  assert.ok(conn.calls.some(c => c.sql.includes('INSERT INTO financial_documents')), 'must issue immutable invoice/credit-note documents');
-
   const orderUpdateCall = conn.calls.find(c => c.sql.includes('UPDATE orders SET status'));
-  assert.ok(orderUpdateCall, 'must update the linked order — this is exactly the PAY-05 gap being closed');
+  assert.ok(orderUpdateCall, 'must update the linked order (PAY-05)');
   assert.deepEqual(orderUpdateCall.params, ['t1', 'pay-1', 'txn-abc']);
-  assert.equal(result.orderUpdated, true);
+  assert.ok(conn.calls.some(c => c.sql.includes('UPDATE consultations')), 'a consultation paid by it is not paid any more');
+  assert.equal(result.fullyRefunded, true);
+});
+
+test('applyRefundReversal: a refund that names no box is refused (one refund model, 7 Dec 2026 review A9)', async () => {
+  const conn = mockConn({ id: 'pay-9', subscriber_id: 's1', course_id: null, bundle_id: null, amount: 200, amount_egp: 200, currency: 'EGP', payment_type: 'OTHER', status: 'paid' });
+  await assert.rejects(() => applyRefundReversal({ paymentId: 'pay-9', refundAmount: 200, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin' }, conn),
+    error => error.status === 400 && error.code === 'REFUND_BOX_REQUIRED');
+  assert.ok(!conn.calls.some(c => c.sql.includes('INSERT INTO payments')));
 });
 
 test('applyRefundReversal: skips enrollment removal for a non-course payment (e.g. consultation)', async () => {
@@ -97,7 +102,7 @@ test('applyRefundReversal: skips enrollment removal for a non-course payment (e.
     id: 'pay-2', subscriber_id: 's1', course_id: null, bundle_id: null,
     amount: 300, amount_egp: 300, currency: 'EGP', payment_type: 'CONSULTATION', status: 'paid', transaction_id: null,
   });
-  await applyRefundReversal({ paymentId: 'pay-2', refundAmount: 300, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin' }, conn);
+  await applyRefundReversal({ paymentId: 'pay-2', refundAmount: 300, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin', box: 'خزنة الدقي' }, conn);
   assert.ok(!conn.calls.some(c => c.sql.includes("UPDATE enrollments SET status='revoked'")), 'a consultation payment has no entitlement to revoke');
 });
 
@@ -106,7 +111,7 @@ test('applyRefundReversal: logs a lead_timeline entry when the subscriber has a 
     { id: 'pay-3', subscriber_id: 's1', course_id: 'c1', bundle_id: null, amount: 400, amount_egp: 400, currency: 'EGP', payment_type: 'COURSE', status: 'paid', transaction_id: null },
     { leadId: 'lead-42' }
   );
-  await applyRefundReversal({ paymentId: 'pay-3', refundAmount: 400, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin' }, conn);
+  await applyRefundReversal({ paymentId: 'pay-3', refundAmount: 400, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin', box: 'خزنة الدقي' }, conn);
   const timelineCall = conn.calls.find(c => c.sql.includes('INSERT INTO lead_timeline'));
   assert.ok(timelineCall, 'must record the refund on the linked lead\'s timeline so CRM/sales staff see it');
   assert.equal(timelineCall.params[2], 'lead-42');
@@ -118,7 +123,7 @@ test('applyRefundReversal: does not error when the subscriber has no linked lead
     { id: 'pay-4', subscriber_id: 's1', course_id: null, bundle_id: null, amount: 200, amount_egp: 200, currency: 'EGP', payment_type: 'OTHER', status: 'paid', transaction_id: null },
     { leadId: null }
   );
-  await assert.doesNotReject(() => applyRefundReversal({ paymentId: 'pay-4', refundAmount: 200, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin' }, conn));
+  await assert.doesNotReject(() => applyRefundReversal({ paymentId: 'pay-4', refundAmount: 200, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin', box: 'خزنة الدقي' }, conn));
   assert.ok(!conn.calls.some(c => c.sql.includes('INSERT INTO lead_timeline')));
 });
 
@@ -128,7 +133,7 @@ test('applyRefundReversal: rejects an already-refunded payment before writing an
     amount: 200, amount_egp: 200, currency: 'EGP', payment_type: 'OTHER', status: 'refunded',
   });
   await assert.rejects(
-    () => applyRefundReversal({ paymentId: 'pay-5', refundAmount: 200, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin' }, conn),
+    () => applyRefundReversal({ paymentId: 'pay-5', refundAmount: 200, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin', box: 'خزنة الدقي' }, conn),
     /already refunded/,
   );
   assert.ok(!conn.calls.some(c => c.sql.includes('INSERT INTO journal_entries')));
@@ -145,7 +150,7 @@ test('applyRefundReversal: a partial refund is a negative row, and the enrolment
     payment_method: 'خزنة الدقي', branch: 'DAQQI', branch_id: 'branch-daqqi',
   });
   const result = await applyRefundReversal(
-    { paymentId: 'pay-6', refundAmount: 100, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin' }, conn);
+    { paymentId: 'pay-6', refundAmount: 100, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin', box: 'خزنة الدقي' }, conn);
 
   assert.equal(result.partial, true);
   assert.equal(result.refunded, 100);
@@ -170,7 +175,7 @@ test('applyRefundReversal: more than was paid is still refused', async () => {
     amount: 500, amount_egp: 500, currency: 'EGP', payment_type: 'OTHER', status: 'paid',
   });
   await assert.rejects(
-    () => applyRefundReversal({ paymentId: 'pay-6b', refundAmount: 600, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin' }, conn),
+    () => applyRefundReversal({ paymentId: 'pay-6b', refundAmount: 600, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin', box: 'خزنة الدقي' }, conn),
     /أكبر من المدفوع/,
   );
   assert.ok(!conn.calls.some(c => c.sql.includes('INSERT INTO payments')));
@@ -183,7 +188,7 @@ test('applyRefundReversal: Paymob refunds stay suspended', async () => {
     payment_method: 'paymob_card', source: 'paymob', status: 'paid',
   });
   await assert.rejects(
-    () => applyRefundReversal({ paymentId: 'pay-7', refundAmount: 500, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin' }, paymobConn),
+    () => applyRefundReversal({ paymentId: 'pay-7', refundAmount: 500, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin', box: 'خزنة الدقي' }, paymobConn),
     /Paymob refunds are suspended/,
   );
 });

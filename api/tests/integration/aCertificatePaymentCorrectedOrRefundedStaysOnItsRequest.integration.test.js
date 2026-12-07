@@ -49,7 +49,7 @@ test('its course is the certificate\'s own: correcting a payment never moves it'
   assert.equal(res.body.code, 'CERTIFICATE_COURSE_IS_ITS_OWN');
 });
 
-for (const [name, amount, box, left] of [['part of it', 200, null, 300], ['the rest, out of a box', 300, 'خزنة الدقي', 0]]) {
+for (const [name, amount, box, left] of [['part of it', 200, 'كاش', 300], ['the rest, out of a box', 300, 'خزنة الدقي', 0]]) {
   test(`refunded — ${name} — it comes off the certificate`, { skip }, async () => {
     const { applyRefundReversal } = require('../../lib/refunds');
     const conn = await pool.getConnection();
@@ -62,7 +62,7 @@ for (const [name, amount, box, left] of [['part of it', 200, null, 300], ['the r
   });
 }
 
-test('a whole payment refunded without a box (the row itself is «refunded») comes off it too', { skip }, async () => {
+test('a whole payment refunded in one go, out of its box, comes off it too (one refund model since 7 Dec 2026)', { skip }, async () => {
   const { applyRefundReversal } = require('../../lib/refunds');
   await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, payment_type, payment_method, status, date, certificate_request_id) VALUES ('p-cc-3', ?, 'sub-cc', 800, 800, 'EGP', 'CERTIFICATE', 'كاش', 'paid', NOW(), 'cr-cc')", [T]);
   await require('../../lib/certificatePayments').syncCertificateRequest(pool, T, 'cr-cc');
@@ -70,7 +70,7 @@ test('a whole payment refunded without a box (the row itself is «refunded») co
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    await applyRefundReversal({ paymentId: 'p-cc-3', subscriberId: 'sub-cc', refundAmount: 800, refundCurrency: 'EGP', tenantId: T, actor: 'a' }, conn);
+    await applyRefundReversal({ paymentId: 'p-cc-3', subscriberId: 'sub-cc', refundAmount: 800, refundCurrency: 'EGP', tenantId: T, actor: 'a', box: 'كاش' }, conn);
     await conn.commit();
   } finally { conn.release(); }
   assert.deepEqual(await request(), ['PRICED', 0]);

@@ -621,41 +621,6 @@ async function shapeStaffSubscribers(tenantId, rows, { lite = false } = {}) {
  * The same clients and the same rules the screen applied to its whole downloaded list (lib/staffClientsView.js), so
  * the page, the total, the tab counts and the figures above the table agree with one another as they did there.
  */
-// The clients of one scope, shaped (lite), held 15 s and dropped by the next write like the other figures: a screen that pages
-// or sums them asks for them again and again — at 30,000 clients each ask read and shaped them all (4.4 s for the
-// manager's «إحصائياتي»), and several asks at once now share one read.
-async function loadScopeClients(req, sc) {
-  const tenantId = req.tenantId;
-  const { rows, clients } = await cached(`figures:staff-scope:${tenantId}:${sc.where}:${JSON.stringify(sc.params)}`, 15 * 1000, () => readScopeClients(tenantId, sc));
-  return { rows, clients, catalogue: await scopeCatalogue(tenantId) };
-}
-
-async function readScopeClients(tenantId, sc) {
-  const [rows] = await pool.query(
-    `SELECT s.*,
-            COALESCE(ss.name, s.assigned_sales_name) AS assigned_sales_name,
-            COALESCE(cs.name, s.assigned_cs_name)    AS assigned_cs_name
-       FROM subscribers s
-       LEFT JOIN staff ss ON ss.id = s.assigned_sales_id AND ss.tenant_id=s.tenant_id
-       LEFT JOIN staff cs ON cs.id = s.assigned_cs_id AND cs.tenant_id=s.tenant_id
-      WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND (${sc.where})
-      ORDER BY ${NEWEST_SUBSCRIPTION} DESC, s.created_at DESC, s.id DESC`,
-    [tenantId, ...sc.params]
-  );
-  // A thousand at a time, four thousands at once: thirty of them one after another were 3 s of the manager's 4.
-  const chunks = [];
-  for (let i = 0; i < rows.length; i += 1000) chunks.push(rows.slice(i, i + 1000));
-  const shaped = new Array(chunks.length);
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(4, chunks.length) }, async () => {
-    while (next < chunks.length) {
-      const index = next++;
-      shaped[index] = await shapeStaffSubscribers(tenantId, chunks[index], { lite: true });
-    }
-  }));
-  return { rows, clients: shaped.flat() };
-}
-
 async function scopeCatalogue(tenantId) {
   const catalogueRows = await cached(`staff-clients:catalogue:${tenantId}`, 30 * 1000, async () => {
     const [courses] = await pool.query('SELECT id, price_egp, price_sar, price_usd FROM courses WHERE tenant_id=?', [tenantId]);
@@ -1632,4 +1597,4 @@ async function loadShapedByIds(tenantId, ids) {
 
 module.exports = router;
 // What the other routers of the admin module read clients with.
-module.exports.staffClientTools = { warmClientFacts, activeClientsBase, loadShapedByIds, loadScopeClients, scopeCatalogue, scopeView, shapeLiteByIds, shapeStaffSubscribers, subscriberScope };
+module.exports.staffClientTools = { warmClientFacts, activeClientsBase, loadShapedByIds, scopeCatalogue, scopeView, shapeLiteByIds, shapeStaffSubscribers, subscriberScope };

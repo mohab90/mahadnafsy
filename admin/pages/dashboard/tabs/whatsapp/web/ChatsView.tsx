@@ -138,11 +138,23 @@ export default function ChatsView({ notify, onSent, disabled, embedded, openTarg
     const first = setTimeout(loadChats, search ? 300 : 0);
     return () => clearTimeout(first);
   }, [loadChats, search]);
-  useVisibleInterval(loadChats, 5000);
-
   const activeJid = active?.jid || null;
   useEffect(() => { setInterest(null); setRegistering(null); if (activeJid) void loadMessages(activeJid); }, [activeJid, loadMessages]);
-  useVisibleInterval(() => { if (activeJid) void loadMessages(activeJid, false, true); }, 4000, Boolean(activeJid));
+  // Every 4 seconds one small mark of the chats; the list and the open chat are asked again only when it moved (7 Dec 2026 review, P3), and every
+  // 30 seconds anyway, for a delivery tick that moves no chat.
+  const mark = useRef('');
+  const refresh = useCallback(async () => {
+    if (activeJid) await loadMessages(activeJid, false, true);
+    await loadChats();
+  }, [activeJid, loadChats, loadMessages]);
+  useVisibleInterval(() => {
+    void mysqlAdmin.adminGet<{ mark: string }>(`${API}/changes`).then(({ mark: next }) => {
+      const moved = Boolean(mark.current) && next !== mark.current;
+      mark.current = next;
+      if (moved) void refresh();
+    }, () => undefined);
+  }, 4000);
+  useVisibleInterval(() => { void refresh(); }, 30000);
 
   useEffect(() => {
     if (messages.length !== lastCount.current) bottom.current?.scrollIntoView({ block: 'end' });

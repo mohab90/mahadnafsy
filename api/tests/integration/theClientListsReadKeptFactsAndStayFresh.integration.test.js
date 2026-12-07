@@ -61,9 +61,21 @@ after(async () => {
   await pool.end().catch(() => {});
 });
 
+// The old path, kept here as the reference only (it left the route on 7 Dec 2026, review A8): every client of the scope read and shaped in full.
+async function wholeScope(sc) {
+  const [rows] = await pool.query(
+    `SELECT s.*, COALESCE(ss.name, s.assigned_sales_name) AS assigned_sales_name, COALESCE(cs.name, s.assigned_cs_name) AS assigned_cs_name
+       FROM subscribers s
+       LEFT JOIN staff ss ON ss.id = s.assigned_sales_id AND ss.tenant_id = s.tenant_id
+       LEFT JOIN staff cs ON cs.id = s.assigned_cs_id AND cs.tenant_id = s.tenant_id
+      WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND (${sc.where})
+      ORDER BY COALESCE((SELECT MAX(e.enrolled_at) FROM enrollments e WHERE e.subscriber_id = s.id AND e.tenant_id = s.tenant_id AND e.status <> 'removed'), s.created_at) DESC,
+               s.created_at DESC, s.id DESC`, [T, ...sc.params]);
+  return { clients: await tools.shapeStaffSubscribers(T, rows, { lite: true }), catalogue: await tools.scopeCatalogue(T) };
+}
+
 const oracleView = async filters => {
-  require('../../lib/db').cacheInvalidateLocal('figures:staff-scope'); // the old path held the scope 15 s
-  const { clients, catalogue } = await tools.loadScopeClients({ tenantId: T }, SCOPE);
+  const { clients, catalogue } = await wholeScope(SCOPE);
   return oracle.buildView(clients, { ...view.readFilters(filters), branch: '' }, { ...context(), catalogue, allBranches: false });
 };
 

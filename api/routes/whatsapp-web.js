@@ -54,6 +54,18 @@ const CHAT_FILTERS = {
   hot: " HAVING interestLevel IN ('hot','warm')",
 };
 
+// What the screen polls every few seconds: one mark of this rep's chats (the newest message, the unread, how many), read off the chats' own index. The
+// list and the open chat are asked again only when it moves — they were asked every 4 and 5 seconds for each rep, changed or not (7 Dec 2026 review, P3).
+router.get('/api/staff/whatsapp-web/changes', ...guard, async (req, res) => {
+  try {
+    const [[row]] = await pool.query(
+      'SELECT MAX(last_at) AS lastAt, COALESCE(SUM(unread), 0) AS unread, COUNT(*) AS chats FROM wa_web_chats WHERE tenant_id=? AND staff_id=?',
+      [tenant(req), me(req)]);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ mark: `${row?.lastAt ? new Date(row.lastAt).getTime() : 0}:${Number(row?.unread) || 0}:${Number(row?.chats) || 0}` });
+  } catch (error) { fail(res, error, '[wa-web changes]'); }
+});
+
 router.get('/api/staff/whatsapp-web/chats', ...guard, async (req, res) => {
   try {
     const q = String(req.query.q || '').trim();

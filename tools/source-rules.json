@@ -9846,7 +9846,7 @@
    {
     "file": "api/routes/core/catalog.js",
     "must": {
-     "source": "AS archived_by",
+     "source": "row\\.archived_by = actorOf",
      "flags": ""
     }
    },

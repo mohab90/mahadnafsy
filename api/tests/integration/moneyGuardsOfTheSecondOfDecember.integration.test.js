@@ -84,23 +84,28 @@ test('a booking and a correction above what is left on the item are taken', { sk
   assert.equal((await voidIt(over.body.id)).statusCode, 200);
   assert.equal((await voidIt(corrected.body.newId)).statusCode, 200);
 });
-test('a payment entered by mistake comes out of the day it was booked on, unless that period is closed', { skip }, async () => {
+test('a payment entered by mistake comes out of the day it was booked on; out of a closed month it is not voided at all', { skip }, async () => {
   // Within the year a payment may be dated back (lib/paymentDateWindow.js): about four and two months ago.
   const { cairoToday, addDaysToDateOnly } = require('../../lib/dates');
   const earlier = addDaysToDateOnly(cairoToday(), -120); const later = addDaysToDateOnly(cairoToday(), -60);
   const booked = await pay(100, { at: earlier });
   assert.equal(booked.statusCode, 200, JSON.stringify(booked.body));
-  assert.equal((await voidIt(booked.body.id)).statusCode, 200);
+  const voided = await voidIt(booked.body.id);
+  assert.equal(voided.statusCode, 200, JSON.stringify(voided.body));
   const [[open]] = await pool.query("SELECT DATE_FORMAT(entry_date, '%Y-%m-%d') AS day FROM journal_entries WHERE tenant_id=? AND ref_type='payment_void' AND ref_id=?", [TENANT, booked.body.id]);
   assert.equal(open.day, earlier);
 
   const closedOne = await pay(100, { at: later });
   assert.equal(closedOne.statusCode, 200, JSON.stringify(closedOne.body));
   await pool.query("INSERT INTO accounting_periods (id, tenant_id, period_label, status) VALUES ('ap-mg-1', ?, ?, 'closed')", [TENANT, later.slice(0, 7)]);
-  assert.equal((await voidIt(closedOne.body.id)).statusCode, 200);
-  const [[closed]] = await pool.query("SELECT DATE_FORMAT(entry_date, '%Y-%m-%d') AS day FROM journal_entries WHERE tenant_id=? AND ref_type='payment_void' AND ref_id=?", [TENANT, closedOne.body.id]);
-  assert.notEqual(closed.day, later);
-  assert.ok(closed.day.slice(0, 7) > later.slice(0, 7), 'a closed month keeps its books');
+  // A closed month keeps its figures (7 Dec 2026 review, L1): the payment is not voided out of it; money going back is a refund dated today.
+  const refused = await voidIt(closedOne.body.id);
+  assert.equal(refused.statusCode, 409, JSON.stringify(refused.body));
+  assert.equal(refused.body.code, 'PERIOD_CLOSED');
+  const [[still]] = await pool.query('SELECT deleted_at FROM payments WHERE id=?', [closedOne.body.id]);
+  assert.equal(still.deleted_at, null, 'the payment stays in its closed month');
+  await pool.query("DELETE FROM accounting_periods WHERE id='ap-mg-1'");
+  await pool.query('DELETE FROM payments WHERE id=?', [closedOne.body.id]); // the next tests start from a course nobody paid for
 });
 
 test('a refund\'s own row is not voided alone', { skip }, async () => {

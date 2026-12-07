@@ -31,7 +31,7 @@ const refund = async (id, amount) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    await applyRefundReversal({ paymentId: id, subscriberId: 'sub-br-1', refundAmount: amount, refundCurrency: 'EGP', tenantId: T, actor: 'tester' }, conn);
+    await applyRefundReversal({ paymentId: id, subscriberId: 'sub-br-1', refundAmount: amount, refundCurrency: 'EGP', tenantId: T, actor: 'tester', box: 'خزنة الدقي - كاش' }, conn);
     await conn.commit();
   } catch (error) { await conn.rollback(); throw error; } finally { conn.release(); }
 };

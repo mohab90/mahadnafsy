@@ -36,6 +36,7 @@ async function call(method, path, { staffId, query = {}, body = {}, all = false,
     statusCode: 200, body: null,
     status(code) { this.statusCode = code; return this; },
     json(payload) { this.body = payload; return this; },
+    set() { return this; },
   };
   await handler(method, path)({
     params: {}, body, query, headers: {}, tenantId: TENANT, user: { uid: staffId },
@@ -187,4 +188,15 @@ test('an attachment goes out as an image or a document with its caption, is stor
   const odd = await call('post', '/api/staff/whatsapp-web/send', { staffId: 'wa-rep-1', body: { jid: LEAD_JID, media: { fileName: 'run.exe', mimeType: 'application/x-msdownload', base64: png } } });
   assert.equal(odd.statusCode, 400);
   assert.equal(sent.length, 2, 'the refused ones were never sent');
+});
+
+test("the screen's poll: one mark of a rep's chats that moves when a message comes in and stays while nothing does (7 Dec 2026 review, P3)", { skip }, async () => {
+  const mark = async staffId => (await call('get', '/api/staff/whatsapp-web/changes', { staffId })).body.mark;
+  const first = await mark('wa-rep-1');
+  const other = await mark('wa-rep-2');
+  assert.equal(await mark('wa-rep-1'), first, 'nothing new, the same mark');
+  const now = Math.floor(Date.now() / 1000);
+  await store.recordMessages(TENANT, 'wa-rep-1', [store.parseWaMessage(incoming('IN-MARK', 'سؤال جديد', now))]);
+  assert.notEqual(await mark('wa-rep-1'), first, 'a new message moves it');
+  assert.equal(await mark('wa-rep-2'), other, "another rep's mark does not move");
 });

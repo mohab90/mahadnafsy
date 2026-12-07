@@ -10,7 +10,7 @@ let pool;
 const request = async () => { const [[row]] = await pool.query("SELECT status, paid_amount, prior_paid FROM certificate_requests WHERE id='cr-rf'"); return [row.status, Number(row.paid_amount), Number(row.prior_paid)]; };
 const refund = async (amount, currency = 'EGP') => {
   const conn = await pool.getConnection();
-  try { await conn.beginTransaction(); await require('../../lib/refunds').applyRefundReversal({ paymentId: 'p-rf', subscriberId: 'sub-rf', refundAmount: amount, refundCurrency: currency, tenantId: T, actor: 'a' }, conn); await conn.commit(); } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+  try { await conn.beginTransaction(); await require('../../lib/refunds').applyRefundReversal({ paymentId: 'p-rf', subscriberId: 'sub-rf', refundAmount: amount, refundCurrency: currency, tenantId: T, actor: 'a', box: 'خزنة' }, conn); await conn.commit(); } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
 };
 
 before(async () => {
@@ -40,10 +40,10 @@ test('in two parts: each comes off once, and what was paid before the system sta
 test('a consultation whose money went back is not paid any more; one already held stays', { skip }, async () => {
   for (const [n, status] of [['1', 'CONFIRMED'], ['2', 'COMPLETED']]) {
     await pool.query("INSERT INTO orders (id, tenant_id, subscriber_id, type, item_id, item_title, amount, currency, status, payment_method, customer_name, transaction_id, created_at) VALUES (?, ?, 'sub-rf', 'CONSULTATION', 'x', 'استشارة', 400, 'EGP', 'paid', 'TRANSFER', 'عميلة', ?, NOW())", [`o-con${n}`, T, `tx-con${n}`]);
-    await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, date, payment_no, amount, currency, amount_egp, payment_type, payment_method, status, transaction_id) VALUES (?, ?, 'sub-rf', '2026-11-05', ?, 400, 'EGP', 400, 'CONSULTATION', 'خزنة', 'paid', ?)", [`pay-con${n}`, T, 898130 + Number(n), `tx-con${n}`]);
+    await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, date, payment_no, amount, currency, amount_egp, payment_type, payment_method, status, transaction_id) VALUES (?, ?, 'sub-rf', '2026-11-05', ?, 400, 'EGP', 400, 'CONSULTATION', 'خزنة', 'paid', ?)", [`pay-con${n}`, T, 898130 + 20 * Number(n), `tx-con${n}`]);
     await pool.query("INSERT INTO consultations (id, tenant_id, branch_id, client_name, session_type, session_date, status, amount, currency, order_id, paid_at, created_at) VALUES (?, ?, 'branch-other', 'عميلة', 'INDIVIDUAL', NOW(), ?, 400, 'EGP', ?, NOW(), NOW())", [`con${n}`, T, status, `o-con${n}`]);
     const conn = await pool.getConnection();
-    try { await conn.beginTransaction(); await require('../../lib/refunds').applyRefundReversal({ paymentId: `pay-con${n}`, subscriberId: 'sub-rf', refundAmount: 400, refundCurrency: 'EGP', tenantId: T, actor: 'a' }, conn); await conn.commit(); } finally { conn.release(); }
+    try { await conn.beginTransaction(); await require('../../lib/refunds').applyRefundReversal({ paymentId: `pay-con${n}`, subscriberId: 'sub-rf', refundAmount: 400, refundCurrency: 'EGP', tenantId: T, actor: 'a', box: 'خزنة' }, conn); await conn.commit(); } finally { conn.release(); }
   }
   const [rows] = await pool.query("SELECT id, paid_at FROM consultations WHERE tenant_id=? ORDER BY id", [T]);
   assert.deepEqual(rows.map(row => [row.id, Boolean(row.paid_at)]), [['con1', false], ['con2', true]]);

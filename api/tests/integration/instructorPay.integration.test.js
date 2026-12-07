@@ -127,7 +127,7 @@ test('a refund of that payment leaves no bonus behind and fails nothing', { skip
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    await applyRefundReversal({ paymentId: 'pay-ip-2', subscriberId: 'sub-ip-1', refundAmount: 1500, refundCurrency: 'EGP', tenantId: TENANT, actor: 'test' }, conn);
+    await applyRefundReversal({ paymentId: 'pay-ip-2', subscriberId: 'sub-ip-1', refundAmount: 1500, refundCurrency: 'EGP', tenantId: TENANT, actor: 'test', box: 'cash' }, conn);
     await conn.commit();
   } finally { conn.release(); }
   assert.deepEqual(await fees("fee_type='retention'"), []);

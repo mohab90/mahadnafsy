@@ -31,7 +31,7 @@ const base = {
   id: 'pay-1', subscriber_id: 's1', course_id: 'c1', bundle_id: null, amount: 1000, amount_egp: 1000,
   currency: 'EGP', payment_type: 'COURSE', status: 'paid', payment_method: 'cash', branch: 'DAQQI', branch_id: 'branch-daqqi',
 };
-const args = amount => ({ paymentId: 'pay-1', refundAmount: amount, refundCurrency: 'EGP', tenantId: 't1', actor: 'x' });
+const args = amount => ({ paymentId: 'pay-1', refundAmount: amount, refundCurrency: 'EGP', tenantId: 't1', actor: 'x', box: 'خزنة الدقي' });
 
 test('a second partial refund cannot take the total past what was paid', async () => {
   const conn = statefulConn(base);

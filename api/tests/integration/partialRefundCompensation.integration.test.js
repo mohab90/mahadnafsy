@@ -64,7 +64,7 @@ after(async () => {
 });
 
 const refund = amount => inTx(conn => refunds.applyRefundReversal({
-  paymentId: 'pay-pr-1', subscriberId: 'sub-pr-1', refundAmount: amount, refundCurrency: 'EGP', tenantId: TENANT, actor: 'test',
+  paymentId: 'pay-pr-1', subscriberId: 'sub-pr-1', refundAmount: amount, refundCurrency: 'EGP', tenantId: TENANT, actor: 'test', box: 'cash',
 }, conn));
 
 test('half the money back: half the commission and half the instructor\'s fee', { skip }, async () => {

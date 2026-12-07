@@ -41,7 +41,7 @@ test('a refund request above what is still refundable on the payment is refused 
     `INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, payment_type, payment_method, status, date, branch, branch_id)
      VALUES ('pay-fa-300', ?, 'sub-fa-1', 300, 'EGP', 'OTHER', 'كاش', 'paid', CURDATE(), 'ONLINE_EGYPT', 'branch-online-egypt'),
             ('pay-fa-ref', ?, 'sub-fa-1', -60, 'EGP', 'OTHER', 'كاش', 'paid', CURDATE(), 'ONLINE_EGYPT', 'branch-online-egypt')`, [T, T]);
-  await pool.query("UPDATE payments SET source='refund', note='استرداد جزئي من دفعة pay-fa-300' WHERE id='pay-fa-ref'");
+  await pool.query("UPDATE payments SET source='refund', note='استرداد جزئي من دفعة pay-fa-300', refund_of_payment_id='pay-fa-300' WHERE id='pay-fa-ref'");
   const ask = amount => app.call('POST', '/api/admin/refund-requests/by-admin', {
     session: support, body: { subscriber_id: 'sub-fa-1', payment_id: 'pay-fa-300', amount, currency: 'EGP', reason: 'العميل طلب' },
   });

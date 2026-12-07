@@ -63,7 +63,8 @@ test('the join-request filters are one row, and the jobs card is one line until 
   assert.match(jobs, /\{open && \(loading \?/);
 });
 
-test('the clients of one scope are read once for a few seconds, not once per page and per summary', () => {
+test('the lists page from each client\'s kept facts: no route reads a whole scope of clients any more (7 Dec 2026 review, A8)', () => {
   const route = read('api/routes/admin/stafflists.js');
-  assert.match(route, /cached\(`figures:staff-scope:\$\{tenantId\}:\$\{sc\.where\}:\$\{JSON\.stringify\(sc\.params\)\}`, 15 \* 1000, \(\) => readScopeClients\(tenantId, sc\)\)/);
+  assert.doesNotMatch(route, /readScopeClients|loadScopeClients/);
+  assert.ok(route.includes('async function scopeView(req, sc, filters, context)'));
 });

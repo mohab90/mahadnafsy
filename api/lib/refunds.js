@@ -17,7 +17,7 @@
  * would keep treating a refunded customer as a normal paying convert.
  */
 const { optionalStep } = require('./optionalStep');
-const { logPaymentAudit, postJournalEntry, postPaymentJournal, _paymentAccountCode, toEgp } = require('./finance');
+const { logPaymentAudit, postPaymentJournal, toEgp } = require('./finance');
 const { stampPaymentNumber } = require('./receiptNumbers');
 const { uuidv4 } = require('./id');
 const { assertWritable } = require('./periodLock');
@@ -28,7 +28,6 @@ const { dateOnlyInTimeZone } = require('./dates');
 const { isItemPaymentType } = require('./agreedPrice');
 const { syncCertificateRequest } = require('./certificatePayments');
 const { syncLeadDealValue } = require('./leadDealValue');
-const { ensureInvoiceForPayment, issueFinancialDocument } = require('./financialDocuments');
 
 // Money going back as a row of its own, negative, out of the box it leaves
 // from. Every figure in the system sums this column — the customer's paid
@@ -356,7 +355,9 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
   // A refund paid out of a named box (24 Nov 2026, the owner: «كل استرداد لازم يتحدد الخزنة اللي طالع منها») is always its own negative row in THAT box, the whole
   // payment too: the row carries the disbursement number, takes the money out of the box it left from on the day it left, and comes off the booking rep's sales in
   // that month. The payment itself stays what it was — money that came in on its day — the state partial refunds adding up to the whole already leave.
-  const paidOutOfBox = Boolean(String(box || '').trim());
+  // One refund model (7 Dec 2026 review, A8/A9): every refund is its own row out of a named box. The path that rewrote the payment as 'refunded' was
+  // reached only without a box, and the decision route has required one since 24 Nov.
+  if (!String(box || '').trim()) throw Object.assign(new Error('اختار الخزنة اللي فلوس الاسترداد هتطلع منها'), { status: 400, code: 'REFUND_BOX_REQUIRED' });
   if (String(refundCurrency || '').toUpperCase() !== String(pay.currency || 'EGP').toUpperCase()) {
     const error = new Error('Refund currency must match the payment currency');
     error.status = 409;
@@ -368,13 +369,13 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
   const refundDate = dateOnlyInTimeZone();
   await assertWritable(refundDate, conn, tenantId);
 
-  if (isPartial || paidOutOfBox) {
+  {
     // The money back, out of the box named on the decision (the box the money was taken into, for a caller that names none).
     const refundedAmount = Math.round(requestedAmount * 100) / 100;
     const refundId = await insertRefundRow(conn, {
       tenantId, subscriberId: pay.subscriber_id, courseId: pay.course_id, bundleId: pay.bundle_id,
       amount: refundedAmount, currency: pay.currency, paymentType: pay.payment_type,
-      method: paidOutOfBox ? String(box).trim() : pay.payment_method, branch: pay.branch, branchId: pay.branch_id, date: refundDate, actor, staffId: pay.staff_id,
+      method: String(box).trim(), branch: pay.branch, branchId: pay.branch_id, date: refundDate, actor, staffId: pay.staff_id,
       note: `استرداد ${isPartial ? 'جزئي ' : ''}من دفعة ${pay.id}${reason ? ` — ${String(reason).slice(0, 180)}` : ''}`,
       sourcePaymentId: pay.id,
     });
@@ -428,6 +429,11 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
         `UPDATE orders SET status='refunded'
           WHERE tenant_id=? AND status='paid' AND (id = ? OR (transaction_id IS NOT NULL AND transaction_id = ?))`,
         [tenantId, pay.id, pay.transaction_id || pay.id]);
+      // A consultation whose money went back is not paid any more (1 Dec 2026); one already held stays as it is, its fee the desk's to decide.
+      await conn.query(
+        `UPDATE consultations c JOIN orders o ON o.id=c.order_id AND o.tenant_id=c.tenant_id SET c.paid_at=NULL
+          WHERE c.tenant_id=? AND c.deleted_at IS NULL AND c.status<>'COMPLETED' AND (o.id=? OR (o.transaction_id IS NOT NULL AND o.transaction_id=?) OR ?=CONCAT('paymob-', o.id))`,
+        [tenantId, pay.id, pay.transaction_id || pay.id, pay.id]);
       const [[client]] = await conn.query('SELECT lead_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [pay.subscriber_id, tenantId]);
       if (client?.lead_id) {
         await logLeadEvent(client.lead_id, 'payment_refunded', `تم استرداد دفعة بمبلغ ${paidAmount} ${pay.currency || 'EGP'} — بواسطة ${actor}`, { paymentId: pay.id }, tenantId, conn);
@@ -443,118 +449,6 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
     };
   }
 
-  await conn.query(
-    `UPDATE payments SET status='refunded',
-        note=CONCAT(COALESCE(note,''), IF(note IS NOT NULL AND note!='',' | ',''), 'Refunded by ', ?)
-      WHERE id=? AND tenant_id=?`,
-    [actor, pay.id, tenantId]
-  );
-  await refundOnCertificate(conn, { tenantId, pay });
-  await syncLeadDealValue(conn, pay.subscriber_id, tenantId);
-  await logPaymentAudit(
-    pay.id, 'update', pay.status || null, 'refunded', pay.amount,
-    pay.subscriber_id, actor, tenantId, conn, true,
-  );
-  await conn.query(
-    `UPDATE crm_commissions SET status='CANCELLED', note=CONCAT(COALESCE(note,''),' | Cancelled because payment was refunded')
-      WHERE payment_id=? AND tenant_id=? AND status IN ('PENDING','INCLUDED_IN_PAYROLL')`,
-    [pay.id, tenantId]
-  );
-  await clawBackPaidCommission(conn, { tenantId, paymentId: pay.id, share: 1, actor, refundDate, reason });
-  // The instructor's share goes with the salesperson's, for the same reason.
-  //
-  // Only the commission was being cancelled. A payment whose instructor fee had
-  // been approved stayed approved through the refund, and payroll pays approved
-  // fees — so the institute returned the customer's money and paid the
-  // instructor for that same enrolment out of the next run. There is no
-  // 'cancelled' in this enum; 'rejected' is its terminal state.
-  //
-  // A fee already 'paid' is left alone: the money has gone, and reversing it is
-  // a payroll correction rather than a status change.
-  await conn.query(
-    `UPDATE instructor_fees SET status='rejected'
-      WHERE source_payment_id=? AND tenant_id=? AND status IN ('pending','approved','included_in_payroll')`,
-    [pay.id, tenantId]
-  );
-  await rejectRetentionBonus(conn, { tenantId, paymentId: pay.id });
-
-  await revokeAccessWithoutOtherGrant(conn, { tenantId, pay, actor });
-  await cancelBookingBonusesWithoutOtherPayment(conn, { tenantId, pay });
-
-  // orders is the "online twin" of payments — a refund must flip it too, or
-  // the order stays "paid" forever and every order-facing view (list, CSV
-  // export, reconciliation) disagrees with the payment it was created from.
-  // Matches the same linking convention the reconciliation check in
-  // core/payops.js already relies on: direct id match, or shared
-  // transaction_id (set to the same value on both rows by every payment
-  // entry point — Paymob, manual transfer proof).
-  const [orderUpdateResult] = await conn.query(
-    `UPDATE orders SET status='refunded'
-      WHERE tenant_id=? AND status='paid' AND (id = ? OR (transaction_id IS NOT NULL AND transaction_id = ?))`,
-    [tenantId, pay.id, pay.transaction_id || pay.id]
-  );
-  // A consultation whose money went back is not paid any more: it kept its paid_at, so it could still be completed and the lecturer's fee made for it (1 Dec 2026).
-  // One already held stays as it is; its fee is the desk's to decide.
-  await conn.query(
-    `UPDATE consultations c JOIN orders o ON o.id=c.order_id AND o.tenant_id=c.tenant_id SET c.paid_at=NULL
-      WHERE c.tenant_id=? AND c.deleted_at IS NULL AND c.status<>'COMPLETED' AND (o.id=? OR (o.transaction_id IS NOT NULL AND o.transaction_id=?) OR ?=CONCAT('paymob-', o.id))`,
-    [tenantId, pay.id, pay.transaction_id || pay.id, pay.id]
-  );
-
-  let journalId = null;
-  const amt = Number(pay.amount) || 0;
-  if (amt > 0) {
-    const [revCode, revName] = _paymentAccountCode(String(pay.payment_type || 'OTHER').toUpperCase());
-    const amtEgp = Number(pay.amount_egp) > 0 ? Number(pay.amount_egp) : await toEgp(amt, pay.currency, tenantId);
-    journalId = await postJournalEntry(
-      'refund', pay.id, refundDate,
-      `استرداد مبلغ ${amt} ${pay.currency || 'EGP'} (= ${amtEgp} EGP) — موافقة بواسطة ${actor}`,
-      [
-        { account_code: revCode, account_name: revName, debit: amtEgp, credit: 0 },
-        { account_code: '1100', account_name: 'نقدية وبنوك', debit: 0, credit: amtEgp },
-      ],
-      actor, conn, tenantId, { branch: pay.branch || null, branchId: pay.branch_id || null }
-    );
-    if (!journalId) throw new Error('Refund journal posting failed');
-    const invoice = await ensureInvoiceForPayment(conn, {
-      ...pay,
-      tenant_id: tenantId,
-      date: pay.date || pay.created_at || refundDate,
-    }, actor);
-    await issueFinancialDocument(conn, {
-      tenantId,
-      branchId: pay.branch_id || null,
-      documentType: 'credit_note',
-      sourceType: 'payment_refund',
-      sourceId: pay.id,
-      relatedDocumentId: invoice.id,
-      amount: amt,
-      currency: pay.currency || 'EGP',
-      issuedAt: refundDate,
-      actor,
-    });
-  }
-
-  // A subscriber without a lead is valid. A database failure while recording
-  // the CRM trace is not: the refund, ledger and customer timeline must commit
-  // together so every department sees the same outcome.
-  const [[subRow]] = await conn.query(
-    'SELECT lead_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1',
-    [pay.subscriber_id, tenantId],
-  );
-  if (subRow?.lead_id) {
-    await logLeadEvent(
-      subRow.lead_id,
-      'payment_refunded',
-      `تم استرداد دفعة بمبلغ ${amt} ${pay.currency || 'EGP'} — بواسطة ${actor}`,
-      { paymentId: pay.id },
-      tenantId,
-      conn,
-    );
-  }
-
-  await followPlans(requestedAmount);
-  return { journalId, orderUpdated: orderUpdateResult.affectedRows > 0 };
 }
 
 module.exports = {
