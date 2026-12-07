@@ -16,8 +16,8 @@
  * leaves; a number that wrote «ستوب» is not written to.
  *
  * «ترحيب بحجز أونلاين جديد» (the owner, 4 Dec 2026): the client's FIRST confirmed payment for an online course or track gets, instead, the welcome — how much they
- * paid of the course's total (lib/clientMoney.js, the one answer) and a link of their own that lands on the course page: the activation link when they have no
- * site account, the sign-in page sent on to the course when they have one. Kind 'online_welcome', its own switch (not the new-subscriber greeting's 'welcome'), so it can leave while payment messages stay shut.
+ * paid of the course's total (lib/clientMoney.js, the one answer) and a link of their own: the activation link (since 7 Dec 2026 for every client,
+ * with an account too — email, its code, the password, their dashboard). Kind 'online_welcome', its own switch (not the new-subscriber greeting's 'welcome'), so it can leave while payment messages stay shut.
  */
 
 const { createHash, randomBytes } = require('crypto');
@@ -32,7 +32,6 @@ const { clientMoney, cents } = require('./clientMoney');
 const { ITEM_PAYMENT_SQL, isItemPaymentType } = require('./agreedPrice');
 
 const auto = require('./autoMessages');
-const activationCode = require('./activationCode');
 const { SETTING, ACTIVATION_DAYS, DEFAULT_TEMPLATES, sendersOf, senderFor, fill } = auto;
 const REF_TYPE = 'payment_confirmed';
 const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
@@ -84,34 +83,34 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
     if (welcome) {
       Object.assign(values, welcome.values);
       kind = Number(payment.has_account) === 1 ? 'hasAccount' : 'newAccount';
-      if (kind === 'hasAccount') values['الرابط'] = `${SITE()}/auth?redirect=${encodeURIComponent(welcome.landing)}`;
     } else if (branch.startsWith('ONLINE') && Number(payment.has_account) !== 1) {
       const [[earlier]] = await db.query(
         `SELECT id FROM payments WHERE tenant_id=? AND subscriber_id=? AND status='paid' AND deleted_at IS NULL AND id<>? AND created_at <= ? LIMIT 1`,
         [tenantId, payment.subscriber_id, payment.id, payment.created_at]);
       if (!earlier) kind = 'onlineNew';
     }
-    let code = null;
-    if (kind === 'onlineNew' || kind === 'newAccount') {
+    // Every welcome carries an ACTIVATION link, never a sign-in link — a client with an account too (7 Dec 2026, the owner: «يكون في لينك تفعيل وليس لينك دخول
+    // دا ضروري جدا»). The page is tied to the client: they write their email, a code comes to it, they write it and the password they keep, and land in their
+    // account (routes/auth/siteActivation.js). No code in the message: the email's code proves the address, the link the number.
+    const linked = kind === 'onlineNew' || kind === 'newAccount' || kind === 'hasAccount';
+    if (linked) {
       const token = randomBytes(24).toString('base64url');
-      // The code (OTP) the activation page asks for with the link, on the client's own number (lib/activationCode.js): only its HMAC is kept.
-      code = activationCode.makeCode();
       // One link per payment (unique key): a second confirmation racing this one stops here instead of replacing the token.
       try {
         await db.query(
-          `INSERT INTO site_activation_links (id, tenant_id, subscriber_id, payment_id, token_hash, code_hash, code_sent_at, expires_at)
-           VALUES (?,?,?,?,?,?, NOW(), DATE_ADD(NOW(), INTERVAL ? DAY))`,
-          [uuidv4(), tenantId, payment.subscriber_id, payment.id, hashToken(token), activationCode.codeHash(hashToken(token), code), ACTIVATION_DAYS]);
+          `INSERT INTO site_activation_links (id, tenant_id, subscriber_id, payment_id, token_hash, expires_at)
+           VALUES (?,?,?,?,?, DATE_ADD(NOW(), INTERVAL ? DAY))`,
+          [uuidv4(), tenantId, payment.subscriber_id, payment.id, hashToken(token), ACTIVATION_DAYS]);
       } catch (error) {
         if (error.code === 'ER_DUP_ENTRY') return { queued: false, reason: 'already' };
         throw error;
       }
       values['الرابط'] = `${SITE()}/activate?t=${token}`;
-      values['الكود'] = code;
     }
-    let message = fill(auto.templateOf(chosen, welcome ? 'online_welcome' : 'payment_confirmed', kind, dedupeKey), values);
-    // The owner's own wording may not place the code: it is added at the end, never left out.
-    if (code && !message.includes(code)) message = `${message}\n${activationCode.codeLine(code)}`;
+    values['الكود'] = '';
+    // A wording saved before 7 Dec may still have a «كود التفعيل: {الكود}» line: it goes, empty.
+    const message = fill(auto.templateOf(chosen, welcome ? 'online_welcome' : 'payment_confirmed', kind, dedupeKey), values)
+      .split('\n').filter(line => !/^\s*كود التفعيل\s*:?\s*$/.test(line)).join('\n');
     try {
       await outbox.enqueue({
         channel: 'whatsapp', recipient: phone, channelId: auto.channelOf(senders, chosen, branch),
@@ -120,7 +119,7 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
       }, db);
     } catch (error) {
       // The link was made for a message that was never queued: leave none behind, or the retry stops at it («already»).
-      if (kind === 'onlineNew' || kind === 'newAccount') await db.query('DELETE FROM site_activation_links WHERE tenant_id=? AND payment_id=? AND used_at IS NULL', [tenantId, payment.id]).catch(() => {});
+      if (linked) await db.query('DELETE FROM site_activation_links WHERE tenant_id=? AND payment_id=? AND used_at IS NULL', [tenantId, payment.id]).catch(() => {});
       throw error;
     }
     return { queued: true, kind };

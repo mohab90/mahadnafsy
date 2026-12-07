@@ -25,15 +25,12 @@ const outboxOf = async (paymentId, refType = 'payment_confirmed') => {
   const [rows] = await pool.query('SELECT * FROM message_outbox WHERE tenant_id=? AND ref_type=? AND ref_id=?', [T, refType, paymentId]);
   return rows;
 };
-// The code (OTP) sent with each link (6 Dec 2026), by token.
-const codes = new Map();
 const tokenOf = async paymentId => {
   const [row] = await outboxOf(paymentId);
-  const { message } = payloadOf(row);
-  const token = (message.match(/\/activate\?t=([A-Za-z0-9_-]+)/) || [])[1];
-  if (token) codes.set(token, (message.match(/كود التفعيل: (\d{6})/) || [])[1]);
-  return token;
+  return (payloadOf(row).message.match(/\/activate\?t=([A-Za-z0-9_-]+)/) || [])[1];
 };
+// The codes the page mails (7 Dec 2026: email, its code, the password), caught instead of sent.
+const mails = [];
 async function client(id, { branch = 'ONLINE_EGYPT', phone, email = null }) {
   await pool.query(
     `INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, UTC_TIMESTAMP())`,
@@ -45,16 +42,27 @@ async function payment(id, subscriberId, { branch = 'ONLINE_EGYPT', status = 'pa
      VALUES (?, ?, ?, ?, 'co-a2', ?, 'EGP', ?, 'فودافون كاش', NOW(), ?, 'كورس الأمان')`, [id, T, subscriberId, branch, amount, type, status]);
 }
 let mailSeq = 0;
-const activate = (token, password = 'Activate-2026!', extra = {}) => fetch(`${app.base}/api/auth/activation/${token}`, {
-  method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': T },
-  body: JSON.stringify({ password, code: codes.get(token), email: `a2-${++mailSeq}@example.test`, ...extra }),
-});
+const postJson = (path, body) => fetch(`${app.base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': T }, body: JSON.stringify(body) });
+/** The page's first two steps: the email gets a code, the code proves it. */
+async function prove(token, email) {
+  const asked = await postJson(`/api/auth/activation/${token}/email`, { email });
+  if (asked.status !== 200) return asked;
+  const code = mails.filter(mail => mail.to === email.toLowerCase()).pop()?.code;
+  return postJson(`/api/auth/activation/${token}/verify`, { code });
+}
+const finish = (token, password = 'Activate-2026!', extra = {}) => postJson(`/api/auth/activation/${token}`, { password, ...extra });
+async function activate(token, password = 'Activate-2026!', extra = {}) {
+  const proven = await prove(token, extra.email || `a2-${++mailSeq}@example.test`);
+  return proven.status === 200 ? finish(token, password, extra) : proven;
+}
 const read = token => app.call('GET', `/api/auth/activation/${token}`, { tenantId: T });
 
 before(async () => {
   if (!ENABLED) return;
   ({ pool } = require('../../lib/db'));
   wa = require('../../lib/paymentConfirmedWhatsApp');
+  const email = require('../../lib/email');
+  email.sendEmail = async (to, subject, html) => { mails.push({ to, code: (String(html).match(/otp-box">(\d{6})</) || [])[1] }); return { accepted: [to] }; };
   await ensureTenant(pool, T);
   app = await startApp(pool);
   admin = await signInStaff(pool, app, { tenantId: T, id: 'st-a2-admin', role: 'ADMIN', name: 'المدير' });
@@ -82,7 +90,8 @@ test('two people opening the same link at the same moment: one account is made, 
   assert.equal((await wa.queuePaymentConfirmedWhatsApp(T, 'pay-a2-race', pool)).kind, 'onlineNew');
   const token = await tokenOf('pay-a2-race');
   assert.ok(token && token.length >= 32, 'a token of at least 192 random bits');
-  const answers = await Promise.all([1, 2, 3, 4].map(n => activate(token, `Race-password-${n}!`, { email: 'a2-race@example.test' })));
+  assert.equal((await prove(token, 'a2-race@example.test')).status, 200);
+  const answers = await Promise.all([1, 2, 3, 4].map(n => finish(token, `Race-password-${n}!`)));
   const statuses = answers.map(res => res.status).sort();
   assert.deepEqual(statuses, [200, 410, 410, 410], statuses.join(','));
   const [users] = await pool.query("SELECT id FROM users WHERE tenant_id=? AND email='a2-race@example.test'", [T]);
@@ -139,10 +148,8 @@ test('a live link shows the holder only their own client, and a password never r
   assert.doesNotMatch(info.text, /a2-other|01066660004/);
   assert.match(info.body.phone, /^•+\d{4}$/, 'the number is masked');
   // The body names nobody: a user id or subscriber id in it is ignored, the row of the token decides.
-  const hacked = await fetch(`${app.base}/api/auth/activation/${token}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': T },
-    body: JSON.stringify({ password: 'Activate-2026!', code: codes.get(token), email: 'a2-me@example.test', subscriberId: 'sub-a2-other', userId: 'u-st-a2-admin', phone: '01066660004' }),
-  });
+  assert.equal((await prove(token, 'a2-me@example.test')).status, 200);
+  const hacked = await finish(token, 'Activate-2026!', { email: 'a2-other@example.test', subscriberId: 'sub-a2-other', userId: 'u-st-a2-admin', phone: '01066660004' });
   assert.equal(hacked.status, 200);
   const [[mine]] = await pool.query("SELECT firebase_uid FROM subscribers WHERE id='sub-a2-me' AND tenant_id=?", [T]);
   const [[theirs]] = await pool.query("SELECT firebase_uid FROM subscribers WHERE id='sub-a2-other' AND tenant_id=?", [T]);
@@ -154,17 +161,41 @@ test('a live link shows the holder only their own client, and a password never r
   assert.equal(adminUser.email, 'st-a2-admin@example.test', 'the staff account was not touched');
 });
 
-test('a client who already has a site account is sent to sign in, and the link is not spent', { skip }, async () => {
+// 7 Dec 2026, the owner: «يكون في لينك تفعيل وليس لينك دخول» — a client with an account gets the activation link too; it opens THEIR account again, with
+// the email they prove and the password they choose, and ties it to their record. Never another account, never a staff one on the number.
+test('a client who already has a site account opens that same account from the link, with the password they choose now', { skip }, async () => {
   await client('sub-a2-has', { phone: '01066660005', email: 'a2-has@example.test' });
   await payment('pay-a2-has', 'sub-a2-has');
+  await pool.query("INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active) VALUES ('u-a2-has', ?, NULL, ?, 'x', 'قديم', 'user', 1)", [T, require('../../lib/whatsappOtp').normalizeWhatsAppNumber('01066660005')]);
   await wa.queuePaymentConfirmedWhatsApp(T, 'pay-a2-has', pool);
   const token = await tokenOf('pay-a2-has');
-  await pool.query("INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active) VALUES ('u-a2-has', ?, NULL, ?, 'x', 'قديم', 'user', 1)", [T, require('../../lib/whatsappOtp').normalizeWhatsAppNumber('01066660005')]);
-  const res = await activate(token);
+  assert.ok(token, 'an activation link, not a sign-in link');
+  const res = await activate(token, 'Kept-password-2026!', { email: 'A2-Has-New@example.test' });
+  assert.equal(res.status, 200, await res.clone().text());
+  const body = await res.json();
+  assert.equal(body.landing, '/my-account', 'straight to their own dashboard');
+  assert.equal(body.signedIn, true);
+  assert.equal(body.emailVerificationPending, undefined, 'the email was proven on the page');
+  const [users] = await pool.query("SELECT id, email, email_unverified, password_hash FROM users WHERE tenant_id=? AND phone=?", [T, require('../../lib/whatsappOtp').normalizeWhatsAppNumber('01066660005')]);
+  assert.equal(users.length, 1, 'no second account');
+  assert.equal(users[0].id, 'u-a2-has');
+  assert.equal(users[0].email, 'a2-has-new@example.test');
+  assert.equal(Number(users[0].email_unverified), 0);
+  assert.ok(await require('../../lib/passwordHash').compare('Kept-password-2026!', users[0].password_hash));
+  const [[sub]] = await pool.query("SELECT firebase_uid FROM subscribers WHERE id='sub-a2-has' AND tenant_id=?", [T]);
+  assert.equal(sub.firebase_uid, 'u-a2-has', 'tied to the record');
+  assert.equal((await read(token)).status, 410, 'the link is spent');
+});
+
+test('a staff account on the number is never opened by a client link', { skip }, async () => {
+  await client('sub-a2-staffphone', { phone: '01066660006' });
+  await payment('pay-a2-staffphone', 'sub-a2-staffphone');
+  await pool.query("INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active) VALUES ('u-a2-staffphone', ?, 'staff-phone@example.test', ?, 'x', 'موظف', 'staff', 1)", [T, require('../../lib/whatsappOtp').normalizeWhatsAppNumber('01066660006')]);
+  await wa.queuePaymentConfirmedWhatsApp(T, 'pay-a2-staffphone', pool);
+  const res = await activate(await tokenOf('pay-a2-staffphone'));
   assert.equal(res.status, 409);
-  assert.equal((await res.json()).code, 'ACCOUNT_EXISTS');
-  const [[link]] = await pool.query('SELECT used_at FROM site_activation_links WHERE tenant_id=? AND payment_id=?', [T, 'pay-a2-has']);
-  assert.equal(link.used_at, null);
+  const [[user]] = await pool.query("SELECT password_hash FROM users WHERE id='u-a2-staffphone'");
+  assert.equal(user.password_hash, 'x', 'untouched');
 });
 
 // ── The payment-confirmed WhatsApp ──────────────────────────────────────────────────────────────────────────────────────

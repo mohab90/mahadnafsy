@@ -118,7 +118,8 @@ test('only the codes are tagged otp — nothing else rides the exemption', () =>
   // email — a code like the other two, and one a customer waits for.
   // lib/loginEmailCode.js sends the code an important account signs in with.
   // lib/phoneVerification.js sends the code that proves a client's own number before it ties them to their record (25 Nov 2026).
-  assert.deepEqual(otpBearing.sort(), ['lib/emailVerification.js', 'lib/loginEmailCode.js', 'lib/phoneVerification.js', 'lib/whatsappOtp.js', 'routes/auth/passwordReset.js'],
+  // routes/auth/siteActivation.js mails the code that proves the email an online client activates their account with (7 Dec 2026).
+  assert.deepEqual(otpBearing.sort(), ['lib/emailVerification.js', 'lib/loginEmailCode.js', 'lib/phoneVerification.js', 'lib/whatsappOtp.js', 'routes/auth/passwordReset.js', 'routes/auth/siteActivation.js'],
     'otp is the one category that sends while everything else is stopped; '
     + 'only the sign-in code, the password-reset code and the email-verification code may carry it');
 });

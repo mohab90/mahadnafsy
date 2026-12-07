@@ -25,7 +25,11 @@ async function welcome(id, phone) {
   assert.equal((await wa.queuePaymentConfirmedWhatsApp(T, `pay-${id}`, pool)).queued, true);
   const [[row]] = await pool.query("SELECT payload_json FROM message_outbox WHERE tenant_id=? AND ref_id=? AND ref_type='payment_confirmed'", [T, `pay-${id}`]);
   const { message } = payloadOf(row);
-  return { token: (message.match(/\/activate\?t=([A-Za-z0-9_-]+)/) || [])[1], code: (message.match(/كود التفعيل: (\d{6})/) || [])[1], message };
+  const token = (message.match(/\/activate\?t=([A-Za-z0-9_-]+)/) || [])[1];
+  // Since 7 Dec 2026 the welcome carries no code (the page sends one to the email); a code on WhatsApp is the page's other way, by «ابعتلي كود».
+  assert.equal((await post(`/api/auth/activation/${token}/resend`, {})).status, 200);
+  const [[sent]] = await pool.query("SELECT payload_json FROM message_outbox WHERE tenant_id=? AND ref_type='activation_code' AND ref_id IN (SELECT id FROM site_activation_links WHERE payment_id=?)", [T, `pay-${id}`]);
+  return { token, code: (payloadOf(sent).message.match(/(\d{6})/) || [])[1], message };
 }
 const post = (path, body) => app.call('POST', path, { tenantId: T, body });
 const other = code => String((Number(code) + 7) % 1000000).padStart(6, '0');
@@ -50,7 +54,7 @@ after(async () => {
   await app?.close(); await pool.end().catch(() => {});
 });
 
-test('the welcome carries a code; the page opens the account only with it and sends the client to their course', { skip }, async () => {
+test('a code asked on WhatsApp: the page opens the account only with it and sends the client to their course', { skip }, async () => {
   const { token, code } = await welcome('sub-ac-1', '01077770001');
   assert.ok(token && /^\d{6}$/.test(code));
   const missing = await post(`/api/auth/activation/${token}`, { email: 'ac1@example.test', password: 'Activate-2026!' });
