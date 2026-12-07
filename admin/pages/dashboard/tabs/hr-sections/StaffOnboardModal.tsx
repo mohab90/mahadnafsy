@@ -21,9 +21,10 @@ export type OnboardResult = {
  * from the shared ROLE_LABELS so this list can never drift from the rest of the
  * dashboard; the API validates the value against its own STAFF_ROLES set.
  */
+// No Tagamoa role while that branch is stopped (the owner, 26 Nov 2026; live test 7 Dec: «أدوار التجمع في القوايم»).
 const HIRE_ROLES: RoleKey[] = [
-  'sales', 'collection', 'support', 'reception_daqqi', 'reception_tagamoa', 'accountant', 'hr', 'marketing_manager',
-  'online_manager', 'daqqi_manager', 'tagamoa_manager', 'sales_collection_manager', 'sales_collection', 'manager', 'admin',
+  'sales', 'collection', 'support', 'reception_daqqi', 'accountant', 'hr', 'marketing_manager',
+  'online_manager', 'daqqi_manager', 'sales_collection_manager', 'sales_collection', 'manager', 'admin',
   'instructor', 'trainer', 'expert', 'consultant', 'other',
 ];
 const ROLE_OPTIONS = HIRE_ROLES.map(role => ({

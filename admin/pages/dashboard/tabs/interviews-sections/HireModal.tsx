@@ -18,7 +18,8 @@ import { Modal } from '../../../../../shared/ui/Modal';
  * record without one and the person sets it through the normal reset flow, which
  * is better than a desk operator inventing passwords for other people.
  */
-const ROLE_OPTIONS = Object.entries(ROLE_LABELS) as [string, string][];
+// No Tagamoa role while that branch is stopped (the owner, 26 Nov 2026).
+const ROLE_OPTIONS = (Object.entries(ROLE_LABELS) as [string, string][]).filter(([role]) => !role.includes('tagamoa'));
 
 interface Props {
   applicant: { id: string; name: string; email: string | null; applicant_branch: string | null; job_branch: string | null; stage: string };
