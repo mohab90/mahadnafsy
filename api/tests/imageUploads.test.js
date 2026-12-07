@@ -128,8 +128,6 @@ test('every upload screen compresses, and the public pictures go to files', () =
   // A lecturer's photo is compressed here and squeezed again on its way to Google Drive (7 Dec 2026).
   assert.match(read('admin/pages/dashboard/tabs/courses/CourseInstructorsPanel.tsx'), /uploadLecturerPhoto\(file\)/);
   assert.match(read('admin/lib/uploadImage.ts'), /compressImage\(file, 'photo'\)/);
-  for (const file of []) {
-  }
   assert.match(read('admin/pages/staff-profile/StaffSettingsPanel.tsx'), /compressImage\(file, 'avatar'\)/);
   for (const file of ['client/pages/Checkout.tsx', 'client/components/student-dashboard/useStudentPaymentProof.ts']) {
     const source = read(file);
