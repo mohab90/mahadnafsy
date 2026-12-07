@@ -18,7 +18,6 @@ import {
   AnalyticsTab,
   BranchesSettingsTab,
   BranchWorkspacesTab,
-  ConsultationCalendarTab,
   CustomerInboxTab,
   RatingsTab,
   CsLivesTab,
@@ -35,7 +34,6 @@ import {
   LeadSourcesSettingsTab,
   OffboardingTab,
   FaqManagerTab,
-  NpsDashboardTab,
   NotifInboxMgmtTab,
   StaffAnnouncementsTab,
   AdminReportsTab,
@@ -115,7 +113,6 @@ const notifyTabs: NotifyTabEntry[] = [
   // The old «تذاكر الدعم» screen is the problems page now (8 Oct 2026); its links land there.
   { key: 'tickets', Component: CustomerInboxTab, spinner: 'primary' },
   { key: 'faq_manager', Component: FaqManagerTab, spinner: 'primary' },
-  { key: 'nps_dashboard', Component: NpsDashboardTab, spinner: 'primary' },
   // One page for the team and the reports (17 Nov 2026); «daqqi_reports» stays as an old address of the same page (notifications, bookmarks).
   { key: 'daqqi_team', Component: DokkiTeamAndReportsTab, spinner: 'primary' },
   { key: 'cx_team', Component: CxReportPage, spinner: 'primary' },
@@ -130,7 +127,6 @@ const notifyTabs: NotifyTabEntry[] = [
   { key: 'sales_daqqi_schedule', Component: SalesDaqqiScheduleTab, spinner: 'amber' },
   { key: 'sales_team', Component: SalesTeamTab, spinner: 'indigo' },
   { key: 'subscriptions', Component: SubscriptionsTab, spinner: 'indigo' },
-  { key: 'consultation_calendar', Component: ConsultationCalendarTab, spinner: 'indigo' },
   { key: 'branches_settings', Component: BranchesSettingsTab, spinner: 'indigo' },
   { key: 'offboarding', Component: OffboardingTab, spinner: 'indigo' },
   { key: 'settings_hub', Component: SettingsHubTab, spinner: 'indigo' },

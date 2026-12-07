@@ -90,9 +90,7 @@ export const tabSiteLists: Readonly<Record<string, readonly SiteList[]>> = {
   admin_reports: [],
   notifications: [],
   cx_team: [],
-  consultation_calendar: [],
   service_hub: ['contactMessages'],
-  nps_dashboard: [], // the figures are the database's (GET /admin/nps-summary)
   contacts: ['contactMessages'],
   // Both applications pages read their own 50 from the server (join-us/ApplicationsBoard.tsx),
   // not the shared list — it is what the analytics screens count, and nothing here asks for it.

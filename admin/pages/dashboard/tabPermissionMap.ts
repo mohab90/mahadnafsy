@@ -110,7 +110,6 @@ export const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffP
   // The same two the list route asks (GET /api/admin/finance/refunds): whoever gets in has a panel to see. manage_orders let in the front desk and sales, whose panel was empty.
   refund_requests:    ['view_financial', 'manage_inbox'],
   // Customer service reads satisfaction, as the route allows.
-  nps_dashboard:      ['view_reports', 'manage_inbox'],
   notifications:      'manage_notifications',
   offboarding:         'manage_hr',
   activity:           'view_activity',
@@ -141,7 +140,6 @@ export const TAB_PERMISSION_MAP: Partial<Record<TabKey, StaffPermission | StaffP
   // every customer-facing role holds — so support and consultant were both
   // offered the online team's assignments.
   subscriptions:     'view_financial',
-  consultation_calendar: 'view_consultations',
   // Every permission the seven merged screens used, so nobody loses a screen
   // they could reach before. INTEGRATION_SECTIONS gates each one inside.
   integrations:       ['manage_settings', 'manage_security', 'manage_channel_settings', 'manage_ai_settings'],

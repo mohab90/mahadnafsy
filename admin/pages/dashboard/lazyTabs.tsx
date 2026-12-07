@@ -10,7 +10,6 @@ export const BranchWorkspacesTab = lazy(() => import('./tabs/BranchWorkspacesTab
 export const BudgetTrackerTab = lazy(() => import('./tabs/BudgetTrackerTab'));
 export const CashFlowTab = lazy(() => import('./tabs/CashFlowTab'));
 export const ClientDbTab = lazy(() => import('./tabs/ClientDbTab'));
-export const ConsultationCalendarTab = lazy(() => import('./tabs/ConsultationCalendarTab'));
 export const ConsultationsTab = lazy(() => import('./tabs/ConsultationsTab'));
 export const ContactsTab = lazy(() => import('./tabs/ContactsTab'));
 export const CoursesTab = lazy(() => import('./tabs/CoursesTab'));
@@ -40,7 +39,6 @@ export const MessagingAgentTab = lazy(() => import('./tabs/MessagingAgentTab'));
 export const MessagingHubTab = lazy(() => import('./tabs/MessagingHubTab'));
 export const OffboardingTab = lazy(() => import('./tabs/OffboardingTab'));
 export const FaqManagerTab = lazy(() => import('./tabs/FaqManagerTab'));
-export const NpsDashboardTab = lazy(() => import('./tabs/NpsDashboardTab'));
 export const NotifInboxMgmtTab = lazy(() => import('./tabs/NotifInboxMgmtTab'));
 export const StaffAnnouncementsTab = lazy(() => import('./tabs/StaffAnnouncementsTab'));
 export const AdminReportsTab = lazy(() => import('./tabs/AdminReportsTab'));

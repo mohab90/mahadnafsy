@@ -114,8 +114,6 @@ export type TabKey =
   | 'subscriptions'
   | 'tickets'
   | 'faq_manager'
-  | 'nps_dashboard'
-  | 'consultation_calendar'
   | 'daqqi_team'
   // «فرع التجمع زي بتاع الدقي بالظبط»: the same screens at Tagamoa (lib/physicalBranch.tsx).
   | 'tagamoa_schedule'
