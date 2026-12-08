@@ -19,6 +19,7 @@ import { isSalesJob } from '../../../constants/permissions';
 const StaffOverviewSection = lazy(() => import('./staff-performance/StaffOverviewSection').then(module => ({ default: module.StaffOverviewSection })));
 const HrAnalyticsTab = lazy(() => import('./HrAnalyticsTab'));
 const MySalesPulse = lazy(() => import('./staff-performance/MySalesPulse'));
+const MyTargetCard = lazy(() => import('../my-profile/MyTargetCard'));
 
 /** The retired menu key, and the section it now opens. */
 export const RETIRED_STAFF_PERFORMANCE_TABS: Record<string, string> = {
@@ -95,6 +96,8 @@ export default function StaffPerformanceHubTab({ notify }: { notify: NotifyFn })
 
   return (
     <div className="space-y-4" dir="rtl">
+      {/* A collector's own target (8 Dec 2026) — the same card «أدائي» and a rep's «إحصائياتي» show. */}
+      {!isAdmin && currentStaff?.id && <Suspense fallback={null}><MyTargetCard /></Suspense>}
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="ml-auto text-base font-extrabold text-gray-900">أداء الموظفين قصاد تارجت كل واحد</h2>
         <select value={month} onChange={e => setMonth(e.target.value)} aria-label="الشهر" className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm">

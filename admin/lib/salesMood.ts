@@ -9,6 +9,8 @@ export type Mood = 'champion' | 'fire' | 'good' | 'worried' | 'sad' | 'no_target
 export type PulseNumbers = {
   revenue: number;
   target: number;
+  /** What the target counts (8 Dec 2026): bookings on the booking ladder, pounds for a collector. */
+  unit?: 'bookings' | 'egp';
   dayOfMonth: number;
   daysInMonth: number;
   todayBookings: number;
@@ -43,17 +45,18 @@ export function moodOf(numbers: PulseNumbers): Mood {
   return 'sad';
 }
 
-const money = (value: number) => `${Math.round(value).toLocaleString('ar-EG-u-nu-latn')} ج.م`;
+const count = (value: number) => Math.round(value).toLocaleString('ar-EG-u-nu-latn');
 
 /** What the face says, in turn. Every line is about this rep's own numbers. */
 export function messagesFor(mood: Mood, numbers: PulseNumbers): string[] {
+  const money = (value: number) => (numbers.unit === 'bookings' ? `${count(Math.ceil(value))} حجز` : `${count(value)} ج.م`);
   const { left, perDay, done, expectedByToday } = progressOf(numbers);
   const pct = Math.round(done * 100);
   const ahead = numbers.revenue - expectedByToday;
   const lines: string[] = [];
   if (mood === 'champion') {
     lines.push('🏆 حققت التارجت! إنت بطل الشهر ده');
-    lines.push(`كل جنيه بعد كده زيادة ليك — ${pct}% من التارجت 💰`);
+    lines.push(`كل ${numbers.unit === 'bookings' ? 'حجز' : 'جنيه'} بعد كده زيادة ليك — ${pct}% من التارجت 💰`);
     lines.push('ماتوقفش! خلّي الشهر ده رقم قياسي 🚀');
   } else if (mood === 'fire') {
     lines.push('إنت نار 🔥 سابق التارجت بمراحل');
@@ -90,13 +93,13 @@ export function badgesFor(numbers: PulseNumbers): Badge[] {
     { key: 'hat_trick', emoji: '🎩', label: '3 حجوزات في يوم', earned: numbers.todayBookings >= 3 },
     { key: 'streak3', emoji: '🔥', label: '3 أيام ورا بعض', earned: numbers.streak >= 3 },
     { key: 'half', emoji: '🥈', label: 'نص التارجت', earned: numbers.target > 0 && done >= 0.5 },
-    { key: 'three_q', emoji: '🥇', label: '75% من التارجت', earned: numbers.target > 0 && done >= 0.75 },
+    { key: 'eighty', emoji: '🥇', label: '80% من التارجت', earned: numbers.target > 0 && done >= 0.8 },
     { key: 'target', emoji: '🏆', label: 'التارجت كامل', earned: numbers.target > 0 && done >= 1 },
   ];
 }
 
-/** The milestones of the target crossed, for a celebration of each once. */
-const MILESTONES = [0.5, 0.75, 1] as const;
+/** The milestones of the target crossed, for a celebration of each once — 50%, 80%, 100% (owner, 8 Dec 2026), as api/lib/myTarget.js MILESTONES. */
+const MILESTONES = [0.5, 0.8, 1] as const;
 export function milestonesReached(revenue: number, target: number): number[] {
   if (target <= 0) return [];
   return MILESTONES.filter(step => revenue >= target * step).map(step => Math.round(step * 100));

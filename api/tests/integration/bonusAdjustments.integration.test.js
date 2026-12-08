@@ -230,9 +230,10 @@ test('HR reads, calculates and saves, and is refused every change to the rules a
   assert.equal((await app.call('POST', '/api/admin/hr/collection-sheet-reconciliation', { session: who.nobody, body: { month: '2026-09' } })).status, 403);
 });
 
-test('a viewer reads and nothing else; an account with neither permission is refused everything', { skip }, async () => {
+test('a viewer of HR (view_hr) reads no one\'s bonus and writes nothing; an account with neither permission is refused everything', { skip }, async () => {
   const plan = await bonusPlanBody();
-  assert.equal((await app.call('GET', '/api/admin/hr/monthly-bonuses?month=2026-09', { session: who.viewer })).status, 200);
+  // 7 Dec 2026 (2e63112f): pay, bonuses included, is the administration's and the HR manager's (manage_hr) only; view_hr reads the people without their pay.
+  assert.equal((await app.call('GET', '/api/admin/hr/monthly-bonuses?month=2026-09', { session: who.viewer })).status, 403);
   assert.equal((await app.call('POST', '/api/admin/hr/monthly-bonuses', { session: who.viewer, body: { month: '2026-09' } })).status, 403);
   assert.equal((await app.call('PUT', '/api/admin/hr/bonus-plan', { session: who.viewer, body: { plan } })).status, 403);
   assert.equal((await app.call('POST', '/api/admin/hr/bonus-adjustments', { session: who.viewer, body: { month: '2026-09', kind: 'TOTAL_OVERRIDE', staffId: 'rep-a', amount: 1, reason: 'سبب' } })).status, 403);

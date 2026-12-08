@@ -17,7 +17,7 @@ type Day = {
 type Leave = { id: string; type: string; status: string; from: string; to: string; startTime: string | null; endTime: string | null; totalDays: number; reason: string | null; adminNote: string | null };
 type Bonus = { id: string; type: string; amount: number; currency: string; status: string; note: string | null; targetValue: number | null; achievedValue: number | null; targetUnit: string | null };
 type PayLine = { id: string | null; label: string; amount: number; reason: string | null };
-type PayAdvance = { id: string; currency: string; amount: number; dueMonth: number | null; dueYear: number | null; applied: number; owedAfter: number };
+type PayAdvance = { id: string; currency: string; amount: number; dueMonth: number | null; dueYear: number | null; applied: number; owedAfter: number; installments?: number; installment?: number };
 type Payslip = {
   status: string; base: number; allowances: number; commission: number; overtime: number; teachingFees?: number; bonus: number; bonusNote: string | null;
   lateDeduction: number; absenceDeduction: number; advanceDeduction: number; administrativeDeduction: number; insuranceAndTax: number; otherDeduction: number; deductionsNote: string | null;
@@ -122,7 +122,7 @@ export function MyMonthDetail() {
                     {pay.lateDeduction > 0 && <Row label="خصم التأخير والانصراف المبكر" value={`−${egp(pay.lateDeduction)}`} tone="text-red-600" />}
                     {pay.advanceDeduction > 0 && <Row label="سلف" value={`−${egp(pay.advanceDeduction)}`} tone="text-red-600" />}
                     {(pay.advances ?? []).map(advance => (
-                      <Row key={advance.id} label={`   سلفة ${num(advance.amount)} ${advance.currency}${advance.dueMonth ? ` (مستحقة ${advance.dueMonth}/${advance.dueYear})` : ''} — اتخصم ${num(advance.applied)}، لسه عليك ${num(advance.owedAfter)}`} value="" tone="text-gray-500" />
+                      <Row key={advance.id} label={`   سلفة ${num(advance.amount)} ${advance.currency}${advance.dueMonth ? ` (مستحقة ${advance.dueMonth}/${advance.dueYear})` : ''}${(advance.installments || 1) > 1 ? ` · متقسطة على ${advance.installments} شهور، القسط ${num(advance.installment || 0)}` : ''} — اتخصم ${num(advance.applied)}، لسه عليك ${num(advance.owedAfter)}`} value="" tone="text-gray-500" />
                     ))}
                     {pay.deductionLines.map((line, index) => (
                       <Row key={line.id ? `${line.id}-${index}` : `deduction-${index}`} label={`${line.label}${line.reason ? ` — ${line.reason}` : ''}`} value={`−${egp(line.amount)}`} tone="text-red-600" />

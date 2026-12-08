@@ -48,8 +48,9 @@ test('a sad month says how far, and a quiet afternoon is nudged', { skip: !mood 
 
 test('each milestone of the target is reached once, and the badges follow', { skip: !mood }, () => {
   assert.deepEqual(mood.milestonesReached(29000, 60000), []);
-  assert.deepEqual(mood.milestonesReached(46000, 60000), [50, 75]);
-  assert.deepEqual(mood.milestonesReached(60000, 60000), [50, 75, 100]);
-  const earned = mood.badgesFor({ ...base, revenue: 46000, todayBookings: 3, streak: 4 }).filter(badge => badge.earned).map(badge => badge.key);
-  assert.deepEqual(earned, ['first_today', 'hat_trick', 'streak3', 'half', 'three_q']);
+  assert.deepEqual(mood.milestonesReached(46000, 60000), [50]);
+  assert.deepEqual(mood.milestonesReached(49000, 60000), [50, 80]);
+  assert.deepEqual(mood.milestonesReached(60000, 60000), [50, 80, 100]);
+  const earned = mood.badgesFor({ ...base, revenue: 49000, todayBookings: 3, streak: 4 }).filter(badge => badge.earned).map(badge => badge.key);
+  assert.deepEqual(earned, ['first_today', 'hat_trick', 'streak3', 'half', 'eighty']);
 });

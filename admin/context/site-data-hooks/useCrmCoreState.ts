@@ -282,6 +282,9 @@ export function useCrmCoreState(
     persistSubscriberToCollection(item);
     persistPaymentHistoryToCollection(item.id, item.paymentHistory ?? []);
     track('update', 'subscriber', item.name);
+    // Every screen that shows this client reads it again — the client file shows the server's copy (8 Dec 2026, the owner: «لما باجي أعدل إنها باسم سيلز
+    // معين مش بيظهر»: the save went through and the open file kept the old seller).
+    announceCrmChanged();
     return true;
   };
 
@@ -377,6 +380,8 @@ export function useCrmCoreState(
       return false;
     }
     trackRef.current('update', 'lead', item.name);
+    // As for a client: the open file and the lists read the saved lead again.
+    announceCrmChanged();
     return true;
   }, [lastCRMWriteRef, leadsRef, reloadLeads]);
 

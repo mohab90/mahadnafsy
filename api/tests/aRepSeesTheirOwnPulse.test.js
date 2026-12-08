@@ -25,7 +25,7 @@ function db() {
         const monthly = params[1] === '2026-10-01';
         return [[{ rep: 'st-sama', bookings: monthly ? 6 : 1, installments: 0, moneyEgp: monthly ? 21000 : 3500 }]];
       }
-      if (/FROM sales_targets/.test(flat)) return [[{ revenueTarget: 60000, leadsTarget: 120 }]];
+      if (/FROM sales_targets/.test(flat)) throw new Error('the target is the bonus plan, not sales_targets');
       if (/GROUP BY p\.date/.test(flat)) {
         return [[
           { day: '2026-10-08', bookings: 1, moneyEgp: 3500 },
@@ -50,7 +50,8 @@ test('the rep reads their month and today as the team report counts them, agains
   const pulse = await buildSalesPulse({ tenantId: 't', staffId: 'st-sama', today: '2026-10-08' }, db());
   assert.equal(pulse.daysInMonth, 31);
   assert.equal(pulse.dayOfMonth, 8);
-  assert.deepEqual(pulse.target, { revenue: 60000, leads: 120 });
+  assert.equal(pulse.target, undefined, 'the old sales_targets figure is gone');
+  assert.equal(typeof pulse.goal?.hasTarget, 'boolean', 'the target comes from lib/myTarget.js, as «أدائي» reads it');
   assert.equal(pulse.month.moneyEgp, 21000);
   assert.equal(pulse.month.bookings, 6);
   assert.equal(pulse.todayFigures.bookings, 1);

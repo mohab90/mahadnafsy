@@ -11,6 +11,7 @@ const { pool } = require('./db');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday } = require('./dates');
 const { PAYMENT_EGP_SQL, PAYMENT_REP_SQL, buildTeamDailyReport } = require('./teamDailyReport');
 const { salesPaymentSql } = require('./salesMoney');
+const { myTargetOf } = require('./myTarget');
 
 const num = value => Number(value) || 0;
 const daysInMonth = ymd => new Date(Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)), 0)).getUTCDate();
@@ -48,10 +49,9 @@ async function buildSalesPulse({ tenantId, staffId, today = cairoToday() }, db =
   };
 
   const since = addDaysToDateOnly(today, -60);
-  const [[target], [days], [recentPaid], [recentLeads]] = await Promise.all([
-    db.query(
-      'SELECT revenue_target AS revenueTarget, leads_target AS leadsTarget FROM sales_targets WHERE tenant_id=? AND staff_id=? AND period=? LIMIT 1',
-      [tenantId, staffId, today.slice(0, 7)]),
+  // 8 Dec 2026, «بيظهر مفيش تارجيت»: the target is the one the bonus is paid on — the rep's round (lib/myTarget.js), the same that «أدائي» shows.
+  const [goal, [days], [recentPaid], [recentLeads]] = await Promise.all([
+    myTargetOf({ tenantId, staffId, today }, db),
     db.query(
       `SELECT p.date AS day, SUM(p.is_installment=0 AND p.amount>0) AS bookings, SUM(${PAYMENT_EGP_SQL}) AS moneyEgp
        ${PAID_BY_REP} AND p.date >= ?
@@ -86,7 +86,7 @@ async function buildSalesPulse({ tenantId, staffId, today = cairoToday() }, db =
   return {
     today, monthStart, dayOfMonth: Number(today.slice(8, 10)), daysInMonth: daysInMonth(today),
     month: pick(monthReport), todayFigures: pick(todayReport),
-    target: { revenue: num(target[0]?.revenueTarget), leads: num(target[0]?.leadsTarget) },
+    goal,
     streak: streakOf(new Set(perDay.filter(row => row.bookings > 0).map(row => row.day)), today),
     bestDay: best && best.moneyEgp > 0 ? best : null,
     recent,

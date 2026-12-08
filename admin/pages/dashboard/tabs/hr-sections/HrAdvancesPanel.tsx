@@ -7,12 +7,16 @@ import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { useSiteData } from '../../../../context/SiteDataContext';
 import { isLecturerRole } from '../../../../../shared/staffDepartment';
 
+const money = (value: number) => (Math.round(value * 100) / 100).toLocaleString('ar-EG-u-nu-latn');
+
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Advance = {
   id: string;
   staff_name: string;
   amount: number;
   recovered_amount?: number | string;
+  /** The months the advance is split over (8 Dec 2026); 1 = all in the deduction month. */
+  installments?: number | string;
   currency: string;
   reason: string | null;
   status: 'PENDING' | 'APPROVED' | 'DISBURSED' | 'DEDUCTED' | 'REJECTED' | 'CANCELLED';
@@ -50,7 +54,7 @@ export default function HrAdvancesPanel({
   // the server's rules hold (the ceiling, and nobody approves what they raised unless they hold the owner's powers and it is not a large one).
   const { staffMembers } = useSiteData();
   const employees = (staffMembers || []).filter(member => member.status === 'active' && !isLecturerRole(member.role));
-  const [draft, setDraft] = useState<{ staffId: string; amount: string; currency: string; reason: string } | null>(null);
+  const [draft, setDraft] = useState<{ staffId: string; amount: string; currency: string; reason: string; installments: string } | null>(null);
 
   // After a decision the list is read again as long as it was on screen (lib/refetchShown.ts).
   const shownRef = useRef(0);
@@ -133,7 +137,7 @@ export default function HrAdvancesPanel({
     try {
       const response = await fetch('/api/admin/hr/advances', {
         method: 'POST', credentials: 'include', headers: adminAuthHeaders(true),
-        body: JSON.stringify({ staff_id: draft.staffId, amount, currency: draft.currency, reason: draft.reason.trim() || null, deduct_month: month || null, deduct_year: year || null }),
+        body: JSON.stringify({ staff_id: draft.staffId, amount, currency: draft.currency, reason: draft.reason.trim() || null, deduct_month: month || null, deduct_year: year || null, installments: Number(draft.installments) || 1 }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'تعذر تسجيل السلفة');
@@ -160,12 +164,12 @@ export default function HrAdvancesPanel({
             <input type="month" value={deductPeriod} onChange={event => setDeductPeriod(event.target.value)}
               className="mr-2 rounded-lg border border-gray-200 px-2 py-1.5 text-sm"/>
           </label>
-          <button type="button" onClick={() => setDraft(current => current ? null : { staffId: '', amount: '', currency: 'EGP', reason: '' })}
+          <button type="button" onClick={() => setDraft(current => current ? null : { staffId: '', amount: '', currency: 'EGP', reason: '', installments: '1' })}
             className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">+ سلفة لموظف</button>
         </div>}
       </div>
       {!financeMode && draft && (
-        <div className="mb-4 grid gap-2 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 text-sm sm:grid-cols-[2fr_1fr_auto_2fr_auto]">
+        <div className="mb-4 grid gap-2 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 text-sm sm:grid-cols-[2fr_1fr_auto_auto_2fr_auto]">
           <select aria-label="الموظف" value={draft.staffId} onChange={event => setDraft({ ...draft, staffId: event.target.value })} className="rounded-lg border border-gray-200 px-2 py-1.5">
             <option value="">اختار الموظف</option>
             {employees.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
@@ -174,6 +178,12 @@ export default function HrAdvancesPanel({
           <select aria-label="العملة" value={draft.currency} onChange={event => setDraft({ ...draft, currency: event.target.value })} className="rounded-lg border border-gray-200 px-2 py-1.5">
             <option value="EGP">EGP</option><option value="SAR">SAR</option><option value="USD">USD</option>
           </select>
+          <label className="flex items-center gap-1 text-xs text-gray-600">تتقسط على
+            <select aria-label="عدد شهور التقسيط" value={draft.installments} onChange={event => setDraft({ ...draft, installments: event.target.value })} className="rounded-lg border border-gray-200 px-2 py-1.5 text-sm">
+              {Array.from({ length: 12 }, (_, index) => index + 1).map(count => <option key={count} value={count}>{count === 1 ? 'شهر واحد' : `${count} شهور`}</option>)}
+            </select>
+            {Number(draft.installments) > 1 && Number(draft.amount) > 0 && <span className="whitespace-nowrap">= {money(Number(draft.amount) / Number(draft.installments))} في الشهر</span>}
+          </label>
           <input aria-label="السبب" placeholder="السبب" value={draft.reason} onChange={event => setDraft({ ...draft, reason: event.target.value })} className="rounded-lg border border-gray-200 px-2 py-1.5"/>
           <button type="button" disabled={busy === 'new' || !draft.staffId || !(Number(draft.amount) > 0)} onClick={() => void addAdvance()}
             className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">تسجيل</button>
@@ -189,10 +199,14 @@ export default function HrAdvancesPanel({
                 <div className="font-bold text-gray-900">{advance.staff_name}</div>
                 <div className="text-xs text-gray-500">{advance.reason || 'بدون سبب مسجل'}</div>
               </div>
-              <div className="font-black text-gray-800">{Number(advance.amount).toLocaleString('ar-EG-u-nu-latn')} {advance.currency}</div>
+              <div className="font-black text-gray-800">{money(Number(advance.amount))} {advance.currency}</div>
+              {/* 8 Dec 2026: an advance split over months shows each month's instalment and the months, from the deduction month. */}
+              {Number(advance.installments) > 1 && (
+                <div className="text-xs text-indigo-700">قسط {money(Number(advance.amount) / Number(advance.installments))} × {Number(advance.installments)} شهور{advance.deduct_month ? ` من ${advance.deduct_month}/${advance.deduct_year}` : ''}</div>
+              )}
               {(advance.status === 'DISBURSED' || advance.status === 'DEDUCTED') && (
                 // 11 Nov 2026: what the paid payroll runs took back so far, and what is still owed — an advance the salary could not carry comes round in the next run.
-                <div className="text-xs text-gray-600">اتسدد {Number(advance.recovered_amount || 0).toLocaleString('ar-EG-u-nu-latn')} — باقي {Math.max(0, Number(advance.amount) - Number(advance.recovered_amount || 0)).toLocaleString('ar-EG-u-nu-latn')} {advance.currency}</div>
+                <div className="text-xs text-gray-600">اتسدد {money(Number(advance.recovered_amount || 0))} — باقي {money(Math.max(0, Number(advance.amount) - Number(advance.recovered_amount || 0)))} {advance.currency}</div>
               )}
               <span className="rounded-full bg-white px-2 py-1 text-xs font-bold text-gray-600">{LABELS[advance.status]}</span>
               {!financeMode && advance.status === 'PENDING' && (

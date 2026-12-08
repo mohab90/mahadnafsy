@@ -1351,6 +1351,22 @@ async function recordSubscriberPayment(req, res) {
 
 router.post('/api/admin/subscriber-payments', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), recordSubscriberPayment);
 
+// Was this payment saved? (8 Dec 2026, «مفيش اتصال بالسيرفر» on adding a payment.) When the answer to a save is lost — the connection dropped, or the API was
+// restarting — the desk asks by the payment's own id before it says anything or sends it again: saved, it is shown as saved; not saved, it is sent again with
+// the same id, which the server refuses to record twice.
+router.get('/api/admin/payments/:id/saved', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const [[row]] = await pool.query(
+      'SELECT id, subscriber_id, status FROM payments WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1',
+      [String(req.params.id).slice(0, 100), req.tenantId]);
+    res.json(row ? { exists: true, id: row.id, subscriberId: row.subscriber_id, status: row.status } : { exists: false });
+  } catch (e) {
+    logger.error('[payment-saved]', e.message);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // The payment dialog asks before it submits: is this operation number already on a payment of this institute?
 router.get('/api/admin/payments/transaction-reference', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), async (req, res) => {
   try {

@@ -328,11 +328,27 @@ export type PulseFigures = {
   bookings: number; installments: number; moneyEgp: number; newLeads: number; contacts: number;
   calls: number; whatsapp: number; followUpsDue: number; followUpsOverdue: number;
 };
+/** One period of an employee's target (api/lib/myTarget.js periodOf): a sales round, or a collector's month. */
+export type TargetPeriod = {
+  label: string; from: string; to: string; state: 'done' | 'current' | 'upcoming';
+  target: number; achieved: number; pct: number | null; remaining: number;
+  days: number; dayIn: number | null; daysLeft: number; perDay: number;
+  milestone: 50 | 80 | 100 | null; bonus: number; bonusAtTarget: number;
+};
+/** The signed-in employee's target (GET /api/staff/my-target): bookings for a sales rep's rounds, money for a collector's month. */
+export type MyTarget = { hasTarget: false } | {
+  hasTarget: true; unit: 'bookings' | 'egp'; scheme: string; today: string;
+  current: TargetPeriod; periods: TargetPeriod[]; previous: TargetPeriod[];
+  next: { at: number; left: number; bonus: number } | null;
+  levels?: { from: number; kind: string; value: number; bonus: number }[];
+};
+
 /** A rep's own month, today, target and latest events — «إحصائياتي». */
 export type SalesPulse = {
   today: string; monthStart: string; dayOfMonth: number; daysInMonth: number;
   month: PulseFigures; todayFigures: PulseFigures;
-  target: { revenue: number; leads: number };
+  /** The rep's target as their bonus counts it (api/lib/myTarget.js), the same as «أدائي». */
+  goal: MyTarget;
   streak: number;
   bestDay: { day: string; bookings: number; moneyEgp: number } | null;
   recent: Array<{ kind: 'booking' | 'installment' | 'refund' | 'lead'; id: string; at: string; day?: string; name: string; item?: string; amountEgp?: number }>;

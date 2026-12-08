@@ -19021,7 +19021,7 @@
    {
     "file": "admin/pages/dashboard/tabs/HRTab.tsx",
     "must": {
-     "source": "useState<HrSection>\\(\\(\\) => sectionFor\\(sectionParam\\)\\)",
+     "source": "useState<HrSection>\\(\\(\\) => \\{ const wanted = sectionFor\\(sectionParam\\);",
      "flags": ""
     }
    }
@@ -19727,7 +19727,7 @@
    {
     "file": "api/routes/hr/records.js",
     "must": {
-     "source": "router\\.get\\('\\/api\\/admin\\/hr\\/advances', requireAuth, requireAdminOrStaff, requireAnyPermission\\('view_hr', 'branch_hr'\\), requireHr\\('view'\\)",
+     "source": "router\\.get\\('\\/api\\/admin\\/hr\\/advances', requireAuth, requireAdminOrStaff, requireAnyPermission\\('manage_hr', 'branch_hr'\\), requireHr\\('manage'\\)",
      "flags": ""
     }
    },

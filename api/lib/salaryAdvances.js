@@ -9,26 +9,44 @@
 const cents = value => Math.round((Number(value) || 0) * 100);
 const fromCents = value => value / 100;
 
-/** Every DISBURSED advance of these employees due in (year, month) or earlier, oldest first. */
+/** Every DISBURSED advance of these employees due in (year, month) or earlier, oldest first, each with what this month may take of it (due_now). */
 async function dueAdvances(db, tenantId, staffIds, year, month) {
   if (!staffIds.length) return [];
   const [rows] = await db.query(
-    `SELECT id, staff_id, amount, recovered_amount, currency, deduct_month, deduct_year
+    `SELECT id, staff_id, amount, recovered_amount, installments, currency, deduct_month, deduct_year
        FROM salary_advances
       WHERE tenant_id=? AND staff_id IN (?) AND status='DISBURSED'
         AND deduct_year IS NOT NULL AND deduct_month IS NOT NULL
         AND deduct_year*12 + deduct_month <= ?
       ORDER BY deduct_year, deduct_month, disbursed_at, created_at, id`,
     [tenantId, staffIds, year * 12 + month]);
-  return rows;
+  return rows.map(row => ({ ...row, due_now: dueBy(row, year, month) }));
 }
 
 /** What is still owed on an advance, in its own currency (never below zero). */
 const owedOf = advance => Math.max(0, fromCents(cents(advance.amount) - cents(advance.recovered_amount)));
 
-/** The employee's total still owed, in EGP, over the advances dueAdvances returned for him. */
+/** One month's instalment of an advance split over `installments` months (owner, 8 Dec 2026). */
+const installmentOf = advance => fromCents(Math.round(cents(advance.amount) / Math.max(1, Number(advance.installments) || 1)));
+
+/**
+ * What a run for (year, month) may take of an advance: every instalment due by that month (the deduction month is the first; the last takes the cents the split
+ * leaves), less what is already recovered — so an instalment the salary could not carry is taken up the month after. One instalment = the whole advance, as before.
+ */
+function dueBy(advance, year, month) {
+  const count = Math.max(1, Number(advance.installments) || 1);
+  const months = year * 12 + month - (Number(advance.deduct_year) * 12 + Number(advance.deduct_month)) + 1;
+  if (months <= 0) return 0;
+  const dueCents = months >= count ? cents(advance.amount) : Math.round(cents(advance.amount) / count) * months;
+  return Math.max(0, fromCents(dueCents - cents(advance.recovered_amount)));
+}
+
+/** What this month takes of an advance: its due_now when dueAdvances set it, else all that is owed. */
+const takeOf = advance => (advance.due_now == null ? owedOf(advance) : Math.min(owedOf(advance), Math.max(0, Number(advance.due_now) || 0)));
+
+/** What this month takes, in EGP, over the advances dueAdvances returned for him: the instalments due, not the whole advance (8 Dec 2026). */
 function owedEgp(advances, fx = {}) {
-  return advances.reduce((sum, advance) => sum + owedOf(advance) * Number(fx[String(advance.currency || 'EGP').toUpperCase()] || 1), 0);
+  return advances.reduce((sum, advance) => sum + takeOf(advance) * Number(fx[String(advance.currency || 'EGP').toUpperCase()] || 1), 0);
 }
 
 /**
@@ -45,15 +63,18 @@ function allocateAdvances(advances, appliedEgp, fx = {}) {
     const rate = Number(fx[currency] || 1);
     const owed = owedOf(advance);
     const owedInEgp = cents(owed * rate);
-    const takenEgp = Math.min(left, owedInEgp);
+    // Only this month's instalments are taken; what is owed after them stays for the months to come.
+    const due = takeOf(advance);
+    const dueInEgp = Math.min(owedInEgp, cents(due * rate));
+    const takenEgp = Math.min(left, dueInEgp);
     left -= takenEgp;
-    // The whole of what was owed is recorded as exactly that, so a rate that does not divide evenly leaves no cent behind on a settled advance.
-    const taken = takenEgp >= owedInEgp ? owed : Math.round(fromCents(takenEgp) / rate * 100) / 100;
+    // The whole of what was due is recorded as exactly that, so a rate that does not divide evenly leaves no cent behind on a settled advance.
+    const taken = takenEgp >= dueInEgp ? due : Math.round(fromCents(takenEgp) / rate * 100) / 100;
     owedBefore += owedInEgp;
     owedAfter += owedInEgp - takenEgp;
     lines.push({
       id: advance.id, currency, amount: Number(advance.amount), recoveredBefore: Number(advance.recovered_amount) || 0,
-      dueMonth: advance.deduct_month, dueYear: advance.deduct_year,
+      dueMonth: advance.deduct_month, dueYear: advance.deduct_year, installments: Math.max(1, Number(advance.installments) || 1), installment: installmentOf(advance), dueNow: due,
       owedBefore: owed, applied: taken, appliedEgp: fromCents(takenEgp), owedAfter: Math.max(0, Math.round((owed - taken) * 100) / 100),
     });
   }
@@ -100,4 +121,4 @@ async function recoverAdvancesOfPaidRun(db, tenantId, runId) {
   return { recovered, settled };
 }
 
-module.exports = { dueAdvances, owedOf, owedEgp, allocateAdvances, recoverAdvancesOfPaidRun, AdvancesChangedError };
+module.exports = { dueAdvances, owedOf, dueBy, installmentOf, owedEgp, allocateAdvances, recoverAdvancesOfPaidRun, AdvancesChangedError };

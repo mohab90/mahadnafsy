@@ -56,10 +56,13 @@ test('the player\'s length is learnt onto the lecture and the 80% mark is checke
   const early = lectureDb({ previous: { watch_seconds: 0, since: 60 }, sinceAny: 60 });
   const tooSoon = await recordLectureProgress({ tenantId: 't', subscriberId: 's', lectureId: 'lec-1', progress: 100, watchSeconds: 1800, durationSeconds: 1800 }, early);
   assert.ok(tooSoon.progress < 100, 'a minute after the last save, half an hour is not watched');
-  const learn = early.calls.find(call => /^UPDATE course_lectures SET duration_seconds=\?/.test(call.sql));
+  const learn = early.calls.find(call => /^UPDATE course_lectures cl JOIN courses c/.test(call.sql.trim()));
   assert.ok(learn, 'the length is kept on the lecture');
-  assert.deepEqual(learn.params, [1800, 'lec-1', 't']);
-  assert.match(learn.sql, /COALESCE\(duration_seconds,0\)=0/, 'only when it has none');
+  assert.deepEqual(learn.params, ['t', 1800, 'lec-1']);
+  assert.match(learn.sql, /COALESCE\(cl\.duration_seconds,0\)=0/, 'only when it has none');
+  // course_lectures has no tenant_id column on the live database (8 Dec 2026: «Unknown column 'tenant_id'» on ~17,000 saves): the tenant is the course's.
+  assert.match(learn.sql, /c\.tenant_id=\?/);
+  assert.doesNotMatch(learn.sql, /cl\.tenant_id|WHERE[^]*[^.]tenant_id/, 'the lecture is scoped through its course, never by a tenant_id of its own');
 
   const later = lectureDb({ previous: { watch_seconds: 1430, since: 15 }, sinceAny: 15 });
   const watched = await recordLectureProgress({ tenantId: 't', subscriberId: 's', lectureId: 'lec-1', progress: 100, watchSeconds: 1450, durationSeconds: 1800 }, later);

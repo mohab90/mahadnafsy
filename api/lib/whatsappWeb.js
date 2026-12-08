@@ -316,14 +316,19 @@ async function openSession(tenantId, staffId) {
     } catch (error) { baseLogger.warn('[wa-web] messages not stored', { staffId, error: error.message }); }
   });
 
-  sock.ev.on('messaging-history.set', async ({ messages, contacts }) => {
+  // A phone linked again sends its history in many chunks at once. Stored all together they held every database connection: on 8 Dec 2026 at 12:04 one
+  // re-link filled the pool («Queue limit reached», inserts waiting 15–21 s), the API passed 1.5 GB and was restarted, and the desks saw «مفيش اتصال بالسيرفر»
+  // on their payments. The chunks are stored one after another, one connection at a time.
+  let history = Promise.resolve();
+  sock.ev.on('messaging-history.set', ({ messages, contacts }) => {
     if (!current()) return;
-    try {
-      const since = Date.now() - HISTORY_DAYS * 86400000;
-      const parsed = (messages || []).map(store.parseWaMessage).filter(row => row && row.sentAt.getTime() >= since);
+    const since = Date.now() - HISTORY_DAYS * 86400000;
+    const parsed = (messages || []).map(store.parseWaMessage).filter(row => row && row.sentAt.getTime() >= since);
+    history = history.then(async () => {
+      if (!current()) return;
       await store.recordMessages(tenantId, staffId, parsed, { countUnread: false });
       await store.recordContactNames(tenantId, staffId, contacts);
-    } catch (error) { baseLogger.warn('[wa-web] history not stored', { staffId, error: error.message }); }
+    }).catch(error => { baseLogger.warn('[wa-web] history not stored', { staffId, error: error.message }); });
   });
 
   // Ticks: sent, delivered, read — «مين رسالته مفتوحة ومين لاء».

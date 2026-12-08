@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
-import { mysqlAdmin, type SalesPulse } from '../../../../lib/mysqlapi';
+import { mysqlAdmin, type MyTarget, type SalesPulse } from '../../../../lib/mysqlapi';
+import MyTargetCard from '../../my-profile/MyTargetCard';
 import { useVisibleInterval } from '../../../../../shared/useVisibleInterval';
 import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
 import { CRM_CHANGED_EVENT } from '../../../../lib/crmChanged';
@@ -28,6 +29,13 @@ const MOOD_STYLE: Record<Mood, { card: string; bubble: string; motion: string }>
 };
 
 const money = (value: number) => Math.round(value).toLocaleString('ar-EG-u-nu-latn');
+
+/** The face's numbers from the target the bonus is paid on (api/lib/myTarget.js) — the current round, or the month — the same figure «أدائي» shows. */
+function goalNumbers(goal: MyTarget, dayOfMonth: number, daysInMonth: number) {
+  if (!goal.hasTarget) return { revenue: 0, target: 0, dayOfMonth, daysInMonth };
+  const { current, unit } = goal;
+  return { revenue: current.achieved, target: current.target, unit, dayOfMonth: current.dayIn ?? current.days, daysInMonth: current.days };
+}
 const cairoHour = () => Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: CAIRO_TIME_ZONE }).format(new Date())) % 24;
 const ago = (at: string) => {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 60000));
@@ -111,16 +119,17 @@ export default function MySalesPulse({ staffId, staffName }: { staffId: string; 
         ? { id: event.id, emoji: '🎯', title: 'عميل جديد وصلك!', subtitle: `${event.name || 'عميل جديد'} — كلّمه دلوقتي وهو سخن 📞`, tone: 'soft' as const }
         : { id: event.id, emoji: event.kind === 'installment' ? '💳' : '🎉', title: event.kind === 'installment' ? 'قسط جديد اتدفع!' : 'حجز جديد! مبروك',
             subtitle: `${event.name || 'عميل'}${event.item ? ` · ${event.item}` : ''} — ${money(event.amountEgp || 0)} ج.م`, tone: 'win' as const });
-      // The target's milestones, each once a month.
-      const milestoneKey = `pulse-milestones:${staffId}:${fresh.monthStart}`;
-      const reached = milestonesReached(fresh.month.moneyEgp, fresh.target.revenue).map(String);
+      // The target's milestones, each once a round (or a month).
+      const goal = fresh.goal.hasTarget ? fresh.goal.current : null;
+      const milestoneKey = `pulse-milestones:${staffId}:${goal?.from || fresh.monthStart}`;
+      const reached = goal ? milestonesReached(goal.achieved, goal.target).map(String) : [];
       const known = readSet(milestoneKey);
       const newlyReached = known ? reached.filter(step => !known.has(step)) : [];
       writeSet(milestoneKey, new Set([...(known || []), ...reached]));
       for (const step of newlyReached) {
         items.push(step === '100'
-          ? { id: `m-${step}`, emoji: '🏆', title: 'حققت التارجت!!', subtitle: 'إنت بطل الشهر — كل جنيه بعد كده زيادة ليك', tone: 'big' }
-          : { id: `m-${step}`, emoji: step === '75' ? '🥇' : '🥈', title: `وصلت ${step}% من التارجت!`, subtitle: 'كمّل… خط النهاية قرّب', tone: 'big' });
+          ? { id: `m-${step}`, emoji: '🏆', title: 'حققت التارجت!!', subtitle: 'إنت بطل — كل حاجة بعد كده زيادة ليك', tone: 'big' }
+          : { id: `m-${step}`, emoji: step === '80' ? '🥇' : '🥈', title: `وصلت ${step}% من التارجت!`, subtitle: 'كمّل… خط النهاية قرّب', tone: 'big' });
       }
       celebrate(items);
     } catch {
@@ -146,8 +155,8 @@ export default function MySalesPulse({ staffId, staffName }: { staffId: string; 
   }, [current]);
 
   const numbers: PulseNumbers | null = useMemo(() => (pulse ? {
-    revenue: pulse.month.moneyEgp, target: pulse.target.revenue, dayOfMonth: pulse.dayOfMonth,
-    daysInMonth: pulse.daysInMonth, todayBookings: pulse.todayFigures.bookings, monthBookings: pulse.month.bookings,
+    ...goalNumbers(pulse.goal, pulse.dayOfMonth, pulse.daysInMonth),
+    todayBookings: pulse.todayFigures.bookings, monthBookings: pulse.month.bookings,
     streak: pulse.streak, hour: cairoHour(),
   } : null), [pulse]);
   const mood = numbers ? moodOf(numbers) : 'good';
@@ -170,7 +179,6 @@ export default function MySalesPulse({ staffId, staffName }: { staffId: string; 
   const badges = badgesFor(numbers);
   const line = lines.length ? lines[lineIndex % lines.length] : '';
   const firstName = (staffName || '').split(' ')[0];
-  const paceMarker = Math.min(100, Math.round(progress.time * 100));
 
   return (
     <div className="space-y-4" dir="rtl">
@@ -221,22 +229,10 @@ export default function MySalesPulse({ staffId, staffName }: { staffId: string; 
             {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}
           </button>
         </div>
-
-        {numbers.target > 0 && (
-          <div className="mt-5">
-            <div className="flex justify-between text-xs text-white/85 mb-1.5">
-              <span>اتحقق <b className="text-white"><CountUp value={numbers.revenue} /></b> من {money(numbers.target)} ج.م</span>
-              <span>{progress.left > 0 ? <>فاضلك <b className="text-white">{money(progress.left)}</b> · محتاج {money(progress.perDay)} في اليوم</> : 'التارجت اتقفل 🏆'}</span>
-            </div>
-            <div className="relative h-4 rounded-full bg-white/20 overflow-hidden">
-              <div className="h-full rounded-full bg-white" style={{ width: `${Math.min(100, progress.done * 100)}%`, transition: 'width 1.2s cubic-bezier(.2,.8,.2,1)' }} />
-              <div className="absolute top-0 bottom-0 w-0.5 bg-black/40" style={{ right: `${paceMarker}%` }} title="المفروض تكون هنا النهارده" />
-            </div>
-            <p className="text-[11px] text-white/75 mt-1">الخط الأسود = المفروض توصل له النهارده ({money(progress.expectedByToday)} ج.م)</p>
-          </div>
-        )}
       </div>
 
+      {/* The target line and every round (8 Dec 2026) — the same card «أدائي» shows. */}
+      <MyTargetCard />
       {/* Today. */}
       <div>
         <p className="text-sm font-extrabold text-gray-700 mb-2">النهارده ☀️</p>

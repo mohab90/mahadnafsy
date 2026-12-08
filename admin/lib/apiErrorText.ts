@@ -14,7 +14,7 @@
 
 const HAS_ARABIC = /[؀-ۿ]/;
 
-const NETWORK = 'مفيش اتصال بالسيرفر — اتأكد من الإنترنت وحاول تاني (الدفعة لم تُسجَّل).';
+const NETWORK = 'مفيش اتصال بالسيرفر — اتأكد من الإنترنت وحاول تاني.';
 const TIMEOUT = 'السيرفر اتأخر في الرد — الدفعة ممكن تكون اتسجلت، راجع ملف العميل قبل ما تعيد المحاولة.';
 
 // Server texts that are still English, by what they mean.

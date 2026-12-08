@@ -10,6 +10,7 @@ import { CertificateItem } from './CertificateItem';
 import { toDialable } from '../../lib/whatsappLink';
 import { normalizeInterestLevel } from '../dashboard/tabs/leadUtils';
 import { CAIRO_TIME_ZONE, cairoDay } from '../../../shared/cairoDate';
+import { useSiteData } from '../../context/SiteDataContext';
 
 type ProfileCardProps = {
   isSub: boolean;
@@ -32,6 +33,14 @@ export function UnifiedClientSidebarProfileCard({
   clientEmail,
   clientBranch,
 }: ProfileCardProps) {
+  // 8 Dec 2026, the owner: «مش بيظهر مين مسئول التحصيل» — both rows are always shown. A name the row does not carry is the staff member's by id; a client's seller
+  // with none on the client is the lead's, whose seller it keeps (lead-keeps-its-seller).
+  const { staffMembers } = useSiteData();
+  const staffName = (id?: string | null) => (id ? (staffMembers || []).find(member => member.id === id)?.name || '' : '');
+  const sellerName = isSub
+    ? subscriber!.assignedSalesName || staffName(subscriber!.assignedSalesId) || linkedLead?.assignedSalesName || staffName(linkedLead?.assignedSalesId)
+    : lead?.assignedSalesName || staffName(lead?.assignedSalesId);
+  const collectorName = isSub ? subscriber!.assignedCsName || staffName(subscriber!.assignedCsId) : lead?.assignedCsName || staffName(lead?.assignedCsId);
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
       <div className={`h-1.5 ${isSub ? (clientStanding(subscriber!).active ? 'bg-gradient-to-r from-emerald-400 to-teal-500' : 'bg-gradient-to-r from-amber-400 to-orange-500') : 'bg-gradient-to-r from-blue-400 to-indigo-500'}`} />
@@ -73,12 +82,8 @@ export function UnifiedClientSidebarProfileCard({
             <span className="text-gray-400">🗓️ التسجيل</span>
             <span className="text-gray-600">{cairoDay(isSub ? subscriber!.createdAt : lead?.createdAt) || '—'}</span>
           </div>
-          {(isSub ? subscriber!.assignedSalesName : lead?.assignedSalesName) && (
-            <div className="flex items-center justify-between py-1.5"><span className="text-gray-400">🧑‍💼 السيلز</span><span className="font-semibold text-indigo-700">{isSub ? subscriber!.assignedSalesName : lead?.assignedSalesName}</span></div>
-          )}
-          {(isSub ? subscriber!.assignedCsName : lead?.assignedCsName) && (
-            <div className="flex items-center justify-between py-1.5"><span className="text-gray-400">💼 مسئول التحصيل</span><span className="font-semibold text-purple-700">{isSub ? subscriber!.assignedCsName : lead?.assignedCsName}</span></div>
-          )}
+          <div className="flex items-center justify-between py-1.5"><span className="text-gray-400">🧑‍💼 السيلز</span>{sellerName ? <span className="font-semibold text-indigo-700">{sellerName}</span> : <span className="text-xs text-gray-400">مش متحدد</span>}</div>
+          <div className="flex items-center justify-between py-1.5"><span className="text-gray-400">💼 مسئول التحصيل</span>{collectorName ? <span className="font-semibold text-purple-700">{collectorName}</span> : <span className="text-xs text-gray-400">مش متحدد</span>}</div>
           {(isSub ? linkedLead?.source : lead?.source) && (
             <div className="flex items-center justify-between py-1.5"><span className="text-gray-400">📢 المصدر</span><span className="font-semibold text-gray-700">{isSub ? linkedLead?.source : lead?.source}</span></div>
           )}

@@ -19,6 +19,7 @@ const router   = express.Router();
 const { uuidv4 } = require('../../lib/id');
 
 const { pool, cacheInvalidate, cached } = require('../../lib/db');
+const { myTargetOf } = require('../../lib/myTarget');
 const { resolvePaymentExecutors } = require('../../lib/paymentExecutor');
 const { mailer } = require('../../lib/email');
 const { sendWhatsApp } = require('../../lib/whatsapp');
@@ -28,7 +29,7 @@ const { createNotification } = require('../../lib/notification');
 const { logLeadEvent } = require('../../lib/crm');
 const { branchesFromScope, leadScope, collectionLeadScope, assignedClientSql } = require('../../lib/leadAccess');
 const { enqueueEmailSequence } = require('../../lib/emailSequence');
-const { ADMIN_EMAILS, requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
+const { ADMIN_EMAILS, requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope } = require('../../middleware/auth');
 const { financialScopeClause, resolveFinancialScope } = require('../../lib/financialScope');
 const { VALID_BRANCHES, VALID_PAY_TYPES, VALID_SOURCES, normalizeDataScope, resolveDataScope, isAssignedScope, isSalesJob, hasPermission, PERMISSIONS } = require('../../constants/permissions');
 const { safeIsoString, safeDateOnly, sqlCairoDayStartUtc, sqlCairoDayEndUtc, sqlCairoWall, cairoToday, cairoDayStartUtc, addDaysToDateOnly } = require('../../lib/dates');
@@ -1369,6 +1370,10 @@ router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, r
 //
 // The page built all of this in the browser from every client's payment history.
 // ────────────────────────────────────────────────────────────
+// Who reads every payment of their scope on this list: the administration, the managers, and the desks that keep the accounts (DashboardFinanceTabs keepsTheAccounts).
+const SEES_EVERY_PAYMENT = new Set(['admin', 'manager', 'online_manager', 'daqqi_manager', 'tagamoa_manager', 'sales_collection_manager', 'accountant', 'support']);
+const seesEveryPayment = req => Boolean(req.isSuperAdmin) || SEES_EVERY_PAYMENT.has(String(req.staffRecord?.role || '').toLowerCase());
+
 router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), async (req, res) => {
   try {
     const sc = staffSubscriberScope(req);
@@ -1380,9 +1385,14 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
     const limit = Math.min(300, Math.max(1, parseInt(req.query.limit, 10) || 100));
     const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
 
+    // 8 Dec 2026, the owner: «ازاي بيظهر في تاب مدفوعاتي في حساب الموظفين كل مدفوعات الشركه؟». An employee reads the payments they took or that are theirs — recorded by
+    // them, or of a client whose seller or collection officer they are; the administration, the managers and the accounts desk read their whole scope.
+    const ownOnly = !seesEveryPayment(req);
+    if (ownOnly && !req.staffRecord?.id) return res.json({ rows: [], total: 0 });
+    const own = ownOnly ? ' AND (p.staff_id = ? OR s.assigned_sales_id = ? OR s.assigned_cs_id = ?)' : '';
     const base = `FROM payments p JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id
-       WHERE p.tenant_id=? AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND (${sc.where})`;
-    const baseParams = [req.tenantId, ...sc.params];
+       WHERE p.tenant_id=? AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND (${sc.where})${own}`;
+    const baseParams = [req.tenantId, ...sc.params, ...(ownOnly ? [req.staffRecord.id, req.staffRecord.id, req.staffRecord.id] : [])];
     const where = [];
     const params = [];
     if (from) { where.push('p.date >= ?'); params.push(cairoDayStartUtc(from)); }
@@ -1487,6 +1497,17 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
     }
     res.json(out);
   } catch (e) { logger.error('[/api/staff/payments]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
+// GET /api/staff/my-target — the signed-in employee's own target and how far they are, as their bonus is counted (lib/myTarget.js): the rounds of a sales rep,
+// the month of a collector, last month's beside them. «إحصائياتي» and «أدائي» both read it. Only one's own: there is no staff id to ask for.
+router.get('/api/staff/my-target', requireAuth, requireAdminOrStaff, requireSelfScope, async (req, res) => {
+  try {
+    const staffId = req.staffRecord?.id;
+    res.set('Cache-Control', 'no-store');
+    if (!staffId) return res.json({ hasTarget: false });
+    res.json(await cached(`figures:my-target:${req.tenantId}:${staffId}`, 30 * 1000, () => myTargetOf({ tenantId: req.tenantId, staffId })));
+  } catch (e) { logger.error('[/api/staff/my-target]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 // ────────────────────────────────────────────────────────────

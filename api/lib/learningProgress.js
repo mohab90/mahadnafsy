@@ -55,8 +55,12 @@ async function recordLectureProgress({
   const length = lectureLength(access.lecture.duration_seconds, reportedDuration);
   const durationSeconds = length.seconds;
   if (length.learn) {
-    await db.query('UPDATE course_lectures SET duration_seconds=? WHERE id=? AND tenant_id=? AND COALESCE(duration_seconds,0)=0',
-      [length.learn, lectureId, tenantId]);
+    // course_lectures has no tenant_id of its own: the tenant is its course's. Filtering on cl.tenant_id answered «Unknown column» on every save of a lecture
+    // with no length yet — about 17,000 lost saves on 7–8 Dec 2026 (the API log).
+    await db.query(
+      `UPDATE course_lectures cl JOIN courses c ON c.id=cl.course_id AND c.tenant_id=?
+          SET cl.duration_seconds=? WHERE cl.id=? AND COALESCE(cl.duration_seconds,0)=0`,
+      [tenantId, length.learn, lectureId]);
   }
   // What the browser says is how far into the video it is, and a seek moves
   // that as far as anyone likes: «watched 80%» was one request away. The time

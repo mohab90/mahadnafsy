@@ -235,15 +235,15 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
             <thead className="text-right text-xs font-bold text-gray-500">
               <tr>
                 <th className={`${STICKY_HEAD} right-0 z-30 min-w-[210px] border-l border-gray-200`}>الموظف</th>
+                <th className={`${HEAD} min-w-[110px] text-gray-800`} title="الراتب الأساسي المعتمد قبل أي خصم">الأساسي قبل الخصم</th>
                 <th className={`${HEAD} min-w-[130px] text-gray-800`} title="الراتب الأساسي بعد خصم الغياب والتأخير">صافي الأساسي</th>
                 <th className={`${HEAD} min-w-[150px] text-emerald-700`}>مكافأة الروند الأولى</th>
                 <th className={`${HEAD} min-w-[150px] text-emerald-700`}>مكافأة الروند الثانية</th>
                 <th className={`${HEAD} min-w-[150px] text-emerald-700`}>إجمالي المكافآت</th>
-                <th className={`${HEAD} min-w-[140px] text-gray-800`} title="صافي الأساسي + المكافآت، بعد باقي الإضافات والخصومات">إجمالي الراتب</th>
+                <th className={`${HEAD} min-w-[170px] text-gray-800`} title="صافي الأساسي + إجمالي المكافآت — وتحته اللي هيتقبض بعد السلف والخصومات">إجمالي الراتب</th>
                 <th className={`${HEAD} min-w-[210px] text-emerald-700`}>مكافآت يدوية وإضافي</th>
                 <th className={`${HEAD} min-w-[110px] text-red-600`}>الخصومات</th>
                 <th className={`${HEAD} min-w-[130px]`}>الإجمالي قبل الخصم</th>
-                <th className={`${HEAD} min-w-[110px]`}>الراتب الأساسي</th>
                 <th className={HEAD}>أيام خصم</th>
                 <th className={HEAD}>حضور</th>
                 <th className={HEAD}>غياب</th>
@@ -285,6 +285,8 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
                             {row.file_base_salary != null && <p className="text-[10px] font-bold text-amber-700" title="الراتب المكتوب في ملف الموظف غير الراتب المعتمد في هيكل المرتب — المسير بيدفع المعتمد. اعتمد هيكل جديد لو الراتب اتغيّر.">ملف الموظف: {fmtMoney(row.file_base_salary)} · المعتمد: {fmtMoney(num(row.base_salary))}</p>}
                             <p className="text-[11px] text-gray-400">{row.biometric_user_no ? `بصمة #${row.biometric_user_no}` : 'بدون رقم بصمة'}</p>
                           </td>
+                          {/* 8 Dec 2026, the owner: «جنب اسم الموظف المفروض يظهر الراتب الأساسي قبل الخصم، وبعدها صافي الأساسي». */}
+                          <td className={`${CELL} tabular-nums font-bold text-gray-700`}>{row.base_salary ? fmtMoney(num(row.base_salary)) : <span className="text-xs font-bold text-red-600">فاضي</span>}</td>
                           <td className={`${CELL} tabular-nums text-gray-900`}>
                             {netBasic === null ? <span className="text-xs text-gray-400">من غير راتب أساسي</span> : (
                               <>
@@ -296,9 +298,15 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
                           <BonusRoundCells plan={row.bonus_plan || null} canEdit={canManageFinance} onEdit={round => setEditingRound({ id: row.id, round })} />
                           <BonusTotalCell plan={row.bonus_plan || null} bonuses={row.bonuses} />
                           <td className={`${CELL} bg-emerald-50/40 text-base font-extrabold tabular-nums text-gray-900`}>
-                            {item ? fmtMoney(num(item.net_salary))
-                              : estimate !== null ? <span className="text-sm font-semibold text-gray-500" title="تقدير: صافي الأساسي + المكافآت والأوفر تايم − الخصم الإضافي — احسب المسير لتثبيته">≈ {fmtMoney(Math.round(estimate))}</span>
-                                : <span className="text-xs font-normal text-gray-400">—</span>}
+                            {/* 8 Dec 2026, the owner: «في إجمالي الراتب المفروض يظهر الأساسي + إجمالي المكافآت» — the sum first, then what is paid after the advance and the deductions. */}
+                            {netBasic === null ? <span className="text-xs font-normal text-gray-400">—</span> : (
+                              <>
+                                <p>{fmtMoney(Math.round((netBasic + bonusTotal(row.bonus_plan || null, row.bonuses)) * 100) / 100)}</p>
+                                <p className="text-[10px] font-normal text-gray-500">صافي الأساسي {fmtMoney(netBasic)} + المكافآت {fmtMoney(bonusTotal(row.bonus_plan || null, row.bonuses))}</p>
+                                {item ? <p className="text-[11px] font-bold text-emerald-800">هيتقبض {fmtMoney(num(item.net_salary))}{num(item.advance_deductions ?? item.advance_deduction) > 0 ? ` · منها سلفة −${fmtMoney(num(item.advance_deductions ?? item.advance_deduction))}` : ''}</p>
+                                  : estimate !== null && <p className="text-[11px] font-semibold text-gray-500" title="تقدير: صافي الأساسي + المكافآت والأوفر تايم − الخصم الإضافي — احسب المسير لتثبيته">هيتقبض ≈ {fmtMoney(Math.round(estimate))}</p>}
+                              </>
+                            )}
                             {item && num(item.commission) > 0 && <p className="text-[10px] font-normal text-amber-700" title="المسير حسبها تلقائي من قواعد العمولات، مش من نظام المكافآت ولا مدخلة يدوي">فيه حوافز مبيعات تلقائية {fmtMoney(num(item.commission))}</p>}
                           </td>
                           <td className={`${CELL} tabular-nums`}>
@@ -316,7 +324,6 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
                           </td>
                           <td className={`${CELL} tabular-nums text-red-600`}>{deductions ? `−${fmtMoney(deductions)}` : '—'}</td>
                           <td className={`${CELL} tabular-nums text-emerald-800`}>{gross !== null ? <span className={item ? 'font-semibold' : 'text-xs text-gray-500'}>{item ? '' : '≈ '}{fmtMoney(item ? gross : Math.round(gross))}</span> : <span className="text-gray-300">—</span>}</td>
-                          <td className={`${CELL} tabular-nums`}>{row.base_salary ? fmtMoney(num(row.base_salary)) : <span className="text-xs font-bold text-red-600">فاضي</span>}</td>
                           <td className={`${CELL} tabular-nums ${num(row.deduction_days) ? 'font-bold text-amber-700' : 'text-gray-300'}`}>{num(row.deduction_days) ? n(num(row.deduction_days)) : '—'}</td>
                           <td className={`${CELL} tabular-nums text-emerald-700`}>{n(num(row.present_days))}</td>
                           <td className={`${CELL} tabular-nums ${num(row.absent_days) ? 'font-bold text-red-600' : 'text-gray-300'}`}>

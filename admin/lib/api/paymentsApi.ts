@@ -4,6 +4,10 @@ import { takePaymentAttribution } from '../paymentAttribution';
 import { takePendingPhotos } from '../paymentPhotos';
 import { noteReceipt } from '../lastReceipt';
 import type { RevenueBreakdown, OrdersPage, AR } from '../apiTypes';
+import { saveOnce, type SavedAnswer } from './savePaymentOnce';
+
+/** Was the payment with this id saved? (api/routes/subscriber-payments.js) */
+const askSaved = (id: string) => apiFetch<{ exists: boolean; subscriberId?: string; status?: string }>(`/admin/payments/${encodeURIComponent(id)}/saved`, {}, A);
 
 export const paymentsApi = {
   // Managers only (api/routes/payment-corrections.js): void a payment with its
@@ -41,29 +45,20 @@ export const paymentsApi = {
   saveSubscriberPayment: (subscriber_id: string, payment: AR) => {
     const staffId = takePaymentAttribution();
     const photos = takePendingPhotos();
-    return post('/admin/subscriber-payments', {
-      subscriber_id,
-      payment: { ...payment, ...(staffId && !payment.staffId ? { staffId } : {}), ...(photos ? { photos } : {}) },
-    }).then(answer => { noteReceipt(answer); return answer; });
+    return saveOnce({ ...payment, ...(staffId && !payment.staffId ? { staffId } : {}), ...(photos ? { photos } : {}) },
+      body => post('/admin/subscriber-payments', { subscriber_id, payment: body }) as Promise<SavedAnswer>, askSaved,
+    ).then(answer => { noteReceipt(answer); return answer; });
   },
   saveLeadPayment: (lead_id: string, payment: AR, subscriber?: { email?: string; nationalId?: string }) => {
     const staffId = takePaymentAttribution();
     const photos = takePendingPhotos();
     if (staffId && !payment.staffId) payment = { ...payment, staffId };
     if (photos) payment = { ...payment, photos };
-    return (
-    apiFetch<{
-      ok: boolean;
-      id: string;
-      subscriberId: string;
-      subscriberCreated: boolean;
-      status: string;
-      approvalRequired?: boolean;
-    }>(
+    return saveOnce(payment, body => apiFetch<SavedAnswer>(
       '/admin/subscriber-payments',
-      { method: 'POST', body: JSON.stringify({ lead_id, payment, subscriber }) },
+      { method: 'POST', body: JSON.stringify({ lead_id, payment: body, subscriber }) },
       A,
-    ).then(answer => { noteReceipt(answer); return answer; }));
+    ), askSaved).then(answer => { noteReceipt(answer); return answer; });
   },
   // paymentMethod is only needed when settling a payment that was stored
   // without one — the API refuses to mark money received without saying how it

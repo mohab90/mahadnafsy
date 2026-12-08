@@ -2,7 +2,7 @@
 import { apiFetch, A, post, del, put } from './transport';
 export type UnpaidClient = { id: string; name: string; code: string | null; phone: string | null; branch: string; officerId: string | null; officerName: string | null; salesName: string | null; outstanding: number; unconverted?: Record<string, number>; lastPaid: string | null; sinceDays: number | null };
 import type { CxPerformance, DaqqiPerformance, OnlinePerformance, SalesTeamPerformance } from '../../types';
-import type { BonusPlan, BonusLevel, BonusAdjustmentKind, MonthlyBonuses, LateBooking, RoundProgress, CollectionSheetReport, SalesSheetReport, AR, SalesPulse } from '../apiTypes';
+import type { BonusPlan, BonusLevel, BonusAdjustmentKind, MonthlyBonuses, LateBooking, RoundProgress, CollectionSheetReport, SalesSheetReport, AR, SalesPulse, MyTarget } from '../apiTypes';
 
 export const staffApi = {
   // Each rep's clients' collected payments in a month, in EGP — what «أداء المبيعات» used to sum out of the clients
@@ -16,6 +16,8 @@ export const staffApi = {
   // the table to count rows per person.
   // «إحصائياتي» for the signed-in rep (api/lib/salesPulse.js).
   getMyPulse: () => apiFetch<SalesPulse>('/admin/crm/my-pulse', {}, A),
+  /** The signed-in employee's own target (api/lib/myTarget.js) — «إحصائياتي» and «أدائي» read the same. */
+  getMyTarget: () => apiFetch<MyTarget>('/staff/my-target', {}, A),
   // The Dokki team's figures, computed on the server. «فريق دقي» used to derive
   // every number in the browser from the whole rounds array, so showing
   // somebody the team's performance meant handing them every attendee's name

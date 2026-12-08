@@ -13,6 +13,13 @@ const { requireHr, staffInReach, staffReachSql, outOfReach, notifyBranchManagers
 const { withdraw } = require('../../lib/boxWithdrawals');
 const { BOXES_BUSY, acquireBoxLock, payScopeRefusal, releaseBoxLock } = require('../../lib/boxLock');
 
+/** The months an advance is split over (8 Dec 2026): undefined when not sent, null when not a whole number from 1 to 24. */
+function installmentsOf(value) {
+  if (value == null || value === '') return undefined;
+  const count = Number(value);
+  return Number.isInteger(count) && count >= 1 && count <= 24 ? count : null;
+}
+
 const CURRENCIES = new Set(['EGP', 'SAR', 'USD']);
 const DISCIPLINARY_TYPES = new Set(['warning', 'verbal_warning', 'written_warning', 'suspension', 'termination', 'other']);
 const DISCIPLINARY_SEVERITIES = new Set(['low', 'medium', 'high']);
@@ -70,6 +77,8 @@ router.post('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireP
   try {
     const { staff_id, amount, currency, reason, deduct_month, deduct_year } = req.body;
     const normalizedCurrency = cleanCurrency(currency);
+    const installments = installmentsOf(req.body.installments);
+    if (installments === null) return res.status(400).json({ error: 'عدد شهور التقسيط من 1 لـ 24', code: 'ADVANCE_INSTALLMENTS' });
     if (!staff_id || !validMoney(amount)) {
       return res.status(400).json({ error: 'staff_id and positive valid amount required' });
     }
@@ -85,13 +94,13 @@ router.post('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireP
     transactionStarted = true;
     const [created] = await conn.query(
       `INSERT INTO salary_advances
-        (id, tenant_id, staff_id, amount, currency, reason, requested_by, deduct_month, deduct_year)
-       SELECT ?,?,?,?,?,?,?,?,?
+        (id, tenant_id, staff_id, amount, currency, reason, requested_by, deduct_month, deduct_year, installments)
+       SELECT ?,?,?,?,?,?,?,?,?,?
         WHERE EXISTS (
           SELECT 1 FROM staff WHERE id=? AND tenant_id=? AND is_active=1 AND deleted_at IS NULL
         )`,
       [id, req.tenantId, staff_id, Number(amount), normalizedCurrency, cleanText(reason, 2000),
-        actorIdOf(req), deduct_month || null, deduct_year || null, staff_id, req.tenantId]
+        actorIdOf(req), deduct_month || null, deduct_year || null, installments ?? 1, staff_id, req.tenantId]
     );
     if (!created.affectedRows) {
       await conn.rollback();
@@ -102,12 +111,12 @@ router.post('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireP
       action: 'hr.advance.requested',
       entityType: 'salary_advance',
       entityId: id,
-      metadata: { staff_id, amount: Number(amount), currency: normalizedCurrency },
+      metadata: { staff_id, amount: Number(amount), currency: normalizedCurrency, installments: installments ?? 1 },
       req,
       db: conn,
     });
     const [[row]] = await conn.query(
-      `SELECT id, staff_id, amount, currency, reason, status, deduct_month, deduct_year,
+      `SELECT id, staff_id, amount, recovered_amount, installments, currency, reason, status, deduct_month, deduct_year,
               approved_by, approved_at, created_at FROM salary_advances WHERE id=? AND tenant_id=?`, [id, req.tenantId]
     );
     await conn.commit();
@@ -165,6 +174,8 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
   let transactionStarted = false;
   try {
     const { status, deduct_month, deduct_year } = req.body;
+    const installments = installmentsOf(req.body.installments);
+    if (installments === null) return res.status(400).json({ error: 'عدد شهور التقسيط من 1 لـ 24', code: 'ADVANCE_INSTALLMENTS' });
     if (status === 'DEDUCTED') {
       return res.status(409).json({
         error: 'Only a paid payroll run can deduct an advance',
@@ -221,14 +232,14 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
     const [updated] = await conn.query(
       `UPDATE salary_advances SET status=?,
         approved_by=IF(?='APPROVED',?,IF(?='CANCELLED',approved_by,NULL)),approved_at=IF(?='APPROVED',NOW(),IF(?='CANCELLED',approved_at,NULL)),
-        deduct_month=COALESCE(?,deduct_month), deduct_year=COALESCE(?,deduct_year)
+        deduct_month=COALESCE(?,deduct_month), deduct_year=COALESCE(?,deduct_year), installments=COALESCE(?,installments)
        WHERE id=? AND tenant_id=?`,
-      [status, status, actorIdOf(req), status, status, status, deduct_month || null, deduct_year || null,
+      [status, status, actorIdOf(req), status, status, status, deduct_month || null, deduct_year || null, installments ?? null,
         req.params.advId, req.tenantId]
     );
     if (!updated.affectedRows) return res.status(404).json({ error: 'Advance not found' });
     const [[row]] = await conn.query(
-      `SELECT id, staff_id, amount, currency, reason, status, deduct_month, deduct_year,
+      `SELECT id, staff_id, amount, recovered_amount, installments, currency, reason, status, deduct_month, deduct_year,
               approved_by, approved_at, created_at FROM salary_advances WHERE id=? AND tenant_id=?`,
       [req.params.advId, req.tenantId]
     );
@@ -732,7 +743,7 @@ router.post('/api/staff/me/advances', requireAuth, async (req, res) => {
       db: conn,
     });
     const [[row]] = await conn.query(
-      `SELECT id, staff_id, amount, currency, reason, status, deduct_month, deduct_year,
+      `SELECT id, staff_id, amount, recovered_amount, installments, currency, reason, status, deduct_month, deduct_year,
               approved_by, approved_at, created_at FROM salary_advances WHERE id=? AND tenant_id=?`, [id, req.tenantId]
     );
     await conn.commit();
