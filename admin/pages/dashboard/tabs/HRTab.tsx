@@ -196,7 +196,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
             </span>
             <div>
               <h2 className="text-xl font-bold leading-tight">إدارة الموارد البشرية</h2>
-              <p className="mt-0.5 text-sm text-slate-300">ملفات الموظفين · الرواتب · التارجت · الحضور</p>
+              <p className="mt-0.5 text-sm text-slate-300">{seesPay ? 'ملفات الموظفين · الرواتب · التارجت · الحضور' : 'ملفات الموظفين · التقييمات والإجراءات'}</p>
             </div>
           </div>
           {canAddStaff && (
@@ -272,7 +272,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
                   {safeStaff.length === 0 ? 'لا يوجد موظفون بعد' : 'لا يوجد موظف بهذه المواصفات'}
                 </p>
                 <p className="mt-1 text-xs text-gray-400">
-                  {safeStaff.length === 0 ? 'ابدأ بإضافة أول موظف من الزر أعلى الصفحة' : 'جرّب تغيير البحث أو الفلاتر'}
+                  {safeStaff.length > 0 ? 'جرّب تغيير البحث أو الفلاتر' : canManageHr ? 'ابدأ بإضافة أول موظف من الزر أعلى الصفحة' : ''}
                 </p>
               </div>
             ) : shownStaff.map((member, index) => {
