@@ -132,6 +132,20 @@ async function readSheetTab(sheet, gid, fetchCsv = fetchCsvFollowRedirects) {
     return { error: 'columns_not_recognized', rows: [], headers };
   }
   const cell = (row, index) => (index !== -1 ? String(row[index] ?? '').trim() : '');
+  // A Meta lead-ads sheet carries the ad each lead came from (id, ad_name, adset_name, campaign_name, form_id, form_name, platform). None of it was read, so not one of
+  // 41,531 leads had a campaign and no screen could say which ad brings clients (9 Dec 2026 report). Read by exact heading: «id» alone is only Meta's lead id when
+  // the sheet also has «ad_id».
+  const exact = name => headers.indexOf(name);
+  const metaSheet = exact('ad_id') !== -1;
+  const adOf = row => ({
+    campaign: cell(row, exact('campaign_name')).slice(0, 200) || null,
+    adset: cell(row, exact('adset_name')).slice(0, 200) || null,
+    adName: cell(row, exact('ad_name')).slice(0, 200) || null,
+    platform: cell(row, exact('platform')).slice(0, 200) || null,
+    formId: cell(row, exact('form_id')).slice(0, 255) || null,
+    formName: cell(row, exact('form_name')).slice(0, 255) || null,
+    leadId: metaSheet ? cell(row, exact('id')).replace(/^l:/, '').slice(0, 255) || null : null,
+  });
   const rows = table.slice(1).map((row, index) => ({
     index,
     rawName: cell(row, nameCol),
@@ -142,6 +156,7 @@ async function readSheetTab(sheet, gid, fetchCsv = fetchCsvFollowRedirects) {
     rawBranch: cell(row, resolvedBranchCol),
     rawCourse: cell(row, resolvedCourseCol),
     arrivedAt: dateCol !== -1 ? rowDate(row[dateCol]) : null,
+    ad: adOf(row),
   }));
   return { rows, headers, dated: dateCol !== -1 };
 }
@@ -314,7 +329,7 @@ async function syncAllConfiguredSheets(tenantId = DEFAULT_TENANT, options = {}) 
           // open loads and intake once and honours each rep's caps.
           const assigner = dryRun || autoAssign === 'none' ? null : await createBatchAssigner(tenantId, pool);
           for (const row of tab.rows) {
-            const { rawName, phone, email, source, rawNotes, rawBranch, rawCourse } = row;
+            const { rawName, phone, email, source, rawNotes, rawBranch, rawCourse, ad } = row;
             // Skip rows where both name and phone are empty (blank lines)
             if (!rawName && !phone) { report.skipped++; continue; }
             if (since && row.arrivedAt && row.arrivedAt.getTime() < since) {
@@ -364,8 +379,11 @@ async function syncAllConfiguredSheets(tenantId = DEFAULT_TENANT, options = {}) 
             });
             const leadId = `lead-gs-${Date.now()}-${row.index}`;
             const [insertResult] = await pool.execute(
-              `INSERT IGNORE INTO leads (id, tenant_id, client_code, name, email, phone, source, status, notes, branch, interested_course_ids_json, assigned_sales_id, assigned_sales_name, assigned_at, crm_json, hidden, created_at) VALUES (?,?,?,?,?,?,?,'new',?,?,?,?,?,CASE WHEN ? IS NULL THEN NULL ELSE NOW() END,?,0,NOW())`,
-              [leadId, tenantId, code, name, email||'', normPhone||phone||null, source||'Facebook Lead Ads', notes, branch||null, courseId ? JSON.stringify([courseId]) : null, salesId, salesName, salesId, crmJson]
+              `INSERT IGNORE INTO leads (id, tenant_id, client_code, name, email, phone, source, status, notes, branch, interested_course_ids_json, assigned_sales_id, assigned_sales_name, assigned_at, crm_json, hidden,
+                 utm_source, utm_medium, utm_campaign, utm_content, utm_term, fb_lead_id, fb_form_id, fb_form_name, created_at)
+               VALUES (?,?,?,?,?,?,?,'new',?,?,?,?,?,CASE WHEN ? IS NULL THEN NULL ELSE NOW() END,?,0,?,?,?,?,?,?,?,?,NOW())`,
+              [leadId, tenantId, code, name, email||'', normPhone||phone||null, source||'Facebook Lead Ads', notes, branch||null, courseId ? JSON.stringify([courseId]) : null, salesId, salesName, salesId, crmJson,
+                ad?.platform || null, ad?.campaign ? 'paid' : null, ad?.campaign || null, ad?.adName || null, ad?.adset || null, ad?.leadId || null, ad?.formId || null, ad?.formName || null]
             );
             if (!insertResult.affectedRows) { report.skipped++; continue; }
             const added = { id: leadId, status: 'new', assigned_sales_id: salesId, hidden: 0 };
