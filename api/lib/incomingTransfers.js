@@ -17,7 +17,7 @@ const { sanitize } = require('./helpers');
 const { cairoToday } = require('./dates');
 const { isTill } = require('./paymentChannels');
 const { referenceKeyOf, zeroStrippedKeyOf } = require('./transferReferenceKey');
-const { assertRegisteredBox } = require('./boxCatalog');
+const { assertRegisteredBox, listedName } = require('./boxCatalog');
 
 const refused = (message, statusCode = 409, code) => Object.assign(new Error(message), { statusCode, code });
 
@@ -80,6 +80,7 @@ const duplicateRefusal = (error, t) => /zero_key/.test(String(error.message))
 async function recordTransfer(conn, { tenantId, transfer, actor = {} }) {
   const t = cleanTransfer(transfer);
   await assertRegisteredBox(conn, tenantId, t.method, t.currency);
+  t.method = await listedName(conn, tenantId, t.method, t.currency);
   await assertReferenceFree(conn, { tenantId, reference: t.reference });
   const id = uuidv4();
   try {

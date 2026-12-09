@@ -513,7 +513,7 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
             source, item_title, branch, branch_id, tenant_id, proof_url, created_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'paid',?,?,?,?,?,?,?,?,NOW())`,
         [payId, proof.subscriber_id, proof.course_id || null, proof.bundle_id || null,
-         proof.amount, proof.currency || 'EGP', paymentType, proof.payment_method || 'تحويل', proof.id,
+         proof.amount, proof.currency || 'EGP', paymentType, await require('../lib/boxCatalog').listedName(conn, tenantId, proof.payment_method || 'تحويل', proof.currency || 'EGP'), proof.id,
          plan.installment || settledEntry ? 1 : 0, settledEntry ? settledEntry.courseExpected : plan.expected,
          `${settledEntry ? planEntryNote(settledEntry, planEntry.index) + ' — ' : ''}تم اعتماد الإيصال${reviewer_note ? ' — ' + reviewer_note : ''}${proof.note ? ' | ملاحظة العميل: ' + proof.note : ''}`,
          paidDay, reviewer?.id || null, reviewerName, 'manual_transfer', proof.item_title,

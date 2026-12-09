@@ -165,4 +165,24 @@ async function assertRegisteredBox(db, tenantId, method, currency, { requireList
   throw error;
 }
 
-module.exports = { assertRegisteredBox, isRegisteredBox, PAYMOB, isPaymobMethod, CATCH_ALL, boxOf, buildCatalog, currencyOfName, keyOf, loadBoxCatalog };
+/**
+ * The name a new payment or transfer is saved under: the box's name as the institute's list spells it, when the typed text reads as that box (9 Dec 2026: two
+ * payments confirmed that day were saved as «فودفوان كاس 1010», a spelling of «فودافون كاش 1010» carried over from an old order). Text that names no listed box,
+ * Paymob, and a tenant with no list keep what was typed. Rows already stored are not rewritten.
+ */
+function listedNameOf(method, currency, catalog) {
+  const typed = collapse(method);
+  if (!typed || !catalog?.active || isPaymobMethod(typed)) return typed;
+  const cur = String(currency || 'EGP').toUpperCase();
+  const reading = applyAlias(canonicalChannel(typed), catalog.aliases);
+  const { box } = boxOf(typed, cur, catalog);
+  const entry = catalog.entries.find(e => !e.builtin && e.key === box && e.currency === cur);
+  return entry && (entry.folded === fold(typed) || entry.key === reading || entry.canonical === reading) ? entry.name : typed;
+}
+
+async function listedName(db, tenantId, method, currency) {
+  if (!collapse(method)) return method;
+  return listedNameOf(method, currency, await loadBoxCatalog(db, tenantId));
+}
+
+module.exports = { assertRegisteredBox, isRegisteredBox, listedName, listedNameOf, PAYMOB, isPaymobMethod, CATCH_ALL, boxOf, buildCatalog, currencyOfName, keyOf, loadBoxCatalog };

@@ -80,3 +80,15 @@ test('the box merges still apply to a listed box', () => {
   assert.deepEqual(merged.entries.map(entry => entry.key), ['فودافون كاش 1079', 'Paymob']);
   assert.equal(boxOf('فودفوان كاس 1010', 'EGP', merged).box, 'فودافون كاش 1079');
 });
+
+test('a new payment is saved under the list\'s own spelling of its box; a name of no listed box is kept as typed (9 Dec 2026)', () => {
+  const { listedNameOf } = require('../lib/boxCatalog');
+  const catalog = buildCatalog(['خزنة الدقي - كاش', 'انستا باي 7720', 'فودافون كاش 1010', 'فودافون كاش 7722', 'تحويل لأحمد السعودية']);
+  assert.equal(listedNameOf('فودفوان كاس 1010', 'EGP', catalog), 'فودافون كاش 1010');
+  assert.equal(listedNameOf('فودافون كاش  7722', 'EGP', catalog), 'فودافون كاش 7722');
+  assert.equal(listedNameOf('انستاباي 7720', 'EGP', catalog), 'انستا باي 7720');
+  assert.equal(listedNameOf('احمد السعودية', 'SAR', catalog), 'تحويل لأحمد السعودية');
+  assert.equal(listedNameOf('Paymob', 'EGP', catalog), 'Paymob');
+  assert.equal(listedNameOf('فودافون كاش', 'EGP', catalog), 'فودافون كاش', 'a wallet without its number names no one box');
+  assert.equal(listedNameOf('فودفوان كاس 1010', 'EGP', buildCatalog([])), 'فودفوان كاس 1010', 'no list: kept as typed');
+});

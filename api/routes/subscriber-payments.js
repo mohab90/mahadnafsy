@@ -13,7 +13,7 @@ const router  = express.Router();
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
 const { queuePaymentReceipt } = require('../lib/paymentReceipt');
-const { assertRegisteredBox } = require('../lib/boxCatalog');
+const { assertRegisteredBox, listedName } = require('../lib/boxCatalog');
 const { sanitize } = require('../lib/helpers');
 const { createNotification } = require('../lib/notification');
 const { notifyPaymentOutcome } = require('../lib/paymentNotices');
@@ -495,7 +495,7 @@ async function recordPayment(req, input = {}) {
     // Only a settled payment is held to it. A pending one is still being sorted
     // out, and that is exactly when the method may not be known yet.
     // One spelling per box: «فودافون كاش  7722» with two spaces was a second name for the same box (12 of December's payments, 9 Dec 2026 report item 3).
-    const resolvedMethod = sanitize(payment.paymentMethod || payment.payment_method || '', 100).replace(/\s+/g, ' ').trim() || null;
+    let resolvedMethod = sanitize(payment.paymentMethod || payment.payment_method || '', 100).replace(/\s+/g, ' ').trim() || null;
     // Asked as paid by someone who could settle it, the method is still required even though only cash is stored settled now.
     if ((isPaid || (requestedStatus === 'paid' && canApprovePayment)) && !resolvedMethod) {
       return answer(400, { error: 'لازم تحدد طريقة الدفع قبل ما تأكد السداد. من غيرها مش هيبقى معروف الفلوس وصلت إزاي.' });
@@ -505,6 +505,7 @@ async function recordPayment(req, input = {}) {
       // 25 Nov 2026: a branch manager records into her branch's own boxes only (lib/branchBooks.js), never «خزنة الإداري» or another branch's or company box.
       // Any registered box, a branch's staff included (the owner, 26 Nov 2026).
       try { await assertRegisteredBox(pool, paymentTenantId, resolvedMethod, paymentCurrency); } catch (error) { if (error.status) return answer(error.status, { error: error.message, code: error.code }); throw error; }
+      resolvedMethod = await listedName(pool, paymentTenantId, resolvedMethod, paymentCurrency);
     }
     const courseId = payment.courseId || payment.course_id || null;
     const bundleId = payment.bundleId || payment.bundle_id || null;

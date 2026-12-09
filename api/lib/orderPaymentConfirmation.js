@@ -30,6 +30,7 @@ const { getTenantSetting } = require('./tenantSettings');
 const { cairoToday } = require('./dates');
 const { pickCollectionOfficer, subscriberMarket } = require('./collectionDistribution');
 const { assertReferenceFree } = require('./transactionReference');
+const { listedName } = require('./boxCatalog');
 
 async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId, staffId, staffName, actorEmail }, conn) {
   const orderType = String(order.type || '').toLowerCase();
@@ -65,7 +66,8 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
 
   // 3 Dec 2026, the owner: «اي دفعه اكبر من المتبقي خصوصا في مدفوعات قبل السيستم لازم نقبلها لانها مدفوعات غير موكدة» — a payment above what is left on the item is
   // confirmed: an order is not refused for being above it.
-  const paymentMethod = transfer?.payment_method || order.payment_method || 'transfer';
+  // Saved under the list's own spelling of the box (lib/boxCatalog.js listedName).
+  const paymentMethod = await listedName(conn, tenantId, transfer?.payment_method || order.payment_method || 'transfer', order.currency || 'EGP');
   const payId = `manual-${uuidv4()}`;
   // The payment and the order carry the same number: the desk lists a payment an order already covers once, by that number (routes/orders-page.js). The order
   // used to get the payment's id while the payment had the transfer's number, and «مدفوعات مؤكدة» showed the money twice (17 Nov 2026, staging).
