@@ -74,7 +74,8 @@ const RemoteFallback: React.FC<{ code: string }> = ({ code }) => {
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);
         // The refusal comes in words: an accountant's click on a client outside their scope read «غير موجود».
-        setRemoteError(msg.includes('403') || msg.includes('صلاحي') ? 'ليس لديك صلاحية الوصول لهذا العميل' : 'العميل غير موجود');
+        // A deleted file is said to be deleted (the server's words), not «not found».
+        setRemoteError(msg.includes('403') || msg.includes('صلاحي') ? 'ليس لديك صلاحية الوصول لهذا العميل' : msg.includes('اتمسح') ? 'ملف العميل ده اتمسح — دفعاته باقية في الحسابات' : 'العميل غير موجود');
       })
       .finally(() => { setRemoteLoading(false); setRemoteChecked(true); });
     // Keyed on the client code in the URL, which is the only thing that should

@@ -56,7 +56,9 @@ export function RegisterTable({ data, error, loading, page, onPage, corrector }:
                 <td className="px-3 py-2.5 font-mono text-xs font-bold text-gray-700">{paymentNumber(row.number, row.receiptBranch)}{institutionReceiptLabel(row) && <span className="block text-[10px] font-bold text-indigo-600">{institutionReceiptLabel(row)}</span>}</td>
                 <td className="px-3 py-2.5 text-xs text-gray-500 whitespace-nowrap">{cairoDay(row.date)}</td>
                 <td className="px-3 py-2.5">
-                  {row.client.id
+                  {row.client.deleted
+                    ? <span className="text-gray-600" title="ملف العميل اتمسح — الدفعة باقية في الحسابات">{row.client.name || '—'} <span className="text-[10px] font-bold text-red-600">(ملف ممسوح)</span></span>
+                    : row.client.id
                     ? <button type="button" onClick={() => navigate(`/client/${row.client.code || row.client.id}`)} className="font-bold text-primary-700 hover:underline text-right">{row.client.name || '—'}</button>
                     : <span className="text-gray-500">—</span>}
                   {row.client.code && <p className="text-[10px] text-gray-400">{row.client.code}</p>}

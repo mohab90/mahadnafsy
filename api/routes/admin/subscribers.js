@@ -367,6 +367,9 @@ router.get('/api/staff/client/:code', requireAuth, requireAdminOrStaff, requireP
       }});
     }
 
+    // A file that was deleted is said to be deleted (its payments still link here — 9 Dec 2026 report), not «not found».
+    const [[gone]] = await pool.query('SELECT 1 AS ok FROM subscribers WHERE tenant_id=? AND (id=? OR client_code=?) AND (deleted_at IS NOT NULL OR is_active=0) LIMIT 1', [req.tenantId, code, code]);
+    if (gone) return res.status(404).json({ error: 'ملف العميل ده اتمسح — دفعاته باقية في الحسابات', code: 'CLIENT_DELETED' });
     return res.status(404).json({ error: 'لم يتم العثور على العميل' });
   } catch (e) { logger.error('[route]', e.message); sendRouteError(res, e); }
 });

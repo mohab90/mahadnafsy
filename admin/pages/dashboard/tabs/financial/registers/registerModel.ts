@@ -26,7 +26,7 @@ export type RegisterRow = {
   installment: boolean;
   note: string | null;
   online: boolean;
-  client: { id: string; name: string | null; code: string | null; phone: string | null };
+  client: { id: string; name: string | null; code: string | null; phone: string | null; deleted?: boolean };
   recordedBy: string | null;
   /** Where the money was taken (DAQQI, ONLINE_EGYPT …), the stored method and the item: what «تعديل» opens with. */
   branch?: string | null;
