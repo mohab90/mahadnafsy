@@ -177,3 +177,11 @@ test('a client\'s new number another lead holds in another spelling stays off th
   await followClientIdentity(pool, { tenantId: T, subscriberId: 'sub-dup', before: { phone: '201066611099' } });
   assert.equal((await one("SELECT phone AS p FROM leads WHERE id='lead-dup'")).p, '1066611095');
 });
+
+test('a merge keeps the kept card\'s seller whole, even one named by name only (10 Dec 2026)', { skip }, async () => {
+  const { mergeLeads } = require('../../lib/leadMerge');
+  await pool.query("INSERT INTO leads (id, tenant_id, name, email, phone, source, status, assigned_sales_id, assigned_sales_name, hidden, created_at) VALUES ('lead-keep', ?, 'رشا', '', '1066611071', 'MANUAL', 'converted', NULL, 'walid', 0, NOW()), ('lead-gone', ?, 'رشا', '', '201066611071', 'MANUAL', 'new', 'st-one-sales', 'سيلز تاني', 0, NOW())", [T, T]);
+  await mergeLeads({ tenantId: T, targetId: 'lead-keep', sourceIds: ['lead-gone'] });
+  const kept = await one("SELECT assigned_sales_id AS id, assigned_sales_name AS name FROM leads WHERE id='lead-keep'");
+  assert.deepEqual({ ...kept }, { id: null, name: 'walid' });
+});

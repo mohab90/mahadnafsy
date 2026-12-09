@@ -177,6 +177,14 @@ async function mergeLeads({ tenantId, targetId, sourceIds, actor = null }) {
     }))];
     const notes = [...new Set([target.notes, ...sourceRows.map(row => row.notes)].filter(Boolean))].join('\n---\n');
     const fallback = (field) => target[field] || sourceRows.find(row => row[field])?.[field] || null;
+    // A seller (and a customer-service owner) is an id and a name together, from one card: a kept card whose seller was a name only («walid», no id)
+    // took the other card's id, which then showed as the other seller (10 Dec 2026). A lead keeps its seller.
+    const owner = (idField, nameField) => {
+      const holder = [target, ...sourceRows].find(row => row[idField] || row[nameField]);
+      return holder ? [holder[idField] || null, holder[nameField] || null] : [null, null];
+    };
+    const [salesId, salesName] = owner('assigned_sales_id', 'assigned_sales_name');
+    const [csId, csName] = owner('assigned_cs_id', 'assigned_cs_name');
     // The unique keys count hidden leads too, so a target taking a source's
     // phone or client code collided with the source still holding it — every
     // merge into a card with no number failed on uq_leads_tenant_phone (11 on
@@ -192,8 +200,8 @@ async function mergeLeads({ tenantId, targetId, sourceIds, actor = null }) {
          deal_value=?,score=?,updated_at=NOW()
        WHERE id=? AND tenant_id=?`,
       [fallback('name') || '', fallback('email'), fallback('phone'), fallback('source'), notes || null,
-        fallback('client_code'), fallback('assigned_sales_id'), fallback('assigned_sales_name'),
-        fallback('assigned_cs_id'), fallback('assigned_cs_name'), fallback('branch'), fallback('interest_level'),
+        fallback('client_code'), salesId, salesName,
+        csId, csName, fallback('branch'), fallback('interest_level'),
         JSON.stringify(interested), JSON.stringify(mergeJson(target.crm_json, sourceRows)),
         Math.max(...[target, ...sourceRows].map(row => Number(row.deal_value) || 0)),
         Math.max(...[target, ...sourceRows].map(row => Number(row.score) || 0)), targetId, tenantId]
