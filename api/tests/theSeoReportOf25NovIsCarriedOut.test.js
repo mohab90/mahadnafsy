@@ -30,7 +30,9 @@ test('the course column list carries the three SEO fields, and the save keeps th
 
 test('the old course addresses go to the current ones, and no address redirects to itself or to another redirect', () => {
   const map = seo.LEGACY_COURSE_SLUGS;
-  assert.equal(Object.keys(map).length, 12);
+  assert.equal(Object.keys(map).length, 18);
+  assert.equal(map.utism, 'autism-spectrum-disorder');
+  assert.equal(map['life-coach'], 'professional-life-coaching');
   for (const [old, current] of Object.entries(map)) {
     assert.notEqual(old, current);
     assert.ok(!Object.hasOwn(map, current), `${old} -> ${current} is a chain`);

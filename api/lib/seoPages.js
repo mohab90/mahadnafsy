@@ -31,7 +31,7 @@ const STATIC_PAGES = [
   ['/community/library', '0.4', 'weekly'], ['/about', '0.5', 'monthly'],
   ['/institute-gallery', '0.4', 'monthly'], ['/faq', '0.5', 'monthly'],
   ['/contact', '0.4', 'monthly'], ['/join', '0.4', 'monthly'],
-  ['/join-us', '0.4', 'monthly'], ['/policies', '0.2', 'yearly'],
+  ['/join-us', '0.4', 'monthly'], ['/policies', '0.2', 'yearly'], ['/certificate', '0.4', 'monthly'],
 ];
 
 // Pages that stay open to visitors and crawlers but are not offered to a search: out of the sitemap, noindex in their own HTML.
@@ -49,15 +49,40 @@ const LEGACY_COURSE_SLUGS = {
   'mdkhl-alm-alnfs-alayjabya': 'introduction-to-positive-psychology',
   'nzra-amyqa-fa-altrbya': 'deep-look-at-parenting',
   'asasyat-alsha-alnfsya': 'mental-health-fundamentals',
-  'alarshad-alasra-w-aljlsa-alarshadya': 'family-counseling-and-counseling-sessions',
+  'alarshad-alasra-w-aljlsa-alarshadya': 'family-counseling-sessions',
   'brnamj-alzkaaat-almtadda': 'multiple-intelligences-program',
   'altshkhys-w-alalaj-almstwa-alawl': 'diagnosis-and-therapy-level-1',
-  'psychologicalbalance': 'psychological-balance-and-support',
+  'psychologicalbalance': 'psychological-balance',
   'reparinganaddictiontherapist': 'addiction-therapist-training',
-  'utism': 'autism-spectrum-early-intervention',
-  'schema-therapy-2': 'schema-therapy-level-2',
+  'utism': 'autism-spectrum-disorder',
   'speecht-herapist': 'speech-therapist',
-  'schema': 'schema-therapy-level-1',
+  'schema': 'schema-therapy-1',
+  // Addresses that answered 404 on 9 Dec 2026: the names those courses were given in the end.
+  'family-counseling-and-counseling-sessions': 'family-counseling-sessions',
+  'psychological-balance-and-support': 'psychological-balance',
+  'autism-spectrum-early-intervention': 'autism-spectrum-disorder',
+  'schema-therapy-level-1': 'schema-therapy-1',
+  'schema-therapy-level-2': 'schema-therapy-2',
+  'life-coach': 'professional-life-coaching',
+  'tot': 'training-of-trainers',
+};
+
+// The same for a track.
+const LEGACY_BUNDLE_SLUGS = {
+  'integrated_psychotherapy': 'integrative-psychotherapy',
+  'integrated_psycotherapy': 'integrative-psychotherapy',
+};
+
+// Section pages whose own tags are not written as a plain useSeo() call (a path or a description built at run time): without these the
+// prerender left them the home page's title and canonical (9 Dec 2026 report, items 1 and 30). The title is the app's own.
+const COMMUNITY = { title: 'المجتمع النفسي | معهد الدراسات النفسية', description: 'مجتمع المتخصصين في الصحة النفسية — مقالات ومكتبة وفعاليات ونقاش مهني.' };
+const SECTION_SEO = {
+  '/community': COMMUNITY,
+  '/community/discussions': { ...COMMUNITY, title: 'النقاشات | المجتمع النفسي | معهد الدراسات النفسية', description: 'نقاشات المتخصصين والدارسين في الصحة النفسية على مجتمع معهد الدراسات النفسية.' },
+  '/community/videos': { ...COMMUNITY, title: 'المحاضرات المرئية | المجتمع النفسي | معهد الدراسات النفسية', description: 'محاضرات مرئية في علم النفس والعلاج النفسي من مجتمع معهد الدراسات النفسية.' },
+  '/community/library': { ...COMMUNITY, title: 'المكتبة العلمية | المجتمع النفسي | معهد الدراسات النفسية', description: 'مراجع ومقالات علمية في الصحة النفسية من مكتبة معهد الدراسات النفسية.' },
+  '/about': { title: 'عن المعهد | معهد الدراسات النفسية', description: 'تعرّف على معهد الدراسات النفسية: رسالتنا، وبرامج التعليم النفسي والعلاج، والمحاضرين وخبرتهم.' },
+  '/certificate': { title: 'التحقق من شهادة | معهد الدراسات النفسية', description: 'تحقق من صحة شهادة صادرة من معهد الدراسات النفسية بكتابة كود الشهادة.' },
 };
 
 // Pages that belong to one visitor (an account, a payment, a rating link). They are in no sitemap, robots.txt keeps crawlers out
@@ -412,9 +437,11 @@ Sitemap: ${site}/sitemap.xml
 
 module.exports = {
   DEFAULT_DESCRIPTION,
+  LEGACY_BUNDLE_SLUGS,
   LEGACY_COURSE_SLUGS,
   NOINDEX_PAGES,
   PRIVATE_PATHS,
+  SECTION_SEO,
   SITE_NAME,
   STATIC_PAGES,
   absoluteImage,

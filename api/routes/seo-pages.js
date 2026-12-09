@@ -25,7 +25,7 @@ const router = express.Router();
 const logger = require('../lib/logger').child({ module: 'seo-pages-route' });
 const { pool, cached } = require('../lib/db');
 const { publicLimiter } = require('../middleware/rateLimits');
-const { STATIC_PAGES, NOINDEX_PAGES, LEGACY_COURSE_SLUGS, render, coursePage, bundlePage, sitemapXml } = require('../lib/seoPages');
+const { STATIC_PAGES, NOINDEX_PAGES, LEGACY_COURSE_SLUGS, LEGACY_BUNDLE_SLUGS, render, coursePage, bundlePage, sitemapXml } = require('../lib/seoPages');
 
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 const SHELL_URL_TTL_MS = 60 * 1000;
@@ -148,6 +148,10 @@ router.get('/api/seo/page/:kind(c|course|bundle)/:key', publicLimiter, async (re
       // One address per track: a track with a slug answers its id with a 301 to the slug, so the two are never two pages.
       if (bundle && bundle.slug && String(bundle.slug) !== key) return res.redirect(301, `${siteUrl()}/bundle/${encodeURIComponent(bundle.slug)}`);
       if (bundle) page = bundlePage(bundle, siteUrl(), bundle.first_course_thumbnail);
+      else if (Object.hasOwn(LEGACY_BUNDLE_SLUGS, key)) {
+        const current = list.find(row => String(row.slug || '') === LEGACY_BUNDLE_SLUGS[key]);
+        if (current) return res.redirect(301, `${siteUrl()}/bundle/${encodeURIComponent(current.slug)}`);
+      }
     } else {
       const list = await courses(req.tenantId);
       const course = list.find(row => String(row.slug || '') === key) || list.find(row => String(row.id) === key);

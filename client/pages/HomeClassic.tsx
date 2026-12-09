@@ -254,7 +254,7 @@ const HomeClassic: React.FC = () => {
                                   )}
                                   <span className="text-primary-700 font-bold text-xl">{formatPrice(bundle.price?.[currency], currency)}</span>
                               </div>
-                              <Link to={`/bundle/${bundle.id}`} className="bg-gray-900 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-gray-800 transition">
+                              <Link to={`/bundle/${bundle.slug || bundle.id}`} className="bg-gray-900 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-gray-800 transition">
                                   التفاصيل
                               </Link>
                           </div>

@@ -33,7 +33,7 @@ import { createRequire } from 'node:module';
 // between releases (api/routes/seo-pages.js) — one copy of the rules.
 const require = createRequire(import.meta.url);
 const {
-  STATIC_PAGES, NOINDEX_PAGES, render, summarise, coursePage, bundlePage, instructorPage, absoluteImage, sitemapXml, extractStaticSeo,
+  STATIC_PAGES, NOINDEX_PAGES, SECTION_SEO, render, summarise, coursePage, bundlePage, instructorPage, absoluteImage, sitemapXml, extractStaticSeo,
   bodyHtml, itemListJsonLd, faqJsonLd, robotsTxt, plainText,
 } = require('../api/lib/seoPages.js');
 
@@ -139,6 +139,7 @@ function writePage(relUrl, html) {
   const seoSources = readdirSync(pagesDir).filter(name => name.endsWith('.tsx'))
     .map(name => ({ file: name, text: readFileSync(join(pagesDir, name), 'utf8') }));
   const sections = extractStaticSeo(seoSources);
+  for (const [loc, own] of Object.entries(SECTION_SEO)) sections[loc] = { ...own, ...sections[loc], description: sections[loc]?.description || own.description };
   const faqs = await getJson('/api/faq').catch(() => []);
   // The listing pages are the site's table of contents: their body is the links a crawler follows to the products.
   const listings = {
@@ -164,6 +165,13 @@ function writePage(relUrl, html) {
       }),
     }));
     sectionPages++;
+  }
+  // /privacy and /terms open the policies page in the app; their HTML names it as the one address instead of the home page.
+  if (sections['/policies']) for (const loc of ['/privacy', '/terms']) {
+    writePage(loc, render(shell, {
+      url: `${SITE}/policies`, title: sections['/policies'].title, description: sections['/policies'].description, type: 'website', noindex: true,
+      body: bodyHtml({ heading: sections['/policies'].title.split(' | ')[0], intro: sections['/policies'].description, sections: [], links: [['/', 'الرئيسية']] }),
+    }));
   }
   console.log(`seo: ${sectionPages} section page(s) prerendered (${STATIC_PAGES.length - 1 - sectionPages} keep the shell's tags)`);
 

@@ -47,7 +47,7 @@ export const CourseUpsellModal: React.FC<CourseUpsellModalProps> = ({ courseTitl
                       <p className="line-clamp-1 text-sm font-extrabold text-ink">{b.title}</p>
                       <p className="text-sm font-black tabular-nums text-ink">{formatPrice(b.price?.[currency], currency)}</p>
                     </div>
-                    <Link to={`/bundle/${b.id}`} onClick={onClose} className="inline-flex min-h-[44px] flex-shrink-0 items-center rounded-xl bg-primary-700 px-4 text-sm font-black text-white transition hover:bg-primary-800">
+                    <Link to={`/bundle/${b.slug || b.id}`} onClick={onClose} className="inline-flex min-h-[44px] flex-shrink-0 items-center rounded-xl bg-primary-700 px-4 text-sm font-black text-white transition hover:bg-primary-800">
                       عرض
                     </Link>
                   </div>
