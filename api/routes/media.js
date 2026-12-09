@@ -13,6 +13,7 @@ const { bucketUrlFor } = require('../lib/storedFiles');
 const { pool } = require('../lib/db');
 const courseMedia = require('../lib/courseMediaDrive');
 const { describeDriveError } = require('../lib/googleDrive');
+const { sendShareCard } = require('../lib/shareCard');
 
 // Whoever adds the pictures the site shows: events, courses and their gallery,
 // instructors, the institute's gallery.
@@ -63,6 +64,7 @@ router.get('/api/media/:tenant/:file([a-f0-9]{24}\\.webp)', imageProxyLimiter, a
     try {
       const kept = await courseMedia.driveImage(pool, req.params.tenant, req.params.file);
       if (kept) {
+        if (req.query.share) return await sendShareCard(res, kept.buffer);
         res.set('Cache-Control', 'public, max-age=31536000, immutable');
         res.type(kept.mime);
         return res.end(kept.buffer);
@@ -71,6 +73,9 @@ router.get('/api/media/:tenant/:file([a-f0-9]{24}\\.webp)', imageProxyLimiter, a
     // Not cached: the file may yet arrive (a sweep, a restore).
     res.set('Cache-Control', 'no-store');
     return res.status(404).end();
+  }
+  if (req.query.share) {
+    try { return await sendShareCard(res, await fs.promises.readFile(file)); } catch { /* the picture itself, below */ }
   }
   // A file's name is its content, so it never changes under its address.
   res.set('Cache-Control', 'public, max-age=31536000, immutable');

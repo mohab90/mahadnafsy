@@ -100,6 +100,10 @@ export const BundleHero: React.FC<{
                   </button>
                 )}
               </div>
+            ) : bundle.thumbnail ? (
+              // The track's own cover (9 Dec 2026 report, item 10); the pictures of its courses stand in only when it has none.
+              <img src={cdnImg(bundle.thumbnail, 640)} srcSet={cdnSrcSet(bundle.thumbnail, [320, 640, 1080])} sizes="(min-width: 1024px) 620px, 96vw" alt={bundle.title} width={640} height={400} decoding="async" fetchPriority="high"
+                className="aspect-[16/10] w-full rounded-[28px] object-cover ring-1 ring-white/15" />
             ) : (
               <div className="relative grid aspect-[16/11] grid-cols-2 gap-2 overflow-hidden rounded-[28px] bg-white/5 p-2 ring-1 ring-white/15">
                 {(tiles.length ? tiles : stations.slice(0, 4)).map((s, i) => {

@@ -265,9 +265,13 @@ function render(shell, { url, title, description, image, jsonLd = '', type = 'ar
   if (noindex) html = html.replace(/<meta name="robots" content="[^"]*"/, '<meta name="robots" content="noindex, nofollow"');
   if (body) html = html.replace('<div id="root">', () => `<div id="root">${body}`);
   if (image) {
+    // A picture stored here is served as a 1200×630 card (routes/media.js), as the shell's tags declare. Any other has its own size: declare none.
+    const own = /\/api\/media\/[^/]+\/[a-f0-9]{24}\.webp$/.test(image);
+    const shared = own ? `${image}?share=1` : image;
+    if (!own) html = html.replace(/\s*<meta property="og:image:(width|height)" content="[^"]*"\s*\/?>/g, '');
     html = html
-      .replace(/<meta property="og:image" content="[^"]*"/, `<meta property="og:image" content="${esc(image)}"`)
-      .replace(/<meta name="twitter:image" content="[^"]*"/, `<meta name="twitter:image" content="${esc(image)}"`);
+      .replace(/<meta property="og:image" content="[^"]*"/, `<meta property="og:image" content="${esc(shared)}"`)
+      .replace(/<meta name="twitter:image" content="[^"]*"/, `<meta name="twitter:image" content="${esc(shared)}"`);
   }
   return html;
 }
