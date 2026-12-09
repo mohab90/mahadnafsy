@@ -4,6 +4,9 @@ import { useCanDeleteMoney } from '../../../../../hooks/useCanDelete';
 import { correctsPayment } from '../../../../../lib/paymentCorrectors';
 import { PaymentCorrectionModal } from '../../../../../components/PaymentCorrectionModal';
 import { RegisterTable, type RegisterCorrector } from './RegisterTable';
+import { mysqlAdmin } from '../../../../../lib/mysqlapi';
+import { confirmDialog } from '../../../../../../shared/ui/confirmDialog';
+import { hasPermission, type PermissionKey, type RoleKey } from '../../../../../constants/permissions';
 import type { Register, RegisterRow } from './registerModel';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -26,7 +29,17 @@ export function CorrectableRegisterTable({ data, error, loading, page, onPage, n
     canEdit: row => correctsPayment(isAdmin, currentStaff, row.branch),
     canVoid: () => canDeleteMoney && (isAdmin || role === 'manager' || role === 'support'),
     open: (row, mode) => setOpen({ row, mode }),
-  }), [isAdmin, role, currentStaff, canDeleteMoney]);
+    // «رجّع الملف»: a payment whose client's file was deleted brings the file back from the archive (POST /api/admin/subscribers/:id/restore, delete_subscribers).
+    canRestoreClient: isAdmin || hasPermission(currentStaff ? { role: currentStaff.role as RoleKey, permissions: currentStaff.permissions as PermissionKey[] | undefined } : null, 'delete_subscribers'),
+    restoreClient: async row => {
+      if (!await confirmDialog({ message: `ترجّع ملف «${row.client.name || 'العميل'}» من الأرشيف؟ هيرجع في قاعدة العملاء ودخوله على الموقع يرجع يشتغل.` })) return;
+      try {
+        await mysqlAdmin.adminPost(`/admin/subscribers/${encodeURIComponent(row.client.id)}/restore`, {});
+        notify('success', `ملف «${row.client.name || 'العميل'}» رجع`);
+        onChanged();
+      } catch (error) { notify('error', error instanceof Error ? error.message : 'الملف مارجعش'); }
+    },
+  }), [isAdmin, role, currentStaff, canDeleteMoney, notify, onChanged]);
 
   const row = open?.row;
   return (

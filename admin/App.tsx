@@ -9,6 +9,7 @@ import { useVisibleInterval } from '../shared/useVisibleInterval';
 import { mysqlClient } from './lib/mysqlapi';
 import { LECTURER_ROLES } from './constants/permissions';
 import { PreviewBanner } from './components/PreviewBanner';
+import { NewVersionBanner } from './components/NewVersionBanner';
 
 // ── Lazily-loaded admin pages ────────────────────────────────────────────────
 const Dashboard     = React.lazy(() => import('./pages/Dashboard'));
@@ -199,6 +200,7 @@ const AppShell: React.FC = () => {
       <ScrollToTop />
       <ServerKeepalive />
       <PreviewBanner />
+      <NewVersionBanner />
       {/* A click on any WhatsApp link opens that chat in the system's own WhatsApp (components/InSystemWhatsApp.tsx). */}
       <InSystemWhatsAppLinks />
       <ErrorBoundary key={location.pathname}>
