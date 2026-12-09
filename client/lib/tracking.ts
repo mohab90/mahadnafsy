@@ -51,6 +51,30 @@ function gtag(...args: unknown[]): void {
   try { (window as TrackedWindow).gtag?.(...args); } catch { /* tag unavailable */ }
 }
 
+// Google Ads (9 Dec 2026, the owner: «عاوز اضيف البيكسل بتاع جوجل سواء للشراء او للتسجيل»). Its conversion tag rides the same gtag.js the site loads for Analytics;
+// the account's id (AW-…) and each conversion's label are set in the panel (التكاملات ← تتبّع إعلانات جوجل, the site's content keys tracking.google_ads_*),
+// so a new label needs no release. Unset, nothing is sent.
+export const GOOGLE_ADS_KEYS = { id: 'tracking.google_ads_id', lead: 'tracking.google_ads_lead_label', signup: 'tracking.google_ads_signup_label', purchase: 'tracking.google_ads_purchase_label' } as const;
+type AdsConversion = 'lead' | 'signup' | 'purchase';
+let googleAds: ({ id: string } & Partial<Record<AdsConversion, string>>) | null = null;
+const ADS_ID = /^AW-[0-9]{6,15}$/;
+const ADS_LABEL = /^[A-Za-z0-9_-]{4,64}$/;
+
+/** The site's texts arrived: the Google Ads account and its labels, if the panel has them. */
+export function configureGoogleAds(content: Record<string, string> | null | undefined): void {
+  const id = String(content?.[GOOGLE_ADS_KEYS.id] || '').trim().toUpperCase();
+  if (!ADS_ID.test(id)) { googleAds = null; return; }
+  const label = (key: string) => { const value = String(content?.[key] || '').trim(); return ADS_LABEL.test(value) ? value : undefined; };
+  const first = googleAds?.id !== id;
+  googleAds = { id, lead: label(GOOGLE_ADS_KEYS.lead), signup: label(GOOGLE_ADS_KEYS.signup), purchase: label(GOOGLE_ADS_KEYS.purchase) };
+  if (first) gtag('config', id);
+}
+
+function adsConversion(kind: AdsConversion, details: Record<string, unknown> = {}): void {
+  const label = googleAds?.[kind];
+  if (googleAds && label) gtag('event', 'conversion', { send_to: `${googleAds.id}/${label}`, ...details });
+}
+
 let lastPage = '';
 
 // The personal links carry their key in the address: an account's activation (/activate?t=), a payment link (?paymentToken= / ?token=),
@@ -97,6 +121,7 @@ export function trackLead(details: { source?: string; contentName?: string } = {
     ...(details.source ? { content_category: details.source } : {}),
   }, { eventID });
   gtag('event', 'generate_lead', { ...(details.source ? { lead_source: details.source } : {}) });
+  adsConversion('lead');
   funnelStep('lead');
 }
 
@@ -104,6 +129,7 @@ export function trackLead(details: { source?: string; contentName?: string } = {
 export function trackCompleteRegistration(): void {
   fbq('track', 'CompleteRegistration', {}, { eventID: newEventId() });
   gtag('event', 'sign_up', { method: 'email' });
+  adsConversion('signup');
   funnelStep('signup_done');
 }
 
@@ -204,6 +230,7 @@ export function trackPurchase(order: RememberedOrder): void {
     ...(order.itemId ? { content_ids: [order.itemId] } : {}),
     ...(order.title ? { content_name: order.title } : {}),
   }, { eventID: purchaseEventId(order.orderId) });
+  adsConversion('purchase', { value: order.value, currency: order.currency, transaction_id: order.orderId });
   gtag('event', 'purchase', {
     transaction_id: order.orderId, value: order.value, currency: order.currency,
     ...(order.itemId ? { items: [{ item_id: order.itemId, item_name: order.title, price: order.value, quantity: 1 }] } : {}),

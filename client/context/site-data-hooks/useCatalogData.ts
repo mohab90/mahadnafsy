@@ -6,6 +6,7 @@ import type {
 } from '../../types';
 import { mysqlCatalog } from '../../lib/mysqlapi';
 import { loadPublicBootstrap } from '../../lib/publicBootstrap';
+import { configureGoogleAds } from '../../lib/tracking';
 
 interface CatalogDataArgs {
   initialCourses: Course[];
@@ -93,6 +94,7 @@ export function useCatalogData({
     const contentLoad = (boot?.content ? Promise.resolve(boot.content) : mysqlCatalog.getSiteContent()).then((remote) => {
       if (remote && typeof remote === 'object' && Object.keys(remote).length > 0) {
         mergeContent(remote);
+        configureGoogleAds(remote as Record<string, string>);
       }
     }).catch(() => { /* graceful — defaults remain */ });
 
