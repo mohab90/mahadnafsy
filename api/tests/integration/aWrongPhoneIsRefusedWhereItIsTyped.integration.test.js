@@ -50,6 +50,12 @@ test('«إضافة ليد» refuses «0102» and takes a real number', { skip },
   assert.equal(good.status, 200, good.text);
 });
 
+test('«إضافة ليد» asks where the lead came from (9 Dec 2026: «مصدر الليد إجباري»)', { skip }, async () => {
+  const none = await app.call('POST', '/api/admin/leads', { session: admin, body: { name: 'ليد من غير مصدر', phone: '01012340009', branch: 'ONLINE_EGYPT' } });
+  assert.equal(none.status, 400, none.text);
+  assert.equal(none.body.code, 'LEAD_SOURCE_REQUIRED');
+});
+
 test('a new client needs a real number when one is typed; an old client with a bad one stays editable', { skip }, async () => {
   const bad = await app.call('POST', '/api/admin/subscribers', { session: admin, body: { name: 'عميل غلط', phone: '123', branch: 'ONLINE_EGYPT' } });
   assert.equal(bad.status, 400, bad.text);

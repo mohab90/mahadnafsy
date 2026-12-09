@@ -50,6 +50,7 @@ export function AddLeadModal({ courses, bundles, salesReps, sources, branches, o
     if (!draft.name.trim()) return setErr('الاسم مطلوب');
     if (!draft.phone.trim()) return setErr('رقم الهاتف مطلوب');
     if (!draft.branch) return setErr('الفرع مطلوب — اختر الفرع أولاً');
+    if (!draft.source) return setErr('اختار مصدر الليد — جه منين؟');
     // 9 Dec 2026 (the plan the owner approved): a lead a person adds names the course it asked about, so the sales figures have no «غير محدد».
     if ((courses.length > 0 || bundles.length > 0) && !selectedCourses.length) return setErr('اختار الكورس أو المسار اللي العميل مهتم بيه');
     if (!overrideDup) {
@@ -134,7 +135,7 @@ export function AddLeadModal({ courses, bundles, salesReps, sources, branches, o
               </div>
             </div>
             <div>
-              <label className="text-xs font-bold text-gray-600 mb-1 block">مصدر الليد</label>
+              <label className="text-xs font-bold text-gray-600 mb-1 block">مصدر الليد <span className="text-red-500">*</span></label>
               <select value={draft.source} onChange={e => set('source', e.target.value)}
                 className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white">
                 <option value="">—</option>

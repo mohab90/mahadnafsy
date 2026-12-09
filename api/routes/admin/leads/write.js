@@ -120,6 +120,12 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
     // leads.source is NOT NULL: a lead added without one stood as «حقل مطلوب فاضي»
     // with no word on which field.
     const safeSource = sanitize(source, 200) || 'غير محدد';
+    // «مصدر الليد إجباري» (9 Dec 2026, the plan the owner approved): a new lead says where it came from, or the marketing report cannot count it. An old lead keeps
+    // what it has; a save that does not send the field leaves it.
+    if (!existing && !sanitize(source, 200)) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'اختار مصدر الليد — جه منين؟', code: 'LEAD_SOURCE_REQUIRED' });
+    }
     const normalizedRequestedStatus = normalizeLeadStatus(status || 'new');
     // Auto-generate client_code for new leads if not provided
     let code = clientCode || client_code || null;
