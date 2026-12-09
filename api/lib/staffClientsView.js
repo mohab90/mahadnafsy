@@ -24,7 +24,7 @@ const FOLLOW_FILTERS = ['due', 'overdue', 'today', 'tomorrow', 'week', 'none'];
 const VIEWS = ['active', 'real-local', 'real-saudi', 'real-intl', 'finished', 'paused', 'refunded', 'old_local'];
 const MARKET_VIEWS = { 'real-local': 'local', 'real-saudi': 'saudi', 'real-intl': 'intl' };
 // «عملاء الدقي» has its own tabs (OnlineClientsTab / ViewTabsBar): the lifecycle ones, the two booking years and the imports.
-const DOKKI_VIEWS = ['active', 'finished', 'paused', 'refunded', 'booked2024', 'booked2025', 'old_data'];
+const DOKKI_VIEWS = ['active', 'no_subscription', 'finished', 'paused', 'refunded', 'booked2024', 'booked2025', 'old_data'];
 const BOOKING_YEAR_VIEWS = { booked2024: 2024, booked2025: 2025 };
 const OLD_DATA_STATUSES = ['old_data', 'daqqi_old_local', 'daqqi_old_intl'];
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -255,6 +255,8 @@ function clientFacts(client, catalogue) {
       ...(client.paymentHistory || []).map(itemKeyOf).filter(Boolean),
     ])],
     hasBooking: hasBooking(client),
+    // «مسجّل بدون اشتراك»: no course, no bundle and no payment of any kind — the client file's own rule (admin unified-client/constants.ts clientStanding).
+    empty: !(client.enrolledCourseIds || []).length && !(client.enrolledBundleIds || []).length && !(client.paymentHistory || []).length,
     certificates: (client.certificates || []).length,
     search: { texts: [client.name, client.email, client.clientCode].map(foldText), digits: [client.phone, client.nationalId, client.clientCode].map(digitsOf) },
     createdDay: cairoDay(client.createdAt),
@@ -314,9 +316,12 @@ function viewOfFacts(clients, filters, { today, weekStart, monthStart, allBranch
   // A Saudi or international client lives in the tab of their market, old or new, finished or not (refunded ones stay with the refunds)
   const foreign = client => factsOf(client).online && factsOf(client).market !== 'local';
   const foreignTab = client => client.isActive && !['refunded', 'refund_pending'].includes(factsOf(client).status);
-  // «النشطين» at Dokki is the current clients: the ones before 2024 have their own tab and are not counted twice
+  // «النشطين» at Dokki is the current clients: the ones before 2024 have their own tab and are not counted twice. A client saved with nothing — no course,
+  // no payment — is not one of them (9 Dec 2026, the owner: «يطلعوا من النشطين»); they wait in «مسجّلين بدون اشتراك», nothing is deleted.
+  const current = client => live(client) && !OLD_DATA_STATUSES.includes(factsOf(client).status);
   const tabCounts = dokki ? {
-    active: all.filter(client => live(client) && !OLD_DATA_STATUSES.includes(factsOf(client).status)).length,
+    active: all.filter(client => current(client) && !client.empty).length,
+    no_subscription: all.filter(client => current(client) && client.empty).length,
     finished: all.filter(client => factsOf(client).status === 'finished').length,
     paused: all.filter(client => factsOf(client).status === 'paused').length,
     refunded: all.filter(client => ['refunded', 'refund_pending'].includes(factsOf(client).status)).length,
@@ -343,7 +348,8 @@ function viewOfFacts(clients, filters, { today, weekStart, monthStart, allBranch
     const { status, terminal } = factsOf(client);
     if (dokki) {
       switch (filters.view) {
-        case 'active': return client.isActive && !terminal && !OLD_DATA_STATUSES.includes(status);
+        case 'active': return client.isActive && !terminal && !OLD_DATA_STATUSES.includes(status) && !client.empty;
+        case 'no_subscription': return client.isActive && !terminal && !OLD_DATA_STATUSES.includes(status) && client.empty;
         case 'booked2024': case 'booked2025': return bookedIn(client, BOOKING_YEAR_VIEWS[filters.view]);
         case 'refunded': return status === 'refunded' || status === 'refund_pending';
         case 'old_data': return OLD_DATA_STATUSES.includes(status);
@@ -406,13 +412,12 @@ function viewOfFacts(clients, filters, { today, weekStart, monthStart, allBranch
 
   let collectedToday = 0; let collectedWeek = 0; let collectedMonth = 0; let remaining = 0; let remainingOld = 0; let unassigned = 0;
   const markets = { local: 0, saudi: 0, intl: 0 };
-  // The Dokki strip: how many, how many not finished, paused or refunded, the finished and the paused.
-  const dokkiCounts = { active: 0, finished: 0, paused: 0 };
+  // The Dokki strip: how many, how many are «النشطين» — the tab's own count, one figure on both (9 Dec 2026) — the finished and the paused.
+  const dokkiCounts = { active: dokki ? tabCounts.active : 0, finished: 0, paused: 0 };
   const assignedCounts = {};
   for (const client of all) {
-    const { online, market, balance, status, terminal } = factsOf(client);
+    const { online, market, balance, status } = factsOf(client);
     if (online) markets[market] += 1;
-    if (!terminal && !OLD_DATA_STATUSES.includes(status)) dokkiCounts.active += 1;
     if (status === 'finished') dokkiCounts.finished += 1;
     if (status === 'paused') dokkiCounts.paused += 1;
     // What is owed: a refunded client owes nothing, and at Dokki the records from before the system are their own figure (7 Dec 2026: the strip read 3.5 M

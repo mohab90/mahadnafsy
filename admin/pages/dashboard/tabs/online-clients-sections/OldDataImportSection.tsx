@@ -4,7 +4,7 @@ import OldDataImportPanel from '../online/OldDataImportPanel';
 import type { SheetClientRow } from '../../../../../shared/sheetImport';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
-type ViewTabKey = 'active'|'real-local'|'real-saudi'|'real-intl'|'finished'|'paused'|'refunded'|'old_data'|'old_local'|'booked2024'|'booked2025';
+type ViewTabKey = 'active'|'no_subscription'|'real-local'|'real-saudi'|'real-intl'|'finished'|'paused'|'refunded'|'old_data'|'old_local'|'booked2024'|'booked2025';
 type ImportResult = { created: number; assigned: number; skipped: number; others: number; failed: number; flagged?: number };
 
 interface Props {

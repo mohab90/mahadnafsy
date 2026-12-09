@@ -27,7 +27,7 @@ interface StaffClientsPage extends Omit<Answer, 'rows'> { rows: SubscriberItem[]
 /** The server's views; the tabs the other screen has (booking years, imports) read as «النشطين» on this one. */
 const SERVER_VIEWS: Record<StaffClientsSource, string[]> = {
   staff: ['active', 'real-local', 'real-saudi', 'real-intl', 'finished', 'paused', 'refunded', 'old_local'],
-  dokki: ['active', 'finished', 'paused', 'refunded', 'booked2024', 'booked2025', 'old_data'],
+  dokki: ['active', 'no_subscription', 'finished', 'paused', 'refunded', 'booked2024', 'booked2025', 'old_data'],
 };
 
 export const staffClientsPageOf = (source: StaffClientsSource, query: string) =>

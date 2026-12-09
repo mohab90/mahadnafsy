@@ -3,8 +3,8 @@ import type { DaqqiRound, DaqqiRoundAttendee } from '../../../../types';
 // What «العملاء الأونلاين» / «عملاء الدقي» (OnlineClientsTab) decides apart from drawing.
 
 // Kept here so the URL parser and the tab strip agree on what a valid view is; an unknown ?view= falls back to 'active' rather than rendering an empty table.
-export type OnlineViewTab = 'active' | 'real-local' | 'real-saudi' | 'real-intl' | 'finished' | 'paused' | 'refunded' | 'old_data' | 'old_local' | 'booked2024' | 'booked2025';
-export const ONLINE_VIEW_TABS: OnlineViewTab[] = ['active', 'real-local', 'real-saudi', 'real-intl', 'finished', 'paused', 'refunded', 'old_data', 'old_local', 'booked2024', 'booked2025'];
+export type OnlineViewTab = 'active' | 'no_subscription' | 'real-local' | 'real-saudi' | 'real-intl' | 'finished' | 'paused' | 'refunded' | 'old_data' | 'old_local' | 'booked2024' | 'booked2025';
+export const ONLINE_VIEW_TABS: OnlineViewTab[] = ['active', 'no_subscription', 'real-local', 'real-saudi', 'real-intl', 'finished', 'paused', 'refunded', 'old_data', 'old_local', 'booked2024', 'booked2025'];
 
 /** The view the address names, or the active clients. */
 export const viewTabFromUrl = (raw: string | null): OnlineViewTab =>

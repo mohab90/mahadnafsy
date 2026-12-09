@@ -146,12 +146,15 @@ function screenRun(screen, clients, rounds, f) {
     : (s.enrolledCourseIds || []).includes(item))
     || (s.paymentHistory || []).some(payment => itemKeyOf(payment) === item);
   const BOOKING_YEAR_TABS = { booked2024: 2024, booked2025: 2025 };
+  // 9 Dec 2026, the owner: a client with no course and no payment leaves «النشطين» for «مسجّلين بدون اشتراك».
+  const emptyOf = s => !(s.enrolledCourseIds || []).length && !(s.enrolledBundleIds || []).length && !(s.paymentHistory || []).length;
+  const current = s => s.isActive !== false && !['finished', 'paused', 'refunded', 'refund_pending', 'old_data', 'daqqi_old_local', 'daqqi_old_intl'].includes(s.clientStatus || '');
   const matchesFilters = (s, withFollow) => {
     const clientSt = s.clientStatus || '';
     if (f.view === 'active') {
-      if (s.isActive === false) return false;
-      if (['finished', 'paused', 'refunded', 'refund_pending'].includes(clientSt)) return false;
-      if (['old_data', 'daqqi_old_local', 'daqqi_old_intl'].includes(clientSt)) return false;
+      if (!current(s) || emptyOf(s)) return false;
+    } else if (f.view === 'no_subscription') {
+      if (!current(s) || !emptyOf(s)) return false;
     } else if (BOOKING_YEAR_TABS[f.view]) {
       if (!bookedInYear(s, BOOKING_YEAR_TABS[f.view])) return false;
     } else if (f.view === 'refunded') {
@@ -188,7 +191,8 @@ function screenRun(screen, clients, rounds, f) {
   const TERMINAL = ['finished', 'paused', 'refunded', 'refund_pending'];
   // ViewTabsBar's counts and OnlineClientsKpiStrip's, as they counted allCombined.
   const tabCounts = {
-    active: allCombined.filter(s => s.isActive !== false && !TERMINAL.includes(s.clientStatus || '') && !['old_data', 'daqqi_old_local', 'daqqi_old_intl'].includes(s.clientStatus || '')).length,
+    active: allCombined.filter(s => current(s) && !emptyOf(s)).length,
+    no_subscription: allCombined.filter(s => current(s) && emptyOf(s)).length,
     finished: allCombined.filter(s => s.clientStatus === 'finished').length,
     paused: allCombined.filter(s => s.clientStatus === 'paused').length,
     refunded: allCombined.filter(s => s.clientStatus === 'refunded' || s.clientStatus === 'refund_pending').length,
@@ -198,7 +202,7 @@ function screenRun(screen, clients, rounds, f) {
   };
   const figures = {
     total: allCombined.length,
-    active: allCombined.filter(s => !TERMINAL.includes(s.clientStatus || '') && !['old_data', 'daqqi_old_local', 'daqqi_old_intl'].includes(s.clientStatus || '')).length,
+    active: allCombined.filter(s => current(s) && !emptyOf(s)).length,
     finished: allCombined.filter(s => s.clientStatus === 'finished').length,
     paused: allCombined.filter(s => s.clientStatus === 'paused').length,
     today: screen.calcSubscribersPaidEGP(allCombined, TODAY, TODAY),
@@ -227,7 +231,7 @@ test('every tab, filter and figure of «عملاء الدقي» comes out of the
   const weekStart = screen.cairoWeekStart();
   const ctx = { today: TODAY, weekStart, monthStart: `${screen.cairoMonthOnly()}-01`, catalogue: CATALOGUE, dokki: { branch: 'DAQQI', rounds: serverRounds } };
   const cases = [{}];
-  for (const viewName of ['active', 'finished', 'paused', 'refunded', 'booked2024', 'booked2025', 'old_data']) cases.push({ view: viewName });
+  for (const viewName of ['active', 'no_subscription', 'finished', 'paused', 'refunded', 'booked2024', 'booked2025', 'old_data']) cases.push({ view: viewName });
   cases.push(
     { q: 'احمد' }, { q: 'omar' }, { q: '0101' }, { q: 'C12' }, { from: '2025-01-01', to: '2025-12-31' },
     { course: 'c1' }, { course: 'bundle:b1' }, { collector: 'cs1' }, { collector: '__none__' }, { status: 'trial' },

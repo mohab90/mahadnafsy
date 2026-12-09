@@ -9,7 +9,7 @@ import { moneyItemsOf } from '../../../../lib/agreedPrice';
 import { downloadCsv } from '../../../../../shared/csv';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
-type ViewTabKey = 'active'|'real-local'|'real-saudi'|'real-intl'|'finished'|'paused'|'refunded'|'old_data'|'old_local'|'booked2024'|'booked2025';
+type ViewTabKey = 'active'|'no_subscription'|'real-local'|'real-saudi'|'real-intl'|'finished'|'paused'|'refunded'|'old_data'|'old_local'|'booked2024'|'booked2025';
 type HousingInfo = { roundId: string; roundCode: string; receptionId: string; receptionName: string };
 type Market = 'local' | 'saudi' | 'intl';
 
@@ -144,6 +144,8 @@ export function ViewTabsBar({
             ...(isDaqqiClientsTab ? [
               // «عملاء 24» and «عملاء 25» are folded into المنتهين / المتوقفين; what is older than 2024 has this tab.
               { key: 'old_data'  as const, label: 'عملاء قبل 24',  color: 'slate'  },
+              // 9 Dec 2026, the owner: a client saved with no course and no payment leaves «النشطين» and waits here (api/lib/staffClientsView.js).
+              { key: 'no_subscription' as const, label: 'مسجّلين بدون اشتراك', title: 'عملاء اتسجلوا من غير كورس ولا دفعة — مش محسوبين في «النشطين»', color: 'violet' },
             ] : [
               { key: 'old_local' as const, label: '🏠 محلي قديم',  color: 'indigo' },
             ]),

@@ -89,7 +89,7 @@ for (const extra of [
 ]) for (const v of ['active', 'real-local', 'real-saudi', 'finished', 'old_local']) ONLINE_FILTERS.push({ view: v, ...extra });
 
 const DOKKI_FILTERS = [];
-for (const v of ['active', 'finished', 'paused', 'refunded', 'booked2024', 'booked2025', 'old_data']) {
+for (const v of ['active', 'no_subscription', 'finished', 'paused', 'refunded', 'booked2024', 'booked2025', 'old_data']) {
   DOKKI_FILTERS.push({ view: v });
   for (const extra of [{ follow: 'due' }, { follow: 'week' }, { housing: 'housed' }, { housing: 'unhoused' }, { round: 'r1' }, { round: 'r4' },
     { reception: 'rec1' }, { reception: 'rec2' }, { q: 'منى' }, { remaining: 'paid' }, { cert: 'has_cert' }, { collector: view.NO_COLLECTOR }, { course: 'c2' }]) {
