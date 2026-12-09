@@ -284,4 +284,26 @@ const isItemPaymentType = type => !type || ITEM_PAYMENT_TYPES.includes(String(ty
 // The same rule for SQL, written for the alias `p`: the payments that are the course's (or track's) own money.
 const ITEM_PAYMENT_SQL = "COALESCE(p.payment_type, '') IN ('', 'COURSE', 'BUNDLE', 'OTHER')";
 
-module.exports = { ITEM_PAYMENT_TYPES, ITEM_PAYMENT_SQL, isItemPaymentType, agreedPrice, agreedPrices, agreedPriceDetail, itemBalances, balanceFor, itemKey, priorPaidTotals, releaseItemMoney, resolveAgreed, resolveAgreedDetail, setAgreedPrice, setPriorPaid };
+/**
+ * A payment that takes an item's money above its price keeps that price as the client's own, so the extra is read as their credit (lib/clientItems.js)
+ * and not as a higher price. 9 Dec 2026, the owner: a payment above what is left «تتسجل رصيد». An item already paid above what its booking says is
+ * an old record (a track booked with one course's price): nothing is pinned on it. Runs in the payment's own transaction, after its row is written.
+ */
+async function keepPriceWhenOverpaid(db, { tenantId, subscriberId, courseId = null, bundleId = null, currency = 'EGP', paymentId, amount, expected = 0 }) {
+  if (!subscriberId || (!courseId && !bundleId)) return false;
+  const key = itemKey({ courseId, bundleId });
+  if (Number((await moneyOf(db, { tenantId, subscriberId })).customPrices[key]) > 0) return false;
+  const [[before]] = await db.query(
+    `SELECT MAX(course_expected) AS price, SUM(amount) AS paid FROM payments
+      WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL AND status IN ('paid','pending') AND id<>?
+        AND (payment_type IS NULL OR payment_type IN ('COURSE','BUNDLE','OTHER'))
+        AND course_id <=> ? AND bundle_id <=> ? AND currency=?`,
+    [tenantId, subscriberId, paymentId, courseId || null, bundleId || null, currency]);
+  const price = Number(before?.price) || Number(expected) || 0;
+  const paid = Number(before?.paid) || 0;
+  if (!(price > 0) || paid > price + 0.001 || paid + Number(amount) <= price + 0.001) return false;
+  await setItemMoney(db, { tenantId, subscriberId, itemKey: key, price });
+  return true;
+}
+
+module.exports = { keepPriceWhenOverpaid, ITEM_PAYMENT_TYPES, ITEM_PAYMENT_SQL, isItemPaymentType, agreedPrice, agreedPrices, agreedPriceDetail, itemBalances, balanceFor, itemKey, priorPaidTotals, releaseItemMoney, resolveAgreed, resolveAgreedDetail, setAgreedPrice, setPriorPaid };

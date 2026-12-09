@@ -126,7 +126,11 @@ function clientItems(client, catalogue, fallbackCurrency = 'EGP') {
     const paidHere = cents(row.paidHere) + extra.paidHere;
     const priorPaid = cents(row.priorPaid) + extra.priorPaid;
     const paid = paidHere + priorPaid;
+    // Money above the client's own price is the client's credit (9 Dec 2026, the owner: «تتسجل رصيد»). Only against a price saved for them: a booking's
+    // price is never read below what was paid, and today's list price is not what an old payment was for.
+    const credit = row.source === 'client' && row.expected > 0 ? Math.max(0, paid - cents(row.expected)) : 0;
     return {
+      ...(credit > 0 ? { credit: fromCents(credit) } : {}),
       item: row.item, title: row.title, isTrack: row.isTrack, partOf: row.partOf || null, courseIds: row.courseIds, currency: row.currency, catalogue: row.catalogue, expected: row.expected, source: row.source,
       paid: fromCents(paid), priorPaid: fromCents(priorPaid), pending: fromCents(cents(row.pending) + extra.pending),
       remaining: fromCents(Math.max(0, cents(row.expected) - paid)),

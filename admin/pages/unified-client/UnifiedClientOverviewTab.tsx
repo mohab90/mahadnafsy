@@ -572,6 +572,7 @@ export function UnifiedClientOverviewTab({
     
                                       {remaining === 0 && <span className="text-[10px] font-bold bg-green-100 text-green-700 px-2 py-0.5 rounded-full">✅ مكتمل</span>}
     
+                                      {(held.credit || 0) > 0 && <span className="text-[10px] font-bold bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">رصيد للعميل {held.credit!.toLocaleString('ar-EG-u-nu-latn')} {held.currency}</span>}
                                       {remaining != null && remaining > 0 && <span className="text-[10px] font-bold bg-red-100 text-red-700 px-2 py-0.5 rounded-full">💳 متبقي</span>}
     
                                     </div>

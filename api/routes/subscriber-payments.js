@@ -32,7 +32,7 @@ const { cairoDayOf, cairoToday } = require('../lib/dates');
 const { branchIdForBranch, branchForId, normalizeBranch } = require('../lib/branches');
 const { STOPPED_BRANCH_MESSAGE, disabledBranchKeys } = require('../lib/enabledBranches');
 const { assertWritable } = require('../lib/periodLock');
-const { agreedPrice, agreedPriceDetail, isItemPaymentType, setAgreedPrice } = require('../lib/agreedPrice');
+const { agreedPrice, agreedPriceDetail, isItemPaymentType, keepPriceWhenOverpaid, setAgreedPrice } = require('../lib/agreedPrice');
 const { planRetake } = require('../lib/courseRetake');
 const { openCertificateRequest } = require('../lib/trackCertificates');
 const { pickCollectionOfficer, subscriberMarket } = require('../lib/collectionDistribution');
@@ -1044,6 +1044,8 @@ async function recordPayment(req) {
       ]
     );
     incomeNo = await stampPaymentNumber(conn, { tenantId: paymentTenantId, paymentId: id, amount: paymentAmount });
+    // Paid above the item's price: the price is kept, so the extra shows as the client's credit.
+    if (paysForItem) await keepPriceWhenOverpaid(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId: bundleId ? null : courseId, bundleId, currency: paymentCurrency, paymentId: id, amount: paymentAmount, expected: resolvedExpected });
 
     // The pictures asked for with a certificate or a carnet (lib/googleDrive.js):
     // only their Drive LINKS are kept, on the client's file, and a later request
