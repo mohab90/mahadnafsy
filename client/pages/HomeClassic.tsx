@@ -12,7 +12,7 @@ import { offerHours, offerIsShown, offerPrices, offerRemainingMs, offerDiscountP
 import { useSeo } from '../lib/useSeo';
 import { VideoSurface } from '../components/VideoSurface';
 import { expressPrice } from '../lib/consultations';
-import { instituteFigures } from '../../shared/instituteFigures';
+import { fillFigures, instituteFigures } from '../../shared/instituteFigures';
 
 // Countdown for the timed offer, from the moment the marketing team started it
 // (offer.timerStartedAt, «ابدأ العداد» in التسويق ← الخصومات) for as many hours
@@ -513,7 +513,7 @@ const HomeClassic: React.FC = () => {
                         { title: content['home.feature1.title'] || 'اعتماد مهني حقيقي', desc: content['home.feature1.desc'] || 'جميع برامجنا معتمدة مهنياً وتحمل شهادات تستحق وزناً حقيقياً في سوق العمل.' },
                         { title: content['home.feature2.title'] || 'تدريب تطبيقي مكثف', desc: content['home.feature2.desc'] || '70% من البرنامج تدريب عملي مع نماذج حالات حقيقية وجلسات إشراف مباشر.' },
                         { title: content['home.feature3.title'] || 'محتوى لمدى الحياة', desc: content['home.feature3.desc'] || 'بعد الاشتراك تحتفظ بوصول كامل لجميع المحاضرات والمراجع مدى الحياة بدون رسوم إضافية.' },
-                        { title: content['home.feature4.title'] || 'مجتمع متخصصين', desc: content['home.feature4.desc'] || 'انضم لأكثر من 12ألف متخصص من جميع أنحاء الوطن العربي وتبادل الخبرات.' },
+                        { title: content['home.feature4.title'] || 'مجتمع متخصصين', desc: fillFigures(content['home.feature4.desc'] || 'انضم لأكثر من {الخريجين} متخصص من جميع أنحاء الوطن العربي وتبادل الخبرات.', instituteFigures(content)) },
                       ].map((f, i) => (
                         <div key={i} className="flex gap-4 items-start">
                           <div className="w-8 h-8 rounded-full bg-primary-100 flex items-center justify-center flex-shrink-0 mt-1">

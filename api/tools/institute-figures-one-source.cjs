@@ -26,7 +26,7 @@ const OLD = {
   'institute.programs': ['home.stats.programs', 'about.stats.programs', 'joinus.stats.programs'],
   'institute.experts': ['home.stats.experts'],
 };
-const TEXTS = ['about.heroSubtitle', 'about.storyParagraph1', 'about.storyParagraph2', 'home.heroSubtitle', 'joinus.heroSubtitle', 'courses.subtitle'];
+const TEXTS = ['about.heroSubtitle', 'about.storyParagraph1', 'about.storyParagraph2', 'home.heroSubtitle', 'home.feature4.desc', 'joinus.heroSubtitle', 'courses.subtitle'];
 
 function figureNumber(value) {
   const text = String(value ?? '').replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[,،\s+]/g, '');
@@ -56,9 +56,11 @@ function plan(content) {
     const before = String(content[key] || '');
     if (!before) continue;
     let after = before;
-    if (graduates > 0) {
-      const spellings = [graduates.toLocaleString('en-US'), String(graduates), `${graduates / 1000} ألف`, `${graduates / 1000}K`];
-      for (const spelling of spellings) after = after.split(spelling).join('{الخريجين}');
+    // Every number the texts were ever written with: the figure of today and the ones the old keys still say (9 Dec 2026: «35 ألف» stayed in two texts).
+    for (const figure of new Set([graduates, ...OLD['institute.graduates'].map(old => figureNumber(content[old]))].filter(value => value >= 1000))) {
+      const thousands = figure / 1000;
+      const spellings = [figure.toLocaleString('en-US'), String(figure), `${thousands} ألف`, `${thousands}ألف`, `${thousands} الف`, `${thousands}الف`, `${thousands}K`];
+      for (const spelling of spellings) after = after.replace(new RegExp(`(?<![0-9,])[+]?${spelling}[+]?(?![0-9])`, 'g'), '{الخريجين}');
     }
     after = after.replace(/(منذ|في)\s+(عام\s+)?(19|20)\d\d/g, (_whole, word, year) => `${word} ${year || ''}{سنة_التأسيس}`);
     if (years > 0) after = after.replace(new RegExp(`\\b${years}\\s+(عام|سنة|سنين|سنوات)`, 'g'), (_w, unit) => `{السنين} ${unit}`);

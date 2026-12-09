@@ -1,3 +1,4 @@
+import { fillFigures, instituteFigures } from '../../../shared/instituteFigures';
 import React, { Suspense, useState } from 'react';
 import { Award, BookOpen, MessageCircle, Play, Users } from 'lucide-react';
 // The player is fetched only when somebody presses play.
@@ -19,7 +20,7 @@ const WhyChooseSection: React.FC<{ content: Content }> = ({ content }) => {
     { icon: Award, title: content['home.feature1.title'] || 'اعتماد مهني حقيقي', desc: content['home.feature1.desc'] || 'جميع برامجنا معتمدة مهنياً وتحمل شهادات تستحق وزناً حقيقياً في سوق العمل.' },
     { icon: BookOpen, title: content['home.feature2.title'] || 'تدريب تطبيقي مكثف', desc: content['home.feature2.desc'] || '70% من البرنامج تدريب عملي مع نماذج حالات حقيقية وجلسات إشراف مباشر.' },
     { icon: MessageCircle, title: content['home.feature3.title'] || 'محتوى لمدى الحياة', desc: content['home.feature3.desc'] || 'بعد الاشتراك تحتفظ بوصول كامل لجميع المحاضرات والمراجع مدى الحياة بدون رسوم إضافية.' },
-    { icon: Users, title: content['home.feature4.title'] || 'مجتمع متخصصين', desc: content['home.feature4.desc'] || 'انضم لأكثر من 12ألف متخصص من جميع أنحاء الوطن العربي وتبادل الخبرات.' },
+    { icon: Users, title: content['home.feature4.title'] || 'مجتمع متخصصين', desc: fillFigures(content['home.feature4.desc'] || 'انضم لأكثر من {الخريجين} متخصص من جميع أنحاء الوطن العربي وتبادل الخبرات.', instituteFigures(content)) },
   ];
 
   return (
