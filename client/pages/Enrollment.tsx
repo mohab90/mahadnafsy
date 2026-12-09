@@ -211,7 +211,10 @@ const Enrollment: React.FC = () => {
           title: item.title,
         })),
         preferredPaymentType: payType,
-        notes: `طلب تسجيل: ${chosenCourses.map(item => item.title).join('، ')}. طريقة السداد المفضلة: ${payType === 'cash' ? 'كامل' : 'تقسيط'}.`,
+        // The desk records the money knowing what the visitor was shown, and in which currency (9 Dec 2026 report, items 46 and 47).
+        quotedTotal: totalFinal,
+        quotedCurrency: currency,
+        notes: `طلب تسجيل: ${chosenCourses.map(item => item.title).join('، ')}. طريقة السداد المفضلة: ${payType === 'cash' ? 'كامل' : 'تقسيط'}. السعر اللي ظهر له: ${totalFinal} ${currency}.`,
       });
       trackLead({ source: 'صفحة التسجيل في البرامج', contentName: chosenCourses.map(item => item.title).join('، ') });
 

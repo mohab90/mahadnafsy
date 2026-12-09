@@ -56,6 +56,12 @@ function scopedTenantId(req) {
 // spread into the lead's crm_json, so an anonymous visitor who knew a client's
 // number could write «stage: paid», «isPaid: true» or a new assignee onto them.
 const text = (value, max) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, max) : '');
+// The pounds a new lead was shown on /enroll (9 Dec 2026 report, item 47: the amount was empty). Pounds only — the column has no currency and the
+// forecasts add it up as pounds; only when the lead is created, so a public form never rewrites what the desk typed.
+function quotedPounds(body) {
+  const total = Number(body?.quotedTotal);
+  return String(body?.quotedCurrency || '') === 'EGP' && total > 0 && total <= 1_000_000 ? Math.round(total * 100) / 100 : null;
+}
 function publicCrmFields(item) {
   const ids = (list) => (Array.isArray(list) ? list.filter(v => typeof v === 'string' && v.length <= 80).slice(0, 10) : []);
   const out = {};
@@ -184,8 +190,8 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
       `INSERT INTO leads
          (id, tenant_id, client_code, name, email, phone, source, status, notes, branch, branch_id,
           assigned_sales_id, assigned_sales_name, crm_json, utm_source, utm_medium, utm_campaign, utm_content, utm_term,
-          fbclid, gclid, hidden, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,NOW())
+          fbclid, gclid, deal_value, hidden, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,NOW())
        ON DUPLICATE KEY UPDATE
          -- A public form submitted again by the same number adds to the lead; it
          -- never renames it or replaces the email the desk has (anyone can type
@@ -207,7 +213,7 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
       [id, tenantId, code, name, email, storedPhone(phone, branchVal), source || 'تسجيل اهتمام',
        'new', existing ? [`[نموذج الموقع] ${name}${email ? ` · ${email}` : ''}`, notes].filter(Boolean).join(' — ').slice(0, 1000) : notes,
        branchVal, branchIdForBranch(branchVal), salesId, salesName, JSON.stringify(crmPayload),
-       ...attributionValues(attributionFromRequest(req))]
+       ...attributionValues(attributionFromRequest(req)), quotedPounds(req.body)]
     );
     await logLeadEvent(id, existing ? 'updated' : 'created', existing ? 'Public registration refreshed' : 'Public registration captured', { source: source || 'registration', assignedSalesId: salesId }, tenantId, conn);
     await conn.commit();
