@@ -317,6 +317,8 @@ function createHttpApp({ pool, brandAssetRoot }) {
     res.on('finish', () => {
       const meta = { reqId: req.reqId, method: req.method, path: req.path, status: res.statusCode, ms: Date.now() - started };
       if (reason && res.statusCode >= 400) meta.reason = reason;
+      // A refusal says which role asked, so a screen that asks for what its user may not have can be found (9 Dec 2026: 88 refusals, no way to tell whose).
+      if (res.statusCode === 403 && req.staffRecord?.role) meta.role = String(req.staffRecord.role).slice(0, 40);
       if (res.statusCode >= 500) {
         logger.error('http', meta);
         try { errorMonitor.recordError(meta); } catch { /* optional monitor */ }
