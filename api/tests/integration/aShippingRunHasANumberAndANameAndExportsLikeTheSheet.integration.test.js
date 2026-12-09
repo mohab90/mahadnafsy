@@ -65,3 +65,10 @@ test('the export is the attached sheet: its columns, one line per thing, a clien
   const firstOfB = codes.indexOf('C500002');
   assert.ok(firstOfB === 0 || firstOfB === 2, `each client's lines are together: ${codes}`);
 });
+
+test('runs made in the same moment take different numbers (10 Dec 2026)', { skip }, async () => {
+  const made = await Promise.all([1, 2, 3, 4].map(() => app.call('POST', '/api/admin/shipment-batches', { session: admin, body: { day: today(), company: 'بوسطة' } })));
+  for (const res of made) assert.equal(res.status, 201, res.text);
+  const numbers = made.map(res => res.body.number);
+  assert.equal(new Set(numbers).size, 4, `numbers: ${numbers}`);
+});

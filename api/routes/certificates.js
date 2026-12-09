@@ -325,12 +325,23 @@ router.post('/api/admin/shipment-batches', requireAuth, requireAdminOrStaff, req
     const fields = batchFields(req.body, dateOnlyInTimeZone());
     if (fields.error) return res.status(400).json(fields);
     const id = require('crypto').randomUUID();
-    // The run's number: the next one of the institute (1, 2, 3…).
-    const [[last]] = await pool.query('SELECT COALESCE(MAX(batch_no), 0) AS n FROM shipment_batches WHERE tenant_id=?', [req.tenantId]);
-    await pool.query('INSERT INTO shipment_batches (id, tenant_id, shipped_on, company, name, batch_no, note, created_by) VALUES (?,?,?,?,?,?,?,?)',
-      [id, req.tenantId, fields.day, fields.company, fields.name, Number(last.n) + 1, fields.note, actorName(req)]);
+    // The run's number: the next one of the institute (1, 2, 3…), taken in the insert itself. Two runs made in the same moment read the same
+    // largest number; uq_shipment_batches_no (migration 482) refuses the second, which takes the next one.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await pool.query(
+          `INSERT INTO shipment_batches (id, tenant_id, shipped_on, company, name, batch_no, note, created_by)
+           SELECT ?,?,?,?,?, COALESCE(MAX(batch_no), 0) + 1, ?,? FROM shipment_batches WHERE tenant_id=?`,
+          [id, req.tenantId, fields.day, fields.company, fields.name, fields.note, actorName(req), req.tenantId]);
+        break;
+      } catch (e) {
+        // Two inserts reading the same largest number may also lock each other out (a deadlock): the one refused goes again.
+        if (!['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK'].includes(e.code) || attempt >= 5) throw e;
+      }
+    }
+    const [[made]] = await pool.query('SELECT batch_no FROM shipment_batches WHERE id=? AND tenant_id=?', [id, req.tenantId]);
     const added = await putInBatch(pool, req.tenantId, id, req.body?.items);
-    res.status(201).json({ id, number: Number(last.n) + 1, added });
+    res.status(201).json({ id, number: Number(made.batch_no), added });
   } catch (e) { logger.error('[shipment-batches:create]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 

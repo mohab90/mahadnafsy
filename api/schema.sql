@@ -7228,6 +7228,7 @@ CREATE TABLE shipment_batches (
   created_by VARCHAR(160) NULL DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
+  UNIQUE KEY uq_shipment_batches_no (tenant_id, batch_no),
   KEY idx_shipment_batches_day (tenant_id, shipped_on)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
