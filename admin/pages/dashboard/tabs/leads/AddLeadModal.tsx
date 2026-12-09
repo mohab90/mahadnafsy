@@ -50,6 +50,8 @@ export function AddLeadModal({ courses, bundles, salesReps, sources, branches, o
     if (!draft.name.trim()) return setErr('الاسم مطلوب');
     if (!draft.phone.trim()) return setErr('رقم الهاتف مطلوب');
     if (!draft.branch) return setErr('الفرع مطلوب — اختر الفرع أولاً');
+    // 9 Dec 2026 (the plan the owner approved): a lead a person adds names the course it asked about, so the sales figures have no «غير محدد».
+    if ((courses.length > 0 || bundles.length > 0) && !selectedCourses.length) return setErr('اختار الكورس أو المسار اللي العميل مهتم بيه');
     if (!overrideDup) {
       // Asked of the server (the number's indexed spellings, in the caller's scope): the check looked through the
       // leads the browser held — the newest 500, and none at all once the screen stopped loading them — so an older
@@ -190,7 +192,7 @@ export function AddLeadModal({ courses, bundles, salesReps, sources, branches, o
           {/* Interested courses + bundles — scrollable checkbox list */}
           {(courses.length > 0 || bundles.length > 0) && (
             <div>
-              <label className="text-xs font-bold text-gray-600 mb-1 block">الكورسات والمسارات المهتم بها</label>
+              <label className="text-xs font-bold text-gray-600 mb-1 block">الكورسات والمسارات المهتم بها <span className="text-red-500">*</span></label>
               <div className="border border-gray-200 rounded-xl overflow-hidden max-h-48 overflow-y-auto">
                 {courses.length > 0 && (
                   <>
