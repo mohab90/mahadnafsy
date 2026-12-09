@@ -303,6 +303,18 @@ function extractStaticSeo(sources) {
   return found;
 }
 
+// The owner's own title and description for a fixed page (client/lib/pageSeoOverrides.ts holds the same list).
+const PAGE_SEO_IDS = Object.freeze({
+  '/': 'home', '/courses': 'courses', '/bundles': 'bundles', '/consultations': 'consultations', '/instructors': 'instructors', '/about': 'about',
+  '/contact': 'contact', '/faq': 'faq', '/certificate': 'certificate', '/community': 'community', '/community/events': 'community_events',
+  '/institute-gallery': 'institute_gallery', '/join': 'join', '/join-us': 'join_us',
+});
+function writtenSeo(content, loc) {
+  const id = PAGE_SEO_IDS[loc];
+  const read = field => (id ? String((content || {})[`seo.${id}.${field}`] || '').trim() : '');
+  return { title: read('title'), description: read('description') };
+}
+
 const trim = (value, max) => {
   const text = String(value || '').trim();
   return text.length <= max ? text : `${text.slice(0, max - 1).trim()}…`;
@@ -493,4 +505,6 @@ module.exports = {
   bodyHtml,
   withHome,
   withoutHome,
+  writtenSeo,
+  PAGE_SEO_IDS,
 };

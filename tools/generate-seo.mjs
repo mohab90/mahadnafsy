@@ -34,7 +34,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const {
   STATIC_PAGES, NOINDEX_PAGES, SECTION_SEO, render, summarise, coursePage, bundlePage, instructorPage, absoluteImage, sitemapXml, extractStaticSeo,
-  bodyHtml, withHome, withoutHome, itemListJsonLd, faqJsonLd, robotsTxt, plainText,
+  bodyHtml, withHome, withoutHome, writtenSeo, esc, itemListJsonLd, faqJsonLd, robotsTxt, plainText,
 } = require('../api/lib/seoPages.js');
 
 const arg = (name, fallback) => {
@@ -116,10 +116,11 @@ function writePage(relUrl, html) {
   // The events' folders make /community/events a directory, which nginx
   // answered with a redirect to /community/events/ and then 403 — the list
   // itself needs a page there too.
+  const eventContent = await getJson('/api/content').catch(() => ({}));
   writePage('/community/events', render(shell, {
     url: `${SITE}/community/events`,
-    title: 'الفعاليات والندوات | معهد الدراسات النفسية',
-    description: 'فعاليات وندوات معهد الدراسات النفسية — سجّل اهتمامك وتابع الجديد.',
+    title: writtenSeo(eventContent, '/community/events').title || 'الفعاليات والندوات | معهد الدراسات النفسية',
+    description: writtenSeo(eventContent, '/community/events').description || 'فعاليات وندوات معهد الدراسات النفسية — سجّل اهتمامك وتابع الجديد.',
   }));
   for (const ev of Array.isArray(events) ? events : []) {
     const slug = ev.slug || ev.id;
@@ -142,6 +143,11 @@ function writePage(relUrl, html) {
   const sections = extractStaticSeo(seoSources);
   for (const [loc, own] of Object.entries(SECTION_SEO)) sections[loc] = { ...own, ...sections[loc], description: sections[loc]?.description || own.description };
   const faqs = await getJson('/api/faq').catch(() => []);
+  const siteContent = await getJson('/api/content').catch(() => ({}));
+  for (const [loc, own] of Object.entries(sections)) {
+    const written = writtenSeo(siteContent, loc);
+    sections[loc] = { title: written.title || own.title, description: written.description || own.description };
+  }
   // The listing pages are the site's table of contents: their body is the links a crawler follows to the products.
   const listings = {
     '/courses': courses.map(c => [`/c/${c.slug || c.id}`, c.title]),
@@ -150,7 +156,12 @@ function writePage(relUrl, html) {
   };
   const LISTING_TITLES = { '/courses': 'الدبلومات والكورسات المتاحة', '/bundles': 'المسارات المتاحة', '/instructors': 'المحاضرون والخبراء' };
   // The home page had no heading and no text of its own until the app ran (9 Dec 2026 report, item 2).
-  writeFileSync(shellPath, withHome(shell, bodyHtml({
+  // Its title and description are the shell's unless the owner wrote others.
+  const home = writtenSeo(siteContent, '/');
+  let homeShell = shell;
+  if (home.title) homeShell = homeShell.replace(/<title>[^<]*<[/]title>/, () => `<title>${esc(home.title)}</title>`).replace(/(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*/g, (m, tag) => tag + esc(home.title));
+  if (home.description) homeShell = homeShell.replace(/(<meta (?:name="description"|property="og:description"|name="twitter:description") content=")[^"]*/g, (m, tag) => tag + esc(home.description));
+  writeFileSync(shellPath, withHome(homeShell, bodyHtml({
     heading: 'معهد الدراسات النفسية — دبلومات وكورسات الصحة النفسية أونلاين',
     intro: 'دبلومات وكورسات في الصحة النفسية والعلاج النفسي والإرشاد الأسري وتربية الأطفال والتخاطب، مع محاضرين متخصصين وشهادات يمكن التحقق منها.',
     linksTitle: 'ابدأ من هنا',

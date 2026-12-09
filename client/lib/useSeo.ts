@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { usePageSeoOverride } from './pageSeoOverrides';
 
 /**
  * The page's own title, canonical and share card.
@@ -67,7 +68,10 @@ function dropStaleStructuredData(path: string) {
  */
 const withoutTrailingSlash = (pathname: string) => (pathname.length > 1 ? pathname.replace(/\/+$/, '') || '/' : pathname);
 
-export function useSeo({ title, description, path, image, type = 'website', noindex = false }: SeoInput): void {
+export function useSeo({ title: ownTitle, description: ownDescription, path, image, type = 'website', noindex = false }: SeoInput): void {
+  const written = usePageSeoOverride(path ?? (typeof window === 'undefined' ? '' : window.location.pathname));
+  const title = written.title || ownTitle;
+  const description = written.description || ownDescription;
   useEffect(() => {
     if (!title) return;
     const pagePath = withoutTrailingSlash(path ?? window.location.pathname);
