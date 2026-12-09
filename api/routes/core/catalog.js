@@ -695,6 +695,8 @@ router.post('/api/admin/consultations', requireAuth, requireAdminOrStaff, requir
     }
     await conn.commit();
     transactionStarted = false;
+    // The booking's new lead, for the ads (lib/metaCapi.js trackSystemLead).
+    if (leadId) void require('../../lib/metaCapi').trackSystemLead({ tenantId: req.tenantId, leadId, name: clientName, email: clientEmail, phone: clientPhone, channel: 'staff', contentName: 'consultation' });
     res.json({ ok: true, id, leadId });
   } catch (e) {
     if (transactionStarted) await conn.rollback().catch(() => {});

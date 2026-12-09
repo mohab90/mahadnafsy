@@ -201,6 +201,7 @@ function buildCustomerTools(ctx, { db = pool, today = cairoToday() } = {}) {
           } catch (error) { await conn.rollback().catch(() => {}); throw error; } finally { conn.release(); }
         } else if (phone && isRealPhone(phone)) {
           const lead = await capturePublicLead({ tenantId, name, phone: normalizePhone(phone) || phone, branch: ctx.branch || 'ONLINE_EGYPT', source: 'ai_assistant', notes: `المساعد الذكي (${topic === 'sales' ? 'استفسار' : 'مشكلة'}): ${summary}` });
+          if (lead.created) void require('./metaCapi').trackSystemLead({ tenantId, leadId: lead.id, name, phone, channel: 'assistant' });
           result = { done: true, kind: 'lead', leadId: lead.id || null, note: 'فريق المؤسسة هيتواصل على الرقم ده' };
         } else {
           return { done: false, needsPhone: true, whatsapp, note: 'اطلب من العميل رقم موبايله (واتساب) عشان نحوّله، أو ادّيه رقم الواتساب' };

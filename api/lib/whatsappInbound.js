@@ -192,6 +192,7 @@ async function createLeadFromInbound({ tenantId, from, text, profileName = null 
     );
     if (!result.affectedRows) return null;
     logger.info('[wa-inbound] created a lead from an unrecognised number');
+    void require('./metaCapi').trackSystemLead({ tenantId, leadId: id, name: profileName, phone: storedPhone, channel: 'whatsapp' });
     return { kind: 'lead', id, name, staff_id: rep?.id || null, isNew: true };
   } catch (error) {
     // A racing message from the same number can lose the phone-uniqueness race.

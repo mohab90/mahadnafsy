@@ -386,6 +386,8 @@ async function syncAllConfiguredSheets(tenantId = DEFAULT_TENANT, options = {}) 
                 ad?.platform || null, ad?.campaign ? 'paid' : null, ad?.campaign || null, ad?.adName || null, ad?.adset || null, ad?.leadId || null, ad?.formId || null, ad?.formName || null]
             );
             if (!insertResult.affectedRows) { report.skipped++; continue; }
+            // A row of Meta's own lead form is Meta's lead already; any other sheet's row is told to the pixel (lib/metaCapi.js trackSystemLead).
+            if (!ad?.leadId) void require('./metaCapi').trackSystemLead({ tenantId, leadId, name, email, phone: normPhone || phone, channel: 'sheet', contentName: sheet.name || null });
             const added = { id: leadId, status: 'new', assigned_sales_id: salesId, hidden: 0 };
             if (normPhone) byPhone.set(normPhone, added); else byName.set(name.toLowerCase(), added);
             // A timeline entry only when a person wrote something. The branch and

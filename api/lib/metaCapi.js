@@ -323,6 +323,24 @@ function trackLead(req, { name, email, phone, contentName, leadId } = {}) {
   }));
 }
 
+/**
+ * A lead the system registered with no web form behind it: a WhatsApp or Messenger first message, a member of staff typing one in, a sheet, the site's
+ * assistant, a sign-up (9 Dec 2026, the owner: «لما العميل يعمل تسجيل ليد من اي مكان في السيستم البيكسل يقرا»). The forms of the site already send theirs with
+ * the browser's id (trackLead above), so they do not come here; a lead Meta's own lead form made is Meta's already and is not sent back. The event's id is the
+ * lead's own, so a lead told twice is counted once. Never throws, never awaited.
+ */
+const LEAD_ACTION_SOURCE = Object.freeze({ whatsapp: 'chat', messenger: 'chat', instagram: 'chat', assistant: 'chat', staff: 'other', sheet: 'other', signup: 'system_generated' });
+function trackSystemLead({ tenantId, leadId, name, email, phone, channel = 'staff', contentName } = {}) {
+  if (!leadId) return Promise.resolve({ sent: false, reason: 'no_lead' });
+  const event = buildEvent({
+    eventName: 'Lead', eventId: `lead-${leadId}`,
+    user: { name, email, phone, externalId: leadId },
+    custom: { lead_channel: channel, ...(contentName ? { content_name: String(contentName).slice(0, 200) } : {}) },
+  });
+  event.action_source = LEAD_ACTION_SOURCE[channel] || 'other';
+  return sendEvent(tenantId, event);
+}
+
 /** The id both the success page and this side give a purchase, so Meta keeps one. */
 const purchaseEventId = orderId => `purchase-${orderId}`;
 
@@ -377,5 +395,6 @@ module.exports = {
   trackLead,
   trackPaidOrder,
   trackPurchase,
+  trackSystemLead,
   _test: { loadConfig, sendEvent, normalizeEmail, normalizePhone, normalizeName, configCache },
 };

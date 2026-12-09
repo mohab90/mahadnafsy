@@ -91,6 +91,7 @@ async function ensureLeadForUser(conn, { tenantId, user, branch, attribution = n
       salesRep?.id || null, salesRep?.name || null, ...attributionValues(attribution),
     ],
   );
+  void require('./metaCapi').trackSystemLead({ tenantId, leadId, name: user?.name, email, phone, channel: 'signup' });
   return { created: true, leadId };
 }
 

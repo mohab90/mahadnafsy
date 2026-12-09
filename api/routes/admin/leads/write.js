@@ -457,6 +457,8 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
     const [[saved]] = await conn.query('SELECT updated_at FROM leads WHERE id=? AND tenant_id=?', [id, tenantId]);
     await conn.commit();
     for (const fire of postCommitNotifications) fire().catch(() => {});
+    // A lead typed in by staff is a lead for the ads too (lib/metaCapi.js trackSystemLead).
+    if (isNew) void require('../../../lib/metaCapi').trackSystemLead({ tenantId, leadId: id, name: safeName, email: safeEmail, phone: safePhone, channel: 'staff', contentName: safeSource || null });
     res.json({ ok: true, id, updatedAt: saved?.updated_at || null });
   } catch (e) {
     if (conn) await conn.rollback().catch(() => {});

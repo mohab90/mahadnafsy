@@ -325,6 +325,7 @@ async function createLeadFromMessenger({ tenantId, psid, text, platform = 'messe
     );
     if (!result.affectedRows) return null;
     logger.info('[messenger] created a lead from a first contact');
+    void require('./metaCapi').trackSystemLead({ tenantId, leadId: id, channel: platform === 'instagram' ? 'instagram' : 'messenger' });
     return { id, name, assigned_sales_id: rep?.id || null };
   } catch (error) {
     // uq_leads_tenant_psid: two messages arriving together race here, and the
