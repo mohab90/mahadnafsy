@@ -36,7 +36,7 @@ export function useBoxActions({ balances, load, setError, setInfo }: {
     await send(`e:${box.method}:${box.currency}`, 'balance', { method: box.method, currency: box.currency, amount, note });
   };
   const resetBox = async (box: Box) => {
-    if (!await confirmDialog(`تصفير خزنة «${box.method}»؟ الرصيد (${num(box.balance ?? 0)} ${unit(box.currency)}) هيرجع صفر ويبدأ العد من دلوقتي. الدفعات نفسها مش بتتمسح.`)) return;
+    if (!await confirmDialog(`تصفير خزنة «${box.method}»؟ الرصيد (${num(box.balance ?? 0)} ${unit(box.currency)}) هيرجع صفر ويبدأ العد من دلوقتي، وهيتسجل قيد في الدفاتر بالمبلغ ده (من «نقدية وبنوك» على «فروق تصفير الخزن»). الدفعات نفسها مش بتتمسح.`)) return;
     const note = await askNote();
     if (note === null) return;
     await send(`r:${box.method}:${box.currency}`, 'reset', { method: box.method, currency: box.currency, note });
@@ -59,7 +59,7 @@ export function useBoxActions({ balances, load, setError, setInfo }: {
     await send(`t:${currency}`, 'total', { currency, amount, note });
   };
   const resetAll = async (currency: string) => {
-    if (!await confirmDialog(`تصفير كل خزائن ${unit(currency)}؟ الرصيد العام (${num(balances?.totals[currency] ?? 0)}) هيرجع صفر ويبدأ العد من دلوقتي.`)) return;
+    if (!await confirmDialog(`تصفير كل خزائن ${unit(currency)}؟ الرصيد العام (${num(balances?.totals[currency] ?? 0)}) هيرجع صفر ويبدأ العد من دلوقتي، وهيتسجل قيد واحد في الدفاتر بالمبلغ ده.`)) return;
     // The word is typed, so a stray click cannot zero every box (16 Nov 2026 full test).
     const word = await promptDialog({ title: 'تأكيد تصفير كل الخزائن', message: 'اكتب كلمة «تصفير» عشان تتأكد إنك عايز تصفّر كل الخزائن.', placeholder: 'تصفير', confirmLabel: 'متابعة' });
     if (word === null) return;

@@ -56,6 +56,12 @@ function boxDb({ payments, expenses = [] }) {
         return [{ affectedRows: 1 }];
       }
       if (/^INSERT INTO box_balance_events/.test(text)) { state.events.push({ kind: params[4], before: params[5], after: params[6], method: params[2] }); return [{}]; }
+      // A reset is written to the books (9 Dec 2026): the period is open, the chart takes the accounts, and the entry and its lines are kept to be read.
+      if (/FROM accounting_periods/.test(text)) return [[]];
+      if (/^INSERT IGNORE INTO tenant_chart_of_accounts/.test(text)) return [{ affectedRows: 1 }];
+      if (/^SELECT code,is_active FROM tenant_chart_of_accounts/.test(text)) return [params.slice(1).map(code => ({ code, is_active: 1 }))];
+      if (/^INSERT INTO journal_entries/.test(text)) { (state.journal ||= []).push({ refType: params[4], lines: [] }); return [{}]; }
+      if (/^INSERT INTO journal_entry_lines/.test(text)) { state.journal.at(-1).lines.push({ code: params[2], debit: params[4], credit: params[5] }); return [{}]; }
       throw new Error(`unexpected: ${text}`);
     },
   };
@@ -89,7 +95,11 @@ test('«تصفير»: the box starts again from zero and only what comes in afte
   const db = boxDb({ payments });
   db.state.clock = 10;
   const result = await boxes.resetBox(db, { tenantId: 't1', method: 'خزنة الدقي - كاش', currency: 'EGP', note: 'سلّمنا الخزنة', actor: 'منى' });
-  assert.deepEqual(result, { before: 500, after: 0 });
+  assert.equal(result.before, 500);
+  assert.equal(result.after, 0);
+  // 9 Dec 2026, the owner: «تصفير الخزنة يعمل قيد في الدفاتر» — the 500 leaves «نقدية وبنوك» against «فروق تصفير الخزن».
+  assert.ok(result.journalId, 'the reset posts an entry');
+  assert.deepEqual(db.state.journal, [{ refType: 'box_reset', lines: [{ code: '3900', debit: 500, credit: 0 }, { code: '1100', debit: 0, credit: 500 }] }]);
   assert.equal(await balanceOf(db, 'خزنة الدقي - كاش'), 0);
   payments.push(spend('كاش', 120, 11));
   assert.equal(await balanceOf(db, 'خزنة الدقي - كاش'), 120, 'a payment after the reset counts, the earlier ones do not');

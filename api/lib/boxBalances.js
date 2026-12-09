@@ -234,11 +234,38 @@ async function assertBoxCovers(db, { tenantId, method, currency, amount, giveBac
   return held;
 }
 
+/** Writes one row of the boxes' history; resolves its id. */
 async function logEvent(db, { tenantId, method, currency, kind, before, after, note, actor }) {
+  const id = uuidv4();
   await db.query(
     `INSERT INTO box_balance_events (id, tenant_id, method, currency, kind, balance_before, balance_after, note, actor)
      VALUES (?,?,?,?,?,?,?,?,?)`,
-    [uuidv4(), tenantId, method, currency, kind, before, after, String(note || '').trim().slice(0, 500) || null, actor ? String(actor).slice(0, 255) : null]);
+    [id, tenantId, method, currency, kind, before, after, String(note || '').trim().slice(0, 500) || null, actor ? String(actor).slice(0, 255) : null]);
+  return id;
+}
+
+// «تصفير الخزنة يعمل قيد في الدفاتر» (9 Dec 2026, the owner): what was in the box leaves «نقدية وبنوك» (1100, where every box is in the books — lib/boxWithdrawals.js)
+// against «فروق تصفير الخزن» (3900, equity, which postJournalEntry adds to the chart on first use), so the books follow the boxes. A box that stood below zero is the same entry the other way.
+const CASH = { code: '1100', name: 'نقدية وبنوك' };
+const RESET_ACCOUNT = { code: '3900', name: 'فروق تصفير الخزن' };
+
+async function postResetEntry(db, { tenantId, refId, label, currency, amount, note, actor }) {
+  const finance = require('./finance');
+  const { dateOnlyInTimeZone } = require('./dates');
+  const egp = round2(await finance.toEgp(Math.abs(round2(amount)), currency, tenantId));
+  if (!egp) return null;
+  const out = amount > 0;
+  return finance.postJournalEntry('box_reset', refId, dateOnlyInTimeZone(), `تصفير ${label}${note ? ` — ${String(note).trim().slice(0, 200)}` : ''}`, [
+    { account_code: RESET_ACCOUNT.code, account_name: RESET_ACCOUNT.name, debit: out ? egp : 0, credit: out ? 0 : egp },
+    { account_code: CASH.code, account_name: CASH.name, debit: out ? 0 : egp, credit: out ? egp : 0 },
+  ], actor || 'system', db, tenantId);
+}
+
+/** A reset is a dated movement of money: refused, with the period's own message, when today's accounting period is closed. */
+async function assertResetWritable(db, tenantId) {
+  const { assertWritable } = require('./periodLock');
+  const { dateOnlyInTimeZone } = require('./dates');
+  await assertWritable(dateOnlyInTimeZone(), db, tenantId);
 }
 
 /**
@@ -416,11 +443,13 @@ async function resetBox(db, { tenantId, method, currency, note = '', actor = nul
   const cur = cleanCurrency(currency);
   const box = String(method || '').trim();
   if (!box) throw fail('اختار الخزنة', 'BOX_REQUIRED');
+  await assertResetWritable(db, tenantId);
   const balances = await currentBalances(db, { tenantId, lock: true });
   const before = balances.get(`${box}|${cur}`)?.balance ?? 0;
   await writeBox(db, { tenantId, method: box, currency: cur, opening: 0, baselineNow: true, actor });
-  await logEvent(db, { tenantId, method: box, currency: cur, kind: 'reset', before, after: 0, note, actor });
-  return { before, after: 0 };
+  const eventId = await logEvent(db, { tenantId, method: box, currency: cur, kind: 'reset', before, after: 0, note, actor });
+  const journalId = await postResetEntry(db, { tenantId, refId: eventId, label: `خزنة ${box === GENERAL ? 'التسوية العامة' : box}`, currency: cur, amount: before, note, actor });
+  return { before, after: 0, journalId };
 }
 
 /** «تعديل الرصيد»: the box is set to the amount counted. */
@@ -453,12 +482,14 @@ async function setTotalBalance(db, { tenantId, currency, amount, note = '', acto
 /** «تصفير الكل»: every box in the currency, and the general adjustment, start again from 0. */
 async function resetAll(db, { tenantId, currency, note = '', actor = null }) {
   const cur = cleanCurrency(currency);
+  await assertResetWritable(db, tenantId);
   const balances = await currentBalances(db, { tenantId, lock: true });
   const before = totalOf(balances, cur);
   const boxes = [...balances.keys()].filter(key => key.endsWith(`|${cur}`)).map(key => key.slice(0, -(cur.length + 1)));
   for (const box of boxes) await writeBox(db, { tenantId, method: box, currency: cur, opening: 0, baselineNow: true, actor });
-  await logEvent(db, { tenantId, method: '*', currency: cur, kind: 'reset_all', before, after: 0, note, actor });
-  return { before, after: 0, boxes: boxes.length };
+  const eventId = await logEvent(db, { tenantId, method: '*', currency: cur, kind: 'reset_all', before, after: 0, note, actor });
+  const journalId = await postResetEntry(db, { tenantId, refId: eventId, label: `كل الخزائن (${cur})`, currency: cur, amount: before, note, actor });
+  return { before, after: 0, boxes: boxes.length, journalId };
 }
 
 async function recentEvents(db, { tenantId, limit = 30 }) {

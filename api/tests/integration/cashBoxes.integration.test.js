@@ -111,6 +111,11 @@ test('setting a box to what was counted and resetting it start it again; later p
   const reset = await call('post', '/api/admin/finance/boxes/reset', { body: { method: 'فودافون كاش', currency: 'EGP', note: 'بداية جديدة' } });
   assert.equal(reset.statusCode, 200, JSON.stringify(reset.body));
   assert.equal(await balanceOf('فودافون كاش'), 0);
+  // 9 Dec 2026, the owner: the reset is an entry in the books — the 1040 leaves «نقدية وبنوك» against «فروق تصفير الخزن».
+  const [lines] = await pool.query(
+    `SELECT l.account_code, l.debit, l.credit FROM journal_entry_lines l JOIN journal_entries e ON e.id = l.entry_id
+      WHERE e.tenant_id=? AND e.id=? ORDER BY l.account_code`, [T, reset.body.journalId]);
+  assert.deepEqual(lines.map(line => [line.account_code, Number(line.debit), Number(line.credit)]), [['1100', 0, 1040], ['3900', 1040, 0]]);
   await payment('فودافون كاش', 25, { later: true });
   assert.equal(await balanceOf('فودافون كاش'), 25, 'only what comes in after counts');
   const audit = (await pool.query("SELECT action FROM financial_audit_log WHERE tenant_id=? AND entity_type='cash_box' ORDER BY created_at, id", [T]))[0].map(item => item.action);
