@@ -1047,8 +1047,8 @@ async function recordPayment(req, input = {}) {
       ]
     );
     incomeNo = await stampPaymentNumber(conn, { tenantId: paymentTenantId, paymentId: id, amount: paymentAmount });
-    // Paid above the item's price: the price is kept, so the extra shows as the client's credit.
-    if (paysForItem) await keepPriceWhenOverpaid(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId: bundleId ? null : courseId, bundleId, currency: paymentCurrency, paymentId: id, amount: paymentAmount, expected: resolvedExpected });
+    // Paid above the item's price: the price is kept, so the extra shows as the client's credit. Not on a correction: its original still counts until it is voided below.
+    if (paysForItem && !correction) await keepPriceWhenOverpaid(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId: bundleId ? null : courseId, bundleId, currency: paymentCurrency, paymentId: id, amount: paymentAmount, expected: resolvedExpected });
 
     // The pictures asked for with a certificate or a carnet (lib/googleDrive.js):
     // only their Drive LINKS are kept, on the client's file, and a later request
