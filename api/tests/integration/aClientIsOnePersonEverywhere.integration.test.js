@@ -151,3 +151,18 @@ test('the e-mail changed on the client is the e-mail of their orders, consultati
   await followClientIdentity(pool, { tenantId: T, subscriberId: S, before: { email: 'sara.new@example.test' } });
   assert.equal((await one("SELECT customer_email AS e FROM orders WHERE id='ord-one'")).e, 'sara.new@example.test');
 });
+
+test('an account the client row does not point at is renamed with it when it holds the old name, and only then (9 Dec 2026)', { skip }, async () => {
+  await pool.query("INSERT INTO subscribers (id, tenant_id, client_code, name, email, phone, is_active) VALUES ('sub-loose', ?, 'C990077', 'منى القديمة', 'loose@x.test', '1066611077', 1)", [T]);
+  await pool.query("INSERT INTO users (id, tenant_id, email, name, password_hash, role, is_active) VALUES ('u-loose', ?, 'loose@x.test', 'منى القديمة', 'x', 'user', 1)", [T]);
+  const rename = name => app.call('POST', '/api/admin/subscribers', { session: admin, body: { id: 'sub-loose', name, changedFields: ['name'] } });
+  const res = await rename('منى الجديدة');
+  assert.equal(res.status, 200, res.text);
+  assert.equal((await one("SELECT name FROM users WHERE id='u-loose'")).name, 'منى الجديدة');
+  // The rule alone (the save also links accounts, after which they always follow): one holding another name is left alone.
+  await new Promise(resolve => setTimeout(resolve, 300));
+  await pool.query("UPDATE subscribers SET firebase_uid=NULL, name='منى الأخيرة' WHERE id='sub-loose'");
+  await pool.query("UPDATE users SET name='اسم تاني' WHERE id='u-loose'");
+  await require('../../lib/clientIdentityCopies').followClientIdentity(pool, { tenantId: T, subscriberId: 'sub-loose', before: { name: 'منى الجديدة' } });
+  assert.equal((await one("SELECT name FROM users WHERE id='u-loose'")).name, 'اسم تاني');
+});

@@ -56,7 +56,15 @@ async function followClientIdentity(db, { tenantId, subscriberId, before = {} })
     await db.query('UPDATE subscribers SET name_ar=?, updated_at=updated_at WHERE id=? AND tenant_id=? AND name_ar=?', [client.name, client.id, tenantId, before.name]);
     await db.query('UPDATE certificate_requests SET name_ar=? WHERE tenant_id=? AND subscriber_id=? AND name_ar=?', [client.name, tenantId, client.id, before.name]);
   }
-  if (!client.firebase_uid) return;
+  if (!client.firebase_uid) {
+    // An account the row does not point at is still the one the site opens for them, found by the e-mail (lib/subscriberLookup): its greeting kept the
+    // old name (9 Dec 2026 report, item 35). Only where it holds exactly the old one — a family shares an address.
+    const address = String(before.email || client.email || '').trim();
+    if (nameChanged && present(before.name) && address) {
+      await db.query("UPDATE users SET name=? WHERE tenant_id=? AND email=? AND name=? AND role IN ('user','client','student','customer')", [client.name, tenantId, address, before.name]);
+    }
+    return;
+  }
   // The site account, when it is a customer's (an employee who is also a client keeps the name of their staff record).
   if (nameChanged) await db.query("UPDATE users SET name=? WHERE id=? AND tenant_id=? AND role IN ('user','client','student','customer')", [client.name, client.firebase_uid, tenantId]);
   if (phoneChanged && present(client.phone) && present(before.phone)) {
