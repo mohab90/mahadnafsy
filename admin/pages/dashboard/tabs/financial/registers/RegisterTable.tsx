@@ -24,7 +24,10 @@ function printRegisterReceipt(row: RegisterRow) {
 }
 
 /** «تعديل» / «مسح» of a row, when the person looking may (6 Dec 2026, the owner: «العمليات في الصفحه دي ... اقدر اعملها حذف او تعديل لكل عمليه»). */
-export type RegisterCorrector = { canEdit: (row: RegisterRow) => boolean; canVoid: (row: RegisterRow) => boolean; open: (row: RegisterRow, mode: 'edit' | 'void') => void };
+export type RegisterCorrector = {
+  canEdit: (row: RegisterRow) => boolean; canVoid: (row: RegisterRow) => boolean; open: (row: RegisterRow, mode: 'edit' | 'void') => void;
+  canRestoreClient?: boolean; restoreClient?: (row: RegisterRow) => void;
+};
 type Props = { data: Register | null; error: string; loading: boolean; page: number; onPage: (page: number) => void; corrector?: RegisterCorrector };
 
 export function RegisterTable({ data, error, loading, page, onPage, corrector }: Props) {
@@ -57,7 +60,9 @@ export function RegisterTable({ data, error, loading, page, onPage, corrector }:
                 <td className="px-3 py-2.5 text-xs text-gray-500 whitespace-nowrap">{cairoDay(row.date)}</td>
                 <td className="px-3 py-2.5">
                   {row.client.deleted
-                    ? <span className="text-gray-600" title="ملف العميل اتمسح — الدفعة باقية في الحسابات">{row.client.name || '—'} <span className="text-[10px] font-bold text-red-600">(ملف ممسوح)</span></span>
+                    ? <span className="text-gray-600" title="ملف العميل اتمسح — الدفعة باقية في الحسابات">{row.client.name || '—'} <span className="text-[10px] font-bold text-red-600">(ملف ممسوح)</span>{corrector?.canRestoreClient && corrector.restoreClient && (
+                        <button type="button" onClick={() => corrector.restoreClient?.(row)} className="block text-[10px] font-bold text-primary-700 hover:underline">رجّع الملف</button>
+                      )}</span>
                     : row.client.id
                     ? <button type="button" onClick={() => navigate(`/client/${row.client.code || row.client.id}`)} className="font-bold text-primary-700 hover:underline text-right">{row.client.name || '—'}</button>
                     : <span className="text-gray-500">—</span>}
