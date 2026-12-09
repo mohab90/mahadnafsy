@@ -14,6 +14,7 @@
 const { pool } = require('./db');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday } = require('./dates');
 const { CONVERTED_SQL } = require('./leadStatuses');
+const { leadsByRep, conversionOf } = require('./leadFunnel');
 const { FOLLOW_UP_OPEN } = require('./leadFollowUps');
 const { paymentEgpSql } = require('./paymentEgp');
 
@@ -61,8 +62,8 @@ async function buildPerformance(tenantId, { from, to, today = cairoToday() }) {
   const [[staff], [leads], [money], [monthly], [responses], [due], [contacts], [attendance], [targets], [branchLeads], [branchMoney]] = await Promise.all([
     pool.query(`SELECT s.id, s.name, s.role, COALESCE(b.label, s.branch_id) AS branch FROM staff s LEFT JOIN branches b ON b.id = s.branch_id AND b.tenant_id = s.tenant_id
                  WHERE s.tenant_id = ? AND s.is_active = 1 AND s.deleted_at IS NULL`, [tenantId]),
-    pool.query(`SELECT l.assigned_sales_id AS id, COUNT(*) AS received, SUM(l.status IN ${CONVERTED_SQL}) AS converted FROM leads l
-                 WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND l.hidden = 0 AND l.assigned_sales_id IS NOT NULL AND l.created_at >= ? AND l.created_at < ? GROUP BY 1`, [tenantId, start, end]),
+    // Leads received and converted per rep: the one query every per-person screen reads (lib/leadFunnel.js).
+    leadsByRep(pool, { tenantId, startUtc: start, endUtc: end }).then(byRep => [[...byRep].map(([id, figures]) => ({ id, ...figures }))]),
     pool.query(`SELECT p.staff_id AS id,
                        COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 0 THEN ${paymentEgpSql('p')} END), 0) AS revenue,
                        COALESCE(SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 1 THEN ${paymentEgpSql('p')} END), 0) AS collections,
@@ -107,11 +108,10 @@ async function buildPerformance(tenantId, { from, to, today = cairoToday() }) {
     const trend = m ? [num(m.m0), num(m.m1), num(m.m2)].map(Math.round) : [0, 0, 0];
     const monthToDate = m ? Math.round(num(m.m3)) : 0;
     const average = trend.reduce((sum, value) => sum + value, 0) / 3;
-    const received = num(lead?.received); const converted = num(lead?.converted);
     const revenue = Math.round(num(cash?.revenue)); const collections = Math.round(num(cash?.collections)); const other = Math.round(num(cash?.other));
     return {
       id: person.id, name: person.name, role: person.role, branch: person.branch,
-      leads: { received, converted, rate: received ? Math.round((converted / received) * 100) : 0 },
+      leads: conversionOf(lead?.received, lead?.converted),
       money: { revenue, collections, certificates: Math.round(num(cash?.certificates)), other, total: revenue + collections + other },
       responseMinutes: respBy.get(id) ? Math.round(num(respBy.get(id).minutes)) : null,
       followUps: { waiting: num(dueBy.get(id)?.n), contacts: num(contactBy.get(id)?.n) },
@@ -133,7 +133,7 @@ async function buildPerformance(tenantId, { from, to, today = cairoToday() }) {
     Object.assign(entry, { revenue: Math.round(num(row.revenue)), collections: Math.round(num(row.collections)), certificates: Math.round(num(row.certificates)), other: Math.round(num(row.other)) });
     branchMap.set(row.branch, entry);
   }
-  const branches = [...branchMap.values()].map(b => ({ ...b, rate: b.received ? Math.round((b.converted / b.received) * 100) : 0, total: b.revenue + b.collections + b.other }))
+  const branches = [...branchMap.values()].map(b => ({ ...b, rate: conversionOf(b.received, b.converted).rate, total: b.revenue + b.collections + b.other }))
     .sort((a, b) => b.total - a.total);
   return { from, to, today, employees, branches };
 }

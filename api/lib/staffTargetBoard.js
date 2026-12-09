@@ -16,7 +16,7 @@
 const { pool } = require('./db');
 const { cairoDayStartUtc, cairoToday } = require('./dates');
 const { repMoneySql } = require('./repRevenue');
-const { CONVERTED_SQL } = require('./leadStatuses');
+const { leadsByRep, conversionOf } = require('./leadFunnel');
 const { paymentEgpSql } = require('./paymentEgp');
 
 const num = value => Number(value) || 0;
@@ -46,10 +46,8 @@ async function monthFigures(tenantId, month, db = pool) {
               COUNT(DISTINCT IF(amount > 0 AND (course_id IS NOT NULL OR bundle_id IS NOT NULL), CONCAT(subscriber_id, '|', COALESCE(course_id, ''), '|', COALESCE(bundle_id, '')), NULL)) AS bookings
          FROM payments WHERE tenant_id = ? AND status = 'paid' AND deleted_at IS NULL AND date >= ? AND date < ? AND ${repMoneySql('payments')} GROUP BY staff_id`,
       [tenantId, b.startUtc, b.endUtc]),
-    db.query(
-      `SELECT assigned_sales_id AS id, COUNT(*) AS leads, SUM(status IN ${CONVERTED_SQL}) AS converted FROM leads
-        WHERE tenant_id = ? AND deleted_at IS NULL AND hidden = 0 AND assigned_sales_id IS NOT NULL AND created_at >= ? AND created_at < ? GROUP BY assigned_sales_id`,
-      [tenantId, b.startUtc, b.endUtc]),
+    // Leads received and converted per rep: the one query every per-person screen reads (lib/leadFunnel.js).
+    leadsByRep(db, { tenantId, startUtc: b.startUtc, endUtc: b.endUtc }).then(byRep => [[...byRep].map(([id, figures]) => ({ id, leads: figures.received, converted: figures.converted }))]),
     // The instalments that fell due in the month on a collection officer's clients, and how much of that is paid.
     db.query(
       `SELECT s.assigned_cs_id AS id, COALESCE(SUM(e.amount), 0) AS due, COALESCE(SUM(CASE WHEN e.paid = 1 THEN e.amount END), 0) AS collected
@@ -143,7 +141,7 @@ async function buildStaffTargetBoard(tenantId, { month = cairoToday().slice(0, 7
         target: Math.round(measure.target), actual: Math.round(measure.actual), pct, previous: Math.round(previous),
         trendPct: previous > 0 ? Math.round(((measure.actual - previous) / previous) * 100) : null,
         status: statusOf(pct, elapsed),
-        extras: { revenue: Math.round(num(f.revenue)), bookings: num(f.bookings), leads: num(f.leads), converted: num(f.converted), conversionRate: num(f.leads) ? Math.round((num(f.converted) / num(f.leads)) * 100) : null, due: Math.round(num(f.due)), collected: Math.round(num(f.collected)), resolved: num(f.resolved), csat: f.csat ?? null },
+        extras: { revenue: Math.round(num(f.revenue)), bookings: num(f.bookings), leads: num(f.leads), converted: num(f.converted), conversionRate: num(f.leads) ? conversionOf(f.leads, f.converted).rate : null, due: Math.round(num(f.due)), collected: Math.round(num(f.collected)), resolved: num(f.resolved), csat: f.csat ?? null },
         today: todayOf.get(s.id) || null,
         bonus: measure.target > 0 && measure.actual >= measure.target ? Math.round(num(s.monthly_bonus)) : 0,
       };
