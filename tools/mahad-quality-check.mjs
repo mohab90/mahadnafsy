@@ -442,11 +442,13 @@ console.log('\n20. schema.sql ↔ migrations drift guard');
 // all — `lectures`/`tickets`/`lecture_logs` are only ever ALTERed (stale names;
 // the real tables are course_lectures/support_tickets), and the *_archive pair
 // is CREATE TABLE ... LIKE, which the migration rebuilds from its parent.
-// Columns remain documentation-only drift: all but 3 come from post-baseline
-// migrations that still execute on a fresh build, and those 3 are stale
-// migration-007 declarations the live schema later renamed.
+// Columns too (10 Dec 2026): the 88 a fresh build makes were copied from the
+// built database into schema.sql, and a build from the new file came out the
+// same as one from the old. The 22 still listed exist in no database: they are
+// CREATE TABLE IF NOT EXISTS shapes (sales_targets, automation_log, …) that never
+// run because schema.sql already made the table another way.
 const SCHEMA_DRIFT_TABLE_BASELINE = 0;
-const SCHEMA_DRIFT_COLUMN_BASELINE = 79;
+const SCHEMA_DRIFT_COLUMN_BASELINE = 22;
 const schemaDrift = scanSchemaSourceDrift();
 if (schemaDrift.missingTables.length <= SCHEMA_DRIFT_TABLE_BASELINE
     && schemaDrift.missingColumnCount <= SCHEMA_DRIFT_COLUMN_BASELINE) {
