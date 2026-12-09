@@ -110,7 +110,7 @@ const Bundles: React.FC = () => {
                   <div className="relative flex flex-col bg-ink p-6 text-white sm:p-8">
                     {cover && (
                       <div className="mb-6 aspect-[16/10] overflow-hidden rounded-[20px] bg-white/5">
-                        <img loading="lazy" decoding="async" src={cdnImg(cover, 640)} srcSet={cdnSrcSet(cover, [400, 640, 800])} sizes="(min-width: 1024px) 420px, calc(100vw - 80px)" width={640} height={400} className="h-full w-full object-cover" alt="" />
+                        <img loading="lazy" decoding="async" src={cdnImg(cover, 640)} srcSet={cdnSrcSet(cover, [400, 640, 800])} sizes="(min-width: 1024px) 420px, calc(100vw - 80px)" width={640} height={400} className="h-full w-full object-cover" alt={bundle.title} />
                       </div>
                     )}
                     <div className="flex flex-wrap items-center justify-between gap-3">
