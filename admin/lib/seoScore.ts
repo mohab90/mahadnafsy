@@ -166,7 +166,7 @@ export function scoreSeo(input: SeoInput): SeoReport {
     snippet: {
       title: shownTitle,
       description: shownDescription,
-      path: `${isCourse ? '/course/' : '/bundle/'}${slug || '…'}`,
+      path: `${isCourse ? '/c/' : '/bundle/'}${slug || '…'}`,
     },
   };
 }

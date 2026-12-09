@@ -27,7 +27,7 @@ const SystemSettingsSidebar: React.FC<{ active: SectionKey; dirty: Set<SectionKe
                   <Icon size={13} className="flex-shrink-0"/>
                   <span className="flex-1 truncate">{sec.label}</span>
                   {isDirty && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0"/>}
-                  {sec.source === 'content' && !isActive && <span className="text-[9px] text-blue-400 font-normal hidden sm:block">live</span>}
+                  {sec.source === 'content' && !isActive && <span className="text-[9px] text-blue-400 font-normal hidden sm:block">مباشر</span>}
                 </button>
               );
             })}

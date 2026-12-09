@@ -1,4 +1,5 @@
 // The online manager's view of their clients' payments.
+import { confirmAccept } from './confirmAccept';
 import { plainNote } from '../../../../constants/branches';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 import { cairoDateOnly, cairoMonthOnly, cairoDay } from '../../../../../shared/cairoDate';
@@ -181,6 +182,7 @@ export function OrdersOnlineManagerView({ props, actions }: { props: OrdersTabPr
                                            </select>
                                          )}
                                          <button disabled={!storedMethod && !approveMethod[payId]} onClick={async()=>{
+                                           if (!await confirmAccept(p.clientName, payAmt, payCur)) return;
                                            try {
                                              await mysqlAdmin.updatePaymentStatus(payId, 'paid', undefined, approveMethod[payId] || undefined);
                                              await Promise.all([reloadSubscribers(), reloadOrders()]);

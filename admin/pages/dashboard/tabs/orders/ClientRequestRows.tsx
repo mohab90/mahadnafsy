@@ -7,6 +7,7 @@ import { BRANCH_LABELS_AR, normalizeBranch, plainNote } from '../../../../consta
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { askRejectionReason } from '../../../../lib/rejectionReason';
 import { LinkTransferDialog, type TransferLink } from './LinkTransferDialog';
+import { confirmAccept } from './confirmAccept';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
@@ -53,6 +54,7 @@ export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcce
   useEffect(() => { void load(); }, [load]);
 
   const approve = async (row: BookingRequest, link: TransferLink | null) => {
+    if (!link && !await confirmAccept(row.name, row.amount, row.currency)) return;
     setBusy(true);
     try {
       await mysqlAdmin.adminPost(`/admin/subscriber-requests/${encodeURIComponent(row.id)}/approve`, { transfer: link });
