@@ -105,7 +105,35 @@ async function listCustomerTimeline(tenantId, subscriberId, db = pool, { staff =
     [tenantId, subscriberId, subscriberId, tenantId, tenantId, subscriberId, tenantId, tenantId, subscriberId]
   ).catch(() => [[]]);
 
-  const all = [...rows, ...(Array.isArray(desk) ? desk : [])]
+  // What was shipped to the client and when it arrived (9 Dec 2026, the client's one file): every desk's parcel — an extra certificate, the institute's
+  // certificate, a carnet/book, or a row of the old shipping sheet — with the batch's company when it went in one (routes/certificates.js SHIPPING_SHEET_SQL).
+  const [parcels = []] = await db.query(
+    `SELECT t.kind, t.id, t.item, t.shipped_at, t.delivered_at, sb.company FROM (
+       SELECT 'request' AS kind, cr.id, 'شهادة إضافية' AS item, cr.shipped_at, cr.delivered_at FROM certificate_requests cr
+        WHERE cr.tenant_id=? AND cr.subscriber_id=? AND cr.shipped_at IS NOT NULL
+       UNION ALL
+       SELECT 'institute', cc.id, COALESCE(NULLIF(cc.item_title,''), 'شهادة المعهد'), cc.shipped_at, cc.delivered_at FROM course_completions cc
+        WHERE cc.tenant_id=? AND cc.subscriber_id=? AND cc.deleted_at IS NULL AND cc.shipped_at IS NOT NULL
+       UNION ALL
+       SELECT 'extra', p.id, COALESCE(et.item_label, p.item_title, 'توثيق إضافي'), et.shipped_at, et.delivered_at FROM extra_request_tracking et
+         JOIN payments p ON p.id=et.payment_id AND p.tenant_id=et.tenant_id AND p.deleted_at IS NULL
+        WHERE et.tenant_id=? AND p.subscriber_id=? AND et.shipped_at IS NOT NULL
+       UNION ALL
+       SELECT 'imported', i.id, COALESCE(i.item, 'شحنة'), i.shipped_at, i.delivered_at FROM imported_shipments i
+        WHERE i.tenant_id=? AND i.subscriber_id=? AND i.shipped_at IS NOT NULL
+     ) t
+     LEFT JOIN shipment_batch_items bi ON bi.tenant_id=? AND bi.kind=t.kind AND bi.item_id=t.id
+     LEFT JOIN shipment_batches sb ON sb.tenant_id=bi.tenant_id AND sb.id=bi.batch_id`,
+    [tenantId, subscriberId, tenantId, subscriberId, tenantId, subscriberId, tenantId, subscriberId, tenantId]
+  ).catch(() => [[]]);
+  const shipping = (Array.isArray(parcels) ? parcels : []).flatMap(p => [
+    { category: 'shipping', event_type: 'shipping_shipped', entity_id: `ship-${p.kind}-${p.id}`, occurred_at: p.shipped_at, title: p.item, status: 'SHIPPED',
+      amount: null, currency: null, actor: null, detail: JSON.stringify({ company: p.company || null }) },
+    ...(p.delivered_at ? [{ category: 'shipping', event_type: 'shipping_delivered', entity_id: `delivered-${p.kind}-${p.id}`, occurred_at: p.delivered_at,
+      title: p.item, status: 'DELIVERED', amount: null, currency: null, actor: null, detail: null }] : []),
+  ]);
+
+  const all = [...rows, ...(Array.isArray(desk) ? desk : []), ...shipping]
     .map(row => ({ ...row, event_type: row.category === 'contact' ? String(row.event_type).toLowerCase() : row.event_type, detail: parseDetail(row.detail) }))
     .sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at))
     .slice(0, 200);
