@@ -83,6 +83,7 @@ function writePage(relUrl, html) {
     const page = coursePage({
       ...c, slug, prices: prices[`course:${c.id}`], description: detail?.description || c.description,
       seo_title: detail?.seo_title, seo_description: detail?.seo_description, seo_keywords: detail?.seo_keywords,
+      detailsContent: detail?.detailsContent, courseModules: detail?.courseModules, modules: detail?.modules,
     }, SITE);
     const html = render(shell, page);
     writePage(page.path, html);

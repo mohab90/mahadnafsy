@@ -236,6 +236,10 @@ function bodyHtml({ heading, intro = '', facts = [], sections = [], links = [], 
   const shown = facts.filter(([, value]) => String(value || '').trim());
   if (shown.length) parts.push(`<ul>${shown.map(([label, value]) => `<li>${esc(label)}: ${esc(value)}</li>`).join('')}</ul>`);
   for (const [title, text] of sections) {
+    if (Array.isArray(text)) {
+      if (text.length) parts.push(`<section><h2>${esc(title)}</h2><ul>${text.map(item => `<li>${esc(item)}</li>`).join('')}</ul></section>`);
+      continue;
+    }
     if (!String(text || '').trim()) continue;
     parts.push(`<section><h2>${esc(title)}</h2><p>${esc(text)}</p></section>`);
   }
@@ -343,6 +347,30 @@ function courseDescription(course) {
   return `${title} — دورة أونلاين من ${SITE_NAME}${facts ? ` (${facts})` : ''}. سجّل الآن وابدأ التعلّم.`;
 }
 
+const parsed = value => {
+  if (typeof value !== 'string') return value;
+  try { return JSON.parse(value); } catch { return null; }
+};
+
+// What the course page shows once the app runs — what it gives, who it is for, the curriculum — written for a crawler too (9 Dec 2026 report,
+// item 22: about 200 words were served). The row from the database (…_json) and the public answer are both read.
+function courseSections(course) {
+  const details = parsed(course.detailsContent ?? course.details_content_json) || {};
+  const modules = parsed(course.courseModules ?? course.course_modules_json) || [];
+  const names = parsed(course.modules ?? course.modules_json) || [];
+  const lines = keys => keys.map(key => plainText(details[`courseDetails.pain.${key}`])).filter(Boolean);
+  const curriculum = (Array.isArray(modules) && modules.length ? modules : names).map(module => {
+    if (typeof module === 'string') return plainText(module);
+    const items = (Array.isArray(module?.items) ? module.items : []).map(plainText).filter(Boolean);
+    return [plainText(module?.title), items.join('، ')].filter(Boolean).join(': ');
+  }).filter(Boolean);
+  return [
+    ['ماذا ستتعلم', lines(['right1', 'right2', 'right3'])],
+    ['هذه الدبلومة لك إذا كنت', lines(['left1', 'left2', 'left3'])],
+    ['محتوى الدبلومة', curriculum],
+  ];
+}
+
 /** A course's page: its address, and what the shell is rendered with. */
 function coursePage(rawCourse, site) {
   // Titles are typed by hand and some end in a space: the heading, the data and the title all read the trimmed one.
@@ -360,7 +388,7 @@ function coursePage(rawCourse, site) {
       ['المستوى', course.level], ['عدد الساعات', Number(course.hours) > 0 ? Math.round(Number(course.hours)) : ''],
       ['المدة', course.duration], ['المحاضر', course.instructor],
     ],
-    sections: [['عن الدبلومة', trim(plainText(course.description), 1500)]],
+    sections: [['عن الدبلومة', trim(plainText(course.description), 1500)], ...courseSections(course)],
     links: [['/courses', 'كل الدبلومات'], ['/bundles', 'المسارات والباقات'], ['/faq', 'الأسئلة الشائعة'], ['/', SITE_NAME]],
   });
   return {

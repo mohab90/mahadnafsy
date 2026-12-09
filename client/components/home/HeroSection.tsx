@@ -4,7 +4,7 @@ import { ArrowLeft, Award, BadgeCheck, PlayCircle, Star } from 'lucide-react';
 import type { Therapist } from '../../types';
 import { cdnImg } from '../../lib/img';
 import Picture from '../Picture';
-import { useCountUp, useInView } from './Reveal';
+import { useCountUp } from './Reveal';
 import { heroText, type HeroVariantId } from '../../../shared/siteDesigns';
 import { instituteFigures } from '../../../shared/instituteFigures';
 
@@ -18,8 +18,9 @@ const HERO_GRADUATES = [
   { name: 'cert', alt: 'خريجة من المعهد تحمل شهاداتها' },
 ];
 
-const Stat: React.FC<{ value: string; label: string; run: boolean; star?: boolean }> = ({ value, label, run, star }) => {
-  const shown = useCountUp(value, run);
+const Stat: React.FC<{ value: string; label: string; star?: boolean }> = ({ value, label, star }) => {
+  // Counted when the page loads, not when it is scrolled to: a visitor who had not scrolled read «0» (9 Dec 2026 report, item 33).
+  const shown = useCountUp(value, true);
   return (
     <div className="px-3 py-5 text-center sm:px-5 sm:py-6">
       <div dir="ltr" className="flex items-center justify-center gap-1.5 text-[30px] font-black leading-none tabular-nums text-ink sm:text-[38px]">
@@ -213,7 +214,6 @@ const ArchVisual: React.FC<{ content: Content; main: string; mainAlt: string; si
  * shows a different one on each visit unless the panel fixes one.
  */
 const HeroSection: React.FC<{ content: Content; therapists: Therapist[]; hasVideo: boolean; onPlay: () => void; variant: HeroVariantId }> = ({ content, therapists, hasVideo, onPlay, variant }) => {
-  const [statsRef, statsSeen] = useInView<HTMLDivElement>('0px');
   const theme = THEMES[variant];
   const text = heroText(content, variant);
   const faces = therapists.filter(t => t.image).sort((a, b) => Number(!!b.showOnHome) - Number(!!a.showOnHome) || (a.sortOrder ?? 99) - (b.sortOrder ?? 99)).slice(0, 4);
@@ -288,8 +288,8 @@ const HeroSection: React.FC<{ content: Content; therapists: Therapist[]; hasVide
 
       {/* the figures, in one card sitting on the edge of the hero */}
       <div className="container relative z-10 mx-auto -mt-14 px-4 sm:-mt-16">
-        <div ref={statsRef} className="mx-auto grid max-w-5xl grid-cols-2 gap-px overflow-hidden rounded-[28px] bg-line shadow-[0_30px_60px_-30px_rgba(26,15,18,.3)] ring-1 ring-line sm:grid-cols-4 [&>*]:bg-white">
-          {stats.map(stat => <Stat key={stat.label} {...stat} run={statsSeen} />)}
+        <div className="mx-auto grid max-w-5xl grid-cols-2 gap-px overflow-hidden rounded-[28px] bg-line shadow-[0_30px_60px_-30px_rgba(26,15,18,.3)] ring-1 ring-line sm:grid-cols-4 [&>*]:bg-white">
+          {stats.map(stat => <Stat key={stat.label} {...stat} />)}
         </div>
       </div>
     </>

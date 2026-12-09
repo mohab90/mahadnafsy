@@ -63,7 +63,7 @@ async function loadShell() {
 const courses = tenantId => cached(`courses-seo:${tenantId}`, CATALOG_TTL_MS, async () => {
   const [rows] = await pool.query(
     `SELECT id, slug, course_code, title, seo_title, seo_description, seo_keywords, short_description, LEFT(description, 2000) AS description,
-            instructor, level, hours, duration, thumbnail, updated_at, created_at
+            instructor, level, hours, duration, thumbnail, updated_at, created_at, modules_json, course_modules_json, details_content_json
        FROM courses
       WHERE tenant_id=? AND is_published=1 AND deleted_at IS NULL
       ORDER BY sort_order ASC, created_at DESC LIMIT 1000`, [tenantId]);
