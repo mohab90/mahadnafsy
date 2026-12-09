@@ -28,7 +28,9 @@ type SheetRow = {
 type Sheet = { rows: SheetRow[]; total: number; parcels?: number; page: number; pages: number; counts: Record<string, number>; countsByKind?: Record<string, Record<string, number>> };
 // The desks' names for the split under the state (the certificates tab counts «شهادات خارجية» alone).
 const KIND_NAME: Record<string, string> = { request: 'شهادات خارجية', institute: 'شهادات المعهد', extra: 'كارنيهات وكتب', imported: 'من شيت الشحن القديم' };
-type Batch = { id: string; day: string; company: string; note: string; items: number };
+type Batch = { id: string; day: string; company: string; name: string; number: number | null; note: string; items: number };
+/** «دفعة 3 — شحنة أول الشهر — 2026-12-05 — أرامكس»: a run by its number, its name, its day and its company. */
+const batchLabel = (item: Batch) => [item.number ? `دفعة ${item.number}` : '', item.name, item.day, item.company].filter(Boolean).join(' — ');
 
 // The words every certificates desk uses (certRequestModel STATUS_META, the institute and extras desks): «في الشحن», «العميل استلم», «مرتجع».
 const STATE_LABEL: Record<string, string> = { shipped: 'في الشحن', delivered: 'العميل استلم', returned: 'مرتجع' };
@@ -88,12 +90,14 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [runDay, setRunDay] = useState(cairoDateOnly());
   const [runCompany, setRunCompany] = useState('');
+  const [runName, setRunName] = useState('');
   const [intoBatch, setIntoBatch] = useState('');
   // The run picked in the filter: its day and company can be put right (the old sheet's runs came without a company).
   const chosen = batches.find(item => item.id === batch) || null;
   const [editDay, setEditDay] = useState('');
   const [editCompany, setEditCompany] = useState('');
-  useEffect(() => { setEditDay(chosen?.day || ''); setEditCompany(chosen?.company || ''); }, [chosen?.id, chosen?.day, chosen?.company]);
+  const [editName, setEditName] = useState('');
+  useEffect(() => { setEditDay(chosen?.day || ''); setEditCompany(chosen?.company || ''); setEditName(chosen?.name || ''); }, [chosen?.id, chosen?.day, chosen?.company, chosen?.name]);
 
   useEffect(() => { const timer = setTimeout(() => setQ(search.trim()), 350); return () => clearTimeout(timer); }, [search]);
 
@@ -130,6 +134,13 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
     const rows = await whole();
     if (!rows.length) { notify('error', 'مفيش شحنات للتنزيل.'); return; }
     await exportToExcel(parcelsOf(rows).map(exportParcel), COLUMNS, { filename: `shipping-${cairoDateOnly()}`, title: 'الشحن' });
+  };
+  // «شيت الشحن» as the company's own file: one line per thing, each client's things together, the columns of the sheet the owner attached (the server builds it, lib/shipmentSheetRows.js).
+  const downloadSheet = async () => {
+    const answer = await mysqlAdmin.getShippingSheet(query({ all: '1', sheet: '1' })) as unknown as { columns: ExportColumn[]; lines: Record<string, unknown>[] };
+    if (!answer.lines?.length) { notify('error', 'مفيش شحنات للتنزيل.'); return; }
+    const name = chosen ? `shipping-batch-${chosen.number ?? ''}-${chosen.day}` : `shipping-sheet-${cairoDateOnly()}`;
+    await exportToExcel(answer.lines, answer.columns, { filename: name, title: chosen ? batchLabel(chosen) : 'شيت الشحن' });
   };
   const downloadCsv = async () => {
     const rows = await whole();
@@ -176,11 +187,11 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
     finally { setBusyId(''); }
   };
   const newRun = () => runAction(async () => {
-    const made = await mysqlAdmin.adminPost<{ added: number }>('/admin/shipment-batches', { day: runDay, company: runCompany.trim(), items: pickedItems() });
-    return `دفعة ${runDay} — ${runCompany.trim()}: ${made.added} شحنة`;
+    const made = await mysqlAdmin.adminPost<{ added: number; number: number }>('/admin/shipment-batches', { day: runDay, company: runCompany.trim(), name: runName.trim(), items: pickedItems() });
+    return `دفعة ${made.number} — ${runDay} — ${runCompany.trim()}: ${made.added} شحنة`;
   });
   const saveRun = () => runAction(async () => {
-    await mysqlAdmin.adminPatch(`/admin/shipment-batches/${encodeURIComponent(batch)}`, { day: editDay, company: editCompany.trim(), note: chosen?.note || '' });
+    await mysqlAdmin.adminPatch(`/admin/shipment-batches/${encodeURIComponent(batch)}`, { day: editDay, company: editCompany.trim(), name: editName.trim(), note: chosen?.note || '' });
     return 'الدفعة اتعدلت';
   });
   const addToRun = () => runAction(async () => {
@@ -200,6 +211,7 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 font-bold text-gray-900"><Truck size={16} className="text-cyan-600" /> الشحن</h3>
         <div className="flex gap-2">
+          <button type="button" data-testid="shipping-sheet-export" onClick={() => void downloadSheet()} className="flex items-center gap-1 rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs font-bold text-cyan-800 hover:bg-cyan-100"><Download size={12} /> شيت الشحن (بشكل الملف)</button>
           <button type="button" onClick={() => void downloadExcel()} className="flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"><Download size={12} /> Excel</button>
           <button type="button" onClick={() => void downloadCsv()} className="flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-bold text-gray-700 hover:bg-gray-50"><Download size={12} /> CSV</button>
         </div>
@@ -222,7 +234,7 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
         <select aria-label="الدفعة" className={select} value={batch} onChange={event => setBatch(event.target.value)}>
           <option value="">كل الدفعات</option>
           <option value="none">مش في دفعة</option>
-          {batches.map(item => <option key={item.id} value={item.id}>{item.day} — {item.company} ({item.items})</option>)}
+          {batches.map(item => <option key={item.id} value={item.id}>{batchLabel(item)} ({item.items})</option>)}
         </select>
         <select aria-label="شركة الشحن" className={select} value={company} onChange={event => setCompany(event.target.value)}>
           <option value="">كل شركات الشحن</option>
@@ -247,7 +259,8 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
       )}
       {chosen && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 p-2 text-xs" data-testid="shipping-run-edit">
-          <span className="font-bold text-gray-700">الدفعة ({chosen.items} شحنة):</span>
+          <span className="font-bold text-gray-700">{chosen.number ? `دفعة ${chosen.number}` : 'الدفعة'} ({chosen.items} شحنة):</span>
+          <input placeholder="اسم الدفعة (اختياري)" aria-label="اسم الدفعة" className={`${select} w-36`} value={editName} onChange={event => setEditName(event.target.value)} />
           <input type="date" className={select} value={editDay} max={cairoDateOnly()} onChange={event => setEditDay(event.target.value)} />
           <input list="shipping-companies" placeholder="شركة الشحن" className={`${select} w-36`} value={editCompany} onChange={event => setEditCompany(event.target.value)} />
           <button type="button" disabled={busyId === 'batch' || !editCompany.trim() || !editDay} onClick={() => void saveRun()}
@@ -259,13 +272,14 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
           <span className="font-bold text-cyan-900">{picked.size} مختارة:</span>
           <label className="flex items-center gap-1">دفعة جديدة يوم <input type="date" className={select} value={runDay} max={cairoDateOnly()} onChange={event => setRunDay(event.target.value)} /></label>
           <input list="shipping-companies" placeholder="شركة الشحن" className={`${select} w-32`} value={runCompany} onChange={event => setRunCompany(event.target.value)} />
+          <input placeholder="اسم الدفعة (اختياري)" aria-label="اسم الدفعة الجديدة" className={`${select} w-36`} value={runName} onChange={event => setRunName(event.target.value)} />
           <datalist id="shipping-companies">{companies.map(name => <option key={name} value={name} />)}</datalist>
           <button type="button" disabled={busyId === 'batch' || !runCompany.trim() || !runDay} onClick={() => void newRun()}
             className="rounded-lg bg-cyan-600 px-2.5 py-1 font-bold text-white hover:bg-cyan-700 disabled:opacity-40">اعمل الدفعة</button>
           <span className="text-gray-400">أو</span>
           <select aria-label="دفعة موجودة" className={select} value={intoBatch} onChange={event => setIntoBatch(event.target.value)}>
             <option value="">ضيف لدفعة موجودة…</option>
-            {batches.map(item => <option key={item.id} value={item.id}>{item.day} — {item.company}</option>)}
+            {batches.map(item => <option key={item.id} value={item.id}>{batchLabel(item)}</option>)}
           </select>
           <button type="button" disabled={busyId === 'batch' || !intoBatch} onClick={() => void addToRun()}
             className="rounded-lg border border-cyan-300 bg-white px-2.5 py-1 font-bold text-cyan-800 hover:bg-cyan-100 disabled:opacity-40">ضيف</button>
