@@ -445,7 +445,7 @@ const Auth: React.FC = () => {
                     <input type="email" dir="ltr" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className={inputClass} placeholder="example@domain.com" required />
                   </Field>
                   <Field label="رقم الواتساب" icon={<Phone size={15} />} hint="لو من خارج مصر اكتبه مع كود الدولة (مثال: 966501234567).">
-                    <input type="tel" dir="ltr" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} className={inputClass} placeholder="01012345678" required />
+                    <input type="tel" dir="ltr" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value.replace(/[^0-9٠-٩۰-۹+() -]/g, ''))} inputMode="tel" className={inputClass} placeholder="01012345678" required />
                   </Field>
                 </>
               ) : (

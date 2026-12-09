@@ -42,7 +42,7 @@ export const crmSourceLabels: Record<string, { label: string; color: string }> =
   'الموقع':   { label: 'الموقع',   color: 'bg-indigo-100 text-indigo-800' },
   'جوجل':     { label: 'جوجل',     color: 'bg-red-100 text-red-800' },
   'شات الـAI': { label: 'AI', color: 'bg-purple-100 text-purple-800' },
-  'تسجيل دخول': { label: 'تسجيل', color: 'bg-gray-100 text-gray-700' },
+  'تسجيل دخول': { label: 'تسجيل حساب', color: 'bg-gray-100 text-gray-700' },
   'Google Sheet': { label: 'Sheet', color: 'bg-teal-100 text-teal-800' },
   'أخرى':     { label: 'أخرى',     color: 'bg-gray-100 text-gray-600' },
 };

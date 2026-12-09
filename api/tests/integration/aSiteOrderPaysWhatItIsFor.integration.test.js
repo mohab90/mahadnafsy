@@ -122,3 +122,15 @@ test('the rest of a price paid on a certificate already shipped leaves it shippe
   await applyCertificatePayment({ certificate_request_id: 'cr-op-3', subscriber_id: 'sub-op', amount: 200, currency: 'EGP', date: '2026-11-20' }, pool, T);
   assert.deepEqual([(await state('cr-op-3')).status, Number((await state('cr-op-3')).paid_amount)], ['SHIPPED', 1000]);
 });
+
+test('a client with no officer gets one when a course order is confirmed; one who has an officer keeps them (9 Dec 2026)', { skip }, async () => {
+  await signInStaff(pool, app, { tenantId: T, id: 'st-op-collect', role: 'COLLECTION', name: 'تحصيل' });
+  await pool.query("UPDATE subscribers SET assigned_cs_id=NULL, assigned_cs_name=NULL WHERE id='sub-op'");
+  await order('ord-op-officer', 'COURSE', 'co-op-2', 100);
+  await confirm('ord-op-officer');
+  const first = (await one("SELECT assigned_cs_id AS id FROM subscribers WHERE id='sub-op'")).id;
+  assert.ok(first, 'somebody follows them');
+  await order('ord-op-officer-2', 'COURSE', 'co-op-2', 50);
+  await confirm('ord-op-officer-2');
+  assert.equal((await one("SELECT assigned_cs_id AS id FROM subscribers WHERE id='sub-op'")).id, first);
+});

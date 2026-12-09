@@ -211,7 +211,10 @@ const Enrollment: React.FC = () => {
           title: item.title,
         })),
         preferredPaymentType: payType,
-        notes: `طلب تسجيل: ${chosenCourses.map(item => item.title).join('، ')}. طريقة السداد المفضلة: ${payType === 'cash' ? 'كامل' : 'تقسيط'}.`,
+        // The desk records the money knowing what the visitor was shown, and in which currency (9 Dec 2026 report, items 46 and 47).
+        quotedTotal: totalFinal,
+        quotedCurrency: currency,
+        notes: `طلب تسجيل: ${chosenCourses.map(item => item.title).join('، ')}. طريقة السداد المفضلة: ${payType === 'cash' ? 'كامل' : 'تقسيط'}. السعر اللي ظهر له: ${totalFinal} ${currency}.`,
       });
       trackLead({ source: 'صفحة التسجيل في البرامج', contentName: chosenCourses.map(item => item.title).join('، ') });
 
@@ -293,7 +296,8 @@ const Enrollment: React.FC = () => {
         title="اشتراك مباشر في الكورسات"
         subtitle={<>
           اختار الكورسات أو المسارات وادفع بطريقتك — <strong className="font-extrabold text-primary-700">كاش {rates.cash > 0 ? `بخصم ${cashPct}%` : ''} ووصول كامل</strong> أو <strong className="font-extrabold text-ink">قسط {rates.install > 0 ? `بخصم ${installPct}% و` : 'بـ'}أول دفعة {firstPct}% فقط</strong>.
-          سيُنشأ حسابك تلقائياً لحظة الدفع.
+          {/* The account is opened when the request is sent, before any money is confirmed (9 Dec 2026 report, item 37). */}
+          {isSignedIn ? ' الطلب هيتسجل على حسابك، والكورس بيتفتح بعد تأكيد الدفع.' : ' حسابك بيتعمل أول ما تبعت الطلب، والكورس بيتفتح بعد تأكيد الدفع.'}
         </>}
       />
 
@@ -594,7 +598,7 @@ const Enrollment: React.FC = () => {
                     <div>
                       <label className={label}>رقم الهاتف (واتساب) *</label>
                       <input
-                        required value={phone} onChange={e => setPhone(e.target.value)}
+                        required value={phone} onChange={e => setPhone(e.target.value.replace(/[^0-9٠-٩۰-۹+() -]/g, ''))} inputMode="tel"
                         placeholder="01xxxxxxxxx" type="tel" dir="ltr" autoComplete="tel"
                         className={`${field} text-right`}
                       />

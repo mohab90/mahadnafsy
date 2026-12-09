@@ -28,6 +28,7 @@ const { syncLeadDealValue } = require('./leadDealValue');
 const { consultationSettings, settleConsultationForOrder } = require('./consultationRequests');
 const { getTenantSetting } = require('./tenantSettings');
 const { cairoToday } = require('./dates');
+const { pickCollectionOfficer, subscriberMarket } = require('./collectionDistribution');
 const { assertReferenceFree } = require('./transactionReference');
 
 async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId, staffId, staffName, actorEmail }, conn) {
@@ -48,6 +49,18 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
     const error = new Error('Course and bundle orders require a tenant-owned subscriber');
     error.statusCode = 409;
     throw error;
+  }
+
+  // A client whose money is confirmed has somebody following them (9 Dec 2026 report, item 48): the collection desk's rule, as a payment recorded by
+  // hand applies it. One who already has an officer keeps them; the desk's «hold new clients» setting is respected.
+  if (sub?.id && ['course', 'bundle'].includes(orderType)) {
+    const [[owner]] = await conn.query('SELECT assigned_cs_id, branch FROM subscribers WHERE id=? AND tenant_id=?', [sub.id, tenantId]);
+    if (owner && !owner.assigned_cs_id) {
+      const rep = await pickCollectionOfficer(conn, tenantId, {
+        market: subscriberMarket({ latestCurrency: order.currency || 'EGP', branch: owner.branch }), branch: owner.branch, registeredBy: staffId || null,
+      });
+      if (rep?.id) await conn.query('UPDATE subscribers SET assigned_cs_id=?, assigned_cs_name=? WHERE id=? AND tenant_id=? AND assigned_cs_id IS NULL', [rep.id, rep.name, sub.id, tenantId]);
+    }
   }
 
   // 3 Dec 2026, the owner: «اي دفعه اكبر من المتبقي خصوصا في مدفوعات قبل السيستم لازم نقبلها لانها مدفوعات غير موكدة» — a payment above what is left on the item is

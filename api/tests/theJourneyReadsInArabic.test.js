@@ -49,7 +49,7 @@ test('every event is told in Arabic, by name, with its details', { skip: !draw }
   assert.match(html, /سعر الكورس 2,800/);
   assert.match(html, /قسط/, 'an instalment says so');
   assert.match(html, /وصل كعميل محتمل/);
-  assert.match(html, /المصدر: علم النفس فيس بوك/);
+  assert.match(html, /المصدر: فيسبوك/, 'the source reads as the lists name it (shared/leadSourceLabel.ts)');
   assert.match(html, /بواسطة هنا/);
   assert.doesNotMatch(html, /payment paid|entitlement granted|>COURSE</, 'no English left');
   assert.match(html, />الفلوس <span/, 'filters by kind');

@@ -33,7 +33,7 @@ async function answerOfRoute(router, routePath, req, query = {}) {
  * A guard or handler that answers 400+, fails, calls next() without answering, or takes longer than `timeoutMs` leaves the piece `null`; the caller asks that route for
  * itself and gets the real refusal. Never throws.
  */
-function runRoute(router, routePath, req, query = {}, { timeoutMs = 10_000, params = null } = {}) {
+function runRoute(router, routePath, req, query = {}, { timeoutMs = 10_000, params = null, onRefused = null } = {}) {
   const layer = router.stack.find(entry => entry.route && entry.route.path === routePath && entry.route.methods.get);
   if (!layer) return Promise.resolve(null);
   const handlers = layer.route.stack.map(entry => entry.handle);
@@ -51,7 +51,8 @@ function runRoute(router, routePath, req, query = {}, { timeoutMs = 10_000, para
       clearTimeout(timer);
       resolve(value);
     }
-    const answer = body => finish(status >= 400 || body === undefined ? null : body);
+    // a 403 is a permission the account lacks, which is not a failure to be asked again: the caller may be told (onRefused) so the panel never asks that route itself
+    const answer = body => { if (status === 403 && onRefused) onRefused(); finish(status >= 400 || body === undefined ? null : body); };
     const res = {
       locals: {},
       headersSent: false,

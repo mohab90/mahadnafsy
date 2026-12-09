@@ -5,6 +5,7 @@ const express = require('express');
 const { paymentEgpSql, unconvertedSql } = require('../lib/paymentEgp');
 const router  = express.Router();
 const { resolvePaymentExecutors } = require('../lib/paymentExecutor');
+const { paymentItemNames } = require('../lib/paymentItemNames');
 const { pool } = require('../lib/db');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
 const { addDaysToDateOnly, cairoDayStartUtc, dateOnlyInTimeZone, isValidDateOnly, safeDateOnly } = require('../lib/dates');
@@ -154,6 +155,7 @@ router.get('/api/admin/payments', requireAuth, requireAdminOrStaff, requirePermi
     // Who recorded each one, resolved rather than read off staff_name — see
     // lib/paymentExecutor.js for why that column cannot answer on its own.
     const executors = await resolvePaymentExecutors(pool, req.tenantId, rows);
+    const itemName = await paymentItemNames(pool, req.tenantId, rows);
     res.json(rows.map(p => {
       const dateStr = safeDateOnly(p.date);
       return {
@@ -180,7 +182,7 @@ router.get('/api/admin/payments', requireAuth, requireAdminOrStaff, requirePermi
         senderName: p.sender_name || null,
         proofUrl: p.proof_url || null,
         source: p.source || null,
-        itemTitle: p.item_title || null,
+        itemTitle: itemName(p),
         certType: p.cert_type || null,
         certId: p.certificate_request_id || null,
         branch: p.branch || null,

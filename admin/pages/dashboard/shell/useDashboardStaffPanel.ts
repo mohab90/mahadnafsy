@@ -47,6 +47,7 @@ export function useDashboardStaffPanel({ isAdmin, isOnlineManager, authUser, cur
   } = useStaffOwnData({
     isAdmin,
     isOnlineManager,
+    permissions: (authUser as { permissions?: string[] | '*' | null } | null | undefined)?.permissions,
     staffSelf,
     currentStaff,
     setStaffScopedRounds: bulkSetDaqqiRounds,

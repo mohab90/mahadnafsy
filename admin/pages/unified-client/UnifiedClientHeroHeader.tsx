@@ -137,6 +137,12 @@ export function UnifiedClientHeroHeader({
               <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${isSub ? 'bg-emerald-900/40 text-emerald-300 border-emerald-700/30' : 'bg-blue-900/40 text-blue-300 border-blue-700/30'}`}>
                 {isSub ? 'مشترك' : 'عميل محتمل'}
               </span>
+              {/* A file is not a paying client: no course and no confirmed money is said (9 Dec 2026 report, item 43). */}
+              {isSub && subscriber && heroCourseCount === 0 && heroPaidEGP === 0 && !(subscriber.paymentHistory || []).some(p => !p.status || p.status === 'paid') && (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border bg-amber-500/20 text-amber-200 border-amber-500/40">
+                  {(subscriber.paymentHistory || []).some(p => p.status === 'pending') ? 'دفعته مستنية مراجعة' : 'مفيش دفعة مؤكدة'}
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-3 mt-1.5 flex-wrap text-slate-400 text-xs">
               {clientPhone && <span className="flex items-center gap-1"><Phone size={11} /> {clientPhone}</span>}

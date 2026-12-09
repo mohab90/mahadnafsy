@@ -55,6 +55,9 @@ function mockConn(responses) {
       if (sql.includes('LEFT JOIN instructor_rates')) return [[null]];
       // The course's booking bonuses (lib/bookingBonuses.js): none set.
       if (sql.includes('SELECT booking_bonuses_json')) return [[{ booking_bonuses_json: null }]];
+      // the collection desk's settings (lib/collectionDistribution.js, read when an order's client has no officer): none set
+      if (sql.includes('config_json FROM tenant_settings')) return [[]];
+      if (sql.includes('UPDATE subscribers SET assigned_cs_id')) return [{ affectedRows: 0 }];
       if (sql.includes('SELECT * FROM financial_documents')) return [[]];
       if (sql.includes('INSERT INTO finance_document_sequences')) return [{}];
       if (sql.includes('SELECT next_number FROM finance_document_sequences')) {

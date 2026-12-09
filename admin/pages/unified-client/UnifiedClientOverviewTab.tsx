@@ -1,3 +1,4 @@
+import { leadSourceLabel } from '../../../shared/leadSourceLabel';
 import { itemTitle } from '../../lib/itemTitle';
 import { useEffect, useState } from 'react';
 import { cairoDateOnly, cairoDay } from '../../../shared/cairoDate';
@@ -327,7 +328,7 @@ export function UnifiedClientOverviewTab({
     
                                 <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide mb-1">المصدر</p>
     
-                                <p className="font-bold text-gray-800 text-sm">📢 {lead.source}</p>
+                                <p className="font-bold text-gray-800 text-sm">📢 {leadSourceLabel(lead.source)}</p>
     
                               </div>
     

@@ -375,7 +375,15 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
     let createdSubscriberId = null;
     // The client's record the courses and the first payment go on.
     let targetSubId = null;
-    const defaultBranch = 'ONLINE_EGYPT';
+    // A new client's record takes the branch of the lead they were (9 Dec 2026 report, item 38: an «أونلاين دولي» lead became an «أونلاين مصر» client);
+    // never a stopped branch.
+    let defaultBranch = 'ONLINE_EGYPT';
+    const theirLead = await require('../../lib/leadMatching').findLeadByContact(conn, { tenantId, phone: phoneVal, email: normEmail });
+    if (theirLead?.id) {
+      const [[leadRow]] = await conn.query('SELECT branch FROM leads WHERE tenant_id=? AND id=?', [tenantId, theirLead.id]);
+      const leadBranch = String(leadRow?.branch || '').toUpperCase();
+      if (require('../../constants/permissions').VALID_BRANCHES.has(leadBranch) && !await require('../../lib/enabledBranches').isBranchDisabled(leadBranch, tenantId, conn)) defaultBranch = leadBranch;
+    }
 
     // This handler writes across users/subscribers/enrollments/payments — wrap in a
     // transaction so a mid-way failure (e.g. the enrollments loop) can't leave a user
