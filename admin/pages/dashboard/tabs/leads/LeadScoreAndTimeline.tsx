@@ -84,7 +84,8 @@ export function LeadJourneyTimeline({ leadId, communications }: {
       .finally(() => setLoading(false));
   }, [leadId]);
 
-  // Merge DB events + local communications (fallback for older leads with no DB events)
+  // The server sends ONE timeline: the lead's events and every call, note and inbox message (9 Dec 2026). The communications the
+  // screen already holds are shown only when that list could not be read.
   const allEvents = useMemo(() => {
     const events: Array<{ id: string; eventType: string; description: string; at: string; fromDb: boolean }> = [
       ...dbEvents.map(e => ({ id: e.id, eventType: e.eventType, description: e.description, at: String(e.at), fromDb: true })),

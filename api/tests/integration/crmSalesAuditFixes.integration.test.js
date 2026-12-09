@@ -158,6 +158,20 @@ test('a lead\'s timeline is read inside the caller\'s own scope, for a collectio
   assert.equal((await call(router, 'get', '/api/admin/leads/:id/timeline', { params: { id: 'au-tl-other' } })).statusCode, 200, 'the owner reads any');
 });
 
+test('a lead\'s file has ONE timeline: its events, calls and inbox messages together, by time', { skip }, async () => {
+  const router = require('../../routes/admin/leads/convert');
+  await lead('au-tl-one', { phone: '1019990503', assigned_sales_id: 'au-rep-a' });
+  await pool.query(`INSERT INTO lead_timeline (id, tenant_id, lead_id, event_type, description, meta_json, at) VALUES ('au-ev-1', ?, 'au-tl-one', 'created', 'اتسجل', '{}', '2026-12-01 10:00:00')`, [TENANT]);
+  await pool.query(`INSERT INTO communications (id, tenant_id, lead_id, type, direction, date, notes, created_at) VALUES
+    ('au-cm-1', ?, 'au-tl-one', 'CALL', 'OUT', '2026-12-01 11:00:00', 'رد وطلب يكلمنا بكرة', NOW()),
+    ('au-cm-2', ?, 'au-tl-one', 'WHATSAPP', 'IN', '2026-12-02 09:00:00', 'عايز أعرف السعر', NOW())`, [TENANT, TENANT]);
+  const res = await call(router, 'get', '/api/admin/leads/:id/timeline', { params: { id: 'au-tl-one' } });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.map(e => e.id), ['au-ev-1', 'comm-au-cm-1', 'comm-au-cm-2']);
+  assert.match(res.body[1].description, /مكالمة \(صادر\): رد وطلب/);
+  assert.match(res.body[2].description, /واتساب \(وارد\): عايز أعرف السعر/);
+});
+
 test('«أداء الموظفين» counts a lead made at 00:30 Cairo on the 1st in that month', { skip }, async () => {
   const router = require('../../routes/admin/leads/insights');
   // 22:30 UTC on 31 Oct is 00:30 on 1 Nov in Cairo (UTC+2 since the clocks went back on 29 Oct 2026).

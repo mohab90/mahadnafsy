@@ -42,6 +42,18 @@ const { clientHoldingPhone, phoneInUse, spellingsOf } = require('../../../lib/ph
 
 const router = Router();
 
+const COMMUNICATION_LABEL = {
+  CALL: '📞 مكالمة', WHATSAPP: '💬 واتساب', EMAIL: '✉️ إيميل', MEETING: '🤝 مقابلة', NOTE: '📝 ملاحظة', PAYMENT_FOLLOWUP: '💰 متابعة دفع',
+  NEW_COURSE_SALE: '🎓 بيع كورس', CERTIFICATE: '📜 شهادة', MESSENGER: '💬 ماسنجر', INSTAGRAM: '💬 إنستجرام',
+};
+/** One line of the lead's timeline for a call, note or message: its kind, which way it went, and what was said. */
+function communicationLine(c) {
+  const kind = COMMUNICATION_LABEL[String(c.type || '').toUpperCase()] || String(c.type || 'تواصل');
+  const way = c.direction === 'IN' ? ' (وارد)' : c.direction === 'OUT' ? ' (صادر)' : '';
+  const text = String(c.notes || c.outcome || '').trim().slice(0, 300);
+  return `${kind}${way}${text ? `: ${text}` : ''}`;
+}
+
 // GET /api/admin/leads/:id/timeline
 router.get('/api/admin/leads/:id/timeline', requireAuth, requireAdminOrStaff, requirePermission('view_leads'), async (req, res) => {
   try {
@@ -53,18 +65,27 @@ router.get('/api/admin/leads/:id/timeline', requireAuth, requireAdminOrStaff, re
       const [[visible]] = await pool.query(`SELECT l.id FROM leads l WHERE l.tenant_id=? AND l.id=?${scope.sql} LIMIT 1`, [req.tenantId, req.params.id, ...scope.params]);
       if (!visible) return res.status(403).json({ error: 'غير مصرح' });
     }
-    const [rows] = await pool.query(
-      'SELECT id, lead_id, event_type, description, meta_json, at FROM lead_timeline WHERE tenant_id=? AND lead_id=? ORDER BY at ASC LIMIT 200',
-      [req.tenantId, req.params.id]
-    );
-    res.json(rows.map(r => ({
-      id: r.id,
-      leadId: r.lead_id,
-      eventType: r.event_type,
-      description: r.description,
-      meta: tryJson(r.meta_json, {}),
-      at: r.at,
-    })));
+    // ONE timeline in the lead's file (9 Dec 2026, the plan the owner approved): its events, and every call, note and message —
+    // WhatsApp, Messenger and Instagram from the inbox are communications rows too (migration 244) — in one list by time.
+    const [[rows], [comms]] = await Promise.all([
+      pool.query(
+        'SELECT id, lead_id, event_type, description, meta_json, at FROM lead_timeline WHERE tenant_id=? AND lead_id=? ORDER BY at DESC LIMIT 200',
+        [req.tenantId, req.params.id]),
+      pool.query(
+        'SELECT id, type, direction, notes, outcome, date FROM communications WHERE tenant_id=? AND lead_id=? ORDER BY date DESC LIMIT 300',
+        [req.tenantId, req.params.id]),
+    ]);
+    const events = rows.map(r => ({
+      id: r.id, leadId: r.lead_id, eventType: r.event_type, description: r.description, meta: tryJson(r.meta_json, {}), at: r.at,
+    }));
+    for (const c of comms) {
+      events.push({
+        id: `comm-${c.id}`, leadId: req.params.id, eventType: 'communication',
+        description: communicationLine(c), meta: { type: c.type, direction: c.direction || null }, at: c.date,
+      });
+    }
+    events.sort((x, y) => new Date(x.at) - new Date(y.at));
+    res.json(events);
   } catch (e) { logger.error('[route]', e.message); sendRouteError(res, e); }
 });
 
