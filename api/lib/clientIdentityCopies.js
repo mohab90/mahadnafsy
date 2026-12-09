@@ -8,7 +8,7 @@
  * Not followed on purpose: numbered invoices and the audit log (what was said on the day), and the paper sheet of the warehouse (as it was written on paper).
  * `before` is the row as it was: { name, phone }. A certificate's Arabic name and the sign-in number follow only where they still hold the old value, so one typed apart stands.
  */
-const { matchingSpellings, toIdentity } = require('./phoneNumber');
+const { matchingSpellings, toIdentity, storedPhone } = require('./phoneNumber');
 
 /** [table, the column that names the client, name column, phone column, e-mail column] — also what tools/sync-client-identity.cjs compares. */
 const COPIES = Object.freeze([
@@ -46,10 +46,16 @@ async function followClientIdentity(db, { tenantId, subscriberId, before = {} })
       await db.query('UPDATE inbox_threads SET contact_name=? WHERE tenant_id=? AND lead_id=?', [client.name, tenantId, client.lead_id]);
     }
     // One number is one lead (uq_leads_tenant_phone): a number another lead holds stays with it, for the duplicates screen.
+    // Held is asked by every spelling (10 Dec 2026): the client's «2010…» did not equal another lead's «10…», so the lead took a number a second lead
+    // already had — 16 pairs on live. The lead keeps the number in the shape leads are stored in (storedPhone), not the client's.
     if (emailChanged) await db.query('UPDATE leads SET email=? WHERE id=? AND tenant_id=?', [String(client.email).trim().toLowerCase(), client.lead_id, tenantId]);
     if (phoneChanged && present(client.phone)) {
-      const [[holder]] = await db.query('SELECT id FROM leads WHERE tenant_id=? AND phone=? AND id<>? LIMIT 1', [tenantId, client.phone, client.lead_id]);
-      if (!holder) await db.query('UPDATE leads SET phone=? WHERE id=? AND tenant_id=?', [client.phone, client.lead_id, tenantId]);
+      const leadPhone = storedPhone(client.phone, client.branch);
+      const spellings = [...new Set([leadPhone, ...matchingSpellings(client.phone)].map(value => String(value).replace(/\D/g, '')).filter(Boolean))];
+      const [[holder]] = await db.query(
+        'SELECT id FROM leads WHERE tenant_id=? AND id<>? AND (phone=? OR phone_digits IN (?)) LIMIT 1',
+        [tenantId, client.lead_id, leadPhone, spellings.length ? spellings : ['']]);
+      if (!holder) await db.query('UPDATE leads SET phone=? WHERE id=? AND tenant_id=?', [leadPhone, client.lead_id, tenantId]);
     }
   }
   if (nameChanged && present(before.name)) {

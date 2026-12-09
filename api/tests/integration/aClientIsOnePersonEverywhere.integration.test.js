@@ -166,3 +166,14 @@ test('an account the client row does not point at is renamed with it when it hol
   await require('../../lib/clientIdentityCopies').followClientIdentity(pool, { tenantId: T, subscriberId: 'sub-loose', before: { name: 'منى الجديدة' } });
   assert.equal((await one("SELECT name FROM users WHERE id='u-loose'")).name, 'اسم تاني');
 });
+
+test('a client\'s new number another lead holds in another spelling stays off their lead; a free one is kept in the leads\' shape (10 Dec 2026)', { skip }, async () => {
+  await pool.query("INSERT INTO leads (id, tenant_id, name, email, phone, source, status, hidden, created_at) VALUES ('lead-dup', ?, 'هدى', '', '1066611088', 'MANUAL', 'converted', 0, NOW()), ('lead-holder', ?, 'ليد تاني', '', '1066611099', 'MANUAL', 'new', 0, NOW())", [T, T]);
+  await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, branch, lead_id, created_at) VALUES ('sub-dup', ?, 'هدى', '201066611099', 'ONLINE_EGYPT', 'lead-dup', NOW())", [T]);
+  const { followClientIdentity } = require('../../lib/clientIdentityCopies');
+  await followClientIdentity(pool, { tenantId: T, subscriberId: 'sub-dup', before: { phone: '1066611088' } });
+  assert.equal((await one("SELECT phone AS p FROM leads WHERE id='lead-dup'")).p, '1066611088', 'the held number, written 2010… on the client and 10… on the other lead');
+  await pool.query("UPDATE subscribers SET phone='201066611095' WHERE id='sub-dup'");
+  await followClientIdentity(pool, { tenantId: T, subscriberId: 'sub-dup', before: { phone: '201066611099' } });
+  assert.equal((await one("SELECT phone AS p FROM leads WHERE id='lead-dup'")).p, '1066611095');
+});
