@@ -12,9 +12,14 @@ import { API_BASE, REQUEST_TIMEOUT_MS, getToken } from './base';
 const BOOTSTRAP_CORE = [
   '/admin/staff', '/admin/content', '/admin/courses?limit=500', '/admin/bundles?limit=500', '/admin/therapists',
   '/admin/notification-settings', '/branches',
-  '/staff/announcements/pending', '/admin/hr/staff-messages/inbox?countOnly=1', '/admin/notifications', '/admin/payment-proofs?countOnly=1', '/admin/online-users',
+  '/staff/announcements/pending', '/admin/notifications', '/admin/payment-proofs?countOnly=1', '/admin/online-users',
 ];
 const BOOTSTRAP_MAX_AGE_MS = 10_000;
+// The paths the server's own route refused (403) to this account while answering the start-up: for the rest of the session the panel does not ask them of the network
+// again (it used to, and was refused a second time on every sign-in, 6 to 11 refusals for each employee).
+const refusedPaths = new Set<string>();
+export const bootstrapRefusal = (): Error & { status: number; code: string } =>
+  Object.assign(new Error('مفيش صلاحية للإجراء ده'), { status: 403, code: 'BOOTSTRAP_REFUSED' });
 const BOOTSTRAP_RETRY_MS = 30_000;
 // 'core' at the start; the accounts screens and «إحصائيات الدقي» have a set each when they are the screen on show (lib/bootstrapPaths.ts)
 type BootstrapSet = string;
@@ -40,7 +45,8 @@ async function loadBootstrap(set: BootstrapSet): Promise<BootstrapAnswer | null>
     const [name, branch] = set.split(':');
     const res = await fetch(`${API_BASE}/admin/bootstrap?set=${name}${branch ? `&branch=${branch}` : ''}&period=${encodeURIComponent(cairoMonthOnly())}`, { headers, credentials: 'include', cache: 'no-store', signal: controller.signal });
     if (!res.ok) return null; // the calls that follow go to the network and meet their own answer, a 401 included
-    const body = await res.json() as { pieces?: Record<string, unknown> };
+    const body = await res.json() as { pieces?: Record<string, unknown>; refused?: unknown };
+    if (Array.isArray(body?.refused)) for (const key of body.refused) if (typeof key === 'string') refusedPaths.add(key);
     stateOf(set).answer = body?.pieces && typeof body.pieces === 'object' ? { at: Date.now(), pieces: { ...body.pieces } } : null;
     return stateOf(set).answer;
   } catch { return null; } finally { clearTimeout(timeoutId); }
@@ -55,6 +61,7 @@ export async function takeBootstrapPiece(path: string): Promise<unknown> {
   if (!state.request || (state.failedAt && Date.now() - state.failedAt > BOOTSTRAP_RETRY_MS)) { state.failedAt = 0; state.request = loadBootstrap(set); }
   const answer = await state.request;
   if (!answer) { state.failedAt = state.failedAt || Date.now(); return undefined; }
+  if (refusedPaths.has(path)) throw bootstrapRefusal();
   if (Date.now() - answer.at > BOOTSTRAP_MAX_AGE_MS) return undefined;
   const value = answer.pieces[path];
   return value === null || value === undefined ? undefined : structuredClone(value);

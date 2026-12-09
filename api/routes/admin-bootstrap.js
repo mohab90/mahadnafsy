@@ -31,7 +31,6 @@ const CORE = period => [
   ['/admin/notification-settings', '../routes/config', '/api/admin/notification-settings', {}],
   ['/branches', '../routes/public', '/api/branches', {}],
   ['/staff/announcements/pending', '../routes/staff-announcements', '/api/staff/announcements/pending', {}],
-  ['/admin/hr/staff-messages/inbox?countOnly=1', '../routes/hr/staffprofile', '/api/admin/hr/staff-messages/inbox', { countOnly: '1' }],
   ['/admin/notifications', '../routes/notifications', '/api/admin/notifications', {}],
   ['/admin/payment-proofs?countOnly=1', '../routes/payment-proofs', '/api/admin/payment-proofs', { countOnly: '1' }],
   ['/admin/online-users', '../routes/admin/catalog', '/api/admin/online-users', {}],
@@ -92,12 +91,14 @@ router.get('/api/admin/bootstrap', requireAuth, async (req, res) => {
     const set = SETS.includes(req.query.set) ? req.query.set : 'core';
     const branch = BRANCHES.has(req.query.branch) ? req.query.branch : null;
     const period = PERIOD.test(String(req.query.period || '')) ? String(req.query.period) : null;
+    const refused = [];
     const entries = await Promise.all(piecesOf(set, period, branch).map(async ([key, modulePath, routePath, query, params]) => {
-      try { return [key, await runRoute(require(modulePath), routePath, req, query, { params })]; }
+      try { return [key, await runRoute(require(modulePath), routePath, req, query, { params, onRefused: () => refused.push(key) })]; }
       catch (error) { logger.warn('[admin-bootstrap] piece failed', key, error.message); return [key, null]; }
     }));
     res.set('Cache-Control', 'no-store');
-    res.json({ pieces: Object.fromEntries(entries) });
+    // `refused`: the pieces whose own route said 403 (a permission the account lacks). null alone also means a failure, which the panel does ask again.
+    res.json({ pieces: Object.fromEntries(entries), refused });
   } catch (error) {
     logger.error('[admin-bootstrap] failed', error.message);
     res.status(500).json({ error: 'Failed to load' });

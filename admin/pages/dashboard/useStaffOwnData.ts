@@ -6,6 +6,8 @@ import { staffStatusFromWire, type StaffWire } from './dashboardHelpers';
 interface StaffOwnDataArgs {
   isAdmin: boolean;
   isOnlineManager: boolean;
+  /** What the signed-in account holds (/api/auth/me): the Dokki rounds are asked for by the permission their route asks for, not by the name of the role. */
+  permissions?: string[] | '*' | null;
   staffSelf: StaffMember | null | undefined;
   currentStaff: StaffMember | null | undefined;
   /** The rounds into the context too, so the schedule and the clients screen read one copy. */
@@ -20,7 +22,7 @@ interface StaffOwnDataArgs {
  * /api/staff/payments, /api/staff/overview-summary, …).
  */
 export function useStaffOwnData({
-  isAdmin, isOnlineManager, staffSelf, currentStaff, setStaffScopedRounds, mergeContent,
+  isAdmin, isOnlineManager, permissions, staffSelf, currentStaff, setStaffScopedRounds, mergeContent,
 }: StaffOwnDataArgs) {
   const [salesOwnDaqqiRounds, setSalesOwnDaqqiRounds] = useState<DaqqiRound[] | null>(null);
   const [onlineTeamMembers, setOnlineTeamMembers] = useState<StaffMember[]>([]);
@@ -33,10 +35,10 @@ export function useStaffOwnData({
     if (isAdmin) return; // admins have the full context data
     setSalesDataLoading(true);
     try {
-      // Daqqi rounds — only for daqqi roles
-      const isDaqqiRole = staffRef.role === 'daqqi_manager' || staffRef.role === 'reception_daqqi'
-        || staffRef.role === 'tagamoa_manager' || staffRef.role === 'reception_tagamoa' || staffRef.role === 'manager';
-      if (isDaqqiRole) {
+      // Daqqi rounds — only for an account that holds what GET /api/admin/daqqi-rounds asks for (manage_daqqi). It was asked by the name of the role, and the
+      // roles named were refused on every open by accounts that did not hold it (133 refusals in a week).
+      const mayReadRounds = permissions === '*' || (Array.isArray(permissions) && permissions.includes('manage_daqqi'));
+      if (mayReadRounds) {
         try {
           const roundsRaw = (await mysqlAdmin.listAllDaqqiRounds()) as unknown as Record<string, unknown>[];
           const parsedRounds: DaqqiRound[] = roundsRaw.map((r) => ({
@@ -105,7 +107,7 @@ export function useStaffOwnData({
     // the catalogue arrays are replaced on every context refresh, so depending on
     // them would re-run this whole bootstrap fetch each time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, isOnlineManager, staffSelf?.id, staffSelf?.role, currentStaff?.id, currentStaff?.role]);
+  }, [isAdmin, isOnlineManager, permissions, staffSelf?.id, staffSelf?.role, currentStaff?.id, currentStaff?.role]);
 
   // One refresh at a time. A call made while one is running joins it, and asks for one more run afterwards (the
   // running one may have read before the change that asked), however many asked meanwhile.
