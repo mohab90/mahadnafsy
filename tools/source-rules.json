@@ -26008,7 +26008,7 @@
    {
     "file": "api/routes/core/catalog.js",
     "must": {
-     "source": "deleted_at=NOW\\(\\), updated_at=NOW\\(\\) WHERE id=\\? AND tenant_id=\\?',\\s+\\[req\\.params\\.id, req\\.tenantId\\]\\s+\\);\\s+await reopenLeadOfArchivedClient\\(\\{[^}]*db: conn \\}\\);",
+     "source": "deleted_at=NOW\\(\\), updated_at=NOW\\(\\) WHERE id=\\? AND tenant_id=\\?',\\s+\\[sub\\.id, req\\.tenantId\\]\\s+\\);\\s+await reopenLeadOfArchivedClient\\(\\{[^}]*db: conn \\}\\);",
      "flags": ""
     }
    },

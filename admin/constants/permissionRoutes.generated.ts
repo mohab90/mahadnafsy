@@ -26,7 +26,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "delete_subscribers": {
     "read": 1,
-    "write": 4
+    "write": 5
   },
   "export_leads": {
     "read": 1,

@@ -61,7 +61,7 @@ export function FinancialInstallmentsPanel({ branch, today, toEGP, exportCSV, no
         <p>{failed ? 'تعذر تحميل خطط الأقساط' : 'لا توجد خطط أقساط مسجلة بعد'}</p>
       </div>
     ) : (
-      <InstallmentPlansList subscribersWithPlans={rows} today={today} />
+      <InstallmentPlansList subscribersWithPlans={rows} today={today} notify={notify} />
     )}
     {pages > 1 && (
       <div className="flex items-center justify-center gap-3 text-sm">

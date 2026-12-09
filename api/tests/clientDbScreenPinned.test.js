@@ -13,6 +13,7 @@ const STUBS = {
   'context/siteDataSlices': 'stubs/siteDataSlices.js',
   'react-router-dom': 'stubs/routerDom.js',
   'shared/ui/confirmDialog': 'stubs/confirmDialog.js',
+  'shared/ui/promptDialog': 'stubs/promptDialog.js',
 };
 const FILE = 'admin/pages/dashboard/tabs/ClientDbTab.tsx';
 const NEEDS = 'admin dependencies are not installed here';
@@ -34,7 +35,7 @@ async function open({ isAdmin = true, permissions = '*', mobile = false, browser
     return {};
   } });
   globalThis.__ROUTER__ = { search: '', navigated: [] };
-  globalThis.__CONFIRMS__ = []; globalThis.__CONFIRM_ANSWER__ = true;
+  globalThis.__CONFIRMS__ = []; globalThis.__CONFIRM_ANSWER__ = true; globalThis.__PROMPTS__ = []; globalThis.__PROMPT_ANSWERS__ = [];
   globalThis.__SITE_DATA__ = {
     courses: [{ id: 'c-1', title: 'دبلومة الاختبار' }, { id: 'c-2', title: 'أ دورة' }], isAdmin, authUser: { permissions }, currentStaff: { id: 'st-1', role: 'admin' },
     reloadSubscribers: async () => { calls.reloadSubscribers += 1; }, deleteSubscriber: async id => { calls.deleteSubscriber.push(id); return true; }, deleteLead: async id => { calls.deleteLead.push(id); return true; },
@@ -281,18 +282,28 @@ test('a site sign-up is converted to an online client and then booked: asks firs
   });
 });
 
-test('deleting a client archives it after a question: a no sends nothing, a yes deletes through the context and refreshes the page', async t => {
-  await withScreen(t, {}, async screen => {
-    globalThis.__CONFIRM_ANSWER__ = false;
-    await screen.click(screen.all(node => node.type === 'button' && node.props.title === 'حذف (أرشفة)')[0]);
-    assert.deepEqual(screen.calls.deleteSubscriber, []);
-    globalThis.__CONFIRM_ANSWER__ = true;
+test('deleting a client asks the whole client or only the payments, then why; a no sends nothing; a yes removes through the server and refreshes the page', async t => {
+  const removed = { ok: true, scope: 'client', removedPayments: 2, archived: true };
+  await withScreen(t, { answer: request => (request.path === '/admin/subscribers/r-0/remove' ? removed : undefined) }, async screen => {
+    const press = () => screen.click(screen.all(node => node.type === 'button' && node.props.title === 'حذف (أرشفة)')[0]);
     screen.browser.take();
-    await screen.click(screen.all(node => node.type === 'button' && node.props.title === 'حذف (أرشفة)')[0]);
-    assert.deepEqual(screen.calls.deleteSubscriber, ['r-0']);
-    assert.deepEqual(screen.calls.notify.at(-1), ['success', 'تمت أرشفة عميل 0']);
-    const sent = screen.browser.take().map(r => r.path);
-    assert.ok(sent.includes('/admin/client-db/page') && sent.includes('/admin/client-db/summary'));
+    await press();
+    assert.equal(globalThis.__PROMPTS__.length, 1, 'it asks which first');
+    assert.deepEqual(globalThis.__PROMPTS__[0].choices, ['الدفعات بس — العميل يفضل', 'العميل كله — الدفعات وأرشفة العميل']);
+    assert.deepEqual(screen.browser.take().filter(r => r.method !== 'GET'), [], 'backing out sends nothing');
+    globalThis.__PROMPT_ANSWERS__ = ['العميل كله — الدفعات وأرشفة العميل', 'عميل مكرر'];
+    await press();
+    const sent = screen.browser.take();
+    assert.deepEqual(sent.filter(r => r.method === 'POST').map(r => [r.path, r.body]), [['/admin/subscribers/r-0/remove', { scope: 'client', reason: 'عميل مكرر' }]]);
+    assert.deepEqual(screen.calls.deleteSubscriber, [], 'no longer the bare archive');
+    assert.deepEqual(screen.calls.notify.at(-1), ['success', 'اتحذف عميل 0 (اتمسح 2 دفعة واتأرشف)']);
+    assert.ok(sent.map(r => r.path).includes('/admin/client-db/page') && sent.map(r => r.path).includes('/admin/client-db/summary'));
+    // The payments only: the client stays.
+    removed.archived = false; removed.removedPayments = 3; removed.scope = 'payments';
+    globalThis.__PROMPT_ANSWERS__ = ['الدفعات بس — العميل يفضل', 'اتسجلت غلط'];
+    await press();
+    assert.deepEqual(screen.browser.take().filter(r => r.method === 'POST').map(r => r.body), [{ scope: 'payments', reason: 'اتسجلت غلط' }]);
+    assert.deepEqual(screen.calls.notify.at(-1), ['success', 'اتمسحت 3 دفعة من عميل 0 والعميل لسه موجود']);
   });
   await withScreen(t, { isAdmin: false, permissions: [] }, async screen => {
     assert.equal(screen.all(node => node.type === 'button' && node.props.title === 'حذف (أرشفة)').length, 0, 'only an administrator sees the delete button');

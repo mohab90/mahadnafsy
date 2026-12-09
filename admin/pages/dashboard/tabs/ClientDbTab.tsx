@@ -22,7 +22,7 @@ import { useClientDbActions } from './client-db/useClientDbActions';
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBook?: (id: string, type: 'subscriber' | 'lead') => void }) {
-  const { courses, reloadSubscribers, deleteSubscriber, deleteLead, isAdmin, authUser } = useSiteData();
+  const { courses, reloadSubscribers, deleteLead, isAdmin, authUser } = useSiteData();
   const branches = useBranches();
   const isMobile = useIsMobile();
 
@@ -37,7 +37,7 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
 
   const list = useClientDbList(view, notify);
   const picks = useClientPicks(list.rows);
-  const actions = useClientDbActions({ notify, onBook, refreshPage: list.refreshPage, reloadSubscribers, deleteSubscriber, deleteLead });
+  const actions = useClientDbActions({ notify, onBook, refreshPage: list.refreshPage, reloadSubscribers, deleteLead });
 
   const allCourseOptions = useMemo(
     () => courses.map(c => ({ id: c.id, title: c.title })).sort((a, b) => a.title.localeCompare(b.title, 'ar')),

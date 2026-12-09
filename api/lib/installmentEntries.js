@@ -111,4 +111,28 @@ function planScheduleProblem(entries, total) {
   return null;
 }
 
-module.exports = { planScheduleProblem, syncPlanEntries, rebuildInstallmentEntries, dueFromEntries };
+/**
+ * Writes one plan and its rows — the one insert behind the plan form (routes/installments.js) and the plan the system makes at a booking (lib/installmentAuto.js).
+ * @param entries {{ amount: number, dueDate: string }[]}
+ * @returns {Promise<string>} the plan's id
+ */
+async function createPlan(db, { tenantId, subscriberId, courseId = null, bundleId = null, title = null, total, currency = 'EGP', entries, notes = null, createdBy }) {
+  // installment_plans.id is varchar(36): a prefixed uuid (39) is refused under strict SQL mode.
+  const id = require('./id').uuidv4();
+  const amounts = entries.map(entry => Number(entry.amount) || 0);
+  const dueDates = entries.map(entry => entry.dueDate || null);
+  await db.query(
+    `INSERT INTO installment_plans
+       (id, tenant_id, subscriber_id, course_id, bundle_id, title, total_amount, currency,
+        installments_count, paid_count, installment_amounts, due_dates, paid_dates, payment_ids, paid_amounts,
+        status, notes, created_at, created_by)
+     VALUES (?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,'active',?,NOW(),?)`,
+    [id, tenantId, subscriberId, courseId || null, bundleId || null, title || null, total, currency || 'EGP',
+      amounts.length, JSON.stringify(amounts), JSON.stringify(dueDates),
+      JSON.stringify(amounts.map(() => null)), JSON.stringify(amounts.map(() => null)), JSON.stringify(amounts.map(() => null)),
+      notes || null, createdBy]);
+  await syncPlanEntries(db, tenantId, id);
+  return id;
+}
+
+module.exports = { planScheduleProblem, syncPlanEntries, rebuildInstallmentEntries, dueFromEntries, createPlan };

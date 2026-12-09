@@ -3,7 +3,7 @@ import { refetchShown } from '../../../../lib/refetchShown';
 import {
   CalendarDays, CheckCircle2, Clock, CreditCard, Hourglass, ReceiptText, RotateCcw, Search, UserPlus, Wallet, XCircle,
 } from 'lucide-react';
-import { cairoDateOnly, cairoDay, cairoMonthOnly, cairoWeekStart } from '../../../../../shared/cairoDate';
+import { cairoDay } from '../../../../../shared/cairoDate';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 import { useStaticData } from '../../../../context/siteDataSlices';
 import { itemKeyOf } from '../../../../lib/agreedPrice';
@@ -16,8 +16,23 @@ import { StaffRefundsSection } from './StaffRefundsSection';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Section = 'payments' | 'review' | 'refunds';
-type Period = 'today' | 'week' | 'month' | 'all';
-type Row = PaymentHistoryEntry & { clientId: string; clientName: string; clientCode: string };
+type Period = 'today' | 'yesterday' | 'week' | 'round' | 'prevRound' | 'nextRound' | 'month' | 'prevMonth' | 'nextMonth' | 'all';
+// bookingWeight: how many bookings this payment's client counts as (a client's first accepted payment for a course or track); null when it is not a booking.
+type Row = PaymentHistoryEntry & { clientId: string; clientName: string; clientCode: string; bookingWeight?: number | null };
+type Range = { from: string; to: string };
+type Rounds = { halfMonth: boolean; splitDay: number; current: Range & { label: string }; presets: Record<Exclude<Period, 'all'>, Range> };
+type PeriodTotals = { collectedEgp: number; payments: number; bookings: number | null };
+const PERIODS: [Period, string][] = [
+  ['today', 'النهارده'], ['yesterday', 'امبارح'], ['week', 'الأسبوع'], ['round', 'الروند ده'], ['prevRound', 'الروند السابق'], ['nextRound', 'الروند الجاي'],
+  ['month', 'الشهر ده'], ['prevMonth', 'الشهر السابق'], ['nextMonth', 'الشهر الجاي'], ['all', 'الكل'],
+];
+/** «حجز واحد» / «حجزين» / «1.5 حجز» / «3 حجوزات»: what a client counts as. */
+export const bookingWeightLabel = (weight: number): string => {
+  if (weight === 1) return 'حجز واحد';
+  if (weight === 2) return 'حجزين';
+  const text = Number(weight).toLocaleString('ar-EG-u-nu-latn');
+  return `${text} ${weight >= 3 && weight <= 10 && Number.isInteger(weight) ? 'حجوزات' : 'حجز'}`;
+};
 type Figures = { today: number; week: number; month: number; pendingCount: number; pendingSum: number };
 const PAGE_SIZE = 100;
 type MyRequest = {
@@ -65,7 +80,9 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds }: {
 }) {
   const { courses, bundles } = useStaticData();
   const [section, setSection] = useState<Section>('payments');
-  const [period, setPeriod] = useState<Period>('month');
+  const [period, setPeriod] = useState<Period>('round');
+  const [rounds, setRounds] = useState<Rounds | null>(null);
+  const [periodTotals, setPeriodTotals] = useState<PeriodTotals | null>(null);
   const [status, setStatus] = useState<'all' | keyof typeof STATUS>('all');
   const [mineOnly, setMineOnly] = useState(false);
   const [search, setSearch] = useState('');
@@ -106,41 +123,48 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds }: {
     return payment.itemTitle || PAYMENT_KIND[String(payment.paymentType || 'other')] || 'دفعة';
   }, [courses, bundles]);
 
-  const today = cairoDateOnly();
-  const weekStart = cairoWeekStart();
-  const month = cairoMonthOnly();
-
   // The period, the status, «mine» and the search are asked of the database, which hands back a page at a time:
   // the page used to be built out of every client's payment history, downloaded at sign-in.
   const query = useMemo(() => {
     const params = new URLSearchParams();
-    if (period === 'today') params.set('from', today);
-    else if (period === 'week') params.set('from', weekStart);
-    else if (period === 'month') params.set('from', `${month}-01`);
+    // The days of every period are the server's (the round's split is the owner's, per rep and month — lib/myRounds.js).
+    if (period !== 'all' && rounds) { params.set('from', rounds.presets[period].from); params.set('to', rounds.presets[period].to); }
+    params.set('weights', '1');
     if (status !== 'all') params.set('status', status);
     if (mineOnly) params.set('mine', '1');
     if (search) params.set('q', search);
     return params.toString();
-  }, [period, status, mineOnly, search, today, weekStart, month]);
+  }, [period, status, mineOnly, search, rounds]);
 
   const ticket = useRef(0);
   // The same filters read again (after a save) keep as many rows as were on screen (lib/refetchShown.ts).
   const shownRef = useRef(0);
   shownRef.current = rows.length;
   const lastQuery = useRef('');
+  // The rounds' days come first: the list below is asked for the days of the chosen period.
   useEffect(() => {
+    let cancelled = false;
+    mysqlAdmin.adminGet<{ rounds?: Rounds }>('/staff/payments?rounds=1&limit=1')
+      .then(answer => { if (!cancelled && answer.rounds) setRounds(answer.rounds); })
+      .catch(() => { /* the page falls back to every period, without days */ });
+    return () => { cancelled = true; };
+  }, [version]);
+
+  useEffect(() => {
+    if (!rounds && period !== 'all') return;
     const mine = ++ticket.current;
     setLoading(true);
     const same = lastQuery.current === query;
     lastQuery.current = query;
     refetchShown(async (offset, limit) => {
-      const page = await mysqlAdmin.adminGet<{ rows: Row[]; total: number }>(`/staff/payments?${query}&limit=${limit}${offset ? `&offset=${offset}` : ''}`);
+      const page = await mysqlAdmin.adminGet<{ rows: Row[]; total: number; totals?: PeriodTotals }>(`/staff/payments?${query}&limit=${limit}${offset ? `&offset=${offset}` : ''}`);
+      if (!offset) setPeriodTotals(page.totals || null);
       return { rows: page.rows || [], total: page.total || 0 };
     }, same ? shownRef.current : PAGE_SIZE, PAGE_SIZE)
       .then(answer => { if (mine === ticket.current) { setRows(answer.rows); setTotal(answer.total); } })
       .catch(error => { if (mine === ticket.current) { setRows([]); setTotal(0); notify('error', error instanceof Error ? error.message : 'تعذر تحميل المدفوعات'); } })
       .finally(() => { if (mine === ticket.current) setLoading(false); });
-  }, [query, version, notify]);
+  }, [query, version, notify, rounds, period]);
 
   const loadMore = () => {
     const mine = ticket.current;
@@ -241,8 +265,14 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds }: {
       {section === 'payments' && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
-            <div className="flex gap-1 rounded-xl bg-gray-100 p-1 text-xs font-bold">
-              {([['today', 'النهارده'], ['week', 'الأسبوع'], ['month', 'الشهر'], ['all', 'الكل']] as const).map(([key, label]) => (
+            {rounds && (
+              <div className="w-full rounded-xl bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800" data-testid="round-days">
+                {rounds.halfMonth ? `الروند الحالي: من ${rounds.current.from} إلى ${rounds.current.to}` : `الشهر الحالي: من ${rounds.current.from} إلى ${rounds.current.to}`}
+                {period !== 'all' && period !== 'round' && ` · المعروض: من ${rounds.presets[period].from} إلى ${rounds.presets[period].to}`}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-1 rounded-xl bg-gray-100 p-1 text-xs font-bold">
+              {PERIODS.map(([key, label]) => (
                 <button key={key} type="button" onClick={() => setPeriod(key)}
                   className={`rounded-lg px-3 py-1.5 transition ${period === key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}>{label}</button>
               ))}
@@ -284,6 +314,9 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds }: {
                           <span className="font-bold text-gray-900">{row.clientName}</span>
                           {row.clientCode && <span className="text-[10px] text-gray-400">{row.clientCode}</span>}
                           {row.isInstallment && <span className="rounded-full bg-sky-50 px-1.5 text-[10px] font-bold text-sky-700">قسط</span>}
+                          {typeof row.bookingWeight === 'number' && (
+                            <span data-testid="booking-weight" className="rounded-full bg-violet-50 px-1.5 text-[10px] font-bold text-violet-700">محسوب {bookingWeightLabel(row.bookingWeight)}</span>
+                          )}
                         </div>
                         <div className="truncate text-[11px] text-gray-500">
                           {titleOf(row)} · {paymentMethodLabel(row.paymentMethod) || '—'}
@@ -298,6 +331,14 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds }: {
               </ul>
             </div>
           ))}
+          {periodTotals && rows.length > 0 && (
+            <div data-testid="period-totals" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-black text-teal-900">
+              <span>{period === 'all' ? 'الكل' : PERIODS.find(([key]) => key === period)?.[1]}</span>
+              {periodTotals.bookings !== null && <span>إجمالي الحجوزات: {Number(periodTotals.bookings).toLocaleString('ar-EG-u-nu-latn')}</span>}
+              <span>إجمالي التحصيلات: {egp(periodTotals.collectedEgp)}</span>
+              <span className="w-full text-[11px] font-bold text-teal-700">بيتحسب بس اللي اتقبل — الدفعة اللي لسه ما اتقبلتش مش داخلة.</span>
+            </div>
+          )}
           {rows.length < total && (
             <button type="button" onClick={loadMore} disabled={loading}
               className="w-full rounded-2xl border border-gray-200 bg-white py-2.5 text-xs font-bold text-teal-700 shadow-sm hover:bg-gray-50 disabled:opacity-60">
