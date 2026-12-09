@@ -6361,6 +6361,8 @@ CREATE TABLE `therapists` (
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `tenant_id` varchar(36) NOT NULL DEFAULT 'tenant-default',
   `staff_id` varchar(36) DEFAULT NULL,
+  `seo_title` varchar(120) DEFAULT NULL,
+  `seo_description` varchar(300) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_therapists_tenant` (`tenant_id`,`is_active`),
   KEY `idx_therapists_staff` (`tenant_id`,`staff_id`)
@@ -7143,6 +7145,7 @@ CREATE TABLE shipment_batch_items (
   kind VARCHAR(16) NOT NULL,
   item_id VARCHAR(100) NOT NULL,
   batch_id VARCHAR(36) NOT NULL,
+  waybill VARCHAR(60) NULL DEFAULT NULL,
   PRIMARY KEY (tenant_id, kind, item_id),
   KEY idx_shipment_batch_items_batch (tenant_id, batch_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
