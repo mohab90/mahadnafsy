@@ -40,12 +40,15 @@ const { clawBackPaidCommission, rejectRetentionBonus, revokeAccessWithoutOtherGr
 const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('./paymentEntitlementAccess');
 const { grantCourseEntitlement } = require('./entitlements');
 const { agreedPrice, isItemPaymentType } = require('./agreedPrice');
+const { hasPermission } = require('../constants/permissions');
 
 const CORRECTING_ROLES = new Set(['admin', 'manager', 'accountant']);
 const BRANCH_CORRECTORS = { daqqi_manager: 'DAQQI' };
 
+/** Any payment: the owner, the jobs above, and whoever the owner ticks «تصحيح الدفعات» (correct_payments) for (9 Dec 2026). */
 function canCorrectPayments(req) {
-  return Boolean(req.isSuperAdmin || CORRECTING_ROLES.has(String(req.staffRecord?.role || '').toLowerCase()));
+  return Boolean(req.isSuperAdmin || CORRECTING_ROLES.has(String(req.staffRecord?.role || '').toLowerCase())
+    || hasPermission(req.staffRecord, 'correct_payments'));
 }
 
 /** The branch whose receipts this account corrects (the Dokki manager: DAQQI), or null. */

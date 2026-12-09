@@ -13,6 +13,7 @@ const SENSITIVE = Object.freeze([
   { key: 'confirm_transfers', label: 'تأكيد التحويلات' },
   { key: 'manage_financial', label: 'الحسابات وتصحيح الدفعات' },
   { key: 'approve_refunds', label: 'اعتماد الاسترداد' },
+  { key: 'correct_payments', label: 'تصحيح الدفعات' },
   { key: 'delete_subscribers', label: 'أرشفة العملاء' },
   { key: 'manage_hr', label: 'شئون الموظفين والمرتبات' },
 ]);

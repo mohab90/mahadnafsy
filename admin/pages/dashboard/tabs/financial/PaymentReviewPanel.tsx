@@ -385,7 +385,7 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
                             className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition disabled:opacity-50">
                             ملاحظة
                           </button>
-                          {p.status !== 'failed' && correctsPayment(isAdmin, currentStaff?.role, p.branch) && (
+                          {p.status !== 'failed' && correctsPayment(isAdmin, currentStaff, p.branch) && (
                             <button onClick={() => setCorrecting({ payment: p, mode: 'edit' })} title="تغيير الكورس أو المبلغ أو بيانات الإيصال"
                               className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">
                               <Pencil size={12} />تعديل

@@ -23,10 +23,10 @@ export function CorrectableRegisterTable({ data, error, loading, page, onPage, n
   const [open, setOpen] = useState<{ row: RegisterRow; mode: 'edit' | 'void' } | null>(null);
 
   const corrector = useMemo<RegisterCorrector>(() => ({
-    canEdit: row => correctsPayment(isAdmin, role, row.branch),
+    canEdit: row => correctsPayment(isAdmin, currentStaff, row.branch),
     canVoid: () => canDeleteMoney && (isAdmin || role === 'manager' || role === 'support'),
     open: (row, mode) => setOpen({ row, mode }),
-  }), [isAdmin, role, canDeleteMoney]);
+  }), [isAdmin, role, currentStaff, canDeleteMoney]);
 
   const row = open?.row;
   return (

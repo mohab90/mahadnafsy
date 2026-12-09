@@ -108,7 +108,7 @@ export function useOrderActions(props: OrdersTabProps) {
       await mysqlAdmin.adminPost(`/admin/orders/${row.id}/confirm-payment`, ids.length === 1 ? { linkedTransferId: ids[0] } : { linkedTransferIds: ids });
     }
   };
-  return { paymentBoxes, navigate, ledger, linkQuery, setLinkQuery, matchesQuery, approveMethod, setApproveMethod, approverRole, canAcceptDirectly, canAccept, isDeskPayment, storedMethodOf, messageOf, handleConfirmOrder, handleRejectOrder, confirmWithTransfer };
+  return { paymentBoxes, navigate, ledger, linkQuery, setLinkQuery, matchesQuery, approveMethod, setApproveMethod, approverRole, corrector: currentStaff, canAcceptDirectly, canAccept, isDeskPayment, storedMethodOf, messageOf, handleConfirmOrder, handleRejectOrder, confirmWithTransfer };
 }
 
 export type OrderActions = ReturnType<typeof useOrderActions>;

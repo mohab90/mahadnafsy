@@ -385,6 +385,7 @@ export type StaffPermission =
   | 'set_client_price'
   | 'confirm_transfers'
   | 'approve_refunds'
+  | 'correct_payments'
   | 'view_financial'
   | 'manage_financial'
   // Reports & analytics

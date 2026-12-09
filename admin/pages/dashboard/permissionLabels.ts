@@ -48,6 +48,7 @@ export const PERMISSION_LABELS: Record<StaffPermission, string> = {
   set_client_price: 'تحديد سعر مختلف للعميل في الحجز',
   confirm_transfers: 'تأكيد التحويلات (تسجيل تحويل وربطه بالدفعة)',
   approve_refunds: 'اعتماد أو رفض الاستردادات',
+  correct_payments: 'تصحيح الدفعات (تعديل مبلغ الدفعة أو الكورس أو الطريقة)',
   view_financial: 'عرض النظام المحاسبي',
   manage_financial: 'إدارة النظام المحاسبي (تعديل)',
   // Reports

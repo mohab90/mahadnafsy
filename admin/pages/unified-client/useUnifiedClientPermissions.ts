@@ -41,7 +41,7 @@ export function useUnifiedClientPermissions(params: {
   const canSeeCourses = String(currentStaff?.role || '').toLowerCase() !== 'collection';
 
   // «تغيير او مسح دفعه او تغيير كورس لازم يكون من المدير فقط», and since 3 Dec 2026 the accountant too (lib/paymentCorrectors.ts, the server's line).
-  const canCorrectPayments = correctsAnyPayment(isAdmin, currentStaff?.role);
+  const canCorrectPayments = correctsAnyPayment(isAdmin, currentStaff);
 
   // The receipts list is GET /api/admin/payment-proofs, view_financial — every
   // sales rep who opened a client asked for it and was refused (35 on 7 Oct).

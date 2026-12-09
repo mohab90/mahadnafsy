@@ -95,6 +95,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   set_client_price:        'تحديد سعر مختلف للعميل في الحجز',
   confirm_transfers:       'تأكيد التحويلات (تسجيل تحويل وربطه بالدفعة)',
   approve_refunds:         'اعتماد أو رفض الاستردادات',
+  correct_payments:        'تصحيح الدفعات (تعديل مبلغ الدفعة أو الكورس أو الطريقة)',
   view_financial:          'عرض المالية',
   manage_financial:        'إدارة المالية',
   view_reports:            'عرض التقارير',
@@ -137,7 +138,7 @@ export const PERMISSION_CATEGORIES: { label: string; perms: PermissionKey[] }[] 
   },
   {
     label: 'الطلبات والمالية',
-    perms: ['view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'confirm_transfers', 'approve_refunds', 'view_financial', 'manage_financial'],
+    perms: ['view_orders', 'manage_orders', 'manage_payments', 'set_client_price', 'confirm_transfers', 'approve_refunds', 'correct_payments', 'view_financial', 'manage_financial'],
   },
   {
     label: 'الكورسات والمحتوى التعليمي',

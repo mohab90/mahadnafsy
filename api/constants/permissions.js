@@ -105,6 +105,9 @@ const PERMISSIONS = Object.freeze({
   // proof — without the rest of the financial screens (the register, the books, refunds, expenses), which manage_financial opens.
   CONFIRM_TRANSFERS:        'confirm_transfers',
   APPROVE_REFUNDS:          'approve_refunds',
+  // «تصحيح الدفعات» (9 Dec 2026, the owner): changing a recorded payment's amount, course or method, or voiding it, is a box the owner ticks for anyone.
+  // The administration, the manager and the accountant keep it by their job (lib/paymentCorrections.js), so no saved grid loses it.
+  CORRECT_PAYMENTS:         'correct_payments',
   VIEW_FINANCIAL:           'view_financial',
   MANAGE_FINANCIAL:         'manage_financial',
   // Reports
@@ -327,7 +330,7 @@ const ROLE_PERMS_BASE = {
 
   [ROLES.ACCOUNTANT]: [
     'view_dashboard',
-    'view_orders', 'manage_orders', 'manage_payments', 'approve_refunds',
+    'view_orders', 'manage_orders', 'manage_payments', 'approve_refunds', 'correct_payments',
     'view_financial', 'manage_financial',
     'view_reports',
     'manage_inbox', 'manage_notifications',

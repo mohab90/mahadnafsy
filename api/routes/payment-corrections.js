@@ -33,7 +33,7 @@ const actorOf = req => signerName(req);
 const supportsWaiting = req => !canCorrectPayments(req) && String(req.staffRecord?.role || '').toLowerCase() === 'support';
 function correctors(req, res, next) {
   if (canCorrectPayments(req) || supportsWaiting(req) || correctedBranchOf(req)) return next();
-  return res.status(403).json({ error: 'تعديل ومسح الدفعات للمدير بس', code: 'MANAGER_ONLY' });
+  return res.status(403).json({ error: 'تعديل الدفعات محتاج صلاحية «تصحيح الدفعات»', code: 'MANAGER_ONLY' });
 }
 
 function fail(res, error, where) {

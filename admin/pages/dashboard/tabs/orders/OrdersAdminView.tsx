@@ -502,7 +502,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                         )}
                                       </>
                                     )}
-                                    {(isDeskPayment(row) || (row.paymentId && row.status === 'paid')) && row.status !== 'refunded' && (correctsPayment(isAdmin, actions.approverRole, row.branchId) || (canAcceptDirectly && isPending)) && (
+                                    {(isDeskPayment(row) || (row.paymentId && row.status === 'paid')) && row.status !== 'refunded' && (correctsPayment(isAdmin, actions.corrector, row.branchId) || (canAcceptDirectly && isPending)) && (
                                       <button type="button" onClick={() => setCorrecting({ row, mode: 'edit' })}
                                         className="text-indigo-400 hover:text-indigo-600 p-1 rounded-md hover:bg-indigo-50 transition" title="تعديل الدفعة" aria-label="تعديل الدفعة">
                                         <Pencil size={11} />
