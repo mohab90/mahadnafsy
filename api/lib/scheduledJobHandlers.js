@@ -136,6 +136,10 @@ function createScheduledJobHandlers({ pool, logger }) {
     } catch (error) {
       logger.warn('[jobs] pending payment reminder failed:', error.message);
     }
+    // And the person who answers for them, by name (lib/stalePendingPayments.js).
+    await require('./stalePendingPayments').alertStalePendingPayments(pool)
+      .then(told => { if (told) logger.info(`[jobs] stale pending payments: ${told} told`); })
+      .catch(error => logger.warn('[jobs] stale pending alert failed:', error.message));
   }
 
   async function refreshFxRates() {
