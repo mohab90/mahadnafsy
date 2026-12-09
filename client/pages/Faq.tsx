@@ -47,6 +47,7 @@ const Faq: React.FC = () => {
                       const isOpen = open === f.id;
                       return (
                         <div key={f.id}>
+                          <h3>
                           <button
                             type="button"
                             aria-expanded={isOpen}
@@ -56,6 +57,7 @@ const Faq: React.FC = () => {
                             <span className="min-w-0">{f.question}</span>
                             <span className={`flex h-8 w-8 flex-none items-center justify-center rounded-full transition ${isOpen ? 'rotate-45 bg-primary-700 text-white' : 'bg-paper text-muted-strong'}`}><Plus size={18} /></span>
                           </button>
+                          </h3>
                           <div className={`grid transition-all duration-300 motion-reduce:transition-none ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
                             <div className="overflow-hidden px-5 text-[15px] leading-[1.9] text-muted-body">
                               <span className="block whitespace-pre-line pb-5">{f.answer}</span>

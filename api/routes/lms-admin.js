@@ -269,8 +269,8 @@ router.post('/api/admin/therapists', requireAuth, requireAdminOrStaff, requirePe
           is_consultation_enabled, session_duration_minutes,
           meeting_provider, provider_base_url,
           featured, sort_order, show_on_home, show_on_about, is_active,
-          languages_json, focus_areas_json, qualifications_json)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          languages_json, focus_areas_json, qualifications_json, seo_title, seo_description)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE
          staff_id=VALUES(staff_id), name=VALUES(name), specialty=VALUES(specialty), image=VALUES(image),
          bio=VALUES(bio), title=VALUES(title),
@@ -282,7 +282,9 @@ router.post('/api/admin/therapists', requireAuth, requireAdminOrStaff, requirePe
          show_on_home=VALUES(show_on_home), show_on_about=VALUES(show_on_about),
          is_active=VALUES(is_active),
          languages_json=VALUES(languages_json), focus_areas_json=VALUES(focus_areas_json),
-         qualifications_json=VALUES(qualifications_json)`,
+         qualifications_json=VALUES(qualifications_json),
+         experience=IF(?, VALUES(experience), experience), rating=IF(?, VALUES(rating), rating),
+         seo_title=IF(?, VALUES(seo_title), seo_title), seo_description=IF(?, VALUES(seo_description), seo_description)`,
       [
         id, req.tenantId, staffId, t.name||'', t.specialty||'', t.image||'', t.experience||0, t.rating||5,
         t.title||null, t.bio||null,
@@ -293,6 +295,9 @@ router.post('/api/admin/therapists', requireAuth, requireAdminOrStaff, requirePe
         showHome, showAbout,
         t.isActive !== undefined ? (t.isActive ? 1 : 0) : (t.is_active !== undefined ? t.is_active : 1),
         langJson, focusJson, qualJson,
+        String(t.seoTitle || '').trim().slice(0, 120) || null, String(t.seoDescription || '').trim().slice(0, 300) || null,
+        // A save that does not carry a field keeps what is stored.
+        t.experience !== undefined ? 1 : 0, t.rating !== undefined ? 1 : 0, t.seoTitle !== undefined ? 1 : 0, t.seoDescription !== undefined ? 1 : 0,
       ]
     );
     if (oldName && oldName !== (t.name || '')) {

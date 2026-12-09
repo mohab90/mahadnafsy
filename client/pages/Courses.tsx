@@ -30,7 +30,7 @@ const Courses: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
-  useSeo({ title: 'كورسات ودبلومات علم النفس والتربية | معهد الدراسات النفسية', path: '/courses', description: 'قائمة كورسات ودبلومات معهد الدراسات النفسية: علاج نفسي، إرشاد أسري، تربية خاصة، تخاطب، تنمية مهارات الأطفال، لايف كوتشينج وتدريب المدربين. اختر البرنامج المناسب لك.' });
+  useSeo({ title: 'كورسات ودبلومات علم النفس والتربية | معهد الدراسات النفسية', path: '/courses', description: 'كورسات ودبلومات معهد الدراسات النفسية: علاج نفسي، إرشاد أسري، تربية خاصة، تخاطب، مهارات الأطفال، لايف كوتشينج وتدريب المدربين. اختر برنامجك.' });
 
   const filteredCourses = courses.filter(course => {
     const matchesSearch = (course.title || '').includes(searchTerm) || (course.description || '').includes(searchTerm);

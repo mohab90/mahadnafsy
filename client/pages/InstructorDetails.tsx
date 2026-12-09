@@ -19,9 +19,9 @@ const InstructorDetails: React.FC = () => {
   // the prerendered page was served with (api/lib/seoPages.js instructorPage).
   const instructorTitle = (instructor?.title || instructor?.specialty || '').trim();
   useSeo({
-    title: (instructor?.name ? `${instructor.name}${instructorTitle ? ` — ${instructorTitle.length > 40 ? `${instructorTitle.slice(0, 39).trim()}…` : instructorTitle}` : ''}` : 'المحاضرون والخبراء') + ' | معهد الدراسات النفسية',
+    title: (instructor?.seoTitle || (instructor?.name ? `${instructor.name}${instructorTitle ? ` — ${instructorTitle.length > 40 ? `${instructorTitle.slice(0, 39).trim()}…` : instructorTitle}` : ''}` : 'المحاضرون والخبراء')) + ' | معهد الدراسات النفسية',
     path: instructor ? `/instructor/${instructor.id}` : '/instructors',
-    description: instructor ? seoSummary(instructor.bio, `${instructor.name}${instructorTitle ? ` — ${instructorTitle}` : ''} من فريق معهد الدراسات النفسية.`) : undefined,
+    description: instructor ? instructor.seoDescription || seoSummary(instructor.bio, `${instructor.name}${instructorTitle ? ` — ${instructorTitle}` : ''} من فريق معهد الدراسات النفسية.`) : undefined,
     image: instructor?.image || undefined,
     type: 'article',
   });

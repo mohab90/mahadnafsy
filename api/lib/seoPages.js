@@ -31,7 +31,7 @@ const STATIC_PAGES = [
   ['/community/library', '0.4', 'weekly'], ['/about', '0.5', 'monthly'],
   ['/institute-gallery', '0.4', 'monthly'], ['/faq', '0.5', 'monthly'],
   ['/contact', '0.4', 'monthly'], ['/join', '0.4', 'monthly'],
-  ['/join-us', '0.4', 'monthly'], ['/policies', '0.2', 'yearly'],
+  ['/join-us', '0.4', 'monthly'], ['/policies', '0.2', 'yearly'], ['/certificate', '0.4', 'monthly'],
 ];
 
 // Pages that stay open to visitors and crawlers but are not offered to a search: out of the sitemap, noindex in their own HTML.
@@ -49,15 +49,40 @@ const LEGACY_COURSE_SLUGS = {
   'mdkhl-alm-alnfs-alayjabya': 'introduction-to-positive-psychology',
   'nzra-amyqa-fa-altrbya': 'deep-look-at-parenting',
   'asasyat-alsha-alnfsya': 'mental-health-fundamentals',
-  'alarshad-alasra-w-aljlsa-alarshadya': 'family-counseling-and-counseling-sessions',
+  'alarshad-alasra-w-aljlsa-alarshadya': 'family-counseling-sessions',
   'brnamj-alzkaaat-almtadda': 'multiple-intelligences-program',
   'altshkhys-w-alalaj-almstwa-alawl': 'diagnosis-and-therapy-level-1',
-  'psychologicalbalance': 'psychological-balance-and-support',
+  'psychologicalbalance': 'psychological-balance',
   'reparinganaddictiontherapist': 'addiction-therapist-training',
-  'utism': 'autism-spectrum-early-intervention',
-  'schema-therapy-2': 'schema-therapy-level-2',
+  'utism': 'autism-spectrum-disorder',
   'speecht-herapist': 'speech-therapist',
-  'schema': 'schema-therapy-level-1',
+  'schema': 'schema-therapy-1',
+  // Addresses that answered 404 on 9 Dec 2026: the names those courses were given in the end.
+  'family-counseling-and-counseling-sessions': 'family-counseling-sessions',
+  'psychological-balance-and-support': 'psychological-balance',
+  'autism-spectrum-early-intervention': 'autism-spectrum-disorder',
+  'schema-therapy-level-1': 'schema-therapy-1',
+  'schema-therapy-level-2': 'schema-therapy-2',
+  'life-coach': 'professional-life-coaching',
+  'tot': 'training-of-trainers',
+};
+
+// The same for a track.
+const LEGACY_BUNDLE_SLUGS = {
+  'integrated_psychotherapy': 'integrative-psychotherapy',
+  'integrated_psycotherapy': 'integrative-psychotherapy',
+};
+
+// Section pages whose own tags are not written as a plain useSeo() call (a path or a description built at run time): without these the
+// prerender left them the home page's title and canonical (9 Dec 2026 report, items 1 and 30). The title is the app's own.
+const COMMUNITY = { title: 'المجتمع النفسي | معهد الدراسات النفسية', description: 'مجتمع المتخصصين في الصحة النفسية — مقالات ومكتبة وفعاليات ونقاش مهني.' };
+const SECTION_SEO = {
+  '/community': COMMUNITY,
+  '/community/discussions': { ...COMMUNITY, title: 'النقاشات | المجتمع النفسي | معهد الدراسات النفسية', description: 'نقاشات المتخصصين والدارسين في الصحة النفسية على مجتمع معهد الدراسات النفسية.' },
+  '/community/videos': { ...COMMUNITY, title: 'المحاضرات المرئية | المجتمع النفسي | معهد الدراسات النفسية', description: 'محاضرات مرئية في علم النفس والعلاج النفسي من مجتمع معهد الدراسات النفسية.' },
+  '/community/library': { ...COMMUNITY, title: 'المكتبة العلمية | المجتمع النفسي | معهد الدراسات النفسية', description: 'مراجع ومقالات علمية في الصحة النفسية من مكتبة معهد الدراسات النفسية.' },
+  '/about': { title: 'عن المعهد | معهد الدراسات النفسية', description: 'تعرّف على معهد الدراسات النفسية: رسالتنا، وبرامج التعليم النفسي والعلاج، والمحاضرين وخبرتهم.' },
+  '/certificate': { title: 'التحقق من شهادة | معهد الدراسات النفسية', description: 'تحقق من صحة شهادة صادرة من معهد الدراسات النفسية بكتابة كود الشهادة.' },
 };
 
 // Pages that belong to one visitor (an account, a payment, a rating link). They are in no sitemap, robots.txt keeps crawlers out
@@ -120,7 +145,21 @@ const provider = site => ({
 // What a search engine reads as «this page is a course, taught by the
 // institute» — the rich result a plain title and description cannot earn. No
 // price: the site's price follows the visitor's country.
-function courseJsonLd({ name, description, url, image, site, path = '', level = '', hours = 0, instructor = '', code = '', keywords = '' }) {
+/**
+ * The price a search result may show, by where the searcher is (9 Dec 2026, the owner: Egypt in pounds, Saudi Arabia in riyals, everybody else in
+ * dollars). All three are written and each says its region, so it does not matter from which country the crawler reads the page.
+ * `prices` is the item's entry of /api/public/prices — the figures the site itself shows.
+ */
+function offersOf(prices, url) {
+  const offer = (currency, region) => {
+    const price = Number(prices?.[currency]?.price) || 0;
+    return price > 0 ? { '@type': 'Offer', price, priceCurrency: currency, url, category: 'Paid', availability: 'https://schema.org/InStock', ...region } : null;
+  };
+  return [offer('EGP', { eligibleRegion: 'EG' }), offer('SAR', { eligibleRegion: 'SA' }), offer('USD', { ineligibleRegion: ['EG', 'SA'] })].filter(Boolean);
+}
+
+function courseJsonLd({ name, description, url, image, site, path = '', level = '', hours = 0, instructor = '', code = '', keywords = '', prices = null }) {
+  const offers = offersOf(prices, url);
   const workload = Number(hours) > 0 ? `PT${Math.round(Number(hours))}H` : '';
   const data = {
     '@context': 'https://schema.org',
@@ -135,6 +174,7 @@ function courseJsonLd({ name, description, url, image, site, path = '', level = 
     ...(keywords ? { keywords } : {}),
     ...(workload ? { timeRequired: workload } : {}),
     provider: provider(site),
+    ...(offers.length ? { offers } : {}),
     hasCourseInstance: {
       '@type': 'CourseInstance',
       courseMode: 'online',
@@ -190,25 +230,36 @@ function personJsonLd({ name, title, bio, image, url, site }, path) {
  * it paints (createRoot), and the boot overlay hides it until then. facts: [[label, value]], sections: [[heading, text]],
  * links: [[href, text]]. Everything is escaped here.
  */
-function bodyHtml({ heading, intro = '', facts = [], sections = [], links = [] }) {
+function bodyHtml({ heading, intro = '', facts = [], sections = [], links = [], linksTitle = '' }) {
   const parts = [`<h1>${esc(heading)}</h1>`];
   if (intro) parts.push(`<p>${esc(intro)}</p>`);
   const shown = facts.filter(([, value]) => String(value || '').trim());
   if (shown.length) parts.push(`<ul>${shown.map(([label, value]) => `<li>${esc(label)}: ${esc(value)}</li>`).join('')}</ul>`);
   for (const [title, text] of sections) {
+    if (Array.isArray(text)) {
+      if (text.length) parts.push(`<section><h2>${esc(title)}</h2><ul>${text.map(item => `<li>${esc(item)}</li>`).join('')}</ul></section>`);
+      continue;
+    }
     if (!String(text || '').trim()) continue;
     parts.push(`<section><h2>${esc(title)}</h2><p>${esc(text)}</p></section>`);
   }
+  if (links.length && linksTitle) parts.push(`<h2>${esc(linksTitle)}</h2>`);
   if (links.length) parts.push(`<nav>${links.map(([href, text]) => `<a href="${esc(href)}">${esc(text)}</a>`).join(' ')}</nav>`);
   return `<main data-prerendered dir="rtl">${parts.join('')}</main>`;
 }
+
+// The home page's own text inside the shell (tools/generate-seo.mjs writes it into index.html, which every unprerendered address also falls back to):
+// marked so any other page rendered from that shell drops it first.
+const HOME_BLOCK = /<!--home-->[\s\S]*?<!--\/home-->/;
+const withoutHome = shell => String(shell).replace(HOME_BLOCK, '');
+const withHome = (shell, body) => withoutHome(shell).replace('<div id="root">', () => `<div id="root"><!--home-->${body}<!--/home-->`);
 
 /** Swap the shell's meta block for this page's. */
 function render(shell, { url, title, description, image, jsonLd = '', type = 'article', noindex = false, keywords = '', body = '' }) {
   const t = esc(title);
   const d = esc(description);
   const u = esc(url);
-  let html = String(shell)
+  let html = withoutHome(shell)
     .replace('</head>', `${jsonLd}</head>`)
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${t}</title>`)
     .replace(/<meta name="description" content="[^"]*"/, `<meta name="description" content="${d}"`)
@@ -225,9 +276,13 @@ function render(shell, { url, title, description, image, jsonLd = '', type = 'ar
   if (noindex) html = html.replace(/<meta name="robots" content="[^"]*"/, '<meta name="robots" content="noindex, nofollow"');
   if (body) html = html.replace('<div id="root">', () => `<div id="root">${body}`);
   if (image) {
+    // A picture stored here is served as a 1200×630 card (routes/media.js), as the shell's tags declare. Any other has its own size: declare none.
+    const own = /\/api\/media\/[^/]+\/[a-f0-9]{24}\.webp$/.test(image);
+    const shared = own ? `${image}?share=1` : image;
+    if (!own) html = html.replace(/\s*<meta property="og:image:(width|height)" content="[^"]*"\s*\/?>/g, '');
     html = html
-      .replace(/<meta property="og:image" content="[^"]*"/, `<meta property="og:image" content="${esc(image)}"`)
-      .replace(/<meta name="twitter:image" content="[^"]*"/, `<meta name="twitter:image" content="${esc(image)}"`);
+      .replace(/<meta property="og:image" content="[^"]*"/, `<meta property="og:image" content="${esc(shared)}"`)
+      .replace(/<meta name="twitter:image" content="[^"]*"/, `<meta name="twitter:image" content="${esc(shared)}"`);
   }
   return html;
 }
@@ -250,6 +305,18 @@ function extractStaticSeo(sources) {
     }
   }
   return found;
+}
+
+// The owner's own title and description for a fixed page (client/lib/pageSeoOverrides.ts holds the same list).
+const PAGE_SEO_IDS = Object.freeze({
+  '/': 'home', '/courses': 'courses', '/bundles': 'bundles', '/consultations': 'consultations', '/instructors': 'instructors', '/about': 'about',
+  '/contact': 'contact', '/faq': 'faq', '/certificate': 'certificate', '/community': 'community', '/community/events': 'community_events',
+  '/institute-gallery': 'institute_gallery', '/join': 'join', '/join-us': 'join_us',
+});
+function writtenSeo(content, loc) {
+  const id = PAGE_SEO_IDS[loc];
+  const read = field => (id ? String((content || {})[`seo.${id}.${field}`] || '').trim() : '');
+  return { title: read('title'), description: read('description') };
 }
 
 const trim = (value, max) => {
@@ -280,6 +347,30 @@ function courseDescription(course) {
   return `${title} — دورة أونلاين من ${SITE_NAME}${facts ? ` (${facts})` : ''}. سجّل الآن وابدأ التعلّم.`;
 }
 
+const parsed = value => {
+  if (typeof value !== 'string') return value;
+  try { return JSON.parse(value); } catch { return null; }
+};
+
+// What the course page shows once the app runs — what it gives, who it is for, the curriculum — written for a crawler too (9 Dec 2026 report,
+// item 22: about 200 words were served). The row from the database (…_json) and the public answer are both read.
+function courseSections(course) {
+  const details = parsed(course.detailsContent ?? course.details_content_json) || {};
+  const modules = parsed(course.courseModules ?? course.course_modules_json) || [];
+  const names = parsed(course.modules ?? course.modules_json) || [];
+  const lines = keys => keys.map(key => plainText(details[`courseDetails.pain.${key}`])).filter(Boolean);
+  const curriculum = (Array.isArray(modules) && modules.length ? modules : names).map(module => {
+    if (typeof module === 'string') return plainText(module);
+    const items = (Array.isArray(module?.items) ? module.items : []).map(plainText).filter(Boolean);
+    return [plainText(module?.title), items.join('، ')].filter(Boolean).join(': ');
+  }).filter(Boolean);
+  return [
+    ['ماذا ستتعلم', lines(['right1', 'right2', 'right3'])],
+    ['هذه الدبلومة لك إذا كنت', lines(['left1', 'left2', 'left3'])],
+    ['محتوى الدبلومة', curriculum],
+  ];
+}
+
 /** A course's page: its address, and what the shell is rendered with. */
 function coursePage(rawCourse, site) {
   // Titles are typed by hand and some end in a space: the heading, the data and the title all read the trimmed one.
@@ -297,7 +388,7 @@ function coursePage(rawCourse, site) {
       ['المستوى', course.level], ['عدد الساعات', Number(course.hours) > 0 ? Math.round(Number(course.hours)) : ''],
       ['المدة', course.duration], ['المحاضر', course.instructor],
     ],
-    sections: [['عن الدبلومة', trim(plainText(course.description), 1500)]],
+    sections: [['عن الدبلومة', trim(plainText(course.description), 1500)], ...courseSections(course)],
     links: [['/courses', 'كل الدبلومات'], ['/bundles', 'المسارات والباقات'], ['/faq', 'الأسئلة الشائعة'], ['/', SITE_NAME]],
   });
   return {
@@ -310,7 +401,7 @@ function coursePage(rawCourse, site) {
     body,
     jsonLd: courseJsonLd({
       name: course.title, description, url, image, site, path,
-      level: course.level, hours: course.hours, instructor: course.instructor, code: course.course_code || course.courseCode, keywords,
+      level: course.level, hours: course.hours, instructor: course.instructor, code: course.course_code || course.courseCode, keywords, prices: rawCourse.prices,
     }) + breadcrumbJsonLd([[SITE_NAME, `${site}/`], ['الدبلومات', `${site}/courses`], [course.title, url]], path),
   };
 }
@@ -338,7 +429,7 @@ function bundlePage(rawBundle, site, firstCourseThumbnail = '') {
     description,
     image,
     body,
-    jsonLd: courseJsonLd({ name: bundle.title, description, url, image, site, path })
+    jsonLd: courseJsonLd({ name: bundle.title, description, url, image, site, path, prices: rawBundle.prices })
       + breadcrumbJsonLd([[SITE_NAME, `${site}/`], ['المسارات', `${site}/bundles`], [bundle.title, url]], path),
   };
 }
@@ -350,12 +441,14 @@ function instructorPage(instructor, site) {
   const name = String(instructor.name || '').trim();
   const title = String(instructor.title || instructor.specialty || '').trim();
   const bio = plainText(instructor.bio);
-  const description = summarise(bio, `${name}${title ? ` — ${title}` : ''} من فريق ${SITE_NAME}.`);
+  const written = String(instructor.seoDescription || instructor.seo_description || '').trim();
+  const ownTitle = String(instructor.seoTitle || instructor.seo_title || '').trim();
+  const description = written || summarise(bio, `${name}${title ? ` — ${title}` : ''} من فريق ${SITE_NAME}.`);
   const image = absoluteImage(instructor.image, site);
   return {
     path,
     url,
-    title: `${name}${title ? ` — ${trim(title, 40)}` : ''} | ${SITE_NAME}`,
+    title: `${ownTitle || `${name}${title ? ` — ${trim(title, 40)}` : ''}`} | ${SITE_NAME}`,
     description,
     image,
     body: bodyHtml({
@@ -412,9 +505,11 @@ Sitemap: ${site}/sitemap.xml
 
 module.exports = {
   DEFAULT_DESCRIPTION,
+  LEGACY_BUNDLE_SLUGS,
   LEGACY_COURSE_SLUGS,
   NOINDEX_PAGES,
   PRIVATE_PATHS,
+  SECTION_SEO,
   SITE_NAME,
   STATIC_PAGES,
   absoluteImage,
@@ -423,6 +518,7 @@ module.exports = {
   courseDescription,
   courseJsonLd,
   coursePage,
+  offersOf,
   courseTitle,
   extractStaticSeo,
   esc,
@@ -435,4 +531,8 @@ module.exports = {
   sitemapXml,
   summarise,
   bodyHtml,
+  withHome,
+  withoutHome,
+  writtenSeo,
+  PAGE_SEO_IDS,
 };

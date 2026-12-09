@@ -72,7 +72,7 @@ export const GallerySection: React.FC<GallerySectionProps> = ({
                    )}
                    <img
                        src={cdnImg(galleryImages[galleryLightboxIdx], 1200)}
-                       alt="Gallery"
+                       alt="صورة من معرض الكورس"
                        decoding="async"
                        className="max-h-[80vh] max-w-full rounded-2xl object-contain shadow-2xl"
                        onClick={(e) => e.stopPropagation()}

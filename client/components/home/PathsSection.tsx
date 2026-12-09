@@ -73,7 +73,7 @@ const PathsSection: React.FC<{ content: Content; bundles: Bundle[]; currency: Cu
                     احجز المسار كامل
                     <ArrowLeft size={18} />
                   </Link>
-                  <Link to={`/bundle/${bundle.id}`} className={`mt-1.5 inline-flex min-h-[44px] items-center justify-center text-sm font-bold ${dark ? 'text-white/70 hover:text-white' : 'text-muted hover:text-ink'}`}>تفاصيل المسار</Link>
+                  <Link to={`/bundle/${bundle.slug || bundle.id}`} className={`mt-1.5 inline-flex min-h-[44px] items-center justify-center text-sm font-bold ${dark ? 'text-white/70 hover:text-white' : 'text-muted hover:text-ink'}`}>تفاصيل المسار</Link>
                 </article>
               </Reveal>
             );

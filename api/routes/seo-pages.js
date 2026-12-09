@@ -25,7 +25,8 @@ const router = express.Router();
 const logger = require('../lib/logger').child({ module: 'seo-pages-route' });
 const { pool, cached } = require('../lib/db');
 const { publicLimiter } = require('../middleware/rateLimits');
-const { STATIC_PAGES, NOINDEX_PAGES, LEGACY_COURSE_SLUGS, render, coursePage, bundlePage, sitemapXml } = require('../lib/seoPages');
+const { loadPublicPrices } = require('../lib/publicPrices');
+const { STATIC_PAGES, NOINDEX_PAGES, LEGACY_COURSE_SLUGS, LEGACY_BUNDLE_SLUGS, render, coursePage, bundlePage, sitemapXml } = require('../lib/seoPages');
 
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 const SHELL_URL_TTL_MS = 60 * 1000;
@@ -62,7 +63,7 @@ async function loadShell() {
 const courses = tenantId => cached(`courses-seo:${tenantId}`, CATALOG_TTL_MS, async () => {
   const [rows] = await pool.query(
     `SELECT id, slug, course_code, title, seo_title, seo_description, seo_keywords, short_description, LEFT(description, 2000) AS description,
-            instructor, level, hours, duration, thumbnail, updated_at, created_at
+            instructor, level, hours, duration, thumbnail, updated_at, created_at, modules_json, course_modules_json, details_content_json
        FROM courses
       WHERE tenant_id=? AND is_published=1 AND deleted_at IS NULL
       ORDER BY sort_order ASC, created_at DESC LIMIT 1000`, [tenantId]);
@@ -86,7 +87,7 @@ const bundles = tenantId => cached(`bundles-seo:${tenantId}`, CATALOG_TTL_MS, as
 // The instructors the site shows (the same rows /api/therapists lists), for the sitemap.
 const instructors = tenantId => cached(`therapists:${tenantId}:seo`, CATALOG_TTL_MS, async () => {
   const [rows] = await pool.query(
-    'SELECT id, name, title, specialty, bio, image, created_at FROM therapists WHERE is_active=1 AND tenant_id=? ORDER BY sort_order ASC LIMIT 200', [tenantId]);
+    'SELECT id, name, title, specialty, bio, image, seo_title, seo_description, created_at FROM therapists WHERE is_active=1 AND tenant_id=? ORDER BY sort_order ASC LIMIT 200', [tenantId]);
   return rows;
 });
 
@@ -142,16 +143,22 @@ router.get('/api/seo/page/:kind(c|course|bundle)/:key', publicLimiter, async (re
     const key = String(req.params.key || '').slice(0, 200);
     if (NO_KEY.test(key)) return res.redirect(301, `${siteUrl()}/${req.params.kind === 'bundle' ? 'bundles' : 'courses'}`);
     let page = null;
+    // The page still opens when the prices cannot be read; it only says none.
+    const priceOf = async item => (await loadPublicPrices(req.tenantId).catch(() => null))?.items?.[item];
     if (req.params.kind === 'bundle') {
       const list = await bundles(req.tenantId);
       const bundle = list.find(row => row.slug && String(row.slug) === key) || list.find(row => String(row.id) === key);
       // One address per track: a track with a slug answers its id with a 301 to the slug, so the two are never two pages.
       if (bundle && bundle.slug && String(bundle.slug) !== key) return res.redirect(301, `${siteUrl()}/bundle/${encodeURIComponent(bundle.slug)}`);
-      if (bundle) page = bundlePage(bundle, siteUrl(), bundle.first_course_thumbnail);
+      if (bundle) page = bundlePage({ ...bundle, prices: await priceOf(`bundle:${bundle.id}`) }, siteUrl(), bundle.first_course_thumbnail);
+      else if (Object.hasOwn(LEGACY_BUNDLE_SLUGS, key)) {
+        const current = list.find(row => String(row.slug || '') === LEGACY_BUNDLE_SLUGS[key]);
+        if (current) return res.redirect(301, `${siteUrl()}/bundle/${encodeURIComponent(current.slug)}`);
+      }
     } else {
       const list = await courses(req.tenantId);
       const course = list.find(row => String(row.slug || '') === key) || list.find(row => String(row.id) === key);
-      if (course) page = coursePage({ ...course, slug: course.slug || course.id }, siteUrl());
+      if (course) page = coursePage({ ...course, slug: course.slug || course.id, prices: await priceOf(`course:${course.id}`) }, siteUrl());
       else if (Object.hasOwn(LEGACY_COURSE_SLUGS, key)) {
         // A renamed course's old address: 301 to the current one, never a 404 (and never before the rename has happened).
         const current = list.find(row => String(row.slug || '') === LEGACY_COURSE_SLUGS[key]);

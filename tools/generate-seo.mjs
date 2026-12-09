@@ -33,8 +33,8 @@ import { createRequire } from 'node:module';
 // between releases (api/routes/seo-pages.js) — one copy of the rules.
 const require = createRequire(import.meta.url);
 const {
-  STATIC_PAGES, NOINDEX_PAGES, render, summarise, coursePage, bundlePage, instructorPage, absoluteImage, sitemapXml, extractStaticSeo,
-  bodyHtml, itemListJsonLd, faqJsonLd, robotsTxt, plainText,
+  STATIC_PAGES, NOINDEX_PAGES, SECTION_SEO, render, summarise, coursePage, bundlePage, instructorPage, absoluteImage, sitemapXml, extractStaticSeo,
+  bodyHtml, withHome, withoutHome, writtenSeo, esc, itemListJsonLd, faqJsonLd, robotsTxt, plainText,
 } = require('../api/lib/seoPages.js');
 
 const arg = (name, fallback) => {
@@ -64,7 +64,7 @@ function writePage(relUrl, html) {
     console.error(`no shell at ${shellPath} — build the client first`);
     process.exit(1);
   }
-  const shell = readFileSync(shellPath, 'utf8');
+  const shell = withoutHome(readFileSync(shellPath, 'utf8'));
 
   const coursesRaw = await getJson('/api/courses?limit=500&offset=0');
   const courses = Array.isArray(coursesRaw) ? coursesRaw : (coursesRaw.items || []);
@@ -73,6 +73,7 @@ function writePage(relUrl, html) {
   const urls = STATIC_PAGES.filter(([loc]) => !NOINDEX_PAGES.includes(loc)).map(([loc, priority, changefreq]) => ({ loc, priority, changefreq }));
   let pages = 0;
 
+  const prices = (await getJson('/api/public/prices').catch(() => null))?.items || {};
   for (const c of courses) {
     const slug = c.slug || c.id;
     if (!slug) continue;
@@ -80,8 +81,9 @@ function writePage(relUrl, html) {
     const detail = await getJson(`/api/courses/${encodeURIComponent(slug)}`).catch(() => null);
     // The list leaves out the long description and the SEO fields (COURSE_LIST_COLS); the course's own answer has both.
     const page = coursePage({
-      ...c, slug, description: detail?.description || c.description,
+      ...c, slug, prices: prices[`course:${c.id}`], description: detail?.description || c.description,
       seo_title: detail?.seo_title, seo_description: detail?.seo_description, seo_keywords: detail?.seo_keywords,
+      detailsContent: detail?.detailsContent, courseModules: detail?.courseModules, modules: detail?.modules,
     }, SITE);
     const html = render(shell, page);
     writePage(page.path, html);
@@ -92,7 +94,7 @@ function writePage(relUrl, html) {
 
   for (const b of bundles) {
     if (!b.id) continue;
-    const page = bundlePage(b, SITE, b.courses?.[0]?.thumbnail);
+    const page = bundlePage({ ...b, prices: prices[`bundle:${b.id}`] }, SITE, b.courses?.[0]?.thumbnail);
     writePage(page.path, render(shell, page));
     urls.push({ loc: page.path, priority: '0.8', changefreq: 'weekly' });
     pages++;
@@ -115,10 +117,11 @@ function writePage(relUrl, html) {
   // The events' folders make /community/events a directory, which nginx
   // answered with a redirect to /community/events/ and then 403 — the list
   // itself needs a page there too.
+  const eventContent = await getJson('/api/content').catch(() => ({}));
   writePage('/community/events', render(shell, {
     url: `${SITE}/community/events`,
-    title: 'الفعاليات والندوات | معهد الدراسات النفسية',
-    description: 'فعاليات وندوات معهد الدراسات النفسية — سجّل اهتمامك وتابع الجديد.',
+    title: writtenSeo(eventContent, '/community/events').title || 'الفعاليات والندوات | معهد الدراسات النفسية',
+    description: writtenSeo(eventContent, '/community/events').description || 'فعاليات وندوات معهد الدراسات النفسية — سجّل اهتمامك وتابع الجديد.',
   }));
   for (const ev of Array.isArray(events) ? events : []) {
     const slug = ev.slug || ev.id;
@@ -139,13 +142,32 @@ function writePage(relUrl, html) {
   const seoSources = readdirSync(pagesDir).filter(name => name.endsWith('.tsx'))
     .map(name => ({ file: name, text: readFileSync(join(pagesDir, name), 'utf8') }));
   const sections = extractStaticSeo(seoSources);
+  for (const [loc, own] of Object.entries(SECTION_SEO)) sections[loc] = { ...own, ...sections[loc], description: sections[loc]?.description || own.description };
   const faqs = await getJson('/api/faq').catch(() => []);
+  const siteContent = await getJson('/api/content').catch(() => ({}));
+  for (const [loc, own] of Object.entries(sections)) {
+    const written = writtenSeo(siteContent, loc);
+    sections[loc] = { title: written.title || own.title, description: written.description || own.description };
+  }
   // The listing pages are the site's table of contents: their body is the links a crawler follows to the products.
   const listings = {
     '/courses': courses.map(c => [`/c/${c.slug || c.id}`, c.title]),
     '/bundles': bundles.map(b => [`/bundle/${b.slug || b.id}`, b.title]),
     '/instructors': (Array.isArray(instructors) ? instructors : []).filter(t => t.id && t.name).map(t => [`/instructor/${t.id}`, t.name]),
   };
+  const LISTING_TITLES = { '/courses': 'الدبلومات والكورسات المتاحة', '/bundles': 'المسارات المتاحة', '/instructors': 'المحاضرون والخبراء' };
+  // The home page had no heading and no text of its own until the app ran (9 Dec 2026 report, item 2).
+  // Its title and description are the shell's unless the owner wrote others.
+  const home = writtenSeo(siteContent, '/');
+  let homeShell = shell;
+  if (home.title) homeShell = homeShell.replace(/<title>[^<]*<[/]title>/, () => `<title>${esc(home.title)}</title>`).replace(/(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*/g, (m, tag) => tag + esc(home.title));
+  if (home.description) homeShell = homeShell.replace(/(<meta (?:name="description"|property="og:description"|name="twitter:description") content=")[^"]*/g, (m, tag) => tag + esc(home.description));
+  writeFileSync(shellPath, withHome(homeShell, bodyHtml({
+    heading: 'معهد الدراسات النفسية — دبلومات وكورسات الصحة النفسية أونلاين',
+    intro: 'دبلومات وكورسات في الصحة النفسية والعلاج النفسي والإرشاد الأسري وتربية الأطفال والتخاطب، مع محاضرين متخصصين وشهادات يمكن التحقق منها.',
+    linksTitle: 'ابدأ من هنا',
+    links: [['/courses', 'كل الدبلومات'], ['/bundles', 'المسارات'], ...listings['/bundles'], ...listings['/courses'], ['/instructors', 'المحاضرون'], ['/faq', 'الأسئلة الشائعة'], ['/contact', 'تواصل معنا']],
+  })));
   let sectionPages = 0;
   for (const [loc] of STATIC_PAGES) {
     if (loc === '/' || loc === '/community/events' || !sections[loc]) continue;
@@ -161,9 +183,17 @@ function writePage(relUrl, html) {
         heading, intro: description,
         sections: faqList.map(f => [plainText(f.question), plainText(f.answer)]),
         links: [...(listings[loc] || []), ['/', 'الرئيسية']],
+        linksTitle: LISTING_TITLES[loc] || '',
       }),
     }));
     sectionPages++;
+  }
+  // /privacy and /terms open the policies page in the app; their HTML names it as the one address instead of the home page.
+  if (sections['/policies']) for (const loc of ['/privacy', '/terms']) {
+    writePage(loc, render(shell, {
+      url: `${SITE}/policies`, title: sections['/policies'].title, description: sections['/policies'].description, type: 'website', noindex: true,
+      body: bodyHtml({ heading: sections['/policies'].title.split(' | ')[0], intro: sections['/policies'].description, sections: [], links: [['/', 'الرئيسية']] }),
+    }));
   }
   console.log(`seo: ${sectionPages} section page(s) prerendered (${STATIC_PAGES.length - 1 - sectionPages} keep the shell's tags)`);
 

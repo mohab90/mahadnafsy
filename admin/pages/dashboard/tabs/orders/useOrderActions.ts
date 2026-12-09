@@ -1,5 +1,6 @@
 // What the orders views do: confirm, reject, link to a transfer — and who may.
 import React from 'react';
+import { confirmAccept } from './confirmAccept';
 import { askRejectionReason } from '../../../../lib/rejectionReason';
 import { usePaymentBoxes } from '../../../../lib/paymentMethods';
 import { useNavigate } from 'react-router-dom';
@@ -61,10 +62,11 @@ export function useOrderActions(props: OrdersTabProps) {
       notify('error', 'لا يمكنك تأكيد دفعة قمت بتسجيلها أنت.');
       return;
     }
+    const method = isDeskPayment(row) ? storedMethodOf(row) || approveMethod[row.id] || '' : '';
+    if (isDeskPayment(row) && !method) { notify('error', 'اختار طريقة الدفع الأول من القايمة جنب الدفعة.'); return; }
+    if (!await confirmAccept(row.customerName, row.amount, row.currency)) return;
     try {
       if (isDeskPayment(row)) {
-        const method = storedMethodOf(row) || approveMethod[row.id] || '';
-        if (!method) { notify('error', 'اختار طريقة الدفع الأول من القايمة جنب الدفعة.'); return; }
         await mysqlAdmin.updatePaymentStatus(row.id, 'paid', undefined, method);
       } else {
         const done = await mysqlAdmin.adminPost<{ pendingSecondApproval?: boolean }>(`/admin/orders/${row.id}/confirm-payment`, {});

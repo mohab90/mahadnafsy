@@ -110,11 +110,12 @@ const AboutUs: React.FC = () => {
       {/* Values/Stats */}
       <section className="bg-white py-14 sm:py-20">
         <div className="container mx-auto px-4">
-          <div className="grid grid-cols-2 gap-y-8 rounded-[28px] bg-ink px-4 py-10 text-center text-white sm:px-8 md:grid-cols-4 md:divide-x md:divide-white/10 md:rtl:divide-x-reverse">
+          <div className="grid grid-cols-2 gap-y-8 rounded-[28px] bg-ink px-4 py-10 text-center text-white sm:px-8 md:grid-cols-5 md:divide-x md:divide-white/10 md:rtl:divide-x-reverse">
             {[
               { icon: Users, value: `${figures.graduatesShort}+`, label: 'خريج' },
               { icon: Award, value: `${figures.programs}+`, label: 'برنامج معتمد' },
               { icon: Globe, value: `${figures.countries}+`, label: 'دولة' },
+              { icon: GraduationCap, value: `${figures.experts}+`, label: 'خبير ومحاضر' },
               { icon: History, value: String(figures.years), label: 'سنة خبرة' },
             ].map(({ icon: Icon, value, label }) => (
               <div key={label} className="px-2">

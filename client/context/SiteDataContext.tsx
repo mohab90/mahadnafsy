@@ -1,3 +1,4 @@
+import { setPageSeoContent } from '../lib/pageSeoOverrides';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BUNDLES, COURSES, TESTIMONIALS, THERAPISTS } from '../constants';
 import { AuthUser, Bundle, ConsultationItem, ContactMessage, Course, Currency, JoinUsApplication, NotificationBroadcast, Therapist, LeadItem, SubscriberItem, CourseLectureItem, CourseChapterItem, TestimonialItem, CommunityComment, CommunityPostItem, CommunityLibraryItem, CommunityVideoItem, CommunityEventItem, CourseQuiz, QuizAttempt, LiveStream } from '../types';
@@ -139,6 +140,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const { track } = useActivityLog(authUser, []);
   const { currency, setCurrency } = useCurrency(authUser?.uid);
   const { content, mergeContent } = useSiteContent(initial.content);
+  useEffect(() => { setPageSeoContent(content); }, [content]);
   // What only the dashboard shows is loaded when it asks (ensureStudentData), once, not by every page for every signed-in student. (The discount rules were
   // fetched on every page and read by none: the server prices with them.)
   const [studentDataWanted, setStudentDataWanted] = useState(false);

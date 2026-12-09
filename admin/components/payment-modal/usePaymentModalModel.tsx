@@ -456,7 +456,7 @@ export function usePaymentModalModel({
     const left = d.paymentType === 'course' && chosen && _effPx > 0 ? Math.max(0, _effPx - chosen.paid) : null;
     if (!upgrading && left !== null && _amtPaid > left && !await confirmDialog({
       title: 'المبلغ أكبر من المتبقي',
-      message: `${_amtPaid.toLocaleString('ar-EG-u-nu-latn')} ${d.currency} أكبر من المتبقي على «${chosen?.label}» (${left.toLocaleString('ar-EG-u-nu-latn')}). تسجّلها كده؟`,
+      message: `${_amtPaid.toLocaleString('ar-EG-u-nu-latn')} ${d.currency} أكبر من المتبقي على «${chosen?.label}» (${left.toLocaleString('ar-EG-u-nu-latn')}). الزيادة (${(_amtPaid - left).toLocaleString('ar-EG-u-nu-latn')} ${d.currency}) هتتسجل رصيد للعميل. تسجّلها؟`,
       confirmLabel: 'سجّلها',
     })) return;
     setSubmitting(true);

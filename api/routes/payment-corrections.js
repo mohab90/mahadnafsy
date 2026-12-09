@@ -20,6 +20,7 @@ const { uuidv4 } = require('../lib/id');
 const { dateOnlyInTimeZone } = require('../lib/dates');
 const { createNotification } = require('../lib/notification');
 const { canCorrectPayments, correctedBranchOf, voidPayment, editPaymentDetails } = require('../lib/paymentCorrections');
+const { archiveOrdersLeftByPayment } = require('../lib/orderWithoutMoney');
 const { normalizeBranch } = require('../lib/branches');
 const { assertTransfersCover, linkTransfer } = require('../lib/incomingTransfers');
 const { requireMoneyDeleteRight } = require('../lib/deleteRights');
@@ -74,6 +75,7 @@ router.delete('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requi
     const result = await inTransaction(async conn => {
       const paymentId = await paymentIdFor(conn, req.tenantId, req.params.id);
       const voided = await voidPayment(conn, { tenantId: req.tenantId, paymentId, actor: actorOf(req), reason: req.body?.reason });
+      await archiveOrdersLeftByPayment(conn, { tenantId: req.tenantId, paymentId });
       // Only the owner/admin reach this route (requireMoneyDeleteRight): a receipt they delete is not a gap to warn about (16 Nov 2026).
       const [[gone]] = await conn.query('SELECT branch, receipt_no FROM payments WHERE id=? AND tenant_id=? LIMIT 1', [paymentId, req.tenantId]);
       if (gone?.receipt_no) await exemptSequenceNumber(conn, { tenantId: req.tenantId, kind: 'receipt', branch: gone.branch, number: gone.receipt_no, reason: 'deleted_by_admin', actor: req.user?.email });

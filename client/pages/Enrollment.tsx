@@ -64,6 +64,15 @@ const Enrollment: React.FC = () => {
     if (bundleId) return [`bundle:${bundleId}`];
     return [''];  // start with one empty slot
   });
+  // The link may name the course or track by its address (slug) as the site's own pages do; the choices are keyed by id.
+  useEffect(() => {
+    const bySlug = (key: string) => {
+      const [kind, ref] = key.split(':');
+      const found = (kind === 'bundle' ? bundles : courses).find(item => item.slug === ref);
+      return found ? `${kind}:${found.id}` : key;
+    };
+    setSelectedIds(prev => (prev.some(key => bySlug(key) !== key) ? prev.map(bySlug) : prev));
+  }, [courses, bundles]);
   const [payType, setPayType] = useState<PayType>('cash');
   const [branch, setBranch] = useState('');
 
@@ -455,7 +464,7 @@ const Enrollment: React.FC = () => {
                   {totalSaving > 0 && (
                     <div className="mt-1 flex justify-between gap-3 border-t border-white/15 pt-3 text-[13px] font-bold text-gold-light tabular-nums">
                       <span>{payType === 'cash' ? 'إجمالي الوفورات' : `وفورات خصم ${installPct}%`}</span>
-                      <span>-{money(totalSaving)} {currencySymbol}</span>
+                      <span><bdi dir="ltr">-{money(totalSaving)}</bdi> {currencySymbol}</span>
                     </div>
                   )}
 
@@ -645,7 +654,7 @@ const Enrollment: React.FC = () => {
                 )}
 
                 {payBlock && !loading && (
-                  <p role="status" className="flex items-center gap-2 text-[13px] font-bold text-red-600">
+                  <p role="status" className="flex items-center gap-2 text-[13px] font-bold text-muted-body">
                     <AlertCircle size={15} className="flex-none" /> {payBlock}
                   </p>
                 )}

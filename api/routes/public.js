@@ -789,7 +789,7 @@ function loadTherapists(req, limit) {
         `SELECT id, name, specialty, image, experience, rating, title, bio,
          price_egp, price_sar, price_usd, is_consultation_enabled, session_duration_minutes,
          meeting_provider, provider_base_url, featured, sort_order, show_on_home, show_on_about,
-         is_active, languages_json, focus_areas_json, qualifications_json, created_at
+         is_active, languages_json, focus_areas_json, qualifications_json, seo_title, seo_description, created_at
           FROM therapists WHERE is_active = 1 AND tenant_id=? ORDER BY sort_order ASC LIMIT ?`, [req.tenantId, limit]);
       if (therapists.length > 0) {
         const ids = therapists.map(t => t.id);

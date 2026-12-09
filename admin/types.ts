@@ -146,6 +146,9 @@ export interface Therapist {
   price: Price;
   title?: string;
   bio?: string;
+  /** The search title and description of the instructor's page; empty takes the name, job title and bio. */
+  seoTitle?: string;
+  seoDescription?: string;
   featured?: boolean;
   sortOrder?: number;
   showOnHome?: boolean;

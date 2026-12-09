@@ -24,6 +24,8 @@ export type MoneyLine = {
   /** Recorded but not yet approved — not counted in `paid`. */
   pending: number;
   remaining: number;
+  /** Paid above the price saved for the client — their credit. */
+  credit?: number;
 };
 
 /** The id of what a payment names: a course id, or 'bundle:<id>' for a track. */
