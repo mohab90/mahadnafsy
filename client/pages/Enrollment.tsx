@@ -598,7 +598,7 @@ const Enrollment: React.FC = () => {
                     <div>
                       <label className={label}>رقم الهاتف (واتساب) *</label>
                       <input
-                        required value={phone} onChange={e => setPhone(e.target.value)}
+                        required value={phone} onChange={e => setPhone(e.target.value.replace(/[^0-9٠-٩۰-۹+() -]/g, ''))} inputMode="tel"
                         placeholder="01xxxxxxxxx" type="tel" dir="ltr" autoComplete="tel"
                         className={`${field} text-right`}
                       />
