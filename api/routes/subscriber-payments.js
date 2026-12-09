@@ -152,17 +152,20 @@ router.get('/api/admin/payment-boxes', requireAuth, requireAdminOrStaff, require
 // A2 (6 Dec 2026): recording a payment is a function of the request that says what to answer, { status, body }, so the payment correction and
 // the request approval call it directly with no stand-in response object; the route below is the only place that writes to the response.
 const answer = (status, body) => ({ status, body });
-async function recordPayment(req) {
+async function recordPayment(req, input = {}) {
+  // What to record comes in `input`, said outright (A4, 9 Dec 2026); `req` is only who records it (their access, branch and name).
+  const body = input.body || req.body || {};
+  const correction = input.correction || null;
   let conn;
   let receiptNo = null;
   let incomeNo = null;
   let planItem = null;
   let planBefore = null;
   try {
-    let { subscriber_id } = req.body;
-    const { payment } = req.body;
-    const leadId = String(req.body.lead_id || '').trim();
-    const subscriberDraft = req.body.subscriber || {};
+    let { subscriber_id } = body;
+    const { payment } = body;
+    const leadId = String(body.lead_id || '').trim();
+    const subscriberDraft = body.subscriber || {};
     const createFromDraftRequested = !subscriber_id && !leadId && subscriberDraft && typeof subscriberDraft === 'object';
     if ((!subscriber_id && !leadId && !createFromDraftRequested) || !payment) {
       return answer(400, { error: 'بيانات الحجز ناقصة — اختر العميل وأدخل الدفعة وحاول تاني.', code: 'BOOKING_DATA_MISSING' });
@@ -182,7 +185,7 @@ async function recordPayment(req) {
     }
     // «تسكين» with the booking: a Dokki booking may name the round the client is seated
     // in. Checked before any money is recorded, so a stale round is told at once.
-    const daqqiRoundId = String(req.body.daqqiRoundId || payment?.daqqiRoundId || '').trim();
+    const daqqiRoundId = String(body.daqqiRoundId || payment?.daqqiRoundId || '').trim();
     if (daqqiRoundId) {
       const [[round]] = await pool.query(
         'SELECT id, branch FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [daqqiRoundId, req.tenantId]);
@@ -193,13 +196,13 @@ async function recordPayment(req) {
     const canApprovePayment = !reviewedByManager(req) && Boolean(
       req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'manage_financial'))
     );
-    const approvingRequest = req.subscriberRequest || null;
+    const approvingRequest = input.approving || null;
     // 14 Nov 2026: only cash into the Dokki box is confirmed as it is typed, whoever types it (lib/paymentApprovalPolicy.js). A booking the accounts approve (a collection
     // officer's request) and a correction of a payment that was already confirmed keep the status they carry: the confirming was done by someone else, or earlier.
     const enteredMethod = sanitize(payment.paymentMethod || payment.payment_method || '', 100);
-    const storedStatus = approvingRequest || req.isPaymentCorrection ? requestedStatus : entryStatus(req, enteredMethod, requestedStatus);
+    const storedStatus = approvingRequest || correction ? requestedStatus : entryStatus(req, enteredMethod, requestedStatus);
     const scope = resolveFinancialScope(req, {
-      requestedBranch: payment.branch || req.body.branch || null,
+      requestedBranch: payment.branch || body.branch || null,
       allowAssigned: true,
     });
     // Customer service and the Dokki desk book any client they find (lib/bookingAccess.js); everyone else books their own.
@@ -351,7 +354,7 @@ async function recordPayment(req) {
     // ownership rule can only refuse it — «مسئول تحصيل بيضيف مشترك جديد في الأونلاين بيقوله العميل مع موظف تاني
     // وهو أصلاً مش موجود». The branch the desk may book into is still enforced by resolveFinancialScope above.
     // An employee asked to correct their own payment while it waits (routes/payment-corrections.js askedToEdit, 4 Dec 2026) corrects it whoever the client is assigned to.
-    const correctsOwnAsked = Boolean(req.isPaymentCorrection && req.correctsAsRecorder);
+    const correctsOwnAsked = Boolean(correction?.asRecorder);
     if (!createFromDraft && !bookAny && !correctsOwnAsked && !financialRecordMatches(scope, subRow)) {
       return answer(403, { error: 'العميل ده خارج نطاق صلاحياتك في الدفع — ده عميل مسئول عنه موظف أو فرع تاني.', code: 'SUBSCRIBER_OUT_OF_SCOPE' });
     }
@@ -374,7 +377,7 @@ async function recordPayment(req) {
     // column. The client keeps their own branch; the payment carries where it
     // happened. resolveFinancialScope above has already refused a branch
     // outside what this account may touch.
-    const chosenBranch = String(payment.branch || req.body.branch || '').toUpperCase();
+    const chosenBranch = String(payment.branch || body.branch || '').toUpperCase();
     let paymentBranch = VALID_BRANCHES.has(chosenBranch)
       ? chosenBranch
       : (subRow.branch || 'ONLINE_EGYPT');
@@ -466,7 +469,7 @@ async function recordPayment(req) {
     }
     // 12 Nov 2026, «مينفعش يعمل حجز بتاريخ لسه مجاش، ينفع يكون بتاريخ قديم لكن لسه مجاش لا»: a booking or a payment may be backdated, never dated ahead.
     // 2 Dec 2026: nor years back (lib/paymentDateWindow.js) — a correction keeping its payment's own day is not held to it again.
-    const dateRefusal = paymentDateRefusal(resolvedDate, { req, today: cairoToday(), keeps: req.replacing?.day || null });
+    const dateRefusal = paymentDateRefusal(resolvedDate, { req, today: cairoToday(), keeps: correction?.replacing?.day || null });
     if (dateRefusal) return answer(400, dateRefusal);
     const isPaid = storedStatus === 'paid';
     // A riyal or dollar payment is posted in pounds at today's rate. A stale
@@ -612,7 +615,7 @@ async function recordPayment(req) {
     // «اسم العميل الحقيقي عربي ثلاثي … بالانجليزي … الرقم القومي»: taken with
     // every booking that names a tier, and the Arabic triple name is required.
     let bookingIdentity = null;
-    const bookingClient = req.body.client || payment.client;
+    const bookingClient = body.client || payment.client;
     // Whose name it is: an existing client's is customer service's and the administration's to change (lib/clientIdentityRight.js).
     const nameLocked = !createFromLead && !createFromDraft && !canEditClientIdentity(req);
     if (priceTier || bookingClient) {
@@ -727,7 +730,7 @@ async function recordPayment(req) {
         await conn.beginTransaction();
         await assertWritable(resolvedDate, conn, paymentTenantId);
         // A correction locks the payment it replaces first (routes/payment-corrections.js), in this same transaction.
-        if (req.beforeRecordInTransaction) await req.beforeRecordInTransaction(conn);
+        if (correction?.before) await correction.before(conn);
         // What was left on the item before this payment: its instalment plans follow from it once the payment is written (lib/planFollowsMoney.js).
         planItem = subscriber_id && (courseId || bundleId) && ['COURSE', 'BUNDLE'].includes(safeType) && !isRetake
           ? { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId } : null;
@@ -999,7 +1002,7 @@ async function recordPayment(req) {
         cert_type: certType,
         certificate_request_id: certificateRequestId,
         price: decided.price,
-      }, conn, paymentTenantId, { settle: isPaid, requireDetails: true, replacing: Boolean(req.isPaymentCorrection) });
+      }, conn, paymentTenantId, { settle: isPaid, requireDetails: true, replacing: Boolean(correction) });
       if (decided.own && !decided.existing) await setCertificatePrice(conn, { tenantId: paymentTenantId, requestId: certificateRequestId, price: decided.price, actor: certActor });
       if (decided.price) resolvedExpected = decided.price;
     }
@@ -1181,8 +1184,8 @@ async function recordPayment(req) {
     if (approvingRequest) {
       // Tied to the transfer that brought the money, and the request closed in
       // the same transaction — two managers approving at once get one customer.
-      if (req.linkTransfer) await linkTransfer(conn, {
-        tenantId: paymentTenantId, paymentId: id, link: req.linkTransfer,
+      if (input.linkTransfer) await linkTransfer(conn, {
+        tenantId: paymentTenantId, paymentId: id, link: input.linkTransfer,
         actor: { id: req.staffRecord?.id, name: signerName(req) },
       });
       const [closed] = await conn.query(
@@ -1197,7 +1200,7 @@ async function recordPayment(req) {
       }
     }
         // …and voids it here, so the old and the corrected payment are never both live, nor both gone.
-        if (req.afterRecordInTransaction) await req.afterRecordInTransaction(conn, id);
+        if (correction?.after) await correction.after(conn, id);
         await conn.commit();
         await conn.query('SELECT RELEASE_LOCK(?)', [paymentLockName]).catch(() => {});
         conn.release();
@@ -1295,7 +1298,7 @@ async function recordPayment(req) {
     }
     // A booking taken on someone else's client tells that client's rep and collector (lib/paymentNotices.js). The
     // officer whose request was just approved has their own line above; a correction is not a booking.
-    if (!approvingRequest && !req.isPaymentCorrection) {
+    if (!approvingRequest && !correction) {
       void notifyPaymentOutcome({
         outcome: 'booked', tenantId: paymentTenantId, subscriberId: subscriber_id, amount: paymentAmount, currency: paymentCurrency,
         actorId: req.staffRecord?.id, actorName: req.staffRecord?.name, pending: storedStatus === 'pending',
@@ -1324,7 +1327,7 @@ async function recordPayment(req) {
     // number nor which payment, in a language the desk does not read — so say
     // what is already there, and let them change it or clear it.
     if (e?.code === 'ER_DUP_ENTRY') {
-      const reference = cleanReference(sanitize(req.body?.payment?.transactionId || req.body?.payment?.transaction_id || '', 191));
+      const reference = cleanReference(sanitize(body?.payment?.transactionId || body?.payment?.transaction_id || '', 191));
       if (reference) {
         // This institute's payment only: the unique index spans every institute, so the row it collided with may be another's.
         const owner = await findReferenceOwner(pool, { tenantId: req.tenantId, reference }).catch(() => null);
@@ -1456,10 +1459,8 @@ router.post('/api/admin/subscriber-requests/:id/approve', requireAuth, requireAd
       ...(body.payment || {}), status: 'paid', staffId: request.requested_by,
       paymentMethod: body.payment?.paymentMethod || suppliedMethod || undefined,
     };
-    req.body = body;
-    req.subscriberRequest = request;
-    req.linkTransfer = transfer;
-    return recordSubscriberPayment(req, res);
+    const out = await recordPayment(req, { body, approving: request, linkTransfer: transfer });
+    return res.status(out.status).json(out.body);
   } catch (e) { logger.error('[subscriber-requests/approve]', e.message); res.status(e.statusCode || 500).json({ error: e.statusCode ? e.message : 'Internal server error' }); }
 });
 

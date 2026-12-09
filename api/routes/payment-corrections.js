@@ -182,18 +182,15 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, askedO
     };
     // Recorded the way every payment is (routes/subscriber-payments.js recordPayment answers { status, body }, A2).
     const { recordPayment } = require('./subscriber-payments');
-    // Inherits the request (auth, tenant, staff, req.get) with the corrected payment as its body.
-    const asRecording = Object.create(req);
-    asRecording.body = { subscriber_id: pay.subscriber_id, payment };
-    // A correction is not a new booking: nobody is told of it as one.
-    asRecording.isPaymentCorrection = true;
-    // Its original is voided in the same transaction, so it does not count against what is left on the item (routes/subscriber-payments.js).
-    asRecording.replacing = { courseId: pay.course_id || null, bundleId: pay.bundle_id || null, currency: pay.currency, amount: pay.amount, status: pay.status,
+    // Recorded by whoever corrects it (req), with the corrected payment and what it replaces said outright (A4, 9 Dec 2026). A correction is not a new booking:
+    // nobody is told of it as one. Its original is voided in the same transaction, so it does not count against what is left on the item.
+    const correction = { asRecorder: Boolean(req.correctsAsRecorder) };
+    correction.replacing = { courseId: pay.course_id || null, bundleId: pay.bundle_id || null, currency: pay.currency, amount: pay.amount, status: pay.status,
       day: (pay.date ? dateOnlyInTimeZone(new Date(pay.date)) : null) };
     // One transaction: the original is locked (SELECT … FOR UPDATE) before anything is decided, the corrected payment is written, the original voided and the
     // transfers moved — all or nothing. A confirmation or a second correction at the same moment waits for the lock, then finds the payment changed.
     let confirmedBy = [];
-    asRecording.beforeRecordInTransaction = async conn => {
+    correction.before = async conn => {
       const [[locked]] = await conn.query(
         `SELECT status, amount, currency, course_id, bundle_id, transaction_id FROM payments
           WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`, [pay.id, req.tenantId]);
@@ -206,7 +203,7 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, askedO
       }
       confirmedBy = await assertTransfersCover(conn, { tenantId: req.tenantId, paymentId: pay.id, newAmount: amount, newCurrency: currency });
     };
-    asRecording.afterRecordInTransaction = async (conn, newId) => {
+    correction.after = async (conn, newId) => {
       // The payment's inquiries and answers move to the corrected payment, so the thread (and an open edit request) stays on the row under review.
       if (newId) await conn.query('UPDATE staff_messages SET payment_id=? WHERE tenant_id=? AND payment_id=?', [newId, req.tenantId, pay.id]);
       await voidPayment(conn, { tenantId: req.tenantId, paymentId: pay.id, actor: actorOf(req), reason: `اتعدّلت: ${reason}` });
@@ -221,7 +218,7 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, askedO
         await conn.query('UPDATE payments SET transaction_id=? WHERE id=? AND tenant_id=?', [pay.transaction_id, newId, req.tenantId]);
       }
     };
-    const recorded = await recordPayment(asRecording);
+    const recorded = await recordPayment(req, { body: { subscriber_id: pay.subscriber_id, payment }, correction });
     if (recorded.status >= 400 || !recorded.body) {
       return res.status(recorded.status || 500).json(recorded.body || { error: 'تعذر تسجيل الدفعة المصححة' });
     }

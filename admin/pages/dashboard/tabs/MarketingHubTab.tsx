@@ -104,7 +104,7 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
       {activeSubTab === 'analytics' && <GoogleAnalyticsPanel period={period} />}
       {activeSubTab === 'posts' && <SocialPostsPanel notify={notify} />}
       {activeSubTab === 'overview' && can('manage_financial') && <DailyAdSpendCard notify={notify} onSaved={() => setSpendSaved(value => value + 1)} />}
-      {activeSubTab === 'overview' && <TeamReport key={spendSaved} dept="marketing" period={period} />}
+      {activeSubTab === 'overview' && <TeamReport dept="marketing" key={spendSaved} period={period} />}
 
       {/* ════════════════════ DISCOUNTS ════════════════════ */}
       {activeSubTab === 'offers' && (

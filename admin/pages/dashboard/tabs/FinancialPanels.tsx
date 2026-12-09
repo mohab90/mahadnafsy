@@ -112,7 +112,7 @@ const CHECK_LABEL: Record<string, string> = {
   paid_without_journal: 'دفعات مدفوعة من غير قيد', pending_payments: 'دفعات لسه معلّقة', failed_finance_events: 'قيود فشلت',
   draft_payables: 'فواتير موردين مسودة', unapproved_bank_reconciliations: 'تسويات بنك مش معتمدة', unbalanced_journals: 'قيود مش متزنة',
 };
-const egpOf = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+const egpOf = (value: number) => value.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 });
 
 /** «تقرير المطابقة» of the open month (9 Dec 2026): what blocks the close, and the month's money against the books. */
 function CloseReconciliation({ checklist }: { checklist: CloseChecklist }) {
