@@ -36,7 +36,8 @@ router.get('/api/admin/funnel', requireAuth, requireAdminOrStaff, requirePermiss
     const data = await cached(`funnel:${req.tenantId}:${from || ''}:${to || ''}:${br || 'all'}`, 5 * 60 * 1000, async () => {
       const [leads, contacted, interested, converted, subscribers, paying, learners, certified, revenue] = await Promise.all([
         n(`SELECT COUNT(*) FROM leads l WHERE ${lw}`, lp),
-        n(`SELECT COUNT(*) FROM leads l WHERE ${lw} AND l.status <> 'new'`, lp),
+        // «اتكلمنا معاهم»: a call or message logged on the lead, as the sales and marketing hubs count it (9 Dec 2026).
+        n(`SELECT COUNT(*) FROM leads l WHERE ${lw} AND EXISTS (SELECT 1 FROM communications c WHERE c.tenant_id = l.tenant_id AND c.lead_id = l.id)`, lp),
         n(`SELECT COUNT(*) FROM leads l WHERE ${lw}
             AND (l.status IN ('interested','interested_booking','interested_followup','converted','won')
               OR l.interest_level='HIGH')`, lp),

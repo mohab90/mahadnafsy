@@ -37,7 +37,9 @@ async function figures(viewer, { tenantId, from, to }) {
   const [[bySource], [[paid]], [revenueBySource]] = await Promise.all([
     leads.none ? [[]] : pool.query(
       `SELECT COALESCE(NULLIF(l.source, ''), 'غير محدد') AS source, COUNT(*) AS leads,
-              SUM(LOWER(COALESCE(NULLIF(l.status, ''), 'new')) <> 'new') AS contacted,
+              -- «اتكلمنا معاهم» is what the sales hub counts: a call or message logged on the lead (lib/teamDailyReport.js), not a status moved off «جديد»
+              -- (9 Dec 2026 report: the two screens meant two things by one word).
+              SUM(EXISTS(SELECT 1 FROM communications c WHERE c.tenant_id = l.tenant_id AND c.lead_id = l.id)) AS contacted,
               SUM(l.status IN ${INTERESTED}) AS interested, SUM(l.status IN ${CONVERTED}) AS converted
          FROM leads l WHERE l.tenant_id = ? AND l.hidden = 0${leads.sql} AND l.created_at >= ? AND l.created_at < ? GROUP BY 1`,
       [tenantId, ...leads.params, fromUtc, toUtc]),
