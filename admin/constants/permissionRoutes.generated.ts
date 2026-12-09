@@ -181,7 +181,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 4
   },
   "view_financial": {
-    "read": 69,
+    "read": 70,
     "write": 3
   },
   "view_hr": {

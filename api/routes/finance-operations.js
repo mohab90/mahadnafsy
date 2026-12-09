@@ -523,6 +523,17 @@ router.post('/api/admin/accounting-periods/:id/close-request', ...manage, async 
   } finally { conn.release(); }
 });
 
+// The month's close checklist and its reconciliation (payments against revenue in the books, expenses against the expense accounts), read before a close is asked.
+router.get('/api/admin/accounting-periods/:id/checklist', ...view, async (req, res) => {
+  try {
+    const scope = resolveFinancialScope(req);
+    if (scope.kind !== 'all' || scope.branchId) return res.status(403).json({ error: 'Central financial scope is required' });
+    const [[period]] = await pool.query('SELECT * FROM accounting_periods WHERE id=? AND tenant_id=? LIMIT 1', [req.params.id, req.tenantId]);
+    if (!period) return res.status(404).json({ error: 'Period not found' });
+    res.json(await buildCloseChecklist(pool, req.tenantId, period));
+  } catch (error) { fail(res, error, 'period checklist failed'); }
+});
+
 router.get('/api/admin/accounting-periods/:id/close-requests', ...view, async (req, res) => {
   try {
     const scope = resolveFinancialScope(req);

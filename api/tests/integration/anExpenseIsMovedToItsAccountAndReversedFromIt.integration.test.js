@@ -25,7 +25,7 @@ async function clean() {
 const balances = async () => Object.fromEntries((await pool.query(
   `SELECT l.account_code AS code, ROUND(SUM(l.debit - l.credit), 2) AS net FROM journal_entries e JOIN journal_entry_lines l ON l.entry_id = e.id
     WHERE e.tenant_id = ? GROUP BY l.account_code`, [T]))[0].map(row => [row.code, Number(row.net)]));
-const tool = (...flags) => execFileSync(process.execPath, [path.join(__dirname, '..', '..', 'tools', 'reclassify-expense-accounts.cjs'), T, ...flags], { env: process.env, encoding: 'utf8' });
+const tool = (...flags) => execFileSync(process.execPath, [path.join(__dirname, '..', '..', 'tools', 'reclassify-expense-accounts.cjs'), T, ...flags], { env: process.env, encoding: 'utf8', cwd: require('node:os').tmpdir() });
 const expense = { id: 'exp-rc-1', tenant_id: T, amount: 650, currency: 'EGP', category: '1792925808105', description: 'فاتورة كهرباء', date: '2026-11-10' };
 
 before(async () => {

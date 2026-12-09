@@ -89,6 +89,9 @@ test('a period closes only on an approved request, not by the person who asked n
 
   const asked = await call(finance, '/api/admin/accounting-periods/:id/close-request', { email: A, params: { id }, body: { note: 'جاهزة' } });
   assert.equal(asked.statusCode, 201, JSON.stringify(asked.body));
+  // The month's reconciliation (9 Dec 2026): the October deposit is revenue in the books with no payment behind it, so the difference shows — without blocking.
+  assert.deepEqual(asked.body.checklist.reconciliation.revenue, { recorded: 0, books: 1000, difference: -1000 });
+  assert.deepEqual(asked.body.checklist.reconciliation.expenses, { recorded: 0, books: 0, difference: 0 });
   const second = await call(finance, '/api/admin/accounting-periods/:id/close-request', { email: A, params: { id } });
   assert.equal(second.statusCode, 409, 'one active request');
   const review = (email, decision) => call(finance, '/api/admin/accounting-periods/:id/close-request/:requestId/review', { email, params: { id, requestId: asked.body.id }, body: { decision } });

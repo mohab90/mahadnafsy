@@ -37,8 +37,9 @@ test('close checklist is tenant and period scoped and blocks every non-zero exce
   const checklist = await buildCloseChecklist(db, 'tenant-a', { period_label: '2026-07' });
   assert.equal(checklist.ready, false);
   assert.equal(checklist.items.find(item => item.key === 'draft_payables').blocking, true);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2, 'the checklist, then the month reconciliation (9 Dec 2026)');
   assert.ok(calls[0].params.filter(value => value === 'tenant-a').length >= 6);
+  assert.equal(calls[1].params.filter(value => value === 'tenant-a').length, 4, 'every part of the reconciliation is the tenant one');
 });
 
 

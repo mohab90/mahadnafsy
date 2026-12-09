@@ -101,11 +101,58 @@ type CloseRequest = {
   checklist_snapshot?: { items?: Array<{ key: string; count: number; blocking: boolean }> } | string;
 };
 
+type CloseChecklist = {
+  period: string;
+  items: Array<{ key: string; count: number; blocking: boolean }>;
+  reconciliation?: Record<'revenue' | 'expenses', { recorded: number; books: number; difference: number }>;
+  ready: boolean;
+};
+
+const CHECK_LABEL: Record<string, string> = {
+  paid_without_journal: 'دفعات مدفوعة من غير قيد', pending_payments: 'دفعات لسه معلّقة', failed_finance_events: 'قيود فشلت',
+  draft_payables: 'فواتير موردين مسودة', unapproved_bank_reconciliations: 'تسويات بنك مش معتمدة', unbalanced_journals: 'قيود مش متزنة',
+};
+const egpOf = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+/** «تقرير المطابقة» of the open month (9 Dec 2026): what blocks the close, and the month's money against the books. */
+function CloseReconciliation({ checklist }: { checklist: CloseChecklist }) {
+  const rows = checklist.reconciliation ? ([['الإيرادات', checklist.reconciliation.revenue], ['المصروفات', checklist.reconciliation.expenses]] as const) : [];
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3">
+      <h4 className="font-bold text-gray-800">تقرير المطابقة — {checklist.period}</h4>
+      <ul className="grid gap-1 text-sm sm:grid-cols-2">
+        {checklist.items.map(item => (
+          <li key={item.key} className={item.blocking ? 'text-red-700 font-bold' : 'text-emerald-700'}>
+            {item.blocking ? '✗' : '✓'} {CHECK_LABEL[item.key] || item.key}{item.count ? `: ${item.count}` : ''}
+          </li>
+        ))}
+      </ul>
+      {rows.length > 0 && (
+        <table className="w-full text-sm">
+          <thead><tr className="text-gray-500 text-xs"><th className="text-right p-1"></th><th className="text-right p-1">المسجّل</th><th className="text-right p-1">في الدفاتر</th><th className="text-right p-1">الفرق</th></tr></thead>
+          <tbody>
+            {rows.map(([label, pair]) => (
+              <tr key={label} className="border-t border-gray-100">
+                <td className="p-1 font-bold">{label}</td>
+                <td className="p-1 tabular-nums">{egpOf(pair.recorded)}</td>
+                <td className="p-1 tabular-nums">{egpOf(pair.books)}</td>
+                <td className={`p-1 tabular-nums font-bold ${Math.abs(pair.difference) >= 1 ? 'text-amber-700' : 'text-emerald-700'}`}>{egpOf(pair.difference)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="text-xs text-gray-400">الفرق مش بيمنع الإقفال: المرتجعات وقيود التسوية ممكن تشرحه، والمحاسب بيراجعه قبل ما يطلب الإقفال.</p>
+    </div>
+  );
+}
+
 export function PeriodClosingPanel({ notify }: { notify: NotifyFn }) {
   const [periods, setPeriods] = useState<AccountingPeriod[]>([]);
   const [closeRequests, setCloseRequests] = useState<CloseRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState('');
+  const [checklist, setChecklist] = useState<CloseChecklist | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -117,6 +164,7 @@ export function PeriodClosingPanel({ notify }: { notify: NotifyFn }) {
       setCloseRequests(open
         ? await mysqlAdmin.adminGet<CloseRequest[]>(`/admin/accounting-periods/${open.id}/close-requests`)
         : []);
+      setChecklist(open ? await mysqlAdmin.adminGet<CloseChecklist>(`/admin/accounting-periods/${open.id}/checklist`).catch(() => null) : null);
     } catch { notify('error', 'فشل تحميل الفترات المحاسبية'); }
     finally { setLoading(false); }
   }, [notify]);
@@ -230,6 +278,8 @@ export function PeriodClosingPanel({ notify }: { notify: NotifyFn }) {
           </button>
         </div>
       )}
+
+      {openPeriod && checklist && <CloseReconciliation checklist={checklist} />}
 
       {openPeriod && closeRequests.length > 0 && (
         <div className="rounded-2xl border border-gray-200 bg-white p-4">
