@@ -50,6 +50,7 @@ const { buildOverview, readOverviewClients } = require('../../lib/staffOverview'
 
 // What each client holds is read once, in lib/clientView.js, for the lists and the single-client profile alike.
 const { withOwned, ownedSql } = require('../../lib/crmColumns');
+const { siteAccountStatus, resendActivationLink } = require('../../lib/clientSiteAccount');
 const { loadHoldings: loadEnrollmentProjection, loadCertificateRequests, loadPayments, loadCompletions: loadCompletionProjection } = require('../../lib/clientView');
 
 /**
@@ -698,12 +699,31 @@ async function staffClientsPage(req, sc) {
   // A rep's «عملائي» is every client they sold, whichever branch studies (the screen's isSalesStaff).
   const allBranches = isSalesJob(req.staffRecord?.role);
   const view = await scopeView(req, sc, filters, { allBranches });
+  const pageIds = view.ids.slice(offset, offset + limit);
+  // «حالة الحساب» of the page's clients only (lib/clientSiteAccount.js): activated, link sent, link expired, or nothing yet.
+  const [shaped, accounts] = await Promise.all([loadShapedByIds(tenantId, pageIds), siteAccountStatus(pool, tenantId, pageIds)]);
   return {
-    rows: await loadShapedByIds(tenantId, view.ids.slice(offset, offset + limit)),
+    rows: shaped.map(row => ({ ...row, siteAccount: accounts.get(row.id) || 'none' })),
     total: view.ids.length, tabCounts: view.tabCounts, followCounts: view.followCounts, figures: view.figures,
     unassignedMatching: view.unassignedMatching, assignedCounts: view.assignedCounts,
   };
 }
+
+// «ابعت رابط تفعيل تاني» (9 Dec 2026): renews a client's activation link and sends it on WhatsApp, to whoever may book or follow that client — a client of their
+// own scope (subscriberScope, the list's own rule). Once a day per client; refused for one who already has an account (lib/clientSiteAccount.js).
+router.post('/api/staff/clients/:id/activation-link', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), async (req, res) => {
+  try {
+    const sc = subscriberScope(req);
+    if (sc.none || sc.forbidden) return res.status(403).json({ error: 'غير مصرح' });
+    const [[mine]] = await pool.query(`SELECT s.id FROM subscribers s WHERE s.tenant_id=? AND s.id=? AND s.deleted_at IS NULL AND (${sc.clause}) LIMIT 1`,
+      [req.tenantId, req.params.id, ...sc.params]);
+    if (!mine) return res.status(403).json({ error: 'العميل ده مش من عملائك' });
+    res.json(await resendActivationLink(pool, { tenantId: req.tenantId, subscriberId: req.params.id }));
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message, code: e.code });
+    logger.error('[activation-link]', e.message); res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 /**
  * Whom a refund or a payment is for, to whoever may record one (1 Dec 2026): the accounts open the refund form and «إضافة إيراد» and could pick no client, for the list

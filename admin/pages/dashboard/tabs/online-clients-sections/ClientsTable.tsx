@@ -375,7 +375,7 @@ export function ClientsTable({
                   }} />
                 </td>
                 <td className="px-2 py-2 border border-gray-200">
-                  <ClientNameCell row={row} clientCode={clientCode} navigate={navigate} />
+                  <ClientNameCell row={row} clientCode={clientCode} navigate={navigate} notify={notify} />
                 </td>
                 {vc.branch && !isDaqqiClientsTab && <td className="px-2 py-2 border border-gray-200 text-center text-[10px] whitespace-nowrap"><span className="rounded px-1.5 py-0.5 bg-gray-100 text-gray-600">{placeLabel(row)}</span></td>}
                 {vc.createdAt  && <td className="px-2 py-2 border border-gray-200 text-center text-[10px] text-gray-500 whitespace-nowrap">{cairoDay(row.latestSubscriptionAt || row.createdAt)||'—'}</td>}
@@ -445,7 +445,7 @@ export function ClientsTable({
                   )}
                   {ci === 0 && (
                     <td rowSpan={rowSpan} className="px-2 py-2 border border-gray-200 align-top">
-                      <ClientNameCell row={row} clientCode={clientCode} navigate={navigate} />
+                      <ClientNameCell row={row} clientCode={clientCode} navigate={navigate} notify={notify} />
                     </td>
                   )}
                   {vc.branch && !isDaqqiClientsTab && <td className="px-2 py-2 border border-gray-200 text-center text-[10px] whitespace-nowrap"><span className="rounded px-1.5 py-0.5 bg-gray-100 text-gray-600">{placeLabel(row)}</span></td>}

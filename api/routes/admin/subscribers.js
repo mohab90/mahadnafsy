@@ -316,6 +316,8 @@ router.get('/api/staff/client/:code', requireAuth, requireAdminOrStaff, requireP
         nationalId: r.national_id || null,
         nationality: r.nationality ? String(r.nationality).toLowerCase() : null,
         updatedAt: safeIsoString(r.updated_at) || null,
+        // «حالة الحساب» on the site (9 Dec 2026, lib/clientSiteAccount.js), the same the online clients' table shows.
+        siteAccount: (await require('../../lib/clientSiteAccount').siteAccountStatus(pool, req.tenantId, [r.id])).get(r.id) || 'none',
       };
       return res.json({ type: 'subscriber', data: (await withMoneyItems(pool, req.tenantId, [subscriberRow]))[0] });
     }

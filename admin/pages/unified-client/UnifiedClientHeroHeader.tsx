@@ -18,6 +18,7 @@ import { branchLabels, clientStanding, normBranchKey, statusLabels } from './con
 import { toDialable } from '../../lib/whatsappLink';
 import { useCanDelete } from '../../hooks/useCanDelete';
 import { rejectedPaymentOf, rejectedPaymentTitle } from '../../lib/rejectedPayment';
+import SiteAccountBadge from '../../components/SiteAccountBadge';
 
 type Props = {
   lead?: LeadItem;
@@ -131,6 +132,8 @@ export function UnifiedClientHeroHeader({
                   </span>
                 );
               })()}
+              {/* «حالة الحساب» on the site and «ابعت رابط تفعيل» (9 Dec 2026), as the online clients' table shows it. */}
+              {isSub && subscriber && <SiteAccountBadge key={subscriber.id} subscriberId={subscriber.id} status={subscriber.siteAccount} />}
               <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${isSub ? 'bg-emerald-900/40 text-emerald-300 border-emerald-700/30' : 'bg-blue-900/40 text-blue-300 border-blue-700/30'}`}>
                 {isSub ? 'مشترك' : 'عميل محتمل'}
               </span>

@@ -242,6 +242,6 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "view_subscribers": {
     "read": 20,
-    "write": 2
+    "write": 3
   }
 };

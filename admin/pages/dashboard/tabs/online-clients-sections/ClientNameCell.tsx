@@ -8,13 +8,15 @@ import type { SubscriberItem } from '../../../../types';
 import { waLink } from '../../../../lib/whatsappLink';
 import { rejectedPaymentOf, rejectedPaymentTitle } from '../../../../lib/rejectedPayment';
 import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
+import SiteAccountBadge from '../../../../components/SiteAccountBadge';
 
-export default function ClientNameCell({ row, clientCode, navigate, onCall }: {
+export default function ClientNameCell({ row, clientCode, navigate, onCall, notify }: {
   row: SubscriberItem;
   clientCode: string;
   navigate: (to: string) => void;
   /** The call is also the place to log it: the dialer opens, and so does «تواصل». */
   onCall?: () => void;
+  notify?: (type: 'success' | 'error' | 'info', message: string) => void;
 }) {
   return (
     <div className="min-w-0">
@@ -44,6 +46,8 @@ export default function ClientNameCell({ row, clientCode, navigate, onCall }: {
         const csLabel: Record<string,string> = {finished:'✅ منتهي',paused:'⏸ متوقف',refunded:'↩️ مسترد',refund_pending:'⏳ استرداد معلق',leads:'👥 محتمل'};
         return <span className={`inline-block mt-0.5 text-[9px] font-bold rounded-full px-1.5 py-0.5 ${csBadge[row.clientStatus]||'bg-gray-100 text-gray-500'}`}>{csLabel[row.clientStatus]||row.clientStatus}</span>;
       })()}
+      {/* «حالة الحساب» on the site, and the link sent again from here (9 Dec 2026). */}
+      <SiteAccountBadge key={row.id} subscriberId={row.id} status={row.siteAccount} notify={notify} compact />
     </div>
   );
 }

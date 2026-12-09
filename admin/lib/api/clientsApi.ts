@@ -97,4 +97,7 @@ export const clientsApi = {
     apiFetch<{ ok: boolean; assigned: number; nextCounter?: number; message?: string }>(
       '/admin/bulk-assign-client-codes', { method: 'POST', body: '{}' }, A
     ),
+  /** «ابعت رابط تفعيل تاني» (9 Dec 2026): renews the client's activation link and queues it on WhatsApp (api/lib/clientSiteAccount.js). */
+  resendActivationLink: (subscriberId: string) =>
+    apiFetch<{ queued: boolean }>(`/staff/clients/${encodeURIComponent(subscriberId)}/activation-link`, { method: 'POST', body: '{}' }, A),
 };

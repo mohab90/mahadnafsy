@@ -564,6 +564,8 @@ export interface SubscriberItem {
   nextFollowUpDate?: string;  // Next follow-up date for collection/sales follow-up tracking
   lastFollowUp?: string;  // Last contact date
   clientStatus?: string;  // Online client lifecycle: active | finished | paused | refunded
+  /** Where the client is with their site account (api/lib/clientSiteAccount.js), on the server-paged lists. */
+  siteAccount?: 'active' | 'link_sent' | 'link_expired' | 'none';
   transferAnswers?: Record<string, unknown>;  // Answers recorded at time of conversion
   transferDate?: string;  // Date of conversion
   /** «محلي / سعودي / دولي», when the desk moved the client there by hand. */
