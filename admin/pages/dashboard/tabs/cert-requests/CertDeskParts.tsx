@@ -1,7 +1,8 @@
 // The parts every certificate row of «الشهادات الخارجية» carries (29 Nov 2026) — a request of the desk and a certificate of the warehouse sheet alike: the five buttons
 // that move it (each press kept with who and when), the last move with the whole list on demand, the last contact with the client, and the row's actions
 // (تعديل، تواصل، واتساب، دفع).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { CreditCard, History, MapPin, MessageCircle, MessageSquareText, PackageSearch, Pencil } from 'lucide-react';
 import { cairoDateTime } from '../../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
@@ -18,19 +19,43 @@ const TONE: Record<string, { on: string; off: string }> = {
 
 const labelOf = (status: string) => STATUS_META[status as CertStatus]?.label || status;
 
-/** في الجهة / في المخزن / في الشحن / العميل استلم / مرتجع: the one it is in is lit and not pressable. */
+/**
+ * في الجهة / في المخزن / في الشحن / العميل استلم / مرتجع: the one it is in is lit and not pressable. A press asks first (7 Dec 2026 live test: «أزرار حالة بضغطة»),
+ * and for a quarter of a minute after the move «تراجع» takes it back to where it was.
+ */
 export function MoveButtons({ status, busy, onMove }: { status: string; busy: boolean; onMove: (status: CertStatus) => void }) {
+  const [asked, setAsked] = useState<{ from: string; to: string } | null>(null);
+  const [undo, setUndo] = useState<{ from: string; to: string } | null>(null);
+  useEffect(() => {
+    if (!asked || status !== asked.to) return;
+    setUndo(asked); setAsked(null);
+  }, [asked, status]);
+  useEffect(() => {
+    if (!undo) return;
+    if (status !== undo.to) { setUndo(null); return; }
+    const timer = window.setTimeout(() => setUndo(null), 15_000);
+    return () => window.clearTimeout(timer);
+  }, [undo, status]);
+  const press = async (to: CertStatus) => {
+    if (!await confirmDialog({ message: `تنقلها من «${labelOf(status)}» لـ«${labelOf(to)}»؟`, confirmLabel: 'انقل' })) return;
+    setAsked({ from: status, to });
+    onMove(to);
+  };
   return (
     <div className="flex flex-wrap gap-1" data-testid="cert-move-buttons">
       {MOVE_BUTTONS.map(button => {
         const on = status === button.status;
         return (
-          <button key={button.status} type="button" disabled={busy || on} onClick={() => onMove(button.status)} aria-pressed={on} data-testid={`cert-move-${button.status}`}
+          <button key={button.status} type="button" disabled={busy || on} onClick={() => void press(button.status)} aria-pressed={on} data-testid={`cert-move-${button.status}`}
             className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition disabled:cursor-default ${on ? TONE[button.tone].on : `${TONE[button.tone].off} disabled:opacity-50`}`}>
             {button.label}
           </button>
         );
       })}
+      {undo && MOVE_BUTTONS.some(button => button.status === undo.from) && (
+        <button type="button" disabled={busy} onClick={() => { setUndo(null); onMove(undo.from as CertStatus); }} data-testid="cert-move-undo"
+          className="rounded-lg border border-gray-300 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-gray-100">↩ تراجع لـ«{labelOf(undo.from)}»</button>
+      )}
     </div>
   );
 }

@@ -12,6 +12,7 @@ export const KINDS: Record<string, { label: string; hint: string; risk?: boolean
   crm: { label: 'رسايل المتابعة', hint: 'استلمنا رسالتك، الشهادة جاهزة، رسايل الموظفين' },
   welcome: { label: 'الترحيب', hint: 'لما حد يسجل أو يشترك' },
   online_welcome: { label: 'ترحيب الحجز الأونلاين', hint: 'أول دفعة لعميل أونلاين في كورس جديد: المدفوع من الإجمالي ورابط صفحة الكورس' },
+  shipping: { label: 'الشحن', hint: 'رسالة واحدة للعميل لما شحنته تخرج: شركة الشحن ورقم البوليصة' },
   automation: { label: 'الرسايل التلقائية', hint: 'الحملات المتسلسلة', risk: true },
   broadcast: { label: 'الحملات الجماعية', hint: 'رسايل لعدد كبير — أعلى خطر حظر للرقم', risk: true },
   // «ابعت STOP أو ستوب يوقف الرسايل» (11 Oct 2026): its own switch, never 'reminder'.

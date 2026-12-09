@@ -15,6 +15,7 @@ import { EGYPT_GOVERNORATES } from '../../../../constants/egyptGovernorates';
 import Pager from '../management/Pager';
 import LinkShipmentClient from './LinkShipmentClient';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
+import WaybillCell from './WaybillCell';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -22,12 +23,15 @@ type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type Kind = 'request' | 'institute' | 'extra' | 'imported';
 type SheetRow = {
   id: string; kind?: Kind; state: string; clientName: string; phone: string; englishName: string; course: string; address: string; governorate: string;
-  shippedAt: string | null; deliveredAt: string | null; subscriberId?: string | null; clientCode?: string; country?: string; batchId?: string | null; batchDay?: string | null; company?: string; parcel?: string;
+  shippedAt: string | null; deliveredAt: string | null; subscriberId?: string | null; clientCode?: string; country?: string; batchId?: string | null; batchDay?: string | null; company?: string; waybill?: string; parcel?: string;
 };
-type Sheet = { rows: SheetRow[]; total: number; parcels?: number; page: number; pages: number; counts: Record<string, number> };
+type Sheet = { rows: SheetRow[]; total: number; parcels?: number; page: number; pages: number; counts: Record<string, number>; countsByKind?: Record<string, Record<string, number>> };
+// The desks' names for the split under the state (the certificates tab counts «شهادات خارجية» alone).
+const KIND_NAME: Record<string, string> = { request: 'شهادات خارجية', institute: 'شهادات المعهد', extra: 'كارنيهات وكتب', imported: 'من شيت الشحن القديم' };
 type Batch = { id: string; day: string; company: string; note: string; items: number };
 
-const STATE_LABEL: Record<string, string> = { shipped: 'في الشحن', delivered: 'تم التسليم', returned: 'مرتجع' };
+// The words every certificates desk uses (certRequestModel STATUS_META, the institute and extras desks): «في الشحن», «العميل استلم», «مرتجع».
+const STATE_LABEL: Record<string, string> = { shipped: 'في الشحن', delivered: 'العميل استلم', returned: 'مرتجع' };
 const STATE_BADGE: Record<string, string> = { shipped: 'bg-cyan-100 text-cyan-700', delivered: 'bg-emerald-100 text-emerald-800', returned: 'bg-rose-100 text-rose-700' };
 const KIND_LABEL: Record<Kind, [string, string]> = {
   request: ['شهادة خارجية', 'bg-indigo-100 text-indigo-800'], institute: ['شهادة معهد', 'bg-amber-100 text-amber-800'], extra: ['', 'bg-sky-100 text-sky-800'], imported: ['شيت الشحن', 'bg-violet-100 text-violet-800'],
@@ -50,14 +54,14 @@ const COLUMNS: ExportColumn[] = [
   { header: 'اسم العميل', key: 'clientName', width: 26 }, { header: 'التليفون', key: 'phone', width: 16 }, { header: 'محتوى الشحنة', key: 'content', width: 48 },
   { header: 'عدد القطع', key: 'pieces', width: 10 }, { header: 'الاسم بالإنجليزي على الشهادة', key: 'englishName', width: 28 },
   { header: 'العنوان', key: 'address', width: 44 }, { header: 'المحافظة / الدولة', key: 'governorate', width: 16 },
-  { header: 'تاريخ الإرسال للشحن', key: 'shippedAt', width: 16 }, { header: 'شركة الشحن', key: 'company', width: 16 }, { header: 'الحالة', key: 'state', width: 14 },
+  { header: 'تاريخ الإرسال للشحن', key: 'shippedAt', width: 16 }, { header: 'شركة الشحن', key: 'company', width: 16 }, { header: 'رقم البوليصة', key: 'waybill', width: 18 }, { header: 'الحالة', key: 'state', width: 14 },
 ];
 // The company gets one line per parcel: the client, everything in it, one address.
 const exportParcel = ({ head, rows }: Parcel) => ({
   clientName: head.clientName, phone: head.phone, content: rows.map(itemLabel).join(' + '), pieces: rows.length,
   englishName: distinct(rows.map(row => row.englishName)).join(' / '),
   address: distinct(rows.map(row => row.address))[0] || '', governorate: head.governorate || head.country || '',
-  shippedAt: distinct(rows.map(row => row.shippedAt || '')).join(' / '), company: distinct(rows.map(row => row.company || '')).join(' / '),
+  shippedAt: distinct(rows.map(row => row.shippedAt || '')).join(' / '), company: distinct(rows.map(row => row.company || '')).join(' / '), waybill: distinct(rows.map(row => row.waybill || '')).join(' / '),
   state: distinct(rows.map(row => STATE_LABEL[row.state] || row.state)).join(' / '),
 });
 const select = 'rounded-lg border border-gray-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary-400';
@@ -203,7 +207,7 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label="الحالة" className={select} value={state} onChange={event => setState(event.target.value)}>
           <option value="shipped">في الشحن ({sheet?.counts.shipped ?? 0})</option>
-          <option value="delivered">تم التسليم ({sheet?.counts.delivered ?? 0})</option>
+          <option value="delivered">العميل استلم ({sheet?.counts.delivered ?? 0})</option>
           <option value="returned">مرتجع ({sheet?.counts.returned ?? 0})</option>
           <option value="all">الكل</option>
         </select>
@@ -234,6 +238,13 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
         <label className="flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" checked={unlinked} onChange={event => setUnlinked(event.target.checked)} /> مش مربوطة بعميل</label>
         <span className="text-xs text-gray-500">{(sheet?.parcels ?? sheet?.total ?? 0).toLocaleString('ar-EG-u-nu-latn')} شحنة لعميل · {(sheet?.total ?? 0).toLocaleString('ar-EG-u-nu-latn')} قطعة</span>
       </div>
+      {state !== 'all' && sheet?.countsByKind?.[state] && (
+        <p className="text-[11px] text-gray-500" data-testid="shipping-kind-split">
+          {STATE_LABEL[state]} {(sheet.counts[state] ?? 0).toLocaleString('ar-EG-u-nu-latn')} ={' '}
+          {Object.entries(sheet.countsByKind[state]).map(([name, n]) => `${KIND_NAME[name] || name} ${n.toLocaleString('ar-EG-u-nu-latn')}`).join(' + ')}
+          <span className="text-gray-400"> — تاب «الشهادات الخارجية» بيعدّ الشهادات الخارجية بس</span>
+        </p>
+      )}
       {chosen && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 p-2 text-xs" data-testid="shipping-run-edit">
           <span className="font-bold text-gray-700">الدفعة ({chosen.items} شحنة):</span>
@@ -306,7 +317,13 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
                     </td>
                     <td className="px-3 py-2">{head.governorate || (head.country ? <span className="rounded bg-indigo-50 px-1 font-bold text-indigo-700">{head.country}</span> : '—')}</td>
                     <td className="px-3 py-2 whitespace-nowrap">{distinct(rows.map(row => (row.shippedAt ? cairoDay(row.shippedAt) : ''))).join(' / ') || '—'}</td>
-                    <td className="px-3 py-2 whitespace-nowrap">{runs.length ? runs.map(run => <p key={run} className="font-bold text-cyan-800">{run}</p>) : <span className="text-gray-300">—</span>}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      {runs.length ? runs.map(run => <p key={run} className="font-bold text-cyan-800">{run}</p>) : <span className="text-gray-300">—</span>}
+                      {/* One waybill for the parcel's things in its run. */}
+                      {rows[0]?.batchId && <WaybillCell batchId={rows[0].batchId} waybill={rows.find(row => row.waybill)?.waybill || ''}
+                        items={rows.filter(row => row.batchId === rows[0].batchId).map(row => ({ kind: row.kind || 'request', id: row.id }))}
+                        onSaved={text => { notify('success', text); void load(); }} onError={text => notify('error', text)} />}
+                    </td>
                     <td className="px-3 py-2">{states.map(state => <span key={state} className={`ml-1 rounded-full px-2 py-0.5 font-bold ${STATE_BADGE[state] || ''}`}>{STATE_LABEL[state] || state}</span>)}</td>
                     <td className="px-3 py-2">
                       <div className="flex flex-col items-start gap-1">

@@ -26,7 +26,8 @@ async function courseShareFor(db, { tenantId, subscriberId, courseId, balances =
   const paid = (Number(line.paid) || 0) + (Number(line.priorPaid) || 0);
   const price = Number(line.expected) > 0 ? Number(line.expected) : null;
   return {
-    known: true, paid, price, percent: price ? Math.floor((paid / price) * 100) : null,
+    // A share is never over 100% (7 Dec 2026 live test: «108% (7,600 من 7,000)»): the paid amount stays as it is, the share stops at the whole.
+    known: true, paid, price, percent: price ? Math.min(100, Math.floor((paid / price) * 100)) : null,
     met: price ? paid >= price * PAID_SHARE - 1e-9 : paid > 0,
     currency: line.currency || 'EGP',
   };
