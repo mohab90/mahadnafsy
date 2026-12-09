@@ -20,6 +20,9 @@ const { assertWritable } = require('../../lib/periodLock');
 const { logLeadEvent } = require('../../lib/crm');
 const { reconvertLeadOfRestoredClient, reopenLeadOfArchivedClient } = require('../../lib/leadState');
 const { actorName, logClientEvent } = require('../../lib/clientHistory');
+const { removePayment } = require('../../lib/paymentRemoval');
+const { signerName } = require('../../lib/staffNames');
+const { requireDeleteRight, canDeleteMoneyRecords } = require('../../lib/deleteRights');
 const { MAX_CUSTOMER_DEVICES, clearCustomerDevices, listCustomerDevices } = require('../../lib/customerDevices');
 const { enqueueEmailSequence } = require('../../lib/emailSequence');
 const { ADMIN_EMAILS, ADMIN_UIDS, requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
@@ -79,6 +82,71 @@ function customerAccountMatch(sub) {
 }
 
 // ── DELETE endpoints for basic entities ───────────────────────────────────────
+// Preserve payments, orders, enrollments and audit history. "Delete" is an archive/deactivation operation; legal erasure remains a separate workflow.
+async function archiveSubscriber(conn, req, sub) {
+  await conn.query(
+    'UPDATE subscribers SET is_active=0, deleted_at=NOW(), updated_at=NOW() WHERE id=? AND tenant_id=?',
+    [sub.id, req.tenantId]
+  );
+  await reopenLeadOfArchivedClient({ tenantId: req.tenantId, subscriberId: sub.id, actor: req.user?.email || null, db: conn });
+  // «اي حاجة تروح الارشيف لازم تحدد مين الموظف اللي عمل كدا»: the archive says who put the client there, in their history and in the archive list.
+  await logClientEvent(conn, { tenantId: req.tenantId, subscriberId: sub.id, action: 'archived', label: 'أرشفة العميل', actor: actorName(req) });
+
+  const account = customerAccountMatch(sub);
+  if (account) {
+    await conn.query(
+      `UPDATE users u SET u.is_active=0 WHERE u.tenant_id=? AND ${account.sql}`,
+      account.params(req.tenantId)
+    );
+  }
+}
+
+/**
+ * POST /api/admin/subscribers/:id/remove  { scope: 'payments' | 'client', reason }
+ *
+ * 9 Dec 2026, the owner: «الحذف يسألني هحذف العميل كله ولا الدفعات بس». One transaction, all or nothing:
+ *   payments   every payment of the client is taken out (voided, lib/paymentRemoval.js) and the client stays;
+ *   client     the same, and then the client is archived (the delete the client file always had).
+ * A payment that cannot be taken out (a refund on it, a closed month, a payroll that holds its commission) stops the whole removal and says which one and why — nothing is half done.
+ * The client is the delete list's to remove (requireDeleteRight) and the money the owner's and the admin's (canDeleteMoneyRecords), as everywhere else.
+ */
+router.post('/api/admin/subscribers/:id/remove', requireAuth, requireAdminOrStaff, requirePermission('delete_subscribers'), requireDeleteRight, async (req, res) => {
+  const scope = String(req.body?.scope || '');
+  if (scope !== 'payments' && scope !== 'client') return res.status(400).json({ error: 'اختار هتحذف العميل كله ولا الدفعات بس', code: 'SCOPE_REQUIRED' });
+  const reason = String(req.body?.reason || '').replace(/\s+/g, ' ').trim();
+  if (!reason) return res.status(400).json({ error: 'اكتب سبب الحذف', code: 'REASON_REQUIRED' });
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [[sub]] = await conn.query('SELECT id, email, phone, firebase_uid, deleted_at FROM subscribers WHERE id=? AND tenant_id=? FOR UPDATE', [req.params.id, req.tenantId]);
+    if (!sub) { await conn.rollback(); return res.status(404).json({ error: 'العميل مش موجود', code: 'NOT_FOUND' }); }
+    const [payments] = await conn.query(
+      "SELECT id, amount, currency, DATE_FORMAT(date, '%Y-%m-%d') AS day FROM payments WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL ORDER BY date DESC, created_at DESC", [req.tenantId, sub.id]);
+    if (payments.length && !(await canDeleteMoneyRecords(req))) { await conn.rollback(); return res.status(403).json({ error: 'مسح الدفعات للمالك والأدمن بس', code: 'MONEY_DELETE_ADMIN_ONLY' }); }
+    for (const payment of payments) {
+      try {
+        await removePayment(conn, { tenantId: req.tenantId, paymentId: payment.id, actor: signerName(req), actorEmail: req.user?.email, reason });
+      } catch (error) {
+        const status = error?.statusCode || error?.status;
+        const what = `دفعة ${Number(payment.amount)} ${payment.currency || 'EGP'} بتاريخ ${payment.day}`;
+        await conn.rollback().catch(() => {});
+        if (status && status < 500) return res.status(status).json({ error: `${what}: ${error.message} — ولا حاجة اتمسحت`, code: error.code || 'REMOVAL_REFUSED', paymentId: payment.id });
+        logger.error('[remove-subscriber payment]', error);
+        return res.status(500).json({ error: `تعذّر مسح ${what} — ولا حاجة اتمسحت`, code: 'REMOVAL_FAILED', paymentId: payment.id, detail: String(error?.message || '').slice(0, 200) });
+      }
+    }
+    let archived = false;
+    if (scope === 'client' && !sub.deleted_at) { await archiveSubscriber(conn, req, sub); archived = true; }
+    else if (payments.length) await logClientEvent(conn, { tenantId: req.tenantId, subscriberId: sub.id, action: 'payments_removed', label: `مسح كل الدفعات (${payments.length}) — ${reason}`.slice(0, 200), actor: actorName(req) });
+    await conn.commit();
+    logger.info(`[remove-subscriber] scope=${scope} id=${sub.id} payments=${payments.length} tenant=${req.tenantId}`);
+    res.json({ ok: true, scope, removedPayments: payments.length, archived });
+  } catch (e) {
+    await conn.rollback().catch(() => {});
+    logger.error('[remove-subscriber]', e); res.status(500).json({ error: 'تعذّر الحذف — ولا حاجة اتمسحت', code: 'REMOVAL_FAILED', detail: String(e?.message || '').slice(0, 200) });
+  } finally { conn.release(); }
+});
+
 router.delete('/api/admin/subscribers/:id', requireAuth, requireAdminOrStaff, requirePermission('delete_subscribers'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
@@ -92,24 +160,7 @@ router.delete('/api/admin/subscribers/:id', requireAuth, requireAdminOrStaff, re
       return res.status(404).json({ error: 'Subscriber not found' });
     }
 
-    // Preserve payments, orders, enrollments and audit history. "Delete" is an
-    // archive/deactivation operation; legal erasure remains a separate workflow.
-    await conn.query(
-      'UPDATE subscribers SET is_active=0, deleted_at=NOW(), updated_at=NOW() WHERE id=? AND tenant_id=?',
-      [req.params.id, req.tenantId]
-    );
-    await reopenLeadOfArchivedClient({ tenantId: req.tenantId, subscriberId: sub.id, actor: req.user?.email || null, db: conn });
-    // «اي حاجة تروح الارشيف لازم تحدد مين الموظف اللي عمل كدا»: the archive says who put the client there, in their history and in the archive list.
-    await logClientEvent(conn, { tenantId: req.tenantId, subscriberId: sub.id, action: 'archived', label: 'أرشفة العميل', actor: actorName(req) });
-
-    const account = customerAccountMatch(sub);
-    if (account) {
-      await conn.query(
-        `UPDATE users u SET u.is_active=0 WHERE u.tenant_id=? AND ${account.sql}`,
-        account.params(req.tenantId)
-      );
-    }
-
+    await archiveSubscriber(conn, req, sub);
     await conn.commit();
     logger.info(`[delete-subscriber] archived id=${sub.id} tenant=${req.tenantId}`);
     res.json({ ok: true, archived: true });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
+import { askAndRemoveClient } from '../../../../lib/removeClient';
 import type { ClientRow } from './clientDbRules';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -12,12 +13,11 @@ interface Deps {
   /** Reads the page and the numbers again after a write on a row. */
   refreshPage: () => void;
   reloadSubscribers: () => Promise<void>;
-  deleteSubscriber: (id: string) => Promise<boolean>;
   deleteLead: (id: string) => Promise<boolean>;
 }
 
 /** What a row of «قاعدة العملاء» can do: be booked, be converted from a site sign-up, be opened, be archived. `regBusy` is the id of the row being written. */
-export function useClientDbActions({ notify, onBook, refreshPage, reloadSubscribers, deleteSubscriber, deleteLead }: Deps) {
+export function useClientDbActions({ notify, onBook, refreshPage, reloadSubscribers, deleteLead }: Deps) {
   const navigate = useNavigate();
   const [regBusy, setRegBusy] = useState<string | null>(null);
 
@@ -94,6 +94,15 @@ export function useClientDbActions({ notify, onBook, refreshPage, reloadSubscrib
     // one, and from then on confirm() returns false instantly — the click made
     // no request, showed no error and said nothing, which is what
     // "مش بيقبل ابدا" was. The delete itself was never broken.
+    // A client with a file asks first which to remove — the whole client or only the payments (9 Dec 2026, the owner) — and answers with the server's own words.
+    if (row.type !== 'lead') {
+      setRegBusy(row.id);
+      try {
+        const answer = await askAndRemoveClient({ id: row.id, name: row.name });
+        if (answer) { notify(answer.ok ? 'success' : 'error', answer.message); if (answer.ok) refreshPage(); }
+      } finally { setRegBusy(null); }
+      return;
+    }
     if (!await confirmDialog({
       title: `حذف ${label}`,
       message: [
@@ -103,7 +112,7 @@ export function useClientDbActions({ notify, onBook, refreshPage, reloadSubscrib
     })) return;
     setRegBusy(row.id);
     try {
-      const ok = row.type === 'lead' ? await deleteLead(row.id) : await deleteSubscriber(row.id);
+      const ok = await deleteLead(row.id);
       notify(ok ? 'success' : 'error', ok ? `تمت أرشفة ${row.name || label}` : 'تعذر الحذف');
       if (ok) refreshPage();
     } catch (err) {

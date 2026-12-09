@@ -34,6 +34,7 @@ const { writeAuditEvent } = require('../lib/auditTrail');
 const { checkCertificateRequestDetails } = require('../lib/certificateRequestDetails');
 const { EGYPT_GOVERNORATES } = require('../lib/egyptGovernorates');
 const { checkAddress, checkShipping } = require('../lib/certificateShipping');
+const { shippingTypeLabel, SHEET_COLUMNS, sheetLines } = require('../lib/shipmentSheetRows');
 const { fillAutoEnglishNamesSoon, nameSource } = require('../lib/englishNameAuto');
 const { recordStatusChange, lastChanges, statusHistory, lastContacts } = require('../lib/certificateStatusChanges');
 // A date the certificate states, as YYYY-MM-DD in Cairo, or null.
@@ -180,27 +181,27 @@ const SHIPPING_STATES = { shipped: ['SHIPPED'], delivered: ['DELIVERED'], return
 const SHIPPING_SHEET_SQL = `
   SELECT 'request' AS kind, cr.id, cr.status, cr.shipping_address, cr.shipping_governorate, cr.shipped_at, cr.delivered_at, cr.requested_at AS opened_at,
          cr.name_en, cr.name_ar, s.name AS subscriber_name, s.phone AS subscriber_phone, s.name_en AS client_name_en,
-         ${ITEM_NAME_SQL} AS course_title, s.id AS subscriber_id, s.client_code, NULL AS country
+         ${ITEM_NAME_SQL} AS course_title, s.id AS subscriber_id, s.client_code, NULL AS country, cr.type AS cert_type
     FROM certificate_requests cr LEFT JOIN subscribers s ON s.id=cr.subscriber_id AND s.tenant_id=cr.tenant_id
     ${ITEM_JOINS}
    WHERE cr.tenant_id=?
   UNION ALL
   SELECT 'institute' AS kind, cc.id, cc.delivery_status, cc.shipping_address, cc.shipping_governorate, cc.shipped_at, cc.delivered_at, cc.completed_at,
          cc.cert_name_en, NULL, s.name, s.phone, s.name_en,
-         COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title), s.id, s.client_code, NULL
+         COALESCE(NULLIF(c.title_ar, ''), c.title, b.title, cc.item_title), s.id, s.client_code, NULL, NULL
     FROM course_completions cc JOIN subscribers s ON s.id=cc.subscriber_id AND s.tenant_id=cc.tenant_id
     LEFT JOIN courses c ON c.id=cc.course_id AND c.tenant_id=cc.tenant_id LEFT JOIN bundles b ON b.id=cc.course_id AND b.tenant_id=cc.tenant_id
    WHERE cc.tenant_id=? AND cc.status='active' AND cc.deleted_at IS NULL AND cc.shipping_governorate IS NOT NULL AND cc.shipped_at IS NOT NULL
   UNION ALL
   SELECT 'extra' AS kind, p.id, t.stage, t.shipping_address, t.shipping_governorate, t.shipped_at, t.delivered_at, p.created_at,
          NULL, NULL, s.name, s.phone, s.name_en, COALESCE(t.item_label, p.item_title, IF(p.payment_type='CARNEH', 'كارنيه', IF(p.payment_type='BOOK', 'كتاب', 'توثيق إضافي'))),
-         s.id, s.client_code, NULL
+         s.id, s.client_code, NULL, NULL
     FROM extra_request_tracking t JOIN payments p ON p.id=t.payment_id AND p.tenant_id=t.tenant_id AND p.deleted_at IS NULL
     LEFT JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id
    WHERE t.tenant_id=? AND t.shipped_at IS NOT NULL
   UNION ALL
   SELECT 'imported' AS kind, i.id, i.status, i.address, i.governorate, i.shipped_at, i.delivered_at, i.created_at,
-         NULL, NULL, COALESCE(s.name, i.client_name), COALESCE(s.phone, i.phone), s.name_en, i.item, s.id, s.client_code, i.country
+         NULL, NULL, COALESCE(s.name, i.client_name), COALESCE(s.phone, i.phone), s.name_en, i.item, s.id, s.client_code, i.country, NULL
     FROM imported_shipments i LEFT JOIN subscribers s ON s.id=i.subscriber_id AND s.tenant_id=i.tenant_id AND s.deleted_at IS NULL
    WHERE i.tenant_id=?`;
 const SHEET_FROM = `FROM (${SHIPPING_SHEET_SQL}) t
@@ -257,7 +258,7 @@ router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdmin
         GROUP BY x.parcel ORDER BY MAX(x.shipped_at) DESC, MAX(x.opened_at) DESC, x.parcel LIMIT ? OFFSET ?`, [...scope, ...params, limit, (page - 1) * limit]);
     const order = new Map(parcels.map((row, index) => [row.parcel, index]));
     const [found] = parcels.length ? await pool.query(
-      `SELECT t.*, ${PARCEL_SQL} AS parcel, sb.id AS batch_id, sb.shipped_on AS batch_day, sb.company, bi.waybill ${SHEET_FROM} WHERE ${filter} AND ${PARCEL_SQL} IN (?)
+      `SELECT t.*, ${PARCEL_SQL} AS parcel, sb.id AS batch_id, sb.shipped_on AS batch_day, sb.company, sb.batch_no, sb.name AS batch_name, bi.waybill ${SHEET_FROM} WHERE ${filter} AND ${PARCEL_SQL} IN (?)
         ORDER BY t.shipped_at DESC, t.opened_at DESC, t.id`, [...scope, ...params, parcels.map(row => row.parcel)]) : [[]];
     const rows = [...found].sort((a, b) => order.get(a.parcel) - order.get(b.parcel));
     // By state, and within it by desk (9 Dec 2026): the certificates tab counts its own requests only, so «في الشحن» here (every desk) reads more — the split says why.
@@ -265,14 +266,18 @@ router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdmin
     const byState = Object.values(byStateKind.reduce((all, row) => { const key = row.status; all[key] = all[key] || { status: key, n: 0 }; all[key].n += Number(row.n); return all; }, {}));
     const countsByKind = {};
     for (const row of byStateKind) (countsByKind[String(row.status).toLowerCase()] ||= {})[row.kind] = Number(row.n);
-    res.json({
-      rows: rows.map(row => ({
+    const shaped = rows.map(row => ({
         id: row.id, kind: row.kind, state: String(row.status).toLowerCase(), clientName: row.subscriber_name || '', phone: row.subscriber_phone || '',
         englishName: (row.kind === 'institute' ? row.name_en || row.client_name_en : row.client_name_en || row.name_en) || '', arabicName: row.name_ar || '', course: row.course_title || '',
         address: row.shipping_address || '', governorate: row.shipping_governorate || '', shippedAt: dayOf(row.shipped_at), deliveredAt: row.delivered_at || null,
         subscriberId: row.subscriber_id || null, clientCode: row.client_code || '', country: row.country || '',
-        batchId: row.batch_id || null, batchDay: dayOf(row.batch_day), company: row.company || '', waybill: row.waybill || '', parcel: row.parcel,
-      })),
+        batchId: row.batch_id || null, batchDay: dayOf(row.batch_day), batchNo: row.batch_no || null, batchName: row.batch_name || '', company: row.company || '', waybill: row.waybill || '', parcel: row.parcel,
+        type: shippingTypeLabel({ kind: row.kind, certType: row.cert_type, course: row.course_title }),
+      }));
+    // sheet=1 (with all=1): the whole match as the shipping company's sheet — one line per thing, each client's things together (lib/shipmentSheetRows.js).
+    if (req.query.sheet === '1') return res.json({ columns: SHEET_COLUMNS, lines: sheetLines(shaped), total: shaped.length });
+    res.json({
+      rows: shaped,
       total: Number(total.n), parcels: Number(total.parcels), page, pages, pageSize: limit, governorates: EGYPT_GOVERNORATES,
       counts: Object.fromEntries(byState.map(row => [String(row.status).toLowerCase(), Number(row.n)])), countsByKind,
     });
@@ -283,11 +288,11 @@ router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdmin
 router.get('/api/admin/shipment-batches', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
   try {
     const [rows] = await pool.query(
-      `SELECT sb.id, sb.shipped_on, sb.company, sb.note, sb.created_by, COUNT(bi.item_id) AS items
+      `SELECT sb.id, sb.shipped_on, sb.company, sb.name, sb.batch_no, sb.note, sb.created_by, COUNT(bi.item_id) AS items
          FROM shipment_batches sb LEFT JOIN shipment_batch_items bi ON bi.tenant_id=sb.tenant_id AND bi.batch_id=sb.id
         WHERE sb.tenant_id=? GROUP BY sb.id ORDER BY sb.shipped_on DESC, sb.created_at DESC LIMIT 500`, [req.tenantId]);
     res.json({
-      batches: rows.map(row => ({ id: row.id, day: dayOf(row.shipped_on), company: row.company || '', note: row.note || '', createdBy: row.created_by || '', items: Number(row.items) })),
+      batches: rows.map(row => ({ id: row.id, day: dayOf(row.shipped_on), company: row.company || '', name: row.name || '', number: row.batch_no || null, note: row.note || '', createdBy: row.created_by || '', items: Number(row.items) })),
       companies: [...new Set(rows.map(row => row.company).filter(Boolean))].sort(),
     });
   } catch (e) { logger.error('[shipment-batches]', e.message); res.status(500).json({ error: 'Internal server error' }); }
@@ -299,7 +304,7 @@ function batchFields(body, today) {
   const company = String(body?.company || '').trim().slice(0, 120);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`)) || day > today) return { error: 'اكتب يوم الشحن (مش بعد النهارده)', code: 'BATCH_DAY_INVALID' };
   if (!company) return { error: 'اكتب شركة الشحن اللي شحنت الدفعة', code: 'BATCH_COMPANY_REQUIRED' };
-  return { day, company, note: String(body?.note || '').trim().slice(0, 255) || null };
+  return { day, company, name: String(body?.name || '').trim().slice(0, 120) || null, note: String(body?.note || '').trim().slice(0, 255) || null };
 }
 
 /** Puts these sheet rows in the batch (out of any other one); only rows on the sheet count. Returns how many went in. */
@@ -320,10 +325,12 @@ router.post('/api/admin/shipment-batches', requireAuth, requireAdminOrStaff, req
     const fields = batchFields(req.body, dateOnlyInTimeZone());
     if (fields.error) return res.status(400).json(fields);
     const id = require('crypto').randomUUID();
-    await pool.query('INSERT INTO shipment_batches (id, tenant_id, shipped_on, company, note, created_by) VALUES (?,?,?,?,?,?)',
-      [id, req.tenantId, fields.day, fields.company, fields.note, actorName(req)]);
+    // The run's number: the next one of the institute (1, 2, 3…).
+    const [[last]] = await pool.query('SELECT COALESCE(MAX(batch_no), 0) AS n FROM shipment_batches WHERE tenant_id=?', [req.tenantId]);
+    await pool.query('INSERT INTO shipment_batches (id, tenant_id, shipped_on, company, name, batch_no, note, created_by) VALUES (?,?,?,?,?,?,?,?)',
+      [id, req.tenantId, fields.day, fields.company, fields.name, Number(last.n) + 1, fields.note, actorName(req)]);
     const added = await putInBatch(pool, req.tenantId, id, req.body?.items);
-    res.status(201).json({ id, added });
+    res.status(201).json({ id, number: Number(last.n) + 1, added });
   } catch (e) { logger.error('[shipment-batches:create]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
@@ -331,7 +338,7 @@ router.patch('/api/admin/shipment-batches/:id', requireAuth, requireAdminOrStaff
   try {
     const fields = batchFields(req.body, dateOnlyInTimeZone());
     if (fields.error) return res.status(400).json(fields);
-    const [done] = await pool.query('UPDATE shipment_batches SET shipped_on=?, company=?, note=? WHERE tenant_id=? AND id=?', [fields.day, fields.company, fields.note, req.tenantId, req.params.id]);
+    const [done] = await pool.query('UPDATE shipment_batches SET shipped_on=?, company=?, name=?, note=? WHERE tenant_id=? AND id=?', [fields.day, fields.company, fields.name, fields.note, req.tenantId, req.params.id]);
     if (!done.affectedRows) return res.status(404).json({ error: 'الدفعة مش موجودة' });
     res.json({ ok: true });
   } catch (e) { logger.error('[shipment-batches:edit]', e.message); res.status(500).json({ error: 'Internal server error' }); }

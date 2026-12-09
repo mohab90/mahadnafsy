@@ -20,11 +20,10 @@ const { uuidv4 } = require('../lib/id');
 const { dateOnlyInTimeZone } = require('../lib/dates');
 const { createNotification } = require('../lib/notification');
 const { canCorrectPayments, correctedBranchOf, voidPayment, editPaymentDetails } = require('../lib/paymentCorrections');
-const { archiveOrdersLeftByPayment } = require('../lib/orderWithoutMoney');
+const { removePayment } = require('../lib/paymentRemoval');
 const { normalizeBranch } = require('../lib/branches');
 const { assertTransfersCover, linkTransfer } = require('../lib/incomingTransfers');
 const { requireMoneyDeleteRight } = require('../lib/deleteRights');
-const { exemptSequenceNumber } = require('../lib/receiptNumbers');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope } = require('../middleware/auth');
 const { hasPermission } = require('../constants/permissions');
 
@@ -42,6 +41,19 @@ function fail(res, error, where) {
   if (status && status < 500) return res.status(status).json({ error: error.message, code: error.code });
   logger.error(where, error);
   return res.status(500).json({ error: 'Internal server error' });
+}
+
+// 9 Dec 2026, the owner: the delete answered «حصل خطأ في السيرفر» and nobody could tell why. A removal is only the administration's, so its failure says which step stopped and why.
+const REMOVAL_CAUSES = [
+  [/void journal posting failed/i, 'قيد عكس الدفعة في الدفاتر ما اتسجلش — راجع دليل الحسابات والفترة المحاسبية'],
+  [/deadlock|lock wait/i, 'الدفعة مشغولة بعملية تانية دلوقتي — جرّب تاني بعد ثواني'],
+];
+function failRemoval(res, error, where) {
+  const status = error?.statusCode || error?.status;
+  if (status && status < 500) return fail(res, error, where);
+  logger.error(where, error);
+  const known = REMOVAL_CAUSES.find(([pattern]) => pattern.test(String(error?.message || '')));
+  return res.status(500).json({ error: `تعذّر مسح الدفعة: ${known ? known[1] : 'خطأ غير متوقع في السيرفر'}`, code: 'REMOVAL_FAILED', detail: String(error?.message || '').slice(0, 200) });
 }
 
 async function inTransaction(work) {
@@ -74,18 +86,14 @@ router.delete('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requi
   try {
     const result = await inTransaction(async conn => {
       const paymentId = await paymentIdFor(conn, req.tenantId, req.params.id);
-      const voided = await voidPayment(conn, { tenantId: req.tenantId, paymentId, actor: actorOf(req), reason: req.body?.reason });
-      await archiveOrdersLeftByPayment(conn, { tenantId: req.tenantId, paymentId });
-      // Only the owner/admin reach this route (requireMoneyDeleteRight): a receipt they delete is not a gap to warn about (16 Nov 2026).
-      const [[gone]] = await conn.query('SELECT branch, receipt_no FROM payments WHERE id=? AND tenant_id=? LIMIT 1', [paymentId, req.tenantId]);
-      if (gone?.receipt_no) await exemptSequenceNumber(conn, { tenantId: req.tenantId, kind: 'receipt', branch: gone.branch, number: gone.receipt_no, reason: 'deleted_by_admin', actor: req.user?.email });
+      const voided = await removePayment(conn, { tenantId: req.tenantId, paymentId, actor: actorOf(req), actorEmail: req.user?.email, reason: req.body?.reason });
       if (paymentId !== req.params.id) {
         await conn.query('UPDATE orders SET deleted_at=NOW() WHERE id=? AND tenant_id=? AND deleted_at IS NULL', [req.params.id, req.tenantId]);
       }
       return voided;
     });
     res.json({ ok: true, ...result });
-  } catch (error) { fail(res, error, '[payments void]'); }
+  } catch (error) { failRemoval(res, error, '[payments void]'); }
 });
 
 // The employee the accountant asked to correct a payment corrects it while it waits (4 Dec 2026, the owner); confirmed, it is closed to them.

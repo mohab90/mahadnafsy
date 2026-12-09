@@ -106,6 +106,7 @@ test('a payment entered by mistake comes out of the day it was booked on; out of
   assert.equal(still.deleted_at, null, 'the payment stays in its closed month');
   await pool.query("DELETE FROM accounting_periods WHERE id='ap-mg-1'");
   await pool.query('DELETE FROM payments WHERE id=?', [closedOne.body.id]); // the next tests start from a course nobody paid for
+  await pool.query('DELETE FROM installment_plans WHERE tenant_id=?', [TENANT]); // ...and with no plan: the booking above made one itself (lib/installmentAuto.js)
 });
 
 test('a refund\'s own row is not voided alone', { skip }, async () => {

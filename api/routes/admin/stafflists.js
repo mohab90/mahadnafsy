@@ -47,6 +47,7 @@ const { factsFor, factsVersion } = require('../../lib/clientListFacts');
 const { mapInstallmentPlan } = require('../../lib/installmentMath');
 const { dueFromEntries } = require('../../lib/installmentEntries');
 const { buildOverview, readOverviewClients } = require('../../lib/staffOverview');
+const { roundPresets, bookingsInRange } = require('../../lib/myRounds');
 
 // What each client holds is read once, in lib/clientView.js, for the lists and the single-client profile alike.
 const { withOwned, ownedSql } = require('../../lib/crmColumns');
@@ -1514,6 +1515,20 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
         today: Number(row.today) || 0, week: Number(row.week) || 0, month: Number(row.month) || 0, paying: Number(row.paying) || 0,
         pendingCount: Number(row.pendingCount) || 0, pendingSum: Number(row.pendingSum) || 0,
       };
+    }
+    // rounds=1: where this rep's round starts and ends and the filter presets (today … next month). weights=1: beside each payment how many bookings its client counts as,
+    // and the bookings and the accepted money of the period asked for (lib/myRounds.js). A payment not accepted is neither a booking nor collected.
+    const staffId = req.staffRecord?.id || null;
+    if (String(req.query.rounds || '') === '1') out.rounds = await roundPresets(pool, { tenantId: req.tenantId, staffId });
+    if (String(req.query.weights || '') === '1') {
+      const egp = paymentEgpSql('p');
+      const [[collected]] = await pool.query(`SELECT COALESCE(SUM(${egp}), 0) AS egp, COUNT(*) AS n ${withoutStatus} AND ${GROUPS.paid}`, [...baseParams, ...params]);
+      out.totals = { collectedEgp: Math.round((Number(collected.egp) || 0) * 100) / 100, payments: Number(collected.n) || 0, bookings: null };
+      if (isSalesJob(req.staffRecord?.role) && from && to) {
+        const booked = await bookingsInRange(pool, { tenantId: req.tenantId, staffId, from, to });
+        out.totals.bookings = booked.bookings;
+        for (const row of out.rows) { const hit = booked.byPayment.get(row.id); row.bookingWeight = hit ? hit.weight : null; }
+      }
     }
     res.json(out);
   } catch (e) { logger.error('[/api/staff/payments]', e.message); res.status(500).json({ error: 'Internal server error' }); }

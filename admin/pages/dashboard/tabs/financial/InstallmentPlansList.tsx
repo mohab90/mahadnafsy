@@ -1,6 +1,7 @@
 import { AlertCircle, CheckCircle2, Clock } from 'lucide-react';
 import type { SubscriberItem } from '../../../../types';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { ClientNameLink, ClientRowActions } from './ClientRowActions';
 
 interface PayingEntryDraft {
   subId: string;
@@ -14,9 +15,12 @@ interface InstallmentPlansListProps {
   subscribersWithPlans: SubscriberItem[];
   today: string;
   onPayEntry?: (draft: PayingEntryDraft) => void;
+  /** The screen's notices and its reload after a client or payments are removed from a row. */
+  notify?: (type: 'success' | 'error' | 'info', message: string) => void;
+  onRemoved?: () => void;
 }
 
-export function InstallmentPlansList({ subscribersWithPlans, today, onPayEntry }: InstallmentPlansListProps) {
+export function InstallmentPlansList({ subscribersWithPlans, today, onPayEntry, notify, onRemoved }: InstallmentPlansListProps) {
   return (
     <div className="space-y-4">
       {subscribersWithPlans.map((subscriber) => (
@@ -24,9 +28,10 @@ export function InstallmentPlansList({ subscribersWithPlans, today, onPayEntry }
           <div className="bg-gray-50 border-b border-gray-100 px-5 py-3 flex items-center gap-3">
             <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center text-xs font-bold text-primary-700">{subscriber.name.charAt(0)}</div>
             <div>
-              <p className="font-bold text-gray-900">{subscriber.name}</p>
+              <ClientNameLink id={subscriber.id} code={subscriber.clientCode} name={subscriber.name} />
               <p className="text-xs text-gray-500">{phoneShown(subscriber.phone)}</p>
             </div>
+            {notify && <span className="mr-auto"><ClientRowActions id={subscriber.id} code={subscriber.clientCode} name={subscriber.name} notify={notify} onRemoved={onRemoved} /></span>}
           </div>
           <div className="p-4 space-y-4">
             {(subscriber.installmentPlans || []).map((plan) => {

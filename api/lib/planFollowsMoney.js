@@ -175,7 +175,15 @@ async function planFollowsMoney(db, { tenantId, subscriberId, courseId = null, b
       ORDER BY created_at, id FOR UPDATE`,
     // A plan the voided payment completed opens again with it.
     [tenantId, subscriberId, bundleId ? null : courseId, bundleId || null, voided ? 1 : 0, String(voided?.id || '')]);
-  if (!plans.length) return [];
+  if (!plans.length) {
+    // The booking itself (a payment, never a voided one or a price change): the system sets the plan (lib/installmentAuto.js) — 9 Dec 2026, the owner.
+    if (payment && !voided) {
+      const left = await itemRemaining(db, { tenantId, subscriberId, courseId, bundleId });
+      const id = await require('./installmentAuto').ensureAutoPlan(db, { tenantId, subscriberId, courseId, bundleId, before, now: left, payment });
+      return id ? [id] : [];
+    }
+    return [];
+  }
   const now = await itemRemaining(db, { tenantId, subscriberId, courseId, bundleId });
   if (!now) return [];
   const shapes = plans.filter(plan => String(plan.currency || 'EGP').toUpperCase() === now.currency).map(shapeOf);
