@@ -284,8 +284,12 @@ function extractMessengerMessages(payload) {
       .filter(event => event.message && !event.message.is_echo)
       .map(event => ({
         platform,
-        providerMessageId: event.message.mid,
-        psid: event.sender?.id,
+        // About twenty messages a day were dropped as «incomplete» (4–9 Dec 2026): a message with no mid, or a sender named by user_ref (the site's chat plugin)
+        // instead of an id. Kept: the sender and the time stand in for a missing mid, so a repeat of the same post is still one row.
+        providerMessageId: event.message.mid || ((event.sender?.id || event.sender?.user_ref) && event.timestamp ? `${event.sender?.id || event.sender?.user_ref}-${event.timestamp}` : null),
+        psid: event.sender?.id || event.sender?.user_ref,
+        // What a dropped message looked like, never what it said (routes/messenger-webhook.js logs it).
+        shape: { mid: Boolean(event.message.mid), sender: Object.keys(event.sender || {}), message: Object.keys(event.message || {}).filter(key => key !== 'text') },
         pageId: entry.id,
         body: event.message.text || ((event.message.attachments || []).length ? '📎 مرفق' : ''),
         // Messenger timestamps are milliseconds; WhatsApp's are seconds.

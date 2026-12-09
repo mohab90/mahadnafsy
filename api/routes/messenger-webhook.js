@@ -37,13 +37,14 @@ async function recordMessengerPayload(body, tenantId) {
       logger.warn('[Messenger webhook] a page no channel holds — dropped', { pageId: message.pageId || null, platform: message.platform });
       continue;
     }
+    const { shape, ...fields } = message;
     const result = await recordInboundMessenger({
       tenantId: routed?.tenant_id || tenantId,
       channelId: routed?.id || fallback?.row?.id || null,
-      ...message,
+      ...fields,
     });
     if (result?.recorded) recorded += 1;
-    else logger.info('[Messenger webhook] a message was not recorded', { reason: result?.reason || 'unknown', platform: message.platform });
+    else logger.info('[Messenger webhook] a message was not recorded', { reason: result?.reason || 'unknown', platform: message.platform, ...(result?.reason === 'incomplete' ? { shape } : {}) });
   }
   return recorded;
 }
