@@ -26,12 +26,26 @@ const RULES = [
   '',
 ].join('\n');
 
+// 9 Dec 2026: /register and /signup (typed addresses and old links) answer 301 to the new-account form; the app drew it, but the server answered
+// 404 first. Each block goes in once, by its own mark, so the tool runs again on a server that already has the first one.
+const REGISTER_MARK = '# register-and-signup';
+const REGISTER_RULES = [
+  `    ${REGISTER_MARK}`,
+  '    # A query (?ref=) is kept: nginx adds the old arguments after the new ones.',
+  '    location ~ ^/(register|signup)/?$ {',
+  '        rewrite ^ https://mahadnafsy.com/auth?mode=register permanent;',
+  '    }',
+  '',
+  '',
+].join('\n');
+
 function patch(text) {
-  if (text.includes(MARK)) throw Object.assign(new Error('already patched'), { already: true });
+  const blocks = [[MARK, RULES], [REGISTER_MARK, REGISTER_RULES]].filter(([mark]) => !text.includes(mark));
+  if (!blocks.length) throw Object.assign(new Error('already patched'), { already: true });
   const anchor = /^[ \t]*location = \/sitemap\.xml \{/gm;
   const found = (text.match(anchor) || []).length;
   if (found !== 1) throw new Error(`expected one «location = /sitemap.xml» (run patch-production-nginx.cjs first), found ${found}: nothing was changed`);
-  return text.replace(anchor, line => `${RULES}${line}`);
+  return text.replace(anchor, line => `${blocks.map(([, rules]) => rules).join('')}${line}`);
 }
 
 module.exports = { patch };

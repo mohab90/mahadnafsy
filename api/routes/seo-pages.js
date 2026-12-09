@@ -98,9 +98,24 @@ const events = tenantId => cached(`community:${tenantId}:events-seo`, CATALOG_TT
   return rows;
 });
 
+// A page with nothing on it is not offered to a search: the gallery with no picture and the FAQ with no published question were in the
+// sitemap empty (9 Dec 2026 report, integration items 13–14). They come back by themselves once the panel fills them.
+const emptyPages = tenantId => cached(`seo:${tenantId}:empty-pages`, CATALOG_TTL_MS, async () => {
+  const { getTenantSetting } = require('../lib/tenantSettings');
+  const content = await getTenantSetting('content', { tenantId, fallback: {} }) || {};
+  let pictures = [];
+  try { pictures = JSON.parse(content['institute.gallery.images'] || '[]'); } catch { pictures = []; }
+  const [[faq]] = await pool.query('SELECT COUNT(*) AS n FROM faq_entries WHERE tenant_id=? AND is_published=1', [tenantId]);
+  return [
+    ...(Array.isArray(pictures) && pictures.length ? [] : ['/institute-gallery']),
+    ...(Number(faq?.n) ? [] : ['/faq']),
+  ];
+});
+
 /** Everything the sitemap lists, in the order the release's generator lists it. */
 async function sitemapUrls(tenantId) {
-  const urls = STATIC_PAGES.filter(([loc]) => !NOINDEX_PAGES.includes(loc)).map(([loc, priority, changefreq]) => ({ loc, priority, changefreq }));
+  const empty = await emptyPages(tenantId).catch(() => []);
+  const urls = STATIC_PAGES.filter(([loc]) => !NOINDEX_PAGES.includes(loc) && !empty.includes(loc)).map(([loc, priority, changefreq]) => ({ loc, priority, changefreq }));
   for (const course of await courses(tenantId)) {
     const slug = course.slug || course.id;
     if (slug) urls.push({ loc: `/c/${slug}`, priority: '0.8', changefreq: 'weekly', lastmod: course.updated_at || course.created_at });

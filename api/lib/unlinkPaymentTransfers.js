@@ -12,6 +12,7 @@ const { postJournalEntry, logPaymentAudit, logFinancialAudit } = require('./fina
 const { syncCertificateRequest } = require('./certificatePayments');
 const { syncLeadDealValue } = require('./leadDealValue');
 const { dateOnlyInTimeZone } = require('./dates');
+const { netPaymentLines, mirrorOf } = require('./paymentJournalNet');
 
 const PAYROLL_COMMISSION = new Set(['INCLUDED_IN_PAYROLL', 'PAID']);
 const PAYROLL_FEE = new Set(['included_in_payroll', 'paid']);
@@ -64,15 +65,12 @@ async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, r
   await conn.query('UPDATE payments SET linked_transfer_id=NULL WHERE tenant_id=? AND id=?', [tenantId, paymentId]);
 
   if (wasPaid) {
-    const [journal] = await conn.query(
-      `SELECT jel.account_code, jel.account_name, jel.debit, jel.credit, je.branch, je.branch_id
-         FROM journal_entries je JOIN journal_entry_lines jel ON jel.entry_id = je.id
-        WHERE je.tenant_id=? AND je.ref_type='payment' AND je.ref_id=?`, [tenantId, paymentId]);
-    if (journal.length) {
-      const mirror = journal.map(line => ({ account_code: line.account_code, account_name: line.account_name, debit: Number(line.credit), credit: Number(line.debit) }));
+    // What the payment still holds, taken back once (lib/paymentJournalNet.js): mirroring every confirmation it ever had reversed it twice.
+    const held = await netPaymentLines(conn, tenantId, paymentId);
+    if (held.lines.length) {
       const journalId = await postJournalEntry('payment_unconfirm', paymentId, dateOnlyInTimeZone(),
-        `فك ربط تحويل ورجوع دفعة للمراجعة ${payment.amount} ${payment.currency || 'EGP'}`, mirror, who, conn, tenantId,
-        { branch: journal[0].branch || payment.branch || null, branchId: journal[0].branch_id || null });
+        `فك ربط تحويل ورجوع دفعة للمراجعة ${payment.amount} ${payment.currency || 'EGP'}`, mirrorOf(held.lines), who, conn, tenantId,
+        { branch: held.branch || payment.branch || null, branchId: held.branchId || null });
       if (!journalId) throw refused('تعذر عكس قيد الدفعة — جرّب تاني', 500, 'REVERSAL_REFUSED');
     }
     await conn.query("DELETE FROM crm_commissions WHERE tenant_id=? AND payment_id=? AND status='PENDING'", [tenantId, paymentId]);

@@ -10,7 +10,7 @@
  */
 
 const { pool } = require('./db');
-const { cairoToday } = require('./dates');
+const { addDaysToDateOnly, cairoDayStartUtc, cairoToday } = require('./dates');
 const { computeMonthlyBonuses } = require('./monthlyBonuses');
 const { ladderBonus, collectionBonus } = require('./bonusPlan');
 
@@ -64,6 +64,33 @@ function periodsOf(result, staffId, today) {
   return null;
 }
 
+
+/**
+ * What the employee recorded this month that does not count yet (9 Dec 2026). The staff: «عملاء بنسجلها مش بتتحسب في التارجيت» — a booking counts once the accounts
+ * desk confirms its payment, and a Dokki payment waited 4½ days on average; the page showed nothing of it, so a booking looked lost. Now it says:
+ *   waiting   payments still with the accounts desk that will count when confirmed: for a rep the bookings that would be theirs (a first payment on the item, the
+ *             client theirs or nobody's), for a collector every payment they recorded; count, and the pounds of those in pounds
+ *   refused   those the desk sent back this month — to fix and record again
+ */
+async function notCountedYet(db, { tenantId, staffId, unit, from, to }) {
+  const start = cairoDayStartUtc(from);
+  const end = cairoDayStartUtc(addDaysToDateOnly(to, 1));
+  const booking = unit === 'bookings';
+  const firstOnItem = `NOT EXISTS (SELECT 1 FROM payments q WHERE q.tenant_id = p.tenant_id AND q.subscriber_id = p.subscriber_id AND q.status = 'paid' AND q.deleted_at IS NULL
+      AND q.payment_type IN ('COURSE','BUNDLE') AND (q.bundle_id <=> p.bundle_id) AND (p.bundle_id IS NOT NULL OR q.course_id <=> p.course_id))`;
+  const mine = booking
+    ? `p.payment_type IN ('COURSE','BUNDLE') AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL) AND ${firstOnItem}
+       AND COALESCE(s.assigned_sales_id, p.staff_id) = ?`
+    : 'p.staff_id = ?';
+  const [[row]] = await db.query(
+    `SELECT SUM(p.status = 'pending') AS waiting, SUM(CASE WHEN p.status = 'pending' AND UPPER(COALESCE(p.currency, 'EGP')) = 'EGP' THEN p.amount ELSE 0 END) AS waiting_egp,
+            SUM(p.status = 'failed') AS refused
+       FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
+      WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.status IN ('pending', 'failed') AND p.date >= ? AND p.date < ? AND ${mine}`,
+    [tenantId, start, end, staffId]);
+  return { waiting: Number(row?.waiting) || 0, waitingEgp: round2(row?.waiting_egp), refused: Number(row?.refused) || 0 };
+}
+
 /**
  * @returns {Promise<{ hasTarget: false } | { hasTarget: true, unit: 'bookings'|'egp', scheme, current, periods, previous, next, levels? }>}
  *   current   the period today falls in; periods: this month's; previous: last month's (the rounds already over); next: the next step above what is done
@@ -91,10 +118,11 @@ async function myTargetOf({ tenantId, staffId, today = cairoToday() }, db = pool
     const level = mine.levels.find(item => item.from > current.achieved);
     if (level) next = { at: level.from, left: round2(level.from - current.achieved), bonus: level.bonus };
   }
+  const notCounted = await notCountedYet(db, { tenantId, staffId, unit: mine.unit, from: now.from, to: now.to });
   return {
     hasTarget: current.target > 0, unit: mine.unit, scheme: mine.scheme, today, current, periods: mine.periods,
-    previous: earlier ? earlier.periods : [], next, ...(mine.levels ? { levels: mine.levels } : {}),
+    previous: earlier ? earlier.periods : [], next, notCounted, ...(mine.levels ? { levels: mine.levels } : {}),
   };
 }
 
-module.exports = { myTargetOf, periodOf, MILESTONES };
+module.exports = { myTargetOf, periodOf, notCountedYet, MILESTONES };

@@ -473,7 +473,8 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
     if (firstPayment && Number(firstPayment.amount) > 0) {
       const amount = Number(firstPayment.amount);
       if (!Number.isFinite(amount) || amount <= 0) throw new Error('Invalid first payment amount');
-      const paymentMethod = String(firstPayment.paymentMethod || '').trim();
+      // Saved under the list's own spelling of the box (lib/boxCatalog.js listedName).
+      const paymentMethod = await require('../../lib/boxCatalog').listedName(conn, tenantId, String(firstPayment.paymentMethod || '').trim(), firstPayment.currency || 'EGP');
       const [[paySub]] = await conn.execute(
         'SELECT id, tenant_id, branch, branch_id FROM subscribers WHERE tenant_id=? AND id=? LIMIT 1',
         [tenantId, targetSubId]

@@ -14365,7 +14365,7 @@
    {
     "file": "api/routes/subscriber-payments.js",
     "must": {
-     "source": "const daqqiRoundId = String\\(req\\.body\\.daqqiRoundId \\|\\| payment\\?\\.daqqiRoundId \\|\\| ''\\)\\.trim\\(\\);",
+     "source": "const daqqiRoundId = String\\(body\\.daqqiRoundId \\|\\| payment\\?\\.daqqiRoundId \\|\\| ''\\)\\.trim\\(\\);",
      "flags": ""
     }
    },
@@ -19559,7 +19559,7 @@
    {
     "file": "api/routes/subscriber-payments.js",
     "must": {
-     "source": "if \\(req\\.linkTransfer\\) await linkTransfer\\(conn, \\{",
+     "source": "if \\(input\\.linkTransfer\\) await linkTransfer\\(conn, \\{",
      "flags": ""
     }
    },

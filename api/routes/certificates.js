@@ -257,20 +257,24 @@ router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdmin
         GROUP BY x.parcel ORDER BY MAX(x.shipped_at) DESC, MAX(x.opened_at) DESC, x.parcel LIMIT ? OFFSET ?`, [...scope, ...params, limit, (page - 1) * limit]);
     const order = new Map(parcels.map((row, index) => [row.parcel, index]));
     const [found] = parcels.length ? await pool.query(
-      `SELECT t.*, ${PARCEL_SQL} AS parcel, sb.id AS batch_id, sb.shipped_on AS batch_day, sb.company ${SHEET_FROM} WHERE ${filter} AND ${PARCEL_SQL} IN (?)
+      `SELECT t.*, ${PARCEL_SQL} AS parcel, sb.id AS batch_id, sb.shipped_on AS batch_day, sb.company, bi.waybill ${SHEET_FROM} WHERE ${filter} AND ${PARCEL_SQL} IN (?)
         ORDER BY t.shipped_at DESC, t.opened_at DESC, t.id`, [...scope, ...params, parcels.map(row => row.parcel)]) : [[]];
     const rows = [...found].sort((a, b) => order.get(a.parcel) - order.get(b.parcel));
-    const [byState] = await pool.query(`SELECT t.status, COUNT(*) AS n FROM (${SHIPPING_SHEET_SQL}) t WHERE t.status IN ('SHIPPED','DELIVERED','RETURNED') GROUP BY t.status`, scope.slice(1));
+    // By state, and within it by desk (9 Dec 2026): the certificates tab counts its own requests only, so «في الشحن» here (every desk) reads more — the split says why.
+    const [byStateKind] = await pool.query(`SELECT t.status, t.kind, COUNT(*) AS n FROM (${SHIPPING_SHEET_SQL}) t WHERE t.status IN ('SHIPPED','DELIVERED','RETURNED') GROUP BY t.status, t.kind`, scope.slice(1));
+    const byState = Object.values(byStateKind.reduce((all, row) => { const key = row.status; all[key] = all[key] || { status: key, n: 0 }; all[key].n += Number(row.n); return all; }, {}));
+    const countsByKind = {};
+    for (const row of byStateKind) (countsByKind[String(row.status).toLowerCase()] ||= {})[row.kind] = Number(row.n);
     res.json({
       rows: rows.map(row => ({
         id: row.id, kind: row.kind, state: String(row.status).toLowerCase(), clientName: row.subscriber_name || '', phone: row.subscriber_phone || '',
         englishName: (row.kind === 'institute' ? row.name_en || row.client_name_en : row.client_name_en || row.name_en) || '', arabicName: row.name_ar || '', course: row.course_title || '',
         address: row.shipping_address || '', governorate: row.shipping_governorate || '', shippedAt: dayOf(row.shipped_at), deliveredAt: row.delivered_at || null,
         subscriberId: row.subscriber_id || null, clientCode: row.client_code || '', country: row.country || '',
-        batchId: row.batch_id || null, batchDay: dayOf(row.batch_day), company: row.company || '', parcel: row.parcel,
+        batchId: row.batch_id || null, batchDay: dayOf(row.batch_day), company: row.company || '', waybill: row.waybill || '', parcel: row.parcel,
       })),
       total: Number(total.n), parcels: Number(total.parcels), page, pages, pageSize: limit, governorates: EGYPT_GOVERNORATES,
-      counts: Object.fromEntries(byState.map(row => [String(row.status).toLowerCase(), Number(row.n)])),
+      counts: Object.fromEntries(byState.map(row => [String(row.status).toLowerCase(), Number(row.n)])), countsByKind,
     });
   } catch (e) { logger.error('[certificate-shipping]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
@@ -347,6 +351,17 @@ router.post('/api/admin/shipment-batches/:id/items', requireAuth, requireAdminOr
     if (!batch) return res.status(404).json({ error: 'الدفعة مش موجودة' });
     res.json({ added: await putInBatch(pool, req.tenantId, batch.id, req.body?.items) });
   } catch (e) { logger.error('[shipment-batches:items]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
+// The waybill of a parcel in a run (9 Dec 2026): kept on its things, and each client in it told once on WhatsApp when the owner has «الشحن» switched on
+// (lib/shipmentWaybill.js). An empty number clears it and sends nothing.
+router.post('/api/admin/shipment-batches/:id/waybill', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+  try {
+    res.json(await require('../lib/shipmentWaybill').setWaybill(pool, { tenantId: req.tenantId, batchId: req.params.id, items: req.body?.items, waybill: req.body?.waybill }));
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    logger.error('[shipment-batches:waybill]', e.message); res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 // A row from the old shipping sheet: delivered / returned / back to shipping, and tied to its client («ربط بالعميل») — the client's history says so.

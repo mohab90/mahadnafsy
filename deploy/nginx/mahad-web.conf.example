@@ -103,6 +103,11 @@ server {
         include snippets/mahad-security-headers.conf;
     }
 
+    # /register and /signup open the new-account form (deploy/nginx/patch-canonical-nginx.cjs puts this on the server).
+    location ~ ^/(register|signup)/?$ {
+        rewrite ^ https://mahadnafsy.com/auth?mode=register permanent;
+    }
+
     # The pages the app has. Every other address answers 404 (with the app's own «not found» page): a catch-all that
     # answered 200 to /no-such-page made every mistyped or removed link a soft 404 in Google's index. client/App.tsx lists
     # the routes; api/tests/anUnknownAddressIsA404.test.js fails when a route is added there and not here.

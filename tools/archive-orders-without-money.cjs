@@ -27,7 +27,7 @@ const APPLY = process.argv.includes('--apply');
     await db.end();
     return;
   }
-  const dir = '/var/www/mahad-api/db-backups';
+  const dir = '/var/backups/mahad-tools'; // outside the release folder: a deploy wipes /var/www/mahad-api
   fs.mkdirSync(dir, { recursive: true });
   const backup = `${dir}/orders-without-money-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
   fs.writeFileSync(backup, JSON.stringify(rows, null, 2));

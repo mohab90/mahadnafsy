@@ -34,6 +34,7 @@ const months = {
 };
 bonuses.computeMonthlyBonuses = async (_db, { year, month }) => months[`${year}-${String(month).padStart(2, '0')}`];
 const { myTargetOf, periodOf } = require('../lib/myTarget');
+const noWaiting = { query: async () => [[{ waiting: 0, waiting_egp: 0, refused: 0 }]] };
 
 test('a period says what is done, what is left, what a day needs, and the milestone reached', () => {
   const period = periodOf({ label: 'روند 1', from: '2026-12-01', to: '2026-12-15', target: 20, achieved: 12, bonus: 0, bonusAtTarget: 1000, today: '2026-12-09' });
@@ -48,7 +49,7 @@ test('a period says what is done, what is left, what a day needs, and the milest
 });
 
 test('a sales rep is measured by round against their first target, with last month\'s rounds beside it', async () => {
-  const target = await myTargetOf({ tenantId: 't', staffId: 'st-sales', today: '2026-12-09' }, {});
+  const target = await myTargetOf({ tenantId: 't', staffId: 'st-sales', today: '2026-12-09' }, noWaiting);
   assert.equal(target.hasTarget, true);
   assert.equal(target.unit, 'bookings');
   assert.deepEqual(target.periods.map(period => [period.from, period.target, period.achieved, period.state]), [
@@ -61,7 +62,7 @@ test('a sales rep is measured by round against their first target, with last mon
 });
 
 test('a collector is measured by the month against their first level, in pounds', async () => {
-  const target = await myTargetOf({ tenantId: 't', staffId: 'st-coll', today: '2026-12-09' }, {});
+  const target = await myTargetOf({ tenantId: 't', staffId: 'st-coll', today: '2026-12-09' }, noWaiting);
   assert.equal(target.unit, 'egp');
   assert.equal(target.current.target, 130000);
   assert.equal(target.current.achieved, 91000);
@@ -82,4 +83,18 @@ test('«إحصائياتي» and «أدائي» show the one card, and neither r
   assert.match(read('pages/dashboard/tabs/StaffPerformanceHubTab.tsx'), /<MyTargetCard \/>/);
   assert.doesNotMatch(read('pages/dashboard/my-profile/MyPerformanceSection.tsx'), /monthlyLeadsTarget/);
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../lib/salesPulse.js'), 'utf8'), /sales_targets/);
+});
+
+// 9 Dec 2026, the staff: «عملاء بنسجلها مش بتتحسب في التارجيت» — a booking counts once its payment is confirmed; the card says what is still with the accounts desk.
+test('the card says what is recorded and not counted yet: still with the accounts desk, or sent back', async () => {
+  const asked = [];
+  const db = { query: async (sql, params) => { asked.push({ sql, params }); return [[{ waiting: '3', waiting_egp: '4500.5', refused: '1' }]]; } };
+  const rep = await myTargetOf({ tenantId: 't', staffId: 'st-sales', today: '2026-12-09' }, db);
+  assert.deepEqual(rep.notCounted, { waiting: 3, waitingEgp: 4500.5, refused: 1 });
+  assert.match(asked[0].sql, /COALESCE\(s\.assigned_sales_id, p\.staff_id\) = \?/, 'a rep\'s booking is the client\'s rep\'s, as the bonus counts it');
+  assert.match(asked[0].sql, /NOT EXISTS \(SELECT 1 FROM payments q/, 'only a first payment on the item is a booking');
+  assert.equal(asked[0].params.at(-1), 'st-sales');
+  await myTargetOf({ tenantId: 't', staffId: 'st-coll', today: '2026-12-09' }, db);
+  assert.match(asked[1].sql, /p\.staff_id = \?/, 'a collector\'s is every payment they recorded');
+  assert.doesNotMatch(asked[1].sql, /assigned_sales_id/);
 });

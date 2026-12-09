@@ -93,6 +93,18 @@ export default function MyTargetCard() {
         {current.state === 'current' && <p className="mt-1 text-[11px] text-gray-500">الخط الأسود = المفروض توصل له النهارده ({amountOf(unit, (current.target * pace) / 100)})</p>}
       </div>
 
+      {/* What was recorded this month and does not count yet (api/lib/myTarget.js notCountedYet): a booking counts once the accounts desk confirms its payment. */}
+      {target.notCounted && (target.notCounted.waiting > 0 || target.notCounted.refused > 0) && (
+        <div className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+          {target.notCounted.waiting > 0 && (
+            <p>⏳ <b>{fmt(target.notCounted.waiting)}</b> {unit === 'bookings' ? 'حجز' : 'دفعة'} مستني تأكيد المحاسب{target.notCounted.waitingEgp > 0 ? ` (${fmt(target.notCounted.waitingEgp)} ج)` : ''} — هيتحسب في التارجيت أول ما يتأكد.</p>
+          )}
+          {target.notCounted.refused > 0 && (
+            <p className="font-bold text-red-700">✗ {fmt(target.notCounted.refused)} دفعة رجعت من المحاسب الشهر ده — شوف السبب في «مدفوعاتي» وسجّلها تاني صح.</p>
+          )}
+        </div>
+      )}
+
       <div className={`rounded-xl px-4 py-3 ${current.milestone === 100 ? 'bg-amber-50 text-amber-900' : 'bg-indigo-50 text-indigo-900'}`}>
         <p className="font-extrabold">{cheer.emoji} {cheer.title}</p>
         <p className="mt-0.5 text-sm">{cheer.line}</p>

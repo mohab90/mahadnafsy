@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Activity, BookOpen, CreditCard, FileBadge, Headphones, MessageCircle, PhoneCall, ShieldCheck, ShoppingBag, Star, UserPlus } from 'lucide-react';
+import { Activity, BookOpen, CreditCard, FileBadge, Headphones, MessageCircle, PhoneCall, ShieldCheck, ShoppingBag, Star, Truck, UserPlus } from 'lucide-react';
 import type { CustomerTimelineEvent } from '../../types';
 import { RATING_QUESTIONS, ratingAverage, satisfactionOf, type RatingScores } from '../../lib/clientRatings';
 import { CAIRO_TIME_ZONE, isDateOnly } from '../../../shared/cairoDate';
@@ -31,6 +31,7 @@ const EVENT_LABEL: Record<string, string> = {
   contact_email: 'إيميل', contact_sms: 'رسالة SMS', contact_visit: 'زيارة',
   lead_created: 'وصل كعميل محتمل',
   rating: 'تقييم',
+  shipping_shipped: 'اتشحن', shipping_delivered: 'اتسلم',
   course_removed: 'مسح كورس', course_transferred: 'تحويل كورس', refund_requested: 'طلب استرداد',
   refund_approved: 'استرداد', refund_rejected: 'رفض استرداد', refund_handling: 'معالجة استرداد',
   create: 'إضافة', update: 'تعديل', delete: 'حذف',
@@ -41,7 +42,7 @@ const FILTERS: Array<{ key: Filter; label: string; categories: CustomerTimelineE
   { key: 'all', label: 'الكل', categories: [] },
   { key: 'money', label: 'الفلوس', categories: ['payment', 'order'] },
   { key: 'courses', label: 'الكورسات', categories: ['learning'] },
-  { key: 'certificates', label: 'الشهادات', categories: ['certificate'] },
+  { key: 'certificates', label: 'الشهادات والشحن', categories: ['certificate', 'shipping'] },
   { key: 'contact', label: 'التواصل', categories: ['contact', 'lead'] },
   { key: 'support', label: 'الدعم', categories: ['support'] },
   { key: 'ratings', label: 'التقييمات', categories: ['rating'] },
@@ -58,6 +59,7 @@ const STYLE: Record<CustomerTimelineEvent['category'], { icon: typeof Activity; 
   lead: { icon: UserPlus, dot: 'bg-violet-500' },
   client: { icon: ShieldCheck, dot: 'bg-slate-500' },
   rating: { icon: Star, dot: 'bg-yellow-500' },
+  shipping: { icon: Truck, dot: 'bg-orange-500' },
 };
 
 const money = (value: unknown) => Number(value || 0).toLocaleString('ar-EG-u-nu-latn');
@@ -129,6 +131,7 @@ function describe(event: CustomerTimelineEvent): { head: string; sub: string[] }
     return { head: `${label}${detail.round ? ` روند ${detail.round}` : ''}${event.title ? ` · ${event.title}` : ''}`, sub };
   }
   if (event.category === 'order') return { head: `${label} · ${event.title}`, sub: detail.method ? [`طريقة الدفع: ${paymentMethodLabel(String(detail.method))}`] : [] };
+  if (event.category === 'shipping') return { head: `${label} · ${event.title}`, sub: detail.company ? [`شركة الشحن: ${detail.company}`] : [] };
   return { head: event.title || label, sub: [] };
 }
 

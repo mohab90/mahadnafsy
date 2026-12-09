@@ -1,5 +1,6 @@
 'use strict';
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
+const { departmentOf } = require('../../lib/staffDepartment');
 const { syncStaffName } = require('../../lib/staffNameCopies');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
 const { CONVERTED_SQL } = require('../../lib/leadStatuses');
@@ -33,7 +34,8 @@ router.get('/api/admin/hr/employees', requireAuth, requireAdminOrStaff, requireA
       WHERE s.tenant_id=? AND s.deleted_at IS NULL${reach.sql}
       ORDER BY s.name ASC
     `, [req.tenantId, ...reach.params]);
-    res.json(employees);
+    // A department HR named, else the one the job says (lib/staffDepartment.js) — never empty (9 Dec 2026: all 29 active staff had none on live).
+    res.json(employees.map(row => ({ ...row, department_name: departmentOf({ departmentName: row.department_name, role: row.role }) })));
   } catch (e) { hrError(res, e); }
 });
 
@@ -55,6 +57,7 @@ router.get('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
       WHERE s.id=? AND s.tenant_id=? AND s.deleted_at IS NULL LIMIT 1
     `, [id, req.tenantId]);
     if (!staff) return res.status(404).json({ error: 'Employee not found' });
+    staff.department_name = departmentOf({ departmentName: staff.department_name, role: staff.role });
 
     // Current salary structure
     const [[salary]] = await pool.query(`

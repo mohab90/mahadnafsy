@@ -152,6 +152,8 @@ const AppShell: React.FC = () => {
               <Route path="/lead/:id" element={<Navigate to="/" replace />} />
               <Route path="/subscriber/:id" element={<Navigate to="/" replace />} />
               <Route path="/dashboard" element={<Navigate to="/" replace />} />
+              {/* «/register» and «/signup» were typed and linked to (6 visits in the nginx log, 9 Dec 2026) and answered «الصفحة غير موجودة»: the sign-up form is /auth. */}
+              {['/register', '/signup'].map(path => <Route key={path} path={path} element={<Navigate to="/auth?mode=register" replace />} />)}
               <Route path="/dashboard/:tab" element={<Navigate to="/" replace />} />
               <Route path="/staff/:id" element={<Navigate to="/" replace />} />
               <Route path="/client/:code" element={<Navigate to="/" replace />} />

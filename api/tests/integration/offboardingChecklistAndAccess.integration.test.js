@@ -99,6 +99,17 @@ test('a closing is refused while the checklist is open, by the employee themself
   assert.equal(await events('hr.offboarding.completed'), 0);
 });
 
+test('the account and the handover steps close by themselves: the list marks them, and only the other steps are asked for (9 Dec 2026)', { skip }, async () => {
+  const listed = (await call('get', '/api/admin/hr/offboarding')).body.find(row => row.staff_id === 'st-oa-sales');
+  const autos = listed.checklist.filter(item => item.auto);
+  assert.deepEqual(autos.map(item => [item.auto, item.done]), [['account', false], ['handover', false]], 'still on, and a lead still on her name');
+  assert.ok(listed.work_left >= 1);
+  const [[off]] = await pool.query("SELECT id FROM staff_offboarding WHERE staff_id='st-oa-sales'");
+  const manualDone = listed.checklist.map(item => ({ task: item.task, done: !item.auto }));
+  // Refused only for the successor the ticket needs — not for the two steps nobody ticked.
+  assert.equal((await finish(off.id, { checklist: manualDone })).body.code, 'SUCCESSOR_REQUIRED');
+});
+
 test('an employee who is also a paying student keeps the student sign-in; only the staff side is closed and the old sessions end', { skip }, async () => {
   await pool.query("INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role, is_active, session_version, active_session_id) VALUES ('us-oa-cs', ?, 'cs-oa@example.test', NULL, 'x', 'علا', 'user', 1, 1, 'sid-2')", [T]);
   await pool.query(

@@ -7,7 +7,8 @@ import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
-type ChecklistItem = { task: string; done: boolean };
+/** `auto`: a step the approval does itself (the account closed, the work handed back) — shown, never ticked by hand (api/routes/hr/offboarding.js). */
+type ChecklistItem = { task: string; done: boolean; auto?: 'account' | 'handover' };
 type Offboarding = {
   id: string; staff_id: string; staff_name: string | null; reason: string;
   last_working_day: string | null; status: 'in_progress' | 'completed' | 'cancelled';
@@ -98,6 +99,8 @@ export default function OffboardingTab({ notify }: { notify: NotifyFn }) {
       <div className="space-y-3">
         {list.map(o => {
           const doneCount = o.checklist.filter(i => i.done).length;
+          // Only the steps a person does hold the approval back.
+          const manualOpen = o.checklist.filter(i => !i.auto && !i.done).length;
           return (
             <div key={o.id} className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -113,7 +116,15 @@ export default function OffboardingTab({ notify }: { notify: NotifyFn }) {
               </div>
 
               <div className="grid gap-1.5 mb-2">
-                {o.checklist.map((it, idx) => (
+                {o.checklist.map((it, idx) => it.auto ? (
+                  <div key={idx} className="flex items-center gap-2 text-right text-sm px-2 py-1" data-testid="offboarding-auto-step">
+                    <span className={`w-5 h-5 rounded border flex items-center justify-center flex-shrink-0 ${it.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-dashed border-gray-300'}`}>
+                      {it.done && <Check size={12} />}
+                    </span>
+                    <span className={it.done ? 'text-gray-400 line-through' : 'text-gray-700'}>{it.task}</span>
+                    <span className="text-[10px] text-gray-400">{it.done ? 'اتعملت لوحدها' : 'بتتعمل لوحدها مع الإتمام'}</span>
+                  </div>
+                ) : (
                   <button key={idx} disabled={o.status !== 'in_progress'} onClick={() => toggleItem(o, idx)}
                     className={`flex items-center gap-2 text-right text-sm px-2 py-1 rounded-lg transition ${o.status === 'in_progress' ? 'hover:bg-gray-50' : ''}`}>
                     <span className={`w-5 h-5 rounded border flex items-center justify-center flex-shrink-0 ${it.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-gray-300'}`}>
@@ -137,13 +148,13 @@ export default function OffboardingTab({ notify }: { notify: NotifyFn }) {
                       <option value="">الموظف البديل عند وجود أعمال</option>
                       {staff.filter(member => member.id !== o.staff_id).map(member => (
                         <option key={member.id} value={member.id}>
-                          {member.name}{member.role ? ` (${member.role})` : ''}
+                          {member.name}{member.role ? ` (${roleLabel(member.role)})` : ''}
                         </option>
                       ))}
                     </select>
                     <button onClick={() => patch(o, { status: 'cancelled' })} className="text-xs text-gray-500 hover:text-gray-700 px-3 py-1 rounded-lg border border-gray-200">إلغاء</button>
-                    <button onClick={() => complete(o)} disabled={doneCount < o.checklist.length}
-                      className="text-xs bg-emerald-600 text-white px-3 py-1 rounded-lg hover:bg-emerald-700 disabled:opacity-40" title={doneCount < o.checklist.length ? 'أكمل كل المهام أولاً' : ''}>
+                    <button onClick={() => complete(o)} disabled={manualOpen > 0}
+                      className="text-xs bg-emerald-600 text-white px-3 py-1 rounded-lg hover:bg-emerald-700 disabled:opacity-40" title={manualOpen > 0 ? 'أكمل المهام اللي بتتعمل باليد أولاً' : ''}>
                       إتمام وإيقاف الحساب
                     </button>
                   </div>

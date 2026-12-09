@@ -78,9 +78,12 @@ test('five wrong codes lock it; a new code on WhatsApp (not sooner than a minute
   assert.equal(soon.status, 429);
   assert.equal(soon.body.code, 'RESEND_TOO_SOON');
   await pool.query("UPDATE site_activation_links SET code_sent_at = DATE_SUB(NOW(), INTERVAL 2 MINUTE) WHERE tenant_id=? AND payment_id='pay-sub-ac-2'", [T]);
+  // Rows written in the same second tie on created_at, so the new one is the one that was not there before.
+  const [before] = await pool.query("SELECT id FROM message_outbox WHERE tenant_id=? AND ref_type='activation_code'", [T]);
   const sent = await post(`/api/auth/activation/${token}/resend`, {});
   assert.equal(sent.status, 200, sent.text);
-  const [[row]] = await pool.query("SELECT payload_json, recipient FROM message_outbox WHERE tenant_id=? AND ref_type='activation_code' ORDER BY created_at DESC LIMIT 1", [T]);
+  const [[row, extra]] = await pool.query("SELECT payload_json, recipient FROM message_outbox WHERE tenant_id=? AND ref_type='activation_code' AND id NOT IN (?)", [T, before.map(r => r.id).concat('')]);
+  assert.equal(extra, undefined, 'one new code message');
   const fresh = (payloadOf(row).message.match(/(\d{6})/) || [])[1];
   assert.ok(fresh);
   assert.match(String(row.recipient), /1077770002$/, 'to the client\'s own number');

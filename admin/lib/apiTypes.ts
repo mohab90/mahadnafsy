@@ -340,6 +340,8 @@ export type MyTarget = { hasTarget: false } | {
   hasTarget: true; unit: 'bookings' | 'egp'; scheme: string; today: string;
   current: TargetPeriod; periods: TargetPeriod[]; previous: TargetPeriod[];
   next: { at: number; left: number; bonus: number } | null;
+  /** Recorded this month and not counted yet: still with the accounts desk, or sent back by it (api/lib/myTarget.js). */
+  notCounted?: { waiting: number; waitingEgp: number; refused: number };
   levels?: { from: number; kind: string; value: number; bonus: number }[];
 };
 

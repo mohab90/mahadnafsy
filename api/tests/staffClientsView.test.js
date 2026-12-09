@@ -181,7 +181,7 @@ test('the endpoint answers for the same scope as the list, a page at a time', ()
   // (since 19 Nov 2026 the view reads each client's facts, lib/clientListFacts.js, for the scope's ids)
   assert.match(route, /async function scopeIds\(tenantId, sc\)[\s\S]*?\(\$\{sc\.where\}\)/);
   assert.match(route, /async function staffClientsPage\(req, sc\)[\s\S]*?scopeView\(req, sc, filters/);
-  assert.match(route, /rows: await loadShapedByIds\(tenantId, view\.ids\.slice\(offset, offset \+ limit\)\),/, 'only the page is shaped in full');
+  assert.match(route, /const pageIds = view\.ids\.slice\(offset, offset \+ limit\);[\s\S]*?loadShapedByIds\(tenantId, pageIds\)/, 'only the page is shaped in full');
   // The unpaged list still answers the refund form and every other caller as before.
   assert.match(route, /res\.json\(await shapeStaffSubscribers\(req\.tenantId, rows\)\);/);
 });

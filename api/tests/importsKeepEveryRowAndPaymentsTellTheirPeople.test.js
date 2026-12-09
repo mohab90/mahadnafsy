@@ -103,11 +103,11 @@ test('every road that accepts, rejects or books money tells the people behind th
     ['api/routes/subscriber-payments.js', /outcome: 'booked', tenantId: paymentTenantId/],
   ]) assert.match(read(rel), expect, rel);
   const bookings = read('api/routes/subscriber-payments.js');
-  assert.match(bookings, /if \(!approvingRequest && !req\.isPaymentCorrection\) \{/, 'a correction and an approved request are not a new booking');
+  assert.match(bookings, /if \(!approvingRequest && !correction\) \{/, 'a correction and an approved request are not a new booking');
   assert.match(bookings, /importance: 'high', tab: 'online_clients' \}, req\.tenantId, approvingRequest\.requested_by/);
   // A refusal is a message to the officer, with the reason (19 Oct 2026), not a bell notification.
   assert.match(bookings, /staffId: request\.requested_by, authorId: req\.staffRecord\?\.id \|\| null/);
-  assert.match(read('api/routes/payment-corrections.js'), /asRecording\.isPaymentCorrection = true;/);
+  assert.match(read('api/routes/payment-corrections.js'), /recordPayment\(req, \{ body: \{ subscriber_id: pay\.subscriber_id, payment \}, correction \}\)/);
   const bell = read('admin/pages/dashboard/NotificationsBell.tsx');
   assert.match(bell, /if \(set === 'critical'\) return 'critical';\s*if \(set === 'high'\) return 'important';/);
   assert.match(bell, /\['critical', 'repeated', 'important'\]\.includes\(severityOf\(row\)/, 'they sit under «مهم»');

@@ -627,10 +627,11 @@ const answer = (status, body) => ({ status, body });
 // was taken as (payments.payment_type) is the kind of refund it gives back.
 const REFUND_TYPES = ['COURSE', 'CERTIFICATE', 'CONSULTATION', 'OTHER'];
 const refundTypeOfPayment = paymentType => ({ CERTIFICATE: 'CERTIFICATE', CONSULTATION: 'CONSULTATION', BOOK: 'OTHER', CARNEH: 'OTHER', OTHER: 'OTHER' })[String(paymentType || '').toUpperCase()] || 'COURSE';
-async function openRefund(req) {
+// What to open is `body` (the form, or a ticket's refund — A4, 9 Dec 2026); `req` is who opens it.
+async function openRefund(req, body = req.body || {}) {
   try {
-    const { subscriber_id, payment_id, amount, currency = 'EGP', reason, refund_method, course_item } = req.body;
-    const askedType = String(req.body.refund_type || '').trim().toUpperCase();
+    const { subscriber_id, payment_id, amount, currency = 'EGP', reason, refund_method, course_item } = body;
+    const askedType = String(body.refund_type || '').trim().toUpperCase();
     const requestedAmount = Number(amount);
     if (!subscriber_id || !reason || !Number.isFinite(requestedAmount) || requestedAmount <= 0) {
       return answer(400, { error: 'subscriber_id, reason and a positive amount are required' });

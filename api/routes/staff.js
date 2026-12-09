@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const { departmentOf } = require('../lib/staffDepartment');
 const router = express.Router();
 const { syncStaffName } = require('../lib/staffNameCopies');
 const logger = require('../lib/logger').child({ module: 'staff-route' });
@@ -444,7 +445,7 @@ router.get('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermissi
       address: canViewSensitive ? (r.address || '') : undefined,
       hrNotes: canViewSensitive ? (r.hr_notes || '') : undefined,
       departmentId: canViewSensitive ? (r.department_id || null) : undefined,
-      department: canViewSensitive ? (r.department_name || '') : undefined,
+      department: canViewSensitive ? departmentOf({ departmentName: r.department_name, role: r.role }) : undefined,
       // null, not [], when the row carries no override: [] is now a real answer
       // meaning "none at all", and a screen that cannot tell the two apart sends
       // the empty one back and silently revokes the role's defaults.

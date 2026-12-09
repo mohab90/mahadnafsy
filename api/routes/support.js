@@ -414,13 +414,11 @@ router.post('/api/admin/tickets/:id/convert-to-refund', requireAuth, requireAdmi
     const body = req.body || {};
     const reason = cleanText(body.reason, 600) || cleanText(ticket.subject, 300) || 'مشكلة متحلتش';
     const { openRefund } = require('./admin-utils');
-    const asRefund = Object.create(req);
-    asRefund.body = {
+    const opened = await openRefund(req, {
       subscriber_id: ticket.subscriber_id, payment_id: body.payment_id || null, course_item: body.course_item || null,
       amount: body.amount, currency: body.currency || 'EGP', refund_method: body.refund_method || null,
       reason: `من مشكلة #${ticket.ticket_code || ticket.id.slice(0, 8)}: ${reason}`,
-    };
-    const opened = await openRefund(asRefund);
+    });
     if (opened.status >= 400 || !opened.body?.id) {
       return res.status(opened.status >= 400 ? opened.status : 500).json(opened.body || { error: 'تعذر فتح طلب الاسترداد' });
     }

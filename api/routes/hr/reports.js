@@ -6,6 +6,7 @@ const router = Router();
 const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
 const { getEffectiveHrPolicy } = require('../../lib/hrPolicy');
 const { buildStaffTargetBoard } = require('../../lib/staffTargetBoard');
+const { departmentOf } = require('../../lib/staffDepartment');
 const { hasPermission } = require('../../constants/permissions');
 const { cached } = require('../../lib/db');
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
@@ -109,7 +110,18 @@ router.get('/api/admin/hr/reports/department-stats', requireAuth, requireAdminOr
       WHERE d.tenant_id=?
       GROUP BY d.id ORDER BY headcount DESC
     `, [req.tenantId]);
-    res.json(rows);
+    // The departments HR made, and the ones the jobs say for whoever sits in none (lib/staffDepartment.js): nobody is left out of the count.
+    const [loose] = await pool.query(
+      `SELECT s.role, COUNT(*) AS headcount FROM staff s LEFT JOIN hr_departments d ON d.id=s.department_id AND d.tenant_id=s.tenant_id
+        WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND d.id IS NULL GROUP BY s.role`, [req.tenantId]);
+    const byName = new Map(rows.map(row => [row.name, { ...row, headcount: Number(row.headcount) || 0 }]));
+    for (const row of loose) {
+      const name = departmentOf({ role: row.role });
+      const into = byName.get(name) || { id: null, name, headcount: 0, avg_salary: null, total_salary: null };
+      into.headcount += Number(row.headcount) || 0;
+      byName.set(name, into);
+    }
+    res.json([...byName.values()].sort((a, b) => b.headcount - a.headcount));
   } catch (e) { hrError(res, e); }
 });
 

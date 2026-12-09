@@ -36,7 +36,7 @@ const { queuePaymentReceipt } = require('../lib/paymentReceipt');
 const { isRealPhone } = require('../lib/phoneNumber');
 const { recordPaymentCompensation } = require('../lib/paymentCompensation');
 const { cleanReference, assertReferenceFree } = require('../lib/transactionReference');
-const { assertRegisteredBox } = require('../lib/boxCatalog');
+const { assertRegisteredBox, listedName } = require('../lib/boxCatalog');
 
 async function requireScopedSubscriber(req, subscriberId, db = pool) {
   const [[subscriber]] = await db.query(
@@ -138,7 +138,7 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
     // The box the money went into, as every other payment records it. The row
     // used to say 'installment', which is no box, so the payment could not be
     // reconciled against the account it actually landed in.
-    const method = String(paymentMethod || '').trim().slice(0, 100);
+    let method = String(paymentMethod || '').trim().slice(0, 100);
     if (!method) return res.status(400).json({ error: 'paymentMethod is required' });
     // Booking the instalment as paid on the spot is confirming it: the accountant's, customer service's and the owner's job (a branch or online manager confirms only counted
     // cash — lib/paymentApprovalPolicy.js). Anyone else, a collection officer first, records it as waiting for them, and it pays the plan when it is confirmed (16 Nov 2026 full test:
@@ -186,6 +186,7 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
     // A registered box in the plan's currency, as every other payment (7 Dec 2026 review, B6: «فودافون كاش » with a space was a box of its own,
     // and the real box read less than it held).
     await assertRegisteredBox(conn, req.tenantId, method, plan.currency || 'EGP');
+    method = await listedName(conn, req.tenantId, method, plan.currency || 'EGP');
 
     const payId = `inst-${uuidv4()}`;
     let update;

@@ -20,15 +20,16 @@ let pool, sheets;
 
 const iso = daysAgo => new Date(Date.now() - daysAgo * 86400000).toISOString().replace(/\.\d{3}Z$/, '+0000');
 const CSV = [
-  'id,created_time,full_name,phone_number,رسالة',
+  // A Meta lead-ads sheet: the ad each lead came from is on its row (9 Dec 2026).
+  'id,created_time,ad_id,ad_name,adset_name,campaign_name,form_id,form_name,platform,full_name,phone_number,رسالة',
   // A free-text answer with a line break and an escaped quote in it. The old
   // reader split it into two rows and lost the row after it.
-  `l:1,${iso(1)},منى سعيد,p:+201012000003,"عندي سؤال
+  `l:91000001,${iso(1)},ad1,إعلان الدبلومة,جمهور القاهرة,حملة ديسمبر,f1,فورم الدبلومة,ig,منى سعيد,p:+201012000003,"عندي سؤال
 عن مواعيد ""الدبلومة"""`,
-  `l:2,${iso(2)},Ali Hassan,01012000004,`,
-  `l:3,${iso(3)},مؤرشف,01012000001,`,
-  `l:4,${iso(3)},محذوف,01012000002,`,
-  `l:5,${iso(40)},قديم,01012000005,`,
+  `l:91000002,${iso(2)},,,,,,,,Ali Hassan,01012000004,`,
+  `l:91000003,${iso(3)},,,,,,,,مؤرشف,01012000001,`,
+  `l:91000004,${iso(3)},,,,,,,,محذوف,01012000002,`,
+  `l:91000005,${iso(40)},,,,,,,,قديم,01012000005,`,
 ].join('\n');
 // The second, unticked sheet is empty: the sync tests count the first one's rows.
 const fetchCsv = async url => (url.includes('B'.repeat(30)) ? 'name,phone\n' : CSV);
@@ -87,6 +88,8 @@ test('the sync imports the missing recent rows once, with the multi-line answer 
     "SELECT name, phone, notes FROM leads WHERE tenant_id=? AND id LIKE 'lead-gs-%' ORDER BY phone", [TENANT]);
   assert.deepEqual(rows.map(r => [r.name, r.phone]), [['منى سعيد', '1012000003'], ['Ali Hassan', '1012000004']]);
   assert.match(rows[0].notes, /عندي سؤال\nعن مواعيد "الدبلومة"/);
+  const [[ad]] = await pool.query("SELECT utm_source, utm_medium, utm_campaign, utm_content, utm_term, fb_lead_id, fb_form_id, fb_form_name FROM leads WHERE tenant_id=? AND phone='1012000003'", [TENANT]);
+  assert.deepEqual({ ...ad }, { utm_source: 'ig', utm_medium: 'paid', utm_campaign: 'حملة ديسمبر', utm_content: 'إعلان الدبلومة', utm_term: 'جمهور القاهرة', fb_lead_id: '91000001', fb_form_id: 'f1', fb_form_name: 'فورم الدبلومة' }, 'the ad the lead came from is kept on it');
   const again = await sheets.syncAllConfiguredSheets(TENANT, { fetchCsv });
   assert.equal(again.imported, 0, 'nothing twice');
   // The deleted lead is not brought back.

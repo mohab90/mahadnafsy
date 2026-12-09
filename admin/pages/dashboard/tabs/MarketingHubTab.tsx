@@ -7,6 +7,7 @@ import { SegmentationTab } from './marketing-hub-sections/SegmentationTab';
 import { SocialPostsPanel } from './marketing-hub-sections/SocialPostsPanel';
 import { GoogleAnalyticsPanel } from './marketing-hub-sections/GoogleAnalyticsPanel';
 import { SiteOffersPanel } from './marketing-hub-sections/SiteOffersPanel';
+import { DailyAdSpendCard } from './marketing-hub-sections/DailyAdSpendCard';
 const AutomationTab = lazy(() => import('./AutomationTab'));
 import { useSiteData } from '../../../context/SiteDataContext';
 import { isTabKey } from '../navigation';
@@ -87,6 +88,8 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
   const { param } = useParams<{ param?: string }>();
   const [chosen, setChosen] = useState<SubTab>(SUB_TABS.some(tab => tab.key === param) ? param as SubTab : OLD_PARAM[String(param)] || 'overview');
   const period = useReportRange();
+  // A spend filed from the card reads again on the report beneath it.
+  const [spendSaved, setSpendSaved] = useState(0);
   const activeSubTab = (sections.find(tab => tab.key === chosen) || sections[0])?.key;
 
   const activeDiscounts = useMemo(() => discounts.filter(d => d.isActive), [discounts]);
@@ -100,7 +103,8 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
       period={period} showPeriod={activeSubTab === 'overview' || activeSubTab === 'analytics'} views={sections} view={activeSubTab} onView={key => setChosen(key as SubTab)}>
       {activeSubTab === 'analytics' && <GoogleAnalyticsPanel period={period} />}
       {activeSubTab === 'posts' && <SocialPostsPanel notify={notify} />}
-      {activeSubTab === 'overview' && <TeamReport dept="marketing" period={period} />}
+      {activeSubTab === 'overview' && can('manage_financial') && <DailyAdSpendCard notify={notify} onSaved={() => setSpendSaved(value => value + 1)} />}
+      {activeSubTab === 'overview' && <TeamReport dept="marketing" key={spendSaved} period={period} />}
 
       {/* ════════════════════ DISCOUNTS ════════════════════ */}
       {activeSubTab === 'offers' && (

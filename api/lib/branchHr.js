@@ -118,7 +118,7 @@ const requireRecruiting = permission => (req, res, next) => {
   if (req.isSuperAdmin) { req.recruitReach = { all: true }; return next(); }
   const branch = BRANCH_HR[String(req.staffRecord?.role || '').toUpperCase()];
   if (branch) { req.recruitReach = { all: false, ...branch, key: recruitBranchKey(branch) }; return next(); }
-  if (hasPermission(req.staffRecord, permission)) { req.recruitReach = { all: true }; return next(); }
+  if ([].concat(permission).some(key => hasPermission(req.staffRecord, key))) { req.recruitReach = { all: true }; return next(); }
   return res.status(403).json({ error: 'Insufficient permissions', required: permission });
 };
 

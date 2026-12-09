@@ -296,3 +296,20 @@ test('a closed month keeps its payments\' boxes and branches; the note is still 
     await pool.query("DELETE FROM accounting_periods WHERE id='per-pc-lock'");
   }
 });
+
+// 9 Dec 2026: the desk attaches the transfer's screenshot with the payment; the accountant opens it from the review instead of asking for it.
+test('the transfer screenshot rides on the payment (a Drive link only)', { skip }, async () => {
+  const drive = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view';
+  const kept = await record({ transactionId: 'TX-PC-PROOF-1', photos: { transfer: drive } });
+  const dropped = await record({ transactionId: 'TX-PC-PROOF-2', proofUrl: 'https://evil.example/x.png' });
+  const [rows] = await pool.query('SELECT id, proof_url FROM payments WHERE tenant_id=? AND id IN (?, ?)', [TENANT, kept, dropped]);
+  const byId = Object.fromEntries(rows.map(row => [row.id, row.proof_url]));
+  assert.equal(byId[kept], drive);
+  assert.equal(byId[dropped], null);
+});
+
+test('a box typed with two spaces is stored under its one spelling', { skip }, async () => {
+  const id = await record({ transactionId: 'TX-PC-SPACES', paymentMethod: 'كاش   ' });
+  const [[row]] = await pool.query('SELECT payment_method FROM payments WHERE tenant_id=? AND id=?', [TENANT, id]);
+  assert.equal(row.payment_method, 'كاش');
+});
