@@ -229,7 +229,8 @@ async function pageTokenFrom(pageId, token) {
 async function subscribePageToApp(pageId, token) {
   let reason = null;
   // standby: a page whose Meta inbox is the primary receiver delivers its messages under it (extractMessengerMessages reads both).
-  for (const fields of ['messages,messaging_postbacks,standby,messaging_handovers,leadgen', 'messages,messaging_postbacks,standby', 'messages,messaging_postbacks']) {
+  // message_echoes: the page's own replies, typed in Meta's inbox, come back so the conversation here shows them (recordMessengerEcho).
+  for (const fields of ['messages,message_echoes,messaging_postbacks,standby,messaging_handovers,leadgen', 'messages,messaging_postbacks,standby', 'messages,messaging_postbacks']) {
     try {
       const response = await fetch(`${GRAPH}/${encodeURIComponent(pageId)}/subscribed_apps`, {
         method: 'POST',
@@ -297,6 +298,52 @@ function extractMessengerMessages(payload) {
         attachments: (event.message.attachments || []).length,
       }))
   );
+}
+
+/**
+ * The page's own replies in a webhook body (9 Dec 2026, the owner: «أيوه اعملها»): until the app may send, the team answers in Meta's inbox (Business Suite), and
+ * every conversation here stayed «waiting for a reply» — 295 of 296. Meta sends each reply back as an echo (message_echoes, or under standby while Meta's inbox is
+ * the primary receiver); the customer is its recipient.
+ */
+function extractMessengerEchoes(payload) {
+  const platform = payload?.object === 'page' ? 'messenger' : payload?.object === 'instagram' ? 'instagram' : null;
+  if (!platform) return [];
+  return (payload.entry || []).flatMap(entry =>
+    [...(entry.messaging || []), ...(entry.standby || [])]
+      .filter(event => event.message?.is_echo && event.message.mid && event.recipient?.id)
+      .map(event => ({
+        platform,
+        providerMessageId: event.message.mid,
+        psid: event.recipient.id,
+        pageId: entry.id,
+        body: event.message.text || ((event.message.attachments || []).length ? '📎 مرفق' : ''),
+        timestamp: event.timestamp ? Math.floor(event.timestamp / 1000) : null,
+      })));
+}
+
+/**
+ * One echo filed as the page's reply, on the conversation it answers. A reply sent from here is filed by the inbox under the same id, so its echo is a duplicate
+ * and nothing more; an echo to someone with no conversation here (a message the page began) is left alone. Nobody is notified: it is the team's own reply.
+ */
+async function recordMessengerEcho({ tenantId, channelId = null, providerMessageId, psid, body, timestamp, platform = 'messenger' }, db = pool) {
+  const p = PLATFORM[platform];
+  if (!p || !providerMessageId || !psid) return { recorded: false, reason: 'incomplete' };
+  const [[thread]] = await db.query('SELECT id, lead_id, subscriber_id FROM inbox_threads WHERE tenant_id=? AND platform=? AND contact_key=? LIMIT 1',
+    [tenantId, platform, String(psid).slice(0, 64)]);
+  if (!thread) return { recorded: false, reason: 'no_conversation' };
+  const at = timestamp ? new Date(Number(timestamp) * 1000) : new Date();
+  const when = Number.isFinite(at.getTime()) ? at : new Date();
+  const text = String(body || '').slice(0, 4000).trim() || p.empty;
+  const id = uuidv4();
+  const [result] = await db.query(
+    `INSERT IGNORE INTO communications
+       (id, tenant_id, lead_id, subscriber_id, type, direction, provider_message_id, channel_id, thread_id, delivery_status, date, notes, outcome, created_at)
+     VALUES (?,?,?,?,?, 'OUT', ?, ?, ?, 'sent', ?, ?, ?, NOW())`,
+    [id, tenantId, thread.lead_id || null, thread.subscriber_id || null, p.type, `${p.idPrefix}${providerMessageId}`, channelId, thread.id, when, text,
+      JSON.stringify({ psid: String(psid), via: 'meta_inbox' })]);
+  if (!result.affectedRows) return { recorded: false, reason: 'duplicate' };
+  await recordOnThread(db, { tenantId, threadId: thread.id, direction: 'OUT', text, at: when });
+  return { recorded: true, id, threadId: thread.id };
 }
 
 /**
@@ -462,6 +509,8 @@ async function recordInboundMessenger({ tenantId, channelId, providerMessageId, 
 
 module.exports = {
   describeMessengerPayload,
+  extractMessengerEchoes,
+  recordMessengerEcho,
   PLATFORM,
   REPLY_WINDOW_MS,
   verifyMessengerCredentials,

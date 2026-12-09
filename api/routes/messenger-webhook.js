@@ -7,7 +7,7 @@
  * unsigned webhook is an open endpoint for writing into the CRM.
  */
 const express = require('express');
-const { describeMessengerPayload, extractMessengerMessages, recordInboundMessenger } = require('../lib/messenger');
+const { describeMessengerPayload, extractMessengerMessages, extractMessengerEchoes, recordInboundMessenger, recordMessengerEcho } = require('../lib/messenger');
 const { getSendableChannel, channelByExternalId } = require('../lib/messagingChannels');
 const { whatsappWebhookLimiter } = require('../middleware/rateLimits');
 const logger = require('../lib/logger');
@@ -20,7 +20,17 @@ const metaWebhook = require('../lib/metaWebhook');
 /** The messages a verified Page event carries, recorded on their channel. */
 async function recordMessengerPayload(body, tenantId) {
   const messages = extractMessengerMessages(body);
+  const echoes = extractMessengerEchoes(body);
+  // The team's replies typed in Meta's inbox, filed on their conversations (lib/messenger.js recordMessengerEcho).
+  for (const echo of echoes) {
+    const routed = await channelByExternalId(echo.pageId).catch(() => null);
+    if (!routed && echo.platform !== 'instagram') continue;
+    const fallback = routed ? null : await getSendableChannel({ tenantId, kind: 'messenger' }).catch(() => null);
+    await recordMessengerEcho({ tenantId: routed?.tenant_id || tenantId, channelId: routed?.id || fallback?.row?.id || null, ...echo })
+      .catch(error => logger.warn('[Messenger webhook] a reply from the Meta inbox was not filed', { error: error.message }));
+  }
   if (!messages.length) {
+    if (echoes.length) return 0;
     logger.info('[Messenger webhook] a verified post carried no message', describeMessengerPayload(body));
     return 0;
   }

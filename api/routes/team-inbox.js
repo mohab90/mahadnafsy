@@ -423,7 +423,9 @@ router.post('/api/admin/team-inbox/threads/:id/reply', ...guard, bulkOperationLi
         `INSERT INTO communications
            (id, tenant_id, lead_id, subscriber_id, type, direction, provider_message_id, channel_id,
             thread_id, delivery_status, date, notes, staff_id, created_at)
-         VALUES (?,?,?,?,?, 'OUT', ?, ?, ?, ?, ?, ?, ?, NOW())`,
+         VALUES (?,?,?,?,?, 'OUT', ?, ?, ?, ?, ?, ?, ?, NOW())
+         -- Its echo from Meta may have been filed a moment earlier (lib/messenger.js recordMessengerEcho): the row is then this reply's, with who sent it.
+         ON DUPLICATE KEY UPDATE staff_id = VALUES(staff_id), notes = VALUES(notes)`,
         [id, req.tenantId, thread.lead_id, thread.subscriber_id, TYPE[thread.platform],
           result.idMessage ? `${prefix}${result.idMessage}` : null, channelId, thread.id,
           result.idMessage ? 'sent' : null, now, shown, me(req)]);
