@@ -271,6 +271,12 @@ async function openSession(tenantId, staffId) {
         fs.rmSync(dir, { recursive: true, force: true });
         session.status = 'logged_out';
         await saveState(tenantId, staffId, { status: 'logged_out', last_error: 'unlinked from the phone' });
+        // The rep is told in their bell (9 Dec 2026: 16 of 18 links had dropped this way and nobody knew — chats and sends stopped quietly).
+        await pool.query(
+          'INSERT INTO notifications (id, tenant_id, recipient_staff_id, type, title, message, data_json) VALUES (?,?,?,?,?,?,?)',
+          [require('./id').uuidv4(), tenantId, staffId, 'wa_web_unlinked', 'الواتساب بتاعك اتفصل',
+            'الواتساب اتفصل من الموبايل، فالمحادثات والإرسال من السيستم وقفوا. اربطه تاني من تاب «الواتساب» بمسح الكود.', JSON.stringify({ tab: 'whatsapp' })],
+        ).catch(error => baseLogger.warn('[wa-web] unlink notice not written', { staffId, error: error.message }));
         return;
       }
       if (!linked) {
