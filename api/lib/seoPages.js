@@ -401,12 +401,14 @@ function instructorPage(instructor, site) {
   const name = String(instructor.name || '').trim();
   const title = String(instructor.title || instructor.specialty || '').trim();
   const bio = plainText(instructor.bio);
-  const description = summarise(bio, `${name}${title ? ` — ${title}` : ''} من فريق ${SITE_NAME}.`);
+  const written = String(instructor.seoDescription || instructor.seo_description || '').trim();
+  const ownTitle = String(instructor.seoTitle || instructor.seo_title || '').trim();
+  const description = written || summarise(bio, `${name}${title ? ` — ${title}` : ''} من فريق ${SITE_NAME}.`);
   const image = absoluteImage(instructor.image, site);
   return {
     path,
     url,
-    title: `${name}${title ? ` — ${trim(title, 40)}` : ''} | ${SITE_NAME}`,
+    title: `${ownTitle || `${name}${title ? ` — ${trim(title, 40)}` : ''}`} | ${SITE_NAME}`,
     description,
     image,
     body: bodyHtml({

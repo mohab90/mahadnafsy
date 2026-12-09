@@ -257,6 +257,8 @@ function mapTherapist(r, includeMeetingLinks = false) {
     rating: r.rating || 5,
     title: r.title || '',
     bio: r.bio || '',
+    seoTitle: r.seo_title || '',
+    seoDescription: r.seo_description || '',
     price: { EGP: priceEgp, SAR: priceSar, USD: priceUsd },
     featured: !!r.featured,
     sortOrder: r.sort_order || 0,

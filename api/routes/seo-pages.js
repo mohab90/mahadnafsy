@@ -87,7 +87,7 @@ const bundles = tenantId => cached(`bundles-seo:${tenantId}`, CATALOG_TTL_MS, as
 // The instructors the site shows (the same rows /api/therapists lists), for the sitemap.
 const instructors = tenantId => cached(`therapists:${tenantId}:seo`, CATALOG_TTL_MS, async () => {
   const [rows] = await pool.query(
-    'SELECT id, name, title, specialty, bio, image, created_at FROM therapists WHERE is_active=1 AND tenant_id=? ORDER BY sort_order ASC LIMIT 200', [tenantId]);
+    'SELECT id, name, title, specialty, bio, image, seo_title, seo_description, created_at FROM therapists WHERE is_active=1 AND tenant_id=? ORDER BY sort_order ASC LIMIT 200', [tenantId]);
   return rows;
 });
 
