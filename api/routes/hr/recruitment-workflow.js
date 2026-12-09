@@ -31,6 +31,9 @@ const { applicantFollowsApplication } = require('../../lib/recruitmentLink');
 // الدقي» (12 Oct 2026). Each handler checks the row is within req.recruitReach.
 const view = [requireAuth, requireAdminOrStaff, requireAnyPermission('view_hr', 'branch_hr'), requireRecruiting('view_hr')];
 const manage = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireRecruiting('manage_hr')];
+// The calls, the decisions and the first-call grade on a JOIN-US application: whoever works the join-us inbox (manage_join_us — customer service sees it and
+// was refused 97 of 154 «تواصل» and 20 of 81 «تقييم» on 9 Dec 2026, its own PATCH being open to it) as well as HR.
+const workJoinUs = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_join_us', 'manage_hr', 'branch_hr'), requireRecruiting(['manage_join_us', 'manage_hr'])];
 
 /** Is the row a note is about within reach? */
 const refInReach = (db, req, refType, refId) => (refType === 'applicant'
@@ -99,7 +102,7 @@ router.post('/api/admin/hr/notes/:refType/:refId', ...manage, async (req, res) =
 // ── طلبات الانضمام: mark contacted ───────────────────────────────────────────
 // Stamps the call rather than toggling a flag: `contacted_at` is what tells the
 // next person the applicant has already been rung, and by whom.
-router.post('/api/admin/join-us/:id/contact', ...manage, async (req, res) => {
+router.post('/api/admin/join-us/:id/contact', ...workJoinUs, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -138,7 +141,7 @@ router.post('/api/admin/join-us/:id/contact', ...manage, async (req, res) => {
 // with a date" and "accepted, date still to be agreed" differ only by whether
 // interview_at is set — modelling them as separate statuses would make an
 // accepted applicant whose date is later cancelled unrepresentable.
-router.post('/api/admin/join-us/:id/evaluate', ...manage, async (req, res) => {
+router.post('/api/admin/join-us/:id/evaluate', ...workJoinUs, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const decision = String(req.body?.decision || '').toUpperCase();
@@ -243,7 +246,7 @@ router.post('/api/admin/hr/applicants/:id/grade', ...manage, async (req, res) =>
 // a number the list can be read by: 1–5, a few quick tags and the notes. Kept on
 // the application (the latest rating shows on the card) and written to the
 // history, so a second rating does not erase what the first one said.
-router.post('/api/admin/join-us/:id/first-call', ...manage, async (req, res) => {
+router.post('/api/admin/join-us/:id/first-call', ...workJoinUs, async (req, res) => {
   const parsed = parseFirstCall(req.body || {});
   if (parsed.error) return res.status(400).json({ error: parsed.error });
   const conn = await pool.getConnection();

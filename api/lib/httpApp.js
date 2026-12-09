@@ -303,8 +303,20 @@ function createHttpApp({ pool, brandAssetRoot }) {
   app.use((req, res, next) => {
     if (req.path === '/api/health/live' || req.path === '/api/health') return next();
     const started = Date.now();
+    // Why a request was refused, on its log line: 80 of 103 sign-ups and 29 of 45 code checks were refused on 1–9 Dec 2026 with nothing to say
+    // why (report code item 13). The answer's own code, or its message cut short, is kept; emails and phone numbers in it are masked.
+    let reason = null;
+    const json = res.json.bind(res);
+    res.json = body => {
+      if (res.statusCode >= 400 && body && typeof body === 'object') {
+        const said = body.code || body.error || body.message;
+        if (said) reason = String(said).replace(/[^\s@]+@[^\s@]+/g, '[EMAIL]').replace(/\+?\d[\d\s-]{6,}\d/g, '[PHONE]').slice(0, 120);
+      }
+      return json(body);
+    };
     res.on('finish', () => {
       const meta = { reqId: req.reqId, method: req.method, path: req.path, status: res.statusCode, ms: Date.now() - started };
+      if (reason && res.statusCode >= 400) meta.reason = reason;
       if (res.statusCode >= 500) {
         logger.error('http', meta);
         try { errorMonitor.recordError(meta); } catch { /* optional monitor */ }

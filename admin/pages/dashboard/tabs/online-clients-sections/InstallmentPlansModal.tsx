@@ -10,6 +10,8 @@ import type { Bundle, Course, Currency, InstallmentPlan, SubscriberItem } from '
 import { moneyItemsOf, moneyLineTitle } from '../../../../lib/agreedPrice';
 import { needsOperationNumber } from '../../../../../shared/paymentMethods';
 import { OperationNumberNote } from '../../../../components/payment-modal/OperationNumberNote';
+import { useSiteData } from '../../../../context/SiteDataContext';
+import { hasPermission, type PermissionKey, type RoleKey } from '../../../../constants/permissions';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type DraftEntry = { amount: string; dueDate: string };
@@ -72,7 +74,12 @@ export function InstallmentPlansModal({ subscriber, courses, bundles, paymentBox
   const [entries, setEntries] = useState<DraftEntry[]>([]);
   const [paying, setPaying] = useState<{ planId: string; index: number; amount: string; date: string; box: string; ref: string } | null>(null);
 
+  // The plans are behind view_financial (GET …/installment-plans): an account without it was refused 41 times on 9 Dec 2026 (report code item 6).
+  // It is told so here instead of asking for them.
+  const { isAdmin, currentStaff } = useSiteData();
+  const canSeePlans = isAdmin || hasPermission(currentStaff ? { role: currentStaff.role as RoleKey, permissions: currentStaff.permissions as PermissionKey[] | undefined } : null, 'view_financial');
   const load = useCallback(async () => {
+    if (!canSeePlans) { setLoading(false); notify('error', 'الأقساط محتاجة صلاحية «عرض الماليات» — اطلبها من المدير'); return; }
     setLoading(true);
     try {
       const rows = await mysqlAdmin.adminGet<unknown[]>(`/admin/subscribers/${subscriber.id}/installment-plans`);
@@ -80,7 +87,7 @@ export function InstallmentPlansModal({ subscriber, courses, bundles, paymentBox
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذّر تحميل الأقساط');
     } finally { setLoading(false); }
-  }, [subscriber.id, notify]);
+  }, [subscriber.id, notify, canSeePlans]);
   useEffect(() => { void load(); }, [load]);
 
   const titleOf = (id: string) => id.startsWith('bundle:')

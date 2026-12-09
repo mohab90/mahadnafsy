@@ -37,7 +37,9 @@ const INP = 'w-full border border-gray-300 rounded-xl px-3 py-2 text-sm tabular-
  * «الأسعار حسب الفرع» and «مكافأة الحجز» on the course and track page: one row per
  * branch tier, each with its discount price, and the three booking bonuses.
  */
-export default function CatalogPricingPanel({ type, itemId, notify, onSaved }: Props) {
+export default function CatalogPricingPanel({ type: asked, itemId, notify, onSaved }: Props) {
+  // A track opened from the courses list came here as a course and was asked as one: 14 of 14 answered 404 (9 Dec 2026 report, code item 6). Its id says what it is.
+  const type = String(itemId || '').startsWith('b-') ? 'bundle' : asked;
   const [tiers, setTiers] = useState<TierPrice[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [bonusDraft, setBonusDraft] = useState<BonusDraft>(toBonusDraft({}));

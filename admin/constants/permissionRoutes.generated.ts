@@ -14,7 +14,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "branch_hr": {
     "read": 15,
-    "write": 14
+    "write": 11
   },
   "bulk_whatsapp": {
     "read": 0,
@@ -82,7 +82,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_hr": {
     "read": 19,
-    "write": 70
+    "write": 67
   },
   "manage_inbox": {
     "read": 13,

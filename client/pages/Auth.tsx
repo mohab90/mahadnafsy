@@ -54,7 +54,7 @@ const Auth: React.FC = () => {
   useSeo({ title: 'تسجيل الدخول | معهد الدراسات النفسية', path: '/auth', noindex: true });
   // Someone arriving on a referral link is by definition a new visitor, so open
   // on the create-account form rather than making them find the toggle first.
-  const [mode, setMode] = useState<Mode>(() => (new URLSearchParams(window.location.search).get('ref') ? 'register' : 'login'));
+  const [mode, setMode] = useState<Mode>(() => { const query = new URLSearchParams(window.location.search); return query.get('ref') || query.get('mode') === 'register' ? 'register' : 'login'; });
   const [notice, setNotice] = useState<Notice>(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
