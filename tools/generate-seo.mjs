@@ -34,7 +34,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const {
   STATIC_PAGES, NOINDEX_PAGES, SECTION_SEO, render, summarise, coursePage, bundlePage, instructorPage, absoluteImage, sitemapXml, extractStaticSeo,
-  bodyHtml, itemListJsonLd, faqJsonLd, robotsTxt, plainText,
+  bodyHtml, withHome, withoutHome, itemListJsonLd, faqJsonLd, robotsTxt, plainText,
 } = require('../api/lib/seoPages.js');
 
 const arg = (name, fallback) => {
@@ -64,7 +64,7 @@ function writePage(relUrl, html) {
     console.error(`no shell at ${shellPath} — build the client first`);
     process.exit(1);
   }
-  const shell = readFileSync(shellPath, 'utf8');
+  const shell = withoutHome(readFileSync(shellPath, 'utf8'));
 
   const coursesRaw = await getJson('/api/courses?limit=500&offset=0');
   const courses = Array.isArray(coursesRaw) ? coursesRaw : (coursesRaw.items || []);
@@ -148,6 +148,14 @@ function writePage(relUrl, html) {
     '/bundles': bundles.map(b => [`/bundle/${b.slug || b.id}`, b.title]),
     '/instructors': (Array.isArray(instructors) ? instructors : []).filter(t => t.id && t.name).map(t => [`/instructor/${t.id}`, t.name]),
   };
+  const LISTING_TITLES = { '/courses': 'الدبلومات والكورسات المتاحة', '/bundles': 'المسارات المتاحة', '/instructors': 'المحاضرون والخبراء' };
+  // The home page had no heading and no text of its own until the app ran (9 Dec 2026 report, item 2).
+  writeFileSync(shellPath, withHome(shell, bodyHtml({
+    heading: 'معهد الدراسات النفسية — دبلومات وكورسات الصحة النفسية أونلاين',
+    intro: 'دبلومات وكورسات في الصحة النفسية والعلاج النفسي والإرشاد الأسري وتربية الأطفال والتخاطب، مع محاضرين متخصصين وشهادات يمكن التحقق منها.',
+    linksTitle: 'ابدأ من هنا',
+    links: [['/courses', 'كل الدبلومات'], ['/bundles', 'المسارات'], ...listings['/bundles'], ...listings['/courses'], ['/instructors', 'المحاضرون'], ['/faq', 'الأسئلة الشائعة'], ['/contact', 'تواصل معنا']],
+  })));
   let sectionPages = 0;
   for (const [loc] of STATIC_PAGES) {
     if (loc === '/' || loc === '/community/events' || !sections[loc]) continue;
@@ -163,6 +171,7 @@ function writePage(relUrl, html) {
         heading, intro: description,
         sections: faqList.map(f => [plainText(f.question), plainText(f.answer)]),
         links: [...(listings[loc] || []), ['/', 'الرئيسية']],
+        linksTitle: LISTING_TITLES[loc] || '',
       }),
     }));
     sectionPages++;

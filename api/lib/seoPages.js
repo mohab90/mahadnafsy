@@ -230,7 +230,7 @@ function personJsonLd({ name, title, bio, image, url, site }, path) {
  * it paints (createRoot), and the boot overlay hides it until then. facts: [[label, value]], sections: [[heading, text]],
  * links: [[href, text]]. Everything is escaped here.
  */
-function bodyHtml({ heading, intro = '', facts = [], sections = [], links = [] }) {
+function bodyHtml({ heading, intro = '', facts = [], sections = [], links = [], linksTitle = '' }) {
   const parts = [`<h1>${esc(heading)}</h1>`];
   if (intro) parts.push(`<p>${esc(intro)}</p>`);
   const shown = facts.filter(([, value]) => String(value || '').trim());
@@ -239,16 +239,23 @@ function bodyHtml({ heading, intro = '', facts = [], sections = [], links = [] }
     if (!String(text || '').trim()) continue;
     parts.push(`<section><h2>${esc(title)}</h2><p>${esc(text)}</p></section>`);
   }
+  if (links.length && linksTitle) parts.push(`<h2>${esc(linksTitle)}</h2>`);
   if (links.length) parts.push(`<nav>${links.map(([href, text]) => `<a href="${esc(href)}">${esc(text)}</a>`).join(' ')}</nav>`);
   return `<main data-prerendered dir="rtl">${parts.join('')}</main>`;
 }
+
+// The home page's own text inside the shell (tools/generate-seo.mjs writes it into index.html, which every unprerendered address also falls back to):
+// marked so any other page rendered from that shell drops it first.
+const HOME_BLOCK = /<!--home-->[\s\S]*?<!--\/home-->/;
+const withoutHome = shell => String(shell).replace(HOME_BLOCK, '');
+const withHome = (shell, body) => withoutHome(shell).replace('<div id="root">', () => `<div id="root"><!--home-->${body}<!--/home-->`);
 
 /** Swap the shell's meta block for this page's. */
 function render(shell, { url, title, description, image, jsonLd = '', type = 'article', noindex = false, keywords = '', body = '' }) {
   const t = esc(title);
   const d = esc(description);
   const u = esc(url);
-  let html = String(shell)
+  let html = withoutHome(shell)
     .replace('</head>', `${jsonLd}</head>`)
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${t}</title>`)
     .replace(/<meta name="description" content="[^"]*"/, `<meta name="description" content="${d}"`)
@@ -482,4 +489,6 @@ module.exports = {
   sitemapXml,
   summarise,
   bodyHtml,
+  withHome,
+  withoutHome,
 };
