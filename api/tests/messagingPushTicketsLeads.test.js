@@ -279,13 +279,9 @@ test('the owner names who brought a payment, the name rides on that payment only
 
 // ── Schema and search ───────────────────────────────────────────────────────
 
-test('a course page tells a search engine it is a course, with no price and nothing that closes the script', () => {
-  // Shared by the release's generator and the API's fresh pages.
+test('a course page tells a search engine it is a course, its price only by country, and nothing that closes the script', () => {
+  // Shared by the release's generator and the API's fresh pages. Since 9 Dec 2026 the price is in it, by country (thePriceInSearchFollowsTheCountry.test.js).
   const seo = read('api/lib/seoPages.js');
-  
-  
-  
-  
-  assert.doesNotMatch(seo.slice(seo.indexOf('function courseJsonLd'), seo.indexOf('/** Home > section > this page')), /offers|price:/);
+  assert.match(seo.slice(seo.indexOf('function courseJsonLd'), seo.indexOf('/** Home > section > this page')), /offersOf\(prices/);
   assert.equal(seo.split('jsonLd: courseJsonLd(').length - 1, 2);
 });
