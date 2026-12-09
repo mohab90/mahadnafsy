@@ -38,7 +38,19 @@ test('a month with no such day keeps the instalment inside it', () => {
 
 test('the owner can change the numbers or switch it off (tenant setting installment_auto); nothing else is a number of the code', () => {
   assert.deepEqual(settingsOf(undefined), DEFAULTS);
-  assert.deepEqual(settingsOf({ monthly: 800, bigMonthly: 1000, bigAbove: 5000, enabled: false }), { enabled: false, monthly: 800, bigMonthly: 1000, bigAbove: 5000 });
+  assert.deepEqual(settingsOf({ monthly: 800, bigMonthly: 1000, bigAbove: 5000, enabled: false }), { enabled: false, monthly: 800, bigMonthly: 1000, bigAbove: 5000, monthlySar: 300, monthlyUsd: 90 });
   assert.equal(settingsOf({ monthly: 'x' }).monthly, 1000);
   assert.equal(autoSchedule({ remaining: 1600, price: 6000, from: '2026-12-09', settings: settingsOf({ monthly: 800, bigMonthly: 1000, bigAbove: 5000 }) }).map(entry => entry.amount).join(), '1000,600');
+});
+
+test('a Saudi client pays about 300 riyals a month and an international one about 90 dollars, the last month the rest, no second tier', () => {
+  const { DEFAULTS, autoSchedule, monthlyAmountFor } = require('../lib/installmentAuto');
+  assert.equal(monthlyAmountFor(5000, DEFAULTS, 'SAR'), 300);
+  assert.equal(monthlyAmountFor(99999, DEFAULTS, 'SAR'), 300);
+  assert.equal(monthlyAmountFor(500, DEFAULTS, 'USD'), 90);
+  assert.equal(monthlyAmountFor(9000, DEFAULTS, 'EGP'), 1300);
+  const sar = autoSchedule({ remaining: 700, price: 1000, from: '2026-12-09', settings: DEFAULTS, currency: 'SAR' });
+  assert.deepEqual(sar.map(e => e.amount), [300, 300, 100]);
+  const usd = autoSchedule({ remaining: 200, price: 300, from: '2026-12-09', settings: DEFAULTS, currency: 'USD' });
+  assert.deepEqual(usd.map(e => [e.amount, e.dueDate]), [[90, '2027-01-09'], [90, '2027-02-09'], [20, '2027-03-09']]);
 });

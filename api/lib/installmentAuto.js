@@ -7,18 +7,21 @@
 // The numbers are the owner's and live in the tenant setting `installment_auto` ({ enabled, monthly, bigMonthly, bigAbove }); these defaults are what he said. The plan is an ordinary
 // plan (routes/installments.js makes the same rows), so the plans screen, the overdue list, the reminders and the client file all read it as they read any, and collection edits it
 // the way they edit any. It is made once, at the booking: the first money an item takes from a client (an item that ever had a plan, even one since closed, is not planned again).
-// Only pounds: a price in another currency is scheduled by hand (the rule is written for EGP, and no rate is guessed here).
+// The international and Saudi clients (owner, 9 Dec, later the same day): about 300 SAR a month, about 90 USD a month — no rate is guessed, each currency has its own figure, and no second tier.
+// Any other currency is scheduled by hand.
 
 const { getTenantSetting } = require('./tenantSettings');
 const { createPlan } = require('./installmentEntries');
 const { cairoToday, isValidDateOnly } = require('./dates');
 
-const DEFAULTS = Object.freeze({ enabled: true, monthly: 1000, bigMonthly: 1300, bigAbove: 8000 });
+const DEFAULTS = Object.freeze({ enabled: true, monthly: 1000, bigMonthly: 1300, bigAbove: 8000, monthlySar: 300, monthlyUsd: 90 });
+const CURRENCY_LABEL = { EGP: 'ج.م', SAR: 'ريال', USD: 'دولار' };
 const cents = value => Math.round((Number(value) || 0) * 100);
 const settingsOf = raw => {
   const stored = raw && typeof raw === 'object' ? raw : {};
   const positive = (value, fallback) => (Number(value) > 0 ? Number(value) : fallback);
-  return { enabled: stored.enabled !== false, monthly: positive(stored.monthly, DEFAULTS.monthly), bigMonthly: positive(stored.bigMonthly, DEFAULTS.bigMonthly), bigAbove: positive(stored.bigAbove, DEFAULTS.bigAbove) };
+  return { enabled: stored.enabled !== false, monthly: positive(stored.monthly, DEFAULTS.monthly), bigMonthly: positive(stored.bigMonthly, DEFAULTS.bigMonthly), bigAbove: positive(stored.bigAbove, DEFAULTS.bigAbove),
+    monthlySar: positive(stored.monthlySar, DEFAULTS.monthlySar), monthlyUsd: positive(stored.monthlyUsd, DEFAULTS.monthlyUsd) };
 };
 
 /** The day one month after `day` («YYYY-MM-DD»), kept inside the month: the 31st of January is the 28th (or 29th) of February. */
@@ -32,14 +35,18 @@ function monthAfter(day, months = 1) {
 }
 
 /** What a client of a course of this price pays each month. */
-const monthlyAmountFor = (price, settings = DEFAULTS) => (Number(price) > settings.bigAbove ? settings.bigMonthly : settings.monthly);
+const monthlyAmountFor = (price, settings = DEFAULTS, currency = 'EGP') => {
+  if (currency === 'SAR') return settings.monthlySar;
+  if (currency === 'USD') return settings.monthlyUsd;
+  return Number(price) > settings.bigAbove ? settings.bigMonthly : settings.monthly;
+};
 
 /**
  * The schedule of what is left: months of the monthly amount from one month after `from`, the last month the rest.
  * @returns {{ amount: number, dueDate: string }[]}
  */
-function autoSchedule({ remaining, price, from, settings = DEFAULTS }) {
-  const monthly = cents(monthlyAmountFor(price, settings));
+function autoSchedule({ remaining, price, from, settings = DEFAULTS, currency = 'EGP' }) {
+  const monthly = cents(monthlyAmountFor(price, settings, currency));
   let left = cents(remaining);
   const entries = [];
   while (left > 0) {
@@ -52,10 +59,10 @@ function autoSchedule({ remaining, price, from, settings = DEFAULTS }) {
 
 /**
  * Makes the plan for an item just booked, inside the caller's transaction. `now` is itemRemaining() after the payment, `before` before it, `payment` the payment ({ day }).
- * Returns the new plan's id, or null when the rule does not apply (nothing left, another currency, the item was not just booked, it has a plan, or the owner switched it off).
+ * Returns the new plan's id, or null when the rule does not apply (nothing left, a currency other than EGP/SAR/USD, the item was not just booked, it has a plan, or the owner switched it off).
  */
 async function ensureAutoPlan(db, { tenantId, subscriberId, courseId = null, bundleId = null, before = null, now, payment = null, createdBy = 'النظام' }) {
-  if (!now || !(now.remaining > 0.009) || now.currency !== 'EGP' || !(now.agreed > 0)) return null;
+  if (!now || !(now.remaining > 0.009) || !CURRENCY_LABEL[now.currency] || !(now.agreed > 0)) return null;
   if (before && before.taken > 0) return null;
   const settings = settingsOf(await getTenantSetting('installment_auto', { tenantId, fallback: {}, db }));
   if (!settings.enabled) return null;
@@ -63,11 +70,11 @@ async function ensureAutoPlan(db, { tenantId, subscriberId, courseId = null, bun
     'SELECT id FROM installment_plans WHERE tenant_id=? AND subscriber_id=? AND course_id <=> ? AND bundle_id <=> ? LIMIT 1', [tenantId, subscriberId, bundleId ? null : courseId, bundleId || null]);
   if (had) return null;
   const from = payment && isValidDateOnly(payment.day) ? payment.day : cairoToday();
-  const entries = autoSchedule({ remaining: now.remaining, price: now.agreed, from, settings });
-  const monthly = monthlyAmountFor(now.agreed, settings);
+  const entries = autoSchedule({ remaining: now.remaining, price: now.agreed, from, settings, currency: now.currency });
+  const monthly = monthlyAmountFor(now.agreed, settings, now.currency);
   return createPlan(db, {
     tenantId, subscriberId, courseId, bundleId, total: now.remaining, currency: now.currency, entries, createdBy,
-    notes: `خطة أقساط تلقائية — ${monthly} ج.م في الشهر (بيعدّلها التحصيل)`,
+    notes: `خطة أقساط تلقائية — ${monthly} ${CURRENCY_LABEL[now.currency]} في الشهر (بيعدّلها التحصيل)`,
   });
 }
 
