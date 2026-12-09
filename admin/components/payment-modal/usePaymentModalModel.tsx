@@ -6,7 +6,7 @@ import { itemTitle } from '../../lib/itemTitle';
 import { useEffect, useState } from 'react';
 import { useCanEditClientIdentity } from '../../lib/clientIdentity';
 import { arabicReason } from '../../lib/apiErrorText';
-import { attachPhotosToNextPayment, fetchClientPhotoLinks, photoNeeds, uploadClientPhoto, useDriveConfigured, type PhotoKind, type PhotoLinks, type PhotoLinksOnFile } from '../../lib/drivePhotos';
+import { attachPhotosToNextPayment, fetchClientPhotoLinks, photoNeeds, uploadClientPhoto, uploadExpenseReceipt, useDriveConfigured, type PhotoKind, type PhotoLinks, type PhotoLinksOnFile } from '../../lib/drivePhotos';
 import { useCrmData, useStaticData } from '../../context/siteDataSlices';
 import { useEnsureSiteLists } from '../../context/SiteDataContext';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
@@ -67,6 +67,10 @@ export function usePaymentModalModel({
   const [photoOnFile, setPhotoOnFile] = useState<PhotoLinksOnFile>({ personal: null, id: null, qualification: null });
   const [photoBusy, setPhotoBusy] = useState<PhotoKind | null>(null);
   const [photoError, setPhotoError] = useState('');
+  // «صورة التحويل» (9 Dec 2026): the transfer's screenshot, to Drive at once; its link rides on the payment so the accountant opens it while confirming.
+  const [transferProof, setTransferProof] = useState('');
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferError, setTransferError] = useState('');
   useEffect(() => {
     // Never another client's links while this one's are on their way.
     setPhotoOnFile({ personal: null, id: null, qualification: null });
@@ -384,13 +388,25 @@ export function usePaymentModalModel({
       setPhotoBusy(null);
     }
   };
+  const pickTransferProof = async (file: File | undefined) => {
+    if (!file) return;
+    setTransferBusy(true);
+    setTransferError('');
+    try {
+      setTransferProof(await uploadExpenseReceipt(file, `تحويل-${personName || ''}`));
+    } catch (error) {
+      setTransferError(arabicReason(error, 'تعذّر رفع صورة التحويل'));
+    } finally {
+      setTransferBusy(false);
+    }
+  };
   // The sender's name and number and the operation number are optional (owner, 17 Nov 2026); a transfer, a wallet or InstaPay without its number gets the reminder that it is what stops one transfer being recorded twice.
   const referenceMissing = needsOperationNumber(d.paymentMethod) && !String(d.transactionId || '').trim();
   // Why «تسجيل الدفعة» is off, in words under the buttons — the first thing missing (16 Nov 2026 report, suggestion 9: a disabled button that does not say why stops a new employee).
   const paying = mode !== 'new' || _amtPaid > 0;
   const blockReason = !subjectChosen ? 'اختار العميل الأول'
     : !certificatesTyped ? 'اختار نوع الشهادة'
-    : certificateDetailsProblem || (photoBusy !== null ? 'استنى لحد ما الصورة تترفع' : photoMissing ? 'ارفع الصورة المطلوبة' : '')
+    : certificateDetailsProblem || (photoBusy !== null || transferBusy ? 'استنى لحد ما الصورة تترفع' : photoMissing ? 'ارفع الصورة المطلوبة' : '')
     || (priceReasonMissing ? 'اكتب سبب الخصم — السعر أقل من السعر الرسمي' : '') || tierProblem || identityProblem
     || (mode === 'new' && !hasIdentity ? 'اكتب اسم العميل ورقم تليفونه' : '')
     || (mode !== 'new' && !(_amtPaid > 0) ? 'اكتب المبلغ المدفوع' : '')
@@ -483,6 +499,7 @@ export function usePaymentModalModel({
         personal: photoNeed.personal ? photos.personal : undefined,
         id: photoNeed.id ? photos.id : undefined,
         qualification: photoNeed.qualification ? photos.qualification : undefined,
+        transfer: transferProof || undefined,
       });
       if (upgrading && upgradeFrom) {
         // The course becomes part of the track first, its money with it; the
@@ -539,7 +556,7 @@ export function usePaymentModalModel({
   const extraOptions = d.paymentType === 'carneh' ? extraItems.carnets : d.paymentType === 'book' ? extraItems.books : [];
 
   return {
-    nameLocked, mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, certificateDetailsProblem, extraCertificate, photoNeed, photoMissing, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, belowOfficial, priceReasonMissing, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
+    nameLocked, mode, subject, draft, setDraft, onSubmit, onClose, requirePaymentApproval, lockPrice, branchOptions, instituteName, subjectOptions, subjectSearch, onSubjectChange, branchLabel, courses, bundles, content, authUser, isAdmin, staffMembers, daqqiRounds, currentStaff, canSetPrice, certCatalog, extraItems, printData, setPrintData, submitting, setSubmitting, submitError, setSubmitError, driveOn, photos, setPhotos, photoOnFile, setPhotoOnFile, photoBusy, setPhotoBusy, photoError, setPhotoError, transferProof, setTransferProof, transferBusy, transferError, pickTransferProof, ownEmail, asksWhoBroughtIt, broughtBy, setBroughtBy, upgradeFrom, setUpgradeFrom, d, set, catalogPricing, setCatalogPricing, pricingError, setPricingError, housingOpen, setHousingOpen, tracksOnly, setTracksOnly, bookingRounds, setBookingRounds, personName, phoneNow, setPhoneNow, phone2Now, setPhone2Now, personPhone, personPhone2, sysPrice, courseLabel, tierBooking, itemPricing, tierOptions, chosenTier, tierPct, tierPx, bookingBranch, housesClients, storeHasRounds, housingRounds, canHouse, housingRound, chooseTier, extraTierPrice, pickCourse, _sysPx, _agreedPx, _basePx, _customExp, _discPct, _clientPx, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal, _remaining, moneyFor, enrolledOptions, heldCids, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake, upgradeCandidates, upgrading, upgradeSource, payTotalExpected, payTotalPaid, payRemaining, certRequests, certBasePrice, paymentMethods, hasIdentity, subjectChosen, tierProblem, egyptianId, identityProblem, certificatesTyped, certificateDetailsProblem, extraCertificate, photoNeed, photoMissing, pickPhoto, isValid, blockReason, confirmsOnEntry, referenceMissing, sitePrice, belowOfficial, priceReasonMissing, buildPrintData, handleSubmit, isCourse, isCert, isConsultation, isBookOrCarneh, extraOptions,
   };
 }
 

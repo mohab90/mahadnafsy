@@ -4,7 +4,8 @@
  */
 import type React from 'react';
 import { currenciesFor, currencyLabel } from '../lib/branchCurrency';
-import { type PhotoNeed } from '../lib/drivePhotos';
+import { PHOTO_ACCEPT, type PhotoNeed } from '../lib/drivePhotos';
+import { isCashBox } from '../../shared/paymentMethods';
 import { useEffect, useState } from 'react';
 import { CreditCard } from 'lucide-react';
 import { mysqlAdmin } from '../lib/mysqlapi';
@@ -35,6 +36,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
   const {
     mode, subject, onClose, requirePaymentApproval, lockPrice, courses, bundles, staffMembers, canSetPrice, printData,
     setPrintData, submitting, submitError, driveOn, photos, photoOnFile, photoBusy, photoError, asksWhoBroughtIt,
+    transferProof, setTransferProof, transferBusy, transferError, pickTransferProof,
     broughtBy, setBroughtBy, setUpgradeFrom, d, set, tracksOnly, setTracksOnly, personName, courseLabel, tierBooking,
     chosenTier, tierPct, bookingBranch, _effPx, _hasDiscount, _amtPaid, noteField, _extraTotal, _grandTotal,
     _remaining, moneyFor, enrolledOptions, tracksHolding, retakeOpen, setRetakeOpen, retakeOptions, canRetake,
@@ -379,6 +381,20 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
             })}
           </div>
           {referenceMissing && !referenceTaken && <OperationNumberNote className="-mt-1" />}
+          {/* «صورة التحويل» (9 Dec 2026): the accountant opens it from the payment while confirming, instead of sending it back with «ابعتيلي صورة التحويل». */}
+          {driveOn === true && !isCashBox(d.paymentMethod) && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-3 py-2 font-bold ${transferProof ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-sky-200 bg-sky-50 text-sky-700'} ${transferBusy ? 'opacity-60' : ''}`}>
+                📷 {transferBusy ? 'بتترفع…' : transferProof ? 'صورة التحويل ✓ (غيّرها)' : 'صورة التحويل (اختياري)'}
+                <input type="file" accept={PHOTO_ACCEPT} className="hidden" disabled={transferBusy}
+                  onChange={event => { void pickTransferProof(event.target.files?.[0]); event.target.value = ''; }} />
+              </label>
+              {transferProof && !transferBusy && (
+                <button type="button" onClick={() => setTransferProof('')} className="text-gray-500 underline">شيلها</button>
+              )}
+              {transferError && <span role="alert" className="font-bold text-red-600">{transferError}</span>}
+            </div>
+          )}
           {/* Lead-only: email + national ID */}
           {mode === 'lead' && (
             <div className="grid grid-cols-2 gap-3">

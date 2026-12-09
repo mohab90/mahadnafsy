@@ -31,6 +31,7 @@ const { assertBranchCurrency } = require('./branchCurrency');
 const { pool } = require('./db');
 const { insertNotification, settleWaitingNotifications } = require('./notification');
 const { postJournalEntry, logPaymentAudit, logFinancialAudit } = require('./finance');
+const { netPaymentLines, mirrorOf } = require('./paymentJournalNet');
 const { assertWritable, closedPeriodFor } = require('./periodLock');
 const { optionalStep, ignoreUnlessFatal } = require('./optionalStep');
 const { itemRemaining, planFollowsMoney } = require('./planFollowsMoney');
@@ -156,22 +157,19 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
   let journalId = null;
   if (wasPaid) {
     await assertWritable(today, conn, tenantId);
-    // Exactly what the payment posted, the other way round.
-    const [lines] = await conn.query(
-      `SELECT jel.account_code, jel.account_name, jel.debit, jel.credit, DATE_FORMAT(je.entry_date, '%Y-%m-%d') AS entry_date
-         FROM journal_entries je JOIN journal_entry_lines jel ON jel.entry_id = je.id
-        WHERE je.tenant_id=? AND je.ref_type='payment' AND je.ref_id=?`, [tenantId, paymentId]);
+    // What the payment still holds in the books, the other way round — once, however many times it was confirmed (lib/paymentJournalNet.js).
+    const held = await netPaymentLines(conn, tenantId, paymentId);
     const [[alreadyVoided]] = await conn.query(
       "SELECT id FROM journal_entries WHERE tenant_id=? AND ref_type='payment_void' AND ref_id=? LIMIT 1", [tenantId, paymentId]);
-    if (lines.length && !alreadyVoided) {
+    if (held.lines.length && !alreadyVoided) {
       // A payment that should never have been recorded comes out of the day it was booked on, so that day's, month's and the cockpit's revenue are what they would
       // have been without it: dated today, a back-dated payment's reversal put December at −500,000 (2 Dec 2026 live test). A closed period keeps its books, so
       // the reversal of a payment booked in one falls today.
-      const booked = lines[0].entry_date;
+      const booked = held.entryDate;
       const voidDate = booked && booked <= today && !(await closedPeriodFor(booked, conn, tenantId)) ? booked : today;
       journalId = await postJournalEntry('payment_void', paymentId, voidDate,
         `إلغاء دفعة اتسجلت بالغلط ${pay.amount} ${pay.currency || 'EGP'} — ${why}`,
-        lines.map(line => ({ account_code: line.account_code, account_name: line.account_name, debit: Number(line.credit), credit: Number(line.debit) })),
+        mirrorOf(held.lines),
         actor, conn, tenantId, { branch: pay.branch || null, branchId: pay.branch_id || null });
       if (!journalId) throw new Error('void journal posting failed');
     }

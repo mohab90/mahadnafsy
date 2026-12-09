@@ -224,7 +224,7 @@ test('no second screen records a customer payment', () => {
   assert.ok(modal.includes('const subjectChosen = (!subjectOptions && !subjectSearch) || !!subject.id;'));
   // 17 Nov 2026: a new certificate request also needs its course and the client's English name (certificateDetailsProblem) before the button opens.
   // 17 Nov 2026: the same conditions, each with the words the dialog shows under its button (blockReason); valid is «nothing missing».
-  for (const part of ['!subjectChosen ?', '!certificatesTyped ?', 'certificateDetailsProblem ||', "photoBusy !== null ? 'استنى لحد ما الصورة تترفع' : photoMissing ?"]) assert.ok(modal.includes(part), part);
+  for (const part of ['!subjectChosen ?', '!certificatesTyped ?', 'certificateDetailsProblem ||', "photoBusy !== null || transferBusy ? 'استنى لحد ما الصورة تترفع' : photoMissing ?"]) assert.ok(modal.includes(part), part);
   assert.ok(modal.includes('const isValid = !blockReason;'));
 });
 

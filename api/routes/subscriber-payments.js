@@ -25,7 +25,7 @@ const { convertLeadOfPayment, markLeadPaymentSent } = require('../lib/leadState'
 const { logClientEvent } = require('../lib/clientHistory');
 const { enqueueFinanceEvent } = require('../lib/financeOutbox');
 const { enqueueEmailSequence } = require('../lib/emailSequence');
-const { cleanPhotoLinks } = require('../lib/googleDrive');
+const { cleanDriveLink, cleanPhotoLinks } = require('../lib/googleDrive');
 const { nextReceiptNo, receiptSeriesOf, stampPaymentNumber } = require('../lib/receiptNumbers');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope } = require('../middleware/auth');
 const { cairoDayOf, cairoToday } = require('../lib/dates');
@@ -494,7 +494,8 @@ async function recordPayment(req, input = {}) {
     //
     // Only a settled payment is held to it. A pending one is still being sorted
     // out, and that is exactly when the method may not be known yet.
-    const resolvedMethod = sanitize(payment.paymentMethod || payment.payment_method || '', 100) || null;
+    // One spelling per box: «فودافون كاش  7722» with two spaces was a second name for the same box (12 of December's payments, 9 Dec 2026 report item 3).
+    const resolvedMethod = sanitize(payment.paymentMethod || payment.payment_method || '', 100).replace(/\s+/g, ' ').trim() || null;
     // Asked as paid by someone who could settle it, the method is still required even though only cash is stored settled now.
     if ((isPaid || (requestedStatus === 'paid' && canApprovePayment)) && !resolvedMethod) {
       return answer(400, { error: 'لازم تحدد طريقة الدفع قبل ما تأكد السداد. من غيرها مش هيبقى معروف الفلوس وصلت إزاي.' });
@@ -1016,8 +1017,8 @@ async function recordPayment(req, input = {}) {
       `INSERT INTO payments
          (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
           transaction_id, is_installment, course_expected, date, note, status, staff_id, staff_name,
-           from_account, sender_name, source, item_title, cert_type, certificate_request_id, tenant_id, branch, branch_id, receipt_no, discount)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+           from_account, sender_name, proof_url, source, item_title, cert_type, certificate_request_id, tenant_id, branch, branch_id, receipt_no, discount)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         id, subscriber_id,
         courseId, bundleId,
@@ -1035,6 +1036,9 @@ async function recordPayment(req, input = {}) {
         resolvedStaffName,
         sanitize(payment.fromAccountNumber || payment.from_account || '', 100) || null,
         sanitize(payment.senderName || payment.sender_name || '', 255) || null,
+        // The transfer's screenshot the desk attached (9 Dec 2026): the accountant opens it from the payment instead of asking «ابعتيلي صورة التحويل»
+        // — a quarter of November's refusals. Only a Drive link this system made (lib/googleDrive.js); anything else is dropped.
+        cleanDriveLink(payment.proofUrl || payment.proof_url || payment.photos?.transfer),
         resolvedSource,
         sanitize(payment.itemTitle || payment.item_title || '', 255) || null,
         certType,

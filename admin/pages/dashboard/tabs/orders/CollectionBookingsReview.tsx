@@ -9,6 +9,7 @@ import { LinkTransferDialog, type TransferLink } from './LinkTransferDialog';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 import { paymentTypeLabels } from '../financial/financialTabUtils';
+import { TransferProofLink } from '../../../../components/TransferProofLink';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 
@@ -19,7 +20,7 @@ type BookingRequest = {
 };
 type PendingPayment = {
   id: string; subscriberName: string; subscriberClientCode: string | null; amount: number; currency: string;
-  paymentMethod: string | null; transactionId: string | null; senderName?: string | null; fromAccountNumber?: string | null; at: string; staffName: string | null; staffRole: string | null;
+  paymentMethod: string | null; transactionId: string | null; senderName?: string | null; fromAccountNumber?: string | null; proofUrl?: string | null; at: string; staffName: string | null; staffRole: string | null;
   itemTitle: string | null; courseTitleAr: string | null; courseTitle: string | null; paymentType: string;
 };
 type Target =
@@ -144,6 +145,7 @@ export function CollectionBookingsReview({ notify, onChanged }: { notify: Notify
                 {row.itemTitle || row.courseTitleAr || row.courseTitle || paymentTypeLabels[String(row.paymentType).toLowerCase() as keyof typeof paymentTypeLabels] || 'دفعة'} · {paymentMethodLabel(row.paymentMethod) || 'بدون وسيلة'}
                 {row.transactionId ? ` · #${row.transactionId}` : ''}
                 {row.senderName ? ` · المحوّل: ${row.senderName}` : ''}{row.fromAccountNumber ? ` · ${row.fromAccountNumber}` : ''} · سجّلها {row.staffName || '—'} · {cairoDay(row.at)}
+                <TransferProofLink url={row.proofUrl} className="mr-1" />
               </div>
             </div>
             <span className="font-black text-gray-900">{row.amount.toLocaleString('ar-EG-u-nu-latn')} <span className="text-[10px] font-bold text-gray-400">{row.currency}</span></span>
