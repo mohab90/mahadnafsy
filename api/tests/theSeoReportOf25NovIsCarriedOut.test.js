@@ -62,7 +62,8 @@ test('the policies are open to the crawler, noindex, and out of the sitemap', ()
   assert.doesNotMatch(seo.robotsTxt(SITE), /policies/, 'robots.txt does not block it, or Google never sees the noindex');
   assert.match(read('client/pages/Policies.tsx'), /path: '\/policies'[^}]*noindex: true/);
   assert.match(read('tools/generate-seo.mjs'), /filter\(\(\[loc\]\) => !NOINDEX_PAGES\.includes\(loc\)\)/);
-  assert.match(read('api/routes/seo-pages.js'), /filter\(\(\[loc\]\) => !NOINDEX_PAGES\.includes\(loc\)\)/);
+  // The served sitemap also leaves out a page while it is empty (gallery, FAQ — 9 Dec 2026).
+  assert.match(read('api/routes/seo-pages.js'), /filter\(\(\[loc\]\) => !NOINDEX_PAGES\.includes\(loc\) && !empty\.includes\(loc\)\)/);
 });
 
 test('the front page, the lists and the clinic carry the report\'s titles and descriptions', () => {
