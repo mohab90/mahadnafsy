@@ -145,7 +145,21 @@ const provider = site => ({
 // What a search engine reads as «this page is a course, taught by the
 // institute» — the rich result a plain title and description cannot earn. No
 // price: the site's price follows the visitor's country.
-function courseJsonLd({ name, description, url, image, site, path = '', level = '', hours = 0, instructor = '', code = '', keywords = '' }) {
+/**
+ * The price a search result may show, by where the searcher is (9 Dec 2026, the owner: Egypt in pounds, Saudi Arabia in riyals, everybody else in
+ * dollars). All three are written and each says its region, so it does not matter from which country the crawler reads the page.
+ * `prices` is the item's entry of /api/public/prices — the figures the site itself shows.
+ */
+function offersOf(prices, url) {
+  const offer = (currency, region) => {
+    const price = Number(prices?.[currency]?.price) || 0;
+    return price > 0 ? { '@type': 'Offer', price, priceCurrency: currency, url, category: 'Paid', availability: 'https://schema.org/InStock', ...region } : null;
+  };
+  return [offer('EGP', { eligibleRegion: 'EG' }), offer('SAR', { eligibleRegion: 'SA' }), offer('USD', { ineligibleRegion: ['EG', 'SA'] })].filter(Boolean);
+}
+
+function courseJsonLd({ name, description, url, image, site, path = '', level = '', hours = 0, instructor = '', code = '', keywords = '', prices = null }) {
+  const offers = offersOf(prices, url);
   const workload = Number(hours) > 0 ? `PT${Math.round(Number(hours))}H` : '';
   const data = {
     '@context': 'https://schema.org',
@@ -160,6 +174,7 @@ function courseJsonLd({ name, description, url, image, site, path = '', level = 
     ...(keywords ? { keywords } : {}),
     ...(workload ? { timeRequired: workload } : {}),
     provider: provider(site),
+    ...(offers.length ? { offers } : {}),
     hasCourseInstance: {
       '@type': 'CourseInstance',
       courseMode: 'online',
@@ -335,7 +350,7 @@ function coursePage(rawCourse, site) {
     body,
     jsonLd: courseJsonLd({
       name: course.title, description, url, image, site, path,
-      level: course.level, hours: course.hours, instructor: course.instructor, code: course.course_code || course.courseCode, keywords,
+      level: course.level, hours: course.hours, instructor: course.instructor, code: course.course_code || course.courseCode, keywords, prices: rawCourse.prices,
     }) + breadcrumbJsonLd([[SITE_NAME, `${site}/`], ['الدبلومات', `${site}/courses`], [course.title, url]], path),
   };
 }
@@ -363,7 +378,7 @@ function bundlePage(rawBundle, site, firstCourseThumbnail = '') {
     description,
     image,
     body,
-    jsonLd: courseJsonLd({ name: bundle.title, description, url, image, site, path })
+    jsonLd: courseJsonLd({ name: bundle.title, description, url, image, site, path, prices: rawBundle.prices })
       + breadcrumbJsonLd([[SITE_NAME, `${site}/`], ['المسارات', `${site}/bundles`], [bundle.title, url]], path),
   };
 }
@@ -450,6 +465,7 @@ module.exports = {
   courseDescription,
   courseJsonLd,
   coursePage,
+  offersOf,
   courseTitle,
   extractStaticSeo,
   esc,

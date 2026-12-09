@@ -73,6 +73,7 @@ function writePage(relUrl, html) {
   const urls = STATIC_PAGES.filter(([loc]) => !NOINDEX_PAGES.includes(loc)).map(([loc, priority, changefreq]) => ({ loc, priority, changefreq }));
   let pages = 0;
 
+  const prices = (await getJson('/api/public/prices').catch(() => null))?.items || {};
   for (const c of courses) {
     const slug = c.slug || c.id;
     if (!slug) continue;
@@ -80,7 +81,7 @@ function writePage(relUrl, html) {
     const detail = await getJson(`/api/courses/${encodeURIComponent(slug)}`).catch(() => null);
     // The list leaves out the long description and the SEO fields (COURSE_LIST_COLS); the course's own answer has both.
     const page = coursePage({
-      ...c, slug, description: detail?.description || c.description,
+      ...c, slug, prices: prices[`course:${c.id}`], description: detail?.description || c.description,
       seo_title: detail?.seo_title, seo_description: detail?.seo_description, seo_keywords: detail?.seo_keywords,
     }, SITE);
     const html = render(shell, page);
@@ -92,7 +93,7 @@ function writePage(relUrl, html) {
 
   for (const b of bundles) {
     if (!b.id) continue;
-    const page = bundlePage(b, SITE, b.courses?.[0]?.thumbnail);
+    const page = bundlePage({ ...b, prices: prices[`bundle:${b.id}`] }, SITE, b.courses?.[0]?.thumbnail);
     writePage(page.path, render(shell, page));
     urls.push({ loc: page.path, priority: '0.8', changefreq: 'weekly' });
     pages++;
