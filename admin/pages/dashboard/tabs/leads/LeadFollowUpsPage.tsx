@@ -5,6 +5,7 @@ import { cairoDateTime, cairoDay } from '../../../../../shared/cairoDate';
 import { LEAD_STATUS_CFG, crmStatusLabels } from './LeadSubcomponents';
 import type { ReminderLead } from './useLeadRemindersData';
 import WhatsAppLink from './WhatsAppLink';
+import { cheerOf, useMyTarget } from '../../my-profile/MyTargetCard';
 import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 
 /**
@@ -58,6 +59,25 @@ function lastContact(lead: ReminderLead): string {
   return note ? String(note) : '';
 }
 
+/**
+ * «النهارده» for a sales rep (9 Dec 2026, the plan the owner approved): above who is late and who is due today, what is left of THEIR target —
+ * the one their bonus is paid on (GET /api/staff/my-target, api/lib/myTarget.js), the same figure «أدائي» shows.
+ */
+function MyDayTarget() {
+  const { target } = useMyTarget();
+  if (!target?.hasTarget) return null;
+  const cheer = cheerOf(target.current, target.unit);
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3 text-sm" role="status">
+      <span className="text-xl" aria-hidden>{cheer.emoji}</span>
+      <div>
+        <p className="font-extrabold text-emerald-900">{cheer.title}{target.current.pct !== null ? ` · ${target.current.pct}%` : ''}</p>
+        <p className="text-xs text-emerald-800">{cheer.line}</p>
+      </div>
+    </div>
+  );
+}
+
 export function LeadFollowUpsPage({
   groups, totals, isSalesOnly, salesReps, staffFilter, setStaffFilter, refreshing, onRefresh,
   onLogContact, onSnooze, onDone, onOpenLead,
@@ -104,6 +124,8 @@ export function LeadFollowUpsPage({
           </button>
         </div>
       </header>
+
+      {isSalesOnly && <MyDayTarget />}
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="نوع المتابعة">
         {GROUPS.map(item => {
