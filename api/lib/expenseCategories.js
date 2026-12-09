@@ -97,8 +97,35 @@ function mergeByCategoryLabel(rows, categories, codeKey = 'category', sumKeys = 
   return [...merged.values()];
 }
 
+/**
+ * The account in the books an expense category is posted to (9 Dec 2026, «أخرى 371K تتصنف»). Only the built-in codes had an account; every category made in
+ * settings — «الكهرباء», «شهادات البورد», «مشتريات بوفيه» — and OTHER, which the institute renamed «رواتب موظفين», all went to 5900 «مصروفات أخرى», so the
+ * salaries and utilities accounts read 0. A built-in code (but OTHER) keeps its own account; OTHER and a settings-made category are read by their name, the
+ * first rule that matches winning — maintenance before utilities («صيانة الكهرباء»), equipment before utilities («شراء ادوات كهربائية»).
+ */
+const ACCOUNT_BY_NAME = [
+  ['MAINTENANCE', /صيان|غسيل/],
+  ['EQUIPMENT', /اثاث|أثاث|اجهز|أجهز|ادوات كهرب|أدوات كهرب|ادوات سباك|أدوات سباك|معدات/],
+  ['SALARIES', /رواتب|مرتب|اجور|أجور|مكاف|تارجيت|عمولة المحاضر|عيدي|رصيد الاجازات|رصيد الإجازات|تأمينات|تامينات/],
+  ['RENT', /ايجار|إيجار/],
+  ['UTILITIES', /كهرباء|مياه|غاز|فاتور|انترنت|إنترنت|اتصالات|خط الارض|خط الأرض|كارت شحن/],
+  ['SOFTWARE', /برامج|برمجي|تقني|اشتراك/],
+  ['MARKETING', /تسويق|اعلان|إعلان/],
+  ['CERTIFICATES', /شهادات|شهادة/],
+  ['PRINTING', /مطبوع|طباع|وراق|ورق|اقلام|أقلام|كارنيه/],
+  ['HOSPITALITY', /بوفيه|ضياف|منظف|مناديل|معطر|نظافة|الحارس|اكراميات|إكراميات|حفلة|تورت/],
+  ['BANK_FEES', /عمولة (ال)?(ارسال|إرسال|سحب)|عمولة تحويل/],
+  ['TRAVEL', /مواصلات|انتقال|شحن|توصيل|سفر/],
+];
+function expenseAccountKey(code, categories = null) {
+  const key = String(code || 'OTHER').toUpperCase();
+  if (key !== 'OTHER' && EXPENSE_CATEGORY_LABEL[key]) return key;
+  const label = categories?.find(item => item.code === key)?.label || '';
+  return ACCOUNT_BY_NAME.find(([, rule]) => rule.test(label))?.[0] || 'OTHER';
+}
+
 module.exports = {
-  mergeByCategoryLabel,
+  mergeByCategoryLabel, expenseAccountKey,
   DEFAULT_EXPENSE_CATEGORIES, EXPENSE_CATEGORY_DB, EXPENSE_CATEGORY_LABEL,
   normaliseCategories, loadExpenseCategories, expenseCategory, expenseCategoryLabel,
 };

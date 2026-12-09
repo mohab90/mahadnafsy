@@ -207,20 +207,28 @@ function _paymentAccountCode(paymentType) {
 }
 
 // Expense category → expense account (debit-normal, 5xxx range).
-// Keep in sync with the ENUM on expenses.category.
+// A category made in settings is placed by its name (lib/expenseCategories.js expenseAccountKey); the accounts after 5600 in hundreds-and-fifty were
+// added on 9 Dec 2026 so certificates, printing, hospitality and transfer fees are not all «مصروفات أخرى».
 const EXPENSE_ACCOUNTS = {
-  SALARIES:    ['5100', 'رواتب موظفين'],
-  RENT:        ['5200', 'إيجارات'],
-  UTILITIES:   ['5300', 'مرافق وخدمات'],
-  SOFTWARE:    ['5400', 'برمجيات واشتراكات'],
-  MARKETING:   ['5500', 'تسويق وإعلانات'],
-  EQUIPMENT:   ['5600', 'معدات وأجهزة'],
-  MAINTENANCE: ['5700', 'صيانة'],
-  TRAVEL:      ['5800', 'انتقالات وسفر'],
-  OTHER:       ['5900', 'مصروفات أخرى'],
+  SALARIES:     ['5100', 'رواتب موظفين'],
+  RENT:         ['5200', 'إيجارات'],
+  UTILITIES:    ['5300', 'مرافق وخدمات'],
+  SOFTWARE:     ['5400', 'برمجيات واشتراكات'],
+  CERTIFICATES: ['5450', 'تكلفة الشهادات'],
+  MARKETING:    ['5500', 'تسويق وإعلانات'],
+  EQUIPMENT:    ['5600', 'معدات وأجهزة'],
+  SUPPLIES:     ['5650', 'مستلزمات ومطبوعات'],
+  PRINTING:     ['5650', 'مستلزمات ومطبوعات'],
+  MAINTENANCE:  ['5700', 'صيانة'],
+  TRAVEL:       ['5800', 'انتقالات وسفر'],
+  HOSPITALITY:  ['5850', 'ضيافة ونظافة'],
+  BANK_FEES:    ['5870', 'عمولات تحويل وسحب'],
+  OTHER:        ['5900', 'مصروفات أخرى'],
 };
-function _expenseAccountCode(category) {
-  return EXPENSE_ACCOUNTS[String(category || 'OTHER').toUpperCase()] || EXPENSE_ACCOUNTS.OTHER;
+/** The account an expense of `category` is posted to; with the tenant's categories, a settings-made one by its name. */
+function _expenseAccountCode(category, categories = null) {
+  const key = require('./expenseCategories').expenseAccountKey(category, categories);
+  return EXPENSE_ACCOUNTS[key] || EXPENSE_ACCOUNTS.OTHER;
 }
 
 // ── Currency normalisation for the journal ───────────────────────────────────
@@ -402,7 +410,16 @@ async function postExpenseJournal(expense, sign, actor, db = pool, tenantId = ex
       ? snapshottedEgp
       : parseFloat(((Number(expense.amount) || 0) * appliedRate).toFixed(2));
     if (!amt) return null;
-    const [accCode, accName] = _expenseAccountCode(expense.category);
+    // A reversal takes back from the account the expense was posted to, whatever the category reads as today: one posted to 5900 before the 9 Dec
+    // classification comes back out of 5900, not out of 5300.
+    const [postedRows] = sign < 0 ? await db.query(
+      `SELECT l.account_code, l.account_name FROM journal_entries e JOIN journal_entry_lines l ON l.entry_id = e.id
+        WHERE e.tenant_id = ? AND e.ref_type IN ('expense', 'expense_reclass') AND e.ref_id = ? AND l.debit > 0 AND l.account_code <> '1100'
+        ORDER BY e.created_at DESC LIMIT 1`, [tenantId, expense.id]) : [[]];
+    const posted = Array.isArray(postedRows) ? postedRows[0] : null;
+    const [accCode, accName] = posted
+      ? [posted.account_code, posted.account_name]
+      : _expenseAccountCode(expense.category, await require('./expenseCategories').loadExpenseCategories(tenantId).catch(() => null));
     const dateStr = journalDate(expense.date) || dateOnlyInTimeZone();
     const label = sign > 0
       ? `مصروف ${expense.amount} ${expense.currency || 'EGP'} (= ${amt} EGP) — ${expense.description || accName}`

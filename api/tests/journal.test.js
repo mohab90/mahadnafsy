@@ -19,6 +19,7 @@ function recordingDb() {
         return [params.slice(1).map(code => ({ code, is_active: 1 }))];
       }
       if (sql.includes('FROM financial_documents')) return [[]];
+      if (sql.includes('FROM journal_entries e JOIN journal_entry_lines')) return [[]];
       if (sql.includes('SELECT next_number FROM finance_document_sequences')) {
         return [[{ next_number: 2 }]];
       }

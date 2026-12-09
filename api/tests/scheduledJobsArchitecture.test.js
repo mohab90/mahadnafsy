@@ -39,7 +39,7 @@ test('empty scheduled jobs are safe no-ops against their injected database', asy
   await jobs.daqqiSessionReminder();
   await jobs.leadRetargeting();
   await jobs.waitlistNotify();
-  assert.equal(queries.length, 5);
+  assert.equal(queries.length, 6, 'five jobs, and the stale pending payments asked once (lib/stalePendingPayments.js)');
 });
 
 test('scheduled job storage reads and mutations retain tenant identity', () => {
