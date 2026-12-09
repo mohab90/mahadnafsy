@@ -1,3 +1,4 @@
+import { leadSourceLabel } from '../../../shared/leadSourceLabel';
 import { itemTitle } from '../../lib/itemTitle';
 import { Activity, Award, BookOpen, CalendarDays, CheckCircle, Clock, Copy, CreditCard, DollarSign, Edit2, MessageSquare, Phone, Tag } from 'lucide-react';
 
@@ -85,7 +86,7 @@ export function UnifiedClientSidebarProfileCard({
           <div className="flex items-center justify-between py-1.5"><span className="text-gray-400">🧑‍💼 السيلز</span>{sellerName ? <span className="font-semibold text-indigo-700">{sellerName}</span> : <span className="text-xs text-gray-400">مش متحدد</span>}</div>
           <div className="flex items-center justify-between py-1.5"><span className="text-gray-400">💼 مسئول التحصيل</span>{collectorName ? <span className="font-semibold text-purple-700">{collectorName}</span> : <span className="text-xs text-gray-400">مش متحدد</span>}</div>
           {(isSub ? linkedLead?.source : lead?.source) && (
-            <div className="flex items-center justify-between py-1.5"><span className="text-gray-400">📢 المصدر</span><span className="font-semibold text-gray-700">{isSub ? linkedLead?.source : lead?.source}</span></div>
+            <div className="flex items-center justify-between py-1.5"><span className="text-gray-400">📢 المصدر</span><span className="font-semibold text-gray-700">{leadSourceLabel(isSub ? linkedLead?.source : lead?.source)}</span></div>
           )}
           {!isSub && lead?.interestLevel && (
             <div className="flex items-center justify-between py-1.5">

@@ -4,6 +4,7 @@ import type { CustomerTimelineEvent } from '../../types';
 import { RATING_QUESTIONS, ratingAverage, satisfactionOf, type RatingScores } from '../../lib/clientRatings';
 import { CAIRO_TIME_ZONE, isDateOnly } from '../../../shared/cairoDate';
 import { paymentMethodLabel } from '../../../shared/paymentMethods';
+import { leadSourceLabel } from '../../../shared/leadSourceLabel';
 
 /**
  * «رحلة العميل» (8 Oct 2026: «محتاجه اشبه بالتايم لاين ويبقي فيه تفاصيل اكتر»):
@@ -103,7 +104,7 @@ function describe(event: CustomerTimelineEvent): { head: string; sub: string[] }
     return { head: label, sub: event.title ? [event.title, ...sub] : sub };
   }
   if (event.category === 'lead') {
-    if (event.title) sub.push(`المصدر: ${event.title}`);
+    if (event.title) sub.push(`المصدر: ${leadSourceLabel(event.title)}`);
     if (detail.rep) sub.push(`السيلز: ${detail.rep}`);
     return { head: label, sub };
   }

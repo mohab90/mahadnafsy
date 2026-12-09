@@ -293,7 +293,8 @@ const Enrollment: React.FC = () => {
         title="اشتراك مباشر في الكورسات"
         subtitle={<>
           اختار الكورسات أو المسارات وادفع بطريقتك — <strong className="font-extrabold text-primary-700">كاش {rates.cash > 0 ? `بخصم ${cashPct}%` : ''} ووصول كامل</strong> أو <strong className="font-extrabold text-ink">قسط {rates.install > 0 ? `بخصم ${installPct}% و` : 'بـ'}أول دفعة {firstPct}% فقط</strong>.
-          سيُنشأ حسابك تلقائياً لحظة الدفع.
+          {/* The account is opened when the request is sent, before any money is confirmed (9 Dec 2026 report, item 37). */}
+          {isSignedIn ? ' الطلب هيتسجل على حسابك، والكورس بيتفتح بعد تأكيد الدفع.' : ' حسابك بيتعمل أول ما تبعت الطلب، والكورس بيتفتح بعد تأكيد الدفع.'}
         </>}
       />
 

@@ -35,7 +35,7 @@ const shortName = (n: string) => n.split(/\s+/).slice(0, 2).join(' ');
 const crmSourceLabels: Record<string, { label: string; color: string }> = {
   'تسجيل اهتمام': { label: 'تسجيل اهتمام', color: 'bg-blue-100 text-blue-700' },
   'عرض 24 ساعة': { label: 'عرض 24 ساعة', color: 'bg-red-100 text-red-700' },
-  'تسجيل دخول': { label: 'تسجيل دخول', color: 'bg-purple-100 text-purple-700' },
+  'تسجيل دخول': { label: 'تسجيل حساب بالموقع', color: 'bg-purple-100 text-purple-700' },
   'عميل فيسبوك': { label: 'عميل فيسبوك', color: 'bg-indigo-100 text-indigo-700' },
   'Manual': { label: 'يدوي', color: 'bg-gray-100 text-gray-600' },
 };

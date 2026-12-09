@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Facebook, Youtube, Instagram, Mail, Phone, MapPin, MessageCircle, BadgeCheck, Search } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useSiteData } from '../context/SiteDataContext';
 import { instituteWhatsApp } from '../lib/whatsappLink';
 import { BRAND_LOGO, logoFallback, useLogoUrl } from '../lib/brand';
@@ -10,7 +10,10 @@ import { cdnImg } from '../lib/img';
 // page opens (pages/CertificateVerify.tsx) — for every certificate the institute issues.
 const CertificateCheck: React.FC = () => {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [code, setCode] = useState('');
+  // The verification page has its own box: two forms for one thing there (9 Dec 2026 report, item 36).
+  if (pathname.startsWith('/certificate')) return null;
   return (
     <form
       onSubmit={event => { event.preventDefault(); const clean = code.replace(/\s+/g, ''); navigate(clean ? `/certificate/${encodeURIComponent(clean)}` : '/certificate'); }}
