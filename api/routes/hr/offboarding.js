@@ -11,13 +11,24 @@ const { writeAuditEvent } = require('../../lib/auditTrail');
 const { sqlCairoToday } = require('../../lib/dates');
 const { handBackWork } = require('../../lib/followUpPool');
 
+// Two steps are what the approval itself does — the account closed, the clients, leads and tasks handed back (handBackWork) — so nobody ticks them by hand
+// (7 Dec 2026 live test: «0/5 بعد 6 أيام»): they read done when the account is off / nothing is left on the name, and the approval closes them.
+const AUTO_STEPS = { 'إلغاء صلاحيات الأنظمة والحسابات': 'account', 'تسليم المهام والملفات': 'handover' };
 const DEFAULT_CHECKLIST = [
   { task: 'استلام العهدة والأصول', done: false },
-  { task: 'إلغاء صلاحيات الأنظمة والحسابات', done: false },
+  { task: 'إلغاء صلاحيات الأنظمة والحسابات', done: false, auto: 'account' },
   { task: 'المخالصة المالية النهائية', done: false },
   { task: 'مقابلة إنهاء الخدمة', done: false },
-  { task: 'تسليم المهام والملفات', done: false },
+  { task: 'تسليم المهام والملفات', done: false, auto: 'handover' },
 ];
+const autoOf = item => item?.auto || AUTO_STEPS[String(item?.task || '').trim()] || null;
+/** The checklist as it stands: each self-closing step marked, and done when its work is (live) or the offboarding was approved. */
+const withAutoSteps = (list, { accountOff = false, workLeft = 1, completed = false } = {}) => list.map(item => {
+  const auto = autoOf(item);
+  if (!auto) return item;
+  const done = completed || item.done === true || (auto === 'account' ? accountOff : workLeft === 0);
+  return { ...item, auto, done };
+});
 // A lead that said no is not open work to hand a colleague.
 const TERMINAL_LEAD_STATUSES = TERMINAL_LIST;
 const parseChecklist = value => {
@@ -32,13 +43,19 @@ router.get('/api/admin/hr/offboarding', requireAuth, requireAdminOrStaff, requir
     const [rows] = await pool.query(`
       SELECT o.id, o.staff_id, o.staff_name, o.reason, o.last_working_day, o.status,
              o.checklist, o.notes, o.created_at, o.completed_at,
-             s.email AS staff_email, s.role AS staff_role
+             s.email AS staff_email, s.role AS staff_role, s.is_active AS staff_active,
+             (SELECT COUNT(*) FROM leads l WHERE l.tenant_id=o.tenant_id AND l.deleted_at IS NULL AND l.status NOT IN (?) AND (l.assigned_sales_id=o.staff_id OR l.assigned_cs_id=o.staff_id))
+           + (SELECT COUNT(*) FROM subscribers c WHERE c.tenant_id=o.tenant_id AND c.deleted_at IS NULL AND (c.assigned_sales_id=o.staff_id OR c.assigned_cs_id=o.staff_id))
+           + (SELECT COUNT(*) FROM tasks t WHERE t.tenant_id=o.tenant_id AND t.assigned_to=o.staff_id AND t.status IN ('todo','in_progress')) AS work_left
         FROM staff_offboarding o
         LEFT JOIN staff s ON s.id=o.staff_id AND s.tenant_id=o.tenant_id
        WHERE o.tenant_id=?
        ORDER BY o.created_at DESC LIMIT 300
-    `, [req.tenantId]);
-    res.json(rows.map(row => ({ ...row, checklist: parseChecklist(row.checklist) })));
+    `, [TERMINAL_LEAD_STATUSES, req.tenantId]);
+    res.json(rows.map(({ staff_active: staffActive, work_left: workLeft, ...row }) => ({
+      ...row, work_left: Number(workLeft) || 0,
+      checklist: withAutoSteps(parseChecklist(row.checklist), { accountOff: Number(staffActive) === 0, workLeft: Number(workLeft) || 0, completed: row.status === 'completed' }),
+    })));
   } catch (error) {
     logger.error('[hr/offboarding]', error.message);
     hrError(res, error);
@@ -251,7 +268,8 @@ router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, re
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'لا يمكن للموظف اعتماد إنهاء خدمته بنفسه' });
     }
-    const finalChecklist = checklist === undefined ? parseChecklist(row.checklist) : parseChecklist(checklist);
+    // The self-closing steps are done by this approval itself, so only the others are asked for.
+    const finalChecklist = withAutoSteps(checklist === undefined ? parseChecklist(row.checklist) : parseChecklist(checklist), { completed: true });
     if (!finalChecklist.length || finalChecklist.some(item => item?.done !== true)) {
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'يجب إكمال قائمة إنهاء الخدمة بالكامل أولاً' });
