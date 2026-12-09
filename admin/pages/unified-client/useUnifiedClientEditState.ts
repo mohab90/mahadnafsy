@@ -1,3 +1,4 @@
+import { useToast } from '../../../shared/ui/Toast';
 import { useEffect, useState } from 'react';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import type { LeadItem, StaffMember, SubscriberItem } from '../../types';
@@ -40,6 +41,7 @@ export function useUnifiedClientEditState(params: Params) {
     updateLead, updateSubscriber, reloadSubscribers,
   } = params;
   const [editing, setEditing] = useState(false);
+  const { show: toast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
   const [leadDraft, setLeadDraft] = useState<LeadItem>(lead ?? ({} as LeadItem));
   const [subDraft, setSubDraft] = useState<UnifiedClientSubscriberDraft>(() => subscriberDraft(subscriber));
@@ -118,7 +120,10 @@ export function useUnifiedClientEditState(params: Params) {
         setCredNewPassword('');
       }
       setEditing(false);
+      // The message above lives inside the edit panel, which has just closed: say it where it is still seen.
+      toast('تم حفظ التعديلات ✓', 'success');
     } catch (error) {
+      toast(error instanceof Error ? error.message : 'فشل تحديث بيانات العميل', 'error');
       setCredMsg({
         type: 'error',
         text: error instanceof Error ? error.message : 'فشل تحديث بيانات العميل',
