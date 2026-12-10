@@ -172,12 +172,18 @@ test('/dashboard opens the first screen of the menu for an administrator only; s
   assert.equal(m.model.activeTab, first);
   m.unmount();
   const landings = { daqqi_manager: 'daqqi_schedule', reception_daqqi: 'daqqi_schedule', online_manager: 'online_clients', sales_collection_manager: 'leads', sales: 'staff_home', support: 'staff_home' };
+  // Each with the permission its landing screen asks (the roles hold them by default on the server).
+  const grants = { daqqi_manager: ['manage_daqqi'], reception_daqqi: ['manage_daqqi'], online_manager: ['view_subscribers'], sales_collection_manager: ['view_leads'] };
   for (const [role, tab] of Object.entries(landings)) {
-    m = await mount({ isAdmin: false, role, path: '/dashboard', params: {} });
+    m = await mount({ isAdmin: false, role, path: '/dashboard', params: {}, permissions: grants[role] });
     assert.deepEqual(m.nav, [], `${role} is not navigated by the first-menu effect`);
     assert.equal(m.model.activeTab, tab, role);
     m.unmount();
   }
+  // 10 Dec 2026, the owner previewing an employee: a landing screen the grid does not grant is never opened — the employee's own page is.
+  m = await mount({ isAdmin: false, role: 'reception_daqqi', path: '/dashboard', params: {}, permissions: ['view_leads'] });
+  assert.equal(m.model.activeTab, 'staff_home');
+  m.unmount();
 });
 
 test('on a client’s or an employee’s page under the menu, the administrator’s first-menu effect does not run', async t => {
