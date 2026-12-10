@@ -26,6 +26,7 @@ const outbox = require('./outbox');
 const logger = require('./logger');
 const channelsLib = require('./messagingChannels');
 const { readSenders } = require('./paymentConfirmedWhatsApp');
+const { leadBranchFor } = require('./branches');
 
 // Above this a campaign is a data-export problem, not a message. The cap also
 // bounds the memory this holds while building the audience.
@@ -97,7 +98,8 @@ async function buildAudience({ tenantId, audience, filter = {}, limit = MAX_RECI
     // be a SQL injection surface reachable from the campaign composer.
     if (filter.status) { where.push('l.status=?'); params.push(String(filter.status)); }
     if (filter.source) { where.push('l.source=?'); params.push(String(filter.source)); }
-    if (filter.branchId) { where.push('l.branch_id=?'); params.push(String(filter.branchId)); }
+    // A lead's branch is its own `branch` (lib/branches.js leadBranchFor), the one the lead lists show it under.
+    if (filter.branchId) { where.push('l.branch=?'); params.push(leadBranchFor(String(filter.branchId))); }
     if (filter.assignedSalesId) { where.push('l.assigned_sales_id=?'); params.push(String(filter.assignedSalesId)); }
     if (filter.createdAfter) { where.push('l.created_at >= ?'); params.push(String(filter.createdAfter)); }
     params.push(cap);
@@ -295,7 +297,7 @@ function audienceWhere(kind, tenantId, filter = {}) {
   const params = [tenantId];
   if (filter.status) { where.push('l.status=?'); params.push(String(filter.status)); }
   if (filter.source) { where.push('l.source=?'); params.push(String(filter.source)); }
-  if (filter.branchId) { where.push('l.branch_id=?'); params.push(String(filter.branchId)); }
+  if (filter.branchId) { where.push('l.branch=?'); params.push(leadBranchFor(String(filter.branchId))); }
   if (filter.assignedSalesId) { where.push('l.assigned_sales_id=?'); params.push(String(filter.assignedSalesId)); }
   if (filter.createdAfter) { where.push('l.created_at >= ?'); params.push(String(filter.createdAfter)); }
   return { table: 'leads l', alias: 'l', columns: 'l.id, l.name, l.phone, l.client_code, l.status, l.created_at', where, params };

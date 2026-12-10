@@ -89,6 +89,16 @@ function branchForId(value, fallback = 'OTHER') {
   return map[String(value || '')] || fallback;
 }
 
+/**
+ * The lead branch (leads.branch: DAQQI…) a filter by branch id means, or null when the id names no branch a lead can have.
+ * A lead's branch is that column — the branch of the sale, which the lead keeps (the owner, 2 Dec 2026), and the one the lead lists (lib/leadAccess.js) and the
+ * lead counters (leads_stats_agg) read. The branch_id beside it is a copy the sheet import never wrote: 17,395 of 41,608 leads on live had none (10 Dec 2026),
+ * so a campaign or a finance count filtered by branch id left them out while the lead lists showed them in the branch.
+ */
+function leadBranchFor(branchId) {
+  return branchForId(branchId, null);
+}
+
 // The wording of each branch for people — the same as shared/branchLabels.ts (a test holds the two equal).
 const BRANCH_LABELS_AR = Object.freeze({
   DAQQI: 'فرع الدقي', TAGAMOA: 'فرع التجمع', ONLINE_EGYPT: 'أونلاين محلي (مصر)', ONLINE_SAUDI: 'أونلاين سعودي', ONLINE_ABROAD: 'أونلاين دولي', OTHER: 'فرع عام',
@@ -107,5 +117,6 @@ module.exports = {
   branchForId,
   branchIdForBranch,
   defaultDigitalBranch,
+  leadBranchFor,
   normalizeBranch,
 };

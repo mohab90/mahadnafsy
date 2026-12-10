@@ -10,6 +10,7 @@ const { getNextClientCode } = require('./mappers');
 const { getTenantSetting, setTenantSetting } = require('./tenantSettings');
 const { DEFAULT_TENANT } = require('../middleware/tenantContext');
 const { parseCsv } = require('./csv');
+const { branchIdForBranch } = require('./branches');
 
 // Convenience seed sheets — offered as a starting point in the admin CRM settings
 // UI ONLY. They are NEVER auto-synced on their own: autoSync is false here and the
@@ -378,11 +379,13 @@ async function syncAllConfiguredSheets(tenantId = DEFAULT_TENANT, options = {}) 
               sheetKey: sheetKeyOf(sheet.sheetId, gid), sheetName: sheet.name || null,
             });
             const leadId = `lead-gs-${Date.now()}-${row.index}`;
+            // The branch and its id together, as every other way a lead comes in writes them: the sheet wrote the branch alone, so 17,395 of 41,608 leads on
+            // live (10 Dec 2026) had no branch_id, and a filter by branch id did not see them.
             const [insertResult] = await pool.execute(
-              `INSERT IGNORE INTO leads (id, tenant_id, client_code, name, email, phone, source, status, notes, branch, interested_course_ids_json, assigned_sales_id, assigned_sales_name, assigned_at, crm_json, hidden,
+              `INSERT IGNORE INTO leads (id, tenant_id, client_code, name, email, phone, source, status, notes, branch, branch_id, interested_course_ids_json, assigned_sales_id, assigned_sales_name, assigned_at, crm_json, hidden,
                  utm_source, utm_medium, utm_campaign, utm_content, utm_term, fb_lead_id, fb_form_id, fb_form_name, created_at)
-               VALUES (?,?,?,?,?,?,?,'new',?,?,?,?,?,CASE WHEN ? IS NULL THEN NULL ELSE NOW() END,?,0,?,?,?,?,?,?,?,?,NOW())`,
-              [leadId, tenantId, code, name, email||'', normPhone||phone||null, source||'Facebook Lead Ads', notes, branch||null, courseId ? JSON.stringify([courseId]) : null, salesId, salesName, salesId, crmJson,
+               VALUES (?,?,?,?,?,?,?,'new',?,?,?,?,?,?,CASE WHEN ? IS NULL THEN NULL ELSE NOW() END,?,0,?,?,?,?,?,?,?,?,NOW())`,
+              [leadId, tenantId, code, name, email||'', normPhone||phone||null, source||'Facebook Lead Ads', notes, branch||null, branch ? branchIdForBranch(branch) : null, courseId ? JSON.stringify([courseId]) : null, salesId, salesName, salesId, crmJson,
                 ad?.platform || null, ad?.campaign ? 'paid' : null, ad?.campaign || null, ad?.adName || null, ad?.adset || null, ad?.leadId || null, ad?.formId || null, ad?.formName || null]
             );
             if (!insertResult.affectedRows) { report.skipped++; continue; }

@@ -7,6 +7,7 @@ const { paymentEgpSql } = require('../../lib/paymentEgp');
 const { WAITING_PAYMENT_SQL } = require('../../lib/waitingReview');
 const { collectedMoney } = require('../../lib/collectedMoney');
 const { sqlCairoWall } = require('../../lib/dates');
+const { leadBranchFor } = require('../../lib/branches');
 const {
   pool,
   requireAuth,
@@ -155,19 +156,21 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     const categoryList = await loadExpenseCategories(req.tenantId);
 
     // ── Cross-section: Leads ───────────────────────────────────────────
+    // A lead's branch is its own `branch` (lib/branches.js leadBranchFor), the one the lead lists show it under.
+    const leadBranch = scope.branchId ? leadBranchFor(scope.branchId) : null;
     const [[leadsConverted]] = await pool.query(`
       SELECT COUNT(*) AS n FROM leads
       WHERE tenant_id=? AND status='converted' AND created_at>=? AND created_at<?
-        ${scope.branchId ? 'AND branch_id=?' : ''}
+        ${scope.branchId ? 'AND branch=?' : ''}
     `, scope.branchId
-      ? [req.tenantId, monthStartUtc, monthEndUtc, scope.branchId]
+      ? [req.tenantId, monthStartUtc, monthEndUtc, leadBranch]
       : [req.tenantId, monthStartUtc, monthEndUtc]);
     const [[leadsTotal]] = await pool.query(`
       SELECT COUNT(*) AS n FROM leads
       WHERE tenant_id=? AND created_at>=? AND created_at<?
-        ${scope.branchId ? 'AND branch_id=?' : ''}
+        ${scope.branchId ? 'AND branch=?' : ''}
     `, scope.branchId
-      ? [req.tenantId, monthStartUtc, monthEndUtc, scope.branchId]
+      ? [req.tenantId, monthStartUtc, monthEndUtc, leadBranch]
       : [req.tenantId, monthStartUtc, monthEndUtc]);
 
     // ── Cross-section: posted payroll expense this month ───────────────

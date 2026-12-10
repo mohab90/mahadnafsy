@@ -15,6 +15,7 @@ const { LIVE_SUBSCRIBER_FOR_LEAD } = require('../../lib/reconcileChecks');
 const { assertWritable } = require('../../lib/periodLock');
 const { retryFinanceEvent } = require('../../lib/financeOutbox');
 const { resolveFinancialScope } = require('../../lib/financialScope');
+const { leadBranchFor } = require('../../lib/branches');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../../middleware/auth');
 
 router.post('/api/admin/backfill-payments', requireAuth, requireAdmin, async (req, res) => {
@@ -145,7 +146,9 @@ router.get('/api/admin/reconciliation-dashboard', requireAuth, requireAdminOrSta
     const branchParams = scope.branchId ? [tenantId, scope.branchId] : [tenantId];
     const paymentBranchSql = scope.branchId ? ' AND p.branch_id=?' : '';
     const journalBranchSql = scope.branchId ? ' AND je.branch_id=?' : '';
-    const leadBranchSql = scope.branchId ? ' AND l.branch_id=?' : '';
+    // A lead's branch is its own `branch` (lib/branches.js leadBranchFor), the one the lead lists show it under: the lead check names it, not the id.
+    const leadBranchSql = scope.branchId ? ' AND l.branch=?' : '';
+    const leadParams = scope.branchId ? [tenantId, leadBranchFor(scope.branchId)] : [tenantId];
     const orderBranchSql = scope.branchId ? ' AND o.branch_id=?' : '';
     const proofBranchSql = scope.branchId ? ' AND pp.branch_id=?' : '';
     const checks = [
@@ -248,6 +251,7 @@ router.get('/api/admin/reconciliation-dashboard', requireAuth, requireAdminOrSta
                WHERE l.tenant_id=? AND l.hidden=0 AND l.status='converted'${leadBranchSql}
                  AND NOT ${LIVE_SUBSCRIBER_FOR_LEAD}
                ORDER BY l.updated_at DESC LIMIT 100`,
+        params: leadParams,
       },
       {
         key: 'paid_order_without_payment', severity: 'critical',
@@ -352,7 +356,7 @@ router.get('/api/admin/reconciliation-dashboard', requireAuth, requireAdminOrSta
     // stops ending that way the strip is a no-op, and rather than silently
     // counting the capped set again the reply says countExact:false.
     const results = await Promise.all(checks.map(async check => {
-      const params = check.centralOnly ? [tenantId] : branchParams;
+      const params = check.centralOnly ? [tenantId] : (check.params || branchParams);
       const [rows] = await pool.query(check.sql, params);
       const population = check.sql.replace(/\s+ORDER BY[\s\S]*?LIMIT\s+\d+\s*$/i, '');
       const strippable = population !== check.sql;

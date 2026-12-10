@@ -4,6 +4,7 @@
 const { Router } = require('express');
 const { parseLimit } = require('../../lib/helpers');
 const { tenantRates } = require('../../lib/paymentEgp');
+const { leadBranchFor } = require('../../lib/branches');
 const {
   pool,
   getBrandSettings,
@@ -53,7 +54,9 @@ router.get('/api/admin/financial/monthly-comparison', requireAuth, requireAdminO
     const scopedParams = (...values) => scope.branchId ? [...values, scope.branchId] : values;
     const journalBranchSql = scope.branchId ? ' AND je.branch_id=?' : '';
     const paymentBranchSql = scope.branchId ? ' AND p.branch_id=?' : '';
-    const leadBranchSql = scope.branchId ? ' AND l.branch_id=?' : '';
+    // A lead's branch is its own `branch` (lib/branches.js leadBranchFor), the one the lead lists show it under.
+    const leadBranchSql = scope.branchId ? ' AND l.branch=?' : '';
+    const leadParams = (...values) => scope.branchId ? [...values, leadBranchFor(scope.branchId)] : values;
     const subscriberBranchSql = scope.branchId ? ' AND s.branch_id=?' : '';
     const today = dateOnlyInTimeZone();
     const current = monthRange(today);
@@ -90,7 +93,7 @@ router.get('/api/admin/financial/monthly-comparison', requireAuth, requireAdminO
           COUNT(CASE WHEN l.created_at<? THEN 1 END) AS previous_count
         FROM leads l
         WHERE l.tenant_id=? AND l.created_at>=? AND l.created_at<?${leadBranchSql}`,
-      scopedParams(curStartUtc, curStartUtc, req.tenantId, prevStartUtc, curEndUtc)),
+      leadParams(curStartUtc, curStartUtc, req.tenantId, prevStartUtc, curEndUtc)),
       pool.query(`
         SELECT
           COUNT(CASE WHEN s.created_at>=? THEN 1 END) AS current_count,
