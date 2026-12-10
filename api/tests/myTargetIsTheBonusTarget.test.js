@@ -91,7 +91,9 @@ test('the card says what is recorded and not counted yet: still with the account
   const db = { query: async (sql, params) => { asked.push({ sql, params }); return [[{ waiting: '3', waiting_egp: '4500.5', refused: '1' }]]; } };
   const rep = await myTargetOf({ tenantId: 't', staffId: 'st-sales', today: '2026-12-09' }, db);
   assert.deepEqual(rep.notCounted, { waiting: 3, waitingEgp: 4500.5, refused: 1 });
-  assert.match(asked[0].sql, /COALESCE\(s\.assigned_sales_id, p\.staff_id\) = \?/, 'a rep\'s booking is the client\'s rep\'s, as the bonus counts it');
+  // 10 Dec 2026, the owner: «السيلز بيظهر الدفعات اللى هو رفعها فقط فقط» — a rep's waiting booking is one he recorded (lib/sellerPayments.js).
+  assert.match(asked[0].sql, /AND p\.staff_id = \?/, 'a rep\'s booking is one he recorded himself');
+  assert.doesNotMatch(asked[0].sql, /assigned_sales_id/);
   assert.match(asked[0].sql, /NOT EXISTS \(SELECT 1 FROM payments q/, 'only a first payment on the item is a booking');
   assert.equal(asked[0].params.at(-1), 'st-sales');
   await myTargetOf({ tenantId: 't', staffId: 'st-coll', today: '2026-12-09' }, db);

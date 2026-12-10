@@ -36,9 +36,10 @@ before(async () => {
     `INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active, assigned_sales_id, created_at)
      VALUES (?, ?, ?, ?, ?, 'ONLINE_EGYPT', 'branch-online-egypt', 1, ?, UTC_TIMESTAMP())`, [id, T, `عميل ${id}`, `0105550${id.slice(-4)}`, `${id}@example.test`, seller]);
   await client('sub-sr-1001', 'st-sr-sales'); await client('sub-sr-1002', 'st-sr-sales'); await client('sub-sr-1003', 'st-sr-sales'); await client('sub-sr-1004', 'st-sr-desk');
+  // Each payment recorded by the client's seller: a seller's page is what he recorded himself (10 Dec 2026, lib/sellerPayments.js).
   const pay = (id, sub, course, amount, status, expected) => pool.query(
-    `INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, amount_egp, currency, payment_type, payment_method, status, course_expected, \`date\`, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'EGP', 'COURSE', 'cash', ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`, [id, T, sub, course, amount, amount, status, expected]);
+    `INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, amount_egp, currency, payment_type, payment_method, status, course_expected, \`date\`, created_at, staff_id)
+     VALUES (?, ?, ?, ?, ?, ?, 'EGP', 'COURSE', 'cash', ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(), ?)`, [id, T, sub, course, amount, amount, status, expected, sub === 'sub-sr-1004' ? 'st-sr-desk' : 'st-sr-sales']);
   await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, status, enrolled_at) VALUES ('en-sr-1', ?, 'sub-sr-1001', 'co-sr-small', 'active', UTC_TIMESTAMP()), ('en-sr-2', ?, 'sub-sr-1002', 'co-sr-big', 'active', UTC_TIMESTAMP())", [T, T]).catch(() => {});
   await pay('pay-sr-1', 'sub-sr-1001', 'co-sr-small', 3000, 'paid', 3000);
   await pay('pay-sr-2', 'sub-sr-1002', 'co-sr-big', 4000, 'paid', 7000);
@@ -109,4 +110,45 @@ test('the owner changing one booking\'s weight is the weight the page shows (one
   const answer = await app.call('GET', `/api/staff/payments?${week()}&weights=1&limit=100`, { session: sales });
   assert.equal(new Map(answer.body.rows.map(row => [row.id, row])).get('pay-sr-1').bookingWeight, 1.5);
   assert.equal(answer.body.totals.bookings, 3.5);
+});
+
+// 10 Dec 2026, the owner: «ليه قسط العميل بيظهر في تارجيت السيلز ؟؟؟ السيلز بيظهر الدفعات اللى هو رفعها فقط فقط». Live, 7 Dec: a 1,000 instalment the collection desk
+// recorded on a seller's client — the client's first payment in the system — was on the seller's page and counted as his booking.
+test('an instalment the collection desk recorded on the seller\'s client is not on his page, in his money or in his bookings', { skip }, async () => {
+  const collector = await signInStaff(pool, app, { tenantId: T, id: 'st-sr-coll', role: 'COLLECTION', name: 'تحصيل' });
+  await pool.query(`INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active, assigned_sales_id, assigned_cs_id, created_at)
+     VALUES ('sub-sr-1005', ?, 'عميل قديم', '01055501005', 'sub-sr-1005@example.test', 'ONLINE_EGYPT', 'branch-online-egypt', 1, 'st-sr-sales', 'st-sr-coll', UTC_TIMESTAMP())`, [T]);
+  await pool.query(`INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, amount_egp, currency, payment_type, payment_method, status, is_installment, \`date\`, created_at, staff_id)
+     VALUES ('pay-sr-6', ?, 'sub-sr-1005', 'co-sr-small', 1000, 1000, 'EGP', 'COURSE', 'cash', 'paid', 1, UTC_TIMESTAMP(), UTC_TIMESTAMP(), 'st-sr-coll')`, [T]);
+  const answer = await app.call('GET', `/api/staff/payments?${week()}&weights=1&summary=1&limit=100`, { session: sales });
+  assert.equal(answer.status, 200, answer.text);
+  assert.ok(!answer.body.rows.some(row => row.id === 'pay-sr-6'), 'not on the seller\'s list');
+  assert.equal(answer.body.totals.collectedEgp, 8000, 'not in his collected money');
+  assert.equal(answer.body.totals.bookings, 3.5, 'not one of his bookings');
+  assert.equal(answer.body.summary.month, 8000, 'not in the month card');
+  await pool.query("UPDATE staff SET bonus_scheme='SALES_BOOKINGS' WHERE tenant_id=? AND id='st-sr-sales'", [T]);
+  const target = await app.call('GET', '/api/staff/my-target', { session: sales });
+  assert.equal(target.status, 200, target.text);
+  const counted = (target.body.periods || []).reduce((sum, period) => sum + Number(period.achieved || 0), 0);
+  assert.equal(counted, 3.5, 'the target card counts his own bookings only');
+  const theirs = await app.call('GET', `/api/staff/payments?${week()}&weights=1&limit=100`, { session: collector });
+  assert.ok(theirs.body.rows.some(row => row.id === 'pay-sr-6'), 'it is the collection desk\'s');
+});
+
+// «الفلاتر اللي عملناها مش شغاله ولا بتغير حاجة»: every filter changes the rows and the figures of the period.
+test('the status filter and the search change the list and the totals, not the list alone', { skip }, async () => {
+  const pending = await app.call('GET', `/api/staff/payments?${week()}&weights=1&status=pending&limit=100`, { session: sales });
+  assert.deepEqual(pending.body.rows.map(row => row.id), ['pay-sr-4']);
+  assert.equal(pending.body.totals.listed, 1);
+  assert.equal(pending.body.totals.pendingEgp, 3000);
+  assert.equal(pending.body.totals.collectedEgp, 0, 'the waiting payment is not collected');
+  assert.equal(pending.body.totals.bookings, null, 'no bookings under the waiting filter');
+  const searched = await app.call('GET', `/api/staff/payments?${week()}&weights=1&q=sub-sr-1001&limit=100`, { session: sales });
+  const named = await app.call('GET', `/api/staff/payments?${week()}&weights=1&q=${encodeURIComponent('عميل sub-sr-1001')}&limit=100`, { session: sales });
+  assert.deepEqual(named.body.rows.map(row => row.id), ['pay-sr-1']);
+  assert.equal(named.body.totals.collectedEgp, 3000);
+  assert.equal(searched.status, 200);
+  const all = await app.call('GET', `/api/staff/payments?${week()}&weights=1&limit=100`, { session: sales });
+  assert.equal(all.body.totals.listed, 4, 'the four he recorded');
+  assert.equal(all.body.totals.pending, 1);
 });

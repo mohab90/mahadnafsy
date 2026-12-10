@@ -105,7 +105,9 @@ async function bookingsOf(db, tenantId, { start, end }, { include = [] } = {}) {
  * Every employee on a scheme, with how their month's bonus is made up.
  * @returns {Promise<{ year, month, plan, employees: object[], total: number }>}
  */
-async function computeMonthlyBonuses(db, { tenantId, year, month, applyAdjustments = true }) {
+// salesOwner: whose booking a sales rep's is. 'rep' (the bonus, unchanged): the client's rep, else the one who recorded it. 'recorder': only the one who recorded it — the
+// owner's rule of 10 Dec 2026 for what a seller's target shows (lib/sellerPayments.js); lib/myTarget.js asks for it. Paying the bonus the same way is the owner's decision.
+async function computeMonthlyBonuses(db, { tenantId, year, month, applyAdjustments = true, salesOwner = 'rep' }) {
   const bounds = monthBounds(year, month);
   const plan = await loadPlan(db, tenantId);
   // The owner's changes to the month (lib/bonusAdjustments.js): what the system works out below is changed by them, and each is shown beside the figure.
@@ -148,7 +150,7 @@ async function computeMonthlyBonuses(db, { tenantId, year, month, applyAdjustmen
     const moved = scheme === 'SALES_BOOKINGS' ? reassigned.get(booking.paymentId) : null;
     if (moved && schemeOf.get(moved.toStaffId) === scheme) return moved.toStaffId;
     if (booking.movedIn && schemeOf.get(booking.movedIn.staffId) === scheme) return booking.movedIn.staffId;
-    const order = scheme === 'SALES_BOOKINGS' ? [booking.salesRep, booking.recordedBy] : [booking.recordedBy, booking.collector];
+    const order = scheme === 'SALES_BOOKINGS' ? (salesOwner === 'recorder' ? [booking.recordedBy] : [booking.salesRep, booking.recordedBy]) : [booking.recordedBy, booking.collector];
     return order.find(id => id && schemeOf.get(id) === scheme) || null;
   };
   const countedFor = (booking, scheme) => {

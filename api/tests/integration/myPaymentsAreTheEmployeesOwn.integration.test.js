@@ -50,10 +50,11 @@ const idsOf = async session => {
   return { ids: answer.body.rows.map(row => row.id).sort(), summary: answer.body.summary };
 };
 
-test('a seller reads the payments of their clients and the ones they recorded, and the figures above count only those', { skip }, async () => {
+// 10 Dec 2026, the owner: «السيلز بيظهر الدفعات اللى هو رفعها فقط فقط» — a payment someone else recorded on the seller's client (mp-p1) is no longer his.
+test('a seller reads only the payments they recorded themselves, and the figures above count only those', { skip }, async () => {
   const { ids, summary } = await idsOf(sales);
-  assert.deepEqual(ids, ['mp-p1', 'mp-p3']);
-  assert.equal(summary.month, 1300);
+  assert.deepEqual(ids, ['mp-p3']);
+  assert.equal(summary.month, 300);
 });
 
 test('a collection officer reads their own clients\' payments only', { skip }, async () => {

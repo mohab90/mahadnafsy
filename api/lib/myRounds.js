@@ -9,6 +9,7 @@ const { addDaysToDateOnly, cairoToday, cairoDayStartUtc } = require('./dates');
 const { splitDayOf, bookingWeight } = require('./bonusPlan');
 const { loadPlan, bookingsInRanges } = require('./monthlyBonuses');
 const { listAdjustments } = require('./bonusAdjustments');
+const { isSellersOwn } = require('./sellerPayments');
 
 const pad = number => String(number).padStart(2, '0');
 const lastDayOf = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -81,7 +82,9 @@ async function bookingsInRange(db, { tenantId, staffId, from, to }) {
   for (const booking of list) {
     const weight = reweighed.has(booking.paymentId) ? Number(reweighed.get(booking.paymentId)) : bookingWeight(plan, booking.priceEgp);
     byPayment.set(booking.paymentId, { weight });
-    if (staffId && [booking.salesRep, booking.recordedBy, booking.collector].includes(staffId)) { total += weight; mine += 1; }
+    // The seller's own: the bookings he recorded (lib/sellerPayments.js). The client's rep was enough before 10 Dec, so an instalment the collection desk took on his
+    // client, the client's first in the system, counted in his «مدفوعاتي» as a booking (live, 7 Dec: 1,000 recorded by collection, counted for the rep).
+    if (isSellersOwn(booking, staffId)) { total += weight; mine += 1; }
   }
   return { byPayment, mine, bookings: Math.round(total * 100) / 100 };
 }

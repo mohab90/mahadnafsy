@@ -48,6 +48,7 @@ const { mapInstallmentPlan } = require('../../lib/installmentMath');
 const { dueFromEntries } = require('../../lib/installmentEntries');
 const { buildOverview, readOverviewClients } = require('../../lib/staffOverview');
 const { roundPresets, bookingsInRange } = require('../../lib/myRounds');
+const { sellerOwnSql } = require('../../lib/sellerPayments');
 
 // What each client holds is read once, in lib/clientView.js, for the lists and the single-client profile alike.
 const { withOwned, ownedSql } = require('../../lib/crmColumns');
@@ -1410,10 +1411,13 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
     // them, or of a client whose seller or collection officer they are; the administration, the managers and the accounts desk read their whole scope.
     const ownOnly = !seesEveryPayment(req);
     if (ownOnly && !req.staffRecord?.id) return res.json({ rows: [], total: 0 });
-    const own = ownOnly ? ' AND (p.staff_id = ? OR s.assigned_sales_id = ? OR s.assigned_cs_id = ?)' : '';
+    // 10 Dec 2026, the owner: «السيلز بيظهر الدفعات اللى هو رفعها فقط فقط» — a seller reads only what he recorded (lib/sellerPayments.js), not the instalments others took
+    // on his clients; the other desks keep their clients' payments too.
+    const sellerOnly = ownOnly && isSalesJob(req.staffRecord?.role);
+    const own = !ownOnly ? '' : sellerOnly ? ` AND ${sellerOwnSql('p')}` : ' AND (p.staff_id = ? OR s.assigned_sales_id = ? OR s.assigned_cs_id = ?)';
     const base = `FROM payments p JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id
        WHERE p.tenant_id=? AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND (${sc.where})${own}`;
-    const baseParams = [req.tenantId, ...sc.params, ...(ownOnly ? [req.staffRecord.id, req.staffRecord.id, req.staffRecord.id] : [])];
+    const baseParams = [req.tenantId, ...sc.params, ...(!ownOnly ? [] : sellerOnly ? [req.staffRecord.id] : [req.staffRecord.id, req.staffRecord.id, req.staffRecord.id])];
     const where = [];
     const params = [];
     if (from) { where.push('p.date >= ?'); params.push(cairoDayStartUtc(from)); }
@@ -1522,9 +1526,18 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
     if (String(req.query.rounds || '') === '1') out.rounds = await roundPresets(pool, { tenantId: req.tenantId, staffId });
     if (String(req.query.weights || '') === '1') {
       const egp = paymentEgpSql('p');
-      const [[collected]] = await pool.query(`SELECT COALESCE(SUM(${egp}), 0) AS egp, COUNT(*) AS n ${withoutStatus} AND ${GROUPS.paid}`, [...baseParams, ...params]);
-      out.totals = { collectedEgp: Math.round((Number(collected.egp) || 0) * 100) / 100, payments: Number(collected.n) || 0, bookings: null };
-      if (isSalesJob(req.staffRecord?.role) && from && to) {
+      // Over every filter, the status's included (10 Dec 2026, the owner: «الفلاتر ... مش بتغير حاجة»): what the list holds, what of it was accepted, what waits.
+      const [[collected]] = await pool.query(
+        `SELECT COALESCE(SUM(CASE WHEN ${GROUPS.paid} THEN ${egp} END), 0) AS egp, COALESCE(SUM(${GROUPS.paid}), 0) AS n, COUNT(*) AS listed, COALESCE(SUM(${egp}), 0) AS listedEgp,
+                COALESCE(SUM(${GROUPS.pending}), 0) AS pending, COALESCE(SUM(CASE WHEN ${GROUPS.pending} THEN ${egp} END), 0) AS pendingEgp
+           ${filtered}`, [...baseParams, ...params]);
+      const cents = value => Math.round((Number(value) || 0) * 100) / 100;
+      out.totals = {
+        collectedEgp: cents(collected.egp), payments: Number(collected.n) || 0, listed: Number(collected.listed) || 0, listedEgp: cents(collected.listedEgp),
+        pending: Number(collected.pending) || 0, pendingEgp: cents(collected.pendingEgp), bookings: null,
+      };
+      // Bookings are accepted payments: none under a filter for the waiting or the refused.
+      if (isSalesJob(req.staffRecord?.role) && from && to && (!status || status === 'paid')) {
         const booked = await bookingsInRange(pool, { tenantId: req.tenantId, staffId, from, to });
         out.totals.bookings = booked.bookings;
         for (const row of out.rows) { const hit = booked.byPayment.get(row.id); row.bookingWeight = hit ? hit.weight : null; }
@@ -1596,13 +1609,15 @@ router.get('/api/staff/leads-kpis', requireAuth, requireAdminOrStaff, requirePer
       if (may('view_subscribers')) {
         const sc = staffSubscriberScope(req);
         if (!sc.none && !sc.forbidden) {
+          // A seller's collected money is what he recorded himself (lib/sellerPayments.js), as on «مدفوعاتي» and his target.
+          const seller = !req.isSuperAdmin && isSalesJob(staff?.role) && staff?.id;
           const [[row]] = await pool.query(
             `SELECT COALESCE(SUM(p.amount), 0) AS collected
                FROM payments p JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id
-              WHERE p.tenant_id=? AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND (${sc.where})
+              WHERE p.tenant_id=? AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND (${sc.where})${seller ? ` AND ${sellerOwnSql('p')}` : ''}
                 AND (p.status = 'paid' OR p.status IS NULL OR p.status = '')
                 AND COALESCE(NULLIF(p.currency, ''), 'EGP') = 'EGP'`,
-            [req.tenantId, ...sc.params]);
+            [req.tenantId, ...sc.params, ...(seller ? [staff.id] : [])]);
           out.collectedEgp = Number(row.collected) || 0;
         }
       }

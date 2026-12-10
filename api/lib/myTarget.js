@@ -68,8 +68,8 @@ function periodsOf(result, staffId, today) {
 /**
  * What the employee recorded this month that does not count yet (9 Dec 2026). The staff: «عملاء بنسجلها مش بتتحسب في التارجيت» — a booking counts once the accounts
  * desk confirms its payment, and a Dokki payment waited 4½ days on average; the page showed nothing of it, so a booking looked lost. Now it says:
- *   waiting   payments still with the accounts desk that will count when confirmed: for a rep the bookings that would be theirs (a first payment on the item, the
- *             client theirs or nobody's), for a collector every payment they recorded; count, and the pounds of those in pounds
+ *   waiting   payments still with the accounts desk that will count when confirmed: for a rep the bookings that would be theirs (a first payment on the item,
+ *             recorded by them: lib/sellerPayments.js), for a collector every payment they recorded; count, and the pounds of those in pounds
  *   refused   those the desk sent back this month — to fix and record again
  */
 async function notCountedYet(db, { tenantId, staffId, unit, from, to }) {
@@ -80,7 +80,7 @@ async function notCountedYet(db, { tenantId, staffId, unit, from, to }) {
       AND q.payment_type IN ('COURSE','BUNDLE') AND (q.bundle_id <=> p.bundle_id) AND (p.bundle_id IS NOT NULL OR q.course_id <=> p.course_id))`;
   const mine = booking
     ? `p.payment_type IN ('COURSE','BUNDLE') AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL) AND ${firstOnItem}
-       AND COALESCE(s.assigned_sales_id, p.staff_id) = ?`
+       AND p.staff_id = ?`
     : 'p.staff_id = ?';
   const [[row]] = await db.query(
     `SELECT SUM(p.status = 'pending') AS waiting, SUM(CASE WHEN p.status = 'pending' AND UPPER(COALESCE(p.currency, 'EGP')) = 'EGP' THEN p.amount ELSE 0 END) AS waiting_egp,
@@ -100,8 +100,9 @@ async function myTargetOf({ tenantId, staffId, today = cairoToday() }, db = pool
   const month = Number(today.slice(5, 7));
   const before = monthBefore(year, month);
   const [now, last] = await Promise.all([
-    computeMonthlyBonuses(db, { tenantId, year, month }),
-    computeMonthlyBonuses(db, { tenantId, year: before.year, month: before.month }),
+    // A seller's target counts what he recorded himself (10 Dec 2026, the owner: «السيلز بيظهر الدفعات اللى هو رفعها فقط فقط» — lib/sellerPayments.js).
+    computeMonthlyBonuses(db, { tenantId, year, month, salesOwner: 'recorder' }),
+    computeMonthlyBonuses(db, { tenantId, year: before.year, month: before.month, salesOwner: 'recorder' }),
   ]);
   const mine = periodsOf(now, staffId, today);
   if (!mine) return { hasTarget: false };
