@@ -201,6 +201,21 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
       alreadyHeld: heldByTarget({ existingStaff, role: String(role || 'other').toLowerCase(), tenantId }),
     });
     if (!grant.ok) return refuse(grant.status, grant.body);
+
+    // One sign-in is one employee (migration 483: staff.user_id is unique per tenant). The address's sign-in already tied to another employee
+    // (whose own email was edited since) is refused before anything is written: the insert below would meet that row through the unique key and
+    // rewrite it with this form's name, role and branch — and before the key it tied the sign-in to both, and reset its password.
+    if (existing.length > 0) {
+      const [[tiedElsewhere]] = await conn.execute(
+        'SELECT id, name FROM staff WHERE tenant_id=? AND user_id=? AND id<>? LIMIT 1 FOR UPDATE',
+        [tenantId, existing[0].id, staffId || staffByEmail?.id || '']);
+      if (tiedElsewhere) {
+        return refuse(409, {
+          error: `الإيميل ده حساب دخول مربوط بموظف تاني («${tiedElsewhere.name}») — كل حساب دخول لموظف واحد بس. استخدم إيميل تاني للموظف ده، أو عدّل ملف «${tiedElsewhere.name}» الأول.`,
+          code: 'LOGIN_TIED_TO_ANOTHER_EMPLOYEE',
+        });
+      }
+    }
     const permissionsJson = grant.permissionsJson;
 
     // Upsert into users table

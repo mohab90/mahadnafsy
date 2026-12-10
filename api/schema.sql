@@ -5496,6 +5496,7 @@ CREATE TABLE `staff` (
   UNIQUE KEY `uq_staff_tenant_email` (`tenant_id`,`email`(191)),
   UNIQUE KEY `uq_staff_tenant_firebase` (`tenant_id`,`firebase_uid`),
   UNIQUE KEY `uq_staff_tenant_biometric` (`tenant_id`,`biometric_user_no`),
+  UNIQUE KEY `uq_staff_tenant_user` (`tenant_id`,`user_id`),
   KEY `idx_staff_tenant` (`tenant_id`),
   KEY `idx_staff_deleted` (`deleted_at`),
   KEY `idx_staff_tenant_branch_active` (`tenant_id`,`branch_id`,`is_active`,`deleted_at`)
