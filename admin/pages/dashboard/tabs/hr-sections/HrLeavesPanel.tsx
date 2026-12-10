@@ -9,6 +9,7 @@ import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import type { StaffMember } from '../../../../types';
 import HrLeaveEncashmentModal from './HrLeaveEncashmentModal';
 import { getLeaves } from './leavesRequest';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { LEAVE_TYPE_LABELS, leaveTypeLabel, LEAVE_TYPE_COLORS, LEAVE_STATUS_LABELS, LEAVE_STATUS_COLORS } from './hrLabels';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
@@ -53,7 +54,15 @@ export default function HrLeavesPanel({ notify, staff, version = 0, onChanged }:
   // After a change: the whole page reads again when it listens, this panel alone when it stands by itself.
   const changed = useCallback(() => { if (onChanged) onChanged(); else void fetchLeaves(); }, [onChanged, fetchLeaves]);
 
-  const updateLeaveStatus = useCallback(async (leaveId: string, status: 'APPROVED' | 'REJECTED') => {
+  const changeLeaveType = useCallback(async (leaveId: string, type: string) => {
+    try {
+      const res = await fetch(`/api/admin/hr/leaves/${leaveId}/type`, { method: 'PUT', credentials: 'include', headers: adminAuthHeaders(true), body: JSON.stringify({ type }) });
+      if (res.ok) { notify('success', `اتغيرت لـ${LEAVE_TYPE_LABELS[type]}`); changed(); }
+      else { const d = await res.json().catch(() => ({})); notify('error', d.error || 'فشل التعديل'); }
+    } catch { notify('error', 'خطأ في الاتصال'); }
+  }, [notify, changed]);
+
+  const updateLeaveStatus = useCallback(async (leaveId: string, status: 'APPROVED' | 'REJECTED' | 'CANCELLED') => {
     try {
       const res = await fetch(`/api/admin/hr/leaves/${leaveId}/status`, {
         method: 'PUT', credentials: 'include',
@@ -62,7 +71,7 @@ export default function HrLeavesPanel({ notify, staff, version = 0, onChanged }:
       });
       if (res.ok) {
         const answer = await res.json().catch(() => ({})) as { warning?: { message?: string } };
-        notify('success', status === 'APPROVED' ? 'تمت الموافقة على الإجازة ✅' : 'تم رفض الإجازة');
+        notify('success', status === 'APPROVED' ? 'تمت الموافقة على الإجازة ✅' : status === 'CANCELLED' ? 'الإجازة اتلغت وأيامها اتشالت من الحضور' : 'تم رفض الإجازة');
         // An annual leave past the year's balance is approved all the same; HR is told.
         if (answer.warning?.message) notify('info', answer.warning.message);
         changed();
@@ -133,6 +142,15 @@ export default function HrLeavesPanel({ notify, staff, version = 0, onChanged }:
                   {leave.reason && <p className="text-xs text-gray-400 mt-0.5 truncate">{leave.reason}</p>}
                   {leave.approved_by_name && <p className="text-[10px] text-gray-400 mt-0.5">بواسطة: {leave.approved_by_name}</p>}
                 </div>
+                {/* 10 Dec 2026, the owner: «محتاج اقدر اعدل يوم محسوب انه مرضي او الغيه». */}
+                {leave.status === 'APPROVED' && !['PERMISSION', 'LATE_PERMIT', 'EARLY_LEAVE'].includes(leave.type) && (
+                  <div className="flex gap-2 shrink-0 items-center">
+                    <select value={leave.type} onChange={e => void changeLeaveType(leave.id, e.target.value)} className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs" title="غيّر نوع الإجازة">
+                      {['ANNUAL', 'SICK', 'UNPAID', 'MATERNITY', 'EMERGENCY', 'OTHER'].map(type => <option key={type} value={type}>{LEAVE_TYPE_LABELS[type]}</option>)}
+                    </select>
+                    <button onClick={async () => { if (await confirmDialog('إلغاء الإجازة دي؟ أيامها هتتشال من الحضور.')) void updateLeaveStatus(leave.id, 'CANCELLED'); }} className="px-3 py-1.5 bg-red-100 text-red-700 rounded-lg text-xs font-bold hover:bg-red-200 transition flex items-center gap-1"><XCircle size={12}/> إلغاء</button>
+                  </div>
+                )}
                 {leave.status === 'PENDING' && (
                   <div className="flex gap-2 shrink-0">
                     <button onClick={() => updateLeaveStatus(leave.id, 'APPROVED')} className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 transition flex items-center gap-1"><CheckCircle size={12}/> موافقة</button>

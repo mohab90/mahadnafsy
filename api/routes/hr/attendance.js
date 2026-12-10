@@ -426,6 +426,35 @@ router.put('/api/admin/hr/leaves/:id/status', requireAuth, requireAdminOrStaff, 
   } finally { conn.release(); }
 });
 
+// PUT /api/admin/hr/leaves/:id/type — an approved day off counted as one kind is changed to another (10 Dec 2026, the owner: «محتاج اقدر اعدل يوم محسوب انه مرضي
+// او الغيه»; cancelling is PUT …/status CANCELLED, which takes its days off the attendance sheet). The days stay; payroll reads the kind from the leave.
+const DAY_LEAVE_TYPES = new Set(['ANNUAL', 'SICK', 'UNPAID', 'MATERNITY', 'EMERGENCY', 'OTHER']);
+router.put('/api/admin/hr/leaves/:id/type', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireHr('manage'), async (req, res) => {
+  const conn = await pool.getConnection();
+  let transactionStarted = false;
+  try {
+    const type = String(req.body?.type || '').toUpperCase();
+    if (!DAY_LEAVE_TYPES.has(type)) return res.status(400).json({ error: 'نوع الإجازة مش معروف' });
+    await conn.beginTransaction();
+    transactionStarted = true;
+    const [[leave]] = await conn.query('SELECT id, staff_id, type, status FROM leaves WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
+    if (!leave || !(await staffInReach(conn, req, leave.staff_id))) { await conn.rollback(); transactionStarted = false; return res.status(404).json({ error: 'Leave not found' }); }
+    if (!['APPROVED', 'PENDING'].includes(leave.status) || !DAY_LEAVE_TYPES.has(leave.type)) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(409).json({ error: 'النوع بيتغير لإجازة يوم كامل معلقة أو موافق عليها بس' });
+    }
+    await conn.query('UPDATE leaves SET type=? WHERE id=? AND tenant_id=?', [type, leave.id, req.tenantId]);
+    await conn.query('UPDATE attendance_logs SET notes=? WHERE tenant_id=? AND leave_id=?', [`إجازة معتمدة: ${type}`, req.tenantId, leave.id]);
+    await writeAuditEvent({ action: 'hr.leave.type_changed', entityType: 'leave', entityId: leave.id, severity: 'warning', metadata: { from: leave.type, to: type, staff_id: leave.staff_id }, req, db: conn });
+    await conn.commit();
+    transactionStarted = false;
+    res.json({ ok: true, type });
+  } catch (e) {
+    if (transactionStarted) await conn.rollback().catch(() => {});
+    hrError(res, e);
+  } finally { conn.release(); }
+});
+
 // POST /api/admin/hr/salary — save/update salary structure
 router.post('/api/admin/hr/salary', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   const conn = await pool.getConnection();

@@ -52,7 +52,7 @@ async function queuePaymentConfirmedWhatsApp(tenantId, paymentId, db = pool, { r
     const senders = await readSetting(tenantId, db);
     if (!paymentOn(senders)) return { queued: false, reason: 'off' };
     const [[payment]] = await db.query(
-      `SELECT p.id, p.subscriber_id, p.amount, p.currency, p.status, p.created_at, p.branch AS payment_branch, p.item_title, p.course_id, p.bundle_id, p.payment_type,
+      `SELECT p.id, p.subscriber_id, p.amount, p.currency, p.status, p.created_at, p.branch AS payment_branch, p.item_title, p.course_id, p.bundle_id, p.payment_type, p.course_expected,
               s.name, s.phone, s.branch, s.firebase_uid, COALESCE(c.title, b.title) AS title,
               EXISTS (SELECT 1 FROM users u WHERE u.id = s.firebase_uid AND u.tenant_id = s.tenant_id AND u.is_active = 1) AS has_account
          FROM payments p
@@ -146,11 +146,20 @@ async function welcomeFor(db, tenantId, senders, payment, branch) {
     [tenantId, payment.subscriber_id, item, payment.id]);
   if (earlier) return null;
   const money = await clientMoney(db, { tenantId, subscriberId: payment.subscriber_id }).catch(() => null);
-  const line = (money?.items || []).find(row => String(row.item) === String(item));
+  // The client's line for the item: a track's is keyed «bundle:<id>»; a course bought inside a track is counted on the track's line (10 Dec 2026, the owner: a client
+  // who paid 1,000 of 3,600 was told «كده الكورس متدفع كله» — no line matched, so the paid amount was taken for the whole price).
+  const lines = money?.items || [];
+  let line = lines.find(row => String(row.item) === (payment.bundle_id ? `bundle:${item}` : String(item)));
+  if (!line && payment.course_id) {
+    const [tracks] = await db.query('SELECT bundle_id FROM bundle_courses WHERE tenant_id=? AND course_id=?', [tenantId, payment.course_id]);
+    line = lines.find(row => tracks.some(track => String(row.item) === `bundle:${track.bundle_id}`));
+  }
   const currency = line?.currency || payment.currency;
   const paid = line ? (cents(line.paid) + cents(line.priorPaid)) / 100 : Number(payment.amount);
-  const total = line && Number(line.agreed) > 0 ? Number(line.agreed) : paid;
-  const remaining = line ? Number(line.remaining) || 0 : 0;
+  // No line at all: the price the payment was recorded against; never «paid in full» on a guess.
+  const expected = Number(payment.course_expected) || 0;
+  const total = line && Number(line.agreed) > 0 ? Number(line.agreed) : Math.max(expected, paid);
+  const remaining = line ? Number(line.remaining) || 0 : Math.max(0, total - paid);
   return {
     message, landing: `/${payment.course_id ? 'course' : 'bundle'}/${item}`,
     values: {

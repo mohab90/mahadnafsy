@@ -207,3 +207,21 @@ test('11 Nov 2026: a leave across New Year spends the days that fall in each yea
   assert.equal(refused.statusCode, 409);
   assert.equal(refused.body.code, 'LEAVE_BALANCE_EXCEEDED');
 });
+
+// 10 Dec 2026, the owner: «محتاج اقدر اعدل يوم محسوب انه مرضي او الغيه» — an approved sick day is made another kind (its days stay, payroll reads the new kind), or cancelled.
+test('an approved sick leave is changed to another kind keeping its days, or cancelled; a permission or an unknown kind is refused', { skip }, async t => {
+  onDay(t, '2027-06-01');
+  const { id } = await request('SICK', '2027-06-08', '2027-06-08');
+  assert.equal((await status(id, 'APPROVED', HR)).statusCode, 200);
+  const before = await days(id);
+  const changeType = (type, leaveId = id) => call('put', '/api/admin/hr/leaves/:id/type', { params: { id: leaveId }, body: { type } });
+  assert.equal((await changeType('NOPE')).statusCode, 400);
+  const changed = await changeType('UNPAID');
+  assert.equal(changed.statusCode, 200, JSON.stringify(changed.body));
+  const [[row]] = await pool.query('SELECT type, status FROM leaves WHERE id=?', [id]);
+  assert.deepEqual([row.type, row.status], ['UNPAID', 'APPROVED']);
+  assert.deepEqual(await days(id), before, 'the same days stay on the sheet');
+  assert.equal((await status(id, 'CANCELLED', HR)).statusCode, 200);
+  assert.deepEqual(await days(id), []);
+  assert.equal((await changeType('SICK')).statusCode, 409, 'a cancelled leave is not changed');
+});

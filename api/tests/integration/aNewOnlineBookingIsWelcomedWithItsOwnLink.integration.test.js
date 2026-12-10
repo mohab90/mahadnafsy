@@ -94,3 +94,24 @@ test('a certificate payment carries its course but is no booking: no welcome', {
   await new Promise(resolve => setTimeout(resolve, 600));
   assert.equal((await outboxOf('pay-welcome-cert')).length, 0);
 });
+
+// 10 Dec 2026, the owner: a client who paid 1,000 of a 3,600 track was told «كده الكورس متدفع كله». A track's money line is keyed «bundle:<id>», and a course
+// bought inside a track is counted on the track's line: neither matched, so the paid amount was taken for the whole price.
+test('a track\'s first payment, and a course paid inside a track, are told what is left — never «paid in full» on a part payment', { skip }, async () => {
+  await pool.query("INSERT INTO bundles (id, tenant_id, title, description, price_egp) VALUES ('bu-welcome', ?, 'مسار الإرشاد', '', 3600)", [T]);
+  await pool.query("INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('co-welcome-in', ?, 'كورس في المسار', '', '', '', '', 'GENERAL', 'RECORDED', 1800)", [T]);
+  await pool.query("INSERT INTO bundle_courses (bundle_id, course_id, tenant_id) VALUES ('bu-welcome', 'co-welcome-in', ?)", [T]);
+  for (const [sub, phone, column, item, payment] of [['sub-welcome-tr', '01055560003', 'bundle_id', 'bu-welcome', 'pay-welcome-tr'], ['sub-welcome-in', '01055560004', 'course_id', 'co-welcome-in', 'pay-welcome-in']]) {
+    await pool.query(`INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, is_active, created_at) VALUES (?, ?, 'منى سعيد', ?, ?, 'ONLINE_EGYPT', 1, UTC_TIMESTAMP())`, [sub, T, phone, `${sub}@example.test`]);
+    if (column === 'course_id') await pool.query("INSERT INTO client_item_money (tenant_id, subscriber_id, item_key, agreed_price) VALUES (?, ?, 'bundle:bu-welcome', 3600)", [T, sub]).catch(() => {});
+    await pool.query(
+      `INSERT INTO payments (id, tenant_id, subscriber_id, branch, ${column}, amount, amount_egp, currency, payment_type, payment_method, date, status, item_title, course_expected)
+       VALUES (?, ?, ?, 'ONLINE_EGYPT', ?, 1000, 1000, 'EGP', 'COURSE', 'فودافون كاش', NOW(), 'pending', 'مسار الإرشاد', 3600)`, [payment, T, sub, item]);
+    assert.equal((await confirm(payment)).status, 200);
+    const rows = await waitOutbox(payment);
+    assert.equal(rows.length, 1, payment);
+    const { message } = payloadOf(rows[0]);
+    assert.doesNotMatch(message, /متدفع كله/, message);
+    assert.match(message, /دفعت 1,000 ج\.م من إجمالي 3,600 ج\.م، والمتبقي 2,600 ج\.م/, message);
+  }
+});
