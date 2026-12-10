@@ -75,6 +75,9 @@ async function main() {
   const tenantId = arg('tenant') || 'tenant-default';
   const apply = process.argv.includes('--apply');
   const plans = await planCertificateJoins(pool, { tenantId });
+  // --also=<client id>,... : the owner looked at a group paid past one certificate's price and said it is one certificate (10 Dec 2026, «ادمجهم»); the surplus stays paid on it.
+  const also = arg('also').split(',').map(id => id.trim()).filter(Boolean);
+  for (const plan of plans) if (/^المدفوع/.test(plan.skipped || '') && also.some(id => String(plan.subscriberId).startsWith(id))) delete plan.skipped;
   const toJoin = plans.filter(plan => !plan.skipped);
   for (const plan of plans) console.log(JSON.stringify({ subscriber: plan.subscriberId, type: plan.type, item: plan.item, keep: plan.keep, gone: plan.gone, price: plan.price, paid: plan.paid, skipped: plan.skipped || undefined }));
   console.log(`groups ${plans.length} · to join ${toJoin.length} · left for the owner ${plans.length - toJoin.length}`);
