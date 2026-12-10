@@ -22,20 +22,20 @@ test('the orders page hands the accountant the discount and the reason the booki
   assert.match(view, /السبب: \{row\.discountReason \|\| /);
 });
 
-test('the payments table is nine fixed columns, and the rows of new clients fill the same nine', () => {
+test('the payments table is ten fixed columns, and the rows of new clients fill the same ten', () => {
   const view = read('admin/pages/dashboard/tabs/orders/OrdersAdminView.tsx');
   const table = view.slice(view.indexOf('data-cards="orders"'), view.indexOf('</thead>', view.indexOf('data-cards="orders"')));
   assert.match(view, /<table className="w-full table-fixed text-xs min-w-\[1100px\] border-collapse" data-no-stack data-cards="orders">/);
   const shares = [...table.matchAll(/<col className="w-\[(\d+)%\]" \/>/g)].map(match => Number(match[1]));
-  assert.equal(shares.length, 9);
+  assert.equal(shares.length, 10);
   assert.equal(shares.reduce((sum, share) => sum + share, 0), 100);
-  assert.equal((table.match(/<th /g) || []).length, 9);
+  assert.equal((table.match(/<th /g) || []).length, 10);
   const body = view.slice(view.indexOf('<tr data-card-row'), view.indexOf('</tr>', view.indexOf('<tr data-card-row')));
-  assert.equal((body.match(/<td /g) || []).length, 9, 'a cell for every heading');
-  assert.match(view, /<td colSpan=\{9\} className="py-12/);
+  assert.equal((body.match(/<td /g) || []).length, 10, 'a cell for every heading');
+  assert.match(view, /<td colSpan=\{10\} className="py-12/);
   const requests = read('admin/pages/dashboard/tabs/orders/ClientRequestRows.tsx');
   const row = requests.slice(requests.indexOf('<tr key={`request-'), requests.indexOf('</tr>', requests.indexOf('<tr key={`request-')));
-  assert.equal((row.match(/<td /g) || []).length, 9);
+  assert.equal((row.match(/<td /g) || []).length, 10);
 });
 
 test('the Arabic name on a certificate is the client\'s: the desk and the client\'s page write it in one place, and new certificates read it', () => {

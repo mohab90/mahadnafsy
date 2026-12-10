@@ -14,19 +14,24 @@ import { CRM_CHANGED_EVENT } from '../../../../lib/crmChanged';
 import type { PaymentHistoryEntry, SubscriberItem } from '../../../../types';
 import { CollectionBookingsReview } from '../orders/CollectionBookingsReview';
 import { StaffRefundsSection } from './StaffRefundsSection';
+import { PAYMENT_KINDS, PAYMENT_KIND_LABEL, type PaymentKind } from '../../../../lib/paymentKinds';
+import { PaymentKindBadge } from '../../../../components/PaymentKindBadge';
+import { ClientNameLink } from '../../../../components/ClientNameLink';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Section = 'payments' | 'review' | 'refunds';
-type Period = 'today' | 'yesterday' | 'week' | 'round' | 'prevRound' | 'nextRound' | 'month' | 'prevMonth' | 'nextMonth' | 'all';
+type Period = 'today' | 'yesterday' | 'week' | 'round' | 'prevRound' | 'prevPrevRound' | 'nextRound' | 'month' | 'prevMonth' | 'prevPrevMonth' | 'nextMonth' | 'all';
 // bookingWeight: how many bookings this payment's client counts as (a client's first accepted payment for a course or track); null when it is not a booking.
-type Row = PaymentHistoryEntry & { clientId: string; clientName: string; clientCode: string; bookingWeight?: number | null };
+type Row = PaymentHistoryEntry & { clientId: string; clientName: string; clientCode: string; bookingWeight?: number | null; kind?: PaymentKind };
+// The closing of a round (a rep) or a month (anyone else): the accepted payments by kind, their money, a rep's bookings (api/routes/admin/stafflists.js closings=1).
+type Closing = { key: 'current' | 'prev' | 'prevPrev'; from: string; to: string; unit: 'round' | 'month'; byKind: Record<string, { n: number; egp: number }>; totalEgp: number; payments: number; bookings: number | null };
 type Range = { from: string; to: string };
 type Rounds = { halfMonth: boolean; splitDay: number; current: Range & { label: string }; presets: Record<Exclude<Period, 'all'>, Range> };
 // The figures of the list asked for, every filter applied (api/routes/admin/stafflists.js weights=1): what it holds, what of it was accepted, what waits, the bookings.
 type PeriodTotals = { collectedEgp: number; payments: number; listed?: number; listedEgp?: number; pending?: number; pendingEgp?: number; bookings: number | null };
 const PERIODS: [Period, string][] = [
-  ['today', 'النهارده'], ['yesterday', 'امبارح'], ['week', 'الأسبوع'], ['round', 'الروند ده'], ['prevRound', 'الروند السابق'], ['nextRound', 'الروند الجاي'],
-  ['month', 'الشهر ده'], ['prevMonth', 'الشهر السابق'], ['nextMonth', 'الشهر الجاي'], ['all', 'الكل'],
+  ['today', 'النهارده'], ['yesterday', 'امبارح'], ['week', 'الأسبوع'], ['round', 'الروند ده'], ['prevRound', 'الروند السابق'], ['prevPrevRound', 'الروند قبل السابق'], ['nextRound', 'الروند الجاي'],
+  ['month', 'الشهر ده'], ['prevMonth', 'الشهر السابق'], ['prevPrevMonth', 'الشهر قبل السابق'], ['nextMonth', 'الشهر الجاي'], ['all', 'الكل'],
 ];
 /** «حجز واحد» / «حجزين» / «1.5 حجز» / «3 حجوزات»: what a client counts as. */
 export const bookingWeightLabel = (weight: number): string => {
@@ -88,6 +93,8 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds, isS
   const [rounds, setRounds] = useState<Rounds | null>(null);
   const [periodTotals, setPeriodTotals] = useState<PeriodTotals | null>(null);
   const [status, setStatus] = useState<'all' | keyof typeof STATUS>('all');
+  const [kind, setKind] = useState<'all' | PaymentKind>('all');
+  const [closings, setClosings] = useState<Closing[] | null>(null);
   const [mineOnly, setMineOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [typed, setTyped] = useState('');
@@ -135,10 +142,11 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds, isS
     if (period !== 'all' && rounds) { params.set('from', rounds.presets[period].from); params.set('to', rounds.presets[period].to); }
     params.set('weights', '1');
     if (status !== 'all') params.set('status', status);
+    if (kind !== 'all') params.set('kind', kind);
     if (mineOnly) params.set('mine', '1');
     if (search) params.set('q', search);
     return params.toString();
-  }, [period, status, mineOnly, search, rounds]);
+  }, [period, status, kind, mineOnly, search, rounds]);
 
   const ticket = useRef(0);
   // The same filters read again (after a save) keep as many rows as were on screen (lib/refetchShown.ts).
@@ -148,8 +156,9 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds, isS
   // The rounds' days come first: the list below is asked for the days of the chosen period.
   useEffect(() => {
     let cancelled = false;
-    mysqlAdmin.adminGet<{ rounds?: Rounds }>('/staff/payments?rounds=1&limit=1')
-      .then(answer => { if (!cancelled && answer.rounds) setRounds(answer.rounds); })
+    // closings=1 brings the rounds' days with the closing of this round (or month) and the two before.
+    mysqlAdmin.adminGet<{ rounds?: Rounds; closings?: Closing[] }>('/staff/payments?closings=1&limit=1')
+      .then(answer => { if (cancelled) return; if (answer.rounds) setRounds(answer.rounds); setClosings(answer.closings || null); })
       .catch(() => { /* the page falls back to every period, without days */ });
     return () => { cancelled = true; };
   }, [version]);
@@ -295,6 +304,10 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds, isS
                 <option value="all">كل الحالات</option>
                 {(Object.keys(STATUS) as (keyof typeof STATUS)[]).map(key => <option key={key} value={key}>{STATUS[key].label}</option>)}
               </select>
+              <select value={kind} onChange={e => setKind(e.target.value as typeof kind)} data-testid="kind-filter" aria-label="نوع الدفعة" className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold">
+                <option value="all">كل الأنواع</option>
+                {PAYMENT_KINDS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
               {!isSeller && (
                 <label className="flex cursor-pointer items-center gap-1.5 text-xs font-bold text-gray-600">
                   <input type="checkbox" checked={mineOnly} onChange={e => setMineOnly(e.target.checked)} className="accent-teal-600" /> اللي سجلتها أنا
@@ -306,7 +319,7 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds, isS
                   className="w-full rounded-xl border border-gray-200 py-1.5 pl-3 pr-8 text-xs" />
               </div>
               {filtersOn && (
-                <button type="button" onClick={() => { setStatus('all'); setMineOnly(false); setTyped(''); setSearch(''); }} className="rounded-xl px-2.5 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-50">مسح الفلاتر</button>
+                <button type="button" onClick={() => { setStatus('all'); setKind('all'); setMineOnly(false); setTyped(''); setSearch(''); }} className="rounded-xl px-2.5 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-50">مسح الفلاتر</button>
               )}
             </div>
             {rounds && (
@@ -318,6 +331,40 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds, isS
           </div>
 
           {/* The figures of exactly what the filters show: they move with every filter (the cards above do not). */}
+          {closings && closings.length > 0 && (
+            <div data-testid="closings" className="rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
+              <p className="mb-2 text-sm font-extrabold text-gray-800">{closings[0].unit === 'round' ? 'تقفيلة الروندات' : 'تقفيلة الشهور'}</p>
+              <div className="grid gap-2 md:grid-cols-3">
+                {closings.map(closing => {
+                  const title = closing.unit === 'round'
+                    ? { current: 'الروند ده', prev: 'الروند السابق', prevPrev: 'الروند قبل السابق' }[closing.key]
+                    : { current: 'الشهر ده', prev: 'الشهر السابق', prevPrev: 'الشهر قبل السابق' }[closing.key];
+                  return (
+                    <div key={closing.key} className={`rounded-xl border p-3 ${closing.key === 'current' ? 'border-teal-300 bg-teal-50/60' : 'border-gray-200 bg-gray-50/60'}`}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-xs font-extrabold text-gray-800">{title}</span>
+                        <span className="text-[10px] tabular-nums text-gray-500">{closing.from} ← {closing.to}</span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
+                        <span className="text-base font-black tabular-nums text-gray-900">{egp(closing.totalEgp)}</span>
+                        {closing.bookings != null && <span className="text-xs font-bold text-violet-700">{bookingWeightLabel(closing.bookings)}</span>}
+                        <span className="text-[11px] text-gray-500">{closing.payments.toLocaleString('ar-EG-u-nu-latn')} دفعة</span>
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {PAYMENT_KINDS.filter(([key]) => closing.byKind[key]).map(([key]) => (
+                          <button key={key} type="button" onClick={() => { setKind(key); setPeriod(closing.unit === 'round' ? ({ current: 'round', prev: 'prevRound', prevPrev: 'prevPrevRound' } as const)[closing.key] : ({ current: 'month', prev: 'prevMonth', prevPrev: 'prevPrevMonth' } as const)[closing.key]); }}
+                            title="اعرض الدفعات دي" className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-[10px] font-bold text-gray-700 hover:border-teal-300">
+                            {PAYMENT_KIND_LABEL[key]} {closing.byKind[key].n.toLocaleString('ar-EG-u-nu-latn')} · {egp(closing.byKind[key].egp)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div data-testid="period-totals" className="grid grid-cols-2 gap-2 rounded-2xl border border-teal-200 bg-teal-50 p-3 sm:grid-cols-4">
             {[
               [`المعروض · ${periodLabel}`, `${(periodTotals?.listed ?? total).toLocaleString('ar-EG-u-nu-latn')} دفعة`],
@@ -359,14 +406,13 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds, isS
                       <tr key={row.id} className="hover:bg-gray-50/70">
                         <td className="whitespace-nowrap px-3 py-2.5 text-xs tabular-nums text-gray-600">{cairoDay(row.at) || '—'}</td>
                         <td className="px-3 py-2.5">
-                          <div className="font-bold text-gray-900">{row.clientName}</div>
+                          <div><ClientNameLink id={row.clientId} code={row.clientCode} name={row.clientName} /></div>
                           {row.clientCode && <div className="text-[10px] text-gray-400">{row.clientCode}</div>}
                         </td>
                         <td className="px-3 py-2.5 text-xs text-gray-700">
                           {titleOf(row)}
-                          {row.isInstallment && <span className="mr-1 rounded-full bg-sky-50 px-1.5 text-[10px] font-bold text-sky-700">قسط</span>}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 font-black tabular-nums text-gray-900">{inCurrency(row.amount, row.currency)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 font-black tabular-nums text-gray-900">{inCurrency(row.amount, row.currency)}<div><PaymentKindBadge kind={row.kind} /></div></td>
                         <td className="px-3 py-2.5 text-xs text-gray-500">
                           {paymentMethodLabel(row.paymentMethod) || '—'}
                           {row.transactionId ? <div className="text-[10px] text-gray-400">#{row.transactionId}</div> : null}
@@ -434,7 +480,7 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds, isS
                   <div className="flex items-start gap-2">
                     <Clock size={16} className="mt-0.5 text-amber-600" />
                     <div className="min-w-0 flex-1">
-                      <div className="font-extrabold text-gray-900">{row.clientName}</div>
+                      <div><ClientNameLink id={row.clientId} code={row.clientCode} name={row.clientName} className="font-extrabold text-gray-900" /></div>
                       <div className="text-[11px] text-gray-500">{titleOf(row)} · {paymentMethodLabel(row.paymentMethod) || '—'} · {cairoDay(row.at)}</div>
                     </div>
                     <span className="text-base font-black text-gray-900">{inCurrency(row.amount, row.currency)}</span>

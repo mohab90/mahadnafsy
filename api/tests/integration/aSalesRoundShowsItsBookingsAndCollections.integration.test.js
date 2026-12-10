@@ -156,3 +156,23 @@ test('the status filter and the search change the list and the totals, not the l
   assert.equal(all.body.totals.listed, 3, 'his three bookings, never the instalment');
   assert.equal(all.body.totals.pending, 1);
 });
+
+// 10 Dec 2026, the owner: «لازم يبقي في تقفيله لكل روند او الشهر للتحصيل ... يحسب كل روند كام حجز وفلوس كام ... ويبقي في الفلتر الروند قبل السابقه».
+test('the closing of this round and the two before says the money and the bookings by kind, and the kind filters the list', { skip }, async () => {
+  const answer = await app.call('GET', '/api/staff/payments?closings=1&limit=1', { session: sales });
+  assert.equal(answer.status, 200, answer.text);
+  const { closings, rounds } = answer.body;
+  assert.deepEqual(closings.map(c => c.key), ['current', 'prev', 'prevPrev']);
+  assert.ok(rounds.presets.prevPrevRound.to < rounds.presets.prevRound.from, 'the round before the previous one ends before it');
+  const now = closings[0];
+  assert.equal(now.unit, 'round');
+  assert.equal(now.totalEgp, 7000, 'the paid bookings of the round: 3000 + 4000 (the instalment of 1000 goes to collection)');
+  assert.equal(now.byKind.new.n, 2);
+  assert.equal(now.bookings, 3.5, 'bookings as the bonus counts them: 1 + 2 (the big course) + 0.5 (paid in full)');
+  assert.equal(closings[1].totalEgp, 0);
+  const listed = await app.call('GET', `/api/staff/payments?${week()}&kind=new&limit=100`, { session: sales });
+  assert.equal(listed.status, 200, listed.text);
+  assert.ok(listed.body.rows.length >= 2 && listed.body.rows.every(p => p.kind === 'new'), JSON.stringify(listed.body.rows.map(p => p.kind)));
+  const none = await app.call('GET', `/api/staff/payments?${week()}&kind=card&limit=100`, { session: sales });
+  assert.equal(none.body.rows.length, 0);
+});

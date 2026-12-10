@@ -21,7 +21,7 @@ const OWN_GROUP: Record<ReviewTab, string> = { review: 'pending', accepted: 'pai
 type OwnPayment = {
   id: string; clientId: string; clientName: string; clientEmail?: string; courseId: string | null; bundleId: string | null;
   amount: number; currency: string; paymentType: string; paymentMethod: string | null; at: string; status?: string;
-  staffId: string | null; staffName: string | null; branchReviewedBy?: string | null;
+  staffId: string | null; staffName: string | null; branchReviewedBy?: string | null; kind?: string;
 };
 type OwnPage = {
   rows: OwnPayment[]; total: number;
@@ -35,7 +35,7 @@ const ownOrders = (rows: OwnPayment[], titleOf?: (courseId: string | null, bundl
   customerName: p.clientName, customerEmail: p.clientEmail,
   status: (p.status === 'pending' || p.status === 'failed' || p.status === 'refunded' ? p.status : 'paid') as OrderItem['status'],
   createdAt: p.at, transactionId: p.id,
-  staffId: p.staffId || undefined, staffName: p.staffName || undefined, branchReviewedBy: p.branchReviewedBy || undefined,
+  staffId: p.staffId || undefined, staffName: p.staffName || undefined, branchReviewedBy: p.branchReviewedBy || undefined, kind: p.kind,
 }));
 
 export interface OrdersDesk {
@@ -109,15 +109,16 @@ export function useOrdersDesk(options: {
     const params = new URLSearchParams({ tab: activeTab, ...extra });
     if (filters.type !== 'all') params.set('type', filters.type);
     if (filters.staff !== 'all') params.set('staff', filters.staff);
+    if (filters.kind && filters.kind !== 'all') params.set('kind', filters.kind);
     if (filters.from) params.set('from', filters.from);
     if (filters.to) params.set('to', filters.to);
     if (methodsParam !== null) params.set('methods', methodsParam);
     if (branch) params.set('branch', branch.toUpperCase());
     return params;
-  }, [activeTab, filters.type, filters.staff, filters.from, filters.to, methodsParam, branch]);
+  }, [activeTab, filters.type, filters.staff, filters.kind, filters.from, filters.to, methodsParam, branch]);
 
   // A new tab or a new filter starts at the first page; saving, or coming back to the screen, keeps the page that was open (lib/rememberedState.ts).
-  const filterKey = `${activeTab}|${search}|${filters.type}|${filters.staff}|${filters.from}|${filters.to}|${filters.method}|${branch || ''}|${ownPayments ? 'own' : 'all'}`;
+  const filterKey = `${activeTab}|${search}|${filters.type}|${filters.staff}|${filters.from}|${filters.to}|${filters.method}|${filters.kind || 'all'}|${branch || ''}|${ownPayments ? 'own' : 'all'}`;
   const [page, setPageState] = useRememberedPage('orders.page', filterKey);
 
   const remote = enabled && !ownPayments;
@@ -128,6 +129,7 @@ export function useOrdersDesk(options: {
     setLoading(true);
     const params = new URLSearchParams({ status: OWN_GROUP[activeTab], tabs: '1', limit: String(ORDERS_PAGE_SIZE), offset: String(page * ORDERS_PAGE_SIZE) });
     if (search) params.set('q', search);
+    if (filters.kind && filters.kind !== 'all') params.set('kind', filters.kind);
     if (filters.from) params.set('from', filters.from);
     if (filters.to) params.set('to', filters.to);
     mysqlAdmin.adminGet<OwnPage>(`/staff/payments?${params}`)
@@ -135,7 +137,7 @@ export function useOrdersDesk(options: {
       .catch(() => { /* the screen keeps what it shows */ })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [ownRemote, activeTab, search, filters.from, filters.to, page, version]);
+  }, [ownRemote, activeTab, search, filters.from, filters.to, filters.kind, page, version]);
 
   useEffect(() => {
     if (!remote) return undefined;

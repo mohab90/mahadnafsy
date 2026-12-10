@@ -12,6 +12,7 @@ import { PaymentCorrectionModal } from '../../../../components/PaymentCorrection
 import { correctsPayment } from '../../../../lib/paymentCorrectors';
 import { usePaymentBoxes } from '../../../../lib/paymentMethods';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
+import { ClientNameLink } from '../../../../components/ClientNameLink';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -329,7 +330,7 @@ export function PaymentReviewPanel({ notify, branchFilter, reloadSubscribers, ac
               {filtered.slice(0, 200).map(p => (
                 <tr key={p.id} className="hover:bg-gray-50 transition">
                   <td className="px-4 py-3">
-                    <div className="font-medium text-gray-800 text-xs">{p.subscriberName}</div>
+                    <div><ClientNameLink id={p.subscriberId} code={p.subscriberCode} name={p.subscriberName} className="font-medium text-gray-800 text-xs" /></div>
                     {p.subscriberCode && <div className="text-[11px] text-gray-400">{p.subscriberCode}</div>}
                   </td>
                   <td className="px-4 py-3">

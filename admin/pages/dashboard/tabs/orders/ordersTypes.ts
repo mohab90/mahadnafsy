@@ -5,6 +5,9 @@ import { type IncomingTransfer } from './IncomingTransfers';
 export type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 export interface OrdersTabProps {
+  /** The payment kind filter (api/lib/paymentKinds.js), kept by OrdersTab. */
+  orderKindFilter?: string;
+  setOrderKindFilter?: (kind: string) => void;
   isOnlineManager: boolean;
   isDaqqiManager: boolean;
   isAdmin: boolean;

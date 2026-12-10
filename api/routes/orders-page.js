@@ -27,6 +27,7 @@ const { resolvePaymentExecutors } = require('../lib/paymentExecutor');
 const { paymentsRecordedByCaller } = require('../lib/paymentApprovalPolicy');
 const { duplicateHints } = require('../lib/duplicateTransfers');
 const { bookingFullPrices } = require('../lib/bookingFullPrice');
+const { kindSql, kindOf, kindsAndOwners } = require('../lib/paymentKinds');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, dateOnlyInTimeZone, isValidDateOnly, safeIsoString } = require('../lib/dates');
 
 const router = express.Router();
@@ -37,7 +38,8 @@ const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
 
 // The two halves of the merged list, with the columns the screen reads. `at` is the instant the row is sorted and filtered by: an order's creation, a payment's date.
 // `staff` is the name the staff filter matches: the staff row an id points at, else the name as stored (the rows themselves are named by resolvePaymentExecutors).
-function halvesOf(scopeFor, tenantId) {
+// withKind: each row carries its kind (lib/paymentKinds.js) — an order the kind of the payment it produced — for the «النوع» filter; worked out only when it is asked.
+function halvesOf(scopeFor, tenantId, { withKind = false } = {}) {
   const orderScope = scopeFor('o.branch_id');
   const paymentScope = scopeFor('p.branch_id');
   const orders = {
@@ -50,7 +52,9 @@ function halvesOf(scopeFor, tenantId) {
            o.bundle_id AS bundle_id, o.item_id AS item_id, o.item_title AS item_title, o.staff_id AS staff_id, o.staff_name AS staff_name,
            COALESCE(NULLIF(o.staff_name, ''), '') AS staff, o.branch_id AS branch_id, o.created_at AS at, o.created_at AS created_at, o.paid_at AS paid_at,
            o.notes AS note, 0 AS is_installment, NULL AS from_account, NULL AS sender_name, NULL AS proof_url, o.linked_transfer_id AS linked_transfer_id,
-           s.client_code AS client_code, CASE WHEN o.type = 'certificate' THEN o.item_id END AS cert_request, ${amountEgpSql('o')} AS egp
+           s.client_code AS client_code, CASE WHEN o.type = 'certificate' THEN o.item_id END AS cert_request, ${amountEgpSql('o')} AS egp${withKind ? `,
+           COALESCE((SELECT ${kindSql('pk')} FROM payments pk WHERE pk.tenant_id = o.tenant_id AND o.transaction_id <> '' AND pk.transaction_id = o.transaction_id AND pk.deleted_at IS NULL LIMIT 1),
+                    IF(o.type = 'certificate', 'certificate', 'new')) AS kind` : ''}
       FROM orders o
       LEFT JOIN subscribers s ON s.id = o.subscriber_id AND s.tenant_id = o.tenant_id
      WHERE o.tenant_id = ? AND o.deleted_at IS NULL${orderScope.sql}`,
@@ -66,7 +70,7 @@ function halvesOf(scopeFor, tenantId) {
            CASE WHEN p.note IS NOT NULL AND p.note <> '' THEN LEFT(CONCAT(LOWER(COALESCE(p.payment_type, '')), ' — ', p.note), 80) ELSE COALESCE(NULLIF(p.payment_type, ''), 'دفعة يدوية') END AS item_title,
            p.staff_id AS staff_id, p.staff_name AS staff_name, COALESCE(st.name, NULLIF(p.staff_name, ''), '') AS staff, p.branch_id AS branch_id, p.date AS at, p.created_at AS created_at,
            NULL AS paid_at, p.note AS note, COALESCE(p.is_installment, 0) AS is_installment, p.from_account AS from_account, p.sender_name AS sender_name, p.proof_url AS proof_url,
-           NULL AS linked_transfer_id, s.client_code AS client_code, p.certificate_request_id AS cert_request, ${paymentEgpSql('p')} AS egp
+           NULL AS linked_transfer_id, s.client_code AS client_code, p.certificate_request_id AS cert_request, ${paymentEgpSql('p')} AS egp${withKind ? `, ${kindSql('p')} AS kind` : ''}
       FROM payments p
       LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
       LEFT JOIN staff st ON st.id = p.staff_id AND st.tenant_id = p.tenant_id
@@ -94,7 +98,8 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
     const scopeFor = column => financialScopeClause(scope, { branchColumn: column, subscriberAlias: 's' });
-    const halves = halvesOf(scopeFor, req.tenantId);
+    const kind = kindOf(req.query.kind);
+    const halves = halvesOf(scopeFor, req.tenantId, { withKind: Boolean(kind) });
     if (halves.orders.closed) return res.json(emptyAnswer());
 
     const tab = Object.prototype.hasOwnProperty.call(TABS, req.query.tab) ? req.query.tab : 'review';
@@ -123,6 +128,8 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
       filterParams.push(...params);
     }
     if (req.query.type && req.query.type !== 'all') { filters += ' AND type = ?'; filterParams.push(String(req.query.type).toLowerCase()); }
+    // 10 Dec 2026, the owner: «في فلتر الانواع اقدر افلتر كورس جديد ولا تدوير ولا شهاده جديدة ولا قسط شهاده ولا كارنيه».
+    if (kind) { filters += ' AND kind = ?'; filterParams.push(kind); }
     // The amount a transfer arrived with: the pending rows it can be linked to (the «ربط» dialog).
     if (req.query.amount !== undefined && req.query.amount !== '' && Number.isFinite(Number(req.query.amount))) { filters += ' AND amount = ?'; filterParams.push(Number(req.query.amount)); }
     if (req.query.staff && req.query.staff !== 'all') { filters += ' AND staff = ?'; filterParams.push(String(req.query.staff)); }
@@ -274,9 +281,15 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
       if (payment.transaction_id) paymentOfOrder.set(String(payment.transaction_id), payment.id);
       paymentOfOrder.set(String(payment.id), payment.id);
     }
+    // What each row is and whose it counts for (lib/paymentKinds.js), the reassignments of the administration included (10 Dec 2026, the owner: «ضيف عمود اسم السيلز او
+    // التحصيل اللى الدفعه تبعه»). A failure leaves the two columns empty, never the page.
+    const owners = await kindsAndOwners(pool, { tenantId: req.tenantId, ids: paymentRows.map(row => row.id), transactionIds: orderKeys })
+      .catch(error => { logger.warn?.('[orders-page] kinds', error?.message); return new Map(); });
     const rows = tabRows.map((row, index) => {
       const crm = row.src === 'crm';
+      const owner = owners.get(String(crm ? row.id : row.transaction_id || '')) || null;
       return {
+        kind: owner?.kind || row.kind || null, owner_id: owner?.ownerId || null, owner_name: owner?.ownerName || null, owner_reassigned: Boolean(owner?.reassigned),
         full_price: fullPrices[index],
         linked_transfers: tiedBy.get(String(row.id)) || (row.transaction_id ? tiedBy.get(String(row.transaction_id)) : null) || [],
         client_is_new: clientIsNew(row),

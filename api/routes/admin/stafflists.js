@@ -49,6 +49,7 @@ const { dueFromEntries } = require('../../lib/installmentEntries');
 const { buildOverview, readOverviewClients } = require('../../lib/staffOverview');
 const { roundPresets, bookingsInRange } = require('../../lib/myRounds');
 const { sellerOwnSql, collectorOwnSql, isCollectionJob } = require('../../lib/sellerPayments');
+const { kindSql, kindOf } = require('../../lib/paymentKinds');
 
 // What each client holds is read once, in lib/clientView.js, for the lists and the single-client profile alike.
 const { withOwned, ownedSql } = require('../../lib/crmColumns');
@@ -1425,6 +1426,9 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
     if (from) { where.push('p.date >= ?'); params.push(cairoDayStartUtc(from)); }
     if (to) { where.push('p.date < ?'); params.push(cairoDayStartUtc(addDaysToDateOnly(to, 1))); }
     if (String(req.query.mine || '') === '1' && req.staffRecord?.id) { where.push('p.staff_id = ?'); params.push(req.staffRecord.id); }
+    // The payment's kind (lib/paymentKinds.js: new booking, rotation, instalment, certificate, …).
+    const kind = kindOf(req.query.kind);
+    if (kind) { where.push(`${kindSql('p')} = ?`); params.push(kind); }
     const q = String(req.query.q || '').trim().slice(0, 100);
     if (q) {
       where.push('(s.name LIKE ? OR s.client_code LIKE ? OR p.transaction_id LIKE ?)');
@@ -1448,7 +1452,7 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
         `SELECT p.id, p.subscriber_id, p.course_id, p.bundle_id, p.amount, p.currency, p.payment_type, p.payment_method,
                 p.transaction_id, p.is_installment, p.course_expected, p.\`date\`, p.note, p.status, p.staff_id, p.staff_name,
                 p.from_account, p.sender_name, p.source, p.item_title, p.cert_type, p.certificate_request_id, p.branch,
-                s.name AS client_name, s.client_code, s.email AS client_email,
+                s.name AS client_name, s.client_code, s.email AS client_email, ${kindSql('p')} AS kind,
                 (SELECT pbr.reviewed_by FROM payment_branch_reviews pbr WHERE pbr.tenant_id = p.tenant_id AND pbr.payment_id = p.id AND pbr.reviewed_at IS NOT NULL LIMIT 1) AS branch_reviewed_by
            ${filtered} ORDER BY p.\`date\` DESC, p.created_at DESC LIMIT ? OFFSET ?`, [...baseParams, ...params, limit, offset]),
     ]);
@@ -1468,6 +1472,7 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
         certId: p.certificate_request_id || null, branch: p.branch || null,
         // «راجعها الدقي»: the Dokki manager checked this desk payment against her receipts (moved here from the accounts' «مراجعة الدفعات» tab, 25 Nov 2026).
         branchReviewedBy: p.branch_reviewed_by || null,
+        kind: p.kind || 'other',
       })),
     };
     // tabs=1: how many payments each group holds under the other filters, the money (in pounds) of the group asked
@@ -1525,7 +1530,24 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
     // rounds=1: where this rep's round starts and ends and the filter presets (today … next month). weights=1: beside each payment how many bookings its client counts as,
     // and the bookings and the accepted money of the period asked for (lib/myRounds.js). A payment not accepted is neither a booking nor collected.
     const staffId = req.staffRecord?.id || null;
-    if (String(req.query.rounds || '') === '1') out.rounds = await roundPresets(pool, { tenantId: req.tenantId, staffId });
+    if (String(req.query.rounds || '') === '1' || String(req.query.closings || '') === '1') out.rounds = await roundPresets(pool, { tenantId: req.tenantId, staffId });
+    // closings=1: the closing of each round (a sales rep) or month (anyone else) — this one and the two before (10 Dec 2026, the owner: «لازم يبقي في تقفيله لكل روند او الشهر
+    // للتحصيل ... يحسب كل روند كام حجز وفلوس كام ... حجز جديد ولا تدوير ولا شهاده ولا قسط»): the accepted payments of each by kind, their money, and a rep's bookings.
+    if (String(req.query.closings || '') === '1') {
+      const sales = isSalesJob(req.staffRecord?.role);
+      const p = out.rounds.presets;
+      const ranges = sales ? [['current', p.round], ['prev', p.prevRound], ['prevPrev', p.prevPrevRound]] : [['current', p.month], ['prev', p.prevMonth], ['prevPrev', p.prevPrevMonth]];
+      const egp = paymentEgpSql('p');
+      out.closings = await Promise.all(ranges.map(async ([key, range]) => {
+        const [kinds] = await pool.query(
+          `SELECT ${kindSql('p')} AS kind, COUNT(*) AS n, COALESCE(SUM(${egp}), 0) AS egp ${base} AND ${GROUPS.paid} AND p.date >= ? AND p.date < ? GROUP BY 1`,
+          [...baseParams, cairoDayStartUtc(range.from), cairoDayStartUtc(addDaysToDateOnly(range.to, 1))]);
+        const byKind = Object.fromEntries(kinds.map(row => [row.kind, { n: Number(row.n) || 0, egp: Math.round((Number(row.egp) || 0) * 100) / 100 }]));
+        const totalEgp = Math.round(kinds.reduce((sum, row) => sum + (Number(row.egp) || 0), 0) * 100) / 100;
+        const bookings = sales && staffId ? (await bookingsInRange(pool, { tenantId: req.tenantId, staffId, from: range.from, to: range.to })).bookings : null;
+        return { key, from: range.from, to: range.to, unit: sales ? 'round' : 'month', byKind, totalEgp, payments: kinds.reduce((sum, row) => sum + (Number(row.n) || 0), 0), bookings };
+      }));
+    }
     if (String(req.query.weights || '') === '1') {
       const egp = paymentEgpSql('p');
       // Over every filter, the status's included (10 Dec 2026, the owner: «الفلاتر ... مش بتغير حاجة»): what the list holds, what of it was accepted, what waits.

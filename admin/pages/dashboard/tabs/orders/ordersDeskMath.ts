@@ -19,6 +19,8 @@ export interface OrdersFilters {
   staff: string;
   from: string;
   to: string;
+  /** What the payment is (lib/paymentKinds.ts): new booking, rotation, instalment, certificate, … — «all» or empty for every kind. */
+  kind?: string;
 }
 
 /** Two stored spellings of one rail are the same rail. */

@@ -21,8 +21,20 @@ import { weekdayLabel } from './ordersDeskMath';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
 import { correctsPayment } from '../../../../lib/paymentCorrectors';
 import { PaymentInquiryModal } from '../../../../components/PaymentInquiryModal';
+import { PaymentKindBadge } from '../../../../components/PaymentKindBadge';
+import { PAYMENT_KINDS } from '../../../../lib/paymentKinds';
+import { PaymentOwnerCell } from './PaymentOwnerCell';
 
 export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProps; actions: OrderActions; desk: OrdersDesk }) {
+  const { orderKindFilter = 'all', setOrderKindFilter } = props;
+  // The periods of the confirmed payments' bar (10 Dec 2026, the owner: «نفس فلاتر صفحه مدفوعاتي في نفس صف فلتر التاريخ»): the round days are the server's (lib/myRounds.js).
+  const [periodPresets, setPeriodPresets] = useState<Record<string, { from: string; to: string }> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    mysqlAdmin.adminGet<{ rounds?: { presets: Record<string, { from: string; to: string }> } }>('/staff/payments?rounds=1&limit=1')
+      .then(answer => { if (alive && answer.rounds) setPeriodPresets(answer.rounds.presets); }).catch(() => { /* the bar keeps its fixed days */ });
+    return () => { alive = false; };
+  }, []);
   const { isAdmin, canManageFinancial, notify, courses, bundles, orderSearch, setOrderSearch, setOrderStatusFilter, orderTypeFilter, setOrderTypeFilter, orderMethodFilter, setOrderMethodFilter, orderDateFrom, setOrderDateFrom, orderDateTo, setOrderDateTo, orderStaffFilter, setOrderStaffFilter, orderReviewTab, setOrderReviewTab, showAddTransfer, setShowAddTransfer, linkTransferModal, setLinkTransferModal, linkOrderModal, setLinkOrderModal, deleteOrder, reloadOrders, reloadSubscribers, exportFilteredOrdersCsv } = props;
   const { paymentBoxes, navigate, ledger, linkQuery, setLinkQuery, matchesQuery, approveMethod, setApproveMethod, canAcceptDirectly, canAccept, isDeskPayment, storedMethodOf, handleConfirmOrder, handleRejectOrder, confirmWithTransfer } = actions;
   // A recorded payment is voided or corrected by a manager through the payments
@@ -293,37 +305,49 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                         </select>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-2 items-center">
-                      {/* Quick presets */}
-                      {[
-                        { label: 'اليوم',   from: todayStr, to: todayStr },
-                        { label: 'هذا الأسبوع', from: cairoWeekStart(), to: todayStr },
-                        { label: 'هذا الشهر', from: `${thisMonthStr}-01`, to: todayStr },
-                      ].map(p => (
-                        <button key={p.label} onClick={() => { setOrderDateFrom(p.from); setOrderDateTo(p.to); }}
-                          className={`text-xs px-3 py-1.5 rounded-lg border transition font-medium ${orderDateFrom === p.from && orderDateTo === p.to ? 'bg-emerald-600 text-white border-emerald-600' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
-                          {p.label}
-                        </button>
-                      ))}
+                    {/* One row, small (10 Dec 2026, the owner: «ضيف فيها نفس فلاتر صفحه مدفوعاتي في نفس صف فلتر التاريخ وصغر حجمهم متاخدش اكتر من صف»): the periods of «مدفوعاتي»,
+                        the payment's kind, then the days. */}
+                    <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto" data-testid="desk-period-bar">
+                      {([
+                        ['today', 'اليوم'], ['yesterday', 'امبارح'], ['week', 'الأسبوع'], ['round', 'الروند'], ['prevRound', 'الروند السابق'], ['prevPrevRound', 'قبل السابق'],
+                        ['month', 'الشهر'], ['prevMonth', 'الشهر السابق'],
+                      ] as const).map(([key, label]) => {
+                        const range = periodPresets?.[key] || (key === 'today' ? { from: todayStr, to: todayStr } : key === 'week' ? { from: cairoWeekStart(), to: todayStr } : key === 'month' ? { from: `${thisMonthStr}-01`, to: todayStr } : null);
+                        if (!range) return null;
+                        const on = orderDateFrom === range.from && orderDateTo === range.to;
+                        return (
+                          <button key={key} type="button" onClick={() => { setOrderDateFrom(range.from); setOrderDateTo(range.to); }}
+                            className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-medium transition ${on ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+                            {label}
+                          </button>
+                        );
+                      })}
+                      {setOrderKindFilter && (
+                        <select value={orderKindFilter} onChange={e => setOrderKindFilter(e.target.value)} aria-label="نوع الدفعة" data-testid="desk-kind-filter"
+                          className="shrink-0 rounded-md border border-gray-200 bg-white px-1.5 py-1 text-[11px] focus:outline-none">
+                          <option value="all">كل الأنواع</option>
+                          {PAYMENT_KINDS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                        </select>
+                      )}
                       <input type="date" value={orderDateFrom} onChange={e => setOrderDateFrom(e.target.value)}
-                        className="border border-gray-200 rounded-xl px-2 py-1.5 text-xs bg-white focus:outline-none" title="من تاريخ" />
-                      <span className="text-gray-400 text-xs">—</span>
+                        className="shrink-0 rounded-md border border-gray-200 bg-white px-1.5 py-1 text-[11px] focus:outline-none" title="من تاريخ" />
+                      <span className="text-[11px] text-gray-400">—</span>
                       <input type="date" value={orderDateTo} onChange={e => setOrderDateTo(e.target.value)}
-                        className="border border-gray-200 rounded-xl px-2 py-1.5 text-xs bg-white focus:outline-none" title="إلى تاريخ" />
-                      {hasFilters && (
-                        <button onClick={clearFilters}
-                          className="text-xs text-red-500 border border-red-200 rounded-lg px-2.5 py-1.5 bg-red-50 hover:bg-red-100 font-medium">
+                        className="shrink-0 rounded-md border border-gray-200 bg-white px-1.5 py-1 text-[11px] focus:outline-none" title="إلى تاريخ" />
+                      {(hasFilters || orderKindFilter !== 'all') && (
+                        <button onClick={() => { clearFilters(); setOrderKindFilter?.('all'); }}
+                          className="shrink-0 whitespace-nowrap text-[11px] text-red-500 border border-red-200 rounded-md px-2 py-1 bg-red-50 hover:bg-red-100 font-medium">
                           ✕ مسح الفلاتر
                         </button>
                       )}
                       <div className="flex-1" />
                       {/* Summary */}
-                      <span className="text-xs text-gray-500 font-medium bg-gray-50 border border-gray-200 rounded-lg px-3 py-1.5">
+                      <span className="shrink-0 whitespace-nowrap text-[11px] text-gray-500 font-medium bg-gray-50 border border-gray-200 rounded-md px-2 py-1">
                         {desk.total.toLocaleString('ar-EG-u-nu-latn')} طلب · {tabTotal.toLocaleString('ar-EG-u-nu-latn')} ج
                       </span>
                       {/* Export — every row of the active review tab under the filters, fetched when it is clicked, matching the count shown above (PAY-12) */}
                       <button onClick={() => { void desk.fetchAll().then(exportFilteredOrdersCsv).catch(() => notify('error', 'تعذر تجهيز ملف التصدير')); }} disabled={desk.total === 0}
-                        className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg transition ${desk.total === 0 ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-gray-900 hover:bg-black text-white'}`}>
+                        className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-md transition ${desk.total === 0 ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-gray-900 hover:bg-black text-white'}`}>
                         <Download size={12} /> تصدير CSV
                       </button>
                     </div>
@@ -344,8 +368,8 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                           money is for, the full price and the discount under the amount, the date under who recorded it. */}
                       <table className="w-full table-fixed text-xs min-w-[1100px] border-collapse" data-no-stack data-cards="orders">
                         <colgroup>
-                          <col className="w-[6%]" /><col className="w-[13%]" /><col className="w-[15%]" /><col className="w-[13%]" /><col className="w-[13%]" />
-                          <col className="w-[8%]" /><col className="w-[10%]" /><col className="w-[7%]" /><col className="w-[15%]" />
+                          <col className="w-[6%]" /><col className="w-[12%]" /><col className="w-[14%]" /><col className="w-[12%]" /><col className="w-[12%]" />
+                          <col className="w-[8%]" /><col className="w-[9%]" /><col className="w-[7%]" /><col className="w-[12%]" /><col className="w-[8%]" />
                         </colgroup>
                         <thead>
                           <tr className="bg-gradient-to-l from-emerald-50 to-white text-gray-700 border-b border-gray-200">
@@ -356,6 +380,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                             <th className="px-2 py-3 font-bold text-center border-l border-gray-100">المبلغ والسعر</th>
                             <th className="px-2 py-3 font-bold text-center border-l border-gray-100">وسيلة الدفع</th>
                             <th className="px-2 py-3 font-bold text-center border-l border-gray-100">سجّلها وامتى</th>
+                            <th className="px-2 py-3 font-bold text-center border-l border-gray-100">تبع مين</th>
                             <th className="px-2 py-3 font-bold text-center border-l border-gray-100">الحالة</th>
                             <th className="px-2 py-3 font-bold text-center">إجراءات</th>
                           </tr>
@@ -407,8 +432,10 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                   <span className="text-[11px] font-semibold text-gray-800 line-clamp-2" title={forTitle}>{forTitle}</span>
                                   <div data-cell="kind" className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-gray-500">
                                     {typeBadge(row.type)}
-                                    <ClientAgeBadge isNew={row.clientIsNew} />
-                                    {row.isInstallment && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 font-bold text-blue-700 border border-blue-200">قسط</span>}
+                                    {row.kind ? <PaymentKindBadge kind={row.kind} /> : <>
+                                      <ClientAgeBadge isNew={row.clientIsNew} />
+                                      {row.isInstallment && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 font-bold text-blue-700 border border-blue-200">قسط</span>}
+                                    </>}
                                   </div>
                                   {shownNote && <div className="mt-0.5 text-[10px] text-gray-500 line-clamp-2" title={shownNote}>{shownNote}</div>}
                                 </td>
@@ -455,6 +482,11 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                                   <ExecutorLink staffId={row.staffId} name={row.staffName} reference={`الدفعة #${row.id.slice(-6)}`} notify={notify} />
                                   {row.branchReviewedBy && <span className="mt-0.5 block rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold text-teal-700" title={`راجعها ${row.branchReviewedBy}`}>✓ راجعها الدقي</span>}
                                   <div data-cell="date" className="mt-1 text-[10px] font-bold text-gray-800" dir="ltr">{fmtDate}</div>
+                                </td>
+                                <td data-cell="owner" data-cap="تبع مين" className="px-2 py-2.5 border-l border-gray-100 text-center align-top break-words">
+                                  <PaymentOwnerCell paymentId={row.paymentId || (row.source === 'crm' ? row.id : null)} day={cairoDay(row.createdAt) || cairoDateOnly()}
+                                    ownerId={row.ownerId} ownerName={row.ownerName} reassigned={row.ownerReassigned}
+                                    canChange={row.status === 'paid' && (isAdmin || canManageFinancial)} notify={notify} onChanged={() => desk.reload()} />
                                 </td>
                                 <td data-cell="status" data-cap="الحالة" className="px-2 py-2.5 border-l border-gray-100 text-center align-top">
                                   {isPending
@@ -528,7 +560,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                           })}
                           {tabRows.length === 0 && !(orderReviewTab === 'review' && clientRequests.count > 0) && (
                             <tr>
-                              <td colSpan={9} className="py-12 text-center text-gray-400">
+                              <td colSpan={10} className="py-12 text-center text-gray-400">
                                 <div className="flex flex-col items-center gap-2">
                                   <CreditCard size={28} className="text-gray-200" />
                                   <span className="text-sm">{desk.loading ? 'جاري التحميل…' : 'لا توجد طلبات في هذا التصنيف'}</span>

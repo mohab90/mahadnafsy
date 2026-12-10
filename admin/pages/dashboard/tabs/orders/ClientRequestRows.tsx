@@ -142,6 +142,7 @@ export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcce
           {row.requestedByName || '—'}
           <div className="mt-1 text-[10px] font-bold text-gray-800" dir="ltr">{cairoStamp(row.createdAt) || row.createdAt || '—'}</div>
         </td>
+        <td data-cell="owner" className="px-2 py-2.5 border-l border-gray-100 text-center text-[10px] text-gray-400 align-top">—</td>
         <td className="px-2 py-2.5 border-l border-gray-100 text-center align-top">
           <span className="text-[10px] bg-amber-100 text-amber-700 border border-amber-200 rounded-full px-2 py-0.5 font-bold">⏳ انتظار</span>
         </td>

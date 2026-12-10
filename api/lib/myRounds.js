@@ -17,7 +17,8 @@ const shiftMonth = (year, month, by) => { const index = year * 12 + (month - 1) 
 const weekdayOf = day => new Date(`${day}T00:00:00Z`).getUTCDay();
 
 /**
- * The filter presets of a rep: today, yesterday, the week (from Saturday), this round / the one before / the one after, this month / the one before / the one after.
+ * The filter presets of a rep: today, yesterday, the week (from Saturday), this round / the one before / the one before that / the one after, this month / the one
+ * before / the one before that / the one after.
  * A round is half a month when the plan says so (salesPeriod HALF_MONTH), else the month.
  * @returns {Promise<{ today, halfMonth, splitDay, current: {from,to,label}, presets: Record<string,{from,to}> }>}
  */
@@ -27,7 +28,7 @@ async function roundPresets(db, { tenantId, staffId = null, today = cairoToday()
   const [year, month] = today.split('-').map(Number);
   const rounds = [];
   let currentSplit = null;
-  for (const by of [-1, 0, 1]) {
+  for (const by of [-2, -1, 0, 1]) {
     const [yy, mm] = shiftMonth(year, month, by);
     const adjustments = await listAdjustments(db, { tenantId, year: yy, month: mm });
     const own = adjustments.find(item => item.kind === 'ROUND_SPLIT' && staffId && item.staffId === staffId);
@@ -53,8 +54,10 @@ async function roundPresets(db, { tenantId, staffId = null, today = cairoToday()
       week: { from: weekStart, to: today },
       round: rounds[at],
       prevRound: rounds[at - 1] || rounds[0],
+      // «الروند قبل السابقه» (10 Dec 2026, the owner).
+      prevPrevRound: rounds[at - 2] || rounds[0],
       nextRound: rounds[at + 1] || rounds[rounds.length - 1],
-      month: monthOf(0), prevMonth: monthOf(-1), nextMonth: monthOf(1),
+      month: monthOf(0), prevMonth: monthOf(-1), prevPrevMonth: monthOf(-2), nextMonth: monthOf(1),
     },
   };
 }

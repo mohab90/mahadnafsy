@@ -816,6 +816,11 @@ export interface OrderItem {
   isInstallment?: boolean;
   /** The client had paid for nothing before this row's day (GET /api/admin/orders/page); null when the row names no client. */
   clientIsNew?: boolean | null;
+  /** What the payment is (api/lib/paymentKinds.js) and whose it counts for — a sales rep or a collection officer, after any reassignment (10 Dec 2026). */
+  kind?: string;
+  ownerId?: string;
+  ownerName?: string;
+  ownerReassigned?: boolean;
   /** Another request of the same client, near the same amount and days, that this one may be a second copy of (api/lib/duplicateTransfers.js). */
   possibleDuplicateOf?: { id: string; amount: number; currency: string; status: string; at: string } | null;
   /** The viewer recorded this payment, so someone else confirms it (GET /api/admin/orders/page recorded_by_me; PAYMENT_SELF_APPROVAL). */
