@@ -664,7 +664,8 @@ ${cert}
 });
 
 // The institute's own certificate design (the picture the printable page is written on).
-router.get('/api/certificate-template.jpg', publicLimiter, (req, res) => {
+  // An hour, not a week (10 Dec 2026): the design was corrected («SUCCSSFUL» → «SUCCESSFUL») and a week-old copy kept the misspelling on screen.
+  res.setHeader('Cache-Control', 'public, max-age=3600');
   res.setHeader('Cache-Control', 'public, max-age=604800');
   res.type('image/jpeg').sendFile(path.join(__dirname, '../assets/certificate-template.jpg'), err => {
     if (err && !res.headersSent) res.status(404).end();
