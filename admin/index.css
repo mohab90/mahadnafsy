@@ -136,6 +136,12 @@ table.table-fixed td {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+/* The HR month sheet: a narrowed column wraps its words onto more lines inside itself instead of cutting them (10 Dec 2026, the owner: «جدول المرتبات الكلام متداخل في
+   الاعمدة ياريت تخلي كل كلام علي اد عمود»). Other fixed tables keep one line per cell. */
+table.table-fixed.wrap-cells th,
+table.table-fixed.wrap-cells td {
+  white-space: normal;
+}
 
 
 /* A row that scrolls sideways instead of wrapping onto more lines (filter bars) — without a visible scrollbar. */

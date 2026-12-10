@@ -361,3 +361,15 @@ test('the late-bookings list shows the first payments of the month before and af
   await revoke(made.id);
   assert.equal((await app.call('GET', '/api/admin/hr/late-bookings?month=2026-09', { session: who.nobody })).status, 403);
 });
+
+// 10 Dec 2026, the owner: «لو في دفعه او حجز عاوزين نغيه من سيلز الي سيلز اخر او تحصيل ... اتاكد ان حازم والادارة عندهم الصلاحيه دي» — a MANAGER account (Hazem's
+// job) without manage_financial gives a booking to another rep and takes it back.
+test('the administration\'s manager account gives a booking to another rep without the finance key', { skip }, async () => {
+  const { signInStaff } = require('./support/http');
+  const manager = await signInStaff(pool, app, { tenantId: T, id: 'rnd-manager', role: 'MANAGER', permissions: ['view_hr'] });
+  const body = { month: '2026-09', kind: 'REASSIGN_BOOKING', paymentId: ids.b1, toStaffId: 'rep-a', reason: 'الحجز ده بتاع رامي' };
+  const made = await app.call('POST', '/api/admin/hr/bonus-adjustments', { session: manager, body });
+  assert.equal(made.status, 200, made.text);
+  assert.equal((await app.call('POST', `/api/admin/hr/bonus-adjustments/${made.body.adjustment.id}/revoke`, { session: manager, body: { reason: 'رجعنا' } })).status, 200);
+  assert.equal((await app.call('POST', '/api/admin/hr/bonus-adjustments', { session: who.hr, body })).status, 403, 'HR alone is still refused');
+});

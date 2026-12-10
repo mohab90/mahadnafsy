@@ -335,7 +335,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
           <section className="space-y-2">
             <h3 className="text-sm font-extrabold text-gray-800">نظام المكافآت</h3>
             <React.Suspense fallback={<div className="p-6 text-center text-sm text-gray-400">جاري التحميل…</div>}>
-              <HrBonusPlanPanel notify={notify} canEditPlan={canManageFinance} />
+              <HrBonusPlanPanel notify={notify} canEditPlan={canManageFinance || ['admin', 'manager'].includes(String(currentStaff?.role || '').toLowerCase())} />
             </React.Suspense>
           </section>
           <section className="space-y-2">

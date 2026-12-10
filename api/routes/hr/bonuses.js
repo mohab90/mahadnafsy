@@ -1,4 +1,5 @@
 'use strict';
+
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
 /**
  * «نظام المكافآت» (8 Nov 2026): the plan's rules (lib/bonusPlan.js, kept in tenant_settings 'bonus_plan'), what each course counts as for the reps, and a
@@ -10,6 +11,7 @@ const { hrError } = require('./_shared');
 const logger = require('../../lib/logger').child({ module: 'hr-bonuses' });
 const { pool } = require('../../lib/db');
 const { requireAuth, requireAdminOrStaff, requirePermission, requirePermissionOrSelf } = require('../../middleware/auth');
+const { administrationOr } = require('../../lib/administration');
 const { getTenantSetting, setTenantSetting } = require('../../lib/tenantSettings');
 const { normalizePlan, bookingWeight } = require('../../lib/bonusPlan');
 const { normalizeCommissionSettings } = require('../../lib/payrollCommission');
@@ -28,7 +30,9 @@ const { cairoYearMonth, dateOnlyInTimeZone } = require('../../lib/dates');
 // The bonus plan, the commissions and the bonuses are pay: the administration's and the HR manager's (lib/branchHr.js HR_PAY_PERMISSION).
 const view = [requireAuth, requireAdminOrStaff, requirePermission('manage_hr')];
 const manage = [requireAuth, requireAdminOrStaff, requirePermission('manage_hr')];
-const managePay = [requireAuth, requireAdminOrStaff, requirePermission('manage_financial')];
+// The administration (the owner, the ADMIN and MANAGER accounts: Hazem) or whoever holds manage_financial (10 Dec 2026, the owner: «لو في دفعه او حجز عاوزين نغيه من سيلز
+// الي سيلز اخر او تحصيل وينحسب لتارجيت شخص تاني اتاكد ان حازم والادارة عندهم الصلاحيه دي»).
+const managePay = [requireAuth, requireAdminOrStaff, administrationOr('manage_financial')];
 
 /** «YYYY-MM» → { year, month }, or a 400. */
 function monthOf(value) {

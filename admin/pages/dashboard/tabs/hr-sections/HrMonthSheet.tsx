@@ -231,7 +231,7 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
         // 9 Nov 2026, «سكرول علي الشمال ولكن عمود اسم الموظف يكون ثابت»: the name stays put while the rest scrolls and the header stays at the top. The money reads
         // in the order it adds up (10 Nov 2026): the net basic salary, the bonuses, the month's total pay, then what was typed by hand.
         <div className="max-h-[72vh] overflow-auto rounded-xl border border-gray-200">
-          <table ref={tableRef} className="w-full min-w-[1500px] border-separate border-spacing-0 text-sm">
+          <table ref={tableRef} className="wrap-cells w-full min-w-[1500px] border-separate border-spacing-0 text-sm">
             <thead className="text-right text-xs font-bold text-gray-500">
               <tr>
                 <th className={`${STICKY_HEAD} right-0 z-30 min-w-[210px] border-l border-gray-200`}>الموظف</th>
