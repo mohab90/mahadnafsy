@@ -23,7 +23,7 @@ import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type AttendanceRow = {
-  id: string; name: string; department_name?: string | null; biometric_user_no?: string | null; base_salary?: number | null; salary_source?: 'salary_structure' | 'staff_file' | null; file_base_salary?: number | null;
+  id: string; name: string; department_name?: string | null; biometric_user_no?: string | null; attendance_exempt?: number | boolean | null; base_salary?: number | null; salary_source?: 'salary_structure' | 'staff_file' | null; file_base_salary?: number | null;
   present_days?: number; absent_days?: number; late_days?: number; total_late_minutes?: number;
   leave_days?: number; deduction_days?: number | string; overtime_days?: number | string; flagged_days?: number; free_days_used?: number; free_days_allowed?: number;
   excused_days?: number; absence_charged_days?: number | string; paid_days?: number; left_on?: string | null; hired_on?: string | null; leave_balance?: { entitlement: number; used: number; remaining: number };
@@ -283,7 +283,7 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
                               {canManageFinance && <button type="button" onClick={() => setPaying({ id: row.id, name: row.name })} className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"><Banknote size={11} /> صرف</button>}
                             </div>
                             {row.file_base_salary != null && <p className="text-[10px] font-bold text-amber-700" title="الراتب المكتوب في ملف الموظف غير الراتب المعتمد في هيكل المرتب — المسير بيدفع المعتمد. اعتمد هيكل جديد لو الراتب اتغيّر.">ملف الموظف: {fmtMoney(row.file_base_salary)} · المعتمد: {fmtMoney(num(row.base_salary))}</p>}
-                            <p className="text-[11px] text-gray-400">{row.biometric_user_no ? `بصمة #${row.biometric_user_no}` : 'بدون رقم بصمة'}</p>
+                            <p className="text-[11px] text-gray-400">{Number(row.attendance_exempt) ? 'معفى من البصمة' : row.biometric_user_no ? `بصمة #${row.biometric_user_no}` : 'بدون رقم بصمة'}</p>
                           </td>
                           {/* 8 Dec 2026, the owner: «جنب اسم الموظف المفروض يظهر الراتب الأساسي قبل الخصم، وبعدها صافي الأساسي». */}
                           <td className={`${CELL} tabular-nums font-bold text-gray-700`}>{row.base_salary ? fmtMoney(num(row.base_salary)) : <span className="text-xs font-bold text-red-600">فاضي</span>}</td>

@@ -200,13 +200,15 @@ const TARGET_TYPES = new Set(['clients', 'bookings', 'egp']);
 router.get('/api/admin/hr/staff-basics', ...pay, async (req, res) => {
   try {
     const [rows] = await pool.query(
-      `SELECT id, name, role, branch_id, base_salary, biometric_user_no, monthly_target, monthly_target_type, monthly_bonus, free_days_per_month,
+      `SELECT id, name, role, branch_id, base_salary, biometric_user_no, attendance_exempt, monthly_target, monthly_target_type, monthly_bonus, free_days_per_month,
             bonus_scheme, booking_first_target, collection_levels_json
          FROM staff WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL ORDER BY name`, [req.tenantId]);
     res.json(rows.map(r => ({
       id: r.id, name: r.name, role: r.role, branchId: r.branch_id,
       baseSalary: r.base_salary == null ? null : Number(r.base_salary),
       biometricNo: r.biometric_user_no || '',
+      // Does not punch in (migration 484): no absence or lateness is charged.
+      attendanceExempt: Boolean(Number(r.attendance_exempt)),
       targetType: TARGET_TYPES.has(r.monthly_target_type) ? r.monthly_target_type : null,
       targetValue: r.monthly_target == null ? null : Number(r.monthly_target),
       targetBonus: r.monthly_bonus == null ? null : Number(r.monthly_bonus),
@@ -238,6 +240,7 @@ router.put('/api/admin/hr/staff-basics', ...manage, async (req, res) => {
       if (bio && !/^[A-Za-z0-9_-]{1,32}$/.test(bio)) return res.status(400).json({ error: `رقم البصمة «${bio}» مش صالح` });
       fields.biometric_user_no = bio || null;
     }
+    if (row.attendanceExempt !== undefined) fields.attendance_exempt = row.attendanceExempt ? 1 : 0;
     if (row.targetType !== undefined) {
       const type = row.targetType ? String(row.targetType) : null;
       if (type && !TARGET_TYPES.has(type)) return res.status(400).json({ error: 'نوع التارجت لازم يكون عملاء أو حجوزات أو فلوس' });

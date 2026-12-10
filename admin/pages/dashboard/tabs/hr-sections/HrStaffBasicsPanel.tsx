@@ -17,9 +17,11 @@ type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
 type Row = {
   id: string; name: string; role: string;
   baseSalary: number | null; biometricNo: string;
+  /** Does not punch in: no absence or lateness is charged (migration 484). */
+  attendanceExempt?: boolean;
   bonusScheme: string; bookingFirstTarget: number | null; collectionLevels: BonusLevel[];
 };
-type Draft = Partial<Pick<Row, 'baseSalary' | 'biometricNo'>> & { scheme?: SchemeDraft };
+type Draft = Partial<Pick<Row, 'baseSalary' | 'biometricNo' | 'attendanceExempt'>> & { scheme?: SchemeDraft };
 
 export default function HrStaffBasicsPanel({ notify, canEditSalary }: { notify: Notify; canEditSalary: boolean }) {
   const [rows, setRows] = useState<Row[]>([]);
@@ -37,7 +39,7 @@ export default function HrStaffBasicsPanel({ notify, canEditSalary }: { notify: 
   }, [notify]);
   useEffect(() => { void load(); }, [load]);
 
-  const value = <K extends 'baseSalary' | 'biometricNo'>(row: Row, key: K): Row[K] => (key in (drafts[row.id] || {}) ? drafts[row.id][key] : row[key]) as Row[K];
+  const value = <K extends 'baseSalary' | 'biometricNo' | 'attendanceExempt'>(row: Row, key: K): Row[K] => (key in (drafts[row.id] || {}) ? drafts[row.id][key] : row[key]) as Row[K];
   const schemeOf = (row: Row): SchemeDraft => drafts[row.id]?.scheme || schemeDraftOf(row);
   const change = (id: string, patch: Draft) => setDrafts(current => ({ ...current, [id]: { ...current[id], ...patch } }));
   const changeScheme = (row: Row, patch: Partial<SchemeDraft>) => change(row.id, { scheme: { ...schemeOf(row), ...patch } });
@@ -48,7 +50,7 @@ export default function HrStaffBasicsPanel({ notify, canEditSalary }: { notify: 
     const q = search.trim();
     return q ? rows.filter(r => r.name.includes(q) || r.biometricNo.includes(q)) : rows;
   }, [rows, search]);
-  const missing = rows.filter(r => !r.biometricNo).length;
+  const missing = rows.filter(r => !r.biometricNo && !r.attendanceExempt).length;
   const noSalary = rows.filter(r => !(Number(r.baseSalary) > 0)).length;
 
   const save = async () => {
@@ -106,7 +108,14 @@ export default function HrStaffBasicsPanel({ notify, canEditSalary }: { notify: 
                     <div className="font-bold text-gray-800">{row.name}</div>
                     <div className="text-[11px] text-gray-400">{roleLabel(row.role)}</div>
                   </td>
-                  <td className="px-3 py-2 align-top"><input dir="ltr" className={cell} value={value(row, 'biometricNo') ?? ''} onChange={e => change(row.id, { biometricNo: e.target.value.trim() })} placeholder="مثلاً 7" /></td>
+                  <td className="px-3 py-2 align-top">
+                    <input dir="ltr" className={cell} disabled={Boolean(value(row, 'attendanceExempt'))} value={value(row, 'biometricNo') ?? ''} onChange={e => change(row.id, { biometricNo: e.target.value.trim() })} placeholder="مثلاً 7" />
+                    {/* Does not punch in: the fingerprint sheet passes them by and the payroll charges no absence or lateness (10 Dec 2026). */}
+                    <label className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-gray-600">
+                      <input type="checkbox" disabled={!canEditSalary} checked={Boolean(value(row, 'attendanceExempt'))} onChange={e => change(row.id, { attendanceExempt: e.target.checked })} />
+                      بدون بصمة (مفيش خصم غياب أو تأخير)
+                    </label>
+                  </td>
                   <td className="px-3 py-2 align-top"><input type="number" min={0} className={cell} disabled={!canEditSalary} value={value(row, 'baseSalary') ?? ''} onChange={e => change(row.id, { baseSalary: num(e.target.value) })} /></td>
                   <td className="px-3 py-2 align-top"><SchemeSelect value={scheme} disabled={!canEditSalary} onChange={patch => changeScheme(row, patch)} /></td>
                   <td className="px-3 py-2 align-top">

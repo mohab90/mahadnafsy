@@ -5490,6 +5490,7 @@ CREATE TABLE `staff` (
   `termination_date` date DEFAULT NULL,
   `data_scope` varchar(64) DEFAULT NULL,
   `biometric_user_no` varchar(32) DEFAULT NULL,
+  `attendance_exempt` tinyint(1) NOT NULL DEFAULT 0,
   `user_id` varchar(100) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_staff_tenant_id` (`tenant_id`,`id`),

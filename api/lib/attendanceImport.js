@@ -36,7 +36,9 @@ async function importAttendanceMonth(db, { tenantId, month, punches, actorId = n
 
   const [staff] = await db.query(
     `SELECT id, name, biometric_user_no, free_days_per_month, COALESCE(hire_date, joined_at) AS hired
-       FROM staff WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL`, [tenantId]);
+       FROM staff WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL
+        -- One who does not punch in (migration 484) is not on the device: no day of theirs is judged from it, so none is an absence.
+        AND attendance_exempt=0`, [tenantId]);
   const byBio = new Map(staff.filter(s => s.biometric_user_no).map(s => [String(s.biometric_user_no).trim(), s]));
   const byName = new Map();
   for (const s of staff) {

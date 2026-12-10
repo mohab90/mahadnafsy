@@ -276,6 +276,8 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
         -- Days before the hire date or after the last working day are not absences or lateness (11 Nov 2026).
         AND (st.hire_date IS NULL OR a.date >= st.hire_date)
         AND (st.termination_date IS NULL OR (st.is_active=1 AND st.termination_date < ?) OR a.date <= st.termination_date)
+        -- One who does not punch in (migration 484) is charged no absence or lateness: the whole month is paid.
+        AND st.attendance_exempt=0
       GROUP BY a.staff_id
     `, [tenantId, empIds, monthStart, nextMonthStart, monthStart]) : [[]];
     const attMap = Object.fromEntries(attBatch.map(r => [r.staff_id, r]));
@@ -1143,7 +1145,7 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
         COUNT(CASE WHEN a.permit_used='free_day' THEN 1 END) AS free_days_used,
         COUNT(CASE WHEN a.permit_used='leave_balance' THEN 1 END) AS balance_days_used,
         s.biometric_user_no, s.base_salary AS file_base_salary, MAX(ss.base_salary) AS structure_base_salary, s.free_days_per_month, s.bonus_scheme, COALESCE(s.hire_date, s.joined_at) AS hired,
-        s.hire_date AS hire_date_raw, s.termination_date, s.is_active,
+        s.hire_date AS hire_date_raw, s.termination_date, s.is_active, s.attendance_exempt,
         COUNT(a.id) AS total_records
       FROM staff s
       LEFT JOIN hr_departments d ON d.id=s.department_id AND d.tenant_id=s.tenant_id
@@ -1153,6 +1155,8 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
         -- Days outside his employment are not read (the payroll run reads the same days).
         AND (s.hire_date IS NULL OR a.date >= s.hire_date)
         AND (s.termination_date IS NULL OR (s.is_active=1 AND s.termination_date < ?) OR a.date <= s.termination_date)
+        -- One who does not punch in (migration 484) shows no absence, as the run charges none.
+        AND s.attendance_exempt=0
       WHERE s.tenant_id=? AND s.deleted_at IS NULL AND (s.is_active=1 OR (s.termination_date >= ? AND s.termination_date < ? + INTERVAL 1 MONTH))${reach.sql}
       GROUP BY s.id ORDER BY s.name
     `, [...structureParams(y, m), `${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, `${y}-${String(m).padStart(2, '0')}-01`, req.tenantId,
