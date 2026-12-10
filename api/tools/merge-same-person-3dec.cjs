@@ -149,7 +149,7 @@ async function planLeads(db, tenantId) {
   return plans;
 }
 
-module.exports = { sameName, proof, planSameName, planLeads, latinWords, arabicWords };
+module.exports = { TEST_NAME, sameName, proof, planSameName, planLeads, latinWords, arabicWords };
 
 if (require.main === module) {
   const TENANT = process.env.DEFAULT_TENANT_ID || 'tenant-default';

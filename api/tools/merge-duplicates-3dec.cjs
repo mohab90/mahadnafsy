@@ -70,11 +70,11 @@ async function duplicateGroups(db, tenantId) {
   return [...byKey.values()].map(group => ({ ...group, ids: [...group.ids] }));
 }
 
-/** The tables that hold a client by id, with their primary key and whether they carry tenant_id. */
+/** The tables that hold a client by id, with their primary key and whether they carry tenant_id (an inbox conversation names its client in linked_subscriber_id). */
 async function clientTables(db) {
   const [columns] = await db.query(
     `SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS
-      WHERE TABLE_SCHEMA = DATABASE() AND ((COLUMN_NAME = 'subscriber_id' AND TABLE_NAME <> 'subscribers') OR (TABLE_NAME = 'crm_commissions' AND COLUMN_NAME = 'client_id'))`);
+      WHERE TABLE_SCHEMA = DATABASE() AND ((COLUMN_NAME IN ('subscriber_id', 'linked_subscriber_id') AND TABLE_NAME <> 'subscribers') OR (TABLE_NAME = 'crm_commissions' AND COLUMN_NAME = 'client_id'))`);
   const [keys] = await db.query(
     `SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'PRIMARY' ORDER BY ORDINAL_POSITION`);
   const [tenants] = await db.query(`SELECT TABLE_NAME AS t FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'tenant_id'`);
@@ -214,7 +214,13 @@ async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor, rea
   const last9 = number => String(number || '').replace(/\D/g, '').slice(-9);
   const keptNumbers = new Set([keep.phone, keep.phone2].filter(Boolean).map(last9));
   const second = closed ? null : [gone.phone, gone.phone2].filter(Boolean).map(String).find(number => !keptNumbers.has(last9(number)) && realNumber(number));
-  if (!keep.phone2 && second) set.phone2 = second;
+  // A kept file with no number at all takes the other's as its first (the second sat filled under an empty first: 10 Dec 2026, files imported twice, once without the number).
+  if (second && !keep.phone) set.phone = second;
+  else if (!keep.phone2 && second) set.phone2 = second;
+  // The other file's notes are added under the kept file's own, once.
+  if (!closed && String(gone.notes || '').trim() && !String(keep.notes || '').includes(String(gone.notes).trim())) {
+    set.notes = [keep.notes, gone.notes].map(note => String(note || '').trim()).filter(Boolean).join('\n---\n');
+  }
   // The merged file gives up its number: it lives on in the kept file, and holding it blocked the one phone format.
   await conn.query('UPDATE subscribers SET phone = NULL WHERE tenant_id = ? AND id = ?', [tenantId, mergeId]);
   if (Object.keys(set).length) {
@@ -243,8 +249,8 @@ async function undoClient(conn, tenantId, entry) {
     await conn.query('UPDATE subscribers SET client_code = NULL, email = NULL, firebase_uid = NULL, lead_id = NULL WHERE tenant_id = ? AND id = ?', [tenantId, row.id]);
   }
   for (const row of [entry.gone, entry.keep]) {
-    await conn.query('UPDATE subscribers SET client_code = ?, email = ?, firebase_uid = ?, lead_id = ?, phone = ?, phone2 = ?, deleted_at = ?, merged_into_id = ? WHERE tenant_id = ? AND id = ?',
-      [row.client_code, row.email, row.firebase_uid, row.lead_id, row.phone, row.phone2, row.deleted_at ? new Date(row.deleted_at) : null, row.merged_into_id || null, tenantId, row.id]);
+    await conn.query('UPDATE subscribers SET client_code = ?, email = ?, firebase_uid = ?, lead_id = ?, phone = ?, phone2 = ?, notes = ?, deleted_at = ?, merged_into_id = ? WHERE tenant_id = ? AND id = ?',
+      [row.client_code, row.email, row.firebase_uid, row.lead_id, row.phone, row.phone2, row.notes ?? null, row.deleted_at ? new Date(row.deleted_at) : null, row.merged_into_id || null, tenantId, row.id]);
   }
 }
 
