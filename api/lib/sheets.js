@@ -138,10 +138,16 @@ async function readSheetTab(sheet, gid, fetchCsv = fetchCsvFollowRedirects) {
   // the sheet also has «ad_id».
   const exact = name => headers.indexOf(name);
   const metaSheet = exact('ad_id') !== -1;
+  // Where the sheet's account may not read an ad, Meta writes its refusal in the name cells («You don't have enough permission… facebook.com/business/help/…», in
+  // the reader's language): 41 rows on 10 Dec 2026. That is no campaign; the lead keeps none rather than the refusal as its campaign's name.
+  const named = (row, heading) => {
+    const value = cell(row, exact(heading));
+    return /facebook\.com\/business\/help\//i.test(value) ? '' : value;
+  };
   const adOf = row => ({
-    campaign: cell(row, exact('campaign_name')).slice(0, 200) || null,
-    adset: cell(row, exact('adset_name')).slice(0, 200) || null,
-    adName: cell(row, exact('ad_name')).slice(0, 200) || null,
+    campaign: named(row, 'campaign_name').slice(0, 200) || null,
+    adset: named(row, 'adset_name').slice(0, 200) || null,
+    adName: named(row, 'ad_name').slice(0, 200) || null,
     platform: cell(row, exact('platform')).slice(0, 200) || null,
     formId: cell(row, exact('form_id')).slice(0, 255) || null,
     formName: cell(row, exact('form_name')).slice(0, 255) || null,
