@@ -13,7 +13,7 @@ const payments = require('../routes/subscriber-payments');
 
 const tagamoaDesk = { id: 'st-rt', role: 'RECEPTION_TAGAMOA', permissions_json: JSON.stringify(['manage_payments', 'view_leads']) };
 const salesRep = { id: 'st-s', role: 'SALES', permissions_json: JSON.stringify(['manage_payments', 'view_leads']) };
-const last = () => h.calls[h.calls.length - 1];
+const last = () => h.calls.find(call => call.sql.includes('FROM payments')) || h.calls[h.calls.length - 1];
 const lastFrom = table => [...h.calls].reverse().find(call => call.sql.includes(`FROM ${table}`));
 
 test('the Tagamoa desk asking for Dokki rounds to book into gets Tagamoa rounds', async () => {

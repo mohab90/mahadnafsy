@@ -13,7 +13,7 @@ const router  = express.Router();
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
 const { queuePaymentReceipt } = require('../lib/paymentReceipt');
-const { assertRegisteredBox, listedName } = require('../lib/boxCatalog');
+const { assertRegisteredBox, listedName, loadBoxCatalog, offeredBoxes } = require('../lib/boxCatalog');
 const { sanitize } = require('../lib/helpers');
 const { createNotification } = require('../lib/notification');
 const { notifyPaymentOutcome } = require('../lib/paymentNotices');
@@ -122,15 +122,17 @@ router.get('/api/admin/payment-boxes', requireAuth, requireAdminOrStaff, require
     // A branch's own desk is offered the boxes its branch has collected into, not every other place's box names (25 Nov 2026, logic sweep: the
     // Tagamoa desk was listed «خزنة الدقي» and «فيزا الدقي»).
     const bound = boundBranch(req);
-    const [rows] = await pool.query(
-      `SELECT payment_method AS box, COUNT(*) AS payments, SUM(${paymentEgpSql('payments')}) AS egp
+    // One name per box (report 32a4b5df, H-03): «فودفوان كاس 1010» typed beside «فودافون كاش 1010» is one box the owner already merged, and the list read the raw
+    // typed names, so the dialog offered the misspelling as a box of its own. The names are read through the boxes' own catalogue (lib/boxCatalog.js offeredBoxes).
+    const [found] = await pool.query(
+      `SELECT payment_method AS box, currency, COUNT(*) AS payments, SUM(${paymentEgpSql('payments')}) AS egp
          FROM payments
         WHERE tenant_id = ? AND status = 'paid'
           AND payment_method IS NOT NULL AND TRIM(payment_method) <> '' AND deleted_at IS NULL${bound ? ' AND branch_id = ?' : ''}
-        GROUP BY payment_method
-        ORDER BY egp DESC`,
+        GROUP BY payment_method, currency`,
       bound ? [req.tenantId, branchIdForBranch(bound)] : [req.tenantId],
     );
+    const rows = offeredBoxes(found, await loadBoxCatalog(pool, req.tenantId).catch(() => null));
     // The dropdown needs the names, in order of money. What each box holds is the accounts' figure: sales and reception record payments and have no
     // «view_financial», so for them the totals are left out (25 Nov 2026, comparison report S7).
     const mayReadTotals = req.isSuperAdmin || hasPermission(req.staffRecord, 'view_financial');

@@ -185,4 +185,21 @@ async function listedName(db, tenantId, method, currency) {
   return listedNameOf(method, currency, await loadBoxCatalog(db, tenantId));
 }
 
-module.exports = { assertRegisteredBox, isRegisteredBox, listedName, listedNameOf, PAYMOB, isPaymobMethod, CATCH_ALL, boxOf, buildCatalog, currencyOfName, keyOf, loadBoxCatalog };
+/**
+ * The box names the payment dialog offers (GET /api/admin/payment-boxes): the rows grouped by typed name and currency, folded to the name the institute's list spells
+ * (listedNameOf) so a misspelling of a listed box is not a box of its own, summed per name and ordered by money. Text that reads as no listed box keeps what was typed.
+ * @param {{ box: string, currency?: string, payments: number|string, egp: number|string }[]} rows
+ */
+function offeredBoxes(rows, catalog) {
+  const byName = new Map();
+  for (const row of rows || []) {
+    const name = listedNameOf(row.box, row.currency, catalog) || collapse(row.box);
+    const entry = byName.get(name) || { box: name, payments: 0, egp: 0 };
+    entry.payments += Number(row.payments) || 0;
+    entry.egp += Number(row.egp) || 0;
+    byName.set(name, entry);
+  }
+  return [...byName.values()].sort((a, b) => b.egp - a.egp);
+}
+
+module.exports = { offeredBoxes, assertRegisteredBox, isRegisteredBox, listedName, listedNameOf, PAYMOB, isPaymobMethod, CATCH_ALL, boxOf, buildCatalog, currencyOfName, keyOf, loadBoxCatalog };

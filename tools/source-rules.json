@@ -28239,7 +28239,7 @@
    {
     "file": "api/routes/subscriber-payments.js",
     "must": {
-     "source": "GROUP BY payment_method\\s*\\n\\s*ORDER BY egp DESC",
+     "source": "GROUP BY payment_method, currency[\\s\\S]*offeredBoxes\\(found",
      "flags": ""
     }
    },
