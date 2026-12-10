@@ -22,10 +22,13 @@ export function canPreviewAccounts(isAdmin: boolean, me: { id?: string; role?: s
   return isAdmin && me?.id !== target && (!me || String(me.role || '').toLowerCase() === 'admin');
 }
 
-/** The link that opens the preview of one employee in a new tab. */
+/**
+ * The link that opens the preview of one employee in a new tab: at /dashboard, where the employee's own landing screen opens (useStaffRoleRedirects).
+ * It was the owner's own address plus «#/dashboard», a hash this router (BrowserRouter) never reads: opened from «الموارد البشرية» the preview landed on
+ * /dashboard/hr, a screen the employee may not open, and the first thing it showed was «غير مصرح بالوصول» (10 Dec 2026, the owner).
+ */
 export function previewUrl(staff: Preview): string {
-  const { origin, pathname } = window.location;
-  return `${origin}${pathname}?preview=${encodeURIComponent(staff.id)}&pname=${encodeURIComponent(staff.name)}#/dashboard`;
+  return `${window.location.origin}/dashboard?preview=${encodeURIComponent(staff.id)}&pname=${encodeURIComponent(staff.name)}`;
 }
 
 /** Read the preview out of the address (before anything strips the query) and keep it for the tab. */
@@ -42,7 +45,7 @@ export function capturePreviewFromUrl(): void {
 export function leavePreview(): void {
   try { sessionStorage.removeItem(KEY); } catch { /* nothing to remove */ }
   if (window.opener) window.close();
-  else window.location.replace(`${window.location.origin}${window.location.pathname}#/dashboard`);
+  else window.location.replace(`${window.location.origin}/dashboard`);
 }
 
 /** Every /api request of this tab says whose account it is reading as. */

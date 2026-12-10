@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { StaffMember } from '../../../types';
 import type { TabKey } from '../navigation';
+import { useAccess } from '../../../hooks/useAccess';
+import { landingTabFor } from '../shell/landingTab';
 
 type UseStaffRoleRedirectsArgs = {
   isAdmin: boolean;
@@ -16,26 +18,14 @@ export function useStaffRoleRedirects({
   setActiveTabState,
 }: UseStaffRoleRedirectsArgs) {
   const role = currentStaff?.role;
+  // Read through a ref: the permissions refreshing must not send the employee back to the landing screen mid-work (the effect is keyed on who, not on what they hold).
+  const { canOpenTab } = useAccess();
+  const canOpen = useRef(canOpenTab);
+  canOpen.current = canOpenTab;
 
   useEffect(() => {
     if (isAdmin || !currentStaff || urlTab) return;
-    if (role === 'reception_daqqi' || role === 'daqqi_manager') {
-      setActiveTabState('daqqi_schedule');
-      return;
-    }
-    if (role === 'reception_tagamoa' || role === 'tagamoa_manager') {
-      setActiveTabState('tagamoa_schedule');
-      return;
-    }
-    if (role === 'online_manager') {
-      setActiveTabState('online_clients');
-      return;
-    }
-    if (role === 'sales_collection_manager') {
-      setActiveTabState('leads');
-      return;
-    }
-    setActiveTabState('staff_home');
+    setActiveTabState(landingTabFor(role, tab => canOpen.current(tab)));
     // Keyed on currentStaff?.id, not the whole object. This picks the landing
     // tab for whoever is signed in; depending on the object would re-run it on
     // every SiteData refresh and yank staff back to their default tab mid-work.
