@@ -4,7 +4,8 @@
 // the one the duplicate tools use. The administration's, like the leads' merge (routes/admin/leads/dedup.js): it closes a file.
 //
 //   GET  /api/admin/clients/merge/preview?keepId=&mergeId=  — the two files side by side, what the kept one becomes, what refuses the merge. Writes nothing.
-//   POST /api/admin/clients/merge  { keepId, mergeId, reason?, confirmBranches? }  — merges in one transaction; answers the undo record's id.
+//   POST /api/admin/clients/merge  { keepId, mergeId, reason?, confirmBranches?, keepLogin? }  — merges in one transaction; answers the undo record's id.
+//        keepLogin: when both files have a site login, the one that stays (users.id, one of the preview's logins.options); the other is closed.
 //   POST /api/admin/clients/merge/:id/undo  — «تراجع».
 
 const express = require('express');
@@ -43,6 +44,7 @@ router.post('/api/admin/clients/merge', ...gate, async (req, res) => {
     const result = await mergeClientFiles(pool, {
       tenantId: req.tenantId, keepId: String(body.keepId || ''), mergeId: String(body.mergeId || ''),
       actor: await whoIs(req), reason: body.reason, confirmBranches: body.confirmBranches === true,
+      keepLogin: body.keepLogin ? String(body.keepLogin) : '',
     });
     logger.info(`[client-merge] ${body.mergeId} → ${body.keepId} undo=${result.id} tenant=${req.tenantId}`);
     res.json({ ok: true, ...result });

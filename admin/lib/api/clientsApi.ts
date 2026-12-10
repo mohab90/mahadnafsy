@@ -103,7 +103,7 @@ export const clientsApi = {
   /** «دمج» in «قاعدة العملاء» (10 Dec 2026): the two files side by side, the merge, and «تراجع» (api/routes/misc/clientMerge.js). */
   previewClientMerge: (keepId: string, mergeId: string) =>
     apiFetch<ClientMergePreview>(`/admin/clients/merge/preview?keepId=${encodeURIComponent(keepId)}&mergeId=${encodeURIComponent(mergeId)}`, {}, A),
-  mergeClients: (body: { keepId: string; mergeId: string; reason?: string; confirmBranches?: boolean }) =>
+  mergeClients: (body: { keepId: string; mergeId: string; reason?: string; confirmBranches?: boolean; keepLogin?: string }) =>
     apiFetch<{ ok: boolean; id: string; moved: number; keep: ClientMergeFile }>('/admin/clients/merge', { method: 'POST', body: JSON.stringify(body) }, A),
   undoClientMerge: (id: string) =>
     apiFetch<{ ok: boolean; keepId: string; mergedId: string }>(`/admin/clients/merge/${encodeURIComponent(id)}/undo`, { method: 'POST', body: '{}' }, A),
@@ -112,11 +112,17 @@ export const clientsApi = {
 /** One file as the merge preview shows it. */
 export interface ClientMergeFile {
   id: string; code: string | null; name: string; phones: string[]; email: string | null; branch: string | null; branchName: string;
-  seller: string | null; paid: number; payments: number; courses: string[]; login: { email: string | null; phone: string | null } | null; archived: boolean;
+  seller: string | null; paid: number; payments: number; courses: string[]; login: ClientMergeLogin | null; archived: boolean;
 }
+/** A file's site login: its sign-ins (login_history + user_sessions) and the last one. */
+export interface ClientMergeLogin { id: string; email: string | null; phone: string | null; signIns: number; lastSignIn: string | null }
 export interface ClientMergePreview {
   keep: ClientMergeFile; merge: ClientMergeFile;
   refusals: Array<{ code: string; message: string; confirmable?: boolean }>;
   canMerge: boolean; needsConfirm: boolean;
+  /** Both files have a site login: one stays (the one used more is suggested), the other is closed. */
+  logins: { options: Array<ClientMergeLogin & { fileId: string }>; suggested: string } | null;
+  /** Old money on one course in both files: the kept file keeps the larger figure (the owner, 10 Dec 2026: «المبلغ الأكبر»). */
+  priorShared: Array<{ item: string; title: string; keep: number; merge: number; kept: number }>;
   after: { paid: number; payments: number; courses: string[] };
 }

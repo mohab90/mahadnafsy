@@ -10,7 +10,10 @@
  *                     history …) moves to the kept file; what the kept file lacks (code, e-mail, login, lead, number) comes from the other; the other is closed
  *                     (deleted_at, merged_into_id), never erased — erasing a client erases their payments (the foreign keys cascade).
  *   undoClient        puts one merge back from what mergeClient returned.
- *   moneyOf           the payments (count, total) and the money paid before the system of some files: a merge must leave the sum unchanged.
+ *   moneyOf           the payments (count, total) and the money paid before the system of some files: a merge must leave the payments unchanged.
+ *   joinSharedItems   old money on one course in both files: the kept file keeps the larger figure (the owner, 10 Dec 2026: «المبلغ الأكبر»); joinedItemsBack undoes it.
+ *   keepOneLogin      both files have a site login: the kept file keeps the chosen one, the other is closed, never deleted (the owner, 10 Dec 2026:
+ *                     «لازم العميل يكون له حساب واحد»); loginUse says which is used more; oneLoginBack undoes it.
  *   previewMerge / mergeClientFiles / undoClientMerge — the button's three steps: the two files side by side with what refuses the merge, the merge in one
  *                     transaction with its undo record (client_merge_audit), and «تراجع».
  *
@@ -157,6 +160,93 @@ async function undoClient(conn, tenantId, entry) {
   for (const row of [entry.keep, entry.gone]) await followClientIdentity(conn, { tenantId, subscriberId: row.id });
 }
 
+const cents = value => Math.round((Number(value) || 0) * 100);
+
+/**
+ * Old money on one course in both files (the owner, 10 Dec 2026: «المبلغ الأكبر»). Before mergeClient, inside its transaction: for every item both files hold a
+ * client_item_money row for, the kept file's row takes the larger prior_paid of the two and its own agreed_price (else the other's), and the other's row is
+ * removed. Returns { keep, gone } — both files' rows of those items as they were, for joinedItemsBack — and drop: how much (in piastres) the old money of the
+ * two files together goes down by, so the money check expects the per-course maximum instead of the sum.
+ */
+async function joinSharedItems(conn, { tenantId, keepId, mergeId }) {
+  const [rows] = await conn.query(
+    'SELECT tenant_id, subscriber_id, item_key, agreed_price, prior_paid FROM client_item_money WHERE tenant_id = ? AND subscriber_id IN (?, ?) FOR UPDATE', [tenantId, keepId, mergeId]);
+  const mine = new Map(rows.filter(row => row.subscriber_id === keepId).map(row => [row.item_key, row]));
+  const out = { keep: [], gone: [], drop: 0 };
+  for (const theirs of rows.filter(row => row.subscriber_id === mergeId)) {
+    const kept = mine.get(theirs.item_key);
+    if (!kept) continue;
+    const larger = Math.max(cents(kept.prior_paid), cents(theirs.prior_paid));
+    const prior = kept.prior_paid == null && theirs.prior_paid == null ? null : larger / 100;
+    await conn.query('UPDATE client_item_money SET prior_paid = ?, agreed_price = COALESCE(agreed_price, ?) WHERE tenant_id = ? AND subscriber_id = ? AND item_key = ?',
+      [prior, theirs.agreed_price, tenantId, keepId, theirs.item_key]);
+    await conn.query('DELETE FROM client_item_money WHERE tenant_id = ? AND subscriber_id = ? AND item_key = ?', [tenantId, mergeId, theirs.item_key]);
+    out.keep.push(kept); out.gone.push(theirs);
+    out.drop += cents(kept.prior_paid) + cents(theirs.prior_paid) - larger;
+  }
+  return out;
+}
+
+/** Puts back what joinSharedItems changed: the kept file's rows as they were and the other file's rows again. Returns the change in old money (piastres). */
+async function joinedItemsBack(conn, tenantId, items) {
+  let change = 0;
+  for (const row of items.keep) {
+    const [[now]] = await conn.query('SELECT prior_paid FROM client_item_money WHERE tenant_id = ? AND subscriber_id = ? AND item_key = ?', [tenantId, row.subscriber_id, row.item_key]);
+    change += cents(row.prior_paid) - cents(now?.prior_paid);
+    await conn.query(
+      'INSERT INTO client_item_money (tenant_id, subscriber_id, item_key, agreed_price, prior_paid) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE agreed_price = VALUES(agreed_price), prior_paid = VALUES(prior_paid)',
+      [tenantId, row.subscriber_id, row.item_key, row.agreed_price, row.prior_paid]);
+  }
+  for (const row of items.gone) {
+    const [[now]] = await conn.query('SELECT prior_paid FROM client_item_money WHERE tenant_id = ? AND subscriber_id = ? AND item_key = ?', [tenantId, row.subscriber_id, row.item_key]);
+    change += cents(row.prior_paid) - cents(now?.prior_paid);
+    await conn.query(
+      'INSERT INTO client_item_money (tenant_id, subscriber_id, item_key, agreed_price, prior_paid) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE agreed_price = VALUES(agreed_price), prior_paid = VALUES(prior_paid)',
+      [tenantId, row.subscriber_id, row.item_key, row.agreed_price, row.prior_paid]);
+  }
+  return change;
+}
+
+/** How much a site login is used: its sign-ins (login_history) and sessions (user_sessions) counted together, and the last of them. */
+async function loginUse(db, tenantId, userId) {
+  const [[row]] = await db.query(
+    `SELECT (SELECT COUNT(*) FROM login_history WHERE tenant_id = ? AND user_id = ?) AS signIns, (SELECT MAX(created_at) FROM login_history WHERE tenant_id = ? AND user_id = ?) AS lastHistory,
+            (SELECT COUNT(*) FROM user_sessions WHERE tenant_id = ? AND user_id = ?) AS sessions, (SELECT MAX(last_seen_at) FROM user_sessions WHERE tenant_id = ? AND user_id = ?) AS lastSession,
+            (SELECT last_login FROM users WHERE tenant_id = ? AND id = ?) AS lastLogin`, Array(5).fill([tenantId, userId]).flat());
+  const last = [row.lastHistory, row.lastSession, row.lastLogin].filter(Boolean).map(value => new Date(value)).sort((a, b) => b - a)[0] || null;
+  return { signIns: Number(row.signIns) + Number(row.sessions), lastSignIn: last };
+}
+
+/**
+ * Two site logins, one client (the owner, 10 Dec 2026: «لازم العميل يكون له حساب واحد»). Before mergeClient, inside its transaction: the kept file is tied to
+ * `keepLogin`, the other login is closed — is_active 0, its sessions ended (session_version + 1, no active session) — never deleted. Returns what
+ * oneLoginBack needs: both files' logins as they were and the closed login's is_active.
+ */
+async function keepOneLogin(conn, { tenantId, keepId, mergeId, keepLogin }) {
+  const [files] = await conn.query('SELECT id, firebase_uid FROM subscribers WHERE tenant_id = ? AND id IN (?, ?)', [tenantId, keepId, mergeId]);
+  const uidOf = id => files.find(file => file.id === id)?.firebase_uid || null;
+  const before = { keepUid: uidOf(keepId), goneUid: uidOf(mergeId) };
+  const closeId = [before.keepUid, before.goneUid].find(uid => uid && uid !== keepLogin);
+  if (![before.keepUid, before.goneUid].includes(keepLogin) || !closeId) throw new Error('the login to keep is not one of the two files\' logins');
+  const [[closed]] = await conn.query('SELECT id, is_active FROM users WHERE tenant_id = ? AND id = ? FOR UPDATE', [tenantId, closeId]);
+  // Both give up their login first (one login, one file), then the kept file takes the one that stays.
+  await conn.query('UPDATE subscribers SET firebase_uid = NULL WHERE tenant_id = ? AND id IN (?, ?)', [tenantId, keepId, mergeId]);
+  await conn.query('UPDATE subscribers SET firebase_uid = ? WHERE tenant_id = ? AND id = ?', [keepLogin, tenantId, keepId]);
+  await conn.query('UPDATE users SET is_active = 0, session_version = COALESCE(session_version, 0) + 1, active_session_id = NULL WHERE tenant_id = ? AND id = ?', [tenantId, closeId]);
+  return { ...before, kept: keepLogin, closed: { id: closeId, isActive: closed ? closed.is_active : null } };
+}
+
+/** Puts back what keepOneLogin did: both files' logins as they were, and the closed login open again (its ended sessions stay ended). */
+async function oneLoginBack(conn, tenantId, { keepId, mergeId }, login) {
+  await conn.query('UPDATE subscribers SET firebase_uid = NULL WHERE tenant_id = ? AND id IN (?, ?)', [tenantId, keepId, mergeId]);
+  for (const [id, uid] of [[keepId, login.keepUid], [mergeId, login.goneUid]]) {
+    if (uid) await conn.query('UPDATE subscribers SET firebase_uid = ? WHERE tenant_id = ? AND id = ?', [uid, tenantId, id]);
+  }
+  await conn.query('UPDATE users SET is_active = ? WHERE tenant_id = ? AND id = ?', [login.closed.isActive ?? 1, tenantId, login.closed.id]);
+  // Each login takes its own file's name and number again (the kept file's login had taken the kept file's).
+  for (const id of [keepId, mergeId]) await followClientIdentity(conn, { tenantId, subscriberId: id });
+}
+
 // ── The «دمج» button ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A refusal the route answers with its status; `code` names it for the screen. */
@@ -178,20 +268,25 @@ async function describeFile(db, tenantId, id) {
   const [[login]] = row.firebase_uid
     ? await db.query('SELECT id, email, phone FROM users WHERE tenant_id = ? AND id = ?', [tenantId, row.firebase_uid])
     : [[null]];
-  const [prior] = await db.query('SELECT item_key FROM client_item_money WHERE tenant_id = ? AND subscriber_id = ? AND prior_paid > 0', [tenantId, id]);
+  const [items] = await db.query(
+    `SELECT m.item_key, m.prior_paid, COALESCE(c.title, b.title, m.item_key) AS title FROM client_item_money m
+       LEFT JOIN courses c ON c.id = m.item_key LEFT JOIN bundles b ON m.item_key = CONCAT('bundle:', b.id)
+      WHERE m.tenant_id = ? AND m.subscriber_id = ?`, [tenantId, id]);
   return {
     id: row.id, code: row.client_code || null, name: row.name || '', phones: [row.phone, row.phone2].filter(Boolean), email: row.email || null,
     branch: row.branch || null, branchName: branchName(row.branch), seller: row.assigned_sales_name || null, sellerId: row.assigned_sales_id || null,
     leadId: row.lead_id || null, paid: Math.round(Number(row.paid) || 0), payments: Number(row.payments) || 0,
-    courses: courses.map(course => course.title), login: login ? { email: login.email || null, phone: login.phone || null } : null,
+    courses: courses.map(course => course.title),
+    login: login ? { id: login.id, email: login.email || null, phone: login.phone || null, ...await loginUse(db, tenantId, login.id) } : null,
     archived: Boolean(row.deleted_at), mergedIntoId: row.merged_into_id || null, createdAt: row.created_at,
-    priorItems: prior.map(item => item.item_key),
+    items: items.map(item => ({ item: item.item_key, title: item.title, prior: Number(item.prior_paid) || 0 })),
   };
 }
 
 /**
  * What stands in the way of merging `merge` into `keep`, each with an Arabic reason. `confirmable` ones (two branches, two online markets) go ahead once the
- * admin confirms the file kept; the others never do.
+ * admin confirms the file kept; the others never do. Two site logins and old money on one course twice are not refusals: the merge keeps one login and the
+ * larger figure (keepOneLogin, joinSharedItems).
  */
 function refusalsOf(keep, merge) {
   const out = [];
@@ -202,11 +297,6 @@ function refusalsOf(keep, merge) {
     }
   }
   if (String(keep.branch || '').toUpperCase() === 'TAGAMOA') out.push({ code: 'TAGAMOA', message: 'فرع التجمع واقف — مينفعش الملف اللي هيفضل يكون في التجمع' });
-  if (keep.login && merge.login) {
-    out.push({ code: 'TWO_LOGINS', message: `الملفين ليهم دخول على الموقع (${keep.login.email || keep.login.phone || '—'} / ${merge.login.email || merge.login.phone || '—'}) — امسح دخول واحد منهم الأول من «تسجيلات الدخول»، العميل يقول بيدخل بأنهي واحد` });
-  }
-  const both = keep.priorItems.filter(item => merge.priorItems.includes(item));
-  if (both.length) out.push({ code: 'PRIOR_MONEY', message: 'الملفين عليهم فلوس قبل السيستم على نفس الكورس — صحّح الرقم في ملف منهم الأول (مش هنجمعهم ونعدّ الفلوس مرتين)' });
   const a = String(keep.branch || ''); const b = String(merge.branch || '');
   if (a.toUpperCase() !== b.toUpperCase()) {
     const markets = a.toUpperCase().startsWith('ONLINE_') && b.toUpperCase().startsWith('ONLINE_');
@@ -218,7 +308,19 @@ function refusalsOf(keep, merge) {
   return out;
 }
 
-const publicFile = ({ priorItems, ...file }) => file;
+const publicFile = ({ items, ...file }) => file;
+
+/**
+ * The courses both files hold money for before the system (client_item_money on one item_key twice: the same sheet imported twice). The owner, 10 Dec 2026:
+ * «المبلغ الأكبر» — the kept file keeps the larger figure, not the sum. Each: { item, title, keep, merge, kept } in pounds.
+ */
+const sharedPrior = (keep, merge) => keep.items.flatMap(mine => {
+  const theirs = merge.items.find(item => item.item === mine.item);
+  return theirs ? [{ item: mine.item, title: mine.title, keep: mine.prior, merge: theirs.prior, kept: Math.max(mine.prior, theirs.prior) }] : [];
+});
+
+/** Of two site logins, the one the client uses more (a tie keeps the kept file's) — the owner, 10 Dec 2026: «لازم العميل يكون له حساب واحد». */
+const usedMore = (keep, merge) => (merge.login.signIns > keep.login.signIns ? merge.login.id : keep.login.id);
 
 /** The two files side by side, what the kept one becomes, and what refuses the merge. Writes nothing. */
 async function previewMerge(db, { tenantId, keepId, mergeId }) {
@@ -226,10 +328,18 @@ async function previewMerge(db, { tenantId, keepId, mergeId }) {
   const [keep, merge] = await Promise.all([describeFile(db, tenantId, keepId), describeFile(db, tenantId, mergeId)]);
   if (!keep || !merge) throw refusal(404, 'NOT_FOUND', 'الملف مش موجود');
   const refusals = refusalsOf(keep, merge);
+  const prior = sharedPrior(keep, merge);
+  const twoLogins = Boolean(keep.login && merge.login);
   return {
     keep: publicFile(keep), merge: publicFile(merge), refusals,
     canMerge: refusals.every(item => item.confirmable), needsConfirm: refusals.some(item => item.confirmable),
-    after: { paid: keep.paid + merge.paid, payments: keep.payments + merge.payments, courses: [...new Set([...keep.courses, ...merge.courses])] },
+    // Both files' logins, with the one used more chosen; the admin may pick the other. Null when at most one file has a login (it simply stays).
+    logins: twoLogins ? { options: [{ fileId: keep.id, ...keep.login }, { fileId: merge.id, ...merge.login }], suggested: usedMore(keep, merge) } : null,
+    priorShared: prior.filter(item => item.keep > 0 && item.merge > 0),
+    after: {
+      paid: keep.paid + merge.paid - Math.round(prior.reduce((sum, item) => sum + item.keep + item.merge - item.kept, 0)),
+      payments: keep.payments + merge.payments, courses: [...new Set([...keep.courses, ...merge.courses])],
+    },
   };
 }
 
@@ -242,10 +352,11 @@ const undoRecord = entry => ({
 });
 
 /**
- * Merges `mergeId` into `keepId` in one transaction, checked before it commits: no payment left on the closed file, and the payments' count and total and
- * the money paid before the system unchanged on the kept one. Writes the undo record. Returns { id (of the undo record), keep, moved }.
+ * Merges `mergeId` into `keepId` in one transaction, checked before it commits: no payment left on the closed file, the payments' count and total unchanged
+ * on the kept one, and the money paid before the system the per-course larger figure of the two files. When both files have a site login, `keepLogin` (one of
+ * them) stays on the kept file and the other is closed. Writes the undo record. Returns { id (of the undo record), keep, moved }.
  */
-async function mergeClientFiles(pool, { tenantId, keepId, mergeId, actor, reason, confirmBranches = false }) {
+async function mergeClientFiles(pool, { tenantId, keepId, mergeId, actor, reason, confirmBranches = false, keepLogin = '' }) {
   if (!keepId || !mergeId) throw refusal(400, 'MISSING', 'اختار الملفين');
   const why = String(reason || '').trim().slice(0, 300) || 'دمج يدوي من قاعدة العملاء';
   const conn = await pool.getConnection();
@@ -260,17 +371,29 @@ async function mergeClientFiles(pool, { tenantId, keepId, mergeId, actor, reason
     if (hard) throw refusal(409, hard.code, hard.message);
     const ask = refusals.find(item => item.confirmable);
     if (ask && !confirmBranches) throw refusal(409, ask.code, ask.message);
+    const twoLogins = Boolean(keep.login && merge.login);
+    if (twoLogins && ![keep.login.id, merge.login.id].includes(String(keepLogin || ''))) {
+      throw refusal(409, 'CHOOSE_LOGIN', `الملفين ليهم دخول على الموقع (${keep.login.email || keep.login.phone || '—'} / ${merge.login.email || merge.login.phone || '—'}) — اختار حساب الدخول اللي يفضل، والتاني هيتقفل`);
+    }
     const before = await moneyOf(conn, tenantId, [keepId, mergeId]);
+    const items = await joinSharedItems(conn, { tenantId, keepId, mergeId });
+    const login = twoLogins ? await keepOneLogin(conn, { tenantId, keepId, mergeId, keepLogin: String(keepLogin) }) : null;
     const entry = await mergeClient(conn, { tenantId, keepId, mergeId, tables: await clientTables(conn), actor, reason: why });
     const left = await moneyOf(conn, tenantId, [mergeId]);
     const after = await moneyOf(conn, tenantId, [keepId]);
-    if (left.n || left.prior || after.n !== before.n || after.total !== before.total || after.prior !== before.prior) {
+    // The payments all move; the old money is the per-course larger figure where both files held one, else what there was.
+    if (left.n || left.prior || after.n !== before.n || after.total !== before.total || after.prior !== before.prior - items.drop) {
       throw refusal(409, 'MONEY_CHANGED', `الدمج اتلغى ومفيش حاجة اتغيرت: الفلوس مكانتش هتطلع مظبوطة (${before.n} دفعة بـ ${before.total / 100} ← ${after.n} دفعة بـ ${after.total / 100}، فاضل على الملف التاني ${left.n})`);
+    }
+    if (login) {
+      const [[kept]] = await conn.query('SELECT firebase_uid FROM subscribers WHERE tenant_id = ? AND id = ?', [tenantId, keepId]);
+      const [[closed]] = await conn.query('SELECT is_active FROM users WHERE tenant_id = ? AND id = ?', [tenantId, login.closed.id]);
+      if (kept.firebase_uid !== login.kept || (closed && Number(closed.is_active))) throw refusal(409, 'LOGIN_CHANGED', 'الدمج اتلغى ومفيش حاجة اتغيرت: حساب الدخول مكانش هيطلع مظبوط');
     }
     const id = uuidv4();
     await conn.query(
       'INSERT INTO client_merge_audit (id, tenant_id, keep_id, merged_id, actor, reason, snapshot_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, tenantId, keepId, mergeId, actor ? String(actor).slice(0, 255) : null, why, JSON.stringify(undoRecord(entry))]);
+      [id, tenantId, keepId, mergeId, actor ? String(actor).slice(0, 255) : null, why, JSON.stringify({ ...undoRecord(entry), items: { keep: items.keep, gone: items.gone }, login })]);
     await conn.commit();
     return { id, keep: publicFile(await describeFile(pool, tenantId, keepId)), moved: entry.moved.reduce((sum, moved) => sum + moved.rows.length - moved.left, 0) };
   } catch (error) {
@@ -294,14 +417,17 @@ async function undoClientMerge(pool, { tenantId, id, actor }) {
     if (!gone || !gone.deleted_at || gone.merged_into_id !== audit.keep_id) throw refusal(409, 'CHANGED', 'الملف المدموج اتغيّر بعد الدمج — مينفعش يترجع من هنا');
     const entry = JSON.parse(audit.snapshot_json);
     const before = await moneyOf(conn, tenantId, [audit.keep_id, audit.merged_id]);
+    let priorChange = 0;
     try {
       await undoClient(conn, tenantId, entry);
+      if (entry.items) priorChange = await joinedItemsBack(conn, tenantId, entry.items);
+      if (entry.login) await oneLoginBack(conn, tenantId, { keepId: audit.keep_id, mergeId: audit.merged_id }, entry.login);
     } catch (error) {
       if (error.code === 'ER_DUP_ENTRY') throw refusal(409, 'TAKEN', 'كود أو إيميل أو دخول الملف المدموج اتاخد من ملف تاني بعد الدمج — مينفعش يترجع من هنا');
       throw error;
     }
     const after = await moneyOf(conn, tenantId, [audit.keep_id, audit.merged_id]);
-    if (after.n !== before.n || after.total !== before.total || after.prior !== before.prior) throw refusal(409, 'MONEY_CHANGED', 'التراجع اتلغى: الفلوس مكانتش هتطلع مظبوطة');
+    if (after.n !== before.n || after.total !== before.total || after.prior !== before.prior + priorChange) throw refusal(409, 'MONEY_CHANGED', 'التراجع اتلغى: الفلوس مكانتش هتطلع مظبوطة');
     await conn.query('UPDATE client_merge_audit SET reverted_at = NOW(), reverted_by = ? WHERE tenant_id = ? AND id = ?', [actor ? String(actor).slice(0, 255) : null, tenantId, id]);
     await conn.query('DELETE FROM client_list_facts WHERE tenant_id = ? AND subscriber_id IN (?, ?)', [tenantId, audit.keep_id, audit.merged_id]).catch(() => {});
     const keptName = entry.keep.client_code || entry.keep.name || audit.keep_id;
@@ -318,5 +444,6 @@ async function undoClientMerge(pool, { tenantId, id, actor }) {
 
 module.exports = {
   PAID_SQL, fold, samePerson, realNumber, clientTables, moneyOf, mergeClient, undoClient,
+  joinSharedItems, joinedItemsBack, loginUse, keepOneLogin, oneLoginBack,
   describeFile, refusalsOf, previewMerge, mergeClientFiles, undoClientMerge,
 };

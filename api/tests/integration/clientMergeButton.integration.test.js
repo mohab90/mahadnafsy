@@ -3,7 +3,8 @@
  * 10 Dec 2026, the owner: «محتاج يبقي زر اسمه دمج انا اعرف ادمج حساب علي حساب تاني في قاعده العملاء». The «دمج» button over HTTP (routes/misc/clientMerge.js,
  * lib/clientMerge.js): the preview shows both files; the merge moves every payment, course and the money paid before the system onto the kept file with the
  * totals unchanged, closes the other (never erases it), keeps the kept file's seller and branch and the lead's; it writes who and why on both files; it refuses
- * the same file, an archived file, two site logins, old money on one course twice, and two branches until confirmed; a sales account cannot merge; «تراجع»
+ * the same file, an archived file, and two branches until confirmed; old money on one course in both files keeps the larger figure, and two site logins keep
+ * the one the admin chose and close the other (the owner, 10 Dec 2026: «المبلغ الأكبر»، «لازم العميل يكون له حساب واحد»); a sales account cannot merge; «تراجع»
  * puts both files back, once. Real MariaDB, the real app. Runs only with DB_* (or TEST_DB_*).
  */
 const { test, before, after } = require('node:test');
@@ -60,7 +61,12 @@ before(async () => {
   await pool.query('INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, payment_type, payment_method, status, date, course_id, course_expected) VALUES ?',
     [[pay('cm-p1', 'cm-a', 700, 'cm-c1'), pay('cm-p2', 'cm-a', 300, 'cm-c1'), pay('cm-p3', 'cm-b', 500, 'cm-c2'), pay('cm-p4', 'cm-c', 400, 'cm-c2')]]);
   await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, enrolled_at, status) VALUES ('cm-e1', ?, 'cm-a', 'cm-c1', NOW(), 'active'), ('cm-e2', ?, 'cm-b', 'cm-c2', NOW(), 'active')", [T, T]);
-  await pool.query("INSERT INTO client_item_money (tenant_id, subscriber_id, item_key, prior_paid) VALUES (?, 'cm-b', 'cm-c2', 200), (?, 'cm-g', 'cm-c1', 100), (?, 'cm-h', 'cm-c1', 150)", [T, T, T]);
+  await pool.query("INSERT INTO client_item_money (tenant_id, subscriber_id, item_key, agreed_price, prior_paid) VALUES (?, 'cm-b', 'cm-c2', NULL, 200), (?, 'cm-g', 'cm-c1', NULL, 100), (?, 'cm-h', 'cm-c1', 5500, 150), (?, 'cm-h', 'cm-c2', NULL, 80)", [T, T, T, T]);
+  await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, payment_type, payment_method, status, date) VALUES ('cm-p5', ?, 'cm-g', 400, 400, 'EGP', 'COURSE', 'CASH', 'paid', '2026-11-02'), ('cm-p6', ?, 'cm-f', 600, 600, 'EGP', 'COURSE', 'CASH', 'paid', '2026-11-03'), ('cm-p7', ?, 'cm-e', 100, 100, 'EGP', 'COURSE', 'CASH', 'paid', '2026-11-03')", [T, T, T]);
+  // The second login (cm-f's) is the one the client uses: three sign-ins and a session against one sign-in.
+  await pool.query("INSERT INTO login_history (tenant_id, user_id, email, status, created_at) VALUES (?, 'u-cm-l1', 'l1@example.test', 'success', '2026-10-01 10:00:00'), (?, 'u-cm-l2', 'l2@example.test', 'success', '2026-11-01 10:00:00'), (?, 'u-cm-l2', 'l2@example.test', 'success', '2026-11-20 10:00:00'), (?, 'u-cm-l2', 'l2@example.test', 'success', '2026-12-01 10:00:00')", [T, T, T, T]);
+  await pool.query("INSERT INTO user_sessions (tenant_id, session_id, user_id, session_version, created_at, last_seen_at) VALUES (?, 'cm-s1', 'u-cm-l2', 1, '2026-12-01 10:00:00', '2026-12-05 09:00:00')", [T]);
+  await pool.query("UPDATE users SET active_session_id='cm-s1' WHERE id='u-cm-l2'");
 });
 after(async () => {
   if (!ENABLED) return;
@@ -94,12 +100,12 @@ test('the preview: both files side by side with money, courses, seller, branch a
   assert.equal(r.body.after.payments, 3);
 });
 
-test('refused with an Arabic reason, nothing written: the same file, an archived file, two site logins, old money on one course twice', { skip }, async () => {
+test('refused with an Arabic reason, nothing written: the same file, an archived file, two site logins with no login chosen', { skip }, async () => {
   const cases = [
     [{ keepId: 'cm-a', mergeId: 'cm-a' }, 'SAME_FILE'],
     [{ keepId: 'cm-a', mergeId: 'cm-d' }, 'ARCHIVED'],
-    [{ keepId: 'cm-e', mergeId: 'cm-f' }, 'TWO_LOGINS'],
-    [{ keepId: 'cm-g', mergeId: 'cm-h' }, 'PRIOR_MONEY'],
+    [{ keepId: 'cm-e', mergeId: 'cm-f' }, 'CHOOSE_LOGIN'],
+    [{ keepId: 'cm-e', mergeId: 'cm-f', keepLogin: 'u-cm-b' }, 'CHOOSE_LOGIN'],
   ];
   for (const [body, code] of cases) {
     const r = await merge(admin, { ...body, confirmBranches: true });
@@ -109,7 +115,7 @@ test('refused with an Arabic reason, nothing written: the same file, an archived
   }
   assert.equal((await sub('cm-f')).deleted_at, null);
   assert.equal((await sub('cm-h')).deleted_at, null);
-  assert.equal((await money(['cm-h'])).prior, 150);
+  assert.equal((await sub('cm-f')).firebase_uid, 'u-cm-l2');
   const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM client_merge_audit WHERE tenant_id=?', [T]);
   assert.equal(Number(n), 0);
 });
@@ -208,4 +214,61 @@ test('a merge whose money would not add up is refused and rolled back, nothing w
   assert.equal((await sub('cm-y')).deleted_at, null);
   const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM client_merge_audit WHERE tenant_id=? AND merged_id='cm-y'", [T]);
   assert.equal(Number(n), 0);
+});
+
+const items = async ids => (await pool.query('SELECT subscriber_id, item_key, agreed_price, prior_paid FROM client_item_money WHERE tenant_id=? AND subscriber_id IN (?) ORDER BY subscriber_id, item_key', [T, ids]))[0]
+  .map(row => [row.subscriber_id, row.item_key, row.agreed_price == null ? null : Number(row.agreed_price), row.prior_paid == null ? null : Number(row.prior_paid)]);
+
+test('old money on one course in both files: the preview shows both figures and the larger; the merge keeps the larger, not the sum; «تراجع» puts both rows back', { skip }, async () => {
+  const p = await preview(admin, 'cm-g', 'cm-h');
+  assert.equal(p.status, 200, p.text);
+  assert.deepEqual(p.body.refusals, []);
+  assert.equal(p.body.canMerge, true);
+  assert.deepEqual(p.body.priorShared, [{ item: 'cm-c1', title: 'دبلومة العلاج', keep: 100, merge: 150, kept: 150 }]);
+  assert.equal(p.body.after.paid, 400 + 100 + 150 + 80 - 100, 'the smaller old figure is not counted');
+  const beforeItems = await items(['cm-g', 'cm-h']);
+  const r = await merge(admin, { keepId: 'cm-g', mergeId: 'cm-h' });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(await money(['cm-g']), { n: 1, total: 400, prior: 230 }, 'payments unchanged; old money 150 (the larger) + 80');
+  assert.deepEqual(await money(['cm-h']), { n: 0, total: 0, prior: 0 });
+  assert.deepEqual(await items(['cm-g', 'cm-h']), [['cm-g', 'cm-c1', 5500, 150], ['cm-g', 'cm-c2', null, 80]], 'the price agreed on the other file, as the kept one had none');
+  assert.ok((await sub('cm-h')).deleted_at);
+  const u = await app.call('POST', `/api/admin/clients/merge/${r.body.id}/undo`, { session: admin });
+  assert.equal(u.status, 200, u.text);
+  assert.deepEqual(await items(['cm-g', 'cm-h']), beforeItems, 'both files\' rows exactly as they were');
+  assert.deepEqual(await money(['cm-g']), { n: 1, total: 400, prior: 100 });
+  assert.deepEqual(await money(['cm-h']), { n: 0, total: 0, prior: 230 });
+  assert.equal((await sub('cm-h')).deleted_at, null);
+});
+
+test('two site logins: the preview shows both with their sign-ins and chooses the one used more; the merge keeps the chosen one and closes the other; «تراجع» reopens it', { skip }, async () => {
+  const p = await preview(admin, 'cm-e', 'cm-f');
+  assert.equal(p.status, 200, p.text);
+  assert.deepEqual(p.body.refusals, []);
+  assert.equal(p.body.canMerge, true);
+  const options = p.body.logins.options.map(item => [item.fileId, item.id, item.email, item.signIns]);
+  assert.deepEqual(options, [['cm-e', 'u-cm-l1', 'l1@example.test', 1], ['cm-f', 'u-cm-l2', 'l2@example.test', 4]]);
+  assert.equal(p.body.logins.suggested, 'u-cm-l2', 'the login used more');
+  assert.equal(new Date(p.body.logins.options[1].lastSignIn).toISOString().slice(0, 10), '2026-12-05');
+  const [[closedBefore]] = await pool.query("SELECT session_version FROM users WHERE id='u-cm-l1'");
+  const before = await money(['cm-e', 'cm-f']);
+  const r = await merge(admin, { keepId: 'cm-e', mergeId: 'cm-f', keepLogin: 'u-cm-l2' });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(await money(['cm-e']), before, 'payments unchanged, all on the kept file');
+  assert.equal((await sub('cm-e')).firebase_uid, 'u-cm-l2', 'the kept file signs in with the chosen login');
+  assert.equal((await sub('cm-f')).firebase_uid, null);
+  assert.ok((await sub('cm-f')).deleted_at);
+  const [[closed]] = await pool.query("SELECT id, is_active, session_version, active_session_id FROM users WHERE id='u-cm-l1'");
+  assert.deepEqual([closed.id, Number(closed.is_active), closed.session_version, closed.active_session_id], ['u-cm-l1', 0, closedBefore.session_version + 1, null], 'closed, never deleted');
+  const [[kept]] = await pool.query("SELECT is_active, active_session_id FROM users WHERE id='u-cm-l2'");
+  assert.deepEqual([Number(kept.is_active), kept.active_session_id], [1, 'cm-s1'], 'the login in use keeps its session');
+  const u = await app.call('POST', `/api/admin/clients/merge/${r.body.id}/undo`, { session: admin });
+  assert.equal(u.status, 200, u.text);
+  assert.deepEqual([(await sub('cm-e')).firebase_uid, (await sub('cm-f')).firebase_uid], ['u-cm-l1', 'u-cm-l2']);
+  const [[reopened]] = await pool.query("SELECT is_active FROM users WHERE id='u-cm-l1'");
+  assert.equal(Number(reopened.is_active), 1);
+  assert.deepEqual(await money(['cm-e']), { n: 1, total: 100, prior: 0 });
+  assert.deepEqual(await money(['cm-f']), { n: 1, total: 600, prior: 0 });
+  const [[name]] = await pool.query("SELECT name FROM users WHERE id='u-cm-l2'");
+  assert.notEqual(name.name, 'منى دخول', 'the login went back to its own file and does not carry the kept file\'s name');
 });

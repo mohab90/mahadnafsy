@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeftRight, CheckCircle2, GitMerge, Loader2, Search, Undo2 } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { cairoDay } from '../../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { ClientMergeFile, ClientMergePreview } from '../../../../lib/api/clientsApi';
 import type { ClientRow } from './clientDbRules';
@@ -51,6 +52,7 @@ export function MergeClientDialog({ row, notify, onClose, onChanged }: { row: Cl
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ id: string; keepName: string } | null>(null);
+  const [keepLogin, setKeepLogin] = useState('');
 
   useEffect(() => {
     const text = q.trim();
@@ -73,7 +75,7 @@ export function MergeClientDialog({ row, notify, onClose, onChanged }: { row: Cl
     let alive = true;
     setLoading(true); setConfirmed(false);
     mysqlAdmin.previewClientMerge(keepId, mergeId)
-      .then(result => { if (alive) setPreview(result); })
+      .then(result => { if (alive) { setPreview(result); setKeepLogin(result.logins?.suggested || ''); } })
       .catch(error => { if (alive) { setPreview(null); notify('error', error instanceof Error ? error.message : 'تعذّر عرض الملفين'); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -81,13 +83,13 @@ export function MergeClientDialog({ row, notify, onClose, onChanged }: { row: Cl
 
   const hard = preview?.refusals.filter(item => !item.confirmable) || [];
   const soft = preview?.refusals.filter(item => item.confirmable) || [];
-  const ready = Boolean(preview?.canMerge) && (!preview?.needsConfirm || confirmed) && !busy;
+  const ready = Boolean(preview?.canMerge) && (!preview?.needsConfirm || confirmed) && (!preview?.logins || Boolean(keepLogin)) && !busy;
 
   const doMerge = async () => {
     if (!preview) return;
     setBusy(true);
     try {
-      const result = await mysqlAdmin.mergeClients({ keepId, mergeId, reason: reason.trim() || undefined, confirmBranches: confirmed });
+      const result = await mysqlAdmin.mergeClients({ keepId, mergeId, reason: reason.trim() || undefined, confirmBranches: confirmed, keepLogin: preview.logins ? keepLogin : undefined });
       setDone({ id: result.id, keepName: result.keep?.name || preview.keep.name });
       notify('success', `تم دمج ${preview.merge.name || 'الملف'} في ${preview.keep.name || 'الملف'}`);
       onChanged();
@@ -176,6 +178,33 @@ export function MergeClientDialog({ row, notify, onClose, onChanged }: { row: Cl
                   بعد الدمج: <b>{preview.keep.name}</b> هيبقى عليه <b className="text-emerald-700">{money(preview.after.paid)}</b> ({preview.after.payments} دفعة) و{preview.after.courses.length} كورس.
                   الملف اللي هيفضل بيفضل بفرعه وبيّاعه، والتاني بيتقفل ويتحفظ في الأرشيف — مفيش دفعة بتتمسح، ومفيش رسالة بتروح للعميل.
                 </p>
+                {preview.priorShared.length > 0 && (
+                  <div className="space-y-1 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
+                    <p className="font-bold">فلوس قبل السيستم على نفس الكورس في الملفين — هيفضل المبلغ الأكبر (مش هيتجمعوا):</p>
+                    {preview.priorShared.map(item => (
+                      <p key={item.item}>{item.title}: المبلغ القديم: {money(item.keep)} / {money(item.merge)} → هيفضل الأكبر <b>{money(item.kept)}</b></p>
+                    ))}
+                  </div>
+                )}
+                {preview.logins && (
+                  <fieldset className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 text-xs">
+                    <legend className="px-1 font-bold text-indigo-800">حساب الدخول اللي يفضل</legend>
+                    <p className="text-gray-600">الملفين ليهم دخول على الموقع، والعميل لازم يكون له حساب واحد. اللي هتختاره يفضل على الملف، والتاني هيتقفل (مش هيتمسح) ويتطلع من أي جهاز داخل بيه.</p>
+                    {preview.logins.options.map(option => (
+                      <label key={option.id} className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2 ${keepLogin === option.id ? 'border-indigo-400 bg-white' : 'border-transparent'}`}>
+                        <input type="radio" name="keep-login" checked={keepLogin === option.id} onChange={() => setKeepLogin(option.id)} className="mt-0.5 accent-indigo-600" />
+                        <span className="min-w-0 flex-1">
+                          <span dir="ltr" className="font-semibold text-gray-800 [overflow-wrap:anywhere]">{option.email || phoneShown(option.phone) || '—'}</span>
+                          <span className="block text-gray-500">
+                            {option.signIns} مرة دخول · آخر دخول {option.lastSignIn ? cairoDay(option.lastSignIn) : 'مفيش'}
+                            {option.fileId === preview.keep.id ? ' · من الملف اللي هيفضل' : ' · من الملف اللي هيتدمج'}
+                            {option.id === preview.logins?.suggested && <b className="text-indigo-700"> · بيستخدمه أكتر</b>}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
                 {hard.map(item => <p key={item.code} className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700">{item.message}</p>)}
                 {soft.map(item => (
                   <label key={item.code} className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
