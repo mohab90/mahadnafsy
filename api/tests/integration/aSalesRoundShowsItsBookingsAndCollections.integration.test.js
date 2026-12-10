@@ -28,7 +28,7 @@ before(async () => {
   sales = await signInStaff(pool, app, { tenantId: T, id: 'st-sr-sales', role: 'SALES', name: 'سيلز الروند' });
   desk = await signInStaff(pool, app, { tenantId: T, id: 'st-sr-desk', role: 'SALES_COLLECTION', name: 'سيلز وتحصيل' });
   admin = await signInStaff(pool, app, { tenantId: T, id: 'st-sr-admin', role: 'ADMIN', name: 'المدير' });
-  await setTenantSetting('bonus_plan', { salesPeriod: 'HALF_MONTH', bookingWeights: [{ min: 6000, minIncluded: true, weight: 2 }], bookingLadder: [{ bookings: 1, amount: 100 }] }, { tenantId: T });
+  await setTenantSetting('bonus_plan', { salesPeriod: 'HALF_MONTH', bookingWeights: [{ min: 6000, minIncluded: true, weight: 2 }], fullPaymentExtra: [], bookingLadder: [{ bookings: 1, amount: 100 }] }, { tenantId: T });
   for (const [id, price] of [['co-sr-small', 3000], ['co-sr-big', 7000]]) {
     await pool.query("INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES (?, ?, ?, '', '', '', '', 'GENERAL', 'RECORDED', ?)", [id, T, id, price]);
   }

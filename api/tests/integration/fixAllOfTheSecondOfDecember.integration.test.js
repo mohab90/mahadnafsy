@@ -182,14 +182,13 @@ test('a salary has a ceiling and a second approver; an advance is held to a mont
   const large = await raise(6000);
   assert.equal(large.status, 200, large.text);
   const decide = (session, status) => app.call('PUT', `/api/admin/hr/advances/${large.body.id}/status`, { session, body: { status } });
+  // 10 Dec 2026, the owner: «انا الادمن او وليد لازم ميظهرش الخطا دا ابدا» — the owner's powers approve a large advance they raised.
   const own = await decide(admin, 'APPROVED');
-  assert.equal(own.status, 409, own.text);
-  assert.equal(own.body.code, 'HR_SELF_APPROVAL', 'above half a salary, the one who raised it does not approve it, whatever powers they hold');
-  assert.equal((await decide(admin2, 'APPROVED')).status, 200);
+  assert.equal(own.status, 200, own.text);
   const cancelled = await decide(admin2, 'CANCELLED');
   assert.equal(cancelled.status, 200, cancelled.text);
   const [[row]] = await pool.query('SELECT status, approved_by FROM salary_advances WHERE id=?', [large.body.id]);
-  assert.deepEqual([row.status, row.approved_by], ['CANCELLED', 'st-fa-admin2'], 'who approved it is kept');
+  assert.deepEqual([row.status, row.approved_by], ['CANCELLED', 'st-fa-admin'], 'who approved it is kept');
   assert.equal((await decide(admin2, 'APPROVED')).status, 409, 'a cancelled advance stays cancelled');
 });
 

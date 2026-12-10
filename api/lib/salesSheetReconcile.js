@@ -303,7 +303,7 @@ async function reconcileSalesSheet(db, { tenantId, sheet, year, month, tabMap = 
       if (!sheetStaff) result.notes.push('اسم التاب ما اتطابقش مع موظف: السيلز ما اتقارنش');
     }
     result.paired = Boolean(sheetStaff && owner === sheetStaff.id);
-    result.systemWeight = bookingWeight(plan, booking.priceEgp);
+    result.systemWeight = bookingWeight(plan, booking.priceEgp, booking.paidInFull);
     results.push(result);
   }
 
@@ -313,7 +313,7 @@ async function reconcileSalesSheet(db, { tenantId, sheet, year, month, tabMap = 
     return {
       owner: describeStaff(owner), ownerHasTab: [...staffOfTab.values()].some(member => member && member.id === owner),
       client: booking.client, clientCode: booking.clientCode, item: booking.title, day: booking.day, priceEgp: booking.priceEgp,
-      weight: bookingWeight(plan, booking.priceEgp), recordedBy: describeStaff(booking.recordedBy),
+      weight: bookingWeight(plan, booking.priceEgp, booking.paidInFull), recordedBy: describeStaff(booking.recordedBy),
     };
   });
 
@@ -343,7 +343,7 @@ async function reconcileSalesSheet(db, { tenantId, sheet, year, month, tabMap = 
     let systemItems = [];
     if (member) {
       const employee = employeeOf.get(member.id);
-      const owned = monthBookings.filter(booking => ownerOf(booking) === member.id).map(booking => ({ weight: bookingWeight(plan, booking.priceEgp), day: booking.day, booking }));
+      const owned = monthBookings.filter(booking => ownerOf(booking) === member.id).map(booking => ({ weight: bookingWeight(plan, booking.priceEgp, booking.paidInFull), day: booking.day, booking }));
       systemItems = owned;
       // The system's bookings on the system's rounds.
       const here = ladderOver(plan, owned, firstTarget, item => roundOfDay(item.day, splitDay), { splitDay, lastDay });

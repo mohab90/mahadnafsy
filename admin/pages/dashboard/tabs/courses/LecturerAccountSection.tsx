@@ -41,7 +41,7 @@ export function LecturerAccountSection({ draft, setDraft, notify }: { draft: The
   const [busy, setBusy] = useState('');
   const [created, setCreated] = useState<{ email: string; password: string } | null>(null);
   const [rates, setRates] = useState({
-    pay_basis: 'per_hour', lecture_rate_per_hour: '', training_rate_per_hour: '', lecture_rate: '', lecture_hours: '2', revenue_share_pct: '',
+    pay_basis: 'per_hour', lecture_rate_per_hour: '', training_rate_per_hour: '', lecture_rate: '', lecture_hours: '3', revenue_share_pct: '',
     consultation_rate_type: 'per_session', consultation_rate_value: '', currency: 'EGP', retention_bonus_type: '', retention_bonus_value: '',
   });
   const [ratesLoaded, setRatesLoaded] = useState('');
@@ -63,7 +63,7 @@ export function LecturerAccountSection({ draft, setDraft, notify }: { draft: The
       if (!current) return;
       setRates({
         pay_basis: current.pay_basis || 'revenue_share', lecture_rate_per_hour: String(current.lecture_rate_per_hour ?? ''), training_rate_per_hour: String(current.training_rate_per_hour ?? ''), lecture_rate: String(current.lecture_rate ?? ''),
-        lecture_hours: String(current.lecture_hours ?? '2'), revenue_share_pct: String(current.revenue_share_pct ?? ''),
+        lecture_hours: String(current.lecture_hours ?? '3'), revenue_share_pct: String(current.revenue_share_pct ?? ''),
         consultation_rate_type: current.consultation_rate_type || 'per_session', consultation_rate_value: String(current.consultation_rate_value ?? ''),
         currency: current.currency || 'EGP', retention_bonus_type: current.retention_bonus_type || '', retention_bonus_value: String(current.retention_bonus_value ?? ''),
       });

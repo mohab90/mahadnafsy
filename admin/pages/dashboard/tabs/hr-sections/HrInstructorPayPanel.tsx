@@ -85,7 +85,7 @@ function describeRate(instructor: Instructor & Partial<Pick<Lecturer, 'consultat
 function lectureAmount(instructor: Instructor, hours: number | null): number | null {
   if (instructor.pay_basis === 'per_lecture') return Number(instructor.lecture_rate) > 0 ? Number(instructor.lecture_rate) : null;
   if (instructor.pay_basis === 'per_hour') {
-    const h = Number(hours) > 0 ? Number(hours) : Number(instructor.lecture_hours) > 0 ? Number(instructor.lecture_hours) : 2;
+    const h = Number(hours) > 0 ? Number(hours) : Number(instructor.lecture_hours) > 0 ? Number(instructor.lecture_hours) : 3;
     return Number(instructor.lecture_rate_per_hour) > 0 ? Math.round(Number(instructor.lecture_rate_per_hour) * h * 100) / 100 : null;
   }
   return null;
@@ -471,7 +471,7 @@ function AddItemModal({ lecturer, month, notify, onClose, onSaved }: {
   const consultationFixed = lecturer.consultation_rate_type !== 'percentage' && Number(lecturer.consultation_rate_value) > 0;
   const [kind, setKind] = useState<AddKind>(lectureAmount(lecturer, null) !== null ? 'lecture' : consultationFixed ? 'consultation' : 'fixed');
   const [date, setDate] = useState(cairoDateOnly().startsWith(month) ? cairoDateOnly() : `${month}-01`);
-  const [hours, setHours] = useState(lecturer.pay_basis === 'per_hour' ? String(lecturer.lecture_hours || 2) : '1');
+  const [hours, setHours] = useState(lecturer.pay_basis === 'per_hour' ? String(lecturer.lecture_hours || 3) : '1');
   const [typed, setTyped] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);

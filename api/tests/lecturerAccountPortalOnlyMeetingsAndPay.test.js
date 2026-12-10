@@ -49,6 +49,9 @@ test('three prices: the live hour, the branch hour and the session — and a liv
   // A lecturer paid only for branch hours earns nothing for a live, and a revenue-share lecturer still gets the branch hour.
   assert.equal(lectureFee({ pay_basis: 'revenue_share', training_rate_per_hour: 250 }, 2, 'live'), null);
   assert.equal(lectureFee({ pay_basis: 'revenue_share', training_rate_per_hour: 250 }, 2, 'branch').total, 500);
+  // 10 Dec 2026, the owner: «المحاضره ... 3 ساعات»، «لما نكون مسجلين حساب المحاضرة بالمحاضرة احسبه بالمحاضرة لما يكون بالساعه احسبه الساعه».
+  assert.deepEqual(lectureFee({ pay_basis: 'per_hour', training_rate_per_hour: 150 }, null, 'branch'), { total: 450, fixed: null, hours: 3, ratePerHour: 150 }, 'no hours on file: a lecture is three');
+  assert.deepEqual(lectureFee({ pay_basis: 'per_lecture', lecture_rate: 500, training_rate_per_hour: 165, lecture_hours: 2 }, null, 'branch'), { total: 500, fixed: 500, hours: null, ratePerHour: null }, 'paid by the lecture in the branch too');
   
   const live = read('api/routes/liveStreams.js');
   

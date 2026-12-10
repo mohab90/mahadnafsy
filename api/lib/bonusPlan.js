@@ -17,6 +17,7 @@
 // The rep's two rounds of the month (salesPeriod HALF_MONTH): round 1 is the days before the split day, round 2 from the split day on. The split is the 16th unless the
 // owner set another day for that rep and month (a ROUND_SPLIT change, lib/bonusAdjustments.js — 9 Nov 2026: «الفاصل في الشيت هو اللي بيحدد الروند»).
 const DEFAULT_SPLIT_DAY = 16;
+const DEFAULT_FULL_PAYMENT_EXTRA = [{ min: 0, minIncluded: true, extra: 0.5 }, { min: 9000, minIncluded: false, extra: 1 }];
 const MIN_SPLIT_DAY = 2;
 const MAX_SPLIT_DAY = 28;
 const splitDayOf = value => (Number.isInteger(Number(value)) && Number(value) >= MIN_SPLIT_DAY && Number(value) <= MAX_SPLIT_DAY ? Number(value) : DEFAULT_SPLIT_DAY);
@@ -61,18 +62,28 @@ function normalizePlan(raw = {}) {
     }
   }
   extraPerBooking.sort((a, b) => a.from - b.from);
-  return { bookingWeights, bookingLadder, extraPerBooking, courseSalesBonusEnabled: plan.courseSalesBonusEnabled === true,
+  // A booking paid in full on its day counts more (10 Dec 2026, the owner: «العميل اللى دفع فلوسه كامله للسيلز بياخد زيادة نص حجز اضافي مكافاه ,, ولو اكتر من 9000
+  // جنيه ودفع كاش بياخد 1 حجز اضافي»): the highest band its price reaches adds its extra. The owner's two bands stand until the plan carries its own.
+  const fullBands = Array.isArray(plan.fullPaymentExtra) ? plan.fullPaymentExtra : DEFAULT_FULL_PAYMENT_EXTRA;
+  const fullPaymentExtra = fullBands.map(band => ({ min: num(band.min), minIncluded: band.minIncluded !== false, extra: num(band.extra) }))
+    .filter(band => Number.isFinite(band.min) && band.min >= 0 && Number.isFinite(band.extra) && band.extra >= 0).sort((a, b) => a.min - b.min);
+  return { bookingWeights, bookingLadder, extraPerBooking, fullPaymentExtra, courseSalesBonusEnabled: plan.courseSalesBonusEnabled === true,
     salesPeriod: plan.salesPeriod === 'HALF_MONTH' ? 'HALF_MONTH' : 'MONTH' };
 }
 
-/** How many bookings a course or track of this price in EGP counts as: the weight of the highest band the price reaches (one when no band says). */
-function bookingWeight(plan, priceEgp) {
+/** How many bookings a course or track of this price in EGP counts as: the weight of the highest band the price reaches (one when no band says), and, paid in full on
+ *  its day, the extra of the highest full-payment band the price reaches. */
+function bookingWeight(plan, priceEgp, paidInFull = false) {
   const price = Number(priceEgp) || 0;
+  const reaches = band => (band.minIncluded ? price >= band.min : price > band.min);
   let weight = 1;
-  for (const band of plan.bookingWeights) {
-    if (band.minIncluded ? price >= band.min : price > band.min) weight = band.weight;
+  for (const band of plan.bookingWeights) if (reaches(band)) weight = band.weight;
+  if (paidInFull && price > 0) {
+    let extra = 0;
+    for (const band of plan.fullPaymentExtra || DEFAULT_FULL_PAYMENT_EXTRA) if (reaches(band)) extra = band.extra;
+    weight += extra;
   }
-  return weight;
+  return Math.round(weight * 100) / 100;
 }
 
 /**

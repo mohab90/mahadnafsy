@@ -23,7 +23,8 @@
 
 const { uuidv4 } = require('./id');
 
-const DEFAULT_LECTURE_HOURS = 2;
+// A lecture is three hours (10 Dec 2026, the owner: «المحاضره ليه بيحسبها علي ساعيتن هيا 3 ساعات ودا مهم»).
+const DEFAULT_LECTURE_HOURS = 3;
 
 // Days after a week's Monday (the key of a held week) for each Arabic weekday name a round may carry.
 const DAYS_AFTER_MONDAY = { 'الاثنين': 0, 'الإثنين': 0, 'الثلاثاء': 1, 'الأربعاء': 2, 'الخميس': 3, 'الجمعة': 4, 'السبت': 5, 'الأحد': 6 };
@@ -65,6 +66,12 @@ async function instructorRate(db, { tenantId, staffId }) {
  */
 function lectureFee(rate, hours = null, kind = 'live') {
   if (!rate) return null;
+  // A lecturer paid by the lecture is paid by the lecture everywhere, the branch too (10 Dec 2026, the owner: «لما نكون مسجلين حساب المحاضرة بالمحاضرة احسبه بالمحاضرة
+  // لما يكون بالساعه احسبه الساعه»): the branch's hourly price used to win and paid a 500 lecture as 2 × 165.
+  if (rate.pay_basis === 'per_lecture' && Number(rate.lecture_rate) > 0) {
+    const amount = Number(rate.lecture_rate);
+    return { total: round2(amount), fixed: round2(amount), hours: null, ratePerHour: null };
+  }
   // «لو المحاضر بيشتغل في الدقي سعر ساعة الحضور كام»: a lecture held in a branch (a Dokki / Tagamoa round) is paid by the hour
   // at its own price (training_rate_per_hour) when one is set, whatever the basis of the online lives.
   if (kind === 'branch' && Number(rate.training_rate_per_hour) > 0) {

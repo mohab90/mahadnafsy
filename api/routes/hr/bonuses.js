@@ -172,7 +172,7 @@ router.get('/api/admin/hr/late-bookings', ...view, async (req, res) => {
       const move = counted.get(booking.paymentId);
       return {
         paymentId: booking.paymentId, client: booking.client, clientCode: booking.clientCode, title: booking.title, day: booking.day, month: booking.day.slice(0, 7),
-        priceEgp: booking.priceEgp, weight: bookingWeight(context.plan, booking.priceEgp), repId, repName: repId ? sales.get(repId) : null,
+        priceEgp: booking.priceEgp, weight: bookingWeight(context.plan, booking.priceEgp, booking.paidInFull), repId, repName: repId ? sales.get(repId) : null,
         countedIn: move ? `${move.year}-${String(move.month).padStart(2, '0')}` : null,
       };
     }).sort((a, b) => (a.day < b.day ? -1 : 1));

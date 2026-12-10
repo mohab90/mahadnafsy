@@ -63,8 +63,9 @@ before(async () => {
   render = require('../../lib/salesSheetReport');
   await clean();
   await pool.query("INSERT IGNORE INTO tenants (id, slug, name, status) VALUES (?, ?, 'Recon IT', 'active')", [T, T]);
+  // The sheet is compared on the price bands alone: the extra for a booking paid in full is switched off here (tests/integration/monthlyBonuses covers it).
   const seeded = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'migrations', '381_v26_bonus_plan.sql'), 'utf8').match(/'bonus_plan', '(\{.*\})', 0/)[1]);
-  await require('../../lib/tenantSettings').setTenantSetting('bonus_plan', { ...seeded, salesPeriod: 'HALF_MONTH' }, { tenantId: T });
+  await require('../../lib/tenantSettings').setTenantSetting('bonus_plan', { ...seeded, salesPeriod: 'HALF_MONTH', fullPaymentExtra: [] }, { tenantId: T });
   for (const [id, title, price] of [['c-int', 'علم النفس المتكامل', 4600], ['c-clin', 'علم النفس الاكلينكي', 4140], ['c-health', 'الصحة النفسية', 2800]]) {
     await pool.query(
       `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp)

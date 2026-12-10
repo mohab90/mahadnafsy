@@ -80,7 +80,7 @@ async function bookingsInRange(db, { tenantId, staffId, from, to }) {
   const byPayment = new Map();
   let total = 0; let mine = 0;
   for (const booking of list) {
-    const weight = reweighed.has(booking.paymentId) ? Number(reweighed.get(booking.paymentId)) : bookingWeight(plan, booking.priceEgp);
+    const weight = reweighed.has(booking.paymentId) ? Number(reweighed.get(booking.paymentId)) : bookingWeight(plan, booking.priceEgp, booking.paidInFull);
     byPayment.set(booking.paymentId, { weight });
     // The seller's own: the bookings he recorded (lib/sellerPayments.js). The client's rep was enough before 10 Dec, so an instalment the collection desk took on his
     // client, the client's first in the system, counted in his «مدفوعاتي» as a booking (live, 7 Dec: 1,000 recorded by collection, counted for the rep).

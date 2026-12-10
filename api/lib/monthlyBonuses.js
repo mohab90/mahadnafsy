@@ -91,6 +91,12 @@ async function bookingsInRanges(db, tenantId, ranges) {
     if (hit.some(Boolean)) wanted.push({ row, at, hit });
   }
   const currencyOf = row => String(row.currency || 'EGP').toUpperCase();
+  // What the client paid on the item, in the booking's currency, on the booking's own day: the whole price is a booking paid in full (lib/bonusPlan.js bookingWeight).
+  const paidOnDay = new Map();
+  for (const row of rows) {
+    const key = `${row.subscriber_id}|${itemKeyOf(row)}|${cairoDayOf(new Date(row.date))}|${currencyOf(row)}`;
+    paidOnDay.set(key, (paidOnDay.get(key) || 0) + (Number(row.amount) || 0));
+  }
   const agreed = await agreedPrices(db, {
     tenantId, items: wanted.map(({ row }) => ({ subscriberId: row.subscriber_id, courseId: row.bundle_id ? null : row.course_id, bundleId: row.bundle_id || null, currency: currencyOf(row) })),
   });
@@ -102,6 +108,7 @@ async function bookingsInRanges(db, tenantId, ranges) {
       item: row.bundle_id ? `bundle:${row.bundle_id}` : row.course_id, title: row.item_title || '', day: cairoDayOf(at),
       currency, price: money(agreed[index]), priceEgp: money((Number(agreed[index]) || 0) * rate),
       recordedBy: row.staff_id || null, salesRep: row.assigned_sales_id || null, collector: row.assigned_cs_id || null, isNew: isNewBooking(row),
+      paidInFull: Number(agreed[index]) > 0 && (paidOnDay.get(`${row.subscriber_id}|${itemKeyOf(row)}|${cairoDayOf(at)}|${currency}`) || 0) >= Number(agreed[index]) - 0.5,
       bonuses: normalizeBonuses(row.bonuses_json),
     };
   });
@@ -212,7 +219,7 @@ async function computeMonthlyBonuses(db, { tenantId, year, month, applyAdjustmen
       .map(({ bonuses: _bonuses, ...booking }) => booking);
     if (scheme === 'SALES_BOOKINGS') {
       mine = bookings.filter(booking => countedFor(booking, scheme) === row.id).map(booking => {
-        const computedWeight = bookingWeight(plan, booking.priceEgp);
+        const computedWeight = bookingWeight(plan, booking.priceEgp, booking.paidInFull);
         const change = reweighed.get(booking.paymentId);
         return { ...booking, weight: change ? change.weight : computedWeight, ...(change ? { computedWeight, weightChangedBy: change.id } : {}) };
       });

@@ -213,12 +213,11 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
     }
     // Nobody approves an advance that is theirs. An advance one only raised for another employee is approved by someone else — except by the account that holds the owner's
     // powers (the ADMIN role, Walid, 28 Nov 2026: he records an advance for an employee and could not confirm it, and the answer said «لنفسك» about an advance that was not his).
-    if (status === 'APPROVED' && actorStaffId) {
+    // 10 Dec 2026, the owner: «انا الادمن او وليد لازم ميظهرش الخطا دا ابدا» — the owner's powers approve any advance, whatever its size or whoever recorded it.
+    if (status === 'APPROVED' && actorStaffId && !holdsOwnerPowers(req)) {
       const mine = String(advance.staff_id || '') === actorStaffId;
       const raisedByMe = String(advance.requested_by || '') === actorStaffId;
-      // Above half a month's salary (lib/hrLimits.js) the four eyes hold for the owner's powers too.
-      const large = Number(advance.amount) > limits.fourEyesAbove + 0.005;
-      if (mine || (raisedByMe && (!holdsOwnerPowers(req) || large))) {
+      if (mine || raisedByMe) {
         await conn.rollback(); transactionStarted = false;
         return res.status(409).json({ error: mine ? 'لا يجوز اعتماد سلفة لنفسك' : 'السلفة دي إنت اللي سجّلتها — لازم حد تاني يعتمدها', code: 'HR_SELF_APPROVAL' });
       }

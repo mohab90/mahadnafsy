@@ -71,7 +71,7 @@ before(async () => {
   await staff('rep-none', 'SALES', 'NONE');
 
   // Rep A: five bookings worth 11.
-  for (const [id, course, amount, extra] of [['a1', 'c3', 2000], ['a2', 'c3', 2000], ['a3', 'c2', 1000], ['a4', 'c2', 100, { currency: 'SAR', fx: 14, expected: 600 }], ['a5', 'c1', 3000]]) {
+  for (const [id, course, amount, extra] of [['a1', 'c3', 2000], ['a2', 'c3', 2000], ['a3', 'c2', 1000], ['a4', 'c2', 100, { currency: 'SAR', fx: 14, expected: 600 }], ['a5', 'c1', 2900]]) {
     await client(id, 'rep-a');
     await pay({ client: id, course, amount, staff: 'rep-a', expected: extra?.expected ?? { c1: 3000, c2: 7000, c3: 12000 }[course], ...extra });
   }
@@ -162,4 +162,19 @@ test('a rep\'s ladder per half month (9 Nov 2026): each round on the whole ladde
   assert.deepEqual(new Set(halves['rep-a'].bookings.map(booking => booking.round)), new Set(['1–15', '16–30']));
   assert.equal(halves['coll-d'].total, monthly['coll-d'].total, 'a collector is monthly whatever the reps\' period');
   await settings.setTenantSetting('bonus_plan', plan, { tenantId: T });
+});
+
+// 10 Dec 2026, the owner: «العميل اللى دفع فلوسه كامله للسيلز بياخد زيادة نص حجز اضافي مكافاه ,, ولو اكتر من 9000 جنيه ودفع كاش بياخد 1 حجز اضافي».
+test('a booking paid in full on its day counts half a booking more, one more above 9,000; part of the price, or the rest paid another day, counts as before', { skip }, async () => {
+  const at10 = day => `2026-10-${String(day).padStart(2, '0')} 12:00:00`;
+  for (const id of ['f1', 'f2', 'f3', 'f4']) await client(id, 'rep-b');
+  await pay({ client: 'f1', course: 'c1', amount: 3000, staff: 'rep-b', expected: 3000, date: at10(5) });                    // 3,000 in full: 1 + 0.5
+  await pay({ client: 'f2', course: 'c3', amount: 7000, staff: 'rep-b', expected: 12000, date: at10(6) });                   // 12,000 in two payments the same day:
+  await pay({ client: 'f2', course: 'c3', amount: 5000, staff: 'rep-b', expected: 12000, date: at10(6), installment: 1 });  //   3 + 1
+  await pay({ client: 'f3', course: 'c1', amount: 1000, staff: 'rep-b', expected: 3000, date: at10(7) });                    // part of it: 1
+  await pay({ client: 'f4', course: 'c3', amount: 6000, staff: 'rep-b', expected: 12000, date: at10(8) });                   // the rest another day: 3
+  await pay({ client: 'f4', course: 'c3', amount: 6000, staff: 'rep-b', expected: 12000, date: at10(9), installment: 1 });
+  const october = byId(await bonuses.computeMonthlyBonuses(pool, { tenantId: T, year: 2026, month: 10 }));
+  const weightOf = clientId => october['rep-b'].bookings.find(item => item.clientId === clientId)?.weight;
+  assert.deepEqual(['f1', 'f2', 'f3', 'f4'].map(weightOf), [1.5, 4, 1, 3]);
 });

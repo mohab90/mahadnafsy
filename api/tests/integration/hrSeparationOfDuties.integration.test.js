@@ -168,9 +168,8 @@ test('the ADMIN role approves an advance it raised for an employee and pays it o
   assert.equal(paid.statusCode, 200, JSON.stringify(paid.body));
 
   const own = await status('adv-sod-b', ADMIN);
-  assert.equal([own.statusCode, own.body.code].join(), '409,HR_SELF_APPROVAL', 'his own advance');
-  assert.match(own.body.error, /لنفسك/);
-  assert.equal((await status('adv-sod-b', ONE)).statusCode, 200, 'someone else approves it');
+  // 10 Dec 2026, the owner: «انا الادمن او وليد لازم ميظهرش الخطا دا ابدا» — the owner's powers approve their own advance too.
+  assert.equal(own.statusCode, 200, JSON.stringify(own.body));
   const ownPay = await payOut('adv-sod-b', ADMIN);
   assert.equal([ownPay.statusCode, ownPay.body.code].join(), '409,ADVANCE_SOD', 'and does not pay it to himself either');
   assert.equal((await payOut('adv-sod-b', TWO)).statusCode, 200);
