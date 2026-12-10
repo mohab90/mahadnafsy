@@ -64,7 +64,7 @@ async function bookingsInRanges(db, tenantId, ranges) {
        JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id
        LEFT JOIN courses c ON c.id=p.course_id AND c.tenant_id=p.tenant_id
        LEFT JOIN bundles b ON b.id=p.bundle_id AND b.tenant_id=p.tenant_id
-      WHERE p.tenant_id=? AND p.status='paid' AND p.deleted_at IS NULL AND p.payment_type IN ('COURSE','BUNDLE') AND p.subscriber_id IN (?)
+      WHERE p.tenant_id=? AND p.status='paid' AND p.deleted_at IS NULL AND p.payment_type IN ('COURSE','BUNDLE') AND p.amount > 0 AND p.subscriber_id IN (?)
         AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL)
       ORDER BY p.date, p.created_at, p.id`, [tenantId, clients.map(row => row.subscriber_id)]);
   const first = new Map();

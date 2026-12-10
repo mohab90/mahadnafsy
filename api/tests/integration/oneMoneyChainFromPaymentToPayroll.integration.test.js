@@ -55,6 +55,8 @@ before(async () => {
   const instalment = await record(collector, 'sub-mc-a', { courseId: 'co-mc-6k', amount: 1000, status: 'paid', bookingType: 'installment', isInstallment: true, transactionId: 'MC-INST' });
   assert.equal(instalment.status, 200, instalment.text);
   ({ id: instalmentId } = await idOf('MC-INST'));
+  // Recorded in the same second as the booking, the two tied on (date, created_at) and the random id picked the client's first payment: a minute later, as it is in life.
+  await pool.query('UPDATE payments SET created_at = created_at + INTERVAL 1 MINUTE WHERE id=?', [instalmentId]);
   if ((await idOf('MC-INST')).status !== 'paid') {
     const confirmed = await app.call('PATCH', `/api/admin/payments/${instalmentId}/status`, { session: admin, body: { status: 'paid' } });
     assert.equal(confirmed.status, 200, confirmed.text);
@@ -67,6 +69,8 @@ before(async () => {
   await pool.query(`INSERT INTO refund_requests (id, tenant_id, subscriber_id, payment_id, amount, currency, status, branch_id) VALUES ('rr-mc-1', ?, 'sub-mc-a', ?, 500, 'EGP', 'PENDING', 'branch-online-egypt')`, [T, bookingId]);
   const refunded = await app.call('PUT', '/api/admin/finance/refunds/rr-mc-1', { session: admin, body: { status: 'APPROVED', box: BOX, force: true, forceReason: 'اختبار السلسلة' } });
   assert.equal(refunded.status, 200, refunded.text);
+  // The refund row is a payment row of the same client and course: dated before the booking it must still never be the client's first payment, nor a booking.
+  await pool.query('UPDATE payments SET created_at = created_at - INTERVAL 1 MINUTE WHERE tenant_id=? AND refund_of_payment_id=?', [T, bookingId]);
 });
 after(async () => {
   if (!ENABLED) return;
