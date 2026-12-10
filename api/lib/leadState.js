@@ -130,7 +130,8 @@ async function transitionLead({
 // there is out of every sales list. Archiving puts the lead back where it
 // stood before converting (lead_timeline has it); restoring converts it again.
 // Both follow a fact that already happened, so the pipeline rules do not
-// apply (force).
+// apply (force). A hidden lead moves too (includeHidden): 458 live clients' converted leads are hidden, and for those transitionLead answered
+// «Lead not found», which rolled back the whole delete — «تعذّر الحذف — ولا حاجة اتمسحت» (10 Dec 2026, the owner). Hidden stays hidden.
 async function reopenLeadOfArchivedClient({ tenantId, subscriberId, actor = null, db }) {
   const [[lead]] = await db.query(
     `SELECT l.id FROM subscribers s JOIN leads l ON l.id=s.lead_id AND l.tenant_id=s.tenant_id
@@ -147,7 +148,7 @@ async function reopenLeadOfArchivedClient({ tenantId, subscriberId, actor = null
     [tenantId, lead.id]);
   const status = LEAD_STATUSES.has(before?.status) && before.status !== 'converted' ? before.status : 'new';
   return transitionLead({
-    tenantId, leadId: lead.id, toStatus: status, actor, db, force: true,
+    tenantId, leadId: lead.id, toStatus: status, actor, db, force: true, includeHidden: true,
     reason: 'Client archived — lead back in the pipeline', metadata: { subscriberId },
   });
 }
@@ -159,7 +160,7 @@ async function reconvertLeadOfRestoredClient({ tenantId, subscriberId, actor = n
     [subscriberId, tenantId]);
   if (!lead) return null;
   return transitionLead({
-    tenantId, leadId: lead.id, toStatus: 'converted', actor, db, force: true,
+    tenantId, leadId: lead.id, toStatus: 'converted', actor, db, force: true, includeHidden: true,
     reason: 'Client restored from the archive', metadata: { subscriberId },
   });
 }

@@ -94,3 +94,22 @@ test('the register delete still works and the money of a deleted payment is out 
   assert.equal(gone.status, 200, gone.text);
   assert.equal(await alive('sub-cr-5'), 0);
 });
+
+// 10 Dec 2026, the owner, as admin: «تعذّر الحذف — ولا حاجة اتمسحت». The live log: «Lead not found» from archiveSubscriber → reopenLeadOfArchivedClient →
+// transitionLead. The client's lead was hidden (as 458 live clients' converted leads are), so the archive's lead step threw and rolled the delete back.
+test('a client whose lead is hidden is deleted (archived), and the lead goes back to the pipeline still hidden', { skip }, async () => {
+  await pool.query("INSERT INTO leads (id, tenant_id, name, email, phone, source, status, branch, hidden, created_at) VALUES ('lead-cr-6', ?, 'ليد مخفي', '', '1055500006', 'MANUAL', 'converted', 'ONLINE_EGYPT', 1, NOW())", [T]);
+  await client('sub-cr-6', '01055500006'); await payment('pay-cr-6', 'sub-cr-6');
+  await pool.query("UPDATE subscribers SET lead_id='lead-cr-6' WHERE tenant_id=? AND id='sub-cr-6'", [T]);
+  const answer = await remove('sub-cr-6', { scope: 'client', reason: 'عميل مكرر' });
+  assert.equal(answer.status, 200, answer.text);
+  assert.equal(answer.body.archived, true);
+  assert.equal(await alive('sub-cr-6'), 0);
+  const [[row]] = await pool.query("SELECT deleted_at FROM subscribers WHERE tenant_id=? AND id='sub-cr-6'", [T]);
+  assert.ok(row.deleted_at, 'the client is in the archive');
+  const [[lead]] = await pool.query("SELECT status, hidden FROM leads WHERE tenant_id=? AND id='lead-cr-6'", [T]);
+  assert.equal(lead.status, 'new');
+  assert.equal(Number(lead.hidden), 1, 'hidden stays hidden');
+  const [[kept]] = await pool.query("SELECT COUNT(*) AS n FROM payments WHERE tenant_id=? AND id='pay-cr-6'", [T]);
+  assert.equal(kept.n, 1, 'the payment row is kept (voided), never erased');
+});

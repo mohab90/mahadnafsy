@@ -22,7 +22,8 @@ function fakeDb({ lead, otherLiveClient = false, before = null }) {
         return [[matches ? { id: lead.id } : undefined]];
       }
       if (/FROM lead_timeline/.test(sql)) return [[before ? { status: before } : undefined]];
-      if (/SELECT \* FROM leads/.test(sql)) return [[{ ...lead }]];
+      // findLeadById: a hidden lead is found only when the caller asks for it (includeHidden), as in lib/leadRepository.js.
+      if (/SELECT \* FROM leads/.test(sql)) return [[lead.hidden && /hidden=0/.test(sql) ? undefined : { ...lead }]];
       if (/SELECT id FROM subscribers/.test(sql)) return [[{ id: 'sub-1' }]];
       if (/UPDATE leads SET status=\?/.test(sql)) { lead.status = params[0]; return [{}]; }
       if (/INSERT INTO lead_timeline/.test(sql)) { timeline.push(JSON.parse(params[4])); return [{}]; }
@@ -63,3 +64,20 @@ test('restoring the client converts the lead again', async () => {
 });
 
 
+
+// 10 Dec 2026, the owner: «لما بحاول امسح عميل وانا الادمن بيظهر الرساله دي تعذّر الحذف — ولا حاجة اتمسحت». The live log: «Lead not found» from transitionLead
+// under archiveSubscriber. The client's lead was hidden (458 live clients' converted leads are): the lookup above found it, transitionLead looked for showing
+// leads only, threw, and the whole removal rolled back.
+test('archiving a client whose lead is hidden moves the lead instead of failing the delete', async () => {
+  const lead = { id: 'lead-1', status: 'converted', hidden: 1 };
+  const { db } = fakeDb({ lead, before: 'contacted' });
+  await reopenLeadOfArchivedClient({ tenantId: 't1', subscriberId: 'sub-1', db });
+  assert.equal(lead.status, 'contacted');
+});
+
+test('restoring a client whose lead is hidden converts it again', async () => {
+  const lead = { id: 'lead-1', status: 'new', hidden: 1 };
+  const { db } = fakeDb({ lead });
+  await reconvertLeadOfRestoredClient({ tenantId: 't1', subscriberId: 'sub-1', db });
+  assert.equal(lead.status, 'converted');
+});
