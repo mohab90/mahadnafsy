@@ -23,7 +23,8 @@ const path = require('path');
 
 // «تحصيل جديد» is not here: it held the new clients for the collection manager, and tools/new-clients-wait.cjs empties it (3 Dec 2026).
 const TEST_NAMES = ['Meta Reviewer TEST (حذف بعد المراجعة)', 'اختبار QA - محاضر - يحذف'];
-const TEST_NAME_PREFIXES = ['QA دور'];
+// «موظف تجريبي QA …», «QA TEST STAFF …» and «QA-<role>-<date>» are the rows a test round leaves (report 32a4b5df, 10 Dec 2026: six of the first two kinds were found active on the live site).
+const TEST_NAME_PREFIXES = ['QA دور', 'موظف تجريبي', 'QA TEST STAFF', 'QA-'];
 const TEST_EMAILS = ['mmm@mahad.com'];
 const STOPPED_ROLES = ['tagamoa_manager', 'reception_tagamoa'];
 
@@ -105,7 +106,7 @@ async function undoTestAccounts(db, tenantId, backup) {
   for (const row of backup.tickets) await db.query('UPDATE support_tickets SET assigned_to=? WHERE tenant_id=? AND id=?', [row.assigned_to, tenantId, row.id]);
 }
 
-module.exports = { planTestAccounts, backupOf, applyTestAccounts, undoTestAccounts };
+module.exports = { TEST_NAME_PREFIXES, planTestAccounts, backupOf, applyTestAccounts, undoTestAccounts };
 
 if (require.main === module) {
   require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
