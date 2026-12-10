@@ -7,6 +7,11 @@
 // This hands each such account's open work back through the same handBackWork: the leads and clients go to «داتا متابعة» for the sales
 // manager to distribute, their open tasks to the colleagues left, every move in the lead's timeline and the activity log.
 //
+// An owner with no staff row at all is a leaver too (10 Dec 2026, database review): on live 331 clients named a customer-service id that no
+// staff row has (fatma 156, mariam 144 and five old test accounts 31) — rows deleted long ago, so no closed account listed them, and every screen
+// that reads the client's owner by id showed them followed by nobody. Each is listed as «NO STAFF ROW» under the name most of its rows carry
+// (one of mariam's 144 says wafaa), and handed back the same way.
+//
 // Run on the server:  node api/tools/hand-back-leavers-work.cjs [tenant-id]           (dry run: who and how many, writes nothing)
 //                     node api/tools/hand-back-leavers-work.cjs [tenant-id] --apply   (saves the rows' current owners to a JSON file first, then moves them)
 require('dotenv').config();
@@ -32,13 +37,31 @@ async function leavers(db) {
       WHERE s.tenant_id=? AND (s.is_active=0 OR s.deleted_at IS NOT NULL)
      HAVING leads > 0 OR clients > 0 OR tasks > 0
       ORDER BY leads DESC, clients DESC`, [TERMINAL_LIST, TENANT]);
-  return rows.map(row => ({ ...row, leads: Number(row.leads), clients: Number(row.clients), tasks: Number(row.tasks) }));
+  // Owners named on open leads and live clients whom no staff row (closed or not) answers to, under the name most of their rows carry: that name
+  // goes into each lead's timeline and the activity log.
+  const [ghosts] = await db.query(
+    `SELECT n.id, SUBSTRING_INDEX(GROUP_CONCAT(n.name ORDER BY n.named DESC SEPARATOR '|'), '|', 1) AS name, 'NO STAFF ROW' AS role, NULL AS branch_id,
+            (SELECT COUNT(*) FROM leads l WHERE l.tenant_id=? AND l.deleted_at IS NULL AND l.status NOT IN (?) AND (l.assigned_sales_id=n.id OR l.assigned_cs_id=n.id)) AS leads,
+            (SELECT COUNT(*) FROM subscribers c WHERE c.tenant_id=? AND c.deleted_at IS NULL AND (c.assigned_sales_id=n.id OR c.assigned_cs_id=n.id)) AS clients,
+            (SELECT COUNT(*) FROM tasks t WHERE t.tenant_id=? AND t.assigned_to=n.id AND t.status IN ('todo','in_progress')) AS tasks
+       FROM (SELECT g.id, COALESCE(g.name, '') AS name, COUNT(*) AS named
+               FROM (SELECT assigned_sales_id AS id, assigned_sales_name AS name FROM leads WHERE tenant_id=? AND deleted_at IS NULL AND status NOT IN (?) AND assigned_sales_id <> ''
+                     UNION ALL SELECT assigned_cs_id, assigned_cs_name FROM leads WHERE tenant_id=? AND deleted_at IS NULL AND status NOT IN (?) AND assigned_cs_id <> ''
+                     UNION ALL SELECT assigned_sales_id, assigned_sales_name FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND assigned_sales_id <> ''
+                     UNION ALL SELECT assigned_cs_id, assigned_cs_name FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND assigned_cs_id <> '') g
+              WHERE NOT EXISTS (SELECT 1 FROM staff s WHERE s.tenant_id=? AND s.id=g.id)
+              GROUP BY g.id, COALESCE(g.name, '')) n
+      GROUP BY n.id
+      ORDER BY clients DESC, leads DESC`,
+    [TENANT, TERMINAL_LIST, TENANT, TENANT, TENANT, TERMINAL_LIST, TENANT, TERMINAL_LIST, TENANT, TENANT, TENANT]);
+  return [...rows, ...ghosts.map(row => ({ ...row, name: row.name || row.id }))]
+    .map(row => ({ ...row, leads: Number(row.leads), clients: Number(row.clients), tasks: Number(row.tasks) }));
 }
 
 (async () => {
   const found = await leavers(pool);
   for (const row of found) console.log(`${row.name} (${row.role}): ${row.leads} leads, ${row.clients} clients, ${row.tasks} tasks`);
-  console.log(`\n${found.length} closed accounts still hold work.`);
+  console.log(`\n${found.length} closed accounts still hold work (ids with no staff row counted).`);
   if (!APPLY || !found.length) { if (!APPLY) console.log('Dry run: nothing written. Add --apply to hand it back.'); return; }
 
   const ids = found.map(row => row.id);
@@ -68,5 +91,5 @@ async function leavers(db) {
       conn.release();
     }
   }
-  console.log(`\n${(await leavers(pool)).length} closed accounts still hold work.`);
+  console.log(`\n${(await leavers(pool)).length} closed accounts still hold work (ids with no staff row counted).`);
 })().catch(error => { console.error(error.message); process.exitCode = 1; }).finally(() => pool.end());
