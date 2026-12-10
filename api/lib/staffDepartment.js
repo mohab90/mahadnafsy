@@ -23,4 +23,15 @@ function departmentOf({ departmentName = null, role = null } = {}) {
   return BY_ROLE[String(role || '').toLowerCase()] || 'أخرى';
 }
 
-module.exports = { BY_ROLE, DEPARTMENT_ORDER, departmentOf };
+/** The roles paid by the lecture, the hour or the consultation (shared/staffDepartment.ts isLecturerRole is the same set). */
+const LECTURER_ROLES = Object.freeze(['instructor', 'trainer', 'expert', 'consultant']);
+const isLecturerRole = role => LECTURER_ROLES.includes(String(role || '').toLowerCase());
+
+/**
+ * 10 Dec 2026, the owner: «كل ما يخص المحاضرين في تاب لوحدها مش مع الموظفين في نفس تاب المرتبات». A lecturer with no salary of their own is not an employee of the
+ * payroll: they are left out of the month sheet and the run (the run used to skip them for having no basic salary, paying them nothing), and their whole pay is
+ * the lecturers' tab (lib/lecturerMonth.js). A lecturer who also has a salary, and an employee of any other job who also teaches, stay on the payroll as before.
+ */
+const lecturerOffPayroll = ({ role, hasSalary }) => isLecturerRole(role) && !hasSalary;
+
+module.exports = { BY_ROLE, DEPARTMENT_ORDER, departmentOf, LECTURER_ROLES, isLecturerRole, lecturerOffPayroll };

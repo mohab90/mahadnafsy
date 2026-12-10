@@ -97,7 +97,7 @@ test('what is paid by the lecture or the hour is listed per lecturer with its ba
   const fadi = lecturer(answer, 'فادي');
   assert.deepEqual({ basis: fadi.lectures[0].basis, rate: fadi.lectures[0].rate, hours: fadi.lectures[0].hours, fee: fadi.lectures[0].fee }, { basis: 'بالساعة', rate: 200, hours: 2, fee: 400 }, 'a branch hourly price pays even on the revenue-share basis');
   const hr = await call(hrRouter, '/api/admin/hr/instructor-pay', { month: '10', year: '2026' });
-  const hrTotal = staffId => hr.body.fees.filter(fee => fee.staff_id === staffId && fee.status !== 'rejected').reduce((sum, fee) => sum + Number(fee.total_amount), 0);
+  const hrTotal = staffId => hr.body.lecturers.find(row => row.staff_id === staffId).total;
   for (const [name, id] of [['أمل', 'la-a'], ['فادي', 'la-f']]) assert.equal(lecturer(answer, name).totals.total, hrTotal(id), `${name}: the same figure as the HR panel`);
 });
 

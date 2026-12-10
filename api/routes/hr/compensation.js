@@ -13,6 +13,7 @@ const { dayPayEgp } = require('../../lib/payrollSalary');
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
 const { holdsOwnerPowers } = require('../../middleware/auth');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
+const { lecturerMonth } = require('../../lib/lecturerMonth');
 
 router.get('/api/admin/hr/compensation/pending', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
@@ -166,44 +167,15 @@ function instructorPayFields(body = {}) {
 }
 
 /**
- * «أجور المحاضرين» — every instructor, how they are paid, and the month's
- * lectures and bonuses as recorded (lib/instructorPay.js), by status.
+ * «المحاضرين» — every lecturer's month: the lectures, the consultations, the rotation bonuses («التدوير»), the share of payments and the amounts typed by hand,
+ * the total and where it stands, with every fee behind each figure (lib/lecturerMonth.js — the instructor_fees rows payroll and the lecturer payout read).
  */
 router.get('/api/admin/hr/instructor-pay', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
     const month = Number(req.query.month);
     const year = Number(req.query.year);
     if (!(month >= 1 && month <= 12) || !(year >= 2000 && year <= 2100)) return res.status(400).json({ error: 'شهر أو سنة غير صالحة' });
-    // An instructor is a staff account that teaches: linked to a therapist,
-    // named on a course, holding a rate, or in a teaching role.
-    const [instructors] = await pool.query(
-      `SELECT s.id AS staff_id, s.name, s.role,
-              ir.pay_basis, ir.lecture_rate, ir.lecture_rate_per_hour, ir.lecture_hours, ir.revenue_share_pct,
-              ir.retention_bonus_type, ir.retention_bonus_value, ir.currency,
-              (SELECT COUNT(*) FROM instructor_rate_change_requests r
-                WHERE r.tenant_id=s.tenant_id AND r.staff_id=s.id AND r.status='PENDING') AS pending_rate_change
-         FROM staff s
-         LEFT JOIN instructor_rates ir ON ir.staff_id=s.id AND ir.tenant_id=s.tenant_id
-        WHERE s.tenant_id=? AND s.deleted_at IS NULL AND s.is_active=1
-          AND (ir.id IS NOT NULL
-            OR UPPER(s.role) IN ('INSTRUCTOR','TRAINER','EXPERT','CONSULTANT')
-            OR EXISTS (SELECT 1 FROM therapists t WHERE t.tenant_id=s.tenant_id AND t.staff_id=s.id)
-            OR EXISTS (SELECT 1 FROM courses c WHERE c.tenant_id=s.tenant_id AND c.instructor_id=s.id AND c.deleted_at IS NULL))
-        ORDER BY s.name`,
-      [req.tenantId]
-    );
-    const [fees] = await pool.query(
-      `SELECT f.id, f.staff_id, f.fee_type, f.status, f.total_amount, f.currency, f.hours, f.lecture_date, f.note,
-              f.source_key, f.course_id, c.title AS course_title, f.daqqi_round_id, f.subscriber_id, sub.name AS subscriber_name,
-              f.created_at
-         FROM instructor_fees f
-         LEFT JOIN courses c ON c.id=f.course_id AND c.tenant_id=f.tenant_id
-         LEFT JOIN subscribers sub ON sub.id=f.subscriber_id AND sub.tenant_id=f.tenant_id
-        WHERE f.tenant_id=? AND f.period_month=? AND f.period_year=?
-        ORDER BY f.lecture_date, f.created_at`,
-      [req.tenantId, month, year]
-    );
-    res.json({ instructors, fees });
+    res.json(await lecturerMonth(pool, { tenantId: req.tenantId, year, month }));
   } catch (e) { hrError(res, e); }
 });
 
@@ -496,16 +468,22 @@ router.post('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, r
     if (isSelfMutation(req, staff_id)) {
       return res.status(409).json({ error: 'لا يجوز إنشاء أجر تدريب لنفسك', code: 'HR_SELF_MUTATION' });
     }
+    // A rotation bonus recorded from the lecturers' tab names its client and course: keyed as the automatic one is (lib/instructorPay.js recordRetentionBonus), so the
+    // same client and course is one bonus and the proposal it came from is no longer proposed (lib/lecturerAccounts.js retentionProposals).
+    const rotation = fee_type === 'retention' && req.body.subscriber_id && course_id
+      ? { subscriberId: String(req.body.subscriber_id), paymentId: req.body.trigger_payment_id ? String(req.body.trigger_payment_id) : null, sourceKey: `retention:${req.body.subscriber_id}:${course_id}` }
+      : null;
     const id = uuidv4();
     const [created] = await pool.query(
-      `INSERT INTO instructor_fees (id, tenant_id, staff_id, course_id, daqqi_round_id, fee_type, hours, rate_per_hour, fixed_amount, total_amount, currency, period_month, period_year, note, created_by, lecture_date)
-       SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+      `INSERT INTO instructor_fees (id, tenant_id, staff_id, course_id, daqqi_round_id, fee_type, hours, rate_per_hour, fixed_amount, total_amount, currency, period_month, period_year, note, created_by, lecture_date, subscriber_id, trigger_payment_id, source_key)
+       SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
        FROM staff s
        WHERE s.tenant_id=? AND s.id=? AND s.deleted_at IS NULL
          AND (? IS NULL OR EXISTS (SELECT 1 FROM courses c WHERE c.tenant_id=? AND c.id=?))`,
       [id, req.tenantId, staff_id, course_id||null, daqqi_round_id||null, fee_type||'lecture',
        hours||null, rate_per_hour||null, fixed_amount||null, total,
        String(currency || 'EGP').toUpperCase(), period_month, period_year, note||null, req.staffRecord?.id || req.user?.uid || null, lectureDate,
+       rotation?.subscriberId || null, rotation?.paymentId || null, rotation?.sourceKey || null,
        req.tenantId, staff_id, course_id||null, req.tenantId, course_id||null]
     );
     if (!created.affectedRows) return res.status(404).json({ error: 'Staff or course not found in tenant' });
@@ -515,7 +493,10 @@ router.post('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, r
        FROM instructor_fees WHERE tenant_id=? AND id=?`, [req.tenantId, id]
     );
     res.json(row);
-  } catch (e) { hrError(res, e); }
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'مكافأة التدوير للعميل ده على الكورس ده متسجلة قبل كده', code: 'INSTRUCTOR_FEE_DUPLICATE' });
+    hrError(res, e);
+  }
 });
 
 // PATCH /api/admin/hr/instructor-fees/:id — update status (approve/mark paid)

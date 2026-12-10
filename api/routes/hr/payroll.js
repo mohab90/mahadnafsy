@@ -13,7 +13,7 @@ const { toNumbers } = require('../../lib/mappers');
 const { readDeviceSheet } = require('../../lib/attendanceSheet');
 const { importAttendanceMonth } = require('../../lib/attendanceImport');
 const { freeDaysFor } = require('../../lib/attendancePolicy');
-const { departmentOf } = require('../../lib/staffDepartment');
+const { departmentOf, lecturerOffPayroll, LECTURER_ROLES } = require('../../lib/staffDepartment');
 const { leaveBalances } = require('../../lib/leaveBalance');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { computeMonthlyBonuses } = require('../../lib/monthlyBonuses');
@@ -176,7 +176,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
 
     // Get all active staff with salary structures
     const [employees] = await conn.query(`
-      SELECT s.id AS staff_id, s.name, s.department_id, s.base_salary AS staff_base_salary, s.hire_date, s.termination_date, s.is_active,
+      SELECT s.id AS staff_id, s.name, s.role, s.department_id, s.base_salary AS staff_base_salary, s.hire_date, s.termination_date, s.is_active,
         ss.base_salary, ss.housing_allowance, ss.transport_allowance,
         ss.food_allowance, ss.other_fixed, ss.deduction_social_insurance, ss.deduction_tax,
         ss.other_allowances_json,ss.currency AS salary_currency
@@ -187,6 +187,9 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
          -- Someone who left during the month is paid for the days he worked (offboarding sets termination_date); one who left before it is not in the run.
          AND (s.is_active=1 OR (s.termination_date >= ? AND s.termination_date < ?))
     `, [...structureParams(y, m), tenantId, branchId, branchId, monthStart, nextMonthStart]);
+    // A lecturer with no salary of their own is not on the payroll (lib/staffDepartment.js lecturerOffPayroll): their fees are the lecturers' tab's. They used to
+    // be skipped here for having no basic salary, so nothing they were owed moves.
+    employees.splice(0, employees.length, ...employees.filter(e => !lecturerOffPayroll({ role: e.role, hasSalary: e.base_salary != null || Number(e.staff_base_salary) > 0 })));
     // The days of the month each one belonged to (lib/payrollProration.js). Not yet hired, or gone before the month: not in this run. No hire date: the full month, said below.
     const windows = new Map();
     const noHireDate = [];
@@ -483,12 +486,15 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
               (SELECT COUNT(*) FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date >= ? AND a.date < ?) AS days
          FROM staff s
         WHERE s.tenant_id=? AND s.deleted_at IS NULL AND s.is_active=0 AND s.termination_date IS NULL AND (?='branch-all' OR s.branch_id=?)
+          -- A lecturer with no salary is not on the payroll (lib/staffDepartment.js lecturerOffPayroll): their fees are the lecturers' tab's.
+          AND NOT (LOWER(s.role) IN (?) AND COALESCE(s.base_salary, 0) <= 0
+                   AND NOT EXISTS (SELECT 1 FROM salary_structures ss0 WHERE ss0.tenant_id=s.tenant_id AND ss0.staff_id=s.id AND ss0.status='APPROVED'))
           AND (s.hire_date IS NULL OR s.hire_date < ?)
           AND (EXISTS (SELECT 1 FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date >= ? AND a.date < ?)
             OR EXISTS (SELECT 1 FROM employee_bonuses b WHERE b.tenant_id=s.tenant_id AND b.staff_id=s.id AND b.for_month=? AND b.for_year=? AND b.status='APPROVED')
             OR EXISTS (SELECT 1 FROM instructor_fees f WHERE f.tenant_id=s.tenant_id AND f.staff_id=s.id AND f.period_month=? AND f.period_year=? AND f.status='approved'))
         ORDER BY s.name`,
-      [monthStart, nextMonthStart, tenantId, branchId, branchId, nextMonthStart, monthStart, nextMonthStart, m, y, m, y]);
+      [monthStart, nextMonthStart, tenantId, branchId, branchId, LECTURER_ROLES, nextMonthStart, monthStart, nextMonthStart, m, y, m, y]);
     const inactiveWithActivity = inactiveRows.map(row => ({ staffId: row.staff_id, name: row.name, days: Number(row.days) || 0 }));
 
     await conn.commit();
@@ -1195,10 +1201,12 @@ router.get('/api/admin/hr/attendance/summary', requireAuth, requireAdminOrStaff,
         planOf = id => byStaff.get(id) || null;
       } catch (error) { logger.error('[hr/payroll] bonus plan month', error.message); }
     }
+    const priced = full => (full.structure_base_salary != null ? full.structure_base_salary : (Number(full.file_base_salary) > 0 ? full.file_base_salary : null));
+    // The employees' sheet: a lecturer with no salary of their own is the lecturers' tab's, not the payroll's (lib/staffDepartment.js lecturerOffPayroll).
     const shown = rows
+      .filter(row => !lecturerOffPayroll({ role: row.role, hasSalary: priced(row) != null }))
       .map(row => ({ row, window: employmentWindow({ hireDate: row.hire_date_raw, terminationDate: row.termination_date, isActive: row.is_active, year: y, month: m }) }))
       .filter(entry => entry.window.include);
-    const priced = full => (full.structure_base_salary != null ? full.structure_base_salary : (Number(full.file_base_salary) > 0 ? full.file_base_salary : null));
     res.json(shown.map(({ row: full, window }) => { const { hired, hire_date_raw: hireDate, structure_base_salary: structureBase, ...row } = full; return {
       ...row,
       // The days of the month he belongs to, at most 30 (a full month is 30; fewer when he joined or left during it): the sheet's estimate pays only those.

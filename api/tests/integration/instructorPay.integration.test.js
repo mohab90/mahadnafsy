@@ -153,7 +153,8 @@ test('a rate change is a request another person approves, and then the lectures 
 
   const summary = await call(router, 'get', '/api/admin/hr/instructor-pay', { query: { month: '10', year: '2026' } });
   assert.equal(summary.statusCode, 200);
-  const amal = summary.body.instructors.find(i => i.staff_id === 'st-dr-a');
+  const amal = summary.body.lecturers.find(i => i.staff_id === 'st-dr-a');
   assert.equal(amal.pay_basis, 'per_hour');
-  assert.ok(summary.body.fees.some(f => f.source_key === 'daqqi:rd-1:2026-10-03') === false && summary.body.fees.length >= 2);
+  const items = summary.body.lecturers.flatMap(l => l.items);
+  assert.ok(!items.some(item => String(item.note).includes('2026-10-03')) && items.length >= 2, 'the week unmarked is not listed');
 });

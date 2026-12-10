@@ -9,12 +9,12 @@ const { dateOnlyInTimeZone } = require('../../lib/dates');
 const { resolveFinancialScope } = require('../../lib/financialScope');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
 const { employeeDue, lecturerDue, paySalary, voidSalaryPayout } = require('../../lib/salaryPayout');
+const { teachesSql } = require('../../lib/lecturerMonth');
 
 const readers = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'view_hr')];
 const payers = [requireAuth, requireAdminOrStaff, requirePermission('manage_financial')];
 const period = query => ({ year: Number(query.year), month: Number(query.month) });
 const validPeriod = ({ year, month }) => Number.isInteger(year) && year >= 2000 && year <= 2100 && Number.isInteger(month) && month >= 1 && month <= 12;
-const TEACHING_ROLES = "('INSTRUCTOR','TRAINER','EXPERT','CONSULTANT')";
 
 // The people to choose from, with what is owed to each for the month: «موظف» is every employee who has a slip, «محاضر» every lecturer who has fees.
 router.get('/api/admin/hr/payouts/payees', ...readers, async (req, res) => {
@@ -55,9 +55,7 @@ router.get('/api/admin/hr/payouts/payees', ...readers, async (req, res) => {
          LEFT JOIN instructor_rates ir ON ir.staff_id = s.id AND ir.tenant_id = s.tenant_id
          LEFT JOIN instructor_fees f ON f.staff_id = s.id AND f.tenant_id = s.tenant_id AND f.period_year = ? AND f.period_month = ?
         WHERE s.tenant_id = ? AND s.deleted_at IS NULL AND (s.is_active = 1 OR f.id IS NOT NULL)${branchOnly ? ' AND s.branch_id = ?' : ''}
-          AND (f.id IS NOT NULL OR ir.id IS NOT NULL OR UPPER(s.role) IN ${TEACHING_ROLES}
-               OR EXISTS (SELECT 1 FROM therapists t WHERE t.tenant_id = s.tenant_id AND t.staff_id = s.id)
-               OR EXISTS (SELECT 1 FROM courses c WHERE c.tenant_id = s.tenant_id AND c.instructor_id = s.id AND c.deleted_at IS NULL))
+          AND (f.id IS NOT NULL OR ${teachesSql('s')})
         GROUP BY s.id, s.name, s.role, ir.pay_basis ORDER BY s.name`, branchOnly ? [year, month, tenantId, branchOnly] : [year, month, tenantId]);
     res.json(rows.map(row => ({
       staffId: row.staff_id, name: row.name, role: row.role, payBasis: row.pay_basis || null, hasSlip: Number(row.fees) > 0,

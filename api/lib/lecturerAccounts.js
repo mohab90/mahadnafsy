@@ -61,7 +61,7 @@ async function retentionProposals(db, { tenantId, year, month, rates }) {
     const rate = rates.get(row.staff_id);
     const value = Number(rate.retention_bonus_value);
     const amount = rate.retention_bonus_type === 'percentage' ? round2(Number(row.amount_egp) * Math.min(100, value) / 100) : round2(value);
-    if (amount > 0) out.push({ staffId: row.staff_id, paymentId: row.payment_id, date: dayText(row.date), subscriberName: row.subscriber_name || '', courseTitle: row.course_title || '', amount, currency: rate.currency || 'EGP' });
+    if (amount > 0) out.push({ staffId: row.staff_id, paymentId: row.payment_id, subscriberId: row.subscriber_id, courseId: row.course_id, date: dayText(row.date), subscriberName: row.subscriber_name || '', courseTitle: row.course_title || '', amount, currency: rate.currency || 'EGP' });
   }
   return out;
 }
