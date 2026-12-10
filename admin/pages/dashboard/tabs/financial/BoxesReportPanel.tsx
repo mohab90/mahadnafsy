@@ -80,6 +80,13 @@ export function BoxesReportPanel({ branch, useReport = useBoxesReport }: { branc
         </div>
       )}
 
+      {balances?.waiting?.some(item => item.count > 0) && (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-900" data-testid="boxes-waiting">
+          فلوس اتسلمت ومستنية تأكيد المحاسب، ومش داخلة في أي خزنة ولا في الإيراد لحد ما تتأكد: {balances.waiting.filter(item => item.count > 0).map(item => `${item.count.toLocaleString('ar-EG-u-nu-latn')} دفعة بقيمة ${num(item.total)} ${unit(item.currency)}`).join(' · ')}.
+          <button type="button" onClick={() => navigate('/dashboard/orders')} className="mr-2 font-bold text-sky-900 underline">راجعها</button>
+        </div>
+      )}
+
       {balances?.unboxedExpenses?.some(item => item.count > 0) && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
           في مصروفات اتسجلت من غير ما تتحدد خزنة، فمتخصمتش من أي رصيد: {balances.unboxedExpenses.filter(item => item.count > 0).map(item => `${item.count.toLocaleString('ar-EG-u-nu-latn')} مصروف بقيمة ${num(item.total)} ${unit(item.currency)}`).join(' · ')}. الرصيد اللي فوق مش شايلها.

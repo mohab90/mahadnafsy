@@ -227,7 +227,13 @@ router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, require
       // Expenses recorded with no box take nothing out of any box (15 Nov 2026: the form asks for one now) — said on the screen, so a box that reads too high is explained.
       const [unboxed] = await pool.query(
         `SELECT currency, COUNT(*) AS n, SUM(amount) AS total FROM expenses WHERE tenant_id = ? AND deleted_at IS NULL AND (box_method IS NULL OR box_method = '') GROUP BY currency`, [req.tenantId]);
+      // Money received and waiting for the accountant's confirmation is in no box and no revenue until it is confirmed (a booking is the books' only when it is paid); said
+      // apart so it is never invisible (report 32a4b5df, H-01).
+      const [waiting] = await pool.query(
+        `SELECT currency, COUNT(*) AS n, SUM(amount) AS total FROM payments
+          WHERE tenant_id = ? AND status = 'pending' AND deleted_at IS NULL AND amount > 0 GROUP BY currency`, [req.tenantId]);
       balances = {
+        waiting: waiting.map(row => ({ currency: row.currency, count: Number(row.n) || 0, total: Math.round((Number(row.total) || 0) * 100) / 100 })),
         unboxedExpenses: unboxed.map(row => ({ currency: row.currency, count: Number(row.n) || 0, total: Math.round((Number(row.total) || 0) * 100) / 100 })),
         canManage: Boolean(req.isSuperAdmin || hasPermission(req.staffRecord, 'manage_financial')),
         partners: PARTNERS.map(({ key, name }) => ({ key, name })),

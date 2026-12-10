@@ -9,6 +9,8 @@ export type Box = {
   review?: boolean;
 };
 export type Balances = {
+  /** Payments taken and waiting for the accountant's confirmation: in no box and no revenue until confirmed. */
+  waiting?: { currency: string; count: number; total: number }[];
   unplaced?: Record<string, number>; unboxedExpenses?: { currency: string; count: number; total: number }[]; canManage: boolean;
   totals: Record<string, number>; general: Record<string, number>; partners?: Array<{ key: string; name: string }>;
 };
