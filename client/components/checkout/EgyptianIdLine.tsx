@@ -43,6 +43,7 @@ const EgyptianIdLine: React.FC<Props> = ({ open, value, applied, message, loadin
             {loading ? <Loader2 size={16} className="animate-spin" /> : 'تطبيق'}
           </button>
         </div>
+        <p className="mt-1.5 text-xs text-muted">بنستخدم الرقم القومي علشان نتأكد إنك مصري ونطبّق سعرك بس، وبيتسجل في ملفك عندنا.</p>
       </div>
     ) : (
       <button type="button" onClick={onOpen} className="min-h-[44px] w-full text-start text-[13px] font-bold text-primary-700 underline">

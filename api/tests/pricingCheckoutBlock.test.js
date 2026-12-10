@@ -57,6 +57,9 @@ test('the national-ID line: an invitation, then one labelled input, a gentle mes
   assert.ok(open.includes('aria-describedby="egyptian-national-id-msg"'), open);
   assert.ok(open.includes('role="status"'), open);
   assert.ok(open.includes('الرقم القومي لازم يكون 14 رقم</p>'), open);
+  // report 32a4b5df, M-03: the visitor is told what the number is for and that it is kept, where it is asked
+  assert.ok(open.includes('نطبّق سعرك بس، وبيتسجل في ملفك عندنا'), open);
+  assert.ok(!render.renderLine(line).includes('بيتسجل في ملفك'), 'only once the input is open');
   const applied = render.renderLine({ ...line, applied: { price: 2800, masked: '***********567', auto: false } });
   assert.ok(applied.includes('2800 ج.م'), applied);
   assert.ok(applied.includes('***********567'), applied);
