@@ -30,7 +30,7 @@ async function call(router, path, staff, query = {}) {
   return res;
 }
 const clean = async () => {
-  for (const table of ['payments', 'communications', 'subscribers', 'leads']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [TENANT]);
+  for (const table of ['payments', 'communications', 'subscribers', 'leads', 'courses']) await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [TENANT]);
 };
 
 before(async () => {
@@ -67,15 +67,19 @@ before(async () => {
   const sub = (id, rep, o = {}) => pool.query(
     'INSERT INTO subscribers (id, tenant_id, name, phone, email, lead_id, assigned_sales_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
     [id, TENANT, id, o.phone || null, o.email || null, o.leadId || null, rep]);
-  const pay = (id, subId, amount, currency, status) => pool.query(
-    'INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, status, date) VALUES (?, ?, ?, ?, ?, ?, NOW())',
-    [id, TENANT, subId, amount, currency, status]);
+  await pool.query("INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('lf-course', ?, 'دورة', '', '', '', '', 'GENERAL', 'RECORDED', 3000)", [TENANT]);
+  // 10 Dec 2026, the owner's ruling (lib/sellerPayments.js): a rep's collected money is the bookings of his clients — the first paid payment on a course. A later
+  // payment on the same course is an instalment, the collection officer's, and never the rep's.
+  const pay = (id, subId, amount, currency, status, course = null) => pool.query(
+    'INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, status, date, payment_type, course_id) VALUES (?, ?, ?, ?, ?, ?, NOW(), ?, ?)',
+    [id, TENANT, subId, amount, currency, status, course ? 'COURSE' : null, course]);
   await sub('lf-sub-mine', REP.id);
   await sub('lf-sub-theirs', OTHER.id);
-  await pay('lf-p1', 'lf-sub-mine', 500, 'EGP', 'paid');
+  await pay('lf-p1', 'lf-sub-mine', 500, 'EGP', 'paid', 'lf-course'); // the booking
+  await pay('lf-p5', 'lf-sub-mine', 300, 'EGP', 'paid', 'lf-course'); // an instalment on it: not the rep's
   await pay('lf-p2', 'lf-sub-mine', 200, 'EGP', 'pending'); // not collected
   await pay('lf-p3', 'lf-sub-mine', 100, 'SAR', 'paid'); // not pounds
-  await pay('lf-p4', 'lf-sub-theirs', 999, 'EGP', 'paid'); // another rep's client
+  await pay('lf-p4', 'lf-sub-theirs', 999, 'EGP', 'paid', 'lf-course'); // another rep's client
   // The clients the converted leads became: by the lead's own link, by e-mail, by phone.
   await lead('lf-linked', 'converted', REP.id);
   await lead('lf-by-mail', 'converted', REP.id, { email: 'LF.Mail@Example.com' });
