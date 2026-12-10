@@ -100,9 +100,8 @@ async function myTargetOf({ tenantId, staffId, today = cairoToday() }, db = pool
   const month = Number(today.slice(5, 7));
   const before = monthBefore(year, month);
   const [now, last] = await Promise.all([
-    // A seller's target counts what he recorded himself (10 Dec 2026, the owner: «السيلز بيظهر الدفعات اللى هو رفعها فقط فقط» — lib/sellerPayments.js).
-    computeMonthlyBonuses(db, { tenantId, year, month, salesOwner: 'recorder' }),
-    computeMonthlyBonuses(db, { tenantId, year: before.year, month: before.month, salesOwner: 'recorder' }),
+    computeMonthlyBonuses(db, { tenantId, year, month }),
+    computeMonthlyBonuses(db, { tenantId, year: before.year, month: before.month }),
   ]);
   const mine = periodsOf(now, staffId, today);
   if (!mine) return { hasTarget: false };

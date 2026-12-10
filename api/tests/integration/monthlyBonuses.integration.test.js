@@ -103,14 +103,14 @@ test('each employee\'s September bonus by their scheme, from the payments', { sk
   assert.deepEqual(who['rep-a'].bookings.map(item => item.weight).sort(), [1, 2, 2, 3, 3], 'c1 one, c2 two (the SAR one at 8,400 EGP too), c3 three');
   assert.equal(who['rep-a'].bookings.find(item => item.currency === 'SAR').priceEgp, 8400);
   assert.equal(who['rep-a'].total, 1000);
-  assert.equal(who['rep-b'].ladder.bookings, 16, 'four c3 (12) and the desk\'s two c2 of her clients (4)');
-  assert.equal(who['rep-b'].total, 1500, 'past her first target of 15, short of 20');
+  assert.equal(who['rep-b'].ladder.bookings, 12, 'her four c3 (12); the desk\'s two c2 of her clients are the desk\'s, not hers (10 Dec 2026, the owner: the bonus counts what the seller recorded, «زي التارجيت»)');
+  assert.equal(who['rep-b'].total, 0, 'short of her first target of 15');
   assert.equal(who['desk-c'].deskBonus, 300);
   assert.equal(who['desk-c'].collection.collected, 2000);
   assert.equal(who['desk-c'].total, 320);
   assert.equal(who['coll-d'].collection.collected, 40000, 'the certificate is collection: a collector collects it (it was left out, at 35,000, before 11 Nov 2026)');
   assert.equal(who['coll-d'].total, 1200);
-  assert.equal(result.total, 4020);
+  assert.equal(result.total, 2520);
 });
 
 test('the course page\'s sales bonus counts only while the plan switches it on', { skip }, async () => {
@@ -128,17 +128,17 @@ test('saved as one bonus per employee awaiting approval; saved again it replaces
     try { await conn.beginTransaction(); const result = await bonuses.saveMonthlyBonuses(conn, { tenantId: T, year: 2026, month: 9 }); await conn.commit(); return result; } finally { conn.release(); }
   };
   const first = await save();
-  assert.deepEqual(first.written.map(item => [item.staffId, item.amount]).sort(), [['coll-d', 1200], ['desk-c', 320], ['rep-a', 1000], ['rep-b', 1500]]);
+  assert.deepEqual(first.written.map(item => [item.staffId, item.amount]).sort(), [['coll-d', 1200], ['desk-c', 320], ['rep-a', 1000]]);
   const rows = async () => (await pool.query("SELECT staff_id, amount, status FROM employee_bonuses WHERE tenant_id=? AND source='BONUS_PLAN' ORDER BY staff_id", [T]))[0]
     .map(row => [row.staff_id, Number(row.amount), row.status]);
-  assert.deepEqual(await rows(), [['coll-d', 1200, 'PENDING'], ['desk-c', 320, 'PENDING'], ['rep-a', 1000, 'PENDING'], ['rep-b', 1500, 'PENDING']]);
+  assert.deepEqual(await rows(), [['coll-d', 1200, 'PENDING'], ['desk-c', 320, 'PENDING'], ['rep-a', 1000, 'PENDING']]);
   await pool.query("UPDATE employee_bonuses SET status='APPROVED' WHERE tenant_id=? AND staff_id='coll-d'", [T]);
   await pool.query("UPDATE staff SET collection_levels_json=? WHERE id='coll-d' AND tenant_id=?", [JSON.stringify([{ from: 0, kind: 'fixed', value: 700 }]), T]);
   await pool.query("UPDATE staff SET booking_first_target=15 WHERE id='rep-a' AND tenant_id=?", [T]);
   const second = await save();
   assert.deepEqual(second.kept.map(item => [item.staffId, item.status, item.amount, item.now]), [['coll-d', 'APPROVED', 1200, 700]], 'an approved bonus is not rewritten; the new figure is said');
   assert.deepEqual(second.cleared, ['rep-a'], 'rep A now under her first target: her pending bonus goes');
-  assert.deepEqual(await rows(), [['coll-d', 1200, 'APPROVED'], ['desk-c', 320, 'PENDING'], ['rep-b', 1500, 'PENDING']]);
+  assert.deepEqual(await rows(), [['coll-d', 1200, 'APPROVED'], ['desk-c', 320, 'PENDING']]);
 });
 
 test('a rep\'s ladder per half month (9 Nov 2026): each round on the whole ladder, the bonus the two added; the collectors stay monthly', { skip }, async () => {

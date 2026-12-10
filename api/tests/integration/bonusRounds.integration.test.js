@@ -346,7 +346,8 @@ test('the late-bookings list shows the first payments of the month before and af
   let body = await list();
   const m1 = body.bookings.find(item => item.paymentId === ids.m1);
   const l1 = body.bookings.find(item => item.paymentId === ids.l1);
-  assert.deepEqual([m1.month, m1.repId, m1.weight, m1.countedIn, l1.month, l1.repId, l1.countedIn], ['2026-08', 'rep-b', 3, null, '2026-10', 'rep-a', null]);
+  assert.deepEqual([m1.month, m1.repId, m1.weight, m1.countedIn, l1.month, l1.repId, l1.countedIn], ['2026-08', 'rep-b', 3, null, '2026-10', null, null],
+    'l1 is the desk\'s since the test above (desk-y recorded it): a booking is the rep\'s who recorded it, not the client\'s rep (10 Dec 2026, the owner: «زي التارجيت»)');
   assert.equal(body.bookings.some(item => item.month === '2026-09'), false, 'only the neighbouring months');
   assert.ok(body.reps.some(rep => rep.id === 'rep-a') && !body.reps.some(rep => rep.id === 'desk-x'), 'only reps on the booking scheme can be given one');
   const made = await add({ kind: 'COUNT_IN_MONTH', staffId: 'rep-b', paymentId: ids.m1, reason: 'اترفع متأخر' });

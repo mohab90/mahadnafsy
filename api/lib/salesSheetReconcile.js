@@ -18,7 +18,7 @@ const { normalizeArabicName } = require('./linkSiteAccounts');
 const { matchingSpellings } = require('./phoneNumber');
 const { agreedPrice } = require('./agreedPrice');
 const { bookingWeight, ladderBonus, DEFAULT_SPLIT_DAY, splitDayOf, roundOfDay, roundLabels } = require('./bonusPlan');
-const { monthBounds, loadPlan, bookingsOf, computeMonthlyBonuses } = require('./monthlyBonuses');
+const { bookingOwners, monthBounds, loadPlan, bookingsOf, computeMonthlyBonuses } = require('./monthlyBonuses');
 const { listAdjustments } = require('./bonusAdjustments');
 const { cairoDayOf } = require('./dates');
 const { courseSimilarity, suggestRoundSplit } = require('./salesSheet');
@@ -137,11 +137,8 @@ async function reconcileSalesSheet(db, { tenantId, sheet, year, month, tabMap = 
   const monthBookings = await bookingsOf(db, tenantId, bounds);
   const bookingByKey = new Map(monthBookings.map(booking => [`${booking.clientId}|${booking.item}`, booking]));
 
-  // A booking's rep: the client's rep, else who recorded it — the one on the booking scheme first (the bonus's own rule).
-  const ownerOf = booking => {
-    const salesOnes = [booking.salesRep, booking.recordedBy].find(id => id && staffById.get(id)?.bonus_scheme === 'SALES_BOOKINGS');
-    return salesOnes || booking.salesRep || booking.recordedBy || null;
-  };
+  // A booking's rep: who recorded it (the bonus's own rule, lib/monthlyBonuses.js bookingOwners).
+  const ownerOf = booking => bookingOwners(booking, 'SALES_BOOKINGS').find(id => id && staffById.get(id)?.bonus_scheme === 'SALES_BOOKINGS') || booking.recordedBy || null;
 
   // 1. the client of every row.
   let everyone = null;

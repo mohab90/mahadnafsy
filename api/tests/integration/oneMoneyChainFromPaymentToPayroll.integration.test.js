@@ -166,3 +166,18 @@ test('the client\'s money and the instalment plan agree: 6,000 − 1,500 − 1,0
   const open = list(plans[0].installment_amounts).reduce((sum, amount, index) => sum + Number(amount) - Number(list(plans[0].paid_amounts)[index] || 0), 0);
   assert.equal(Math.round(open), 4000);
 });
+
+test('a booking the administration records on the seller\'s client is not his: not on his target, not in his month\'s bonus (the owner, 10 Dec 2026: the bonus «زي التارجيت»)', { skip }, async () => {
+  await pool.query(`INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active, assigned_sales_id, assigned_cs_id, created_at)
+     VALUES ('sub-mc-c', ?, 'عميل sub-mc-c', '01055590003', 'sub-mc-c@example.test', 'ONLINE_EGYPT', 'branch-online-egypt', 1, 'st-mc-sales', 'st-mc-coll', UTC_TIMESTAMP())`, [T]);
+  const typed = await record(admin, 'sub-mc-c', { courseId: 'co-mc-6k', amount: 2000, courseExpected: 6000, status: 'paid', bookingType: 'new_booking', transactionId: 'MC-ADMIN' });
+  assert.equal(typed.status, 200, typed.text);
+  const { id, status } = await idOf('MC-ADMIN');
+  if (status !== 'paid') assert.equal((await app.call('PATCH', `/api/admin/payments/${id}/status`, { session: admin, body: { status: 'paid' } })).status, 200);
+  const { computeMonthlyBonuses } = require('../../lib/monthlyBonuses');
+  const bonus = await computeMonthlyBonuses(pool, { tenantId: T, year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)) });
+  const rep = bonus.employees.find(row => row.staffId === 'st-mc-sales');
+  assert.deepEqual(rep.bookings.map(row => row.paymentId), [bookingId], 'only the booking he recorded');
+  const target = await app.call('GET', '/api/staff/my-target', { session: seller });
+  assert.equal(target.body.current.achieved, 1, 'the target card and the bonus agree');
+});

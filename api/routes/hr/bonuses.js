@@ -13,7 +13,7 @@ const { requireAuth, requireAdminOrStaff, requirePermission, requirePermissionOr
 const { getTenantSetting, setTenantSetting } = require('../../lib/tenantSettings');
 const { normalizePlan, bookingWeight } = require('../../lib/bonusPlan');
 const { normalizeCommissionSettings } = require('../../lib/payrollCommission');
-const { computeMonthlyBonuses, saveMonthlyBonuses, adjustmentContext } = require('../../lib/monthlyBonuses');
+const { bookingOwners, computeMonthlyBonuses, saveMonthlyBonuses, adjustmentContext } = require('../../lib/monthlyBonuses');
 const { listAdjustments, listCountedElsewhere, addAdjustment, revokeAdjustment } = require('../../lib/bonusAdjustments');
 const { readSalesSheet } = require('../../lib/salesSheet');
 const { reconcileSalesSheet } = require('../../lib/salesSheetReconcile');
@@ -168,7 +168,7 @@ router.get('/api/admin/hr/late-bookings', ...view, async (req, res) => {
     const sales = new Map(context.staff.filter(row => row.bonus_scheme === 'SALES_BOOKINGS').map(row => [row.id, row.name]));
     const counted = await listCountedElsewhere(pool, { tenantId: req.tenantId, paymentIds: context.adjacentBookings.map(booking => booking.paymentId) });
     const bookings = context.adjacentBookings.map(booking => {
-      const repId = [booking.salesRep, booking.recordedBy].find(id => id && sales.has(id)) || null;
+      const repId = bookingOwners(booking, 'SALES_BOOKINGS').find(id => id && sales.has(id)) || null;
       const move = counted.get(booking.paymentId);
       return {
         paymentId: booking.paymentId, client: booking.client, clientCode: booking.clientCode, title: booking.title, day: booking.day, month: booking.day.slice(0, 7),
