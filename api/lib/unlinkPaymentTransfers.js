@@ -13,6 +13,8 @@ const { syncCertificateRequest } = require('./certificatePayments');
 const { syncLeadDealValue } = require('./leadDealValue');
 const { dateOnlyInTimeZone } = require('./dates');
 const { netPaymentLines, mirrorOf } = require('./paymentJournalNet');
+const { reopenEntriesOfPayment } = require('./installmentMath');
+const { syncPlanEntries } = require('./installmentEntries');
 
 const PAYROLL_COMMISSION = new Set(['INCLUDED_IN_PAYROLL', 'PAID']);
 const PAYROLL_FEE = new Set(['included_in_payroll', 'paid']);
@@ -43,7 +45,9 @@ async function restoreRemainders(conn, tenantId, transfer) {
   await conn.query('UPDATE incoming_transfers SET amount=? WHERE tenant_id=? AND id=?', [whole, tenantId, transfer.id]);
 }
 
-async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, reason = '' }) {
+// `ownerPowers` (the owner, an ADMIN — 10 Dec 2026: «الادمن مينفعش توقفه او ترفض طلبه نهائيا»): untied whatever holds the payment; the instalment it closed is open again,
+// and a commission or a lecturer's share already in a payroll stays where it is.
+async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, reason = '', ownerPowers = false }) {
   const [[payment]] = await conn.query(
     'SELECT * FROM payments WHERE tenant_id=? AND id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE', [tenantId, paymentId]);
   if (!payment) throw refused('الدفعة مش موجودة', 404, 'PAYMENT_NOT_FOUND');
@@ -51,7 +55,7 @@ async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, r
     'SELECT * FROM incoming_transfers WHERE tenant_id=? AND payment_id=? ORDER BY id FOR UPDATE', [tenantId, paymentId]);
   if (!tied.length && !payment.linked_transfer_id) throw refused('الدفعة مش مربوطة بتحويل', 409, 'NOT_LINKED');
   const wasPaid = payment.status === 'paid';
-  if (wasPaid) {
+  if (wasPaid && !ownerPowers) {
     const blocked = await blockerOf(conn, tenantId, paymentId);
     if (blocked) throw refused(blocked, 409, 'UNLINK_BY_HAND');
   }
@@ -72,6 +76,14 @@ async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, r
         `فك ربط تحويل ورجوع دفعة للمراجعة ${payment.amount} ${payment.currency || 'EGP'}`, mirrorOf(held.lines), who, conn, tenantId,
         { branch: held.branch || payment.branch || null, branchId: held.branchId || null });
       if (!journalId) throw refused('تعذر عكس قيد الدفعة — جرّب تاني', 500, 'REVERSAL_REFUSED');
+    }
+    const [plans] = await conn.query('SELECT * FROM installment_plans WHERE tenant_id=? AND subscriber_id=? AND JSON_CONTAINS(payment_ids, JSON_QUOTE(?)) FOR UPDATE', [tenantId, payment.subscriber_id, paymentId]);
+    for (const plan of plans) {
+      const back = reopenEntriesOfPayment(plan, { paymentId, amount: payment.amount });
+      if (!back.changed) continue;
+      await conn.query('UPDATE installment_plans SET paid_dates=?, payment_ids=?, paid_amounts=?, paid_count=?, status=? WHERE tenant_id=? AND id=?',
+        [JSON.stringify(back.paidDates), JSON.stringify(back.paymentIds), JSON.stringify(back.paidAmounts), back.paidCount, back.status, tenantId, plan.id]);
+      await syncPlanEntries(conn, tenantId, plan.id);
     }
     await conn.query("DELETE FROM crm_commissions WHERE tenant_id=? AND payment_id=? AND status='PENDING'", [tenantId, paymentId]);
     await conn.query("DELETE FROM instructor_fees WHERE tenant_id=? AND source_payment_id=? AND status IN ('pending','approved')", [tenantId, paymentId]);

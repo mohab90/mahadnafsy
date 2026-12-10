@@ -99,7 +99,8 @@ function applyInstallmentPayment(plan, { index, paidAmount, paidDate, paymentId 
 // Removes one not-yet-paid scheduled entry (e.g. the admin over-scheduled).
 // Refuses to touch an entry that's already been paid — that would silently
 // detach a real payments row from its plan's schedule.
-function removeInstallmentEntry(plan, { index }) {
+// `force` (the owner's powers, 10 Dec 2026: «مينفعش يكون في حاجه علي السيستم مقدرش اعدلها او امسحها») removes a paid entry too: the payment itself stays.
+function removeInstallmentEntry(plan, { index, force = false }) {
   if (!Number.isInteger(index) || index < 0) {
     const e = new Error('Invalid entry index'); e.statusCode = 400; throw e;
   }
@@ -112,8 +113,8 @@ function removeInstallmentEntry(plan, { index }) {
   if (index >= amounts.length) {
     const e = new Error('Entry index out of range'); e.statusCode = 400; throw e;
   }
-  if (paidDates[index] || Number(paidAmounts[index]) > 0) {
-    const e = new Error('Cannot remove an entry that has already been paid'); e.statusCode = 409; throw e;
+  if (!force && (paidDates[index] || Number(paidAmounts[index]) > 0)) {
+    const e = new Error('القسط ده اتدفع — مسحه للأدمن بس'); e.statusCode = 409; throw e;
   }
 
   amounts.splice(index, 1);
@@ -129,4 +130,42 @@ function removeInstallmentEntry(plan, { index }) {
   };
 }
 
-module.exports = { applyInstallmentPayment, removeInstallmentEntry, tryJsonArr, planEntries, mapInstallmentPlan };
+// One entry's amount or due date changed. A paid entry is changed with `force` only (the owner's powers); the plan's total follows its entries.
+function editInstallmentEntry(plan, { index, amount, dueDate, force = false }) {
+  const amounts = tryJsonArr(plan.installment_amounts);
+  const dueDates = tryJsonArr(plan.due_dates);
+  const paidDates = tryJsonArr(plan.paid_dates);
+  const paidAmounts = tryJsonArr(plan.paid_amounts);
+  if (!Number.isInteger(index) || index < 0 || index >= amounts.length) { const e = new Error('Entry index out of range'); e.statusCode = 400; throw e; }
+  if (!force && (paidDates[index] || Number(paidAmounts[index]) > 0)) { const e = new Error('القسط ده اتدفع — تعديله للأدمن بس'); e.statusCode = 409; throw e; }
+  if (amount != null) {
+    const value = Math.round(Number(amount) * 100) / 100;
+    if (!(value > 0)) { const e = new Error('المبلغ لازم يكون أكبر من صفر'); e.statusCode = 400; throw e; }
+    amounts[index] = value;
+  }
+  if (dueDate != null) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dueDate))) { const e = new Error('تاريخ القسط غلط'); e.statusCode = 400; throw e; }
+    dueDates[index] = String(dueDate);
+  }
+  const totalAmount = Math.round(amounts.reduce((sum, a) => sum + (Number(a) || 0), 0) * 100) / 100;
+  return { installmentAmounts: amounts, dueDates, totalAmount };
+}
+
+// A payment taken back (its transfer untied): the entries it closed are open again and what it brought off them.
+function reopenEntriesOfPayment(plan, { paymentId, amount }) {
+  const amounts = tryJsonArr(plan.installment_amounts);
+  const paidDates = tryJsonArr(plan.paid_dates);
+  const paymentIds = tryJsonArr(plan.payment_ids);
+  const paidAmounts = tryJsonArr(plan.paid_amounts);
+  let left = Number(amount) || 0; let changed = false;
+  paymentIds.forEach((id, i) => {
+    if (id !== paymentId) return;
+    const back = Math.min(left, Number(paidAmounts[i]) || 0);
+    paidAmounts[i] = Math.round(((Number(paidAmounts[i]) || 0) - back) * 100) / 100;
+    left -= back; paidDates[i] = null; paymentIds[i] = null; changed = true;
+  });
+  const paidCount = paidDates.filter(Boolean).length;
+  return { changed, paidDates, paymentIds, paidAmounts, paidCount, status: paidCount >= amounts.length ? 'completed' : 'active' };
+}
+
+module.exports = { editInstallmentEntry, reopenEntriesOfPayment, applyInstallmentPayment, removeInstallmentEntry, tryJsonArr, planEntries, mapInstallmentPlan };

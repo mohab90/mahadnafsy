@@ -16,22 +16,22 @@ const skip = !ENABLED && 'no DB_* configured';
 const TENANT = 'tenant-unlink-it';
 let pool; let router;
 
-function call(method, path, params, body) {
+function call(method, path, params, body, staffRecord = null) {
   const layer = router.stack.find(item => item.route?.path === path && item.route.methods[method]);
   const res = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(payload) { this.body = payload; return this; }, set() { return this; } };
   const req = {
     params, body, query: {}, headers: {}, tenantId: TENANT, user: { uid: 'u', email: 'boss@example.test' },
-    staffRecord: null, isSuperAdmin: true, ip: '1', get: () => undefined,
+    staffRecord, isSuperAdmin: true, ip: '1', get: () => undefined,
   };
   return Promise.resolve(layer.route.stack.at(-1).handle(req, res)).then(() => res);
 }
 const approve = (paymentId, transferId) => call('patch', '/api/admin/payments/:id/status', { id: paymentId }, { status: 'paid', paymentMethod: 'فودافون كاش', transfer: { transferId } });
-const unlink = paymentId => call('post', '/api/admin/payments/:id/unlink-transfer', { id: paymentId }, { reason: 'ربط غلط' });
+const unlink = (paymentId, staffRecord = null) => call('post', '/api/admin/payments/:id/unlink-transfer', { id: paymentId }, { reason: 'ربط غلط' }, staffRecord);
 
 async function clean() {
   await pool.query('DELETE FROM journal_entry_lines WHERE entry_id IN (SELECT id FROM journal_entries WHERE tenant_id=?)', [TENANT]).catch(() => {});
   for (const table of ['journal_entries', 'payment_audit_log', 'financial_audit_log', 'crm_commissions', 'instructor_fees', 'financial_documents',
-    'entitlement_events', 'enrollments', 'incoming_transfers', 'payments', 'subscribers', 'outbox']) {
+    'entitlement_events', 'enrollments', 'installment_entries', 'installment_plans', 'incoming_transfers', 'payments', 'subscribers', 'outbox']) {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [TENANT]).catch(() => {});
   }
 }
@@ -85,4 +85,24 @@ test('untying a payment with no transfer is refused in Arabic, and the transfer 
   assert.match(again.body.error, /مش مربوطة/);
   const relinked = await approve('pay-ul-1', 'tr-ul-big');
   assert.equal(relinked.statusCode, 200, JSON.stringify(relinked.body));
+});
+
+// 10 Dec 2026, the owner: «ليه زر فك الربط بيرفض عشان الاقساط ؟؟؟ ... الادمن مينفعش توقفه او ترفض طلبه نهائيا» — the owner's powers untie a payment on an
+// item with an instalment plan, and the instalment it paid is open again; anyone else is still sent to the accountant.
+test('the owner\'s powers untie a payment that paid an instalment, and the instalment is open again', { skip }, async () => {
+  await pool.query(
+    `INSERT INTO installment_plans (id, tenant_id, subscriber_id, course_id, bundle_id, title, total_amount, currency, installments_count, paid_count,
+       installment_amounts, due_dates, paid_dates, payment_ids, paid_amounts, status, created_at, created_by)
+     VALUES ('plan-ul-1', ?, 'sub-ul-1', NULL, NULL, 'خطة', 3700, 'EGP', 2, 1, '[1850,1850]', '["2026-12-01","2027-01-01"]', '["2026-12-02",null]',
+       '["pay-ul-1",null]', '[1850,0]', 'active', NOW(), 'it')`, [TENANT]);
+  const accountant = await unlink('pay-ul-1');
+  assert.equal(accountant.statusCode, 409, JSON.stringify(accountant.body));
+  assert.equal(accountant.body.code, 'UNLINK_BY_HAND');
+  const owner = await unlink('pay-ul-1', { id: 'st-ul-admin', name: 'وليد', role: 'ADMIN' });
+  assert.equal(owner.statusCode, 200, JSON.stringify(owner.body));
+  const [[plan]] = await pool.query("SELECT paid_dates, payment_ids, paid_amounts, paid_count FROM installment_plans WHERE id='plan-ul-1'");
+  const arr = value => (typeof value === 'string' ? JSON.parse(value) : value);
+  assert.deepEqual([arr(plan.paid_dates)[0], arr(plan.payment_ids)[0], Number(arr(plan.paid_amounts)[0]), Number(plan.paid_count)], [null, null, 0, 0]);
+  const [[payment]] = await pool.query("SELECT status FROM payments WHERE id='pay-ul-1'");
+  assert.equal(payment.status, 'pending');
 });

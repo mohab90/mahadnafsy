@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { currenciesFor, currencyLabel } from '../../../../lib/branchCurrency';
-import { CalendarClock, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { cairoDateOnly, cairoDaysAhead } from '../../../../../shared/cairoDate';
@@ -77,6 +77,9 @@ export function InstallmentPlansModal({ subscriber, courses, bundles, paymentBox
   // The plans are behind view_financial (GET …/installment-plans): an account without it was refused 41 times on 9 Dec 2026 (report code item 6).
   // It is told so here instead of asking for them.
   const { isAdmin, currentStaff } = useSiteData();
+  // The owner's powers (the owner, an ADMIN account) change and delete any instalment, paid or not (10 Dec 2026, «مينفعش يكون في حاجه علي السيستم مقدرش اعدلها او امسحها»).
+  const ownerPowers = isAdmin || String(currentStaff?.role || '').toLowerCase() === 'admin';
+  const [editing, setEditing] = useState<{ planId: string; index: number; amount: string; dueDate: string } | null>(null);
   const canSeePlans = isAdmin || hasPermission(currentStaff ? { role: currentStaff.role as RoleKey, permissions: currentStaff.permissions as PermissionKey[] | undefined } : null, 'view_financial');
   const load = useCallback(async () => {
     if (!canSeePlans) { setLoading(false); notify('error', 'الأقساط محتاجة صلاحية «عرض الماليات» — اطلبها من المدير'); return; }
@@ -134,8 +137,33 @@ export function InstallmentPlansModal({ subscriber, courses, bundles, paymentBox
     } finally { setSaving(false); }
   };
 
-  const remove = async (planId: string) => {
-    if (!await confirmDialog('مسح الخطة؟ مفيش أقساط اتدفعت منها.')) return;
+  const saveEntry = async () => {
+    if (!editing) return;
+    setSaving(true);
+    try {
+      await mysqlAdmin.adminPut(`/admin/installment-plans/${editing.planId}/entries/${editing.index}`, { amount: Number(editing.amount), dueDate: editing.dueDate });
+      setEditing(null);
+      await load();
+      await onChanged();
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذّر تعديل القسط');
+    } finally { setSaving(false); }
+  };
+
+  const removeEntry = async (planId: string, index: number, paid: boolean) => {
+    if (!await confirmDialog(paid ? 'مسح القسط ده من الخطة؟ الدفعة نفسها هتفضل متسجلة.' : 'مسح القسط ده من الخطة؟')) return;
+    setSaving(true);
+    try {
+      await mysqlAdmin.adminDelete(`/admin/installment-plans/${planId}/entries/${index}`);
+      await load();
+      await onChanged();
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذّر مسح القسط');
+    } finally { setSaving(false); }
+  };
+
+  const remove = async (planId: string, paidAny = false) => {
+    if (!await confirmDialog(paidAny ? 'مسح الخطة؟ فيها أقساط اتدفعت — الدفعات نفسها هتفضل متسجلة، الجدول بس اللي هيتمسح.' : 'مسح الخطة؟ مفيش أقساط اتدفعت منها.')) return;
     setSaving(true);
     try {
       await mysqlAdmin.adminDelete(`/admin/installment-plans/${planId}`);
@@ -174,8 +202,8 @@ export function InstallmentPlansModal({ subscriber, courses, bundles, paymentBox
                     )}
                   </div>
                 </div>
-                {!paidAny && (
-                  <button type="button" onClick={() => { void remove(plan.id); }} disabled={saving}
+                {(!paidAny || ownerPowers) && (
+                  <button type="button" onClick={() => { void remove(plan.id, paidAny); }} disabled={saving}
                     className="rounded-lg p-1.5 text-red-500 hover:bg-red-50" aria-label="مسح الخطة"><Trash2 size={14} /></button>
                 )}
               </div>
@@ -184,10 +212,36 @@ export function InstallmentPlansModal({ subscriber, courses, bundles, paymentBox
                   {plan.entries.map(entry => {
                     const index = Number(entry.id);
                     const open = paying?.planId === plan.id && paying.index === index;
+                    const paidSome = Boolean(entry.paidAt || Number(entry.paidAmount) > 0);
+                    const mayChange = !paidSome || ownerPowers;
+                    const edit = editing?.planId === plan.id && editing.index === index ? editing : null;
+                    if (edit) return (
+                      <tr key={entry.id} className="border-t border-gray-100">
+                        <td colSpan={3} className="py-1.5">
+                          <span className="flex flex-wrap items-center gap-1">
+                            <input type="date" aria-label="تاريخ القسط" value={edit.dueDate} onChange={e => setEditing({ ...edit, dueDate: e.target.value })} className={field} />
+                            <input type="number" min="1" aria-label="مبلغ القسط" value={edit.amount} onChange={e => setEditing({ ...edit, amount: e.target.value })} className={`${field} w-28`} />
+                            <button type="button" disabled={saving || !(Number(edit.amount) > 0) || !edit.dueDate} onClick={() => { void saveEntry(); }}
+                              className="rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white disabled:opacity-50">حفظ</button>
+                            <button type="button" onClick={() => setEditing(null)} className="px-2 text-gray-500">إلغاء</button>
+                          </span>
+                        </td>
+                      </tr>
+                    );
                     return (
                       <tr key={entry.id} className="border-t border-gray-100">
                         <td className={`py-1.5 ${!entry.paidAt && entry.dueDate < today ? 'font-bold text-red-600' : ''}`}>{entry.dueDate}</td>
-                        <td>{entry.amount.toLocaleString('ar-EG-u-nu-latn')} {plan.currency}</td>
+                        <td>
+                          {entry.amount.toLocaleString('ar-EG-u-nu-latn')} {plan.currency}
+                          {mayChange && (
+                            <span className="mr-2 inline-flex gap-1 align-middle">
+                              <button type="button" disabled={saving} onClick={() => setEditing({ planId: plan.id, index, amount: String(entry.amount), dueDate: entry.dueDate })}
+                                className="rounded p-1 text-indigo-600 hover:bg-indigo-50" aria-label="تعديل القسط" title="تعديل القسط"><Pencil size={12} /></button>
+                              <button type="button" disabled={saving} onClick={() => { void removeEntry(plan.id, index, paidSome); }}
+                                className="rounded p-1 text-red-500 hover:bg-red-50" aria-label="مسح القسط" title="مسح القسط"><Trash2 size={12} /></button>
+                            </span>
+                          )}
+                        </td>
                         <td className="text-left">
                           {entry.paidAt ? <span className="text-emerald-700">✅ اتدفع {entry.paidAt}</span> : open ? (
                             <span className="flex flex-wrap items-center justify-end gap-1">

@@ -84,7 +84,7 @@ test('removeInstallmentEntry: refuses to remove an entry that has already been p
   const plan = samplePlan({ paid_dates: JSON.stringify(['2026-01-05', null, null]) });
   assert.throws(
     () => removeInstallmentEntry(plan, { index: 0 }),
-    (err) => { assert.equal(err.statusCode, 409); assert.match(err.message, /already been paid/); return true; }
+    (err) => { assert.equal(err.statusCode, 409); assert.match(err.message, /اتدفع — مسحه للأدمن بس/); return true; }
   );
 });
 

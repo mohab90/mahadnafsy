@@ -20,7 +20,7 @@ const { applyCertificatePayment } = require('../../lib/certificatePayments');
 const { grantCourseEntitlement } = require('../../lib/entitlements');
 const { financialRecordMatches, resolveFinancialScope } = require('../../lib/financialScope');
 const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('../../lib/paymentEntitlementAccess');
-const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
+const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, holdsOwnerPowers } = require('../../middleware/auth');
 const { deleteTransfer, importTransfers, isCashMethod, linkTransfer, recordTransfer, updateTransfer } = require('../../lib/incomingTransfers');
 const { unlinkPaymentTransfers } = require('../../lib/unlinkPaymentTransfers');
 const { hasReason, notifyPaymentRejected, reasonOf, REASON_REQUIRED } = require('../../lib/paymentRejection');
@@ -390,7 +390,7 @@ router.post('/api/admin/payments/:id/unlink-transfer', requireAuth, requireAdmin
     await conn.beginTransaction();
     const result = await unlinkPaymentTransfers(conn, {
       tenantId: req.tenantId, paymentId: String(req.params.id), reason: String(req.body?.reason || '').trim(),
-      actor: { id: req.staffRecord?.id, name: signerName(req), email: req.user?.email },
+      actor: { id: req.staffRecord?.id, name: signerName(req), email: req.user?.email }, ownerPowers: holdsOwnerPowers(req),
     });
     await conn.commit();
     res.json({ ok: true, ...result });

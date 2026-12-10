@@ -22,13 +22,14 @@ const staff = (id, role, permissions, extra = {}) => ({ id, name: id, role, perm
 const ACCOUNTS = staff('st-ip-acc', 'accountant', ['view_financial', 'manage_financial']);
 const VIEWER = staff('st-ip-view', 'accountant', ['view_financial']);
 const DOKKI = staff('st-ip-dk', 'accountant', ['view_financial', 'manage_financial'], { data_scope: 'branch:DAQQI', branch_id: 'branch-daqqi' });
+const OWNER = staff('st-ip-admin', 'ADMIN', []);
 const COLLECTOR = staff('st-ip-col', 'collection', ['view_financial', 'manage_financial']);
 
 async function call(method, path, { params = {}, body = {}, who = ACCOUNTS } = {}) {
   const layer = router.stack.find(item => item.route?.path === path && item.route.methods[method]);
   assert.ok(layer, `${method} ${path}`);
   const res = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(payload) { this.body = payload; return this; }, set() { return this; } };
-  const req = { params, body, query: {}, headers: {}, tenantId: T, user: { uid: 'u', email: 'acc-ip@example.test', tenant_id: T }, staffRecord: who, isSuperAdmin: false, ip: '127.0.0.1', get: () => undefined };
+  const req = { params, body, query: {}, headers: {}, tenantId: T, user: { uid: 'u', email: 'acc-ip@example.test', tenant_id: T }, staffRecord: who, isSuperAdmin: who.role === 'ADMIN', ip: '127.0.0.1', get: () => undefined };
   for (const handle of layer.route.stack.map(entry => entry.handle).filter(fn => !['requireAuth', 'requireAdminOrStaff'].includes(fn.name))) {
     let advanced = false;
     await handle(req, res, () => { advanced = true; });
@@ -123,4 +124,29 @@ test('a plan with a payment on it is never deleted, an unpaid entry can be remov
   assert.equal(off.body.code, 'INSTALLMENT_WRITES_DISABLED', 'switched off, it says so');
   assert.equal((await list('sub-ip-online')).statusCode, 200, 'reading is not switched off');
   delete process.env.INSTALLMENT_WRITES_ENABLED;
+});
+
+// 10 Dec 2026, the owner: «ازاي انا مش عندي صلاحيه تعديل الاقساط او مسحها ؟؟؟ ... مينفعش يكون في حاجه علي السيستم مقدرش اعدلها او امسحها». An entry's amount and
+// date are changed; a paid entry or a plan with payments is changed and deleted by the owner's powers (the ADMIN role), and refused to the accountant.
+test('the owner\'s powers edit and delete a paid instalment and a plan with payments; the accountant edits only what is unpaid', { skip }, async () => {
+  const made = await create('sub-ip-online');
+  assert.equal(made.statusCode, 200, JSON.stringify(made.body));
+  const [[plan]] = await pool.query("SELECT id FROM installment_plans WHERE tenant_id=? AND subscriber_id='sub-ip-online'", [T]);
+  const edit = (index, body, who) => call('put', '/api/admin/installment-plans/:planId/entries/:index', { params: { planId: plan.id, index: String(index) }, body, who });
+  const unpaid = await edit(1, { amount: 400, dueDate: '2027-01-15' });
+  assert.equal(unpaid.statusCode, 200, JSON.stringify(unpaid.body));
+  const [[row]] = await pool.query('SELECT total_amount, installment_amounts, due_dates FROM installment_plans WHERE id=?', [plan.id]);
+  const arr = value => (typeof value === 'string' ? JSON.parse(value) : value);
+  assert.deepEqual([Number(row.total_amount), Number(arr(row.installment_amounts)[1]), arr(row.due_dates)[1]], [1000, 400, '2027-01-15']);
+  await pool.query("UPDATE installment_plans SET paid_count=1, paid_dates='[\"2026-12-10\",null,null]', payment_ids='[\"pay-x\",null,null]', paid_amounts='[300,0,0]' WHERE id=?", [plan.id]);
+  assert.equal((await edit(0, { amount: 250 })).statusCode, 409, 'the accountant does not change a paid entry');
+  assert.equal((await edit(0, { amount: 250 }, OWNER)).statusCode, 200, 'the owner does');
+  const removeEntry = (index, who) => call('delete', '/api/admin/installment-plans/:planId/entries/:index', { params: { planId: plan.id, index: String(index) }, who });
+  assert.equal((await removeEntry(0)).statusCode, 409);
+  assert.equal((await removeEntry(0, OWNER)).statusCode, 200);
+  await pool.query('UPDATE installment_plans SET paid_count=1 WHERE id=?', [plan.id]);
+  const deletePlan = who => call('delete', '/api/admin/installment-plans/:planId', { params: { planId: plan.id }, who });
+  assert.equal((await deletePlan()).statusCode, 409, 'the accountant does not delete a plan with payments');
+  assert.equal((await deletePlan(OWNER)).statusCode, 200, 'the owner does');
+  assert.equal((await pool.query('SELECT id FROM installment_plans WHERE id=?', [plan.id]))[0].length, 0);
 });

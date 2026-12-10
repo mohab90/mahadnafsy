@@ -22,11 +22,11 @@ const { pool } = require('../lib/db');
 const { syncPlanEntries, planScheduleProblem, createPlan } = require('../lib/installmentEntries');
 const { dateOnlyInTimeZone } = require('../lib/dates');
 const { mayConfirm } = require('../lib/paymentApprovalPolicy');
-const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
-const { postPaymentJournal, logPaymentAudit } = require('../lib/finance');
+const { requireAuth, requireAdminOrStaff, requirePermission, holdsOwnerPowers } = require('../middleware/auth');
+const { postPaymentJournal, logPaymentAudit, logFinancialAudit } = require('../lib/finance');
 const { assertWritable } = require('../lib/periodLock');
 const { branchIdForBranch } = require('../lib/branches');
-const { applyInstallmentPayment, removeInstallmentEntry } = require('../lib/installmentMath');
+const { applyInstallmentPayment, removeInstallmentEntry, editInstallmentEntry, tryJsonArr } = require('../lib/installmentMath');
 const { financialRecordMatches, resolveFinancialScope } = require('../lib/financialScope');
 const { nextReceiptNo, stampPaymentNumber } = require('../lib/receiptNumbers');
 const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('../lib/paymentEntitlementAccess');
@@ -348,12 +348,51 @@ router.delete('/api/admin/installment-plans/:planId', requireAuth, requireAdminO
       [req.params.planId, req.tenantId]
     );
     if (!plan || !planMatchesScope(req, plan)) return res.status(404).json({ error: 'Plan not found' });
-    if (Number(plan.paid_count) > 0) return res.status(409).json({ error: 'Cannot delete a plan with recorded payments — it has real financial history' });
-    const [r] = await pool.query('DELETE FROM installment_plans WHERE id=? AND tenant_id=? AND paid_count=0', [req.params.planId, req.tenantId]);
+    // The owner's powers delete a plan with payments on it too (10 Dec 2026, «مينفعش يكون في حاجه علي السيستم مقدرش اعدلها او امسحها»): the payments stay, only the schedule goes.
+    const owner = holdsOwnerPowers(req);
+    if (Number(plan.paid_count) > 0 && !owner) return res.status(409).json({ error: 'الخطة دي عليها أقساط مدفوعة — مسحها للأدمن بس', code: 'PLAN_HAS_PAYMENTS' });
+    const [r] = await pool.query(`DELETE FROM installment_plans WHERE id=? AND tenant_id=?${owner ? '' : ' AND paid_count=0'}`, [req.params.planId, req.tenantId]);
+    if (r.affectedRows) await logFinancialAudit({ entityType: 'installment_plan', entityId: req.params.planId, action: 'delete', oldData: { paidCount: Number(plan.paid_count) }, newData: null, amount: 0, actor: req.user?.email || 'staff', tenantId: req.tenantId }).catch(() => {});
     if (!r.affectedRows) return res.status(409).json({ error: 'Plan changed concurrently — refresh and retry' });
     await syncPlanEntries(pool, req.tenantId, req.params.planId); // the plan is gone: so are its rows
     res.json({ ok: true });
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
+// PUT /api/admin/installment-plans/:planId/entries/:index {amount?, dueDate?} — one entry's amount or date changed; a paid one by the owner's powers only (10 Dec 2026).
+router.put('/api/admin/installment-plans/:planId/entries/:index', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+  const conn = await pool.getConnection();
+  let open = false;
+  try {
+    const { planId } = req.params;
+    const index = parseInt(req.params.index, 10);
+    await conn.beginTransaction(); open = true;
+    const [[plan]] = await conn.query(
+      `SELECT ip.*, s.branch_id, s.assigned_cs_id, s.assigned_sales_id
+         FROM installment_plans ip
+         JOIN subscribers s ON s.id=ip.subscriber_id AND s.tenant_id=ip.tenant_id
+        WHERE ip.id=? AND ip.tenant_id=? AND s.deleted_at IS NULL LIMIT 1 FOR UPDATE`,
+      [planId, req.tenantId]
+    );
+    if (!plan || !planMatchesScope(req, plan)) { await conn.rollback(); open = false; return res.status(404).json({ error: 'Plan not found' }); }
+    let update;
+    try {
+      update = editInstallmentEntry(plan, { index, amount: req.body?.amount ?? null, dueDate: req.body?.dueDate ?? null, force: holdsOwnerPowers(req) });
+    } catch (e) {
+      await conn.rollback(); open = false;
+      return res.status(e.statusCode || 400).json({ error: e.message });
+    }
+    await conn.query('UPDATE installment_plans SET installment_amounts=?, due_dates=?, total_amount=? WHERE id=? AND tenant_id=?',
+      [JSON.stringify(update.installmentAmounts), JSON.stringify(update.dueDates), update.totalAmount, planId, req.tenantId]);
+    await syncPlanEntries(conn, req.tenantId, planId);
+    await logFinancialAudit({ entityType: 'installment_plan', entityId: planId, action: 'edit_entry', oldData: { index, amount: tryJsonArr(plan.installment_amounts)[index] },
+      newData: { index, amount: update.installmentAmounts[index], dueDate: update.dueDates[index] }, amount: 0, actor: req.user?.email || 'staff', tenantId: req.tenantId, db: conn }).catch(() => {});
+    await conn.commit(); open = false;
+    res.json({ ok: true, totalAmount: update.totalAmount });
+  } catch (e) {
+    if (open) await conn.rollback().catch(() => {});
+    logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' });
+  } finally { conn.release(); }
 });
 
 // DELETE /api/admin/installment-plans/:planId/entries/:index — remove one not-yet-paid entry
@@ -377,7 +416,7 @@ router.delete('/api/admin/installment-plans/:planId/entries/:index', requireAuth
 
     let update;
     try {
-      update = removeInstallmentEntry(plan, { index });
+      update = removeInstallmentEntry(plan, { index, force: holdsOwnerPowers(req) });
     } catch (e) {
       await conn.rollback(); open = false;
       return res.status(e.statusCode || 400).json({ error: e.message });

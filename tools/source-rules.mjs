@@ -85,7 +85,7 @@ export const RULES = [
         const syncs = (source.match(/syncPlanEntries\(/g) || []).length;
         if (syncs < writes) out.push(`${file} writes a plan ${writes} time(s) and rewrites its rows ${syncs} time(s)`);
       }
-      const known = ['lib/planEntryPayment.js', 'lib/planFollowsMoney.js', 'routes/installments.js'];
+      const known = ['lib/planEntryPayment.js', 'lib/planFollowsMoney.js', 'lib/unlinkPaymentTransfers.js', 'routes/installments.js'];
       for (const file of writers) if (!known.includes(file)) out.push(`${file} is a new writer of installment plans: add it to this rule once it rewrites the rows`);
       return out;
     },
