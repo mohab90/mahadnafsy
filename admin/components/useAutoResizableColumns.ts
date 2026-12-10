@@ -25,8 +25,12 @@ export function useAutoResizableColumns(tableId: string) {
     if (!table) return;
     const saved = read(tableId);
     const heads = Array.from(table.querySelectorAll<HTMLTableCellElement>('thead tr:first-child > th'));
+    // A column narrowed by hand is the whole column's width, and what does not fit is cut at its edge (index.css, table.table-fixed): only the header took the
+    // width before, so the cells under it kept their own and ran over the next column — «لما بقرب الاعمده الكلام بيخش في بعضه» (10 Dec 2026).
+    if (Object.keys(saved).length) table.classList.add('table-fixed');
     heads.forEach((th, index) => {
       const key = (th.textContent || '').trim() || `#${index}`;
+      if (!th.title) th.title = key;
       const width = saved[key];
       if (width) { th.style.width = `${width}px`; th.style.minWidth = `${width}px`; th.style.maxWidth = `${width}px`; }
       if (th.querySelector(`:scope > .${GRIP}`)) return;
@@ -37,6 +41,12 @@ export function useAutoResizableColumns(tableId: string) {
       grip.addEventListener('mousedown', event => {
         event.preventDefault();
         event.stopPropagation();
+        // Every column keeps the width it has now before this one moves, so the table stops sizing itself around its content.
+        if (!table.classList.contains('table-fixed')) {
+          const now = heads.map(head => Math.round(head.getBoundingClientRect().width));
+          heads.forEach((head, i) => { head.style.width = `${now[i]}px`; head.style.minWidth = `${now[i]}px`; head.style.maxWidth = `${now[i]}px`; });
+          table.classList.add('table-fixed');
+        }
         const rtl = getComputedStyle(table).direction === 'rtl';
         const startX = event.clientX;
         const startWidth = th.getBoundingClientRect().width;
@@ -49,7 +59,10 @@ export function useAutoResizableColumns(tableId: string) {
           document.removeEventListener('mousemove', onMove);
           document.removeEventListener('mouseup', onUp);
           document.body.style.cursor = ''; document.body.style.userSelect = '';
-          write(tableId, { ...read(tableId), [key]: Math.round(th.getBoundingClientRect().width) });
+          // Every column's width is kept, not only this one's: a fixed table would otherwise share the rest out evenly on the next visit.
+          const all: Record<string, number> = {};
+          heads.forEach((head, i) => { all[(head.textContent || '').trim() || `#${i}`] = Math.round(head.getBoundingClientRect().width); });
+          write(tableId, { ...read(tableId), ...all });
         };
         document.body.style.cursor = 'col-resize'; document.body.style.userSelect = 'none';
         document.addEventListener('mousemove', onMove);
