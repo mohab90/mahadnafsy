@@ -24,7 +24,7 @@
 if (require.main === module) require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const fs = require('fs');
 const path = require('path');
-const { PAID_SQL, fold, clientTables, mergeClient, undoClient, realNumber } = require('./merge-duplicates-3dec.cjs');
+const { PAID_SQL, fold, clientTables, mergeClient, undoClient, realNumber } = require('../lib/clientMerge');
 const { transliterateArabicName } = require('../lib/englishNameAuto');
 
 const ARABIC = /[؀-ۿ]/;

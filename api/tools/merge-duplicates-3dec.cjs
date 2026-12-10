@@ -28,34 +28,8 @@ const fs = require('fs');
 const path = require('path');
 
 const PLACEHOLDER_EMAIL = /@(mahad\.com|mahadnafsy\.com|mahadnfsy\.com|lead\.local|email\.com|mahad\.local|mahad\.test)$|@(gmil|gamil|gamail|gmial)\.com$|\.con$|\.coma$|\.coms$/i;
-const TEST_NAME = /\b(qa|test)\b|تجريبي|اختبار|كلود|@/i;
-const fold = value => String(value || '').trim()
-  .replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').toLowerCase();
-const firstName = value => fold(value).split(' ')[0] || '';
-function distance(a, b) {
-  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i += 1) {
-    let previous = row[0]; row[0] = i;
-    for (let j = 1; j <= b.length; j += 1) {
-      const kept = row[j];
-      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1));
-      previous = kept;
-    }
-  }
-  return row[b.length];
-}
-/** One person by name: the same first name, folded (أمل / امل), or one letter apart (كيرولس / كيرلس). */
-function samePerson(a, b) {
-  const x = firstName(a); const y = firstName(b);
-  if (!x || !y || TEST_NAME.test(a) || TEST_NAME.test(b)) return false;
-  // A short first name one letter apart is one person only when the rest of the name is the same (محم سيد محمد / محمد سيد محمد).
-  const rest = value => fold(value).split(' ').slice(1).join(' ');
-  return x === y || (distance(x, y) <= 1 && ((x.length >= 4 && y.length >= 4) || (rest(a) && rest(a) === rest(b))));
-}
-const realNumber = phone => {
-  const digits = String(phone || '').replace(/\D/g, '');
-  return digits.length >= 9 && !/0{5,}/.test(digits) && !/^(\d)\1+$/.test(digits.slice(-9));
-};
+// The client merge itself — names, numbers, the tables, the paid figure, mergeClient and undoClient — is lib/clientMerge.js, shared with the «دمج» button.
+const { PAID_SQL, fold, samePerson, realNumber, clientTables, mergeClient, undoClient } = require('../lib/clientMerge');
 
 /** Groups of ids per table that share one number in the one shape: Map<table, string[][]>. */
 async function duplicateGroups(db, tenantId) {
@@ -69,26 +43,6 @@ async function duplicateGroups(db, tenantId) {
   }
   return [...byKey.values()].map(group => ({ ...group, ids: [...group.ids] }));
 }
-
-/** The tables that hold a client by id, with their primary key and whether they carry tenant_id (an inbox conversation names its client in linked_subscriber_id). */
-async function clientTables(db) {
-  const [columns] = await db.query(
-    `SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS
-      WHERE TABLE_SCHEMA = DATABASE() AND ((COLUMN_NAME IN ('subscriber_id', 'linked_subscriber_id') AND TABLE_NAME <> 'subscribers') OR (TABLE_NAME = 'crm_commissions' AND COLUMN_NAME = 'client_id'))`);
-  const [keys] = await db.query(
-    `SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'PRIMARY' ORDER BY ORDINAL_POSITION`);
-  const [tenants] = await db.query(`SELECT TABLE_NAME AS t FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'tenant_id'`);
-  const tenanted = new Set(tenants.map(row => row.t));
-  const [views] = await db.query(`SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE <> 'BASE TABLE'`);
-  const isView = new Set(views.map(row => row.t));
-  return columns.filter(row => !isView.has(row.t)).map(row => ({
-    table: row.t, column: row.c, tenant: tenanted.has(row.t), key: keys.filter(key => key.t === row.t).map(key => key.c),
-  })).filter(spec => spec.key.length);
-}
-
-// The payments, and what was paid before the system (client_item_money.prior_paid — the old sheets' money: «ورده» paid 4,140 that way and nothing in payments).
-const PAID_SQL = `((SELECT COALESCE(SUM(COALESCE(p.amount_egp, p.amount)), 0) FROM payments p WHERE p.subscriber_id = s.id AND p.deleted_at IS NULL AND COALESCE(NULLIF(p.status, ''), 'paid') = 'paid')
-  + (SELECT COALESCE(SUM(m.prior_paid), 0) FROM client_item_money m WHERE m.subscriber_id = s.id))`;
 
 /** The plan for the client files: [{ number, keep, merge: [ids], skipped?: why, people }]. */
 async function planClients(db, tenantId, groups) {
@@ -181,77 +135,6 @@ async function digitGroups(db, tenantId) {
 async function plan(db, tenantId) {
   const groups = process.argv.includes('--by-digits') ? await digitGroups(db, tenantId) : await duplicateGroups(db, tenantId);
   return { clients: await planClients(db, tenantId, groups), leads: await planLeads(db, tenantId, groups) };
-}
-
-/** Merges one client file into another inside `conn`'s transaction; returns its backup. */
-async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor, reason = 'نفس الرقم' }) {
-  const [[keep]] = await conn.query('SELECT * FROM subscribers WHERE tenant_id = ? AND id = ? FOR UPDATE', [tenantId, keepId]);
-  const [[gone]] = await conn.query('SELECT * FROM subscribers WHERE tenant_id = ? AND id = ? FOR UPDATE', [tenantId, mergeId]);
-  if (!keep || !gone) throw new Error(`client missing: ${keepId} / ${mergeId}`);
-  const backup = { keep, gone, moved: [] };
-  // A file staff had already closed moves nothing: its payments were mostly typed again on the live file (the 900 of 30 Sep in both «أمل رجب» files, 3 Dec
-  // 2026), and moving them would count that money twice. It only gives up its number, which is what kept the one phone format from finishing.
-  const closed = Boolean(gone.deleted_at);
-  for (const spec of closed ? [] : tables) {
-    const where = `${spec.column} = ?${spec.tenant ? ' AND tenant_id = ?' : ''}`;
-    const params = [mergeId, ...(spec.tenant ? [tenantId] : [])];
-    const [rows] = await conn.query(`SELECT * FROM ${spec.table} WHERE ${where}`, params);
-    if (!rows.length) continue;
-    await conn.query(`UPDATE IGNORE ${spec.table} SET ${spec.column} = ? WHERE ${where}`, [keepId, ...params]);
-    const [[{ left }]] = await conn.query(`SELECT COUNT(*) AS \`left\` FROM ${spec.table} WHERE ${where}`, params);
-    backup.moved.push({ table: spec.table, column: spec.column, key: spec.key, rows, left: Number(left) });
-  }
-  // What the kept file lacks, from the other: its code, e-mail, login and lead (the other gives each up first: they are unique), and its number as the second one.
-  const set = {};
-  const take = async (column) => {
-    if (keep[column] || !gone[column]) return;
-    await conn.query(`UPDATE subscribers SET ${column} = NULL WHERE tenant_id = ? AND id = ?`, [tenantId, mergeId]);
-    set[column] = gone[column];
-  };
-  // The client's code goes to the live file even from a closed one (the live «ملك محمد محمود» was left with none, 3 Dec 2026).
-  for (const column of closed ? ['client_code'] : ['client_code', 'email', 'firebase_uid', 'lead_id']) await take(column);
-  // One number in two spellings (01041789591 / 1041789591, 966559962105 / 559962105) is one number, not a second one.
-  const last9 = number => String(number || '').replace(/\D/g, '').slice(-9);
-  const keptNumbers = new Set([keep.phone, keep.phone2].filter(Boolean).map(last9));
-  const second = closed ? null : [gone.phone, gone.phone2].filter(Boolean).map(String).find(number => !keptNumbers.has(last9(number)) && realNumber(number));
-  // A kept file with no number at all takes the other's as its first (the second sat filled under an empty first: 10 Dec 2026, files imported twice, once without the number).
-  if (second && !keep.phone) set.phone = second;
-  else if (!keep.phone2 && second) set.phone2 = second;
-  // The other file's notes are added under the kept file's own, once.
-  if (!closed && String(gone.notes || '').trim() && !String(keep.notes || '').includes(String(gone.notes).trim())) {
-    set.notes = [keep.notes, gone.notes].map(note => String(note || '').trim()).filter(Boolean).join('\n---\n');
-  }
-  // The merged file gives up its number: it lives on in the kept file, and holding it blocked the one phone format.
-  await conn.query('UPDATE subscribers SET phone = NULL WHERE tenant_id = ? AND id = ?', [tenantId, mergeId]);
-  if (Object.keys(set).length) {
-    await conn.query(`UPDATE subscribers SET ${Object.keys(set).map(column => `${column} = ?`).join(', ')} WHERE tenant_id = ? AND id = ?`, [...Object.values(set), tenantId, keepId]);
-  }
-  // The closed file names the one it went into: a login still tied to it signs in to that one (lib/subscriberIdentity.js).
-  await conn.query('UPDATE subscribers SET deleted_at = COALESCE(deleted_at, NOW()), merged_into_id = ? WHERE tenant_id = ? AND id = ?', [keepId, tenantId, mergeId]);
-  await conn.query('DELETE FROM client_list_facts WHERE tenant_id = ? AND subscriber_id IN (?, ?)', [tenantId, keepId, mergeId]).catch(() => {});
-  const { logClientEvent } = require('../lib/clientHistory');
-  await logClientEvent(conn, { tenantId, subscriberId: keepId, action: 'merged', actor, label: `اتدمج معاه ملف مكرر ${gone.client_code || gone.name || mergeId} (${reason}) — مدفوعاته وكورساته اتنقلت هنا` }).catch(() => {});
-  await logClientEvent(conn, { tenantId, subscriberId: mergeId, action: 'merged', actor, label: `اتدمج في ${keep.client_code || keep.name || keepId} واتقفل` }).catch(() => {});
-  return { ...backup, set, closed };
-}
-
-/** Puts one merge back from its backup: the moved rows to the other file, both files' columns as they were. */
-async function undoClient(conn, tenantId, entry) {
-  for (const moved of entry.moved) {
-    for (const row of moved.rows) {
-      const keyColumns = moved.key;
-      const values = keyColumns.map(column => (column === moved.column ? entry.keep.id : row[column]));
-      await conn.query(`UPDATE IGNORE ${moved.table} SET ${moved.column} = ? WHERE ${keyColumns.map(column => `${column} = ?`).join(' AND ')}`, [entry.gone.id, ...values]);
-    }
-  }
-  // The unique columns are emptied on both first, so giving each its own back never collides.
-  for (const row of [entry.gone, entry.keep]) {
-    await conn.query('UPDATE subscribers SET client_code = NULL, email = NULL, firebase_uid = NULL, lead_id = NULL WHERE tenant_id = ? AND id = ?', [tenantId, row.id]);
-  }
-  for (const row of [entry.gone, entry.keep]) {
-    await conn.query('UPDATE subscribers SET client_code = ?, email = ?, firebase_uid = ?, lead_id = ?, phone = ?, phone2 = ?, notes = ?, deleted_at = ?, merged_into_id = ? WHERE tenant_id = ? AND id = ?',
-      [row.client_code, row.email, row.firebase_uid, row.lead_id, row.phone, row.phone2, row.notes ?? null, row.deleted_at ? new Date(row.deleted_at) : null, row.merged_into_id || null, tenantId, row.id]);
-  }
 }
 
 /** Removes the extra logins of one client; returns the backup of what was removed. */

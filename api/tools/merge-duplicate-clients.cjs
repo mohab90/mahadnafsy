@@ -16,7 +16,7 @@
  *   old money     money paid before the system on the same course in both files: left apart (which figure is right is not ours to guess).
  *
  * The kept file is the one with the most money, then the most payments, the most courses, a site login, a client code, the oldest. It keeps its own name, seller
- * and branch; a group whose files had different sellers is listed for the owner. The other files go through tools/merge-duplicates-3dec.cjs mergeClient, the one
+ * and branch; a group whose files had different sellers is listed for the owner. The other files go through lib/clientMerge.js mergeClient, the one
  * client merge: every row naming them (payments, courses, instalments, certificates, tickets, inbox, history …) moves to the kept file, what it lacks (code,
  * e-mail, login, lead, number) comes from them, and they are closed (deleted_at, merged_into_id) — never erased, so no payment is lost. Each group is one
  * transaction, checked before it commits: no payment left on a closed file and the group's paid total unchanged on the kept one. No message goes to any client;
@@ -36,7 +36,7 @@ const path = require('path');
 const ON_SERVER = fs.existsSync('/var/www/mahad-api/lib');
 const apiDir = ON_SERVER ? '/var/www/mahad-api' : path.join(__dirname, '..');
 if (require.main === module) require('dotenv').config({ path: path.join(apiDir, '.env') });
-const { PAID_SQL, clientTables, mergeClient, undoClient, realNumber, samePerson } = require(path.join(apiDir, 'tools', 'merge-duplicates-3dec.cjs'));
+const { PAID_SQL, clientTables, moneyOf, mergeClient, undoClient, realNumber, samePerson } = require(path.join(apiDir, 'lib', 'clientMerge.js'));
 const { TEST_NAME, sameName, arabicWords, latinWords } = require(path.join(apiDir, 'tools', 'merge-same-person-3dec.cjs'));
 const { toIdentity } = require(path.join(apiDir, 'lib', 'phoneNumber.js'));
 
@@ -223,12 +223,6 @@ async function rowsToTouch(db, tenantId, merges, tables) {
   return out;
 }
 
-const paidOf = async (conn, tenantId, ids) => {
-  const [[row]] = await conn.query(
-    'SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(amount_egp, amount)), 0) AS total FROM payments WHERE tenant_id = ? AND subscriber_id IN (?)', [tenantId, ids]);
-  return { n: Number(row.n), total: Math.round(Number(row.total) * 100) };
-};
-
 /** Merges one group in one transaction; returns the undo entries. Throws (and rolls back) when the money would not add up. */
 async function mergeGroup(pool, { tenantId, entry, tables, actor = ACTOR }) {
   const conn = await pool.getConnection();
@@ -237,16 +231,14 @@ async function mergeGroup(pool, { tenantId, entry, tables, actor = ACTOR }) {
     const ids = [entry.keep, ...entry.merge.map(item => item.id)];
     const [live] = await conn.query('SELECT id FROM subscribers WHERE tenant_id = ? AND id IN (?) AND deleted_at IS NULL ORDER BY id FOR UPDATE', [tenantId, [...ids].sort()]);
     if (live.length !== ids.length) throw new Error('a file of the group changed since the plan (closed or gone)');
-    const before = await paidOf(conn, tenantId, ids);
-    const [[priorBefore]] = await conn.query('SELECT COALESCE(SUM(prior_paid), 0) AS total FROM client_item_money WHERE tenant_id = ? AND subscriber_id IN (?)', [tenantId, ids]);
+    const before = await moneyOf(conn, tenantId, ids);
     const undo = [];
     for (const item of entry.merge) undo.push(await mergeClient(conn, { tenantId, keepId: entry.keep, mergeId: item.id, tables, actor, reason: item.why }));
     const gone = entry.merge.map(item => item.id);
-    const left = await paidOf(conn, tenantId, gone);
-    const after = await paidOf(conn, tenantId, [entry.keep]);
-    const [[priorAfter]] = await conn.query('SELECT COALESCE(SUM(prior_paid), 0) AS total FROM client_item_money WHERE tenant_id = ? AND subscriber_id = ?', [tenantId, entry.keep]);
-    if (left.n || after.n !== before.n || after.total !== before.total || Number(priorAfter.total) !== Number(priorBefore.total)) {
-      throw new Error(`money would not add up (payments ${before.n}/${before.total / 100} → kept ${after.n}/${after.total / 100}, left ${left.n}; old money ${priorBefore.total} → ${priorAfter.total})`);
+    const left = await moneyOf(conn, tenantId, gone);
+    const after = await moneyOf(conn, tenantId, [entry.keep]);
+    if (left.n || after.n !== before.n || after.total !== before.total || after.prior !== before.prior) {
+      throw new Error(`money would not add up (payments ${before.n}/${before.total / 100} → kept ${after.n}/${after.total / 100}, left ${left.n}; old money ${before.prior / 100} → ${after.prior / 100})`);
     }
     await conn.commit();
     return undo;
