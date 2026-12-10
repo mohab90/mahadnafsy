@@ -6,7 +6,7 @@ import { ClientDbTab, FinancialTab } from './lazyTabs';
 import type OrdersTabComponent from './tabs/OrdersTab';
 import { hasPermission } from '../../constants/permissions';
 import type { PermissionKey, RoleKey } from '../../constants/permissions';
-import { isCollectionJob } from '../../constants/permissions';
+import { isCollectionJob, isSalesJob } from '../../constants/permissions';
 
 const OrdersTab = React.lazy(() => import('./tabs/OrdersTab'));
 const StaffPaymentsTab = React.lazy(() => import('./tabs/staff-payments/StaffPaymentsTab'));
@@ -58,6 +58,7 @@ export function DashboardFinanceTabs({
               notify={notify}
               canReview={ordersProps.canManageFinancial && !isCollectionJob(staff?.role)}
               canSeeRefunds={may('view_financial')}
+              isSeller={isSalesJob(staff?.role)}
             />
           </TabErrorBoundary>
         )}

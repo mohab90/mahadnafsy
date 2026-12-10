@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { refetchShown } from '../../../../lib/refetchShown';
 import {
-  CalendarDays, CheckCircle2, Clock, CreditCard, Hourglass, ReceiptText, RotateCcw, Search, UserPlus, Wallet, XCircle,
+  CheckCircle2, Clock, CreditCard, Filter, Hourglass, ReceiptText, RotateCcw, Search, Target, UserPlus, Wallet, XCircle,
 } from 'lucide-react';
+import { useMyTarget } from '../../my-profile/MyTargetCard';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 import { useStaticData } from '../../../../context/siteDataSlices';
@@ -21,7 +22,8 @@ type Period = 'today' | 'yesterday' | 'week' | 'round' | 'prevRound' | 'nextRoun
 type Row = PaymentHistoryEntry & { clientId: string; clientName: string; clientCode: string; bookingWeight?: number | null };
 type Range = { from: string; to: string };
 type Rounds = { halfMonth: boolean; splitDay: number; current: Range & { label: string }; presets: Record<Exclude<Period, 'all'>, Range> };
-type PeriodTotals = { collectedEgp: number; payments: number; bookings: number | null };
+// The figures of the list asked for, every filter applied (api/routes/admin/stafflists.js weights=1): what it holds, what of it was accepted, what waits, the bookings.
+type PeriodTotals = { collectedEgp: number; payments: number; listed?: number; listedEgp?: number; pending?: number; pendingEgp?: number; bookings: number | null };
 const PERIODS: [Period, string][] = [
   ['today', 'النهارده'], ['yesterday', 'امبارح'], ['week', 'الأسبوع'], ['round', 'الروند ده'], ['prevRound', 'الروند السابق'], ['nextRound', 'الروند الجاي'],
   ['month', 'الشهر ده'], ['prevMonth', 'الشهر السابق'], ['nextMonth', 'الشهر الجاي'], ['all', 'الكل'],
@@ -72,8 +74,10 @@ const PAYMENT_KIND: Record<string, string> = {
  * refunds, in the same cards. The administration, the accountant and the
  * online manager keep the accounts screen (OrdersTab).
  */
-export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds }: {
+export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds, isSeller = false }: {
   notify: Notify;
+  /** A sales job: the page is only what they recorded themselves (api/lib/sellerPayments.js), so «اللي سجلتها أنا» is the whole page and is not offered. */
+  isSeller?: boolean;
   /** Holds manage_financial (the Daqqi manager): the review queue sits on top. */
   canReview: boolean;
   canSeeRefunds: boolean;
@@ -209,15 +213,13 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds }: {
     [],
   );
 
-  // By day, newest first: the desk reads its money a day at a time.
-  const byDay = useMemo(() => {
-    const groups = new Map<string, Row[]>();
-    for (const row of rows) {
-      const day = cairoDay(row.at) || '—';
-      groups.set(day, [...(groups.get(day) || []), row]);
-    }
-    return [...groups.entries()];
-  }, [rows]);
+  // The seller's target, from the one source the bonus and «إحصائياتي» read (api/lib/myTarget.js): the period running now.
+  const { target } = useMyTarget();
+  const targetNow = target && target.hasTarget ? target.current : null;
+  const targetUnit = target && target.hasTarget ? target.unit : 'bookings';
+  const periodLabel = period === 'all' ? 'كل الفترات' : PERIODS.find(([key]) => key === period)?.[1] || '';
+  const shownRange = period !== 'all' && rounds ? rounds.presets[period] : null;
+  const filtersOn = status !== 'all' || mineOnly || !!search;
 
   const tabs: { key: Section; label: string; icon: typeof Wallet; badge?: number }[] = [
     { key: 'payments', label: 'الدفعات', icon: ReceiptText },
@@ -225,29 +227,45 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds }: {
     ...(canSeeRefunds ? [{ key: 'refunds' as const, label: 'الاستردادات', icon: RotateCcw }] : []),
   ];
 
+  // «محتاجين اعاده تصميم للصفحه» (10 Dec 2026, the owner): the house style of the other staff pages — white cards on the grey page, one accent — the figures that
+  // never move on top (today, the month, what waits, the target), then the filters, the figures of exactly what the filters show, and one table.
   return (
     <div className="space-y-4" dir="rtl">
       {canReview && <CollectionBookingsReview notify={notify} />}
 
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-teal-600 via-emerald-600 to-cyan-700 p-5 text-white shadow-lg">
-        <div className="pointer-events-none absolute -left-10 -top-16 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
-        <div className="relative flex flex-wrap items-center gap-4">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/15"><Wallet size={22} /></span>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-xl font-black">مدفوعاتي</h2>
-            <p className="text-xs text-emerald-50/80">فلوس عملائك — اللي اتأكدت، واللي مستنية المسئول، والاستردادات.</p>
+      <header className="flex flex-wrap items-center gap-3">
+        <span className="grid h-11 w-11 place-items-center rounded-2xl bg-teal-600 text-white shadow-sm"><Wallet size={20} /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-black text-gray-900">مدفوعاتي</h2>
+          <p className="text-xs text-gray-500">{isSeller ? 'الدفعات اللي إنت سجلتها بنفسك بس — هي اللي بتتحسب في التارجيت.' : 'فلوس عملائك — اللي اتأكدت، واللي مستنية المسئول، والاستردادات.'}</p>
+        </div>
+      </header>
+
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="summary-cards">
+        {[
+          { label: 'النهارده', value: egp(totals.today), hint: 'اللي اتقبل', tone: 'text-teal-700' },
+          { label: 'الشهر ده', value: egp(totals.month), hint: `الأسبوع: ${egp(totals.week)}`, tone: 'text-teal-700' },
+          { label: 'مستني المسئول', value: egp(totals.pendingSum), hint: `${totals.pendingCount.toLocaleString('ar-EG-u-nu-latn')} دفعة — مش محسوبة لسه`, tone: 'text-amber-700' },
+        ].map(card => (
+          <div key={card.label} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+            <div className="text-xs font-bold text-gray-500">{card.label}</div>
+            <div className={`mt-1 text-lg font-black tabular-nums ${card.tone}`}>{card.value}</div>
+            <div className="mt-0.5 text-[11px] text-gray-400">{card.hint}</div>
           </div>
-          <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:grid-cols-4">
-            {[
-              ['النهارده', egp(totals.today)], ['الأسبوع', egp(totals.week)], ['الشهر', egp(totals.month)],
-              ['مستني المسئول', `${totals.pendingCount} · ${egp(totals.pendingSum)}`],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-2xl border border-white/15 bg-white/10 px-3 py-2 backdrop-blur">
-                <div className="text-sm font-black">{value}</div>
-                <div className="text-[10px] text-emerald-50/80">{label}</div>
+        ))}
+        <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm" data-testid="target-card">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-gray-500"><Target size={13} className="text-indigo-600" /> التارجيت{targetNow ? ` · ${targetNow.label}` : ''}</div>
+          {targetNow ? (
+            <>
+              <div className="mt-1 text-lg font-black tabular-nums text-indigo-700">
+                {targetNow.achieved.toLocaleString('ar-EG-u-nu-latn')} / {targetNow.target.toLocaleString('ar-EG-u-nu-latn')} {targetUnit === 'egp' ? 'ج.م' : 'حجز'}
               </div>
-            ))}
-          </div>
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-100">
+                <div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(100, targetNow.pct ?? 0)}%` }} />
+              </div>
+              <div className="mt-1 text-[11px] text-gray-400">{targetNow.pct ?? 0}% · فاضل {targetNow.remaining.toLocaleString('ar-EG-u-nu-latn')}</div>
+            </>
+          ) : <div className="mt-1 text-sm text-gray-400">مفيش تارجيت متحدد ليك</div>}
         </div>
       </section>
 
@@ -264,79 +282,108 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds }: {
 
       {section === 'payments' && (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
-            {rounds && (
-              <div className="w-full rounded-xl bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800" data-testid="round-days">
-                {rounds.halfMonth ? `الروند الحالي: من ${rounds.current.from} إلى ${rounds.current.to}` : `الشهر الحالي: من ${rounds.current.from} إلى ${rounds.current.to}`}
-                {period !== 'all' && period !== 'round' && ` · المعروض: من ${rounds.presets[period].from} إلى ${rounds.presets[period].to}`}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-1 rounded-xl bg-gray-100 p-1 text-xs font-bold">
+          <div className="space-y-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-gray-100 p-1 text-xs font-bold" data-testid="period-filter">
               {PERIODS.map(([key, label]) => (
-                <button key={key} type="button" onClick={() => setPeriod(key)}
-                  className={`rounded-lg px-3 py-1.5 transition ${period === key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}>{label}</button>
+                <button key={key} type="button" onClick={() => setPeriod(key)} aria-pressed={period === key}
+                  className={`rounded-lg px-3 py-1.5 transition ${period === key ? 'bg-teal-600 text-white shadow-sm' : 'text-gray-600 hover:bg-white'}`}>{label}</button>
               ))}
             </div>
-            <select value={status} onChange={e => setStatus(e.target.value as typeof status)} className="rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-bold">
-              <option value="all">كل الحالات</option>
-              {(Object.keys(STATUS) as (keyof typeof STATUS)[]).map(key => <option key={key} value={key}>{STATUS[key].label}</option>)}
-            </select>
-            <label className="flex cursor-pointer items-center gap-1.5 text-xs font-bold text-gray-600">
-              <input type="checkbox" checked={mineOnly} onChange={e => setMineOnly(e.target.checked)} className="accent-teal-600" /> اللي سجلتها أنا
-            </label>
-            <div className="relative mr-auto min-w-[180px] flex-1 sm:flex-none">
-              <Search size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input value={typed} onChange={e => setTyped(e.target.value)} placeholder="اسم / كود / رقم عملية"
-                className="w-full rounded-xl border border-gray-200 py-1.5 pl-3 pr-8 text-xs" />
+            <div className="flex flex-wrap items-center gap-2">
+              <Filter size={14} className="text-gray-400" />
+              <select value={status} onChange={e => setStatus(e.target.value as typeof status)} data-testid="status-filter" className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold">
+                <option value="all">كل الحالات</option>
+                {(Object.keys(STATUS) as (keyof typeof STATUS)[]).map(key => <option key={key} value={key}>{STATUS[key].label}</option>)}
+              </select>
+              {!isSeller && (
+                <label className="flex cursor-pointer items-center gap-1.5 text-xs font-bold text-gray-600">
+                  <input type="checkbox" checked={mineOnly} onChange={e => setMineOnly(e.target.checked)} className="accent-teal-600" /> اللي سجلتها أنا
+                </label>
+              )}
+              <div className="relative min-w-[200px] flex-1">
+                <Search size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input value={typed} onChange={e => setTyped(e.target.value)} placeholder="دوّر باسم العميل أو الكود أو رقم العملية" data-testid="search-filter"
+                  className="w-full rounded-xl border border-gray-200 py-1.5 pl-3 pr-8 text-xs" />
+              </div>
+              {filtersOn && (
+                <button type="button" onClick={() => { setStatus('all'); setMineOnly(false); setTyped(''); setSearch(''); }} className="rounded-xl px-2.5 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-50">مسح الفلاتر</button>
+              )}
             </div>
+            {rounds && (
+              <div className="text-[11px] font-bold text-gray-500" data-testid="round-days">
+                {rounds.halfMonth ? `الروند الحالي: من ${rounds.current.from} إلى ${rounds.current.to}` : `الشهر الحالي: من ${rounds.current.from} إلى ${rounds.current.to}`}
+                {shownRange && period !== 'round' && ` · المعروض: من ${shownRange.from} إلى ${shownRange.to}`}
+              </div>
+            )}
           </div>
 
-          {byDay.length === 0 ? (
-            <div className="rounded-2xl border border-gray-200 bg-white py-14 text-center text-sm text-gray-400">
-              <CreditCard size={32} className="mx-auto mb-2 text-gray-300" /> {loading ? 'بنحمّل الدفعات…' : 'مفيش دفعات في الفترة دي.'}
-            </div>
-          ) : byDay.map(([day, list]) => (
-            <div key={day} className="rounded-2xl border border-gray-200 bg-white shadow-sm">
-              <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2 text-xs">
-                <span className="flex items-center gap-1.5 font-extrabold text-gray-700"><CalendarDays size={13} className="text-teal-600" /> {day}</span>
-                <span className="font-bold text-teal-700">
-                  {egp(list.filter(row => statusOf(row) === 'paid').reduce((total, row) => total + toEgp(row.amount, row.currency), 0))}
-                </span>
+          {/* The figures of exactly what the filters show: they move with every filter (the cards above do not). */}
+          <div data-testid="period-totals" className="grid grid-cols-2 gap-2 rounded-2xl border border-teal-200 bg-teal-50 p-3 sm:grid-cols-4">
+            {[
+              [`المعروض · ${periodLabel}`, `${(periodTotals?.listed ?? total).toLocaleString('ar-EG-u-nu-latn')} دفعة`],
+              ['اتقبل (محسوب)', egp(periodTotals?.collectedEgp ?? 0)],
+              ['مستني المسئول', `${(periodTotals?.pending ?? 0).toLocaleString('ar-EG-u-nu-latn')} · ${egp(periodTotals?.pendingEgp ?? 0)}`],
+              ['الحجوزات', periodTotals?.bookings == null ? '—' : Number(periodTotals.bookings).toLocaleString('ar-EG-u-nu-latn')],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-xl bg-white/70 px-3 py-2">
+                <div className="text-[11px] font-bold text-teal-800/80">{label}</div>
+                <div className="text-sm font-black tabular-nums text-teal-900">{value}</div>
               </div>
-              <ul className="divide-y divide-gray-50">
-                {list.map(row => {
-                  const badge = STATUS[statusOf(row)];
-                  const Icon = badge.icon;
-                  return (
-                    <li key={row.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-gray-900">{row.clientName}</span>
-                          {row.clientCode && <span className="text-[10px] text-gray-400">{row.clientCode}</span>}
-                          {row.isInstallment && <span className="rounded-full bg-sky-50 px-1.5 text-[10px] font-bold text-sky-700">قسط</span>}
-                          {typeof row.bookingWeight === 'number' && (
-                            <span data-testid="booking-weight" className="rounded-full bg-violet-50 px-1.5 text-[10px] font-bold text-violet-700">محسوب {bookingWeightLabel(row.bookingWeight)}</span>
-                          )}
-                        </div>
-                        <div className="truncate text-[11px] text-gray-500">
-                          {titleOf(row)} · {paymentMethodLabel(row.paymentMethod) || '—'}
-                          {row.transactionId ? ` · #${row.transactionId}` : ''}{row.senderName ? ` · المحوّل: ${row.senderName}` : ''}{row.fromAccountNumber ? ` · ${row.fromAccountNumber}` : ''}{row.staffName ? ` · سجّلها ${row.staffName}` : ''}
-                        </div>
-                      </div>
-                      <span className="text-sm font-black text-gray-900">{inCurrency(row.amount, row.currency)}</span>
-                      <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.tone}`}><Icon size={11} /> {badge.label}</span>
-                    </li>
-                  );
-                })}
-              </ul>
+            ))}
+            <p className="col-span-full text-[11px] font-bold text-teal-700">بيتحسب بس اللي اتقبل — الدفعة اللي لسه ما اتقبلتش أو اترفضت مش داخلة في الفلوس ولا في الحجوزات.</p>
+          </div>
+
+          {rows.length === 0 ? (
+            <div className="rounded-2xl border border-gray-200 bg-white py-14 text-center text-sm text-gray-400">
+              <CreditCard size={32} className="mx-auto mb-2 text-gray-300" /> {loading ? 'بنحمّل الدفعات…' : 'مفيش دفعات بالفلاتر دي.'}
             </div>
-          ))}
-          {periodTotals && rows.length > 0 && (
-            <div data-testid="period-totals" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-black text-teal-900">
-              <span>{period === 'all' ? 'الكل' : PERIODS.find(([key]) => key === period)?.[1]}</span>
-              {periodTotals.bookings !== null && <span>إجمالي الحجوزات: {Number(periodTotals.bookings).toLocaleString('ar-EG-u-nu-latn')}</span>}
-              <span>إجمالي التحصيلات: {egp(periodTotals.collectedEgp)}</span>
-              <span className="w-full text-[11px] font-bold text-teal-700">بيتحسب بس اللي اتقبل — الدفعة اللي لسه ما اتقبلتش مش داخلة.</span>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+              <table className="w-full min-w-[720px] text-right text-sm" data-testid="payments-table">
+                <thead className="bg-gray-50 text-[11px] font-bold text-gray-500">
+                  <tr>
+                    <th className="px-3 py-2.5">التاريخ</th>
+                    <th className="px-3 py-2.5">العميل</th>
+                    <th className="px-3 py-2.5">البند</th>
+                    <th className="px-3 py-2.5">المبلغ</th>
+                    <th className="px-3 py-2.5">طريقة الدفع</th>
+                    <th className="px-3 py-2.5">الحالة</th>
+                    <th className="px-3 py-2.5">الحجز</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {rows.map(row => {
+                    const badge = STATUS[statusOf(row)];
+                    const Icon = badge.icon;
+                    return (
+                      <tr key={row.id} className="hover:bg-gray-50/70">
+                        <td className="whitespace-nowrap px-3 py-2.5 text-xs tabular-nums text-gray-600">{cairoDay(row.at) || '—'}</td>
+                        <td className="px-3 py-2.5">
+                          <div className="font-bold text-gray-900">{row.clientName}</div>
+                          {row.clientCode && <div className="text-[10px] text-gray-400">{row.clientCode}</div>}
+                        </td>
+                        <td className="px-3 py-2.5 text-xs text-gray-700">
+                          {titleOf(row)}
+                          {row.isInstallment && <span className="mr-1 rounded-full bg-sky-50 px-1.5 text-[10px] font-bold text-sky-700">قسط</span>}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 font-black tabular-nums text-gray-900">{inCurrency(row.amount, row.currency)}</td>
+                        <td className="px-3 py-2.5 text-xs text-gray-500">
+                          {paymentMethodLabel(row.paymentMethod) || '—'}
+                          {row.transactionId ? <div className="text-[10px] text-gray-400">#{row.transactionId}</div> : null}
+                          {(row.senderName || row.fromAccountNumber) ? <div className="text-[10px] text-gray-400">المحوّل: {[row.senderName, row.fromAccountNumber].filter(Boolean).join(" · ")}</div> : null}
+                          {!isSeller && row.staffName ? <div className="text-[10px] text-gray-400">سجّلها {row.staffName}</div> : null}
+                        </td>
+                        <td className="px-3 py-2.5"><span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.tone}`}><Icon size={11} /> {badge.label}</span></td>
+                        <td className="px-3 py-2.5">
+                          {typeof row.bookingWeight === 'number'
+                            ? <span data-testid="booking-weight" className="rounded-full bg-violet-50 px-1.5 text-[10px] font-bold text-violet-700">{bookingWeightLabel(row.bookingWeight)}</span>
+                            : <span className="text-[10px] text-gray-300">—</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
           {rows.length < total && (
