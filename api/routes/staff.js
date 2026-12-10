@@ -14,7 +14,7 @@ function routeError(res, error, message = 'route failed') {
 
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
-const { tryJson } = require('../lib/helpers');
+const { tryJson, EMAIL_RE } = require('../lib/helpers');
 const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission, holdsOwnerPowers, isOwnerAddress, isOwnerRequest } = require('../middleware/auth');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { handBackWork } = require('../lib/followUpPool');
@@ -189,6 +189,9 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
     const email = String(s.email || '').trim().toLowerCase();
     if (!name) return res.status(400).json({ error: 'اسم الموظف مطلوب', code: 'NAME_REQUIRED' });
     if (!email) return res.status(400).json({ error: 'بريد الموظف مطلوب', code: 'EMAIL_REQUIRED' });
+    // The sign-in code of the accounts that need one goes to this address, so an address that is not one leaves the employee locked out with nothing to say why
+    // (report 32a4b5df, R-04): refused when it is typed, as the login made from it already is (routes/auth/staffAccounts.js).
+    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'البريد الإلكتروني مش مكتوب صح — اكتبه زي name@gmail.com، لأن كود الدخول بيتبعت عليه', code: 'EMAIL_INVALID' });
 
     // Privilege escalation guard. Without it, manage_staff would be the
     // right to create an ADMIN and take over the tenant.
@@ -450,6 +453,9 @@ router.get('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermissi
       // meaning "none at all", and a screen that cannot tell the two apart sends
       // the empty one back and silently revokes the role's defaults.
       permissions: canViewSensitive ? (r.permissions_json ? tryJson(r.permissions_json, []) : null) : [],
+      // What the account can do in fact — the override when there is one, else the job's own list ('*' for the whole of it) — so a reader of this list need not
+      // know what `null` above stands for (report 32a4b5df, R-05).
+      effectivePermissions: canViewSensitive ? resolvePermissions({ role: r.role, permissions_json: r.permissions_json, tenant_id: req.tenantId }) : [],
       dataScope: canViewSensitive ? (r.data_scope || '') : undefined,
     })));
   } catch (e) {
