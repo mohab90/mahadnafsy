@@ -80,14 +80,14 @@ async function notCountedYet(db, { tenantId, staffId, unit, from, to }) {
       AND q.payment_type IN ('COURSE','BUNDLE') AND (q.bundle_id <=> p.bundle_id) AND (p.bundle_id IS NOT NULL OR q.course_id <=> p.course_id))`;
   const mine = booking
     ? `p.payment_type IN ('COURSE','BUNDLE') AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL) AND ${firstOnItem}
-       AND p.staff_id = ?`
-    : 'p.staff_id = ?';
+       AND (p.staff_id = ? OR s.assigned_sales_id = ?)`
+    : '(p.staff_id = ? OR s.assigned_cs_id = ?)';
   const [[row]] = await db.query(
     `SELECT SUM(p.status = 'pending') AS waiting, SUM(CASE WHEN p.status = 'pending' AND UPPER(COALESCE(p.currency, 'EGP')) = 'EGP' THEN p.amount ELSE 0 END) AS waiting_egp,
             SUM(p.status = 'failed') AS refused
        FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
       WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.status IN ('pending', 'failed') AND p.date >= ? AND p.date < ? AND ${mine}`,
-    [tenantId, start, end, staffId]);
+    [tenantId, start, end, staffId, staffId]);
   return { waiting: Number(row?.waiting) || 0, waitingEgp: round2(row?.waiting_egp), refused: Number(row?.refused) || 0 };
 }
 

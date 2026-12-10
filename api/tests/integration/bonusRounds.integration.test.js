@@ -200,14 +200,19 @@ test('moving a late booking again replaces the older move, whichever month it wa
   await refused({ staffId: 'rep-a', paymentId: 'pay-nope', reason: 'سبب' }, /قبل الشهر ده أو اللي بعده/);
 });
 
-test('a late booking counted elsewhere stays the desk\'s in its own month, and an instalment is not a booking to move', { skip }, async () => {
+// 10 Dec 2026, the owner: «اي حجز جديد يترفع باسم السيلز بتاعه حتي لو اللي رفعه فرع الدقي» — a new booking the desk typed is the client's rep's, never the desk's.
+test('a late new booking the desk typed is the rep\'s, moved into September for her; never the desk\'s; an instalment is not a booking to move', { skip }, async () => {
   await staff('desk-y', 'COLLECTION_BOOKINGS');
   await pool.query("UPDATE payments SET staff_id='desk-y' WHERE id=?", [ids.l1]);
-  const made = await add({ kind: 'COUNT_IN_MONTH', staffId: 'rep-a', paymentId: ids.l1, reason: 'اترفع متأخر' });
-  const october = await compute(10);
-  assert.equal(of(october, 'desk-y').bookings.some(item => item.paymentId === ids.l1), true, 'the desk keeps it in October');
-  assert.equal(of(await compute(9), 'desk-y').bookings.length, 0, 'and September does not give it to the desk');
-  await revoke(made.id);
+  try {
+    assert.equal(of(await compute(10), 'rep-a').bookings.some(item => item.paymentId === ids.l1), true, 'her client\'s new booking is hers in October');
+    const made = await add({ kind: 'COUNT_IN_MONTH', staffId: 'rep-a', paymentId: ids.l1, reason: 'اترفع متأخر' });
+    try {
+      assert.equal(of(await compute(10), 'desk-y').bookings.some(item => item.paymentId === ids.l1), false, 'never the desk\'s');
+      assert.equal(of(await compute(9), 'rep-a').bookings.some(item => item.paymentId === ids.l1), true, 'counted in September for her');
+      assert.equal(of(await compute(9), 'desk-y').bookings.length, 0);
+    } finally { await revoke(made.id); }
+  } finally { await pool.query("UPDATE payments SET staff_id='rep-a' WHERE id=?", [ids.l1]); }
   // a second payment of the same client for the same course is not a booking
   const second = await pay({ client: 'l1', course: 'c3', staff: 'rep-a', date: '2026-10-20' });
   await assert.rejects(() => add({ kind: 'COUNT_IN_MONTH', staffId: 'rep-a', paymentId: second, reason: 'سبب' }), error => error.statusCode === 400);
@@ -346,8 +351,8 @@ test('the late-bookings list shows the first payments of the month before and af
   let body = await list();
   const m1 = body.bookings.find(item => item.paymentId === ids.m1);
   const l1 = body.bookings.find(item => item.paymentId === ids.l1);
-  assert.deepEqual([m1.month, m1.repId, m1.weight, m1.countedIn, l1.month, l1.repId, l1.countedIn], ['2026-08', 'rep-b', 3, null, '2026-10', null, null],
-    'l1 is the desk\'s since the test above (desk-y recorded it): a booking is the rep\'s who recorded it, not the client\'s rep (10 Dec 2026, the owner: «زي التارجيت»)');
+  assert.deepEqual([m1.month, m1.repId, m1.weight, m1.countedIn, l1.month, l1.repId, l1.countedIn], ['2026-08', 'rep-b', 3, null, '2026-10', 'rep-a', null],
+    'a new booking is the client\'s rep\'s whoever typed it (10 Dec 2026, the owner)');
   assert.equal(body.bookings.some(item => item.month === '2026-09'), false, 'only the neighbouring months');
   assert.ok(body.reps.some(rep => rep.id === 'rep-a') && !body.reps.some(rep => rep.id === 'desk-x'), 'only reps on the booking scheme can be given one');
   const made = await add({ kind: 'COUNT_IN_MONTH', staffId: 'rep-b', paymentId: ids.m1, reason: 'اترفع متأخر' });

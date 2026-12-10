@@ -26,6 +26,12 @@ const KIND_LABEL = Object.freeze({
 });
 const MIN_REASON = 3;
 
+// The month's [start, end) in UTC, by Cairo days.
+const monthRange = (year, month) => {
+  const { cairoDayStartUtc } = require('./dates');
+  const pad = n => String(n).padStart(2, '0');
+  return [cairoDayStartUtc(`${year}-${pad(month)}-01`), cairoDayStartUtc(month === 12 ? `${year + 1}-01-01` : `${year}-${pad(month + 1)}-01`)];
+};
 const refuse = (message, code = 'BONUS_ADJUSTMENT_INVALID', statusCode = 400) => Object.assign(new Error(message), { statusCode, code });
 
 const shape = row => ({
@@ -108,6 +114,17 @@ async function addAdjustment(db, { tenantId, year, month, input, actor, context 
     if (!booking) throw refuse('الحجز لازم يكون أول دفعة له اتدفعت في الشهر اللي قبل الشهر ده أو اللي بعده');
     record.paymentId = booking.paymentId;
     record.staffId = staffId;
+  } else if (kind === 'REASSIGN_BOOKING' && !context.bookings.some(item => item.paymentId === String(input.paymentId || ''))) {
+    // An instalment or any other payment of the month given to someone (10 Dec 2026, the owner: «الاداره وحازم ... يحدد القسط دا او الحجز دا تبع مين من السيلز او التحصيل»).
+    const [[payment]] = await db.query(
+      "SELECT p.id FROM payments p WHERE p.tenant_id=? AND (p.id=? OR p.transaction_id=?) AND p.status='paid' AND p.deleted_at IS NULL AND p.date >= ? AND p.date < ?",
+      [tenantId, String(input.paymentId || '').trim(), String(input.paymentId || '').trim(), ...monthRange(year, month)]);
+    if (!payment) throw refuse('الدفعة دي مش من دفعات الشهر ده');
+    if (!onScheme(String(input.toStaffId || ''))) throw refuse('الموظف اللي الدفعة هتتحسب له لازم يكون على نظام المكافآت');
+    record.paymentId = payment.id;
+    record.toStaffId = String(input.toStaffId);
+    const booking = context.bookings.find(item => item.paymentId === payment.id);
+    if (booking) record.staffId = context.countedFor(booking, { ignoreAdjustments: true });
   } else if (kind !== 'TOTAL_OVERRIDE') {
     const booking = context.bookings.find(item => item.paymentId === String(input.paymentId || ''));
     if (!booking) throw refuse('الحجز ده مش من حجوزات الشهر ده');
@@ -118,7 +135,8 @@ async function addAdjustment(db, { tenantId, year, month, input, actor, context 
       if (!onScheme(from)) throw refuse('الموظف اللي الحجز هيتشال من حسابه مش على نظام المكافآت');
       record.staffId = from;
     } else if (kind === 'REASSIGN_BOOKING') {
-      if (!onScheme(String(input.toStaffId || ''), 'SALES_BOOKINGS')) throw refuse('السيلز اللي الحجز هيتنقل له لازم يكون على نظام «حجوزات (سيلز)»');
+      // To a sales rep or a collection officer: the administration says whose a booking is (10 Dec 2026, the owner).
+      if (!onScheme(String(input.toStaffId || ''))) throw refuse('الموظف اللي الحجز هيتنقل له لازم يكون على نظام المكافآت');
       record.toStaffId = String(input.toStaffId);
       record.staffId = context.countedFor(booking, { ignoreAdjustments: true });
       if (record.staffId === record.toStaffId) throw refuse('الحجز ده أصلا على السيلز ده');

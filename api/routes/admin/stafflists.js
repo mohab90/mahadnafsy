@@ -48,7 +48,7 @@ const { mapInstallmentPlan } = require('../../lib/installmentMath');
 const { dueFromEntries } = require('../../lib/installmentEntries');
 const { buildOverview, readOverviewClients } = require('../../lib/staffOverview');
 const { roundPresets, bookingsInRange } = require('../../lib/myRounds');
-const { sellerOwnSql } = require('../../lib/sellerPayments');
+const { sellerOwnSql, collectorOwnSql, isCollectionJob } = require('../../lib/sellerPayments');
 
 // What each client holds is read once, in lib/clientView.js, for the lists and the single-client profile alike.
 const { withOwned, ownedSql } = require('../../lib/crmColumns');
@@ -1414,10 +1414,12 @@ router.get('/api/staff/payments', requireAuth, requireAdminOrStaff, requirePermi
     // 10 Dec 2026, the owner: «السيلز بيظهر الدفعات اللى هو رفعها فقط فقط» — a seller reads only what he recorded (lib/sellerPayments.js), not the instalments others took
     // on his clients; the other desks keep their clients' payments too.
     const sellerOnly = ownOnly && isSalesJob(req.staffRecord?.role);
-    const own = !ownOnly ? '' : sellerOnly ? ` AND ${sellerOwnSql('p')}` : ' AND (p.staff_id = ? OR s.assigned_sales_id = ? OR s.assigned_cs_id = ?)';
+    // A collection officer sees what she recorded and her clients' payments that are not bookings (lib/sellerPayments.js: a new booking is the rep's, a rotation the recorder's).
+    const collectorOnly = ownOnly && !sellerOnly && isCollectionJob(req.staffRecord?.role);
+    const own = !ownOnly ? '' : sellerOnly ? ` AND ${sellerOwnSql('p')}` : collectorOnly ? ` AND ${collectorOwnSql('p')}` : ' AND (p.staff_id = ? OR s.assigned_sales_id = ? OR s.assigned_cs_id = ?)';
     const base = `FROM payments p JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id
        WHERE p.tenant_id=? AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND (${sc.where})${own}`;
-    const baseParams = [req.tenantId, ...sc.params, ...(!ownOnly ? [] : sellerOnly ? [req.staffRecord.id] : [req.staffRecord.id, req.staffRecord.id, req.staffRecord.id])];
+    const baseParams = [req.tenantId, ...sc.params, ...(!ownOnly ? [] : (sellerOnly || collectorOnly) ? [req.staffRecord.id, req.staffRecord.id] : [req.staffRecord.id, req.staffRecord.id, req.staffRecord.id])];
     const where = [];
     const params = [];
     if (from) { where.push('p.date >= ?'); params.push(cairoDayStartUtc(from)); }
@@ -1617,7 +1619,7 @@ router.get('/api/staff/leads-kpis', requireAuth, requireAdminOrStaff, requirePer
               WHERE p.tenant_id=? AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND (${sc.where})${seller ? ` AND ${sellerOwnSql('p')}` : ''}
                 AND (p.status = 'paid' OR p.status IS NULL OR p.status = '')
                 AND COALESCE(NULLIF(p.currency, ''), 'EGP') = 'EGP'`,
-            [req.tenantId, ...sc.params, ...(seller ? [staff.id] : [])]);
+            [req.tenantId, ...sc.params, ...(seller ? [staff.id, staff.id] : [])]);
           out.collectedEgp = Number(row.collected) || 0;
         }
       }

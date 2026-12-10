@@ -77,10 +77,11 @@ test('beside each client the bookings it counts as; the second payment on a cour
   const byId = new Map(answer.body.rows.map(row => [row.id, row]));
   assert.equal(byId.get('pay-sr-1').bookingWeight, 1, 'a 3,000 course counts as one booking');
   assert.equal(byId.get('pay-sr-2').bookingWeight, 2, 'a 7,000 course counts as two');
-  assert.equal(byId.get('pay-sr-3').bookingWeight ?? null, null, 'the instalment after the first payment is not a booking');
+  // 10 Dec 2026, the owner: «أي قسط للعملاء ميظهرش للسيلز» — the second payment on a course is an instalment: not on a seller's page even when he typed it.
+  assert.ok(!byId.has('pay-sr-3'), 'the instalment after the first payment is not on the seller\'s page');
   assert.equal(byId.get('pay-sr-4').bookingWeight ?? null, null, 'a payment still waiting is not a booking');
   assert.equal(answer.body.totals.bookings, 3);
-  assert.equal(answer.body.totals.collectedEgp, 8000, 'collected: only the accepted money (3000 + 4000 + 1000), never the waiting 3000');
+  assert.equal(answer.body.totals.collectedEgp, 7000, 'collected: only the accepted bookings (3000 + 4000), never the instalment or the waiting 3000');
 });
 
 test('another seller\'s clients are not on this seller\'s page or in its totals; a sales+collection desk sees its own', { skip }, async () => {
@@ -100,7 +101,7 @@ test('every period is a filter: a day nobody paid on has no bookings and no mone
   assert.equal(empty.body.totals.collectedEgp, 0);
   const all = await app.call('GET', '/api/staff/payments?weights=1&limit=100', { session: sales });
   assert.equal(all.body.totals.bookings, null);
-  assert.equal(all.body.totals.collectedEgp, 8000);
+  assert.equal(all.body.totals.collectedEgp, 7000);
 });
 
 test('the owner changing one booking\'s weight is the weight the page shows (one rule with the bonus screen)', { skip }, async () => {
@@ -118,14 +119,17 @@ test('an instalment the collection desk recorded on the seller\'s client is not 
   const collector = await signInStaff(pool, app, { tenantId: T, id: 'st-sr-coll', role: 'COLLECTION', name: 'تحصيل' });
   await pool.query(`INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active, assigned_sales_id, assigned_cs_id, created_at)
      VALUES ('sub-sr-1005', ?, 'عميل قديم', '01055501005', 'sub-sr-1005@example.test', 'ONLINE_EGYPT', 'branch-online-egypt', 1, 'st-sr-sales', 'st-sr-coll', UTC_TIMESTAMP())`, [T]);
+  // The client booked two months ago: today's payment is an instalment.
+  await pool.query(`INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, amount_egp, currency, payment_type, payment_method, status, \`date\`, created_at, staff_id)
+     VALUES ('pay-sr-6a', ?, 'sub-sr-1005', 'co-sr-small', 2000, 2000, 'EGP', 'COURSE', 'cash', 'paid', UTC_TIMESTAMP() - INTERVAL 60 DAY, UTC_TIMESTAMP() - INTERVAL 60 DAY, 'st-sr-sales')`, [T]);
   await pool.query(`INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, amount_egp, currency, payment_type, payment_method, status, is_installment, \`date\`, created_at, staff_id)
      VALUES ('pay-sr-6', ?, 'sub-sr-1005', 'co-sr-small', 1000, 1000, 'EGP', 'COURSE', 'cash', 'paid', 1, UTC_TIMESTAMP(), UTC_TIMESTAMP(), 'st-sr-coll')`, [T]);
   const answer = await app.call('GET', `/api/staff/payments?${week()}&weights=1&summary=1&limit=100`, { session: sales });
   assert.equal(answer.status, 200, answer.text);
   assert.ok(!answer.body.rows.some(row => row.id === 'pay-sr-6'), 'not on the seller\'s list');
-  assert.equal(answer.body.totals.collectedEgp, 8000, 'not in his collected money');
+  assert.equal(answer.body.totals.collectedEgp, 7000, 'not in his collected money');
   assert.equal(answer.body.totals.bookings, 3.5, 'not one of his bookings');
-  assert.equal(answer.body.summary.month, 8000, 'not in the month card');
+  assert.equal(answer.body.summary.month, 7000, 'not in the month card');
   await pool.query("UPDATE staff SET bonus_scheme='SALES_BOOKINGS' WHERE tenant_id=? AND id='st-sr-sales'", [T]);
   const target = await app.call('GET', '/api/staff/my-target', { session: sales });
   assert.equal(target.status, 200, target.text);
@@ -149,6 +153,6 @@ test('the status filter and the search change the list and the totals, not the l
   assert.equal(named.body.totals.collectedEgp, 3000);
   assert.equal(searched.status, 200);
   const all = await app.call('GET', `/api/staff/payments?${week()}&weights=1&limit=100`, { session: sales });
-  assert.equal(all.body.totals.listed, 4, 'the four he recorded');
+  assert.equal(all.body.totals.listed, 3, 'his three bookings, never the instalment');
   assert.equal(all.body.totals.pending, 1);
 });

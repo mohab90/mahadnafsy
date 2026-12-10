@@ -11,7 +11,7 @@ import { cairoDateTime, cairoMonthOnly } from '../../../../../shared/cairoDate';
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type Item = { kind: 'course' | 'track'; id: string; title: string; priceEgp: number; weight: number };
 /** A change to the month being written: what it is about, and the reason (required). */
-type Draft = { kind: BonusAdjustmentKind; label: string; staffId?: string; paymentId?: string; round?: number; toStaffId: string; weight: string; amount: string; splitDay: string; reason: string };
+type Draft = { kind: BonusAdjustmentKind; label: string; staffId?: string; paymentId?: string; round?: number; toStaffId: string; freePayment?: boolean; weight: string; amount: string; splitDay: string; reason: string };
 
 const n = (value: number | null | undefined) => (value == null ? '—' : Number(value).toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 }));
 const input = 'w-24 rounded-lg border border-gray-200 px-2 py-1 text-sm';
@@ -118,6 +118,8 @@ export default function HrBonusPlanPanel({ notify, canEditPlan }: { notify: Noti
             <span className="flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-700">
               الروند التاني للكل بيبدأ يوم <b>{result.splitDay}</b>{result.splitDay === 16 && ' (الأساسي)'}
               {canEditPlan && <button type="button" className="font-bold text-indigo-600" onClick={() => startDraft('ROUND_SPLIT', 'يوم بداية الروند التاني لكل السيلز في الشهر ده', {}, { splitDay: String(result.splitDay) })}>غيّر</button>}
+              {/* 10 Dec 2026, the owner: «الاداره وحازم ... يحدد القسط دا او الحجز دا تبع مين من السيلز او التحصيل». */}
+              {canEditPlan && <button type="button" className="mr-3 font-bold text-indigo-600" onClick={() => startDraft('REASSIGN_BOOKING', 'حدّد قسط أو حجز من الشهر ده تبع مين (برقم العملية)', {}, { freePayment: true })}>حدّد دفعة تبع مين</button>}
             </span>
           )}
           {result && result.employees.some(item => item.total > 0) && (
@@ -189,7 +191,7 @@ export default function HrBonusPlanPanel({ notify, canEditPlan }: { notify: Noti
                                   {canEditPlan && (
                                     <td className="p-1 whitespace-nowrap">
                                       <button type="button" className="ml-2 font-bold text-rose-600" onClick={() => startDraft('EXCLUDE_BOOKING', `استبعاد حجز ${booking.client} من ${item.name}`, { staffId: item.staffId, paymentId: booking.paymentId })}>استبعد</button>
-                                      {item.scheme === 'SALES_BOOKINGS' && <button type="button" className="ml-2 font-bold text-indigo-600" onClick={() => startDraft('REASSIGN_BOOKING', `نقل حجز ${booking.client} من ${item.name}`, { paymentId: booking.paymentId })}>انقل</button>}
+                                      {<button type="button" className="ml-2 font-bold text-indigo-600" onClick={() => startDraft('REASSIGN_BOOKING', `نقل حجز ${booking.client} من ${item.name}`, { paymentId: booking.paymentId })}>انقل</button>}
                                       {item.scheme === 'SALES_BOOKINGS' && <button type="button" className="font-bold text-amber-700" onClick={() => startDraft('WEIGHT_BOOKING', `عدد الحجوزات اللي حجز ${booking.client} بيتحسب بيها`, { paymentId: booking.paymentId }, { weight: String(booking.weight ?? '') })}>العدد</button>}
                                     </td>
                                   )}
@@ -220,10 +222,13 @@ export default function HrBonusPlanPanel({ notify, canEditPlan }: { notify: Noti
                 <div className="font-extrabold text-amber-900">{draft.label}</div>
                 <div className="flex flex-wrap items-center gap-2">
                   {draft.kind === 'REASSIGN_BOOKING' && (
-                    <select value={draft.toStaffId} onChange={e => setDraft({ ...draft, toStaffId: e.target.value })} className="rounded-lg border border-gray-200 bg-white px-2 py-1">
-                      <option value="">اختار السيلز اللي الحجز يتحسب له</option>
-                      {result.employees.filter(e => e.scheme === 'SALES_BOOKINGS').map(e => <option key={e.staffId} value={e.staffId}>{e.name}</option>)}
-                    </select>
+                    <>
+                      {draft.freePayment && <input value={draft.paymentId || ''} onChange={e => setDraft({ ...draft, paymentId: e.target.value })} placeholder="رقم العملية (الإيصال) أو كود الدفعة" dir="ltr" maxLength={255} className="min-w-[12rem] rounded-lg border border-gray-200 bg-white px-2 py-1" />}
+                      <select value={draft.toStaffId} onChange={e => setDraft({ ...draft, toStaffId: e.target.value })} className="rounded-lg border border-gray-200 bg-white px-2 py-1">
+                        <option value="">اختار الموظف اللي يتحسب له (سيلز أو تحصيل)</option>
+                        {result.employees.map(e => <option key={e.staffId} value={e.staffId}>{e.name} — {e.schemeLabel}</option>)}
+                      </select>
+                    </>
                   )}
                   {draft.kind === 'WEIGHT_BOOKING' && <label>يتحسب <input type="number" min="0" max="20" step="0.5" dir="ltr" value={draft.weight} onChange={e => setDraft({ ...draft, weight: e.target.value })} className="w-20 rounded-lg border border-gray-200 px-2 py-1" /> حجز</label>}
                   {draft.kind === 'ROUND_SPLIT' && <label>الروند التاني يبدأ يوم <input type="number" min="2" max="28" step="1" dir="ltr" value={draft.splitDay} onChange={e => setDraft({ ...draft, splitDay: e.target.value })} className="w-16 rounded-lg border border-gray-200 px-2 py-1" /></label>}
@@ -246,7 +251,7 @@ export default function HrBonusPlanPanel({ notify, canEditPlan }: { notify: Noti
                       <span>
                         {adjustment.kind === 'TOTAL_OVERRIDE' && `${adjustment.staffName}: ${n(adjustment.amount)} ج.م`}
                         {adjustment.kind === 'EXCLUDE_BOOKING' && `${adjustment.client} (${adjustment.item}) من ${adjustment.staffName}`}
-                        {adjustment.kind === 'REASSIGN_BOOKING' && `${adjustment.client} (${adjustment.item}): من ${adjustment.staffName || '—'} إلى ${adjustment.toStaffName}`}
+                        {adjustment.kind === 'REASSIGN_BOOKING' && `${adjustment.client || 'دفعة (قسط)'}${adjustment.item ? ` (${adjustment.item})` : ''}: من ${adjustment.staffName || '—'} إلى ${adjustment.toStaffName}`}
                         {adjustment.kind === 'ROUND_SPLIT' && (adjustment.staffName ? `استثناء ${adjustment.staffName}: الروند التاني من يوم ${adjustment.splitDay}` : `كل السيلز: الروند التاني من يوم ${adjustment.splitDay}`)}
                         {adjustment.kind === 'ROUND_OVERRIDE' && `${adjustment.staffName}: مكافأة الروند ${adjustment.round === 1 ? 'الأول' : 'التاني'} ${n(adjustment.amount)} ج.م`}
                         {adjustment.kind === 'COUNT_IN_MONTH' && `${adjustment.client} (${adjustment.item}) اتحسب في الشهر ده لـ${adjustment.staffName}`}

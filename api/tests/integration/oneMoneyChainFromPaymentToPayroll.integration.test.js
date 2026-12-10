@@ -167,7 +167,8 @@ test('the client\'s money and the instalment plan agree: 6,000 − 1,500 − 1,0
   assert.equal(Math.round(open), 4000);
 });
 
-test('a booking the administration records on the seller\'s client is not his: not on his target, not in his month\'s bonus (the owner, 10 Dec 2026: the bonus «زي التارجيت»)', { skip }, async () => {
+// The owner, 10 Dec 2026 (second ruling): «اي حجز جديد يترفع باسم السيلز بتاعه حتي لو اللي رفعه فرع الدقي» — a new booking is the client's rep's whoever typed it.
+test('a new booking the administration records on the seller\'s client is his: on his target and in his month\'s bonus, never the collection officer\'s', { skip }, async () => {
   await pool.query(`INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active, assigned_sales_id, assigned_cs_id, created_at)
      VALUES ('sub-mc-c', ?, 'عميل sub-mc-c', '01055590003', 'sub-mc-c@example.test', 'ONLINE_EGYPT', 'branch-online-egypt', 1, 'st-mc-sales', 'st-mc-coll', UTC_TIMESTAMP())`, [T]);
   const typed = await record(admin, 'sub-mc-c', { courseId: 'co-mc-6k', amount: 2000, courseExpected: 6000, status: 'paid', bookingType: 'new_booking', transactionId: 'MC-ADMIN' });
@@ -177,7 +178,9 @@ test('a booking the administration records on the seller\'s client is not his: n
   const { computeMonthlyBonuses } = require('../../lib/monthlyBonuses');
   const bonus = await computeMonthlyBonuses(pool, { tenantId: T, year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)) });
   const rep = bonus.employees.find(row => row.staffId === 'st-mc-sales');
-  assert.deepEqual(rep.bookings.map(row => row.paymentId), [bookingId], 'only the booking he recorded');
+  assert.deepEqual(rep.bookings.map(row => row.paymentId).sort(), [bookingId, id].sort(), 'the booking he recorded and the one typed for his client');
+  const officer = bonus.employees.find(row => row.staffId === 'st-mc-coll');
+  assert.ok(!(officer?.bookings || []).some(row => row.paymentId === id), 'a new booking is never the collection officer\'s');
   const target = await app.call('GET', '/api/staff/my-target', { session: seller });
-  assert.equal(target.body.current.achieved, 1, 'the target card and the bonus agree');
+  assert.equal(target.body.current.achieved, rep.ladder.bookings, 'the target card and the bonus agree');
 });

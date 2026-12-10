@@ -14,7 +14,7 @@ const { COURSE_COLS, mapCourse, getNextClientCode, loadCourseMaterials, saveCour
 const { createNotification } = require('../../lib/notification');
 const { logLeadEvent } = require('../../lib/crm');
 const { enqueueEmailSequence } = require('../../lib/emailSequence');
-const { ADMIN_EMAILS, requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../../middleware/auth');
+const { ADMIN_EMAILS, requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireSelfScope } = require('../../middleware/auth');
 const { DATA_SCOPE, VALID_BRANCHES, VALID_PAY_TYPES, VALID_SOURCES } = require('../../constants/permissions');
 const { listOnlineUsers } = require('../../lib/onlineUsers');
 const { safeIsoString, safeDateOnly } = require('../../lib/dates');
@@ -55,6 +55,19 @@ router.get('/api/admin/courses', requireAuth, requireAdminOrStaff, requirePermis
     );
     const materialsByCourse = await loadCourseMaterials(pool, rows.map(row => row.id));
     res.json(rows.map(row => mapCourse(row, materialsByCourse.get(row.id) || [])));
+  } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+});
+
+// GET /api/staff/courses — every course, the ones not shown on the site too, for every employee's lists (a payment, a booking, a client's courses), as the
+// administration has them (10 Dec 2026, the owner: «الكورسات الغير معروضه علي الموقع لازم تظهر في قايمه الكورسات لفريق العمل زي الاداره»). Reading only; a lecturer
+// sees their own courses, as on /api/admin/courses.
+router.get('/api/staff/courses', requireAuth, requireAdminOrStaff, requireSelfScope, async (req, res) => {
+  try {
+    const scopedInstructor = ['instructor', 'trainer'].includes(String(req.staffRecord?.role || '').toLowerCase()) ? req.staffRecord.id : null;
+    const [rows] = await pool.query(
+      `SELECT ${COURSE_COLS} FROM courses WHERE tenant_id = ?${scopedInstructor ? ' AND instructor_id=?' : ''} ORDER BY sort_order ASC, created_at DESC LIMIT 1000`,
+      scopedInstructor ? [req.tenantId, scopedInstructor] : [req.tenantId]);
+    res.json(rows.map(row => mapCourse(row, [])));
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 

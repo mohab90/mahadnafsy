@@ -210,7 +210,8 @@ export function useAdminDataRuntime(state: RuntimeState): {
         // read them. Those five call ensureLectures() now; see
         // useLecturesChaptersState.
         const [coursesRes, bundlesRes, therapistsRes, notificationsRes] = await Promise.allSettled([
-          permitted('view_courses') ? mysqlAdmin.listAllCourses() : refused('view_courses'),
+          // An employee without the courses screen still lists every course, the ones hidden from the site too (10 Dec 2026, the owner).
+          permitted('view_courses') ? mysqlAdmin.listAllCourses() : mysqlAdmin.listStaffCourses(),
           permitted('view_courses') ? mysqlAdmin.listAllBundles(500) : refused('view_courses'),
           permitted('view_consultations') ? mysqlAdmin.listAllTherapists() : refused('view_consultations'),
           // The menu's «صندوق الإشعارات» badge counts these, on every screen.

@@ -72,6 +72,18 @@ async function bookingsInRanges(db, tenantId, ranges) {
     const key = `${row.subscriber_id}|${row.bundle_id ? `bundle:${row.bundle_id}` : row.course_id}`;
     if (!first.has(key)) first.set(key, row);
   }
+  // A NEW booking is the client's first item (lib/sellerPayments.js): no item of theirs was booked on an earlier day, and no money from before the system sits on another item.
+  const firstDay = new Map();
+  for (const row of first.values()) {
+    const day = cairoDayOf(new Date(row.date));
+    if (!firstDay.has(row.subscriber_id) || day < firstDay.get(row.subscriber_id)) firstDay.set(row.subscriber_id, day);
+  }
+  const [priorRows] = await db.query('SELECT subscriber_id, item_key FROM client_item_money WHERE tenant_id=? AND subscriber_id IN (?) AND prior_paid > 0', [tenantId, clients.map(row => row.subscriber_id)]);
+  const priorItems = new Map();
+  for (const row of priorRows) { if (!priorItems.has(row.subscriber_id)) priorItems.set(row.subscriber_id, new Set()); priorItems.get(row.subscriber_id).add(row.item_key); }
+  const itemKeyOf = row => (row.bundle_id ? `bundle:${row.bundle_id}` : row.course_id);
+  const isNewBooking = row => cairoDayOf(new Date(row.date)) <= firstDay.get(row.subscriber_id)
+    && ![...(priorItems.get(row.subscriber_id) || [])].some(item => item !== itemKeyOf(row));
   const wanted = [];
   for (const row of first.values()) {
     const at = new Date(row.date);
@@ -89,7 +101,7 @@ async function bookingsInRanges(db, tenantId, ranges) {
       paymentId: row.id, clientId: row.subscriber_id, client: row.client_name || '', clientCode: row.client_code || '',
       item: row.bundle_id ? `bundle:${row.bundle_id}` : row.course_id, title: row.item_title || '', day: cairoDayOf(at),
       currency, price: money(agreed[index]), priceEgp: money((Number(agreed[index]) || 0) * rate),
-      recordedBy: row.staff_id || null, salesRep: row.assigned_sales_id || null, collector: row.assigned_cs_id || null,
+      recordedBy: row.staff_id || null, salesRep: row.assigned_sales_id || null, collector: row.assigned_cs_id || null, isNew: isNewBooking(row),
       bonuses: normalizeBonuses(row.bonuses_json),
     };
   });
@@ -106,7 +118,11 @@ async function bookingsOf(db, tenantId, { start, end }, { include = [] } = {}) {
  * @returns {Promise<{ year, month, plan, employees: object[], total: number }>}
  */
 // Who a booking may count for, in order, on each scheme: one rule for the bonus, the target card, the late-bookings list and the sheet reconciliation.
-const bookingOwners = (booking, scheme) => (scheme === 'SALES_BOOKINGS' ? [booking.recordedBy] : [booking.recordedBy, booking.collector]);
+// lib/sellerPayments.js: a new booking is the client's rep's (else the recorder's); a rotation the recorder's; a new booking is never a collection officer's.
+const bookingOwners = (booking, scheme) => {
+  if (scheme === 'SALES_BOOKINGS') return booking.isNew === false ? [booking.recordedBy] : [booking.salesRep, booking.recordedBy];
+  return booking.isNew === false ? [booking.recordedBy] : [];
+};
 
 async function computeMonthlyBonuses(db, { tenantId, year, month, applyAdjustments = true }) {
   const bounds = monthBounds(year, month);
@@ -139,17 +155,43 @@ async function computeMonthlyBonuses(db, { tenantId, year, month, applyAdjustmen
     }
   }
   const [collectedRows] = staff.some(row => row.bonus_scheme !== 'SALES_BOOKINGS') ? await db.query(
-    `SELECT staff_id, COALESCE(SUM(amount_egp), 0) AS collected, COUNT(*) AS payments FROM payments
-      WHERE tenant_id=? AND status='paid' AND deleted_at IS NULL AND staff_id IS NOT NULL
-        AND (payment_type IS NULL OR payment_type IN ('COURSE','BUNDLE','OTHER','CERTIFICATE')) AND date >= ? AND date < ?
-      GROUP BY staff_id`, [tenantId, bounds.start, bounds.end]) : [[]];
-  const collected = new Map(collectedRows.map(row => [row.staff_id, { amount: money(row.collected), payments: Number(row.payments) }]));
+    `SELECT p.id, p.staff_id, p.amount_egp, p.refund_of_payment_id, s.assigned_cs_id FROM payments p LEFT JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id
+      WHERE p.tenant_id=? AND p.status='paid' AND p.deleted_at IS NULL
+        AND (p.payment_type IS NULL OR p.payment_type IN ('COURSE','BUNDLE','OTHER','CERTIFICATE')) AND p.date >= ? AND p.date < ?`, [tenantId, bounds.start, bounds.end]) : [[]];
+  // Whose collected money a payment is (lib/sellerPayments.js): the administration's choice; a booking — new: no officer's, rotation: the recorder's; anything else
+  // (an instalment, a certificate, any purchase, at any desk) the client's collection officer, else the recorder. A refund follows the payment it refunds.
+  const bookingById = new Map(bookings.map(booking => [booking.paymentId, booking]));
+  const collectorOf = row => {
+    if (reassigned.has(row.id)) return reassigned.get(row.id).toStaffId;
+    const booking = bookingById.get(row.id);
+    if (booking) return booking.isNew === false ? booking.recordedBy : null;
+    return row.assigned_cs_id || row.staff_id || null;
+  };
+  const ownerById = new Map(collectedRows.map(row => [row.id, collectorOf(row)]));
+  // A refund of a payment from another month: whose that payment was, read once.
+  const outside = [...new Set(collectedRows.map(row => row.refund_of_payment_id).filter(id => id && !ownerById.has(id)))];
+  if (outside.length) {
+    const { bookingSql } = require('./sellerPayments');
+    const [rows] = await db.query(
+      `SELECT p.id, p.staff_id, s.assigned_cs_id, ${bookingSql('p')} AS is_booking, (SELECT COUNT(*) FROM payments o WHERE o.tenant_id=p.tenant_id AND o.subscriber_id=p.subscriber_id AND o.status='paid' AND o.deleted_at IS NULL AND o.amount > 0
+          AND o.payment_type IN ('COURSE','BUNDLE') AND o.date < p.date AND NOT (o.bundle_id <=> p.bundle_id AND (p.bundle_id IS NOT NULL OR o.course_id <=> p.course_id))) AS earlier
+         FROM payments p LEFT JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id WHERE p.tenant_id=? AND p.id IN (?)`, [tenantId, outside]);
+    for (const row of rows) ownerById.set(row.id, reassigned.has(row.id) ? reassigned.get(row.id).toStaffId : Number(row.is_booking) ? (Number(row.earlier) ? row.staff_id : null) : (row.assigned_cs_id || row.staff_id || null));
+  }
+  const collected = new Map();
+  for (const row of collectedRows) {
+    const owner = row.refund_of_payment_id && ownerById.has(row.refund_of_payment_id) ? ownerById.get(row.refund_of_payment_id) : ownerById.get(row.id);
+    if (!owner) continue;
+    const entry = collected.get(owner) || { amount: 0, payments: 0 };
+    entry.amount = money(entry.amount + (Number(row.amount_egp) || 0)); entry.payments += 1; collected.set(owner, entry);
+  }
 
   const ownerOf = (booking, scheme) => {
     if (booking.movedIn && scheme !== 'SALES_BOOKINGS') return null;
     if (booking.countedElsewhere && scheme === 'SALES_BOOKINGS') return null;
-    const moved = scheme === 'SALES_BOOKINGS' ? reassigned.get(booking.paymentId) : null;
-    if (moved && schemeOf.get(moved.toStaffId) === scheme) return moved.toStaffId;
+    // The administration's choice (REASSIGN_BOOKING) wins on every scheme: given to a collection officer, it is no rep's.
+    const moved = reassigned.get(booking.paymentId);
+    if (moved) return schemeOf.get(moved.toStaffId) === scheme ? moved.toStaffId : null;
     if (booking.movedIn && schemeOf.get(booking.movedIn.staffId) === scheme) return booking.movedIn.staffId;
     const order = bookingOwners(booking, scheme);
     return order.find(id => id && schemeOf.get(id) === scheme) || null;

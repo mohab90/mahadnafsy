@@ -159,12 +159,24 @@ test('saving writes the adjusted figure awaiting approval, with the reason; an a
   assert.deepEqual(second.kept.map(item => [item.staffId, item.status, item.amount, item.now]), [['rep-a', 'APPROVED', 1500, 1000]]);
 });
 
+// 10 Dec 2026, the owner: «الاداره وحازم ... يحدد القسط دا او الحجز دا تبع مين من السيلز او التحصيل» — a booking can go to a collection desk too.
+test('the administration gives a booking to a collection desk: it leaves the rep and counts for the desk; taken back it returns', { skip }, async () => {
+  const made = await add({ kind: 'REASSIGN_BOOKING', paymentId: ids.a4, toStaffId: 'desk-x', reason: 'الدقي هي اللي قفلت الحجز' });
+  try {
+    const month = await bonuses.computeMonthlyBonuses(pool, { tenantId: T, year: 2026, month: 9 });
+    const of = id => month.employees.find(item => item.staffId === id);
+    assert.equal(of('rep-a').bookings.some(item => item.paymentId === ids.a4), false, 'no longer the rep\'s');
+    assert.equal(of('desk-x').bookings.some(item => item.paymentId === ids.a4), true, 'the desk\'s');
+    assert.ok(of('desk-x').collection.collected > 0, 'its money is the desk\'s collection');
+  } finally { await revoke(made.id); }
+});
+
 test('a change is refused without a reason, outside the month, for a rep not on the scheme, or of an unknown kind', { skip }, async () => {
   const refused = async (input, pattern) => assert.rejects(() => add(input), error => error.statusCode === 400 && pattern.test(error.message));
   await refused({ kind: 'EXCLUDE_BOOKING', paymentId: ids.a4, reason: '  ' }, /سبب/);
   await refused({ kind: 'EXCLUDE_BOOKING', paymentId: 'pay-nope', reason: 'سبب' }, /مش من حجوزات الشهر/);
-  await refused({ kind: 'REASSIGN_BOOKING', paymentId: ids.a4, toStaffId: 'plain', reason: 'سبب' }, /حجوزات \(سيلز\)/);
-  await refused({ kind: 'REASSIGN_BOOKING', paymentId: ids.a4, toStaffId: 'desk-x', reason: 'سبب' }, /حجوزات \(سيلز\)/);
+  await refused({ kind: 'REASSIGN_BOOKING', paymentId: ids.a4, toStaffId: 'plain', reason: 'سبب' }, /نظام المكافآت/);
+  await refused({ kind: 'REASSIGN_BOOKING', paymentId: 'pay-nope', toStaffId: 'rep-b', reason: 'سبب' }, /مش من دفعات الشهر ده/);
   await refused({ kind: 'REASSIGN_BOOKING', paymentId: ids.a4, toStaffId: 'rep-a', reason: 'سبب' }, /أصلا على السيلز ده/);
   await refused({ kind: 'TOTAL_OVERRIDE', staffId: 'plain', amount: 100, reason: 'سبب' }, /مش على نظام المكافآت/);
   await refused({ kind: 'TOTAL_OVERRIDE', staffId: 'rep-a', amount: -5, reason: 'سبب' }, /المبلغ/);

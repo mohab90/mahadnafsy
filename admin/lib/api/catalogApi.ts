@@ -18,6 +18,8 @@ export const catalogApi = {
   removeCourseDocument: (courseId: string, tier: CourseDocumentTier) => apiFetch<{ ok: boolean }>(`/admin/courses/${encodeURIComponent(courseId)}/documents/${tier}`, { method: 'DELETE' }, A),
   // ── List (read) ──
   listAllCourses:          (limit = 500)  => apiFetch<AR[]>(`/admin/courses?limit=${limit}`, {}, A),
+  // Every course, hidden ones too, for an employee without the courses screen (their payment and client lists).
+  listStaffCourses:        ()             => apiFetch<AR[]>('/staff/courses', {}, A),
   listAllTherapists:       ()             => apiFetch<AR[]>('/admin/therapists', {}, A),
   // ── Courses ──
   saveCourse:    (o: AR) => post('/admin/courses', o),
