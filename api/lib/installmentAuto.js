@@ -78,4 +78,40 @@ async function ensureAutoPlan(db, { tenantId, subscriberId, courseId = null, bun
   });
 }
 
-module.exports = { DEFAULTS, settingsOf, monthAfter, monthlyAmountFor, autoSchedule, ensureAutoPlan };
+/**
+ * Every client, not only the ones booked after 9 Dec (10 Dec 2026, the owner: «عمود الاقساط مش مفعل لكل العملاء ... طلبنا يبقي مفعل اتوماتك لكل العملاء»): live had one plan for 14,000
+ * clients, because the rule above runs at a booking and every client already booked never books again. This gives one client the plan each of their owing items would have had,
+ * from `today` (the first instalment a month later, so no one is late the day the plans are made). Only items already booked (some money taken, here or before the system) — a
+ * course a client holds and never paid for is not a booking; a course inside a track is the track's; an item that has or ever had a plan is left alone.
+ * Inside the caller's transaction (`db` its connection). Returns [{ item, planId, total, currency, monthly }] — the plans made, or with `dryRun` the plans it would make.
+ */
+async function planOwingItems(db, { tenantId, subscriberId, today, dryRun = false, createdBy = 'النظام' }) {
+  const settings = settingsOf(await getTenantSetting('installment_auto', { tenantId, fallback: {}, db }));
+  if (!settings.enabled) return [];
+  const { clientMoney } = require('./clientMoney');
+  const money = await clientMoney(db, { tenantId, subscriberId });
+  if (!money) return [];
+  const made = [];
+  for (const line of money.items) {
+    if (line.partOf) continue;
+    const currency = String(line.currency || 'EGP').toUpperCase();
+    const taken = cents(line.paid) + cents(line.priorPaid);
+    if (!(taken > 0) || !(line.remaining > 0.009) || !(line.agreed > 0) || !CURRENCY_LABEL[currency]) continue;
+    const bundleId = line.item.startsWith('bundle:') ? line.item.slice(7) : null;
+    const courseId = bundleId ? null : line.item;
+    const monthly = monthlyAmountFor(line.agreed, settings, currency);
+    if (dryRun) {
+      const [[had]] = await db.query(
+        'SELECT id FROM installment_plans WHERE tenant_id=? AND subscriber_id=? AND course_id <=> ? AND bundle_id <=> ? LIMIT 1', [tenantId, subscriberId, courseId, bundleId]);
+      if (!had) made.push({ item: line.item, planId: null, total: line.remaining, currency, monthly });
+      continue;
+    }
+    const planId = await ensureAutoPlan(db, {
+      tenantId, subscriberId, courseId, bundleId, now: { remaining: line.remaining, currency, agreed: line.agreed, taken: taken / 100 }, payment: { day: today }, createdBy,
+    });
+    if (planId) made.push({ item: line.item, planId, total: line.remaining, currency, monthly });
+  }
+  return made;
+}
+
+module.exports = { DEFAULTS, settingsOf, monthAfter, monthlyAmountFor, autoSchedule, ensureAutoPlan, planOwingItems };
