@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { copyText } from '../../../../shared/copyText';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { useBranches } from '../../../hooks/useBranches';
@@ -18,6 +18,7 @@ import { EXPORT_HEADER, exportLine, phonesOf, type ClientDbView, type ClientRow 
 import { useClientDbList } from './client-db/useClientDbList';
 import { useClientPicks } from './client-db/useClientPicks';
 import { useClientDbActions } from './client-db/useClientDbActions';
+import { MergeClientDialog } from './client-db/MergeClientDialog';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -37,6 +38,8 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
 
   const list = useClientDbList(view, notify);
   const picks = useClientPicks(list.rows);
+  // «دمج» (10 Dec 2026): the file the admin started from; the dialog picks the other.
+  const [merging, setMerging] = useState<ClientRow | null>(null);
   const actions = useClientDbActions({ notify, onBook, refreshPage: list.refreshPage, reloadSubscribers, deleteLead });
 
   const allCourseOptions = useMemo(
@@ -139,10 +142,12 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
             onOpen={row => actions.openClient(row.clientCode || row.id)}
             onConvertToLead={row => { void actions.convertRegistration(row.id, 'lead', row.name); }}
             onBook={actions.bookRow} onArchive={row => { void actions.removeClient(row); }}
+            canMerge={isAdmin} onMerge={setMerging}
             onLinked={list.refreshPage}
           />
           <ClientDbPager page={list.page} totalPages={list.totalPages} total={list.total} onPage={list.setPage} />
         </div>
+        {merging && <MergeClientDialog row={merging} notify={notify} onClose={() => setMerging(null)} onChanged={list.refreshPage} />}
       </>)}
     </div>
   );

@@ -100,4 +100,23 @@ export const clientsApi = {
   /** «ابعت رابط تفعيل تاني» (9 Dec 2026): renews the client's activation link and queues it on WhatsApp (api/lib/clientSiteAccount.js). */
   resendActivationLink: (subscriberId: string) =>
     apiFetch<{ queued: boolean }>(`/staff/clients/${encodeURIComponent(subscriberId)}/activation-link`, { method: 'POST', body: '{}' }, A),
+  /** «دمج» in «قاعدة العملاء» (10 Dec 2026): the two files side by side, the merge, and «تراجع» (api/routes/misc/clientMerge.js). */
+  previewClientMerge: (keepId: string, mergeId: string) =>
+    apiFetch<ClientMergePreview>(`/admin/clients/merge/preview?keepId=${encodeURIComponent(keepId)}&mergeId=${encodeURIComponent(mergeId)}`, {}, A),
+  mergeClients: (body: { keepId: string; mergeId: string; reason?: string; confirmBranches?: boolean }) =>
+    apiFetch<{ ok: boolean; id: string; moved: number; keep: ClientMergeFile }>('/admin/clients/merge', { method: 'POST', body: JSON.stringify(body) }, A),
+  undoClientMerge: (id: string) =>
+    apiFetch<{ ok: boolean; keepId: string; mergedId: string }>(`/admin/clients/merge/${encodeURIComponent(id)}/undo`, { method: 'POST', body: '{}' }, A),
 };
+
+/** One file as the merge preview shows it. */
+export interface ClientMergeFile {
+  id: string; code: string | null; name: string; phones: string[]; email: string | null; branch: string | null; branchName: string;
+  seller: string | null; paid: number; payments: number; courses: string[]; login: { email: string | null; phone: string | null } | null; archived: boolean;
+}
+export interface ClientMergePreview {
+  keep: ClientMergeFile; merge: ClientMergeFile;
+  refusals: Array<{ code: string; message: string; confirmable?: boolean }>;
+  canMerge: boolean; needsConfirm: boolean;
+  after: { paid: number; payments: number; courses: string[] };
+}

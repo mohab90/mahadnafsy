@@ -897,6 +897,29 @@ CREATE TABLE `client_item_money` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `client_merge_audit`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `client_merge_audit` (
+  `id` varchar(36) NOT NULL,
+  `tenant_id` varchar(64) NOT NULL,
+  `keep_id` varchar(36) NOT NULL,
+  `merged_id` varchar(36) NOT NULL,
+  `actor` varchar(255) DEFAULT NULL,
+  `reason` varchar(300) DEFAULT NULL,
+  `snapshot_json` longtext NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `reverted_at` datetime DEFAULT NULL,
+  `reverted_by` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_client_merge_keep` (`tenant_id`,`keep_id`,`created_at`),
+  KEY `idx_client_merge_merged` (`tenant_id`,`merged_id`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `client_code_counter`
 --
 

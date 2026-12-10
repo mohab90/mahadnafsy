@@ -1,4 +1,4 @@
-import { BookOpen, CreditCard, ExternalLink, MessageSquare, Phone, Trash2, UserPlus } from 'lucide-react';
+import { BookOpen, CreditCard, ExternalLink, GitMerge, MessageSquare, Phone, Trash2, UserPlus } from 'lucide-react';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 
@@ -22,7 +22,7 @@ const round = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bo
  */
 export function ClientDbCard({
   row, selected, onToggle, typeLabel, typeColor, branch, wa, isRegistration, canArchive, busy,
-  onOpen, onConvert, onBook, onArchive,
+  onOpen, onConvert, onBook, onArchive, canMerge, onMerge,
 }: {
   row: ClientDbCardRow;
   selected: boolean;
@@ -39,6 +39,8 @@ export function ClientDbCard({
   onConvert: () => void;
   onBook: () => void;
   onArchive: () => void;
+  canMerge: boolean;
+  onMerge: () => void;
 }) {
   const email = row.email && !row.email.endsWith('@lead.local') ? row.email : '';
   const facts = [branch, row.createdAt ? cairoDay(row.createdAt) : ''].filter(Boolean).join(' · ');
@@ -72,6 +74,7 @@ export function ClientDbCard({
           ? <button type="button" onClick={onConvert} disabled={busy} title="تحويل لعميل محتمل" aria-label="تحويل لعميل محتمل" className={`${round} text-amber-600`}><UserPlus size={16} /></button>
           : <button type="button" onClick={onOpen} title="فتح ملف العميل" aria-label="فتح ملف العميل" className={`${round} hover:text-indigo-600`}><ExternalLink size={16} /></button>}
         <button type="button" onClick={onBook} title="حجز / دفعة" aria-label="حجز / دفعة" className={`${round} hover:text-emerald-600`}><CreditCard size={16} /></button>
+        {canMerge && <button type="button" onClick={onMerge} title="دمج" aria-label="دمج" className={`${round} hover:text-indigo-600`}><GitMerge size={16} /></button>}
         {canArchive && !isRegistration && <button type="button" onClick={onArchive} disabled={busy} title="حذف (أرشفة)" aria-label="حذف (أرشفة)" className={`${round} hover:text-rose-600`}><Trash2 size={16} /></button>}
       </footer>
     </article>

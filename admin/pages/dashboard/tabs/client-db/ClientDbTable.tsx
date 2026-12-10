@@ -1,4 +1,4 @@
-import { Users, UserPlus, MessageSquare, CreditCard, ExternalLink, BookOpen, CheckSquare, Square, Trash2 } from 'lucide-react';
+import { Users, UserPlus, MessageSquare, CreditCard, ExternalLink, BookOpen, CheckSquare, Square, Trash2, GitMerge } from 'lucide-react';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
 import { ClientDbCard } from './ClientDbCard';
@@ -19,6 +19,9 @@ interface Props {
   onConvertToLead: (row: ClientRow) => void;
   onBook: (row: ClientRow) => void;
   onArchive: (row: ClientRow) => void;
+  /** «دمج»: the administration's (api/routes/misc/clientMerge.js). */
+  canMerge: boolean;
+  onMerge: (row: ClientRow) => void;
   /** A site sign-up was linked to a client's account: the page is read again. */
   onLinked: () => void;
 }
@@ -26,7 +29,7 @@ interface Props {
 const EMPTY_MESSAGE = 'لا توجد نتائج';
 
 /** The rows of «قاعدة العملاء»: the table on a desk, a card a person on a phone. */
-export function ClientDbTable({ rows, isMobile, picked, allPagePicked, onToggle, onTogglePage, branchLabel, canArchive, busyId, onOpen, onConvertToLead, onBook, onArchive, onLinked }: Props) {
+export function ClientDbTable({ rows, isMobile, picked, allPagePicked, onToggle, onTogglePage, branchLabel, canArchive, busyId, onOpen, onConvertToLead, onBook, onArchive, canMerge, onMerge, onLinked }: Props) {
   if (isMobile) {
     return (
       <div className="space-y-2.5">
@@ -40,7 +43,8 @@ export function ClientDbTable({ rows, isMobile, picked, allPagePicked, onToggle,
               isRegistration={isRegistration} canArchive={canArchive} busy={busyId === c.id}
               onOpen={() => onOpen(c)}
               onConvert={() => onConvertToLead(c)}
-              onBook={() => onBook(c)} onArchive={() => onArchive(c)} />
+              onBook={() => onBook(c)} onArchive={() => onArchive(c)}
+              canMerge={canMerge && c.type === 'subscriber'} onMerge={() => onMerge(c)} />
           );
         })}
       </div>
@@ -190,6 +194,17 @@ export function ClientDbTable({ rows, isMobile, picked, allPagePicked, onToggle,
                     >
                       <CreditCard size={13} />
                     </button>
+                    {/* «دمج»: this file and another of the same person become one. */}
+                    {canMerge && c.type === 'subscriber' && (
+                      <button
+                        onClick={() => onMerge(c)}
+                        className="flex items-center gap-1 px-1.5 py-1 rounded-lg text-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 transition"
+                        title="دمج ملف العميل ده مع ملف تاني"
+                        aria-label="دمج"
+                      >
+                        <GitMerge size={13} /><span className="text-[11px] font-bold">دمج</span>
+                      </button>
+                    )}
                     {/* Deleting a client archives them — the record and its
                         payments survive and can be restored from أرشيف
                         العملاء. Admin only, because it removes someone from
