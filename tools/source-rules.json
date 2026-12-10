@@ -17462,7 +17462,7 @@
    {
     "file": "admin/pages/dashboard/tabs/HRTab.tsx",
     "must": {
-     "source": "\\['lecturers', 'المحاضرون وأجورهم', GraduationCap\\]",
+     "source": "\\['lecturers', 'المحاضرين', GraduationCap\\]",
      "flags": ""
     }
    },

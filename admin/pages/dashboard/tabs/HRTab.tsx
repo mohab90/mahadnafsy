@@ -151,7 +151,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
   // staffMembers is nullish, which defeated the three memos below entirely —
   // they listed safeStaff as a dependency and so recomputed every render.
   const allStaff = useMemo<StaffMember[]>(() => staffMembers || [], [staffMembers]);
-  // 3 Nov 2026: the lecturers (paid by the lecture) are not employees of the directory; they have their own tab, «المحاضرون وأجورهم».
+  // 3 Nov 2026: the lecturers (paid by the lecture) are not employees of the directory; they have their own tab, «المحاضرين».
   const safeStaff = useMemo(() => allStaff.filter(s => !isLecturerRole(s.role)), [allStaff]);
 
   // By department — sales, collection, Dokki, the administrative departments, customer service, the rest — and by name inside each.
@@ -229,7 +229,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
           ['directory', 'دليل الموظفين', Users],
           ['attendance', 'الحضور والمرتبات', CalendarCheck],
           ['settings', 'إعدادات الموارد البشرية', Settings2],
-          ['lecturers', 'المحاضرون وأجورهم', GraduationCap],
+          ['lecturers', 'المحاضرين', GraduationCap],
           ['records', 'التقييمات والإجراءات', ClipboardList],
         ] as const).filter(([key]) => seesPay || !PAY_SECTIONS.has(key)).map(([key, label, Icon]) => (
           <button key={key} type="button" onClick={() => setSubTab(key)}
@@ -345,7 +345,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
         </div>
       )}
 
-      {seesPay && subTab === 'lecturers' && <HrInstructorPayPanel notify={notify} canManage={canManagePayroll} />}
+      {seesPay && subTab === 'lecturers' && <HrInstructorPayPanel notify={notify} canManage={canManagePayroll} canPay={canManageFinance} />}
 
       {seesPay && subTab === 'attendance' && (
         <div className="space-y-5">

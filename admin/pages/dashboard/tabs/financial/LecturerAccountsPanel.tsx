@@ -65,7 +65,7 @@ const asInstructor = (lecturer: Lecturer): Instructor => ({
 /**
  * «حسابات المحاضرين» (محاسبة الدقي): every lecturer of the branch for a month — each lecture with its date, course and round, hours, the basis and rate it was paid by,
  * the fee and its status; the retention («تدوير») lines and their total; the totals; and a warning row for a lecturer who teaches here but has no rate set or whose held
- * weeks produced no fee. The rate is set from here or from HR (one form, one approval); approval of fees stays in HR («المحاضرون وأجورهم»), the figures are the same fees (api/lib/lecturerAccounts.js).
+ * weeks produced no fee. The rate is set from here or from HR (one form, one approval); approval of fees stays in HR («المحاضرين»), the figures are the same fees (api/lib/lecturerAccounts.js).
  */
 export default function LecturerAccountsPanel({ notify, branch, useAccounts = useLecturerAccounts, initialOpen = '' }: { notify: Notify; branch?: string; useAccounts?: typeof useLecturerAccounts; initialOpen?: string }) {
   const [month, setMonth] = useState(cairoMonthOnly());
@@ -81,7 +81,7 @@ export default function LecturerAccountsPanel({ notify, branch, useAccounts = us
         <h3 className="flex items-center gap-2 text-sm font-extrabold text-gray-900"><GraduationCap size={16} className="text-indigo-600" /> حسابات المحاضرين</h3>
         <input type="month" value={month} onChange={event => event.target.value && setMonth(event.target.value)} className="rounded-xl border border-gray-200 px-3 py-1.5 text-sm" />
       </div>
-      <p className="text-xs text-gray-500">كل محاضرة اتعقدت بسعر المحاضر ومعاها الساعات والأساس، ومكافآت التدوير. سعر المحاضر (بالمحاضرة أو بالساعة) بيتحدد من زرار «حدد السعر» جنب اسمه ويتبعت للاعتماد. اعتماد الأجور وصرفها من الموارد البشرية والحسابات — نفس أرقام «المحاضرون وأجورهم».</p>
+      <p className="text-xs text-gray-500">كل محاضرة اتعقدت بسعر المحاضر ومعاها الساعات والأساس، ومكافآت التدوير. سعر المحاضر (بالمحاضرة أو بالساعة) بيتحدد من زرار «حدد السعر» جنب اسمه ويتبعت للاعتماد. اعتماد الأجور وصرفها من الموارد البشرية والحسابات — نفس أرقام «الموارد البشرية ← المحاضرين».</p>
       {loading && <p className="flex items-center gap-2 text-xs text-gray-500"><Loader2 size={13} className="animate-spin" /> بنحمّل…</p>}
       {failed && !loading && <p role="alert" className="rounded-xl bg-red-50 px-3 py-6 text-center text-xs font-bold text-red-700">تعذر تحميل حسابات المحاضرين — غيّر الشهر أو حدّث الصفحة وحاول تاني.</p>}
       {answer && (

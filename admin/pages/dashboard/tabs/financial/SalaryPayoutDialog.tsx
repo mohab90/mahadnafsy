@@ -24,11 +24,11 @@ const PAYEE_LABEL: Record<Payee, string> = { employee: 'موظف', lecturer: 'م
  * accounts it asks first «موظف ولا محاضر؟», then the person from the matching list, then the month, the amount (what is owed by default) and the box (the one used last by default).
  * A month already paid is shown with what was paid and cannot be paid again; one key per opened dialog makes a double click pay once.
  */
-export function SalaryPayoutDialog({ payee: fixedPayee = null, staffId = null, staffName = null, onClose, onDone }: {
-  payee?: Payee | null; staffId?: string | null; staffName?: string | null; onClose: () => void; onDone?: () => void;
+export function SalaryPayoutDialog({ payee: fixedPayee = null, staffId = null, staffName = null, initialMonth = null, onClose, onDone }: {
+  payee?: Payee | null; staffId?: string | null; staffName?: string | null; initialMonth?: string | null; onClose: () => void; onDone?: () => void;
 }) {
   const [payee, setPayee] = useState<Payee | null>(fixedPayee);
-  const [month, setMonth] = useState(cairoMonthOnly());
+  const [month, setMonth] = useState(initialMonth || cairoMonthOnly());
   const [people, setPeople] = useState<Person[]>([]);
   const [chosen, setChosen] = useState<string>(staffId || '');
   const [answer, setAnswer] = useState<DueAnswer | null>(null);
@@ -44,16 +44,16 @@ export function SalaryPayoutDialog({ payee: fixedPayee = null, staffId = null, s
   const inFlight = useRef(false);
   const [year, monthNumber] = month.split('-').map(Number);
 
-  // The default month is the open payroll month: the newest approved run, else this month.
+  // The default month is the one the screen opened it for (the lecturers' tab), else the open payroll month: the newest approved run, else this month.
   useEffect(() => {
     let alive = true;
-    mysqlAdmin.adminGet<Run[]>('/admin/hr/payroll').then(runs => {
+    if (!initialMonth) mysqlAdmin.adminGet<Run[]>('/admin/hr/payroll').then(runs => {
       const open = (Array.isArray(runs) ? runs : []).find(run => run.status === 'APPROVED');
       if (alive && open) setMonth(`${open.year}-${String(open.month).padStart(2, '0')}`);
     }, () => undefined);
     mysqlAdmin.adminGet<BoxOption[]>('/admin/finance/box-options').then(list => { if (alive) setBoxes(Array.isArray(list) ? list : []); }, () => undefined);
     return () => { alive = false; };
-  }, []);
+  }, [initialMonth]);
 
   useEffect(() => {
     if (!payee || staffId) return undefined;
