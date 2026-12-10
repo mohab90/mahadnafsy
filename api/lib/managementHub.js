@@ -37,6 +37,19 @@ const COURSE_MONEY = salesPaymentSql('p');
 const OTHER_MONEY = otherMoneySql('p');
 const num = value => Number(value) || 0;
 const round = value => Math.round(num(value));
+/**
+ * The parts of a total, each a whole number, adding up to the total's own rounding (report 32a4b5df, M-01: 297,480 = 239,020 + 54,559 + 3,900 read 297,479 because each
+ * piece was rounded alone). The pieces keep their floor and the units left over go to the pieces with the biggest fractions; a part below zero is only rounded.
+ */
+function roundedParts(parts) {
+  const values = parts.map(num);
+  if (values.some(value => value < 0)) return values.map(round);
+  const floors = values.map(Math.floor);
+  let left = Math.round(values.reduce((sum, value) => sum + value, 0)) - floors.reduce((sum, value) => sum + value, 0);
+  const order = values.map((value, index) => ({ index, fraction: value - floors[index] })).sort((a, b) => b.fraction - a.fraction || a.index - b.index);
+  for (const { index } of order) { if (left <= 0) break; floors[index] += 1; left -= 1; }
+  return floors;
+}
 const pct = (now, before) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
 const ttl = 20 * 1000;
 
@@ -157,11 +170,11 @@ async function money(tenantId, r, branches, category = '') {
     }
   }
   const course = num(sums.course); const cert = num(sums.cert); const other = num(sums.other);
-  const revenue = course + cert + other; const prevRevenue = num(sums.prev_course) + num(sums.prev_cert) + num(sums.prev_other);
+  const revenue = course + cert + other; const shownRevenue = roundedParts([course, cert, other]); const prevRevenue = num(sums.prev_course) + num(sums.prev_cert) + num(sums.prev_other);
   const expenses = num(spent.cur); const prevExpenses = num(spent.prev);
   return {
     range: { from: r.from, to: r.to, days: r.days, prevFrom: r.prevFrom, prevTo: r.prevTo },
-    revenue: { total: round(revenue), course: round(course), certificates: round(cert), other: round(other), previous: round(prevRevenue), change: pct(revenue, prevRevenue), payments: num(sums.payments), average: num(sums.payments) ? round(revenue / num(sums.payments)) : 0 },
+    revenue: { total: round(revenue), course: shownRevenue[0], certificates: shownRevenue[1], other: shownRevenue[2], previous: round(prevRevenue), change: pct(revenue, prevRevenue), payments: num(sums.payments), average: num(sums.payments) ? round(revenue / num(sums.payments)) : 0 },
     expenses: { total: round(expenses), previous: round(prevExpenses), change: pct(expenses, prevExpenses) },
     net: { total: round(revenue - expenses), previous: round(prevRevenue - prevExpenses), change: pct(revenue - expenses, prevRevenue - prevExpenses) },
     bookings: num(sums.bookings),
@@ -551,4 +564,4 @@ function warm(tenantId) {
   for (const section of ['alerts', 'collection', 'late']) buildSection(section, { tenantId, query: {} }).catch(() => {});
 }
 
-module.exports = { loadExpenseCategories, warm, BRANCHES, DEPARTMENTS, RANGES, branchesOf, buildSection, resolveRange, SECTIONS };
+module.exports = { roundedParts, loadExpenseCategories, warm, BRANCHES, DEPARTMENTS, RANGES, branchesOf, buildSection, resolveRange, SECTIONS };
