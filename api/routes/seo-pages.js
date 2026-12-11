@@ -84,6 +84,17 @@ const bundles = tenantId => cached(`bundles-seo:${tenantId}`, CATALOG_TTL_MS, as
   return rows;
 });
 
+// A track's published courses in its own order, for the links on the track's page.
+const bundleCourses = (tenantId, bundleId) => cached(`bundles-seo:${tenantId}:courses:${bundleId}`, CATALOG_TTL_MS, async () => {
+  const [rows] = await pool.query(
+    `SELECT c.id, c.slug, c.title
+       FROM bundle_courses bc
+       JOIN courses c ON c.id=bc.course_id AND c.tenant_id=bc.tenant_id
+      WHERE bc.bundle_id=? AND bc.tenant_id=? AND c.is_published=1 AND c.deleted_at IS NULL
+      ORDER BY bc.sort_order ASC LIMIT 50`, [bundleId, tenantId]);
+  return rows;
+});
+
 // The instructors the site shows (the same rows /api/therapists lists), for the sitemap.
 const instructors = tenantId => cached(`therapists:${tenantId}:seo`, CATALOG_TTL_MS, async () => {
   const [rows] = await pool.query(
@@ -165,7 +176,8 @@ router.get('/api/seo/page/:kind(c|course|bundle)/:key', publicLimiter, async (re
       const bundle = list.find(row => row.slug && String(row.slug) === key) || list.find(row => String(row.id) === key);
       // One address per track: a track with a slug answers its id with a 301 to the slug, so the two are never two pages.
       if (bundle && bundle.slug && String(bundle.slug) !== key) return res.redirect(301, `${siteUrl()}/bundle/${encodeURIComponent(bundle.slug)}`);
-      if (bundle) page = bundlePage({ ...bundle, prices: await priceOf(`bundle:${bundle.id}`) }, siteUrl(), bundle.first_course_thumbnail);
+      if (bundle) page = bundlePage({ ...bundle, prices: await priceOf(`bundle:${bundle.id}`) }, siteUrl(), bundle.first_course_thumbnail,
+        await bundleCourses(req.tenantId, bundle.id).catch(() => []));
       else if (Object.hasOwn(LEGACY_BUNDLE_SLUGS, key)) {
         const current = list.find(row => String(row.slug || '') === LEGACY_BUNDLE_SLUGS[key]);
         if (current) return res.redirect(301, `${siteUrl()}/bundle/${encodeURIComponent(current.slug)}`);

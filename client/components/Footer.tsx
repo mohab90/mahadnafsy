@@ -41,9 +41,9 @@ const Footer: React.FC<{ mini?: boolean }> = ({ mini }) => {
   const logoUrl = useLogoUrl(content['institute.logo'], BRAND_LOGO);
   const topBundles = bundles.slice(0, 7);
 
-  const phone = content['footer.phone'] || '+20 100 000 0000';
-  const email = content['footer.email'] || 'info@psy-institute.com';
-  const address = content['footer.address'] || 'القاهرة، مصر الجديدة';
+  const phone = content['footer.phone'] || '01020107722';
+  const email = content['footer.email'] || 'info@mahadnafsy.com';
+  const address = content['footer.address'] || 'الدقي، الجيزة، مصر';
   const facebook = content['footer.facebook'] || '';
   const instagram = content['footer.instagram'] || '';
   const youtube = content['footer.youtube'] || '';

@@ -94,7 +94,7 @@ function writePage(relUrl, html) {
 
   for (const b of bundles) {
     if (!b.id) continue;
-    const page = bundlePage({ ...b, prices: prices[`bundle:${b.id}`] }, SITE, b.courses?.[0]?.thumbnail);
+    const page = bundlePage({ ...b, prices: prices[`bundle:${b.id}`] }, SITE, b.courses?.[0]?.thumbnail, b.courses);
     writePage(page.path, render(shell, page));
     urls.push({ loc: page.path, priority: '0.8', changefreq: 'weekly' });
     pages++;
@@ -104,7 +104,11 @@ function writePage(relUrl, html) {
   const instructors = await getJson('/api/therapists?limit=200').catch(() => []);
   for (const t of Array.isArray(instructors) ? instructors : []) {
     if (!t.id || !t.name) continue;
-    const page = instructorPage(t, SITE);
+    // The courses this instructor teaches, linked from their page: by the instructor's id where the course carries it, else by the name as written.
+    const sameName = value => String(value || '').replace(/\s+/g, ' ').trim();
+    const theirs = courses.filter(c => (c.instructorId && String(c.instructorId) === String(t.id))
+      || (sameName(c.instructor) && sameName(c.instructor) === sameName(t.name)));
+    const page = instructorPage(t, SITE, theirs);
     writePage(page.path, render(shell, page));
     urls.push({ loc: page.path, priority: '0.6', changefreq: 'monthly' });
     pages++;

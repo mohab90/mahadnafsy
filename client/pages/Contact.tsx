@@ -14,9 +14,9 @@ const Contact: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  const phone = content['footer.phone'] || '+20 100 000 0000';
-  const email = content['footer.email'] || 'info@psy-institute.com';
-  const address = content['footer.address'] || 'القاهرة، مصر الجديدة';
+  const phone = content['footer.phone'] || '01020107722';
+  const email = content['footer.email'] || 'info@mahadnafsy.com';
+  const address = content['footer.address'] || 'الدقي، الجيزة، مصر';
   const whatsapp = instituteWhatsApp(content);
   const facebook = content['footer.facebook'] || '';
   const instagram = content['footer.instagram'] || '';
