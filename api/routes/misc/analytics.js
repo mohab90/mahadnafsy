@@ -5,6 +5,7 @@ const { pool } = require('../../lib/db');
 const { mailer, sendEmail } = require('../../lib/email');
 const { sendWhatsApp } = require('../../lib/whatsapp');
 const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, invalidateIdentity , requirePermission } = require('../../middleware/auth');
+const { privilegedAccountRefusalByEmail } = require('../../lib/privilegedAccountGuard');
 const express = require('express');
 const { FinancialScopeError, financialScopeClause, requireWholeBooks, resolveFinancialScope } = require('../../lib/financialScope');
 const { paymentEgpSql } = require('../../lib/paymentEgp');
@@ -230,6 +231,9 @@ router.post('/api/admin/security/accounts/:id/toggle-active', requireAuth, requi
       [req.params.id, req.tenantId]
     );
     if (!user) return res.status(404).json({ error: 'الحساب غير موجود' });
+    // The owner's login and the administrators' are switched off only by whoever holds the owner's powers.
+    const refusal = await privilegedAccountRefusalByEmail(pool, req, user.email);
+    if (refusal) return res.status(refusal.status).json(refusal.body);
 
     // An explicit `active` wins so a caller that knows the state it wants is
     // not at the mercy of a stale row; otherwise flip what is there.

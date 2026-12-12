@@ -52,6 +52,7 @@ const { entryStatus } = require('../../lib/paymentApprovalPolicy');
 const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('../../lib/paymentEntitlementAccess');
 const { escapeHtml } = require('../../lib/html');
 const { requireAnyPermission, holdsOwnerPowers, isOwnerAddress, isOwnerRequest } = require('../../middleware/auth');
+const { privilegedAccountRefusal } = require('../../lib/privilegedAccountGuard');
 
 const router = Router();
 
@@ -114,6 +115,12 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
     const [[staffByEmail]] = await conn.execute(
       'SELECT id, role, branch_id, is_active FROM staff WHERE tenant_id=? AND LOWER(TRIM(email))=? AND deleted_at IS NULL LIMIT 1',
       [tenantId, normalizedEmail]);
+    // A MANAGER passes as a super admin, and the block below is for the others: the owner's login and the administrators' are
+    // re-passworded here only by whoever holds the owner's powers (12 Dec 2026 QA, item 11; lib/privilegedAccountGuard.js).
+    if (req.isSuperAdmin) {
+      const accountRefusal = privilegedAccountRefusal(req, { email: normalizedEmail, role: staffByEmail?.role });
+      if (accountRefusal) return refuse(accountRefusal.status, accountRefusal.body);
+    }
     if (!req.isSuperAdmin) {
       // This route switches the row on (is_active=1): an employee whose service ended comes back through the administration, not through a new
       // login (7 Dec 2026 review, S8).

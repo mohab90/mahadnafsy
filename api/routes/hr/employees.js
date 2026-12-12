@@ -3,6 +3,7 @@ const { leaveBalanceOf } = require('../../lib/leaveBalance');
 const { departmentOf } = require('../../lib/staffDepartment');
 const { syncStaffName } = require('../../lib/staffNameCopies');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
+const { privilegedAccountRefusal, roleChangeRefusal } = require('../../lib/privilegedAccountGuard');
 const { CONVERTED_SQL } = require('../../lib/leadStatuses');
 const { Router } = require('express');
 const router = Router();
@@ -214,7 +215,7 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
     await conn.beginTransaction();
     transactionStarted = true;
     const [[current]] = await conn.query(
-      `SELECT id,name,email,is_active FROM staff
+      `SELECT id,name,email,role,is_active FROM staff
         WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`,
       [id, req.tenantId]
     );
@@ -249,6 +250,14 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
     if (req.isSuperAdmin && req.body.role !== undefined) allowed.push('role');
     const updates = {};
     for (const k of allowed) { if (req.body[k] !== undefined) updates[k] = req.body[k] ?? null; }
+    // Who may change the role and the sign-in email of an administrator, or their own role (12 Dec 2026 QA, item 12): lib/privilegedAccountGuard.js.
+    const emailChanges = updates.email !== undefined && String(updates.email || '').trim().toLowerCase() !== String(current.email || '').trim().toLowerCase();
+    const accessRefusal = roleChangeRefusal(req, { targetStaffId: id, fromRole: current.role, toRole: updates.role })
+      || ((emailChanges || (updates.role !== undefined && String(updates.role || '').toLowerCase() !== String(current.role || '').toLowerCase())) ? privilegedAccountRefusal(req, current) : null);
+    if (accessRefusal) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(accessRefusal.status).json(accessRefusal.body);
+    }
     // The email is the account's sign-in and where its password reset goes: changing it hands the account to whoever owns the new address. Only the administration does
     // it (code review, 6 Dec 2026: HR could move the administration's own email).
     if (updates.email !== undefined && String(updates.email || '').trim().toLowerCase() !== String(current.email || '').trim().toLowerCase() && !req.isSuperAdmin) {

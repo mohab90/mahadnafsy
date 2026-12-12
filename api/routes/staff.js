@@ -16,6 +16,7 @@ const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
 const { tryJson, EMAIL_RE } = require('../lib/helpers');
 const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission, holdsOwnerPowers, isOwnerAddress, isOwnerRequest } = require('../middleware/auth');
+const { privilegedAccountRefusal } = require('../lib/privilegedAccountGuard');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { handBackWork } = require('../lib/followUpPool');
 
@@ -531,6 +532,8 @@ router.delete('/api/admin/staff/:id', requireAuth, requireSuperAdmin, async (req
       [req.params.id, req.tenantId]
     );
     if (!target) return res.status(404).json({ error: 'الموظف غير موجود', code: 'STAFF_NOT_FOUND' });
+    const refusal = privilegedAccountRefusal(req, target);
+    if (refusal) return res.status(refusal.status).json(refusal.body);
 
     // The screen already refuses this; the route has to as well, or a direct
     // call locks the caller out of their own tenant.
@@ -599,10 +602,12 @@ router.delete('/api/admin/staff/:id', requireAuth, requireSuperAdmin, async (req
 router.put('/api/admin/staff/:id/restore', requireAuth, requireSuperAdmin, async (req, res) => {
   try {
     const [[target]] = await pool.query(
-      'SELECT id, name, email FROM staff WHERE id=? AND tenant_id=? AND deleted_at IS NOT NULL LIMIT 1',
+      'SELECT id, name, email, role FROM staff WHERE id=? AND tenant_id=? AND deleted_at IS NOT NULL LIMIT 1',
       [req.params.id, req.tenantId]
     );
     if (!target) return res.status(404).json({ error: 'مفيش موظف محذوف بالمعرّف ده', code: 'STAFF_NOT_FOUND' });
+    const refusal = privilegedAccountRefusal(req, target);
+    if (refusal) return res.status(refusal.status).json(refusal.body);
 
     // The email is unique per tenant, so a live row may have taken it since.
     const [[clash]] = await pool.query(
