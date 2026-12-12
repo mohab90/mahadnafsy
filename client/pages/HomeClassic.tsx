@@ -13,6 +13,7 @@ import { useSeo } from '../lib/useSeo';
 import { VideoSurface } from '../components/VideoSurface';
 import { expressPrice } from '../lib/consultations';
 import { fillFigures, instituteFigures } from '../../shared/instituteFigures';
+import { experienceLabel } from '../../shared/yearsLabel';
 
 // Countdown for the timed offer, from the moment the marketing team started it
 // (offer.timerStartedAt, «ابدأ العداد» in التسويق ← الخصومات) for as many hours
@@ -358,7 +359,7 @@ const HomeClassic: React.FC = () => {
                   <div className="flex-1 text-center lg:text-right">
                       <div className="inline-flex items-center gap-2 bg-red-500/20 border border-red-500/50 text-red-400 px-4 py-1 rounded-full text-sm font-bold mb-6 animate-pulse">
                           <Clock size={16} />
-                          {content['home.offer.badge'] || 'عرض لمدة 24 ساعة فقط'}
+                          {content['home.offer.badge'] || 'عرض لفترة محدودة'}
                       </div>
                       <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">{content['home.offer.title'] || 'دبلومة العلاج السلوكي الجدلي (DBT)'}</h2>
                       <p className="text-gray-300 mb-8 text-lg leading-relaxed max-w-2xl">
@@ -590,7 +591,7 @@ const HomeClassic: React.FC = () => {
                   <div className="flex items-center justify-between pt-2 border-t border-gray-100">
                     <span className="text-xs text-gray-500 flex items-center gap-1">
                       <GraduationCap size={12} className="text-primary-500" />
-                      {t.experience} سنة خبرة
+                      {experienceLabel(t.experience)}
                     </span>
                     <span className="text-xs text-amber-500 font-bold flex items-center gap-1">
                       <Star size={11} fill="currentColor" />

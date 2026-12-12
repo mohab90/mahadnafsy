@@ -6,6 +6,7 @@ import { useSeo } from '../lib/useSeo';
 import { cdnImg, cdnSrcSet } from '../lib/img';
 import PageHeader from '../components/PageHeader';
 import { fillFigures, instituteFigures } from '../../shared/instituteFigures';
+import { yearsWord } from '../../shared/yearsLabel';
 
 // Every figure here is the institute's one figure (shared/instituteFigures.ts): the header kept a graduates count and a years count of its own while the owner had typed others (7 Dec 2026).
 
@@ -116,7 +117,7 @@ const AboutUs: React.FC = () => {
               { icon: Award, value: `${figures.programs}+`, label: 'برنامج معتمد' },
               { icon: Globe, value: `${figures.countries}+`, label: 'دولة' },
               { icon: GraduationCap, value: `${figures.experts}+`, label: 'خبير ومحاضر' },
-              { icon: History, value: String(figures.years), label: 'سنة خبرة' },
+              { icon: History, value: String(figures.years), label: `${yearsWord(figures.years)} خبرة` },
             ].map(({ icon: Icon, value, label }) => (
               <div key={label} className="px-2">
                 <Icon size={30} className="mx-auto text-gold-light" />

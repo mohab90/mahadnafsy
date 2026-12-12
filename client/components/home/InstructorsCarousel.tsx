@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, GraduationCap, Star } from 'lucid
 import type { Therapist } from '../../types';
 import { cdnImg, cdnSrcSet } from '../../lib/img';
 import { Reveal } from './Reveal';
+import { experienceLabel } from '../../../shared/yearsLabel';
 
 const MAX = 10;
 
@@ -56,7 +57,7 @@ const InstructorsCarousel: React.FC<{ therapists: Therapist[] }> = ({ therapists
                   </span>
                 </div>
                 <div className="mt-3 flex items-center justify-between px-1 text-[13px] font-bold text-muted">
-                  {Number(t.experience) > 0 ? <span className="inline-flex items-center gap-1"><GraduationCap size={15} className="text-primary-700" />{t.experience} سنة خبرة</span> : <span />}
+                  {Number(t.experience) > 0 ? <span className="inline-flex items-center gap-1"><GraduationCap size={15} className="text-primary-700" />{experienceLabel(t.experience)}</span> : <span />}
                   {Number(t.rating) > 0 && <span className="inline-flex items-center gap-1 text-gold-deep"><Star size={14} fill="currentColor" />{t.rating}</span>}
                 </div>
               </Link>

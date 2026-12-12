@@ -39,7 +39,8 @@ const CertificateCheck: React.FC = () => {
 const Footer: React.FC<{ mini?: boolean }> = ({ mini }) => {
   const { content, bundles } = useSiteData();
   const logoUrl = useLogoUrl(content['institute.logo'], BRAND_LOGO);
-  const topBundles = bundles.slice(0, 7);
+  // Every track is linked from every page; the eighth was left out (SEO review of 10 Dec 2026).
+  const topBundles = bundles.slice(0, 10);
 
   const phone = content['footer.phone'] || '01020107722';
   const email = content['footer.email'] || 'info@mahadnafsy.com';

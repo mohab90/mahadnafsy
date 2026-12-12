@@ -6,6 +6,7 @@ import { isConsultationEnabled, meetingProviderLabels } from '../lib/consultatio
 import { cdnImg, cdnSrcSet } from '../lib/img';
 import { useSeo } from '../lib/useSeo';
 import PageHeader from '../components/PageHeader';
+import { experienceLabel } from '../../shared/yearsLabel';
 
 const Instructors: React.FC = () => {
   const { therapists, content } = useSiteData();
@@ -85,7 +86,7 @@ const Instructors: React.FC = () => {
                   <div className="flex flex-1 flex-col px-2 pb-2 pt-4">
                     <div className="mb-3 flex items-center justify-between text-[13px] font-bold text-muted">
                       {Number(instructor.experience) > 0 ? (
-                        <span className="inline-flex items-center gap-1"><GraduationCap size={15} className="text-primary-700" />{instructor.experience} {content['instructors.card.experienceSuffix'] || 'سنة خبرة'}</span>
+                        <span className="inline-flex items-center gap-1"><GraduationCap size={15} className="text-primary-700" />{content['instructors.card.experienceSuffix'] && content['instructors.card.experienceSuffix'] !== 'سنة خبرة' ? `${instructor.experience} ${content['instructors.card.experienceSuffix']}` : experienceLabel(instructor.experience)}</span>
                       ) : <span />}
                       {Number(instructor.rating) > 0 && <span className="inline-flex items-center gap-1 text-gold-deep"><Star size={14} fill="currentColor" />{instructor.rating}</span>}
                     </div>

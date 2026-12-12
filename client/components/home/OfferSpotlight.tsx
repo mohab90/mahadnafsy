@@ -85,7 +85,7 @@ const OfferSpotlight: React.FC<{
             <div className="text-center lg:text-right">
               <span className="inline-flex items-center gap-2 rounded-full bg-gold-light px-4 py-1.5 text-sm font-black text-[#2a0b14]">
                 <Timer size={16} />
-                {content['home.offer.badge'] || 'عرض لمدة 24 ساعة فقط'}
+                {content['home.offer.badge'] || 'عرض لفترة محدودة'}
               </span>
               <h2 className="mt-4 text-[28px] font-black leading-tight sm:text-4xl lg:text-[44px]">{content['home.offer.title'] || 'دبلومة العلاج السلوكي الجدلي (DBT)'}</h2>
               <p className="mx-auto mt-3 line-clamp-3 max-w-xl text-base leading-[1.9] text-white/75 lg:mx-0">

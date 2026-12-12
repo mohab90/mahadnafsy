@@ -186,8 +186,9 @@ function writePage(relUrl, html) {
       body: bodyHtml({
         heading, intro: description,
         sections: faqList.map(f => [plainText(f.question), plainText(f.answer)]),
-        links: [...(listings[loc] || []), ['/', 'الرئيسية']],
-        linksTitle: LISTING_TITLES[loc] || '',
+        // A page with no list of its own (about, consultations, community…) led a crawler to the home page only (SEO review of 10 Dec 2026): it leads to the tracks too.
+        links: listings[loc] ? [...listings[loc], ['/', 'الرئيسية']] : [['/courses', 'كل الدبلومات'], ['/bundles', 'المسارات'], ...listings['/bundles'], ['/contact', 'تواصل معنا'], ['/', 'الرئيسية']],
+        linksTitle: LISTING_TITLES[loc] || 'تصفّح دبلومات المعهد',
       }),
     }));
     sectionPages++;

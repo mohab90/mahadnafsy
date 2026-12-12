@@ -12,6 +12,7 @@ import { formatAmount, isDiscounted } from '../../../shared/priceFormat';
 import { amountDueNow, enrollmentRates, installmentTotal, percentLabel } from '../../../shared/enrollmentPricing';
 import { SectionHead } from './PainPointsAndAboutSection';
 import { scrollToLeadForm } from './CourseHeroSection';
+import { experienceLabel } from '../../../shared/yearsLabel';
 
 type Content = Record<string, string>;
 
@@ -81,7 +82,7 @@ export const InstructorSection: React.FC<{ course: Course; therapists: Therapist
   if (!course.instructor && !match) return null;
   const bio = (match?.bio || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   const facts = [
-    match?.experience ? { icon: Briefcase, text: `${match.experience} سنة خبرة` } : null,
+    match?.experience ? { icon: Briefcase, text: experienceLabel(match.experience) } : null,
     match?.specialty ? { icon: BadgeCheck, text: match.specialty } : null,
     { icon: Users, text: `بيدرّس ${Math.max(0, Number(course.students) || 0).toLocaleString('ar-EG-u-nu-latn')} متدرب في البرنامج ده` },
   ].filter(Boolean) as { icon: typeof Users; text: string }[];

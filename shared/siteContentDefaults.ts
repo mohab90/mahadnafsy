@@ -21,7 +21,7 @@ export const defaultContent: Record<string, string> = {
   'home.bestSellers.badge': 'الأكثر طلباً',
   'home.bestSellers.title': 'الدبلومات الأكثر مبيعاً',
   'home.bestSellers.viewAll': 'عرض الكل',
-  'home.offer.badge': 'عرض لمدة 24 ساعة فقط',
+  'home.offer.badge': 'عرض لفترة محدودة',
   'home.offer.title': 'دبلومة العلاج السلوكي الجدلي (DBT)',
   'home.offer.description': 'احصل على الدبلومة الأكثر طلباً في سوق العمل بسعر لا يصدق. العرض يشمل الحقيبة التدريبية كاملة + 3 جلسات إشراف مجانية.',
   'home.offer.oldPrice': '4500 ج.م',
