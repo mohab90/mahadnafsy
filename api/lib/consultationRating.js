@@ -9,8 +9,9 @@ const { createHash, createHmac } = require('crypto');
 const outbox = require('./outbox');
 const { toDialable } = require('./phoneNumber');
 const { uuidv4 } = require('./id');
+const { publicSiteUrl } = require('./siteUrl');
 
-const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
+const SITE = () => publicSiteUrl('CLIENT_URL');
 const secret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-consultation-rating';
 
 const ratingToken = consultationId => createHmac('sha256', secret()).update(`consultation-rate.${consultationId}`).digest('hex').slice(0, 32);

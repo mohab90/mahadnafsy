@@ -42,6 +42,7 @@ const { ITEM_JOINS, ITEM_NAME_SQL, PENDING_SQL } = require('../lib/certificateDa
 const { certificatePricing } = require('../lib/certificatePayments');
 const { certificateDue } = require('../lib/certificatePricing');
 const { certificatePrices } = require('../lib/itemMoney');
+const { publicSiteUrl } = require('../lib/siteUrl');
 
 // The contact form's subjects that are sales' to answer (client/pages/Contact.tsx).
 const SALES_SUBJECTS = new Map([['courses', 'استفسار عن الدبلومات والبرامج'], ['payment', 'استفسار عن الدفع والأسعار']]);
@@ -578,7 +579,7 @@ router.get('/api/completions/:code/certificate', publicLimiter, async (req, res)
     // and the actual client route (client/App.tsx) — these had drifted (this route used
     // to hardcode mahadnafsy.com/verify/:code, a path/domain nothing ever served, so the
     // certificate's own QR code 404'd for every tenant that wasn't the default one).
-    const clientBase = String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/$/, '');
+    const clientBase = publicSiteUrl('CLIENT_URL');
     const verifyUrl = `${clientBase}/certificate/${encodeURIComponent(certCode)}`;
 
     // The institute's own picture with the lines written on it (lib/certificateHtml.js);

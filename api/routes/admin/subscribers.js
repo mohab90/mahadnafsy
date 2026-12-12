@@ -48,6 +48,7 @@ const { syncCourseEntitlements } = require('../../lib/entitlements');
 const { listCustomerTimeline } = require('../../lib/customerTimeline');
 const { claimWhatsAppIdentity } = require('../../lib/whatsappOtp');
 const { staffOwnsEmail, STAFF_EMAIL_REFUSAL } = require('../../lib/staffEmailGuard');
+const { DEFAULT_SITE_URL } = require('../../lib/siteUrl');
 function sendRouteError(res, err) {
   if (res.headersSent) return;
   if (err?.code === 'ER_DUP_ENTRY') {
@@ -410,7 +411,7 @@ router.post('/api/staff/enrollment-welcome', requireAuth, requireAdminOrStaff, r
     const ONLINE_BRANCHES = new Set(['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD']);
     const normBranch = (branch || '').toUpperCase().replace(/[-\s]/g, '_');
     const isOnline = ONLINE_BRANCHES.has(normBranch);
-    const siteUrl = 'https://mahadnafsy.com';
+    const siteUrl = DEFAULT_SITE_URL;
     // Two forms of each, because this handler writes to two kinds of channel.
     // The HTML body gets the escaped form — the name is whatever the customer
     // typed. The subject line and the WhatsApp message are plain text and get

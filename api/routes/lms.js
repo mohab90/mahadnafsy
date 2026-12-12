@@ -31,6 +31,7 @@ const { bulkOperationLimiter, publicLimiter } = require('../middleware/rateLimit
 
 const { escapeHtml } = require('../lib/html');
 const { cairoToday, cairoMonthStart, dateOnlyInTimeZone } = require('../lib/dates');
+const { publicSiteUrl } = require('../lib/siteUrl');
 
 function validHttpUrl(value) {
   try { return ['http:', 'https:'].includes(new URL(String(value)).protocol); } catch { return false; }
@@ -1078,7 +1079,7 @@ router.get('/api/admin/completions', requireAuth, requireAdminOrStaff, requirePe
     if (subscriber_id) { sql += ' AND cc.subscriber_id = ?'; params.push(subscriber_id); }
     sql += ' ORDER BY cc.completed_at DESC LIMIT 500';
     const [rows] = await pool.query(sql, params);
-    const clientBase = String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/$/, '');
+    const clientBase = publicSiteUrl('CLIENT_URL');
     res.json(rows.map(r => ({ ...r, certificate_url: `${clientBase}/certificate/${encodeURIComponent(r.certificate_code)}` })));
   } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
 });

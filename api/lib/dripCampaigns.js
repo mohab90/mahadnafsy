@@ -4,6 +4,7 @@ const { tryJson } = require('./helpers');
 const { createUnsubscribeToken, filterSuppressed } = require('./marketingConsent');
 const { uuidv4 } = require('./id');
 const outbox = require('./outbox');
+const { publicSiteUrl } = require('./siteUrl');
 
 const clampLimit = value => Math.min(Math.max(Number(value) || 50, 1), 200);
 
@@ -100,7 +101,7 @@ async function processDripCampaigns({ pool, logger, limit = 50 }) {
         subjectId,
         channel: 'email',
       });
-      const baseUrl = String(process.env.PUBLIC_SITE_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
+      const baseUrl = publicSiteUrl('PUBLIC_SITE_URL');
       const unsubscribeUrl = `${baseUrl}/api/public/marketing/unsubscribe?token=${encodeURIComponent(token)}`;
       const html = `${step.body_html || ''}
         <p style="margin-top:24px;color:#6b7280;font-size:12px;text-align:center">

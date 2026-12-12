@@ -8,6 +8,7 @@
 const { generateAdminAi } = require('./adminAi');
 const { getTenantSetting } = require('./tenantSettings');
 const { cairoToday } = require('./dates');
+const { publicSiteUrl } = require('./siteUrl');
 
 // One call writes at most five: the model spends part of its allowance thinking, and a longer series came back cut in the middle of its JSON (3 Dec 2026,
 // gemini-2.5-flash). The page asks batch after batch, each told the titles already written so the series does not repeat itself.
@@ -29,7 +30,7 @@ async function instituteFacts(db, tenantId, today) {
   return {
     courses: courses.map(row => ({ id: row.id, title: row.title, type: TYPE[row.type] || row.type, instructor: row.instructor || null, priceEgp: Number(row.price_egp) || null, about: clip(row.short_description, 200) })),
     dokkiRounds: rounds.map(row => ({ course: row.course, day: DAY[row.day_of_week] || row.day_of_week, startsOn: String(row.start_date instanceof Date ? row.start_date.toISOString() : row.start_date).slice(0, 10) })),
-    website: String(process.env.PUBLIC_SITE_URL || 'https://mahadnafsy.com').replace(/\/$/, ''),
+    website: publicSiteUrl('PUBLIC_SITE_URL'),
     whatsapp: clip(content['footer.whatsapp'], 20) || null,
   };
 }

@@ -27,11 +27,12 @@ const { pool, cached } = require('../lib/db');
 const { publicLimiter } = require('../middleware/rateLimits');
 const { loadPublicPrices } = require('../lib/publicPrices');
 const { STATIC_PAGES, NOINDEX_PAGES, LEGACY_COURSE_SLUGS, LEGACY_BUNDLE_SLUGS, render, coursePage, bundlePage, sitemapXml } = require('../lib/seoPages');
+const { publicSiteUrl } = require('../lib/siteUrl');
 
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 const SHELL_URL_TTL_MS = 60 * 1000;
 
-const siteUrl = () => String(process.env.SEO_SITE_URL || 'https://mahadnafsy.com').replace(/\/$/, '');
+const siteUrl = () => publicSiteUrl('SEO_SITE_URL');
 
 // The live build's index.html. Read from disk where nginx serves it, so the page
 // always names the current release's asset files — stat'ed on every request,

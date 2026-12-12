@@ -14,6 +14,7 @@ const { cairoToday, addDaysToDateOnly, cairoDayBoundsUtc, cairoDayStartUtc, msUn
 const { paymentEgpSql } = require('./paymentEgp');
 
 const { forEachActiveTenant } = require('./scheduledTenants');
+const { DEFAULT_SITE_URL } = require('./siteUrl');
 
 async function logLogin(userId, email, req, status, failureReason = null) {
   return logLoginAttempt({ userId, email, req, status, failureReason });
@@ -554,7 +555,7 @@ const SYS_DEFAULTS = {
   general: {
     institute_name:    'معهد الدراسات النفسية',
     institute_name_en: 'Institute of Psychological Studies',
-    website_url:       'https://mahadnafsy.com',
+    website_url:       DEFAULT_SITE_URL,
     support_email:     'info@mahadnafsy.com',
     support_phone:     '',
     default_currency:  'EGP',

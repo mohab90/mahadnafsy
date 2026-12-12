@@ -11,8 +11,9 @@
 
 const { createHash, createHmac } = require('crypto');
 const outbox = require('./outbox');
+const { publicSiteUrl } = require('./siteUrl');
 
-const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
+const SITE = () => publicSiteUrl('CLIENT_URL');
 const secret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-rating';
 
 const ratingToken = (roundId, subscriberId) =>

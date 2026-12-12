@@ -13,10 +13,11 @@ const { shared } = require('./cacheBus');
 const { getTenantSetting } = require('./tenantSettings');
 const { DEFAULT_TENANT } = require('../middleware/tenantContext');
 const { pool } = require('./db');
+const { DEFAULT_SITE_URL } = require('./siteUrl');
 
 const DEFAULT_BRAND = {
   instituteName: 'معهد الدراسات النفسية',
-  websiteUrl: 'https://mahadnafsy.com',
+  websiteUrl: DEFAULT_SITE_URL,
   supportEmail: 'info@mahadnafsy.com',
   supportPhone: '',
   supportWhatsapp: '',

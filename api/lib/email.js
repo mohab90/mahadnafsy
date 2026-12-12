@@ -14,6 +14,7 @@ const { getBrandSettings } = require('./brandSettings');
 const { getTenantSetting } = require('./tenantSettings');
 const { resolveSecret } = require('./secretResolver');
 const { DEFAULT_TENANT } = require('../middleware/tenantContext');
+const { DEFAULT_SITE_URL } = require('./siteUrl');
 
 const DEFAULTS = {
   smtpHost: process.env.SMTP_HOST || 'smtp.hostinger.com',
@@ -27,7 +28,7 @@ const DEFAULTS = {
   headerSubtitle: 'mahadnafsy.com',
   logoUrl: 'https://mahadnafsy.com/logo.png',
   footerText: 'هذا البريد أُرسل تلقائياً — يُرجى عدم الرد عليه',
-  websiteUrl: 'https://mahadnafsy.com',
+  websiteUrl: DEFAULT_SITE_URL,
 };
 
 const configCache = new Map();

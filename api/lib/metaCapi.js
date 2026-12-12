@@ -33,6 +33,7 @@ const googleAnalytics = require('./googleAnalytics');
 // another tenant gets no pixel unless it names its own.
 const SITE_PIXEL_ID = '1879086466096343';
 const { GRAPH_VERSION } = require('./metaGraph');
+const { DEFAULT_SITE_URL } = require('./siteUrl');
 const TIMEOUT_MS = 4000;
 const CONFIG_TTL_MS = 60 * 1000;
 const EVENT_ID = /^[A-Za-z0-9_.:~-]{6,100}$/;
@@ -289,7 +290,7 @@ async function sendTestEvent(tenantId = DEFAULT_TENANT_ID, { userAgent = '' } = 
     eventId: `admin-test-${crypto.randomUUID()}`,
     // No visitor here, so the admin's browser stands in; Meta wants at least
     // one identifier, and the institute's id hashed is one that names nobody.
-    context: { ua: String(userAgent).slice(0, 500), url: String(process.env.PUBLIC_SITE_URL || 'https://mahadnafsy.com') },
+    context: { ua: String(userAgent).slice(0, 500), url: String(process.env.PUBLIC_SITE_URL || DEFAULT_SITE_URL) },
     user: { externalId: `meta-capi-test:${tenantId}` },
     custom: { content_name: 'Conversions API test' },
   });

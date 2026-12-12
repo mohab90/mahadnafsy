@@ -16,6 +16,7 @@ const crypto = require('node:crypto');
 const logger = require('./logger');
 const { uuidv4 } = require('./id');
 const { generateNumericCode } = require('./secureCredentials');
+const { publicSiteUrl } = require('./siteUrl');
 
 const TOKEN_TTL_HOURS = 48;
 const MAX_CODE_ATTEMPTS = 5;
@@ -27,7 +28,7 @@ function hashSecret(kind, tenantId, value) {
   return crypto.createHash('sha256').update(`mahad-email-verify:${kind}:${tenantId}:${String(value || '').trim()}`).digest('hex');
 }
 
-const siteBase = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
+const siteBase = () => publicSiteUrl('CLIENT_URL');
 
 function verificationLink(token) {
   return `${siteBase()}/api/auth/verify-email?t=${encodeURIComponent(token)}`;

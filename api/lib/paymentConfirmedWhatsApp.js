@@ -32,9 +32,10 @@ const { clientMoney, cents } = require('./clientMoney');
 const { ITEM_PAYMENT_SQL, isItemPaymentType } = require('./agreedPrice');
 
 const auto = require('./autoMessages');
+const { publicSiteUrl } = require('./siteUrl');
 const { SETTING, ACTIVATION_DAYS, DEFAULT_TEMPLATES, sendersOf, senderFor, fill } = auto;
 const REF_TYPE = 'payment_confirmed';
-const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
+const SITE = () => publicSiteUrl('CLIENT_URL');
 
 const readSenders = async (tenantId, db = pool) => sendersOf(await getTenantSetting(SETTING, { tenantId, fallback: {}, db }));
 const paymentOn = senders => senders.messages.some(message => (message.trigger === 'payment_confirmed' || message.trigger === 'online_welcome') && message.enabled);

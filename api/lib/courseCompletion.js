@@ -7,6 +7,7 @@ const outbox = require('./outbox');
 const { hasPaidForBundle, hasPaidForCourse } = require('./coursePaid');
 
 const { escapeHtml } = require('./html');
+const { publicSiteUrl } = require('./siteUrl');
 
 // Share of a course's published lectures that must be finished before the
 // certificate is issued. Was an implicit 100%, which meant a learner who watched
@@ -142,7 +143,7 @@ async function completeCourse({
       meta: { completionMode: requireFullProgress ? 'automatic' : 'manual_override' },
     });
     if (sendEmail && eligibility.email) {
-      const base = String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/$/, '');
+      const base = publicSiteUrl('CLIENT_URL');
       await outbox.enqueue({
         channel: 'email', recipient: eligibility.email, subject: `شهادة إتمام ${eligibility.title || 'الكورس'}`,
         payload: { html: `<div dir="rtl"><h2>مبروك ${escapeHtml(eligibility.name)}</h2><p>تم إصدار شهادة إتمام ${escapeHtml(eligibility.title || 'الكورس')}.</p><p><a href="${escapeHtml(base)}/certificate/${encodeURIComponent(code)}">عرض الشهادة</a></p></div>` },

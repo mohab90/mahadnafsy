@@ -43,6 +43,7 @@ const { escapeHtml } = require('../lib/html');
 const { ticketCodeOf, TEXT_LIMITS, VALID_PRIORITIES, cleanText, departmentsForStaff, ticketScope, canAccessTicket, canReachTicket, createRoutedTicket } = require('../lib/tickets');
 const { autoResolveSweep, staleSweep, scheduleSlaSweep } = require('../lib/ticketSweeps');
 const { scalarFields } = require('../lib/inputFields');
+const { DEFAULT_SITE_URL, publicSiteUrl } = require('../lib/siteUrl');
 
 const hashCsatToken = token => createHash('sha256').update(String(token || '')).digest('hex');
 const normalizedEmail = value => String(value || '').trim().toLowerCase();
@@ -836,7 +837,7 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
     if (t?.subscriber_email) {
       await outbox.enqueue({
         channel: 'email', recipient: t.subscriber_email, subject: `رد جديد على تذكرتك — ${t.subject || 'دعم'}`,
-        payload: { html: `<div dir="rtl"><h2>مرحباً ${escapeHtml(t.subscriber_name || 'عزيزنا')}</h2><p>تم الرد على تذكرتك: <strong>${escapeHtml(t.subject)}</strong></p><div>${escapeHtml(body).replace(/\n/g, '<br>')}</div><p><a href="${escapeHtml(process.env.CLIENT_URL || 'https://mahadnafsy.com')}/dashboard">افتح لوحة التحكم</a></p></div>` },
+        payload: { html: `<div dir="rtl"><h2>مرحباً ${escapeHtml(t.subscriber_name || 'عزيزنا')}</h2><p>تم الرد على تذكرتك: <strong>${escapeHtml(t.subject)}</strong></p><div>${escapeHtml(body).replace(/\n/g, '<br>')}</div><p><a href="${escapeHtml(process.env.CLIENT_URL || DEFAULT_SITE_URL)}/dashboard">افتح لوحة التحكم</a></p></div>` },
         tenantId: req.tenantId, dedupeKey: `ticket-reply:${req.tenantId}:${replyId}`, refType: 'support_ticket', refId: req.params.id,
       }, conn);
     }
@@ -929,7 +930,7 @@ router.put('/api/admin/tickets/:id/status', requireAuth, requireAdminOrStaff, re
          WHERE id=? AND tenant_id=?`,
         [hashCsatToken(csatToken), req.params.id, req.tenantId]
       );
-      const clientBaseUrl = String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
+      const clientBaseUrl = publicSiteUrl('CLIENT_URL');
       const link = `${clientBaseUrl}/ticket-rating?id=${encodeURIComponent(req.params.id)}&token=${encodeURIComponent(csatToken)}`;
       await outbox.enqueue({
         channel: 'email', recipient: prev.subscriber_email, subject: `كيف كان تقييمك لحل تذكرتك؟ — ${prev.subject || 'دعم'}`,
