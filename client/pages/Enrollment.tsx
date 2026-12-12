@@ -6,7 +6,7 @@ import { useSiteData } from '../context/SiteDataContext';
 import { usePaymentAvailability } from '../lib/usePaymentAvailability';
 import { cdnImg } from '../lib/img';
 import PageHeader from '../components/PageHeader';
-import { instituteWhatsApp } from '../lib/whatsappLink';
+import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 // The cash / instalment rates live in shared/enrollmentPricing so the server
 // applies exactly the same ones. They used to be defined here only, which is
 // how a customer could be shown a discount the server had never heard of.

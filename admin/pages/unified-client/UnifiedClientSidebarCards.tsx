@@ -8,7 +8,7 @@ import { moneyItemsOf, moneyLineTitle } from '../../lib/agreedPrice';
 import { branchLabels, clientStanding, normBranchKey, statusLabels } from './constants';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { CertificateItem } from './CertificateItem';
-import { toDialable } from '../../lib/whatsappLink';
+import { toDialable } from '../../../shared/links/whatsappLink';
 import { normalizeInterestLevel } from '../dashboard/tabs/leadUtils';
 import { CAIRO_TIME_ZONE, cairoDay } from '../../../shared/cairoDate';
 import { useSiteData } from '../../context/SiteDataContext';

@@ -5,13 +5,13 @@ import {
 } from 'lucide-react';
 import type { JoinUsApplication } from '../../../../types';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
-import { waLink, toDisplay } from '../../../../lib/whatsappLink';
+import { waLink, toDisplay } from '../../../../../shared/links/whatsappLink';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { branchLabel, fmtDateTime, yearsLabel } from '../hr-sections/applicantLabels';
 import {
   KIND, KindBadge, RatingStars, STAGE_LABEL, STATUS, type Status, YesNoBadge, kindOf, statusOf,
 } from './joinUsUi';
-import { webLink } from '../../../../lib/webLink';
+import { webLink } from '../../../../../shared/links/webLink';
 import { telHref } from '../../../../../shared/phoneDisplay';
 
 type Note = { id: string; kind: string; body: string; author_name: string | null; created_at: string };

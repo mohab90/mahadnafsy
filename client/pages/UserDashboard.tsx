@@ -22,7 +22,7 @@ import { useStudentAccountSettings } from '../components/student-dashboard/useSt
 import { StudentOverviewTab } from '../components/student-dashboard/StudentOverviewTab';
 import { StudentDashboardSectionNav } from '../components/student-dashboard/StudentDashboardSectionNav';
 import { ConfirmPhoneCard } from '../components/student-dashboard/ConfirmPhoneCard';
-import { instituteWhatsApp } from '../lib/whatsappLink';
+import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 import { isCertificateEarned } from '../lib/certificateStatus';
 import { adminDashboardUrl } from '../lib/adminDashboard';
 import { cairoDateOnly } from '../../shared/cairoDate';

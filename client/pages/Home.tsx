@@ -21,7 +21,7 @@ import InstructorsCarousel from '../components/home/InstructorsCarousel';
 import TestimonialsSection from '../components/home/TestimonialsSection';
 import PathsSection from '../components/home/PathsSection';
 import ConsultationSection from '../components/home/ConsultationSection';
-import { expressBookable } from '../lib/consultations';
+import { expressBookable } from '../../shared/consultations';
 import GoalFinder from '../components/home/GoalFinder';
 import HomeFaq from '../components/home/HomeFaq';
 import { instituteFigures } from '../../shared/instituteFigures';

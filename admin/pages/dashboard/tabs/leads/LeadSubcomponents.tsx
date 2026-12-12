@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LeadItem, LeadStatus, CommunicationRecord, Course, Bundle } from '../../../../types';
-import { toDialable } from '../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../shared/links/whatsappLink';
 import { courseBadgeLabel, isRawCourse } from './leadCourseLabel';
 import {
   STATUS_CFG,

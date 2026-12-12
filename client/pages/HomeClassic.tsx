@@ -11,7 +11,7 @@ import { formatPrice, isDiscounted } from '../../shared/priceFormat';
 import { offerHours, offerIsShown, offerPrices, offerRemainingMs, offerDiscountPercent } from '../../shared/siteOffers';
 import { useSeo } from '../lib/useSeo';
 import { VideoSurface } from '../components/VideoSurface';
-import { expressPrice } from '../lib/consultations';
+import { expressPrice } from '../../shared/consultations';
 import { fillFigures, instituteFigures } from '../../shared/instituteFigures';
 import { experienceLabel } from '../../shared/yearsLabel';
 

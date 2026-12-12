@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ExternalLink } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
-import { waLink } from '../../../lib/whatsappLink';
+import { waLink } from '../../../../shared/links/whatsappLink';
 import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
 import { phoneShown } from '../../../../shared/phoneDisplay';
 

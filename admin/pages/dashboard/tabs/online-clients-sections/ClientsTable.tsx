@@ -29,7 +29,7 @@ import { moneyItemsOf, moneyLineTitle, itemKeyOf } from '../../../../lib/agreedP
 import { isCollected } from '../../../../lib/money';
 import ClientNameCell from './ClientNameCell';
 import ClientCard, { type ClientCardAction } from './ClientCard';
-import { waLink } from '../../../../lib/whatsappLink';
+import { waLink } from '../../../../../shared/links/whatsappLink';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { WhatsAppIcon } from '../../../../components/WhatsAppIcon';
 import { useCertificateCatalog } from '../../../../lib/certificateCatalog';

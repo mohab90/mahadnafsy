@@ -1,5 +1,5 @@
 import { Download, ExternalLink, FileText, MapPin, Pencil, Printer, Share2, Truck } from 'lucide-react';
-import { waLink } from '../../../../lib/whatsappLink';
+import { waLink } from '../../../../../shared/links/whatsappLink';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { branchLabels, normBranchKey } from '../../../unified-client/constants';
 import { SITE, certificateUrl, formPrintUrl } from '../../../../lib/certificateForm';

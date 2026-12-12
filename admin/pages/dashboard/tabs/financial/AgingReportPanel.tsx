@@ -21,7 +21,7 @@ interface AgingReportPanelProps {
   exportCSV: (filename: string, rows: string[][], headers: string[]) => void;
 }
 
-import { toDialable } from '../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../shared/links/whatsappLink';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
 import { ClientNameLink } from '../../../../components/ClientNameLink';
 const agingBuckets = [

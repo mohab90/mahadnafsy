@@ -10,7 +10,7 @@ type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 // session from express.price.* and word it from home.express.* and
 // consult.express.*, and the checkout charged from express.price.* — unset, so
 // it found 0 and refused every express booking. Every field here is now a key
-// the site reads (client/lib/consultations.ts, Home.tsx, Consultations.tsx)
+// the site reads (shared/consultations.ts, Home.tsx, Consultations.tsx)
 // or a rule the server enforces (api/lib/consultationRequests.js).
 const KEYS = {
   priceEGP: 'express.price.EGP',

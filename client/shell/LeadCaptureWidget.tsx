@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Loader2, Send, User } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { trackLead } from '../lib/tracking';
-import { instituteWhatsApp } from '../lib/whatsappLink';
+import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 import {
   ENQUIRY_TOKEN_KEY, askAssistant, greeting, sendEnquiry,
   type ChatMessage, type EnquiryForm, type Handoff,

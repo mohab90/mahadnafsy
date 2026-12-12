@@ -1,11 +1,19 @@
 /**
  * Building a wa.me link, once, correctly.
  *
- * This was open-coded in ~20 places with at least seven different rules, and
- * most of them were wrong in the same way: `phone.replace(/^0/, '2')` turns
+ * This was open-coded in ~20 admin call sites with at least seven different
+ * rules, most wrong in the same way: `phone.replace(/^0/, '2')` turns
  * 01012345678 into 21012345678 — country code "2", which is not Egypt and not
  * anywhere. Sales staff clicking those buttons got "this number is not on
  * WhatsApp" and had to retype the number by hand.
+ *
+ * On the client side the links point at the institute's own configured number,
+ * which happens to be stored in international form today — so they work by
+ * luck. The first time someone edits that setting and types it the way an
+ * Egyptian normally would, every WhatsApp button on the public site breaks at
+ * once. Routing them through here removes that trap.
+ *
+ * The site and the panel used to carry one copy each; this is the one both import.
  *
  * The rule here mirrors api/lib/phoneNumber.js `toDialable` exactly. If you
  * change one, change the other — a number the admin can message must be the
@@ -52,4 +60,20 @@ export function waLink(phone: string | null | undefined, text?: string): string 
 export function toDisplay(input: string | null | undefined): string {
   const dialable = toDialable(input);
   return dialable ? `+${dialable}` : '';
+}
+
+/**
+ * The institute's own WhatsApp number, from settings.
+ *
+ * Eight call sites wrote `content['footer.whatsapp'] || '201096203090'`, each
+ * carrying its own copy of the number — even though content already seeds that
+ * exact default, so none of those fallbacks could ever fire. Harmless today and
+ * eight things to find and change the day the institute gets a new number.
+ *
+ * Returns '' when there is genuinely nothing to dial, which is what the pages
+ * that already guard on it expect: hide the button rather than open a chat with
+ * a number nobody answers.
+ */
+export function instituteWhatsApp(content: Record<string, string>): string {
+  return toDialable(content['footer.whatsapp']);
 }

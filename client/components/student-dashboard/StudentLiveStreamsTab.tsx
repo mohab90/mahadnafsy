@@ -3,7 +3,7 @@ import { mysqlClient } from '../../lib/mysqlapi';
 import { cairoDateTime } from '../../../shared/cairoDate';
 import { Calendar, Radio, User, Video } from 'lucide-react';
 import type { LiveStream } from '../../types';
-import { webLink } from '../../lib/webLink';
+import { webLink } from '../../../shared/links/webLink';
 
 interface StudentLiveStreamsTabProps {
   upcomingLives: LiveStream[];

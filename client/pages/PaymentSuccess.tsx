@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle, Home, MessageCircle, Upload, Clock, LayoutDashboard, Receipt, XCircle, CreditCard, Loader2, PlayCircle } from 'lucide-react';
-import { instituteWhatsApp } from '../lib/whatsappLink';
+import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 import { useSiteData } from '../context/SiteDataContext';
 import { setCanonical } from '../lib/useSeo';
 import { purchaseFromReturn, trackPurchase } from '../lib/tracking';

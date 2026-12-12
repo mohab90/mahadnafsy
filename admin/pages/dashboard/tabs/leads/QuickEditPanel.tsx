@@ -11,7 +11,7 @@ import { MessageCircle, Phone, Plus, Tag, X } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { LeadItem, LeadStatus, CommunicationRecord, Course, Bundle } from '../../../../types';
 import type { NotifyFn } from '../CrmSettingsModal';
-import { toDialable } from '../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../shared/links/whatsappLink';
 import { courseBadgeLabel, isRawCourse } from './leadCourseLabel';
 import {
   IL_LABEL,

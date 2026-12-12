@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Star, Shield, ArrowLeft, CalendarCheck2, Globe, GraduationCap } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
-import { isConsultationEnabled, meetingProviderLabels } from '../lib/consultations';
+import { isConsultationEnabled, meetingProviderLabels } from '../../shared/consultations';
 import { cdnImg, cdnSrcSet } from '../lib/img';
 import { useSeo } from '../lib/useSeo';
 import PageHeader from '../components/PageHeader';

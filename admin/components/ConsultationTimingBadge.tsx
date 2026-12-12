@@ -1,5 +1,5 @@
 import { Clock, Zap } from 'lucide-react';
-import { consultationTiming } from '../lib/consultations';
+import { consultationTiming } from '../../shared/consultations';
 import type { ConsultationItem } from '../types';
 
 /** «عاجلة خلال 60 دقيقة» or «استشارة بموعد» with its day and hour — on every consultation, admin and doctor side. */

@@ -2,7 +2,7 @@ import { AlarmClock, Banknote } from 'lucide-react';
 import { cairoDay } from '../../../shared/cairoDate';
 import { Modal } from '../../../shared/ui/Modal';
 import type { TabKey } from './navigation';
-import { toDialable } from '../../lib/whatsappLink';
+import { toDialable } from '../../../shared/links/whatsappLink';
 import type { DueInstallment, OnlineManagerSummary } from './useOnlineManagerSummary';
 
 type DashboardOnlineManagerPanelsProps = {

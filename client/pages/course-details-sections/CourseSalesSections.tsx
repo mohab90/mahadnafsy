@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Award, BadgeCheck, BookOpen, Briefcase, Check, FileText, Globe2, GraduationCap, Headphones, MessageCircle, Phone, PlayCircle, QrCode, Quote, ShieldCheck, Star, Users } from 'lucide-react';
 import type { Course, Currency, TestimonialItem, Therapist } from '../../types';
 import { cdnImg } from '../../lib/img';
-import { instituteWhatsApp } from '../../lib/whatsappLink';
+import { instituteWhatsApp } from '../../../shared/links/whatsappLink';
 import Picture from '../../components/Picture';
 import CourseCard from '../../components/CourseCard';
 import CertificateSheet, { CERT_H, CERT_W } from '../../components/CertificateSheet';

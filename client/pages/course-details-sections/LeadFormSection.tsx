@@ -1,6 +1,6 @@
 import React from 'react';
 import { Check, MessageCircle, PhoneCall, Send } from 'lucide-react';
-import { instituteWhatsApp } from '../../lib/whatsappLink';
+import { instituteWhatsApp } from '../../../shared/links/whatsappLink';
 
 interface LeadFormSectionProps {
   content: Record<string, string>;

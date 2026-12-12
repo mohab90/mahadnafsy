@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CalendarClock, Clock, Home, MoreHorizontal, Phone } from 'lucide-react';
 import type { SubscriberItem } from '../../../../types';
-import { waLink } from '../../../../lib/whatsappLink';
+import { waLink } from '../../../../../shared/links/whatsappLink';
 import { WhatsAppIcon } from '../../../../components/WhatsAppIcon';
 import { SUB_STATUS_CFG, type SubStatus } from '../../dashboardShared';
 import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';

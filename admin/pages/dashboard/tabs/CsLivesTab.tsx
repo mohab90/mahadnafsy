@@ -4,7 +4,7 @@ import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { cairoDateTime, cairoDateTimeInput, cairoInputToUtc } from '../../../../shared/cairoDate';
 import { Modal } from '../../../../shared/ui/Modal';
-import { webLink } from '../../../lib/webLink';
+import { webLink } from '../../../../shared/links/webLink';
 import { CHANNELS_LABEL, LiveNoticeChoice, defaultNotice, noticeBody, type NoticeChoice, type Reach } from './LiveNoticeChoice';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;

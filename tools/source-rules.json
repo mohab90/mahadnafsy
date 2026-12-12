@@ -12994,7 +12994,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/lib/whatsappLink.ts",
+    "file": "shared/links/whatsappLink.ts",
     "code": true,
     "must": {
      "source": "export function instituteWhatsApp",
@@ -13002,7 +13002,7 @@
     }
    },
    {
-    "file": "client/lib/whatsappLink.ts",
+    "file": "shared/links/whatsappLink.ts",
     "code": true,
     "must": {
      "source": "return toDialable\\(content\\['footer\\.whatsapp'\\]\\)",
@@ -32753,14 +32753,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/lib/consultations.ts",
-    "must": {
-     "source": "blockedDates\\?\\.includes\\(dateValue\\)\\) return \\[\\]",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/lib/consultations.ts",
+    "file": "shared/consultations.ts",
     "must": {
      "source": "blockedDates\\?\\.includes\\(dateValue\\)\\) return \\[\\]",
      "flags": ""
@@ -33125,15 +33118,7 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "client/lib/consultations.ts",
-    "code": true,
-    "mustNot": {
-     "source": "buildConsultationMeetingLink",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/lib/consultations.ts",
+    "file": "shared/consultations.ts",
     "code": true,
     "mustNot": {
      "source": "buildConsultationMeetingLink",

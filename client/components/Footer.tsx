@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Facebook, Youtube, Instagram, Mail, Phone, MapPin, MessageCircle, BadgeCheck, Search } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useSiteData } from '../context/SiteDataContext';
-import { instituteWhatsApp } from '../lib/whatsappLink';
+import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 import { BRAND_LOGO, logoFallback, useLogoUrl } from '../lib/brand';
 import { cdnImg } from '../lib/img';
 

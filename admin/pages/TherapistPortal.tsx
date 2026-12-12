@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, CheckCircle2, Clock3, ExternalLink, UserRound, Pencil, Save, X } from 'lucide-react';
 import { mysqlClient } from '../lib/mysqlapi';
-import { sortConsultationsByDate, meetingProviderLabels } from '../lib/consultations';
+import { sortConsultationsByDate, meetingProviderLabels } from '../../shared/consultations';
 import type { ConsultationItem, Therapist } from '../types';
 import { InstructorLivePanel } from './InstructorLivePanel';
 import { ConsultationTimingBadge } from '../components/ConsultationTimingBadge';
-import { webLink } from '../lib/webLink';
+import { webLink } from '../../shared/links/webLink';
 
 const TherapistPortal: React.FC = () => {
   const [therapist, setTherapist] = useState<Therapist | null>(null);

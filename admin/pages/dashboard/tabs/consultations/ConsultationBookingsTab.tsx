@@ -7,9 +7,9 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { ConsultationItem } from '../../../../types';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { promptDialog } from '../../../../../shared/ui/promptDialog';
-import { waLink } from '../../../../lib/whatsappLink';
+import { waLink } from '../../../../../shared/links/whatsappLink';
 import { ConsultationTimingBadge } from '../../../../components/ConsultationTimingBadge';
-import { webLink } from '../../../../lib/webLink';
+import { webLink } from '../../../../../shared/links/webLink';
 import { BookConsultationForClientModal } from './BookConsultationForClientModal';
 import { telHref } from '../../../../../shared/phoneDisplay';
 

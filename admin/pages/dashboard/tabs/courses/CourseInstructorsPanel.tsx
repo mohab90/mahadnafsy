@@ -1,6 +1,6 @@
 import React from 'react';
 import { Plus, Upload } from 'lucide-react';
-import { defaultMeetingBaseUrls, meetingProviderLabels } from '../../../../lib/consultations';
+import { defaultMeetingBaseUrls, meetingProviderLabels } from '../../../../../shared/consultations';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { roleLabel } from '../../../../constants/permissions';
 import type { ConsultationItem, StaffMember, Therapist, TherapistAvailabilitySlot } from '../../../../types';

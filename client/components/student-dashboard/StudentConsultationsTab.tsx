@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Calendar, ChevronRight, Clock, MessageSquare, Phone, User, Video } from 'lucide-react';
-import { webLink } from '../../lib/webLink';
+import { webLink } from '../../../shared/links/webLink';
 
 type Consultation = {
   id: string;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { toDialable } from '../lib/whatsappLink';
+import { toDialable } from '../../shared/links/whatsappLink';
 import { openWhatsAppBubble } from '../lib/whatsappBubbleBus';
 import { canUseChannel, type PermissionKey, type RoleKey } from '../constants/permissions';
 import { useSiteData } from '../context/SiteDataContext';

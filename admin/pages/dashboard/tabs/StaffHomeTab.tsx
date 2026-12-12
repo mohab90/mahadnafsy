@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
 import type { LeadItem, SubscriberItem, StaffMember } from '../../../types';
-import { toDialable } from '../../../lib/whatsappLink';
+import { toDialable } from '../../../../shared/links/whatsappLink';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../../constants/permissions';
 import SalesMotivationCard from './staff-home/SalesMotivationCard';
 import { SalesOffersStrip, type SalesOffer } from './leads/SalesOffersPanel';

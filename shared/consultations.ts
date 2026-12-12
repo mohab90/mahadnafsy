@@ -1,4 +1,7 @@
-import { ConsultationItem, Currency, MeetingProvider, Therapist, TherapistAvailabilitySlot, WeekDayKey } from '../types';
+// The consultation helpers the site and the panel share. Each used to carry its own copy (the site's with the express-session
+// price, the panel's with the urgent/scheduled label); this is the one both import.
+import { cairoDateTime } from './cairoDate';
+import type { Currency, MeetingProvider, Therapist, TherapistAvailabilitySlot, WeekDayKey } from './types/core';
 
 export const weekDayLabels: Record<WeekDayKey, string> = {
   saturday: 'السبت',
@@ -80,9 +83,28 @@ export const expressBookable = (content: Record<string, string>, currency: Curre
   return expressTherapist ? isConsultationEnabled(expressTherapist) : therapists.some(isConsultationEnabled);
 };
 
-export const sortConsultationsByDate = (rows: ConsultationItem[]) =>
+export const sortConsultationsByDate = <T extends { sessionDate: string }>(rows: T[]): T[] =>
   [...rows].sort((left, right) => {
     const leftTime = new Date(left.sessionDate.replace(' ', 'T')).getTime();
     const rightTime = new Date(right.sessionDate.replace(' ', 'T')).getTime();
     return rightTime - leftTime;
   });
+
+/**
+ * «كل استشارة لازم تبان عاجلة خلال 60 دقيقة ولا استشارة بموعد» (25 Oct 2026): an express session
+ * (source site_express) is answered within the hour; every other booking has a day and, usually, an hour.
+ */
+type ConsultationTiming = { urgent: boolean; label: string; when: string };
+
+type ConsultationTimingSource = { source?: string; sessionDate: string; scheduledAt?: string; date?: string; sessionTime?: string; createdAt?: string };
+
+export function consultationTiming(item: ConsultationTimingSource): ConsultationTiming {
+  if (item.source === 'site_express') {
+    const arrived = item.createdAt ? cairoDateTime(item.createdAt) : '';
+    return { urgent: true, label: 'عاجلة خلال 60 دقيقة', when: arrived ? `وصلت ${arrived}` : 'التواصل مع العميل خلال ساعة من الحجز' };
+  }
+  const raw = String(item.sessionDate || item.scheduledAt || item.date || '').replace('T', ' ');
+  const day = raw.slice(0, 10);
+  // The hour is the API's `sessionTime` (the Cairo wall clock the customer picked); a stored value is never cut here.
+  return { urgent: false, label: 'استشارة بموعد', when: [day, item.sessionTime].filter(Boolean).join(' · ') || 'بدون تاريخ' };
+}

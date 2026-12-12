@@ -3,7 +3,7 @@ import {
   Briefcase, Building2, CalendarClock, Clock, GraduationCap, Mail, MessageCircle, Phone, PhoneCall,
   RotateCcw, Trash2, UserCheck, UserX, XCircle,
 } from 'lucide-react';
-import { waLink, toDisplay } from '../../../../lib/whatsappLink';
+import { waLink, toDisplay } from '../../../../../shared/links/whatsappLink';
 import { PHONE_RESULTS, branchLabel, fmtDateTime, yearsLabel } from '../hr-sections/applicantLabels';
 import { KIND, KindBadge, YesNoBadge, kindOfApplicant } from '../join-us/joinUsUi';
 import { isPastInterview } from './InterviewFilters';

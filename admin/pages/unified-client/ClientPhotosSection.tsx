@@ -3,7 +3,7 @@ import { compressImage } from '../../../shared/imageCompress';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import { arabicReason } from '../../lib/apiErrorText';
 import { PHOTO_ACCEPT, type PhotoKind } from '../../lib/drivePhotos';
-import { webLink } from '../../lib/webLink';
+import { webLink } from '../../../shared/links/webLink';
 
 type Links = { personal: string | null; id: string | null; qualification?: string | null; driveOn: boolean };
 const TITLES: Record<PhotoKind, string> = { personal: 'الصورة الشخصية', id: 'صورة البطاقة', qualification: 'صورة المؤهل' };

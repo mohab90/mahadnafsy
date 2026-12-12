@@ -8,7 +8,7 @@ import {
   getDefaultPermsArray,
 } from '../../constants/permissions';
 import type { TabKey } from './navigation';
-import { toDialable } from '../../lib/whatsappLink';
+import { toDialable } from '../../../shared/links/whatsappLink';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { DEFAULT_CERT_TYPES, certificateTypes, type CertPricingMap } from '../../lib/certificateCatalog';
 import { CAIRO_TIME_ZONE } from '../../../shared/cairoDate';

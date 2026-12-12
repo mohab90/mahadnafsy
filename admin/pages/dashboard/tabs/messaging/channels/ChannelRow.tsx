@@ -3,7 +3,7 @@
 import { AlertTriangle, CheckCircle2, Loader2, Pencil, Power, Send, Star, Trash2 } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { MessagingChannel } from '../../../../../lib/mysqlapi';
-import { toDialable } from '../../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../../shared/links/whatsappLink';
 import { CAIRO_TIME_ZONE } from '../../../../../../shared/cairoDate';
 import { canTest, usageTone, usedPercent, type ChannelEdit } from './channelModel';
 import type { ChannelHealth } from './useMessagingChannels';

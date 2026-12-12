@@ -5,7 +5,7 @@ import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { useCanEditClientIdentity } from '../../../lib/clientIdentity';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../../constants/permissions';
-import { toDialable } from '../../../lib/whatsappLink';
+import { toDialable } from '../../../../shared/links/whatsappLink';
 import { openWhatsAppBubble } from '../../../lib/whatsappBubbleBus';
 import { TicketContactForm, type ContactValues } from './ticket-contact/TicketContactForm';
 import { NEXT_LABEL, contactUrl, type Channel } from './ticket-contact/ticketContactRules';

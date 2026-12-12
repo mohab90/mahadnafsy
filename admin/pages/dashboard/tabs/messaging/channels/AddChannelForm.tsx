@@ -3,7 +3,7 @@
 import { Loader2, Plus } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { WapilotInstance } from '../../../../../lib/mysqlapi';
-import { toDialable } from '../../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../../shared/links/whatsappLink';
 import { CAIRO_TIME_ZONE } from '../../../../../../shared/cairoDate';
 import type { ChannelDraft } from './channelModel';
 

@@ -1,4 +1,4 @@
-import { waLink } from '../../../../lib/whatsappLink';
+import { waLink } from '../../../../../shared/links/whatsappLink';
 
 // «زر التواصل … كان ايه سبب المشكلة الحقيقي عمل ايه؟ يختار من قايمة: المشكلة انتهت ولا لسه فى تواصل
 // تانى ولا هيرجع للادارة ولا هيسترد» (15 Oct 2026). Calling, WhatsApp or e-mail opens the channel, then asks what

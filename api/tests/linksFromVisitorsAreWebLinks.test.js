@@ -75,10 +75,9 @@ test('every screen that opens a link from a record goes through webLink', () => 
     assert.doesNotMatch(source, new RegExp(`href=\\{${expression.replace(/\./g, '\\.')}\\}`), `${file} still has a bare href for ${expression}`);
     assert.ok(source.includes("import { webLink } from '"), file + " does not import webLink");
   }
-  for (const area of ['admin', 'client']) {
-    const helper = read(`${area}/lib/webLink.ts`);
-    assert.match(helper, /\^https\?:\\\/\\\/\[\^\\s"'<>\]\+\$/);
-  }
+  // One helper for both apps, in shared/.
+  const helper = read('shared/links/webLink.ts');
+  assert.match(helper, /\^https\?:\\\/\\\/\[\^\\s"'<>\]\+\$/);
 });
 
 test('a name or an address a visitor typed is escaped in the emails the institute sends with their credentials', () => {

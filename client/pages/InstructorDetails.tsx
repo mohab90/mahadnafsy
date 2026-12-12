@@ -2,11 +2,11 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { Modal } from '../../shared/ui/Modal';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Star, Shield, Users, BookOpen, MessageCircle, CalendarDays, Globe2, BriefcaseBusiness } from 'lucide-react';
-import { instituteWhatsApp } from '../lib/whatsappLink';
+import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 import { cairoDateOnly } from '../../shared/cairoDate';
 import CourseCard from '../components/CourseCard';
 import { useSiteData } from '../context/SiteDataContext';
-import { formatAvailabilitySlot, getTherapistActiveSlots, getTherapistSessionPrice, isConsultationEnabled, meetingProviderLabels } from '../lib/consultations';
+import { formatAvailabilitySlot, getTherapistActiveSlots, getTherapistSessionPrice, isConsultationEnabled, meetingProviderLabels } from '../../shared/consultations';
 import { cdnImg, cdnSrcSet } from '../lib/img';
 import { useSeo, seoSummary } from '../lib/useSeo';
 

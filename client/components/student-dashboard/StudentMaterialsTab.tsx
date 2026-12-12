@@ -2,7 +2,7 @@ import { Download, FileText } from 'lucide-react';
 
 import type { Course, CourseMaterial, SubscriberItem } from '../../types';
 import { cdnImg } from '../../../shared/img';
-import { webLink } from '../../lib/webLink';
+import { webLink } from '../../../shared/links/webLink';
 import { CourseDocumentsSection } from '../../pages/course-details-sections/CourseDocumentsSection';
 
 type MaterialWithCourse = CourseMaterial & {

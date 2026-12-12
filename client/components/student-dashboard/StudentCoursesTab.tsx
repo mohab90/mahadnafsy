@@ -5,7 +5,7 @@ import { BookOpen, CheckCircle, Clock, DollarSign, MessageSquare, Play } from 'l
 const COURSE_TYPE_AR: Record<string, string> = { Recorded: 'مسجل', Live: 'بث مباشر', Mix: 'مختلط' };
 
 import type { Course, CourseLectureItem, SubscriberItem } from '../../types';
-import { toDialable } from '../../lib/whatsappLink';
+import { toDialable } from '../../../shared/links/whatsappLink';
 import { moneySuffix, type CourseBalance, type InstallmentModalState } from '../../lib/itemBalance';
 import { cdnImg } from '../../../shared/img';
 

@@ -4,7 +4,7 @@ import { Modal } from '../../../../../shared/ui/Modal';
 
 import type { LeadItem, LeadStatus } from '../../../../types';
 import { LEAD_STATUS_CFG } from './LeadSubcomponents';
-import { toDialable } from '../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../shared/links/whatsappLink';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import LeadOutcomeButtons from './LeadOutcomeButtons';
 import { announceCrmChanged } from '../../../../lib/crmChanged';

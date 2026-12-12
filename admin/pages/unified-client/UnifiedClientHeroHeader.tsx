@@ -15,7 +15,7 @@ import {
 
 import type { BranchType, LeadItem, SubscriberItem } from '../../types';
 import { branchLabels, clientStanding, normBranchKey, statusLabels } from './constants';
-import { toDialable } from '../../lib/whatsappLink';
+import { toDialable } from '../../../shared/links/whatsappLink';
 import { useCanDelete } from '../../hooks/useCanDelete';
 import { rejectedPaymentOf, rejectedPaymentTitle } from '../../lib/rejectedPayment';
 import SiteAccountBadge from '../../components/SiteAccountBadge';

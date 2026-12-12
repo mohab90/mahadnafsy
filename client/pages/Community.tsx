@@ -19,7 +19,7 @@ import { useSeo } from '../lib/useSeo';
 import { cairoStamp } from '../../shared/cairoDate';
 import { VideoSurface } from '../components/VideoSurface';
 import PageHeader from '../components/PageHeader';
-import { webLink } from '../lib/webLink';
+import { webLink } from '../../shared/links/webLink';
 
 const ALL_TAGS = ['الكل', 'نقاش حالة', 'مشاركة علمية', 'نقاش عام', 'استفسار', 'موارد', 'تجربة شخصية'];
 

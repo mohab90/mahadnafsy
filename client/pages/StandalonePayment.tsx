@@ -3,7 +3,7 @@ import { AlertCircle, CreditCard, Loader2, Lock, MessageCircle } from 'lucide-re
 import { useSearchParams } from 'react-router-dom';
 import { usePaymentAvailability } from '../lib/usePaymentAvailability';
 import { useSiteData } from '../context/SiteDataContext';
-import { instituteWhatsApp } from '../lib/whatsappLink';
+import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 import { setCanonical } from '../lib/useSeo';
 
 type PayStatus = 'idle' | 'reserving' | 'redirecting';
