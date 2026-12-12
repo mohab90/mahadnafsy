@@ -1,5 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
-import { Card, Stat, num } from '../ManagementHubTab';
+import { Card, Stat, num } from './hubKit';
 import { nameShown } from '../../../../../shared/nameDisplay';
 import { cairoDateLabel } from '../../../../../shared/cairoDate';
 

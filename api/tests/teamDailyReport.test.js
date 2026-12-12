@@ -82,7 +82,8 @@ test('«أداء المبيعات» opens on the report; the quality review is a
   // 17 Nov 2026: the period buttons are the management page's (tabs/management/reportKit.tsx), so «لوحة الإدارة» and the sales report are one system.
   const report = read('admin/components/reports/ReportPage.tsx');
   assert.ok(report.includes('<ReportFilterBar'), 'the team pages use the shared period bar');
-  const hub = read('admin/pages/dashboard/tabs/ManagementHubTab.tsx');
+  // The period choices live with the hub's other pieces in management/hubKit.tsx (ManagementHubTab re-exports them).
+  const hub = read('admin/pages/dashboard/tabs/management/hubKit.tsx');
   for (const label of ['النهارده', 'امبارح', 'الأسبوع', '15 يوم', 'الشهر']) assert.ok(hub.includes(`'${label}'`), label);
 });
 

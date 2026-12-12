@@ -1,5 +1,5 @@
 import { Users } from 'lucide-react';
-import { Card, egp, num } from '../ManagementHubTab';
+import { Card, egp, num } from './hubKit';
 
 /**
  * «أداء الفريق»: the whole company's team grouped by department — per person the leads they received, the contacts they made, their bookings,
