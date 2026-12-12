@@ -5,6 +5,8 @@ import { useSiteData } from '../context/SiteDataContext';
 import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 import { BRAND_LOGO, logoFallback, useLogoUrl } from '../lib/brand';
 import { cdnImg } from '../lib/img';
+// The institute's phone, email and address fall back to the one set of defaults the settings are seeded with.
+import { defaultContent } from '../../shared/siteContentDefaults';
 
 // «ايقونة البحث عن شهادة يكتب كود الشهادة تفتح توثيقها للعميل»: the code is typed here and the verification
 // page opens (pages/CertificateVerify.tsx) — for every certificate the institute issues.
@@ -42,9 +44,9 @@ const Footer: React.FC<{ mini?: boolean }> = ({ mini }) => {
   // Every track is linked from every page; the eighth was left out (SEO review of 10 Dec 2026).
   const topBundles = bundles.slice(0, 10);
 
-  const phone = content['footer.phone'] || '01020107722';
-  const email = content['footer.email'] || 'info@mahadnafsy.com';
-  const address = content['footer.address'] || 'الدقي، الجيزة، مصر';
+  const phone = content['footer.phone'] || defaultContent['footer.phone'];
+  const email = content['footer.email'] || defaultContent['footer.email'];
+  const address = content['footer.address'] || defaultContent['footer.address'];
   const facebook = content['footer.facebook'] || '';
   const instagram = content['footer.instagram'] || '';
   const youtube = content['footer.youtube'] || '';

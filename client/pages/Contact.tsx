@@ -5,6 +5,8 @@ import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
 import { useSeo } from '../lib/useSeo';
 import PageHeader from '../components/PageHeader';
+// The institute's phone, email and address fall back to the one set of defaults the settings are seeded with.
+import { defaultContent } from '../../shared/siteContentDefaults';
 
 const Contact: React.FC = () => {
   useSeo({ title: 'تواصل معنا | معهد الدراسات النفسية', path: '/contact', description: 'تواصل مع معهد الدراسات النفسية — هاتف، واتساب، بريد إلكتروني ونموذج مراسلة.' });
@@ -14,9 +16,9 @@ const Contact: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  const phone = content['footer.phone'] || '01020107722';
-  const email = content['footer.email'] || 'info@mahadnafsy.com';
-  const address = content['footer.address'] || 'الدقي، الجيزة، مصر';
+  const phone = content['footer.phone'] || defaultContent['footer.phone'];
+  const email = content['footer.email'] || defaultContent['footer.email'];
+  const address = content['footer.address'] || defaultContent['footer.address'];
   const whatsapp = instituteWhatsApp(content);
   const facebook = content['footer.facebook'] || '';
   const instagram = content['footer.instagram'] || '';
