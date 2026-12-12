@@ -80,3 +80,7 @@ docs/screens-16nov/
 
 docs/screens-fixes/
 docs/screens-16nov-b/
+
+# Desloppify local scan state (code health tool, not part of the site)
+.desloppify/
+scorecard.png
