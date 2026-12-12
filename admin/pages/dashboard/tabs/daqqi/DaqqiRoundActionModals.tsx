@@ -2,7 +2,7 @@ import { itemTitle } from '../../../../lib/itemTitle';
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import React from 'react';
-import { ArrowLeftRight, BookOpen, X } from 'lucide-react';
+import { ArrowLeftRight, BookOpen } from 'lucide-react';
 
 import type { Course, DaqqiRound, SubscriberItem } from '../../../../types';
 import { getCurrentWeekKey } from './daqqiScheduleUtils';

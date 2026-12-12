@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Modal } from '../../shared/ui/Modal';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Star, Shield, Users, BookOpen, MessageCircle, CalendarDays, Globe2, BriefcaseBusiness } from 'lucide-react';

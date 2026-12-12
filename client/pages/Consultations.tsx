@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Zap, Star, Shield, Clock, ArrowLeft, Search, UserCheck, Lock, CalendarDays, Plus, Video, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Therapist } from '../types';

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Modal } from '../../../shared/ui/Modal';
-import { CheckCircle, X } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 
 import type { Course, CourseQuiz, QuizAttempt, SubscriberItem } from '../../types';
 import { cdnImg } from '../../../shared/img';

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Mail, MessageCircle, Phone, UserRoundPen } from 'lucide-react';
-import { Modal } from '../../../../shared/ui/Modal';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useSiteData } from '../../../context/SiteDataContext';
 import { useCanEditClientIdentity } from '../../../lib/clientIdentity';

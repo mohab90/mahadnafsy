@@ -9,7 +9,7 @@ import {
 } from './lazyTabs';
 import type { TabKey } from './navigation';
 import { TabErrorBoundary } from '../../../shared/ui/TabErrorBoundary';
-import type { DaqqiRound, LeadItem, StaffMember, SubscriberItem } from '../../types';
+import type { DaqqiRound, StaffMember } from '../../types';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 

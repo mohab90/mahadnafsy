@@ -12,7 +12,6 @@ import { normalizeInterestLevel } from '../dashboard/tabs/leadUtils';
 import { moneyItemsOf, moneyLineTitle } from '../../lib/agreedPrice';
 import { ClientJourneyTimeline } from './ClientJourneyTimeline';
 import { ClientSatisfactionCard } from './ClientSatisfactionCard';
-import { CAIRO_TIME_ZONE } from '../../../shared/cairoDate';
 
 
 type BookingMapEntry = {

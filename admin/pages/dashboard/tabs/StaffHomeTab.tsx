@@ -1,15 +1,14 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { StaffActivityChart } from './StaffActivityChart';
-import { cairoDateOnly, cairoDateTime, cairoMonthOnly, cairoDay, cairoDaysAgo } from '../../../../shared/cairoDate';
+import { cairoDateOnly, cairoDateTime, cairoMonthOnly } from '../../../../shared/cairoDate';
 import {
   User, TrendingUp, Clock, CheckCircle, Activity, Calendar,
   Phone, UserCheck, Star, ArrowLeft, Bell, FileText,
   BarChart3, Zap, RefreshCw, ChevronRight, MessageCircle,
-  UserPlus, Percent, AlertCircle, Briefcase, Award,
-  UserCog,
+  UserPlus, Percent, AlertCircle, Briefcase, UserCog,
 } from 'lucide-react';
 import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
-import type { LeadItem, SubscriberItem, StaffMember } from '../../../types';
+import type { LeadItem, StaffMember } from '../../../types';
 import { toDialable } from '../../../../shared/links/whatsappLink';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../../constants/permissions';
 import SalesMotivationCard from './staff-home/SalesMotivationCard';

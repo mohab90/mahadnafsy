@@ -1,9 +1,8 @@
-import React, { Suspense, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import React, { Suspense, useMemo, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { useRememberedState } from '../../lib/rememberedState';
 
 import type { Course } from '../../types';
 import { compressInstituteGalleryFiles } from './dashboardGallery';
-import { DashboardContentHubAdvancedPanel } from './DashboardContentHubAdvancedPanel';
 import { DashboardHomeOfferPanel } from './DashboardHomeOfferPanel';
 import { DashboardInstituteGalleryPanel } from './DashboardInstituteGalleryPanel';
 import { ContentHubGenericPageEditor, ContentHubPoliciesEditor, ContentHubSimpleEditor } from './ContentHubEditors';

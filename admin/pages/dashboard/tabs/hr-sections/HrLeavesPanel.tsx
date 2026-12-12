@@ -4,7 +4,7 @@
 // request form were read by this tab and nothing else.
 import { useCallback, useEffect, useState } from 'react';
 import { Modal } from '../../../../../shared/ui/Modal';
-import { X, Plus, Calendar, CheckCircle, XCircle } from 'lucide-react';
+import { Plus, Calendar, CheckCircle, XCircle } from 'lucide-react';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import type { StaffMember } from '../../../../types';
 import HrLeaveEncashmentModal from './HrLeaveEncashmentModal';

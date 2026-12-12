@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
-import type { ConsultationItem, JoinUsApplication, LeadItem, LeadStats, LeadStatus, NewLeadDraft, OrderItem, SubscriberItem } from '../../types';
+import type { ConsultationItem, JoinUsApplication, LeadItem, LeadStats, NewLeadDraft, OrderItem, SubscriberItem } from '../../types';
 import { mysqlAdmin, mysqlForms } from '../../lib/mysqlapi';
 import { normalizeApplicants } from './normalizeApplicants';
 import { normalizeOrders } from './normalizeOrders';

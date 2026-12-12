@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Send, Check, CheckCircle, Users, Award, BookOpen, Globe, Star, GraduationCap, Heart, Briefcase } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';

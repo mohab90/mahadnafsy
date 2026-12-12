@@ -5,7 +5,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { MessagingChannel } from '../../../../../lib/mysqlapi';
 import { toDialable } from '../../../../../../shared/links/whatsappLink';
 import { CAIRO_TIME_ZONE } from '../../../../../../shared/cairoDate';
-import { canTest, usageTone, usedPercent, type ChannelEdit } from './channelModel';
+import { canTest, usedPercent, type ChannelEdit } from './channelModel';
 import type { ChannelHealth } from './useMessagingChannels';
 
 type Props = {

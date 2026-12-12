@@ -1,6 +1,5 @@
 import React from 'react';
 import { X } from 'lucide-react';
-import { mysqlAdmin } from '../../lib/mysqlapi';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { DEFAULT_CERT_TYPES, certificateTypes, type CertPricingMap } from '../../lib/certificateCatalog';
 

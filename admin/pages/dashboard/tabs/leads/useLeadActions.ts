@@ -13,7 +13,6 @@ import { EMPTY_LEAD_DRAFT } from '../crmConstants';
 import type { NotifyFn } from '../CrmSettingsModal';
 import type { ConvertLeadModalState } from './ConvertLeadModal';
 import type { TabKey } from '../../navigation';
-import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { promptDialog } from '../../../../../shared/ui/promptDialog';
 import { downloadCsv } from '../../../../../shared/csv';
 

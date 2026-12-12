@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Mail, Phone, MapPin, Send, MessageCircle, Facebook, Instagram, Youtube, CheckCircle, Clock } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { instituteWhatsApp } from '../../shared/links/whatsappLink';

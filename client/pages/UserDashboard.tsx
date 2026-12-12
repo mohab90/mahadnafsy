@@ -2,20 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Modal } from '../../shared/ui/Modal';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useVisibleInterval } from '../../shared/useVisibleInterval';
-import { compressImage } from '../../shared/imageCompress';
 import {
   BookOpen, Award, LogOut, User, CheckCircle,
-  Bell, Settings, MessageSquare, CreditCard, Play, Edit3,
+  Bell, Settings, MessageSquare, CreditCard, Edit3,
   Save, X, 
   FileText,
   Users, Sparkles, Radio, Share2, Gift,
 } from 'lucide-react';
-import { mysqlAuth, mysqlClient } from '../lib/mysqlapi';
-import type { PaymentProof } from '../types';
+import { mysqlClient } from '../lib/mysqlapi';
 import { useSiteData } from '../context/SiteDataContext';
 import { usePaymentAvailability } from '../lib/usePaymentAvailability';
-import { StudentJourneyTimeline } from '../components/student-dashboard/StudentJourneyTimeline';
-import StudentEngagementHero from '../components/student-dashboard/StudentEngagementHero';
 import { useReferralCode } from '../components/student-dashboard/useReferralCode';
 import { useStudentPaymentProof } from '../components/student-dashboard/useStudentPaymentProof';
 import { useStudentAccountSettings } from '../components/student-dashboard/useStudentAccountSettings';
@@ -28,9 +24,7 @@ import { adminDashboardUrl } from '../lib/adminDashboard';
 import { cairoDateOnly } from '../../shared/cairoDate';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
 import { useSeo } from '../lib/useSeo';
-import { paidTotals } from '../lib/paidTotals';
 import { balancesByCourse, moneySuffix, type InstallmentModalState } from '../lib/itemBalance';
-import { cdnImg } from '../../shared/img';
 
 const CourseCertificate = React.lazy(() => import('../components/CourseCertificate'));
 const StudentCoursesTab = React.lazy(() => import('../components/student-dashboard/StudentCoursesTab').then((module) => ({ default: module.StudentCoursesTab })));

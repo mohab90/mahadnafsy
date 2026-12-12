@@ -8,10 +8,9 @@ import { latinDigits } from '../../../../../shared/latinDigits';
 import { phoneLengthWarning } from '../../../../../shared/phoneDisplay';
 import { useState } from 'react';
 import { Modal } from '../../../../../shared/ui/Modal';
-import { Plus, Tag, UserPlus, X } from 'lucide-react';
-import type { LeadItem, LeadStatus, CommunicationRecord, Course, Bundle } from '../../../../types';
+import { Plus, Tag, UserPlus } from 'lucide-react';
+import type { LeadItem, LeadStatus, Course, Bundle } from '../../../../types';
 import { EMPTY_LEAD_DRAFT } from '../crmConstants';
-import { courseBadgeLabel, isRawCourse } from './leadCourseLabel';
 import {
   BRANCH_ENUM_LABELS,
   IL_LABEL,

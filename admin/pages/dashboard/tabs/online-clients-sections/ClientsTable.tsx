@@ -7,7 +7,7 @@ import {
   CalendarClock, ExternalLink, Home, Phone, Receipt, RefreshCw, Trash2, Wallet,
 } from 'lucide-react';
 import type {
-  Bundle, CommunicationRecord, Course, 
+  Bundle, Course, 
   StaffMember, SubscriberItem,
 } from '../../../../types';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';

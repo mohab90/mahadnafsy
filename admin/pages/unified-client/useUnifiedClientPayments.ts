@@ -8,7 +8,7 @@ import { createClientPaymentDraft } from '../../lib/clientActionDrafts';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import type {
   AuthUser, Bundle, Course, InstallmentPlan, LeadItem, PaymentHistoryEntry,
-  PaymentItemType, StaffMember, SubscriberItem,
+  StaffMember, SubscriberItem,
 } from '../../types';
 import { mapServerInstallmentPlan } from './installmentPlanMapper';
 import { bookingTierFields } from '../../lib/bookingIdentity';

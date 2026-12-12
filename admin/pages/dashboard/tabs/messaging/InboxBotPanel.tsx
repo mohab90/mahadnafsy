@@ -4,7 +4,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, BookOpen, Loader2, RotateCcw, Save, Send, UserRound } from 'lucide-react';
+import { Bot, BookOpen, Loader2, Save } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { BotTestConsole } from './bot/BotTestConsole';
 import { aiProviderLabel } from '../../../../lib/aiProviderLabel';

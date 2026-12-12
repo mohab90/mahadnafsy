@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Modal } from '../../../../shared/ui/Modal';
 import {
-  X, Loader2, Phone, PhoneOff, CalendarPlus, Check, Ban,
+  Loader2, Phone, PhoneOff, CalendarPlus, Check, Ban,
   GraduationCap, Building2, Briefcase, Mail, FileText,
 } from 'lucide-react';
 

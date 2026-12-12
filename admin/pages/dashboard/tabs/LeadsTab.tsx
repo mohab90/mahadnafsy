@@ -2,7 +2,6 @@ import { QuickLogContactPanel } from './leads/QuickLogContactPanel';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cairoMonthOnly } from '../../../../shared/cairoDate';
 import { useNavigate } from 'react-router-dom';
-import { AlarmClock, Phone } from 'lucide-react';
 import { SocialContactsPanel } from './client-db/SocialContactsPanel';
 import { useAccess } from '../../../hooks/useAccess';
 import { Suspense } from 'react';

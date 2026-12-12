@@ -1,6 +1,5 @@
 import { Suspense } from 'react';
 
-import { TabErrorBoundary } from '../../../shared/ui/TabErrorBoundary';
 import type { StaffPermission } from '../../types';
 import type { TabKey } from './navigation';
 import { AskAITab } from './lazyTabs';

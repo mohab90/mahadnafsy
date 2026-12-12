@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState } from 'react';
 import { cairoDateOnly, cairoWeekStart, cairoDaysAhead } from '../../../../shared/cairoDate';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -7,8 +7,7 @@ import {
 } from 'lucide-react';
 import { useSiteData } from '../../../context/SiteDataContext';
 import type {
-  DaqqiDayOfWeek, DaqqiRound, DaqqiTimeSlot,
-  PaymentHistoryEntry, PaymentItemType, CommunicationRecord,
+  DaqqiDayOfWeek, DaqqiRound, CommunicationRecord,
   SubscriberItem,
 } from '../../../types';
 import { DaqqiScheduleHeader } from './daqqi/DaqqiScheduleHeader';
@@ -16,7 +15,6 @@ import DokkiCertificateRequestsPanel from './DokkiCertificateRequestsPanel';
 import { DaqqiOverviewStrip } from './daqqi/DaqqiOverviewStrip';
 import { ClientContactDialog } from '../../unified-client/ClientContactLog';
 import { housingOutcome } from '../../../lib/daqqiHousing';
-import { daqqiRuleMessage } from '../../../context/site-data-hooks/useDaqqiRoundsState';
 import { DaqqiRoundEditorModal } from './daqqi/DaqqiRoundEditorModal';
 import { blankPaymentDraft, type PaymentDraft } from '../../../components/PaymentModal';
 import { createClientWithPayment } from '../../../lib/createClientWithPayment';
@@ -38,7 +36,6 @@ import {
 } from './daqqi/daqqiScheduleUtils';
 import { fetchClientsByIds, useClientsByIds } from '../useClientsByIds';
 import { useDokkiOverview } from './daqqi/useDokkiClients';
-import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 
 import { DaqqiNewRoundModal } from './daqqi/DaqqiNewRoundModal';

@@ -4,7 +4,7 @@ import { keepRatesOf } from '../lib/money';
 import { BUNDLES, COURSES, TESTIMONIALS, THERAPISTS } from '../constants';
 import type { CertificateChoice } from './site-data-hooks/useCatalogState';
 import { AuthUser, Bundle, ConsultationItem, ContactMessage, Course, Currency, DaqqiRound, DiscountRule, ExpenseItem, JoinUsApplication, NotificationBroadcast, Therapist, LeadItem, NewLeadDraft, StaffMember, SubscriberItem, CourseLectureItem, CourseChapterItem, OrderItem, TestimonialItem, CommunityPostItem, CommunityLibraryItem, CommunityVideoItem, CommunityEventItem, ActivityLogItem, AutomationWorkflow, AdminAiConfig, AiAgentConfig, MessagingChannelsConfig, InboxConversation, FacebookLeadAdsConfig, CourseQuiz, QuizAttempt, LiveStream, LeadStats } from '../types';
-import { mysqlCatalog, mysqlAdmin } from '../lib/mysqlapi';
+import { mysqlCatalog } from '../lib/mysqlapi';
 import { useAuth } from './AuthContext';
 import { StaticDataContext, CrmDataContext, FinanceDataContext } from './siteDataSlices';
 import { useDiscountsState } from './site-data-hooks/useDiscountsState';
@@ -43,7 +43,6 @@ import {
   defaultSubscribers,
   seedData,
 } from './siteDataSeed';
-import { hasPermission, type PermissionKey, type RoleKey } from '../constants/permissions';
 
 export interface SiteDataShape {
   courses: Course[];

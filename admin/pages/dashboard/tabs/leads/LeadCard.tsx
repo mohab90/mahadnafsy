@@ -11,7 +11,7 @@
 
 import React, { useState } from 'react';
 import { Clock, ExternalLink, MoreHorizontal, NotebookPen, Phone, UserRound, Wallet } from 'lucide-react';
-import { cairoDateOnly, cairoDay } from '../../../../../shared/cairoDate';
+import { cairoDateOnly } from '../../../../../shared/cairoDate';
 import type { LeadItem, LeadStatus, Course, Bundle } from '../../../../types';
 import { toDialable } from '../../../../../shared/links/whatsappLink';
 import WhatsAppLink from './WhatsAppLink';

@@ -1,7 +1,7 @@
 import { itemTitle } from '../../lib/itemTitle';
 import React, { useState } from 'react';
 import { Modal } from '../../../shared/ui/Modal';
-import { BookOpen, Plus, X } from 'lucide-react';
+import { BookOpen, Plus } from 'lucide-react';
 
 import type { Course, SubscriberItem } from '../../types';
 import { normalizeAccess } from './constants';

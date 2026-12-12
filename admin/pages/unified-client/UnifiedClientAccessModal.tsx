@@ -3,7 +3,7 @@ import React from 'react';
 import { BookOpen, Shield } from 'lucide-react';
 import { Modal } from '../../../shared/ui/Modal';
 
-import type { Course, CourseAccessSetting, SubscriberItem } from '../../types';
+import type { Course, SubscriberItem } from '../../types';
 import { normalizeAccess } from './constants';
 import { coursePaymentState } from './coursePaymentState';
 

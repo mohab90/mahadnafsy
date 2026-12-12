@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Activity, AlarmClock, Banknote, BarChart3, Bell, BookOpen, CalendarDays,
+  Activity, AlarmClock, Banknote, BarChart3, BookOpen, CalendarDays,
   CalendarCheck, ChevronDown, CreditCard, FileText, FolderKanban, GraduationCap, Headphones, Image, ListOrdered,
   LogOut, Menu, Monitor, RotateCcw, Shield, Star, Tag, TrendingUp,
   UserCheck, UserCog, UserPlus, UserSearch, Users, Video, Wallet, MessageSquareText, MessageCircle, Inbox,

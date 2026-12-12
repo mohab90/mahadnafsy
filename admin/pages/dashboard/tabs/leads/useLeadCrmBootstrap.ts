@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useSiteData } from '../../../../context/SiteDataContext';
-import type { StaffMember } from '../../../../types';
 import {
   DEFAULT_CRM_SETTINGS,
   type CrmPipelineStage,

@@ -8,9 +8,8 @@ import { useSiteData, useEnsureSiteLists } from '../../../context/SiteDataContex
 import { fxRates } from '../../../lib/money';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useAnalyticsSummary, type Money } from '../hooks/useAnalyticsSummary';
-import { namedSourceCounts } from '../../../../shared/leadSourceLabel';
 import { toCsv, downloadCsvText, type CsvValue } from '../../../../shared/csv';
-import { CAIRO_TIME_ZONE, cairoDateOnly, cairoDaysAgo, cairoDay } from '../../../../shared/cairoDate';
+import { cairoDay } from '../../../../shared/cairoDate';
 import { branchNameAr } from '../../../constants/branches';
 import { TIME_LABEL, exportBounds, inRangeOf, leadFigures, monthLabel, rangeDays, revenueFigures, type TimeRange } from './analytics/analyticsFigures';
 
