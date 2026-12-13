@@ -279,9 +279,12 @@ export async function handleSubPaymentFn(draft: PaymentDraft, deps: HandleSubPay
   try {
     const results: Array<{ status: string; approvalRequired?: boolean; housed?: string }> = [];
     for (const entry of newEntries) {
+      // Where the money was taken: the branch the dialog shows (the client's own unless the desk changed it). Without it the
+      // server files every payment under the client's branch, whatever the desk chose (as the client's page did before QA item 7).
+      const placed = draft.branch ? { ...entry, branch: draft.branch } : entry;
       results.push(await recordSubscriberPayment(
         freshSub.id,
-        entry as unknown as Record<string, unknown>,
+        placed as unknown as Record<string, unknown>,
       ));
     }
     await reloadSubscribers();
