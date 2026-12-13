@@ -69,3 +69,14 @@ test('bundle selections expand then grant every tenant course through the same s
 });
 
 
+
+test('a card instalment never lowers a client who already has the course in full', async () => {
+  const db = grantDb({ id: 'enr-1', status: 'active', access_type: 'full', lecture_limit: null });
+  const result = await grantCourseEntitlement({
+    tenantId: 'tenant-a', subscriberId: 'sub-1', courseId: 'course-1',
+    accessType: 'limited', lectureLimit: 2, source: 'paymob_order', actor: 'paymob',
+  }, db);
+  assert.equal(result.changed, false);
+  const write = db.calls.find(call => /UPDATE enrollments|INSERT INTO enrollments/.test(call.sql));
+  assert.ok(!write || !write.params.includes('limited'), 'the enrollment must stay full');
+});

@@ -13,6 +13,10 @@ const nameCompletedTracks = (...args) => require('./trackNaming').nameCompletedT
 const PAYMENT_DRIVEN_SOURCES = new Set([
   'manual_payment', 'payment_proof', 'manual_order_payment',
   'payment_status_review', 'paymob',
+  // A card payment finished by lib/paymobFinalise.js grants under this name.
+  // Without it a card instalment on a course the client already had in full
+  // lowered them to limited, the very thing this set exists to stop.
+  'paymob_order',
 ]);
 function accessPolicy(accessType, lectureLimit) {
   const mode = String(accessType || 'full').toLowerCase() === 'limited' ? 'limited' : 'full';
