@@ -335,6 +335,15 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
   const normEmail = (email || '').toLowerCase().trim();
   if (!normEmail || !normEmail.includes('@')) return res.status(400).json({ error: 'valid email required' });
   if (courses !== undefined && !Array.isArray(courses)) return res.status(400).json({ error: 'courses must be an array' });
+  // The owner, 13 Dec 2026: «مينفعش يفتح كورسات بدون دفع دا كان زمان متاح عشان كنا بننقل العملاء من السيستم القديم الي الجديد - اقفله علي كل الناس الا الادمن».
+  // Courses with no first payment are the old move from the previous system: only the owner or an administrator opens them now.
+  const grantsCourses = Array.isArray(courses) && courses.some(c => String(c?.courseId || '').trim());
+  if (grantsCourses && !(firstPayment && Number(firstPayment.amount) > 0) && !holdsOwnerPowers(req)) {
+    return res.status(403).json({
+      error: 'فتح كورس من غير دفعة للأدمن بس — سجّل الدفعة الأولى مع الكورس.',
+      code: 'COURSES_NEED_PAYMENT',
+    });
+  }
   if (firstPayment && Number(firstPayment.amount) > 0) {
     // No money against a client who cannot be reached (lib/phoneNumber isRealPhone).
     if (!isRealPhone(phone)) {
