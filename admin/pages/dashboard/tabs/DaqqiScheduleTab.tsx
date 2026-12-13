@@ -735,6 +735,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
             subject={{
               id: daqqiPayModal.subscriberId,
               name: paySubject?.name || daqqiPayModal.subscriberName,
+              nameEn: paySubject?.nameEn,
               phone: paySubject?.phone,
               email: paySubject?.email,
               branch: paySubject?.branch,

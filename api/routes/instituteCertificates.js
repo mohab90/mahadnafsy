@@ -5,7 +5,8 @@
 // The desk that works the certificates: manage_certificates.
 
 const express = require('express');
-const { REQUEST_NAME_EN_SOURCE_SQL, REQUEST_NAME_EN_SQL, effectiveCertificate, isEnglish, missingForCertificate } = require('../lib/certificateEnglish');
+const { REQUEST_NAME_EN_SOURCE_SQL, REQUEST_NAME_EN_SQL, certificateCourse, effectiveCertificate, isEnglish, missingForCertificate } = require('../lib/certificateEnglish');
+const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { fillAutoEnglishNames, fillAutoEnglishNamesSoon, nameSource } = require('../lib/englishNameAuto');
 const { completeCourse } = require('../lib/courseCompletion');
 const { formLayout } = require('../lib/certificateHtml');
@@ -336,9 +337,14 @@ router.post('/api/admin/institute-certificates/sync', ...desk, async (req, res) 
   } catch (e) { logger.error('[institute-certificates/sync]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// «زر تعديل للاسم او المدة او اي حاجه تخص الشهادة»: a change to THIS certificate only —
-// the client's file and the course are not touched. An empty field goes back to «as the
-// sources say». The name and the course stay English only, the duration too.
+// «زر تعديل للاسم او المدة او اي حاجه تخص الشهادة»: a change to THIS certificate. An empty
+// field goes back to «as the sources say». The name and the course stay English only, the
+// duration too.
+// A name or a course name typed here where the client's file, or the course, has none yet is
+// theirs too (QA items 10 and 62): kept on this certificate only, every other certificate,
+// request and payment screen of the client, and every other student of the course, asked for
+// it again. A name the system guessed counts as none. Where the file or the course already has
+// one, the change stays this certificate's.
 router.put('/api/admin/institute-certificates/:id/edit', ...desk, async (req, res) => {
   const field = (key, max) => {
     const text = String(req.body?.[key] ?? '').replace(/\s+/g, ' ').trim();
@@ -354,11 +360,28 @@ router.put('/api/admin/institute-certificates/:id/edit', ...desk, async (req, re
   try {
     await conn.beginTransaction();
     const [[row]] = await conn.query(
-      'SELECT id, subscriber_id FROM course_completions WHERE id = ? AND tenant_id = ? AND status = \'active\' LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
+      'SELECT id, subscriber_id, course_id FROM course_completions WHERE id = ? AND tenant_id = ? AND status = \'active\' LIMIT 1 FOR UPDATE', [req.params.id, req.tenantId]);
     if (!row) { await conn.rollback(); return res.status(404).json({ error: 'الشهادة مش موجودة' }); }
+    const [[client]] = await conn.query('SELECT name_en, name_en_source FROM subscribers WHERE id = ? AND tenant_id = ? LIMIT 1', [row.subscriber_id, req.tenantId]);
+    // A name the system made from the Arabic (lib/englishNameAuto.js) is no one's: the one the desk types replaces it.
+    const nameForClient = edit.cert_name_en && (!isEnglish(client?.name_en) || client?.name_en_source === 'auto');
+    let courseForAll = false;
+    if (edit.cert_course_en) {
+      for (const table of ['courses', 'bundles']) {
+        const [[item]] = await conn.query(`SELECT id, title, title_en FROM ${table} WHERE id = ? AND tenant_id = ? LIMIT 1`, [row.course_id, req.tenantId]);
+        if (!item) continue;
+        if (!certificateCourse(item)) {
+          await conn.query(`UPDATE ${table} SET title_en = ? WHERE id = ? AND tenant_id = ?`, [edit.cert_course_en, item.id, req.tenantId]);
+          courseForAll = true;
+        }
+        break;
+      }
+    }
     await conn.query(
       'UPDATE course_completions SET cert_name_en=?, cert_course_en=?, cert_duration=?, cert_trainer=? WHERE id=? AND tenant_id=?',
-      [edit.cert_name_en, edit.cert_course_en, edit.cert_duration, edit.cert_trainer, row.id, req.tenantId]);
+      [edit.cert_name_en, courseForAll ? null : edit.cert_course_en, edit.cert_duration, edit.cert_trainer, row.id, req.tenantId]);
+    // The client's file, their certificate requests and this certificate then read the one name (lib/clientEnglishName.js).
+    if (nameForClient) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId: row.subscriber_id, nameEn: edit.cert_name_en });
     await logClientEvent(conn, {
       tenantId: req.tenantId, subscriberId: row.subscriber_id, action: 'institute_certificate', actor: signerName(req),
       label: 'اتعدّلت بيانات شهادة المعهد قبل الطباعة',

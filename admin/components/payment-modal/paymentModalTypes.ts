@@ -5,6 +5,8 @@ import type { PaymentDraft } from './paymentDraft';
 export interface SubjectInfo {
   id: string;
   name: string;
+  /** The client's English name on file (subscribers.name_en): offered in the dialog so a certificate does not ask for it again. */
+  nameEn?: string | null;
   phone?: string;
   phone2?: string;
   /** A course placed in another branch than the client's: a payment for it is that branch's (lib/coursePlacement.ts). */

@@ -26,7 +26,7 @@ import { arabicNameProblem, englishNameProblem, nationalIdIsEgyptian, nationalId
 import { cairoDateOnly } from '../../../shared/cairoDate';
 import { certificateDetailsProblem as certificateDetailsIssue, hasExtraCertificate } from './certificateDetails';
 import { priceIn, useExtraItemsCatalog } from '../../lib/extraItemsCatalog';
-import type { ExtraPayItem, PaymentDraft } from './paymentDraft';
+import { namesOnFile, type ExtraPayItem, type PaymentDraft } from './paymentDraft';
 import { type PrintData } from './PrintReceiptModal';
 import { clientHoldings } from './clientHoldings';
 import type { PaymentModalProps } from './paymentModalTypes';
@@ -101,10 +101,10 @@ export function usePaymentModalModel({
 
   // The real name is often already on file: a client booked before, or a lead
   // that typed it. Offered, not assumed — the desk still confirms it.
+  // The English name too (QA item 9): the dialog filled the Arabic one only, and asked for the English one for every new certificate of a client whose file has it.
   useEffect(() => {
-    if (d.nameAr) return;
-    const known = mode === 'new' ? d.name : subject.name;
-    if (known && !arabicNameProblem(known)) setDraft({ ...d, nameAr: known.trim() });
+    const offered = namesOnFile(d, { mode, name: subject.name, nameEn: subject.nameEn });
+    if (Object.keys(offered).length) setDraft({ ...d, ...offered });
     // Once per client opened: on the draft it would refill a name the desk has just cleared.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subject.id]);
