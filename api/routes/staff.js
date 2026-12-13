@@ -582,6 +582,31 @@ router.delete('/api/admin/staff/:id', requireAuth, requireSuperAdmin, async (req
     );
     if (!result.affectedRows) return res.status(404).json({ error: 'الموظف غير موجود', code: 'STAFF_NOT_FOUND' });
 
+    // The same closing as the end of offboarding (routes/hr/offboarding.js): a deleted therapist stayed on the site and open for consultations, and their
+    // sign-in kept its sessions. The sign-in stays open only for a person who is also a client with a course of their own (one login serves both).
+    const email = String(target.email || '').toLowerCase().trim();
+    if (email) {
+      const [[client]] = await pool.query(
+        `SELECT s.id FROM subscribers s JOIN enrollments en ON en.subscriber_id=s.id AND en.tenant_id=s.tenant_id AND en.status='active'
+          WHERE s.tenant_id=? AND s.deleted_at IS NULL AND LOWER(TRIM(s.email))=? LIMIT 1`,
+        [req.tenantId, email]
+      );
+      await pool.query(
+        `UPDATE users
+            SET is_active=IF(?,1,0),session_version=session_version+1,
+                active_session_id=NULL,active_session_ip_hash=NULL,
+                active_session_started_at=NULL,active_session_last_seen_at=NULL
+          WHERE tenant_id=? AND LOWER(TRIM(email))=?`,
+        [client ? 1 : 0, req.tenantId, email]
+      );
+    }
+    await pool.query(
+      `UPDATE therapists
+          SET is_active=0,is_consultation_enabled=0,featured=0,show_on_home=0,show_on_about=0
+        WHERE tenant_id=? AND staff_id=?`,
+      [req.tenantId, target.id]
+    );
+
     await writeAuditEvent({
       action: 'staff.deleted', entityType: 'staff', entityId: target.id,
       tenantId: req.tenantId, actorEmail: req.user?.email || null,
@@ -627,6 +652,13 @@ router.put('/api/admin/staff/:id/restore', requireAuth, requireSuperAdmin, async
       'UPDATE staff SET deleted_at=NULL, is_active=1 WHERE id=? AND tenant_id=?',
       [req.params.id, req.tenantId]
     );
+    // Delete closed the sign-in; bringing the employee back opens it again. The therapist page stays hidden until someone shows it on purpose.
+    if (String(target.email || '').trim()) {
+      await pool.query(
+        'UPDATE users SET is_active=1 WHERE tenant_id=? AND LOWER(TRIM(email))=?',
+        [req.tenantId, String(target.email).toLowerCase().trim()]
+      );
+    }
     await writeAuditEvent({
       action: 'staff.restored', entityType: 'staff', entityId: target.id,
       tenantId: req.tenantId, actorEmail: req.user?.email || null,
