@@ -33,7 +33,8 @@ test('ensureSubscriberForOrder: returns the existing subscriber untouched when o
 test('ensureSubscriberForOrder: creates a new subscriber (the LMS-01 fix) when none exists, linking a matching lead', async () => {
   const conn = mockConn([
     { match: 'FROM subscribers', rows: [] }, // no existing subscriber
-    { match: 'FROM leads', rows: [{ id: 'lead-1', branch: 'TAGAMOA', branch_id: 'b2', assigned_sales_id: 's1', assigned_sales_name: 'Sales Rep' }] },
+    { match: 'FROM leads', rows: [{ id: 'lead-1', branch: 'DAQQI', branch_id: 'b2', assigned_sales_id: 's1', assigned_sales_name: 'Sales Rep' }] },
+    { match: 'FROM branches', rows: [] },
     { match: 'client_code_counter SET', rows: [] },
     { match: 'FROM client_code_counter', rows: [{ next_value: 101 }] },
     { match: 'INSERT INTO subscribers', rows: [] },
@@ -41,7 +42,7 @@ test('ensureSubscriberForOrder: creates a new subscriber (the LMS-01 fix) when n
   const sub = await ensureSubscriberForOrder(conn, { tenantId: 't1', email: 'new@x.com', name: 'New Customer', phone: '0100' });
   assert.ok(sub.id, 'must return a real subscriber id, not skip silently');
   assert.equal(sub.lead_id, 'lead-1', 'must link the matching lead');
-  assert.equal(sub.branch, 'TAGAMOA', 'must inherit the lead branch, not just the fallback');
+  assert.equal(sub.branch, 'DAQQI', 'must inherit the lead branch, not just the fallback');
 
   const insertCall = conn.calls.find(c => c.sql.includes('INSERT INTO subscribers'));
   assert.ok(insertCall, 'must actually write a subscribers row — this is the exact step LMS-01 was skipping');
@@ -52,6 +53,23 @@ test('ensureSubscriberForOrder: creates a new subscriber (the LMS-01 fix) when n
   assert.equal(insertCall.params[6], '100', 'the phone is stored in its identity form');
   assert.equal(insertCall.params[13], null, 'no review note when the phone is free');
   assert.equal(insertCall.params[14], 't1', 'new subscriber must carry the correct tenant_id');
+});
+
+test('ensureSubscriberForOrder: a lead on a stopped branch is made a client on the fallback, and keeps its code', async () => {
+  // «التجمع واقف … ممنوع تبعتله عملاء» (26 Nov 2026): a lead may keep Tagamoa, a client may not be made there.
+  const conn = mockConn([
+    { match: 'client_code=?', rows: [] },
+    { match: 'FROM subscribers', rows: [] },
+    { match: 'FROM leads', rows: [{ id: 'lead-2', client_code: 'C555', branch: 'TAGAMOA', branch_id: 'b-tg' }] },
+    { match: 'FROM branches', rows: [] },
+    { match: 'INSERT INTO subscribers', rows: [] },
+  ]);
+  const sub = await ensureSubscriberForOrder(conn, { tenantId: 't1', email: 'tg@x.com', fallbackBranch: 'ONLINE_EGYPT', fallbackBranchId: 'b-on' });
+  assert.equal(sub.branch, 'ONLINE_EGYPT');
+  assert.equal(sub.branch_id, 'b-on');
+  const insertCall = conn.calls.find(c => c.sql.includes('INSERT INTO subscribers'));
+  assert.equal(insertCall.params[2], 'C555', 'one person, one code: the lead\'s code goes on with them');
+  assert.ok(!conn.calls.some(c => c.sql.includes('client_code_counter')), 'no new code was issued');
 });
 
 test('ensureSubscriberForOrder: falls back to the given branch when no lead matches', async () => {
