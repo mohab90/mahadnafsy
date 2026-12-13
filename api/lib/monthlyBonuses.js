@@ -56,7 +56,7 @@ async function bookingsInRanges(db, tenantId, ranges) {
         AND (course_id IS NOT NULL OR bundle_id IS NOT NULL) AND (date >= ? AND date < ?${include.length ? ' OR id IN (?)' : ''})`,
     [tenantId, earliest.start, latest.end, ...(include.length ? [include] : [])]);
   if (!clients.length) return ranges.map(() => []);
-  const [rows] = await db.query(
+  const [itemRows] = await db.query(
     `SELECT p.id, p.subscriber_id, p.course_id, p.bundle_id, p.staff_id, p.currency, p.fx_rate_to_egp, p.amount_egp, p.amount, p.date,
             s.assigned_sales_id, s.assigned_cs_id, s.name AS client_name, s.client_code,
             COALESCE(b.title, c.title) AS item_title, COALESCE(b.booking_bonuses_json, c.booking_bonuses_json) AS bonuses_json
@@ -64,9 +64,12 @@ async function bookingsInRanges(db, tenantId, ranges) {
        JOIN subscribers s ON s.id=p.subscriber_id AND s.tenant_id=p.tenant_id
        LEFT JOIN courses c ON c.id=p.course_id AND c.tenant_id=p.tenant_id
        LEFT JOIN bundles b ON b.id=p.bundle_id AND b.tenant_id=p.tenant_id
-      WHERE p.tenant_id=? AND p.status='paid' AND p.deleted_at IS NULL AND p.payment_type IN ('COURSE','BUNDLE') AND p.amount > 0 AND p.subscriber_id IN (?)
+      WHERE p.tenant_id=? AND p.status='paid' AND p.deleted_at IS NULL AND p.payment_type IN ('COURSE','BUNDLE') AND p.amount <> 0 AND p.subscriber_id IN (?)
         AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL)
       ORDER BY p.date, p.created_at, p.id`, [tenantId, clients.map(row => row.subscriber_id)]);
+  // A refund is a row of its own, negative (lib/refunds.js). Read in the same query, it says whether a booking was handed back.
+  const rows = itemRows.filter(row => Number(row.amount) > 0);
+  const refunds = itemRows.filter(row => Number(row.amount) < 0);
   const first = new Map();
   for (const row of rows) {
     const key = `${row.subscriber_id}|${row.bundle_id ? `bundle:${row.bundle_id}` : row.course_id}`;
@@ -84,13 +87,27 @@ async function bookingsInRanges(db, tenantId, ranges) {
   const itemKeyOf = row => (row.bundle_id ? `bundle:${row.bundle_id}` : row.course_id);
   const isNewBooking = row => cairoDayOf(new Date(row.date)) <= firstDay.get(row.subscriber_id)
     && ![...(priorItems.get(row.subscriber_id) || [])].some(item => item !== itemKeyOf(row));
+  // A booking the client was paid back in full is no booking (QA item 36: 9,000 paid on the 3rd and refunded on the 5th was counted). What decides is what
+  // is left on the item by the end of the range, so a refund after a month has ended leaves that month as it was.
+  const currencyOf = row => String(row.currency || 'EGP').toUpperCase();
+  const refundedItems = new Set(refunds.map(row => `${row.subscriber_id}|${itemKeyOf(row)}`));
+  const moneyOfItem = new Map();
+  for (const row of itemRows) {
+    const key = `${row.subscriber_id}|${itemKeyOf(row)}`;
+    if (!refundedItems.has(key)) continue;
+    if (!moneyOfItem.has(key)) moneyOfItem.set(key, []);
+    moneyOfItem.get(key).push(row);
+  }
+  const leftOnItem = (booking, until) => (moneyOfItem.get(`${booking.subscriber_id}|${itemKeyOf(booking)}`) || [])
+    .filter(row => currencyOf(row) === currencyOf(booking) && new Date(row.date).getTime() < until)
+    .reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const handedBack = (booking, at, window) => refundedItems.has(`${booking.subscriber_id}|${itemKeyOf(booking)}`) && leftOnItem(booking, Math.max(window.to, at.getTime() + 1)) <= 0.5;
   const wanted = [];
   for (const row of first.values()) {
     const at = new Date(row.date);
-    const hit = windows.map(window => (at >= window.from && at < window.to) || window.include.has(row.id));
+    const hit = windows.map(window => ((at >= window.from && at < window.to) || window.include.has(row.id)) && !handedBack(row, at, window));
     if (hit.some(Boolean)) wanted.push({ row, at, hit });
   }
-  const currencyOf = row => String(row.currency || 'EGP').toUpperCase();
   // What the client paid on the item, in the booking's currency, on the booking's own day: the whole price is a booking paid in full (lib/bonusPlan.js bookingWeight).
   const paidOnDay = new Map();
   for (const row of rows) {
