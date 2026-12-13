@@ -85,7 +85,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
   const {
     leadStats, staffMembers, courses, bundles, updateLead, addLead,
     reloadLeads, reloadSubscribers, deleteLead, addSubscriber, updateSubscriber,
-    authUser, isAdmin, recordSubscriberPayment, bulkRedistributeLeads,
+    authUser, isAdmin, recordSubscriberPayment, recordSubscriberReceipt, bulkRedistributeLeads,
     currentStaff: contextStaff,
   } = useSiteData();
   const instituteBranches = useBranches();
@@ -379,7 +379,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
   } = useLeadActions({
     notify, updateLead, addLead, reloadLeads, reloadSubscribers,
     bulkRedistributeLeads,
-    recordSubscriberPayment, fetchSalesData, setActiveDashboardTab,
+    recordSubscriberPayment, recordSubscriberReceipt, fetchSalesData, setActiveDashboardTab,
     salesReps, fetchVisibleLeads: serverTable.exportAll, bundles,
     courses, branchLabelMap, currentStaff, isAdmin, isSalesOnly: Boolean(isSalesOnly),
     statusDebounceRef, leadPayRow, setLeadPayRow, setLeadPayDraft,

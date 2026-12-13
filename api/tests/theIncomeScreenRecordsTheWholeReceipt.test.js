@@ -42,11 +42,15 @@ const draft = {
   ],
 };
 
-test('both screens build their payments with the shared builder and record every row', () => {
-  for (const file of ['admin/pages/dashboard/tabs/financial/useIncomeForm.ts', 'admin/pages/dashboard/tabs/RegistrationsTab.tsx']) {
+test('both screens build their payments with the shared builder and record every row in one receipt', () => {
+  // 13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه» — every row goes in one save, kept whole or not at all.
+  for (const [file, save] of [
+    ['admin/pages/dashboard/tabs/financial/useIncomeForm.ts', /recordSubscriberReceipt\(sub\.id, entries\)/],
+    ['admin/pages/dashboard/tabs/RegistrationsTab.tsx', /mysqlAdmin\.saveReceipt\(\{ subscriber_id: subscriberId \}, entries/],
+  ]) {
     const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
     assert.match(source, /clientPaymentEntries\(/, file);
-    assert.match(source, /for \(const \[index, extra\] of extras\.entries\(\)\)/, `${file} records the added rows`);
+    assert.match(source, save, `${file} records the added rows with the main payment`);
   }
 });
 

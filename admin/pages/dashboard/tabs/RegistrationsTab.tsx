@@ -96,19 +96,11 @@ const RegistrationsTab: React.FC<Props> = ({ notify }) => {
     try {
       const branch = paid.branch || 'ONLINE_EGYPT';
       const { subscriberId } = await mysqlAdmin.convertRegistrationToOnline(bookingRow.id, branch);
-      // The whole receipt: the main payment, then one per added row (lib/clientPaymentEntries.ts, QA item 6).
-      const [main, ...extras] = clientPaymentEntries(paid, { courses, bundles, branch });
-      await mysqlAdmin.saveSubscriberPayment(subscriberId, main as unknown as Record<string, unknown>);
-      for (const [index, extra] of extras.entries()) {
-        try {
-          await mysqlAdmin.saveSubscriberPayment(subscriberId, extra as unknown as Record<string, unknown>);
-        } catch (error) {
-          // The client and the booking are made; saving the whole receipt again would be refused as a duplicate.
-          setRows(prev => prev.filter(r => r.id !== bookingRow.id));
-          const reason = arabicReason(error, 'تعذّر تسجيل البند');
-          throw new Error(`اتسجل ${index + 1} من ${extras.length + 1} بنود، والباقي ماتسجلش: ${reason} — متدوسش حفظ تاني، سجّل الباقي من صفحة العميل.`);
-        }
-      }
+      // The whole receipt — the main payment and one per added row (lib/clientPaymentEntries.ts, QA item 6) — saved whole or not at all
+      // (13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه»): one refused, none is saved, and the server says which.
+      // A refused receipt is as a refused payment was: nothing of it saved, the dialog stays open with the reason.
+      const entries = clientPaymentEntries(paid, { courses, bundles, branch });
+      await mysqlAdmin.saveReceipt({ subscriber_id: subscriberId }, entries as unknown as Record<string, unknown>[]);
       notify('success', branch === 'DAQQI'
         ? 'تم التحويل لعميل دقي وتسجيل الحجز — اختاره دلوقتي من حضور الروند في جدول الدقي'
         : 'تم التحويل لعميل أونلاين وتسجيل الحجز');

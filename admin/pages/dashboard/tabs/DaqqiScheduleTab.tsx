@@ -72,7 +72,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
   const navigate = useNavigate();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const {
-    courses, bundles, therapists, staffMembers, recordSubscriberPayment, reloadSubscribers,
+    courses, bundles, therapists, staffMembers, recordSubscriberPayment, recordSubscriberReceipt, reloadSubscribers,
     daqqiRounds: ctxRounds, addDaqqiRound: ctxAddDaqqiRound, updateDaqqiRound: ctxUpdateDaqqiRound,
     deleteDaqqiRound, transferDaqqiAttendee, bookDaqqiAttendee, bulkSetDaqqiRounds, isAdmin, currentStaff,
   } = useSiteData();
@@ -288,25 +288,13 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     if (!amount || amount <= 0) return;
     const entries = buildDaqqiPaymentEntries(daqqiPayDraft, amount, physicalBranch.key, { courses, bundles });
     // The server decides what is confirmed as it is typed: only cash into the Dokki box (14 Nov 2026). The message follows its answer, not the account's role.
-    let waitingForReview = false;
-    let recorded = 0;
-    try {
-      for (const entry of entries) {
-        const saved = await recordSubscriberPayment(
-          daqqiPayModal.subscriberId,
-          entry as unknown as Record<string, unknown>,
-        );
-        recorded += 1;
-        if (saved?.approvalRequired) waitingForReview = true;
-      }
-    } catch (error) {
-      // Thrown, so the dialog stays open with the reason and shows no receipt (QA item 1: the error was told and swallowed, and the receipt followed it).
-      const reason = error instanceof Error ? error.message : 'تعذر تسجيل الدفعة.';
-      if (!recorded) throw new Error(reason);
-      // Some lines went before one was refused: they are recorded, so saving again would record them twice.
-      await refreshRounds();
-      throw new Error(`اتسجل ${recorded} من ${entries.length} بنود، والباقي ماتسجلش: ${reason} — متدوسش حفظ تاني، سجّل الباقي لوحده.`);
-    }
+    // The lines are one receipt, saved whole or not at all (13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه»). A refusal is
+    // thrown, so the dialog stays open with the reason and shows no receipt (QA item 1), and nothing of it was recorded.
+    const lines = entries as unknown as Record<string, unknown>[];
+    const saved = lines.length > 1
+      ? await recordSubscriberReceipt(daqqiPayModal.subscriberId, lines)
+      : [await recordSubscriberPayment(daqqiPayModal.subscriberId, lines[0])];
+    const waitingForReview = saved.some(line => Boolean(line?.approvalRequired));
     // The roster's paid, pending and prior money are worked out on the server from the
     // payments themselves, so the rounds are read back — which also shows a payment
     // waiting for approval as such. This added the amount in the browser and saved the

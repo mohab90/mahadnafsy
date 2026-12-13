@@ -22,7 +22,7 @@ export function useIncomeForm(branchFilter: string | undefined, recordSubscriber
 
   // The accounts record the income without reading the clients' files: the id, the code and the name (clientPicker.ts). What the client holds and owes is the dialog's
   // own question (lib/clientMoney.ts).
-  const { isAdmin, authUser, courses, bundles } = useSiteData();
+  const { isAdmin, authUser, courses, bundles, recordSubscriberReceipt } = useSiteData();
   const readsClients = isAdmin || authUser?.permissions === '*'
     || (Array.isArray(authUser?.permissions) && ['view_subscribers', 'manage_daqqi'].some(key => (authUser.permissions as string[]).includes(key)));
 
@@ -52,20 +52,13 @@ export function useIncomeForm(branchFilter: string | undefined, recordSubscriber
   const handleAddIncome = async (draft: PaymentDraft) => {
     const sub = incomeClient;
     if (!sub) throw new Error('اختر العميل أولاً');
-    const [main, ...extras] = clientPaymentEntries(draft, { courses, bundles, idPrefix: 'inc' });
-    const result = await recordSubscriberPayment(sub.id, main as unknown as Record<string, unknown>);
-    // Each added row is a payment of its own; a refusal is told with how many went through, so the desk does not
-    // save the whole receipt again (the main payment is already recorded).
-    let pending = Boolean(result.approvalRequired);
-    for (const [index, extra] of extras.entries()) {
-      try {
-        const extraResult = await recordSubscriberPayment(sub.id, extra as unknown as Record<string, unknown>);
-        pending = pending || Boolean(extraResult.approvalRequired);
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        throw new Error(`اتسجل ${index + 1} من ${extras.length + 1} بنود، والباقي ماتسجلش: ${reason} — متدوسش حفظ تاني، سجّل الباقي لوحده.`);
-      }
-    }
+    const entries = clientPaymentEntries(draft, { courses, bundles, idPrefix: 'inc' }) as unknown as Record<string, unknown>[];
+    // The whole receipt is saved at once or not at all (13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه»): a refused item
+    // saves nothing, and the server's message names the item to fix before saving again.
+    const results = entries.length > 1
+      ? await recordSubscriberReceipt(sub.id, entries)
+      : [await recordSubscriberPayment(sub.id, entries[0])];
+    const pending = results.some(result => Boolean(result.approvalRequired));
     notify(
       pending ? 'info' : 'success',
       pending

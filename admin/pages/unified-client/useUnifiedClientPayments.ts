@@ -37,6 +37,11 @@ interface Params {
     subscriberId: string,
     payment: Record<string, unknown>,
   ) => Promise<unknown>;
+  /** Several items saved whole or not at all. */
+  recordSubscriberReceipt: (
+    subscriberId: string,
+    payments: Record<string, unknown>[],
+  ) => Promise<unknown>;
   reloadLeads: (opts?: { only?: string[] }) => Promise<unknown>;
   reloadSubscribers: () => Promise<unknown>;
 }
@@ -62,7 +67,7 @@ function persistenceError(field: string, error: unknown) {
 export function useUnifiedClientPayments(params: Params) {
   const {
     lead, subscriber, subscribers, currentStaff, courses, bundles,
-    canSeePlans, isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
+    canSeePlans, isSaving, setIsSaving, addSubscriber, recordSubscriberPayment, recordSubscriberReceipt,
     reloadLeads,
   } = params;
   const settlementCurrency = currencyForBranch(subscriber?.branch || lead?.branch);
@@ -298,17 +303,13 @@ export function useUnifiedClientPayments(params: Params) {
         courses, bundles, staff: currentStaff,
         noteParts: [draft.note, draft.transactionId ? `رقم العملية: ${draft.transactionId}` : undefined].filter(Boolean) as string[],
       }).map(extra => ({ ...extra, ...(draft.branch ? { branch: draft.branch } : {}) }));
-      await recordSubscriberPayment(subscriber.id, { ...entry, ...tierFields } as unknown as Record<string, unknown>);
-      // The client's page used to record the main payment alone and drop every added row, silently.
-      for (const [position, extra] of extras.entries()) {
-        try {
-          await recordSubscriberPayment(subscriber.id, extra as unknown as Record<string, unknown>);
-        } catch (extraError) {
-          const left = extras.length - position;
-          // The main payment is already in. The failure is thrown to the dialog, which shows it and prints no receipt; closing the dialog
-          // here returned as if all went well, and the dialog printed a receipt for rows that were never recorded (QA item 7).
-          throw new Error(`تم تسجيل الدفعة الأساسية، لكن فشل تسجيل ${left > 1 ? `${left} إضافات` : 'الإضافة'} (${extra.amount} ${extra.currency}): ${arabicReason(extraError)} — متدوسش حفظ تاني، سجّلها لوحدها من «حجز أو دفع جديد» ولا تكرر الدفعة الأساسية.`);
-        }
+      const main = { ...entry, ...tierFields } as unknown as Record<string, unknown>;
+      // The main payment and its added rows are one receipt, saved whole or not at all (13 Dec 2026, the owner: «خلي كل الإيصال
+      // مع بعضه»). A refusal is thrown to the dialog, which shows it and prints no receipt, with nothing recorded (QA item 7).
+      if (extras.length) {
+        await recordSubscriberReceipt(subscriber.id, [main, ...extras as unknown as Record<string, unknown>[]]);
+      } else {
+        await recordSubscriberPayment(subscriber.id, main);
       }
       setShowSubPayForm(false);
       setPayModalDraft(createClientPaymentDraft({

@@ -95,6 +95,8 @@ async function leadMissing(tenantId, leadId) {
 const reviewedByManager = req => !req.isSuperAdmin && isCollectionJob(req.staffRecord?.role);
 
 const TRANSIENT_TX_ERRORS = new Set(['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT']);
+/** The lock one client's payments are written under, one at a time (a single payment, or a whole receipt). */
+const paymentLockOf = (tenantId, key) => `payment:${createHash('sha256').update(`${tenantId}\0${key}`).digest('hex').slice(0, 48)}`;
 const transactionBackoff = attempt => new Promise(resolve =>
   setTimeout(resolve, 25 * attempt + Math.floor(Math.random() * 25))
 );
@@ -158,6 +160,10 @@ async function recordPayment(req, input = {}) {
   // What to record comes in `input`, said outright (A4, 9 Dec 2026); `req` is only who records it (their access, branch and name).
   const body = input.body || req.body || {};
   const correction = input.correction || null;
+  // A receipt of several items is saved in ONE transaction (13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه»; recordReceipt below): each item is
+  // written on the receipt's connection, its reads see the items before it, and what is told or sent once it is saved waits for the receipt's commit.
+  const shared = input.conn || null;
+  const db = shared || pool;
   let conn;
   let receiptNo = null;
   let incomeNo = null;
@@ -189,7 +195,7 @@ async function recordPayment(req, input = {}) {
     // in. Checked before any money is recorded, so a stale round is told at once.
     const daqqiRoundId = String(body.daqqiRoundId || payment?.daqqiRoundId || '').trim();
     if (daqqiRoundId) {
-      const [[round]] = await pool.query(
+      const [[round]] = await db.query(
         'SELECT id, branch FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [daqqiRoundId, req.tenantId]);
       // A round at another branch than this account's is not one it may seat into.
       if (!round || !canTouchBranch(req, round.branch)) return answer(400, { error: 'الروند اللي اخترته مش موجود — حدّث الصفحة واختار روند تاني' });
@@ -214,7 +220,7 @@ async function recordPayment(req, input = {}) {
     let createFromDraft = false;
     let subRow;
     if (subscriber_id) {
-      [[subRow]] = await pool.query(
+      [[subRow]] = await db.query(
         `SELECT id,name,email,phone,lead_id,assigned_sales_id,assigned_sales_name,
                 assigned_cs_id,assigned_cs_name,tenant_id,branch,branch_id,client_code
            FROM subscribers
@@ -225,7 +231,7 @@ async function recordPayment(req, input = {}) {
     } else if (leadId) {
       const accessScope = bookAny ? { none: false, sql: '', params: [] } : leadScope(req, 'l');
       if (accessScope.none) return answer(404, { error: 'مش متاح لك تسجّل دفعة على عملاء محتملين.', code: 'LEAD_OUT_OF_SCOPE' });
-      const [[lead]] = await pool.query(
+      const [[lead]] = await db.query(
         `SELECT l.id,l.client_code,l.name,l.email,l.phone,l.branch,l.branch_id,
                 l.assigned_sales_id,l.assigned_sales_name,l.assigned_cs_id,l.assigned_cs_name,
                 l.source,l.notes,l.tenant_id
@@ -235,7 +241,7 @@ async function recordPayment(req, input = {}) {
         [req.tenantId, leadId, ...accessScope.params]
       );
       if (!lead) return answer(404, await leadMissing(req.tenantId, leadId));
-      const [[existing]] = await pool.query(
+      const [[existing]] = await db.query(
         `SELECT id,name,email,phone,lead_id,assigned_sales_id,assigned_sales_name,
                 assigned_cs_id,assigned_cs_name,tenant_id,branch,branch_id,client_code
            FROM subscribers
@@ -310,11 +316,11 @@ async function recordPayment(req, input = {}) {
       let sharing = null;
       const sharedAsked = subscriberDraft.sharedPhone && typeof subscriberDraft.sharedPhone === 'object' ? subscriberDraft.sharedPhone : null;
       if (sharedAsked) {
-        const verdict = await sharedPhoneSlot(pool, { tenantId: req.tenantId, phone: safePhone, sharedWithId: String(sharedAsked.withId || ''), reason: sharedAsked.reason, relation: String(sharedAsked.relation || '') });
+        const verdict = await sharedPhoneSlot(db, { tenantId: req.tenantId, phone: safePhone, sharedWithId: String(sharedAsked.withId || ''), reason: sharedAsked.reason, relation: String(sharedAsked.relation || '') });
         if (!verdict.ok) return answer(verdict.status, verdict.body);
         sharing = { ...verdict, reason: String(sharedAsked.reason).trim().slice(0, 300), relation: String(sharedAsked.relation) };
       }
-      const [[existing]] = await pool.query(
+      const [[existing]] = await db.query(
         `SELECT id, name, client_code, phone, phone2, email, COALESCE(assigned_cs_name, assigned_sales_name) AS owner_name
            FROM subscribers
           WHERE tenant_id=? AND deleted_at IS NULL
@@ -433,7 +439,7 @@ async function recordPayment(req, input = {}) {
       : (requestedStaffId || req.staffRecord?.id || null);
     let resolvedStaffName = null;
     if (resolvedStaffId) {
-      const [[su]] = await pool.query(
+      const [[su]] = await db.query(
         'SELECT name FROM staff WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1',
         [resolvedStaffId, paymentTenantId]
       );
@@ -506,8 +512,8 @@ async function recordPayment(req, input = {}) {
     if (resolvedMethod) {
       // 25 Nov 2026: a branch manager records into her branch's own boxes only (lib/branchBooks.js), never «خزنة الإداري» or another branch's or company box.
       // Any registered box, a branch's staff included (the owner, 26 Nov 2026).
-      try { await assertRegisteredBox(pool, paymentTenantId, resolvedMethod, paymentCurrency); } catch (error) { if (error.status) return answer(error.status, { error: error.message, code: error.code }); throw error; }
-      resolvedMethod = await listedName(pool, paymentTenantId, resolvedMethod, paymentCurrency);
+      try { await assertRegisteredBox(db, paymentTenantId, resolvedMethod, paymentCurrency); } catch (error) { if (error.status) return answer(error.status, { error: error.message, code: error.code }); throw error; }
+      resolvedMethod = await listedName(db, paymentTenantId, resolvedMethod, paymentCurrency);
     }
     const courseId = payment.courseId || payment.course_id || null;
     const bundleId = payment.bundleId || payment.bundle_id || null;
@@ -586,14 +592,14 @@ async function recordPayment(req, input = {}) {
     const itemNamed = Boolean(paysForItem && (courseId || bundleId));
     // No fallback when this read fails: the branch price would be taken and written over the client's own price (the fault above).
     const held = itemNamed && subscriber_id && !isRetake
-      ? await agreedPriceDetail(pool, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId, currency: paymentCurrency })
+      ? await agreedPriceDetail(db, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId, currency: paymentCurrency })
       : null;
     const heldPrice = held && (held.source === 'client' || held.source === 'booking') ? held.price : null;
     const priceChangedResponse = price => answer(409, { error: 'السعر اتغير، افتح من جديد', code: 'PRICE_CHANGED', price });
     let tierPrice = null;
     if (priceTier && paysForItem && (courseId || bundleId)) {
       if (!PRICE_TIER_KEYS.has(priceTier)) return answer(400, { error: 'فئة السعر المختارة غير معروفة — حدّث الصفحة.', code: 'PRICE_TIER_UNKNOWN' });
-      tierPrice = await resolveTierPrice(pool, {
+      tierPrice = await resolveTierPrice(db, {
         tenantId: paymentTenantId,
         type: bundleId ? 'bundle' : 'course',
         itemId: bundleId || courseId,
@@ -624,7 +630,7 @@ async function recordPayment(req, input = {}) {
     const nameLocked = !createFromLead && !createFromDraft && !canEditClientIdentity(req);
     if (priceTier || bookingClient) {
       // The client's nationality decides which ID is asked for, not the price (lib/bookingIdentity.js nationalIdIsEgyptian).
-      const [[holder]] = subscriber_id ? await pool.query('SELECT nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriber_id, req.tenantId]) : [[null]];
+      const [[holder]] = subscriber_id ? await db.query('SELECT nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriber_id, req.tenantId]) : [[null]];
       const checked = validateBookingIdentity(bookingClient, { egyptian: nationalIdIsEgyptian({ nationality: holder?.nationality, priceTier }), nameLocked });
       if (!checked.ok) return answer(400, { error: checked.error, code: checked.code });
       bookingIdentity = checked.identity;
@@ -642,9 +648,8 @@ async function recordPayment(req, input = {}) {
       priceChange = true;
     }
     if (resolvedExpected == null && paysForItem && (courseId || bundleId)) {
-      // Read through the pool: this runs before the transaction opens, and the
-      // price is not part of what this write must see consistently.
-      resolvedExpected = await agreedPrice(pool, {
+      // Read before the transaction opens (through the pool), or on the receipt's connection, so an item sees the items saved before it.
+      resolvedExpected = await agreedPrice(db, {
         tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId, currency: paymentCurrency,
       }).catch(() => null);
     }
@@ -652,7 +657,7 @@ async function recordPayment(req, input = {}) {
     // «إعادة»: a course taken before, again, at 50% off (lib/courseRetake.js). Its price comes from the
     // catalogue and is added to what the client agreed for the course; the access they hold is left as it is.
     if (isRetake) {
-      const plan = await planRetake(pool, {
+      const plan = await planRetake(db, {
         tenantId: paymentTenantId, subscriberId: subscriber_id, courseId, bundleId, currency: paymentCurrency, amount: paymentAmount,
       });
       if (!plan.ok) return answer(plan.status, { error: plan.error, code: plan.code });
@@ -666,7 +671,7 @@ async function recordPayment(req, input = {}) {
     let discountAmount = null;
     if (tierPrice && !isRetake && heldPrice == null && resolvedExpected != null && Number(resolvedExpected) < Number(tierPrice.listPrice) - 0.001) {
       discountAmount = Math.round((Number(tierPrice.listPrice) - Number(resolvedExpected)) * 100) / 100;
-      const [[paidBefore]] = createFromLead || createFromDraft ? [[null]] : await pool.query(
+      const [[paidBefore]] = createFromLead || createFromDraft ? [[null]] : await db.query(
         "SELECT 1 AS yes FROM payments WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL AND status<>'failed' LIMIT 1", [paymentTenantId, subscriber_id]);
       if (!paidBefore) {
         const reason = sanitize(String(payment.priceReason || '').trim(), 300);
@@ -676,14 +681,14 @@ async function recordPayment(req, input = {}) {
       }
     }
     if (courseId) {
-      const [[course]] = await pool.query(
+      const [[course]] = await db.query(
         'SELECT id FROM courses WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1',
         [courseId, paymentTenantId]
       );
       if (!course) return answer(400, { error: 'الكورس المختار مش موجود — حدّث الصفحة واختاره تاني.', code: 'COURSE_NOT_FOUND' });
     }
     if (bundleId) {
-      const [[bundle]] = await pool.query(
+      const [[bundle]] = await db.query(
         'SELECT id FROM bundles WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1',
         [bundleId, paymentTenantId]
       );
@@ -699,7 +704,7 @@ async function recordPayment(req, input = {}) {
       const { password: _password, ...draftWithoutSecret } = subscriberDraft || {};
       // The round rides along, so the client is seated when the manager approves.
       const body = { lead_id: leadId || null, subscriber: draftWithoutSecret, payment: { ...payment, id: undefined }, ...(daqqiRoundId ? { daqqiRoundId } : {}) };
-      await pool.query(
+      await db.query(
         `INSERT INTO subscriber_requests
            (id, tenant_id, requested_by, requested_by_name, lead_id, name, phone, email, amount, currency, body_json)
          VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
@@ -707,31 +712,33 @@ async function recordPayment(req, input = {}) {
           sanitize(subRow.name || '', 300), subRow.phone || null, subRow.email || null,
           paymentAmount, paymentCurrency, JSON.stringify(body)]
       );
-      if (leadId) await markLeadPaymentSent({ tenantId: paymentTenantId, leadId, actor: req.staffRecord.name || req.user?.email || null, requestId, db: pool }).catch(error => logger.warn('[subscriber-payments] lead status', error.message));
-      createNotification('payment', '🆕 عميل جديد مستني مراجعتك',
+      if (leadId) await markLeadPaymentSent({ tenantId: paymentTenantId, leadId, actor: req.staffRecord.name || req.user?.email || null, requestId, db }).catch(error => logger.warn('[subscriber-payments] lead status', error.message));
+      const tellReview = async () => createNotification('payment', '🆕 عميل جديد مستني مراجعتك',
         `${req.staffRecord.name || 'مسئول تحصيل'} — ${sanitize(subRow.name || '', 120)} · ${paymentAmount} ${paymentCurrency}`,
         { requestId, tab: 'orders' }, paymentTenantId).catch(() => {});
-      return answer(202, {
+      if (!shared) await tellReview();
+      return Object.assign(answer(202, {
         ok: true, requestId, status: 'pending_review', approvalRequired: true, subscriberCreated: false,
         message: 'اتبعت للمسئول — العميل هيتضاف بعد ما يراجع التحويل ويعتمده',
-      });
+      }), shared ? { afterCommit: tellReview } : {});
     }
 
     // ── Begin atomic transaction ──────────────────────────────────────────────
     for (let transactionAttempt = 1; ; transactionAttempt += 1) {
       let paymentLockName = null;
       try {
-        conn = await pool.getConnection();
-        paymentLockName = `payment:${createHash('sha256')
-          .update(`${paymentTenantId}\0${subscriber_id}`)
-          .digest('hex').slice(0, 48)}`;
-        const [[lock]] = await conn.query('SELECT GET_LOCK(?, 5) AS acquired', [paymentLockName]);
-        if (Number(lock?.acquired) !== 1) {
-          const lockError = new Error('في دفعة تانية للعميل ده بتتسجل دلوقتي — استنى ثواني وجرّب تاني.');
-          lockError.statusCode = 409;
-          throw lockError;
+        // A receipt holds the client's lock and its transaction itself (recordReceipt).
+        conn = shared || await pool.getConnection();
+        if (!shared) {
+          paymentLockName = paymentLockOf(paymentTenantId, subscriber_id);
+          const [[lock]] = await conn.query('SELECT GET_LOCK(?, 5) AS acquired', [paymentLockName]);
+          if (Number(lock?.acquired) !== 1) {
+            const lockError = new Error('في دفعة تانية للعميل ده بتتسجل دلوقتي — استنى ثواني وجرّب تاني.');
+            lockError.statusCode = 409;
+            throw lockError;
+          }
+          await conn.beginTransaction();
         }
-        await conn.beginTransaction();
         await assertWritable(resolvedDate, conn, paymentTenantId);
         // A correction locks the payment it replaces first (routes/payment-corrections.js), in this same transaction.
         if (correction?.before) await correction.before(conn);
@@ -1217,18 +1224,22 @@ async function recordPayment(req, input = {}) {
     }
         // …and voids it here, so the old and the corrected payment are never both live, nor both gone.
         if (correction?.after) await correction.after(conn, id);
-        await conn.commit();
-        await conn.query('SELECT RELEASE_LOCK(?)', [paymentLockName]).catch(() => {});
-        conn.release();
+        if (!shared) {
+          await conn.commit();
+          await conn.query('SELECT RELEASE_LOCK(?)', [paymentLockName]).catch(() => {});
+          conn.release();
+        }
         conn = null;
         break;
       } catch (transactionError) {
-        if (conn) {
+        if (conn && !shared) {
           await conn.rollback().catch(() => {});
           if (paymentLockName) await conn.query('SELECT RELEASE_LOCK(?)', [paymentLockName]).catch(() => {});
           conn.release();
-          conn = null;
         }
+        conn = null;
+        // In a receipt the whole receipt is rolled back, and tried again, by recordReceipt.
+        if (shared) throw transactionError;
         const retryable = TRANSIENT_TX_ERRORS.has(transactionError?.code);
         if (!retryable || transactionAttempt >= 3) throw transactionError;
         logger.warn('[subscriber-payments] retrying rolled-back transaction', {
@@ -1240,6 +1251,8 @@ async function recordPayment(req, input = {}) {
     }
     // End transaction
 
+    // What is told and sent once the payment is saved: at once, or — in a receipt — once the whole receipt is (recordReceipt).
+    const afterCommit = async () => {
     if (approvingRequest) {
       createNotification('payment', '✅ اتعتمد العميل الجديد', `${subRow.name || 'عميل'} · ${paymentAmount} ${paymentCurrency}`,
         { subscriberId: subscriber_id, importance: 'high', tab: 'online_clients' }, req.tenantId, approvingRequest.requested_by).catch(() => {});
@@ -1320,7 +1333,10 @@ async function recordPayment(req, input = {}) {
         actorId: req.staffRecord?.id, actorName: req.staffRecord?.name, pending: storedStatus === 'pending',
       });
     }
-    return answer(200, {
+    return housed;
+    };
+    const housed = shared ? undefined : await afterCommit();
+    return Object.assign(answer(200, {
       ok: true,
       id,
       subscriberId: subscriber_id,
@@ -1332,9 +1348,11 @@ async function recordPayment(req, input = {}) {
       // «إيراد رقم»: the institute-wide income receipt number of every payment (lib/receiptNumbers.js nextIncomeNo).
       incomeNo,
       ...(housed ? { housed } : {}),
-    });
+    }), shared ? { afterCommit } : {});
   } catch (e) {
-    if (conn) { await conn.rollback().catch(() => {}); conn.release(); conn = null; }
+    if (conn && !shared) { await conn.rollback().catch(() => {}); conn.release(); conn = null; }
+    // A receipt tries itself again whole on a deadlock (recordReceipt).
+    if (shared && TRANSIENT_TX_ERRORS.has(e?.code)) throw e;
     logger.error('[route]', e.message);
     // A duplicate here is nearly always the transaction reference: the column
     // is unique across the institute, so the second payment carrying a number
@@ -1369,6 +1387,99 @@ async function recordSubscriberPayment(req, res) {
 }
 
 router.post('/api/admin/subscriber-payments', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), recordSubscriberPayment);
+
+const MAX_RECEIPT_ITEMS = 20;
+
+/**
+ * A receipt of several items — the course and its carnet, a book, a certificate — saved whole or not at all (13 Dec 2026, the owner: «اه خلي كل الإيصال
+ * مع بعضه»; QA items 2, 8 and 78). Each item went as a payment of its own, so a refused second item left the first saved, and saving the receipt again
+ * was refused as a duplicate. Now every item is written in one transaction, under the client's lock: one refused, none is saved, and the desk is told
+ * which item and why. Each item carries its own id, so a receipt sent again after a lost answer is found saved (all its ids) and not saved twice.
+ * Body: { subscriber_id | lead_id (+ subscriber) | subscriber (a new client), daqqiRoundId?, payments: [payment, …] } — each payment as POST /api/admin/subscriber-payments takes it.
+ */
+async function recordReceipt(req, res) {
+  const body = req.body || {};
+  const items = Array.isArray(body.payments) ? body.payments : [];
+  if (!items.length || items.length > MAX_RECEIPT_ITEMS || items.some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
+    return res.status(400).json({ error: `الإيصال لازم يكون فيه من بند لـ ${MAX_RECEIPT_ITEMS} بند.`, code: 'RECEIPT_ITEMS_INVALID' });
+  }
+  const ids = items.map(item => sanitize(String(item.id || ''), 100));
+  if (ids.some(id => !id) || new Set(ids).size !== ids.length) {
+    return res.status(400).json({ error: 'كل بند في الإيصال لازم يكون له رقم خاص بيه — حدّث الصفحة وجرّب تاني.', code: 'RECEIPT_ITEM_ID_REQUIRED' });
+  }
+  const subscriberId = String(body.subscriber_id || '').trim();
+  const leadId = String(body.lead_id || '').trim();
+  // A new client typed in the dialog (createClientWithPayment): the first item makes them, the others are booked on them.
+  const draft = !subscriberId && !leadId && body.subscriber && typeof body.subscriber === 'object' && !Array.isArray(body.subscriber) ? body.subscriber : null;
+  if (!subscriberId && !leadId && !draft) return res.status(400).json({ error: 'بيانات الحجز ناقصة — اختر العميل وأدخل الدفعة وحاول تاني.', code: 'BOOKING_DATA_MISSING' });
+  try {
+    // Sent again after its answer was lost: saved whole or not at all, so either every id is there or none is.
+    const [saved] = await pool.query('SELECT id, subscriber_id, status FROM payments WHERE tenant_id = ? AND id IN (?)', [req.tenantId, ids]);
+    if (saved.length) {
+      if (saved.length === ids.length) {
+        const byId = new Map(saved.map(row => [row.id, row]));
+        return res.json({ ok: true, recovered: true, subscriberId: saved[0].subscriber_id, items: ids.map(id => ({ ok: true, id, subscriberId: byId.get(id).subscriber_id, status: byId.get(id).status })) });
+      }
+      return res.status(409).json({ error: 'بند من الإيصال ده متسجل بالفعل — افتح ملف العميل وشوف المدفوعات.', code: 'PAYMENT_ALREADY_EXISTS' });
+    }
+    for (let attempt = 1; ; attempt += 1) {
+      const conn = await pool.getConnection();
+      const lockName = paymentLockOf(req.tenantId, subscriberId || (leadId ? `lead:${leadId}` : `new:${String(draft.phone || '').replace(/\D/g, '')}`));
+      const answers = [];
+      let open = false;
+      try {
+        const [[lock]] = await conn.query('SELECT GET_LOCK(?, 5) AS acquired', [lockName]);
+        if (Number(lock?.acquired) !== 1) return res.status(409).json({ error: 'في دفعة تانية للعميل ده بتتسجل دلوقتي — استنى ثواني وجرّب تاني.', code: 'PAYMENT_IN_PROGRESS' });
+        await conn.beginTransaction();
+        open = true;
+        let target = subscriberId ? { subscriber_id: subscriberId } : leadId ? { lead_id: leadId, subscriber: body.subscriber } : { subscriber: draft };
+        for (const [index, payment] of items.entries()) {
+          // The round the client is seated in rides on the first item, as a single booking carries it.
+          const itemBody = { ...target, payment, ...(index === 0 && body.daqqiRoundId ? { daqqiRoundId: body.daqqiRoundId } : {}) };
+          const out = await recordPayment(req, { body: itemBody, conn });
+          if (out.status >= 400) {
+            await conn.rollback().catch(() => {});
+            open = false;
+            const where = items.length > 1 ? ` (البند ${index + 1} من ${items.length})` : '';
+            return res.status(out.status).json({ ...out.body, error: `${out.body.error || 'البند ماتسجلش'}${where}${items.length > 1 ? ' — ماتسجلش أي بند من الإيصال، صلّحه وسجّله تاني.' : ''}`, item: index + 1, items: items.length, savedNone: true });
+          }
+          answers.push(out);
+          // A collection officer's new client waits for the manager: the rest of the receipt is recorded on the client once added, as before.
+          if (out.status === 202) break;
+          if (out.body?.subscriberId) target = { subscriber_id: out.body.subscriberId };
+        }
+        await conn.commit();
+        open = false;
+      } catch (error) {
+        if (open) await conn.rollback().catch(() => {});
+        if (TRANSIENT_TX_ERRORS.has(error?.code) && attempt < 3) { await transactionBackoff(attempt); continue; }
+        throw error;
+      } finally {
+        await conn.query('SELECT RELEASE_LOCK(?)', [lockName]).catch(() => {});
+        conn.release();
+      }
+      // Saved: now what each item tells and sends (notifications, the receipt by e-mail and WhatsApp, the seating).
+      for (const out of answers) {
+        if (!out.afterCommit) continue;
+        const housed = await out.afterCommit().catch(error => { logger.warn('[subscriber-payments/receipt] after saving', error.message); return undefined; });
+        if (housed && out.body) out.body.housed = housed;
+      }
+      const first = answers[0];
+      const status = first.status === 202 ? 202 : 200;
+      return res.status(status).json({
+        ...first.body,
+        ok: true,
+        items: answers.map(out => out.body),
+        ...(status === 202 ? { notSaved: items.length - answers.length } : {}),
+      });
+    }
+  } catch (error) {
+    logger.error('[subscriber-payments/receipt]', error.message);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+router.post('/api/admin/subscriber-payments/receipt', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), recordReceipt);
 
 // Was this payment saved? (8 Dec 2026, «مفيش اتصال بالسيرفر» on adding a payment.) When the answer to a save is lost — the connection dropped, or the API was
 // restarting — the desk asks by the payment's own id before it says anything or sends it again: saved, it is shown as saved; not saved, it is sent again with

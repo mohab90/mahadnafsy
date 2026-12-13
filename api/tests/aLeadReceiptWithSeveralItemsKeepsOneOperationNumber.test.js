@@ -36,17 +36,20 @@ const base = {
 
 async function save(draft) {
   const realFetch = globalThis.fetch;
-  // The lead is already a client, so every item goes through the desk's own recordSubscriberPayment.
+  // The lead is already a client, so the items go through the desk's own saves: one receipt for several, recordSubscriberPayment for one.
   globalThis.fetch = async () => new Response(JSON.stringify({ clients: { 'lead-1': { id: 'sub-1', clientCode: 'C1' } } }), {
     status: 200, headers: { 'content-type': 'application/json' },
   });
   const hadStorage = 'localStorage' in globalThis;
   if (!hadStorage) globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   const recorded = [];
+  // How many items each whole-receipt save carried (13 Dec 2026: a receipt is saved whole or not at all).
+  const receipts = [];
+  recorded.receipts = receipts;
   try {
     await handlers.handleLeadPaymentFn(draft, {
       leadPayRow: lead, bundles: [], courses: [{ id: 'c-1', title: 'كورس', price: { EGP: 3000 } }, { id: 'c-2', title: 'كورس 2', price: { EGP: 2000 } }],
-      branchLabelMap: {}, recordSubscriberPayment: async (_id, payment) => { recorded.push(payment); return { status: 'paid' }; },
+      branchLabelMap: {}, recordSubscriberPayment: async (_id, payment) => { recorded.push(payment); return { status: 'paid' }; }, recordSubscriberReceipt: async (_id, payments) => { receipts.push(payments.length); recorded.push(...payments); return payments.map(() => ({ status: 'paid' })); },
       reloadLeads: async () => {}, reloadSubscribers: async () => {}, notify: () => {}, currentStaff: { id: 'st-1', name: 'Fatma' },
       isAdmin: true, isSalesOnly: false, isDaqqiManager: false, isReceptionDaqqi: false, fetchSalesData: async () => {}, setActiveTab: () => {},
     });
@@ -61,6 +64,7 @@ test('a course with a carnet: the course carries the operation number, the carne
   const recorded = await save({ ...base, paymentType: 'course', bookingType: 'new_booking', courseId: 'c-1', amount: '3000',
     extraItems: [{ type: 'carneh', label: 'كارنيه', amount: '150' }] });
   assert.equal(recorded.length, 2);
+  assert.deepEqual(recorded.receipts, [2], 'the course and the carnet go in one receipt, saved whole or not at all');
   assert.deepEqual(recorded.map(payment => payment.transactionId), ['TX-778899', undefined]);
   assert.match(recorded[1].note, /TX-778899/, 'the second item still names the number');
   assert.equal(recorded[1].senderName, 'Mona', 'who sent the money is true of every item');

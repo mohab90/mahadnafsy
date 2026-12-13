@@ -27,9 +27,9 @@ import { bookingTierFields } from './bookingIdentity';
  * API's, enforced in the browser too so the desk is told before the request
  * rather than after. A carnet, a book or anything else names none: it asked
  * for a course regardless, so a new client could not be booked a carnet at all.
- * What the dialog added beside the first item is recorded after it, each its
- * own payment on the client the first one made. Enrolling with no money is
- * allowed and takes the other branch.
+ * What the dialog added beside the first item goes in one receipt with it,
+ * saved whole or not at all. Enrolling with no money is allowed and takes the
+ * other branch.
  */
 
 type NewClientResult = {
@@ -96,63 +96,65 @@ export async function createClientWithPayment(
 
   const isBundle = paymentType === 'course' && draft.courseId.startsWith('bundle:');
   const item = paymentType !== 'course' ? {} : isBundle ? { bundleId: draft.courseId.slice(7) } : { courseId: draft.courseId };
-  const result = await mysqlAdmin.adminPost<{
-    ok: boolean; subscriberId: string; approvalRequired?: boolean; status?: string; housed?: string;
-  }>('/admin/subscriber-payments', {
-    subscriber,
-    ...(draft.daqqiRoundId ? { daqqiRoundId: draft.daqqiRoundId } : {}),
-    payment: {
-      // The pictures asked for with a certificate or a carnet (lib/drivePhotos.ts).
-      ...(() => { const photos = takePendingPhotos(); return photos ? { photos } : {}; })(),
-      amount,
+  const main = {
+    amount,
+    ...(staffId ? { staffId } : {}),
+    currency: draft.currency,
+    paymentType,
+    isInstallment: paymentType === 'course' && draft.bookingType === 'installment',
+    ...item,
+    // A certificate's price travels too: without it the server could only take
+    // the payment for the whole price (api/lib/certificatePayments.js).
+    courseExpected: paymentType === 'course' || paymentType === 'certificate' ? (Number(draft.customExpected) || undefined) : undefined,
+    // A certificate: its type, the course it is for, the English name and the course's dates (26 Nov 2026: none of them was sent, and the server refused it).
+    ...(paymentType === 'certificate' ? { certType: draft.certType || undefined, ...extraCertificateFields(draft) } : {}),
+    paymentMethod: draft.paymentMethod,
+    transactionId: draft.transactionId || undefined,
+    fromAccountNumber: draft.fromAccountNumber || undefined,
+    senderName: draft.senderName || undefined,
+    at: draft.date,
+    note: draft.note || undefined,
+    source: options.source,
+    // The branch tier and the client's real name (lib/bookingIdentity.ts); the server prices it.
+    ...(paymentType === 'course' && draft.bookingType === 'new_booking' ? bookingTierFields(draft) : {}),
+    branch,
+  };
+  // The carnet, the book, the added course: on the client the first item makes.
+  const extras = (draft.extraItems || []).filter(extra => Number(extra.amount) > 0).map(extra => {
+    const extraBundle = extra.type === 'course' && String(extra.courseId || '').startsWith('bundle:');
+    return {
+      amount: Number(extra.amount),
       ...(staffId ? { staffId } : {}),
       currency: draft.currency,
-      paymentType,
-      isInstallment: paymentType === 'course' && draft.bookingType === 'installment',
-      ...item,
-      // A certificate's price travels too: without it the server could only take
-      // the payment for the whole price (api/lib/certificatePayments.js).
-      courseExpected: paymentType === 'course' || paymentType === 'certificate' ? (Number(draft.customExpected) || undefined) : undefined,
-      // A certificate: its type, the course it is for, the English name and the course's dates (26 Nov 2026: none of them was sent, and the server refused it).
-      ...(paymentType === 'certificate' ? { certType: draft.certType || undefined, ...extraCertificateFields(draft) } : {}),
+      paymentType: extra.type,
+      isInstallment: false,
+      ...(extra.type === 'course' && extra.courseId
+        ? (extraBundle ? { bundleId: String(extra.courseId).slice(7) } : { courseId: extra.courseId })
+        : {}),
+      ...(extra.type === 'course' && Number(extra.customExpected) > 0 ? { courseExpected: Number(extra.customExpected) } : {}),
+      ...(extra.type === 'certificate' && extra.certType ? { certType: extra.certType, ...extraCertificateFields(draft) } : {}),
       paymentMethod: draft.paymentMethod,
-      transactionId: draft.transactionId || undefined,
-      fromAccountNumber: draft.fromAccountNumber || undefined,
-      senderName: draft.senderName || undefined,
       at: draft.date,
-      note: draft.note || undefined,
+      note: [extra.label, draft.note].filter(Boolean).join(' | ') || undefined,
       source: options.source,
-      // The branch tier and the client's real name (lib/bookingIdentity.ts); the server prices it.
-      ...(paymentType === 'course' && draft.bookingType === 'new_booking' ? bookingTierFields(draft) : {}),
       branch,
-    },
+    };
   });
-
-  noteReceipt(result);
-  // The carnet, the book, the added course: each on the client just made. A
-  // booking waiting for the manager has no client yet, and says so instead.
-  const extras = (draft.extraItems || []).filter(extra => Number(extra.amount) > 0);
-  if (extras.length && result?.subscriberId) {
-    for (const extra of extras) {
-      const extraBundle = extra.type === 'course' && String(extra.courseId || '').startsWith('bundle:');
-      await mysqlAdmin.saveSubscriberPayment(result.subscriberId, {
-        amount: Number(extra.amount),
-        ...(staffId ? { staffId } : {}),
-        currency: draft.currency,
-        paymentType: extra.type,
-        isInstallment: false,
-        ...(extra.type === 'course' && extra.courseId
-          ? (extraBundle ? { bundleId: String(extra.courseId).slice(7) } : { courseId: extra.courseId })
-          : {}),
-        ...(extra.type === 'course' && Number(extra.customExpected) > 0 ? { courseExpected: Number(extra.customExpected) } : {}),
-        ...(extra.type === 'certificate' && extra.certType ? { certType: extra.certType, ...extraCertificateFields(draft) } : {}),
-        paymentMethod: draft.paymentMethod,
-        at: draft.date,
-        note: [extra.label, draft.note].filter(Boolean).join(' | ') || undefined,
-        source: options.source,
-        branch,
-      });
-    }
+  type Saved = { ok: boolean; subscriberId: string; approvalRequired?: boolean; status?: string; housed?: string };
+  // With added items the booking is one receipt, saved whole or not at all (13 Dec 2026, the owner: «خلي كل الإيصال مع
+  // بعضه»): the client was made and the first item booked even when the second was refused. A booking that waits for the
+  // manager (a collection account's new client) has no client yet, so its added items wait with it, as before.
+  const target = { subscriber, ...(draft.daqqiRoundId ? { daqqiRoundId: draft.daqqiRoundId } : {}) };
+  let result: Saved;
+  if (extras.length) {
+    result = await mysqlAdmin.saveReceipt(target, [main, ...extras]) as unknown as Saved;
+  } else {
+    result = await mysqlAdmin.adminPost<Saved>('/admin/subscriber-payments', {
+      ...target,
+      // The pictures asked for with a certificate or a carnet (lib/drivePhotos.ts).
+      payment: { ...(() => { const photos = takePendingPhotos(); return photos ? { photos } : {}; })(), ...main },
+    });
+    noteReceipt(result);
   }
 
   return {

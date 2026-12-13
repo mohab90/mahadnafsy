@@ -223,6 +223,11 @@ export interface SiteDataShape {
     subscriberId: string,
     payment: Record<string, unknown>,
   ) => Promise<{ ok: boolean; id: string; status: string; approvalRequired?: boolean; housed?: string }>;
+  /** A receipt of several items saved whole or not at all (api POST /admin/subscriber-payments/receipt): each item's answer. */
+  recordSubscriberReceipt: (
+    subscriberId: string,
+    payments: Record<string, unknown>[],
+  ) => Promise<Array<{ ok: boolean; id: string; status: string; approvalRequired?: boolean; housed?: string }>>;
   logout: () => void;
   refreshAuth: () => void;
   // Scoped data for non-admin staff (set by Dashboard after fetchSalesData)
@@ -305,7 +310,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     addLead, addPublicLead, updateLead, markLeadsConverted, deleteLead, bulkAssignClientCodes, bulkRedistributeLeads,
     updateOrderStatus, deleteOrder,
     addJoinUsApplication, updateJoinUsApplication, deleteJoinUsApplication, reloadJoinUsApplications,
-    reloadLeads, reloadSubscribers, reloadOrders, recordSubscriberPayment,
+    reloadLeads, reloadSubscribers, reloadOrders, recordSubscriberPayment, recordSubscriberReceipt,
   } = useCrmCoreState(
     initial.subscribers || defaultSubscribers,
     initial.leads || defaultLeads,
@@ -647,6 +652,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     reloadStaffMembers,
     reloadOrders,
     recordSubscriberPayment,
+    recordSubscriberReceipt,
     logout,
     refreshAuth,
     staffScopedSubscribers,

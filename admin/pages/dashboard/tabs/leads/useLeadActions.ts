@@ -30,6 +30,11 @@ interface LeadActionsParams {
     subscriberId: string,
     payment: Record<string, unknown>,
   ) => Promise<{ status: string; approvalRequired?: boolean }>;
+  /** Several items saved whole or not at all. */
+  recordSubscriberReceipt: (
+    subscriberId: string,
+    payments: Record<string, unknown>[],
+  ) => Promise<Array<{ status: string; approvalRequired?: boolean; housed?: string }>>;
   fetchSalesData?: () => void | Promise<void>;
   setActiveDashboardTab?: (tab: TabKey) => void;
   salesReps: StaffMember[];
@@ -71,7 +76,7 @@ export function useLeadActions(params: LeadActionsParams) {
   const {
     notify, updateLead, addLead, reloadLeads, reloadSubscribers,
     bulkRedistributeLeads,
-    recordSubscriberPayment, fetchSalesData, setActiveDashboardTab,
+    recordSubscriberPayment, recordSubscriberReceipt, fetchSalesData, setActiveDashboardTab,
     salesReps, fetchVisibleLeads, bundles,
     courses, branchLabelMap, currentStaff, isAdmin, isSalesOnly,
     statusDebounceRef, leadPayRow, setLeadPayRow, setLeadPayDraft,
@@ -198,6 +203,7 @@ export function useLeadActions(params: LeadActionsParams) {
         courses,
         branchLabelMap,
         recordSubscriberPayment,
+        recordSubscriberReceipt,
         reloadLeads,
         reloadSubscribers,
         notify,

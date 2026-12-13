@@ -6,6 +6,9 @@ import { noteReceipt } from '../lastReceipt';
 import type { RevenueBreakdown, OrdersPage, AR } from '../apiTypes';
 import { saveOnce, type SavedAnswer } from './savePaymentOnce';
 
+/** What a whole receipt answers (api/routes/subscriber-payments.js recordReceipt): the first item's answer, and each item's. */
+export type ReceiptAnswer = SavedAnswer & { items?: Array<SavedAnswer & { housed?: string }>; housed?: string; notSaved?: number };
+
 /** Was the payment with this id saved? (api/routes/subscriber-payments.js) */
 const askSaved = (id: string) => apiFetch<{ exists: boolean; subscriberId?: string; status?: string }>(`/admin/payments/${encodeURIComponent(id)}/saved`, {}, A);
 
@@ -48,6 +51,25 @@ export const paymentsApi = {
     return saveOnce({ ...payment, ...(staffId && !payment.staffId ? { staffId } : {}), ...(photos ? { photos } : {}) },
       body => post('/admin/subscriber-payments', { subscriber_id, payment: body }) as Promise<SavedAnswer>, askSaved,
     ).then(answer => { noteReceipt(answer); return answer; });
+  },
+  /**
+   * A receipt of several items saved whole or not at all (13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه»): one refused, none is saved, and the answer
+   * says which. Every item carries its own id; when the answer is lost, the first item's id says whether the receipt was saved (it is saved whole or
+   * not at all), and it is sent again with the same ids. `target` is the client (subscriber_id), the lead it books, or a new client's details.
+   */
+  saveReceipt: (target: { subscriber_id?: string; lead_id?: string; subscriber?: AR; daqqiRoundId?: string }, payments: AR[]) => {
+    const staffId = takePaymentAttribution();
+    const photos = takePendingPhotos();
+    const stamp = Date.now();
+    const items = payments.map((payment, index) => ({
+      ...payment,
+      id: String(payment.id || `pay-${stamp}-${index}-${Math.random().toString(36).slice(2, 8)}`),
+      ...(staffId && !payment.staffId ? { staffId } : {}),
+      // The pictures asked for with a certificate or a carnet ride on the first item, as on a single payment.
+      ...(index === 0 && photos ? { photos } : {}),
+    }));
+    return saveOnce(items[0], () => post('/admin/subscriber-payments/receipt', { ...target, payments: items }) as unknown as Promise<ReceiptAnswer>, askSaved)
+      .then(answer => { noteReceipt(answer); return answer as ReceiptAnswer; });
   },
   saveLeadPayment: (lead_id: string, payment: AR, subscriber?: { email?: string; nationalId?: string }) => {
     const staffId = takePaymentAttribution();

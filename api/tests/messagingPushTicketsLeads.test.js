@@ -258,7 +258,7 @@ test('the owner names who brought a payment, the name rides on that payment only
   const attribution = read('admin/lib/paymentAttribution.ts');
   
   const api = mysqlapiSource();
-  assert.equal(api.split('const staffId = takePaymentAttribution();').length - 1, 2);
+  assert.equal(api.split('const staffId = takePaymentAttribution();').length - 1, 3, 'one payment, a lead\'s, and a whole receipt');
   // The name rides on the payment only when it carries none of its own (the pictures' links ride the same way).
   
   const modal = paymentModalSource();

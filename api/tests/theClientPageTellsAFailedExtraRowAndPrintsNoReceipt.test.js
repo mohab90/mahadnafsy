@@ -6,7 +6,9 @@
 // dialog printed a receipt for rows never recorded. The main payment also
 // left out the branch the dialog shows and a price the desk changed on an
 // instalment. Now the failure is thrown to the dialog (no receipt), and the
-// branch and the changed price are sent.
+// branch and the changed price are sent. Since 13 Dec 2026 (the owner: «خلي كل
+// الإيصال مع بعضه») the main payment and its added rows are one receipt, saved
+// whole or not at all, so a refused row leaves nothing recorded.
 //
 // Draws the client page's own hook once (bundled with the admin's esbuild,
 // tests/_renderAdmin.js) and calls the save it returns; skipped where the
@@ -18,7 +20,15 @@ const { renderAdmin } = require('./_renderAdmin');
 
 const drawn = renderAdmin('admin/pages/unified-client/useUnifiedClientPayments.ts');
 
-function pageWith(recordSubscriberPayment) {
+// The one save stands in for both: a single payment, or each item of a receipt saved whole (a refused item refuses them all).
+function pageWith(recordOne, receipts = []) {
+  const recordSubscriberPayment = recordOne;
+  const recordSubscriberReceipt = async (id, payments) => {
+    receipts.push(payments.map(payment => payment.paymentType));
+    const kept = [];
+    for (const payment of payments) kept.push(await recordOne(id, payment, kept));
+    return kept;
+  };
   const { module, React, markup } = drawn;
   let model;
   const Probe = () => {
@@ -26,7 +36,7 @@ function pageWith(recordSubscriberPayment) {
       subscriber: { id: 'sub-1', name: 'منى', branch: 'ONLINE_EGYPT', email: '', enrolledCourseIds: ['c-1'], paymentHistory: [] },
       subscribers: [], staffMembers: [], currentStaff: { id: 'st-1', name: 'Fatma' }, authUser: null,
       courses: [{ id: 'c-1', title: 'كورس', price: { EGP: 3000 } }], bundles: [], canSeePlans: false, isSaving: false, setIsSaving: () => {},
-      addSubscriber: async () => true, recordSubscriberPayment, reloadLeads: async () => {}, reloadSubscribers: async () => {},
+      addSubscriber: async () => true, recordSubscriberPayment, recordSubscriberReceipt, reloadLeads: async () => {}, reloadSubscribers: async () => {},
     });
     return null;
   };
@@ -49,14 +59,14 @@ function withWindow(run) {
 }
 
 test('a refused added row reaches the dialog as an error, so no receipt is printed', { skip: !drawn }, () => withWindow(async () => {
-  const recorded = [];
+  // Both rows go in one save, which the server keeps whole or rolls back whole (tests/integration/aReceiptIsSavedWholeOrNotAtAll).
+  const receipts = [];
   const page = pageWith(async (_id, payment) => {
     if (payment.paymentType === 'carneh') throw new Error('refused');
-    recorded.push(payment);
     return { status: 'paid' };
-  });
-  await assert.rejects(page.handlePayModalSubmit(draft), /متدوسش حفظ تاني/);
-  assert.equal(recorded.length, 1, 'the main payment went in');
+  }, receipts);
+  await assert.rejects(page.handlePayModalSubmit(draft), /refused/);
+  assert.deepEqual(receipts, [['course', 'carneh']], 'the main payment and the carnet were one receipt, not two saves');
 }));
 
 test('the main payment carries the branch shown and the instalment price the desk changed', { skip: !drawn }, () => withWindow(async () => {

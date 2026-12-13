@@ -36,7 +36,8 @@ test('a refused payment keeps the dialog open: the error is thrown, not swallowe
   const screen = fs.readFileSync(path.join(ROOT, 'admin', 'pages', 'dashboard', 'tabs', 'DaqqiScheduleTab.tsx'), 'utf8');
   const at = screen.indexOf('const entries = buildDaqqiPaymentEntries(');
   const handler = screen.slice(at, screen.indexOf('const outcome = paymentOutcome(', at));
-  assert.match(handler, /if \(!recorded\) throw new Error\(reason\);/);
-  assert.match(handler, /throw new Error\(`اتسجل \$\{recorded\} من \$\{entries\.length\} بنود/);
+  // 13 Dec 2026: the lines are one receipt, saved whole or not at all, so a refusal reaches the dialog as it is and nothing was recorded.
+  assert.match(handler, /await recordSubscriberReceipt\(daqqiPayModal\.subscriberId, lines\)/);
+  assert.doesNotMatch(handler, /catch \(error\)/, 'nothing catches the refusal before the dialog');
   assert.doesNotMatch(handler, /catch \(error\) \{\s*notify\('error'[^}]*return;/);
 });

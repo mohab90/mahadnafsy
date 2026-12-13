@@ -2282,7 +2282,7 @@
    {
     "file": "api/routes/subscriber-payments.js",
     "must": {
-     "source": "await conn\\.rollback\\(\\)[\\s\\S]{0,350}transactionAttempt >= 3",
+     "source": "await conn\\.rollback\\(\\)[\\s\\S]{0,700}transactionAttempt >= 3",
      "flags": ""
     }
    },
@@ -7687,7 +7687,7 @@
    {
     "file": "admin/pages/unified-client/useUnifiedClientPayments.ts",
     "must": {
-     "source": "for \\(const \\[position, extra\\] of extras\\.entries\\(\\)\\)",
+     "source": "await recordSubscriberReceipt\\(subscriber\\.id, \\[main, \\.\\.\\.extras",
      "flags": ""
     }
    },
@@ -7831,14 +7831,14 @@
    {
     "file": "admin/pages/dashboard/dashboardPaymentHandlers.ts",
     "must": {
-     "source": "const \\[first, \\.\\.\\.rest\\] = payEntries;",
+     "source": "const answer = await mysqlAdmin\\.saveReceipt\\(\\s*\\{ lead_id: freshLead\\.id, subscriber: leadDetails \\},\\s*payEntries",
      "flags": ""
     }
    },
    {
     "file": "admin/pages/dashboard/dashboardPaymentHandlers.ts",
     "must": {
-     "source": "for \\(const entry of clientId \\? rest : \\[\\]\\) results\\.push\\(await recordSubscriberPayment\\(clientId as string, entry\\)\\);",
+     "source": "if \\(answer\\.notSaved\\) notify\\('info'",
      "flags": ""
     }
    },
@@ -18496,7 +18496,7 @@
    {
     "file": "admin/lib/createClientWithPayment.ts",
     "must": {
-     "source": "await mysqlAdmin\\.saveSubscriberPayment\\(result\\.subscriberId, \\{",
+     "source": "await mysqlAdmin\\.saveReceipt\\(target, \\[main, \\.\\.\\.extras\\]\\)",
      "flags": ""
     }
    }
@@ -29700,7 +29700,7 @@
    {
     "file": "admin/lib/createClientWithPayment.ts",
     "must": {
-     "source": "branch,\\s*\\n\\s*\\},\\s*\\}\\);",
+     "source": "const main = \\{[\\s\\S]*?\\n    branch,\\n  \\};",
      "flags": "s"
     }
    },

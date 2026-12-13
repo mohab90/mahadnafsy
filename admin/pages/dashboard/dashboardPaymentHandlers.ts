@@ -17,6 +17,17 @@ import { certificateRequestFields, extraCertificateFields } from '../../componen
 
 type Notify = (type: 'success' | 'error' | 'info', msg: string) => void;
 
+/** Each item's answer from a receipt saved whole (the first answer alone when the server sent no list). */
+function receiptItems(answer: { status?: string; approvalRequired?: boolean; housed?: string; items?: Array<{ status?: string; approvalRequired?: boolean; housed?: string }> }) {
+  const items = answer.items?.length ? answer.items : [answer];
+  return items.map((item, index) => ({
+    status: item.status || 'pending',
+    approvalRequired: item.approvalRequired,
+    // Seating is told once, for the whole receipt.
+    housed: index === 0 ? (answer.housed ?? item.housed) : item.housed,
+  }));
+}
+
 // ── handleSubPayment ─────────────────────────────────────────────────────────
 
 interface HandleSubPaymentDeps {
@@ -28,6 +39,11 @@ interface HandleSubPaymentDeps {
     subscriberId: string,
     payment: Record<string, unknown>,
   ) => Promise<{ status: string; approvalRequired?: boolean; housed?: string }>;
+  /** Several items saved whole or not at all (api POST /admin/subscriber-payments/receipt). */
+  recordSubscriberReceipt: (
+    subscriberId: string,
+    payments: Record<string, unknown>[],
+  ) => Promise<Array<{ status: string; approvalRequired?: boolean; housed?: string }>>;
   reloadSubscribers: () => Promise<void>;
   notify: Notify;
   currentStaff: StaffMember | null;
@@ -36,7 +52,7 @@ interface HandleSubPaymentDeps {
 export async function handleSubPaymentFn(draft: PaymentDraft, deps: HandleSubPaymentDeps): Promise<void> {
   const {
     subPayRow, subscribers, bundles, courses,
-    recordSubscriberPayment, reloadSubscribers, notify, currentStaff,
+    recordSubscriberPayment, recordSubscriberReceipt, reloadSubscribers, notify, currentStaff,
   } = deps;
   if (!subPayRow) return;
   const courseItemsComputed = draft.paymentType === 'course'
@@ -277,16 +293,14 @@ export async function handleSubPaymentFn(draft: PaymentDraft, deps: HandleSubPay
   const newEntries = (updated.paymentHistory || []).filter(payment => !existingIds.has(payment.id));
   if (!newEntries.length) throw new Error('No valid payment entries were produced');
   try {
-    const results: Array<{ status: string; approvalRequired?: boolean; housed?: string }> = [];
-    for (const entry of newEntries) {
-      // Where the money was taken: the branch the dialog shows (the client's own unless the desk changed it). Without it the
-      // server files every payment under the client's branch, whatever the desk chose (as the client's page did before QA item 7).
-      const placed = draft.branch ? { ...entry, branch: draft.branch } : entry;
-      results.push(await recordSubscriberPayment(
-        freshSub.id,
-        placed as unknown as Record<string, unknown>,
-      ));
-    }
+    // Where the money was taken: the branch the dialog shows (the client's own unless the desk changed it). Without it the
+    // server files every payment under the client's branch, whatever the desk chose (as the client's page did before QA item 7).
+    const placed = newEntries.map(entry => (draft.branch ? { ...entry, branch: draft.branch } : entry) as unknown as Record<string, unknown>);
+    // A receipt of several items is saved whole or not at all (13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه»): one item
+    // saved one at a time left the first booked when the second was refused.
+    const results: Array<{ status: string; approvalRequired?: boolean; housed?: string }> = placed.length > 1
+      ? await recordSubscriberReceipt(freshSub.id, placed)
+      : [await recordSubscriberPayment(freshSub.id, placed[0])];
     await reloadSubscribers();
     const housing = housingOutcome(results);
     if (housing.changed) announceRoundsChanged();
@@ -313,6 +327,11 @@ interface HandleLeadPaymentDeps {
     subscriberId: string,
     payment: Record<string, unknown>,
   ) => Promise<{ status: string; approvalRequired?: boolean; housed?: string }>;
+  /** Several items saved whole or not at all (api POST /admin/subscriber-payments/receipt). */
+  recordSubscriberReceipt: (
+    subscriberId: string,
+    payments: Record<string, unknown>[],
+  ) => Promise<Array<{ status: string; approvalRequired?: boolean; housed?: string }>>;
   reloadLeads: (opts?: { only?: string[] }) => Promise<void>;
   reloadSubscribers: () => Promise<void>;
   notify: Notify;
@@ -327,7 +346,7 @@ interface HandleLeadPaymentDeps {
 export async function handleLeadPaymentFn(draft: PaymentDraft, deps: HandleLeadPaymentDeps): Promise<void> {
   const {
     leadPayRow, bundles, courses,
-    branchLabelMap, recordSubscriberPayment,
+    branchLabelMap, recordSubscriberPayment, recordSubscriberReceipt,
     reloadLeads, reloadSubscribers, notify, currentStaff, isAdmin,
     isSalesOnly, isDaqqiManager, isReceptionDaqqi, fetchSalesData, setActiveTab,
   } = deps;
@@ -464,26 +483,29 @@ export async function handleLeadPaymentFn(draft: PaymentDraft, deps: HandleLeadP
     // course — are each a payment of their own on that client. A booking with
     // more than one item was refused outright («تسجيل أكثر من بند دفع في
     // عملية واحدة متوقف مؤقتًا»), so a carnet could not be booked with its course.
-    const [first, ...rest] = payEntries;
-    const result = existingSub
-      ? await recordSubscriberPayment(existingSub.id, first)
-      : await mysqlAdmin.saveLeadPayment(
-          freshLead.id,
-          first,
-          {
-            email: leadPayDraft.email || freshLead.email,
-            nationalId: leadPayDraft.nationalId || undefined,
-          },
-        ) as { status: string; approvalRequired?: boolean; housed?: string; subscriberId?: string };
-    results.push(result);
-    const clientId = existingSub?.id || (result as { subscriberId?: string }).subscriberId;
-    if (rest.length && !clientId) {
-      notify('info', 'الحجز اتبعت للمسئول يراجعه — سجّل باقي البنود على العميل بعد ما يتضاف');
+    // Every item goes in one receipt, saved whole or not at all (13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه»).
+    const leadDetails = {
+      email: leadPayDraft.email || freshLead.email,
+      nationalId: leadPayDraft.nationalId || undefined,
+    };
+    if (existingSub) {
+      results.push(...(payEntries.length > 1
+        ? await recordSubscriberReceipt(existingSub.id, payEntries as unknown as Record<string, unknown>[])
+        : [await recordSubscriberPayment(existingSub.id, payEntries[0])]));
+    } else if (payEntries.length > 1) {
+      const answer = await mysqlAdmin.saveReceipt(
+        { lead_id: freshLead.id, subscriber: leadDetails },
+        payEntries as unknown as Record<string, unknown>[],
+      );
+      results.push(...receiptItems(answer));
+      // A collection officer's new client waits for review, and so do the rest of the receipt's items.
+      if (answer.notSaved) notify('info', 'الحجز اتبعت للمسئول يراجعه — سجّل باقي البنود على العميل بعد ما يتضاف');
+    } else {
+      results.push(await mysqlAdmin.saveLeadPayment(freshLead.id, payEntries[0], leadDetails) as { status: string; approvalRequired?: boolean; housed?: string });
     }
-    for (const entry of clientId ? rest : []) results.push(await recordSubscriberPayment(clientId as string, entry));
     // The payment converts this one lead, so only it is fetched again — this
-    // downloaded all 27k leads after every payment. recordSubscriberPayment
-    // reloads the clients itself; a booking that made a new client needs it here.
+    // downloaded all 27k leads after every payment. recordSubscriberPayment and
+    // recordSubscriberReceipt reload the clients themselves; a booking that made a new client needs it here.
     await Promise.all([existingSub ? Promise.resolve() : reloadSubscribers(), reloadLeads({ only: [freshLead.id] })]);
   } catch (error) {
     await Promise.allSettled([reloadSubscribers(), reloadLeads({ only: [freshLead.id] })]);

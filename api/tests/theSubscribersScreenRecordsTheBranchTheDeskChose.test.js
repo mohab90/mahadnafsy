@@ -39,10 +39,14 @@ async function save(draft) {
   if (!hadWindow) globalThis.window = { dispatchEvent: () => true, addEventListener: () => {} };
   if (!hadStorage) globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   const recorded = [];
+  // How many items each whole-receipt save carried (13 Dec 2026: a receipt is saved whole or not at all).
+  const receipts = [];
+  recorded.receipts = receipts;
   try {
     await handlers.handleSubPaymentFn(draft, {
       subPayRow: client, subscribers: [client], bundles: [], courses: [{ id: 'c-1', title: 'كورس', price: { EGP: 3000 } }],
       recordSubscriberPayment: async (_id, payment) => { recorded.push(payment); return { status: 'paid' }; },
+      recordSubscriberReceipt: async (_id, payments) => { receipts.push(payments.length); recorded.push(...payments); return payments.map(() => ({ status: 'paid' })); },
       reloadSubscribers: async () => {}, notify: () => {}, currentStaff: { id: 'st-1', name: 'Fatma' },
     });
   } finally {
@@ -56,6 +60,7 @@ test('an instalment taken at the Dokki desk is filed under Dokki, the added carn
   const recorded = await save({ ...base, branch: 'DAQQI' });
   assert.equal(recorded.length, 2);
   assert.deepEqual(recorded.map(payment => payment.branch), ['DAQQI', 'DAQQI']);
+  assert.deepEqual(recorded.receipts, [2], 'the instalment and the carnet are one receipt');
 });
 
 test('a dialog with no branch sends none, so the server keeps the client\'s own', { skip: !handlers }, async () => {
