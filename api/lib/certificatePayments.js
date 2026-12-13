@@ -142,8 +142,8 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
     if (!(price > 0)) throw unpriced();
     await withFreshCode(code => db.query(
       `INSERT INTO certificate_requests
-         (id, certificate_code, subscriber_id, course_id, bundle_id, type, status, price, paid_amount, currency, note, tenant_id, requested_at, name_ar, name_en, nationality, course_start_date, course_end_date)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         (id, certificate_code, subscriber_id, course_id, bundle_id, type, status, price, paid_amount, currency, note, tenant_id, requested_at, name_ar, name_en, nationality)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         // The course, or the track when it was paid on one (course_id is a foreign key to courses, so a track has its own column).
         requestId, code, payment.subscriber_id, courseId, bundleId, requestedType,
@@ -155,12 +155,10 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
         client?.name_ar || certificateNameOf(client?.name),
         details?.nameEn || nameEn,
         nationality,
-        details?.startDate || null,
-        details?.endDate || null,
       ]
     ));
     if (converted && price > 0) await freezeDokkiPrice(db, { tenantId, subscriberId: payment.subscriber_id, requestId, price });
-    // The dates and the name typed in the payment are the client's (30 Nov 2026, lib/certificateData.js): kept on the request alone, no other screen showed them.
+    // The dates and the name typed in the payment are the client's (30 Nov 2026, lib/certificateData.js), kept in one place only (13 Dec 2026, the owner: «خليه مكان واحد فقط»).
     await setItemDates(db, { tenantId, subscriberId: payment.subscriber_id, itemId: bundleId || courseId || requestId, start: details?.startDate, end: details?.endDate });
     if (nameEn && (!isEnglish(client?.name_en) || certificateName(payment.name_en))) {
       if (nameEn !== String(client?.name_en || '').trim().toUpperCase() || client?.name_en_source === 'auto') await setClientEnglishName(db, { tenantId, subscriberId: payment.subscriber_id, nameEn });

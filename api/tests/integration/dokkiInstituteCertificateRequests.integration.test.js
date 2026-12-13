@@ -141,7 +141,10 @@ test('28 Nov 2026: the branch gives the days the course ran when it asks; both o
   const made = await ask({ startDate: '2026-11-03', endDate: '2026-12-15' });
   assert.equal(made.status, 200, made.text);
   const row = await one("SELECT certificate_code, cert_start_date, cert_end_date FROM course_completions WHERE tenant_id=? AND subscriber_id='sub-dc-e'", [T]);
-  assert.deepEqual([row.cert_start_date, row.cert_end_date], ['2026-11-03', '2026-12-15']);
+  // 13 Dec 2026, the owner: «خليه مكان واحد فقط»: the days are the client's, in the one place the client's page, the lists and the certificate read — not a copy on the certificate.
+  assert.deepEqual([row.cert_start_date, row.cert_end_date], [null, null], 'no second copy');
+  const kept = await one("SELECT start_date, end_date FROM client_course_dates WHERE tenant_id=? AND subscriber_id='sub-dc-e' AND item_id='co-dc-1'", [T]);
+  assert.deepEqual([kept.start_date, kept.end_date], ['2026-11-03', '2026-12-15']);
   const page = await app.call('GET', `/api/completions/${row.certificate_code}/certificate?staff=1`, {});
   assert.equal(page.status, 200, page.text.slice(0, 300));
   assert.match(page.text, /completed 60 training hours from 3 Nov 2026 to 15 Dec 2026/);

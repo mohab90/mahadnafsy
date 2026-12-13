@@ -47,15 +47,18 @@ test('a request with the English name and both dates is made, and keeps them', {
   assert.equal(res.status, 201, res.text);
   const [[row]] = await pool.query('SELECT name_en, course_start_date, course_end_date FROM certificate_requests WHERE id = ?', [res.body.id]);
   assert.equal(row.name_en, 'Mona Ali Hassan');
-  assert.ok(row.course_start_date && row.course_end_date);
+  // 13 Dec 2026, the owner: «خليه مكان واحد فقط»: the dates are the client's for the course, kept once (client_course_dates), not copied on the request.
+  assert.deepEqual([row.course_start_date, row.course_end_date], [null, null], 'no second copy on the request');
+  const [[kept]] = await pool.query("SELECT start_date, end_date FROM client_course_dates WHERE tenant_id = ? AND subscriber_id = 'sub-cd-a' AND item_id = 'co-cd-1'", [T]);
+  assert.deepEqual([String(kept.start_date).slice(0, 10), String(kept.end_date).slice(0, 10)], [daysFromNow(-90), daysFromNow(-10)]);
 });
 
 // 13 Dec 2026, the owner: «عادي يطلبها قبل ما يبدا مفيهاش مشكله» — asking before the course starts is fine; the request only waits to go to the authority.
 test('a certificate is asked for before its course starts, and keeps the dates', { skip }, async () => {
   const res = await ask(desk, 'sub-cd-g', { courseStartDate: daysFromNow(5), courseEndDate: daysFromNow(60) });
   assert.equal(res.status, 201, res.text);
-  const [[row]] = await pool.query('SELECT course_start_date FROM certificate_requests WHERE id = ?', [res.body.id]);
-  assert.equal(String(row.course_start_date).slice(0, 10), daysFromNow(5));
+  const [[kept]] = await pool.query("SELECT start_date FROM client_course_dates WHERE tenant_id = ? AND subscriber_id = 'sub-cd-g' AND item_id = 'co-cd-1'", [T]);
+  assert.equal(String(kept.start_date).slice(0, 10), daysFromNow(5));
 });
 
 test('without the English name, the start date or the end date the server refuses, in Arabic, and writes nothing', { skip }, async () => {
