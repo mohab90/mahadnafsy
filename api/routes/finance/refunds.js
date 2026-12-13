@@ -27,6 +27,7 @@ const { assertRegisteredBox, loadBoxCatalog } = require('../../lib/boxCatalog');
 const { acquireBoxLock, releaseBoxLock, BOXES_BUSY } = require('../../lib/boxLock');
 const { assertBoxCovers } = require('../../lib/boxBalances');
 const { administrationOr, requireAdministration } = require('../../lib/administration');
+const { PAYMOB_GATEWAY_ACTOR } = require('../../lib/paymobReview');
 
 const router = Router();
 
@@ -312,6 +313,8 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
         // Without this it read «استرداد جزئي من دفعة <id>» and stopped there.
         reason: decisionNote || rr.reason || null,
         box,
+        // Opened by Paymob's own callback: the money already went back to the card (lib/paymobReview.js).
+        gatewayConfirmed: String(rr.created_by || '') === PAYMOB_GATEWAY_ACTOR,
       }, conn);
       // No payment to reverse (it was voided or deleted after the request was made): approving would mark the request granted with
       // nothing in the books, and the payout screen would then confirm cash that no entry accounts for.

@@ -144,7 +144,18 @@ function chargeStillMatches(order) {
 
 async function paymobCharge(orderId, tenantId, order) {
   const currency = String(order.currency || 'EGP').toUpperCase();
-  if (currency === 'EGP') return { amount: Number(order.amount), currency: 'EGP' };
+  // A pounds order fixes its figure too (QA 22, 12 Dec 2026): with charge_amount left empty, a checkout opened again
+  // (routes/lead-capture-crm.js, «AND o.charge_amount IS NULL») could rewrite the amount under a card page still open,
+  // and the capture of the old figure no longer matched. Fixed at a rate of 1, the reuse guard keeps its hands off it.
+  if (currency === 'EGP') {
+    const egp = Number(order.amount);
+    const fixed = Number(order.charge_amount) > 0 && String(order.charge_currency || '').toUpperCase() === 'EGP' && chargeStillMatches(order);
+    if (!fixed && egp > 0) {
+      await pool.query('UPDATE orders SET charge_amount=?, charge_currency=?, charge_fx_rate=? WHERE id=? AND tenant_id=?',
+        [egp, 'EGP', 1, orderId, tenantId]);
+    }
+    return { amount: egp, currency: 'EGP' };
+  }
   // The fixed figure is reused only while it is still this order's price at
   // that rate. An order whose amount changed after the figure was fixed (465 SAR
   // instalment → 1,700 SAR cash) kept charging the old EGP figure, and the
@@ -178,8 +189,34 @@ function paymobCapture(params) {
   };
 }
 
-function paymobSuccess(params) {
-  return String(params.success ?? params.obj?.success ?? '').toLowerCase() === 'true';
+const paymobFlag = (params, name) => String(params[name] ?? params.obj?.[name] ?? '').toLowerCase() === 'true';
+
+/**
+ * A callback that gives money back: a refund or a void made from Paymob's own dashboard (QA 23, 12 Dec 2026). Paymob sends it with
+ * success=true — the refund itself went through — so read on success alone it looked like a payment. `is_refund`/`is_void` mark the
+ * new transaction that returns the money (its parent is the payment); `is_refunded`/`is_voided` mark the payment that was returned.
+ * Returns null for anything else.
+ */
+function paymobReversal(params) {
+  const voided = paymobFlag(params, 'is_void') || paymobFlag(params, 'is_voided');
+  const refunded = paymobFlag(params, 'is_refund') || paymobFlag(params, 'is_refunded');
+  if (!voided && !refunded) return null;
+  const read = name => params[name] ?? params.obj?.[name];
+  const cents = value => { const n = Number(value); return Number.isFinite(n) && n > 0 ? Math.round(n) : null; };
+  const parent = read('parent_transaction');
+  return {
+    kind: voided ? 'void' : 'refund',
+    // The money that went back: what the payment says was refunded in all, else the returning transaction's own amount.
+    amountCents: cents(read('refunded_amount_cents')) ?? cents(read('amount_cents')),
+    currency: read('currency') ? String(read('currency')) : null,
+    parentTransactionId: parent != null && parent !== '' ? String(parent?.id ?? parent) : null,
+    succeeded: paymobFlag(params, 'success'),
+  };
 }
 
-module.exports = { paymobReady, postPaymobJson, buildBillingData, paymobCallbackUrls, paymobPaymentMethods, paymobIntention, paymobCharge, chargeStillMatches, paymobIntentionReady, paymobCapture, paymobSuccess };
+/** A payment that went through — and was not given back (a refund or a void is not a payment: paymobReversal). */
+function paymobSuccess(params) {
+  return paymobFlag(params, 'success') && !paymobReversal(params);
+}
+
+module.exports = { paymobReady, postPaymobJson, buildBillingData, paymobCallbackUrls, paymobPaymentMethods, paymobIntention, paymobCharge, chargeStillMatches, paymobIntentionReady, paymobCapture, paymobSuccess, paymobReversal };

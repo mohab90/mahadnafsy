@@ -32,6 +32,7 @@ const { paymobCharge, chargeStillMatches } = require('./paymobGateway');
 const { isPoundsOnly } = require('./branchCurrency');
 const { payCertificateOrder } = require('./certificatePayments');
 const { trackPurchase } = require('./metaCapi');
+const { holdCapturedMoney } = require('./paymobReview');
 
 // ── Paymob: shared helper — finalises an order after verified payment ─────────
 // In-flight guard, so two concurrent webhooks for one order cannot both enter
@@ -107,9 +108,11 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
      FROM orders WHERE id = ? AND COALESCE(tenant_id, ?) = ? LIMIT 1`,
     [merchantOrderId, DEFAULT_TENANT_ID, verifiedTenantId || DEFAULT_TENANT_ID]);
   if (!order) { logger.warn(`[paymob] Order not found for this tenant: ${merchantOrderId}`); return { found: false }; }
-  if (String(order.status || '').toLowerCase() === 'paid') return { found: true, alreadyProcessed: true };
   const tenantId = order.tenant_id || DEFAULT_TENANT_ID;
   const orderType = normalizedOrderType(order.type);
+  const status = String(order.status || '').toLowerCase();
+  // Money the card took that cannot pay this order: held on the ledger for the accounts, never a log line only (QA 22).
+  const hold = reason => holdCapturedMoney({ tenantId, order, transactionId, capture, reason });
 
   // Additional idempotency check: if transactionId already in payments table, skip
   if (transactionId) {
@@ -122,6 +125,16 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
       return { found: true, alreadyProcessed: true };
     }
   }
+  if (status === 'paid') {
+    // The same payment told again is a duplicate; another transaction on a paid order is a second charge of the card.
+    if (!transactionId || String(order.transaction_id || '') === String(transactionId)) return { found: true, alreadyProcessed: true };
+    await hold('الطلب كان مدفوع قبل كده بمعاملة تانية — الكارت اتخصم مرتين');
+    return { found: true, alreadyProcessed: true, heldForReview: true };
+  }
+  if (['cancelled', 'canceled', 'failed', 'refunded'].includes(status)) {
+    await hold(`الطلب حالته «${order.status}» — مينفعش يتسجل مدفوع من غير مراجعة`);
+    return { found: true, orderClosed: true, heldForReview: true };
+  }
 
   // What Paymob says it captured has to be what the order asked for. The
   // gateway signs amount_cents, so this is not about a forged payload — it is
@@ -132,14 +145,14 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
   // A fixed EGP charge that no longer matches the order (its amount changed
   // after the charge was fixed) is not proof of payment for the order as it
   // stands: what was captured paid the old figure.
-  if (Number(order.charge_amount) > 0 && order.charge_currency
-      && String(order.currency || 'EGP').toUpperCase() !== String(order.charge_currency).toUpperCase()
-      && !chargeStillMatches(order)) {
+  // A pounds order's figure is fixed at a rate of 1 (paymobCharge), so the same check holds for it.
+  if (Number(order.charge_amount) > 0 && order.charge_currency && !chargeStillMatches(order)) {
     logger.error('[paymob] the order changed after its EGP charge was fixed — not crediting', {
       merchantOrderId, transactionId, orderAmount: order.amount, orderCurrency: order.currency,
       chargeAmount: order.charge_amount, chargeFxRate: order.charge_fx_rate,
     });
-    return { found: true, amountMismatch: true };
+    await hold(`مبلغ الطلب اتغيّر بعد ما صفحة الدفع اتفتحت (الطلب ${order.amount} ${order.currency || 'EGP'})`);
+    return { found: true, amountMismatch: true, heldForReview: true };
   }
   const charged = Number(order.charge_amount) > 0 && order.charge_currency
     ? { amount: order.charge_amount, currency: order.charge_currency }
@@ -152,7 +165,8 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
         capturedCents: capture.amountCents, expectedCents,
         capturedCurrency: capture.currency || null, orderCurrency: charged.currency || null,
       });
-      return { found: true, amountMismatch: true };
+      await hold(`المبلغ اللي اتخصم مش مبلغ الطلب (الطلب ${charged.amount} ${charged.currency || 'EGP'})`);
+      return { found: true, amountMismatch: true, heldForReview: true };
     }
     if (capture.currency && charged.currency
         && String(capture.currency).toUpperCase() !== String(charged.currency).toUpperCase()) {
@@ -160,7 +174,8 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
         merchantOrderId, transactionId,
         capturedCurrency: capture.currency, orderCurrency: charged.currency,
       });
-      return { found: true, currencyMismatch: true };
+      await hold(`عملة الدفع ${capture.currency} مش عملة الطلب ${charged.currency}`);
+      return { found: true, currencyMismatch: true, heldForReview: true };
     }
   }
 

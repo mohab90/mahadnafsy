@@ -27,7 +27,8 @@ const {
   paymobTransactionId,
 } = require('../lib/paymobHmac');
 const { normalizeOrderTypeForDb, normalizedOrderType, sameOrderCustomer } = require('../lib/orderFields');
-const { paymobReady, postPaymobJson, buildBillingData, paymobIntention, paymobCharge, paymobIntentionReady, paymobCapture, paymobSuccess } = require('../lib/paymobGateway');
+const { paymobReady, postPaymobJson, buildBillingData, paymobIntention, paymobCharge, paymobIntentionReady, paymobCapture, paymobSuccess, paymobReversal } = require('../lib/paymobGateway');
+const { recordGatewayReversal } = require('../lib/paymobReview');
 const { finalisePaymobOrder, linkPaymobOrder, resolvePaymobMerchantOrder } = require('../lib/paymobFinalise');
 const { assertCertificateOrderStillOwed } = require('../lib/certificatePayments');
 const { adContextFromRequest } = require('../lib/metaCapi');
@@ -129,9 +130,18 @@ router.post('/api/payments/paymob-init', paymobLimiter, scalarFields('orderId', 
     // a second call here could ask Paymob for a different figure — and the
     // webhook would still credit the order in full.
     const [[reserved]] = await pool.query(
-      'SELECT id, type, item_id, subscriber_id, customer_email, customer_phone, notes, amount, currency, charge_amount, charge_currency, charge_fx_rate FROM orders WHERE id=? AND tenant_id=? LIMIT 1',
+      'SELECT id, type, item_id, subscriber_id, customer_email, customer_phone, notes, amount, currency, charge_amount, charge_currency, charge_fx_rate, status FROM orders WHERE id=? AND tenant_id=? LIMIT 1',
       [orderId, req.tenantId || DEFAULT_TENANT_ID]);
     if (!reserved) return res.status(404).json({ error: 'الطلب مش موجود — احجز الأول' });
+    // A card page for an order still waiting to be paid, and for nothing else (QA 22): a paid or cancelled order got a new page,
+    // and what the card took on it could not pay anything.
+    if (String(reserved.status || 'pending').toLowerCase() !== 'pending') {
+      const paid = String(reserved.status).toLowerCase() === 'paid';
+      return res.status(409).json({
+        code: paid ? 'ORDER_ALREADY_PAID' : 'ORDER_NOT_PENDING',
+        error: paid ? 'الطلب ده اتدفع خلاص' : 'الطلب ده مش مستني دفع — احجز من جديد',
+      });
+    }
     const orderAmount = Number(reserved.amount);
     if (!Number.isFinite(orderAmount) || orderAmount <= 0) {
       return res.status(409).json({ error: 'الطلب مالوش مبلغ صالح', code: 'INVALID_ORDER_AMOUNT' });
@@ -413,6 +423,20 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
 });
 
 
+// A refund or a void made from Paymob's dashboard (QA 23): put on the payment it returned as a refund request for the accounts.
+// A failed one moved no money and is left alone.
+async function hearReversal(params, reversal, tenantId) {
+  if (!reversal.succeeded) return;
+  const merchantOrderId = await resolvePaymobMerchantOrder({
+    merchantOrderId: paymobMerchantOrderId(params), signedOrderId: paymobSignedOrderId(params), tenantId,
+  });
+  if (!merchantOrderId) {
+    logger.error('[paymob] a refund or void for an order this institute does not have', { transactionId: paymobTransactionId(params) });
+    return;
+  }
+  await recordGatewayReversal({ tenantId: tenantId || DEFAULT_TENANT_ID, merchantOrderId, transactionId: paymobTransactionId(params), reversal });
+}
+
 router.post('/api/paymob/verify', paymobLimiter, async (req, res) => {
   try {
     const config = await getPaymentGatewaySettings(req.tenantId);
@@ -421,6 +445,11 @@ router.post('/api/paymob/verify', paymobLimiter, async (req, res) => {
     const params = req.body || {};
     const verified = verifyPaymobHmac(params, hmacSecret);
     if (!verified) return res.status(400).json({ ok: false, verified: false, paid: false, error: 'Invalid Paymob signature' });
+    const reversal = paymobReversal(params);
+    if (reversal) {
+      await hearReversal(params, reversal, req.tenantId);
+      return res.json({ ok: true, verified: true, paid: false, ...(reversal.succeeded ? { reversed: reversal.kind } : {}) });
+    }
     if (!paymobSuccess(params)) return res.json({ ok: true, verified: true, paid: false });
 
     if (!paymobMerchantOrderId(params)) return res.status(400).json({ ok: false, verified: true, paid: false, error: 'Missing merchant order id' });
@@ -440,6 +469,7 @@ router.post('/api/paymob/verify', paymobLimiter, async (req, res) => {
       ...(result.inFlight ? { pending: true } : {}),
       alreadyProcessed: !!result.alreadyProcessed,
       ...(refused ? { refused } : {}),
+      ...(result.heldForReview ? { heldForReview: true } : {}),
     });
   } catch (e) {
     logger.error('[paymob/verify]', e.message);
@@ -455,7 +485,9 @@ router.post('/api/webhooks/paymob', paymobLimiter, async (req, res) => {
     const hmacSecret = config.paymob?.hmac_secret || platformFallback(req.tenantId, process.env.PAYMOB_HMAC_SECRET) || '';
     const params = req.body?.obj ? { ...req.body.obj, hmac: req.query.hmac || req.body.hmac } : (req.body || {});
     if (!verifyPaymobHmac(params, hmacSecret)) return res.status(200).json({ ok: false, reason: 'invalid_signature' });
-    if (paymobSuccess(params)) {
+    const reversal = paymobReversal(params);
+    if (reversal) await hearReversal(params, reversal, req.tenantId);
+    else if (paymobSuccess(params)) {
       const merchantOrderId = await resolvePaymobMerchantOrder({
         merchantOrderId: paymobMerchantOrderId(params), signedOrderId: paymobSignedOrderId(params), tenantId: req.tenantId,
       });

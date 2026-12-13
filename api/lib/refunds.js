@@ -300,7 +300,7 @@ async function refundOnCertificate(conn, { tenantId, pay, refundId = null }) {
 // has already row-locked and updated the refund_requests row itself — this
 // only handles the payment-side reversal. Returns { journalId, orderUpdated }
 // or null if there was no linked payment to reverse.
-async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refundCurrency, tenantId, actor, reason = null, box = null }, conn) {
+async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refundCurrency, tenantId, actor, reason = null, box = null, gatewayConfirmed = false }, conn) {
   if (!paymentId) return null;
 
   const [[pay]] = await conn.query(
@@ -315,7 +315,9 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
     error.status = 409;
     throw error;
   }
-  if (/paymob/i.test(`${pay.payment_method || ''} ${pay.source || ''}`)) {
+  // A refund the desk opens on a card payment is not sent back through Paymob, so it stays refused. One Paymob itself reported
+  // (lib/paymobReview.js, a request opened by the gateway) already went back to the card, and booking it is what the accounts need.
+  if (/paymob/i.test(`${pay.payment_method || ''} ${pay.source || ''}`) && !gatewayConfirmed) {
     const error = new Error('Paymob refunds are suspended until the gateway review is complete');
     error.status = 409;
     throw error;
