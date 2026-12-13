@@ -257,7 +257,15 @@ export function useUnifiedClientPayments(params: Params) {
       isInstallment: draft.bookingType === 'installment',
       courseId: isBundle ? undefined : (draft.courseId || undefined),
       bundleId,
-      courseExpected: draft.bookingType !== 'installment' && expected > 0 ? expected : undefined,
+      // An instalment carries a price only when the desk changed it in the dialog, as on the dashboard; otherwise the server takes
+      // the one agreed (api/lib/agreedPrice.js). It was dropped here, so a changed instalment price never reached the server (QA item 7).
+      courseExpected: draft.bookingType === 'installment'
+        ? (customExpected > 0 ? customExpected : undefined)
+        : (expected > 0 ? expected : undefined),
+      ...(draft.customPriceOn && customExpected > 0 ? { customPrice: true } : {}),
+      // Where the money was taken: the branch the dialog shows (the client's own unless the desk changed it). The server files the
+      // payment under the client's branch when none is sent (QA item 7).
+      branch: draft.branch || undefined,
       discount: discount || undefined,
       certId: draft.certReqId || undefined,
       certType: draft.certType || undefined,
@@ -289,7 +297,7 @@ export function useUnifiedClientPayments(params: Params) {
       const extras = extraPaymentEntries(draft, {
         courses, bundles, staff: currentStaff,
         noteParts: [draft.note, draft.transactionId ? `رقم العملية: ${draft.transactionId}` : undefined].filter(Boolean) as string[],
-      });
+      }).map(extra => ({ ...extra, ...(draft.branch ? { branch: draft.branch } : {}) }));
       await recordSubscriberPayment(subscriber.id, { ...entry, ...tierFields } as unknown as Record<string, unknown>);
       // The client's page used to record the main payment alone and drop every added row, silently.
       for (const [position, extra] of extras.entries()) {
@@ -297,10 +305,9 @@ export function useUnifiedClientPayments(params: Params) {
           await recordSubscriberPayment(subscriber.id, extra as unknown as Record<string, unknown>);
         } catch (extraError) {
           const left = extras.length - position;
-          // The main payment is already in: the dialog closes, so it cannot be sent twice.
-          setShowSubPayForm(false);
-          persistenceError('payment', new Error(`تم تسجيل الدفعة الأساسية، لكن فشل تسجيل ${left > 1 ? `${left} إضافات` : 'الإضافة'} (${extra.amount} ${extra.currency}): ${arabicReason(extraError)} — سجّلها من جديد من «حجز أو دفع جديد» ولا تكرر الدفعة الأساسية.`));
-          return;
+          // The main payment is already in. The failure is thrown to the dialog, which shows it and prints no receipt; closing the dialog
+          // here returned as if all went well, and the dialog printed a receipt for rows that were never recorded (QA item 7).
+          throw new Error(`تم تسجيل الدفعة الأساسية، لكن فشل تسجيل ${left > 1 ? `${left} إضافات` : 'الإضافة'} (${extra.amount} ${extra.currency}): ${arabicReason(extraError)} — متدوسش حفظ تاني، سجّلها لوحدها من «حجز أو دفع جديد» ولا تكرر الدفعة الأساسية.`);
         }
       }
       setShowSubPayForm(false);
