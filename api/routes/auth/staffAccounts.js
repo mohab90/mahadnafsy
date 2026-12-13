@@ -465,6 +465,14 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
       // (or none) took no courses, and its first payment failed the whole
       // request with «Payment subscriber not found» — five times on 5 Oct.
       let reSub = await findClient();
+      // A login being brought back is that person's own: their record is found by the number even under another address
+      // (5 Oct: «Payment subscriber not found» five times when it was looked for by address alone).
+      if (!reSub && phoneVal) {
+        [[reSub]] = await conn.query(
+          `SELECT id, branch_id FROM subscribers
+            WHERE tenant_id=? AND deleted_at IS NULL AND (phone IN (?) OR phone2 IN (?)) ORDER BY created_at ASC LIMIT 1`,
+          [tenantId, numberSpellings, numberSpellings]);
+      }
       if (!reSub) {
         reSub = await openClient();
         createdSubscriberId = reSub.id;

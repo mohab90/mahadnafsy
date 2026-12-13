@@ -54,3 +54,12 @@ test('a new client with no lead still gets a code of their own', { skip }, async
   const [[client]] = await pool.query("SELECT client_code FROM subscribers WHERE tenant_id=? AND email='desk.four@x.test'", [T]);
   assert.ok(client.client_code, 'a code');
 });
+
+test('a login brought back is still its own record\'s, found by the number under another address (5 Oct)', { skip }, async () => {
+  await pool.query("INSERT INTO users (id, tenant_id, email, password_hash, name, role, is_active) VALUES ('u-desk-5', ?, 'desk.five@x.test', 'x', 'قديم', 'user', 0)", [T]);
+  await pool.query("INSERT INTO subscribers (id, tenant_id, client_code, name, email, phone, branch) VALUES ('sub-desk-5', ?, 'C9405', 'قديم', 'old.five@x.test', '1066640005', 'ONLINE_EGYPT')", [T]);
+  const res = await make('desk.five@x.test', '01066640005');
+  assert.equal(res.status, 200, res.text);
+  const [rows] = await pool.query("SELECT id FROM subscribers WHERE tenant_id=? AND (phone LIKE '%066640005' OR LOWER(email)='desk.five@x.test')", [T]);
+  assert.deepEqual(rows.map(r => r.id), ['sub-desk-5']);
+});
