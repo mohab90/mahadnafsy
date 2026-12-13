@@ -50,6 +50,28 @@ async function fileLead({ tenantId, name, phone, notes, source, branch, attribut
     transactionStarted = true;
     const note = String(notes || '').trim().slice(0, 500);
     const origin = String(source || 'chatbot').slice(0, 50);
+    // Asked before any lead (13 Dec 2026, the owner: one person, one record, linked): a client whose old lead is converted
+    // had the words put on that lead's notes, a card nobody serving the client reads; a client under their second number
+    // got a new lead. The client's first or second number counts.
+    // One number, one person (2 Nov 2026: «مينفعش أبداً إيميل أو رقم تليفون يكون مكرر»): a number a CLIENT already holds is that client, not a new lead —
+    // the form's words go on the client's history, where whoever serves them reads it, and no second record is made.
+    const clientSpellings = matchingSpellings(completeForBranch(phone, branch)).filter(Boolean);
+    if (clientSpellings.length) {
+      const [[client]] = await conn.query(
+        `SELECT id FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL
+            AND (phone_digits IN (${clientSpellings.map(() => '?').join(',')}) OR phone2 IN (${clientSpellings.map(() => '?').join(',')})) LIMIT 1`,
+        [tenantId, ...clientSpellings, ...clientSpellings]
+      );
+      if (client) {
+        await logClientEvent(conn, {
+          tenantId, subscriberId: client.id, action: 'public_form_again', actor: origin,
+          label: `عميل مسجّل عندنا بعت نموذج تاني من الموقع${note ? `: ${note}` : ''}`,
+        });
+        await conn.commit();
+        transactionStarted = false;
+        return { id: null, existing: true, clientId: client.id };
+      }
+    }
     const identityMatch = leadPhoneClause(normPhone);
     if (identityMatch) {
       const [[existing]] = await conn.query(
@@ -75,24 +97,6 @@ async function fileLead({ tenantId, name, phone, notes, source, branch, attribut
         await conn.commit();
         transactionStarted = false;
         return { id: existing.id, existing: true };
-      }
-    }
-    // One number, one person (2 Nov 2026: «مينفعش أبداً إيميل أو رقم تليفون يكون مكرر»): a number a CLIENT already holds is that client, not a new lead —
-    // the form's words go on the client's history, where whoever serves them reads it, and no second record is made.
-    const clientSpellings = matchingSpellings(completeForBranch(phone, branch)).filter(Boolean);
-    if (clientSpellings.length) {
-      const [[client]] = await conn.query(
-        `SELECT id FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND phone_digits IN (${clientSpellings.map(() => '?').join(',')}) LIMIT 1`,
-        [tenantId, ...clientSpellings]
-      );
-      if (client) {
-        await logClientEvent(conn, {
-          tenantId, subscriberId: client.id, action: 'public_form_again', actor: origin,
-          label: `عميل مسجّل عندنا بعت نموذج تاني من الموقع${note ? `: ${note}` : ''}`,
-        });
-        await conn.commit();
-        transactionStarted = false;
-        return { id: null, existing: true, clientId: client.id };
       }
     }
     const id = `lead-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
