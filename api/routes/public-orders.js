@@ -285,6 +285,10 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
     if (!['course', 'bundle', 'standalone_payment', 'standalone'].includes(kind)) {
       return res.status(400).json({ error: 'نوع الطلب ده بيتحجز من صفحته', code: 'ORDER_TYPE_NOT_RESERVABLE' });
     }
+    // The owner, 13 Dec 2026: «لازم الدفع يكون محدد وواضح». The standalone page asks what the money is for; the server holds it to that too, as the desk does.
+    if ((kind === 'standalone' || kind === 'standalone_payment') && String(itemTitle || '').trim().length < 3) {
+      return res.status(400).json({ error: 'اكتب الدفعة دي مقابل إيه — كورس أو شهادة أو قسط.', code: 'PAYMENT_PURPOSE_REQUIRED' });
+    }
     // With the Egypt site's two prices on (lib/egyptianPricing.js) a course or path is priced by who the client is, which only checkout-intent knows (it reads the account and
     // the national ID). Here every buyer would be quoted the non-Egyptian price, so an Egyptian would be charged more than the site shows him: bought through checkout instead.
     if ((kind === 'course' || kind === 'bundle') && String(currency || 'EGP').trim().toUpperCase() === 'EGP'

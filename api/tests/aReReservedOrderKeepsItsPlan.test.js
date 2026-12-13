@@ -40,7 +40,7 @@ const existingOrder = row => [/^SELECT status, tenant_id, customer_email\b.* FRO
 
 test("the checkout's instalment order cannot be reserved again and lose its plan", async () => {
   db.reset([existingOrder({ type: 'COURSE', item_id: 'c1', amount: 1976, notes: JSON.stringify({ payMode: 'installment', planTotal: 7905 }) })]);
-  const res = await call({ orderId: 'ord-inst-1', type: 'standalone', amount: 5, customerEmail: 'me@x.test' });
+  const res = await call({ orderId: 'ord-inst-1', type: 'standalone', itemTitle: 'قسط شهادة', amount: 5, customerEmail: 'me@x.test' });
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.code, 'ORDER_ID_TAKEN');
   assert.equal(db.wrote(/^INSERT INTO orders/).length, 0, 'the notes were rewritten');
@@ -48,25 +48,25 @@ test("the checkout's instalment order cannot be reserved again and lose its plan
 
 test('one entry of a plan, paid from the dashboard, keeps its entry', async () => {
   db.reset([existingOrder({ type: 'COURSE', item_id: 'c1', amount: 1000, notes: JSON.stringify({ checkout: 'plan_entry', payMode: 'plan_entry', planId: 'plan-1', entryIndex: 1 }) })]);
-  const res = await call({ orderId: 'ord-plan-1', type: 'standalone', amount: 1, customerEmail: 'me@x.test' });
+  const res = await call({ orderId: 'ord-plan-1', type: 'standalone', itemTitle: 'قسط شهادة', amount: 1, customerEmail: 'me@x.test' });
   assert.equal(res.statusCode, 409);
   assert.equal(db.wrote(/^INSERT INTO orders/).length, 0);
 });
 
 test('an order of another type or amount is not this one', async () => {
   db.reset([existingOrder({ type: 'STANDALONE_PAYMENT', item_id: '', amount: 300, notes: '{}' })]);
-  const res = await call({ orderId: 'STND-1', type: 'standalone', amount: 5, customerEmail: 'me@x.test' });
+  const res = await call({ orderId: 'STND-1', type: 'standalone', itemTitle: 'قسط شهادة', amount: 5, customerEmail: 'me@x.test' });
   assert.equal(res.statusCode, 409);
 });
 
 test('the standalone page still reserves a new order, and the same one again', async () => {
   db.reset();
-  const fresh = await call({ orderId: 'STND-2', type: 'standalone', amount: 300, customerEmail: 'me@x.test' });
+  const fresh = await call({ orderId: 'STND-2', type: 'standalone', itemTitle: 'قسط شهادة', amount: 300, customerEmail: 'me@x.test' });
   assert.equal(fresh.statusCode, 200, JSON.stringify(fresh.body));
   assert.equal(db.wrote(/^INSERT INTO orders/).length, 1);
   const type = db.wrote(/^INSERT INTO orders/)[0].params[3];
   db.reset([existingOrder({ type, item_id: '', amount: 300, notes: '{"subscriberEmail":null}' })]);
-  const again = await call({ orderId: 'STND-2', type: 'standalone', amount: 300, customerEmail: 'me@x.test' });
+  const again = await call({ orderId: 'STND-2', type: 'standalone', itemTitle: 'قسط شهادة', amount: 300, customerEmail: 'me@x.test' });
   assert.equal(again.statusCode, 200, JSON.stringify(again.body));
   assert.equal(db.wrote(/^INSERT INTO orders/).length, 1);
 });
