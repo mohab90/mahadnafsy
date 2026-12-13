@@ -13,7 +13,7 @@ import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 /** One tab of a sheet, as «فحص» reads it (POST /admin/leads/gsheet-check). */
 type SheetCheck = {
   gid: string | null; error: string | null; rows: number; inWindow: number; outsideWindow: number; imported: number;
-  existing: { visible: number; unassigned: number; archived: number; hidden: number; merged: number };
+  existing: { visible: number; unassigned: number; archived: number; hidden: number; merged: number; clients?: number };
 };
 const sheetTabKey = (sheet: { sheetId: string; gid?: string }) => `${sheet.sheetId}:${sheet.gid || ''}`;
 
@@ -589,7 +589,7 @@ export function CrmSettingsModal({ section, onClose, notify, salesReps, branchOp
                           <strong>{tab.rows}</strong> صف في الشيت ·{' '}
                           <span className="text-emerald-700">{tab.imported} جديد هيدخل في المزامنة الجاية</span> ·{' '}
                           {tab.existing.visible} موجودين مع سيلز · {tab.existing.unassigned} مستنيين توزيع ·{' '}
-                          {tab.existing.archived} مؤرشفين · {tab.existing.hidden} مخفيين أو ممسوحين · {tab.existing.merged} مدموجين
+                          {tab.existing.archived} مؤرشفين · {tab.existing.hidden} مخفيين أو ممسوحين · {tab.existing.merged} مدموجين · {tab.existing.clients ?? 0} عملاء حاليين
                           {tab.outsideWindow > 0 && <> · {tab.outsideWindow} أقدم من 14 يوم ومش بيدخلوا تلقائي</>}
                         </>)}
                       </div>
