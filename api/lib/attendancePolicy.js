@@ -108,9 +108,10 @@ function monthDates(month) {
  *   skipDates       Set of dates that are already decided (approved leave, manual entry)
  *   firstDate       first date to judge (hire date); lastDate last one (today)
  *   freeDays        free days the employee has this month (freeDaysFor), less any already given by hand
+ *   holidays        the official holidays' days (lib/officialHolidays.js holidayDays): no working day, like the weekly day off
  * @returns {{ days: object[], summary: object }}
  */
-function evaluateMonth({ policy, month, punches = {}, approvedPermits = [], skipDates = new Set(), firstDate = null, lastDate = null, freeDays = 0 }) {
+function evaluateMonth({ policy, month, punches = {}, approvedPermits = [], skipDates = new Set(), firstDate = null, lastDate = null, freeDays = 0, holidays = new Set() }) {
   const p = normalizePolicy(policy);
   const permitsOn = new Map();
   for (const permit of approvedPermits) {
@@ -126,7 +127,8 @@ function evaluateMonth({ policy, month, punches = {}, approvedPermits = [], skip
     if (lastDate && date > lastDate) continue;
     const times = [...new Set((punches[date] || []).map(toMinutes).filter(v => v !== null))].sort((a, b) => a - b);
     // A weekly day off is no working day: nobody is absent or late on it. Punched on, it was worked: overtime, judged no further.
-    if (p.weekend.has(weekday)) {
+    // An official holiday is the same (13 Dec 2026, the owner: Eid al-Fitr 3 days, Eid al-Adha 4, Sham el-Nessim, the first day of Ramadan — lib/officialHolidays.js).
+    if (p.weekend.has(weekday) || holidays.has(date)) {
       if (times.length) {
         overtime.push({
           date, status: 'PRESENT', checkIn: times.length >= 2 ? times[0] : null, checkOut: times.length >= 2 ? times[times.length - 1] : (times.length ? times[0] : null),

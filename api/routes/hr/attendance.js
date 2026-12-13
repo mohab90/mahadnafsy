@@ -14,6 +14,7 @@ const { normalizePolicy, tierDays, toMinutes, monthDates, manualDayDeduction } =
 const { leaveBalanceOf, leaveDaysInYear } = require('../../lib/leaveBalance');
 const { repMoneySql } = require('../../lib/repRevenue');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
+const { HOLIDAY_KINDS, addHoliday, holidayDays, listHolidays, removeHoliday } = require('../../lib/officialHolidays');
 const dateOnly = value => value instanceof Date
   ? value.toISOString().slice(0, 10)
   : String(value || '').slice(0, 10);
@@ -71,6 +72,33 @@ router.put('/api/admin/hr/auto-absence', requireAuth, requireAdminOrStaff, requi
     await writeAuditEvent({ action: `hr.auto_absence.${enabled ? 'enabled' : 'disabled'}`, entityType: 'HR_POLICY', entityId: 'auto-absence', req });
     res.json({ ok: true, enabled });
   } catch (error) { logger.error('[hr/auto-absence]', error.message); hrError(res, error); }
+});
+
+// The official holidays (13 Dec 2026, the owner: Eid al-Fitr 3 days, Eid al-Adha 4, Sham el-Nessim, the first day of Ramadan, and Friday each week — nothing
+// else). HR enters each year's first day; nobody is absent on them (lib/officialHolidays.js).
+router.get('/api/admin/hr/official-holidays', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+  try {
+    const year = Number(req.query.year) || Number(cairoToday().slice(0, 4));
+    if (year < 2000 || year > 2100) return res.status(400).json({ error: 'السنة مش صحيحة', code: 'YEAR_INVALID' });
+    res.json({ year, kinds: Object.entries(HOLIDAY_KINDS).map(([key, kind]) => ({ key, ...kind })), holidays: await listHolidays(pool, { tenantId: req.tenantId, year }) });
+  } catch (error) { logger.error('[hr/official-holidays]', error.message); hrError(res, error); }
+});
+router.post('/api/admin/hr/official-holidays', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+  try {
+    const holiday = await addHoliday(pool, { tenantId: req.tenantId, kind: String(req.body?.kind || ''), firstDay: String(req.body?.firstDay || ''), actor: req.staffRecord?.name || req.user?.email || null });
+    await writeAuditEvent({ action: 'hr.official_holiday.added', entityType: 'HR_POLICY', entityId: holiday.id, req, metadata: { kind: holiday.kind, firstDay: holiday.first_day, absencesCleared: holiday.absencesCleared } });
+    res.json({ ok: true, holiday });
+  } catch (error) {
+    if (error.code && error.status) return res.status(error.status).json({ error: error.message, code: error.code });
+    logger.error('[hr/official-holidays]', error.message); hrError(res, error);
+  }
+});
+router.delete('/api/admin/hr/official-holidays/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+  try {
+    if (!(await removeHoliday(pool, { tenantId: req.tenantId, id: req.params.id }))) return res.status(404).json({ error: 'الإجازة مش موجودة', code: 'HOLIDAY_NOT_FOUND' });
+    await writeAuditEvent({ action: 'hr.official_holiday.removed', entityType: 'HR_POLICY', entityId: req.params.id, req });
+    res.json({ ok: true });
+  } catch (error) { logger.error('[hr/official-holidays]', error.message); hrError(res, error); }
 });
 
 router.get('/api/admin/hr/policies', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
@@ -615,10 +643,14 @@ router.get('/api/admin/hr/attendance/:staffId', requireAuth, requireAdminOrStaff
     const dayOf = value => (value instanceof Date ? cairoDayOf(value) : String(value).slice(0, 10));
     const held = new Set(rows.map(row => dayOf(row.date)));
     const weekend = normalizePolicy(await getEffectiveHrPolicy(pool, req.tenantId, String(range.start).slice(0, 10))).weekend;
-    const offDays = monthDates(String(range.start).slice(0, 7))
-      .filter(day => weekend.has(day.weekday) && !held.has(day.date))
+    // An official holiday is shown the same way, by its name (lib/officialHolidays.js).
+    const dates = monthDates(String(range.start).slice(0, 7));
+    const holidays = await holidayDays(pool, { tenantId: req.tenantId, from: dates[0].date, to: dates[dates.length - 1].date });
+    const offDays = dates
+      .filter(day => (weekend.has(day.weekday) || holidays.has(day.date)) && !held.has(day.date))
       .map(day => ({ id: null, staff_id: staffId, date: day.date, check_in: null, check_out: null, total_hours: null, late_minutes: 0, early_leave_minutes: 0,
-        deduction_days: 0, permit_used: null, review_flag: null, leave_id: null, status: 'WEEKLY_OFF', notes: 'إجازة أسبوعية', source: 'POLICY', overtime_days: null }));
+        deduction_days: 0, permit_used: null, review_flag: null, leave_id: null, status: 'WEEKLY_OFF',
+        notes: holidays.has(day.date) ? `إجازة رسمية: ${holidays.get(day.date)}` : 'إجازة أسبوعية', source: 'POLICY', overtime_days: null }));
     const all = [...rows.map(row => toNumbers(row, ['total_hours', 'deduction_days', 'overtime_days'])), ...offDays]
       .sort((a, b) => dayOf(a.date).localeCompare(dayOf(b.date)));
     res.json(all);
