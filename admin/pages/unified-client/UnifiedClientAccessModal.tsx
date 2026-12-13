@@ -67,7 +67,6 @@ export function UnifiedClientAccessModal({
               <p className="text-sm">لا يوجد كورسات مسجلة</p>
             </div>
           ) : subscriber.enrolledCourseIds.map(courseId => {
-            const course = courses.find(item => item.id === courseId);
             const access = normalizeAccess(subscriber.courseAccess?.[courseId]);
             const totalLectures = getCourseLectures(courseId).length;
             const watched = Number(subscriber.lectureProgress?.[courseId]) || 0;

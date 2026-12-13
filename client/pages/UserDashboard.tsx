@@ -194,7 +194,7 @@ const UserDashboard: React.FC = () => {
   /* payment proof upload */
   const {
     showProofForm, setShowProofForm, proofAmount, setProofAmount, proofCurrency, setProofCurrency, proofMethod, setProofMethod, proofCourseId, setProofCourseId,
-    proofNote, setProofNote, proofImage, setProofImage, proofImageName, setProofImageName, proofSubmitting, proofSuccess, proofError, setProofError, myProofs, proofsLoaded,
+    proofNote, setProofNote, proofImage, proofImageName, proofSubmitting, proofSuccess, proofError, myProofs, proofsLoaded,
     loadMyProofs, handleProofImageChange, handleSubmitProof,
   } = useStudentPaymentProof();
 

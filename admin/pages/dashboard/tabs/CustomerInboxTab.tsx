@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVisibleInterval } from '../../../../shared/useVisibleInterval';
 import { Modal } from '../../../../shared/ui/Modal';
 import { useNavigate, useSearchParams } from 'react-router-dom';

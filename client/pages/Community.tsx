@@ -66,7 +66,7 @@ const Community: React.FC = () => {
 
   const filteredPosts = useMemo(() => visiblePosts(communityPosts, tagFilter), [communityPosts, tagFilter]);
   const {
-    likedPosts, showNewPostModal, setShowNewPostModal, newPost, setNewPost, postSubmitted, setPostSubmitted, commentDrafts, setCommentDrafts,
+    likedPosts, showNewPostModal, setShowNewPostModal, newPost, setNewPost, postSubmitted, commentDrafts, setCommentDrafts,
     contextMenuPostId, setContextMenuPostId, editingPostId, setEditingPostId, editPostDraft, setEditPostDraft, actionPending, actionError, setActionError,
     handleLike, handleSubmitComment, handleSubmitPost, handleUpdatePost, handleDeletePost,
   } = useCommunityActions({ communityPosts, addCommunityPost, updateCommunityPost, deleteCommunityPost, toggleCommunityPostLike, addCommunityPostComment });

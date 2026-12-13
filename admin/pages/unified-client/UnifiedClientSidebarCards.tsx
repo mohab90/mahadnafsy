@@ -120,9 +120,6 @@ type FinancialCardProps = {
 
 export function UnifiedClientSidebarFinancialCard({
   subscriber,
-  courses,
-  bundles,
-  settlementCurrency,
   subPaidTotals,
   subRemainingEGP,
   otherPaid,

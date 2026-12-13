@@ -65,8 +65,7 @@ export default function FinancialTab({ notify, branchFilter }: {
 }) {
   const {
     recordSubscriberPayment, reloadSubscribers, staffMembers,
-    addExpense, updateExpense, deleteExpense, content, mergeContent, courses,
-    authUser, isAdmin, currentStaff,
+    addExpense, updateExpense, deleteExpense, content, mergeContent, isAdmin, currentStaff,
   } = useSiteData();
   // The payments waiting for review, counted by the server.
 

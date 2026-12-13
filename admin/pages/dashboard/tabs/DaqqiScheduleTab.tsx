@@ -68,13 +68,13 @@ interface Props {
   createRoundRef?: React.MutableRefObject<(() => void) | null>;
   branchFilter?: string;
 }
-const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateRound, requirePaymentApproval, onRoundUpdate, onRoundCreate, createRoundRef, branchFilter }) => {
+const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateRound, requirePaymentApproval, onRoundUpdate, onRoundCreate, createRoundRef }) => {
   const navigate = useNavigate();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const {
-    courses, bundles, therapists, staffMembers, updateSubscriber, addSubscriber, recordSubscriberPayment, reloadSubscribers,
+    courses, bundles, therapists, staffMembers, recordSubscriberPayment, reloadSubscribers,
     daqqiRounds: ctxRounds, addDaqqiRound: ctxAddDaqqiRound, updateDaqqiRound: ctxUpdateDaqqiRound,
-    deleteDaqqiRound, transferDaqqiAttendee, bookDaqqiAttendee, bulkSetDaqqiRounds, content, authUser, isAdmin, currentStaff,
+    deleteDaqqiRound, transferDaqqiAttendee, bookDaqqiAttendee, bulkSetDaqqiRounds, isAdmin, currentStaff,
   } = useSiteData();
 
   // «خلي مسار واحد اللى بيظهر تحت الكورسات … او اقدر اختار»: the one path

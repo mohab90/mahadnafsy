@@ -52,7 +52,7 @@ interface Props { notify: NotifyFn; }
 
 const HrTab: React.FC<Props> = ({ notify }) => {
   const navigate = useNavigate();
-  const { staffMembers, reloadStaffMembers, authUser, isAdmin, currentStaff } = useSiteData();
+  const { staffMembers, reloadStaffMembers, isAdmin, currentStaff } = useSiteData();
   // From the context: staffMembers is empty for the ten roles that cannot read
   // the staff list, and this used to search it alone.
   // Writing to an employee is manage_hr on the server (the same gate as the thread on their file).

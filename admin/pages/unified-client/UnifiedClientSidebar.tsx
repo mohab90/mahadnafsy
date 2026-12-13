@@ -51,7 +51,7 @@ type Props = {
 export default function UnifiedClientSidebar(props: Props) {
   const navigate = useNavigate();
   const { isSub, lead, subscriber, linkedLead, linkedSub, clientName, clientPhone, clientEmail, clientBranch, courses, bundles, payments, certificates, extraRequests, allComms, getCourseLectures,
-    quickNote, onSaveQuickNote, promo, editing, setEditing, setActiveTab, openContact, openCertificateData, updateSubscriber } = props;
+    quickNote, onSaveQuickNote, promo, editing, setEditing, setActiveTab, openContact, openCertificateData } = props;
   const { settlementCurrency, settlementLabel } = payments;
   return (
     <div className="w-full lg:w-72 flex-shrink-0 space-y-3">

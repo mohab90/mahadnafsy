@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { StaffActivityChart } from './StaffActivityChart';
-import { cairoDateOnly, cairoDateTime, cairoMonthOnly } from '../../../../shared/cairoDate';
+import { cairoDateOnly, cairoDateTime } from '../../../../shared/cairoDate';
 import {
   User, TrendingUp, Clock, CheckCircle, Activity, Calendar,
   Phone, UserCheck, Star, ArrowLeft, Bell, FileText,
@@ -24,7 +24,6 @@ import { phoneShown } from '../../../../shared/phoneDisplay';
 
 type TabKey = string;
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
-type TimestampedLead = LeadItem & { updatedAt?: string };
 type StaffWithCommission = StaffMember & { commissionRate?: number };
 type StaffHrSnapshot = {
   leaves?: Array<{ status: string }>;
@@ -71,7 +70,6 @@ export default function StaffHomeTab({ staff, notify, onNavigate, hideHeader = f
   }>({ courses: [], bundles: [], branchOptions: [] });
 
   const today = cairoDateOnly();
-  const thisMonth = cairoMonthOnly();
 
   // ── Figures ─────────────────────────────────────────────────────────────
   // From the database (GET /api/staff/home-summary), not counted out of every lead in the person's scope: those

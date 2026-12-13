@@ -31,7 +31,7 @@ const englishOnly = (value?: string | null) => {
 };
 
 const CourseCertificate: React.FC<CourseCertificateProps> = ({
-  studentName, studentNameEn, courseName, courseNameEn, instructorName, hours, edits,
+  studentNameEn, courseName, courseNameEn, instructorName, hours, edits,
   certNumber, issuedAt, onClose, sample,
 }) => {
   // The certificate itself, full-bleed on a dark ground. A viewer, not a

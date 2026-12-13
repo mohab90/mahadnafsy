@@ -28,16 +28,10 @@ function Spinner({ tone }: { tone: 'indigo' | 'violet' | 'sky' }) {
   );
 }
 
-function LoadingText({ padded = false }: { padded?: boolean }) {
-  return <div className={`${padded ? 'p-8' : 'py-8'} text-center text-gray-400`}>جاري التحميل...</div>;
-}
 
 export function DashboardSaasOpsTabs({
   activeTab,
   notify,
-  isAdmin,
-  hasPermission,
-  setActiveTab,
 }: DashboardSaasOpsTabsProps) {
   if (activeTab === 'ask_ai') {
     return (

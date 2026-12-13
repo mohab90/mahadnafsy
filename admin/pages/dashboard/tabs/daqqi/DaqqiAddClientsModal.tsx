@@ -14,7 +14,6 @@ import { courseMoneyFor } from '../../../../lib/agreedPrice';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 
-type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
 export function DaqqiAddClientsModal({
   daqqiAddClientsRoundId,

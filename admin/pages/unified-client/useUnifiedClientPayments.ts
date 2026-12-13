@@ -61,7 +61,7 @@ function persistenceError(field: string, error: unknown) {
 
 export function useUnifiedClientPayments(params: Params) {
   const {
-    lead, subscriber, subscribers, staffMembers, currentStaff, authUser, courses, bundles,
+    lead, subscriber, subscribers, currentStaff, courses, bundles,
     canSeePlans, isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
     reloadLeads,
   } = params;

@@ -84,7 +84,6 @@ export function UnifiedClientSubscriberPaymentsPanel({
   subRemainingEGP,
   settlementCurrency,
   settlementLabel,
-  confirmedHistory,
   subHistory,
   clientProofs,
   clientProofsLoaded,

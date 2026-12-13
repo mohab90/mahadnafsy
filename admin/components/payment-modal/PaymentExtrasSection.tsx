@@ -8,7 +8,7 @@ import { CertificateDetailsFields } from './CertificateDetailsFields';
 
 export function PaymentExtrasSection({ m }: { m: PaymentModalModel }) {
   const {
-    lockPrice, courses, bundles, certCatalog, extraItems, d, set, catalogPricing, sysPrice, tierBooking, _grandTotal,
+    lockPrice, courses, bundles, certCatalog, d, set, catalogPricing, sysPrice, tierBooking, _grandTotal,
     enrolledOptions, heldCids, extraCertificate,
   } = m;
   return (

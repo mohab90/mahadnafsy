@@ -38,7 +38,6 @@ const Enrollment: React.FC = () => {
   const installPct = percentLabel(rates.install);
   const firstPct = percentLabel(rates.first);
   const cashText = rates.cash > 0 ? `خصم ${cashPct}%` : 'بدون خصم';
-  const installText = rates.install > 0 ? `خصم ${installPct}%` : 'بدون خصم';
   const onlinePayEnabled = usePaymentAvailability();
 
   // The courses and tracks with a price, each offered once (lib/enrollmentOptions.ts)

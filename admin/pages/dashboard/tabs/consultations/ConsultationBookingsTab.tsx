@@ -38,8 +38,6 @@ const STATUS_STYLE: Record<string, string> = {
 
 type ViewFilter = 'upcoming' | 'pending' | 'completed' | 'cancelled' | 'all';
 
-const bookingDate = (item: ConsultationItem) =>
-  String(item.sessionDate || item.scheduledAt || item.date || '').slice(0, 10);
 
 export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
   const { therapists } = useSiteData();
@@ -99,7 +97,6 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
     (item: ConsultationItem) => localStatus[item.id] ?? item.status,
     [localStatus],
   );
-  const today = cairoDateOnly();
 
   // The page under the view, the search and the therapist; the bookings this desk took in this session come first until the page is asked again.
   const rows = useMemo(() => [...taken.filter(row => view === 'all' || view === 'pending'), ...loaded.filter(item => !taken.some(row => row.id === item.id))], [taken, loaded, view]);

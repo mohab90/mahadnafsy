@@ -44,7 +44,6 @@ export function DashboardGrowthOpsTabs({
   fetchSalesData,
   setActiveTab,
   branchFilter,
-  salesOwnDaqqiRounds,
   isReceptionDaqqi,
   isSupport,
 }: Props) {

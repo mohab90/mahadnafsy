@@ -22,7 +22,6 @@ const safeTherapistImageSrc = (image: string | undefined, name?: string) => {
   return value;
 };
 
-type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 
 interface Props {
   activeTab: string;

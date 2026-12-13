@@ -37,10 +37,8 @@ const UnifiedClientCoursesTab = React.lazy(() => import('./unified-client/Unifie
 const UnifiedClientDaqqiPanel = React.lazy(() => import('./unified-client/UnifiedClientDaqqiPanel').then(module => ({ default: module.UnifiedClientDaqqiPanel })));
 const UnifiedClientEditTab = React.lazy(() => import('./unified-client/UnifiedClientEditTab').then(module => ({ default: module.UnifiedClientEditTab })));
 const UnifiedClientInstallmentsPanel = React.lazy(() => import('./unified-client/UnifiedClientInstallmentsPanel').then(module => ({ default: module.UnifiedClientInstallmentsPanel })));
-const UnifiedClientLeadPaymentsPanel = React.lazy(() => import('./unified-client/UnifiedClientLeadPaymentsPanel').then(module => ({ default: module.UnifiedClientLeadPaymentsPanel })));
 const UnifiedClientLoyaltyPanel = React.lazy(() => import('./unified-client/UnifiedClientLoyaltyPanel').then(module => ({ default: module.UnifiedClientLoyaltyPanel })));
 const UnifiedClientOverviewTab = React.lazy(() => import('./unified-client/UnifiedClientOverviewTab').then(module => ({ default: module.UnifiedClientOverviewTab })));
-const UnifiedClientSubscriberPaymentsPanel = React.lazy(() => import('./unified-client/UnifiedClientSubscriberPaymentsPanel').then(module => ({ default: module.UnifiedClientSubscriberPaymentsPanel })));
 const ClientContactsPanel = React.lazy(() => import('./unified-client/ClientContactLog').then(module => ({ default: module.ClientContactsPanel })));
 const ClientContactDialog = React.lazy(() => import('./unified-client/ClientContactLog').then(module => ({ default: module.ClientContactDialog })));
 const UnifiedClientModalsHost = React.lazy(() => import('./unified-client/UnifiedClientModalsHost').then(module => ({ default: module.UnifiedClientModalsHost })));

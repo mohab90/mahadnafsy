@@ -65,8 +65,8 @@ const AnalyticsTab: React.FC<Props> = () => {
   // «مش متاح», never «0 ج.م» — zero would say the institute earned nothing (logic sweep, 26 Nov 2026).
   const moneyWithheld = !!summary && orderFigures === null;
   const egpOrWithheld = (amount: number) => (moneyWithheld ? 'مش متاح' : Math.round(amount).toLocaleString('ar-EG-u-nu-latn') + ' ج.م');
-  const { paidCount, totalRevEGP, avgOrderAmt, revByCourse, revByBundle, revByConsult } = revenueFigures(paidInRange, sumEgp);
-  const { filteredLeadCount, leadsWith, convRate, funnelStats, leadsBySource, maxSrc } = leadFigures(leadRows);
+  const { totalRevEGP, avgOrderAmt, revByCourse, revByBundle, revByConsult } = revenueFigures(paidInRange, sumEgp);
+  const { filteredLeadCount, convRate, funnelStats, leadsBySource, maxSrc } = leadFigures(leadRows);
 
   // ── Monthly revenue (6 months, always full) ──────────────────
   const monthlyRevenue = useMemo(
