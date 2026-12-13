@@ -42,7 +42,7 @@ async function call(router, method, path, { who, params = {}, body = {} }) {
 
 let n = 0;
 const record = (who, subscriber, extra = {}) => call(payments, 'post', '/api/admin/subscriber-payments', {
-  who, body: { subscriber_id: subscriber, payment: { amount: 500, currency: 'EGP', paymentType: 'other', paymentMethod: 'انستا باي', status: 'paid', transactionId: `TX-PR-${n += 1}`, ...extra } },
+  who, body: { subscriber_id: subscriber, payment: { amount: 500, currency: 'EGP', paymentType: 'other', note: 'رسوم إدارية', paymentMethod: 'انستا باي', status: 'paid', transactionId: `TX-PR-${n += 1}`, ...extra } },
 });
 const approve = (who, id, body = { status: 'paid' }) => call(approval, 'patch', '/api/admin/payments/:id/status', { who, params: { id }, body });
 

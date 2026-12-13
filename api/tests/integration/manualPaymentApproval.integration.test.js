@@ -98,12 +98,12 @@ test('a rep\'s «paid» is recorded as pending and moves nothing until a finance
 });
 
 test('a finance account\'s «paid» is paid at once, and a payment is rejected only with a reason', { skip }, async () => {
-  const made = await record(MANAGER, { amount: 400, courseId: null, paymentType: 'other' });
+  const made = await record(MANAGER, { amount: 400, courseId: null, paymentType: 'other', note: 'رسوم إدارية' });
   assert.equal(made.statusCode, 200, JSON.stringify(made.body));
   const [[row]] = await pool.query('SELECT status FROM payments WHERE id=?', [made.body.id]);
   assert.equal(row.status, 'paid');
 
-  const pending = await record(SALES, { amount: 300, courseId: null, paymentType: 'other' });
+  const pending = await record(SALES, { amount: 300, courseId: null, paymentType: 'other', note: 'رسوم إدارية' });
   const bare = await call(approval, 'patch', '/api/admin/payments/:id/status', { params: { id: pending.body.id }, body: { status: 'failed' }, staff: MANAGER });
   assert.equal(bare.statusCode, 400, 'a rejection says why');
   const reasoned = await call(approval, 'patch', '/api/admin/payments/:id/status', { params: { id: pending.body.id }, body: { status: 'failed', reviewNote: 'الإيصال غير واضح' }, staff: MANAGER });
@@ -113,7 +113,7 @@ test('a finance account\'s «paid» is paid at once, and a payment is rejected o
 });
 
 test('«refunded» is not a status this route sets', { skip }, async () => {
-  const made = await record(MANAGER, { amount: 100, courseId: null, paymentType: 'other' });
+  const made = await record(MANAGER, { amount: 100, courseId: null, paymentType: 'other', note: 'رسوم إدارية' });
   const res = await call(approval, 'patch', '/api/admin/payments/:id/status', { params: { id: made.body.id }, body: { status: 'refunded' }, staff: MANAGER });
   assert.equal(res.statusCode, 400);
   assert.equal(res.body.code, 'PAYMENT_STATUS_INVALID');

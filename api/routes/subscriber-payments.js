@@ -532,6 +532,12 @@ async function recordPayment(req, input = {}) {
     if (safeType === 'COURSE' && !courseId && !bundleId) {
       return answer(400, { error: '\u062f\u0641\u0639\u0629 \u0646\u0648\u0639\u0647\u0627 \u0643\u0648\u0631\u0633 \u0644\u0627\u0632\u0645 \u062a\u062d\u062f\u062f \u0627\u0644\u0643\u0648\u0631\u0633 \u0623\u0648 \u0627\u0644\u0628\u0627\u0642\u0629. \u0645\u0646 \u063a\u064a\u0631\u0647\u0645 \u0645\u0634 \u0647\u064a\u0628\u0642\u0649 \u0645\u0639\u0631\u0648\u0641 \u0627\u062a\u062f\u0641\u0639\u062a \u0645\u0642\u0627\u0628\u0644 \u0625\u064a\u0647.' });
     }
+    // «لازم اي رفع فلوس يكون واضح لإيه … ازاي السيستم يقبل انه يدفع حاجه مجهوله ؟؟ لازم تترفض» (13 Dec 2026, the owner): an «other» payment
+    // names what it is for too — a course or a track, an item, or at least a note that says it. One with none of them was taken.
+    const saysWhatFor = Boolean(courseId || bundleId || String(payment.itemTitle || payment.item_title || '').trim() || String(payment.note || payment.notes || '').trim());
+    if (safeType === 'OTHER' && !saysWhatFor) {
+      return answer(400, { error: 'الدفعة دي مش واضحة لإيه — اختار الكورس أو البند، أو اكتب في الملاحظة الفلوس دي مقابل إيه.', code: 'PAYMENT_PURPOSE_REQUIRED' });
+    }
     // A price typed from a collection account is not a price change: the
     // client's agreed price stands (lib/agreedPrice.js), and changing it is the
     // accounts' or the administration's.

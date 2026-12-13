@@ -31,7 +31,7 @@ async function call(path, method, { body = {}, query = {} } = {}) {
   return res;
 }
 const book = (subscriber, transactionId, amount = 500, paymentMethod = 'تحويل') => call('/api/admin/subscriber-payments', 'post', {
-  body: { subscriber_id: subscriber, payment: { amount, currency: 'EGP', paymentType: 'other', paymentMethod, status: 'pending', transactionId } },
+  body: { subscriber_id: subscriber, payment: { amount, currency: 'EGP', paymentType: 'other', note: 'رسوم إدارية', paymentMethod, status: 'pending', transactionId } },
 });
 const count = async sql => Number((await pool.query(sql, [T]))[0][0].n);
 
