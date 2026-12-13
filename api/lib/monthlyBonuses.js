@@ -23,6 +23,7 @@ const { normalizeBonuses } = require('./priceTiers');
 const { addDaysToDateOnly, cairoDayOf, cairoDayStartUtc } = require('./dates');
 const { normalizePlan, bookingWeight, ladderBonus, normalizeLevels, collectionBonus, courseBonusAmount, splitDayOf, roundOfDay, roundLabels } = require('./bonusPlan');
 const { listAdjustments, listCountedElsewhere } = require('./bonusAdjustments');
+const { pendingClawbacks, applyClawbacks } = require('./bonusClawbacks');
 
 const SOURCE = 'BONUS_PLAN';
 const SCHEME_LABEL = { SALES_BOOKINGS: 'حجوزات (سيلز)', COLLECTION: 'تحصيل', COLLECTION_BOOKINGS: 'تحصيل + حجوزات' };
@@ -165,6 +166,8 @@ async function computeMonthlyBonuses(db, { tenantId, year, month, applyAdjustmen
       WHERE tenant_id=? AND deleted_at IS NULL AND is_active=1 AND bonus_scheme <> 'NONE' ORDER BY name`, [tenantId]);
   const schemeOf = new Map(staff.map(row => [row.id, row.bonus_scheme]));
   const bookings = await bookingsOf(db, tenantId, bounds, { include: [...countedHere.keys()] });
+  // Bookings an approved earlier month was paid for and that were handed back since (lib/bonusClawbacks.js): taken back from this month's bonus.
+  const owed = await pendingClawbacks(db, { tenantId, year, month, plan, monthEndsAt: new Date(bounds.end) });
   // Late-uploaded bookings: the ones counted here although paid in the month before or after stand on the nearest day of this month; the ones paid here but counted in
   // another month are not the reps' here (the desk still has them).
   const elsewhere = await listCountedElsewhere(db, { tenantId, paymentIds: bookings.filter(booking => !countedHere.has(booking.paymentId)).map(booking => booking.paymentId) });
@@ -292,6 +295,12 @@ async function computeMonthlyBonuses(db, { tenantId, year, month, applyAdjustmen
     const computedTotal = money(total);
     const override = overridden.get(row.id) || null;
     if (override) lines.push(`تعديل يدوي: الإجمالي ${override.amount} بدل ${computedTotal}`);
+    // What a booking handed back added to an approved month comes off this month's bonus, the owner's figure included; what it cannot cover waits for the next month.
+    const back = applyClawbacks(override ? override.amount : computedTotal, owed.get(row.id) || []);
+    for (const item of back.clawbacks) {
+      const rest = money(item.amount - item.taken);
+      lines.push(`خصم حجز اتسترد (${item.clientCode || item.client || item.paymentId}، اتحسب في ${item.fromMonth}/${item.fromYear}): -${item.taken}${rest > 0 ? ` (فاضل ${rest} على الشهر الجاي)` : ''}`);
+    }
     const mineIds = new Set(mine.map(booking => booking.paymentId));
     return {
       staffId: row.id, name: row.name, role: row.role, scheme, schemeLabel: SCHEME_LABEL[scheme] || scheme,
@@ -302,7 +311,8 @@ async function computeMonthlyBonuses(db, { tenantId, year, month, applyAdjustmen
       splitSource: scheme === 'SALES_BOOKINGS' && plan.salesPeriod === 'HALF_MONTH' ? splitSource : null,
       adjustments: adjustments.filter(item => item.staffId === row.id || item.toStaffId === row.id || (item.kind === 'WEIGHT_BOOKING' && mineIds.has(item.paymentId))).map(item => item.id),
       computedTotal, override: override ? { id: override.id, amount: override.amount, reason: override.reason, by: override.by, at: override.at } : null,
-      total: override ? override.amount : computedTotal, summary: lines.join(' · '),
+      clawbacks: back.clawbacks, clawedBack: back.takenNow,
+      total: back.clawbacks.length ? back.total : (override ? override.amount : computedTotal), summary: lines.join(' · '),
     };
   });
   // Each change with the booking and the people it is about, for the screen's list.
@@ -338,8 +348,10 @@ async function saveMonthlyBonuses(db, { tenantId, year, month, actorId = null })
       [tenantId, employee.staffId, year, month, SOURCE]);
     if (existing && existing.status !== 'PENDING') { kept.push({ staffId: employee.staffId, name: employee.name, status: existing.status, amount: Number(existing.amount), now: employee.total }); continue; }
     const reason = `مكافأة شهر ${month}/${year} (${employee.schemeLabel}): ${employee.summary}${employee.override ? ` — السبب: ${employee.override.reason}` : ''}`;
-    const calc = JSON.stringify({ scheme: employee.scheme, computedTotal: employee.computedTotal, override: employee.override, adjustments: result.adjustments.filter(item => employee.adjustments.includes(item.id)).map(item => ({ kind: item.kind, paymentId: item.paymentId, staffId: item.staffId, toStaffId: item.toStaffId, weight: item.weight, amount: item.amount, splitDay: item.splitDay, reason: item.reason, by: item.by })), ladder: employee.ladder, collection: employee.collection && { ...employee.collection, levels: undefined }, deskBonus: employee.deskBonus, bookings: employee.bookings.map(b => ({ paymentId: b.paymentId, client: b.clientCode, item: b.item, priceEgp: b.priceEgp, weight: b.weight, deskBonus: b.deskBonus })) });
-    if (!(employee.total > 0)) {
+    const calc = JSON.stringify({ scheme: employee.scheme, computedTotal: employee.computedTotal, override: employee.override, adjustments: result.adjustments.filter(item => employee.adjustments.includes(item.id)).map(item => ({ kind: item.kind, paymentId: item.paymentId, staffId: item.staffId, toStaffId: item.toStaffId, weight: item.weight, amount: item.amount, splitDay: item.splitDay, reason: item.reason, by: item.by })), ladder: employee.ladder, collection: employee.collection && { ...employee.collection, levels: undefined }, deskBonus: employee.deskBonus, bookings: employee.bookings.map(b => ({ paymentId: b.paymentId, client: b.clientCode, item: b.item, priceEgp: b.priceEgp, weight: b.weight, deskBonus: b.deskBonus })),
+      clawbacks: employee.clawbacks.filter(item => item.taken > 0).map(item => ({ paymentId: item.paymentId, fromYear: item.fromYear, fromMonth: item.fromMonth, amount: item.amount, taken: item.taken })) });
+    // A bonus the clawbacks ate whole is still written (at 0), so what it took is on record and not taken again.
+    if (!(employee.total > 0) && !(employee.clawedBack > 0)) {
       if (existing) { await db.query('DELETE FROM employee_bonuses WHERE id=? AND tenant_id=?', [existing.id, tenantId]); cleared.push(employee.staffId); }
       continue;
     }
