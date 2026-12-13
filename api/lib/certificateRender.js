@@ -14,12 +14,13 @@ const CERTIFICATE_SELECT = `cc.certificate_code, cc.completed_at, cc.tenant_id, 
               s.name AS subscriber_name, s.name_en AS subscriber_name_en, ${REQUEST_NAME_EN_SQL} AS request_name_en, s.client_code,
               COALESCE(c.title, b.title, cc.item_title) AS course_title, COALESCE(c.title_en, b.title_en, cc.item_title_en) AS course_title_en,
               COALESCE(c.hours, b.hours, cc.item_hours) AS hours_count,
-              u.name AS instructor_name`;
+              u.name AS instructor_name, ccd.start_date AS client_start_date, ccd.end_date AS client_end_date`;
 const CERTIFICATE_FROM = `FROM course_completions cc
        JOIN subscribers s ON s.id = cc.subscriber_id AND s.tenant_id=cc.tenant_id
        LEFT JOIN courses c ON c.id = cc.course_id AND c.tenant_id=cc.tenant_id
        LEFT JOIN bundles b ON b.id = cc.course_id AND b.tenant_id=cc.tenant_id
-       LEFT JOIN users u ON u.id = c.instructor_id AND u.tenant_id=cc.tenant_id`;
+       LEFT JOIN users u ON u.id = c.instructor_id AND u.tenant_id=cc.tenant_id
+       LEFT JOIN client_course_dates ccd ON ccd.tenant_id = cc.tenant_id AND ccd.subscriber_id = cc.subscriber_id AND ccd.item_id = cc.course_id`;
 const CERTIFICATE_LIVE = `cc.status='active' AND cc.deleted_at IS NULL AND (c.id IS NOT NULL OR b.id IS NOT NULL OR cc.item_title IS NOT NULL)`;
 
 /** What the certificate prints (English only: name, course, duration, trainer), or what is still missing for it. */
@@ -36,8 +37,18 @@ function certificateFacts(row) {
   return { certificate, missing };
 }
 
-/** The dates the course ran, as the branch gave them when it asked for the certificate (null when it did not). */
-const courseRange = row => (row.cert_start_date && row.cert_end_date ? { start: ymd(row.cert_start_date), end: ymd(row.cert_end_date) } : null);
+/**
+ * The dates the course ran: the certificate's own when the desk set both on it, else the client's for that course or track
+ * (client_course_dates, lib/certificateData.js: what the payment dialog and the client's page write), else null.
+ *
+ * QA report, 12 Dec 2026, item 64: the certificate read its own two columns only, so dates typed with the payment or on the client's
+ * page never printed on the institute's certificate.
+ */
+const courseRange = row => {
+  if (row.cert_start_date && row.cert_end_date) return { start: ymd(row.cert_start_date), end: ymd(row.cert_end_date) };
+  if (row.client_start_date && row.client_end_date) return { start: ymd(row.client_start_date), end: ymd(row.client_end_date) };
+  return null;
+};
 
 const cairoDate = (value, options) => new Date(value || Date.now()).toLocaleDateString('en-US', { ...options, timeZone: 'Africa/Cairo' });
 
