@@ -31,6 +31,7 @@ const { resolveAudience, storeNationalId } = require('../lib/egyptianPricing');
 const { priceMatches } = require('../lib/catalogPrice');
 const { maskNationalId } = require('../lib/egyptianNationalId');
 const { leadPhoneClause, findLeadByContact } = require('../lib/leadMatching');
+const { spellingsOf } = require('../lib/phoneDuplicates');
 const { bringBackReturningLead } = require('../lib/leadReturn');
 const { handOutInChunks, notifyReps } = require('../lib/leadHandout');
 const { isRealPhone, phoneProblem, storedPhone } = require('../lib/phoneNumber');
@@ -131,7 +132,29 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
       );
       if (existing) id = existing.id;
     }
-    let code = existing?.client_code || null;
+    // No lead on the number, but a client on the books holds it (first or second number, any spelling): this is that
+    // client, not a stranger. Their lead (by the link on the client, then by their code) takes the submission; with
+    // none, the new lead carries the client's own code. Before this a client imported from a sheet or added at the
+    // desk got a second lead and a new code from the site's form (13 Dec 2026, the owner: no client twice by phone,
+    // email or code).
+    let clientCode = null;
+    if (!existing) {
+      const spellings = spellingsOf(phone, normPhone);
+      const [[holder]] = spellings.length ? await conn.query(
+        `SELECT id, client_code, lead_id FROM subscribers
+          WHERE tenant_id=? AND deleted_at IS NULL AND (phone IN (?) OR phone2 IN (?))
+          ORDER BY created_at ASC LIMIT 1`,
+        [tenantId, spellings, spellings]) : [[null]];
+      if (holder) {
+        const LEAD = `SELECT id, name, status, hidden, client_code, crm_json, assigned_sales_id, assigned_sales_name
+                        FROM leads WHERE tenant_id=? AND merged_into_lead_id IS NULL AND `;
+        if (holder.lead_id) [[existing]] = await conn.query(`${LEAD} id=? LIMIT 1 FOR UPDATE`, [tenantId, holder.lead_id]);
+        if (!existing && holder.client_code) [[existing]] = await conn.query(`${LEAD} client_code=? LIMIT 1 FOR UPDATE`, [tenantId, holder.client_code]);
+        if (existing) id = existing.id;
+        else clientCode = holder.client_code || null;
+      }
+    }
+    let code = existing?.client_code || clientCode || null;
     if (!code) code = await getNextClientCode(conn, tenantId);
     const email = text(item.email, 160).toLowerCase() || null;
     const source = text(item.source, 50) || null;
