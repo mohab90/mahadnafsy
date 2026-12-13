@@ -47,6 +47,8 @@ before(async () => {
   if (!ENABLED) return;
   ({ pool } = require('../../lib/db'));
   await ensureTenant(pool, T);
+  // Every certificate has its price (13 Dec 2026, the owner: «كل الشهادات مسعره»): a payment on one with none is refused.
+  await pool.query("REPLACE INTO tenant_settings (id, tenant_id, section, config_json) VALUES (UUID(), ?, 'content', ?)", [T, JSON.stringify({ extra_cert_pricing: JSON.stringify({ AIN_SHAMS: { egyptianEGP: 1000 } }) })]);
   await pool.query(
     `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp)
      VALUES (?, ?, 'كورس', '', '', '', '', 'GENERAL', 'RECORDED', 30000)`, [COURSE, T]);

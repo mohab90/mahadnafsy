@@ -23,7 +23,7 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await ensureTenant(pool, T);
   await pool.query("INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp) VALUES ('co-cd-1', ?, 'دبلومة', '', '', '', '', 'GENERAL', 'RECORDED', 3000)", [T]);
-  for (const [index, id] of ['a', 'b', 'c', 'd', 'e', 'f'].entries()) {
+  for (const [index, id] of ['a', 'b', 'c', 'd', 'e', 'f', 'g'].entries()) {
     await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, branch, branch_id) VALUES (?, ?, 'عميلة كاملة الاسم', ?, 'ONLINE_EGYPT', 'branch-online-egypt')", [`sub-cd-${id}`, T, `0101970003${index}`]);
     await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, status, access_type, enrolled_at) VALUES (UUID(), ?, ?, 'co-cd-1', 'active', 'full', NOW())", [T, `sub-cd-${id}`]);
     await pool.query("INSERT INTO course_completions (id, tenant_id, subscriber_id, course_id, certificate_code, status) VALUES (UUID(), ?, ?, 'co-cd-1', ?, 'active')", [T, `sub-cd-${id}`, `CC-CD-${id}`]);
@@ -50,6 +50,14 @@ test('a request with the English name and both dates is made, and keeps them', {
   assert.ok(row.course_start_date && row.course_end_date);
 });
 
+// 13 Dec 2026, the owner: «عادي يطلبها قبل ما يبدا مفيهاش مشكله» — asking before the course starts is fine; the request only waits to go to the authority.
+test('a certificate is asked for before its course starts, and keeps the dates', { skip }, async () => {
+  const res = await ask(desk, 'sub-cd-g', { courseStartDate: daysFromNow(5), courseEndDate: daysFromNow(60) });
+  assert.equal(res.status, 201, res.text);
+  const [[row]] = await pool.query('SELECT course_start_date FROM certificate_requests WHERE id = ?', [res.body.id]);
+  assert.equal(String(row.course_start_date).slice(0, 10), daysFromNow(5));
+});
+
 test('without the English name, the start date or the end date the server refuses, in Arabic, and writes nothing', { skip }, async () => {
   const cases = [
     [{ nameEn: '' }, 'ENGLISH_NAME_REQUIRED', /بالإنجليزي/],
@@ -57,7 +65,6 @@ test('without the English name, the start date or the end date the server refuse
     [{ nameEn: 'منى علي' }, 'ENGLISH_NAME_INVALID', /إنجليزي/],
     [{ courseStartDate: '' }, 'COURSE_START_REQUIRED', /بداية الكورس/],
     [{ courseEndDate: '' }, 'COURSE_END_REQUIRED', /نهاية الكورس/],
-    [{ courseStartDate: daysFromNow(5) }, 'COURSE_START_FUTURE', /بعد النهارده/],
     [{ courseStartDate: daysFromNow(-5), courseEndDate: daysFromNow(-30) }, 'COURSE_END_BEFORE_START', /بعد بدايته/],
     [{ courseEndDate: daysFromNow(900) }, 'COURSE_END_TOO_FAR', /بعيد/],
     [{ courseStartDate: '2026-02-30' }, 'COURSE_START_INVALID', /مش صحيح/],

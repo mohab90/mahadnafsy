@@ -18,12 +18,23 @@ test('a full English name and a start and end date pass, and the name is kept as
   assert.equal(check({ endDate: '2027-06-01' }).ok, true, 'a course that ends in a few months');
 });
 
+// «عادي يطلبها قبل ما يبدا مفيهاش مشكله لكن مش هتتحرك وتتنفذ وتروح الجهه قبل ما يبدا» (13 Dec 2026, the owner): a certificate is asked for before its course starts;
+// the hold is on moving it to the authority (routes/certificates.js, COURSE_NOT_STARTED), not on asking.
+test('a certificate is asked for before its course starts, on the server and in the form alike', () => {
+  const ahead = check({ startDate: '2026-12-01', endDate: '2026-12-31' });
+  assert.equal(ahead.ok, true, JSON.stringify(ahead));
+  assert.deepEqual([ahead.startDate, ahead.endDate], ['2026-12-01', '2026-12-31']);
+  const form = fs.readFileSync(path.join(__dirname, '..', '..', 'admin/components/payment-modal/certificateDetails.ts'), 'utf8');
+  assert.doesNotMatch(form, /بعد النهارده/, 'the form no longer refuses a course that starts later');
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'lib/certificateRequestDetails.js'), 'utf8'), /COURSE_START_FUTURE/);
+});
+
 test('each missing or wrong part is refused with its own Arabic message and code', () => {
   const cases = [
     [{ nameEn: '' }, 'ENGLISH_NAME_REQUIRED'], [{ nameEn: 'Mona' }, 'ENGLISH_NAME_INVALID'], [{ nameEn: 'منى علي' }, 'ENGLISH_NAME_INVALID'], [{ nameEn: 'Mona 123 Ali' }, 'ENGLISH_NAME_INVALID'],
     [{ startDate: '' }, 'COURSE_START_REQUIRED'], [{ endDate: '' }, 'COURSE_END_REQUIRED'],
     [{ startDate: '2026-13-01' }, 'COURSE_START_INVALID'], [{ endDate: 'غدا' }, 'COURSE_END_INVALID'], [{ startDate: '1980-01-01' }, 'COURSE_START_INVALID'],
-    [{ startDate: '2026-12-01', endDate: '2026-12-31' }, 'COURSE_START_FUTURE'], [{ startDate: '2026-10-01', endDate: '2026-09-01' }, 'COURSE_END_BEFORE_START'], [{ endDate: '2029-01-01' }, 'COURSE_END_TOO_FAR'],
+    [{ startDate: '2026-10-01', endDate: '2026-09-01' }, 'COURSE_END_BEFORE_START'], [{ endDate: '2029-01-01' }, 'COURSE_END_TOO_FAR'],
   ];
   for (const [change, code] of cases) {
     const result = check(change);

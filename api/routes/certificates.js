@@ -26,7 +26,7 @@ const { ANOTHER_REPS, isCertificateDataRep, repMayWrite, requireCertificateDataW
 const { actorName, logClientEvent } = require('../lib/clientHistory');
 const { sanitize } = require('../lib/helpers');
 const { checkArabicName, checkEnglishName, checkNationalId } = require('../lib/bookingIdentity');
-const { dateOnlyInTimeZone } = require('../lib/dates');
+const { dateOnlyInTimeZone, cairoToday } = require('../lib/dates');
 const { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, PRIOR_PAID_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, setClientCertificateName, setClientNationalId, setItemDates } = require('../lib/certificateData');
 const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { logFinancialAudit } = require('../lib/finance');
@@ -1172,6 +1172,20 @@ router.patch('/api/admin/certificate-requests/:id',
           nothingPaid: due > 0 && paidSoFar <= 0,
           paid: paidSoFar, due, remaining: Math.max(0, due - paidSoFar),
         });
+    }
+    // «مش هتتحرك وتتنفذ وتروح الجهه قبل ما يبدا» (13 Dec 2026, the owner): a certificate asked for before its course starts waits for the start.
+    if (PRE_START_STATUSES.has(currentStatus) && STARTS_THE_WORK.has(normalizedStatus)) {
+      const kept = await datesOfItem(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId: itemOfRequest(request) });
+      const starts = String(kept.start || request.course_start_date || '').slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(starts) && starts > cairoToday()) {
+        await conn.rollback();
+        conn.release();
+        conn = null;
+        return res.status(409).json({
+          error: `الكورس لسه مبدأش (بيبدأ ${starts}) — الشهادة متتحركش للجهة قبل بداية الكورس.`,
+          code: 'COURSE_NOT_STARTED', startsOn: starts,
+        });
+      }
     }
     // The work starts only when the client has paid 90% of the COURSE (the agreed price; the certificate's fee is separate).
     if (PRE_START_STATUSES.has(currentStatus) && STARTS_THE_WORK.has(normalizedStatus)) {
