@@ -120,3 +120,15 @@ test('a manager or administrator is made only by the owner, and a password is ne
   assert.equal(stolen.body.code, 'LOGIN_BELONGS_TO_ANOTHER_ACCOUNT');
   assert.equal((await pool.query("SELECT password_hash FROM users WHERE id='us-hi-other'"))[0][0].password_hash, 'theirhash', 'their password is untouched');
 });
+
+// Journeys review, 13 Dec 2026 (E2): a second login email made a second staff record for someone already employed. Their number, in any spelling, finds them.
+test('someone already on staff is not hired a second time under another email', { skip }, async () => {
+  await pool.query(
+    `INSERT INTO job_applicants (id, tenant_id, job_id, name, email, phone, stage, applicant_type) VALUES ('ap-hi-again', ?, 'job-hi-1', 'قديم', 'old.personal@example.test', '01019700002', 'interview', 'TEACHER')`,
+    [T]);
+  const again = await hire('ap-hi-again', { email: 'old.second@example.test' });
+  assert.equal(again.statusCode, 409, JSON.stringify(again.body));
+  assert.equal(again.body.code, 'STAFF_PHONE_EXISTS');
+  assert.equal(again.body.staffId, 'st-hi-old');
+  assert.equal(await staffOf('old.second@example.test'), undefined, 'no second employee');
+});

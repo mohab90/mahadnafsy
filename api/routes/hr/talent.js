@@ -12,7 +12,7 @@ const {
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { requireTenantQuota } = require('../../middleware/tenantQuota');
 const bcrypt = require('bcryptjs');
-const { toIdentity } = require('../../lib/phoneNumber');
+const { toIdentity, identitySpellings } = require('../../lib/phoneNumber');
 const { PERMISSIONS, ROLES } = require('../../constants/permissions');
 const { assertGrantable, heldByTarget } = require('../../lib/permissionGrant');
 const { ADMIN_EMAILS, holdsOwnerPowers } = require('../../middleware/auth');
@@ -400,6 +400,23 @@ router.post(
     if (existing) {
       await conn.rollback();
       return res.status(409).json({ error: 'A staff record already uses this email', code: 'STAFF_EMAIL_EXISTS', staffId: existing.id });
+    }
+    // One person, one staff record: hiring under another login email made a second employee for someone already on staff
+    // (journeys review, 13 Dec 2026, E2). Their number, in any spelling, finds them while their record is not deleted.
+    const hirePhone = toIdentity(req.body.phone || a.phone);
+    const phoneSpellings = hirePhone ? identitySpellings(hirePhone) : [];
+    if (phoneSpellings.length) {
+      const [[samePerson]] = await conn.query(
+        'SELECT id, name FROM staff WHERE tenant_id=? AND deleted_at IS NULL AND phone IN (?) LIMIT 1 FOR UPDATE',
+        [req.tenantId, phoneSpellings]
+      );
+      if (samePerson) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: `الرقم ده لموظف موجود بالفعل («${samePerson.name}») — مش هيتعمل له سجل تاني`,
+          code: 'STAFF_PHONE_EXISTS', staffId: samePerson.id,
+        });
+      }
     }
     const requestedBranch = req.body.branch_id || req.tenantBranchId || null;
     const [[branch]] = requestedBranch
