@@ -23235,7 +23235,7 @@
      "admin/components/payment-modal/PaymentPersonSection.tsx"
     ],
     "must": {
-     "source": "if \\(!upgrading && left !== null && _amtPaid > left && !await confirmDialog\\(\\{",
+     "source": "if \\(!upgrading && left !== null && _amtPaid > left && !leftover && !await confirmDialog\\(\\{",
      "flags": ""
     }
    },

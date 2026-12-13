@@ -1,6 +1,8 @@
 'use strict';
 /**
- * 9 Dec 2026, the owner: a payment above what is left on a course «تتسجل رصيد». The price used to rise to what was paid and the extra vanished.
+ * 13 Dec 2026, the owner (decision 6): «مينفعش أصلا يكون له رصيد بيكون باقي حاجات بسيطه من فرق تحويلات يعني اي فرق اقل من ٢٠٠ جنيه مينحسبش رصيد ، بالنسبه لكورس مشترك فيه
+ * يقدر يعمل اعاده شراء بخصم ٥٠٪ من سعره». A leftover under 200 EGP above the price is not the client's credit (lib/smallLeftover.js); the price never rises to
+ * what was paid (9 Dec 2026); a course the client holds is bought again with «إعادة» at half its price (lib/courseRetake.js).
  * Real MariaDB, over HTTP. Runs only with DB_* (or TEST_DB_*).
  */
 const { test, before, after } = require('node:test');
@@ -42,11 +44,27 @@ test('paid in part: the price stays as booked and there is no credit', { skip },
   assert.equal(now.credit, undefined);
 });
 
-test('paid above what is left: the price stays 1000 and the extra 100 is the client\'s credit', { skip }, async () => {
+test('a leftover under 200 EGP above the price is taken, the price stays 1000, and it is not a balance', { skip }, async () => {
   const second = await pay(500);
   assert.equal(second.status, 200, second.text);
   const now = await line();
   assert.equal(now.agreed, 1000, 'the price does not rise to what was paid');
   assert.equal(now.remaining, 0);
-  assert.equal(now.credit, 100);
+  assert.equal(now.credit, undefined, 'a 100 EGP leftover is not the client\'s credit');
+});
+
+test('200 EGP or more above the price still shows, as before', { skip }, async () => {
+  const third = await pay(200);
+  assert.equal(third.status, 200, third.text);
+  const now = await line();
+  assert.equal(now.agreed, 1000);
+  assert.equal(now.credit, 300);
+});
+
+test('the course the client holds is bought again with «إعادة» at half its price', { skip }, async () => {
+  const tooMuch = await pay(600, { retake: true, courseExpected: undefined });
+  assert.equal(tooMuch.status, 400, tooMuch.text);
+  assert.equal(tooMuch.body.code, 'RETAKE_AMOUNT_TOO_HIGH');
+  const retake = await pay(500, { retake: true, courseExpected: undefined });
+  assert.equal(retake.status, 200, retake.text);
 });

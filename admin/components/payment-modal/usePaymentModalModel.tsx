@@ -32,6 +32,9 @@ import { clientHoldings } from './clientHoldings';
 import type { PaymentModalProps } from './paymentModalTypes';
 import { bookingBoxes, bookingBranchOptions, bookingTiers, deskBranchOf, startingBranch } from './bookingChoices';
 
+/** A difference under this many pounds is a transfer's leftover, not a balance — the server's rule is api/lib/smallLeftover.js. */
+const SMALL_LEFTOVER_EGP = 200;
+
 export function usePaymentModalModel({
   mode, subject, draft, setDraft, onSubmit, onClose,
   requirePaymentApproval, lockPrice = false, branchOptions: offeredBranches = [], instituteName = 'معهد الدراسات النفسية',
@@ -470,7 +473,9 @@ export function usePaymentModalModel({
     // A carnet or a book names «الكورس المرتبط» without paying for it, so it is
     // never «over the remaining» on that course (8 Oct 2026).
     const left = d.paymentType === 'course' && chosen && _effPx > 0 ? Math.max(0, _effPx - chosen.paid) : null;
-    if (!upgrading && left !== null && _amtPaid > left && !await confirmDialog({
+    // A pound difference under 200 is a transfer's leftover, not the client's credit (13 Dec 2026, the owner — api/lib/smallLeftover.js): nothing to ask.
+    const leftover = left !== null && d.currency === 'EGP' && _amtPaid - left < SMALL_LEFTOVER_EGP;
+    if (!upgrading && left !== null && _amtPaid > left && !leftover && !await confirmDialog({
       title: 'المبلغ أكبر من المتبقي',
       message: `${_amtPaid.toLocaleString('ar-EG-u-nu-latn')} ${d.currency} أكبر من المتبقي على «${chosen?.label}» (${left.toLocaleString('ar-EG-u-nu-latn')}). الزيادة (${(_amtPaid - left).toLocaleString('ar-EG-u-nu-latn')} ${d.currency}) هتتسجل رصيد للعميل. تسجّلها؟`,
       confirmLabel: 'سجّلها',
