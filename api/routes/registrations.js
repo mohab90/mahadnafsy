@@ -20,7 +20,8 @@ const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { getNextClientCode } = require('../lib/mappers');
-const { phoneIdentityClause } = require('../lib/leadMatching');
+const { phoneIdentityClause, findLeadByContact } = require('../lib/leadMatching');
+const { transitionLead } = require('../lib/leadState');
 const { ensureLeadForUser } = require('../lib/registrationLead');
 const { branchIdForBranch } = require('../lib/branches');
 const { normalizeBranch, isBranch } = require('../constants/branches');
@@ -211,7 +212,20 @@ router.post('/api/admin/registrations/:userId/convert-online', requireAuth, requ
     );
     if (existing) { await conn.rollback(); return res.status(409).json({ error: 'Already an online client' }); }
     const subscriberId = uuidv4();
-    const clientCode = await getNextClientCode(conn, tenantId);
+    // The person's lead, by their number (any spelling) or email: the client takes its code when no client holds it,
+    // is linked to it, and the lead is converted (as at the desk's conversion, routes/admin/leads/convert.js). This
+    // opened the client with a new code and left the lead open and unlinked (13 Dec 2026, the owner: one person, one
+    // code, linked across the system).
+    const theirLead = await findLeadByContact(conn, { tenantId, phone: user.phone, email: cleanEmail, includeHidden: true });
+    let clientCode = null;
+    if (theirLead?.id) {
+      const [[leadRow]] = await conn.query('SELECT client_code FROM leads WHERE tenant_id=? AND id=?', [tenantId, theirLead.id]);
+      if (leadRow?.client_code) {
+        const [[taken]] = await conn.query('SELECT id FROM subscribers WHERE tenant_id=? AND client_code=? LIMIT 1', [tenantId, leadRow.client_code]);
+        if (!taken) clientCode = leadRow.client_code;
+      }
+    }
+    if (!clientCode) clientCode = await getNextClientCode(conn, tenantId);
     // is_active=1. This used to insert 0, and the online-clients list drops
     // anything inactive (`if (s.isActive === false) return false`) — so the
     // conversion reported success and the customer then appeared nowhere.
@@ -223,16 +237,24 @@ router.post('/api/admin/registrations/:userId/convert-online', requireAuth, requ
     // every named tab. (A column since 5 Nov 2026, not a key of the blob.)
     await conn.query(
       `INSERT INTO subscribers
-         (id, firebase_uid, client_code, name, email, phone, branch, branch_id, is_active, tenant_id, created_at, client_status, crm_json, source)
-       VALUES (?,?,?,?,?,?,?,?,1,?,NOW(),'active',?,?)`,
+         (id, firebase_uid, client_code, lead_id, name, email, phone, branch, branch_id, is_active, tenant_id, created_at, client_status, crm_json, source)
+       VALUES (?,?,?,?,?,?,?,?,?,1,?,NOW(),'active',?,?)`,
       // NULL, never '': uq_subs_tenant_phone lets any number of NULLs through
        // and exactly one ''. With one blank already stored, every registration
        // without a phone failed here — six times in the August logs.
-       [subscriberId, userId, clientCode, (user.name || '').trim() || null, user.email, toIdentity(user.phone) || null,
+       [subscriberId, userId, clientCode, theirLead?.id || null, (user.name || '').trim() || null, user.email, toIdentity(user.phone) || null,
        branch, branchIdForBranch(branch), tenantId,
        JSON.stringify({ convertedFromRegistrationId: userId, convertedAt: new Date().toISOString() }),
        'تسجيل موقع']
     );
+    if (theirLead?.id && theirLead.status !== 'converted') {
+      await transitionLead({
+        tenantId, leadId: theirLead.id, toStatus: 'converted', db: conn,
+        actor: req.user?.email || 'admin',
+        reason: `Site registration converted to online client: ${clientCode}`,
+        metadata: { subscriberId, fromRegistration: userId },
+      });
+    }
     await conn.commit();
     logger.info(`[registrations] converted ${userId} to online client ${subscriberId}`);
     res.json({ ok: true, subscriberId });
