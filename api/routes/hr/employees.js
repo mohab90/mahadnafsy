@@ -311,6 +311,10 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
       }
       const rawScope = req.body.data_scope !== undefined ? req.body.data_scope : req.body.dataScope;
       if (rawScope !== undefined) updates.data_scope = normalizeDataScope(rawScope);
+      // A new job with no permissions chosen for it takes the new job's own (NULL: the role's list, lib/permissions). The old job's list stayed on the
+      // account, so a sales rep moved to reception still recorded and approved payments. Permissions sent with the change are kept as sent.
+      const roleMoves = updates.role !== undefined && String(updates.role || '').toLowerCase() !== String(current.role || '').toLowerCase();
+      if (roleMoves && rawPerms === undefined) updates.permissions_json = null;
     }
     if (!Object.keys(updates).length) {
       await conn.rollback(); transactionStarted = false;
