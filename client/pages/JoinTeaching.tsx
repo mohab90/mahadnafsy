@@ -5,6 +5,7 @@ import { useSiteData } from '../context/SiteDataContext';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
 import { useSeo } from '../lib/useSeo';
 import { instituteFigures } from '../../shared/instituteFigures';
+import { TAGAMOA_PUBLIC_LABEL } from '../../shared/branchLabels';
 
 // Split out of the old single JoinUs.tsx (which toggled instructor/consultant/
 // employee copy in place with the same layout) per the owner's explicit
@@ -273,7 +274,7 @@ const JoinTeaching: React.FC = () => {
                       <select required value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })} className={inputCls}>
                         <option value="">اختر الفرع</option>
                         <option value="daqqi">فرع الدقي</option>
-                        <option value="tagamoa">فرع التجمع الخامس</option>
+                        <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
                         <option value="tanta_admin">الفرع الإداري — طنطا</option>
                         <option value="online_egypt">أونلاين — تصوير عن بُعد</option>
                       </select>

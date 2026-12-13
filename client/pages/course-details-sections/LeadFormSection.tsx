@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check, MessageCircle, PhoneCall, Send } from 'lucide-react';
 import { instituteWhatsApp } from '../../../shared/links/whatsappLink';
+import { TAGAMOA_PUBLIC_LABEL } from '../../../shared/branchLabels';
 
 interface LeadFormSectionProps {
   content: Record<string, string>;
@@ -69,7 +70,7 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
                       <option value="online-egypt">أونلاين محلي</option>
                       <option value="online-saudi">أونلاين سعودي</option>
                       <option value="online-abroad">أونلاين دولي</option>
-                      <option value="tagamoa">فرع التجمع</option>
+                      <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
                       <option value="daqqi">فرع الدقي</option>
                     </>)}
                 <option value="other">أخرى</option>

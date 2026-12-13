@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Send, Check, CheckCircle, Users, Award, Star, Heart, Briefcase, GraduationCap, MapPin, Clock } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
-import { BRANCH_LABELS_AR } from '../../shared/branchLabels';
+import { BRANCH_LABELS_AR, TAGAMOA_PUBLIC_LABEL } from '../../shared/branchLabels';
 import { useSeo } from '../lib/useSeo';
 
 type JobPosting = {
@@ -292,7 +292,7 @@ const JoinStaff: React.FC = () => {
                         className={inputCls}>
                         <option value="">اختر الفرع</option>
                         <option value="daqqi">فرع الدقي</option>
-                        <option value="tagamoa">فرع التجمع الخامس</option>
+                        <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
                         <option value="tanta_admin">الفرع الإداري — طنطا</option>
                         <option value="online_egypt">أونلاين</option>
                       </select>

@@ -15,6 +15,7 @@ import { enrollmentChoices } from '../lib/enrollmentOptions';
 import { useSeo } from '../lib/useSeo';
 import { trackCompleteRegistration, trackLead } from '../lib/tracking';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
+import { TAGAMOA_PUBLIC_LABEL } from '../../shared/branchLabels';
 
 // ── Payment type ──────────────────────────────────────────────────────────────
 type PayType = 'cash' | 'installment';
@@ -634,7 +635,7 @@ const Enrollment: React.FC = () => {
                   >
                     <option value="">— اختر الفرع —</option>
                     <option value="daqqi">فرع الدقي</option>
-                    <option value="tagamoa">فرع التجمع</option>
+                    <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
                     <option value="online-egypt">أونلاين محلي (مصر)</option>
                     <option value="online-saudi">أونلاين سعودي</option>
                     <option value="online-abroad">أونلاين دولي</option>

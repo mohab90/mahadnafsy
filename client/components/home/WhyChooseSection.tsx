@@ -5,6 +5,7 @@ import { Award, BookOpen, MessageCircle, Play, Users } from 'lucide-react';
 const VideoSurface = React.lazy(() => import('../VideoSurface').then(m => ({ default: m.VideoSurface })));
 import Picture from '../Picture';
 import { Reveal } from './Reveal';
+import { TAGAMOA_PUBLIC_LABEL } from '../../../shared/branchLabels';
 
 type Content = Record<string, string | undefined>;
 
@@ -63,7 +64,7 @@ const WhyChooseSection: React.FC<{ content: Content }> = ({ content }) => {
                   </span>
                   <span className="flex flex-wrap gap-1.5">
                     <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-ink">فرع الدقي</span>
-                    <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-ink">فرع التجمع</span>
+                    <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-ink">{TAGAMOA_PUBLIC_LABEL}</span>
                     <span className="rounded-full bg-gold-light px-3 py-1 text-xs font-extrabold text-ink">أونلاين</span>
                   </span>
                 </span>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { enrollmentRates, percentLabel } from '../../../shared/enrollmentPricing';
+import { UNDER_PREPARATION_AR } from '../../../shared/branchLabels';
 
 type Content = Record<string, string | undefined>;
 
@@ -12,7 +13,7 @@ const HomeFaq: React.FC<{ content: Content }> = ({ content }) => {
   const rates = enrollmentRates(content);
   const defaults = [
     { q: 'هل الشهادة معتمدة؟ وأقدر أثبتها إزاي؟', a: 'كل شهادة بتطلع من المعهد ليها كود تحقق خاص بيها، وأي جهة عمل تقدر تكتب الكود في صفحة التحقق على الموقع وتشوف بيانات الشهادة في ثواني.' },
-    { q: 'الدراسة أونلاين ولا حضور؟', a: 'الاتنين. تقدر تحضر في فرع الدقي أو التجمع، أو تدرس أونلاين من أي مكان في مصر أو السعودية أو أي دولة.' },
+    { q: 'الدراسة أونلاين ولا حضور؟', a: `الاتنين. تقدر تحضر في فرع الدقي، أو تدرس أونلاين من أي مكان في مصر أو السعودية أو أي دولة. وفرع التجمع ${UNDER_PREPARATION_AR}.` },
     { q: 'أقدر أقسّط؟', a: `أيوه. تقدر تدفع كاش بخصم ${percentLabel(rates.cash)}% وتتفتح لك كل المحاضرات فوراً، أو تقسّط بخصم ${percentLabel(rates.install)}% وتبدأ بأول دفعة بس.` },
     { q: 'محتاج خلفية في علم النفس عشان أبدأ؟', a: 'لأ. فيه برامج بتبدأ من الأساس لأي حد مهتم بالمجال، وبرامج متخصصة للأخصائيين والمعالجين. لو محتار، اختار مجال اهتمامك وهنرشح لك الأنسب.' },
     { q: 'المحاضرات بتفضل متاحة بعد ما أخلص؟', a: content['home.feature3.desc'] || 'بعد الاشتراك تحتفظ بوصول كامل لجميع المحاضرات والمراجع بدون رسوم إضافية.' },

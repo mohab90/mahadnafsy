@@ -15,6 +15,7 @@ import { expressPrice } from '../../shared/consultations';
 import { fillFigures, instituteFigures } from '../../shared/instituteFigures';
 import { experienceLabel } from '../../shared/yearsLabel';
 import { useOfferCountdown } from '../lib/useOfferCountdown';
+import { BRANCH_LABELS_AR, underPreparation } from '../../shared/branchLabels';
 
 const HomeClassic: React.FC = () => {
         const { courses, bundles, testimonials, therapists, addPublicLead, content, currency } = useSiteData();
@@ -416,7 +417,7 @@ const HomeClassic: React.FC = () => {
                                           ? db.map(b => <option key={b.id} value={b.id}>{b.label}</option>)
                                           : (<>
                                               <option value="daqqi">{content['home.offer.formBranchGiza'] || 'فرع الدقي'}</option>
-                                              <option value="tagamoa">{content['home.offer.formBranchCairo'] || 'فرع التجمع'}</option>
+                                              <option value="tagamoa">{underPreparation(content['home.offer.formBranchCairo'] || BRANCH_LABELS_AR.TAGAMOA)}</option>
                                               <option value="online-egypt">{content['home.offer.formBranchOnline'] || 'أونلاين محلي (مصر)'}</option>
                                               <option value="online-saudi">{content['home.offer.formBranchSaudi'] || 'أونلاين سعودي'}</option>
                                               <option value="online-abroad">{content['home.offer.formBranchAbroad'] || 'أونلاين دولي'}</option>

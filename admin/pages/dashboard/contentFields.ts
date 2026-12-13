@@ -110,7 +110,7 @@ export const homeOfferFields: ContentField[] = [
   { key: 'home.faq.q1', label: 'السؤال 1', multiline: false, section: 'faq', placeholder: 'هل الشهادة معتمدة؟ وأقدر أثبتها إزاي؟' },
   { key: 'home.faq.a1', label: 'إجابة السؤال 1', multiline: true, section: 'faq', placeholder: 'كل شهادة بتطلع من المعهد ليها كود تحقق خاص بيها، وأي جهة عمل تقدر تكتب الكود في صفحة التحقق على الموقع وتشوف بيانات الشهادة في ثواني.' },
   { key: 'home.faq.q2', label: 'السؤال 2', multiline: false, section: 'faq', placeholder: 'الدراسة أونلاين ولا حضور؟' },
-  { key: 'home.faq.a2', label: 'إجابة السؤال 2', multiline: true, section: 'faq', placeholder: 'الاتنين. تقدر تحضر في فرع الدقي أو التجمع، أو تدرس أونلاين من أي مكان في مصر أو السعودية أو أي دولة.' },
+  { key: 'home.faq.a2', label: 'إجابة السؤال 2', multiline: true, section: 'faq', placeholder: 'الاتنين. تقدر تحضر في فرع الدقي، أو تدرس أونلاين من أي مكان في مصر أو السعودية أو أي دولة. وفرع التجمع تحت التجهيز.' },
   { key: 'home.faq.q3', label: 'السؤال 3', multiline: false, section: 'faq', placeholder: 'أقدر أقسّط؟' },
   { key: 'home.faq.a3', label: 'إجابة السؤال 3', multiline: true, section: 'faq', placeholder: 'أيوه. تقدر تدفع كاش بخصم … وتتفتح لك كل المحاضرات فوراً، أو تقسّط بخصم … وتبدأ بأول دفعة بس.', hint: 'وهي فاضية، الموقع بيكتب نسب خصم الكاش والتقسيط الحالية لوحده' },
   { key: 'home.faq.q4', label: 'السؤال 4', multiline: false, section: 'faq', placeholder: 'محتاج خلفية في علم النفس عشان أبدأ؟' },

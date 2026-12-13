@@ -4,6 +4,7 @@ import type { Course, Currency, LeadItem } from '../../types';
 import { cdnImg } from '../../lib/img';
 import { offerDiscountPercent, offerPrices } from '../../../shared/siteOffers';
 import { effectivePrice, usePriceList } from '../../lib/usePrices';
+import { TAGAMOA_PUBLIC_LABEL } from '../../../shared/branchLabels';
 
 type Content = Record<string, string | undefined>;
 type Clock = { h: number; m: number; s: number } | null;
@@ -141,7 +142,7 @@ const OfferSpotlight: React.FC<{
                       ? branches.map(b => <option key={b.id} value={b.id}>{b.label}</option>)
                       : (<>
                           <option value="daqqi">فرع الدقي</option>
-                          <option value="tagamoa">فرع التجمع</option>
+                          <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
                           <option value="online-egypt">أونلاين محلي (مصر)</option>
                           <option value="online-saudi">أونلاين سعودي</option>
                           <option value="online-abroad">أونلاين دولي</option>
