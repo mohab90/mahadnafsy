@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useEscapeKey } from '../../shared/ui/useEscapeKey';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, CheckCircle, Clock, Video, Users, Star, Play, Award, ChevronRight, Quote, Send, BookOpen, GraduationCap, Phone, Briefcase } from 'lucide-react';
@@ -8,44 +8,13 @@ import CourseCard from '../components/CourseCard';
 import { cdnImg } from '../lib/img';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
 import { formatPrice, isDiscounted } from '../../shared/priceFormat';
-import { offerHours, offerIsShown, offerPrices, offerRemainingMs, offerDiscountPercent } from '../../shared/siteOffers';
+import { offerIsShown, offerPrices, offerDiscountPercent } from '../../shared/siteOffers';
 import { useSeo } from '../lib/useSeo';
 import { VideoSurface } from '../components/VideoSurface';
 import { expressPrice } from '../../shared/consultations';
 import { fillFigures, instituteFigures } from '../../shared/instituteFigures';
 import { experienceLabel } from '../../shared/yearsLabel';
-
-// Countdown for the timed offer, from the moment the marketing team started it
-// (offer.timerStartedAt, «ابدأ العداد» in التسويق ← الخصومات) for as many hours
-// as they set there (offer.durationHours, 24 unless changed).
-//
-// It used to fall back to localStorage when no timestamp was set: the first
-// visit wrote "now" into the browser, and any visit more than 24 hours later
-// wrote "now" again. That is not a deadline, it is a stopwatch restarting for
-// every visitor forever. A countdown nobody set is not shown, and one that has
-// run out takes the offer off the page (see offerIsShown).
-function useOfferCountdown(content: Record<string, string | undefined>) {
-  const calc = () => {
-    const remaining = offerRemainingMs(content);
-    if (remaining === null) return null;
-    return {
-      h: Math.floor(remaining / 3600000),
-      m: Math.floor((remaining % 3600000) / 60000),
-      s: Math.floor((remaining % 60000) / 1000),
-    };
-  };
-  const startedAt = content['offer.timerStartedAt'] || '';
-  const hours = offerHours(content);
-  const [time, setTime] = useState(calc);
-  useEffect(() => {
-    setTime(calc());
-    if (!startedAt) return undefined;
-    const id = setInterval(() => { if (!document.hidden) setTime(calc()); }, 1000);
-    return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startedAt, hours]);
-  return time;
-}
+import { useOfferCountdown } from '../lib/useOfferCountdown';
 
 const HomeClassic: React.FC = () => {
         const { courses, bundles, testimonials, therapists, addPublicLead, content, currency } = useSiteData();
