@@ -7,6 +7,7 @@ const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaff
 const { getEffectiveHrPolicy } = require('../../lib/hrPolicy');
 const { buildStaffTargetBoard } = require('../../lib/staffTargetBoard');
 const { departmentOf } = require('../../lib/staffDepartment');
+const { seesHrPay } = require('../../lib/branchHr');
 const { hasPermission } = require('../../constants/permissions');
 const { cached } = require('../../lib/db');
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
@@ -121,7 +122,10 @@ router.get('/api/admin/hr/reports/department-stats', requireAuth, requireAdminOr
       into.headcount += Number(row.headcount) || 0;
       byName.set(name, into);
     }
-    res.json([...byName.values()].sort((a, b) => b.headcount - a.headcount));
+    // The salary figures are pay, the administration's and the HR manager's only (lib/branchHr.js seesHrPay, plan item 1.16): view_hr alone sees the headcount.
+    const pay = seesHrPay(req);
+    res.json([...byName.values()].sort((a, b) => b.headcount - a.headcount)
+      .map(row => (pay ? row : { ...row, avg_salary: null, total_salary: null })));
   } catch (e) { hrError(res, e); }
 });
 
