@@ -20,6 +20,7 @@ const { sqlCairoToday } = require('../../lib/dates');
 const { requireRecruiting, joinUsInReach, outOfRecruitReach } = require('../../lib/branchHr');
 const { parseInterviewAt, webAddress } = require('../../lib/joinApplication');
 const { signerName } = require('../../lib/staffNames');
+const { existingApplicant, lockApplicant, releaseApplicant, alreadyApplied, cleanEmail } = require('../../lib/sameApplicant');
 
 // Lower-case permission keys, the form stored in staff.permissions_json.
 const ALL_PERMISSIONS = Object.values(PERMISSIONS).map(String);
@@ -146,8 +147,17 @@ async function convertJoinUs(j, { jobId, actorId, db, review = true } = {}) {
 
 async function createJoinApplication(data) {
   const conn = await pool.getConnection();
+  let lock = null;
   try {
+    // One person, one application to one opening (lib/sameApplicant.js): the person is locked first, so two presses of «قدّم» at
+    // the same moment cannot both find nothing and both insert.
+    lock = await lockApplicant(conn, data.tenant_id, data);
     await conn.beginTransaction();
+    data = { ...data, email: cleanEmail(data.email) || '' };
+    const jobId = data.job_id || await ensureTalentPoolJob(data.tenant_id, conn);
+    if (await existingApplicant(conn, { tenantId: data.tenant_id, jobId, type: data.type, phone: data.phone, email: data.email })) {
+      throw alreadyApplied();
+    }
     // status is written as NEW rather than left to the column default, and the
     // conversion below is told it is not a review — so «جديد» is what the desk
     // sees until somebody acts on the application.
@@ -165,13 +175,14 @@ async function createJoinApplication(data) {
         data.programs_other || null,
       ]
     );
-    const applicantId = await convertJoinUs(data, { jobId: data.job_id || undefined, db: conn, review: false });
+    const applicantId = await convertJoinUs(data, { jobId, db: conn, review: false });
     await conn.commit();
     return { id: data.id, applicantId };
   } catch (error) {
     await conn.rollback();
     throw error;
   } finally {
+    await releaseApplicant(conn, lock);
     conn.release();
   }
 }

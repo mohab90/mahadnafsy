@@ -1058,7 +1058,10 @@ router.post('/api/join-us', contactLimiter, scalarFields('name', 'email', 'phone
       ),
     ]);
     res.json({ ok: true, id, applicantId });
-  } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+  } catch (e) {
+    if (e.code === 'ALREADY_APPLIED') return res.status(409).json({ error: e.message, code: e.code });
+    logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 // GET /api/jobs — public list of open job postings (careers / employee join page).

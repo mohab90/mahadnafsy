@@ -2513,7 +2513,7 @@
    {
     "file": "api/routes/hr/talent.js",
     "must": {
-     "source": "convertJoinUs\\(data, \\{ jobId: data\\.job_id \\|\\| undefined, db: conn, review: false \\}\\)",
+     "source": "convertJoinUs\\(data, \\{ jobId, db: conn, review: false \\}\\)",
      "flags": ""
     }
    },
@@ -15324,7 +15324,7 @@
    {
     "file": "api/routes/hr/talent.js",
     "must": {
-     "source": "convertJoinUs\\(data, \\{ jobId: data\\.job_id \\|\\| undefined, db: conn, review: false \\}\\)",
+     "source": "convertJoinUs\\(data, \\{ jobId, db: conn, review: false \\}\\)",
      "flags": ""
     }
    },

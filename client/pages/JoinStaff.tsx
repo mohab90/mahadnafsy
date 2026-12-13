@@ -79,8 +79,10 @@ const JoinStaff: React.FC = () => {
         createdAt: new Date().toLocaleString('ar-EG-u-nu-latn', { hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: CAIRO_TIME_ZONE }),
       });
       setSubmitted(true);
-    } catch {
-      setSubmitError('تعذر إرسال طلبك حاليًا. لم يتم حفظه، يرجى المحاولة مرة أخرى.');
+    } catch (error) {
+      // The same person on the same opening is refused (13 Dec 2026): say so, rather than «try again», which would only be refused again.
+      const already = (error as { code?: string } | null)?.code === 'ALREADY_APPLIED';
+      setSubmitError(already ? (error as Error).message : 'تعذر إرسال طلبك حاليًا. لم يتم حفظه، يرجى المحاولة مرة أخرى.');
     } finally {
       setSubmitting(false);
     }
