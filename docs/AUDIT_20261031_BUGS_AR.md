@@ -59,7 +59,7 @@
 **المطلوب:** «N ليد أوفلاين» أو إجمالي الليدز (`leadStats.total` موجود من `/api/admin/leads/stats`).
 
 ## BUG-11 · P2 · 3 شاشات بتفتح لدور وزرارها يرجّع 403
-**الخطوات:** `node tools/permission-mismatch-scan.mjs`. `customer_inbox` للمبيعات والمحاسب (POST `/admin/subscribers` يحتاج `manage_subscribers`)، `whatsapp_web` للدعم والمحاسب (POST `/admin/leads` يحتاج `manage_leads`)، `interviews` لمدير الدقي (DELETE `/admin/hr/applicants/*` يحتاج `manage_hr`). (نفس بند 4 في `OPEN_PROBLEMS_20261031_AR.md`.) **المطلوب:** قرارك: أدّي الصلاحية ولا اخفي الزرار.
+**الخطوات:** `node tools/permission-mismatch-scan.mjs`. `customer_inbox` للمبيعات والمحاسب (POST `/admin/subscribers` يحتاج `manage_subscribers`)، `whatsapp_web` للدعم والمحاسب (POST `/admin/leads` يحتاج `manage_leads`)، `interviews` لمدير الدقي (DELETE `/admin/hr/applicants/*` يحتاج `manage_hr`). (نفس بند 4 في `archive/OPEN_PROBLEMS_20261031_AR.md`.) **المطلوب:** قرارك: أدّي الصلاحية ولا اخفي الزرار.
 
 ## BUG-12 · P2 (بالتصميم — الحد اتشال 1 نوفمبر بطلب المالك، هنا بتأكد التحويلات) · الدعم شايف كل سجل المدفوعات بتليفونات العملاء
 **الخطوات:** `support1@perf.test`، `GET /api/admin/finance/payments-register?limit=200` ← `total: 36683`، فيه اسم وكود وتليفون العميل ومين استلم. (المندوب `sales1` شايف 197 بس.) السبب: `DATA_SCOPE[SUPPORT] = 'all'` (`api/constants/permissions.js:368`) + `view_orders`. نفس بند 3 في ملف المشاكل. **المطلوب:** قرار تضييق.
@@ -71,7 +71,7 @@
 `/api/admin/reconciliation-dashboard` 3.5 ث (4.7 لحساب المحاسب) · `/api/admin/reports/management` 3.1 ث · `/api/admin/reports/campaign` 3.0 ث · `/api/admin/online-performance` 2.6 ث · `/api/admin/analytics/conversion-funnel` 2.1 ث (6 ث بارد) · `/api/admin/leads/crm-insights` 1.1 ث و622 كيلو. **الخطوات:** `node tools/lab/sweep.cjs . admin` ← الجدول «slowest». على الإنتاج (حوالي 150 ألف ليد حسب ملاحظاتك) أقل، لكن الاتجاه واضح.
 
 ## BUG-15 · P2 (اتخفّض: على الشبكة 35–74 كيلوبايت بعد gzip) · شاشات بتنزّل قوائم كاملة
-`/api/admin/expenses` 2.1 ميجا · `/api/admin/payments` 1.1 ميجا · `/api/admin/orders` 787 كيلو (1.6 ث) · `/api/admin/export/payments` 3 ميجا · `/api/staff/subscribers?limit=...` 7.2 ميجا لو `limit` كبير (محدود). نفس بند 10 في `OPEN_PROBLEMS_20261031_AR.md`.
+`/api/admin/expenses` 2.1 ميجا · `/api/admin/payments` 1.1 ميجا · `/api/admin/orders` 787 كيلو (1.6 ث) · `/api/admin/export/payments` 3 ميجا · `/api/staff/subscribers?limit=...` 7.2 ميجا لو `limit` كبير (محدود). نفس بند 10 في `archive/OPEN_PROBLEMS_20261031_AR.md`.
 
 ## BUG-16 · معلومة · أداة المعمل
 `D:/audit_tmp/perf-db/start-api.sh` فيها مسار worktree تاني (`email-branding-fix-apply-dbda20`) مش الفرع الحالي؛ عملت `start-api-audit.sh` جنبها للمراجعة دي. وسكربت `tools/lab/journeys.cjs:35` كان بيقارن رقم التليفون الخام بالمطبّع (فشل كاذب) — اتصلّح بمقارنة آخر 10 أرقام.
