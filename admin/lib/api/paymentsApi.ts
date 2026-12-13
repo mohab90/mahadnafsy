@@ -7,7 +7,7 @@ import type { RevenueBreakdown, OrdersPage, AR } from '../apiTypes';
 import { saveOnce, type SavedAnswer } from './savePaymentOnce';
 
 /** What a whole receipt answers (api/routes/subscriber-payments.js recordReceipt): the first item's answer, and each item's. */
-export type ReceiptAnswer = SavedAnswer & { items?: Array<SavedAnswer & { housed?: string }>; housed?: string; notSaved?: number };
+export type ReceiptAnswer = SavedAnswer & { items?: Array<SavedAnswer & { housed?: string }>; housed?: string; notSaved?: number; waitingWithRequest?: number };
 
 /** Was the payment with this id saved? (api/routes/subscriber-payments.js) */
 const askSaved = (id: string) => apiFetch<{ exists: boolean; subscriberId?: string; status?: string }>(`/admin/payments/${encodeURIComponent(id)}/saved`, {}, A);

@@ -498,8 +498,9 @@ export async function handleLeadPaymentFn(draft: PaymentDraft, deps: HandleLeadP
         payEntries as unknown as Record<string, unknown>[],
       );
       results.push(...receiptItems(answer));
-      // A collection officer's new client waits for review, and so do the rest of the receipt's items.
-      if (answer.notSaved) notify('info', 'الحجز اتبعت للمسئول يراجعه — سجّل باقي البنود على العميل بعد ما يتضاف');
+      // A collection officer's new client waits for review, and the whole receipt with it: every item is booked when the manager approves.
+      if (answer.waitingWithRequest) notify('info', 'الإيصال كله اتبعت للمسئول يراجعه — كل البنود هتتسجل على العميل لما يعتمده');
+      else if (answer.notSaved) notify('info', 'الحجز اتبعت للمسئول يراجعه — سجّل باقي البنود على العميل بعد ما يتضاف');
     } else {
       results.push(await mysqlAdmin.saveLeadPayment(freshLead.id, payEntries[0], leadDetails) as { status: string; approvalRequired?: boolean; housed?: string });
     }

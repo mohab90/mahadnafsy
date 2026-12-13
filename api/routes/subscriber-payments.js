@@ -1450,8 +1450,18 @@ async function recordReceipt(req, res) {
             return res.status(out.status).json({ ...out.body, error: `${out.body.error || 'البند ماتسجلش'}${where}${items.length > 1 ? ' — ماتسجلش أي بند من الإيصال، صلّحه وسجّله تاني.' : ''}`, item: index + 1, items: items.length, savedNone: true });
           }
           answers.push(out);
-          // A collection officer's new client waits for the manager: the rest of the receipt is recorded on the client once added, as before.
-          if (out.status === 202) break;
+          // A collection officer's new client waits for the manager, and so does the rest of the receipt: it rides on the request and is recorded
+          // with the first item when the manager approves it (the approval below). It was dropped: only the first item ever reached the books.
+          if (out.status === 202) {
+            const rest = items.slice(index + 1);
+            if (rest.length && out.body?.requestId) {
+              const [[request]] = await conn.query('SELECT body_json FROM subscriber_requests WHERE tenant_id=? AND id=? LIMIT 1', [req.tenantId, out.body.requestId]);
+              const held = JSON.parse(request?.body_json || '{}');
+              await conn.query('UPDATE subscriber_requests SET body_json=? WHERE tenant_id=? AND id=?',
+                [JSON.stringify({ ...held, rest: rest.map(item => ({ ...item, id: undefined })) }), req.tenantId, out.body.requestId]);
+            }
+            break;
+          }
           if (out.body?.subscriberId) target = { subscriber_id: out.body.subscriberId };
         }
         await conn.commit();
@@ -1476,7 +1486,8 @@ async function recordReceipt(req, res) {
         ...first.body,
         ok: true,
         items: answers.map(out => out.body),
-        ...(status === 202 ? { notSaved: items.length - answers.length } : {}),
+        // Every item waits on the request now; none is left unsaved.
+        ...(status === 202 ? { notSaved: 0, waitingWithRequest: items.length } : {}),
       });
     }
   } catch (error) {
@@ -1534,6 +1545,11 @@ const requestRow = row => {
       isInstallment: !!body.payment?.isInstallment, courseExpected: body.payment?.courseExpected ?? null,
       note: body.payment?.note || null, paymentType: body.payment?.paymentType || null,
     },
+    // The rest of the officer's receipt, recorded with the first item on approval.
+    rest: (Array.isArray(body.rest) ? body.rest : []).map(item => ({
+      amount: Number(item?.amount) || 0, currency: item?.currency || row.currency, paymentType: item?.paymentType || null,
+      courseId: item?.courseId || null, bundleId: item?.bundleId || null, itemTitle: item?.itemTitle || null,
+    })),
   };
 };
 
@@ -1592,8 +1608,47 @@ router.post('/api/admin/subscriber-requests/:id/approve', requireAuth, requireAd
       ...(body.payment || {}), status: 'paid', staffId: request.requested_by,
       paymentMethod: body.payment?.paymentMethod || suppliedMethod || undefined,
     };
-    const out = await recordPayment(req, { body, approving: request, linkTransfer: transfer });
-    return res.status(out.status).json(out.body);
+    const rest = Array.isArray(body.rest) ? body.rest : [];
+    delete body.rest;
+    if (!rest.length) {
+      const out = await recordPayment(req, { body, approving: request, linkTransfer: transfer });
+      return res.status(out.status).json(out.body);
+    }
+    // A receipt of several items: the first makes the client, the rest are booked on them, all in one transaction (the receipt's rule, recordReceipt).
+    const conn = await pool.getConnection();
+    const lockName = paymentLockOf(req.tenantId, `request:${request.id}`);
+    const answers = [];
+    let open = false;
+    try {
+      const [[lock]] = await conn.query('SELECT GET_LOCK(?, 5) AS acquired', [lockName]);
+      if (Number(lock?.acquired) !== 1) return res.status(409).json({ error: 'الطلب ده بيتراجع دلوقتي — استنى ثواني.', code: 'PAYMENT_IN_PROGRESS' });
+      await conn.beginTransaction();
+      open = true;
+      const first = await recordPayment(req, { body, approving: request, linkTransfer: transfer, conn });
+      if (first.status >= 400) { await conn.rollback(); open = false; return res.status(first.status).json(first.body); }
+      answers.push(first);
+      for (const [index, item] of rest.entries()) {
+        const out = await recordPayment(req, {
+          body: { subscriber_id: first.body.subscriberId, payment: { ...item, id: `${request.id.slice(0, 80)}-${index + 2}`, status: 'paid', staffId: request.requested_by } },
+          conn,
+        });
+        if (out.status >= 400) {
+          await conn.rollback(); open = false;
+          return res.status(out.status).json({ ...out.body, error: `${out.body.error || 'البند ماتسجلش'} (البند ${index + 2} من ${rest.length + 1}) — ماتسجلش أي بند من الإيصال، صلّحه وجرّب تاني.`, savedNone: true });
+        }
+        answers.push(out);
+      }
+      await conn.commit();
+      open = false;
+    } catch (error) {
+      if (open) await conn.rollback().catch(() => {});
+      throw error;
+    } finally {
+      await conn.query('SELECT RELEASE_LOCK(?)', [lockName]).catch(() => {});
+      conn.release();
+    }
+    for (const out of answers) if (out.afterCommit) await out.afterCommit().catch(error => logger.warn('[subscriber-requests/approve] after saving', error.message));
+    return res.status(200).json({ ...answers[0].body, ok: true, items: answers.map(out => out.body) });
   } catch (e) { logger.error('[subscriber-requests/approve]', e.message); res.status(e.statusCode || 500).json({ error: e.statusCode ? e.message : 'Internal server error' }); }
 });
 
