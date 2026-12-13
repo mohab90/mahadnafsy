@@ -16,8 +16,7 @@
 //   · the first run must be paid up — a retake on an item with a remainder would bury it.
 
 const { resolveCatalogPrice } = require('./catalogPrice');
-
-const RETAKE_PERCENT_OFF = 50;
+const { RETAKE_PERCENT_OFF, retakeNote } = require('./retakeMark');
 const TOLERANCE = 1;
 
 const refusal = (status, code, error) => ({ ok: false, status, code, error });
@@ -59,7 +58,7 @@ async function planRetake(db, { tenantId, subscriberId, courseId = null, bundleI
     ok: true,
     half,
     expected: before + half,
-    note: `إعادة ${bundleId ? 'مسار' : 'كورس'} بخصم ${RETAKE_PERCENT_OFF}% (سعر الإعادة ${half} ${currency})`,
+    note: retakeNote({ track: Boolean(bundleId), half, currency }),
   };
 }
 
