@@ -62,7 +62,7 @@ test('a standalone payment is filed as OTHER, carrying no booking', async () => 
 });
 
 test('an order id that belongs to another tenant is not taken over', async () => {
-  db.reset([[/^SELECT status, tenant_id, customer_email FROM orders WHERE id=\?/, [[{ status: 'pending', tenant_id: 'tenant-other', customer_email: 'a@b.test' }]]]]);
+  db.reset([[/^SELECT status, tenant_id, customer_email\b.* FROM orders WHERE id=\?/, [[{ status: 'pending', tenant_id: 'tenant-other', customer_email: 'a@b.test' }]]]]);
   const res = await call({ orderId: 'o-3', type: 'standalone_payment', amount: 100 });
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.code, 'ORDER_ID_TAKEN');
@@ -70,7 +70,7 @@ test('an order id that belongs to another tenant is not taken over', async () =>
 });
 
 test('an order id of the same tenant held by another customer is not taken over either (F17)', async () => {
-  db.reset([[/^SELECT status, tenant_id, customer_email FROM orders WHERE id=?/, [[{ status: 'pending', tenant_id: 'tenant-default', customer_email: 'owner@b.test' }]]]]);
+  db.reset([[/^SELECT status, tenant_id, customer_email\b.* FROM orders WHERE id=\?/, [[{ status: 'pending', tenant_id: 'tenant-default', customer_email: 'owner@b.test' }]]]]);
   const res = await call({ orderId: 'o-4', type: 'standalone_payment', amount: 100, customerEmail: 'someone-else@b.test' });
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.code, 'ORDER_ID_TAKEN');
@@ -78,7 +78,7 @@ test('an order id of the same tenant held by another customer is not taken over 
 });
 
 test('the customer who made the order can reserve it again', async () => {
-  db.reset([[/^SELECT status, tenant_id, customer_email FROM orders WHERE id=?/, [[{ status: 'pending', tenant_id: 'tenant-default', customer_email: 'Owner@b.test' }]]]]);
+  db.reset([[/^SELECT status, tenant_id, customer_email\b.* FROM orders WHERE id=\?/, [[{ status: 'pending', tenant_id: 'tenant-default', customer_email: 'Owner@b.test', type: 'OTHER', item_id: '', amount: 100, notes: '{}' }]]]]);
   const res = await call({ orderId: 'o-5', type: 'standalone_payment', amount: 100, customerEmail: 'owner@b.test ' });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.ok(inserted());

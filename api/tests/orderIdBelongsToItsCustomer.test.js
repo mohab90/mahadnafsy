@@ -16,7 +16,7 @@ test('the same address, in any case, is the same customer; another or an empty o
 
 test('the reserve route asks it before it rewrites an existing order', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'routes', 'public-orders.js'), 'utf8');
-  const at = source.indexOf('SELECT status, tenant_id, customer_email FROM orders');
+  const at = source.indexOf('SELECT status, tenant_id, customer_email');
   assert.ok(at > 0);
   const checked = source.slice(at, source.indexOf('ON DUPLICATE KEY UPDATE', at));
   assert.ok(checked.includes('!sameOrderCustomer(existing.customer_email, customerEmail)'));

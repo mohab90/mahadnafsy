@@ -15,7 +15,8 @@ const { paymobLimiter, publicLimiter } = require('../middleware/rateLimits');
 const { branchIdForBranch } = require('../lib/branches');
 const { resolveClientContext } = require('../lib/clientContext');
 const { assertBranchCurrency, assertOrderCurrency, branchOfClient } = require('../lib/branchCurrency');
-const { assertPlanStillOpen } = require('../lib/planEntryPayment');
+const { assertPlanStillOpen, planEntryOf } = require('../lib/planEntryPayment');
+const { orderPlan } = require('../lib/orderPlan');
 const { DEFAULT_TENANT_ID, platformFallback } = require('../lib/tenantScope');
 const {
   PAYMOB_HMAC_FIELDS,
@@ -242,6 +243,18 @@ router.post('/api/payments/paymob-init', paymobLimiter, scalarFields('orderId', 
 // about to be created for. StandalonePayment.tsx calls this immediately before
 // /api/payments/paymob-init, so the gateway check below is deliberate: without
 // it, a disabled gateway would leave behind a pending order nobody can ever pay.
+/** Whether a pending order may be reserved again: the same order, carrying no plan of its own. */
+function reservableAgain(existing, { type, itemId, amount }) {
+  if (orderPlan(existing.notes, existing.amount).installment || planEntryOf(existing.notes)) return false;
+  // This route writes no pay mode: an order that has one came from the checkout.
+  let notes = {};
+  try { notes = JSON.parse(existing.notes || '{}') || {}; } catch { return false; }
+  if (notes.payMode) return false;
+  return String(existing.type || '').toUpperCase() === String(type || '').toUpperCase()
+    && String(existing.item_id || '') === String(itemId || '')
+    && priceMatches(existing.amount, amount);
+}
+
 router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type', 'itemId', 'itemTitle', 'amount', 'currency', 'paymentMethod', 'customerEmail', 'customerName', 'customerPhone', 'subscriberEmail', 'isInstallment', 'installmentLimit', 'branch', 'promoCode'), async (req, res) => {
   let conn;
   try {
@@ -348,13 +361,20 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
     // reads the column.
     // The id comes from the browser, so it may already be somebody else's: the
     // UPDATE below used to move another tenant's pending order to this one.
-    const [[existing]] = await pool.query('SELECT status, tenant_id, customer_email FROM orders WHERE id=? LIMIT 1', [orderId]);
+    const [[existing]] = await pool.query('SELECT status, tenant_id, customer_email, type, item_id, amount, notes FROM orders WHERE id=? LIMIT 1', [orderId]);
     // Another tenant's, or another customer's: re-reserving an id rewrites its notes and branch, which only the customer who made it may do.
     if (existing && ((existing.tenant_id || DEFAULT_TENANT_ID) !== (req.tenantId || DEFAULT_TENANT_ID) || !sameOrderCustomer(existing.customer_email, customerEmail))) {
       return res.status(409).json({ error: 'رقم الطلب مستخدم — حدّث الصفحة وجرّب تاني', code: 'ORDER_ID_TAKEN' });
     }
     if (existing && String(existing.status || '').toLowerCase() === 'paid') {
       return res.status(409).json({ error: 'الطلب مدفوع بالفعل', code: 'ORDER_ALREADY_PAID' });
+    }
+    // An order this route did not make: the checkout's instalment, or one entry of a plan, keeps its
+    // terms in the notes, and the upsert below replaced them with this request's. Paymob then
+    // confirmed a 25% instalment as the whole course, full access and nothing left owed.
+    // Re-reserving is for the same order only, the way the page retries it.
+    if (existing && !reservableAgain(existing, { type: normalizeOrderTypeForDb(type), itemId, amount: figure })) {
+      return res.status(409).json({ error: 'رقم الطلب مستخدم — حدّث الصفحة وجرّب تاني', code: 'ORDER_ID_TAKEN' });
     }
 
     const extra = JSON.stringify({
