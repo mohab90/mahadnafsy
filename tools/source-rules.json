@@ -10330,7 +10330,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/financial/useIncomeForm.ts",
+    "file": "admin/lib/clientPaymentEntries.ts",
     "must": {
      "source": "transactionId: draft\\.transactionId \\|\\| undefined,",
      "flags": ""
@@ -10344,7 +10344,7 @@
     }
    },
    {
-    "file": "admin/pages/dashboard/tabs/financial/useIncomeForm.ts",
+    "file": "admin/lib/clientPaymentEntries.ts",
     "mustNot": {
      "source": "note: \\[draft\\.note, draft\\.transactionId\\]",
      "flags": ""

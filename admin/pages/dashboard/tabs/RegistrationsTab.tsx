@@ -9,7 +9,8 @@ import { createClientPaymentDraft } from '../../../lib/clientActionDrafts';
 import { currencyForBranch } from '../../../lib/branchCurrency';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { CAIRO_TIME_ZONE } from '../../../../shared/cairoDate';
-import { bookingTierFields } from '../../../lib/bookingIdentity';
+import { clientPaymentEntries } from '../../../lib/clientPaymentEntries';
+import { useSiteData } from '../../../context/SiteDataContext';
 import { phoneShown } from '../../../../shared/phoneDisplay';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -23,6 +24,7 @@ interface Props { notify: NotifyFn; }
 // so this reads as the same family of screen, not a bolted-on one-off.
 const RegistrationsTab: React.FC<Props> = ({ notify }) => {
   const branchOptions = useBranches();
+  const { courses, bundles } = useSiteData();
   const [rows, setRows] = useState<RegistrationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -94,22 +96,19 @@ const RegistrationsTab: React.FC<Props> = ({ notify }) => {
     try {
       const branch = paid.branch || 'ONLINE_EGYPT';
       const { subscriberId } = await mysqlAdmin.convertRegistrationToOnline(bookingRow.id, branch);
-      // courseId carries the shared modal's `bundle:<id>` convention.
-      const isBundle = (paid.courseId || '').startsWith('bundle:');
-      await mysqlAdmin.saveSubscriberPayment(subscriberId, {
-        amount: paid.amount,
-        currency: paid.currency,
-        paymentType: paid.paymentType || 'course',
-        courseId: isBundle ? undefined : (paid.courseId || undefined),
-        bundleId: isBundle ? paid.courseId.replace('bundle:', '') : undefined,
-        paymentMethod: paid.paymentMethod,
-        note: paid.note || undefined,
-        status: 'paid',
-        courseExpected: Number(paid.customExpected) || undefined,
-        branch,
-        // The branch tier and the client's real name (lib/bookingIdentity.ts); the server prices it.
-        ...(paid.bookingType === 'new_booking' ? bookingTierFields(paid) : {}),
-      });
+      // The whole receipt: the main payment, then one per added row (lib/clientPaymentEntries.ts, QA item 6).
+      const [main, ...extras] = clientPaymentEntries(paid, { courses, bundles, branch });
+      await mysqlAdmin.saveSubscriberPayment(subscriberId, main as unknown as Record<string, unknown>);
+      for (const [index, extra] of extras.entries()) {
+        try {
+          await mysqlAdmin.saveSubscriberPayment(subscriberId, extra as unknown as Record<string, unknown>);
+        } catch (error) {
+          // The client and the booking are made; saving the whole receipt again would be refused as a duplicate.
+          setRows(prev => prev.filter(r => r.id !== bookingRow.id));
+          const reason = arabicReason(error, 'تعذّر تسجيل البند');
+          throw new Error(`اتسجل ${index + 1} من ${extras.length + 1} بنود، والباقي ماتسجلش: ${reason} — متدوسش حفظ تاني، سجّل الباقي من صفحة العميل.`);
+        }
+      }
       notify('success', branch === 'DAQQI'
         ? 'تم التحويل لعميل دقي وتسجيل الحجز — اختاره دلوقتي من حضور الروند في جدول الدقي'
         : 'تم التحويل لعميل أونلاين وتسجيل الحجز');

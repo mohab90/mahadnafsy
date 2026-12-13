@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
-import type { PaymentHistoryEntry, SubscriberItem } from '../../../../types';
+import type { SubscriberItem } from '../../../../types';
 import { useSiteData } from '../../../../context/SiteDataContext';
 import { fetchClientsByIds } from '../../useClientsByIds';
 import { pickClients, pickedClient } from './clientPicker';
 import { blankPaymentDraft, type PaymentDraft } from '../../../../components/PaymentModal';
-import { bookingTierFields } from '../../../../lib/bookingIdentity';
+import { clientPaymentEntries } from '../../../../lib/clientPaymentEntries';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type RecordPayment = (subscriberId: string, entry: Record<string, unknown>) => Promise<{ approvalRequired?: boolean }>;
@@ -22,7 +22,7 @@ export function useIncomeForm(branchFilter: string | undefined, recordSubscriber
 
   // The accounts record the income without reading the clients' files: the id, the code and the name (clientPicker.ts). What the client holds and owes is the dialog's
   // own question (lib/clientMoney.ts).
-  const { isAdmin, authUser } = useSiteData();
+  const { isAdmin, authUser, courses, bundles } = useSiteData();
   const readsClients = isAdmin || authUser?.permissions === '*'
     || (Array.isArray(authUser?.permissions) && ['view_subscribers', 'manage_daqqi'].some(key => (authUser.permissions as string[]).includes(key)));
 
@@ -52,30 +52,23 @@ export function useIncomeForm(branchFilter: string | undefined, recordSubscriber
   const handleAddIncome = async (draft: PaymentDraft) => {
     const sub = incomeClient;
     if (!sub) throw new Error('اختر العميل أولاً');
-    const entry: PaymentHistoryEntry = {
-      id: `inc-${Date.now()}`,
-      amount: Number(draft.amount) || 0,
-      currency: draft.currency,
-      note: draft.note || undefined,
-      // The transaction number is a field of the payment (unique), not note text.
-      transactionId: draft.transactionId || undefined,
-      paymentMethod: draft.paymentMethod || undefined,
-      fromAccountNumber: draft.fromAccountNumber || undefined,
-      senderName: draft.senderName || undefined,
-      source: 'staff' as const,
-      paymentType: draft.paymentType,
-      courseId: draft.courseId?.startsWith('bundle:') ? undefined : (draft.courseId || undefined),
-      bundleId: draft.courseId?.startsWith('bundle:') ? draft.courseId.slice(7) : undefined,
-      courseExpected: Number(draft.customExpected) || undefined,
-      isInstallment: draft.bookingType === 'installment',
-      at: draft.date,
-    };
-    // The branch tier and the client's real name (lib/bookingIdentity.ts); the server prices it.
-    const tierFields = draft.bookingType === 'new_booking' ? bookingTierFields(draft) : {};
-    const result = await recordSubscriberPayment(sub.id, { ...entry, ...tierFields } as unknown as Record<string, unknown>);
+    const [main, ...extras] = clientPaymentEntries(draft, { courses, bundles, idPrefix: 'inc' });
+    const result = await recordSubscriberPayment(sub.id, main as unknown as Record<string, unknown>);
+    // Each added row is a payment of its own; a refusal is told with how many went through, so the desk does not
+    // save the whole receipt again (the main payment is already recorded).
+    let pending = Boolean(result.approvalRequired);
+    for (const [index, extra] of extras.entries()) {
+      try {
+        const extraResult = await recordSubscriberPayment(sub.id, extra as unknown as Record<string, unknown>);
+        pending = pending || Boolean(extraResult.approvalRequired);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`اتسجل ${index + 1} من ${extras.length + 1} بنود، والباقي ماتسجلش: ${reason} — متدوسش حفظ تاني، سجّل الباقي لوحده.`);
+      }
+    }
     notify(
-      result.approvalRequired ? 'info' : 'success',
-      result.approvalRequired
+      pending ? 'info' : 'success',
+      pending
         ? 'تم تسجيل الدفعة كمعلّقة وتنتظر اعتماد الإدارة المالية.'
         : 'تم تسجيل الدخل وحفظ القيد المحاسبي بنجاح.',
     );
