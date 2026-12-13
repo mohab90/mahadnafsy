@@ -773,6 +773,9 @@ async function recordPayment(req, input = {}) {
                 AND COALESCE(course_id, '')     = COALESCE(?, '')
                 AND COALESCE(bundle_id, '')     = COALESCE(?, '')
                 AND COALESCE(note, '')          = COALESCE(?, '')
+                AND COALESCE(payment_type, '')  = COALESCE(?, '')
+                AND COALESCE(cert_type, '')     = COALESCE(?, '')
+                AND (? IS NULL OR COALESCE(certificate_request_id, '') = ?)
               LIMIT 1`,
             // The same expressions the INSERT below uses, so the check compares
             // what will actually be written rather than what was sent.
@@ -780,7 +783,11 @@ async function recordPayment(req, input = {}) {
              sanitize(payment.paymentMethod || payment.payment_method || '', 100) || null,
              cleanReference(sanitize(payment.transactionId || payment.transaction_id || '', 191)),
              courseId || null, bundleId || null,
-             sanitize(payment.note || payment.notes || '', 2000) || null]
+             sanitize(payment.note || payment.notes || '', 2000) || null,
+             // QA report, 12 Dec 2026, item 4: two different certificates at one price on one day (the institute's at 700, then the
+             // American board's at 700) were refused as one payment twice. What the payment is for tells them apart: its type, its
+             // certificate type, and the request it pays when one is named (a new request is made after this check).
+             safeType, certType, suppliedCertificateRequestId, suppliedCertificateRequestId]
           );
           if (twin) {
             const dupeError = new Error('\u062f\u0641\u0639\u0629 \u0645\u0637\u0627\u0628\u0642\u0629 \u062a\u0645\u0627\u0645\u0627\u064b \u0645\u0633\u062c\u0644\u0629 \u0628\u0627\u0644\u0641\u0639\u0644 \u0644\u0646\u0641\u0633 \u0627\u0644\u0639\u0645\u064a\u0644 \u0641\u064a \u0646\u0641\u0633 \u0627\u0644\u064a\u0648\u0645 \u2014 \u0628\u0646\u0641\u0633 \u0627\u0644\u0645\u0628\u0644\u063a \u0648\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0648\u0631\u0642\u0645 \u0627\u0644\u0639\u0645\u0644\u064a\u0629. \u0644\u0648 \u062f\u064a \u062f\u0641\u0639\u0629 \u062a\u0627\u0646\u064a\u0629 \u062d\u0642\u064a\u0642\u064a\u0629\u060c \u063a\u064a\u0651\u0631 \u0631\u0642\u0645 \u0627\u0644\u0639\u0645\u0644\u064a\u0629 \u0623\u0648 \u0627\u0644\u0645\u0644\u0627\u062d\u0638\u0629 \u0642\u0628\u0644 \u0627\u0644\u062d\u0641\u0638.');
