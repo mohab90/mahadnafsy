@@ -1005,14 +1005,21 @@ router.put('/api/admin/subscribers/:id/course-branch', requireAuth, requireAdmin
   }
 });
 
-router.put('/api/admin/subscribers/:id/assign-collection', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), async (req, res) => {
+// Moving a client between officers is for whoever runs collection — the administration and the online manager, as
+// the screens offer it and as the bulk hand-out below already asks (plan item 1.15): manage_subscribers alone let a
+// collection officer take any client of the institute, another officer's included. The client has to be inside the
+// caller's own scope too, so a manager limited to a branch moves only that branch's clients.
+router.put('/api/admin/subscribers/:id/assign-collection', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), requireCollectionLead, async (req, res) => {
   let conn;
   try {
     const subId = req.params.id;
     const { collectionId } = req.body || {};
     if (!subId) return res.status(400).json({ error: 'Missing subscriber id' });
+    const scope = subscriberScope(req);
+    if (scope.none) return res.status(404).json({ error: 'Subscriber not found' });
+    if (scope.forbidden) return res.status(403).json({ error: 'Staff record required' });
     conn = await pool.getConnection(); await conn.beginTransaction();
-    const [[row]] = await conn.query('SELECT crm_json FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE', [subId, req.tenantId]);
+    const [[row]] = await conn.query(`SELECT s.crm_json FROM subscribers s WHERE s.id=? AND s.tenant_id=? AND (${scope.clause}) LIMIT 1 FOR UPDATE`, [subId, req.tenantId, ...scope.params]);
     if (!row) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Subscriber not found' }); }
     let collection = null;
     if (collectionId) {
