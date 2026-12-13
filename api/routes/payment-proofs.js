@@ -43,6 +43,7 @@ const { classifyPaymentProof, paymentProofReviewStep } = require('../lib/payment
 const { orderPlan, planAccess } = require('../lib/orderPlan');
 const { assertOrderCurrency } = require('../lib/branchCurrency');
 const { assertPlanStillOpen, planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('../lib/planEntryPayment');
+const { plansFollowPayment } = require('../lib/planFollowsMoney');
 const { storeTransferScreenshot } = require('../lib/transferScreenshot');
 const { assertCertificateOrderStillOwed, payCertificateOrder } = require('../lib/certificatePayments');
 
@@ -506,6 +507,10 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
         tenantId, planId: planEntry.planId, index: planEntry.index, subscriberId: proof.subscriber_id,
         paymentId: payId, amount: proof.amount, currency: proof.currency || 'EGP', paidDay,
       }) : null;
+      // The item's instalment plans follow the money, as for a payment taken at the desk (lib/planFollowsMoney.js, QA item 24).
+      const plansFollow = await plansFollowPayment(conn, {
+        tenantId, subscriberId: proof.subscriber_id, courseId: proof.course_id || null, bundleId: proof.bundle_id || null, paymentType, settledEntry,
+      });
       await conn.query(
         `INSERT INTO payments
            (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
@@ -520,6 +525,7 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
          proof.branch || branchForId(proof.branch_id), proof.branch_id || 'branch-other', tenantId, proof.proof_url || null]
       );
       await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: proof.amount });
+      await plansFollow({ id: payId, amount: Number(proof.amount) || 0, currency: proof.currency || 'EGP', day: paidDay });
       const journalId = await postPaymentJournal({
         paymentId: payId,
         amount: proof.amount,

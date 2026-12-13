@@ -242,4 +242,22 @@ async function closeItemPlans(db, { tenantId, subscriberId, courseId = null, bun
   return closed;
 }
 
-module.exports = { closeItemPlans, followMoney, shapeOf, columnsOf, itemRemaining, planFollowsMoney };
+/**
+ * For a path that writes one paid payment for an item (a card payment, an order confirmed on the orders screen, an approved receipt): reads what was
+ * left on the item before the write and returns what to run once the payment is written, so the item's plans follow it as they do for a payment taken
+ * at the desk (routes/subscriber-payments.js) or confirmed by the accounts (routes/core/financepay.js). A payment for no course or track, or for one
+ * entry of a plan already marked paid on the plan (lib/planEntryPayment.js), returns nothing to run.
+ *
+ * QA report, 12 Dec 2026, item 24: those three paths never called planFollowsMoney, so a client who paid an instalment on the site had no plan
+ * (no reminder for the rest), and a plan went on asking for money the client had paid online.
+ */
+async function plansFollowPayment(db, { tenantId, subscriberId, courseId = null, bundleId = null, paymentType, settledEntry = null }) {
+  const forItem = ['COURSE', 'BUNDLE'].includes(String(paymentType || '').toUpperCase());
+  if (settledEntry || !forItem || !subscriberId || (!courseId && !bundleId)) return async () => [];
+  const item = { tenantId, subscriberId, courseId: bundleId ? null : courseId, bundleId: bundleId || null };
+  // Read through the exports, so a test with a mock connection can stand in for both (tests/orderPaymentConfirmation.test.js).
+  const before = await module.exports.itemRemaining(db, item);
+  return payment => module.exports.planFollowsMoney(db, { ...item, before, payment });
+}
+
+module.exports = { closeItemPlans, followMoney, shapeOf, columnsOf, itemRemaining, planFollowsMoney, plansFollowPayment };

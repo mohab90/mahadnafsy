@@ -23,6 +23,7 @@ const { grantCourseSelections } = require('./entitlements');
 const { recordPaymentCompensation } = require('./paymentCompensation');
 const { orderPlan, planAccess } = require('./orderPlan');
 const { planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('./planEntryPayment');
+const { plansFollowPayment } = require('./planFollowsMoney');
 const { payCertificateOrder } = require('./certificatePayments');
 const { syncLeadDealValue } = require('./leadDealValue');
 const { consultationSettings, settleConsultationForOrder } = require('./consultationRequests');
@@ -85,6 +86,11 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
     paymentId: payId, amount: order.amount, currency: order.currency || 'EGP', paidDay,
   }) : null;
   const payType = settledEntry?.payType || orderType.toUpperCase() || 'OTHER';
+  // The item's instalment plans follow the money, as for a payment taken at the desk (lib/planFollowsMoney.js, QA item 24).
+  const plansFollow = await plansFollowPayment(conn, {
+    tenantId, subscriberId: sub?.id || null, paymentType: payType, settledEntry,
+    courseId: orderType === 'course' ? order.item_id : null, bundleId: orderType === 'bundle' ? order.item_id : null,
+  });
   await conn.query(
     `INSERT INTO payments
        (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
@@ -100,6 +106,7 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
      tenantId]
   );
   await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: order.amount });
+  await plansFollow({ id: payId, amount: Number(order.amount) || 0, currency: order.currency || 'EGP', day: paidDay });
   const journalId = await postPaymentJournal({
     paymentId: payId, amount: order.amount, currency: order.currency || 'EGP',
     payType, date: paidDay, actor, tenantId,

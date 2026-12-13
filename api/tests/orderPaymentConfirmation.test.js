@@ -13,6 +13,8 @@ const { confirmOrderPayment } = require('../lib/orderPaymentConfirmation');
 // What is left on the course is read from the client's whole money (lib/clientMoney.js) — the guard is proved on a real DB
 // (fixAllOfTheSecondOfDecember.integration.test.js, D1); here the client holds nothing yet.
 require('../lib/planFollowsMoney').itemRemaining = async () => null;
+// The plans following the money (QA item 24) are proved on a real DB (moneyTakenOnlineMovesTheInstalmentPlan.integration.test.js); here the client has no plan.
+require('../lib/planFollowsMoney').planFollowsMoney = async () => [];
 
 function mockConn(responses) {
   const calls = [];

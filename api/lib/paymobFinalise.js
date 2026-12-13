@@ -27,6 +27,7 @@ const { consultationSettings, settleConsultationForOrder } = require('./consulta
 const { normalizePaymentBranch, normalizedOrderType } = require('./orderFields');
 const { orderPlan, planAccess } = require('./orderPlan');
 const { planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('./planEntryPayment');
+const { plansFollowPayment } = require('./planFollowsMoney');
 const { paymobCharge, chargeStillMatches } = require('./paymobGateway');
 const { isPoundsOnly } = require('./branchCurrency');
 const { payCertificateOrder } = require('./certificatePayments');
@@ -310,6 +311,11 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
     // has to stop the *journal* posting further down, not just this row:
     // swallowing the duplicate here would let postPaymentJournal run a second
     // time and book the same revenue twice.
+    // The item's instalment plans follow the money, as for a payment taken at the desk (lib/planFollowsMoney.js, QA item 24).
+    const plansFollow = await plansFollowPayment(conn, {
+      tenantId, subscriberId: sub?.id || null, courseId: payCourseId, bundleId: payBundleId,
+      paymentType: settledEntry ? settledEntry.payType : paymentType, settledEntry,
+    });
     await conn.query(
       `INSERT INTO payments
          (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
@@ -336,6 +342,7 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
       ]
     );
     await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: order.amount });
+    await plansFollow({ id: payId, amount: Number(order.amount) || 0, currency: order.currency || 'EGP', day: paidDay });
     if (paymentType === 'CERTIFICATE' && sub?.id) {
       const tied = await payCertificateOrder(conn, {
         tenantId, requestId: order.item_id, subscriberId: sub.id, paymentId: payId, amount: order.amount, currency: order.currency || 'EGP', date: paidDay, captured: true,
