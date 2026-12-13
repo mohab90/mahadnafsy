@@ -1,5 +1,6 @@
 import type { Bundle, Course, PaymentHistoryEntry } from '../../../../types';
 import type { PaymentDraft } from '../../../../components/PaymentModal';
+import { certificateRequestFields, extraCertificateFields } from '../../../../components/payment-modal/certificateDetails';
 
 type Prices = { price?: unknown };
 const priceIn = (item: Prices | undefined, currency: string): number => {
@@ -34,6 +35,13 @@ export function buildDaqqiPaymentEntries(
       paymentType: draft.paymentType,
       isInstallment: draft.bookingType === 'installment',
       courseId: draft.courseId || undefined,
+      // A certificate is paid as a catalogue type or on a request already open, with the name and dates a new request needs (QA item 1: these were dropped,
+      // the server refused the payment with CERTIFICATE_TYPE_REQUIRED, and the desk was shown a receipt for money that was never recorded).
+      certId: draft.certReqId || undefined,
+      certType: draft.certType || undefined,
+      ...(draft.paymentType === 'certificate' ? certificateRequestFields(draft) : {}),
+      itemTitle: draft.itemTitle || undefined,
+      ...(draft.daqqiRoundId ? { daqqiRoundId: draft.daqqiRoundId } : {}),
       note: [draft.note, discountNote].filter(Boolean).join(' | ') || undefined,
       // The typed «رقم العملية» is the payment's transaction number (unique), not note text. Only this main payment carries it.
       transactionId: draft.transactionId || undefined,
@@ -51,6 +59,8 @@ export function buildDaqqiPaymentEntries(
       amount: Number(item.amount),
       currency: draft.currency,
       paymentType: item.type,
+      // An added certificate is a new request for the course chosen above (lib/extraPaymentEntries.ts does the same on the other screens).
+      ...(item.type === 'certificate' && item.certType ? { certType: item.certType, ...extraCertificateFields(draft) } : {}),
       isInstallment: false,
       note: [item.label, draft.note].filter(Boolean).join(' | ') || undefined,
       paymentMethod: draft.paymentMethod || undefined,
