@@ -995,7 +995,7 @@ router.get('/api/public/enquiry/:token', publicLimiter, async (req, res) => {
     if (!ticket) return res.status(404).json({ error: 'الاستفسار غير موجود' });
     const [replies] = await pool.query(
       `SELECT author_type, author_name, body, created_at FROM ticket_replies
-        WHERE ticket_id=? AND tenant_id=? ORDER BY created_at ASC LIMIT 100`,
+        WHERE ticket_id=? AND tenant_id=? AND is_internal=0 ORDER BY created_at ASC LIMIT 100`,
       [ticketId, req.tenantId]);
     res.json({
       ok: true,
