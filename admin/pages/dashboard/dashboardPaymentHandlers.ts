@@ -450,6 +450,11 @@ export async function handleLeadPaymentFn(draft: PaymentDraft, deps: HandleLeadP
       staffName: currentStaff?.name,
     }));
 
+  // The operation number is unique across all payments, so only the first payment of the save carries it, as the
+  // client's own payment does (handleSubPaymentFn); the others name it in their notes (noteParts). Every item
+  // carried it, so the second was refused and saving again was refused as a duplicate.
+  payEntries.forEach((entry, index) => { if (index > 0) delete entry.transactionId; });
+
   const results: Array<{ status: string; approvalRequired?: boolean; housed?: string }> = [];
   try {
     // The first item makes the client; the rest — a carnet, a book, another
