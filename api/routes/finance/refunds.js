@@ -23,7 +23,7 @@ const {
 } = require('./_shared');
 
 const { tryJson, parseLimit, parseOffset } = require('../../lib/helpers');
-const { assertRegisteredBox, loadBoxCatalog } = require('../../lib/boxCatalog');
+const { assertRegisteredBox, loadBoxCatalog, PAYMOB, isPaymobMethod } = require('../../lib/boxCatalog');
 const { acquireBoxLock, releaseBoxLock, BOXES_BUSY } = require('../../lib/boxLock');
 const { assertBoxCovers } = require('../../lib/boxBalances');
 const { administrationOr, requireAdministration } = require('../../lib/administration');
@@ -267,6 +267,11 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
         return res.status(400).json({ error: 'اختار الخزنة اللي فلوس الاسترداد هتطلع منها', code: 'REFUND_BOX_REQUIRED' });
       }
       await assertRegisteredBox(conn, tenantId, box, rr.currency || 'EGP', { requireList: true });
+      // A refund Paymob made went back through Paymob: it leaves the Paymob box, never a cash box the card money never entered.
+      if (String(rr.created_by || '') === PAYMOB_GATEWAY_ACTOR && !isPaymobMethod(box)) {
+        await conn.rollback();
+        return res.status(409).json({ error: `الاسترداد ده اتعمل من Paymob والفلوس رجعت من Paymob — بيتسجل على خزنة «${PAYMOB}» بس`, code: 'PAYMOB_REFUND_BOX' });
+      }
     }
     let refundedAmount = null;
     if (normalizedStatus === 'APPROVED') {

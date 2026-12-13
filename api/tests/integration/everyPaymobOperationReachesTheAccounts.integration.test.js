@@ -154,3 +154,60 @@ test('a refund the desk opens on a card payment is still refused', { skip }, asy
   assert.equal(res.statusCode, 409, JSON.stringify(res.body));
   assert.match(res.body.error, /Paymob refunds are suspended/);
 });
+
+test('one refund that Paymob tells twice (the returning transaction, then the payment itself) is booked once', { skip }, async () => {
+  const { recordGatewayReversal } = require('../../lib/paymobReview');
+  const { paymobReversal } = require('../../lib/paymobGateway');
+  await order('ord-ph-twice', 600);
+  await finalise('ord-ph-twice', 'TX-PH-T1', { amountCents: 60000, currency: 'EGP' }, T);
+  const returning = { id: 'TX-PH-T1-BACK', success: 'true', is_refund: 'true', amount_cents: '60000', currency: 'EGP', parent_transaction: 'TX-PH-T1' };
+  const payment = { id: 'TX-PH-T1', success: 'true', is_refunded: 'true', amount_cents: '60000', refunded_amount_cents: '60000', currency: 'EGP' };
+  await recordGatewayReversal({ tenantId: T, merchantOrderId: 'ord-ph-twice', transactionId: returning.id, reversal: paymobReversal(returning) });
+  const second = await recordGatewayReversal({ tenantId: T, merchantOrderId: 'ord-ph-twice', transactionId: payment.id, reversal: paymobReversal(payment) });
+  assert.equal(second.duplicate, true);
+  const requests = await rows("SELECT amount FROM refund_requests WHERE tenant_id=? AND payment_id='paymob-ord-ph-twice'", [T]);
+  assert.deepEqual(requests.map(r => Number(r.amount)), [600], 'the 600 that went back is asked once');
+});
+
+test('told the other way round (the payment first), one refund is still booked once', { skip }, async () => {
+  const { recordGatewayReversal } = require('../../lib/paymobReview');
+  const { paymobReversal } = require('../../lib/paymobGateway');
+  await order('ord-ph-rev', 700);
+  await finalise('ord-ph-rev', 'TX-PH-V1', { amountCents: 70000, currency: 'EGP' }, T);
+  const payment = { id: 'TX-PH-V1', success: 'true', is_refunded: 'true', amount_cents: '70000', refunded_amount_cents: '70000', currency: 'EGP' };
+  const returning = { id: 'TX-PH-V1-BACK', success: 'true', is_refund: 'true', amount_cents: '70000', currency: 'EGP', parent_transaction: 'TX-PH-V1' };
+  await recordGatewayReversal({ tenantId: T, merchantOrderId: 'ord-ph-rev', transactionId: payment.id, reversal: paymobReversal(payment) });
+  const second = await recordGatewayReversal({ tenantId: T, merchantOrderId: 'ord-ph-rev', transactionId: returning.id, reversal: paymobReversal(returning) });
+  assert.equal(second.duplicate, true);
+  const requests = await rows("SELECT amount FROM refund_requests WHERE tenant_id=? AND payment_id='paymob-ord-ph-rev'", [T]);
+  assert.deepEqual(requests.map(r => Number(r.amount)), [700]);
+});
+
+test('a second partial refund on one payment is its own request; transaction 9 is not found inside transaction 99', { skip }, async () => {
+  const { recordGatewayReversal } = require('../../lib/paymobReview');
+  const { paymobReversal } = require('../../lib/paymobGateway');
+  await order('ord-ph-two', 1000);
+  await finalise('ord-ph-two', 'TX-PH-W1', { amountCents: 100000, currency: 'EGP' }, T);
+  const back = (id, cents, total) => ({ id, success: 'true', is_refund: 'true', amount_cents: String(cents), refunded_amount_cents: String(total), currency: 'EGP', parent_transaction: 'TX-PH-W1' });
+  await recordGatewayReversal({ tenantId: T, merchantOrderId: 'ord-ph-two', transactionId: '99', reversal: paymobReversal(back('99', 30000, 30000)) });
+  const second = await recordGatewayReversal({ tenantId: T, merchantOrderId: 'ord-ph-two', transactionId: '9', reversal: paymobReversal(back('9', 20000, 50000)) });
+  assert.equal(second.recorded, true, 'a refund of 200 after one of 300 is new money back');
+  const requests = await rows("SELECT amount FROM refund_requests WHERE tenant_id=? AND payment_id='paymob-ord-ph-two' ORDER BY amount", [T]);
+  assert.deepEqual(requests.map(r => Number(r.amount)), [200, 300], 'each refund its own amount, not the total returned so far');
+});
+
+test('a refund Paymob made is booked on the Paymob box, not a cash box', { skip }, async () => {
+  const { recordGatewayReversal } = require('../../lib/paymobReview');
+  const { paymobReversal } = require('../../lib/paymobGateway');
+  await order('ord-ph-box', 500);
+  await finalise('ord-ph-box', 'TX-PH-B1', { amountCents: 50000, currency: 'EGP' }, T);
+  const callback = { id: 'TX-PH-B1-BACK', success: 'true', is_refund: 'true', amount_cents: '50000', currency: 'EGP', parent_transaction: 'TX-PH-B1' };
+  const { refundRequestId } = await recordGatewayReversal({ tenantId: T, merchantOrderId: 'ord-ph-box', transactionId: callback.id, reversal: paymobReversal(callback) });
+  const refunds = require('../../routes/finance/refunds');
+  const res = await call(refunds, 'put', '/api/admin/finance/refunds/:id', {
+    params: { id: refundRequestId }, staff: MANAGER, body: { status: 'APPROVED', box: 'كاش', force: true, forceReason: 'تجربة' },
+  });
+  assert.equal(res.statusCode, 409, JSON.stringify(res.body));
+  assert.equal(res.body.code, 'PAYMOB_REFUND_BOX');
+  assert.equal(String((await one('SELECT status FROM refund_requests WHERE id=?', [refundRequestId])).status).toUpperCase(), 'PENDING');
+});

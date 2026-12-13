@@ -20,7 +20,7 @@ const { createNotification } = require('./notification');
 const PAYMOB_GATEWAY_ACTOR = 'paymob';
 
 const round2 = value => Math.round(Number(value) * 100) / 100;
-const likeOf = text => `%${String(text).replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
+const endsWith = text => `%${String(text).replace(/[\\%_]/g, ch => `\\${ch}`)}`;
 
 /**
  * Captured money that did not pay its order, held on the ledger for the accounts. Repeated callbacks for one transaction add one row.
@@ -100,11 +100,24 @@ async function recordGatewayReversal({ tenantId, merchantOrderId, transactionId 
     return { noPayment: true };
   }
   const key = `معاملة Paymob ${transactionId || reversal.parentTransactionId || merchantOrderId}`;
+  // The reason ends with the key: matched at its end, so transaction 12 is not found inside transaction 123.
   const [[already]] = await db.query(
     `SELECT id FROM refund_requests WHERE tenant_id=? AND payment_id=? AND created_by=? AND reason LIKE ? LIMIT 1`,
-    [tenantId, payment.id, PAYMOB_GATEWAY_ACTOR, likeOf(key)]);
+    [tenantId, payment.id, PAYMOB_GATEWAY_ACTOR, endsWith(key)]);
   if (already) return { duplicate: true, refundRequestId: already.id };
-  const amount = reversal.amountCents ? reversal.amountCents / 100 : Number(payment.amount);
+  // One refund reaches us twice: the transaction that returns the money, and Paymob's update of the payment it returned (is_refunded), each with
+  // its own transaction id — and it was booked twice. What is still to record is what the payment has had returned, less what is recorded on it
+  // already: the update carries the total returned on the payment, a returning transaction its own amount, never past what the payment took.
+  const [[recorded]] = await db.query(
+    `SELECT COALESCE(SUM(amount), 0) AS total FROM refund_requests
+      WHERE tenant_id=? AND payment_id=? AND created_by=? AND UPPER(COALESCE(status, '')) <> 'REJECTED'`,
+    [tenantId, payment.id, PAYMOB_GATEWAY_ACTOR]);
+  const alreadyRecorded = Number(recorded?.total) || 0;
+  const reported = reversal.amountCents ? reversal.amountCents / 100 : Number(payment.amount);
+  const amount = round2(reversal.inAll
+    ? reported - alreadyRecorded
+    : Math.min(reported, (Number(payment.amount) || reported) - alreadyRecorded));
+  if (!(amount > 0.004)) return { duplicate: true };
   const currency = String(reversal.currency || payment.currency || 'EGP').toUpperCase();
   const id = uuidv4();
   await db.query(

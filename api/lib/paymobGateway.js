@@ -204,12 +204,18 @@ function paymobReversal(params) {
   const read = name => params[name] ?? params.obj?.[name];
   const cents = value => { const n = Number(value); return Number.isFinite(n) && n > 0 ? Math.round(n) : null; };
   const parent = read('parent_transaction');
+  const parentTransactionId = parent != null && parent !== '' ? String(parent?.id ?? parent) : null;
   return {
     kind: voided ? 'void' : 'refund',
-    // The money that went back: what the payment says was refunded in all, else the returning transaction's own amount.
-    amountCents: cents(read('refunded_amount_cents')) ?? cents(read('amount_cents')),
+    // The money that went back. A transaction that returns money (it names its parent) carries its own amount; the payment that was
+    // returned carries what was returned on it in all (refunded_amount_cents), which after two partial refunds is more than either.
+    amountCents: parentTransactionId
+      ? cents(read('amount_cents')) ?? cents(read('refunded_amount_cents'))
+      : cents(read('refunded_amount_cents')) ?? cents(read('amount_cents')),
+    // The payment's own word on what was returned on it so far: the second callback, Paymob's update of the payment itself.
+    inAll: !parentTransactionId,
     currency: read('currency') ? String(read('currency')) : null,
-    parentTransactionId: parent != null && parent !== '' ? String(parent?.id ?? parent) : null,
+    parentTransactionId,
     succeeded: paymobFlag(params, 'success'),
   };
 }
