@@ -8,7 +8,7 @@ const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
 const { getWaCfg, invalidateWaCfg, resolveProvider, sendWhatsApp } = require('../lib/whatsapp');
 const { branchIdForBranch, defaultDigitalBranch } = require('../lib/branches');
-const { toIdentity, identitySpellings, cleanImportedPhone } = require('../lib/phoneNumber');
+const { toIdentity, identitySpellings, cleanImportedPhone, storedPhone } = require('../lib/phoneNumber');
 const { getFbLeadConfig } = require('../lib/facebookLeadAds');
 const { DEFAULT_TENANT_ID, platformFallback, resolveTenantId } = require('../lib/tenantScope');
 const { setTenantSetting } = require('../lib/tenantSettings');
@@ -188,9 +188,21 @@ router.post('/api/admin/leads/import', requireAuth, requireAdmin, async (req, re
       const existIdentities = new Set();
       if (spellings.length) {
         const ph = spellings.map(() => '?').join(',');
-        const [subRows] = await pool.query(`SELECT phone FROM subscribers WHERE phone IN (${ph}) AND tenant_id=?`, [...spellings, tenantId]);
-        const [leadRows] = await pool.query(`SELECT phone FROM leads WHERE phone IN (${ph}) AND hidden=0 AND tenant_id=?`, [...spellings, tenantId]);
-        [...subRows, ...leadRows].map(r => toIdentity(r.phone)).filter(Boolean).forEach(identity => existIdentities.add(identity));
+        // A client's second number is theirs too, and an archived lead is still that person (13 Dec 2026, the owner: no
+        // lead twice by phone or email). Hidden leads were left out, so an archived person came in again as new.
+        const [subRows] = await pool.query(`SELECT phone, phone2 FROM subscribers WHERE (phone IN (${ph}) OR phone2 IN (${ph})) AND tenant_id=?`, [...spellings, ...spellings, tenantId]);
+        const [leadRows] = await pool.query(`SELECT phone FROM leads WHERE phone IN (${ph}) AND merged_into_lead_id IS NULL AND tenant_id=?`, [...spellings, tenantId]);
+        [...subRows, ...leadRows].flatMap(r => [r.phone, r.phone2]).map(toIdentity).filter(Boolean).forEach(identity => existIdentities.add(identity));
+      }
+      // The email is the person too, on a lead or a client, in any letter case.
+      const emails = [...new Set(valid.map(l => l.email.toLowerCase()).filter(Boolean))];
+      const knownEmails = new Set();
+      if (emails.length) {
+        const [mailRows] = await pool.query(
+          `SELECT LOWER(TRIM(email)) AS e FROM leads WHERE tenant_id=? AND merged_into_lead_id IS NULL AND LOWER(TRIM(email)) IN (?)
+           UNION SELECT LOWER(TRIM(email)) FROM subscribers WHERE tenant_id=? AND LOWER(TRIM(email)) IN (?)`,
+          [tenantId, emails, tenantId, emails]);
+        mailRows.forEach(r => knownEmails.add(r.e));
       }
       // A row with no number is told apart by its name (a lead already kept with no number, by that name, is the same one).
       const bareNames = valid.filter(l => !l.phone).map(l => l.name);
@@ -207,20 +219,24 @@ router.post('/api/admin/leads/import', requireAuth, requireAdmin, async (req, re
       for (const l of valid) {
         const identity = toIdentity(l.phone);
         const bareKey = !l.phone ? `name:${l.name.toLowerCase()}` : '';
+        const mailKey = l.email ? `mail:${l.email.toLowerCase()}` : '';
         if ((identity && (existIdentities.has(identity) || seenInFile.has(identity)))
+          || (mailKey && (knownEmails.has(l.email.toLowerCase()) || seenInFile.has(mailKey)))
           || (bareKey && (knownBare.has(l.name.toLowerCase()) || seenInFile.has(bareKey)))) {
           skipped++;
           errors.push(`${l.phone || l.name} موجود بالفعل`);
           continue;
         }
         if (identity) seenInFile.add(identity);
+        if (mailKey) seenInFile.add(mailKey);
         if (bareKey) seenInFile.add(bareKey);
         const importBranch = l.branch ? defaultDigitalBranch(l.branch) : (l.saudi ? 'ONLINE_SAUDI' : defaultDigitalBranch(l.branch));
         const notes = [l.problems.length ? `⚠ مشاكل في الاستيراد: ${l.problems.join(' ، ')}` : '', l.notes?.trim() || ''].filter(Boolean).join(' | ').slice(0, 2000) || null;
         if (l.problems.length) { flagged++; if (errors.length < 20) errors.push(`${l.name}: ${l.problems.join(' ، ')}`); }
         insertRows.push('(?,?,?,?,?,?,?,?,?,?,?)');
         insertParams.push(
-          uuidv4(), tenantId, l.name, l.email || null, l.phone || null,
+          // Kept in the one shape every lead has (lib/phoneNumber.js storedPhone), so every later check meets it.
+          uuidv4(), tenantId, l.name, l.email || null, storedPhone(l.phone, importBranch) || null,
           l.source?.trim() || 'استيراد CSV', l.status || 'new',
           notes, JSON.stringify({ branch: importBranch }), importBranch, branchIdForBranch(importBranch)
         );
