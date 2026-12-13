@@ -45,11 +45,16 @@ async function planRetake(db, { tenantId, subscriberId, courseId = null, bundleI
   if (line && line.remaining > TOLERANCE) {
     return refusal(409, 'RETAKE_PREVIOUS_UNPAID', `العميل لسه عليه متبقي ${Math.round(line.remaining).toLocaleString('en-US')} ${line.currency} في ${line.kind === 'track' ? 'المسار' : 'الكورس'} ده — اقفله الأول قبل الإعادة.`);
   }
-  if (Number(amount) > half + TOLERANCE) {
-    return refusal(400, 'RETAKE_AMOUNT_TOO_HIGH', `سعر الإعادة ${half.toLocaleString('en-US')} ${currency} (خصم ${RETAKE_PERCENT_OFF}%) — المبلغ أكبر منه.`);
-  }
+  // More than the retake price is taken, as any payment above its price is (13 Dec 2026, the owner: «اقبلها وتبقي رصيد»): the price stays
+  // the retake's, and what is over it is the client's balance when it is 200 EGP or more, a leftover when less (lib/smallLeftover.js).
+  // It was refused (RETAKE_AMOUNT_TOO_HIGH), and the desk could not take the money the client handed over.
+  void amount;
   // What the client now owes on the retaken item: its own line, and the retake on top. A course held through a track, or a line in another currency, starts at the retake.
-  const before = own && own.currency === currency ? Math.max(own.agreed, own.paid + own.priorPaid) : 0;
+  // A balance the client holds on the line (200 EGP or more over its price) stays theirs and goes toward the retake; it was folded into the price
+  // (the line's paid, not its price, was the base), so a client 300 over on the course paid the retake's full half again. A leftover under 200 is
+  // not a balance (lib/smallLeftover.js), so it stays in the base as before.
+  const balance = Number(own?.credit) > 0 ? Number(own.credit) : 0;
+  const before = own && own.currency === currency ? Math.max(own.agreed, own.paid + own.priorPaid - balance) : 0;
   return {
     ok: true,
     half,

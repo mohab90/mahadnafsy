@@ -61,10 +61,11 @@ test('200 EGP or more above the price still shows, as before', { skip }, async (
   assert.equal(now.credit, 300);
 });
 
-test('the course the client holds is bought again with «إعادة» at half its price', { skip }, async () => {
-  const tooMuch = await pay(600, { retake: true, courseExpected: undefined });
-  assert.equal(tooMuch.status, 400, tooMuch.text);
-  assert.equal(tooMuch.body.code, 'RETAKE_AMOUNT_TOO_HIGH');
-  const retake = await pay(500, { retake: true, courseExpected: undefined });
+test('the course the client holds is bought again with «إعادة» at half its price, and paying more is taken as balance', { skip }, async () => {
+  const before = await line();
+  const retake = await pay(800, { retake: true, courseExpected: undefined });
   assert.equal(retake.status, 200, retake.text);
+  const now = await line();
+  assert.equal(now.agreed, before.agreed + 500, 'the price rises by the retake\'s half price only');
+  assert.equal(now.credit, (before.credit || 0) + 300, '«اقبلها وتبقي رصيد»: the 300 over is the client\'s balance');
 });
