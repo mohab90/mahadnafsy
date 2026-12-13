@@ -5,7 +5,8 @@
  *
  * The rule lives in lib/branchHr.js (seesHrPay = manage_hr), and the employee file, the month sheet and the payroll
  * routes keep to it. The departments report did not: with view_hr alone it answered each department's average and
- * total salary. Now it answers the headcount to everyone who sees HR and the salary figures only to whoever sees pay.
+ * total salary, and the performance report each one's commission and bonus. Now both give those figures only to whoever
+ * sees pay.
  * Runs only with DB_* (or TEST_DB_*).
  */
 const { test, before, after } = require('node:test');
@@ -55,4 +56,16 @@ test('the HR manager still sees the salary figures', { skip }, async () => {
   const r = await app.call('GET', '/api/admin/hr/reports/department-stats', { session: manager });
   assert.equal(r.status, 200, r.text);
   assert.equal(Number(department(r.body).total_salary), 9000);
+});
+
+test('with view_hr alone the performance report shows the work and no commission or bonus', { skip }, async () => {
+  await pool.query("UPDATE staff SET monthly_target=1, monthly_target_type='egp', monthly_bonus=750 WHERE id='st-np-view' AND tenant_id=?", [T]);
+  const seen = await app.call('GET', '/api/admin/hr/reports/performance?month=2026-12', { session: viewer });
+  assert.equal(seen.status, 200, seen.text);
+  const line = seen.body.find(row => row.staff_id === 'st-np-view');
+  assert.equal(line.commission, null);
+  assert.equal(line.bonus, null);
+  assert.equal(line.monthly_bonus, null);
+  const full = await app.call('GET', '/api/admin/hr/reports/performance?month=2026-12', { session: manager });
+  assert.equal(Number(full.body.find(row => row.staff_id === 'st-np-view').monthly_bonus), 750, 'the HR manager sees it');
 });

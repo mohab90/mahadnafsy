@@ -194,6 +194,8 @@ router.get('/api/admin/hr/reports/performance', requireAuth, requireAdminOrStaff
       [req.tenantId, start, endDate, req.tenantId, Number(period.slice(0, 4)), Number(period.slice(5, 7)),
         req.tenantId, start, endDate, req.tenantId]
     );
+    // Commission and bonus are pay: the administration's and the HR manager's only (seesHrPay, plan item 1.16). view_hr alone sees the work, not the pay.
+    const pay = seesHrPay(req);
     res.json(rows.map(row => {
       const revenue = Number(row.revenue || 0);
       const converted = Number(row.converted_count || 0);
@@ -215,6 +217,7 @@ router.get('/api/admin/hr/reports/performance', requireAuth, requireAdminOrStaff
         target_pct: targetPct,
         target_hit: target > 0 && progress >= target,
         bonus: target > 0 && progress >= target ? Number(row.monthly_bonus || 0) : 0,
+        ...(pay ? {} : { commission: null, bonus: null, monthly_bonus: null }),
       };
     }));
   } catch (e) {
