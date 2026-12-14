@@ -30,11 +30,12 @@ const validDateRange = (from, to) => isValidDateOnly(from) && isValidDateOnly(to
 
 // ── Shared data loader for invoice/receipt ────────────────────────────────
 const { escapeHtml } = require('../../lib/html');
+const { takeIdOutOfNote } = require('../../lib/nationalIdNote');
 
 async function _loadPaymentForPrint(paymentId, tenantId) {
   const [[p]] = await pool.query(`
     SELECT p.*, fd.document_number, s.name AS client_name, s.email AS client_email, s.phone AS client_phone,
-           s.national_id, s.client_code, s.assigned_cs_id, s.assigned_sales_id,
+           s.client_code, s.assigned_cs_id, s.assigned_sales_id,
            c.title AS course_title, b.title AS bundle_title
     FROM payments p
     LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
@@ -61,7 +62,9 @@ async function _loadPaymentForPrint(paymentId, tenantId) {
   const cur = p.currency || 'EGP';
   p._currencyLabel = cur === 'SAR' ? 'ريال' : cur === 'USD' ? 'USD' : 'ج.م';
   p._itemName = escapeHtml(p.course_title || p.bundle_title || p.item_title || p.payment_type || 'خدمة تعليمية');
-  for (const key of ['client_name', 'client_email', 'client_phone', 'national_id', 'client_code', 'payment_type', 'payment_method', 'transaction_id', 'note', 'status']) {
+  // An older payment's note may still carry the client's national ID («ر.ق: …»); a receipt or an invoice never prints it (plan item 2.11).
+  p.note = takeIdOutOfNote(p.note).note;
+  for (const key of ['client_name', 'client_email', 'client_phone', 'client_code', 'payment_type', 'payment_method', 'transaction_id', 'note', 'status']) {
     if (p[key] != null) p[key] = escapeHtml(p[key]);
   }
   // VAT

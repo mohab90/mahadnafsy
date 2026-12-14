@@ -56,6 +56,7 @@ const { paymentDateRefusal } = require('../lib/paymentDateWindow');
 const { resolveTierPrice, PRICE_TIERS } = require('../lib/priceTiers');
 const { priceMatches } = require('../lib/catalogPrice');
 const { TIER_NATIONALITY, applyBookingIdentity, nationalIdIsEgyptian, validateBookingIdentity } = require('../lib/bookingIdentity');
+const { takeIdOutOfNote } = require('../lib/nationalIdNote');
 const { boundBranch, canTouchBranch } = require('../lib/physicalBranches');
 
 const PRICE_TIER_KEYS = new Set(PRICE_TIERS.map(tier => tier.key));
@@ -178,6 +179,11 @@ async function recordPayment(req, input = {}) {
     if ((!subscriber_id && !leadId && !createFromDraftRequested) || !payment) {
       return answer(400, { error: 'بيانات الحجز ناقصة — اختر العميل وأدخل الدفعة وحاول تاني.', code: 'BOOKING_DATA_MISSING' });
     }
+    // The national ID is the client's field, never text in the payment's note (plan item 2.11, lib/nationalIdNote.js): a note that carries
+    // «ر.ق: …» gives it up, and the number — or one sent as its own field — fills the client's ID below, inside the payment's transaction.
+    const idInNote = takeIdOutOfNote(payment.note ?? payment.notes);
+    if (idInNote.nationalId) { payment.note = idInNote.note; delete payment.notes; }
+    const typedNationalId = sanitize(String(payment.nationalId || payment.national_id || idInNote.nationalId || ''), 50).replace(/[\s-]/g, '') || null;
     // To the piastre: the column keeps two decimals, so a 100.005 typed here was stored as 100.01 while the journal booked 100.00.
     const paymentAmount = toPiastres(payment.amount);
     if (!Number.isFinite(paymentAmount) || paymentAmount <= 0 || paymentAmount > 10000000) {
@@ -990,6 +996,19 @@ async function recordPayment(req, input = {}) {
       });
       if (canEditClientIdentity(req) || createFromLead || createFromDraft) subRow.name = bookingIdentity.nameAr || subRow.name;
     }
+    // An ID typed with the payment (not a booking's identity, which is written above) fills the client's empty ID field. One already on the
+    // client is theirs and stays; one another client holds is refused, as the booking's is (lib/bookingIdentity.js applyBookingIdentity).
+    if (typedNationalId && !bookingIdentity?.nationalId && subscriber_id) {
+      const [[other]] = await conn.query(
+        'SELECT name, client_code FROM subscribers WHERE tenant_id=? AND national_id=? AND id<>? AND deleted_at IS NULL LIMIT 1',
+        [paymentTenantId, typedNationalId, subscriber_id]);
+      if (other) {
+        throw Object.assign(new Error(`الرقم القومي ده متسجل لعميل تاني: ${other.name || ''}${other.client_code ? ` (${other.client_code})` : ''}`),
+          { status: 409, statusCode: 409, code: 'NATIONAL_ID_TAKEN' });
+      }
+      await conn.query("UPDATE subscribers SET national_id=? WHERE id=? AND tenant_id=? AND (national_id IS NULL OR national_id='')",
+        [typedNationalId, subscriber_id, paymentTenantId]);
+    }
     // «ليه عند حجز شهادة جديدة مش بيظهر اوبشن الشهادات لغير المصريين المقيمين في مصر»: the certificate is priced by the CLIENT's
     // nationality (lib/certificatePayments.js), and the desk had no way to say a client is a non-Egyptian living in Egypt. The booking
     // can now carry it, and it is kept on the client, so this one and the next certificate are priced from the right list.
@@ -1382,7 +1401,7 @@ async function recordPayment(req, input = {}) {
     const periodStatus = ['ACCOUNTING_PERIOD_CLOSED', 'ACCOUNTING_PERIOD_LOCK_UNAVAILABLE'].includes(e?.code) ? e.status : null;
     const status = e?.statusCode || periodStatus || (e instanceof FinancialScopeError ? e.status : null);
     return answer(status || 500, status
-      ? { error: e.message, ...(e instanceof FinancialScopeError || e?.code === 'PRICE_CHANGED' || e?.code === 'CERTIFICATE_PRICE_MISSING' || periodStatus || /^TRANSFER/.test(e?.code || '') || e?.code === 'TRANSACTION_REFERENCE_IN_USE' ? { code: e.code, ...(e.existing ? { existing: e.existing } : {}) } : {}), ...(e?.code === 'PRICE_CHANGED' ? { price: e.price } : {}) }
+      ? { error: e.message, ...(e instanceof FinancialScopeError || e?.code === 'PRICE_CHANGED' || e?.code === 'CERTIFICATE_PRICE_MISSING' || periodStatus || /^TRANSFER/.test(e?.code || '') || e?.code === 'TRANSACTION_REFERENCE_IN_USE' || e?.code === 'NATIONAL_ID_TAKEN' ? { code: e.code, ...(e.existing ? { existing: e.existing } : {}) } : {}), ...(e?.code === 'PRICE_CHANGED' ? { price: e.price } : {}) }
       : { error: 'Internal server error' });
   }
 }

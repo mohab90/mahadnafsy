@@ -74,7 +74,9 @@ export async function handleSubPaymentFn(draft: PaymentDraft, deps: HandleSubPay
   // The transaction number and the transferring account are fields of the payment (payments.transaction_id,
   // payments.from_account), not text in its note: joined into the note they never showed as what they are. The
   // transaction number is unique, so the first payment of the save carries it and the others name it in their notes.
-  const noteParts = [subPayDraft.note, subPayDraft.nationalId ? `ر.ق: ${subPayDraft.nationalId}` : ''].filter(Boolean);
+  // The national ID is the client's field, sent with the booking's identity (lib/bookingIdentity.ts), never text in the note: in the note it
+  // printed on the receipt and went out with every export of payments (plan item 2.11).
+  const noteParts = [subPayDraft.note].filter(Boolean);
   const txnNote = subPayDraft.transactionId ? `رقم العملية: ${subPayDraft.transactionId}` : '';
   const txnFields = { transactionId: subPayDraft.transactionId || undefined, fromAccountNumber: subPayDraft.transferRef || undefined, senderName: subPayDraft.senderName || undefined };
   const isMultiCourse = subPayDraft.paymentType === 'course' && subPayDraft.bookingType === 'new_booking';
@@ -373,7 +375,6 @@ export async function handleLeadPaymentFn(draft: PaymentDraft, deps: HandleLeadP
     leadPayDraft.note,
     leadPayDraft.transactionId,
     leadPayDraft.transferRef ? `تحويل: ${leadPayDraft.transferRef}` : '',
-    leadPayDraft.nationalId ? `ر.ق: ${leadPayDraft.nationalId}` : '',
     leadPayDraft.branch ? `فرع: ${branchLabelMap[leadPayDraft.branch] || branchNameAr(leadPayDraft.branch)}` : '',
   ].filter(Boolean);
 
@@ -476,6 +477,9 @@ export async function handleLeadPaymentFn(draft: PaymentDraft, deps: HandleLeadP
   // client's own payment does (handleSubPaymentFn); the others name it in their notes (noteParts). Every item
   // carried it, so the second was refused and saving again was refused as a duplicate.
   payEntries.forEach((entry, index) => { if (index > 0) delete entry.transactionId; });
+  // A lead who already is a client gets no new file, so the ID typed for them rides on the first payment as its own field; the server keeps it
+  // on the client (plan item 2.11). A new client gets it with their file (leadDetails below).
+  if (leadPayDraft.nationalId && payEntries[0]) payEntries[0].nationalId = leadPayDraft.nationalId;
 
   const results: Array<{ status: string; approvalRequired?: boolean; housed?: string }> = [];
   try {
