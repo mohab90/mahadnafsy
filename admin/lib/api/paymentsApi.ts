@@ -5,6 +5,7 @@ import { takePendingPhotos } from '../paymentPhotos';
 import { noteReceipt } from '../lastReceipt';
 import type { RevenueBreakdown, OrdersPage, AR } from '../apiTypes';
 import { saveOnce, type SavedAnswer } from './savePaymentOnce';
+import { askingAboutSameDayTwins } from './sameDayTwin';
 
 /** What a whole receipt answers (api/routes/subscriber-payments.js recordReceipt): the first item's answer, and each item's. */
 export type ReceiptAnswer = SavedAnswer & { items?: Array<SavedAnswer & { housed?: string }>; housed?: string; notSaved?: number; waitingWithRequest?: number };
@@ -48,9 +49,10 @@ export const paymentsApi = {
   saveSubscriberPayment: (subscriber_id: string, payment: AR) => {
     const staffId = takePaymentAttribution();
     const photos = takePendingPhotos();
-    return saveOnce({ ...payment, ...(staffId && !payment.staffId ? { staffId } : {}), ...(photos ? { photos } : {}) },
-      body => post('/admin/subscriber-payments', { subscriber_id, payment: body }) as Promise<SavedAnswer>, askSaved,
-    ).then(answer => { noteReceipt(answer); return answer; });
+    const body = { ...payment, ...(staffId && !payment.staffId ? { staffId } : {}), ...(photos ? { photos } : {}) };
+    return askingAboutSameDayTwins(confirmed => saveOnce({ ...body, ...(confirmed.size ? { sameDayTwinConfirmed: true } : {}) },
+      sent => post('/admin/subscriber-payments', { subscriber_id, payment: sent }) as Promise<SavedAnswer>, askSaved,
+    )).then(answer => { noteReceipt(answer); return answer; });
   },
   /**
    * A receipt of several items saved whole or not at all (13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه»): one refused, none is saved, and the answer
@@ -68,19 +70,22 @@ export const paymentsApi = {
       // The pictures asked for with a certificate or a carnet ride on the first item, as on a single payment.
       ...(index === 0 && photos ? { photos } : {}),
     }));
-    return saveOnce(items[0], () => post('/admin/subscriber-payments/receipt', { ...target, payments: items }) as unknown as Promise<ReceiptAnswer>, askSaved)
-      .then(answer => { noteReceipt(answer); return answer as ReceiptAnswer; });
+    return askingAboutSameDayTwins(confirmed => {
+      const sent = items.map((item, index) => (confirmed.has(index + 1) ? { ...item, sameDayTwinConfirmed: true } : item));
+      return saveOnce(sent[0], () => post('/admin/subscriber-payments/receipt', { ...target, payments: sent }) as unknown as Promise<ReceiptAnswer>, askSaved);
+    }, items.length).then(answer => { noteReceipt(answer); return answer as ReceiptAnswer; });
   },
   saveLeadPayment: (lead_id: string, payment: AR, subscriber?: { email?: string; nationalId?: string }) => {
     const staffId = takePaymentAttribution();
     const photos = takePendingPhotos();
     if (staffId && !payment.staffId) payment = { ...payment, staffId };
     if (photos) payment = { ...payment, photos };
-    return saveOnce(payment, body => apiFetch<SavedAnswer>(
+    const toSend = payment;
+    return askingAboutSameDayTwins(confirmed => saveOnce({ ...toSend, ...(confirmed.size ? { sameDayTwinConfirmed: true } : {}) }, body => apiFetch<SavedAnswer>(
       '/admin/subscriber-payments',
       { method: 'POST', body: JSON.stringify({ lead_id, payment: body, subscriber }) },
       A,
-    ), askSaved).then(answer => { noteReceipt(answer); return answer; });
+    ), askSaved)).then(answer => { noteReceipt(answer); return answer; });
   },
   // paymentMethod is only needed when settling a payment that was stored
   // without one — the API refuses to mark money received without saying how it

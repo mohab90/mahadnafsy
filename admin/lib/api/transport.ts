@@ -207,7 +207,8 @@ async function apiFetchInner<T>(path: string, options: RequestInit = {}, auth = 
       // The account is not a working employee's any more (api/middleware/auth.js): the panel closes with a message, and nothing in it goes on asking.
       if (res.status === 403 && b.code === 'STAFF_REQUIRED') window.dispatchEvent(new Event(ACCOUNT_STOPPED_EVENT));
       // The server's code goes with the words, which are Arabic now (api/lib/arabicErrors.js): a screen that decides by the refusal reads the code.
-      throw Object.assign(new Error(res.status === 403 ? arabicRefusal(b.error) : (b.error || `HTTP ${res.status}`)), { status: res.status, code: b.code, english: b.error_en });
+      throw Object.assign(new Error(res.status === 403 ? arabicRefusal(b.error) : (b.error || `HTTP ${res.status}`)), { status: res.status, code: b.code, english: b.error_en }, b.item ? { item: b.item } : {});
+      // `item`: which line of a receipt was refused (api/routes/subscriber-payments.js recordReceipt), so the desk is asked about that line alone.
     }
     return res.json() as Promise<T>;
   } catch (err: unknown) {

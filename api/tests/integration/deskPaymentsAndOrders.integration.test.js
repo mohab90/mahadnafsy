@@ -38,7 +38,7 @@ const one = async (sql, params) => (await pool.query(sql, params))[0][0];
 let recorded = 0;
 const record = (session, payment, subscriber = 'sub-desk-1') => app.call('POST', '/api/admin/subscriber-payments', {
   session,
-  body: { subscriber_id: subscriber, payment: { amount: 500, currency: 'EGP', paymentType: 'COURSE', courseId: COURSE, note: `n${++recorded}`, ...payment } },
+  body: { subscriber_id: subscriber, payment: { amount: 500, currency: 'EGP', paymentType: 'COURSE', courseId: COURSE, note: `n${++recorded}`, sameDayTwinConfirmed: true, ...payment } },
 });
 const setStatus = (session, id, body) => app.call('PATCH', `/api/admin/payments/${id}/status`, { session, body });
 

@@ -17,7 +17,7 @@ let pool; let app; let desk;
 const day = () => new Date(Date.now() - 3 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
 const pay = (subscriberId, note, extra = {}) => app.call('POST', '/api/admin/subscriber-payments', { session: desk, body: {
   subscriber_id: subscriberId,
-  payment: { paymentType: 'course', courseId: 'co-nid', amount: 100, currency: 'EGP', paymentMethod: 'خزنة الدقي', status: 'pending', date: day(), note, ...extra },
+  payment: { paymentType: 'course', courseId: 'co-nid', amount: 100, currency: 'EGP', paymentMethod: 'خزنة الدقي', status: 'pending', date: day(), note, sameDayTwinConfirmed: true, ...extra },
 } });
 const idOf = async id => (await pool.query('SELECT national_id FROM subscribers WHERE id=?', [id]))[0][0].national_id;
 const notesOf = async id => (await pool.query('SELECT note FROM payments WHERE subscriber_id=? AND tenant_id=? ORDER BY created_at', [id, T]))[0].map(r => r.note);

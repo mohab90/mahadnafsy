@@ -814,6 +814,38 @@ async function recordPayment(req, input = {}) {
             throw dupeError;
           }
         }
+        // ── Ask before a second payment for the same thing on the same day ──
+        //
+        // The check above refuses only a payment identical in every field. On the live data (14 Dec 2026) 49 groups shared the client, the
+        // amount, the day and what the payment is for, and differed in the method, the operation number or the note: a payment typed twice
+        // by two people, or once in cash and once as a transfer. The owner: «انها ما تتكرررش تاني». Some are real second payments (two
+        // instalments of the same figure on one day), so this asks, it does not refuse: the desk is told which payment is already there
+        // and saves again with sameDayTwinConfirmed. An approval (the request was the desk's question already) and a correction skip it.
+        if (subscriber_id && !approvingRequest && !correction && payment.sameDayTwinConfirmed !== true) {
+          const [[near]] = await conn.query(
+            `SELECT id, payment_method, transaction_id, receipt_no, staff_name, status FROM payments
+              WHERE tenant_id = ? AND deleted_at IS NULL AND subscriber_id = ?
+                AND amount = ? AND currency = ? AND DATE(\`date\`) = DATE(?)
+                AND status IN ('paid', 'pending')
+                AND COALESCE(payment_type, '') = COALESCE(?, '')
+                AND COALESCE(course_id, '')    = COALESCE(?, '')
+                AND COALESCE(bundle_id, '')    = COALESCE(?, '')
+                AND COALESCE(cert_type, '')    = COALESCE(?, '')
+                AND (? IS NULL OR COALESCE(certificate_request_id, '') = ?)
+              ORDER BY created_at ASC LIMIT 1`,
+            [paymentTenantId, subscriber_id, paymentAmount, paymentCurrency, resolvedDate,
+              safeType, courseId || null, bundleId || null, certType, suppliedCertificateRequestId, suppliedCertificateRequestId]);
+          if (near) {
+            const how = [near.payment_method, near.transaction_id ? `رقم العملية ${near.transaction_id}` : '', near.receipt_no ? `إيصال ${near.receipt_no}` : '',
+              near.staff_name ? `سجّلها ${near.staff_name}` : ''].filter(Boolean).join('، ');
+            const twinError = new Error(`فيه دفعة بنفس المبلغ لنفس العميل على نفس البند في نفس اليوم${how ? ` (${how})` : ''}. لو دي دفعة تانية فعلًا أكّد وهتتسجل، ولو هي نفس الدفعة متسجلهاش تاني.`);
+            twinError.statusCode = 409;
+            twinError.code = 'SAME_DAY_TWIN';
+            twinError.existing = { id: near.id, paymentMethod: near.payment_method || null, transactionId: near.transaction_id || null,
+              receiptNo: near.receipt_no || null, staffName: near.staff_name || null, status: near.status };
+            throw twinError;
+          }
+        }
         // 3 Dec 2026, the owner: «اي دفعه اكبر من المتبقي خصوصا في مدفوعات قبل السيستم لازم نقبلها لانها مدفوعات غير موكدة» — a payment above what is left on the item is
         // taken, not refused (the money paid before the system is not proven, so «what is left» is not either); the payment screen asks before it is saved.
     if (createFromDraft) {
@@ -1401,7 +1433,7 @@ async function recordPayment(req, input = {}) {
     const periodStatus = ['ACCOUNTING_PERIOD_CLOSED', 'ACCOUNTING_PERIOD_LOCK_UNAVAILABLE'].includes(e?.code) ? e.status : null;
     const status = e?.statusCode || periodStatus || (e instanceof FinancialScopeError ? e.status : null);
     return answer(status || 500, status
-      ? { error: e.message, ...(e instanceof FinancialScopeError || e?.code === 'PRICE_CHANGED' || e?.code === 'CERTIFICATE_PRICE_MISSING' || periodStatus || /^TRANSFER/.test(e?.code || '') || e?.code === 'TRANSACTION_REFERENCE_IN_USE' || e?.code === 'NATIONAL_ID_TAKEN' ? { code: e.code, ...(e.existing ? { existing: e.existing } : {}) } : {}), ...(e?.code === 'PRICE_CHANGED' ? { price: e.price } : {}) }
+      ? { error: e.message, ...(e instanceof FinancialScopeError || e?.code === 'PRICE_CHANGED' || e?.code === 'CERTIFICATE_PRICE_MISSING' || periodStatus || /^TRANSFER/.test(e?.code || '') || e?.code === 'TRANSACTION_REFERENCE_IN_USE' || e?.code === 'NATIONAL_ID_TAKEN' || e?.code === 'SAME_DAY_TWIN' ? { code: e.code, ...(e.existing ? { existing: e.existing } : {}) } : {}), ...(e?.code === 'PRICE_CHANGED' ? { price: e.price } : {}) }
       : { error: 'Internal server error' });
   }
 }

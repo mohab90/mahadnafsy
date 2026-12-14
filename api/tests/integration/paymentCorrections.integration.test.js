@@ -49,7 +49,7 @@ async function clean() {
 
 const record = async (overrides = {}) => {
   const res = await call(payments, 'post', '/api/admin/subscriber-payments', {
-    body: { subscriber_id: 'sub-pc-1', payment: { amount: 1000, currency: 'EGP', paymentType: 'course', courseId: 'co-pc-1', paymentMethod: 'كاش', status: 'paid', transactionId: 'TX-PC-1', ...overrides } },
+    body: { subscriber_id: 'sub-pc-1', payment: { amount: 1000, currency: 'EGP', paymentType: 'course', courseId: 'co-pc-1', paymentMethod: 'كاش', status: 'paid', transactionId: 'TX-PC-1', sameDayTwinConfirmed: true, ...overrides } },
   });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   return res.body.id;
