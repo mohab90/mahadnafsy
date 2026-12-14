@@ -444,7 +444,6 @@ router.post('/api/staff/enrollment-welcome', requireAuth, requireAdminOrStaff, r
 
     await mailer.sendMail({
       tenantId: req.tenantId,
-      from: `"معهد الدراسات النفسية" <${process.env.SMTP_USER || 'info@mahadnafsy.com'}>`,
       to: normEmail,
       subject: `تم تسجيلك في ${courseLabel} — معهد الدراسات النفسية`,
       html: `

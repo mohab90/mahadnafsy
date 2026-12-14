@@ -69,27 +69,9 @@ async function sendDailyReport(tenantId = DEFAULT_TENANT) {
 
     if (!adminStaff.length) return;
 
-    // This used to read a `settings` table that does not exist in this schema.
-    // The statement threw on every run and the .catch turned it into {}, so the
-    // environment below is what has actually configured the mailer all along —
-    // it just took a failed query each time to get there.
-    if (!process.env.SMTP_HOST || !process.env.SMTP_USER) return;
-
-    // secure has to follow the port: 465 is implicit TLS, and asking for
-    // STARTTLS there never connects. lib/email.js has always done this; this
-    // copy hard-coded false, so the daily report could not have been delivered
-    // on the configured port even with working credentials.
-    const smtpPort = parseInt(process.env.SMTP_PORT || '587', 10);
-    const transporter = require('nodemailer').createTransport({
-      host: process.env.SMTP_HOST,
-      port: smtpPort,
-      secure: smtpPort === 465,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
-
+    // It goes through the shared mailer, from the configured sender. It had
+    // its own transport from the environment and sent with SMTP_USER as From,
+    // which on Brevo is the login and was refused (14 Dec 2026).
     const html = `
       <div dir="rtl" style="font-family:Cairo,Arial,sans-serif;max-width:600px;margin:auto;padding:24px;background:#f8fafc;border-radius:12px;">
         <h2 style="color:#6C63FF;margin-bottom:4px;">📊 التقرير اليومي — ${today}</h2>
@@ -110,8 +92,8 @@ async function sendDailyReport(tenantId = DEFAULT_TENANT) {
       </div>`;
 
     for (const admin of adminStaff) {
-      await transporter.sendMail({
-        from: process.env.SMTP_USER,
+      await mailer.sendMail({
+        tenantId,
         to: admin.email,
         subject: `📊 تقرير يومي — ${today} | المعهد النفسي`,
         html,
@@ -157,7 +139,7 @@ async function runFollowUpReminders(tenantId = DEFAULT_TENANT) {
     const [leads] = await pool.query(`
       SELECT l.id, l.name, l.phone, l.email,
              l.next_follow_up_date, l.status, l.source, l.assigned_sales_id,
-             st.name AS staff_name, st.phone AS staff_phone, st.email AS staff_email
+             st.name AS staff_name, st.phone AS staff_phone
       FROM leads l
       LEFT JOIN staff st ON st.id = l.assigned_sales_id AND st.tenant_id = l.tenant_id
       WHERE l.tenant_id = ?${due.sql}
@@ -182,25 +164,8 @@ async function runFollowUpReminders(tenantId = DEFAULT_TENANT) {
         queueReminderWhatsApp({ tenantId, phone: lead.staff_phone, message: msg, category: 'staff_alert', dedupeKey: `${logKey}:staff` });
       }
 
-      // Email to assigned staff
-      if (lead.staff_email) {
-        mailer.sendMail({
-          tenantId,
-          from: process.env.SMTP_FROM || process.env.SMTP_USER,
-          to: lead.staff_email,
-          subject: `🔔 تذكير متابعة — ${lead.name}`,
-          html: `<div dir="rtl" style="font-family:Arial;padding:16px;background:#f8fafc;border-radius:8px;">
-            <h3 style="color:#6C63FF;">تذكير متابعة عميل محتمل</h3>
-            <table style="border-collapse:collapse;width:100%">
-              <tr><td style="padding:6px 12px;font-weight:bold;">الاسم</td><td style="padding:6px 12px;">${escapeHtml(lead.name)}</td></tr>
-              <tr style="background:#fff"><td style="padding:6px 12px;font-weight:bold;">الهاتف</td><td style="padding:6px 12px;">${escapeHtml(lead.phone || '—')}</td></tr>
-              <tr><td style="padding:6px 12px;font-weight:bold;">الحالة</td><td style="padding:6px 12px;">${escapeHtml(lead.status || '—')}</td></tr>
-              <tr style="background:#fff"><td style="padding:6px 12px;font-weight:bold;">المصدر</td><td style="padding:6px 12px;">${escapeHtml(lead.source || '—')}</td></tr>
-            </table>
-            <p style="color:#94a3b8;font-size:12px;margin-top:16px;">أُرسل تلقائياً — المعهد النفسي</p>
-          </div>`,
-        }).catch(() => {});
-      }
+      // No email to the rep: the owner stopped it on 14 Dec 2026 («لا وقف دا»),
+      // staff don't read email. The dashboard notice below is what they see.
 
       // To the rep whose follow-up it is, as one line for the day; to
       // management only while the lead has nobody.
@@ -449,7 +414,6 @@ async function runPaymentDueReminders(tenantId = DEFAULT_TENANT) {
       if (p.email) {
         mailer.sendMail({
           tenantId,
-          from: process.env.SMTP_FROM || process.env.SMTP_USER,
           to: p.email,
           subject: `تذكير بموعد الدفع — ${p.due_date}`,
           html: `<div dir="rtl" style="font-family:Cairo,Arial;max-width:500px;margin:auto;padding:24px;background:#f8fafc;border-radius:12px;">

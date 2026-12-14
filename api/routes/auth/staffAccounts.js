@@ -648,7 +648,6 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
     try {
       await mailer.sendMail({
         tenantId: req.tenantId,
-        from: `"معهد الدراسات النفسية" <${process.env.SMTP_USER || 'info@mahadnafsy.com'}>`,
         to: normEmail,
         subject: 'بيانات دخولك لمنصة معهد الدراسات النفسية',
         html: `<div dir="rtl" style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
@@ -800,7 +799,6 @@ router.post(
           if (!normEmail) throw new Error('no email');
           await mailer.sendMail({
             tenantId: req.tenantId,
-            from: `"معهد الدراسات النفسية" <${process.env.SMTP_USER || 'info@mahadnafsy.com'}>`,
             to: normEmail,
             subject: 'بيانات دخولك لمنصة معهد الدراسات النفسية',
             html: `<div dir="rtl" style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">

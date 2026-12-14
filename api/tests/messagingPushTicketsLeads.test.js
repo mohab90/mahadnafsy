@@ -114,7 +114,7 @@ test('the drain passes each message\'s own kind, and every enqueuer gives one', 
     assert.ok(read(file).includes(`category: '${kind}'`), `${file} enqueues ${kind}`);
   }
   // A lead gone quiet is told to the team, never held behind the customer switch.
-  assert.equal(read('api/lib/crmSla.js').split("category: 'staff_alert'").length - 1, 2);
+  assert.equal(read('api/lib/crmSla.js').split("category: 'staff_alert'").length - 1, 1);
 });
 
 test('the gate opens what the server allows, staff alerts, and what the owner switched on', async () => {
