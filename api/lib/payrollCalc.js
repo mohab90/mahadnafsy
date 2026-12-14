@@ -141,8 +141,11 @@ function computePayrollLine(emp = {}, ctx = {}) {
   const roomForAdvance = Math.max(0, grossSalary - otherDeductions);
   const advanceApplied = Math.min(advanceDeduction, roomForAdvance);
   const advanceCarried = advanceDeduction - advanceApplied;
+  // 14 Dec 2026, the owner: what the deductions take beyond the pay moves to next month (lib/payrollCarry.js) instead of being written off. The payslip takes what the
+  // pay can carry, so gross less the deductions taken is the net.
+  const deductionCarried = Math.max(0, otherDeductions - grossSalary);
 
-  const totalDeductions = otherDeductions + advanceApplied;
+  const totalDeductions = otherDeductions - deductionCarried + advanceApplied;
   const netSalary = Math.max(0, grossSalary - totalDeductions);
 
   return {
@@ -151,7 +154,7 @@ function computePayrollLine(emp = {}, ctx = {}) {
     absentDays, unexcusedAbsentDays, absenceChargedDays, lateMins, lateDeductionDays, dailyRate, minuteRate, absenceDeduction, lateDeduction, overtimeDays, overtimePay,
     // advanceDeduction is what was due this month; advanceApplied is what the
     // salary could actually absorb, and is the figure the books must use.
-    advanceDeduction, advanceApplied, advanceCarried,
+    advanceDeduction, advanceApplied, advanceCarried, deductionCarried,
     commission, instructorEarnings, bonus, deduction,
     grossSalary, totalDeductions, netSalary,
     // Not used in the arithmetic above, but written into the payslip's
