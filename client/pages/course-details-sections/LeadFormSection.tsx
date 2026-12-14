@@ -1,7 +1,7 @@
 import React from 'react';
 import { Check, MessageCircle, PhoneCall, Send } from 'lucide-react';
 import { instituteWhatsApp } from '../../../shared/links/whatsappLink';
-import { TAGAMOA_PUBLIC_LABEL } from '../../../shared/branchLabels';
+import { CUSTOMER_BRANCH_CHOICES } from '../../../shared/branchLabels';
 
 interface LeadFormSectionProps {
   content: Record<string, string>;
@@ -66,13 +66,7 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
                 <option value="">{content['courseDetails.lead.branchPlaceholder'] || 'اختر الفرع الأقرب إليك'}</option>
                 {branchOptions.length > 0
                   ? branchOptions.map(b => <option key={b.id} value={b.id}>{b.label}</option>)
-                  : (<>
-                      <option value="online-egypt">أونلاين محلي</option>
-                      <option value="online-saudi">أونلاين سعودي</option>
-                      <option value="online-abroad">أونلاين دولي</option>
-                      <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
-                      <option value="daqqi">فرع الدقي</option>
-                    </>)}
+                  : CUSTOMER_BRANCH_CHOICES.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
                 <option value="other">أخرى</option>
             </select>
             {leadNotice && <div role="status" className="rounded-xl bg-paper px-3 py-2.5 text-sm font-bold text-muted-strong ring-1 ring-line">{leadNotice}</div>}
