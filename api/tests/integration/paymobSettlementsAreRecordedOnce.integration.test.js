@@ -60,6 +60,11 @@ test('the sheet is read: net amounts, day-first dates, pending and broken rows s
   assert.ok(parseSettlementTable([['a', 'b'], [1, 2]]).error);
   const arabic = parseSettlementTable([['رقم التسوية', 'التاريخ', 'صافي'], ['991', '12/11/2026', '١٬٢٥٠٫٥']]);
   assert.deepEqual(arabic.settlements.map(row => [row.id, row.date, row.amount]), [['991', '2026-11-12', 1250.5]]);
+  // Paymob's fee: the gap between the gross and the net, or its own column when the sheet has one; none when only the net is given.
+  assert.deepEqual(parsed.settlements.map(row => row.fee), [50, 99.5]);
+  const typed = parseSettlementTable([['رقم التسوية', 'التاريخ', 'صافي', 'العمولة'], ['992', '13/11/2026', '980', '20']]);
+  assert.equal(typed.settlements[0].fee, 20);
+  assert.equal(arabic.settlements[0].fee, undefined);
 });
 
 test('recording needs a bank box; then each settlement is one transfer, and reading the sheet again writes nothing', { skip }, async () => {
@@ -70,11 +75,17 @@ test('recording needs a bank box; then each settlement is one transfer, and read
   const paymobBefore = await balanceOf('Paymob'); const bankBefore = await balanceOf(BANK);
   const done = await settle.recordSettlements(T, settlements, { actor: 'tester', today: TODAY });
   assert.deepEqual([done.recorded, done.already, done.failed.length], [2, 0, 0]);
-  assert.equal(await balanceOf('Paymob'), paymobBefore - 3000.5);
+  // 14 Dec 2026, the owner: «سجل اي مصاريف في الحسابات». What reached the bank is the net; the gap to the gross (50 + 99.5) is Paymob's fee, an expense
+  // out of the Paymob box, so the box goes down by the whole gross.
+  assert.equal(done.fees, 149.5);
+  assert.equal(await balanceOf('Paymob'), paymobBefore - 3000.5 - 149.5);
   assert.equal(await balanceOf(BANK), bankBefore + 3000.5);
+  const [fees] = await pool.query("SELECT amount, kind, account_code, account_name, journal_entry_id FROM box_withdrawals WHERE tenant_id=? AND idempotency_key LIKE 'pmfee-%' ORDER BY amount", [T]);
+  assert.deepEqual(fees.map(row => [Number(row.amount), row.kind, row.account_code, row.account_name]), [[50, 'expense', '5875', 'عمولات Paymob'], [99.5, 'expense', '5875', 'عمولات Paymob']]);
+  assert.ok(fees.every(row => row.journal_entry_id), 'each fee is a journal entry');
   const again = await settle.recordSettlements(T, settlements, { actor: 'tester', today: TODAY });
   assert.deepEqual([again.recorded, again.already], [0, 2]);
-  assert.equal(await balanceOf('Paymob'), paymobBefore - 3000.5);
+  assert.equal(await balanceOf('Paymob'), paymobBefore - 3000.5 - 149.5);
   assert.deepEqual((await settle.previewSettlements(T, settlements)).map(row => row.state), ['already', 'already']);
   const listed = await settle.listRecorded(T);
   assert.equal(listed.length, 2);
@@ -85,14 +96,14 @@ test('the API pull: a fake Paymob answers, the new settlement is recorded once, 
   await setTenantSetting('sys_payment_gateway', { active_provider: 'paymob', paymob: { enabled: true, api_key: 'test-key' } }, { tenantId: T });
   const page = { results: [
     { id: 'ST-1002', settlement_date: '2026-11-11', net_amount_cents: 200050, currency: 'EGP' },
-    { id: 'ST-2001', settlement_date: '2026-11-13', net_amount_cents: 75000, currency: 'EGP' },
+    { id: 'ST-2001', settlement_date: '2026-11-13', net_amount_cents: 75000, fees_cents: 2500, currency: 'EGP' },
   ], next: null };
   const fetchImpl = fakeFetch([{ match: '/api/auth/tokens', body: { token: 'tok' } }, { match: '/api/acceptance/settlements', body: page }]);
   const before = await balanceOf('Paymob');
   const first = await settle.pullFromPaymob(T, { fetchImpl, today: TODAY });
   assert.equal(first.ok, true, first.error);
   assert.deepEqual([first.read, first.recorded, first.already], [2, 1, 1]);
-  assert.equal(await balanceOf('Paymob'), before - 750);
+  assert.equal(await balanceOf('Paymob'), before - 750 - 25);
   const second = await settle.pullFromPaymob(T, { fetchImpl, today: TODAY });
   assert.deepEqual([second.recorded, second.already], [0, 2]);
   assert.equal((await settle.getSettings(T)).last_pull_status, 'ok');
