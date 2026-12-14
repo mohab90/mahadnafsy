@@ -70,3 +70,13 @@ test('the rep\'s rounds: round 1 is the days before the split day, round 2 from 
   assert.deepEqual(roundLabels(12, 31), ['1–11', '12–31']);
   assert.deepEqual(roundLabels(undefined, 30), ['1–15', '16–30']);
 });
+
+test('the bands the owner keeps on the HR screen are the ones counted, not the starting plan: from 4,000 one and a half, from 7,000 two (14 Dec 2026)', () => {
+  // «من اول ٤٠٠٠ دا حجز ونص ومن اول ٧٠٠٠ دا ٢ حجز … شوفها في السيستم القديم مدخله»: the plan lives in tenant_settings and the screen edits it; the
+  // migration only seeds an institute that has none (INSERT IGNORE), so his numbers stand.
+  const edited = normalizePlan({ ...JSON.parse(seeded), bookingWeights: [
+    { min: 0, minIncluded: true, weight: 1 }, { min: 4000, minIncluded: true, weight: 1.5 }, { min: 7000, minIncluded: true, weight: 2 },
+  ] });
+  for (const [price, weight] of [[3999, 1], [4000, 1.5], [6999, 1.5], [7000, 2], [12000, 2]]) assert.equal(bookingWeight(edited, price), weight, `${price} EGP`);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'migrations', '381_v26_bonus_plan.sql'), 'utf8'), /INSERT IGNORE INTO tenant_settings/);
+});
