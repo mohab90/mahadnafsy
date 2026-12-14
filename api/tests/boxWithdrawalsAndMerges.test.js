@@ -39,7 +39,7 @@ function world({ payments = [], chart = [] } = {}) {
         return [{ affectedRows: 1 }];
       }
       if (/p\.status = 'refunded'/.test(text)) return [[]];
-      if (/^SELECT p\.payment_method AS method, p\.currency, SUM\(CASE WHEN p\.amount >= 0 THEN p\.amount ELSE 0 END\) AS total, SUM\(CASE WHEN p\.amount < 0 THEN p\.amount ELSE 0 END\) AS refunded FROM payments p/.test(text)) {
+      if (/^SELECT p\.payment_method AS method, p\.currency, SUM\(CASE WHEN p\.amount >= 0 THEN p\.amount ELSE 0 END\) AS total, SUM\(CASE WHEN p\.amount < 0 THEN p\.amount ELSE 0 END\) AS refunded(, [^]*?)? FROM payments p/.test(text)) {
         const since = /p\.created_at > \?/.test(text) ? params[1] : null;
         const sums = new Map();
         for (const payment of payments.filter(row => since === null || row.at > since)) {

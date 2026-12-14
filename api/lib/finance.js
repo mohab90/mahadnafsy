@@ -304,23 +304,29 @@ async function toEgp(amount, currency, tenantId = DEFAULT_TENANT) {
 // journal (cash 1100 debit / revenue credit), normalised to EGP. Returns the
 // journal id on success or null on failure so transaction-owning callers can
 // rollback money-moving writes instead of committing an unposted payment.
-async function postPaymentJournal({ paymentId, amount, currency, payType, date, actor, tenantId = 'tenant-default', branch = null, branchId = null }, db = pool) {
+async function postPaymentJournal({ paymentId, amount, currency, payType, date, actor, tenantId = 'tenant-default', branch = null, branchId = null, chargedEgp = null, knownEgp = null, knownEgpSource = null }, db = pool) {
   try {
     const [accCode, accName] = _paymentAccountCode((payType || 'OTHER').toUpperCase());
     const normalizedCurrency = String(currency || 'EGP').toUpperCase();
-    const fx = await usableFxSnapshot(tenantId, normalizedCurrency);
-    const rates = fx.rates;
     if (!['EGP', 'SAR', 'USD'].includes(normalizedCurrency)) {
       throw new Error(`Unsupported payment currency: ${normalizedCurrency}`);
     }
-    if (!isFxSnapshotUsable(fx, normalizedCurrency)) {
+    // A card payment priced in riyals or dollars that Paymob charged in pounds (lib/paymobGateway.js paymobCharge): the pounds taken are what came in, not
+    // the riyals at the day's rate (14 Dec 2026, the owner: «اتاكد ان باي موب شغال كويس»). Its rate is the charge's, and fx_source says so.
+    // A refund out of such a payment (lib/refunds.js) brings its own pounds too, `knownEgp`, the payment's in proportion: never today's rate.
+    const given = chargedEgp != null ? Number(chargedEgp) : knownEgp != null ? Number(knownEgp) : NaN;
+    const charged = normalizedCurrency !== 'EGP' && Number.isFinite(given) && given !== 0 && Number(amount) !== 0 && Math.sign(given) === Math.sign(Number(amount)) ? given : null;
+    const chargedSource = chargedEgp != null ? 'paymob_charge' : String(knownEgpSource || 'source_payment').slice(0, 50);
+    const fx = charged ? { rates: { [normalizedCurrency]: charged / Number(amount) }, source: chargedSource } : await usableFxSnapshot(tenantId, normalizedCurrency);
+    const rates = fx.rates;
+    if (!charged && !isFxSnapshotUsable(fx, normalizedCurrency)) {
       throw new Error(`Fresh FX snapshot unavailable for ${normalizedCurrency}`);
     }
-    const appliedRate = Number(rates[normalizedCurrency]);
+    const appliedRate = charged ? parseFloat((charged / Number(amount)).toFixed(8)) : Number(rates[normalizedCurrency]);
     if (!Number.isFinite(appliedRate) || appliedRate <= 0) {
       throw new Error(`FX rate unavailable for ${normalizedCurrency}`);
     }
-    const amtEgp = parseFloat(((Number(amount) || 0) * appliedRate).toFixed(2));
+    const amtEgp = charged ? parseFloat(charged.toFixed(2)) : parseFloat(((Number(amount) || 0) * appliedRate).toFixed(2));
     if (amtEgp === 0) return null;
     // A refund is a negative payment row (lib/refunds.js). It used to stop here
     // — no journal, no amount_egp — so the ledger and every report summing

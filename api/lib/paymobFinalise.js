@@ -379,6 +379,8 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
       date: paidDay,
       actor: 'paymob',
       tenantId,
+      // Charged in pounds for a riyal or dollar price: the pounds taken are the money (and the Paymob box's, lib/boxBalances.js).
+      chargedEgp: Number(order.charge_amount) > 0 && String(order.charge_currency || '').toUpperCase() === 'EGP' ? Number(order.charge_amount) : null,
     }, conn);
     if (!journalId) throw new Error('Paymob payment journal posting failed');
     // A card payment leaves the same trail as one entered by hand. This path

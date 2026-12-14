@@ -43,7 +43,7 @@ async function insertRefundRow(conn, {
   // Out of a payment in riyals or dollars, the refund is that payment's own pounds, in proportion — never today's rate: a full refund of 1,000 riyals
   // booked at 13,000 and refunded at 13,500 read as a 500 loss on money that all went back (7 Dec 2026 review, L2).
   const [[source]] = sourcePaymentId && String(currency || 'EGP').toUpperCase() !== 'EGP'
-    ? await conn.query('SELECT amount, amount_egp, currency FROM payments WHERE id=? AND tenant_id=? LIMIT 1', [sourcePaymentId, tenantId])
+    ? await conn.query('SELECT amount, amount_egp, currency, fx_source FROM payments WHERE id=? AND tenant_id=? LIMIT 1', [sourcePaymentId, tenantId])
     : [[null]];
   const sameMoney = source && String(source.currency || 'EGP').toUpperCase() === String(currency || 'EGP').toUpperCase()
     && Number(source.amount) > 0 && Number(source.amount_egp) > 0;
@@ -69,6 +69,9 @@ async function insertRefundRow(conn, {
     paymentId: refundId, amount: -amount, currency: currency || 'EGP',
     payType: paymentType || 'OTHER', date, actor, tenantId,
     branch: branch || null, branchId: branchId || null,
+    // The pounds worked out above stay the refund's: the journal used to set them again at today's rate. A card payment charged in pounds hands its
+    // mark on, so the refund leaves the Paymob box in pounds as the payment came into it (lib/boxBalances.js).
+    ...(sameMoney && Number.isFinite(Number(egp)) && egp !== null ? { knownEgp: -Math.abs(Number(egp)), knownEgpSource: source.fx_source === 'paymob_charge' ? 'paymob_charge' : 'source_payment' } : {}),
   }, conn);
   await optionalStep(conn.query(
     `INSERT INTO refunds (id, tenant_id, payment_id, subscriber_id, amount, currency, reason,
