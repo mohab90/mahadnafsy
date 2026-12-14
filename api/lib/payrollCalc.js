@@ -78,13 +78,15 @@ function computePayrollLine(emp = {}, ctx = {}) {
     deduction = 0,
   } = ctx;
 
-  const paidFactor = Math.min(PAY_MONTH_DAYS, Math.max(0, Number(paidDays))) / PAY_MONTH_DAYS;
-  const housing    = (parseFloat(emp.housing_allowance) || 0) * salaryFx * paidFactor;
-  const transport  = (parseFloat(emp.transport_allowance) || 0) * salaryFx * paidFactor;
-  const food       = (parseFloat(emp.food_allowance) || 0) * salaryFx * paidFactor;
+  const paidDayCount = Math.min(PAY_MONTH_DAYS, Math.max(0, Number(paidDays)));
+  // Multiplied by the days before dividing by thirty: 9,000 × 22 / 30 is exactly 6,600, where 9,000 × (22/30) is 6,599.999…, a piaster short once rounded.
+  const prorate = amount => (amount * paidDayCount) / PAY_MONTH_DAYS;
+  const housing    = prorate((parseFloat(emp.housing_allowance) || 0) * salaryFx);
+  const transport  = prorate((parseFloat(emp.transport_allowance) || 0) * salaryFx);
+  const food       = prorate((parseFloat(emp.food_allowance) || 0) * salaryFx);
   // 15 Nov 2026: the structure's named «بدلات أخرى» are paid with the fixed «other» allowance; they were stored and never read.
   const namedAllowances = readOtherAllowances(emp.other_allowances_json).items.reduce((total, item) => total + item.amount, 0);
-  const otherFixed = ((parseFloat(emp.other_fixed) || 0) + namedAllowances) * salaryFx * paidFactor;
+  const otherFixed = prorate(((parseFloat(emp.other_fixed) || 0) + namedAllowances) * salaryFx);
   const dedSocial  = (parseFloat(emp.deduction_social_insurance) || 0) * salaryFx;
   const dedTax     = (parseFloat(emp.deduction_tax) || 0) * salaryFx;
   const totalAllowances = housing + transport + food + otherFixed;
@@ -117,7 +119,7 @@ function computePayrollLine(emp = {}, ctx = {}) {
   // salary is the month's bonus (the bonus plan's rounds and levels, saved for approval) and what was typed by hand; both arrive as `bonus`. `commission`
   // is zero unless the owner switched the automatic commission on for this employee (lib/payrollCommission.js), and then it is the amount that rule gives.
   // The basic salary of the days he belonged to the month; a full month is the whole of it.
-  const paidBase = baseSalary * paidFactor;
+  const paidBase = prorate(baseSalary);
   const grossSalary = paidBase + totalAllowances + commission + instructorEarnings + bonus + overtimePay;
 
   // An advance is recovered only as far as the salary can carry it.
@@ -144,7 +146,7 @@ function computePayrollLine(emp = {}, ctx = {}) {
   const netSalary = Math.max(0, grossSalary - totalDeductions);
 
   return {
-    housing, transport, food, otherFixed, totalAllowances, paidBase, paidDays: paidFactor * PAY_MONTH_DAYS,
+    housing, transport, food, otherFixed, totalAllowances, paidBase, paidDays: paidDayCount,
     dedSocial, dedTax,
     absentDays, unexcusedAbsentDays, absenceChargedDays, lateMins, lateDeductionDays, dailyRate, minuteRate, absenceDeduction, lateDeduction, overtimeDays, overtimePay,
     // advanceDeduction is what was due this month; advanceApplied is what the

@@ -19,7 +19,7 @@ function paidDaysOf({ year, month, hire = null, leave = null }) {
   if (!joined && !left) return MONTH_DAYS;
   const from = joined ? Number(hire.slice(8, 10)) : 1;
   const to = left ? Number(leave.slice(8, 10)) : length;
-  return Math.min(MONTH_DAYS, to - from + 1);
+  return Math.max(0, Math.min(MONTH_DAYS, MONTH_DAYS - (length - (to - from + 1))));
 }
 
 /**
