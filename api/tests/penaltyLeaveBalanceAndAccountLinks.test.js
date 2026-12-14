@@ -17,11 +17,14 @@ test('the leave balance is 21 days spent by annual leaves, free days and absence
       if (/FROM hr_policy_versions/.test(sql)) return [[]];
       // The leaves that touch the year, each priced by its days inside it (a leave inside the year is its own total_days).
       if (/FROM leaves/.test(sql)) return [[{ staff_id: 'a', type: 'ANNUAL', start_date: '2026-03-01', end_date: '2026-03-03', total_days: 3 }]];
+      // Days HR entered by hand for the year (14 Dec 2026): two for b.
+      if (/FROM staff_leave_days_entered/.test(sql)) return [[{ staff_id: 'b', days: '2.0', note: null }]];
       return [[{ staff_id: 'a', free_days: '2', balance_days: '1' }, { staff_id: 'b', free_days: '30', balance_days: '0' }]];
     },
   };
   const all = await leaveBalances(db, { tenantId: 't', year: 2026, entitlement: 21 });
-  assert.deepEqual(all.get('a'), { entitlement: 21, annualLeaveDays: 3, freeDays: 2, balanceDays: 1, used: 6, remaining: 15 });
+  assert.deepEqual(all.get('a'), { entitlement: 21, annualLeaveDays: 3, freeDays: 2, balanceDays: 1, enteredDays: 0, enteredNote: null, used: 6, remaining: 15 });
+  assert.equal(all.get('b').enteredDays, 2);
   assert.equal(all.get('b').remaining, 0, 'the balance never goes below nothing');
   const nobody = await leaveBalanceOf({ query: async () => [[]] }, { tenantId: 't', staffId: 'z', year: 2026, entitlement: 21 });
   assert.equal(nobody.remaining, 21, 'someone who took nothing has all of it');

@@ -114,7 +114,7 @@ export default function HrLeavesPanel({ notify, staff, version = 0, onChanged }:
               {s === 'PENDING' ? '⏳ معلق' : s === 'APPROVED' ? '✅ موافق' : s === 'REJECTED' ? '❌ مرفوض' : '📋 الكل'}
             </button>
           ))}
-          <button onClick={() => setShowEncashment(true)} className="mr-auto px-4 py-2 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-700 transition">بدل رصيد الإجازات</button>
+          <button onClick={() => setShowEncashment(true)} className="mr-auto px-4 py-2 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-700 transition">رصيد الإجازات السنوي</button>
           <button onClick={() => setShowLeaveForm(true)} className=" px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 transition flex items-center gap-2"><Plus size={14}/> إجازة أو إذن لموظف</button>
         </div>
 
