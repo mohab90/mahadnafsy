@@ -87,7 +87,9 @@ function computePayrollLine(emp = {}, ctx = {}) {
   // 15 Nov 2026: the structure's named «بدلات أخرى» are paid with the fixed «other» allowance; they were stored and never read.
   const namedAllowances = readOtherAllowances(emp.other_allowances_json).items.reduce((total, item) => total + item.amount, 0);
   const otherFixed = prorate(((parseFloat(emp.other_fixed) || 0) + namedAllowances) * salaryFx);
-  const dedSocial  = (parseFloat(emp.deduction_social_insurance) || 0) * salaryFx;
+  // Insurance is entered by hand and taken off only an insured employee (the owner, 14 Dec 2026). A structure read without the flag keeps the amount it holds.
+  const insured = emp.is_insured === undefined || emp.is_insured === null ? true : Number(emp.is_insured) === 1 || emp.is_insured === true;
+  const dedSocial  = insured ? (parseFloat(emp.deduction_social_insurance) || 0) * salaryFx : 0;
   const dedTax     = (parseFloat(emp.deduction_tax) || 0) * salaryFx;
   const totalAllowances = housing + transport + food + otherFixed;
 

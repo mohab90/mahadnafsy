@@ -5311,6 +5311,7 @@ CREATE TABLE `salary_structures` (
   `other_fixed` decimal(10,2) NOT NULL DEFAULT 0.00,
   `deduction_social_insurance` decimal(10,2) NOT NULL DEFAULT 0.00,
   `deduction_tax` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `is_insured` tinyint(1) DEFAULT NULL,
   `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
   PRIMARY KEY (`id`),
   KEY `idx_salary_staff` (`staff_id`),

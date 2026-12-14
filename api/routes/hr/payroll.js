@@ -181,7 +181,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
     const [employees] = await conn.query(`
       SELECT s.id AS staff_id, s.name, s.role, s.department_id, s.base_salary AS staff_base_salary, s.hire_date, s.termination_date, s.is_active,
         ss.base_salary, ss.housing_allowance, ss.transport_allowance,
-        ss.food_allowance, ss.other_fixed, ss.deduction_social_insurance, ss.deduction_tax,
+        ss.food_allowance, ss.other_fixed, ss.deduction_social_insurance, ss.deduction_tax, ss.is_insured,
         ss.other_allowances_json,ss.currency AS salary_currency
       FROM staff s
       LEFT JOIN salary_structures ss ON ${STRUCTURE_FOR_MONTH_ON}

@@ -62,7 +62,8 @@ router.get('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
 
     // Current salary structure
     const [[salary]] = await pool.query(`
-      SELECT id, staff_id, base_salary, housing_allowance, transport_allowance,
+      SELECT id, staff_id, base_salary, housing_allowance, transport_allowance, food_allowance, other_fixed,
+             deduction_social_insurance, deduction_tax, is_insured,
              other_allowances_json, currency, effective_from, effective_to, created_by, created_at
       FROM salary_structures
       WHERE staff_id=? AND tenant_id=? AND status='APPROVED'

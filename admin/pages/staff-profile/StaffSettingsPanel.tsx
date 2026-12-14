@@ -23,6 +23,7 @@ import { ROLE_DATA_SCOPE } from '../../constants/permissions';
 import { cairoMonthStart } from '../../../shared/cairoDate';
 import { canPreviewAccounts, previewUrl } from '../../lib/previewMode';
 import { isSalesJob } from '../../constants/permissions';
+import StaffInsuranceBox from './StaffInsuranceBox';
 
 const createStaffAccount = async (staff: StaffMember, password: string): Promise<void> => {
   await mysqlAdmin.createStaffAccount({ ...staff, staffId: staff.id, password } as unknown as Record<string, unknown>);
@@ -308,6 +309,8 @@ export default function StaffSettingsPanel({
               </div>
             )}
           </div>
+
+          {isAdmin && currentStaff?.id !== draft.id && <StaffInsuranceBox staffId={draft.id} />}
 
           {/* ── Permissions ── */}
           <div className="bg-white border border-indigo-100 rounded-2xl shadow-sm overflow-hidden">
