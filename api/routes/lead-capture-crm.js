@@ -154,6 +154,27 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
         else clientCode = holder.client_code || null;
       }
     }
+    // No one on the number: the same email is the same person (2 Nov 2026, the owner: «مينفعش أبداً إيميل أو رقم تليفون يكون مكرر»; 14 Dec 2026:
+    // 34 emails were on two leads on the live data, «انها ما تتكرررش تاني»). The lead that has the email takes the submission, as one with the
+    // number does: its own number, name and rep stay, and the number typed now goes into the note for the rep to see. A client with the email
+    // and no lead gives the new lead their code, as the number does above.
+    let sameEmailOnly = false;
+    const typedEmail = text(item.email, 160).trim().toLowerCase();
+    if (!existing && !clientCode && typedEmail) {
+      [[existing]] = await conn.query(
+        `SELECT id, name, status, hidden, client_code, crm_json, assigned_sales_id, assigned_sales_name
+           FROM leads
+          WHERE tenant_id=? AND LOWER(TRIM(email))=? AND merged_into_lead_id IS NULL
+          ORDER BY hidden ASC, created_at ASC LIMIT 1 FOR UPDATE`,
+        [tenantId, typedEmail]);
+      if (existing) { id = existing.id; sameEmailOnly = true; }
+      else {
+        const [[holder]] = await conn.query(
+          'SELECT client_code FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND email=? ORDER BY created_at ASC LIMIT 1',
+          [tenantId, typedEmail]);
+        if (holder?.client_code) clientCode = holder.client_code;
+      }
+    }
     let code = existing?.client_code || clientCode || null;
     if (!code) code = await getNextClientCode(conn, tenantId);
     const email = text(item.email, 160).toLowerCase() || null;
@@ -234,7 +255,7 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
          utm_term=COALESCE(NULLIF(utm_term,''),VALUES(utm_term)), fbclid=COALESCE(NULLIF(fbclid,''),VALUES(fbclid)),
          gclid=COALESCE(NULLIF(gclid,''),VALUES(gclid))`,
       [id, tenantId, code, name, email, storedPhone(phone, branchVal), source || 'تسجيل اهتمام',
-       'new', existing ? [`[نموذج الموقع] ${name}${email ? ` · ${email}` : ''}`, notes].filter(Boolean).join(' — ').slice(0, 1000) : notes,
+       'new', existing ? [`[نموذج الموقع] ${name}${email ? ` · ${email}` : ''}${sameEmailOnly ? ` · رقم تاني: ${phone}` : ''}`, notes].filter(Boolean).join(' — ').slice(0, 1000) : notes,
        branchVal, branchIdForBranch(branchVal), salesId, salesName, JSON.stringify(crmPayload),
        ...attributionValues(attributionFromRequest(req)), quotedPounds(req.body)]
     );
