@@ -30,14 +30,14 @@ async function logLogin(userId, email, req, status, failureReason = null) {
  * a timer that fires a hair early cannot find "today's 07:00" still to come
  * and run the job twice.
  */
-function dailyAtCairo(hour, label, run) {
+function dailyAtCairo(hour, label, run, minute = 0) {
   const arm = lookAheadMs => {
-    const ms = msUntilCairoTime(hour, 0, new Date(Date.now() + lookAheadMs)) + lookAheadMs;
+    const ms = msUntilCairoTime(hour, minute, new Date(Date.now() + lookAheadMs)) + lookAheadMs;
     setTimeout(() => {
       forEachActiveTenant(run);
       arm(60 * 1000);
     }, ms).unref?.();
-    logger.info(`[${label}] scheduled — next run at ${String(hour).padStart(2, '0')}:00 Cairo, in ${Math.round(ms / 3600000)}h`);
+    logger.info(`[${label}] scheduled — next run at ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} Cairo, in ${Math.round(ms / 3600000)}h`);
   };
   arm(0);
 }
@@ -105,8 +105,16 @@ async function sendDailyReport(tenantId = DEFAULT_TENANT) {
 
 // Schedule: every day at 07:00 Cairo. It said «server time», and the server
 // runs in UTC, so the report went out at 10:00 in summer and 09:00 in winter.
+// 12:30 Cairo, the owner's hour (14 Dec 2026: «والإيميل ممكن نخليه ١٢:٣٠»); the one email of the day to the administration.
 function scheduleDailyReport() {
-  dailyAtCairo(7, 'daily-report', sendDailyReport);
+  dailyAtCairo(12, 'daily-report', sendDailyReport, 30);
+}
+
+// One WhatsApp a day to each employee with their list, 11:20 Cairo (lib/staffDailyWhatsApp.js).
+function scheduleStaffDailyWhatsApp() {
+  const { queueStaffDailyWhatsApp, SEND_HOUR, SEND_MINUTE } = require('./staffDailyWhatsApp');
+  dailyAtCairo(SEND_HOUR, 'staff-daily-whatsapp', tenantId => queueStaffDailyWhatsApp(pool, { tenantId })
+    .catch(error => logger.warn('[staff-daily-whatsapp]', error.message)), SEND_MINUTE);
 }
 
 // GET /api/admin/reports/daily-preview — preview what the daily report would look like
@@ -156,14 +164,7 @@ async function runFollowUpReminders(tenantId = DEFAULT_TENANT) {
       const logKey = `followup_${lead.id}_${today}`;
       if (_fuDone.has(logKey)) continue;
 
-      // WhatsApp to assigned staff
-      if (lead.staff_phone) {
-        const msg = `🔔 تذكير متابعة\nالعميل المحتمل: ${lead.name}\nالهاتف: ${lead.phone || '—'}\nالمصدر: ${lead.source || '—'}\nالحالة: ${lead.status || '—'}\n\nيرجى التواصل اليوم 📞`;
-        // Through the outbox, keyed like the reminder log: a second run on the
-        // same day (a restart, a second process) queues nothing new.
-        queueReminderWhatsApp({ tenantId, phone: lead.staff_phone, message: msg, category: 'staff_alert', dedupeKey: `${logKey}:staff` });
-      }
-
+      // No WhatsApp per lead either: the rep gets one message a day with the whole list at 11:20 (lib/staffDailyWhatsApp.js; the owner, 14 Dec 2026).
       // No email to the rep: the owner stopped it on 14 Dec 2026 («لا وقف دا»),
       // staff don't read email. The dashboard notice below is what they see.
 
@@ -642,6 +643,7 @@ const KV_ALLOWED_KEYS = ['tasks_board', 'support_tickets', 'sales_motiv_posts', 
 // lib/routeJobs.js now, only in the process that owns the jobs (MAHAD_ROLE).
 function startSharedRouteJobs() {
   scheduleDailyReport();
+  scheduleStaffDailyWhatsApp();
   scheduleFollowUpReminders();
   // And the day's follow-ups as in-app notifications, to each owner and a team one to the managers.
   require('./followUpDigest').scheduleFollowUpDigest();

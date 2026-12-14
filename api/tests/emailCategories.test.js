@@ -81,8 +81,9 @@ test('the security-critical paths name themselves', () => {
 
 test('the staff alerts are separable from customer mail', () => {
   const source = codeOnly(read('routes/admin-utils.js'));
-  assert.equal((source.match(/category: 'staff_alert'/g) || []).length, 4,
-    'all four internal notifications must be categorised');
+  // Three: the refund request became a dashboard notice on 14 Dec 2026.
+  assert.equal((source.match(/category: 'staff_alert'/g) || []).length, 3,
+    'all three internal notifications must be categorised');
 });
 
 

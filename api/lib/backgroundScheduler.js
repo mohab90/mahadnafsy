@@ -249,7 +249,6 @@ function startBackgroundScheduler({ pool, logger, port }) {
   const financeOutbox = require('./financeOutbox');
   const leadDealValue = require('./leadDealValue');
   const commissionCalc = require('./commissionCalc');
-  const crmSla = require('./crmSla');
   const connectorEvents = require('./connectorEvents');
   const { processFacebookLeadEvent } = require('./facebookLeadEvents');
   const handlers = {
@@ -275,7 +274,6 @@ function startBackgroundScheduler({ pool, logger, port }) {
   // for its 20 seconds a message held what a rep was owed behind the queue.
   const { exclusiveTick } = require('./jobLock');
   const messageWorker = exclusiveTick('message_outbox', async () => {
-    await crmSla.enqueueOverdueLeadAlerts();
     await promoteLegacyEmailSequenceQueue();
     await outbox.drain({
       // A category queued with the message (a receipt is 'payment') survives

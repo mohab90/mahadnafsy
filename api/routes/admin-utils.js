@@ -9,6 +9,7 @@ const { pool } = require('../lib/db');
 const { tryJson, sendRouteError } = require('../lib/helpers');
 const { streamCsv } = require('../lib/csvExport');
 const { sendEmail } = require('../lib/email');
+const { createNotification } = require('../lib/notification');
 const { sendWhatsApp } = require('../lib/whatsapp');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission, requireAdminOrOnlineManagerOrCollection, requireAdminOrOnlineManager } = require('../middleware/auth');
 const { financialRecordMatches, financialScopeClause, requireWholeBooks, resolveFinancialScope } = require('../lib/financialScope');
@@ -593,19 +594,10 @@ router.post('/api/me/refund-request', requireAuth, async (req, res) => {
       'INSERT INTO refund_requests (id, tenant_id, subscriber_id, payment_id, amount, currency, reason) VALUES (?,?,?,?,?,?,?)',
       [id, tenantId, sub.id, payment_id || null, requestedAmount, currency, String(reason).substring(0, 1000)]
     );
-    // Notify admin via email
-    sendEmail(
-      process.env.SMTP_USER || 'info@mahadnafsy.com',
-      `طلب استرداد جديد — ${sub.name}`,
-      `<div dir="rtl" style="font-family:Arial,sans-serif;padding:20px">
-        <h2 style="color:#2d3748">طلب استرداد جديد</h2>
-        <p><strong>العميل:</strong> ${escapeHtml(sub.name)} (${escapeHtml(sub.email || '—')})</p>
-        <p><strong>المبلغ:</strong> ${escapeHtml(amount)} ${escapeHtml(currency)}</p>
-        <p><strong>السبب:</strong> ${escapeHtml(reason)}</p>
-        <p style="color:#718096;font-size:13px">تسجيل الدخول للنظام لمراجعة الطلب</p>
-      </div>`,
-      { tenantId, category: 'staff_alert' }
-    ).catch(() => {});
+    // On the management bell (14 Dec 2026): this was an email to the site's own sending mailbox, which nobody reads.
+    createNotification('refund', '↩️ طلب استرداد جديد من عميل',
+      `${sub.name || 'عميل'} طلب استرداد ${requestedAmount} ${String(currency).toUpperCase()} — ${String(reason).slice(0, 200)}`,
+      { refundId: id, subscriberId: sub.id }, tenantId, null).catch(() => {});
     res.json({ ok: true, id });
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
