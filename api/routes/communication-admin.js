@@ -12,6 +12,7 @@ const { toIdentity, identitySpellings, cleanImportedPhone, storedPhone } = requi
 const { getFbLeadConfig } = require('../lib/facebookLeadAds');
 const { DEFAULT_TENANT_ID, platformFallback, resolveTenantId } = require('../lib/tenantScope');
 const { setTenantSetting } = require('../lib/tenantSettings');
+const { knownLeadOrClientEmails } = require('../lib/registrationLead');
 const { redactSecrets } = require('../lib/configSecrets');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { whatsappSendLimiter, bulkOperationLimiter } = require('../middleware/rateLimits');
@@ -196,14 +197,7 @@ router.post('/api/admin/leads/import', requireAuth, requireAdmin, async (req, re
       }
       // The email is the person too, on a lead or a client, in any letter case.
       const emails = [...new Set(valid.map(l => l.email.toLowerCase()).filter(Boolean))];
-      const knownEmails = new Set();
-      if (emails.length) {
-        const [mailRows] = await pool.query(
-          `SELECT LOWER(TRIM(email)) AS e FROM leads WHERE tenant_id=? AND merged_into_lead_id IS NULL AND LOWER(TRIM(email)) IN (?)
-           UNION SELECT LOWER(TRIM(email)) FROM subscribers WHERE tenant_id=? AND LOWER(TRIM(email)) IN (?)`,
-          [tenantId, emails, tenantId, emails]);
-        mailRows.forEach(r => knownEmails.add(r.e));
-      }
+      const knownEmails = await knownLeadOrClientEmails(pool, tenantId, emails);
       // A row with no number is told apart by its name (a lead already kept with no number, by that name, is the same one).
       const bareNames = valid.filter(l => !l.phone).map(l => l.name);
       const knownBare = new Set();

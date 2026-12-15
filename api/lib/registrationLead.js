@@ -95,4 +95,19 @@ async function ensureLeadForUser(conn, { tenantId, user, branch, attribution = n
   return { created: true, leadId };
 }
 
-module.exports = { ensureLeadForUser };
+/**
+ * Which of these emails already belong to a lead or a client of the tenant, lowercased. The same rule as the signup above: an email is the
+ * person in any letter case, a merged lead counts through the one it was merged into, and a deleted client is no longer someone known.
+ * The lead import uses it so nobody comes in twice.
+ */
+async function knownLeadOrClientEmails(db, tenantId, emails) {
+  const wanted = [...new Set((emails || []).map(e => String(e || '').trim().toLowerCase()).filter(Boolean))];
+  if (!wanted.length) return new Set();
+  const [rows] = await db.query(
+    `SELECT LOWER(TRIM(email)) AS e FROM leads WHERE tenant_id=? AND merged_into_lead_id IS NULL AND LOWER(TRIM(email)) IN (?)
+     UNION SELECT LOWER(TRIM(email)) FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND LOWER(TRIM(email)) IN (?)`,
+    [tenantId, wanted, tenantId, wanted]);
+  return new Set(rows.map(r => r.e));
+}
+
+module.exports = { ensureLeadForUser, knownLeadOrClientEmails };

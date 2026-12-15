@@ -1877,41 +1877,31 @@
   "class": "b"
  },
  {
-  "id": "crmLeadIntegrity: overdue CRM SLA alerts are tenant-owned, daily-deduped and use the retryable outbox",
-  "why": "moved from a unit test that matched source text",
+  "id": "crmLeadIntegrity: no follow-up reminder email per lead; the staff get one WhatsApp a day with their list",
+  "why": "the owner, 14 Dec 2026: «لا وقف دا» — the per-lead SLA emails were refused by the mail provider and staff never read email; one WhatsApp a day at 11:20 replaces them (lib/staffDailyWhatsApp.js)",
   "checks": [
    {
     "file": "api/lib/crmSla.js",
-    "must": {
-     "source": "s\\.tenant_id=l\\.tenant_id",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/lib/crmSla.js",
-    "must": {
-     "source": "l\\.next_follow_up_date<\\$\\{sqlCairoToday\\(\\)\\}",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/lib/crmSla.js",
-    "must": {
-     "source": "tenantId: row\\.tenant_id",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/lib/crmSla.js",
-    "must": {
-     "source": "dedupeKey: `crm-sla:\\$\\{row\\.tenant_id\\}:\\$\\{row\\.id\\}:\\$\\{today\\}",
-     "flags": ""
-    }
+    "absent": true
    },
    {
     "file": "api/lib/backgroundScheduler.js",
+    "mustNot": {
+     "source": "enqueueOverdueLeadAlerts",
+     "flags": ""
+    }
+   },
+   {
+    "file": "api/lib/staffDailyWhatsApp.js",
     "must": {
-     "source": "enqueueOverdueLeadAlerts\\(\\)",
+     "source": "tenantId",
+     "flags": ""
+    }
+   },
+   {
+    "file": "api/lib/adminShared.js",
+    "must": {
+     "source": "queueStaffDailyWhatsApp\\(",
      "flags": ""
     }
    }
@@ -18777,15 +18767,23 @@
   "class": "b"
  },
  {
-  "id": "schemaColumns: the daily report reads its mail settings from the environment",
-  "why": "moved from a unit test that matched source text",
+  "id": "schemaColumns: the daily report goes through the shared mailer, from the configured sender",
+  "why": "14 Dec 2026: its own transport sent with SMTP_USER as From, which the provider refused; the shared mailer uses the approved sender",
   "checks": [
    {
     "file": "api/lib/adminShared.js",
     "must": {
-     "source": "secure: smtpPort === 465",
+     "source": "mailer\\.sendMail\\(\\{\\s*tenantId,",
      "flags": ""
     }
+   },
+   {
+    "file": "api/lib/adminShared.js",
+    "mustNot": {
+     "source": "createTransport",
+     "flags": ""
+    },
+    "code": true
    },
    {
     "file": "api/lib/adminShared.js",
@@ -31457,7 +31455,7 @@
    {
     "file": "tools/generate-seo.mjs",
     "must": {
-     "source": "instructorPage\\(t, SITE\\)",
+     "source": "instructorPage\\(t, SITE(?:, [a-zA-Z]+)?\\)",
      "flags": ""
     }
    },
@@ -32968,15 +32966,23 @@
     "file": "client/pages/course-details-sections/LeadFormSection.tsx",
     "code": true,
     "must": {
-     "source": "value=\"daqqi\"",
+     "source": "CUSTOMER_BRANCH_CHOICES\\.map",
      "flags": ""
     }
    },
    {
-    "file": "client/pages/course-details-sections/LeadFormSection.tsx",
+    "file": "shared/branchLabels.ts",
     "code": true,
     "must": {
-     "source": "value=\"tagamoa\"",
+     "source": "\\{ id: 'daqqi',",
+     "flags": ""
+    }
+   },
+   {
+    "file": "shared/branchLabels.ts",
+    "code": true,
+    "must": {
+     "source": "\\{ id: 'tagamoa',",
      "flags": ""
     }
    }

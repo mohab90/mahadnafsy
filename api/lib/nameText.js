@@ -6,11 +6,11 @@
 // no-break space is a space. Every name check reads its text through here (lib/bookingIdentity.js, lib/certificateEnglish.js,
 // lib/clientEnglishName.js; admin/lib/bookingIdentity.ts mirrors it).
 
-const HIDDEN_MARKS = /[­​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
+const HIDDEN_MARKS = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 
 /** The text with the hidden marks dropped, no-break spaces as spaces, and the spaces squeezed. */
 function cleanNameText(value) {
-  return String(value ?? '').replace(HIDDEN_MARKS, '').replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim();
+  return String(value ?? '').replace(HIDDEN_MARKS, '').replace(/[\u00A0\u202F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 module.exports = { HIDDEN_MARKS, cleanNameText };
