@@ -190,6 +190,18 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
          -- Someone who left during the month is paid for the days he worked (offboarding sets termination_date); one who left before it is not in the run.
          AND (s.is_active=1 OR (s.termination_date >= ? AND s.termination_date < ?))
     `, [...structureParams(y, m), tenantId, branchId, branchId, monthStart, nextMonthStart]);
+    // QA 42: one moved between branches is already in the other branch's run for this month (or in the all-branches run). Paid there, not twice: left out of
+    // this run and named in the answer. A cancelled run holds nobody.
+    const [inOtherRun] = employees.length ? await conn.query(
+      `SELECT DISTINCT pi.staff_id, pr.branch_id
+         FROM payroll_items pi
+         JOIN payroll_runs pr ON pr.id=pi.payroll_run_id AND pr.tenant_id=pi.tenant_id
+        WHERE pi.tenant_id=? AND pr.month=? AND pr.year=? AND pr.id<>? AND pr.status<>'CANCELLED' AND pi.staff_id IN (?)`,
+      [tenantId, m, y, runId, employees.map(e => e.staff_id)]
+    ) : [[]];
+    const paidInOtherRun = new Map(inOtherRun.map(row => [row.staff_id, row.branch_id]));
+    const inAnotherRun = employees.filter(e => paidInOtherRun.has(e.staff_id)).map(e => ({ id: e.staff_id, name: e.name, branchId: paidInOtherRun.get(e.staff_id) }));
+    if (inAnotherRun.length) employees.splice(0, employees.length, ...employees.filter(e => !paidInOtherRun.has(e.staff_id)));
     // A lecturer with no salary of their own is not on the payroll (lib/staffDepartment.js lecturerOffPayroll): their fees are the lecturers' tab's. They used to
     // be skipped here for having no basic salary, so nothing they were owed moves.
     employees.splice(0, employees.length, ...employees.filter(e => !lecturerOffPayroll({ role: e.role, hasSalary: e.base_salary != null || Number(e.staff_base_salary) > 0 })));
@@ -516,6 +528,8 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
       inactiveWithActivity,
       // Paid the full month because the file has no hire date: HR fills it in and calculates again if he did not work all of it.
       noHireDate,
+      // Already in another run of this month (moved between branches): paid there, not in this one.
+      inAnotherRun,
     });
   } catch (e) {
     if (transactionStarted) await conn.rollback().catch(() => {});

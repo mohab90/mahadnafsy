@@ -97,7 +97,7 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
     const [y, m] = month.split('-');
     setCalculating(true);
     try {
-      const data = await mysqlAdmin.adminPost<{ skippedNoSalary?: { id: string; name: string }[]; attendanceWarnings?: { name: string; unmarkedDays: number }[]; noHireDate?: { name: string }[]; inactiveWithActivity?: { name: string; days: number }[] }>(
+      const data = await mysqlAdmin.adminPost<{ skippedNoSalary?: { id: string; name: string }[]; attendanceWarnings?: { name: string; unmarkedDays: number }[]; noHireDate?: { name: string }[]; inactiveWithActivity?: { name: string; days: number }[]; inAnotherRun?: { name: string }[] }>(
         '/admin/hr/payroll/calculate', { month: parseInt(m, 10), year: Number(y), branch_id: 'branch-all', skip_missing_salary: true });
       notify('success', 'اتحسب مسير الشهر');
       if (data.skippedNoSalary?.length) {
@@ -108,6 +108,9 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
       }
       if (data.noHireDate?.length) {
         notify('info', `${data.noHireDate.length} موظف ما عندهمش تاريخ تعيين فاتحسبلهم الشهر كامل: ${data.noHireDate.slice(0, 8).map(s => s.name).join('، ')} — اكتب تاريخ تعيينهم لو ما اشتغلوش الشهر كله واحسب تاني`);
+      }
+      if (data.inAnotherRun?.length) {
+        notify('info', `${data.inAnotherRun.length} موظف متحسبلهم مرتب الشهر ده في مسير فرع تاني فما اتحسبوش هنا تاني: ${data.inAnotherRun.slice(0, 8).map(s => s.name).join('، ')}`);
       }
       const gaps = data.attendanceWarnings || [];
       if (gaps.length) notify('info', `${gaps.length} موظف عندهم أيام محدش سجّل فيها حضور أو غياب ومش متخصمة: ${gaps.slice(0, 5).map(g => `${g.name} (${g.unmarkedDays})`).join('، ')}`);
