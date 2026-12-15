@@ -32,6 +32,7 @@ const { listOnlineUsers } = require('./onlineUsers');
 const { paymentEgpSql } = require('./paymentEgp');
 
 const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
+const { BOOKING_COUNT_SQL } = require('./managementReportsMoney');
 
 const COURSE_MONEY = salesPaymentSql('p');
 const OTHER_MONEY = otherMoneySql('p');
@@ -130,7 +131,7 @@ async function money(tenantId, r, branches, category = '') {
               COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS cert,
               COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS other,
               COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS prev_other,
-              COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 END), 0) AS bookings,
+              COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND ${BOOKING_COUNT_SQL} THEN 1 END), 0) AS bookings,
               COALESCE(SUM(CASE WHEN ${inRange('p.date', curFrom, curTo)} AND p.amount > 0 THEN 1 END), 0) AS payments,
               COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND ${COURSE_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS prev_course,
               COALESCE(SUM(CASE WHEN ${inRange('p.date', prevFrom, prevTo)} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS prev_cert
@@ -212,7 +213,7 @@ async function sales(tenantId, r, branches) {
       [curFrom, curTo, prevFrom, prevTo, curFrom, curTo, tenantId, prevFrom, curTo, ...lead.params]),
     pool.query(
       `SELECT COALESCE(SUM(p.date >= ? AND p.date < ?), 0) AS cur, COALESCE(SUM(p.date >= ? AND p.date < ?), 0) AS prev
-         FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 AND p.date >= ? AND p.date < ?${pay.sql}`,
+         FROM payments p WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND ${BOOKING_COUNT_SQL} AND p.date >= ? AND p.date < ?${pay.sql}`,
       [curFrom, curTo, prevFrom, prevTo, tenantId, prevFrom, curTo, ...pay.params]),
     pool.query(
       `SELECT COALESCE(NULLIF(l.source, ''), 'غير محدد') AS source, COUNT(*) AS leads, COALESCE(SUM(l.status IN ${CONVERTED_SQL}), 0) AS converted
@@ -440,7 +441,7 @@ async function branchBoard(tenantId, r) {
       pool.query(
         `SELECT COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS course,
                 COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS prev_course,
-                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 END), 0) AS bookings,
+                COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${BOOKING_COUNT_SQL} THEN 1 END), 0) AS bookings,
                 COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND UPPER(p.payment_type) = 'CERTIFICATE' THEN 1 END), 0) AS cert_count,
                 COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS cert_egp,
                 COALESCE(SUM(CASE WHEN p.date >= ? AND p.date < ? AND ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS other_egp

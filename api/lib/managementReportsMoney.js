@@ -38,6 +38,13 @@ const EARLIER_ON_ITEM_SQL = `EXISTS (
 /** SQL condition, for a payment already known to be course/track money: it opened a booking. */
 const BOOKING_SQL = `(p.is_installment = 0 AND (${ITEM_KEY('p')} IS NULL OR NOT ${EARLIER_ON_ITEM_SQL}))`;
 
+/** SQL condition: payment `p` is a booking — course/track money that came in and opened the client's booking of the item. The one meaning of «حجز»
+ *  every screen counts (QA 48: the branch books, the hub, the boards and the team reports each counted any non-plan payment, so a second payment on
+ *  the same course was a second booking there and an instalment here). The bonus's weighted count (1, 1.5 or 2 by price) is lib/bookingBonuses.js. */
+const BOOKING_COUNT_SQL = `(${salesPaymentSql('p')} AND p.amount > 0 AND ${BOOKING_SQL})`;
+/** SQL condition: course/track money that came in and is not a booking: an instalment. */
+const INSTALMENT_COUNT_SQL = `(${salesPaymentSql('p')} AND p.amount > 0 AND NOT ${BOOKING_SQL})`;
+
 const IS_CERTIFICATE_SQL = "UPPER(COALESCE(p.payment_type, '')) = 'CERTIFICATE'";
 
 /** SQL expression: the kind (see above) of the payment `p`. */
@@ -75,6 +82,6 @@ const num = value => Number(value) || 0;
 const round2 = value => Math.round(num(value) * 100) / 100;
 
 module.exports = {
-  BOOKING_SQL, BRANCH_GROUPS, KIND_LABELS, KIND_SQL, MONEY_EGP, NEW_CLIENT_SQL, OTHER_KINDS, PAID_SQL, UNCONVERTED_AMOUNT,
+  BOOKING_COUNT_SQL, BOOKING_SQL, BRANCH_GROUPS, INSTALMENT_COUNT_SQL, KIND_LABELS, KIND_SQL, MONEY_EGP, NEW_CLIENT_SQL, OTHER_KINDS, PAID_SQL, UNCONVERTED_AMOUNT,
   groupOfBranch, kindLabel, num, round2,
 };

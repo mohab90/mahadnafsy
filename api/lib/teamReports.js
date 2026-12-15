@@ -29,6 +29,7 @@ const { addDaysToDateOnly, cairoDayStartUtc } = require('./dates');
 const { PHYSICAL_BRANCHES } = require('./physicalBranches');
 const { salesPaymentSql } = require('./salesMoney');
 const { paymentEgpSql } = require('./paymentEgp');
+const { BOOKING_COUNT_SQL, INSTALMENT_COUNT_SQL } = require('./managementReportsMoney');
 
 const num = value => Number(value) || 0;
 const MONEY_EGP = paymentEgpSql('p');
@@ -279,8 +280,8 @@ async function buildBranchTeamReport({ tenantId, from, to, today, branch = 'DAQQ
   const [recorded] = await db.query(
     // Bookings and instalments are the course's: a certificate is the branch's own money, counted apart.
     `SELECT p.staff_id AS rep, COUNT(*) AS payments, SUM(${MONEY_EGP}) AS moneyEgp,
-            SUM(p.is_installment=0 AND ${salesPaymentSql('p')}) AS bookings,
-            SUM(p.is_installment=1 AND ${salesPaymentSql('p')}) AS installments
+            SUM(${BOOKING_COUNT_SQL}) AS bookings,
+            SUM(${INSTALMENT_COUNT_SQL}) AS installments
        FROM payments p
       WHERE p.tenant_id=? AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status='paid') AND p.date >= ? AND p.date < ?
       GROUP BY p.staff_id`,
@@ -294,7 +295,7 @@ async function buildBranchTeamReport({ tenantId, from, to, today, branch = 'DAQQ
     [tenantId, b.startUtc, b.endUtc]
   );
   const [[money]] = await db.query(
-    `SELECT COUNT(*) AS payments, SUM(p.is_installment=0) AS bookings, SUM(${MONEY_EGP}) AS moneyEgp
+    `SELECT COUNT(*) AS payments, SUM(${BOOKING_COUNT_SQL}) AS bookings, SUM(${MONEY_EGP}) AS moneyEgp
        FROM payments p
       WHERE p.tenant_id=? AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status='paid') AND p.date >= ? AND p.date < ? AND p.branch=?`,
     [tenantId, from, b.dayAfter, def.key]

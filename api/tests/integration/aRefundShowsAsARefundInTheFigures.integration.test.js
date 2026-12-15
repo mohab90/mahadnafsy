@@ -41,3 +41,10 @@ test('the dashboard figures: what was taken is net of the refund, and the refund
   const course = res.body.orders.items.find(row => row.itemId === 'c-rfg');
   assert.equal(course.amount, 600);
 });
+
+test('one meaning of a booking (QA 48): the first payment on the course; a later one, a plan instalment and a refund are not', { skip }, async () => {
+  const { BOOKING_COUNT_SQL, INSTALMENT_COUNT_SQL } = require('../../lib/managementReportsMoney');
+  await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, course_id, date, payment_no, amount, currency, amount_egp, payment_type, payment_method, status, is_installment) VALUES ('p-rfg-later', ?, 'sub-rfg', 'c-rfg', ?, 898671, 300, 'EGP', 300, 'COURSE', 'خزنة', 'paid', 0), ('p-rfg-plan', ?, 'sub-rfg', 'c-rfg', ?, 898672, 200, 'EGP', 200, 'COURSE', 'خزنة', 'paid', 1)", [T, today, T, today]);
+  const [[row]] = await pool.query(`SELECT SUM(${BOOKING_COUNT_SQL}) AS bookings, SUM(${INSTALMENT_COUNT_SQL}) AS instalments FROM payments p WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.status = 'paid'`, [T]);
+  assert.deepEqual([Number(row.bookings), Number(row.instalments)], [1, 2]);
+});
