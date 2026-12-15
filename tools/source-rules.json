@@ -15960,9 +15960,16 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/routes/admin/subscribers.js",
+    "file": "api/lib/helpers.js",
     "must": {
      "source": "ER_DUP_ENTRY[\\s\\S]{0,200}duplicateEntryMessage",
+     "flags": ""
+    }
+   },
+   {
+    "file": "api/routes/admin/subscribers.js",
+    "must": {
+     "source": "\\{ sendRouteError \\} = require\\('\\.\\./\\.\\./lib/helpers'\\)",
      "flags": ""
     }
    }

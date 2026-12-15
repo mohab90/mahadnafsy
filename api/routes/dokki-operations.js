@@ -6,9 +6,9 @@ const router = express.Router();
 const { pool } = require('../lib/db');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { uuidv4 } = require('../lib/id');
-const { sanitize } = require('../lib/helpers');
+const { sanitize, failRoute } = require('../lib/helpers');
 const logger = require('../lib/logger').child({ module: 'dokki-operations-route' });
-const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
+const { scopedTenantId } = require('../lib/tenantScope');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { requireDaqqiAccess, requireDaqqiManager } = require('../lib/daqqiAccess');
 const { verifyAttendanceQr } = require('../lib/attendanceQr');
@@ -37,14 +37,9 @@ function operationBranchId(req) {
   return branchIdForBranch(requestedBranch(req));
 }
 
-function scopedTenantId(req) {
-  return req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
-}
-
 function routeError(res, error, message = 'dokki operation failed') {
   if (error?.statusCode) return res.status(error.statusCode).json({ error: error.message });
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
+  return failRoute(res, error, message);
 }
 
 // «خلي مسار واحد اللى بيظهر تحت الكورسات … او اقدر اختار ايه المسار اللي

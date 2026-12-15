@@ -12,11 +12,9 @@ const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = re
 const { publicLimiter } = require('../middleware/rateLimits');
 const { scalarFields } = require('../lib/inputFields');
 const { findPromoRow, codeDiscount } = require('../lib/effectivePrice');
+const { failRoute } = require('../lib/helpers');
 
-function routeError(res, error, message = 'promo codes route failed') {
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
-}
+const routeError = (res, error, message = 'promo codes route failed') => failRoute(res, error, message);
 
 // Every code is one tenant's (HIGH-09; migration 255): each query names it.
 router.post('/api/promo/validate', publicLimiter, scalarFields('code', 'amount', 'currency'), async (req, res) => {

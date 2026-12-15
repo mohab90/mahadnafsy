@@ -11,11 +11,9 @@ const { leadScope } = require('../lib/leadAccess');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { whatsappSendLimiter } = require('../middleware/rateLimits');
 const { sqlCairoToday } = require('../lib/dates');
+const { failRoute } = require('../lib/helpers');
 
-function routeError(res, error, message = 'crm ops route failed') {
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
-}
+const routeError = (res, error, message = 'crm ops route failed') => failRoute(res, error, message);
 
 router.post('/api/admin/crm/bulk-whatsapp', requireAuth, requireAdminOrStaff, requirePermission('bulk_whatsapp'), whatsappSendLimiter, async (req, res) => {
   try {

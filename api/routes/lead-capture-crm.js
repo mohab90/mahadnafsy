@@ -11,10 +11,10 @@ const { uuidv4 } = require('../lib/id');
 const { paymentLinkState } = require('../lib/paymentLinkSpent');
 const { getNextClientCode } = require('../lib/mappers');
 const { sqlCairoDayStartUtc, sqlCairoDayEndUtc } = require('../lib/dates');
-const { normalizePhone } = require('../lib/helpers');
+const { normalizePhone, failRoute } = require('../lib/helpers');
 const { LEAD_STATUSES, isOpenLeadStatus } = require('../lib/leadStatuses');
 const { branchIdForBranch, normalizeBranch } = require('../lib/branches');
-const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
+const { scopedTenantId } = require('../lib/tenantScope');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { leadFormLimiter, publicLimiter } = require('../middleware/rateLimits');
 const { getTenantSetting, setTenantSetting } = require('../lib/tenantSettings');
@@ -44,14 +44,7 @@ const metaCapi = require('../lib/metaCapi');
 const { certificateAsk } = require('../lib/certificatePayments');
 const { scalarFields } = require('../lib/inputFields');
 
-function routeError(res, error, message = 'lead capture crm route failed') {
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
-}
-
-function scopedTenantId(req) {
-  return req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
-}
+const routeError = (res, error, message = 'lead capture crm route failed') => failRoute(res, error, message);
 
 // What a public form may say about itself. Everything else in the body was
 // spread into the lead's crm_json, so an anonymous visitor who knew a client's

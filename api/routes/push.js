@@ -9,17 +9,13 @@ const { uuidv4 } = require('../lib/id');
 const logger = require('../lib/logger').child({ module: 'push-route' });
 const { getPublicKey, sendPushNotification } = require('../lib/push');
 const { listEnv } = require('../lib/platformAccess');
-const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
+const { scopedTenantId } = require('../lib/tenantScope');
 const { requireAuth } = require('../middleware/auth');
 const { resolveSubscriberId } = require('../lib/subscriberIdentity');
 const { publicLimiter } = require('../middleware/rateLimits');
 
 function endpointHash(subscription) {
   return crypto.createHash('sha256').update(String(subscription?.endpoint || '')).digest('hex');
-}
-
-function scopedTenantId(req) {
-  return req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
 }
 
 // scopedTenantId falls back for requests that arrive before tenant resolution;

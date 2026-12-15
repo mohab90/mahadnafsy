@@ -7,14 +7,11 @@ const { syncStaffName } = require('../lib/staffNameCopies');
 const logger = require('../lib/logger').child({ module: 'staff-route' });
 const { sqlCairoToday } = require('../lib/dates');
 
-function routeError(res, error, message = 'route failed') {
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
-}
+const routeError = (res, error, message = 'route failed') => failRoute(res, error, message);
 
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
-const { tryJson, EMAIL_RE } = require('../lib/helpers');
+const { tryJson, EMAIL_RE, failRoute } = require('../lib/helpers');
 const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission, holdsOwnerPowers, isOwnerAddress, isOwnerRequest } = require('../middleware/auth');
 const { privilegedAccountRefusal } = require('../lib/privilegedAccountGuard');
 const { writeAuditEvent } = require('../lib/auditTrail');

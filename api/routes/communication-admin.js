@@ -10,21 +10,15 @@ const { getWaCfg, invalidateWaCfg, resolveProvider, sendWhatsApp } = require('..
 const { branchIdForBranch, defaultDigitalBranch } = require('../lib/branches');
 const { toIdentity, identitySpellings, cleanImportedPhone, storedPhone } = require('../lib/phoneNumber');
 const { getFbLeadConfig } = require('../lib/facebookLeadAds');
-const { DEFAULT_TENANT_ID, platformFallback, resolveTenantId } = require('../lib/tenantScope');
+const { platformFallback, scopedTenantId } = require('../lib/tenantScope');
 const { setTenantSetting } = require('../lib/tenantSettings');
 const { knownLeadOrClientEmails } = require('../lib/registrationLead');
 const { redactSecrets } = require('../lib/configSecrets');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { whatsappSendLimiter, bulkOperationLimiter } = require('../middleware/rateLimits');
+const { failRoute } = require('../lib/helpers');
 
-function routeError(res, error, message = 'communication admin route failed') {
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
-}
-
-function scopedTenantId(req) {
-  return req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
-}
+const routeError = (res, error, message = 'communication admin route failed') => failRoute(res, error, message);
 
 async function greenApiConfig(req) {
   const cfg = await getWaCfg(scopedTenantId(req));

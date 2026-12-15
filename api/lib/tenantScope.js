@@ -155,6 +155,11 @@ function platformFallback(tenantId, value) {
   return String(tenantId || DEFAULT_TENANT_ID) === DEFAULT_TENANT_ID ? value : undefined;
 }
 
+/** The tenant a route works in: the one the request resolved to, else the one it names, else the default institute. One copy for every route. */
+function scopedTenantId(req) {
+  return req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
+}
+
 module.exports = {
   DEFAULT_FEATURES,
   platformFallback,
@@ -163,4 +168,5 @@ module.exports = {
   loadTenantContext,
   requireTenantFeature,
   resolveTenantId,
+  scopedTenantId,
 };

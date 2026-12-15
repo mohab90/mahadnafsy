@@ -8,9 +8,9 @@ const { explainRows } = require('../lib/activitySentence');
 const { looksLikeAddress } = require('../lib/staffNames');
 const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
-const { parseLimit, parseOffset } = require('../lib/helpers');
+const { parseLimit, parseOffset, failRoute } = require('../lib/helpers');
 const { branchForId, branchIdForBranch, defaultDigitalBranch } = require('../lib/branches');
-const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
+const { DEFAULT_TENANT_ID, scopedTenantId } = require('../lib/tenantScope');
 const { postExpenseJournal } = require('../lib/finance');
 const { nextDisbursementNo, nextExpenseNo, expenseSeriesOf, exemptSequenceNumber } = require('../lib/receiptNumbers');
 const { requireMoneyDeleteRight } = require('../lib/deleteRights');
@@ -45,14 +45,7 @@ const { JOIN_US_INBOX_SQL, joinUsFilterSql, pageOf } = require('../lib/recruitme
 // (so the التاريخ column showed a raw ISO timestamp).
 const EXPENSE_MONEY = ['amount', 'amount_egp', 'fx_rate_to_egp', 'vat_rate', 'vat_amount', 'amount_before_vat'];
 
-function routeError(res, error, message = 'admin operations route failed') {
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
-}
-
-function scopedTenantId(req) {
-  return req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
-}
+const routeError = (res, error, message = 'admin operations route failed') => failRoute(res, error, message);
 
 function appendTenantScope(sql, alias, tenantId, params) {
   const col = alias ? `${alias}.tenant_id` : 'tenant_id';
