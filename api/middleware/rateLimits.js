@@ -158,6 +158,12 @@ const paymobLimiter = limiter('paymob', {
 // Keep mutations conservative while preventing successful office traffic from
 // exhausting the same per-action bucket used by public GET endpoints.
 const publicLimiter = limiter('public', { windowMs: minute, max: publicRequestMax, message: retryMinute });
+// The site's lead forms (QA 55): sixty a minute let one script fill the sales list and the ads with made-up leads. A person fills one a few times at
+// most; the hour's allowance is per network, wide enough for the phones of one carrier that share an address (LEAD_FORM_RATE_LIMIT_PER_HOUR).
+const leadFormLimiter = limiter('lead-form', {
+  windowMs: hour, max: () => positiveInt(process.env.LEAD_FORM_RATE_LIMIT_PER_HOUR, 20),
+  message: 'اتبعت طلبات كتير من نفس الشبكة، استنى شوية وجرّب تاني أو كلّمنا على واتساب',
+});
 // A visit sends about ten steps; the phones of one carrier share an address, so the allowance is per network and generous, and it is far below a flood.
 const funnelStepLimiter = limiter('funnel-step', { windowMs: minute, max: 120, message: retryMinute });
 const contactLimiter = limiter('contact', {
@@ -209,6 +215,7 @@ module.exports = {
   activationLimiter,
   paymobLimiter,
   publicLimiter,
+  leadFormLimiter,
   funnelStepLimiter,
   contactLimiter,
   whatsappSendLimiter,

@@ -114,7 +114,8 @@ test('the public lead forms refuse a form with no name or number', { skip }, asy
 test('a lead form through the real app files a lead for that institute', { skip }, async () => {
   const res = await call('POST', '/api/leads-public', { name: 'عميلة HTTP', phone: '01098765432', source: 'ops-http-it' });
   assert.equal(res.status, 200, res.text);
-  const [[lead]] = await pool.query('SELECT tenant_id, name FROM leads WHERE id=?', [res.body.id]);
+  assert.deepEqual(res.body, { ok: true }, 'one answer, whether or not the number is a client (QA 55)');
+  const [[lead]] = await pool.query("SELECT tenant_id, name FROM leads WHERE source='ops-http-it' AND name='عميلة HTTP'");
   assert.deepEqual({ ...lead }, { tenant_id: TENANT, name: 'عميلة HTTP' });
 });
 

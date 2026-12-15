@@ -16,7 +16,7 @@ const { LEAD_STATUSES, isOpenLeadStatus } = require('../lib/leadStatuses');
 const { branchIdForBranch, normalizeBranch } = require('../lib/branches');
 const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
-const { publicLimiter } = require('../middleware/rateLimits');
+const { leadFormLimiter, publicLimiter } = require('../middleware/rateLimits');
 const { getTenantSetting, setTenantSetting } = require('../lib/tenantSettings');
 const { logLeadEvent } = require('../lib/crm');
 const { getNextSalesRep, listDistributableReps, SINGLE_LEAD_LOADS_TTL_MS } = require('../lib/leadAssignment');
@@ -84,7 +84,7 @@ function publicCrmFields(item) {
   return out;
 }
 
-router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', 'email', 'source', 'notes', 'branch', 'enrolledCourseId', 'leadType', 'preferredPaymentType'), async (req, res) => {
+router.post('/api/registrations', publicLimiter, leadFormLimiter, scalarFields('name', 'phone', 'email', 'source', 'notes', 'branch', 'enrolledCourseId', 'leadType', 'preferredPaymentType'), async (req, res) => {
   let conn;
   let transactionStarted = false;
   let registrationLock = null;
@@ -279,7 +279,7 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
   if (created) await require('../lib/lifecycle').trigger('lead_created', created);
 });
 
-router.post('/api/leads-public', publicLimiter, scalarFields('name', 'phone', 'notes', 'source', 'branch'), async (req, res) => {
+router.post('/api/leads-public', publicLimiter, leadFormLimiter, scalarFields('name', 'phone', 'notes', 'source', 'branch'), async (req, res) => {
   try {
     const body = req.body || {};
     const name = text(body.name, 120);
@@ -296,7 +296,8 @@ router.post('/api/leads-public', publicLimiter, scalarFields('name', 'phone', 'n
     const lead = await capturePublicLead({ tenantId: scopedTenantId(req), name, phone, notes, source, branch, attribution: attributionFromRequest(req) });
     if (lead.busy) return res.status(409).json({ error: 'Lead submission is already being processed' });
     void metaCapi.trackLead(req, { name, phone, leadId: lead.id, contentName: source || 'lead' });
-    res.json(lead.existing ? { ok: true, id: lead.id, existing: true } : { ok: true, id: lead.id });
+    // One answer whoever sends it (QA 55): «existing: true», or no lead id, told anyone who typed a number that it belonged to a client of the institute.
+    res.json({ ok: true });
   } catch (e) {
     routeError(res, e);
   }
