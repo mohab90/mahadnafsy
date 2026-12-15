@@ -19,9 +19,6 @@ const { startProductionRuntimeGuard } = require('./lib/productionRuntimeGuard');
 const { startBackgroundScheduler } = require('./lib/backgroundScheduler');
 
 const PORT = Number.parseInt(process.env.PORT || '3001', 10);
-// Which address to listen on (QA 56). Unset keeps every interface, as it always was: the Docker setup reaches the API across its network.
-// A server where only nginx on the same machine talks to the API sets LISTEN_HOST=127.0.0.1, so port 3001 is not open to the internet.
-const LISTEN_HOST = String(process.env.LISTEN_HOST || '').trim();
 const role = require('./lib/processRole').processRole();
 if (role === 'worker') {
   logger.error('[FATAL] MAHAD_ROLE=worker is started with worker.js; server.js serves HTTP');
@@ -54,7 +51,6 @@ const migrationReady = runMigrationsOnStartup
   : Promise.resolve({ baseline: 0, applied: 0, failed: 0, bootstrapped: 0, unavailable: false, skipped: true });
 if (!runMigrationsOnStartup) logger.info('[startup] migrations are delegated to the release job');
 const app = createHttpApp({ pool, brandAssetRoot });
-const listenOn = (cb) => (LISTEN_HOST ? app.listen(PORT, LISTEN_HOST, cb) : app.listen(PORT, cb));
 
 migrationReady.then(migrationResult => {
   if (migrationResult.failed > 0) {
@@ -64,7 +60,7 @@ migrationReady.then(migrationResult => {
     logger.warn('[migrate] database unavailable; API will start unready until MySQL recovers');
   }
 
-  const server = listenOn(() => {
+  const server = app.listen(...require('./lib/listenAddress').listenArgs(PORT), () => {
     server.keepAliveTimeout = 65000;
     server.headersTimeout = 66000;
     processLifecycle.setHttpServer(server);

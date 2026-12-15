@@ -1,6 +1,6 @@
 'use strict';
 /**
- * QA 20: HR (manage_hr) edits an employee's bank, national id and phone, but not an
+ * QA 20: HR (manage_hr) edits an employee's bank and national id, but not an
  * administrator's: those go through the owner, like the administrator's role and email.
  * Over HTTP on a real MariaDB; runs only with DB_* (or TEST_DB_*).
  */

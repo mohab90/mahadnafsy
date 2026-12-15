@@ -723,7 +723,7 @@ router.put('/api/admin/tickets/:id/link-client', requireAuth, requireAdminOrStaf
   try {
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[t]] = await conn.query(
-      `SELECT id, subscriber_id, suggested_subscriber_id, branch, department, assigned_to, created_by_id, escalated_at
+      `SELECT id, subscriber_id, suggested_subscriber_id, branch, department, assigned_to, category, created_by_id, escalated_at
          FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`, [req.params.id, req.tenantId]);
     if (!t || !await canReachTicket(req, t)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
     if (t.subscriber_id || !t.suggested_subscriber_id) {

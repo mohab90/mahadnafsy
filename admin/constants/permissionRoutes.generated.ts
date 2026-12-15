@@ -86,7 +86,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_inbox": {
     "read": 13,
-    "write": 22
+    "write": 23
   },
   "manage_instructors": {
     "read": 0,
