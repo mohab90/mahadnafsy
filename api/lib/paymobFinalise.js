@@ -334,8 +334,8 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
     await conn.query(
       `INSERT INTO payments
          (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
-          transaction_id, is_installment, course_expected, branch, branch_id, tenant_id, note, source, date, status, created_at)
-       VALUES (?,?,?,?,?,?,?,'online_paymob',?,?,?,?,?,?,?,'paymob',?,'paid',NOW())`,
+          transaction_id, is_installment, course_expected, branch, branch_id, tenant_id, note, source, date, status, item_title, created_at)
+       VALUES (?,?,?,?,?,?,?,'online_paymob',?,?,?,?,?,?,?,'paymob',?,'paid',?,NOW())`,
       [
         payId,
         sub?.id || null,
@@ -354,6 +354,8 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
         tenantId,
         `${settledEntry ? planEntryNote(settledEntry, planEntry.index) + ' — ' : ''}دفع إلكتروني Paymob — طلب ${merchantOrderId}${transactionId ? ' | معاملة ' + transactionId : ''}`,
         paidDay,
+        // What it paid for, as the desk records it: a consultation paid by card had no title, and the client's extras ran every one of them together (QA 30).
+        String(order.item_title || '').trim().slice(0, 255) || null,
       ]
     );
     await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: order.amount });
