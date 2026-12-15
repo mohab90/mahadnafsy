@@ -10,8 +10,15 @@ const { resolveFinancialScope } = require('../../lib/financialScope');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
 const { employeeDue, lecturerDue, paySalary, voidSalaryPayout } = require('../../lib/salaryPayout');
 const { teachesSql } = require('../../lib/lecturerMonth');
+const { seesHrPay } = require('../../lib/branchHr');
+const { hasPermission } = require('../../constants/permissions');
 
-const readers = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'view_hr')];
+// Who was paid what is pay (QA 16): the accounts (manage_financial) and whoever sees HR pay (lib/branchHr.js seesHrPay: the administration and
+// the HR manager). view_hr alone, which a branch manager or an HR assistant holds, sees no one's pay here, as in the departments report.
+const seesPay = (req, res, next) => (hasPermission(req.staffRecord, 'manage_financial') || seesHrPay(req)
+  ? next()
+  : res.status(403).json({ error: 'المرتبات والصرف للحسابات ومدير الموارد البشرية بس', required: 'manage_financial' }));
+const readers = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'view_hr'), seesPay];
 const payers = [requireAuth, requireAdminOrStaff, requirePermission('manage_financial')];
 const period = query => ({ year: Number(query.year), month: Number(query.month) });
 const validPeriod = ({ year, month }) => Number.isInteger(year) && year >= 2000 && year <= 2100 && Number.isInteger(month) && month >= 1 && month <= 12;

@@ -69,3 +69,13 @@ test('with view_hr alone the performance report shows the work and no commission
   const full = await app.call('GET', '/api/admin/hr/reports/performance?month=2026-12', { session: manager });
   assert.equal(Number(full.body.find(row => row.staff_id === 'st-np-view').monthly_bonus), 750, 'the HR manager sees it');
 });
+
+test('with view_hr alone the payouts (who was paid what) are refused; the HR manager reads them (QA 16)', { skip }, async () => {
+  const month = '/api/admin/hr/payouts?year=2026&month=11';
+  for (const path of [month, '/api/admin/hr/payouts/due?year=2026&month=11', '/api/admin/hr/payouts/payees?year=2026&month=11']) {
+    const refused = await app.call('GET', path, { session: viewer });
+    assert.equal(refused.status, 403, `${path}: ${refused.text}`);
+  }
+  const read = await app.call('GET', month, { session: manager });
+  assert.equal(read.status, 200, read.text);
+});
