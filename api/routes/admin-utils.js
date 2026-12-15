@@ -6,27 +6,23 @@ const router  = express.Router();
 const { uuidv4 } = require('../lib/id');
 
 const { pool } = require('../lib/db');
-const { tryJson, sendRouteError } = require('../lib/helpers');
+const { sendRouteError } = require('../lib/helpers');
 const { streamCsv } = require('../lib/csvExport');
-const { sendEmail } = require('../lib/email');
 const { createNotification } = require('../lib/notification');
-const { sendWhatsApp } = require('../lib/whatsapp');
-const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission, requireAdminOrOnlineManagerOrCollection, requireAdminOrOnlineManager } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
 const { financialRecordMatches, financialScopeClause, requireWholeBooks, resolveFinancialScope } = require('../lib/financialScope');
 const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
 const { leadScope } = require('../lib/leadAccess');
-const { sqlCairoToday, cairoToday, cairoClock, addDaysToDateOnly, cairoDayStartUtc } = require('../lib/dates');
+const { cairoToday, addDaysToDateOnly, cairoDayStartUtc } = require('../lib/dates');
 const { itemBalances, balanceFor, itemKey } = require('../lib/agreedPrice');
-const { weeklyMoney } = require('../lib/weeklySummary');
-const { escapeHtml } = require('../lib/html');
 const { itemTitle, parseItem } = require('../lib/clientCourseActions');
 const { logClientEvent } = require('../lib/clientHistory');
 const { refundRoom } = require('../lib/refunds');
 
-// Timers belong to the central worker. Starting them from a route module made
-// every clustered API process send the same reminders and summaries again.
-const ROUTE_LOCAL_CRONS_ENABLED = false;
+// Timers belong to the central worker (lib/adminShared.js). Starting them from a route module made every clustered API process send the
+// same reminders and summaries again; the copies that stood here behind a switch fixed at false never ran, and were removed (15 Dec 2026),
+// among them a second follow-up reminder by email, which the owner stopped on 14 Dec.
 
 // ═══════════════════════════════════════════════════════════════════════════
 // NOTE: IP Whitelist routes moved to misc.js (uses dedicated ip_whitelist table)
@@ -319,222 +315,7 @@ router.get('/api/admin/export/payments', requireAuth, requireAdminOrStaff, requi
   } catch (e) { if (!e.statusCode) logger.error('[route]', e.message); if (!res.headersSent) sendRouteError(res, e); }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// ── FEATURE: Daily Follow-up Reminder (runs at 9:00 AM Cairo time) ──────
-// ═══════════════════════════════════════════════════════════════════════════
-let _lastFollowUpReminderDay = '';
-if (ROUTE_LOCAL_CRONS_ENABLED) setInterval(async () => {
-  try {
-    // Cairo's hour and day from Intl: a fixed +2 was an hour early all summer.
-    const clock = cairoClock();
-    const cairoHour = Math.floor(clock.minutes / 60);
-    const today = clock.date;
-    if (cairoHour !== 9 || today === _lastFollowUpReminderDay) return;
-    _lastFollowUpReminderDay = today;
-    // Find all overdue follow-ups with assigned staff emails
-    const [overdue] = await pool.query(`
-      SELECT l.id, l.name AS lead_name, l.phone, l.status,
-             l.next_follow_up_date,
-             DATEDIFF(${sqlCairoToday()}, l.next_follow_up_date) AS days_overdue,
-             st.name AS staff_name, st.email AS staff_email
-      FROM leads l
-      JOIN staff st ON st.id=l.assigned_sales_id AND st.tenant_id=l.tenant_id
-      WHERE l.tenant_id=?
-        AND l.hidden = 0
-        AND l.next_follow_up_date < ${sqlCairoToday()}
-        AND l.status NOT IN ('CONVERTED','LOST','CLOSED')
-        AND st.email IS NOT NULL AND st.email != ''
-      ORDER BY st.id, l.next_follow_up_date ASC
-      LIMIT 500
-    `, [DEFAULT_TENANT_ID]);
-    if (!overdue.length) return;
-    // Group by staff email
-    const byStaff = {};
-    for (const row of overdue) {
-      if (!byStaff[row.staff_email]) byStaff[row.staff_email] = { name: row.staff_name, leads: [] };
-      byStaff[row.staff_email].leads.push(row);
-    }
-    let emailsSent = 0;
-    for (const [email, { name, leads }] of Object.entries(byStaff)) {
-      const rows = leads.map(l =>
-        `<tr><td style="padding:6px 10px;border-bottom:1px solid #eee">${escapeHtml(l.lead_name||'—')}</td>
-         <td style="padding:6px 10px;border-bottom:1px solid #eee">${escapeHtml(l.phone||'—')}</td>
-         <td style="padding:6px 10px;border-bottom:1px solid #eee;color:#e53e3e;font-weight:bold">${l.days_overdue} يوم</td>
-         <td style="padding:6px 10px;border-bottom:1px solid #eee">${l.next_follow_up_date}</td></tr>`
-      ).join('');
-      const html = `
-        <div dir="rtl" style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f9fafb;border-radius:12px">
-          <h2 style="color:#2d3748;margin-bottom:8px">📋 تذكير: متابعات متأخرة</h2>
-          <p style="color:#4a5568">أهلاً ${escapeHtml(name)}، لديك <strong style="color:#e53e3e">${leads.length}</strong> متابعة متأخرة تحتاج إجراء اليوم:</p>
-          <table style="width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden;margin-top:12px">
-            <thead><tr style="background:#fed7d7;color:#822727">
-              <th style="padding:8px 10px;text-align:right">العميل</th>
-              <th style="padding:8px 10px;text-align:right">الهاتف</th>
-              <th style="padding:8px 10px;text-align:center">تأخر</th>
-              <th style="padding:8px 10px;text-align:center">كان مقرراً</th>
-            </tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-          <p style="color:#718096;font-size:13px;margin-top:16px">يرجى تسجيل الدخول إلى النظام وإجراء المتابعات اللازمة.</p>
-        </div>`;
-      try {
-        await sendEmail(email, `تذكير: ${leads.length} متابعة متأخرة — معهد الدراسات النفسية`, html,
-          { category: 'staff_alert' });
-        emailsSent++;
-      } catch (_) {}
-    }
-    logger.info(`[FollowUpReminder] Sent ${emailsSent} emails for ${overdue.length} overdue leads`);
-    await pool.query(
-      'INSERT INTO activity_logs (id, tenant_id, action, entity, entity_id, label, actor) VALUES (?,?,?,?,?,?,?)',
-      [uuidv4(), DEFAULT_TENANT_ID, 'auto_reminder', 'leads', null, `تذكير متابعات تلقائي — ${overdue.length} ليد لـ ${emailsSent} موظف`, 'system']
-    ).catch(() => {});
-  } catch (e) { logger.warn('[FollowUpReminder] error:', e.message); }
-}, 60 * 60 * 1000); // check every hour
 
-// ═══════════════════════════════════════════════════════════════════════════
-// ── FEATURE: Daily Installment Overdue Reminder (9 AM Cairo) ─────────────
-// ── Finds active installment_plans with unpaid overdue installments and   ──
-// ── sends WhatsApp to subscriber + email summary to admin.               ──
-// ═══════════════════════════════════════════════════════════════════════════
-let _lastInstallmentReminderDay = '';
-if (ROUTE_LOCAL_CRONS_ENABLED) setInterval(async () => {
-  try {
-    const clock     = cairoClock();
-    const cairoHour = Math.floor(clock.minutes / 60);
-    const today     = clock.date;
-    if (cairoHour !== 9 || today === _lastInstallmentReminderDay) return;
-    _lastInstallmentReminderDay = today;
-
-    // Fetch all active installment plans with subscriber contact info
-    const [plans] = await pool.query(`
-      SELECT ip.id, ip.tenant_id, ip.title, ip.total_amount, ip.currency,
-             ip.installments_count, ip.installment_amounts, ip.due_dates, ip.paid_dates,
-             s.id AS sub_id, s.name AS sub_name, s.phone AS sub_phone, s.email AS sub_email
-      FROM installment_plans ip
-      JOIN subscribers s ON s.id = ip.subscriber_id AND s.tenant_id=ip.tenant_id
-      WHERE ip.status = 'active'
-      LIMIT 2000
-    `);
-
-    if (!plans.length) return;
-
-    const overdueList = [];
-    for (const plan of plans) {
-      const dueDates   = tryJson(plan.due_dates,   []);
-      const paidDates  = tryJson(plan.paid_dates,  []);
-      const amounts    = tryJson(plan.installment_amounts, []);
-
-      for (let i = 0; i < plan.installments_count; i++) {
-        const due = dueDates[i];
-        if (!due || paidDates[i]) continue; // no due date or already paid
-        if (due >= today) continue;          // not yet overdue
-        overdueList.push({
-          planId:    plan.id,
-          tenantId:  plan.tenant_id,
-          planTitle: plan.title,
-          subId:     plan.sub_id,
-          subName:   plan.sub_name,
-          subPhone:  plan.sub_phone,
-          subEmail:  plan.sub_email,
-          currency:  plan.currency,
-          amount:    amounts[i] || (plan.total_amount / plan.installments_count),
-          dueDate:   due,
-          daysOverdue: Math.round((new Date(today) - new Date(due)) / 86400000),
-          installmentNum: i + 1,
-          totalInstallments: plan.installments_count,
-        });
-      }
-    }
-
-    if (!overdueList.length) return;
-
-    let waSent = 0;
-    // Send WhatsApp to each subscriber (deduplicated — one message per subscriber)
-    const notifiedSubs = new Set();
-    for (const item of overdueList) {
-      const subscriberKey = `${item.tenantId}:${item.subId}`;
-      if (!item.subPhone || notifiedSubs.has(subscriberKey)) continue;
-      notifiedSubs.add(subscriberKey);
-
-      // Collect all overdue installments for this subscriber
-      const subItems = overdueList.filter(x => x.tenantId === item.tenantId && x.subId === item.subId);
-      const lines = subItems.map(x =>
-        `• ${x.planTitle} — القسط ${x.installmentNum}/${x.totalInstallments} (${x.amount.toLocaleString()} ${x.currency}) — متأخر ${x.daysOverdue} يوم`
-      ).join('\n');
-
-      const msg =
-        `مرحباً ${item.subName}،\n\n` +
-        `نود تذكيركم بأن لديكم أقساط متأخرة في معهد الدراسات النفسية:\n\n` +
-        `${lines}\n\n` +
-        `يُرجى التواصل مع الفريق لترتيب السداد.\nشكراً لتعاونكم 🙏`;
-
-      // Direct: the run reports how many went, number by number.
-      const result = await sendWhatsApp(item.subPhone, msg, { tenantId: item.tenantId, category: 'crm' });
-      if (result.ok) waSent++;
-    }
-
-    // Send email summary to admin
-    const tableRows = overdueList.map(item =>
-      `<tr>
-        <td style="padding:6px 10px;border-bottom:1px solid #eee">${escapeHtml(item.subName || '—')}</td>
-        <td style="padding:6px 10px;border-bottom:1px solid #eee">${escapeHtml(item.subPhone || '—')}</td>
-        <td style="padding:6px 10px;border-bottom:1px solid #eee">${escapeHtml(item.planTitle)}</td>
-        <td style="padding:6px 10px;border-bottom:1px solid #eee">${item.installmentNum}/${item.totalInstallments}</td>
-        <td style="padding:6px 10px;border-bottom:1px solid #eee;font-weight:bold">${item.amount.toLocaleString()} ${item.currency}</td>
-        <td style="padding:6px 10px;border-bottom:1px solid #eee;color:#e53e3e;font-weight:bold">${item.daysOverdue} يوم</td>
-        <td style="padding:6px 10px;border-bottom:1px solid #eee">${item.dueDate}</td>
-      </tr>`
-    ).join('');
-
-    const adminHtml = `
-      <div dir="rtl" style="font-family:Arial,sans-serif;padding:20px;max-width:800px">
-        <h2 style="color:#2d3748">تقرير الأقساط المتأخرة — ${today}</h2>
-        <p style="color:#718096">يوجد <strong>${overdueList.length}</strong> قسط متأخر لـ <strong>${notifiedSubs.size}</strong> مشترك</p>
-        <table style="width:100%;border-collapse:collapse;font-size:13px">
-          <thead>
-            <tr style="background:#f7fafc;text-align:right">
-              <th style="padding:8px 10px;border-bottom:2px solid #e2e8f0">المشترك</th>
-              <th style="padding:8px 10px;border-bottom:2px solid #e2e8f0">الهاتف</th>
-              <th style="padding:8px 10px;border-bottom:2px solid #e2e8f0">الخطة</th>
-              <th style="padding:8px 10px;border-bottom:2px solid #e2e8f0">القسط</th>
-              <th style="padding:8px 10px;border-bottom:2px solid #e2e8f0">المبلغ</th>
-              <th style="padding:8px 10px;border-bottom:2px solid #e2e8f0">التأخر</th>
-              <th style="padding:8px 10px;border-bottom:2px solid #e2e8f0">تاريخ الاستحقاق</th>
-            </tr>
-          </thead>
-          <tbody>${tableRows}</tbody>
-        </table>
-        <p style="margin-top:16px;color:#718096;font-size:12px">
-          تم إرسال تذكير واتساب لـ ${waSent} مشترك.
-        </p>
-      </div>`;
-
-    try {
-      await sendEmail(
-        process.env.SMTP_USER || 'info@mahadnafsy.com',
-        `تقرير أقساط متأخرة — ${overdueList.length} قسط — ${today}`,
-        adminHtml,
-        { category: 'staff_alert' }
-      );
-    } catch (_) {}
-
-    const tenantStats = overdueList.reduce((stats, item) => {
-      stats[item.tenantId] = (stats[item.tenantId] || 0) + 1;
-      return stats;
-    }, {});
-    for (const [tenantId, overdueCount] of Object.entries(tenantStats)) {
-      const notifiedCount = [...notifiedSubs].filter((key) => key.startsWith(`${tenantId}:`)).length;
-      await pool.query(
-        'INSERT INTO activity_logs (id, tenant_id, action, entity, entity_id, label, actor) VALUES (?,?,?,?,?,?,?)',
-        [uuidv4(), tenantId, 'auto_reminder', 'installments', null,
-         `تذكير أقساط تلقائي — ${overdueCount} قسط متأخر، واتساب لـ ${notifiedCount} مشترك`,
-         'system']
-      ).catch(() => {});
-    }
-
-    logger.info(`[InstallmentReminder] ${overdueList.length} overdue installments, WA sent: ${waSent}`);
-  } catch (e) { logger.warn('[InstallmentReminder] error:', e.message); }
-}, 60 * 60 * 1000); // check every hour
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ── FEATURE: Refund Requests System ──────────────────────────────────────
@@ -800,114 +581,5 @@ router.get('/api/admin/refund-requests/:id/ticket-history', requireAuth, require
 // the unrelated POST .../by-admin creation endpoint) — and was removed rather
 // than kept in sync with two copies of the same ~60 lines of financial logic.
 
-// ═══════════════════════════════════════════════════════════════════════════
-// ── FEATURE: Weekly Performance Summary Email ─────────────────────────────
-// Sent every Sunday at 8:00 AM Cairo time (UTC+2 or +3, from Intl) to all admin emails.
-// Covers the last 7 days: revenue, new leads, new subscribers, top staff.
-// ═══════════════════════════════════════════════════════════════════════════
-let _lastWeeklySummaryDate = '';
-if (ROUTE_LOCAL_CRONS_ENABLED) setInterval(async () => {
-  try {
-    const now = new Date();
-    const clock     = cairoClock(now);
-    const cairoHour = Math.floor(clock.minutes / 60);
-    const cairoDow  = new Date(`${clock.date}T00:00:00Z`).getUTCDay(); // 0=Sunday
-    const today     = clock.date;
-    if (cairoDow !== 0 || cairoHour !== 8 || today === _lastWeeklySummaryDate) return;
-    _lastWeeklySummaryDate = today;
-
-    const weekAgo = addDaysToDateOnly(today, -7);
-    const weekAgoUtc = cairoDayStartUtc(weekAgo);
-
-    // The week's money, in pounds (lib/weeklySummary.js): riyals and dollars at their stored pound value, certificates apart.
-    const money = await weeklyMoney(pool, { tenantId: DEFAULT_TENANT_ID, today }).catch(() => ({ totalEgp: 0, courseEgp: 0, certificateEgp: 0, previousTotalEgp: 0, changePct: null, unconverted: 0 }));
-
-    // New leads
-    const [[{ newLeads }]] = await pool.query(
-      `SELECT COUNT(*) AS newLeads FROM leads WHERE tenant_id=? AND created_at >= ?`,
-      [DEFAULT_TENANT_ID, weekAgoUtc]
-    ).catch(() => [[{ newLeads: 0 }]]);
-
-    // New subscribers
-    const [[{ newSubs }]] = await pool.query(
-      `SELECT COUNT(*) AS newSubs FROM subscribers WHERE tenant_id=? AND created_at >= ?`,
-      [DEFAULT_TENANT_ID, weekAgoUtc]
-    ).catch(() => [[{ newSubs: 0 }]]);
-
-    // Conversion rate
-    const convRate = newLeads > 0 ? Math.round((newSubs / newLeads) * 100) : 0;
-
-    // Top 3 performing staff by commissions this week
-    const [topStaff] = await pool.query(
-      `SELECT s.name, COALESCE(SUM(c.commission_amount),0) AS earned
-       FROM crm_commissions c
-       LEFT JOIN staff s ON s.id=c.staff_id AND s.tenant_id=c.tenant_id
-       WHERE c.tenant_id=? AND c.created_at >= ?
-       GROUP BY c.staff_id ORDER BY earned DESC LIMIT 3`, [DEFAULT_TENANT_ID, weekAgo]
-    ).catch(() => [[]]);
-
-    const topStaffHtml = topStaff.length > 0
-      ? topStaff.map((s, i) => `<li>${['🥇','🥈','🥉'][i]} <strong>${s.name || 'غير معروف'}</strong> — ${Number(s.earned).toLocaleString()} ج</li>`).join('')
-      : '<li>لا توجد بيانات</li>';
-
-    const revenueChange = money.changePct === null ? 'N/A' : money.changePct.toFixed(1);
-    const revenueArrow = money.totalEgp >= money.previousTotalEgp ? '📈' : '📉';
-    const moneySplit = `كورسات ${Number(money.courseEgp).toLocaleString()} · شهادات ${Number(money.certificateEgp).toLocaleString()}${money.otherEgp ? ` · أخرى ${Number(money.otherEgp).toLocaleString()}` : ''}`
-      + (money.unconverted ? ` · ${money.unconverted} دفعة بعملة أجنبية من غير قيمة بالجنيه مش محسوبة` : '');
-
-    const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').filter(Boolean);
-    if (!adminEmails.length) return;
-
-    const subject = `📊 التقرير الأسبوعي — ${today} | معهد الدراسات النفسية`;
-    const html = `
-      <div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:600px;margin:0 auto;background:#f8fafc;padding:24px;border-radius:12px">
-        <h2 style="color:#1e3a5f;margin-bottom:4px">📊 التقرير الأسبوعي</h2>
-        <p style="color:#64748b;font-size:13px">الفترة: ${weekAgo} ← ${today}</p>
-        <hr style="border:none;border-top:2px solid #e2e8f0;margin:16px 0">
-
-        <table style="width:100%;border-collapse:collapse">
-          <tr>
-            <td style="padding:12px;background:#fff;border-radius:8px;text-align:center;width:25%">
-              <div style="font-size:24px;font-weight:900;color:#10b981">${Number(money.totalEgp).toLocaleString()}</div>
-              <div style="font-size:11px;color:#64748b">تحصيل الأسبوع (ج)</div>
-              <div style="font-size:11px;color:#64748b">${moneySplit}</div>
-              <div style="font-size:11px">${revenueArrow} ${revenueChange}% من الأسبوع السابق</div>
-            </td>
-            <td style="width:8px"></td>
-            <td style="padding:12px;background:#fff;border-radius:8px;text-align:center;width:25%">
-              <div style="font-size:24px;font-weight:900;color:#3b82f6">${Number(newLeads)}</div>
-              <div style="font-size:11px;color:#64748b">ليدات جديدة</div>
-            </td>
-            <td style="width:8px"></td>
-            <td style="padding:12px;background:#fff;border-radius:8px;text-align:center;width:25%">
-              <div style="font-size:24px;font-weight:900;color:#8b5cf6">${Number(newSubs)}</div>
-              <div style="font-size:11px;color:#64748b">مشتركون جدد</div>
-            </td>
-            <td style="width:8px"></td>
-            <td style="padding:12px;background:#fff;border-radius:8px;text-align:center;width:25%">
-              <div style="font-size:24px;font-weight:900;color:#f59e0b">${convRate}%</div>
-              <div style="font-size:11px;color:#64748b">معدل التحويل</div>
-            </td>
-          </tr>
-        </table>
-
-        <div style="background:#fff;border-radius:8px;padding:16px;margin-top:16px">
-          <h3 style="color:#374151;margin:0 0 10px">🏆 أفضل الموظفين هذا الأسبوع</h3>
-          <ul style="padding-right:20px;margin:0;color:#374151;line-height:2">${topStaffHtml}</ul>
-        </div>
-
-        <p style="color:#94a3b8;font-size:11px;text-align:center;margin-top:20px">
-          هذا التقرير يُرسَل تلقائياً كل أحد الساعة 8 صباحاً — معهد الدراسات النفسية
-        </p>
-      </div>`;
-
-    for (const email of adminEmails) {
-      await sendEmail({ to: email, subject, html, category: 'staff_alert' }).catch(e =>
-        logger.warn('[WeeklyEmail] send error:', e.message)
-      );
-    }
-    logger.info(`[WeeklyEmail] Sent to ${adminEmails.length} admin(s) for week ${today}`);
-  } catch (e) { logger.warn('[WeeklyEmail] error:', e.message); }
-}, 60 * 60 * 1000);
 
 module.exports = router;

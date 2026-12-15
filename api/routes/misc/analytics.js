@@ -1,19 +1,15 @@
 'use strict';
 const logger = require('../../lib/logger');
-const { uuidv4 } = require('../../lib/id');
 const { pool } = require('../../lib/db');
-const { mailer, sendEmail } = require('../../lib/email');
-const { sendWhatsApp } = require('../../lib/whatsapp');
-const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, invalidateIdentity , requirePermission } = require('../../middleware/auth');
+const { requireAuth, requireAdmin, requireAdminOrStaff, invalidateIdentity, requirePermission } = require('../../middleware/auth');
 const { privilegedAccountRefusalByEmail } = require('../../lib/privilegedAccountGuard');
 const express = require('express');
 const { FinancialScopeError, financialScopeClause, requireWholeBooks, resolveFinancialScope } = require('../../lib/financialScope');
 const { paymentEgpSql } = require('../../lib/paymentEgp');
 const router = express.Router();
-const ROUTE_LOCAL_CRONS_ENABLED = false;
-const { sendDailyReport, scheduleDailyReport, runFollowUpReminders, scheduleFollowUpReminders, runPaymentDueReminders, schedulePaymentReminders, getSysConfig, setSysConfig, SYS_DEFAULTS, KV_ALLOWED_KEYS } = require('./_shared');
+const { sendDailyReport } = require('./_shared');
 const { createNotification } = require('../../lib/notification');
-const { cairoToday, cairoDayBoundsUtc, cairoDayStartUtc, cairoMonthStart, sqlCairoWall, sqlCairoDaysSince } = require('../../lib/dates');
+const { cairoToday, cairoDayBoundsUtc, cairoDayStartUtc, sqlCairoWall, sqlCairoDaysSince } = require('../../lib/dates');
 
 // GET /api/admin/analytics/revenue-forecast?months=3
 router.get('/api/admin/analytics/revenue-forecast', requireAuth, requireAdminOrStaff, requirePermission('view_reports'), requireWholeBooks, async (req, res) => {
@@ -451,37 +447,6 @@ router.get('/api/admin/analytics/churn-risk', requireAuth, requireAdminOrStaff, 
 // routes/notifications.js, backed by the `notifications` table
 // createNotification() writes.
 
-// Auto-trigger notifications on important events via cron (daily check)
-if (ROUTE_LOCAL_CRONS_ENABLED) setInterval(async () => {
-  try {
-    const [tenants] = await pool.query("SELECT id FROM tenants WHERE status='active'").catch(() => [[{ id: 'tenant-default' }]]);
-    for (const { id: tenantId } of tenants) {
-      const [[{ old_pending }]] = await pool.query(
-        `SELECT COUNT(*) AS old_pending FROM payments WHERE tenant_id=? AND status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY) AND deleted_at IS NULL`,
-        [tenantId]
-      );
-      if (parseInt(old_pending) > 0) {
-        await createNotification('warning', 'مدفوعات معلقة', `يوجد ${old_pending} مدفوعة معلقة منذ أكثر من 3 أيام`, { link: '/dashboard?tab=orders' }, tenantId);
-      }
-
-      const [[{ at_risk }]] = await pool.query(
-        `SELECT COUNT(*) AS at_risk FROM subscribers s WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.tenant_id=s.tenant_id AND p.subscriber_id=s.id AND p.status='paid' AND p.created_at >= DATE_SUB(NOW(), INTERVAL 60 DAY) AND p.deleted_at IS NULL)`,
-        [tenantId]
-      );
-      if (parseInt(at_risk) >= 5) {
-        await createNotification('alert', 'خطر انسحاب العملاء', `${at_risk} عميل لم يدفع منذ 60 يوماً`, { link: '/dashboard?tab=retention' }, tenantId);
-      }
-      const [[{ fail_count }]] = await pool.query(
-        `SELECT COUNT(*) AS fail_count FROM login_history
-         WHERE tenant_id=? AND status='failed' AND created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)`,
-        [tenantId]
-      ).catch(() => [[{ fail_count: 0 }]]);
-      if (parseInt(fail_count) >= 10) {
-        await createNotification('alert', 'تنبيه أمني', `${fail_count} محاولة دخول فاشلة خلال آخر ساعة`, {}, tenantId);
-      }
-    }
-  } catch (e) { /* non-critical */ }
-}, 6 * 60 * 60 * 1000); // every 6 hours
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ── FEATURE: Daily Follow-up Reminders (Leads) ────────────────────────────

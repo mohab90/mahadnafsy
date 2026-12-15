@@ -80,10 +80,9 @@ test('the security-critical paths name themselves', () => {
 });
 
 test('the staff alerts are separable from customer mail', () => {
-  const source = codeOnly(read('routes/admin-utils.js'));
-  // Three: the refund request became a dashboard notice on 14 Dec 2026.
-  assert.equal((source.match(/category: 'staff_alert'/g) || []).length, 3,
-    'all three internal notifications must be categorised');
+  // The three in routes/admin-utils.js were the route-local digests that never ran (removed 15 Dec 2026); the refund request became a dashboard
+  // notice on 14 Dec. Staff notices go by WhatsApp or the dashboard (the owner, 14 Dec: staff don't read email).
+  assert.equal((codeOnly(read('routes/admin-utils.js')).match(/sendEmail\(/g) || []).length, 0);
 });
 
 
