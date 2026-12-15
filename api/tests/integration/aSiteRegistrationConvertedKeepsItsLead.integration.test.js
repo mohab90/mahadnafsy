@@ -46,3 +46,25 @@ test('someone with no lead is a client with a new code as before', { skip }, asy
   assert.ok(client.client_code);
   assert.equal(client.lead_id, null);
 });
+
+// QA 58: «قاعدة العملاء»'s buttons named ONLINE_EGYPT for everyone and the client had no owner, so a rep who converted one could not open it.
+test('the client keeps the lead\'s rep, and with no branch named takes the lead\'s branch', { skip }, async () => {
+  await pool.query("INSERT INTO leads (id, tenant_id, name, email, phone, source, status, branch, assigned_sales_id, assigned_sales_name, hidden, created_at) VALUES ('ld-conv-3', ?, 'ليد سعودي', '', '966501234567', 'site', 'new', 'ONLINE_SAUDI', 'st-rep-lead', 'مندوب الليد', 0, NOW())", [T]);
+  await account('u-conv-3', 'conv.three@x.test', '+966501234567');
+  const res = await app.call('POST', '/api/admin/registrations/u-conv-3/convert-online', { session: admin, body: {} });
+  assert.equal(res.status, 200, res.text);
+  const [[client]] = await pool.query('SELECT branch, assigned_sales_id, assigned_sales_name FROM subscribers WHERE id=?', [res.body.subscriberId]);
+  assert.deepEqual({ ...client }, { branch: 'ONLINE_SAUDI', assigned_sales_id: 'st-rep-lead', assigned_sales_name: 'مندوب الليد' });
+});
+
+test('with no lead and no branch, the number decides the branch, and the rep converting it owns it and can open it', { skip }, async () => {
+  const rep = await signInStaff(pool, app, { tenantId: T, id: 'st-conv-rep', role: 'sales', name: 'مندوب', permissions: ['manage_leads', 'view_subscribers'] });
+  await account('u-conv-4', 'conv.four@x.test', '+97150123456');
+  const res = await app.call('POST', '/api/admin/registrations/u-conv-4/convert-online', { session: rep, body: {} });
+  assert.equal(res.status, 200, res.text);
+  const [[client]] = await pool.query('SELECT branch, assigned_sales_id FROM subscribers WHERE id=?', [res.body.subscriberId]);
+  assert.deepEqual({ ...client }, { branch: 'ONLINE_ABROAD', assigned_sales_id: 'st-conv-rep' });
+  const opened = await app.call('GET', `/api/staff/subscribers?ids=${res.body.subscriberId}&limit=5`, { session: rep });
+  assert.equal(opened.status, 200, opened.text);
+  assert.equal(opened.body.length, 1, 'the rep finds the client they just opened');
+});
