@@ -129,10 +129,8 @@ export function useUnifiedClientPayments(params: Params) {
   const enrolledCourse = lead?.enrolledCourseId
     ? courses.find(course => course.id === lead.enrolledCourseId)
     : undefined;
-  const leadRemaining = Math.max(
-    0,
-    (enrolledCourse?.price?.[settlementCurrency] ?? 0) - leadPaidEGP,
-  );
+  // No «متبقي» for a lead (QA 32): the list price less what was paid, worked out here, left out the cash discount and the offers, so a lead who paid in
+  // full in cash showed 15% owing in red. What a client still owes is the server's (moneyItems), once the lead is a client.
   const subHistory = subscriber?.paymentHistory ?? [];
   const confirmedHistory = subHistory.filter(payment => !payment.status || payment.status === 'paid');
   // One figure for the client's money everywhere on this page (8 Oct 2026:
@@ -359,7 +357,7 @@ export function useUnifiedClientPayments(params: Params) {
     showPayDetailModal, setShowPayDetailModal,
     subInstallmentPlans: serverInstallmentPlans,
     todayStr, soon3Str, instOverdueCount, instSoonCount,
-    leadPayments, leadPaidEGP, enrolledCourse, leadRemaining,
+    leadPayments, leadPaidEGP, enrolledCourse,
     subHistory, confirmedHistory, subPaidTotals, otherPaidTotals, bookingMap,
     subExpectedEGP, subRemainingEGP,
     settlementCurrency, settlementLabel,

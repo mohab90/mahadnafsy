@@ -35,7 +35,6 @@ type UnifiedClientOverviewTabProps = {
   subCerts: SubscriberCertificate[];
   bookingMap: Record<string, BookingMapEntry>;
   enrolledCourse?: Course;
-  leadRemaining: number;
   settlementCurrency: SettlementCurrency;
   settlementLabel: string;
   setActiveTab: (tab: string) => void;
@@ -63,7 +62,6 @@ export function UnifiedClientOverviewTab({
   subCerts,
   bookingMap,
   enrolledCourse,
-  leadRemaining,
   settlementCurrency,
   settlementLabel,
   setActiveTab,
@@ -697,17 +695,6 @@ export function UnifiedClientOverviewTab({
                                   <p className="text-[10px] text-gray-400">مدفوع</p>
     
                                 </div>
-    
-                                {leadRemaining > 0 && (
-    
-                                  <div className="bg-red-50 rounded-xl p-2.5 text-center border border-red-100">
-    
-                                    <p className="font-extrabold text-red-600">{leadRemaining.toLocaleString('ar-EG-u-nu-latn')} {settlementLabel}</p>
-                                    <p className="text-[10px] text-gray-400">متبقي</p>
-    
-                                  </div>
-    
-                                )}
     
                               </div>
     

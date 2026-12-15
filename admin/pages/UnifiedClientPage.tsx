@@ -100,7 +100,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
     setShowLeadPayForm,
     subInstallmentPlans,
     instOverdueCount, instSoonCount,
-    leadPayments, leadPaidEGP, enrolledCourse, leadRemaining, todayStr: _todayStr, soon3Str: _soon3Str,
+    leadPayments, leadPaidEGP, enrolledCourse, todayStr: _todayStr, soon3Str: _soon3Str,
     subHistory, subPaidTotals,
     settlementCurrency, settlementLabel,
     showLeadPayForm, leadPayDraft, setLeadPayDraft, handleAddLeadPayment,
@@ -238,7 +238,6 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
                   subCerts={activeSubCerts}
                   bookingMap={bookingMap}
                   enrolledCourse={enrolledCourse ?? undefined}
-                  leadRemaining={leadRemaining}
                   settlementCurrency={settlementCurrency}
                   settlementLabel={settlementLabel}
                   setActiveTab={(tab) => setActiveTab(tab as UnifiedClientTab)}

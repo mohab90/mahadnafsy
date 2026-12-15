@@ -88,7 +88,6 @@ export default function UnifiedClientSidebar(props: Props) {
           lead={lead}
           enrolledCourse={payments.enrolledCourse}
           leadPaidEGP={payments.leadPaidEGP}
-          leadRemaining={payments.leadRemaining}
           settlementLabel={settlementLabel}
         />
       )}
