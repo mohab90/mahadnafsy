@@ -96,8 +96,9 @@ async function applyUnlinkedRefund({ subscriberId, item, refundAmount, refundCur
     error.status = 400;
     throw error;
   }
+  // The client's row is locked so two refunds decided at the same moment are checked one after the other.
   const [[subscriber]] = await conn.query(
-    'SELECT branch, branch_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]);
+    'SELECT branch, branch_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE', [subscriberId, tenantId]);
   if (!subscriber) {
     const error = new Error('العميل غير موجود');
     error.status = 404;
@@ -107,6 +108,20 @@ async function applyUnlinkedRefund({ subscriberId, item, refundAmount, refundCur
   await assertWritable(refundDate, conn, tenantId);
   const key = String(item || '');
   const bundleId = key.startsWith('bundle:') ? key.slice(7) : null;
+  // No more goes back than the client's money still in: what they paid on the item (or at all, with no item), less every refund already
+  // written, read when the refund is decided. Two requests with no payment named could both be approved and pay out twice (QA 27).
+  const itemTerm = bundleId ? 'AND bundle_id=?' : (key ? "AND course_id=? AND (payment_type IS NULL OR payment_type IN ('COURSE','BUNDLE','OTHER'))" : '');
+  const [[held]] = await conn.query(
+    `SELECT COALESCE(SUM(amount), 0) AS net FROM payments
+      WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL AND status IN ('paid','confirmed') AND UPPER(COALESCE(currency,'EGP'))=? ${itemTerm}`,
+    [tenantId, subscriberId, String(refundCurrency || 'EGP').toUpperCase(), ...(bundleId ? [bundleId] : (key ? [key] : []))]);
+  const net = Math.round((Number(held?.net) || 0) * 100) / 100;
+  if (amount - net > 0.01) {
+    const error = new Error(`مبلغ الاسترداد أكبر من صافي المدفوع (${Math.max(0, net)})`);
+    error.status = 409;
+    error.code = 'REFUND_MORE_THAN_PAID';
+    throw error;
+  }
   const refundPaymentId = await insertRefundRow(conn, {
     tenantId, subscriberId, courseId: bundleId ? null : (key || null), bundleId,
     amount, currency: refundCurrency, paymentType: bundleId ? 'BUNDLE' : (key ? 'COURSE' : 'OTHER'), method,
@@ -264,6 +279,9 @@ async function revokeAccessWithoutOtherGrant(conn, { tenantId, pay, actor }) {
        WHERE p.tenant_id=? AND p.subscriber_id=? AND p.id<>?
          AND p.status IN ('paid','confirmed') AND p.deleted_at IS NULL AND p.amount > 0
          AND (p.payment_type IS NULL OR p.payment_type IN ('COURSE','BUNDLE','OTHER'))
+         -- A payment whose money all went back grants nothing: refunding every payment of a course in turn left it open (QA 27).
+         AND p.amount + COALESCE((SELECT SUM(r.amount) FROM payments r WHERE r.tenant_id=p.tenant_id AND r.refund_of_payment_id=p.id
+                                    AND r.deleted_at IS NULL AND r.status IN ('paid','confirmed')), 0) > 0.01
          AND (p.course_id=? OR EXISTS (
            SELECT 1 FROM bundle_courses bc
             WHERE bc.tenant_id=p.tenant_id AND bc.bundle_id=p.bundle_id AND bc.course_id=?
