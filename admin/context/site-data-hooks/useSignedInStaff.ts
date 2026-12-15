@@ -35,10 +35,24 @@ export function useSignedInStaff(
   const canDelete = useAuth().authUser?.canDelete;
   const [staffSelf, setStaffSelf] = useState<StaffMember | null>(null);
   const [staffSelfLoading, setStaffSelfLoading] = useState(true);
+  // Read again when the panel is shown after a while away (QA 14): a permission the owner changed reached the employee only once they signed out
+  // and in again. The server already checks each request against the saved record; this brings the menu and the buttons in line with it.
+  const [rereadTick, setRereadTick] = useState(0);
+  useEffect(() => {
+    if (isAdmin || !email) return undefined;
+    let lastRead = Date.now();
+    const onShown = () => {
+      if (document.hidden || Date.now() - lastRead < 2 * 60 * 1000) return;
+      lastRead = Date.now();
+      setRereadTick(tick => tick + 1);
+    };
+    document.addEventListener('visibilitychange', onShown);
+    return () => document.removeEventListener('visibilitychange', onShown);
+  }, [isAdmin, email]);
 
   useEffect(() => {
     if (isAdmin || !email) { setStaffSelf(null); setStaffSelfLoading(false); return undefined; }
-    setStaffSelfLoading(true);
+    if (rereadTick === 0) setStaffSelfLoading(true);
     let cancelled = false;
     (mysqlClient.getStaffSelf() as Promise<unknown>).then(record => {
       if (cancelled || !record) return;
@@ -51,7 +65,7 @@ export function useSignedInStaff(
     }).catch(() => { /* not a staff member */ })
       .finally(() => { if (!cancelled) setStaffSelfLoading(false); });
     return () => { cancelled = true; };
-  }, [isAdmin, email]);
+  }, [isAdmin, email, rereadTick]);
 
   // Trimmed and lower-cased on both sides: an address stored with a trailing
   // space would otherwise miss the list and fall through to the self record,
