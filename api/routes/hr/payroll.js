@@ -80,7 +80,8 @@ router.get('/api/admin/hr/payroll', requireAuth, requireAdminOrStaff, requirePer
       LEFT JOIN staff s2 ON s2.id=pr.approved_by AND s2.tenant_id=pr.tenant_id
       WHERE pr.tenant_id=?
       ORDER BY pr.year DESC, pr.month DESC
-      LIMIT 24
+      -- Ten years of months, each branch's run its own row: 24 hid a branch's runs after a year (QA 49).
+      LIMIT 240
     `, [req.tenantId]);
     res.json(runs.map(run => toNumbers(run, PAYROLL_RUN_MONEY)));
   } catch (e) { logger.error('[hr/payroll]', e.message); hrError(res, e); }

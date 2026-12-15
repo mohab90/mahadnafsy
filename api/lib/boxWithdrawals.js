@@ -148,7 +148,9 @@ async function voidWithdrawal(db, { tenantId, id, actor = null, today }) {
   // The cancellation is a movement dated today, whatever the withdrawal's own date was.
   await assertWritable(today, db, tenantId);
   if (row.journal_entry_id) {
-    const egp = await finance.toEgp(Number(row.amount), row.currency, tenantId);
+    // Reversed at the pounds its own entry booked, not today's rate: a riyal withdrawal cancelled a month later left a difference in the books (QA 49).
+    const [[booked]] = await db.query('SELECT COALESCE(SUM(debit), 0) AS egp FROM journal_entry_lines WHERE entry_id = ?', [row.journal_entry_id]);
+    const egp = Number(booked?.egp) > 0 ? round2(booked.egp) : await finance.toEgp(Number(row.amount), row.currency, tenantId);
     const reversed = await finance.postJournalEntry('box_withdrawal_void', row.id, today, `إلغاء سحب من خزنة ${row.method} — ${row.account_name}`,
       [
         { account_code: CASH.code, account_name: CASH.name, debit: egp, credit: 0 },

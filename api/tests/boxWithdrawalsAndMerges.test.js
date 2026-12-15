@@ -76,6 +76,10 @@ function world({ payments = [], chart = [] } = {}) {
         return [row ? [{ ...row, voided_at: row.voided ? 'x' : null }] : []];
       }
       if (/^UPDATE box_withdrawals SET voided_at = NOW\(\)/.test(text)) { state.withdrawals.find(item => item.id === params[2]).voided = true; return [{ affectedRows: 1 }]; }
+      if (/^SELECT COALESCE\(SUM\(debit\), 0\) AS egp FROM journal_entry_lines WHERE entry_id = \?/.test(text)) {
+        const entry = posted[Number(String(params[0]).replace('je-', '')) - 1];
+        return [[{ egp: entry ? entry.lines.reduce((sum, line) => sum + (Number(line.debit) || 0), 0) : 0 }]];
+      }
       if (/^SELECT partner, method, currency, SUM\(amount\) AS total, COUNT\(\*\) AS n FROM box_withdrawals/.test(text)) {
         const groups = new Map();
         for (const row of state.withdrawals.filter(item => !item.voided && item.kind === 'partner')) {
