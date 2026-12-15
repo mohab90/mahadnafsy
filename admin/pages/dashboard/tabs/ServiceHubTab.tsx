@@ -1,4 +1,5 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Mail, BookOpen, TrendingUp, LifeBuoy } from 'lucide-react';
 import ContactsTab from './ContactsTab';
 import FaqManagerTab from './FaqManagerTab';
@@ -29,7 +30,15 @@ const spinner = (
 // certificates and consultations moved back out to their own menu entries,
 // because each of them was reachable two ways and no longer is.
 export default function ServiceHubTab({ notify }: { notify: NotifyFn }) {
-  const [subTab, setSubTab] = useState<SubTab>('contacts');
+  // The part open is in the address (?sub=), as the online clients' tabs are (QA 67): a refresh or a shared link opened on «رسائل التواصل» whatever was open.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const asked = searchParams.get('sub');
+  const subTab: SubTab = SUBTABS.some(({ key }) => key === asked) ? asked as SubTab : 'contacts';
+  const setSubTab = (value: SubTab) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('sub', value);
+    setSearchParams(next, { replace: true });
+  };
 
   return (
     <div className="space-y-5" dir="rtl">
