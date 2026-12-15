@@ -635,7 +635,6 @@ const Enrollment: React.FC = () => {
                   >
                     <option value="">— اختر الفرع —</option>
                     {CUSTOMER_BRANCH_CHOICES.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
-                    <option value="other">أخرى</option>
                   </select>
                 </div>
 

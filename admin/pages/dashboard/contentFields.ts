@@ -79,7 +79,6 @@ export const homeOfferFields: ContentField[] = [
   { key: 'home.offer.formBranchOnline', label: 'اختيار أونلاين مصر', multiline: false, section: 'offerForm' },
   { key: 'home.offer.formBranchSaudi', label: 'اختيار أونلاين سعودي', multiline: false, section: 'offerForm' },
   { key: 'home.offer.formBranchAbroad', label: 'اختيار أونلاين دولي', multiline: false, section: 'offerForm' },
-  { key: 'home.offer.formBranchOther', label: 'اختيار «أخرى»', multiline: false, section: 'offerForm' },
   { key: 'home.offer.registerButton', label: 'زرار الحجز', multiline: false, section: 'offerForm' },
   { key: 'home.offer.registerNote', label: 'الملاحظة تحت الزرار', multiline: true, section: 'offerForm' },
   // ── Why the institute + the tour video ──

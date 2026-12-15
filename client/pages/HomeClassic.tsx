@@ -417,7 +417,6 @@ const HomeClassic: React.FC = () => {
                                               <option value="online-egypt">{content['home.offer.formBranchOnline'] || 'أونلاين محلي (مصر)'}</option>
                                               <option value="online-saudi">{content['home.offer.formBranchSaudi'] || 'أونلاين سعودي'}</option>
                                               <option value="online-abroad">{content['home.offer.formBranchAbroad'] || 'أونلاين دولي'}</option>
-                                              <option value="other">{content['home.offer.formBranchOther'] || 'أخرى'}</option>
                                             </>);
                                       })()}
                                   </select>

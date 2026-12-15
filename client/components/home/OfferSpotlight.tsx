@@ -149,7 +149,6 @@ const OfferSpotlight: React.FC<{
                           <option value="online-egypt">أونلاين محلي (مصر)</option>
                           <option value="online-saudi">أونلاين سعودي</option>
                           <option value="online-abroad">أونلاين دولي</option>
-                          <option value="other">أخرى</option>
                         </>)}
                   </select>
                 </label>

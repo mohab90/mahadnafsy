@@ -75,7 +75,6 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
                 {branchOptions.length > 0
                   ? branchOptions.map(b => <option key={b.id} value={b.id}>{b.label}</option>)
                   : CUSTOMER_BRANCH_CHOICES.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
-                <option value="other">أخرى</option>
             </select>
             {leadNotice && <div role="status" className="rounded-xl bg-paper px-3 py-2.5 text-sm font-bold text-muted-strong ring-1 ring-line">{leadNotice}</div>}
 
