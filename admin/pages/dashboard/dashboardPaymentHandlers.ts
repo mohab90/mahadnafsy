@@ -123,13 +123,6 @@ export async function handleSubPaymentFn(draft: PaymentDraft, deps: HandleSubPay
         ...(subPayDraft.bookingType === 'new_booking' ? bookingTierFields({ ...draft, useDiscount: item.useDiscount, tierDiscountPct: item.tierDiscountPct, customPriceOn: draft.customPriceOn && item.courseId === draft.courseId, customExpected: item.customExpected }) : {}),
       } as PaymentHistoryEntry;
       newEntries.push(entry);
-      if (isBundleItem && bObj) {
-        const bundleCourseIds = bObj.courses.map((c: { id: string }) => c.id);
-        const newIds = [...new Set([...(updated.enrolledCourseIds || []), ...bundleCourseIds])];
-        updated = { ...updated, enrolledCourseIds: newIds };
-      } else if (item.courseId && !(updated.enrolledCourseIds || []).includes(item.courseId)) {
-        updated = { ...updated, enrolledCourseIds: [...(updated.enrolledCourseIds || []), item.courseId] };
-      }
     }
     updated = { ...updated, paymentHistory: [...(updated.paymentHistory || []), ...newEntries] };
   } else {
@@ -226,53 +219,10 @@ export async function handleSubPaymentFn(draft: PaymentDraft, deps: HandleSubPay
         } as PaymentHistoryEntry;
       });
       updated = { ...updated, paymentHistory: [...(updated.paymentHistory || []), ...addedEntries] };
-      // A course booked new inside the instalment is the client's from now on.
-      for (const item of added.filter(row => row.newBooking)) {
-        const bundleRow = item.courseId.startsWith('bundle:') ? bundles.find(row => row.id === item.courseId.slice(7)) : null;
-        const ids = bundleRow ? bundleRow.courses.map((c: { id: string }) => c.id) : [item.courseId];
-        updated = { ...updated, enrolledCourseIds: [...new Set([...(updated.enrolledCourseIds || []), ...ids])] };
-      }
     }
 
-    if (subPayDraft.paymentType === 'course') {
-      if (isBundleSelection && bundle) {
-        const bundleCourseIds = bundle.courses.map((c: { id: string }) => c.id);
-        const newIds = [...new Set([...(updated.enrolledCourseIds || []), ...bundleCourseIds])];
-        updated = { ...updated, enrolledCourseIds: newIds };
-      } else if (!isBundleSelection && subPayDraft.courseId && !(updated.enrolledCourseIds || []).includes(subPayDraft.courseId)) {
-        updated = { ...updated, enrolledCourseIds: [...(updated.enrolledCourseIds || []), subPayDraft.courseId] };
-      }
-    }
-
-    if (subPayDraft.paymentType === 'certificate' && subPayDraft.certReqId) {
-      updated = {
-        ...updated,
-        extraCertificateRequests: (updated.extraCertificateRequests || []).map(req =>
-          req.id === subPayDraft.certReqId
-            ? { ...req, paidAmount: (req.paidAmount || 0) + Number(subPayDraft.amount) }
-            : req
-        ),
-      };
-    }
-
-    if (subPayDraft.paymentType === 'certificate' && subPayDraft.bookingType === 'new_booking' && subPayDraft.certType) {
-      const newCertReq: ExtraCertificateRequest = {
-        id: `certreq-${Date.now()}`,
-        type: subPayDraft.certType as ExtraCertificateType,
-        courseId: subPayDraft.courseId || undefined,
-        status: 'priced',
-        // The certificate's price, not this payment (api/lib/certificatePayments.js).
-        price: Number(subPayDraft.customExpected) || Number(subPayDraft.amount),
-        paidAmount: Number(subPayDraft.amount),
-        currency: subPayDraft.currency,
-        requestedAt: subPayDraft.date,
-        note: [noteParts.join(' | '), txnNote].filter(Boolean).join(' | ') || undefined,
-      };
-      updated = {
-        ...updated,
-        extraCertificateRequests: [...(updated.extraCertificateRequests || []), newCertReq],
-      };
-    }
+    // The enrolment, the bundle's courses and the certificate request are the server's to write from the saved payment
+    // (QA 82): this function also kept its own copy of them, which nothing read.
   }
 
   const subExtraEntries: PaymentHistoryEntry[] = (subPayDraft.extraItems || [])
