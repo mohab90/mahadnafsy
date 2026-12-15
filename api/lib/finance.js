@@ -417,11 +417,15 @@ async function postExpenseJournal(expense, sign, actor, db = pool, tenantId = ex
       : parseFloat(((Number(expense.amount) || 0) * appliedRate).toFixed(2));
     if (!amt) return null;
     // A reversal takes back from the account the expense was posted to, whatever the category reads as today: one posted to 5900 before the 9 Dec
-    // classification comes back out of 5900, not out of 5300.
+    // classification comes back out of 5900, not out of 5300. "Where it is now" is the account its own entries leave a balance in, not the newest
+    // entry: created_at is kept to the second, so a reclassification and the original posting in the same second used to tie, and the delete then
+    // came out of the account the expense had already left (15 Dec 2026, found by the full test run).
     const [postedRows] = sign < 0 ? await db.query(
-      `SELECT l.account_code, l.account_name FROM journal_entries e JOIN journal_entry_lines l ON l.entry_id = e.id
-        WHERE e.tenant_id = ? AND e.ref_type IN ('expense', 'expense_reclass') AND e.ref_id = ? AND l.debit > 0 AND l.account_code <> '1100'
-        ORDER BY e.created_at DESC LIMIT 1`, [tenantId, expense.id]) : [[]];
+      `SELECT l.account_code, MAX(l.account_name) AS account_name, SUM(l.debit - l.credit) AS net, MAX(e.created_at) AS last_at
+         FROM journal_entries e JOIN journal_entry_lines l ON l.entry_id = e.id
+        WHERE e.tenant_id = ? AND e.ref_type IN ('expense', 'expense_reversal', 'expense_reclass') AND e.ref_id = ? AND l.account_code <> '1100'
+        GROUP BY l.account_code
+        ORDER BY (SUM(l.debit - l.credit) > 0) DESC, SUM(l.debit - l.credit) DESC, last_at DESC LIMIT 1`, [tenantId, expense.id]) : [[]];
     const posted = Array.isArray(postedRows) ? postedRows[0] : null;
     const [accCode, accName] = posted
       ? [posted.account_code, posted.account_name]
