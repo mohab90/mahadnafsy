@@ -740,7 +740,7 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
           tenantId, actor: req.staffRecord?.name || req.user?.email || 'system', today: dateOnlyInTimeZone(),
           input: {
             kind: 'expense', accountCode: SALARY_ACCOUNT.code, method: boxName, currency: boxCurrency, amount: netTotal,
-            note: `مرتبات شهر ${prevRun.month}/${prevRun.year}`, force: req.body?.force === true, idempotencyKey: `payroll-paid-${runId}`,
+            note: `مرتبات شهر ${prevRun.month}/${prevRun.year}`, force: req.body?.force === true, forceReason: req.body?.forceReason, idempotencyKey: `payroll-paid-${runId}`,
           },
         });
       }

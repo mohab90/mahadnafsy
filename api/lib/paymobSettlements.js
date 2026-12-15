@@ -261,7 +261,7 @@ async function recordSettlements(tenantId, settlements, { actor = 'Paymob', toda
       const done = await withdraw(conn, {
         tenantId, actor, today,
         input: {
-          method: PAYMOB, currency: item.currency, amount: item.amount, kind: 'transfer', toMethod: bank, date: item.date, force: true, idempotencyKey: keyOfSettlement(item.id),
+          method: PAYMOB, currency: item.currency, amount: item.amount, kind: 'transfer', toMethod: bank, date: item.date, force: true, forceReason: 'تسوية بتقرير Paymob نفسه', idempotencyKey: keyOfSettlement(item.id),
           note: `تسوية Paymob ${/^\d{4}-\d{2}-\d{2}-/.test(item.id) ? '' : `#${item.id}`}`.trim(),
         },
       });
@@ -272,7 +272,7 @@ async function recordSettlements(tenantId, settlements, { actor = 'Paymob', toda
         const fee = await withdraw(conn, {
           tenantId, actor, today,
           input: {
-            method: PAYMOB, currency: item.currency, amount: round2(item.fee), kind: 'expense', accountCode: await ensureFeeAccount(conn, tenantId), date: item.date, force: true,
+            method: PAYMOB, currency: item.currency, amount: round2(item.fee), kind: 'expense', accountCode: await ensureFeeAccount(conn, tenantId), date: item.date, force: true, forceReason: 'عمولة بتقرير Paymob نفسه',
             idempotencyKey: keyOfSettlement(item.id, FEE_PREFIX), note: `عمولة Paymob على التسوية ${/^\d{4}-\d{2}-\d{2}-/.test(item.id) ? '' : `#${item.id}`}`.trim(),
           },
         });
