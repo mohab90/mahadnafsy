@@ -28,6 +28,7 @@ const { acquireBoxLock, releaseBoxLock, BOXES_BUSY } = require('../../lib/boxLoc
 const { assertBoxCovers } = require('../../lib/boxBalances');
 const { administrationOr, requireAdministration } = require('../../lib/administration');
 const { PAYMOB_GATEWAY_ACTOR } = require('../../lib/paymobReview');
+const { takeBackPointsForRefund } = require('../../lib/loyalty');
 
 const router = Router();
 
@@ -306,6 +307,7 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
     const repId = booked?.staff_id || rr.assigned_sales_id || null;
 
     if (normalizedStatus === 'APPROVED' && rr.payment_id) {
+      const [[refundedPayment]] = await conn.query('SELECT amount FROM payments WHERE id=? AND tenant_id=? LIMIT 1', [rr.payment_id, tenantId]);
       const reversed = await applyRefundReversal({
         paymentId: rr.payment_id,
         subscriberId: rr.subscriber_id,
@@ -324,6 +326,8 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
       // No payment to reverse (it was voided or deleted after the request was made): approving would mark the request granted with
       // nothing in the books, and the payout screen would then confirm cash that no entry accounts for.
       if (!reversed) throw Object.assign(new Error('الدفعة اللي الاسترداد عليها اتمسحت أو مش موجودة — اقفل الطلب بالرفض أو بالمعالجة'), { status: 409 });
+      // The points the payment earned go back in the share refunded (QA 34).
+      await takeBackPointsForRefund(conn, { tenantId, subscriberId: rr.subscriber_id, paymentId: rr.payment_id, refundId: req.params.id, paymentAmount: refundedPayment?.amount });
     } else if (normalizedStatus === 'APPROVED') {
       await applyUnlinkedRefund({
         subscriberId: rr.subscriber_id, item: rr.course_item, refundAmount: refundedAmount,
