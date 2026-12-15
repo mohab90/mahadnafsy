@@ -390,9 +390,10 @@ router.post('/api/admin/finance/refunds/:id/escalate', requireAuth, requireAdmin
       [req.staffRecord?.id || null, `رفع للإدارة العليا: ${note || 'بدون ملاحظة'}`, req.params.id, req.tenantId]
     );
     if (!result.affectedRows) return res.status(404).json({ error: 'الطلب غير موجود' });
-    createNotification('refund', '⚠️ طلب استرداد مرفوع للإدارة',
+    // Awaited, so management's bell holds it when the answer says it was raised (createNotification never throws).
+    await createNotification('refund', '⚠️ طلب استرداد مرفوع للإدارة',
       note || 'طلب استرداد يحتاج قرار الإدارة العليا',
-      { refundId: req.params.id }, req.tenantId, null).catch(() => {});
+      { refundId: req.params.id }, req.tenantId, null);
     res.json({ ok: true, message: 'تم رفع الطلب للإدارة العليا' });
   } catch (e) { logger.error('[finance/refunds escalate]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
