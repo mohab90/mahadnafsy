@@ -1,4 +1,5 @@
 'use strict';
+const { requestToken } = require('../lib/requestToken');
 /**
  * Tenant-context resolver (multi-tenancy — SaaS routing, weakness #5).
  *
@@ -96,13 +97,7 @@ function extractCandidate(req) {
 // signed token here so the tenant claim is available without granting access.
 // Authorization remains the responsibility of requireAuth/optionalAuth.
 function extractSignedTenant(req) {
-  let token = null;
-  const cookieMatch = String(req.headers.cookie || '').match(/(?:^|;\s*)authToken=([^;]+)/);
-  if (cookieMatch) token = decodeURIComponent(cookieMatch[1]);
-  if (!token) {
-    const header = String(req.headers.authorization || '');
-    if (header.startsWith('Bearer ')) token = header.slice(7);
-  }
+  const token = requestToken(req);
   if (!token) return null;
   const jwtSecret = resolveSecret('JWT_SECRET');
   if (!jwtSecret) return null;

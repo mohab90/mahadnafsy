@@ -1,4 +1,5 @@
 'use strict';
+const { requestToken } = require('../lib/requestToken');
 const logger = require('../lib/logger');
 // ── Auth Middleware ───────────────────────────────────────────────────────────
 const jwt  = require('jsonwebtoken');
@@ -209,11 +210,7 @@ async function findActiveStaff(req, email) {
  * mere presence of an authToken cookie used to be enough for the larger limit.
  */
 function hasSignedToken(req) {
-  const cookieMatch = (req.headers.cookie || '').match(/(?:^|;\s*)authToken=([^;]+)/);
-  const header = req.headers.authorization || '';
-  let token = null;
-  try { token = cookieMatch ? decodeURIComponent(cookieMatch[1]) : null; } catch { token = null; }
-  if (!token && header.startsWith('Bearer ')) token = header.slice(7);
+  const token = requestToken(req);
   if (!token) return false;
   try {
     const payload = verifyOnce(req, token, JWT_SECRET);
@@ -225,14 +222,7 @@ function hasSignedToken(req) {
 
 // Optional auth — populates req.user if a valid token is present, but never rejects
 async function optionalAuth(req, res, next) {
-  let token = null;
-  const cookieHeader = req.headers.cookie || '';
-  const cookieMatch = cookieHeader.match(/(?:^|;\s*)authToken=([^;]+)/);
-  if (cookieMatch) token = decodeURIComponent(cookieMatch[1]);
-  if (!token) {
-    const header = req.headers.authorization || '';
-    token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  }
+  const token = requestToken(req);
   if (token) {
     try {
       const payload = verifyOnce(req, token, JWT_SECRET);
@@ -288,8 +278,9 @@ async function applyPreviewUnchecked(req, res) {
   const method = String(req.method || 'GET').toUpperCase();
   if (path.startsWith('/api/auth/') && method !== 'GET') return true;
   // The owner, or an account whose job is ADMIN (the button is theirs, so the reads behind it are too).
+  const previewerIsOwner = isInstituteOwner({ email: req.user.email, uid: req.user.uid, tenantId: req.user.tenant_id });
   const previewer = mayPreviewAccounts({
-    isOwner: isInstituteOwner({ email: req.user.email, uid: req.user.uid, tenantId: req.user.tenant_id }),
+    isOwner: previewerIsOwner,
     role: (await findActiveStaff(req, req.user.email).catch(() => null))?.role,
   });
   if (!previewer) {
@@ -305,6 +296,11 @@ async function applyPreviewUnchecked(req, res) {
     res.status(404).json({ error: 'الموظف ده مالوش حساب دخول يتعاين', code: 'PREVIEW_NO_LOGIN' });
     return false;
   }
+  // The owner's own account is read only by the owner: an administrator could open it in preview (QA 20).
+  if (!previewerIsOwner && isInstituteOwner({ email: target.staff.email, uid: target.loginId, tenantId: req.user.tenant_id })) {
+    res.status(403).json({ error: 'حساب المالك ميتعاينش', code: 'PREVIEW_OWNER_ACCOUNT' });
+    return false;
+  }
   req.previewBy = { uid: req.user.uid, email: req.user.email };
   req.isPreview = true;
   req.user = { ...req.user, uid: target.loginId, email: target.staff.email, name: target.staff.name, is_staff: true };
@@ -313,14 +309,7 @@ async function applyPreviewUnchecked(req, res) {
 
 async function requireAuth(req, res, next) {
   if (req.user?.uid && req.user?.tenant_id === req.tenantId) return next();
-  let token = null;
-  const cookieHeader = req.headers.cookie || '';
-  const cookieMatch = cookieHeader.match(/(?:^|;\s*)authToken=([^;]+)/);
-  if (cookieMatch) token = decodeURIComponent(cookieMatch[1]);
-  if (!token) {
-    const header = req.headers.authorization || '';
-    token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  }
+  const token = requestToken(req);
   if (!token) return res.status(401).json({ error: 'Unauthorized' });
   try {
     const payload = verifyOnce(req, token, JWT_SECRET);

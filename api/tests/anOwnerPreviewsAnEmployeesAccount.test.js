@@ -14,7 +14,9 @@ const dbFile = require.resolve('../lib/db');
 const rows = { staff: { id: 'st-1', name: 'منى', email: 'Mona@Example.test' }, login: { id: 'user-mona' } };
 require.cache[dbFile] = {
   id: dbFile, filename: dbFile, loaded: true,
-  exports: { pool: { async query(sql) {
+  exports: { pool: { async query(sql, params = []) {
+    const byEmail = rows.byEmail && params.map(p => String(p).toLowerCase()).find(p => rows.byEmail[p]);
+    if (/FROM staff/.test(sql) && byEmail) return [[rows.byEmail[byEmail]]];
     if (/FROM staff/.test(sql)) return [[rows.staff ? rows.staff : undefined]];
     if (/FROM users/.test(sql)) return [[rows.login ? rows.login : undefined]];
     return [[]];
@@ -22,8 +24,8 @@ require.cache[dbFile] = {
 };
 const { applyPreview } = require('../middleware/auth');
 
-const call = async ({ email = 'owner@example.test', method = 'GET', url = '/api/admin/leads', preview = 'st-1' } = {}) => {
-  const req = { headers: preview ? { 'x-preview-staff': preview } : {}, method, originalUrl: url, user: { uid: 'owner-uid', email, tenant_id: 'tenant-default' } };
+const call = async ({ email = 'owner@example.test', method = 'GET', url = '/api/admin/leads', preview = 'st-1', uid = 'owner-uid' } = {}) => {
+  const req = { headers: preview ? { 'x-preview-staff': preview } : {}, method, originalUrl: url, user: { uid, email, tenant_id: 'tenant-default' } };
   const res = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
   const proceed = await applyPreview(req, res);
   return { proceed, req, res };
@@ -93,4 +95,15 @@ test('the tab sends the header on /api calls only, and the server lets the heade
   
   
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'lib', 'httpApp.js'), 'utf8'), /'X-Preview-Staff'\]/);
+});
+
+test('an administrator cannot preview the owner\'s own account (QA 20)', async () => {
+  const before = rows.staff;
+  rows.staff = { id: 'st-owner', name: 'المالك', email: 'owner@example.test', role: 'ADMIN' };
+  rows.login = { id: 'user-owner' };
+  rows.byEmail = { 'second-admin@example.test': { id: 'st-w', name: 'وليد', email: 'second-admin@example.test', role: 'ADMIN', user_id: 'second-admin-uid' } };
+  const refused = await call({ email: 'second-admin@example.test', preview: 'st-owner', uid: 'second-admin-uid' });
+  assert.equal(refused.proceed, false);
+  assert.equal(refused.res.body.code, 'PREVIEW_OWNER_ACCOUNT');
+  rows.staff = before; rows.byEmail = null;
 });

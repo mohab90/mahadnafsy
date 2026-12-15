@@ -37,7 +37,10 @@ const io = new Server(server, { cors: { origin: ORIGINS, methods: ['GET', 'POST'
 
 function tokenOf(handshake) {
   const cookie = String(handshake.headers?.cookie || '').match(/(?:^|;\s*)authToken=([^;]+)/);
-  if (cookie) return decodeURIComponent(cookie[1]);
+  if (cookie) {
+    // A broken %-sequence is no token, not a crash of the handshake (QA 20).
+    try { return decodeURIComponent(cookie[1]); } catch { /* fall through to the handshake's own token */ }
+  }
   return handshake.auth?.token || null;
 }
 

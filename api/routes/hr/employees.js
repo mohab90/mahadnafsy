@@ -216,7 +216,7 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
     await conn.beginTransaction();
     transactionStarted = true;
     const [[current]] = await conn.query(
-      `SELECT id,name,email,role,is_active FROM staff
+      `SELECT id,name,email,role,is_active,bank_name,national_id,phone FROM staff
         WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`,
       [id, req.tenantId]
     );
@@ -252,6 +252,14 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
     const updates = {};
     for (const k of allowed) { if (req.body[k] !== undefined) updates[k] = req.body[k] ?? null; }
     // Who may change the role and the sign-in email of an administrator, or their own role (12 Dec 2026 QA, item 12): lib/privilegedAccountGuard.js.
+    // An administrator's bank, national id and phone are the owner's to change: HR could rewrite where an
+    // administrator's pay goes (QA 20). Same guard as the role and the sign-in email.
+    const sensitiveChanges = ['bank_name', 'national_id', 'phone'].some(key => updates[key] !== undefined && String(updates[key] ?? '') !== String(current[key] ?? ''));
+    const sensitiveRefusal = sensitiveChanges ? privilegedAccountRefusal(req, current) : null;
+    if (sensitiveRefusal) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(sensitiveRefusal.status).json(sensitiveRefusal.body);
+    }
     const emailChanges = updates.email !== undefined && String(updates.email || '').trim().toLowerCase() !== String(current.email || '').trim().toLowerCase();
     const accessRefusal = roleChangeRefusal(req, { targetStaffId: id, fromRole: current.role, toRole: updates.role })
       || ((emailChanges || (updates.role !== undefined && String(updates.role || '').toLowerCase() !== String(current.role || '').toLowerCase())) ? privilegedAccountRefusal(req, current) : null);
