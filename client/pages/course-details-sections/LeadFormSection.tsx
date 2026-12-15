@@ -12,7 +12,7 @@ interface LeadFormSectionProps {
   leadBranch: string;
   setLeadBranch: (v: string) => void;
   leadNotice: string;
-  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void | Promise<void>;
   /** The path page's own wording (bundleDetails.form.*); the course page's keys otherwise. */
   title?: string;
   subtitle?: string;
@@ -33,6 +33,14 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
   subtitle,
   submitLabel,
 }) => {
+  // One send at a time (QA 66): a second press while the first was on its way filed the lead twice and told the ad networks twice.
+  const [sending, setSending] = React.useState(false);
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (sending) return;
+    setSending(true);
+    try { await onSubmit(event); } finally { setSending(false); }
+  };
   let branchOptions: { id: string; label: string; internal_only?: boolean }[] = [];
   try { branchOptions = JSON.parse(content['institute.branches'] || '[]'); } catch {}
   branchOptions = branchOptions.filter(b => !b.internal_only);
@@ -56,7 +64,7 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
               <MessageCircle size={17} /> أو كلّمنا على واتساب دلوقتي
             </a>
         </div>
-        <form className="relative w-full space-y-3 rounded-[24px] bg-white p-4 text-ink shadow-2xl sm:p-6" onSubmit={onSubmit}>
+        <form className="relative w-full space-y-3 rounded-[24px] bg-white p-4 text-ink shadow-2xl sm:p-6" onSubmit={event => void submit(event)}>
             <p className="text-center text-lg font-black text-ink">سجّل بياناتك</p>
             <div className="grid grid-cols-1 gap-3">
                 <input type="text" value={leadName} onChange={(e) => setLeadName(e.target.value)} placeholder={content['courseDetails.lead.namePlaceholder'] || 'الاسم الكامل'} autoComplete="name" className={field} />
@@ -71,7 +79,7 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
             </select>
             {leadNotice && <div role="status" className="rounded-xl bg-paper px-3 py-2.5 text-sm font-bold text-muted-strong ring-1 ring-line">{leadNotice}</div>}
 
-            <button type="submit" className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-primary-700 text-lg font-black text-white shadow-[0_16px_30px_-12px_rgba(159,18,57,.8)] transition hover:bg-primary-800">
+            <button type="submit" disabled={sending} className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-primary-700 text-lg font-black text-white shadow-[0_16px_30px_-12px_rgba(159,18,57,.8)] transition hover:bg-primary-800 disabled:opacity-60">
                  <Send size={18} />
                  {submitLabel || content['courseDetails.lead.submit'] || 'كلّموني'}
             </button>
