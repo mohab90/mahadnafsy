@@ -1307,7 +1307,7 @@ router.patch('/api/admin/certificate-requests/:id',
       setImmediate(async () => {
         try {
           const [[row]] = await pool.query(
-            `SELECT s.name, s.email, s.phone, ${ITEM_NAME_SQL} AS course_title
+            `SELECT s.name, s.email, s.phone, s.firebase_uid, ${ITEM_NAME_SQL} AS course_title
              FROM certificate_requests cr
              LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id=cr.tenant_id
              ${ITEM_JOINS}
@@ -1318,12 +1318,13 @@ router.patch('/api/admin/certificate-requests/:id',
               { name: row.name, email: row.email, phone: row.phone, courseTitle: row.course_title, tenantId: req.tenantId },
               { dedupeKey: `cert_ready:${req.params.id}` }
             );
-            if (row.email) {
+            // To the client's own sign-in, never to a room named by an email (QA 56).
+            if (row.firebase_uid) {
               publishRealtimeEvent('client:certificate-updated', {
                 status: normalizedStatus,
                 courseTitle: row.course_title,
                 message: 'تم تحديث حالة الشهادة الخاصة بك.',
-              }, { room: `user:${String(row.email).toLowerCase().trim()}` }).catch(() => {});
+              }, { room: `user:${row.firebase_uid}` }).catch(() => {});
             }
           }
         } catch (e) { logger.warn('[lifecycle] certificate_ready failed:', e.message); }

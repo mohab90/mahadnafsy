@@ -755,7 +755,8 @@ router.get('/api/lectures', publicLimiter, async (req, res) => {
                                    ORDER BY COALESCE(ch.sort_order, 999999), cl.sort_order, cl.id) - 1 AS position_in_course
          FROM course_lectures cl JOIN courses c ON c.id=cl.course_id
          LEFT JOIN course_chapters ch ON ch.id = cl.chapter_id AND ch.course_id = cl.course_id
-         WHERE cl.is_published=1 AND c.tenant_id=?
+         -- Only the lectures of a course the site shows (QA 56): a draft course's lecture list was public here.
+         WHERE cl.is_published=1 AND c.is_published=1 AND c.tenant_id=?
          ORDER BY cl.course_id, COALESCE(ch.sort_order, 999999), cl.sort_order, cl.id LIMIT ? OFFSET ?`,
         [req.tenantId, limit, offset]
       );
@@ -775,7 +776,7 @@ router.get('/api/chapters', publicLimiter, async (req, res) => {
       const [rows] = await pool.query(
         `SELECT ch.id, ch.course_id, ch.title, ch.sort_order
          FROM course_chapters ch JOIN courses c ON c.id=ch.course_id
-         WHERE c.tenant_id=? ORDER BY ch.course_id, ch.sort_order ASC LIMIT ?`, [req.tenantId, limit]);
+         WHERE c.is_published=1 AND c.tenant_id=? ORDER BY ch.course_id, ch.sort_order ASC LIMIT ?`, [req.tenantId, limit]);
       return rows.map(mapChapter);
     });
     res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=60');

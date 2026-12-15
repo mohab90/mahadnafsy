@@ -644,7 +644,7 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
 
     // Send WhatsApp notification to subscriber (best-effort, after commit)
     try {
-      const [[sub]] = await pool.query('SELECT name, phone, email FROM subscribers WHERE id = ? AND tenant_id=?', [proof.subscriber_id, tenantId]);
+      const [[sub]] = await pool.query('SELECT name, phone, email, firebase_uid FROM subscribers WHERE id = ? AND tenant_id=?', [proof.subscriber_id, tenantId]);
       // Lifecycle: email receipt on approval (whatsapp handled just below to avoid dup).
       if (action === 'approve' && sub?.email) {
         queuePaymentReceipt(req.tenantId, `proof-${proof.id}`);
@@ -665,13 +665,14 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
         if (recipient && action === 'approve') await require('../lib/paymentConfirmedWhatsApp').confirmPaymentByWhatsApp(req.tenantId, `proof-${proof.id}`, plain);
         else if (recipient) await plain();
       }
-      if (sub?.email) {
+      // To the client's own sign-in, never to a room named by an email: anyone could sign up with that email unconfirmed (QA 56).
+      if (sub?.firebase_uid) {
         publishRealtimeEvent('client:payment-updated', {
           status: newStatus,
           amount: proof.amount,
           currency: proof.currency || 'EGP',
           message: action === 'approve' ? 'تم اعتماد إيصال الدفع وتحديث حسابك.' : 'تم رفض إيصال الدفع. برجاء مراجعة الملاحظة.',
-        }, { room: `user:${String(sub.email).toLowerCase().trim()}` }).catch(() => {});
+        }, { room: `user:${sub.firebase_uid}` }).catch(() => {});
       }
     } catch (notifyErr) {
       logger.warn('[payment-proof] WhatsApp notify failed:', notifyErr.message);

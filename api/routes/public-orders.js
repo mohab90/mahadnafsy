@@ -243,7 +243,7 @@ router.post('/api/payments/paymob-init', paymobLimiter, scalarFields('orderId', 
     logger.warn('[paymob-init]', e.message);
     if (['CERTIFICATE_AMOUNT_CHANGED', 'DOKKI_POUNDS_ONLY', 'PLAN_CLOSED'].includes(e.code)) return res.status(e.statusCode).json({ error: e.message, code: e.code });
     if (isDatabaseUnavailableError(e)) return gatewayUnavailable(res, 'payment_config_unavailable');
-    res.status(502).json({ ok: false, error: 'تعذر بدء الدفع الإلكتروني حاليا.', detail: e.message });
+    res.status(502).json({ ok: false, error: 'تعذر بدء الدفع الإلكتروني حاليا.' });
   }
 });
 

@@ -1031,7 +1031,7 @@ const ENQUIRY_DEPARTMENTS = Object.freeze({
 });
 
 // A visitor who is not signed in still needs to read the answer: the token (lib/enquiryToken.js) is his proof, and grants nothing beyond that one ticket.
-const { signEnquiry, readEnquiryToken } = require('../lib/enquiryToken');
+const { signEnquiry, readEnquiryToken, ENQUIRY_LINK_ALIVE_SQL } = require('../lib/enquiryToken');
 
 // GET /api/public/enquiry/:token — the conversation, for the visitor who opened it.
 router.get('/api/public/enquiry/:token', publicLimiter, async (req, res) => {
@@ -1039,10 +1039,10 @@ router.get('/api/public/enquiry/:token', publicLimiter, async (req, res) => {
     const ticketId = readEnquiryToken(req.params.token);
     if (!ticketId) return res.status(404).json({ error: 'الرابط غير صالح' });
     const [[ticket]] = await pool.query(
-      `SELECT id, subject, status, created_at FROM support_tickets
-        WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1`,
+      `SELECT t.id, t.subject, t.status, t.created_at FROM support_tickets t
+        WHERE t.id=? AND t.tenant_id=? AND ${ENQUIRY_LINK_ALIVE_SQL} AND t.deleted_at IS NULL LIMIT 1`,
       [ticketId, req.tenantId]);
-    if (!ticket) return res.status(404).json({ error: 'الاستفسار غير موجود' });
+    if (!ticket) return res.status(404).json({ error: 'الرابط ده انتهى. ابعت استفسار جديد وهنرد عليك.' });
     const [replies] = await pool.query(
       `SELECT author_type, author_name, body, created_at FROM ticket_replies
         WHERE ticket_id=? AND tenant_id=? AND is_internal=0 ORDER BY created_at ASC LIMIT 100`,
@@ -1074,10 +1074,10 @@ router.post('/api/public/enquiry/:token/reply', publicLimiter, scalarFields('bod
 
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[ticket]] = await conn.query(
-      `SELECT id, status, subject, assigned_to FROM support_tickets
-        WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`,
+      `SELECT t.id, t.status, t.subject, t.assigned_to FROM support_tickets t
+        WHERE t.id=? AND t.tenant_id=? AND ${ENQUIRY_LINK_ALIVE_SQL} AND t.deleted_at IS NULL LIMIT 1 FOR UPDATE`,
       [ticketId, req.tenantId]);
-    if (!ticket) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'الاستفسار غير موجود' }); }
+    if (!ticket) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'الرابط ده انتهى. ابعت استفسار جديد وهنرد عليك.' }); }
 
     // author_type is an enum of ('STAFF','CLIENT') — anything else is truncated
     // by MySQL and the insert fails.
