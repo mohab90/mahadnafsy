@@ -2,6 +2,8 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
+import { useToast } from '../../../shared/ui/Toast';
+import { arabicReason } from '../../lib/apiErrorText';
 
 export type BranchRoom = { name: string; capacity: number };
 export type BranchEntry = { id: string; label: string; rooms?: BranchRoom[] };
@@ -17,6 +19,7 @@ export function BranchAddForm({ instituteBranches, setContentValue }: {
   const [expandedBranchId, setExpandedBranchId] = React.useState<string>('');
   const [newRoomName, setNewRoomName] = React.useState('');
   const [newRoomCapacity, setNewRoomCapacity] = React.useState('');
+  const toast = useToast();
 
   // Rooms live in physical_classrooms, which carries a branch_id. The ids in the
   // two places are spelt differently in places — 'daqqi' against 'branch-daqqi'
@@ -38,10 +41,14 @@ export function BranchAddForm({ instituteBranches, setContentValue }: {
   const roomsOf = (branchId: string) =>
     classrooms.filter(room => bareBranchId(room.branch_id) === bareBranchId(branchId));
 
+  // Adding or removing a room says whether it worked (QA 65: both failed without a word).
   const addRoom = async (branchId: string, name: string, capacity: number) => {
-    await mysqlAdmin.saveDokkiClassroom({
-      name, capacity: Math.max(1, capacity || 1), branch_id: branchId,
-    } as unknown as Record<string, unknown>);
+    try {
+      await mysqlAdmin.saveDokkiClassroom({
+        name, capacity: Math.max(1, capacity || 1), branch_id: branchId,
+      } as unknown as Record<string, unknown>);
+      toast.show(`اتضافت القاعة «${name}»`);
+    } catch (error) { toast.show(arabicReason(error, 'تعذّر إضافة القاعة'), 'error'); }
     await reloadClassrooms();
   };
 
@@ -49,10 +56,13 @@ export function BranchAddForm({ instituteBranches, setContentValue }: {
   // against it keeps its history.
   const removeRoom = async (room: ClassroomRow) => {
     if (!await confirmDialog(`شيل القاعة «${room.name}»؟`)) return;
-    await mysqlAdmin.saveDokkiClassroom({
-      id: room.id, name: room.name, capacity: room.capacity,
-      branch_id: room.branch_id, is_active: 0,
-    } as unknown as Record<string, unknown>);
+    try {
+      await mysqlAdmin.saveDokkiClassroom({
+        id: room.id, name: room.name, capacity: room.capacity,
+        branch_id: room.branch_id, is_active: 0,
+      } as unknown as Record<string, unknown>);
+      toast.show(`اتشالت القاعة «${room.name}»`);
+    } catch (error) { toast.show(arabicReason(error, 'تعذّر شيل القاعة'), 'error'); }
     await reloadClassrooms();
   };
   const saveBranches = (list: BranchEntry[]) => {
