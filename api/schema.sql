@@ -6015,6 +6015,7 @@ CREATE TABLE `support_tickets` (
   `id` varchar(36) NOT NULL DEFAULT (uuid()),
   `ticket_code` varchar(20) DEFAULT NULL,
   `subscriber_id` varchar(36) DEFAULT NULL,
+  `suggested_subscriber_id` varchar(36) DEFAULT NULL,
   `subscriber_email` varchar(255) DEFAULT NULL,
   `subscriber_name` varchar(255) DEFAULT NULL,
   `lead_id` varchar(36) DEFAULT NULL,

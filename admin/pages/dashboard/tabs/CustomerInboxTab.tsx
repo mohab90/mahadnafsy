@@ -229,6 +229,13 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
     const done = await run(item.id, () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/status`, resolveBody(status, reason)), resolveOk(status));
     if (done) closeDetail();
   };
+  // A website enquiry whose phone or email matches a client is not tied to the file on its own (anyone can type a number): the employee
+  // who spoke to the caller links it, or says it is someone else.
+  const linkSuggested = async (item: InboxItem, action: 'link' | 'dismiss') => {
+    if (action === 'link' && !await confirmDialog(`ربط التذكرة بملف «${item.suggestedClient || 'العميل'}»؟ اتأكد الأول إن اللي كاتب هو العميل نفسه.`)) return;
+    await run(item.id, () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/link-client`, { action }),
+      action === 'link' ? 'اتربطت بملف العميل' : 'اتشال الاقتراح');
+  };
   const reopen = (item: InboxItem) => run(item.id,
     () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/status`, { status: 'open' }), 'اتفتحت تاني');
   const [escalating, setEscalating] = useState<InboxItem | null>(null);
@@ -642,6 +649,13 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                     {!closed && <button disabled={working} onClick={() => void resolve(item, 'closed')} className="inline-flex items-center gap-1 rounded-xl bg-slate-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50"><X size={13} /> قفل</button>}
                     {closed && <button disabled={working} onClick={() => void reopen(item)} className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700 disabled:opacity-50"><RotateCcw size={13} /> فتح تاني</button>}
                     {!closed && !item.escalated && <button disabled={working} onClick={() => void escalate(item)} className="inline-flex items-center gap-1 rounded-xl border border-purple-300 bg-purple-50 px-3 py-1.5 text-xs font-bold text-purple-700 disabled:opacity-50"><ArrowUpCircle size={13} /> تصعيد للإدارة</button>}
+                    {!item.subscriberId && item.suggestedSubscriberId && (
+                      <span className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2 py-1 text-xs text-sky-800">
+                        ممكن يكون العميل: <b>{item.suggestedClient || 'عميل مسجل'}</b>
+                        <button disabled={working} onClick={() => void linkSuggested(item, 'link')} className="rounded-lg bg-sky-600 px-2 py-0.5 font-bold text-white disabled:opacity-50">ربط بالملف</button>
+                        <button disabled={working} onClick={() => void linkSuggested(item, 'dismiss')} className="rounded-lg border border-sky-300 px-2 py-0.5 font-bold disabled:opacity-50">مش هو</button>
+                      </span>
+                    )}
                     {!closed && item.subscriberId && <button disabled={working} onClick={() => setRefunding(item)} className="inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 disabled:opacity-50"><Banknote size={13} /> تحويل لاسترداد</button>}
                     <select disabled={working} value={item.assignedTo || ''} onChange={event => void assign(item, event.target.value)} className={selectCls} aria-label="تحويل لزميل">
                       <option value="">— تحويل لزميل —</option>
