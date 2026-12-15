@@ -12,7 +12,7 @@ const { uuidv4 } = require('./id');
 const { publicSiteUrl } = require('./siteUrl');
 
 const SITE = () => publicSiteUrl('CLIENT_URL');
-const secret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-consultation-rating';
+const { linkSigningSecret: secret } = require('./linkSigningSecret');
 
 const ratingToken = consultationId => createHmac('sha256', secret()).update(`consultation-rate.${consultationId}`).digest('hex').slice(0, 32);
 const ratingLink = consultationId => `${SITE()}/consultation-rating?id=${encodeURIComponent(consultationId)}&t=${ratingToken(consultationId)}`;

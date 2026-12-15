@@ -4,7 +4,7 @@
 // (routes/customer-assistant.js). Nothing is stored for it, so it needs no column.
 const { createHash } = require('crypto');
 
-const enquirySecret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-enquiry';
+const { linkSigningSecret: enquirySecret } = require('./linkSigningSecret');
 
 const signEnquiry = ticketId => {
   const sig = createHash('sha256').update(`${ticketId}.${enquirySecret()}`).digest('hex').slice(0, 32);

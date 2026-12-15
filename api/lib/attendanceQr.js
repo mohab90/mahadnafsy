@@ -4,10 +4,14 @@ const crypto = require('node:crypto');
 const { resolveSecret } = require('./secretResolver');
 
 const PREFIX = 'mhq1';
-const secret = () => resolveSecret('ATTENDANCE_QR_SECRET')
-  || resolveSecret('JWT_SECRET')
-  || process.env.JWT_SECRET
-  || 'development-attendance-qr-secret';
+// Its own secret when one is set, else the server's (the same order as before, so printed cards keep scanning). The word for a
+// developer's machine is never used in production: there a missing secret refuses, like every other signer (plan item 1.4).
+const secret = () => {
+  const own = resolveSecret('ATTENDANCE_QR_SECRET') || resolveSecret('JWT_SECRET') || process.env.JWT_SECRET;
+  if (own) return own;
+  if (process.env.NODE_ENV === 'production') throw new Error('ATTENDANCE_QR_SECRET or JWT_SECRET is required in production');
+  return 'development-attendance-qr-secret';
+};
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const sign = payload => crypto.createHmac('sha256', secret()).update(payload).digest('base64url');
 

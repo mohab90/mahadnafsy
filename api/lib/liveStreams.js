@@ -23,7 +23,7 @@ const { composeFor, firstName } = require('./autoMessages');
 const { publicSiteUrl } = require('./siteUrl');
 
 const SITE = () => publicSiteUrl('CLIENT_URL');
-const secret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-live';
+const { linkSigningSecret: secret } = require('./linkSigningSecret');
 const tryJson = (value, fallback) => { try { return JSON.parse(value || ''); } catch { return fallback; } };
 
 /** A client's own link to a live: who joined is known without an account. */
