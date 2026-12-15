@@ -259,13 +259,15 @@ async function logEvent(db, { tenantId, method, currency, kind, before, after, n
 const CASH = { code: '1100', name: 'نقدية وبنوك' };
 const RESET_ACCOUNT = { code: '3900', name: 'فروق تصفير الخزن' };
 
-async function postResetEntry(db, { tenantId, refId, label, currency, amount, note, actor }) {
+// «تعديل الرصيد» and «تعديل الرصيد العام» move a box the same way, by what the count differs from the books (QA 48: they wrote no entry, so the boxes and
+// the accounts drifted apart with every adjustment): `amount` is what leaves the box — the balance before less the balance set — under ref_type 'box_adjust'.
+async function postResetEntry(db, { tenantId, refId, label, currency, amount, note, actor, refType = 'box_reset', verb = 'تصفير' }) {
   const finance = require('./finance');
   const { dateOnlyInTimeZone } = require('./dates');
   const egp = round2(await finance.toEgp(Math.abs(round2(amount)), currency, tenantId));
   if (!egp) return null;
   const out = amount > 0;
-  return finance.postJournalEntry('box_reset', refId, dateOnlyInTimeZone(), `تصفير ${label}${note ? ` — ${String(note).trim().slice(0, 200)}` : ''}`, [
+  return finance.postJournalEntry(refType, refId, dateOnlyInTimeZone(), `${verb} ${label}${note ? ` — ${String(note).trim().slice(0, 200)}` : ''}`, [
     { account_code: RESET_ACCOUNT.code, account_name: RESET_ACCOUNT.name, debit: out ? egp : 0, credit: out ? 0 : egp },
     { account_code: CASH.code, account_name: CASH.name, debit: out ? 0 : egp, credit: out ? egp : 0 },
   ], actor || 'system', db, tenantId);
@@ -471,9 +473,11 @@ async function setBoxBalance(db, { tenantId, method, currency, amount, note = ''
   if (!Number.isFinite(Number(amount)) || Math.abs(target) > 1e11) throw fail('اكتب رصيد صحيح', 'BOX_AMOUNT');
   const balances = await currentBalances(db, { tenantId, lock: true });
   const current = balances.get(`${box}|${cur}`) || { balance: 0, opening: 0 };
+  await assertResetWritable(db, tenantId);
   await writeBox(db, { tenantId, method: box, currency: cur, opening: round2(current.opening + target - current.balance), baselineNow: false, actor });
-  await logEvent(db, { tenantId, method: box, currency: cur, kind: 'set_balance', before: current.balance, after: target, note, actor });
-  return { before: current.balance, after: target };
+  const eventId = await logEvent(db, { tenantId, method: box, currency: cur, kind: 'set_balance', before: current.balance, after: target, note, actor });
+  const journalId = await postResetEntry(db, { tenantId, refId: eventId, label: `خزنة ${box === GENERAL ? 'التسوية العامة' : box}`, currency: cur, amount: round2(current.balance - target), note, actor, refType: 'box_adjust', verb: 'تعديل رصيد' });
+  return { before: current.balance, after: target, journalId };
 }
 
 /** «تعديل الرصيد العام»: the total in a currency is set; only the general adjustment moves. */
@@ -484,9 +488,11 @@ async function setTotalBalance(db, { tenantId, currency, amount, note = '', acto
   const balances = await currentBalances(db, { tenantId, lock: true });
   const total = totalOf(balances, cur);
   const general = balances.get(`${GENERAL}|${cur}`) || { opening: 0 };
+  await assertResetWritable(db, tenantId);
   await writeBox(db, { tenantId, method: GENERAL, currency: cur, opening: round2(general.opening + target - total), baselineNow: false, actor });
-  await logEvent(db, { tenantId, method: GENERAL, currency: cur, kind: 'set_total', before: total, after: target, note, actor });
-  return { before: total, after: target };
+  const eventId = await logEvent(db, { tenantId, method: GENERAL, currency: cur, kind: 'set_total', before: total, after: target, note, actor });
+  const journalId = await postResetEntry(db, { tenantId, refId: eventId, label: `الرصيد العام (${cur})`, currency: cur, amount: round2(total - target), note, actor, refType: 'box_adjust', verb: 'تعديل' });
+  return { before: total, after: target, journalId };
 }
 
 /** «تصفير الكل»: every box in the currency, and the general adjustment, start again from 0. */

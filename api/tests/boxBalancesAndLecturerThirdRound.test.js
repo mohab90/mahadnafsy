@@ -126,7 +126,9 @@ test('«تعديل الرصيد العام»: only the general adjustment moves,
   const db = boxDb({ payments });
   const before = await boxes.currentBalances(db, { tenantId: 't1' });
   const result = await boxes.setTotalBalance(db, { tenantId: 't1', currency: 'EGP', amount: 5000, note: 'رصيد افتتاحي' });
-  assert.deepEqual(result, { before: 1000, after: 5000 });
+  assert.deepEqual({ ...result, journalId: undefined }, { before: 1000, after: 5000, journalId: undefined });
+  // QA 48: the 4,000 the count added comes into «نقدية وبنوك» against the adjustment account, so the books follow the boxes.
+  assert.deepEqual(db.state.journal.at(-1), { refType: 'box_adjust', lines: [{ code: '3900', debit: 0, credit: 4000 }, { code: '1100', debit: 4000, credit: 0 }] });
   const after = await boxes.currentBalances(db, { tenantId: 't1' });
   assert.equal(boxes.totalOf(after, 'EGP'), 5000);
   assert.equal(after.get('خزنة الدقي - كاش|EGP').balance, before.get('خزنة الدقي - كاش|EGP').balance, 'the cash box is as it was');
