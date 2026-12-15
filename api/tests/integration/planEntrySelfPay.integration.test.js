@@ -99,6 +99,16 @@ test('the client sees each instalment with what it still owes', { skip }, async 
     [['2026-10-01', 0, true], ['2026-11-01', 1000, false], ['2026-12-01', 1000, false]]);
 });
 
+test('an instalment with no date does not shift the next one: each row shows and pays its own entry (QA 31)', { skip }, async () => {
+  await pool.query(`UPDATE installment_plans SET installment_amounts='[1000,1500,500]', due_dates='["2026-10-01",null,"2026-12-01"]' WHERE id=? AND tenant_id=?`, [PLAN, TENANT]);
+  try {
+    const [plan] = (await call(mePayments, 'get', '/api/me/installments')).body.plans;
+    assert.deepEqual(plan.entries.map(e => [e.index, e.amount, e.due]), [[0, 1000, 0], [2, 500, 500]]);
+  } finally {
+    await pool.query(`UPDATE installment_plans SET installment_amounts='[1000,1000,1000]', due_dates='["2026-10-01","2026-11-01","2026-12-01"]' WHERE id=? AND tenant_id=?`, [PLAN, TENANT]);
+  }
+});
+
 test('another client cannot open an order on this plan', { skip }, async () => {
   const res = await checkout(1, { uid: 'uid-prod-b' });
   assert.equal(res.statusCode, 404);

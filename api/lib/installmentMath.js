@@ -25,6 +25,8 @@ function planEntries(plan) {
     if (!dueDates[i]) continue;
     entries.push({
       id: `${plan.id}-${i + 1}`,
+      // The entry's place in the plan's own arrays: an entry with no date is skipped above, so the place in this list is not it (QA 31).
+      index: i,
       amount: Number(amounts[i] ?? fallback) || 0,
       currency: plan.currency || 'EGP',
       dueDate: String(dueDates[i]).slice(0, 10),
