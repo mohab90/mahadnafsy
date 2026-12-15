@@ -183,33 +183,63 @@ async function refundRoom(conn, tenantId, pay, requested) {
 }
 
 
-// A commission that has already been PAID cannot be cancelled or scaled — the
-// money has left. The refund used to touch only PENDING and INCLUDED rows, so a
-// rep kept the full commission on a sale the customer then got back, with
-// nothing to say so. It is taken back as an approved deduction in the month the
-// refund happens, which the next payroll run subtracts (payroll.js reads
-// employee_bonuses type 'deduction'). `share` is the part of the payment that
-// went back: 1 for all of it.
+// A commission or an instructor's fee that has already been PAID cannot be
+// cancelled or scaled — the money has left. It is taken back as an approved
+// deduction in the month the refund happens, which the next payroll run
+// subtracts (payroll.js reads employee_bonuses type 'deduction').
+//
+// `share` is the part of what was STILL REFUNDABLE that goes back now (1 for
+// all of it). Each row is taken back from what is left of it after the earlier
+// claw-backs (QA 41): measured against the original payment, a row that was
+// scaled down by an earlier refund and paid afterwards gave back half of what
+// it should (two refunds of 50% took back 25 of a 50 commission), and a paid
+// instructor's fee was never taken back at all. Every claw-back row names the
+// row it came from (source 'CLAWBACK', calc_json), so the next refund knows
+// what is already back; the commission rows written before this carry only
+// their reason, which is matched too.
+async function clawedSoFar(conn, { tenantId, kind, row, paymentId }) {
+  const [[got]] = await conn.query(
+    `SELECT COALESCE(SUM(amount), 0) AS back FROM employee_bonuses
+      WHERE tenant_id=? AND staff_id=? AND type='deduction'
+        AND ((source='CLAWBACK' AND JSON_VALUE(calc_json, '$.kind')=? AND JSON_VALUE(calc_json, '$.rowId')=?)
+          OR (? = 'commission' AND source IS NULL AND reason LIKE ?))`,
+    [tenantId, row.staff_id, kind, row.id, kind, `استرجاع عمولة اتصرفت قبل كده — دفعة ${paymentId} %`],
+  );
+  return Number(got?.back) || 0;
+}
+
 async function clawBackPaidCommission(conn, { tenantId, paymentId, share, actor, refundDate, reason }) {
-  let rows = [];
+  const part = Math.min(1, Math.max(0, Number(share) || 0));
+  let commissions = [];
+  let fees = [];
   try {
-    [rows] = await conn.query(
-      "SELECT id, staff_id, commission_amount FROM crm_commissions WHERE payment_id=? AND tenant_id=? AND status='PAID'",
+    [commissions] = await conn.query(
+      "SELECT id, staff_id, commission_amount AS amount FROM crm_commissions WHERE payment_id=? AND tenant_id=? AND status='PAID'",
+      [paymentId, tenantId],
+    );
+    [fees] = await conn.query(
+      "SELECT id, staff_id, total_amount AS amount, currency FROM instructor_fees WHERE source_payment_id=? AND tenant_id=? AND status='paid'",
       [paymentId, tenantId],
     );
   } catch (_) { return 0; }
   const month = Number(String(refundDate).slice(5, 7));
   const year = Number(String(refundDate).slice(0, 4));
+  const why = reason ? ` (${String(reason).slice(0, 120)})` : '';
   let clawed = 0;
-  for (const row of rows || []) {
-    const amount = Math.round(Number(row.commission_amount) * Math.min(1, Math.max(0, share)) * 100) / 100;
+  const rows = [
+    ...(commissions || []).map(row => ({ kind: 'commission', row, label: `استرجاع عمولة اتصرفت قبل كده — دفعة ${paymentId}` })),
+    ...(fees || []).map(row => ({ kind: 'instructor_fee', row, label: `استرجاع أتعاب محاضر اتصرفت قبل كده — دفعة ${paymentId}` })),
+  ];
+  for (const { kind, row, label } of rows) {
+    const left = Math.max(0, Number(row.amount) - await clawedSoFar(conn, { tenantId, kind, row, paymentId }));
+    const amount = Math.round(left * part * 100) / 100;
     if (!(amount > 0)) continue;
     await conn.query(
-      `INSERT INTO employee_bonuses (id, tenant_id, staff_id, type, amount, status, currency, reason, for_month, for_year, created_by, approved_by, approved_at)
-       VALUES (?,?,?,'deduction',?,'APPROVED','EGP',?,?,?,?,?,NOW())`,
-      [uuidv4(), tenantId, row.staff_id, amount,
-        `استرجاع عمولة اتصرفت قبل كده — دفعة ${paymentId} اتردّ منها ${Math.round(Math.min(1, share) * 100)}%${reason ? ` (${String(reason).slice(0, 120)})` : ''}`,
-        month, year, actor || null, actor || null],
+      `INSERT INTO employee_bonuses (id, tenant_id, staff_id, type, amount, status, currency, reason, for_month, for_year, created_by, approved_by, approved_at, source, calc_json)
+       VALUES (?,?,?,'deduction',?,'APPROVED',?,?,?,?,?,?,NOW(),'CLAWBACK',?)`,
+      [uuidv4(), tenantId, row.staff_id, amount, ['EGP', 'SAR', 'USD'].includes(row.currency) ? row.currency : 'EGP',
+        `${label} — اترجع ${Math.round(part * 100)}% من الباقي${why}`,
+        month, year, actor || null, actor || null, JSON.stringify({ kind, rowId: row.id, paymentId })],
     );
     clawed += amount;
   }
@@ -408,7 +438,7 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
     // The commission follows the money that stayed. The enrolment does not
     // move: the customer has paid for part of this course and keeps it.
     await clawBackPaidCommission(conn, {
-      tenantId, paymentId: pay.id, share: refundedAmount / (paidAmount || 1), actor, refundDate, reason,
+      tenantId, paymentId: pay.id, share: refundedAmount / (refundable || 1), actor, refundDate, reason,
     });
     // Of what is left to refund, not of the original: the commission already
     // carries the earlier refunds.
