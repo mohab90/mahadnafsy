@@ -572,6 +572,7 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
       quote = basePrice > 0 ? await resolveEffectivePrice(conn, {
         type: 'course', itemId, currency: expectedCurrency, tenantId, payMode: normalizedPayMode,
         promoCode: wantedCode, base: basePrice, context: pricingContext, egyptian: audience?.egyptian === true,
+        promoHolder: { phone: contactPhone, email: normalizedEmail },
       }) : null;
       expectedAmount = quote ? quote.dueNow : 0;
       canonicalTitle = course.title_ar || course.title || canonicalTitle;
@@ -585,6 +586,7 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
       quote = basePrice > 0 ? await resolveEffectivePrice(conn, {
         type: 'bundle', itemId, currency: expectedCurrency, tenantId, payMode: normalizedPayMode,
         promoCode: wantedCode, base: basePrice, context: pricingContext, egyptian: audience?.egyptian === true,
+        promoHolder: { phone: contactPhone, email: normalizedEmail },
       }) : null;
       expectedAmount = quote ? quote.dueNow : 0;
       canonicalTitle = bundle.title || canonicalTitle;

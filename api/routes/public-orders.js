@@ -344,6 +344,7 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
       tenantId: req.tenantId || DEFAULT_TENANT_ID,
       payMode: 'cash',
       promoCode: wantedCode,
+      promoHolder: { phone: customerPhone, email: customerEmail },
     });
     if (quote?.promoError && quote.promoError.code !== 'PROMO_NOT_BETTER') {
       return res.status(400).json({ error: quote.promoError.message, code: quote.promoError.code });

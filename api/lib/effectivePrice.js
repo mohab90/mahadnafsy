@@ -224,23 +224,33 @@ async function loadPricingContext(db, tenantId) {
   };
 }
 
+// How long a checkout that carries a code, not paid yet, holds one of its uses.
+const PROMO_HOLD_MINUTES = 60;
+
 /**
  * The tenant's promo_codes row for a code, when it can still be used: active,
- * not expired, and fewer paid orders carry it than it allows. Uses are counted
- * from paid orders, so an abandoned checkout does not spend one.
+ * not expired, and fewer orders carry it than it allows. A paid order is a use; a checkout opened with the code in the
+ * last hour and not paid yet holds one too (one per customer), so a code limited to 10 is not given to 30 people who
+ * all open the payment page before the first pays (QA 28). An abandoned checkout lets its use go after the hour.
+ * holder ({ phone, email }) is the customer quoting now: their own unpaid checkout is not counted against them.
  */
-async function findPromoRow(db, { tenantId, code }) {
+async function findPromoRow(db, { tenantId, code, holder = null }) {
   const wanted = cleanCode(code);
   if (!wanted) return null;
   const [[row]] = await db.query(
     `SELECT pc.id, pc.code, pc.description, pc.discount_type, pc.discount_value, pc.min_order_amount, pc.max_uses,
             GREATEST(pc.used_count, (SELECT COUNT(*) FROM orders o
                                       WHERE o.tenant_id=pc.tenant_id AND o.coupon_code=pc.code
-                                        AND o.status='paid' AND o.deleted_at IS NULL)) AS uses
+                                        AND o.status='paid' AND o.deleted_at IS NULL))
+            + (SELECT COUNT(DISTINCT COALESCE(NULLIF(o.customer_phone,''), NULLIF(o.customer_email,''), o.id)) FROM orders o
+                WHERE o.tenant_id=pc.tenant_id AND o.coupon_code=pc.code AND o.status='pending' AND o.deleted_at IS NULL
+                  AND o.created_at > NOW() - INTERVAL ${PROMO_HOLD_MINUTES} MINUTE
+                  AND NOT (COALESCE(o.customer_phone,'') <> '' AND o.customer_phone = ?)
+                  AND NOT (COALESCE(o.customer_email,'') <> '' AND LOWER(o.customer_email) = ?)) AS uses
        FROM promo_codes pc
       WHERE pc.tenant_id=? AND pc.code=? AND pc.active=1 AND (pc.expires_at IS NULL OR pc.expires_at > NOW())
       LIMIT 1`,
-    [tenantId, wanted]
+    [String(holder?.phone || '').trim(), String(holder?.email || '').trim().toLowerCase(), tenantId, wanted]
   );
   if (!row) return null;
   if (row.max_uses != null && Number(row.uses) >= Number(row.max_uses)) return null;
@@ -251,7 +261,7 @@ async function findPromoRow(db, { tenantId, code }) {
  * The full quote for one course or bundle: null when the catalogue has no
  * price for it in this currency (not for sale in it).
  */
-async function resolveEffectivePrice(db, { type, itemId, currency = 'EGP', tenantId, payMode = 'cash', promoCode = '', base = null, context = null, now = Date.now(), egyptian = false }) {
+async function resolveEffectivePrice(db, { type, itemId, currency = 'EGP', tenantId, payMode = 'cash', promoCode = '', base = null, context = null, now = Date.now(), egyptian = false, promoHolder = null }) {
   if (!['course', 'bundle', 'consultation'].includes(type) || !itemId) return null;
   const cur = String(currency || 'EGP').toUpperCase();
   if (!CURRENCIES.includes(cur)) return null;
@@ -260,7 +270,7 @@ async function resolveEffectivePrice(db, { type, itemId, currency = 'EGP', tenan
       : await resolveCatalogPrice(db, { type, itemId, currency: cur, tenantId });
   if (!(listed > 0)) return null;
   const ctx = context || await loadPricingContext(db, tenantId);
-  const promoRow = cleanCode(promoCode) && type !== 'consultation' ? await findPromoRow(db, { tenantId, code: promoCode }) : null;
+  const promoRow = cleanCode(promoCode) && type !== 'consultation' ? await findPromoRow(db, { tenantId, code: promoCode, holder: promoHolder }) : null;
   // The Egypt site's two prices (lib/egyptianPricing.js): off by default, and an item without a non-Egyptian price is left exactly as it was.
   const tier = await egyptianTier(db, ctx, { type, itemId, currency: cur, tenantId, egyptianPrice: listed, egyptian });
   const priced = priceItem({ type, itemId, currency: cur, base: tier ? tier.chargedBase : listed, discounts: ctx.discounts, content: ctx.content, now, promoCode, promoRow, tierOffer: tier ? tier.offer : 0 });
