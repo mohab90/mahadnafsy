@@ -8,7 +8,7 @@ import CourseCard from '../components/CourseCard';
 import { cdnImg } from '../lib/img';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
 import { formatPrice, isDiscounted } from '../../shared/priceFormat';
-import { offerIsShown, offerPrices, offerDiscountPercent } from '../../shared/siteOffers';
+import { offerIsShown, offerPrices, offerDiscountText, offerPriceText } from '../../shared/siteOffers';
 import { useSeo } from '../lib/useSeo';
 import { VideoSurface } from '../components/VideoSurface';
 import { expressPrice } from '../../shared/consultations';
@@ -340,27 +340,23 @@ const HomeClassic: React.FC = () => {
                       {(() => {
                         const offerCid = content['offer.courseId'];
                         const offerCourse = offerCid ? courses.find(c => c.id === offerCid) : null;
-                        const pctOff = offerDiscountPercent(content);
                         const sym24 = currencySymbol;
-                        // The offer's own price (typed by marketing) or the course's, in the visitor's currency.
+                        // The offer's own price (typed by marketing) or the course's, in the visitor's currency; nothing when neither is set (QA 33).
                         const prices = offerPrices(content, offerCourse
                           ? { price: { [currency]: effectivePrice(priceList, 'course', offerCourse.id, currency, offerCourse.price?.[currency] ?? 0).price } }
                           : null, currency);
-                        const displayOld = prices
-                          ? `${prices.oldPrice} ${sym24}`
-                          : content[`home.offer.oldPrice.${currency}`] || content['home.offer.oldPrice'] || `4500 ${sym24}`;
-                        const displayNew = prices
-                          ? `${prices.newPrice} ${sym24}`
-                          : content[`home.offer.newPrice.${currency}`] || content['home.offer.newPrice'] || `2500 ${sym24}`;
+                        const shown = offerPriceText(content, prices, currency, sym24);
+                        const discount = offerDiscountText(content);
+                        if (!shown) return null;
                         return (
                           <div className="flex items-center justify-center lg:justify-start gap-6 mb-8">
                             <div className="text-center">
-                              <p className="text-gray-400 line-through text-lg">{displayOld}</p>
-                              <p className="text-4xl font-extrabold text-white">{displayNew}</p>
+                              {shown.oldPrice && <p className="text-gray-400 line-through text-lg">{shown.oldPrice}</p>}
+                              <p className="text-4xl font-extrabold text-white">{shown.newPrice}</p>
                             </div>
                             <div className="h-12 w-px bg-gray-700"></div>
                             <div className="text-left">
-                              <p className="text-green-400 font-bold text-sm">{content['home.offer.discount'] || `خصم ${pctOff}%`}</p>
+                              {discount && <p className="text-green-400 font-bold text-sm">{discount}</p>}
                               <p className="text-gray-400 text-xs">{content['home.offer.validUntil'] || 'ساري حتى منتصف الليل'}</p>
                             </div>
                           </div>
