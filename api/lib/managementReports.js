@@ -199,7 +199,8 @@ async function branchFigures(db, tenantId, range, allowedFine) {
     const group = groups.get(groupOfBranch(row.branch));
     const egp = num(row.egp);
     group.incomeEgp += egp;
-    if (row.kind === 'BOOKING') group.bookingsEgp += egp;
+    if (row.kind === 'REFUND') group.refundsEgp -= egp;
+    else if (row.kind === 'BOOKING') group.bookingsEgp += egp;
     else if (row.kind === 'INSTALMENT') group.installmentsEgp += egp;
     else if (row.kind === 'CERTIFICATE') group.certificatesEgp += egp;
     else { group.otherEgp += egp; group.other[row.kind] = num(group.other[row.kind]) + egp; }
@@ -209,9 +210,10 @@ async function branchFigures(db, tenantId, range, allowedFine) {
     }
   }
 
-  // Refunds are payments whose status became 'refunded': they are not in the income above (it counts paid money only), so net = income - expenses.
+  // A refund row (negative, kind REFUND) is in the income above, net of what came in, and on the refunds line. Old refunds are payments whose status
+  // became 'refunded': they are not in the income above (it counts paid money only), and show on the refunds line only; net = income - expenses.
   // A refund belongs to the month it was made (the date of its entry in the journal, as the accounts and the cockpit read it), not to the payment's own date;
-  // one with no entry (an old row) keeps the payment's date. A partial refund is a negative payment row and is already in the income of its own date.
+  // one with no entry (an old row) keeps the payment's date.
   const [refunds] = await db.query(
     `SELECT COALESCE(p.branch, sub.branch) AS branch, SUM(${MONEY_EGP}) AS egp
        FROM payments p

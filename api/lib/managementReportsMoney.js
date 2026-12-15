@@ -26,10 +26,11 @@ const UNCONVERTED_AMOUNT = `CASE WHEN ${unconvertedSql('p')} THEN p.amount ELSE 
 const PAID_SQL = "p.deleted_at IS NULL AND (p.status IS NULL OR p.status = 'paid')";
 const ITEM_KEY = alias => `COALESCE(${alias}.bundle_id, ${alias}.course_id)`;
 
-/** An earlier paid course/track payment of the same client on the same item (a track's own payments are the track's, not its courses'). */
+/** An earlier paid course/track payment of the same client on the same item (a track's own payments are the track's, not its courses'). A refund row is
+ *  not one: the same day's refund, with an id that sorted first, made the booking it gave back part of read as an instalment. */
 const EARLIER_ON_ITEM_SQL = `EXISTS (
   SELECT 1 FROM payments q
-   WHERE q.tenant_id = p.tenant_id AND q.subscriber_id = p.subscriber_id AND q.id <> p.id
+   WHERE q.tenant_id = p.tenant_id AND q.subscriber_id = p.subscriber_id AND q.id <> p.id AND q.amount > 0
      AND q.deleted_at IS NULL AND (q.status IS NULL OR q.status = 'paid') AND ${salesPaymentSql('q')}
      AND ${ITEM_KEY('q')} = ${ITEM_KEY('p')}
      AND (q.date < p.date OR (q.date = p.date AND q.id < p.id)))`;
@@ -40,7 +41,9 @@ const BOOKING_SQL = `(p.is_installment = 0 AND (${ITEM_KEY('p')} IS NULL OR NOT 
 const IS_CERTIFICATE_SQL = "UPPER(COALESCE(p.payment_type, '')) = 'CERTIFICATE'";
 
 /** SQL expression: the kind (see above) of the payment `p`. */
-const KIND_SQL = `CASE WHEN ${IS_CERTIFICATE_SQL} THEN 'CERTIFICATE'
+/** A refund is its own negative row on the item it gave back (lib/refunds.js), and is its own kind: read as course money it showed as a negative
+ *  instalment (or certificate), and the report's refunds line stayed at zero (QA 46). */
+const KIND_SQL = `CASE WHEN p.amount < 0 THEN 'REFUND' WHEN ${IS_CERTIFICATE_SQL} THEN 'CERTIFICATE'
   WHEN ${salesPaymentSql('p')} THEN (CASE WHEN ${BOOKING_SQL} THEN 'BOOKING' ELSE 'INSTALMENT' END)
   ELSE UPPER(p.payment_type) END`;
 
@@ -53,7 +56,7 @@ const NEW_CLIENT_SQL = `(NOT EXISTS (
 
 const KIND_LABELS = Object.freeze({
   BOOKING: 'الحجوزات', INSTALMENT: 'الأقساط', CERTIFICATE: 'الشهادات',
-  CARNEH: 'كارنيهات', BOOK: 'كتب', CONSULTATION: 'استشارات',
+  CARNEH: 'كارنيهات', BOOK: 'كتب', CONSULTATION: 'استشارات', REFUND: 'استردادات',
 });
 const OTHER_KINDS = Object.freeze(['CARNEH', 'BOOK', 'CONSULTATION']);
 /** A payment type the enum may grow to hold keeps its own line, named by itself rather than hidden in the sum. */
