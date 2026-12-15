@@ -392,11 +392,24 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
       req,
       db: conn,
     });
-    // A month whose run is already approved or paid will not pick this up unless that run is cancelled and calculated again (15 Nov 2026).
-    const [[closed]] = status === 'APPROVED' ? await conn.query("SELECT status FROM payroll_runs WHERE tenant_id=? AND month=? AND year=? AND status IN ('APPROVED','PAID') LIMIT 1", [req.tenantId, bonus.for_month, bonus.for_year]) : [[null]];
+    // A month whose run is already approved or paid will not pick this up (15 Nov 2026), and it waited for good (QA 43): it moves to the first month after it
+    // whose run is not closed yet, and the answer says which.
+    let movedTo = null;
+    if (status === 'APPROVED') {
+      let month = Number(bonus.for_month); let year = Number(bonus.for_year);
+      for (let step = 0; step < 24; step += 1) {
+        const [[closed]] = await conn.query("SELECT status FROM payroll_runs WHERE tenant_id=? AND month=? AND year=? AND status IN ('APPROVED','PAID') LIMIT 1", [req.tenantId, month, year]);
+        if (!closed) break;
+        month += 1; if (month > 12) { month = 1; year += 1; }
+      }
+      if (month !== Number(bonus.for_month) || year !== Number(bonus.for_year)) {
+        await conn.query('UPDATE employee_bonuses SET for_month=?, for_year=? WHERE tenant_id=? AND id=?', [month, year, req.tenantId, bonus.id]);
+        movedTo = { month, year };
+      }
+    }
     await conn.commit();
     transactionStarted = false;
-    res.json({ ok: true, status, ...(closed ? { warning: 'مسير الشهر ده اتعتمد قبل كده — البند ده مش هيتحسب فيه إلا لو المسير اتلغى واتحسب من جديد', code: 'PAYROLL_ALREADY_CLOSED' } : {}) });
+    res.json({ ok: true, status, ...(movedTo ? { movedTo, warning: `مسير شهر ${bonus.for_month}/${bonus.for_year} اتعتمد قبل كده، فالبند ده اتنقل لمسير ${movedTo.month}/${movedTo.year}`, code: 'PAYROLL_ALREADY_CLOSED' } : {}) });
   } catch (error) {
     if (transactionStarted) await conn.rollback().catch(() => {});
     logger.error('[hr/bonuses/status]', error.message);

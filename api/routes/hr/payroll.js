@@ -103,6 +103,14 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
     const nextMonthStart = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
     const tenantId = req.tenantId || req.user?.tenant_id || 'tenant-default';
     const branchId = req.body?.branch_id || 'branch-all';
+    // QA 43: a commission or a teaching fee recorded for a month whose run was already approved or paid stayed waiting for good. This run takes it too:
+    // the month's own rows, or an earlier month's not yet in any run, when that month is closed.
+    const monthIndex = y * 12 + m;
+    const lateRows = (table, monthCol, yearCol, waitingSql) => `((${table}.${monthCol}=? AND ${table}.${yearCol}=?) OR (${table}.${yearCol}*12+${table}.${monthCol} < ? AND ${waitingSql} AND ${table}.payroll_run_id IS NULL
+      AND EXISTS (SELECT 1 FROM payroll_runs closed WHERE closed.tenant_id=${table}.tenant_id AND closed.month=${table}.${monthCol} AND closed.year=${table}.${yearCol} AND closed.status IN ('APPROVED','PAID'))))`;
+    const commissionMonths = lateRows('crm_commissions', 'month', 'year', "crm_commissions.status='PENDING'");
+    const feeMonths = lateRows('instructor_fees', 'period_month', 'period_year', "instructor_fees.status='approved'");
+
     const allowedBranchIds = new Set(['branch-all', 'branch-other', 'branch-daqqi', 'branch-tagamoa', 'branch-online-egypt', 'branch-online-saudi', 'branch-online-abroad']);
     if (!allowedBranchIds.has(branchId)) return res.status(400).json({ error: 'فرع غير صالح' });
     const actorId = req.staffRecord?.id || req.user?.uid || null;
@@ -254,9 +262,10 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
     const [ccBatch] = paidByRules.length ? await conn.query(`
       SELECT staff_id, COALESCE(SUM(commission_amount),0) AS amt, COUNT(*) AS cnt
       FROM crm_commissions
-      WHERE staff_id IN (?) AND month=? AND year=? AND tenant_id=? AND status IN ('PENDING','INCLUDED_IN_PAYROLL')
+      -- This run's own rows were let go above, so one still INCLUDED_IN_PAYROLL is another run's: not counted again here.
+      WHERE staff_id IN (?) AND ${commissionMonths} AND tenant_id=? AND status='PENDING'
       GROUP BY staff_id
-    `, [paidByRules, m, y, tenantId]) : [[]];
+    `, [paidByRules, m, y, monthIndex, tenantId]) : [[]];
     const ccMap = Object.fromEntries(ccBatch.map(r => [r.staff_id, { amt: parseFloat(r.amt) || 0, cnt: parseInt(r.cnt) || 0 }]));
     const [salesBatch] = paidByPercent.length ? await conn.query(`
       SELECT staff_id, COALESCE(SUM(amount_egp),0) AS total_sales
@@ -314,9 +323,9 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
     const [feeBatch] = empIds.length ? await conn.query(
       `SELECT staff_id,currency,COALESCE(SUM(total_amount),0) amount,COUNT(*) count
          FROM instructor_fees
-        WHERE tenant_id=? AND staff_id IN (?) AND period_month=? AND period_year=? AND status='approved'
+        WHERE tenant_id=? AND staff_id IN (?) AND ${feeMonths} AND status='approved'
         GROUP BY staff_id,currency`,
-      [tenantId, empIds, m, y]
+      [tenantId, empIds, m, y, monthIndex]
     ) : [[]];
     // Payroll converts foreign salaries, advances, bonuses and instructor fees
     // through these rates, and getFxToEgp hands them over without asking
@@ -460,15 +469,15 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
     if (paidByRules.length) {
       await conn.query(
         `UPDATE crm_commissions SET status='INCLUDED_IN_PAYROLL', payroll_run_id=?
-         WHERE staff_id IN (?) AND month=? AND year=? AND tenant_id=? AND status='PENDING'`,
-        [runId, paidByRules, m, y, tenantId]
+         WHERE staff_id IN (?) AND ${commissionMonths} AND tenant_id=? AND status='PENDING'`,
+        [runId, paidByRules, m, y, monthIndex, tenantId]
       );
     }
     if (empIds.length) {
       await conn.query(
         `UPDATE instructor_fees SET status='included_in_payroll',payroll_run_id=?
-          WHERE tenant_id=? AND staff_id IN (?) AND period_month=? AND period_year=? AND status='approved'`,
-        [runId, tenantId, empIds, m, y]
+          WHERE tenant_id=? AND staff_id IN (?) AND ${feeMonths} AND status='approved'`,
+        [runId, tenantId, empIds, m, y, monthIndex]
       );
     }
 
