@@ -978,7 +978,8 @@ router.get('/api/staff/my-daqqi-clients', requireAuth, requireAdminOrStaff, requ
 // PUT /api/admin/subscribers/:id/course-branch { item, branch } — «تحويل جزئي لكورس معين»: one course (or track)
 // of a client placed in another branch, or — with no branch — put back in the client's own. The client keeps
 // one file; each branch lists them and shows only the courses that are its own (lib/coursePlacement.js).
-router.put('/api/admin/subscribers/:id/course-branch', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), async (req, res) => {
+// It moves a client's course, so it asks the permission that changes a client's file, not the one that reads it (QA 19).
+router.put('/api/admin/subscribers/:id/course-branch', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), async (req, res) => {
   try {
     const scope = subscriberScope(req);
     if (scope.none) return res.status(404).json({ error: 'Not found' });

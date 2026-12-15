@@ -4,6 +4,7 @@ const rateLimit = require('express-rate-limit');
 const { distributedRateLimitStore } = require('../lib/rateLimitStore');
 const { pendingTokenIdentity } = require('../lib/pendingTokenIdentity');
 const { isKnownLogin } = require('../lib/knownLogin');
+const { toIdentity } = require('../lib/phoneNumber');
 
 const ipKeyGenerator = rateLimit.ipKeyGenerator || (ip => ip || 'unknown');
 const safe = value => String(value || 'anonymous').toLowerCase().replace(/[^a-z0-9@._:/-]/g, '').slice(0, 160) || 'anonymous';
@@ -15,8 +16,17 @@ const normalizedAction = req => {
   return safe(`${req.method}:${path}`);
 };
 const tenant = req => safe(req.tenantId || 'tenant-public');
+// A phone typed as the login name counts as one account however it is
+// written (010…, +2010…, 002010…, Arabic digits, spaces): the limit was
+// counted per spelling, so nine spellings gave nine times the tries (QA 17).
+const loginName = value => {
+  const text = String(value || '').trim();
+  if (!text || text.includes('@')) return text;
+  const phone = toIdentity(text);
+  return phone ? `phone:${phone}` : text;
+};
 const actor = req => safe(
-  req.user?.uid || req.signedUid || req.user?.email || req.body?.email
+  req.user?.uid || req.signedUid || req.user?.email || loginName(req.body?.email) || loginName(req.body?.phone)
   || pendingTokenIdentity(req.body?.pendingToken) || 'anonymous'
 );
 const ip = req => safe(ipKeyGenerator(req.ip));

@@ -138,7 +138,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_subscribers": {
     "read": 8,
-    "write": 15
+    "write": 16
   },
   "manage_testimonials": {
     "read": 0,
@@ -242,6 +242,6 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "view_subscribers": {
     "read": 20,
-    "write": 3
+    "write": 2
   }
 };
