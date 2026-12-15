@@ -874,7 +874,26 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
     const deductionsBeforeAdvance = parseFloat(item.late_deductions) + parseFloat(item.absence_deductions) + od;
     // What the edited deductions take beyond the pay moves to next month, as the run does (lib/payrollCarry.js).
     const deductionCarried = Math.round(Math.max(0, deductionsBeforeAdvance - gross) * 100) / 100;
-    const net = Math.max(0, gross - deductionsBeforeAdvance - parseFloat(item.advance_deductions));
+    // QA 45: the advances this line takes are only what the pay left after the edited deductions can carry, oldest first, as the run allocates them. The
+    // line kept the advance it had while the net was cut to zero, and paying the run marked as repaid money the salary never held back. What does not fit
+    // stays owed and comes round next month.
+    const advanceRoom = Math.max(0, gross - deductionsBeforeAdvance);
+    const advanceLines = Array.isArray(calcDet.advances) ? calcDet.advances : [];
+    let roomCents = Math.round(advanceRoom * 100);
+    const fittedAdvances = advanceLines.map(line => {
+      // In EGP for the room (lib/salaryAdvances.js allocateAdvances keeps both); applied stays in the advance's own currency for its recovery.
+      const own = parseFloat(line.applied) || 0;
+      const wantedEgp = Math.round((line.appliedEgp != null ? parseFloat(line.appliedEgp) : own) * 100);
+      const takenEgp = Math.max(0, Math.min(wantedEgp, roomCents));
+      roomCents -= takenEgp;
+      if (takenEgp >= wantedEgp) return line;
+      const applied = wantedEgp > 0 ? Math.round(own * (takenEgp / wantedEgp) * 100) / 100 : 0;
+      return { ...line, applied, appliedEgp: takenEgp / 100, owedAfter: Math.max(0, Math.round(((parseFloat(line.owedBefore) || 0) - applied) * 100) / 100) };
+    });
+    const advanceTaken = advanceLines.length
+      ? fittedAdvances.reduce((sum, line) => sum + Math.round((line.appliedEgp != null ? parseFloat(line.appliedEgp) : parseFloat(line.applied) || 0) * 100), 0) / 100
+      : Math.min(parseFloat(item.advance_deductions) || 0, advanceRoom);
+    const net = Math.max(0, gross - deductionsBeforeAdvance - advanceTaken);
     // Bring the statutory breakdown in line with the deduction just set.
     //
     // The PAID journal takes net_salary from the row but dedSocial and dedTax
@@ -890,7 +909,7 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
     const originalSocial = parseFloat(calcDet.dedSocial) || 0;
     const originalTax = parseFloat(calcDet.dedTax) || 0;
     const originalStatutory = originalSocial + originalTax;
-    const nextDetails = { ...calcDet, deductionCarried };
+    const nextDetails = { ...calcDet, deductionCarried, ...(advanceLines.length ? { advances: fittedAdvances } : {}) };
     if (originalStatutory > od) {
       const share = originalStatutory > 0 ? od / originalStatutory : 0;
       nextDetails.dedSocial = Number((originalSocial * share).toFixed(2));
@@ -898,9 +917,9 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
       nextDetails.statutoryCappedByOverride = true;
     }
     await conn.query(`
-      UPDATE payroll_items SET bonus=?, bonus_note=?, other_deductions=?, deductions_note=?,
+      UPDATE payroll_items SET bonus=?, bonus_note=?, other_deductions=?, deductions_note=?, advance_deductions=?,
         net_salary=?, calculation_details=?, is_manual_override=1, override_by=? WHERE id=? AND tenant_id=?
-    `, [b, bonus_note || null, od, deductions_note || null, net, JSON.stringify(nextDetails),
+    `, [b, bonus_note || null, od, deductions_note || null, advanceTaken, net, JSON.stringify(nextDetails),
       req.staffRecord?.id || req.user?.uid || null, itemId, req.tenantId]);
     // Recalculate run total
     const [[{ total }]] = await conn.query(
